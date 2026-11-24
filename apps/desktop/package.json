@@ -32,6 +32,8 @@
     "@tanstack/react-virtual": "3.14.26",
     "@tauri-apps/api": "2.12.4",
     "@tauri-apps/plugin-dialog": "2.8.4",
+    "@ui-sdk/core": "0.1.0-beta.16",
+    "@ui-sdk/react": "0.1.0-beta.16",
     "chart.js": "4.6.1",
     "katex": "^0.19.1",
     "lucide-react": "1.73.0",

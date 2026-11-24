@@ -1,6 +1,7 @@
 // Small building blocks shared by every view, matching the SwiftUI app's
 // ChromeButton, ToolbarCluster, PillButtonStyle and mini spinner.
 
+import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import {
   ContextMenu as RadixContextMenu,
   DropdownMenu as RadixDropdownMenu,
@@ -648,7 +649,8 @@ function knobAt(x: number, start: number, checked: boolean): number {
  * `tabs` makes it a tab strip for the views of a panel: tab roles, panel-sized labels, and a quiet
  * thumb on the soft fill instead of the white knob, so a secondary surface does not outshine the chat.
  * On a track (not a tab strip) a press swells the thumb, which follows the pointer across the
- * segments and picks the one it is over on release; a click from the keyboard picks at once.
+ * segments and picks the one it is over on release. The track is `@ui-sdk/react`'s segmented control,
+ * so it is one Tab stop and the arrow keys move the pick, as in a native radio group.
  */
 export function Segments<T extends string>({
   value,
@@ -674,6 +676,8 @@ export function Segments<T extends string>({
   size?: "sm" | "md";
 }) {
   const height = size === "md" ? "h-6" : "h-5";
+  const Track = (tabs ? "div" : SegmentedControl) as React.ElementType;
+  const Segment = (tabs ? "button" : SegmentedControlItem) as React.ElementType;
   // The selected segment's pill slides to the new one instead of jumping.
   const group = useRef<HTMLDivElement>(null);
   const [thumb, setThumb] = useState<{ left: number; width: number } | null>(null);
@@ -714,9 +718,15 @@ export function Segments<T extends string>({
         : "text-fg"
       : "bg-knob text-knob-fg shadow-knob";
   return (
-    <div
+    <Track
       ref={group}
-      {...{ role: tabs ? "tablist" : "radiogroup", "aria-label": label }}
+      aria-label={label}
+      {...(tabs
+        ? { role: "tablist" }
+        : {
+            value,
+            onValueChange: (next: string | null) => next !== null && next !== value && onChange(next as T),
+          })}
       {...(!tabs && {
         onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
           const at = e.button === 0 ? optionAt(e.clientX) : undefined;
@@ -752,18 +762,15 @@ export function Segments<T extends string>({
         />
       )}
       {options.map((o) => (
-        <button
+        <Segment
           key={o.value}
           type="button"
+          value={o.value}
           data-value={o.value}
           data-on={o.value === shown || undefined}
-          {...(tabs
-            ? { role: "tab", "aria-selected": o.value === value, "aria-controls": tabs.controls }
-            : { role: "radio", "aria-checked": o.value === value })}
+          {...(tabs && { role: "tab", "aria-selected": o.value === value, "aria-controls": tabs.controls })}
           disabled={o.disabled}
-          onClick={(e) => {
-            if (tabs || e.detail === 0) onChange(o.value);
-          }}
+          onClick={tabs ? () => onChange(o.value) : undefined}
           onPointerEnter={() => intent.start(o.value)}
           onPointerLeave={intent.cancel}
           onFocus={() => intent.start(o.value)}
@@ -776,9 +783,9 @@ export function Segments<T extends string>({
           )}
         >
           {o.label}
-        </button>
+        </Segment>
       ))}
-    </div>
+    </Track>
   );
 }
 
