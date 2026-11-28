@@ -161,6 +161,10 @@ export function accountLabelOf(
 export const accountSignedOut = (harness: string, account: string, signedOut: SignedOutLogins): boolean =>
   !!signedOut[harnessPlanKey(harness, account)];
 
+/** A login a delegate may not start on: its own check or the plan read found it signed out. */
+const loginUnusable = (harness: string, account: HarnessAccount, signedOut: SignedOutLogins): boolean =>
+  account.auth === "needs_login" || accountSignedOut(harness, account.id, signedOut);
+
 /** Why a delegated thread's named login cannot be used. */
 export type ChildAccountRefusal =
   | { kind: "unknown"; asked: string; available: string[] }
@@ -181,8 +185,15 @@ export function childAccountFor(
   parent: { harness?: string; account?: string | null } | undefined,
   signedOut: SignedOutLogins,
 ): ChildAccount {
-  if (!asked?.trim()) return { account: childAccountOn(harness, parent, signedOut) };
   const available = (harness?.accounts ?? []).map((account) => account.id);
+  if (!asked?.trim()) {
+    const picked = childAccountOn(harness, parent, signedOut);
+    const found = harness?.accounts?.find((account) => account.id === picked);
+    if (harness && found && loginUnusable(harness.id, found, signedOut)) {
+      return { refused: { kind: "signedOut", account: found.id, name: found.name, available } };
+    }
+    return { account: picked };
+  }
   const match = namedAccountOn(harness, asked);
   if (match.kind === "none") {
     return { refused: { kind: "unknown", asked: asked.trim(), available } };
@@ -193,7 +204,7 @@ export function childAccountFor(
   const account = match.account;
   // A login the plan read found signed out cannot run a turn, so naming it is refused now
   // rather than starting a thread that fails on its first message.
-  if (harness && accountSignedOut(harness.id, account.id, signedOut)) {
+  if (harness && loginUnusable(harness.id, account, signedOut)) {
     return {
       refused: { kind: "signedOut", account: account.id, name: account.name, available },
     };

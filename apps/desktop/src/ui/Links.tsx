@@ -11,7 +11,7 @@ import { runningAgents, runningSubagents, typicalRun } from "../state/delegates"
 import { linksOf, resolveGrant, stateOf, stopLink, verb } from "../state/host";
 import { type GrantAsk, type Link, type LinkState, linkStatusText } from "../state/orchestration";
 import { modeLabel } from "../state/permissions";
-import { openSettings, selectThread, setView, useApp } from "../state/store";
+import { selectThread, setView, useApp } from "../state/store";
 import { formatDuration } from "../state/thread";
 import { AgentRow, SubagentRow } from "./AgentViews";
 import { GrantWhy } from "./GrantWhy";
@@ -250,18 +250,6 @@ export function GrantDialog() {
               </span>
             )}
           </div>
-          {!grant.onceOnly && grant.kind !== "desktop" && (
-            <button
-              type="button"
-              className="text-left text-callout text-accent"
-              onClick={() => {
-                resolveGrant("deny");
-                openSettings("orchestration");
-              }}
-            >
-              Named account approval settings…
-            </button>
-          )}
           <pre className="selectable m-0 max-h-[180px] overflow-auto rounded-lg bg-fill-subtle p-3 font-sans text-callout whitespace-pre-wrap">
             {grant.detail}
           </pre>
