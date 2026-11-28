@@ -196,7 +196,9 @@ pub fn all_tools() -> Vec<Value> {
     entries
         .into_iter()
         .map(|(name, properties, required, description)| {
-            json!({"name": name, "description": description, "inputSchema": {
+            let reads = matches!(name, "computer_windows" | "computer_snapshot" | "computer_screenshot");
+            json!({"name": name, "title": super::title(name), "description": description,
+                "annotations": {"readOnlyHint": reads, "openWorldHint": false}, "inputSchema": {
                 "type": "object", "properties": properties, "required": required, "additionalProperties": false,
             }})
         })
