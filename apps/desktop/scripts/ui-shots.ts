@@ -107,7 +107,7 @@ async function capture(url: string, dir: string) {
           });
         } catch (error) {
           failed += 1;
-          console.error(`${view.name}-${colorScheme}: ${(error as Error).message.split("\n")[0]}`);
+          console.error(`${view.name}-${colorScheme}: ${(error as Error).message.split("\n").slice(0, 4).join(" | ")}`);
         } finally {
           await context.close();
         }
