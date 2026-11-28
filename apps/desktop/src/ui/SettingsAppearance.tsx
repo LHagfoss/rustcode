@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore } from "react";
+import { hasMaterial } from "../lib/material";
 import { revealPath } from "../lib/native";
 import { dirname } from "../lib/paths";
 import { appPlatform, paintsBlur } from "../lib/platform";
@@ -270,7 +271,7 @@ export function AppearancePage() {
         >
           <Switch label="Reduce transparency" checked={reduceTransparency} onChange={setReduceTransparency} />
         </Row>
-        {paintsBlur() && !reduceTransparency && (
+        {(paintsBlur() || hasMaterial()) && !reduceTransparency && (
           <Row
             title="Transparency"
             reset={
