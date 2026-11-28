@@ -10,9 +10,13 @@ approval channels, denial and cancellation fail closed.
 
 ## Enable
 
-This preview is **off by default**. Open **Settings → Voice & computer use** on
-this machine, turn on the switch in the **Computer use** title (Browser tools)
-and add allowed domains. The section
+**Browser on localhost** is on by default: every harness gets the browser tools,
+and they open this computer's own servers (`localhost`, `127.0.0.1`, `::1`, any
+port), so an agent can check the dev server it started. Turn it off in
+**Settings → Voice & computer use** (`localhost = false` under `[computer_use]`).
+
+Other sites are **off by default**. In the same page, turn on the switch in the
+**Computer use** title (Browser tools) and add allowed domains. The section
 reports when Chrome/Chromium needs installing. Every action asks for approval
 unless the thread holds a site grant (below).
 Only headless mode is currently supported. You can also edit your user
@@ -20,6 +24,7 @@ Only headless mode is currently supported. You can also edit your user
 
 ```toml
 [computer_use]
+localhost = true
 enabled = true
 allowed_domains = ["example.com", "*.example.org"]
 # Optional, when Chrome/Chromium is not in a standard macOS/Linux location:
@@ -32,7 +37,7 @@ or type into a CSS selector. Each step asks for approval, including reads and
 screenshots, until you allow the site for the thread. Auto-approve does not skip these cards on any harness,
 and a headless `rc` run, which has nobody to ask, refuses the tools. Plan mode
 refuses `browser_open`, `browser_click` and `browser_type`; reads and
-screenshots still ask. Turn `enabled` off to refuse subsequent calls. No browser is
+screenshots still ask. Turn `enabled` and `localhost` off to refuse subsequent calls. No browser is
 installed or launched until the first approved action.
 
 ### Allowing a site for a thread

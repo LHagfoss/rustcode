@@ -1829,7 +1829,7 @@ fn browser_open_schema() -> Value {
 }
 pub const BROWSER_OPEN: Tool = Tool {
     name: "browser_open",
-    description: "Use RustCode's isolated browser; requires computer_use.enabled and approval. See docs/computer-use.md.",
+    description: "Use RustCode's isolated browser; localhost by default, other sites need computer_use.enabled; always asks for approval. See docs/computer-use.md.",
     arguments: "{}",
     handler: browser_unavailable,
     requires_confirmation: true,
@@ -1850,7 +1850,7 @@ fn browser_read_schema() -> Value {
 }
 pub const BROWSER_READ: Tool = Tool {
     name: "browser_read",
-    description: "Use RustCode's isolated browser; requires computer_use.enabled and approval. See docs/computer-use.md.",
+    description: "Use RustCode's isolated browser; localhost by default, other sites need computer_use.enabled; always asks for approval. See docs/computer-use.md.",
     arguments: "{}",
     handler: browser_unavailable,
     requires_confirmation: true,
@@ -1871,7 +1871,7 @@ fn browser_screenshot_schema() -> Value {
 }
 pub const BROWSER_SCREENSHOT: Tool = Tool {
     name: "browser_screenshot",
-    description: "Use RustCode's isolated browser; requires computer_use.enabled and approval. See docs/computer-use.md.",
+    description: "Use RustCode's isolated browser; localhost by default, other sites need computer_use.enabled; always asks for approval. See docs/computer-use.md.",
     arguments: "{}",
     handler: browser_unavailable,
     requires_confirmation: true,
@@ -1892,7 +1892,7 @@ fn browser_click_schema() -> Value {
 }
 pub const BROWSER_CLICK: Tool = Tool {
     name: "browser_click",
-    description: "Use RustCode's isolated browser; requires computer_use.enabled and approval. See docs/computer-use.md.",
+    description: "Use RustCode's isolated browser; localhost by default, other sites need computer_use.enabled; always asks for approval. See docs/computer-use.md.",
     arguments: "{}",
     handler: browser_unavailable,
     requires_confirmation: true,
@@ -1913,7 +1913,7 @@ fn browser_type_schema() -> Value {
 }
 pub const BROWSER_TYPE: Tool = Tool {
     name: "browser_type",
-    description: "Use RustCode's isolated browser; requires computer_use.enabled and approval. See docs/computer-use.md.",
+    description: "Use RustCode's isolated browser; localhost by default, other sites need computer_use.enabled; always asks for approval. See docs/computer-use.md.",
     arguments: "{}",
     handler: browser_unavailable,
     requires_confirmation: true,
