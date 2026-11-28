@@ -184,6 +184,7 @@ pub fn run() {
             webview::display_info,
             webview::webview_blur,
             webview::window_theme,
+            webview::window_material,
             webview::open_new_window,
             webview::primary_window_label,
             crash_report::crash_report_status,

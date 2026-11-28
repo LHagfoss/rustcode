@@ -556,7 +556,7 @@ first render is already that platform.
 
 The in-app glass is the same on every platform: Windows (WebView2) blurs it
 like macOS, and Linux does wherever WebKitGTK composites, turning it solid
-elsewhere. The window material and the decorative blurs are macOS's alone. The chat background's Blur setting is not
+elsewhere. The window material is macOS's and Windows 11's; the decorative blurs are macOS's alone. The chat background's Blur setting is not
 painted there either: the effects worker bakes it into the picture once
 (`boxBlur` in `lib/bannerEffects.ts`).
 
@@ -566,7 +566,7 @@ painted there either: the effects worker bakes it into the picture once
 | Mono (`--font-mono`) | SF Mono, Menlo | Cascadia Mono, Consolas | JetBrains Mono, DejaVu Sans Mono |
 | Font smoothing | `antialiased` | system (ClearType) | system |
 | Glass | the recipe above | the recipe above | the recipe above; solid `surface-2` without compositing |
-| Window material | `sidebar` vibrancy, through the sidebar's tint | none (opaque window) | none |
+| Window material | `sidebar` vibrancy, through the sidebar's tint | Mica on Windows 11, through the sidebar's tint; none on Windows 10 | none |
 | Word reveal | fade + 4px blur | fade only | fade only |
 | Popovers, toasts, What's New open | scale + fade | scale + fade | slide/fade, no scale |
 
@@ -579,11 +579,16 @@ painted there either: the effects worker bakes it into the picture once
   `glass-filter` in `index.css`). The streaming reveal drops its 4px blur, and
   the new thread's banner turns its own blur and its glow off
   (`ui/NewThreadBanner.tsx`): the decorative blurs stay macOS's.
-- Windows' window is opaque (`"transparent": false` in
-  `tauri.windows.conf.json`): it has no material. The shell used to apply Mica
-  when it built the window, and the page showed it through the sidebar alone;
-  both are gone, since a material behind a solid page bought nothing and the
-  transparent window only added a fallback of its own. Windows has no native
+- Windows' window is transparent (`"transparent": true` in
+  `tauri.windows.conf.json`) and the shell applies Mica when it builds it
+  (`apply_material` in `src-tauri/src/webview.rs`, through
+  `window_vibrancy::apply_mica`, whose result is the real answer; tauri's
+  `set_effects` reports success on Windows 10 too). The page asks
+  `window_material` and only then sets `data-material`, so the sidebar shows
+  Mica in Settings › Appearance › Transparency, like macOS's vibrancy, and the
+  slider appears. Windows 10 has no Mica: the answer is `none` and the page
+  stays opaque over the transparent window. `window_theme` gives the window
+  the app's light or dark mode, so Mica is tinted to match. Windows has no native
   decorations either, so the shell draws the window's own minimize,
   maximize/restore and close at its top right (ui/WindowControls.tsx); Linux
   keeps its native title bar. Linux has no window material
