@@ -34,7 +34,8 @@ function openPane(permission: "accessibility" | "screen_recording") {
 
 /**
  * Settings › Voice & computer use › Desktop control: the switch for the
- * `computer_*` tools on this machine, and the macOS permissions they need.
+ * `computer_*` tools on this machine, and the macOS permissions they need
+ * (Windows asks for none).
  */
 export function DesktopControlGroup() {
   const { data, error, reload, setData } = useEngineData(
@@ -65,7 +66,8 @@ export function DesktopControlGroup() {
     );
   const enabled = settings.enabled === true;
   const supported = settings.supported === true;
-  const missing = settings.accessibility !== true || settings.screen_recording !== true;
+  const mac = settings.platform === "macos";
+  const missing = mac && (settings.accessibility !== true || settings.screen_recording !== true);
   const executable = typeof settings.executable === "string" ? settings.executable : null;
   const listedAs = settings.hosted === true ? "RustCode" : executable;
   const watching = supported && enabled && missing;
@@ -90,20 +92,24 @@ export function DesktopControlGroup() {
       {watching && <Recheck reload={reload} />}
       {supported && (
         <>
-          <PermissionRow
-            title="Accessibility"
-            subtitle="Needed to read apps and act on them."
-            granted={settings.accessibility}
-            enabled={enabled}
-            onOpen={() => openPane("accessibility")}
-          />
-          <PermissionRow
-            title="Screen Recording"
-            subtitle="Needed for window screenshots."
-            granted={settings.screen_recording}
-            enabled={enabled}
-            onOpen={() => openPane("screen_recording")}
-          />
+          {mac && (
+            <>
+              <PermissionRow
+                title="Accessibility"
+                subtitle="Needed to read apps and act on them."
+                granted={settings.accessibility}
+                enabled={enabled}
+                onOpen={() => openPane("accessibility")}
+              />
+              <PermissionRow
+                title="Screen Recording"
+                subtitle="Needed for window screenshots."
+                granted={settings.screen_recording}
+                enabled={enabled}
+                onOpen={() => openPane("screen_recording")}
+              />
+            </>
+          )}
           {watching && (
             <Row
               title="Turn RustCode on in each list"
@@ -116,7 +122,12 @@ export function DesktopControlGroup() {
             </Row>
           )}
           {enabled && (
-            <Limits settings={settings} pending={pending} save={(patch) => void save(enabled, patch)} />
+            <Limits
+              settings={settings}
+              mac={mac}
+              pending={pending}
+              save={(patch) => void save(enabled, patch)}
+            />
           )}
         </>
       )}
@@ -127,10 +138,12 @@ export function DesktopControlGroup() {
 /** The per-turn action cap and the apps that ask on every action. */
 function Limits({
   settings,
+  mac,
   pending,
   save,
 }: {
   settings: Record<string, unknown>;
+  mac: boolean;
   pending: boolean;
   save: (patch: Patch) => void;
 }) {
@@ -141,6 +154,7 @@ function Limits({
   const [capDraft, setCapDraft] = useState(String(cap));
   const [input, setInput] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
+  const example = mac ? "com.example.Vault" : "vault.exe";
   useEffect(() => setCapDraft(String(cap)), [cap]);
   function commitCap() {
     const next = Number(capDraft);
@@ -209,7 +223,11 @@ function Limits({
               event.preventDefault();
               const next = addBundleId(apps, input);
               if (!next) {
-                setFailure("Enter a bundle id not listed yet, such as com.example.Vault.");
+                setFailure(
+                  mac
+                    ? `Enter a bundle id not listed yet, such as ${example}.`
+                    : `Enter an app's file name not listed yet, such as ${example}.`,
+                );
                 return;
               }
               setFailure(null);
@@ -218,9 +236,9 @@ function Limits({
             }}
           >
             <input
-              aria-label="App bundle id"
+              aria-label={mac ? "App bundle id" : "App file name"}
               className="min-w-0 flex-1 rounded-lg bg-fill px-3 py-2 text-body text-fg"
-              placeholder="com.example.Vault"
+              placeholder={example}
               value={input}
               disabled={pending}
               onChange={(event) => setInput(event.target.value)}
