@@ -490,7 +490,7 @@ fn list_mcp_tools_schema() -> Value {
 
 pub const LIST_MCP_TOOLS: Tool = Tool {
     name: "list_mcp_tools",
-    description: "MCP tools and RustCode's browser_*/computer_* (server rustcode); not other built-ins, agents or shell. Take server names from the MCP Servers prompt list; never guess them. `select` returns exact schemas; `query` ranks matches. Listed schemas bind next request.",
+    description: "MCP tools only, not built-ins, agents or shell. Take server names from the MCP Servers prompt list; never guess them. `select` returns exact schemas; `query` ranks matches. Listed schemas bind next request.",
     arguments: r#"{"select":["server.tool"], "query":"capability words", "server":"name from the MCP Servers list", "limit":20}"#,
     handler: list_mcp_tools,
     requires_confirmation: false,
