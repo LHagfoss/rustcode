@@ -86,6 +86,7 @@ import { LinkStateIcon } from "./Links";
 import { COMMAND_MARK, CopyButton, Markdown } from "./Markdown";
 import { McpAppSlot } from "./McpAppView";
 import { ImageUnavailable, MessageGallery, useStoredImages } from "./MessageGallery";
+import { NoticeShell } from "./NoticeShell";
 import { PasteChip } from "./PasteChip";
 import { Callout, cx, Pill, Spinner, Tooltip } from "./primitives";
 import { turnActions, turnFooterHidden } from "./replyActions";
@@ -118,7 +119,6 @@ export const UserRow = memo(function UserRow({
   before,
   after,
   newDay,
-  stacked,
 }: {
   item: Item<"user">;
   threadId?: string;
@@ -135,8 +135,6 @@ export const UserRow = memo(function UserRow({
   after?: boolean;
   /** The first message of its day (`newDayMessages`): its time stays in view, with the day. */
   newDay?: boolean;
-  /** The row above is a wake divider too: this one joins its list instead of drawing its own rules. */
-  stacked?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const { text, paths, lost } = useMemo(() => splitImageMarkers(stripMarks(item.text)), [item.text]);
@@ -172,7 +170,7 @@ export const UserRow = memo(function UserRow({
   const storedPictures = useStoredImages(threadId ?? "", stored);
   // A turn the app woke the thread for (a delegate finished, or asks): a
   // divider row like a compaction, never a message that reads as the user's.
-  if (item.wake) return <WakeRow text={item.text} flat stacked={stacked} />;
+  if (item.wake) return <WakeRow text={item.text} flat />;
   // The app carrying the thread on after it compacted it: the same kind of divider.
   if (item.continued) {
     return <NoticeRow item={{ kind: "notice", id: item.id, text: noticeLine(item.text), tone: "info" }} />;
@@ -925,14 +923,13 @@ export { HandoffRow } from "./HandoffRow";
  * Its words come from the text alone (`state/wakeNotice.ts`), so a thread
  * reloaded from history shows the row it showed live.
  */
-export function WakeRow({ text, flat, stacked }: { text: string; flat?: boolean; stacked?: boolean }) {
+export function WakeRow({ text, flat }: { text: string; flat?: boolean }) {
   const notice = useMemo(() => wakeNotice(text), [text]);
   if (!notice) {
     const line = wakeLine(text);
     return (
       <NoticeRow
         flat={flat}
-        stacked={stacked}
         event={pullRequestEvent(line)}
         item={{ kind: "notice", id: "wake", text: line, tone: "info" }}
       />
@@ -943,12 +940,7 @@ export function WakeRow({ text, flat, stacked }: { text: string; flat?: boolean;
   const icons = marks.length ? marks : askingMarks;
   return (
     <Tooltip label={text}>
-      <div
-        role="separator"
-        aria-label={text}
-        className={cx("flex items-center gap-3 text-caption text-fg-muted", flat ? "py-0" : "py-1")}
-      >
-        <span className="h-px flex-1 bg-border" />
+      <NoticeShell label={text} flat={flat}>
         <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
           {icons.length ? (
             icons.map((d, i) => (
@@ -986,8 +978,7 @@ export function WakeRow({ text, flat, stacked }: { text: string; flat?: boolean;
             </>
           )}
         </span>
-        <span className="h-px flex-1 bg-border" />
-      </div>
+      </NoticeShell>
     </Tooltip>
   );
 }
@@ -996,15 +987,12 @@ export function NoticeRow({
   item,
   action,
   flat,
-  stacked,
   event,
 }: {
   item: Item<"notice">;
   action?: ReactNode;
   /** A wake divider sits in the transcript's own rhythm, without the padding a card needs. */
   flat?: boolean;
-  /** Under another divider: one more line of the same list, without rules of its own. */
-  stacked?: boolean;
   /** What a pull request did, so a merge and a failure do not look alike. */
   event?: PullRequestEvent;
 }) {
@@ -1015,27 +1003,20 @@ export function NoticeRow({
   );
   if (item.tone === "info")
     return (
-      <div
-        className={cx("flex items-center gap-3 text-caption text-fg-muted", flat ? "py-0" : "py-1")}
-        role="separator"
-      >
-        <span className={cx("h-px flex-1", !stacked && "bg-border")} />
-        <span className={cx("flex min-w-0 items-center gap-1.5", event === "failed" && "text-fg")}>
-          {item.progress ? <Spinner size={12} /> : <NoticeIcon event={event} />}
-          <span className="truncate">{item.text}</span>
-          {times}
-          {item.setting === "auto-compact" && (
-            <button
-              type="button"
-              onClick={() => openSettings("general")}
-              className="shrink-0 rounded-sm text-fg-faint underline-offset-2 hover:text-fg hover:underline"
-            >
-              Auto-compact setting
-            </button>
-          )}
-        </span>
-        <span className={cx("h-px flex-1", !stacked && "bg-border")} />
-      </div>
+      <NoticeShell flat={flat} strong={event === "failed"}>
+        {item.progress ? <Spinner size={12} /> : <NoticeIcon event={event} />}
+        <span className="truncate">{item.text}</span>
+        {times}
+        {item.setting === "auto-compact" && (
+          <button
+            type="button"
+            onClick={() => openSettings("general")}
+            className="shrink-0 rounded-sm text-fg-faint underline-offset-2 hover:text-fg hover:underline"
+          >
+            Auto-compact setting
+          </button>
+        )}
+      </NoticeShell>
     );
   return (
     <Callout tone="warning" action={action}>
