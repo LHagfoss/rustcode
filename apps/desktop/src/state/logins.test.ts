@@ -236,6 +236,18 @@ describe("a thread started by another thread", () => {
     });
   });
 
+  test("a delegate never starts on the bare sign-in or a signed-out login", () => {
+    const h = claude([account("work", "needs_login"), account("home")]);
+    expect(childAccountFor(h, undefined, undefined, {})).toEqual({ account: "home" });
+    expect(childAccountFor(h, "work", undefined, {})).toEqual({
+      refused: { kind: "signedOut", account: "work", name: "work", available: ["work", "home"] },
+    });
+    const allOut = claude([account("work", "needs_login")]);
+    expect(childAccountFor(allOut, undefined, undefined, {})).toEqual({
+      refused: { kind: "signedOut", account: "work", name: "work", available: ["work"] },
+    });
+  });
+
   test("refuses an ambiguous name rather than picking one login", () => {
     // Two logins whose display name is the same.
     const h = claude([
