@@ -1231,7 +1231,7 @@ pub(crate) fn attach_screenshot(
     match save_image(&bytes, extension) {
         Ok(path) => (
             ToolExecutionOutput::success(format!(
-                "Captured the browser viewport ({} KB {}); the image is attached after this tool result.",
+                "Captured the screenshot ({} KB {}); the image is attached after this tool result.",
                 bytes.len().div_ceil(1024),
                 extension.to_ascii_uppercase()
             )),

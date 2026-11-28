@@ -174,7 +174,8 @@ What the first slice built, and where it departs from the plan above:
   calls on apps in one turn, counted on the calling computer and reset when the next turn
   starts; `sensitive_apps` adds bundle ids to the fixed list that asks every time. Both are set
   in Settings › Voice & computer use › Desktop control.
-- **Not yet:** the built-in harness's tools.
+- **Built-in harness:** the `computer_*` tools are built-ins loaded on demand through the MCP menu
+  (`tools/computer.rs`), with the same approval card, cap and record; no `machine` argument.
 
 ## Consequences
 
