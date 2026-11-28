@@ -110,7 +110,7 @@ export class MockMachine {
       "resume-after-restart": studio,
       "continue-after-limit": true,
       "merge-when-green": false,
-      "auto-compact-mode": studio ? "size" : "cache",
+      "auto-compact-mode": studio ? "size" : "off",
       "auto-compact-threshold": studio ? 150_000 : 200_000,
       orchestration: true,
       "delegates-total": 8,

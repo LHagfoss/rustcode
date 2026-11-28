@@ -174,6 +174,8 @@ What the first slice built, and where it departs from the plan above:
   calls on apps in one turn, counted on the calling computer and reset when the next turn
   starts; `sensitive_apps` adds bundle ids to the fixed list that asks every time. Both are set
   in Settings › Voice & computer use › Desktop control.
+- **Built-in harness:** the `computer_*` tools are built-ins loaded on demand through the MCP menu
+  (`tools/computer.rs`), with the same approval card, cap and record; no `machine` argument.
 - **Windows (2026-11-28).** `computer_worker/win/` implements every op with the `windows`
   crate rather than `xcap` and `enigo`, for the same reason as on macOS: UI Automation
   patterns act on an element without input, and window messages posted to the target
@@ -181,7 +183,7 @@ What the first slice built, and where it departs from the plan above:
   with `PW_RENDERFULLCONTENT` captures covered windows. `SendInput` is the `foreground: true`
   path. App keys are lower-case executable names. No hosted worker, agent cursor or
   permission prompt: Windows has no TCC, and UIPI refusals surface as an error.
-- **Not yet:** the built-in harness's tools; Linux; the agent cursor on Windows.
+- **Not yet:** Linux; the agent cursor on Windows.
 
 ## Consequences
 

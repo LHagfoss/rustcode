@@ -3620,6 +3620,8 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tokio",
  "trash",
+ "window-vibrancy",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

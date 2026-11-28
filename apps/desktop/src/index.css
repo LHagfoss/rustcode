@@ -1792,9 +1792,9 @@
 }
 
 /*
- * The window's own material behind the sidebar: macOS's `sidebar` vibrancy (tauri.conf.json), the
- * system's real blur of what is behind the window. `data-material` on <html> (lib/material.ts) is
- * set only where the shell has one, so a browser, Windows and Linux keep the opaque sidebar. The
+ * The window's own material behind the sidebar: macOS's `sidebar` vibrancy (tauri.conf.json) or
+ * Windows 11's Mica, the system's real blur of what is behind the window. `data-material` on <html>
+ * (lib/material.ts) is set only where the shell has one, so a browser and Linux keep it opaque. The
  * page itself stays transparent there, the main pane keeps its opaque `bg`, and the sidebar takes
  * Settings › Appearance › Transparency, which applies to it alone. Reduce transparency makes it solid again (the rule above,
  * which this one's `:not` defers to).

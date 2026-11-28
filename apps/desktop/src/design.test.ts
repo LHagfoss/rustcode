@@ -400,7 +400,7 @@ describe("design system", () => {
     }
   });
 
-  test("Windows and Linux keep the glass, and only macOS has a window material", () => {
+  test("Windows and Linux keep the glass, and only macOS and Windows have a window material", () => {
     const css = readFileSync(join(SRC, "index.css"), "utf8");
     // The solid fallback is Reduce transparency's alone: Windows (WebView2) blurs like macOS, and
     // Linux turns it on through the class where WebKitGTK does not composite (lib/transparency.ts).
@@ -448,7 +448,7 @@ describe("design system", () => {
     expect(block(':root:is([data-platform="windows"], [data-platform="linux"]) .rc-reveal')).toContain(
       "animation-name: rc-fade;",
     );
-    // Only the macOS window's vibrancy shows through, behind the sidebar alone, in its own
+    // Only the window's material shows through, behind the sidebar alone, in its own
     // Transparency, and never under Reduce transparency (lib/material.ts sets the attribute).
     const material = ":root[data-material]:not(.reduce-transparency)";
     expect(block(`${material} {`)).toContain("var(--rc-sidebar) calc(100% - 0.92 * var(--rc-transparency)),");
@@ -457,7 +457,7 @@ describe("design system", () => {
     expect(css).toContain("--rc-glass-alpha: 72%;");
     const config = (name: string) =>
       JSON.parse(readFileSync(join(SRC, `../src-tauri/${name}`), "utf8")).app.windows[0];
-    expect(config("tauri.windows.conf.json").transparent).toBe(false);
+    expect(config("tauri.windows.conf.json").transparent).toBe(true);
     expect(config("tauri.linux.conf.json").transparent).toBe(false);
     // Windows draws its own title bar (ui/WindowControls.tsx), so it has no native decorations
     // and no native title; Linux keeps both.
