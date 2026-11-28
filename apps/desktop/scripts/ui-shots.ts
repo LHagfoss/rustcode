@@ -44,7 +44,7 @@ const VIEWS: View[] = [
     query: "?platform=windows",
     open: async (page) => {
       await openThread(page);
-      await page.getByRole("button", { name: "Thread info", exact: true }).first().click();
+      await page.locator("main header").getByRole("button", { name: "Thread info", exact: true }).click();
       await page.clock.runFor(1_000);
       await page.getByRole("complementary", { name: "Side panel" }).waitFor();
     },
