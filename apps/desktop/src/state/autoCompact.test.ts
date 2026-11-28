@@ -1,10 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
-  AUTO_COMPACT_CACHE_IDLE_MS,
-  AUTO_COMPACT_CACHE_THRESHOLD,
-  AUTO_COMPACT_CACHE_WINDOW_MS,
+  AUTO_COMPACT_AFTER_TURN_MS,
   AUTO_COMPACT_DEFAULT_THRESHOLD,
-  AUTO_COMPACT_FOLLOW_UP_MS,
   type AutoCompactInput,
   autoCompactDecision,
   autoCompactingText,
@@ -37,7 +34,6 @@ const input = (over: Partial<AutoCompactInput> = {}): AutoCompactInput => ({
   waiting: false,
   limitWaiting: false,
   snoozed: false,
-  unread: false,
   typing: false,
   compactedThisIdle: false,
   delegated: false,
@@ -65,8 +61,9 @@ describe("auto-compact settings", () => {
     // A stored choice is kept, whatever the default is now.
     expect(parseAutoCompactSettings('"size"')).toEqual({ mode: "size", threshold: 150_000 });
     expect(parseAutoCompactSettings('{"mode":"size","threshold":150000}').mode).toBe("size");
-    // A mode written by a build whose default was the cache rule is kept: it was chosen then.
-    expect(parseAutoCompactSettings('{"mode":"cache","threshold":150000}').mode).toBe("cache");
+    // The retired "Also before the cache expires" mode reads as the after-turn rule.
+    expect(parseAutoCompactSettings('{"mode":"cache","threshold":150000}').mode).toBe("size");
+    expect(parseAutoCompactSettings('"cache"').mode).toBe("size");
     expect(parseAutoCompactSettings("nonsense")).toEqual(DEFAULT_AUTO_COMPACT);
   });
 
@@ -76,24 +73,22 @@ describe("auto-compact settings", () => {
     expect(clampAutoCompactThreshold(Number.NaN)).toBe(150_000);
   });
 
-  test("per-harness defaults: Claude both rules, Codex only the cache rule, the built-in none", () => {
-    expect(autoCompactPolicy("claude-code", "acp")).toEqual({ size: true, cache: true });
-    expect(autoCompactPolicy("codex", "codex")).toEqual({ size: false, cache: true });
-    expect(autoCompactPolicy("rustcode", "builtin")).toEqual({ size: false, cache: false });
-    expect(autoCompactPolicy("gemini", "acp")).toEqual({ size: true, cache: false });
+  test("every harness that can compact gets the rule, except the built-in one", () => {
+    expect(autoCompactPolicy("claude-code", "acp")).toEqual({ size: true });
+    expect(autoCompactPolicy("codex", "codex")).toEqual({ size: true });
+    expect(autoCompactPolicy("rustcode", "builtin")).toEqual({ size: false });
+    expect(autoCompactPolicy("gemini", "acp")).toEqual({ size: true });
   });
 });
 
-describe("rule 1: the context size after a turn", () => {
-  test("rule 1 compacts at once at the threshold and never below it", () => {
-    // 149,999 is below the size threshold, and the default mode has no cache rule to wait for.
+describe("the context size after a turn", () => {
+  test("compacts at once at the threshold and never below it", () => {
     expect(autoCompactDecision(input({ usedTokens: 149_999 }))).toMatchObject({
       action: "none",
       reason: "below the threshold",
     });
     expect(autoCompactDecision(input({ usedTokens: 150_000 }))).toEqual({
       action: "compact",
-      rule: "size",
       before: 150_000,
     });
   });
@@ -131,22 +126,6 @@ describe("rule 1: the context size after a turn", () => {
       action: "none",
       reason: "thread snoozed",
     });
-    // Not while the answer it would rewrite is still unread, on either rule.
-    expect(autoCompactDecision(input({ unread: true, usedTokens: 200_000 }))).toMatchObject({
-      action: "none",
-      reason: "the last answer is unread",
-    });
-    expect(
-      autoCompactDecision(
-        input({
-          unread: true,
-          usedTokens: 80_000,
-          settings: { mode: "cache", threshold: 150_000 },
-          idleSince: NOW,
-          now: NOW + AUTO_COMPACT_CACHE_IDLE_MS,
-        }),
-      ),
-    ).toMatchObject({ action: "none", reason: "the last answer is unread" });
   });
 
   test("stops for the user, a settled thread, a delegate nobody talks to, and a second time", () => {
@@ -176,112 +155,34 @@ describe("rule 1: the context size after a turn", () => {
       action: "none",
       reason: "harness cannot compact",
     });
-    expect(autoCompactDecision(input({ policy: { size: false, cache: false } }))).toMatchObject({
+    expect(autoCompactDecision(input({ policy: { size: false } }))).toMatchObject({
       action: "none",
       reason: "nothing to do on this harness",
     });
   });
 });
 
-describe("rule 2: before the prompt cache expires", () => {
-  const cache = { ...SIZE_ON, mode: "cache" as const };
-
-  test("waits until 4.5 minutes after the turn and then compacts above 60k", () => {
-    const idleSince = NOW;
-    const early = autoCompactDecision(
-      input({ settings: cache, idleSince, now: idleSince + 60_000, usedTokens: 80_000 }),
-    );
-    expect(early).toEqual({
-      action: "wait",
-      rule: "cache",
-      at: idleSince + AUTO_COMPACT_CACHE_IDLE_MS,
-      before: 80_000,
-    });
-    expect(
-      autoCompactDecision(
-        input({
-          settings: cache,
-          idleSince,
-          now: idleSince + AUTO_COMPACT_CACHE_IDLE_MS,
-          usedTokens: 80_000,
-        }),
-      ),
-    ).toEqual({ action: "compact", rule: "cache", before: 80_000 });
+describe("only right after a turn, while the cache is warm", () => {
+  test("an unread answer does not hold it back: it compacts before the reader comes back", () => {
+    expect(autoCompactDecision(input({ usedTokens: 200_000 })).action).toBe("compact");
   });
 
-  test("the deadline is a window, so a late wake does not compact with a cold cache", () => {
-    const idleSince = NOW;
+  test("opening, reading or coming back to a thread later never compacts it", () => {
     expect(
-      autoCompactDecision(
-        input({
-          settings: cache,
-          idleSince,
-          now: idleSince + AUTO_COMPACT_CACHE_IDLE_MS + AUTO_COMPACT_CACHE_WINDOW_MS,
-          usedTokens: 80_000,
-        }),
-      ),
-    ).toMatchObject({ action: "compact", rule: "cache" });
+      autoCompactDecision(input({ usedTokens: 200_000, idleSince: NOW - AUTO_COMPACT_AFTER_TURN_MS })).action,
+    ).toBe("compact");
     expect(
-      autoCompactDecision(
-        input({
-          settings: cache,
-          idleSince,
-          now: idleSince + AUTO_COMPACT_CACHE_IDLE_MS + AUTO_COMPACT_CACHE_WINDOW_MS + 1,
-          usedTokens: 80_000,
-        }),
-      ),
-    ).toMatchObject({ action: "none", reason: "cache window passed" });
-  });
-
-  test("the cache threshold is the smaller 60k even when the size threshold is larger", () => {
-    const idleSince = NOW;
-    expect(
-      autoCompactDecision(
-        input({
-          settings: cache,
-          idleSince,
-          now: idleSince + AUTO_COMPACT_CACHE_IDLE_MS,
-          usedTokens: 59_999,
-        }),
-      ).action,
-    ).toBe("none");
-    expect(AUTO_COMPACT_CACHE_THRESHOLD).toBe(60_000);
-  });
-
-  test("a thread nobody followed up for an hour does not pay for the summary", () => {
-    const idleSince = NOW - AUTO_COMPACT_FOLLOW_UP_MS - 1;
-    expect(
-      autoCompactDecision(input({ settings: cache, idleSince, now: NOW, usedTokens: 80_000 })),
-    ).toMatchObject({
+      autoCompactDecision(input({ usedTokens: 200_000, idleSince: NOW - AUTO_COMPACT_AFTER_TURN_MS - 1 })),
+    ).toMatchObject({ action: "none", reason: "the turn ended too long ago" });
+    expect(autoCompactDecision(input({ usedTokens: 200_000, idleSince: undefined }))).toMatchObject({
       action: "none",
-      reason: "no follow-up within the hour",
+      reason: "no turn ended",
     });
   });
 
-  test("the default size-only mode never waits for the cache", () => {
-    expect(
-      autoCompactDecision(
-        input({
-          settings: SIZE_ON,
-          usedTokens: 80_000,
-          idleSince: NOW,
-          now: NOW + 60_000,
-        }),
-      ).action,
-    ).toBe("none");
-  });
-
-  test("Codex gets the cache rule but not the size rule", () => {
+  test("Codex gets the rule too", () => {
     const policy = autoCompactPolicy("codex", "codex");
-    const at = NOW + 60_000;
-    expect(
-      autoCompactDecision(input({ policy, settings: cache, usedTokens: 200_000, idleSince: NOW, now: at }))
-        .action,
-    ).toBe("wait");
-    expect(
-      autoCompactDecision(input({ policy, settings: cache, usedTokens: 80_000, idleSince: NOW, now: at }))
-        .action,
-    ).toBe("wait");
+    expect(autoCompactDecision(input({ policy, usedTokens: 200_000 })).action).toBe("compact");
   });
 });
 
@@ -299,18 +200,15 @@ describe("what the thread shows", () => {
   });
 
   test("the divider says RustCode started the compaction, and why", () => {
-    expect(autoCompactingText("size", 150_000)).toBe("Compacting context (auto, over 150k)…");
-    expect(autoCompactingText("cache", 150_000)).toBe("Compacting context (auto, before the cache expires)…");
+    expect(autoCompactingText(150_000)).toBe("Compacting context (auto, over 150k)…");
   });
 
-  test("the context bar marks the threshold only while rule 1 applies", () => {
+  test("the context bar marks the threshold only while the rule applies", () => {
     const claude = autoCompactPolicy("claude-code", "acp");
     expect(autoCompactMark(DEFAULT_AUTO_COMPACT, claude)).toBeUndefined();
     expect(autoCompactMark(SIZE_ON, claude)).toBe(150_000);
     expect(autoCompactMark({ mode: "off", threshold: 150_000 }, claude)).toBeUndefined();
-    expect(
-      autoCompactMark({ mode: "cache", threshold: 150_000 }, autoCompactPolicy("codex", "codex")),
-    ).toBeUndefined();
+    expect(autoCompactMark(SIZE_ON, autoCompactPolicy("rustcode", "builtin"))).toBeUndefined();
   });
 });
 
