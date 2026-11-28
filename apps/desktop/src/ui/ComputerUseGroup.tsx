@@ -54,7 +54,7 @@ export function ComputerUseGroup() {
     <>
       <Group
         title="Browser on localhost"
-        hint="Let every harness open this computer's dev servers (localhost, 127.0.0.1) in an isolated headless browser. On by default."
+        hint="Let Claude Code, Codex and other harnesses open this computer's dev servers (localhost, 127.0.0.1) in an isolated headless browser. On by default."
         enabled={localhost}
         onEnabledChange={(value) => {
           if (!pending) void save(current, entries, actions, value);

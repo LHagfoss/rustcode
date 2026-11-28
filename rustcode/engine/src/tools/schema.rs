@@ -1022,7 +1022,7 @@ fn builtin_is_advertised(tool: &super::Tool, policy: ToolSchemaPolicy) -> bool {
         }
         ToolSchemaProfile::Subagent => !ROOT_ONLY_TOOLS.contains(&tool.name),
     };
-    !((crate::computer_use::is_tool(tool.name) && !crate::computer_use::Settings::load().active())
+    !((crate::computer_use::is_tool(tool.name) && !crate::computer_use::Settings::load().enabled)
         || (tool.name == "set_session_title" && !policy.include_session_title_tool)
         || (tool.name == crate::preview::PREVIEW_TOOL_NAME && !policy.include_preview_tool)
         || (tool.name == crate::smart_ui::PREVIEW_TOOL_NAME

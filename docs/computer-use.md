@@ -10,10 +10,13 @@ approval channels, denial and cancellation fail closed.
 
 ## Enable
 
-**Browser on localhost** is on by default: every harness gets the browser tools,
+**Browser on localhost** is on by default: every external harness (Claude Code,
+Codex and the others) gets the browser tools over MCP,
 and they open this computer's own servers (`localhost`, `127.0.0.1`, `::1`, any
 port), so an agent can check the dev server it started. Turn it off in
 **Settings → Voice & computer use** (`localhost = false` under `[computer_use]`).
+The built-in harness offers them only with the sites switch below on: its tool
+schema has a byte budget they do not fit in.
 
 Other sites are **off by default**. In the same page, turn on the switch in the
 **Computer use** title (Browser tools) and add allowed domains. The section
