@@ -52,6 +52,14 @@ png = "0.18"
 # Trash, the macOS volume's Trash), where it can be put back.
 trash = "5.3"
 
+# The registry's PATH and the environment-change broadcast (src/win_path.rs).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_Registry",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
 # The web view's frame-rate preference (src/webview.rs); the versions tauri/wry already use.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "=0.6.5"

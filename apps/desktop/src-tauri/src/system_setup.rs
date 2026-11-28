@@ -701,6 +701,8 @@ fn apply_user_path() -> Result<String, String> {
     )
     .ok_or("`reg` did not answer.")?;
     if out.status.success() {
+        crate::win_path::announce_environment_change();
+        crate::win_path::refresh_process_path();
         Ok(format!(
             "Added {dir} to your user PATH. Open a new terminal to use it."
         ))
