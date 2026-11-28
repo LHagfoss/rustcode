@@ -1023,8 +1023,17 @@ mod tests {
 
     #[test]
     fn tools_are_hidden_while_off() {
-        assert!(tools(&DesktopSettings { enabled: false }).is_empty());
-        let listed = tools(&DesktopSettings { enabled: true });
+        assert!(
+            tools(&DesktopSettings {
+                enabled: false,
+                ..Default::default()
+            })
+            .is_empty()
+        );
+        let listed = tools(&DesktopSettings {
+            enabled: true,
+            ..Default::default()
+        });
         if computer_worker::unsupported_reason().is_none() {
             assert_eq!(listed.len(), NAMES.len());
         } else {
