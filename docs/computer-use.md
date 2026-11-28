@@ -207,8 +207,13 @@ RustCode desktop app is open on the Mac and Desktop control is switched on
 there:
 
 - On machines where desktop control is off or unsupported locally, the seven
-  `computer_*` tools remain discoverable through `tool_search` (`computer`)
-  whenever an app supporting orchestration version 23 or newer is attached.
+  `computer_*` tools are still listed to every harness (Claude Code, Codex
+  and the others) whenever an app supporting orchestration version 23 or
+  newer is attached; a harness given the short deferred list finds them with
+  `tool_search` (`computer`). The MCP instructions tell the agent to use them
+  for any request to work in the user's apps, with `machine` when the user's
+  computer is not the one the thread runs on, even when its harness has no
+  computer-use tools of its own.
 - The call routes from the remote thread's engine through the RustCode app on
   the controlled computer to that computer's local engine
   (`_rustcode/desktop/call`).

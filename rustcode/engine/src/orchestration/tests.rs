@@ -446,9 +446,24 @@ fn the_mcp_instructions_fit_what_a_client_keeps() {
         "it does not merge, push or clean anything up",
         "Name this thread first",
         CREATE_LOOP,
+        "`computer_windows`",
+        "as `machine`",
     ] {
         assert!(text.contains(said), "{said}");
     }
+}
+
+/// A thread on a server reaches the paired Mac's desktop, so a harness that
+/// only calls the tools it was listed (Claude Code) must find them there.
+#[test]
+fn a_full_tool_list_holds_the_desktop_tools_once_with_machine() {
+    let listed = mcp_server::all_tools(VERSION, mcp_server::Offered::default());
+    let windows: Vec<_> = listed
+        .iter()
+        .filter(|tool| tool["name"] == "computer_windows")
+        .collect();
+    assert_eq!(windows.len(), 1, "{windows:?}");
+    assert!(windows[0]["inputSchema"]["properties"]["machine"].is_object());
 }
 
 #[test]
@@ -1835,5 +1850,54 @@ fn a_wait_defaults_to_a_long_one() {
     assert_eq!(
         requested_wait(WAIT_SESSION, &json!({"link_id": "a/1"})),
         Some(Duration::from_millis(20 * 60 * 1000))
+    );
+}
+
+#[test]
+fn the_core_list_leaves_out_the_tools_few_threads_call() {
+    let list = |core_only| {
+        mcp_server::all_tools(
+            VERSION,
+            mcp_server::Offered {
+                core_only,
+                ..mcp_server::Offered::default()
+            },
+        )
+    };
+    let names = |tools: &[serde_json::Value]| -> Vec<String> {
+        tools
+            .iter()
+            .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
+            .collect()
+    };
+    let (core, all) = (list(true), list(false));
+    assert_eq!(all.len() - core.len(), EXTRA_TOOL_NAMES.len());
+    let (core_names, all_names) = (names(&core), names(&all));
+    for kept in ["start_session", "wait_session", "manage_settings"] {
+        let kept = mcp_names::public_tool(kept);
+        assert!(core_names.contains(&kept.to_owned()), "{kept}");
+    }
+    for left_out in ["run_workflow", "schedule_task", "handoff_worktree"] {
+        let left_out = mcp_names::public_tool(left_out);
+        assert!(!core_names.contains(&left_out.to_owned()), "{left_out}");
+        assert!(all_names.contains(&left_out.to_owned()), "{left_out}");
+    }
+    let bytes = |tools: &[serde_json::Value]| {
+        let others: Vec<_> = tools
+            .iter()
+            .filter(|tool| {
+                !tool["name"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .starts_with("computer_")
+            })
+            .collect();
+        serde_json::to_vec(&others).unwrap().len()
+    };
+    assert!(
+        bytes(&core) * 4 <= bytes(&all) * 3,
+        "the core list is {} of {} bytes",
+        bytes(&core),
+        bytes(&all)
     );
 }
