@@ -25,17 +25,28 @@ function chromePath(): string | undefined {
   return process.env.E2E_CHROME || CHROME_PATHS.find((path) => existsSync(path));
 }
 
-type View = { name: string; title: string; open: (page: Page) => Promise<void> };
+/** A view; `query` is added to the page's URL, as `?platform=windows` for Windows' own chrome. */
+type View = { name: string; title: string; query?: string; open: (page: Page) => Promise<void> };
+
+async function openThread(page: Page) {
+  await page.locator("aside").getByText("Bump the bun lockfile").click();
+  await page.clock.runFor(2_000);
+  await page.locator("main").getByText("Worked for 9s").waitFor();
+}
 
 const VIEWS: View[] = [
   { name: "home", title: "New thread", open: async () => {} },
+  { name: "thread", title: "Thread", open: openThread },
   {
-    name: "thread",
-    title: "Thread",
+    // Windows draws its own window controls at the top right, over the side panel's card.
+    name: "thread-panel-windows",
+    title: "Thread with its panel, Windows",
+    query: "?platform=windows",
     open: async (page) => {
-      await page.locator("aside").getByText("Bump the bun lockfile").click();
-      await page.clock.runFor(2_000);
-      await page.locator("main").getByText("Worked for 9s").waitFor();
+      await openThread(page);
+      await page.getByRole("button", { name: "Thread info", exact: true }).first().click();
+      await page.clock.runFor(1_000);
+      await page.getByRole("complementary", { name: "Side panel" }).waitFor();
     },
   },
   {
@@ -85,7 +96,7 @@ async function capture(url: string, dir: string) {
         const page = await context.newPage();
         await page.clock.install({ time: FIXED_TIME });
         try {
-          await page.goto(url);
+          await page.goto(`${url.replace(/\/$/, "")}/${view.query ?? ""}`);
           await page.clock.runFor(5_000);
           await page.getByRole("textbox", { name: "Message" }).waitFor({ timeout: 20_000 });
           await view.open(page);

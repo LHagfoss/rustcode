@@ -31,9 +31,9 @@ export function appPlatform(): Platform {
 }
 
 /**
- * A dev build's `?platform=mac|windows|linux`: the mock window has no web view of its own, so
- * this is how the shell's Windows chrome is looked at. Nothing, in a built app or for an
- * unknown name.
+ * A dev or mock build's `?platform=mac|windows|linux`: the mock window and CI's UI screenshots
+ * have no web view of their own, so this is how the shell's Windows chrome is looked at.
+ * Nothing, in a built app or for an unknown name.
  */
 export function platformOverride(search: string, dev: boolean): Platform | null {
   if (!dev) return null;
@@ -41,9 +41,20 @@ export function platformOverride(search: string, dev: boolean): Platform | null 
   return name === "mac" || name === "windows" || name === "linux" ? name : null;
 }
 
+/** Whether this build takes `?platform=`: a dev server or the mock, never the app itself. */
+function takesOverride(): boolean {
+  return import.meta.env.DEV || import.meta.env.VITE_TRANSPORT === "mock";
+}
+
+/** The platform the page starts as: the override when one is asked for, else the web view's own. */
+export function initialPlatform(): Platform {
+  if (typeof window === "undefined") return "mac";
+  return platformOverride(window.location.search, takesOverride()) ?? currentPlatform();
+}
+
 /** Sets `data-platform` on <html>; call before the first render, so nothing paints in the wrong look. */
 export function applyPlatform(): Platform {
-  const platform = platformOverride(window.location.search, import.meta.env.DEV) ?? currentPlatform();
+  const platform = initialPlatform();
   document.documentElement.dataset.platform = platform;
   return platform;
 }
