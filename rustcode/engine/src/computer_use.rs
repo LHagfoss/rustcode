@@ -446,19 +446,43 @@ pub(crate) fn executable(settings: &Settings) -> Option<PathBuf> {
     settings
         .executable
         .clone()
-        .or_else(|| {
-            [
-                "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-                "/Applications/Chromium.app/Contents/MacOS/Chromium",
-                "/usr/bin/chromium",
-                "/usr/bin/chromium-browser",
-                "/usr/bin/google-chrome",
-            ]
-            .iter()
-            .map(PathBuf::from)
-            .find(|p| p.is_file())
-        })
+        .or_else(|| browser_candidates().into_iter().find(|p| p.is_file()))
         .filter(|path| path.is_file())
+}
+
+/// Where Chrome, Chromium or (on Windows, where it is always installed)
+/// Microsoft Edge usually live, in the order they are preferred.
+fn browser_candidates() -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = [
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Chromium.app/Contents/MacOS/Chromium",
+        "/usr/bin/chromium",
+        "/usr/bin/chromium-browser",
+        "/usr/bin/google-chrome",
+    ]
+    .iter()
+    .map(PathBuf::from)
+    .collect();
+    if cfg!(windows) {
+        let roots: Vec<PathBuf> = ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"]
+            .iter()
+            .filter_map(std::env::var_os)
+            .map(PathBuf::from)
+            .collect();
+        found = windows_browsers(&roots);
+    }
+    found
+}
+
+fn windows_browsers(roots: &[PathBuf]) -> Vec<PathBuf> {
+    [
+        "Google/Chrome/Application/chrome.exe",
+        "Chromium/Application/chrome.exe",
+        "Microsoft/Edge/Application/msedge.exe",
+    ]
+    .iter()
+    .flat_map(|relative| roots.iter().map(move |root| root.join(relative)))
+    .collect()
 }
 
 async fn start(settings: &Settings, session_id: String) -> Result<Browser, String> {
@@ -1150,7 +1174,8 @@ fn sweep_stale_profiles(root: &std::path::Path, alive: impl Fn(u32) -> bool) {
 
 #[cfg(test)]
 mod lifecycle_tests {
-    use super::{Browser, OWNER_FILE, sweep_stale_profiles};
+    use super::{Browser, OWNER_FILE, sweep_stale_profiles, windows_browsers};
+    use std::path::PathBuf;
 
     #[test]
     fn sweep_removes_only_profiles_of_engines_that_stopped() {
@@ -1177,6 +1202,26 @@ mod lifecycle_tests {
             "a fresh profile without an owner may be starting"
         );
         assert!(other.exists(), "only profile directories are touched");
+    }
+
+    #[test]
+    fn windows_prefers_chrome_and_falls_back_to_edge() {
+        let roots = [PathBuf::from("C:/Program Files"), PathBuf::from("C:/Local")];
+        let found = windows_browsers(&roots);
+        assert_eq!(
+            found[0],
+            PathBuf::from("C:/Program Files/Google/Chrome/Application/chrome.exe")
+        );
+        assert_eq!(
+            found[1],
+            PathBuf::from("C:/Local/Google/Chrome/Application/chrome.exe")
+        );
+        assert!(
+            found
+                .last()
+                .unwrap()
+                .ends_with("Microsoft/Edge/Application/msedge.exe")
+        );
     }
 
     #[cfg(unix)]

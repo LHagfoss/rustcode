@@ -31,7 +31,7 @@ use std::{
 use tokio_util::sync::CancellationToken;
 
 /// `[desktop_control]` in the user's config.toml. On unless the user turned it
-/// off: macOS permissions and the per-app approval card still gate every action.
+/// off: the OS's permissions and the per-app approval card still gate every action.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct DesktopSettings {
@@ -100,7 +100,9 @@ const MAX_REMOTE_IMAGE_BYTES: usize = 600 * 1024;
 const DEFAULT_MAX_ACTIONS: u32 = 200;
 const MAX_ACTIONS_CEILING: u64 = 10_000;
 /// Apps that ask on every action, whatever the thread was allowed.
-const SENSITIVE: [&str; 9] = [
+/// macOS bundle ids and Windows executable names (lower case, as the
+/// Windows worker reports them).
+const SENSITIVE: [&str; 18] = [
     "com.apple.keychainaccess",
     "com.apple.Passwords",
     "com.apple.systempreferences",
@@ -110,6 +112,15 @@ const SENSITIVE: [&str; 9] = [
     "com.bitwarden.desktop",
     "com.lastpass.LastPass",
     "com.dashlane.dashlanephonefinal",
+    "systemsettings.exe",
+    "credentialuibroker.exe",
+    "1password.exe",
+    "bitwarden.exe",
+    "keepass.exe",
+    "keepassxc.exe",
+    "lastpass.exe",
+    "dashlane.exe",
+    "consent.exe",
 ];
 
 pub fn is_tool(name: &str) -> bool {

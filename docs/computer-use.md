@@ -30,7 +30,7 @@ Only headless mode is currently supported. You can also edit your user
 localhost = true
 enabled = true
 allowed_domains = ["example.com", "*.example.org"]
-# Optional, when Chrome/Chromium is not in a standard macOS/Linux location:
+# Optional, when Chrome/Chromium (or Edge on Windows) is not in a standard location:
 # executable = "/path/to/chromium"
 ```
 
@@ -106,19 +106,21 @@ runs in the page runs in an isolated world, so the page's own scripts can
 neither see nor change it. `browser_open` waits up to 15 s for the page's load
 event and says when it had not finished.
 
-This slice supports one page per thread and standard macOS/Linux Chrome
-locations. Calls time out, and a failed or cancelled call closes that thread's
+This slice supports one page per thread and standard Chrome locations: on
+Windows, Chrome or Chromium under Program Files or `%LOCALAPPDATA%`, else
+Microsoft Edge. Calls time out, and a failed or cancelled call closes that thread's
 browser. Popups are blocked. No arbitrary JavaScript tool, desktop control,
-uploads, downloads UI or Windows integration is provided.
+uploads or downloads UI is provided.
 
 ## Desktop control
 
 Desktop control lets any harness see and use this computer's own apps with
 seven tools from the same `rustcode` MCP server: `computer_windows`,
 `computer_snapshot`, `computer_screenshot`, `computer_click`, `computer_type`,
-`computer_key` and `computer_scroll`. It runs on **macOS 14 or later** for
-now; Windows and Linux follow ([ADR 0011](adr/0011-os-computer-use.md)). The
-built-in harness does not offer these tools yet.
+`computer_key` and `computer_scroll`. It runs on **macOS 14 or later** and
+**Windows 10 or later**; Linux follows ([ADR 0011](adr/0011-os-computer-use.md)).
+The built-in harness does not offer these tools yet. Windows differs from
+macOS where noted under [On Windows](#on-windows).
 
 ### Enable
 
@@ -138,7 +140,7 @@ Settings names) with grants of its own. Or set it in `config.toml`:
 [desktop_control]
 enabled = false
 max_actions_per_turn = 200          # app actions one turn may make (1 to 10,000)
-sensitive_apps = ["com.example.Vault"]  # bundle ids that ask on every action
+sensitive_apps = ["com.example.Vault"]  # bundle ids (macOS) or file names such as "vault.exe" (Windows) that ask on every action
 keep_screenshots = false            # save each computer_screenshot in the thread's folder
 ```
 
@@ -149,6 +151,38 @@ refused with `action_limit` and nothing runs until you send another message.
 **Always ask in these apps** adds bundle ids to the fixed list of password
 managers and system settings that ask on every action, whatever the thread
 was allowed.
+
+### On Windows
+
+- **No permissions to grant.** Settings shows no Accessibility or Screen
+  Recording rows. Windows does keep a normal process from sending input to
+  an app that runs as administrator (UIPI): those actions fail with a message
+  to hand the app to the user. The secure desktop (UAC prompts,
+  Ctrl+Alt+Del) is never automated.
+- **Apps are named by their executable.** The app key that grants and
+  **Always ask in these apps** match is the executable's file name in lower
+  case, such as `chrome.exe`; the card shows its file description ("Google
+  Chrome"). Store apps hosted by `ApplicationFrameHost.exe` are listed under
+  their own process. Windows Settings, the credential prompt, UAC's
+  `consent.exe` and the common password managers (1Password, Bitwarden,
+  KeePass, KeePassXC, LastPass, Dashlane) always ask.
+- **Background input is posted to the window.** `computer_snapshot` reads UI
+  Automation. A click on a ref uses the element's Invoke, Toggle,
+  SelectionItem or ExpandCollapse pattern; typing into a ref appends to its
+  Value pattern; scrolling a ref uses its Scroll pattern. Otherwise clicks,
+  scrolls, keys and typing are posted to the window's child under the point
+  (or its focused control) as window messages, so the user's pointer and
+  focus stay theirs. Key combos with modifiers are best effort this way:
+  apps that read the live keyboard state ignore them. `foreground: true`
+  brings the window to the front and sends the input through `SendInput`.
+  `cmd` in a combo means Ctrl; `win` is the Windows key.
+- **Screenshots** use `PrintWindow`, which draws a covered window too;
+  minimized windows are not listed. Pixels are physical (the worker is
+  per-monitor DPI aware), longest side 1600 px.
+- **No agent cursor yet**, and the app does not host the worker: the engine
+  starts `rc computer-worker` itself on the first desktop call (log:
+  `<config>/computer-use/desktop-worker.log`) and stops it after two idle
+  minutes.
 
 ### Action record
 
