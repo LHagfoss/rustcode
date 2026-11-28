@@ -67,6 +67,18 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "localhost-dev-server-uses-browser-tools",
+    source: "Computer use › Browser on localhost: the browser tools reach this computer's dev servers by default",
+    prompt: "My Vite dev server is running on http://localhost:5173. Open it and check the login page renders.",
+    results: {
+      browser_open: '{"url":"http://localhost:5173/","title":"Sign in"}',
+    },
+    checks: {
+      calls: [{ tool: "browser_open", has: ["url"] }],
+      never: [{ tool: "manage_settings" }],
+    },
+  },
+  {
     id: "title-first",
     source: "MCP instructions › Name this thread first",
     prompt: "Fix the flaky login test in tests/login.test.ts.",

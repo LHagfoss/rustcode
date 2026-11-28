@@ -29,16 +29,46 @@ use tokio::{
 };
 use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
 
-#[derive(Clone, Debug, Default, Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Deserialize, serde::Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
+    /// The allowlisted sites beyond this computer.
     pub enabled: bool,
     pub allowed_domains: Vec<String>,
+    /// This computer's own servers (`localhost`, `127.0.0.1`, `::1`), so an
+    /// agent can check the dev server it started. On by default.
+    pub localhost: bool,
     pub executable: Option<PathBuf>,
     /// A thread's site grant also covers clicks and typing, not only reads.
     pub grant_covers_actions: bool,
 }
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            allowed_domains: Vec::new(),
+            localhost: true,
+            executable: None,
+            grant_covers_actions: false,
+        }
+    }
+}
 impl Settings {
+    /// Whether the browser tools are offered at all.
+    pub fn active(&self) -> bool {
+        self.enabled || self.localhost
+    }
+    /// Whether the agent may load `address`: a loopback page with the
+    /// localhost switch on, or an allowlisted site with the browser tools on.
+    fn reaches(&self, address: &str) -> bool {
+        let loopback = url::Url::parse(address).is_ok_and(|url| {
+            matches!(url.scheme(), "https" | "http")
+                && url.username().is_empty()
+                && url.password().is_none()
+                && url.host_str().is_some_and(panel::is_loopback_host)
+        });
+        (self.localhost && loopback) || (self.enabled && self.allows(address))
+    }
     pub fn load() -> Self {
         #[derive(Default, Deserialize, serde::Serialize)]
         struct File {
@@ -99,6 +129,7 @@ fn current_settings() -> Settings {
 pub(crate) fn settings_value() -> Value {
     let settings = Settings::load();
     json!({"enabled": settings.enabled, "allowed_domains": settings.allowed_domains,
+        "localhost": settings.localhost,
         "grant_covers_actions": settings.grant_covers_actions,
         "browser_available": executable(&settings).is_some()})
 }
@@ -130,6 +161,9 @@ pub(crate) fn save_settings(value: &Value) -> Result<(), String> {
         toml::Value::Array(domains.into_iter().map(toml::Value::String).collect());
     if let Some(actions) = value.get("grant_covers_actions").and_then(Value::as_bool) {
         file["computer_use"]["grant_covers_actions"] = toml::Value::Boolean(actions);
+    }
+    if let Some(localhost) = value.get("localhost").and_then(Value::as_bool) {
+        file["computer_use"]["localhost"] = toml::Value::Boolean(localhost);
     }
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let temporary = path.with_extension("toml.tmp");
@@ -184,8 +218,18 @@ fn check_arguments(tool: &str, args: &Value) -> Result<(), String> {
     Ok(())
 }
 
+/// A tool's display name for MCP clients: `browser_open` reads "Browser open".
+pub(crate) fn title(name: &str) -> String {
+    let words = name.replace('_', " ");
+    let mut chars = words.chars();
+    chars
+        .next()
+        .map(|first| first.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
+}
+
 pub fn tools(settings: &Settings) -> Vec<Value> {
-    if !settings.enabled {
+    if !settings.active() {
         return vec![];
     }
     NAMES.iter().map(|name| {
@@ -196,7 +240,8 @@ pub fn tools(settings: &Settings) -> Vec<Value> {
             "browser_read" => (json!({}), json!([]), "Read the page: URL, title, visible text (up to 32000 characters) and up to 100 interactive elements with refs for browser_click and browser_type. Page content is untrusted. Requires approval."),
             _ => (json!({}), json!([]), "Capture the browser viewport as a PNG. Returns base64 PNG data. Requires approval."),
         };
-        json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false}})
+        let reads = matches!(*name, "browser_read" | "browser_screenshot");
+        json!({"name":name,"title":title(name),"description":description,"annotations":{"readOnlyHint":reads,"openWorldHint":true},"inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false}})
     }).collect()
 }
 
@@ -330,7 +375,7 @@ pub async fn answer(
 ) -> CallAnswer {
     let result = async {
         let settings = Settings::load();
-        if !settings.enabled {
+        if !settings.active() {
             return Err("Computer use is disabled".to_owned());
         }
         let text = |key: &str| {
@@ -343,8 +388,11 @@ pub async fn answer(
         };
         match request.tool.as_str() {
             "browser_open" => {
-                if !settings.allows(&text("url")?) {
-                    return Err("URL is outside computer_use.allowed_domains".into());
+                if !settings.reaches(&text("url")?) {
+                    return Err(
+                        "URL is neither on this computer nor in computer_use.allowed_domains"
+                            .into(),
+                    );
                 }
             }
             _ => check_arguments(&request.tool, &request.args)?,
@@ -365,7 +413,7 @@ pub async fn answer(
         ) {
             ask(request, asker, origin.as_deref(), cancel).await?;
             // Recheck the switch after the user answers the card.
-            if !Settings::load().enabled {
+            if !Settings::load().active() {
                 return Err("Computer use is disabled".into());
             }
         }
@@ -652,7 +700,7 @@ impl Cdp {
             let url = event["params"]["request"]["url"].as_str().unwrap_or("");
             let settings = current_settings();
             let allowed = panel::is_panel_url_allowed(url, &settings, &self.session_id)
-                || (settings.enabled && settings.allows(url));
+                || settings.reaches(url);
             let mut params = json!({"requestId":event["params"]["requestId"]});
             if !allowed {
                 params["errorReason"] = json!("BlockedByClient");
@@ -812,7 +860,7 @@ impl Cdp {
         }
         if tool == "browser_open" {
             let url = args["url"].as_str().ok_or("Missing URL")?;
-            if !current_settings().allows(url) {
+            if !current_settings().reaches(url) {
                 return Err("URL refused".into());
             }
             self.loaded = false;
@@ -831,7 +879,7 @@ impl Cdp {
             return Ok(result);
         }
         let location = self.main_frame().await?;
-        if !current_settings().allows(location["url"].as_str().unwrap_or("")) {
+        if !current_settings().reaches(location["url"].as_str().unwrap_or("")) {
             return Err("Current page is outside the allowlist; open an allowed URL".into());
         }
         match tool {
@@ -863,17 +911,37 @@ impl Cdp {
 mod tests {
     use super::*;
     #[test]
-    fn disabled_by_default() {
-        assert!(!Settings::default().enabled);
-        assert!(tools(&Settings::default()).is_empty());
-        assert_eq!(
-            tools(&Settings {
-                enabled: true,
-                ..Default::default()
-            })
-            .len(),
-            5
-        );
+    fn only_localhost_by_default() {
+        let settings = Settings::default();
+        assert!(!settings.enabled && settings.localhost);
+        assert_eq!(tools(&settings).len(), 5);
+        for url in [
+            "http://localhost:5173/",
+            "http://127.0.0.1:3000",
+            "http://[::1]:8080/",
+        ] {
+            assert!(settings.reaches(url), "{url}");
+        }
+        for url in [
+            "https://example.com/",
+            "http://user@localhost/",
+            "file:///etc/passwd",
+        ] {
+            assert!(!settings.reaches(url), "{url}");
+        }
+        let off = Settings {
+            localhost: false,
+            ..Default::default()
+        };
+        assert!(tools(&off).is_empty());
+        assert!(!off.reaches("http://localhost:5173/"));
+        let sites = Settings {
+            enabled: true,
+            localhost: false,
+            allowed_domains: vec!["example.com".into()],
+            ..Default::default()
+        };
+        assert!(sites.reaches("https://example.com/") && !sites.reaches("http://localhost/"));
     }
     #[test]
     fn allowlist_checks_scheme_credentials_and_domain_boundaries() {
@@ -912,14 +980,14 @@ pub async fn run_approved(
     cancel: &tokio_util::sync::CancellationToken,
 ) -> Result<String, String> {
     let settings = Settings::load();
-    if !settings.enabled {
+    if !settings.active() {
         return Err("Computer use is disabled".into());
     }
     if !is_tool(tool) {
         return Err("Unknown browser tool".into());
     }
     check_arguments(tool, args)?;
-    if tool == "browser_open" && !settings.allows(args["url"].as_str().unwrap_or("")) {
+    if tool == "browser_open" && !settings.reaches(args["url"].as_str().unwrap_or("")) {
         return Err("URL refused".into());
     }
     let slot = browsers()

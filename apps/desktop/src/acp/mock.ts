@@ -2268,6 +2268,7 @@ export class MockEngine {
         this.serverSettings["computer-use"] ??= {
           enabled: false,
           allowed_domains: [],
+          localhost: true,
           browser_available: false,
         };
         this.serverSettings["desktop-control"] ??= { ...MOCK_DESKTOP_CONTROL };
