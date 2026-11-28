@@ -1,10 +1,8 @@
 import { useSyncExternalStore } from "react";
-import { appPlatform } from "../lib/platform";
 import { toggleRightPanel, useApp, useShortcutHint } from "../state/store";
 import { PANEL_SHEET_AT } from "../state/viewActions";
 import { PanelRight } from "./icons";
 import { Tooltip } from "./primitives";
-import { windowControlsInset } from "./WindowControls";
 
 /** What the toggle says, wherever it stands. */
 export const PANEL_TOGGLE_LABEL = "Thread info";
@@ -15,15 +13,12 @@ function subscribe(onChange: () => void) {
 }
 
 /**
- * Whether the open card starts at the window's top: a docked card does, a
- * sheet (a narrow window) does not, nor does a window that draws its own controls at the top right
- * (Windows), where the card starts under the header's row.
+ * Whether the open card starts at the window's top: a docked card does, on every platform, and a
+ * sheet (a narrow window) does not. On Windows the window's own controls then stand over the
+ * card's tab row, which leaves them their room (ui/RightPanel.tsx).
  */
 export function useCardOverHeader(): boolean {
-  return useSyncExternalStore(
-    subscribe,
-    () => window.innerWidth > PANEL_SHEET_AT && windowControlsInset(appPlatform()) === 0,
-  );
+  return useSyncExternalStore(subscribe, () => window.innerWidth > PANEL_SHEET_AT);
 }
 
 export function PanelToggle() {
