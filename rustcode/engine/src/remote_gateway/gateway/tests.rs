@@ -2326,6 +2326,51 @@ mod sealed {
     }
 
     #[tokio::test]
+    async fn a_sealed_connection_through_a_relay_is_reported_as_encrypted() {
+        use crate::remote_gateway::address::ConnectionPath;
+
+        let harness = Harness::start().await;
+        let offer = harness.offer().await;
+        let qr: QrPayload = serde_json::from_str(offer.qr_payload.expose()).unwrap();
+        let key = qr.sealed_key.expect("the QR code carries the sealed key");
+
+        let listener = bounded(TcpListener::bind("127.0.0.1:0")).await.unwrap();
+        let pipe_addr = listener.local_addr().unwrap();
+        let connecting = tokio::spawn(async move { sealed_client(pipe_addr, &key).await });
+        let (pipe, _) = bounded(listener.accept()).await.unwrap();
+        crate::remote_relay::member::Host::deliver(
+            &relay_link::GatewayHost(Arc::clone(&harness.shared)),
+            pipe,
+        );
+        let (mut client, mut transport) = bounded(connecting).await.unwrap();
+
+        send_sealed(
+            &mut client,
+            &mut transport,
+            json!({
+                "type": "pair",
+                "protocol_version": 1,
+                "method": "credential",
+                "secret": offer.credential.expose(),
+                "device_name": "sealed relayed phone",
+            }),
+        )
+        .await;
+        let paired = next_sealed(&mut client, &mut transport).await;
+        assert_eq!(paired["type"], "paired", "{paired}");
+
+        let status = harness.status().await;
+        let routes: Vec<_> = status
+            .connections
+            .iter()
+            .filter_map(|connection| connection.route.as_ref())
+            .map(|route| (route.path, route.encrypted, route.tls))
+            .collect();
+        assert_eq!(routes, vec![(ConnectionPath::Relay, true, true)]);
+        harness.stop().await;
+    }
+
+    #[tokio::test]
     async fn a_plain_connection_still_works_beside_sealed_ones() {
         let harness = Harness::start().await;
         let (_client, id, _token) = harness.paired_device("plain phone").await;

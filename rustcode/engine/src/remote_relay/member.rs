@@ -35,9 +35,19 @@ const REFRESH: Duration = Duration::from_secs(5);
 /// The relay pings every 25 s; this long without a word is a dead link.
 const SILENCE: Duration = Duration::from_secs(80);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 const FIRST_RETRY: Duration = Duration::from_secs(5);
 const LAST_RETRY: Duration = Duration::from_secs(300);
 const MAX_LINK_BYTES: u64 = 16 * 1024;
+
+/// Aborts the control reader task when the link ends or is cancelled.
+struct AbortOnDrop(tokio::task::JoinHandle<()>);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
 
 /// `relay-link.json`: the relay this machine registers with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -238,7 +248,7 @@ async fn link_once<H: Host>(
         machine_id: machine_id.to_owned(),
         public_key: URL_SAFE_NO_PAD.encode(key.public_key().as_ref()),
     };
-    write_frame(&mut writer, &register).await?;
+    send_frame(&mut writer, &register).await?;
     let (challenge, relay_id) = match next(&mut reader).await? {
         Reply::Challenge {
             challenge,
@@ -250,13 +260,13 @@ async fn link_once<H: Host>(
     let prove = Request::Prove {
         signature: URL_SAFE_NO_PAD.encode(key.sign(&message).as_ref()),
     };
-    write_frame(&mut writer, &prove).await?;
+    send_frame(&mut writer, &prove).await?;
     match next(&mut reader).await? {
         Reply::Registered { .. } => {}
         other => bail!("{}", refusal(other)),
     }
     let mut allowed = host.allowed_keys();
-    write_frame(
+    send_frame(
         &mut writer,
         &Request::AllowedKeys {
             keys: allowed.clone(),
@@ -267,17 +277,17 @@ async fn link_once<H: Host>(
     crate::dbg_log!("relay link: registered with {address}");
 
     let (frames, mut received) = mpsc::channel::<Reply>(16);
-    let reading = tokio::spawn(async move {
+    let _reading = AbortOnDrop(tokio::spawn(async move {
         while let Ok(Some(frame)) = read_frame::<Reply, _>(&mut reader).await {
             if frames.send(frame).await.is_err() {
                 break;
             }
         }
-    });
+    }));
     let mut refresh = tokio::time::interval(REFRESH);
     refresh.tick().await;
     let mut heard = tokio::time::Instant::now();
-    let outcome = loop {
+    loop {
         tokio::select! {
             _ = stop.cancelled() => break Ok(()),
             frame = received.recv() => {
@@ -285,7 +295,7 @@ async fn link_once<H: Host>(
                 match frame {
                     None => break Err(anyhow::anyhow!("the relay closed the link")),
                     Some(Reply::Ping) => {
-                        if let Err(error) = write_frame(&mut writer, &Request::Pong).await {
+                        if let Err(error) = send_frame(&mut writer, &Request::Pong).await {
                             break Err(error);
                         }
                     }
@@ -307,15 +317,13 @@ async fn link_once<H: Host>(
                 if now != allowed {
                     allowed = now;
                     let keys = Request::AllowedKeys { keys: allowed.clone() };
-                    if let Err(error) = write_frame(&mut writer, &keys).await {
+                    if let Err(error) = send_frame(&mut writer, &keys).await {
                         break Err(error);
                     }
                 }
             }
         }
-    };
-    reading.abort();
-    outcome
+    }
 }
 
 /// Open the pipe named `pipe` and hand it over once the relay has it.
@@ -326,12 +334,22 @@ async fn open_pipe<H: Host>(address: String, pipe: String, host: Arc<H>) {
         return;
     };
     let _ = stream.set_nodelay(true);
-    if write_frame(&mut stream, &Request::Pipe { pipe })
+    if send_frame(&mut stream, &Request::Pipe { pipe })
         .await
         .is_ok()
     {
         host.deliver(stream);
     }
+}
+
+async fn send_frame<T, W>(writer: &mut W, frame: &T) -> Result<()>
+where
+    T: Serialize,
+    W: tokio::io::AsyncWrite + Unpin,
+{
+    tokio::time::timeout(WRITE_TIMEOUT, write_frame(writer, frame))
+        .await
+        .context("the relay did not accept a frame in time")?
 }
 
 async fn next<R>(reader: &mut R) -> Result<Reply>
