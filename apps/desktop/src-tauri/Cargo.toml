@@ -59,6 +59,9 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Registry",
     "Win32_UI_WindowsAndMessaging",
 ] }
+# Windows 11's Mica behind the sidebar (src/webview.rs `apply_material`), the version tauri already
+# builds: its `Result` says whether the material took, which tauri's own `set_effects` drops.
+window-vibrancy = "=0.8.1"
 
 # The web view's frame-rate preference (src/webview.rs); the versions tauri/wry already use.
 [target.'cfg(target_os = "macos")'.dependencies]
