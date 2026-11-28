@@ -33,11 +33,14 @@ use super::pairing::{PairingError, PairingState};
 use super::router::{ConnectionControl, DeviceContext, FrameQueue, FrameRouter, FrameSink};
 use super::session_registry::{HubIdentity, SessionHub};
 use super::transport;
+mod admission;
 mod hub_relay;
 mod relay_link;
+
 use crate::daemon::private_files::remove_if_exists;
 use crate::daemon::protocol::{read_async_frame, write_async_frame};
 use crate::remote::host_capability;
+pub(super) use admission::UnauthenticatedSlot;
 use anyhow::{Context, Result};
 use std::collections::HashMap;
 use std::fs::File;
@@ -346,36 +349,6 @@ pub(super) struct Shared {
     pub(super) sealed: super::sealed::SealedIdentity,
 }
 
-/// One of the bounded slots for sockets that have not authenticated.
-pub(super) struct UnauthenticatedSlot {
-    shared: Arc<Shared>,
-    ip: IpAddr,
-}
-
-impl UnauthenticatedSlot {
-    /// The peer's address, canonical.
-    pub(super) fn ip(&self) -> IpAddr {
-        self.ip
-    }
-}
-
-impl Drop for UnauthenticatedSlot {
-    fn drop(&mut self) {
-        let mut slots = self
-            .shared
-            .unauthenticated
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        slots.total = slots.total.saturating_sub(1);
-        if let Some(count) = slots.per_ip.get_mut(&self.ip) {
-            *count -= 1;
-            if *count == 0 {
-                slots.per_ip.remove(&self.ip);
-            }
-        }
-    }
-}
-
 /// An authenticated connection's entry in the live registry.
 pub(super) struct LiveConnection {
     shared: Arc<Shared>,
@@ -460,27 +433,6 @@ impl Shared {
         // A panic under this lock leaves security state half-updated; refuse
         // to keep serving on top of it.
         self.state.lock().expect("remote gateway state is poisoned")
-    }
-
-    /// Reserve a slot for a newly accepted socket, or refuse it.
-    pub(super) fn admit_socket(self: &Arc<Self>, ip: IpAddr) -> Option<UnauthenticatedSlot> {
-        let ip = ip.to_canonical();
-        self.reached_since_challenge.store(true, Ordering::Relaxed);
-        let mut slots = self
-            .unauthenticated
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if slots.total >= self.limits.max_unauthenticated
-            || slots.per_ip.get(&ip).copied().unwrap_or(0) >= self.limits.max_unauthenticated_per_ip
-        {
-            return None;
-        }
-        slots.total += 1;
-        *slots.per_ip.entry(ip).or_insert(0) += 1;
-        Some(UnauthenticatedSlot {
-            shared: Arc::clone(self),
-            ip,
-        })
     }
 
     /// Keep a refused attempt for the owner's UI: why it was refused, where it
@@ -1933,7 +1885,7 @@ impl Gateway {
                     }
                 }
                 Some((socket, peer)) = incoming.recv() => {
-                    if let Some(slot) = shared.admit_socket(peer.ip()) {
+                    if let Some(slot) = shared.admit_socket(peer.ip(), Arrival::Direct) {
                         tasks.spawn(transport::serve_connection(
                             Arc::clone(&shared),
                             socket,
@@ -1945,7 +1897,7 @@ impl Gateway {
                 accepted = listener.accept() => match accepted {
                     Ok((socket, peer)) => {
                         // Over the limit: drop the socket without reading a byte.
-                        if let Some(slot) = shared.admit_socket(peer.ip()) {
+                        if let Some(slot) = shared.admit_socket(peer.ip(), Arrival::Direct) {
                             tasks.spawn(transport::serve_connection(
                                 Arc::clone(&shared),
                                 socket,
@@ -1965,7 +1917,7 @@ impl Gateway {
                 // used to spend more attempts than one address could.
                 accepted = accept_ingress(ingress.as_ref()) => match accepted {
                     Ok((socket, peer)) => {
-                        if let Some(slot) = shared.admit_socket(peer.ip()) {
+                        if let Some(slot) = shared.admit_socket(peer.ip(), Arrival::Tunnel) {
                             tasks.spawn(transport::serve_connection(
                                 Arc::clone(&shared),
                                 socket,
