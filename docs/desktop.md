@@ -1349,7 +1349,9 @@ composer's keys stay outside the table.
   maximize/restore and close at the window's top right
   (`src/ui/WindowControls.tsx`, 46 × 52 px each, the close one red under the
   pointer), the row drags the window, and a double-click on it maximizes.
-  macOS keeps its traffic lights and Linux its native title bar.
+  A docked side panel's card starts at the window's top as on macOS, with
+  the controls over its tab row's end (which keeps them clear); the chat
+  header leaves them room only when it reaches the window's edge. macOS keeps its traffic lights and Linux its native title bar.
 - **One shell.** The sidebar and the main header (`src/ui/MainHeader.tsx`)
   stay mounted for every view. The header floats in glass over its view
   (the chat, new or open), with a soft fade at its foot, and content

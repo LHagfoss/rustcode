@@ -20,6 +20,7 @@ import {
   useShortcutHint,
 } from "../state/store";
 import { Settings as Gear, PanelLeft, Search } from "./icons";
+import { useCardOverHeader } from "./PanelToggle";
 import { Cluster, ClusterButton, cx } from "./primitives";
 import { TITLEBAR_HEIGHT, useLightsInset } from "./Titlebar";
 import { onTitleRowDoubleClick, windowControlsInset } from "./WindowControls";
@@ -116,7 +117,9 @@ export function MainHeader({
 }) {
   const sidebarHidden = useApp((s) => s.sidebarHidden);
   const lightsInset = useLightsInset();
-  const controlsInset = windowControlsInset(appPlatform());
+  const panelOpen = useApp((s) => !!s.panel);
+  const cardOverHeader = useCardOverHeader();
+  const controlsInset = panelOpen && cardOverHeader ? 0 : windowControlsInset(appPlatform());
   const underLights = lights || sidebarHidden;
   // A double-click on the title row maximizes on Windows, which has no native title bar to do
   // it; macOS gets it from the window's own title bar, and Linux has native decorations.
