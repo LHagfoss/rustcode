@@ -120,11 +120,13 @@ uploads or downloads UI is provided.
 Desktop control lets any harness see and use this computer's own apps with
 seven tools from the same `rustcode` MCP server: `computer_windows`,
 `computer_snapshot`, `computer_screenshot`, `computer_click`, `computer_type`,
-`computer_key` and `computer_scroll`. It runs on **macOS 14 or later** and
-**Windows 10 or later**; Linux follows ([ADR 0011](adr/0011-os-computer-use.md)).
+`computer_key` and `computer_scroll`. It runs on **macOS 14 or later**,
+**Windows 10 or later** and **Linux on an X11 session**; Wayland follows
+([ADR 0011](adr/0011-os-computer-use.md)).
 The built-in harness offers them too, loaded on demand (see Enable), with the same
 per-app approval card; it drives this computer only, never another machine's.
-Windows differs from macOS where noted under [On Windows](#on-windows).
+Windows and Linux differ from macOS where noted under [On Windows](#on-windows)
+and [On Linux](#on-linux).
 
 ### Enable
 
@@ -144,7 +146,7 @@ Settings names) with grants of its own. Or set it in `config.toml`:
 [desktop_control]
 enabled = false
 max_actions_per_turn = 200          # app actions one turn may make (1 to 10,000)
-sensitive_apps = ["com.example.Vault"]  # bundle ids (macOS) or file names such as "vault.exe" (Windows) that ask on every action
+sensitive_apps = ["com.example.Vault"]  # bundle ids (macOS) or executable names such as "vault.exe" (Windows) or "vault" (Linux) that ask on every action
 keep_screenshots = false            # save each computer_screenshot in the thread's folder
 ```
 
@@ -187,6 +189,34 @@ was allowed.
   starts `rc computer-worker` itself on the first desktop call (log:
   `<config>/computer-use/desktop-worker.log`) and stops it after two idle
   minutes.
+
+### On Linux
+
+- **X11 sessions only for now.** The engine needs `DISPLAY` from a desktop
+  session; on Wayland (`XDG_SESSION_TYPE=wayland`) and on a server without a
+  desktop, Settings says why and the tools are not offered. No permissions
+  to grant.
+- **Apps are named by their executable**, such as `firefox`. GNOME Settings,
+  KDE System Settings, Seahorse, KeePassXC, 1Password, Bitwarden and the
+  polkit password prompt always ask.
+- **Background actions go through AT-SPI2.** `computer_snapshot` reads the
+  accessibility bus (RustCode turns `org.a11y.Status.IsEnabled` on, so apps
+  started afterwards expose their tree; Chromium and Electron apps may still
+  need `--force-renderer-accessibility`). A click on a ref runs the element's
+  click, press, activate or toggle action, and typing into a ref inserts the
+  text at the end of an editable field, both behind the user's windows.
+- **Everything else needs `foreground: true`.** X11 has no way to send
+  input to a background window that apps accept, so pixel clicks, scrolls,
+  keys and typing without a ref answer with a message to pass
+  `foreground: true`. That brings the window to the front (`_NET_ACTIVE_WINDOW`)
+  and sends the input through XTEST; a click or scroll puts the pointer back
+  where it was. Characters the keyboard map lacks are typed through a spare
+  keycode mapped for the moment. `cmd` in a combo means Ctrl; `super` (or
+  `win`) is the Super key.
+- **Screenshots** read the window with `GetImage`, cut to the screen. Under
+  a compositing window manager a covered window captures whole; without one
+  the covered parts show what covers them. Minimized windows are not listed.
+- **No agent cursor**, and the engine starts the worker itself, as on Windows.
 
 ### Action record
 
