@@ -27,6 +27,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { relationshipOf } from "../acp/types";
+import { appPlatform } from "../lib/platform";
 import { observeSize } from "../lib/resize";
 import { readStorage, writeStorage } from "../lib/storage";
 import { setPanel, showPanel, useApp } from "../state/store";
@@ -37,6 +38,7 @@ import { type PanelKind, type PanelTab, PanelTabs } from "./PanelTabs";
 import { PanelToggle, useCardOverHeader } from "./PanelToggle";
 import { cx } from "./primitives";
 import { ThreadPeek } from "./ThreadPeek";
+import { windowControlsInset } from "./WindowControls";
 
 const ChangesPanel = lazy(() => import("./ChangesPanel").then((m) => ({ default: m.ChangesPanel })));
 const ThreadDetails = lazy(() => import("./ThreadDetails").then((m) => ({ default: m.ThreadDetails })));
@@ -206,6 +208,9 @@ export function RightPanel() {
   const widest = panelMax(viewport, row);
   const overHeader = useCardOverHeader();
   const top = overHeader ? CARD_GAP : HEADER_HEIGHT + CARD_GAP;
+  // A docked card reaches the window's top right, where Windows' own controls stand: its tab row
+  // keeps clear the part of them over the card (they reach past its right edge by the gap).
+  const controlsInset = overHeader ? Math.max(0, windowControlsInset(appPlatform()) - CARD_GAP) : 0;
 
   // Width animates only for an open or a close: any other change (a tab, a
   // window resize, the end of a drag) turns the transition off in the same
@@ -351,6 +356,7 @@ export function RightPanel() {
         active={kind}
         onSelect={showPanel}
         height={(overHeader ? HEADER_HEIGHT : 44) + 1}
+        endInset={controlsInset}
         end={sheet || !hasHeaderToggle ? <PanelToggle /> : undefined}
       />
       <div
