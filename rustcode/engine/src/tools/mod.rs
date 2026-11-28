@@ -4,6 +4,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::time::Instant;
 
+mod computer;
 mod context_archive;
 mod delegate;
 mod dispatch;
@@ -1474,6 +1475,13 @@ pub const TOOLS: &[Tool] = &[
     misc::BROWSER_SCREENSHOT,
     misc::BROWSER_CLICK,
     misc::BROWSER_TYPE,
+    computer::COMPUTER_WINDOWS,
+    computer::COMPUTER_SNAPSHOT,
+    computer::COMPUTER_SCREENSHOT,
+    computer::COMPUTER_CLICK,
+    computer::COMPUTER_TYPE,
+    computer::COMPUTER_KEY,
+    computer::COMPUTER_SCROLL,
     misc::LIST_SESSIONS,
     misc::MESSAGE_SESSION,
     misc::WAIT_SESSION,

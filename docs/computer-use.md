@@ -10,13 +10,16 @@ approval channels, denial and cancellation fail closed.
 
 ## Enable
 
-**Browser on localhost** is on by default: every external harness (Claude Code,
-Codex and the others) gets the browser tools over MCP,
+**Browser on localhost** is on by default: every harness gets the browser
+tools (Claude Code, Codex and the others over MCP),
 and they open this computer's own servers (`localhost`, `127.0.0.1`, `::1`, any
 port), so an agent can check the dev server it started. Turn it off in
 **Settings → Voice & computer use** (`localhost = false` under `[computer_use]`).
-The built-in harness offers them only with the sites switch below on: its tool
-schema has a byte budget they do not fit in.
+The built-in harness loads the browser and desktop tools on demand: they are
+not in its fixed tool list but in its MCP menu, as server `rustcode`, so the
+conversation (a request to open a page or use an app), a `list_mcp_tools`
+lookup or an earlier call brings them in without spending the fixed list's
+byte budget.
 
 Other sites are **off by default**. In the same page, turn on the switch in the
 **Computer use** title (Browser tools) and add allowed domains. The section
@@ -118,7 +121,8 @@ seven tools from the same `rustcode` MCP server: `computer_windows`,
 `computer_snapshot`, `computer_screenshot`, `computer_click`, `computer_type`,
 `computer_key` and `computer_scroll`. It runs on **macOS 14 or later** for
 now; Windows and Linux follow ([ADR 0011](adr/0011-os-computer-use.md)). The
-built-in harness does not offer these tools yet.
+built-in harness offers them too, loaded on demand (see Enable), with the same
+per-app approval card; it drives this computer only, never another machine's.
 
 ### Enable
 
