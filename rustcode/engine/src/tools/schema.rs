@@ -172,7 +172,6 @@ pub struct ToolSchemaPolicy {
     pub(crate) include_session_title_tool: bool,
     /// `localhost_preview`, offered only when the client has a preview (#2138).
     pub(crate) include_preview_tool: bool,
-    pub(crate) include_desktop_tool: bool,
     /// `smart_ui_preview`, offered only while Smart UI is on in a client
     /// that renders previews.
     pub(crate) include_smart_ui_preview_tool: bool,
@@ -259,7 +258,6 @@ impl ToolSchemaPolicy {
             include_mcp_tools: true,
             include_session_title_tool: false,
             include_preview_tool: false,
-            include_desktop_tool: false,
             include_smart_ui_preview_tool: false,
             include_orchestration_tools: false,
             include_orchestration_v2_tools: false,
@@ -293,7 +291,6 @@ impl ToolSchemaPolicy {
             include_mcp_tools: false,
             include_session_title_tool: false,
             include_preview_tool: false,
-            include_desktop_tool: false,
             include_smart_ui_preview_tool: false,
             include_orchestration_tools: false,
             include_orchestration_v2_tools: false,
@@ -320,7 +317,6 @@ impl ToolSchemaPolicy {
             include_mcp_tools: true,
             include_session_title_tool: false,
             include_preview_tool: false,
-            include_desktop_tool: false,
             include_smart_ui_preview_tool: false,
             include_orchestration_tools: false,
             include_orchestration_v2_tools: false,
@@ -400,12 +396,6 @@ impl ToolSchemaPolicy {
         self.include_orchestration_loops =
             self.include_orchestration_tools && version >= crate::orchestration::LOOPS_VERSION;
         self.orchestration_version = version.min(crate::orchestration::VERSION);
-        self
-    }
-
-    /// Desktop control is offered only to root coding sessions.
-    pub(crate) fn with_desktop_tool(mut self) -> Self {
-        self.include_desktop_tool = self.profile == ToolSchemaProfile::Coding;
         self
     }
 
@@ -970,7 +960,6 @@ const ROOT_ONLY_TOOLS: &[&str] = &[
     "complete_task",
     "ask_question",
     crate::preview::PREVIEW_TOOL_NAME,
-    crate::desktop_control::TOOL_NAME,
     crate::smart_ui::PREVIEW_TOOL_NAME,
     crate::orchestration::LIST_SESSIONS,
     crate::orchestration::MESSAGE_SESSION,
@@ -1036,7 +1025,6 @@ fn builtin_is_advertised(tool: &super::Tool, policy: ToolSchemaPolicy) -> bool {
     !((crate::computer_use::is_tool(tool.name) && !crate::computer_use::Settings::load().enabled)
         || (tool.name == "set_session_title" && !policy.include_session_title_tool)
         || (tool.name == crate::preview::PREVIEW_TOOL_NAME && !policy.include_preview_tool)
-        || (tool.name == crate::desktop_control::TOOL_NAME && !policy.include_desktop_tool)
         || (tool.name == crate::smart_ui::PREVIEW_TOOL_NAME
             && !policy.include_smart_ui_preview_tool)
         // Answered by the `rustcode` MCP server an external harness runs

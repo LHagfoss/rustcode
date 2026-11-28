@@ -340,7 +340,6 @@ pub struct AppState {
     /// them.
     pub local_orchestration: bool,
     pub preview_client: Option<std::sync::Arc<dyn crate::preview::PreviewClient>>,
-    pub desktop_client: Option<std::sync::Arc<dyn crate::preview::PreviewClient>>,
     /// The client that renders `smart_ui_preview` calls, when Smart UI is on
     /// and the client advertised `_meta.rustcode.smartUi >= 2`. `None` hides
     /// the tool.
@@ -1858,7 +1857,6 @@ impl AppState {
             visualization_level: 0,
             smart_ui: SmartUi::Unsupported,
             preview_client: None,
-            desktop_client: None,
             smart_ui_client: None,
             secret_asker: None,
             orchestration_client: None,

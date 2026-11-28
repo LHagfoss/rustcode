@@ -329,9 +329,6 @@ pub(crate) fn append_preview_hint(prompt: &mut String, policy: ToolSchemaPolicy)
     if policy.include_preview_tool {
         prompt.push_str(crate::preview::PREVIEW_PROMPT_HINT);
     }
-    if policy.include_desktop_tool {
-        prompt.push_str(crate::desktop_control::PROMPT_HINT);
-    }
     if policy.include_smart_ui_preview_tool {
         prompt.push_str(crate::smart_ui::PREVIEW_PROMPT_HINT);
     }
@@ -403,7 +400,6 @@ pub(crate) fn tool_system_prompt_for_policy(
     let policy = ToolSchemaPolicy {
         include_session_title_tool: false,
         include_preview_tool: false,
-        include_desktop_tool: false,
         include_smart_ui_preview_tool: false,
         include_orchestration_tools: false,
         include_orchestration_v2_tools: false,

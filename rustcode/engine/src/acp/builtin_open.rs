@@ -131,7 +131,6 @@ pub(super) fn apply_client_info(
     state.visualization_level = info.visualization_level;
     state.smart_ui = info.smart_ui;
     state.preview_client = preview::preview_client_for(info.preview, clients);
-    state.desktop_client = preview::desktop_client_for(info.desktop, clients);
     (state.orchestration_client, state.orchestration_version) =
         preview::orchestration_for(info.orchestration, clients);
     // No app hosting the tools: this engine serves the reads and names the app
