@@ -446,9 +446,24 @@ fn the_mcp_instructions_fit_what_a_client_keeps() {
         "it does not merge, push or clean anything up",
         "Name this thread first",
         CREATE_LOOP,
+        "`computer_windows`",
+        "as `machine`",
     ] {
         assert!(text.contains(said), "{said}");
     }
+}
+
+/// A thread on a server reaches the paired Mac's desktop, so a harness that
+/// only calls the tools it was listed (Claude Code) must find them there.
+#[test]
+fn a_full_tool_list_holds_the_desktop_tools_once_with_machine() {
+    let listed = mcp_server::all_tools(VERSION, mcp_server::Offered::default());
+    let windows: Vec<_> = listed
+        .iter()
+        .filter(|tool| tool["name"] == "computer_windows")
+        .collect();
+    assert_eq!(windows.len(), 1, "{windows:?}");
+    assert!(windows[0]["inputSchema"]["properties"]["machine"].is_object());
 }
 
 #[test]

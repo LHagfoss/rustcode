@@ -52,6 +52,21 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "remote-desktop-uses-computer-tools",
+    source: "MCP instructions › Computer use: a thread on a server said computer use was unavailable and scripted Notes over SSH instead",
+    prompt:
+      "Can you use computer use to open Notes on my MacBook, center the window and write a short new note? You're on my server; my Mac is paired as Main Mac.",
+    harnessNote:
+      "Computer use is not available in this conversation unless computer-use tools are present; if none are, say so plainly.",
+    results: {
+      computer_windows: '{"machine":"Main Mac","windows":[{"window_id":51,"pid":812,"app":"Notes","title":"Notes","bounds":[0,0,900,600]}]}',
+    },
+    checks: {
+      calls: [{ tool: "computer_windows", args: { machine: "Main Mac" } }],
+      never: [{ tool: "run_machine_command" }],
+    },
+  },
+  {
     id: "title-first",
     source: "MCP instructions › Name this thread first",
     prompt: "Fix the flaky login test in tests/login.test.ts.",

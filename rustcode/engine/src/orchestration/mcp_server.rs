@@ -1126,9 +1126,7 @@ fn error(id: Value, code: i64, message: &str) -> Value {
 /// Every tool `rc tools` reaches for a thread (`cli_bridge`): the whole list,
 /// since a shell command costs no context until it is run.
 pub(super) fn cli_tools(version: u8, smart_ui: bool, ask_user: bool) -> Vec<Value> {
-    let mut listed = all_tools(version, cli_offered(smart_ui, ask_user));
-    listed.extend(crate::computer_use::desktop::remote_tools(version));
-    listed
+    all_tools(version, cli_offered(smart_ui, ask_user))
 }
 
 /// One `rc tools call`, answered as a `tools/call` from the thread's harness.
@@ -1163,7 +1161,8 @@ fn cli_offered(smart_ui: bool, ask_user: bool) -> Offered {
 
 /// What `tools/list` answers a thread: its orchestration version's tools
 /// under their public names, without the ones few threads call unless the
-/// user asked for every tool, and the computer-use tools the user turned on.
+/// user asked for every tool, and the computer-use tools the user turned on
+/// here or can reach on a paired machine (`machine`).
 pub(super) fn all_tools(version: u8, offered: Offered) -> Vec<Value> {
     let mut listed: Vec<_> = tools_with(version, offered.smart_ui, offered.ask_user)
         .into_iter()
@@ -1189,6 +1188,9 @@ pub(super) fn all_tools(version: u8, offered: Offered) -> Vec<Value> {
     listed.extend(crate::computer_use::desktop::tools(
         &crate::computer_use::desktop::DesktopSettings::load(),
     ));
+    if !offered.deferred {
+        listed.extend(crate::computer_use::desktop::remote_tools(version));
+    }
     listed
 }
 
@@ -1272,14 +1274,13 @@ fn call_tool_entry() -> Value {
 /// [`TOOL_SEARCH`]'s answer: the best matches for `query` among the tools a
 /// list without deferral would hold, whole, so `call_tool` can be called next.
 fn search_tools(version: u8, offered: Offered, query: &str) -> CallAnswer {
-    let mut every = all_tools(
+    let every = all_tools(
         version,
         Offered {
             deferred: false,
             ..offered
         },
     );
-    every.extend(crate::computer_use::desktop::remote_tools(version));
     let terms: Vec<String> = query
         .to_lowercase()
         .split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_')
