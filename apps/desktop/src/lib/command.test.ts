@@ -29,3 +29,19 @@ test("strips redundant leading cd matching cwd", () => {
     "cd ~/code/other && git status",
   );
 });
+
+test("drops the Windows shell wrapper", () => {
+  const powershell = String.raw`"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"`;
+  expect(displayCommand(`${powershell} -Command '$p=Join-Path $env:USERPROFILE ''Downloads'''`)).toBe(
+    "$p=Join-Path $env:USERPROFILE 'Downloads'",
+  );
+  expect(displayCommand(`${powershell} -Command "Get-ChildItem"`)).toBe("Get-ChildItem");
+  expect(
+    displayCommand(String.raw`"C:\Program Files\PowerShell\7\pwsh.exe" -NoProfile -Command 'Get-Process'`),
+  ).toBe("Get-Process");
+  expect(displayCommand("pwsh -NoProfile -Command 'Get-Process'")).toBe("Get-Process");
+  expect(displayCommand(String.raw`powershell.exe -Command "echo \"hi\""`)).toBe('echo "hi"');
+  expect(displayCommand('cmd.exe /c "dir /b"')).toBe("dir /b");
+  expect(displayCommand(String.raw`C:\Windows\system32\cmd.exe /C where rc`)).toBe("where rc");
+  expect(displayCommand("powershell -Command 'a' ; rm b")).toBe("powershell -Command 'a' ; rm b");
+});
