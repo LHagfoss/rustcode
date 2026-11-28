@@ -490,7 +490,7 @@ fn list_mcp_tools_schema() -> Value {
 
 pub const LIST_MCP_TOOLS: Tool = Tool {
     name: "list_mcp_tools",
-    description: "MCP tools only, not built-ins, agents or shell. Take server names from the MCP Servers prompt list; never guess them. `select` returns exact schemas; `query` ranks matches. Listed schemas bind next request.",
+    description: "MCP tools and RustCode's browser_*/computer_* (server rustcode); not other built-ins, agents or shell. Take server names from the MCP Servers prompt list; never guess them. `select` returns exact schemas; `query` ranks matches. Listed schemas bind next request.",
     arguments: r#"{"select":["server.tool"], "query":"capability words", "server":"name from the MCP Servers list", "limit":20}"#,
     handler: list_mcp_tools,
     requires_confirmation: false,
@@ -1005,11 +1005,14 @@ pub fn list_mcp_tools(args: &Value) -> Result<String, String> {
     // tools this call binds are the ones that request carries.
     let tools = super::schema::collect_mcp_tools_with_servers()
         .into_iter()
+        .chain(super::computer::menu_entries())
         .map(
             |(advertised, server, name, description, input_schema)| McpDiscoveryTool {
-                callable_name: super::schema::mcp_canonical_name_for_clients(
-                    &server, &name, &clients,
-                ),
+                callable_name: if super::computer::is_on_demand(&advertised) {
+                    advertised.clone()
+                } else {
+                    super::schema::mcp_canonical_name_for_clients(&server, &name, &clients)
+                },
                 server,
                 name,
                 advertised,
@@ -1103,6 +1106,12 @@ fn format_mcp_discovery(
         .iter()
         .filter(|status| matches!(status.state, McpServerState::Running { .. }))
         .map(|status| status.name.as_str())
+        .chain(
+            tools
+                .iter()
+                .any(|tool| tool.server == super::computer::MENU_SERVER)
+                .then_some(super::computer::MENU_SERVER),
+        )
         .collect::<Vec<_>>();
     let outcome = super::mcp_discovery::discover(&docs, &running, args);
     let serialize = |value: Value| {

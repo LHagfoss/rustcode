@@ -32,7 +32,7 @@ pub(crate) fn register(session_id: &str, asker: Asker) {
     askers.push((session_id.to_owned(), asker));
 }
 
-fn asker(session_id: &str) -> Option<Asker> {
+pub(crate) fn asker(session_id: &str) -> Option<Asker> {
     ASKERS
         .lock()
         .unwrap_or_else(|error| error.into_inner())

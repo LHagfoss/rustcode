@@ -1013,7 +1013,14 @@ pub(crate) fn read_only_subagent_runs(tool_name: &str) -> bool {
 /// narrowed by transcript keywords and by a Bootstrap/Established phase flip in
 /// the native path only, which hid tools the textual contract listed and made
 /// the `tools` block drift mid-session as `context_terms` grew. (#1589)
+/// The browser and `computer_*` tools are never in the fixed block: they join
+/// the MCP menu (`computer::menu_entries`) when [`builtin_allowed`] admits them.
 fn builtin_is_advertised(tool: &super::Tool, policy: ToolSchemaPolicy) -> bool {
+    !super::computer::is_on_demand(tool.name) && builtin_allowed(tool, policy)
+}
+
+/// Whether `policy` may offer `tool` at all, in the fixed block or the menu.
+fn builtin_allowed(tool: &super::Tool, policy: ToolSchemaPolicy) -> bool {
     let readonly_profile_allows = match policy.profile {
         ToolSchemaProfile::Coding => true,
         ToolSchemaProfile::ReadOnlyInspection => READ_ONLY_INSPECTION_TOOLS.contains(&tool.name),
@@ -1022,7 +1029,7 @@ fn builtin_is_advertised(tool: &super::Tool, policy: ToolSchemaPolicy) -> bool {
         }
         ToolSchemaProfile::Subagent => !ROOT_ONLY_TOOLS.contains(&tool.name),
     };
-    !((crate::computer_use::is_tool(tool.name) && !crate::computer_use::Settings::load().enabled)
+    !((crate::computer_use::is_tool(tool.name) && !crate::computer_use::Settings::load().active())
         || (tool.name == "set_session_title" && !policy.include_session_title_tool)
         || (tool.name == crate::preview::PREVIEW_TOOL_NAME && !policy.include_preview_tool)
         || (tool.name == crate::smart_ui::PREVIEW_TOOL_NAME
@@ -1500,6 +1507,16 @@ pub(crate) fn native_tools_schema_for_context_with_sticky_at_and_reserved_server
     let stats = if policy.include_mcp_tools {
         let mut collected = collect_mcp_tools_with_servers();
         collected.retain(|(name, _, _, _, _)| policy.offers_mcp_tool(name));
+        collected.extend(
+            super::computer::menu_entries()
+                .into_iter()
+                .filter(|(name, ..)| {
+                    TOOLS
+                        .iter()
+                        .find(|tool| tool.name == name)
+                        .is_some_and(|tool| builtin_allowed(tool, policy))
+                }),
+        );
         let mcp_tools = collected
             .iter()
             .map(|(name, _, _, description, schema)| {

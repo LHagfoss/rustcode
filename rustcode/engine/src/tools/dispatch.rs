@@ -281,6 +281,14 @@ pub(crate) fn execute_with_metadata_cancellable_for_call(
             Err(error) => ToolExecutionOutput::failure(as_error_message(&error)),
         };
     }
+    if crate::computer_use::desktop::is_tool(name) {
+        let session = super::get_active_session_id().unwrap_or_default();
+        let cancel = cancel_token.clone().unwrap_or_default();
+        return match super::computer::run_desktop(&session, name, args, &cancel) {
+            Ok(content) => ToolExecutionOutput::success(content),
+            Err(error) => ToolExecutionOutput::failure(as_error_message(&error)),
+        };
+    }
     // Snapshot the clients and release the registry before the call: the UI
     // locks the same registry to label tool rows, so holding it across a slow
     // `tools/call` freezes rendering and serializes calls to other servers.

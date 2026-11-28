@@ -1565,7 +1565,9 @@ async fn execute_tool_batch_validated(
                 )
                 .await
             };
-            let execution = if name_clone == "browser_screenshot" && execution.success {
+            let execution = if matches!(name_clone.as_str(), "browser_screenshot" | "computer_screenshot")
+                && execution.success
+            {
                 let (output, image) = crate::computer_use::attach_screenshot(
                     &execution.content,
                     crate::controller::save_image_attachment,
