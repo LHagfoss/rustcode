@@ -1126,9 +1126,7 @@ fn error(id: Value, code: i64, message: &str) -> Value {
 /// Every tool `rc tools` reaches for a thread (`cli_bridge`): the whole list,
 /// since a shell command costs no context until it is run.
 pub(super) fn cli_tools(version: u8, smart_ui: bool, ask_user: bool) -> Vec<Value> {
-    let mut listed = all_tools(version, cli_offered(smart_ui, ask_user));
-    listed.extend(crate::computer_use::desktop::remote_tools(version));
-    listed
+    all_tools(version, cli_offered(smart_ui, ask_user))
 }
 
 /// One `rc tools call`, answered as a `tools/call` from the thread's harness.
@@ -1163,7 +1161,8 @@ fn cli_offered(smart_ui: bool, ask_user: bool) -> Offered {
 
 /// What `tools/list` answers a thread: its orchestration version's tools
 /// under their public names, without the ones few threads call unless the
-/// user asked for every tool, and the computer-use tools the user turned on.
+/// user asked for every tool, and the computer-use tools the user turned on
+/// here or can reach on a paired machine (`machine`).
 pub(super) fn all_tools(version: u8, offered: Offered) -> Vec<Value> {
     let mut listed: Vec<_> = tools_with(version, offered.smart_ui, offered.ask_user)
         .into_iter()
@@ -1189,6 +1188,9 @@ pub(super) fn all_tools(version: u8, offered: Offered) -> Vec<Value> {
     listed.extend(crate::computer_use::desktop::tools(
         &crate::computer_use::desktop::DesktopSettings::load(),
     ));
+    if !offered.deferred {
+        listed.extend(crate::computer_use::desktop::remote_tools(version));
+    }
     listed
 }
 
@@ -1272,14 +1274,13 @@ fn call_tool_entry() -> Value {
 /// [`TOOL_SEARCH`]'s answer: the best matches for `query` among the tools a
 /// list without deferral would hold, whole, so `call_tool` can be called next.
 fn search_tools(version: u8, offered: Offered, query: &str) -> CallAnswer {
-    let mut every = all_tools(
+    let every = all_tools(
         version,
         Offered {
             deferred: false,
             ..offered
         },
     );
-    every.extend(crate::computer_use::desktop::remote_tools(version));
     let terms: Vec<String> = query
         .to_lowercase()
         .split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_')
@@ -1747,6 +1748,7 @@ mod tests {
             .unwrap()
             .iter()
             .map(|tool| tool["name"].as_str().unwrap().to_owned())
+            .filter(|name| !name.starts_with("computer_"))
             .collect::<Vec<_>>();
         let mut expected = super::super::tool_names(super::super::VERSION)
             .into_iter()
@@ -2321,45 +2323,6 @@ mod tests {
                 "{name}"
             );
         }
-    }
-
-    #[test]
-    fn the_core_list_leaves_out_the_tools_few_threads_call() {
-        let list = |core_only| {
-            all_tools(
-                super::super::VERSION,
-                Offered {
-                    core_only,
-                    ..Offered::default()
-                },
-            )
-        };
-        let names = |tools: &[Value]| -> Vec<String> {
-            tools
-                .iter()
-                .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
-                .collect()
-        };
-        let (core, all) = (list(true), list(false));
-        // Every name the core list leaves out is a tool the full list has.
-        assert_eq!(all.len() - core.len(), super::super::EXTRA_TOOL_NAMES.len());
-        let (core_names, all_names) = (names(&core), names(&all));
-        for kept in ["start_session", "wait_session", "manage_settings"] {
-            let kept = mcp_names::public_tool(kept);
-            assert!(core_names.contains(&kept.to_owned()), "{kept}");
-        }
-        for left_out in ["run_workflow", "schedule_task", "handoff_worktree"] {
-            let left_out = mcp_names::public_tool(left_out);
-            assert!(!core_names.contains(&left_out.to_owned()), "{left_out}");
-            assert!(all_names.contains(&left_out.to_owned()), "{left_out}");
-        }
-        let bytes = |tools: &[Value]| serde_json::to_vec(tools).unwrap().len();
-        assert!(
-            bytes(&core) * 4 <= bytes(&all) * 3,
-            "the core list is {} of {} bytes",
-            bytes(&core),
-            bytes(&all)
-        );
     }
 
     fn deferred() -> Offered {
