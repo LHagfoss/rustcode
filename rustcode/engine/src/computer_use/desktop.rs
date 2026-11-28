@@ -100,9 +100,9 @@ const MAX_REMOTE_IMAGE_BYTES: usize = 600 * 1024;
 const DEFAULT_MAX_ACTIONS: u32 = 200;
 const MAX_ACTIONS_CEILING: u64 = 10_000;
 /// Apps that ask on every action, whatever the thread was allowed.
-/// macOS bundle ids and Windows executable names (lower case, as the
-/// Windows worker reports them).
-const SENSITIVE: [&str; 18] = [
+/// macOS bundle ids, Windows executable names (lower case, as the Windows
+/// worker reports them) and Linux executable names.
+const SENSITIVE: [&str; 25] = [
     "com.apple.keychainaccess",
     "com.apple.Passwords",
     "com.apple.systempreferences",
@@ -121,6 +121,13 @@ const SENSITIVE: [&str; 18] = [
     "lastpass.exe",
     "dashlane.exe",
     "consent.exe",
+    "gnome-control-center",
+    "systemsettings",
+    "seahorse",
+    "keepassxc",
+    "1password",
+    "bitwarden",
+    "polkit-gnome-authentication-agent-1",
 ];
 
 pub fn is_tool(name: &str) -> bool {
