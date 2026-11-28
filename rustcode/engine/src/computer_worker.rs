@@ -4,7 +4,7 @@
 //! The engine starts it on the first desktop call and talks to it over
 //! stdin/stdout, one JSON request per line and one JSON answer per line. The
 //! worker holds the operating system's permissions (Accessibility and Screen
-//! Recording on macOS; Windows asks for none), shows the agent's own cursor
+//! Recording on macOS; Windows and Linux ask for none), shows the agent's own cursor
 //! on macOS, and runs only actions
 //! the engine already approved. Stopping it is a
 //! kill; a closed stdin ends it.
@@ -14,6 +14,8 @@ pub mod cursor_motion;
 #[cfg(unix)]
 pub mod hosted;
 pub mod keys;
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(windows)]
@@ -181,7 +183,16 @@ pub fn run() -> ! {
 }
 
 /// Run the worker until stdin closes. Never returns.
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(target_os = "linux")]
+pub fn run() -> ! {
+    if hosted::listening() {
+        hosted::listen(linux::handle)
+    }
+    serve(linux::handle)
+}
+
+/// Run the worker until stdin closes. Never returns.
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 pub fn run() -> ! {
     #[cfg(unix)]
     if hosted::listening() {
@@ -234,11 +245,14 @@ pub fn platform() -> &'static str {
 
 /// Why desktop control cannot run on this platform yet, if it cannot.
 pub fn unsupported_reason() -> Option<&'static str> {
+    #[cfg(target_os = "linux")]
+    return linux::current_reason();
+    #[cfg(not(target_os = "linux"))]
     if cfg!(any(target_os = "macos", windows)) {
         None
     } else {
         Some(
-            "Desktop control runs on macOS and Windows for now; Linux follows (docs/adr/0011-os-computer-use.md).",
+            "Desktop control runs on macOS, Windows and Linux (X11) for now (docs/adr/0011-os-computer-use.md).",
         )
     }
 }
@@ -268,13 +282,23 @@ pub fn permissions(_prompt: bool) -> Value {
     win::status()
 }
 
+/// Desktop control's permissions on Linux: X11 asks for none; AT-SPI2 must
+/// be running for the accessibility tree.
+#[cfg(target_os = "linux")]
+pub fn permissions(_prompt: bool) -> Value {
+    linux::status()
+}
+
 /// Desktop control's permissions here: none apply where it is not supported.
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 pub fn permissions(_prompt: bool) -> Value {
     unsupported(Op::Status).unwrap_or_default()
 }
 
-#[cfg_attr(any(target_os = "macos", windows), allow(dead_code))]
+#[cfg_attr(
+    any(target_os = "macos", windows, target_os = "linux"),
+    allow(dead_code)
+)]
 fn unsupported(op: Op) -> Result<Value, String> {
     match op {
         Op::Status | Op::RequestPermissions => Ok(json!({
@@ -324,15 +348,11 @@ mod tests {
         assert_eq!(failed, json!({"id":4,"ok":false,"error":"no"}));
     }
 
-    #[cfg(not(any(target_os = "macos", windows)))]
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
     #[test]
     fn other_platforms_report_status_and_refuse_actions() {
         let status = unsupported(Op::Status).unwrap();
         assert_eq!(status["supported"], false);
-        assert!(
-            unsupported(Op::Windows)
-                .unwrap_err()
-                .contains("Linux follows")
-        );
+        assert!(unsupported(Op::Windows).unwrap_err().contains("for now"));
     }
 }

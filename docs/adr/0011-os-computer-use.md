@@ -183,7 +183,14 @@ What the first slice built, and where it departs from the plan above:
   with `PW_RENDERFULLCONTENT` captures covered windows. `SendInput` is the `foreground: true`
   path. App keys are lower-case executable names. No hosted worker, agent cursor or
   permission prompt: Windows has no TCC, and UIPI refusals surface as an error.
-- **Not yet:** Linux; the agent cursor on Windows.
+- **Linux X11 (2026-11-29).** `computer_worker/linux/` uses `x11rb` (EWMH window list,
+  `GetImage` capture, XTEST input) and `zbus` for AT-SPI2, both pure Rust, rather than
+  `xcap`, `enigo` and `atspi`, so the worker needs no system libraries. Ref actions (AT-SPI
+  `DoAction`, `EditableText.InsertText`) run in the background. X11 apps ignore synthetic
+  (`XSendEvent`) input, so every other action needs `foreground: true` and its separate
+  approval rather than silently taking the user's pointer. App keys are executable names.
+  Only a session with `DISPLAY` and not `XDG_SESSION_TYPE=wayland` is offered the tools.
+- **Not yet:** Wayland; the agent cursor on Windows and Linux.
 
 ## Consequences
 
