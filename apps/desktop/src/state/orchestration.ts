@@ -71,8 +71,10 @@ import { formatDuration } from "./thread";
  * Version 21 adds `update_loop`.
  * Version 22 adds `run_machine_command` across all connected machines.
  * Version 23 adds cross-machine desktop control (`computer_*` with `machine`).
+ * Version 24 adds `machine` to `thread_usage`: the engine answers this
+ * computer's usage itself and sends a call naming another machine here.
  */
-export const CAPABILITY_VERSION = 23;
+export const CAPABILITY_VERSION = 24;
 /** The most of a child's answer `wait_session` carries; beyond it, `read_session` pages the rest. */
 export const MAX_BYTES = 8 * 1024;
 /** One `read_session` page. */

@@ -25,6 +25,7 @@ use rustcode_tools::ToolExecutionOutput;
 
 pub mod ask_user;
 pub mod cli_bridge;
+mod data_scope;
 mod hub_receipts;
 pub mod local;
 mod local_interrupt;
@@ -157,7 +158,12 @@ pub const V12_TOOL_NAMES: [&str; 1] = [LIST_MACHINES];
 /// Added by version 13: where a thread's work stands, and handing it over.
 pub const V13_TOOL_NAMES: [&str; 2] = [WORKTREE_STATUS, HANDOFF_WORKTREE];
 /// The newest version this engine speaks.
-pub const VERSION: u8 = DESKTOP_REMOTE_VERSION;
+pub const VERSION: u8 = FLEET_USAGE_VERSION;
+/// Version 24 adds `machine` to `thread_usage`: another paired machine's
+/// usage, which the app reads there over `_rustcode/data/usage`. An older app
+/// never sees the field and has a call with one refused, so it cannot answer
+/// with this computer's usage instead.
+pub const FLEET_USAGE_VERSION: u8 = 24;
 /// Version 23 adds cross-machine desktop control (`computer_*` with `machine`).
 pub const DESKTOP_REMOTE_VERSION: u8 = 23;
 /// Version 22 adds running shell commands on any machine in the fleet (`run_machine_command`).
@@ -230,6 +236,8 @@ pub fn machine_version(name: &str) -> Option<u8> {
         Some(REMOTE_TOOLS_VERSION)
     } else if name == RUN_MACHINE_COMMAND {
         Some(MACHINE_EXEC_VERSION)
+    } else if name == THREAD_USAGE {
+        Some(FLEET_USAGE_VERSION)
     } else {
         None
     }

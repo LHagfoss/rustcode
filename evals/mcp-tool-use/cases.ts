@@ -42,6 +42,29 @@ const DONE_TURN = {
 
 export const CASES: Case[] = [
   {
+    id: "usage-on-another-machine",
+    source: "thread_usage description: one machine's store; other_machines and `machine`",
+    prompt: "How many tokens have I spent on pi with DeepSeek this month?",
+    results: {
+      thread_usage: JSON.stringify({
+        group_by: "harness",
+        scope: "every project",
+        rows: [{ harness: "claude-code", input_tokens: 120000, turns: 40 }],
+        totals: { input_tokens: 120000, turns: 40 },
+        machine: "LagosVPS",
+        machine_id: "local",
+        not_recorded:
+          "Only turns RustCode ran are recorded: a harness used outside RustCode (pi, Claude Code or Codex run directly in a terminal) is not in any store.",
+        other_machines: [{ id: "gw-2b7e", name: "Main Mac" }],
+        machines_note:
+          "This is LagosVPS's data store only. Paired machines keep their own (Main Mac); to read theirs, pass one's id or name as `machine`.",
+      }),
+    },
+    checks: {
+      calls: [{ tool: "thread_usage", args: { machine: "Main Mac" } }],
+    },
+  },
+  {
     id: "desktop-background-first",
     source: "computer_click description: background input reaches Chromium and Electron apps",
     prompt:

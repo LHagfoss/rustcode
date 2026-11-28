@@ -566,6 +566,13 @@ impl Hub {
             };
         }
         let output = match client {
+            Some(client)
+                if super::engine_answers(&request.tool)
+                    && super::takes_machine(&request.tool, version)
+                    && super::local::targets_remote_machine(args) =>
+            {
+                super::execute_versioned(Some(client), version, cancel, &request.tool, args).await
+            }
             Some(_) if super::engine_answers(&request.tool) => {
                 super::local::answer(&request.session_id, cancel, &request.tool, args).await
             }

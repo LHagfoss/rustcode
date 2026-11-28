@@ -1226,6 +1226,32 @@ fn a_machine_is_optional_and_advertised_where_it_is_used() {
         assert_eq!(machine_version(name), Some(REMOTE_TOOLS_VERSION));
         assert!(validate(name, &json!({"machine": "  "})).is_err(), "{name}");
     }
+    let usage = (tool(THREAD_USAGE).schema)();
+    assert_eq!(usage["properties"]["machine"]["type"], "string");
+    let old = schema_for(THREAD_USAGE, FLEET_USAGE_VERSION - 1, usage.clone());
+    assert!(
+        old["properties"]["machine"].is_null(),
+        "thread_usage at v23"
+    );
+    let new = schema_for(THREAD_USAGE, FLEET_USAGE_VERSION, usage);
+    assert!(
+        new["properties"]["machine"].is_object(),
+        "thread_usage at v24"
+    );
+    assert_eq!(machine_version(THREAD_USAGE), Some(FLEET_USAGE_VERSION));
+    assert!(validate(THREAD_USAGE, &json!({"machine": "  "})).is_err());
+    assert!(validate(THREAD_USAGE, &json!({"machine": "Main Mac"})).is_ok());
+    assert!(names_a_machine(
+        THREAD_USAGE,
+        &json!({"machine": "Main Mac"})
+    ));
+    assert!(!takes_machine(THREAD_USAGE, FLEET_USAGE_VERSION - 1));
+    assert_eq!(machine_version(QUERY_DATA), None);
+    for name in [THREAD_USAGE, QUERY_DATA] {
+        let description = tool(name).description;
+        assert!(description.contains("other_machines"), "{name}");
+        assert!(description.contains("outside RustCode"), "{name}");
+    }
     // The tools that do not act on a machine are unchanged: they act on a
     // checkout and a GitHub session that live on the other machine.
     for name in [

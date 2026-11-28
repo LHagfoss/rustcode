@@ -180,6 +180,8 @@ export type Call =
   | { tool: "list_machines"; probe: boolean }
   /** Run a shell command on any machine in the fleet (orchestration version 22). */
   | { tool: "run_machine_command"; command: string; cwd?: string; timeoutSecs?: number; machine?: string }
+  /** Another machine's tokens and reported cost from its own store (orchestration version 24). */
+  | { tool: "thread_usage"; since?: string; groupBy?: string; project?: string; machine?: string }
   | { tool: "read_project"; path: string; machine?: string }
   | { tool: "create_project"; path: string; init?: boolean }
   | { tool: "clone_project"; url: string; parent?: string; name?: string; machine?: string }
@@ -380,6 +382,18 @@ export function parseCall(params: JsonObject): Call | Failure {
       return { tool: "list_projects", ...machineField(args) };
     case "list_machines":
       return { tool: "list_machines", probe: args.probe === true };
+    case "thread_usage": {
+      const since = s(args.since)?.trim() || undefined;
+      const groupBy = s(args.group_by)?.trim() || undefined;
+      const project = s(args.project)?.trim() || undefined;
+      return {
+        tool: "thread_usage",
+        ...(since ? { since } : {}),
+        ...(groupBy ? { groupBy } : {}),
+        ...(project ? { project } : {}),
+        ...machineField(args),
+      };
+    }
     case "run_machine_command": {
       const command = (s(args.command) ?? "").trim();
       if (!command) return failure("invalid", "command is required");
