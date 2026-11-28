@@ -4,6 +4,7 @@ mod desktop_worker;
 pub mod grants;
 pub mod panel;
 mod proxy;
+mod record;
 mod snapshot;
 use crate::orchestration::{
     ask_user::Asker,
