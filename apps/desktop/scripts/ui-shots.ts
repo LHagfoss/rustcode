@@ -38,13 +38,11 @@ const VIEWS: View[] = [
   { name: "home", title: "New thread", open: async () => {} },
   { name: "thread", title: "Thread", open: openThread },
   {
-    // Windows draws its own window controls at the top right, over the side panel's card.
     name: "thread-panel-windows",
     title: "Thread with its panel, Windows",
     query: "?platform=windows",
     open: async (page) => {
       await openThread(page);
-      // The thread may have kept its panel open; press the toggle only when it is closed.
       const toggle = page.locator("main header").getByRole("button", { name: "Thread info", exact: true });
       if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click();
       await page.clock.runFor(1_000);
@@ -109,7 +107,7 @@ async function capture(url: string, dir: string) {
           });
         } catch (error) {
           failed += 1;
-          console.error(`${view.name}-${colorScheme}: ${(error as Error).message.split("\n").slice(0, 4).join(" | ")}`);
+          console.error(`${view.name}-${colorScheme}: ${(error as Error).message.split("\n")[0]}`);
         } finally {
           await context.close();
         }

@@ -208,8 +208,6 @@ export function RightPanel() {
   const widest = panelMax(viewport, row);
   const overHeader = useCardOverHeader();
   const top = overHeader ? CARD_GAP : HEADER_HEIGHT + CARD_GAP;
-  // A docked card reaches the window's top right, where Windows' own controls stand: its tab row
-  // keeps clear the part of them over the card (they reach past its right edge by the gap).
   const controlsInset = overHeader ? Math.max(0, windowControlsInset(appPlatform()) - CARD_GAP) : 0;
 
   // Width animates only for an open or a close: any other change (a tab, a

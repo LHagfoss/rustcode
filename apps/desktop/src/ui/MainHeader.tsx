@@ -117,8 +117,6 @@ export function MainHeader({
 }) {
   const sidebarHidden = useApp((s) => s.sidebarHidden);
   const lightsInset = useLightsInset();
-  // The chat's header reaches the window's right edge unless the panel's card is docked beside
-  // it; then the card's tab row is what stands under Windows' controls (ui/RightPanel.tsx).
   const panelOpen = useApp((s) => !!s.panel);
   const cardOverHeader = useCardOverHeader();
   const controlsInset = panelOpen && cardOverHeader ? 0 : windowControlsInset(appPlatform());
