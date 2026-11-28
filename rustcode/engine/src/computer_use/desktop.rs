@@ -2,7 +2,7 @@
 //! computer's apps through `rc computer-worker` (ADR 0011,
 //! docs/computer-use.md › Desktop control).
 //!
-//! Off by default and switched on per machine. The first action on an app in
+//! On by default and switched off per machine. The first action on an app in
 //! a thread asks the user, who can allow that app for the rest of the thread;
 //! password managers and system security settings ask every time. One thread
 //! at a time drives an app. Grants live in memory and end with the thread,

@@ -110,18 +110,6 @@ pub(crate) fn preview_client_for(
     )
 }
 
-pub(crate) fn desktop_client_for(
-    supported: bool,
-    clients: &SessionClients,
-) -> Option<std::sync::Arc<dyn crate::preview::PreviewClient>> {
-    client_for(
-        supported,
-        clients,
-        crate::desktop_control::METHOD,
-        Capability::Desktop,
-    )
-}
-
 /// The host and version for a session whose client advertised orchestration
 /// `version` (0 for none). The other half of `message_session` and its tools
 /// (#2637): each call becomes a `_rustcode/orchestration` request naming the
