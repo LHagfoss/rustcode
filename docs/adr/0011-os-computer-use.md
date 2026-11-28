@@ -1,7 +1,7 @@
 # 0011: OS computer use runs in a separate worker, behind the RustCode MCP server
 
 Status: accepted, 2026-11-27. Phases 1–4 and Phase 6 (cross-machine control via
-the controlled computer's desktop app) have landed on macOS
+the controlled computer's desktop app) have landed on macOS, and phases 2–4 on Windows
 (`rustcode/engine/src/computer_worker/`, `rustcode/engine/src/computer_use/desktop.rs`,
 `rustcode/engine/src/acp/desktop_call.rs`, `apps/desktop/src/state/hostDesktop.ts`);
 see *Implementation notes* below. Proposed 2026-11-26 (#4369). Code today: `rustcode/engine/src/computer_use.rs`
@@ -176,6 +176,14 @@ What the first slice built, and where it departs from the plan above:
   in Settings › Voice & computer use › Desktop control.
 - **Built-in harness:** the `computer_*` tools are built-ins loaded on demand through the MCP menu
   (`tools/computer.rs`), with the same approval card, cap and record; no `machine` argument.
+- **Windows (2026-11-28).** `computer_worker/win/` implements every op with the `windows`
+  crate rather than `xcap` and `enigo`, for the same reason as on macOS: UI Automation
+  patterns act on an element without input, and window messages posted to the target
+  (`PostMessageW`) keep input in the background, which `SendInput` cannot. `PrintWindow`
+  with `PW_RENDERFULLCONTENT` captures covered windows. `SendInput` is the `foreground: true`
+  path. App keys are lower-case executable names. No hosted worker, agent cursor or
+  permission prompt: Windows has no TCC, and UIPI refusals surface as an error.
+- **Not yet:** Linux; the agent cursor on Windows.
 
 ## Consequences
 

@@ -4,7 +4,8 @@
 //! The engine starts it on the first desktop call and talks to it over
 //! stdin/stdout, one JSON request per line and one JSON answer per line. The
 //! worker holds the operating system's permissions (Accessibility and Screen
-//! Recording on macOS), shows the agent's own cursor, and runs only actions
+//! Recording on macOS; Windows asks for none), shows the agent's own cursor
+//! on macOS, and runs only actions
 //! the engine already approved. Stopping it is a
 //! kill; a closed stdin ends it.
 
@@ -15,6 +16,8 @@ pub mod hosted;
 pub mod keys;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(windows)]
+mod win;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -171,7 +174,14 @@ pub fn run() -> ! {
 }
 
 /// Run the worker until stdin closes. Never returns.
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+pub fn run() -> ! {
+    win::prepare();
+    serve(win::handle)
+}
+
+/// Run the worker until stdin closes. Never returns.
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn run() -> ! {
     #[cfg(unix)]
     if hosted::listening() {
@@ -224,11 +234,11 @@ pub fn platform() -> &'static str {
 
 /// Why desktop control cannot run on this platform yet, if it cannot.
 pub fn unsupported_reason() -> Option<&'static str> {
-    if cfg!(target_os = "macos") {
+    if cfg!(any(target_os = "macos", windows)) {
         None
     } else {
         Some(
-            "Desktop control runs on macOS for now; Windows and Linux follow (docs/adr/0011-os-computer-use.md).",
+            "Desktop control runs on macOS and Windows for now; Linux follows (docs/adr/0011-os-computer-use.md).",
         )
     }
 }
@@ -252,13 +262,19 @@ pub fn permissions(prompt: bool) -> Value {
     value
 }
 
+/// Desktop control's permissions on Windows: it asks for none.
+#[cfg(windows)]
+pub fn permissions(_prompt: bool) -> Value {
+    win::status()
+}
+
 /// Desktop control's permissions here: none apply where it is not supported.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn permissions(_prompt: bool) -> Value {
     unsupported(Op::Status).unwrap_or_default()
 }
 
-#[cfg_attr(target_os = "macos", allow(dead_code))]
+#[cfg_attr(any(target_os = "macos", windows), allow(dead_code))]
 fn unsupported(op: Op) -> Result<Value, String> {
     match op {
         Op::Status | Op::RequestPermissions => Ok(json!({
@@ -308,11 +324,15 @@ mod tests {
         assert_eq!(failed, json!({"id":4,"ok":false,"error":"no"}));
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", windows)))]
     #[test]
     fn other_platforms_report_status_and_refuse_actions() {
         let status = unsupported(Op::Status).unwrap();
         assert_eq!(status["supported"], false);
-        assert!(unsupported(Op::Windows).unwrap_err().contains("macOS"));
+        assert!(
+            unsupported(Op::Windows)
+                .unwrap_err()
+                .contains("Linux follows")
+        );
     }
 }
