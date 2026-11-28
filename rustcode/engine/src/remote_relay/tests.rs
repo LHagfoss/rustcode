@@ -533,4 +533,27 @@ mod http_entry {
         let (status, body) = refused(address, &head).await;
         assert_eq!((status, body["code"].as_str()), (400, Some("bad_request")));
     }
+
+    #[tokio::test]
+    async fn shutting_down_the_relay_drops_members_and_closes_their_links() {
+        let (relay, address) = start(test_limits()).await;
+        let mut control = bounded(register(
+            &relay,
+            address,
+            "mac",
+            &Key::new(),
+            &relay.secret(),
+        ))
+        .await
+        .unwrap();
+        assert_eq!(relay.online(), 1);
+        relay.shutdown_token().cancel();
+        let ended = bounded(read_frame::<Reply, _>(&mut control.0)).await;
+        assert!(!matches!(ended, Ok(Some(_))));
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+        while relay.online() != 0 && tokio::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(relay.online(), 0);
+    }
 }

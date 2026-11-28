@@ -149,7 +149,7 @@ pub(super) async fn serve_connection(
     match (arrival, local) {
         (Arrival::Relay, _) => {
             let mut route = super::address::relay_route(shared.relay.address());
-            if tls {
+            if tls || socket.is_sealed() {
                 route.set_tls();
             }
             connection.set_route(route)

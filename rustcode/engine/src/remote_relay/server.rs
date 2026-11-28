@@ -17,6 +17,7 @@ use crate::remote_gateway::device_key::{normalize_public_key, verify};
 use crate::remote_gateway::tls::TlsIdentity;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
+use std::net::IpAddr;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -98,6 +99,34 @@ impl Drop for PipeSlot {
     }
 }
 
+/// Aborts a spawned reader task when its owning session ends or is cancelled.
+struct AbortOnDrop(tokio::task::JoinHandle<()>);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+/// Unregisters a member when its session ends or is cancelled.
+struct MemberGuard {
+    relay: Arc<Relay>,
+    machine_id: String,
+    session: u64,
+}
+
+impl Drop for MemberGuard {
+    fn drop(&mut self) {
+        let mut members = self.relay.lock_members();
+        if members
+            .get(&self.machine_id)
+            .is_some_and(|member| member.session == self.session)
+        {
+            members.remove(&self.machine_id);
+        }
+    }
+}
+
 impl Relay {
     pub fn new(
         state: RelayState,
@@ -162,10 +191,10 @@ impl Relay {
     /// Accept connections on `listener` until the relay shuts down.
     pub async fn run(self: Arc<Self>, listener: TcpListener) {
         loop {
-            let socket = tokio::select! {
+            let (socket, peer) = tokio::select! {
                 _ = self.shutdown.cancelled() => return,
                 accepted = listener.accept() => match accepted {
-                    Ok((socket, _)) => socket,
+                    Ok((socket, peer)) => (socket, peer.ip().to_canonical()),
                     Err(_) => {
                         tokio::time::sleep(Duration::from_millis(50)).await;
                         continue;
@@ -179,13 +208,18 @@ impl Relay {
             tokio::spawn(async move {
                 tokio::select! {
                     _ = relay.shutdown.cancelled() => {}
-                    _ = Arc::clone(&relay).handle(socket, permit) => {}
+                    _ = Arc::clone(&relay).handle(socket, peer, permit) => {}
                 }
             });
         }
     }
 
-    async fn handle(self: Arc<Self>, socket: TcpStream, permit: OwnedSemaphorePermit) {
+    async fn handle(
+        self: Arc<Self>,
+        socket: TcpStream,
+        peer: IpAddr,
+        permit: OwnedSemaphorePermit,
+    ) {
         let _ = socket.set_nodelay(true);
         let deadline = tokio::time::Instant::now() + self.limits.handshake_timeout;
         let mut first = [0u8; 1];
@@ -206,7 +240,8 @@ impl Relay {
         let (read, mut write) = socket.into_split();
         let mut reader = BufReader::new(read);
         if first[0] != b'{' {
-            self.http_entry((reader, write), deadline, permit).await;
+            self.http_entry((reader, write), peer, deadline, permit)
+                .await;
             return;
         }
         let frame = tokio::time::timeout_at(deadline, read_frame::<Request, _>(&mut reader)).await;
@@ -406,6 +441,11 @@ impl Relay {
                 pipes: Arc::new(AtomicUsize::new(0)),
             },
         );
+        let _guard = MemberGuard {
+            relay: Arc::clone(&self),
+            machine_id: machine_id.clone(),
+            session,
+        };
         drop(permit);
         let registered = Reply::Registered {
             relay_id: self.relay_id(),
@@ -413,13 +453,6 @@ impl Relay {
         if send(&mut writer, &registered).await {
             self.serve_member(reader, &mut writer, &machine_id, session, &mut opened)
                 .await;
-        }
-        let mut members = self.lock_members();
-        if members
-            .get(&machine_id)
-            .is_some_and(|member| member.session == session)
-        {
-            members.remove(&machine_id);
         }
     }
 
@@ -435,18 +468,19 @@ impl Relay {
         W: AsyncWrite + Unpin,
     {
         let (frames, mut received) = mpsc::channel::<Request>(16);
-        let reading = tokio::spawn(async move {
+        let _reading = AbortOnDrop(tokio::spawn(async move {
             while let Ok(Some(frame)) = read_frame::<Request, _>(&mut reader).await {
                 if frames.send(frame).await.is_err() {
                     break;
                 }
             }
-        });
+        }));
         let mut ping = tokio::time::interval(self.limits.ping_interval);
         ping.tick().await;
         let mut last_heard = Instant::now();
         loop {
             tokio::select! {
+                _ = self.shutdown.cancelled() => break,
                 pipe = opened.recv() => match pipe {
                     Some(pipe) => {
                         if !send(writer, &Reply::Open { pipe }).await {
@@ -481,7 +515,6 @@ impl Relay {
                 }
             }
         }
-        reading.abort();
     }
 
     /// Whether `machine_id` first registered with another key.

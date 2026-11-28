@@ -15,6 +15,8 @@ use crate::remote_relay::protocol::{ErrorCode, Reply, Role, signed_message};
 use crate::remote_relay::state::random_token;
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::net::IpAddr;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -26,36 +28,62 @@ pub(in super::super) const MAX_HEAD_BYTES: usize = 8 * 1024;
 /// How long an issued challenge may be signed and spent.
 const CHALLENGE_LIFETIME: Duration = Duration::from_secs(30);
 
+/// How many unspent challenges one peer address may hold at once.
+const MAX_CHALLENGES_PER_IP: usize = 8;
+
 /// Challenges issued by `GET /v1/challenge` and not yet spent, at most `cap`.
 pub(super) struct Challenges {
-    issued: Mutex<HashMap<String, Instant>>,
+    issued: Mutex<HashMap<String, (IpAddr, Instant, u64)>>,
+    next_seq: AtomicU64,
     cap: usize,
+    per_ip: usize,
 }
 
 impl Challenges {
     pub(super) fn new(cap: usize) -> Self {
         Self {
             issued: Mutex::new(HashMap::new()),
+            next_seq: AtomicU64::new(0),
             cap,
+            per_ip: MAX_CHALLENGES_PER_IP.min(cap.max(1)),
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, HashMap<String, Instant>> {
+    fn lock(&self) -> MutexGuard<'_, HashMap<String, (IpAddr, Instant, u64)>> {
         self.issued
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// A fresh challenge, or `None` while `cap` live ones are outstanding.
-    fn issue(&self) -> Option<String> {
+    /// A fresh challenge for `ip`, or `None` while `cap` live ones are
+    /// outstanding across other peers. When `ip` already holds its share, its
+    /// oldest unspent challenge is replaced so one peer cannot exhaust the
+    /// table for everyone else.
+    fn issue(&self, ip: IpAddr) -> Option<String> {
         let now = Instant::now();
         let mut issued = self.lock();
-        issued.retain(|_, at| now.duration_since(*at) < CHALLENGE_LIFETIME);
+        issued.retain(|_, (_, at, _)| now.duration_since(*at) < CHALLENGE_LIFETIME);
+        let mut same_ip = 0usize;
+        let mut oldest: Option<(String, u64)> = None;
+        for (token, (owner, _, seq)) in issued.iter() {
+            if *owner == ip {
+                same_ip += 1;
+                if oldest.as_ref().is_none_or(|(_, seen)| seq < seen) {
+                    oldest = Some((token.clone(), *seq));
+                }
+            }
+        }
+        if same_ip >= self.per_ip
+            && let Some((evict, _)) = oldest
+        {
+            issued.remove(&evict);
+        }
         if issued.len() >= self.cap {
             return None;
         }
+        let seq = self.next_seq.fetch_add(1, Ordering::Relaxed);
         let challenge = random_token(32);
-        issued.insert(challenge.clone(), now);
+        issued.insert(challenge.clone(), (ip, now, seq));
         Some(challenge)
     }
 
@@ -63,7 +91,7 @@ impl Challenges {
     fn spend(&self, challenge: &str) -> bool {
         self.lock()
             .remove(challenge)
-            .is_some_and(|at| at.elapsed() < CHALLENGE_LIFETIME)
+            .is_some_and(|(_, at, _)| at.elapsed() < CHALLENGE_LIFETIME)
     }
 }
 
@@ -130,6 +158,7 @@ impl Relay {
     pub(super) async fn http_entry(
         &self,
         client: Halves,
+        peer: IpAddr,
         deadline: tokio::time::Instant,
         permit: OwnedSemaphorePermit,
     ) {
@@ -157,7 +186,7 @@ impl Relay {
             return;
         };
         match request.path.as_str() {
-            "/v1/challenge" => self.answer_challenge(&mut writer).await,
+            "/v1/challenge" => self.answer_challenge(&mut writer, peer).await,
             "/v1/dial" => {
                 let (machine_id, public_key) = match self.check_dial(&request) {
                     Ok(checked) => checked,
@@ -202,8 +231,8 @@ impl Relay {
         }
     }
 
-    async fn answer_challenge<W: AsyncWrite + Unpin>(&self, writer: &mut W) {
-        match self.challenges.issue() {
+    async fn answer_challenge<W: AsyncWrite + Unpin>(&self, writer: &mut W, peer: IpAddr) {
+        match self.challenges.issue(peer) {
             Some(challenge) => {
                 let body = json!({ "challenge": challenge, "relay_id": self.relay_id() });
                 respond(writer, 200, &body).await;
@@ -324,4 +353,28 @@ async fn respond<W: AsyncWrite + Unpin>(writer: &mut W, status: u16, body: &Valu
         writer.shutdown().await
     })
     .await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::Ipv4Addr;
+
+    #[test]
+    fn one_ip_cannot_exhaust_challenges_for_another_peer() {
+        let challenges = Challenges::new(MAX_CHALLENGES_PER_IP * 2);
+        let flooder = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
+        let peer = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 2));
+        let mut issued = Vec::new();
+        for _ in 0..(MAX_CHALLENGES_PER_IP * 4) {
+            issued.push(challenges.issue(flooder).expect("flooder replaces its own"));
+        }
+        assert!(challenges.lock().len() <= MAX_CHALLENGES_PER_IP);
+        let other = challenges
+            .issue(peer)
+            .expect("another peer still gets a challenge");
+        assert!(challenges.spend(&other));
+        assert!(!challenges.spend(&issued[0]));
+        assert!(challenges.spend(issued.last().unwrap()));
+    }
 }
