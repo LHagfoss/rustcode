@@ -688,7 +688,7 @@ rc settings reset auto-compact-threshold
 `list` and `get` show each key's value, where it comes from (`default`,
 `machine` or `project`), its type, its default and, for a text key, the values
 it accepts (`default-permission-mode` is `ask`, `edits` or `full`;
-`auto-compact-mode` is `off`, `size` or `cache`). `set` reads the value in the
+`auto-compact-mode` is `off` or `size`; the retired `cache` reads as `size`). `set` reads the value in the
 key's type (`true`/`false`, a number, a choice, or JSON for a list), refuses a
 wrong one with what the key accepts, and prints `before → after`. `reset`
 removes the machine's value, or with `--project` the project's override. The

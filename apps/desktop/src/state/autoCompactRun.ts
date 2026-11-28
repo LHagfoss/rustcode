@@ -43,7 +43,7 @@ const get = () => useApp.getState();
 
 /** How recently a delegate's parent must have worked for it to still count as talking to it. */
 const DELEGATE_PARENT_ACTIVE_MS = 10 * 60_000;
-/** One timer per thread: the next cache deadline, or an immediate size rule. */
+/** One timer per thread: the compaction a turn's end scheduled. */
 const autoCompactTimers = new Map<string, ReturnType<typeof setTimeout>>();
 /** Threads that already auto-compacted in this idle period, until the next turn starts. */
 const autoCompactedIdle = new Set<string>();
@@ -182,9 +182,6 @@ function autoCompactInput(s: AppState, id: string, now: number) {
     waiting: (thread?.waiting ?? 0) > 0,
     limitWaiting: s.limitWaits[id] !== undefined || s.internetWaits[id] !== undefined,
     snoozed: id in s.snoozed,
-    // Done or Failed until the row is opened (`markFinished`, `clearFinished`). A delegate is
-    // read by its orchestrator, not by the user, so its own flag says nothing about what they read.
-    unread: !delegated && (id in s.finished || id in s.failed),
     typing: !!(s.drafts[id] ?? "").trim() || hasExtras(s.extras[id]),
     compactedThisIdle: autoCompactedIdle.has(id),
     delegated,
@@ -299,10 +296,15 @@ export function cancelRequestedCompaction(id: string): void {
   requestedCompactions.delete(id);
 }
 
-function runAutoCompact(id: string): void {
+/**
+ * Start an automatic compaction when the decision allows one. `betweenTurns`: the turn that just
+ * ended has a queued message or wake behind it, which runs when the compaction's own turn ends.
+ */
+function runAutoCompact(id: string, betweenTurns = false): Promise<void> | undefined {
   const s = get();
-  const decision = autoCompactDecision(autoCompactInput(s, id, Date.now()));
-  if (decision.action !== "compact") return;
+  const input = autoCompactInput(s, id, Date.now());
+  const decision = autoCompactDecision(betweenTurns ? { ...input, queued: 0 } : input);
+  if (decision.action !== "compact") return undefined;
   autoCompactedIdle.add(id);
   const before = s.threads[id]?.usage;
   if (before) autoCompactBefore.set(id, before);
@@ -315,53 +317,75 @@ function runAutoCompact(id: string): void {
   const userStopped = lastTurnInterrupted(s.threads[id]);
   // Where the transcript is now: whatever a turn writes after it ran while the compaction did.
   const itemsBefore = s.threads[id]?.items.length ?? 0;
-  void runPrompt(id, "/compact", emptyExtras, {
-    automatic: true,
-    autoCompact: true,
-    autoCompactText: autoCompactingText(decision.rule, s.autoCompact.threshold),
-  })
-    // The compaction's own row is settled whether or not the prompt became a turn.
-    .then(
-      (outcome) => {
-        settleAutoCompactTurn(id, before);
-        return outcome;
-      },
-      () => {
-        settleAutoCompactTurn(id, before);
-        return "skipped" as TurnOutcome;
-      },
-    )
-    .then((outcome) => {
-      const after = get();
-      const thread = after.threads[id];
-      // A turn that ran since the compaction started: the queue's, which `runPrompt` starts when the
-      // compaction's own turn ends. It is the thread's next step already.
-      const carriedOn = (thread?.items.slice(itemsBefore) ?? []).some((item) => item.kind === "turnEnd");
-      if (
-        !shouldContinueAfterCompaction({
-          outcome,
-          // Read before the compaction, and again now: the work it held up must still be owed. A
-          // delegate that settled while it ran is carried by its wake, not by a second turn.
-          workInFlight: wasWorking && workInFlightOn(after, id),
-          running: isRunning(thread),
-          queued: thread?.queue.length ?? 0,
-          // What the user is composing counts as having the thread back, text or attachments.
-          typing: !!(after.drafts[id] ?? "").trim() || hasExtras(after.extras[id]),
-          interrupted: userStopped,
-          carriedOn,
-          putAway: id in after.snoozed || statusOf(after, id) === "done",
-        })
-      ) {
-        return;
-      }
-      // The compaction itself is the only turn that ran: the thread carries on with the work it
-      // still owed, as its own divider row rather than a message the user typed.
-      void runPrompt(id, CONTINUE_AFTER_COMPACTION_TEXT, emptyExtras, {
-        automatic: true,
-        continued: true,
-      }).catch(() => undefined);
+  return (
+    runPrompt(id, "/compact", emptyExtras, {
+      automatic: true,
+      autoCompact: true,
+      autoCompactText: autoCompactingText(s.autoCompact.threshold),
     })
-    .catch(() => undefined);
+      // The compaction's own row is settled whether or not the prompt became a turn.
+      .then(
+        (outcome) => {
+          settleAutoCompactTurn(id, before);
+          return outcome;
+        },
+        () => {
+          settleAutoCompactTurn(id, before);
+          return "skipped" as TurnOutcome;
+        },
+      )
+      .then((outcome) => {
+        const after = get();
+        const thread = after.threads[id];
+        // A turn that ran since the compaction started: the queue's, which `runPrompt` starts when the
+        // compaction's own turn ends. It is the thread's next step already.
+        const carriedOn = (thread?.items.slice(itemsBefore) ?? []).some((item) => item.kind === "turnEnd");
+        if (
+          !shouldContinueAfterCompaction({
+            outcome,
+            // Read before the compaction, and again now: the work it held up must still be owed. A
+            // delegate that settled while it ran is carried by its wake, not by a second turn.
+            workInFlight: wasWorking && workInFlightOn(after, id),
+            running: isRunning(thread),
+            queued: thread?.queue.length ?? 0,
+            // What the user is composing counts as having the thread back, text or attachments.
+            typing: !!(after.drafts[id] ?? "").trim() || hasExtras(after.extras[id]),
+            interrupted: userStopped,
+            carriedOn,
+            putAway: id in after.snoozed || statusOf(after, id) === "done",
+          })
+        ) {
+          return;
+        }
+        // The compaction itself is the only turn that ran: the thread carries on with the work it
+        // still owed, as its own divider row rather than a message the user typed.
+        void runPrompt(id, CONTINUE_AFTER_COMPACTION_TEXT, emptyExtras, {
+          automatic: true,
+          continued: true,
+        }).catch(() => undefined);
+      })
+      .catch(() => undefined)
+  );
+}
+
+/**
+ * A turn ended above the threshold with the queue's next message about to start: compact first, so a
+ * chain of turns carries on with a small context. Returns false when no compaction ran, and the caller
+ * starts the next message itself; when one ran, its own turn started the queue.
+ */
+export async function compactBeforeQueued(id: string): Promise<boolean> {
+  const run = runAutoCompact(id, true);
+  if (!run) return false;
+  await run;
+  return true;
+}
+
+/**
+ * The app's `/compact` turn ended, before `runPrompt` starts the queue behind it: the compaction is
+ * settled here, so the next turn does not run as if it were still compacting.
+ */
+export function autoCompactTurnEnded(id: string): void {
+  settleAutoCompactTurn(id, autoCompactBefore.get(id));
 }
 
 /**
@@ -369,7 +393,7 @@ function runAutoCompact(id: string): void {
  * sends one), the "Compacted automatically" row, or the reason nothing came of it.
  */
 function settleAutoCompactTurn(id: string, before: SessionUsage | undefined): void {
-  autoCompactInFlight.delete(id);
+  if (!autoCompactInFlight.delete(id)) return;
   if (autoCompactCardSeen.has(id)) {
     autoCompactPendingNotice.delete(id);
     autoCompactCardSeen.delete(id);
@@ -399,25 +423,14 @@ export function scheduleAutoCompact(id: string): void {
   const s = get();
   if (!isLoaded(s.threads[id])) return;
   const decision = autoCompactDecision(autoCompactInput(s, id, Date.now()));
-  if (decision.action === "compact") {
-    autoCompactTimers.set(
-      id,
-      setTimeout(() => {
-        autoCompactTimers.delete(id);
-        runAutoCompact(id);
-      }, 0),
-    );
-  } else if (decision.action === "wait") {
-    // Timers cap at a day; a longer wait is rescheduled by the next check.
-    const delay = Math.min(Math.max(0, decision.at - Date.now()), 24 * 60 * 60_000);
-    autoCompactTimers.set(
-      id,
-      setTimeout(() => {
-        autoCompactTimers.delete(id);
-        scheduleAutoCompact(id);
-      }, delay),
-    );
-  }
+  if (decision.action !== "compact") return;
+  autoCompactTimers.set(
+    id,
+    setTimeout(() => {
+      autoCompactTimers.delete(id);
+      void runAutoCompact(id);
+    }, 0),
+  );
 }
 
 /** The user typing in a thread ends its idle period: give it back to them. */

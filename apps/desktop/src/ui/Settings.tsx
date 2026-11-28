@@ -31,7 +31,11 @@ import { LINK_PREVIEWS_DEFAULT, linkPreviewsEnabled, setLinkPreviews } from "../
 import { pickFolder } from "../lib/native";
 import { NEXT_PROMPT_DEFAULT, nextPromptEnabled, setNextPrompt } from "../lib/nextPrompt";
 import { NOTIFY_SOUND_TONES, type NotifySoundTone, playNotificationSound } from "../lib/notifySound";
-import { AUTO_COMPACT_DEFAULT_THRESHOLD, AUTO_COMPACT_MODES } from "../state/autoCompact";
+import {
+  AUTO_COMPACT_DEFAULT_THRESHOLD,
+  AUTO_COMPACT_MODES,
+  parseAutoCompactMode,
+} from "../state/autoCompact";
 import { validateDefault } from "../state/harness";
 import { runAllHarnessChecks, useHarnessChecks } from "../state/harnessChecks";
 import { PERMISSION_MODES } from "../state/permissions";
@@ -273,7 +277,7 @@ function PresenceRow() {
 const permissionLabel = (value: Json | undefined) =>
   PERMISSION_MODES.find((mode) => mode.id === value)?.label ?? String(value ?? "Ask");
 const compactLabel = (value: Json | undefined) =>
-  AUTO_COMPACT_MODES.find((mode) => mode.value === value)?.label ?? String(value ?? "Off");
+  AUTO_COMPACT_MODES.find((mode) => mode.value === parseAutoCompactMode(value))?.label ?? "Off";
 const thresholdLabel = (value: Json | undefined) =>
   typeof value === "number" ? `${Math.round(value / 1_000)}k tokens` : "150k tokens";
 
@@ -303,7 +307,7 @@ function GeneralPage() {
   const resumeValue = Boolean(resume.value ?? SETTINGS_DEFAULTS.resumeAfterRestart);
   const afterLimitValue = Boolean(afterLimit.value ?? SETTINGS_DEFAULTS.continueAfterLimit);
   const mergeWhenGreenValue = mergeWhenGreen.value === true;
-  const autoCompactValue = String(autoCompactMode.value ?? SETTINGS_DEFAULTS.autoCompact.mode);
+  const autoCompactValue = parseAutoCompactMode(autoCompactMode.value ?? SETTINGS_DEFAULTS.autoCompact.mode);
   const autoCompactThresholdValue = Number(autoCompactThreshold.value ?? AUTO_COMPACT_DEFAULT_THRESHOLD);
   const notifications = useApp((s) => s.systemNotifications);
   const backgroundOnly = useApp((s) => s.notificationsBackgroundOnly);
@@ -412,7 +416,7 @@ function GeneralPage() {
               : undefined
           }
           subtitle="Compact a thread's context when a turn ends above the threshold."
-          hint="The second mode also compacts shortly before Claude Code's or Codex's prompt cache expires. Never while a turn runs, a message waits, an approval is open or the last answer is unread. Turn it off for one thread in its menu."
+          hint="Only in the few minutes after a turn ends, while the prompt cache is warm: never while a turn runs, nor when you open or come back to a thread later. When a queued message or a delegate's wake follows the turn, it compacts first and the work carries on. Turn it off for one thread in its menu."
         >
           <ScopedValue
             mixed={autoCompactMode.mixed}
