@@ -18,6 +18,7 @@ import { arr, type Json, type JsonObject, obj } from "../acp/jsonrpc";
 import type { Harness, HarnessSnapshot } from "../acp/types";
 import { Method, parseHarnessSnapshot } from "../acp/types";
 import { readStorage, writeStorage } from "../lib/storage";
+import { parseAutoCompactMode } from "./autoCompact";
 import { setAutoCompactMode, setAutoCompactThreshold } from "./autoCompactRun";
 import { rememberConfigIssues } from "./configIssues";
 import { useMachines } from "./machines";
@@ -379,7 +380,7 @@ function applyLocalSettings(values: Record<string, Json | undefined>): void {
   const limit = bool("continue-after-limit");
   if (limit !== undefined) setContinueAfterLimit(limit);
   const compact = text("auto-compact-mode");
-  if (compact === "off" || compact === "size" || compact === "cache") setAutoCompactMode(compact);
+  if (compact !== undefined) setAutoCompactMode(parseAutoCompactMode(compact));
   const threshold = number("auto-compact-threshold");
   if (threshold !== undefined) setAutoCompactThreshold(threshold);
   const orchestration = bool("orchestration");

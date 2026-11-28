@@ -15,8 +15,10 @@ import { refreshAgents } from "./agentActions";
 import { permissionModeOf } from "./approvals";
 import { uploadPromptImages } from "./attachmentTransfer";
 import {
+  autoCompactTurnEnded,
   beginAutoCompactIdle,
   cancelRequestedCompaction,
+  compactBeforeQueued,
   requestedCompactionEnded,
   runRequestedCompaction,
   scheduleAutoCompact,
@@ -360,6 +362,8 @@ export async function runPrompt(
   if (options.requestedCompaction) {
     updateThread(id, (t) => settleCompaction(t, null));
     requestedCompactionEnded(id);
+  } else if (options.autoCompact) {
+    autoCompactTurnEnded(id);
   }
   // Steers the turn never read wait as turns of their own, and carry the links they came from.
   if (!options.autoCompact) requeueUnreadSteers(id, unused);
@@ -451,7 +455,9 @@ export async function runPrompt(
   const after = useApp.getState().threads[id];
   const next =
     after && !isRunning(after) && !waiting && !moved && !offline ? nextQueued(after.queue, after) : undefined;
-  if (next) {
+  const compacted =
+    next && outcome === "completed" && !options.autoCompact && (await compactBeforeQueued(id));
+  if (next && !compacted) {
     removeQueued(id, next.id);
     await runPrompt(id, next.text, next.extras, {
       fromView: next.fromView,

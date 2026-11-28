@@ -201,10 +201,10 @@
 8 apps/desktop/src/state/attachments.ts
 2 apps/desktop/src/state/attempts.test.ts
 13 apps/desktop/src/state/attempts.ts
-31 apps/desktop/src/state/autoCompact.store.test.ts
-6 apps/desktop/src/state/autoCompact.test.ts
-31 apps/desktop/src/state/autoCompact.ts
-31 apps/desktop/src/state/autoCompactRun.ts
+29 apps/desktop/src/state/autoCompact.store.test.ts
+4 apps/desktop/src/state/autoCompact.test.ts
+23 apps/desktop/src/state/autoCompact.ts
+28 apps/desktop/src/state/autoCompactRun.ts
 9 apps/desktop/src/state/batch.ts
 2 apps/desktop/src/state/branches.test.ts
 6 apps/desktop/src/state/branches.ts
