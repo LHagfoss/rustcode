@@ -57,7 +57,7 @@ impl RelayRoute {
     }
 }
 
-struct GatewayHost(Arc<Shared>);
+pub(super) struct GatewayHost(pub(super) Arc<Shared>);
 
 impl Host for GatewayHost {
     fn allowed_keys(&self) -> Vec<String> {
@@ -76,7 +76,7 @@ impl Host for GatewayHost {
 
     fn deliver(&self, pipe: TcpStream) {
         let Ok(peer) = pipe.peer_addr() else { return };
-        if let Some(slot) = self.0.admit_socket(peer.ip()) {
+        if let Some(slot) = self.0.admit_socket(peer.ip(), Arrival::Relay) {
             tokio::spawn(transport::serve_connection(
                 Arc::clone(&self.0),
                 pipe,

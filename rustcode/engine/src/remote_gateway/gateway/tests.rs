@@ -806,6 +806,40 @@ async fn one_address_cannot_take_every_unauthenticated_slot() {
 }
 
 #[tokio::test]
+async fn relay_pipes_share_only_the_global_unauthenticated_limit() {
+    use crate::remote_relay::member::Host;
+
+    let limits = Limits {
+        handshake_timeout: Duration::from_secs(30),
+        max_unauthenticated: 4,
+        max_unauthenticated_per_ip: 2,
+        ..Limits::default()
+    };
+    let harness = Harness::start_with(limits, RecordingRouter::default()).await;
+    let host = relay_link::GatewayHost(Arc::clone(&harness.shared));
+    let listener = bounded(TcpListener::bind("127.0.0.1:0")).await.unwrap();
+    let addr = listener.local_addr().unwrap();
+
+    let mut held = Vec::new();
+    for expected in 1..=4 {
+        held.push(bounded(TcpStream::connect(addr)).await.unwrap());
+        let (pipe, _) = bounded(listener.accept()).await.unwrap();
+        host.deliver(pipe);
+        assert_eq!(
+            harness.shared.unauthenticated.lock().unwrap().total,
+            expected
+        );
+    }
+
+    let mut refused = bounded(TcpStream::connect(addr)).await.unwrap();
+    let (pipe, _) = bounded(listener.accept()).await.unwrap();
+    host.deliver(pipe);
+    assert_eq!(bounded(refused.read(&mut [0])).await.unwrap(), 0);
+    drop(held);
+    harness.stop().await;
+}
+
+#[tokio::test]
 async fn oversized_frames_end_only_the_offending_connection() {
     let harness = Harness::start().await;
     let (mut offender, _, _) = harness.paired_device("phone").await;
@@ -2272,14 +2306,11 @@ mod sealed {
         let listener = bounded(TcpListener::bind("127.0.0.1:0")).await.unwrap();
         let pipe_addr = listener.local_addr().unwrap();
         let connecting = tokio::spawn(Client::connect(pipe_addr));
-        let (pipe, peer) = bounded(listener.accept()).await.unwrap();
-        let slot = harness.shared.admit_socket(peer.ip()).unwrap();
-        tokio::spawn(transport::serve_connection(
-            Arc::clone(&harness.shared),
+        let (pipe, _) = bounded(listener.accept()).await.unwrap();
+        crate::remote_relay::member::Host::deliver(
+            &relay_link::GatewayHost(Arc::clone(&harness.shared)),
             pipe,
-            slot,
-            Arrival::Relay,
-        ));
+        );
         let mut client = bounded(connecting).await.unwrap();
         client
             .send(json!({"type": "describe", "protocol_version": 1}))
