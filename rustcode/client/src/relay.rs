@@ -109,13 +109,19 @@ impl Bridge {
     /// when it gave one.
     pub async fn explain(&self, error: impl std::fmt::Display) -> String {
         for _ in 0..10 {
-            if let Some(failure) = self.failure.lock().unwrap().clone() {
+            if let Some(failure) = lock_failure(&self.failure).clone() {
                 return failure;
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         format!("{error} (through the relay at {})", self.relay)
     }
+}
+
+fn lock_failure(failure: &Mutex<Option<String>>) -> std::sync::MutexGuard<'_, Option<String>> {
+    failure
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// The loopback bridge a route that is not a socket address is dialled
@@ -190,10 +196,10 @@ async fn carry(
             let _ = tokio::io::copy_bidirectional(&mut socket, &mut pipe).await;
         }
         Ok(Err(error)) => {
-            *failure.lock().unwrap() = Some(format!("{error:#} (relay at {relay})"));
+            *lock_failure(&failure) = Some(format!("{error:#} (relay at {relay})"));
         }
         Err(_) => {
-            *failure.lock().unwrap() =
+            *lock_failure(&failure) =
                 Some(format!("the relay at {relay} did not open a pipe in time"));
         }
     }
