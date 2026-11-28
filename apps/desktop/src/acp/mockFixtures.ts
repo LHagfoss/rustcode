@@ -81,6 +81,9 @@ export function mockSettingsSet(
 /** Desktop control on a Mac that has not granted its permissions yet. */
 export const MOCK_DESKTOP_CONTROL: JsonObject = {
   enabled: false,
+  max_actions_per_turn: 200,
+  sensitive_apps: [],
+  built_in_sensitive_apps: ["com.apple.keychainaccess", "com.apple.Passwords", "com.1password.1password"],
   platform: "macos",
   supported: true,
   reason: null,
@@ -103,7 +106,14 @@ export function mockDesktopSettingsSet(
   const asked = obj(next["desktop-control"]);
   if (!before || !asked || asked === before) return next;
   const granted = asked.request_permissions === true;
-  const desktop = { ...before, enabled: asked.enabled === true };
+  const desktop = {
+    ...before,
+    enabled: asked.enabled === true,
+    ...(typeof asked.max_actions_per_turn === "number"
+      ? { max_actions_per_turn: asked.max_actions_per_turn }
+      : {}),
+    ...(Array.isArray(asked.sensitive_apps) ? { sensitive_apps: asked.sensitive_apps } : {}),
+  };
   return {
     ...next,
     "desktop-control": granted ? { ...desktop, accessibility: true, screen_recording: true } : desktop,

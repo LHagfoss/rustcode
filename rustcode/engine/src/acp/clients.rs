@@ -1279,6 +1279,7 @@ impl SessionClients {
     /// A turn starts: `base` history messages came before it. What it sends
     /// is kept, `prompt` first, until the returned guard drops.
     pub(crate) fn begin_turn(&self, base: usize, prompt: Option<String>) -> LiveTurn {
+        crate::computer_use::desktop::turn_started(&self.session_id);
         let updates = prompt
             .filter(|prompt| !prompt.is_empty())
             .map(|prompt| {

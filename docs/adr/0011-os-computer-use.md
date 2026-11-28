@@ -170,8 +170,11 @@ What the first slice built, and where it departs from the plan above:
   open RustCode app to its local-only `_rustcode/desktop/call` handler (blocked in
   `acp_relay.rs`, and remote `_rustcode/settings/set` cannot enable `desktop-control`). Approval
   always happens on the controlled computer and is never bypassed by Full access.
-- **Not yet:** the built-in harness's tools, the user-configurable sensitive-app list (a fixed
-  list asks every time), and a cap on actions per turn.
+- **Limits.** `[desktop_control] max_actions_per_turn` (200 by default) caps the `computer_*`
+  calls on apps in one turn, counted on the calling computer and reset when the next turn
+  starts; `sensitive_apps` adds bundle ids to the fixed list that asks every time. Both are set
+  in Settings › Voice & computer use › Desktop control.
+- **Not yet:** the built-in harness's tools.
 
 ## Consequences
 

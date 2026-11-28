@@ -129,9 +129,17 @@ Settings names) with grants of its own. Or set it in `config.toml`:
 ```toml
 [desktop_control]
 enabled = false
+max_actions_per_turn = 200          # app actions one turn may make (1 to 10,000)
+sensitive_apps = ["com.example.Vault"]  # bundle ids that ask on every action
 ```
 
-Start a new thread after changing it.
+Start a new thread after changing `enabled`. With desktop control on, the
+section also sets **Actions per turn**: once a turn has made that many
+`computer_*` calls on apps (listing windows does not count), the next one is
+refused with `action_limit` and nothing runs until you send another message.
+**Always ask in these apps** adds bundle ids to the fixed list of password
+managers and system settings that ask on every action, whatever the thread
+was allowed.
 
 ### How an agent works
 
