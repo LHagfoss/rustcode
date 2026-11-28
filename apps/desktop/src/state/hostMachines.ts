@@ -8,8 +8,17 @@ import { unavailableReason } from "./harness";
 import { book, delegateLimits, permitted, ruleThread, setBook } from "./host";
 import { addLink, deliver, type FanOutCall, type StartCall } from "./hostManage";
 import { FILTERED_MODELS, LISTED_MODELS, listProjects, MODEL_MISS_HINT } from "./hostReads";
-import { accessOf, childMode, choiceLabel, deliverOwn, narrowed, ownMode, ranWith } from "./hostStart";
-import { accountSignedOut } from "./logins";
+import {
+  accessOf,
+  childMode,
+  choiceLabel,
+  deliverOwn,
+  narrowed,
+  ownMode,
+  ranWith,
+  remoteAccountFor,
+} from "./hostStart";
+import { accountLabelOf, accountSignedOut } from "./logins";
 import {
   LOCAL_MACHINE_ID,
   localAppVersion,
@@ -894,6 +903,8 @@ export async function startOnMachine(
   if (isFailure(snapshot)) return failureJson(snapshot);
   const harness = harnessOn(snapshot, call.harness, machine);
   if (isFailure(harness)) return failureJson(harness);
+  const account = remoteAccountFor(harness, call.account);
+  if (isFailure(account)) return failureJson(account);
   const title = call.title ?? titleFrom(call.prompt, 60);
   const access = narrowed(standalone ? ownMode(project) : childMode(caller, project), call.access);
   const other = !sameProject(project, projectOf(caller));
@@ -907,14 +918,14 @@ export async function startOnMachine(
       target: title,
       detail: call.prompt,
       project: other ? project : undefined,
-      harnesses: [choiceLabel(harness.name, call.account ?? undefined, call.model, call.effort)],
+      harnesses: [choiceLabel(harness.name, accountLabelOf(harness, account), call.model, call.effort)],
       access,
       worktree: call.worktree ?? true,
       machine: machine.name,
       standalone: standalone || undefined,
     },
     undefined,
-    harness.accounts?.length ? [delegateAccountKey(machine.id, harness.id, call.account ?? null)] : [],
+    harness.accounts?.length ? [delegateAccountKey(machine.id, harness.id, account)] : [],
   );
   if (no) return failureJson(no);
   if (!standalone) {
@@ -926,8 +937,7 @@ export async function startOnMachine(
     id = await threadOnMachine(machine, project, harness.id, {
       model: call.model,
       effort: call.effort,
-      // The login is that machine's own: never resolve it against this app's.
-      account: call.account ?? null,
+      account,
       title,
       worktree: call.worktree,
       parent: standalone ? undefined : caller.id,
@@ -962,7 +972,7 @@ export async function startOnMachine(
     harness: harness.id,
     harnessName: harness.name,
     model: call.model,
-    account: call.account,
+    account: account ?? undefined,
     machine: machine.name,
   });
   deliver(id, delegated(call.prompt, caller.title), link, caller.id);
@@ -998,17 +1008,19 @@ export async function fanOutOnMachine(
   for (const entry of call.harnesses) {
     const h = harnessOn(snapshot, entry.harness, machine);
     if (isFailure(h)) return failureJson(h);
-    const key = [h.id, entry.model ?? "", entry.effort ?? "", entry.account ?? ""].join("\u0000");
+    const account = remoteAccountFor(h, entry.account);
+    if (isFailure(account)) return failureJson(account);
+    const key = [h.id, entry.model ?? "", entry.effort ?? "", account ?? ""].join("\u0000");
     if (targets.has(key)) {
       return failureJson(
         failure(
           "invalid",
-          `harnesses resolves to the same target twice on ${machine.name}: ${choiceLabel(h.name, entry.account, entry.model, entry.effort)}; give each entry a different harness, model, effort or account`,
+          `harnesses resolves to the same target twice on ${machine.name}: ${choiceLabel(h.name, accountLabelOf(h, account), entry.model, entry.effort)}; give each entry a different harness, model, effort or account`,
         ),
       );
     }
     targets.add(key);
-    chosen.push({ harness: h, model: entry.model, effort: entry.effort, account: entry.account ?? null });
+    chosen.push({ harness: h, model: entry.model, effort: entry.effort, account });
   }
   const title = call.title ?? titleFrom(call.prompt, 60);
   const access = narrowed(standalone ? ownMode(project) : childMode(caller, project), call.access);
@@ -1023,7 +1035,9 @@ export async function fanOutOnMachine(
       target: title,
       detail: call.prompt,
       project: other ? project : undefined,
-      harnesses: chosen.map((h) => choiceLabel(h.harness.name, h.account ?? undefined, h.model, h.effort)),
+      harnesses: chosen.map((h) =>
+        choiceLabel(h.harness.name, accountLabelOf(h.harness, h.account), h.model, h.effort),
+      ),
       access,
       worktree: true,
       machine: machine.name,
