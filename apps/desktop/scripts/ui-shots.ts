@@ -44,9 +44,11 @@ const VIEWS: View[] = [
     query: "?platform=windows",
     open: async (page) => {
       await openThread(page);
-      await page.locator("main header").getByRole("button", { name: "Thread info", exact: true }).click();
+      // The thread may have kept its panel open; press the toggle only when it is closed.
+      const toggle = page.locator("main header").getByRole("button", { name: "Thread info", exact: true });
+      if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click();
       await page.clock.runFor(1_000);
-      await page.getByRole("complementary", { name: "Side panel" }).waitFor();
+      await page.getByRole("tablist", { name: "Side panel views" }).waitFor();
     },
   },
   {
