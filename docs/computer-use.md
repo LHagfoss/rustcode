@@ -139,6 +139,7 @@ Settings names) with grants of its own. Or set it in `config.toml`:
 enabled = false
 max_actions_per_turn = 200          # app actions one turn may make (1 to 10,000)
 sensitive_apps = ["com.example.Vault"]  # bundle ids that ask on every action
+keep_screenshots = false            # save each computer_screenshot in the thread's folder
 ```
 
 Start a new thread after changing `enabled`. With desktop control on, the
@@ -148,6 +149,18 @@ refused with `action_limit` and nothing runs until you send another message.
 **Always ask in these apps** adds bundle ids to the fixed list of password
 managers and system settings that ask on every action, whatever the thread
 was allowed.
+
+### Action record
+
+Every `computer_*` call on an app is recorded for its thread as a
+`computer_use.action` event: the tool, the app's bundle id, `ok` or `failed`,
+and the machine that asked when another one did. Typed text and other
+arguments are never recorded. Read it back with `read_activity` or
+`rc data query` ([data-store.md](data-store.md)). **Keep screenshots** (off by
+default) also saves each window screenshot an agent takes under the thread's
+`artifacts/computer/` (`rc threads path <id>` prints the thread's folder) and
+names the file in the event's `screenshot` field. Screenshots a paired
+machine asks for are not kept on the computer that took them.
 
 ### How an agent works
 

@@ -41,6 +41,9 @@ pub struct DesktopSettings {
     pub max_actions_per_turn: u32,
     /// Bundle ids that ask on every action, besides the fixed `SENSITIVE` list.
     pub sensitive_apps: Vec<String>,
+    /// Save each `computer_screenshot` in the thread's
+    /// `artifacts/computer/`, named on its `computer_use.action` event.
+    pub keep_screenshots: bool,
 }
 
 impl Default for DesktopSettings {
@@ -49,6 +52,7 @@ impl Default for DesktopSettings {
             enabled: true,
             max_actions_per_turn: DEFAULT_MAX_ACTIONS,
             sensitive_apps: Vec::new(),
+            keep_screenshots: false,
         }
     }
 }
@@ -695,16 +699,17 @@ pub async fn bridge(call: BridgeCall, cancel: &CancellationToken) -> Result<Valu
         .map(str::trim)
         .filter(|value| !value.is_empty());
     let outcome = super::desktop_worker::call(op, ACTION_LIMIT, cancel).await;
-    let mut fields = json!({
-        "session_id": call.session_id,
-        "tool": call.tool,
-        "app": app.key,
-        "outcome": if outcome.is_ok() { "ok" } else { "failed" },
-    });
-    if let Some(from) = remote {
-        fields["remote_machine"] = json!(from);
-    }
-    crate::logger::operational_event("computer_use.action", fields);
+    super::record::action(
+        super::record::Action {
+            session_id: &call.session_id,
+            tool: &call.tool,
+            app: &app.key,
+            succeeded: outcome.is_ok(),
+            remote_machine: remote,
+        },
+        outcome.as_ref().ok(),
+        settings.keep_screenshots && remote.is_none(),
+    );
     let mut result = outcome?;
     wrap_snapshot_result(&call.tool, &app.name, &mut result);
     if call.tool == "computer_screenshot" && remote.is_some() {
@@ -757,14 +762,16 @@ async fn run(
     claim(&request.session_id, &app.key, &app.name)?;
     count_action(&request.session_id, settings.max_actions_per_turn)?;
     let outcome = super::desktop_worker::call(op, ACTION_LIMIT, cancel).await;
-    crate::logger::operational_event(
-        "computer_use.action",
-        json!({
-            "session_id": request.session_id,
-            "tool": request.tool,
-            "app": app.key,
-            "outcome": if outcome.is_ok() { "ok" } else { "failed" },
-        }),
+    super::record::action(
+        super::record::Action {
+            session_id: &request.session_id,
+            tool: &request.tool,
+            app: &app.key,
+            succeeded: outcome.is_ok(),
+            remote_machine: None,
+        },
+        outcome.as_ref().ok(),
+        settings.keep_screenshots,
     );
     let mut result = outcome?;
     wrap_snapshot_result(&request.tool, &app.name, &mut result);
@@ -779,6 +786,7 @@ pub(crate) fn settings_value() -> Value {
     value["max_actions_per_turn"] = json!(settings.max_actions_per_turn);
     value["sensitive_apps"] = json!(settings.sensitive_apps);
     value["built_in_sensitive_apps"] = json!(SENSITIVE);
+    value["keep_screenshots"] = json!(settings.keep_screenshots);
     value
 }
 
@@ -835,6 +843,10 @@ fn with_settings(text: &str, value: &Value) -> Result<String, String> {
             toml::Value::Integer(cap as i64),
         );
     }
+    if let Some(keep) = value.get("keep_screenshots").filter(|v| !v.is_null()) {
+        let keep = keep.as_bool().ok_or("keep_screenshots must be a boolean")?;
+        section.insert("keep_screenshots".into(), toml::Value::Boolean(keep));
+    }
     if let Some(apps) = value.get("sensitive_apps").filter(|v| !v.is_null()) {
         let apps = apps
             .as_array()
@@ -886,6 +898,13 @@ mod tests {
         let file: toml::Table = toml::from_str(&saved).unwrap();
         let settings: DesktopSettings = file["desktop_control"].clone().try_into().unwrap();
         assert_eq!(settings.max_actions_per_turn, 30);
+        assert!(!settings.keep_screenshots);
+        let kept =
+            with_settings(&saved, &json!({"enabled": true, "keep_screenshots": true})).unwrap();
+        let file: toml::Table = toml::from_str(&kept).unwrap();
+        let reloaded: DesktopSettings = file["desktop_control"].clone().try_into().unwrap();
+        assert!(reloaded.keep_screenshots);
+        assert_eq!(reloaded.max_actions_per_turn, 30);
         assert_eq!(
             settings.sensitive_apps,
             ["com.example.Vault", "org.mozilla.firefox"]
