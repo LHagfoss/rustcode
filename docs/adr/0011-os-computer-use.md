@@ -7,8 +7,8 @@ the controlled computer's desktop app) have landed on macOS
 see *Implementation notes* below. Proposed 2026-11-26 (#4369). Code today: `rustcode/engine/src/computer_use.rs`
 (browser tools), `rustcode/engine/src/orchestration/mcp_server.rs` (the per-thread
 RustCode MCP server), `rustcode/engine/src/desktop_control.rs` (client-owned bridge with
-no client), `rustcode/engine/src/clipboard.rs`. Docs: [computer-use.md](../computer-use.md),
-[desktop-automation.md](../desktop-automation.md), [permissions.md](../permissions.md),
+no client, since deleted), `rustcode/engine/src/clipboard.rs`. Docs: [computer-use.md](../computer-use.md),
+[permissions.md](../permissions.md),
 [remote-security.md](../remote-security.md). Related: the embedded browser decision (#4370).
 
 ## Why
@@ -116,7 +116,7 @@ audit event plumbing and the MCP server only.
 
 ### 7. `desktop_control.rs`
 
-Delete it when phase 1 lands. Its client-owned model (the app executes, the engine forwards)
+Deleted once phase 1 landed. Its client-owned model (the app executes, the engine forwards)
 does not work for headless machines or external harnesses, and nothing implements it today.
 
 ### 8. Phased plan (follow-up issues)

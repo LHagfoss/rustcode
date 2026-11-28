@@ -59,8 +59,6 @@ pub(crate) struct ClientInfo {
     pub(crate) smart_ui: rustcode_core::SmartUi,
     /// `_meta.rustcode.preview` (#2138): its sessions get `localhost_preview`.
     pub(crate) preview: bool,
-    /// It answers desktop control.
-    pub(crate) desktop: bool,
     /// It renders `smart_ui_preview` calls (`smartUi >= 2`).
     pub(crate) smart_ui_preview: bool,
     /// The orchestration version it hosts (#2637); 0 for none.
@@ -83,7 +81,6 @@ impl ClientInfo {
             visualization_level: super::client_visualization_level(capabilities),
             smart_ui: super::client_smart_ui(capabilities),
             preview: crate::preview::client_meta_supports_preview(meta),
-            desktop: crate::desktop_control::supported(meta),
             smart_ui_preview: crate::smart_ui::client_meta_supports_preview(meta),
             orchestration: crate::orchestration::client_meta_version(meta),
             engine_orchestration: crate::orchestration::client_meta_engine_hosted(meta),
@@ -95,7 +92,6 @@ impl ClientInfo {
     pub(crate) fn has(&self, capability: Capability) -> bool {
         match capability {
             Capability::Preview => self.preview,
-            Capability::Desktop => self.desktop,
             Capability::SmartUiPreview => self.smart_ui_preview,
             Capability::Orchestration => self.orchestration >= 1,
             Capability::Threads => self.shows_threads,
@@ -121,7 +117,6 @@ impl ClientInfo {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Capability {
     Preview,
-    Desktop,
     SmartUiPreview,
     Orchestration,
     Threads,
