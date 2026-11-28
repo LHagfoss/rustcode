@@ -3,6 +3,7 @@ import { obj } from "../acp/jsonrpc";
 import { openDesktopControlSettings } from "../lib/nativeAccess";
 import { errorText, request, toast } from "../state/store";
 import { addBundleId } from "./computerUse";
+import { Switch } from "./primitives";
 import { Action, Group, Loading, Row, useEngineData } from "./settingsKit";
 
 const KEY = "desktop-control";
@@ -14,6 +15,7 @@ type Patch = {
   request_permissions?: boolean;
   max_actions_per_turn?: number;
   sensitive_apps?: string[];
+  keep_screenshots?: boolean;
 };
 
 function strings(value: unknown): string[] {
@@ -134,6 +136,7 @@ function Limits({
 }) {
   const cap = typeof settings.max_actions_per_turn === "number" ? settings.max_actions_per_turn : 200;
   const apps = strings(settings.sensitive_apps);
+  const keep = settings.keep_screenshots === true;
   const builtIn = strings(settings.built_in_sensitive_apps);
   const [capDraft, setCapDraft] = useState(String(cap));
   const [input, setInput] = useState("");
@@ -169,6 +172,17 @@ function Limits({
           onKeyDown={(event) => {
             if (event.key === "Enter") commitCap();
           }}
+        />
+      </Row>
+      <Row
+        title="Keep screenshots"
+        subtitle="Save each window screenshot an agent takes in the thread's folder, next to its action record."
+      >
+        <Switch
+          label="Keep screenshots"
+          checked={keep}
+          disabled={pending}
+          onChange={(on) => save({ keep_screenshots: on })}
         />
       </Row>
       <Row

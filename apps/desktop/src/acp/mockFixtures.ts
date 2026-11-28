@@ -83,6 +83,7 @@ export const MOCK_DESKTOP_CONTROL: JsonObject = {
   enabled: false,
   max_actions_per_turn: 200,
   sensitive_apps: [],
+  keep_screenshots: false,
   built_in_sensitive_apps: ["com.apple.keychainaccess", "com.apple.Passwords", "com.1password.1password"],
   platform: "macos",
   supported: true,
@@ -113,6 +114,7 @@ export function mockDesktopSettingsSet(
       ? { max_actions_per_turn: asked.max_actions_per_turn }
       : {}),
     ...(Array.isArray(asked.sensitive_apps) ? { sensitive_apps: asked.sensitive_apps } : {}),
+    ...(typeof asked.keep_screenshots === "boolean" ? { keep_screenshots: asked.keep_screenshots } : {}),
   };
   return {
     ...next,

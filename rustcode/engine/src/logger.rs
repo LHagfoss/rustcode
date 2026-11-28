@@ -1259,6 +1259,10 @@ const ALLOWED_EVENT_FIELDS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "computer_use.action",
+        &["tool", "app", "outcome", "remote_machine", "screenshot"],
+    ),
+    (
         "thread.wake",
         &["delegates", "finished", "failed", "asking", "stalled"],
     ),
