@@ -122,6 +122,24 @@ export function RemoteAccessPage() {
     }
   };
 
+  const offerInstallThen = (proceed: () => void, action: string) => {
+    const current = useMachines.getState().server;
+    const isInstalling = () => useMachines.getState().serverInstall.status === "running";
+    if (current === null) {
+      void refreshServerService().then(() => {
+        const refreshed = useMachines.getState().server;
+        if (!refreshed || refreshed.installed || isInstalling()) proceed();
+        else askInstallThenTurnOn(proceed, action);
+      });
+      return;
+    }
+    if (current.installed || isInstalling()) {
+      proceed();
+      return;
+    }
+    askInstallThenTurnOn(proceed, action);
+  };
+
   /**
    * Turning network access on also makes sure the RustCode server is
    * installed: it stays up when the app closes, so the threads that live in it
@@ -133,25 +151,23 @@ export function RemoteAccessPage() {
       void run("toggle", () => setRemoteAccess(false));
       return;
     }
-    const turnOn = () => void run("toggle", () => setRemoteAccess(true));
-    const server = useMachines.getState().server;
-    if (server === null) {
-      void refreshServerService().then(() => {
-        if (useMachines.getState().server?.installed) turnOn();
-        else askInstallThenTurnOn(turnOn);
-      });
-      return;
-    }
-    if (server.installed) {
-      turnOn();
-      return;
-    }
-    askInstallThenTurnOn(turnOn);
+    offerInstallThen(() => void run("toggle", () => setRemoteAccess(true)), "Turn on and install");
   };
 
-  /** The engine switches remote access on first when it is off. */
-  const pair = () => {
+  const startPair = () => {
     void pairRemoteDevice().then(() => refresh());
+  };
+
+  /**
+   * The engine switches remote access on first when it is off; offer to install
+   * the background server on the way when it is not installed yet.
+   */
+  const pair = () => {
+    if (enabled) {
+      startPair();
+      return;
+    }
+    offerInstallThen(startPair, "Pair and install");
   };
 
   const sharedCount = gateway?.sessions ?? 0;
@@ -256,7 +272,7 @@ export function RemoteAccessPage() {
               expiresAt={active?.expiresAt}
               overdue={phonePairing.phase === "asking" && now - phonePairing.askedAt > PAIR_DEADLINE_MS}
               busy={pending}
-              onRenew={pair}
+              onRenew={startPair}
               onStop={() => toggle(false)}
               onDismiss={dismissRemoteChallenge}
             />
@@ -382,14 +398,14 @@ export function RemoteAccessPage() {
  * in the words that explain it. A failed install does not stop network access:
  * the reason is a message of its own.
  */
-function askInstallThenTurnOn(turnOn: () => void) {
+function askInstallThenTurnOn(proceed: () => void, action: string) {
   askConfirm({
     title: "Install the RustCode server too?",
     message:
       "Network access lets paired devices reach this computer's threads. RustCode also installs its server as a background service: it stays up when the app closes and starts when you log in, so the threads that live in it keep running and paired devices still reach this computer. The threads this app starts itself still run in its own engine and end with it, until RustCode uses the server. Threads, settings and pairings stay as they are. Network access turns on either way.",
-    action: "Turn on and install",
+    action,
     run: () => {
-      turnOn();
+      proceed();
       void installServer();
     },
   });

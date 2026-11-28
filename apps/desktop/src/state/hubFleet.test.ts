@@ -23,8 +23,18 @@ describe("roleChanges", () => {
 describe("roleCommand", () => {
   test("another machine runs the same changes as one command line", () => {
     expect(roleCommand({ kind: "member", hub: "gw-vps" })).toBe(
-      'rc machines hub off && rc machines hub join "gw-vps" --access admin --ask false',
+      "rc machines hub off && rc machines hub join --access admin --ask false -- 'gw-vps'",
     );
     expect(roleCommand({ kind: "hub" })).toBe("rc machines hub leave && rc machines hub on");
+  });
+
+  test("single-quotes hub ids so shell metacharacters cannot execute", () => {
+    expect(roleCommand({ kind: "member", hub: "a$(id)`uname`\"$HOME'b" })).toBe(
+      "rc machines hub off && rc machines hub join --access admin --ask false -- 'a$(id)`uname`\"$HOME'\\''b'",
+    );
+    expect(roleCommand({ kind: "member", hub: "a'b$(id)" }, "windows")).toBe(
+      "rc machines hub off && rc machines hub join --access admin --ask false -- 'a''b$(id)'",
+    );
+    expect(() => roleCommand({ kind: "member", hub: "gw\nid" })).toThrow("invalid hub machine id");
   });
 });
