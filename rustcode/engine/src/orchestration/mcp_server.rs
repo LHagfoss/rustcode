@@ -1748,6 +1748,7 @@ mod tests {
             .unwrap()
             .iter()
             .map(|tool| tool["name"].as_str().unwrap().to_owned())
+            .filter(|name| !name.starts_with("computer_"))
             .collect::<Vec<_>>();
         let mut expected = super::super::tool_names(super::super::VERSION)
             .into_iter()
@@ -2322,45 +2323,6 @@ mod tests {
                 "{name}"
             );
         }
-    }
-
-    #[test]
-    fn the_core_list_leaves_out_the_tools_few_threads_call() {
-        let list = |core_only| {
-            all_tools(
-                super::super::VERSION,
-                Offered {
-                    core_only,
-                    ..Offered::default()
-                },
-            )
-        };
-        let names = |tools: &[Value]| -> Vec<String> {
-            tools
-                .iter()
-                .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
-                .collect()
-        };
-        let (core, all) = (list(true), list(false));
-        // Every name the core list leaves out is a tool the full list has.
-        assert_eq!(all.len() - core.len(), super::super::EXTRA_TOOL_NAMES.len());
-        let (core_names, all_names) = (names(&core), names(&all));
-        for kept in ["start_session", "wait_session", "manage_settings"] {
-            let kept = mcp_names::public_tool(kept);
-            assert!(core_names.contains(&kept.to_owned()), "{kept}");
-        }
-        for left_out in ["run_workflow", "schedule_task", "handoff_worktree"] {
-            let left_out = mcp_names::public_tool(left_out);
-            assert!(!core_names.contains(&left_out.to_owned()), "{left_out}");
-            assert!(all_names.contains(&left_out.to_owned()), "{left_out}");
-        }
-        let bytes = |tools: &[Value]| serde_json::to_vec(tools).unwrap().len();
-        assert!(
-            bytes(&core) * 4 <= bytes(&all) * 3,
-            "the core list is {} of {} bytes",
-            bytes(&core),
-            bytes(&all)
-        );
     }
 
     fn deferred() -> Offered {

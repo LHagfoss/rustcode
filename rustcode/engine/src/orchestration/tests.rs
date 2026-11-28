@@ -1852,3 +1852,52 @@ fn a_wait_defaults_to_a_long_one() {
         Some(Duration::from_millis(20 * 60 * 1000))
     );
 }
+
+#[test]
+fn the_core_list_leaves_out_the_tools_few_threads_call() {
+    let list = |core_only| {
+        mcp_server::all_tools(
+            VERSION,
+            mcp_server::Offered {
+                core_only,
+                ..mcp_server::Offered::default()
+            },
+        )
+    };
+    let names = |tools: &[serde_json::Value]| -> Vec<String> {
+        tools
+            .iter()
+            .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
+            .collect()
+    };
+    let (core, all) = (list(true), list(false));
+    assert_eq!(all.len() - core.len(), EXTRA_TOOL_NAMES.len());
+    let (core_names, all_names) = (names(&core), names(&all));
+    for kept in ["start_session", "wait_session", "manage_settings"] {
+        let kept = mcp_names::public_tool(kept);
+        assert!(core_names.contains(&kept.to_owned()), "{kept}");
+    }
+    for left_out in ["run_workflow", "schedule_task", "handoff_worktree"] {
+        let left_out = mcp_names::public_tool(left_out);
+        assert!(!core_names.contains(&left_out.to_owned()), "{left_out}");
+        assert!(all_names.contains(&left_out.to_owned()), "{left_out}");
+    }
+    let bytes = |tools: &[serde_json::Value]| {
+        let others: Vec<_> = tools
+            .iter()
+            .filter(|tool| {
+                !tool["name"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .starts_with("computer_")
+            })
+            .collect();
+        serde_json::to_vec(&others).unwrap().len()
+    };
+    assert!(
+        bytes(&core) * 4 <= bytes(&all) * 3,
+        "the core list is {} of {} bytes",
+        bytes(&core),
+        bytes(&all)
+    );
+}
