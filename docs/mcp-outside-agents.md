@@ -249,7 +249,11 @@ loopback one. Run it on a machine that stays on, such as a VPS running
      with RustCode filled in.
    - **ChatGPT**: *Copy URL and open ChatGPT* copies
      `https://rustcode.example.com/mcp`; in ChatGPT's connector settings
-     (Developer mode), create a connector with that URL and OAuth.
+     (Developer mode), create a connector with that URL and OAuth. Codex
+     signed in to the same account offers it as `codex_apps.rustcode.*`;
+     the Codex threads RustCode runs turn a connector named RustCode off,
+     because there it would act as an outside agent instead of as the thread
+     (`rustcode/engine/src/harness/codex_apps.rs`).
    - **Another agent**: add a remote MCP server (Streamable HTTP) with the URL
      and OAuth.
 

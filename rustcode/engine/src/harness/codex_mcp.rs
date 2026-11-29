@@ -43,7 +43,7 @@ pub(super) fn own_servers(home: Option<&Path>, cwd: &Path) -> HashMap<String, Tr
     servers
 }
 
-fn default_home() -> Option<PathBuf> {
+pub(super) fn default_home() -> Option<PathBuf> {
     std::env::var_os("CODEX_HOME")
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
