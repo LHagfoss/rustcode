@@ -249,8 +249,9 @@ machine asks for are not kept on the computer that took them.
    Driver's recipe (MIT) on private interfaces; when they are missing the
    public per-process post is used. Only when an app still ignores the input
    does the agent pass `foreground: true`, which brings the app to the front
-   and sends the input through the system's own input stream (it moves the
-   user's pointer and takes focus). Foreground input is approved separately
+   and sends the input through the system's own input stream (it takes focus;
+   a click or scroll moves the user's pointer for the moment and puts it back
+   where it was). Foreground input is approved separately
    from background control of the same app.
 4. `computer_screenshot` captures one window (ScreenCaptureKit, longest side
    1600 px). Pixel coordinates for `computer_click` and `computer_scroll`
@@ -279,8 +280,9 @@ The agent's cursor glides to each target on a short eased arc (longer moves
 take longer, up to about 0.7 s), starting from the user's pointer the first
 time, and shrinks briefly on each click. It then floats gently for half a
 minute and rests where it last acted. It fades away as soon as the user moves
-their pointer or types, and comes back with the agent's next action, and the app's worker shows it there
-again after a restart (`<config>/run/cursor-position`). Its outline is Cua
+their pointer or types, and comes back with the agent's next action. After
+the app restarts it stays hidden until the agent acts again, then glides from
+where it last rested (`<config>/run/cursor-position`). Its outline is Cua
 Driver's default cursor (MIT). Nothing is added to the menu bar.
 Turning the switch off, closing the thread, or revoking `desktop:<thread>`
 through `_rustcode/permissions/revoke` also ends a thread's grants. The worker

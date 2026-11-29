@@ -143,7 +143,9 @@ fn dispatch(op: Op) -> Result<Value, String> {
             let (point, _) = target_point(pid, element.as_deref(), window_id, x, y)?;
             let target = input_target(pid, foreground)?;
             ui::glide(point);
+            let pointer = input::PointerReturn::hold(target);
             input::scroll(target, point, dx, dy)?;
+            drop(pointer);
             Ok(json!({"scrolled": {"dx": dx, "dy": dy}, "how": how(foreground)}))
         }
     }
@@ -328,7 +330,9 @@ fn click(
     }
     let window = background::window(pid, window);
     let session = background::Session::begin(target, pid, window.map(|window| window.id));
+    let pointer = input::PointerReturn::hold(target);
     let clicked = input::click(target, point, window, right, count);
+    drop(pointer);
     session.map(background::Session::end);
     clicked?;
     Ok(json!({
