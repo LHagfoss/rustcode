@@ -931,17 +931,28 @@ async fn list_harnesses(args: &Value) -> Value {
             })
             .cloned()
             .collect();
-        rows = if by_id.is_empty() {
+        let field =
+            |row: &Value, key: &str| row.get(key).and_then(Value::as_str).map(str::to_owned);
+        let by_name = |exact: bool| -> Vec<Value> {
             rows.iter()
                 .filter(|row| {
-                    row.get("name")
-                        .and_then(Value::as_str)
-                        .is_some_and(|name| name.to_lowercase() == *asked)
+                    let (id, name) = (
+                        field(row, "id").unwrap_or_default(),
+                        field(row, "name").unwrap_or_default(),
+                    );
+                    if exact {
+                        name.to_lowercase() == *asked
+                    } else {
+                        crate::harness::config::loosely_names(asked, &id, &name)
+                    }
                 })
                 .cloned()
                 .collect()
-        } else {
-            by_id
+        };
+        rows = match (by_id.is_empty(), by_name(true)) {
+            (false, _) => by_id,
+            (true, exact) if !exact.is_empty() => exact,
+            (true, _) => by_name(false),
         };
         if rows.is_empty() {
             let known = snapshot

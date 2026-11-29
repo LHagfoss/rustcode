@@ -1738,6 +1738,12 @@ pub(super) fn harness_for(asked: Option<&str>) -> Result<crate::harness::Resolve
             all.iter()
                 .find(|harness| harness.name.eq_ignore_ascii_case(&id))
         })
+        .or_else(|| {
+            let mut loose = all.iter().filter(|harness| {
+                crate::harness::config::loosely_names(&id, &harness.id, &harness.name)
+            });
+            loose.next().filter(|_| loose.next().is_none())
+        })
         .cloned();
     let Some(resolved) = resolved else {
         let known: Vec<&str> = all.iter().map(|harness| harness.id.as_str()).collect();
