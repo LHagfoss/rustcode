@@ -631,7 +631,7 @@ fn scan(
     inherited: &Context,
     found: &mut Vec<Invocation>,
 ) {
-    for command in simple_commands(text) {
+    for command in simple_commands(&heredoc::blank_bodies(text)) {
         let mut start = 0;
         while command
             .get(start)
@@ -914,6 +914,9 @@ fn hook_output_text(call: &Value) -> String {
     push(call.get("error"));
     text
 }
+
+#[path = "command_guard_heredoc.rs"]
+mod heredoc;
 
 #[cfg(test)]
 #[path = "command_guard_tests.rs"]
