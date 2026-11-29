@@ -3,7 +3,8 @@
 //! behind the user's windows without moving the user's pointer. Clicks follow
 //! the sequence Chromium and Electron accept as a real gesture. Apps that
 //! still ignore them get them in the foreground, through the system's input
-//! stream, after the app is brought to the front.
+//! stream, after the app is brought to the front; the user's pointer then goes
+//! back where it was.
 
 use super::ffi::{self, CGPoint, Cf};
 use super::skylight;
@@ -41,6 +42,35 @@ const SCROLL_UNIT_LINE: u32 = 1;
 const UNICODE_CHUNK: usize = 20;
 const HID_EVENT_TAP: u32 = 0;
 const HID_SYSTEM_STATE: i32 = 1;
+const POINTER_RETURN_DELAY: Duration = Duration::from_millis(40);
+
+/// Puts the user's pointer back where it was once foreground input, which
+/// has to move it, is done, so only the agent's own cursor stays at the
+/// target.
+pub struct PointerReturn(Option<CGPoint>);
+
+impl PointerReturn {
+    pub fn hold(target: Target) -> Self {
+        Self(
+            (target == Target::Foreground)
+                .then(super::ui::pointer_location)
+                .flatten(),
+        )
+    }
+}
+
+impl Drop for PointerReturn {
+    fn drop(&mut self) {
+        let Some(point) = self.0 else { return };
+        std::thread::sleep(POINTER_RETURN_DELAY);
+        super::ui::acting();
+        // SAFETY: neither call has preconditions.
+        unsafe {
+            ffi::CGWarpMouseCursorPosition(point);
+            ffi::CGAssociateMouseAndMouseCursorPosition(1);
+        }
+    }
+}
 
 /// Events carry the keyboard's own source, as typed keys do: some apps
 /// ignore events created without one.
