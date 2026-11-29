@@ -548,3 +548,15 @@ fn the_post_call_hook_adds_the_hint_as_context() {
     .to_string();
     assert_eq!(hook_response(&clean), None);
 }
+
+#[test]
+fn a_file_written_from_a_heredoc_is_not_a_cargo_run() {
+    assert_eq!(
+        verdict("cat > README.md <<'EOF'\nRun cargo check first.\ncargo build --release\nEOF"),
+        Verdict::Allow
+    );
+    assert_eq!(
+        rewritten("cat > a.md <<'EOF'\ncargo check\nEOF\ncargo check").as_deref(),
+        Some("cat > a.md <<'EOF'\ncargo check\nEOF\nnice -n 10 cargo check")
+    );
+}
