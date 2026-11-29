@@ -331,6 +331,13 @@ fn listing(name: &str) -> Option<(&'static str, Effect)> {
         .find_map(|&(listed, title, effect)| (listed == name).then_some((title, effect)))
 }
 
+/// Whether a call to `name` may be sent again after the connection carrying it
+/// dropped: it reads, or sets a value a second call leaves as it is.
+pub(crate) fn repeats_safely(name: &str) -> bool {
+    let effect = listing(name).or_else(|| listing(super::mcp_names::internal_tool(name)));
+    matches!(effect, Some((_, Effect::Reads | Effect::Sets)))
+}
+
 /// Run on stdin/stdout until the harness closes stdin.
 pub async fn run(session_id: String, socket: PathBuf, token: String) -> Result<(), String> {
     // Set by the engine from the thread's client (`tool_socket::Launch`): the tools it
