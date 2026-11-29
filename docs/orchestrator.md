@@ -1141,8 +1141,20 @@ an old app keeps exactly the v3 set (and the v3 prompt hint).
 
 | Tool | Args | Answer | Approval |
 | --- | --- | --- | --- |
-| `thread_usage` | `{ since?, group_by?, project? }` — `harness` (default), `model`, `day`, `project`, `thread`; `since` is `YYYY-MM-DD` or `YYYY-MM` | `{ group_by, since, project, scope, rows, totals, truncated, note }`: tokens and the USD a harness reported, per group, with `turns_without_tokens` so a silent harness is visible | None |
-| `query_data` | `{ sql, limit? }`, one read-only statement, at most 1000 rows | `{ columns, rows, truncated }` | None |
+| `thread_usage` | `{ since?, group_by?, project?, machine? }` — `harness` (default), `model`, `day`, `project`, `thread`; `since` is `YYYY-MM-DD` or `YYYY-MM`; `machine` (v24) reads another paired machine's store | `{ group_by, since, project, scope, rows, totals, truncated, note, machine, machine_id, not_recorded, other_machines?, machines_note? }`: tokens and the USD a harness reported, per group, with `turns_without_tokens` so a silent harness is visible | None |
+| `query_data` | `{ sql, limit? }`, one read-only statement, at most 1000 rows | `{ columns, rows, truncated, machine, machine_id, not_recorded, other_machines?, machines_note? }` | None |
+
+Each store is one machine's, and holds only the turns RustCode ran there: a
+harness used outside RustCode (pi or Claude Code run in a terminal) is in no
+store. So every answer names its machine (`machine`, `machine_id: "local"`),
+says what is never recorded (`not_recorded`), and, when `machines.json` lists
+other paired machines, names them in `other_machines` with `machines_note`
+saying how to read theirs. `thread_usage` with `machine` (version 24) is sent
+to the app, which reads that machine's `_rustcode/data/usage` over its
+connection; an older app never sees the field and has a call with one refused.
+`query_data` takes no `machine`: a paired device may not send raw SQL
+(`remote_gateway/acp_relay.rs`), so its note points at `run_machine_command`
+with `rc data query` instead.
 
 The engine answers them itself, with or without an app attached
 (`orchestration::engine_answers`, `orchestration/local.rs`): it passes the
