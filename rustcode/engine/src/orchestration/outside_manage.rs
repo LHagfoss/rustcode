@@ -386,10 +386,11 @@ fn worktree_of(target: &str) -> Result<(std::path::PathBuf, String), Value> {
 }
 
 async fn merge_when_green(caller: &str, cancel: &CancellationToken, args: &Value) -> Value {
-    if args.get("number").is_some() {
+    let number = args.get("number").and_then(Value::as_u64);
+    if number.is_some() && args.get("session_id").is_none() {
         return error(
             "invalid",
-            "an outside agent merges the pull request of a thread: give session_id",
+            "an outside agent merges the pull request of a thread: give session_id, the thread whose pull request to merge, and leave out number",
         );
     }
     let target = match target_of(caller, args) {
@@ -416,6 +417,27 @@ async fn merge_when_green(caller: &str, cancel: &CancellationToken, args: &Value
             .flatten()
     };
     let asked = now_on.or(Some(branch).filter(|branch| !branch.is_empty()));
+    if let (Some(number), Some(branch)) = (number, asked.as_deref()) {
+        match crate::pull_requests::for_branch(&path, branch).await {
+            Ok(Some(pull)) if pull.number == number => {}
+            Ok(Some(pull)) => {
+                return error(
+                    "not_allowed",
+                    format!(
+                        "that thread's pull request is #{}, not #{number}; leave out number to merge it",
+                        pull.number
+                    ),
+                );
+            }
+            Ok(None) => {
+                return error(
+                    "not_found",
+                    format!("that thread has no pull request on {branch}"),
+                );
+            }
+            Err(why) => return error(why.code, why.message),
+        }
+    }
     match crate::pull_requests::merge_branch_when_green(&path, None, asked, wait, cancel).await {
         Ok(outcome) => {
             let mut answer = json!({
@@ -528,6 +550,17 @@ mod tests {
         )
         .await;
         assert_eq!(failure(&answer), Some("invalid"));
+    }
+
+    #[tokio::test]
+    async fn a_merge_by_number_with_a_thread_goes_on_to_the_thread() {
+        let answer = merge_when_green(
+            "outside:abcd1234",
+            &CancellationToken::new(),
+            &json!({"number": 12, "session_id": "no-such-thread-0000"}),
+        )
+        .await;
+        assert_eq!(failure(&answer), Some("not_found"));
     }
 
     #[tokio::test]
