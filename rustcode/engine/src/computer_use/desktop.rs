@@ -194,25 +194,25 @@ pub fn all_tools() -> Vec<Value> {
             "computer_click",
             json!({"pid": pid, "ref": reference, "window_id": window, "x": x, "y": y, "button": {"type": "string", "enum": ["left", "right"]}, "count": property("integer", "2 for a double click"), "foreground": foreground, "purpose": purpose, "machine": machine}),
             json!(["pid"]),
-            "Click an element by ref (pressed through Accessibility, in the background) or at x, y of the latest screenshot. The agent's own cursor shows where; the user's pointer and focus stay theirs. Observe again afterwards: success does not prove the effect. It works behind the user's windows, Chromium and Electron apps included. If a screenshot shows no change, retry once with foreground: true.",
+            "Click an element by ref (pressed through Accessibility, in the background) or at x, y of the latest screenshot. The agent's own cursor shows where; the user's pointer and focus stay theirs. The answer includes a screenshot of the window after the click (`after`); check it rather than taking another. It works behind the user's windows, Chromium and Electron apps included. If a screenshot shows no change, retry once with foreground: true.",
         ),
         (
             "computer_type",
             json!({"pid": pid, "ref": reference, "text": property("string", "The text to insert"), "foreground": foreground, "purpose": purpose, "machine": machine}),
             json!(["pid", "text"]),
-            "Type text into an element by ref, or into the app's focused element, behind the user's windows. Refuses password fields: hand those to the user. If the text does not appear, retry once with foreground: true.",
+            "Type text into an element by ref, or into the app's focused element, behind the user's windows. Refuses password fields: hand those to the user. The answer includes a screenshot of the window afterwards. If the text does not appear, retry once with foreground: true.",
         ),
         (
             "computer_key",
             json!({"pid": pid, "key": property("string", "A key or combo: return, escape, tab, cmd+t, ctrl+shift+tab"), "foreground": foreground, "purpose": purpose, "machine": machine}),
             json!(["pid", "key"]),
-            "Press a key or combo in the app, without taking focus from the user unless foreground is true.",
+            "Press a key or combo in the app, without taking focus from the user unless foreground is true. The answer includes a screenshot of the window afterwards.",
         ),
         (
             "computer_scroll",
             json!({"pid": pid, "ref": reference, "window_id": window, "x": x, "y": y, "dx": property("integer", "Lines right (negative: left)"), "dy": property("integer", "Lines down (negative: up)"), "foreground": foreground, "purpose": purpose, "machine": machine}),
             json!(["pid"]),
-            "Scroll at an element by ref, or at x, y of the latest screenshot.",
+            "Scroll at an element by ref, or at x, y of the latest screenshot. The answer includes a screenshot of the window afterwards, whose pixels the next x, y refer to.",
         ),
     ];
     entries
@@ -716,7 +716,7 @@ pub async fn bridge(call: BridgeCall, cancel: &CancellationToken) -> Result<Valu
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty());
-    let outcome = super::desktop_worker::call(op, ACTION_LIMIT, cancel).await;
+    let outcome = super::desktop_worker::call(op.clone(), ACTION_LIMIT, cancel).await;
     super::record::action(
         super::record::Action {
             session_id: &call.session_id,
@@ -732,6 +732,14 @@ pub async fn bridge(call: BridgeCall, cancel: &CancellationToken) -> Result<Valu
     wrap_snapshot_result(&call.tool, &app.name, &mut result);
     if call.tool == "computer_screenshot" && remote.is_some() {
         fit_remote_screenshot(&mut result)?;
+    }
+    super::after::attach(&op, &mut result, cancel).await;
+    let after_too_big = remote.is_some()
+        && result
+            .get_mut("after")
+            .is_some_and(|after| fit_remote_screenshot(after).is_err());
+    if after_too_big && let Some(fields) = result.as_object_mut() {
+        fields.remove("after");
     }
     Ok(json!({ "status": "ok", "result": result }))
 }
@@ -779,7 +787,7 @@ async fn run(
     }
     claim(&request.session_id, &app.key, &app.name)?;
     count_action(&request.session_id, settings.max_actions_per_turn)?;
-    let outcome = super::desktop_worker::call(op, ACTION_LIMIT, cancel).await;
+    let outcome = super::desktop_worker::call(op.clone(), ACTION_LIMIT, cancel).await;
     super::record::action(
         super::record::Action {
             session_id: &request.session_id,
@@ -793,6 +801,7 @@ async fn run(
     );
     let mut result = outcome?;
     wrap_snapshot_result(&request.tool, &app.name, &mut result);
+    super::after::attach(&op, &mut result, cancel).await;
     Ok(result.to_string())
 }
 
