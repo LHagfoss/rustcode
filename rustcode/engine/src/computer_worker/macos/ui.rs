@@ -1,7 +1,8 @@
 //! What the user sees while an agent drives this Mac: the agent's own cursor,
 //! which glides to each element before it acts, floats gently for a while
-//! after, and then rests where it last acted, even across restarts of the
-//! app. It steps aside as soon as the user moves their pointer or types, and
+//! after, and then rests where it last acted. After a restart of the app it
+//! stays hidden until the agent acts again, and its next glide starts from
+//! where it last rested. It steps aside as soon as the user moves their pointer or types, and
 //! comes back with the agent's next action. Desktop control stops from
 //! Settings, or when the app quits.
 
@@ -83,8 +84,8 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 /// Run AppKit on the main thread until the user stops the worker. Never
-/// returns. `restore` brings the cursor back where it last rested, for the
-/// worker the app keeps running.
+/// returns. `restore` starts the next glide where the cursor last rested, for
+/// the worker the app keeps running.
 pub fn run_main_thread(restore: bool) -> ! {
     autoreleasepool(|_| {
         // SAFETY: called once, on the main thread, before the run loop starts.
@@ -95,10 +96,7 @@ pub fn run_main_thread(restore: bool) -> ! {
             UI.with(|slot| *slot.borrow_mut() = Some(ui));
             if let Some(point) = restore.then(saved_position).flatten() {
                 *lock(&POSITION) = Some(point);
-                std::thread::spawn(move || {
-                    appear(point);
-                    *lock(&RESTED) = Some(Instant::now());
-                });
+                *lock(&DRAWN) = Some(point);
             }
             std::thread::spawn(float);
             let _: () = msg_send![&app, run];
@@ -220,7 +218,7 @@ fn motion_point(point: CGPoint) -> Point {
     }
 }
 
-fn pointer_location() -> Option<CGPoint> {
+pub(super) fn pointer_location() -> Option<CGPoint> {
     // SAFETY: a null source is allowed; the event is released by `Cf`.
     let event = unsafe { ffi::CGEventCreate(std::ptr::null()) };
     let owned = ffi::Cf::created(event.cast_const())?;
