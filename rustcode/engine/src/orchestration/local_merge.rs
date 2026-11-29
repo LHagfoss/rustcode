@@ -11,10 +11,12 @@ fn error(code: &str, message: impl Into<String>) -> Value {
 /// first; when the caller names a pull request that folder's branch does not
 /// have (the checkout stays on `main` while the work happens in a worktree),
 /// the worktree of the same repository that has that pull request's branch
-/// checked out.
+/// checked out. With no number and no pull request on the folder's branch,
+/// the one pull request the thread links stands in for `number`.
 async fn merge_target(
     path: std::path::PathBuf,
     number: Option<u64>,
+    linked: Option<u64>,
 ) -> Result<
     (
         std::path::PathBuf,
@@ -39,9 +41,12 @@ async fn merge_target(
     {
         return Ok((path, branch.clone(), pull));
     }
-    let Some(number) = number else {
+    let Some(number) = number.or(linked) else {
         return Err(match branch {
-            Some(_) => error("not_found", "no pull request matches this thread's branch"),
+            Some(_) => error(
+                "not_found",
+                "no pull request matches this thread's branch; pass `number`, the pull request to merge",
+            ),
             None => error("not_found", "cannot read this thread's current branch"),
         });
     };
@@ -73,6 +78,29 @@ async fn merge_target(
     Ok((checkout, pull.branch.clone(), pull))
 }
 
+/// The pull request `session_id` links, when it links exactly one that is
+/// still watched: a thread that opened its pull request from a worktree while
+/// its own folder stays on `main`.
+async fn linked_pull(session_id: &str) -> Option<u64> {
+    let session_id = session_id.to_owned();
+    tokio::task::spawn_blocking(move || {
+        let store = crate::pull_watch::WatchStore::default_store()?;
+        let watched: Vec<u64> = store
+            .links(&session_id)
+            .into_iter()
+            .filter(crate::pull_watch::Watch::is_watching)
+            .map(|watch| watch.number)
+            .collect();
+        match watched.as_slice() {
+            [number] => Some(*number),
+            _ => None,
+        }
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 pub(super) async fn answer(
     caller: &str,
     args: &Value,
@@ -100,7 +128,11 @@ pub(super) async fn answer(
         .clone()
         .unwrap_or_else(|| super::local::project_of(target, &meta).into());
     let number = args.get("number").and_then(Value::as_u64);
-    let (path, branch, pull) = match merge_target(path, number).await {
+    let linked = match number {
+        Some(_) => None,
+        None => linked_pull(target).await,
+    };
+    let (path, branch, pull) = match merge_target(path, number, linked).await {
         Ok(target) => target,
         Err(refusal) => return refusal,
     };
