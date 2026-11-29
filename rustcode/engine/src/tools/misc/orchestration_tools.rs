@@ -523,7 +523,7 @@ pub const THREAD_STATUS: Tool = Tool {
 
 pub const MERGE_WHEN_GREEN: Tool = Tool {
     name: crate::orchestration::MERGE_WHEN_GREEN,
-    description: "Squash-merge a PR and delete its branch after checks pass, with user approval. Pass number for a PR in this thread's repository (its current-branch PR, or one on another branch such as a release PR): returns after approval and wakes this thread with the outcome; end the turn, do not poll. Or pass session_id for a delegate: waits up to timeout_ms (default/max 25 minutes). Advisory portability jobs and cancelled/superseded runs do not block; two quiet rounds catch late jobs. Failing checks stop the merge and report their names. Returns merged, failing, closed, no_checks or pending; no checks stops immediately.",
+    description: "Squash-merge a PR and delete its branch after checks pass, with user approval. Pass number for a PR in this thread's repository (any branch, a release PR too): returns after approval and wakes this thread with the outcome; end the turn, do not poll. Or pass session_id for a delegate: waits up to timeout_ms (default/max 25 minutes). Advisory portability jobs and cancelled/superseded runs do not block; two quiet rounds catch late jobs. Failing checks stop the merge and report their names. Returns merged, failing, closed, no_checks or pending; no checks stops immediately.",
     arguments: r#"{"session_id": "the delegate whose PR should merge", "timeout_ms": 1500000}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -545,7 +545,7 @@ pub const MERGE_WHEN_GREEN: Tool = Tool {
 
 pub const CLEANUP_WORKTREE: Tool = Tool {
     name: crate::orchestration::CLEANUP_WORKTREE,
-    description: "Remove a merged delegate's worktree and its branch, then settle the thread unless settle is false. It refuses a worktree on the base or default branch, dirtied, holding ignored files that are not build output, or with commits `git cherry <base> <branch>` shows are not on the base and not part of the merged pull request's head; the refusal says which commits or files those are. A branch the delegate renamed is accepted when its pull request merged and nothing would be lost. Only worktrees under RustCode's worktrees folder are touched, never the main checkout; a git that cannot answer refuses. The user approves it.",
+    description: "Remove a merged delegate's worktree and its branch, then settle the thread unless settle is false. It refuses a worktree on the base or default branch, dirty, holding ignored files that are not build output, or with commits (`git cherry`) neither on the base nor in the merged pull request; the refusal names them. A branch the delegate renamed is accepted when its pull request merged and nothing would be lost. Only RustCode's worktrees are touched, never the main checkout. The user approves it.",
     arguments: r#"{"session_id": "the merged delegate", "settle": true}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -940,7 +940,7 @@ fn manage_pull_links(args: &Value) -> Result<String, String> {
 /// "Let agents read threads in other projects".
 pub const THREAD_USAGE: Tool = Tool {
     name: crate::orchestration::THREAD_USAGE,
-    description: "Tokens and cost RustCode recorded per turn, as rows with totals: input, output, cached and cache-write tokens, cost_usd (only USD a harness reported, never computed), turns, and counts of turns missing each token column or cost. Ask it when the user asks what they spent or used. group_by: harness (default), model, day, project or thread; since: YYYY-MM-DD or YYYY-MM; project: one project's threads. One machine's store, named in `machine`; `other_machines` lists the rest, not included: pass `machine` (from list_machines) to read one. Harnesses run outside RustCode (pi, Claude Code or Codex in a terminal) are never recorded.",
+    description: "Tokens and cost RustCode recorded per turn, as rows with totals: input, output, cached and cache-write tokens, cost_usd (only USD a harness reported, never a price RustCode computed), turns, and counts of turns missing each token column or cost. Ask it when the user asks what they spent or used. group_by: harness (default), model, day, project or thread; since: YYYY-MM-DD or YYYY-MM; project: one project's threads. One machine's store, named in `machine`; `other_machines` lists the rest, not included: pass `machine` (from list_machines) to read one. Harnesses run outside RustCode (pi, Claude Code or Codex in a terminal) are never recorded.",
     arguments: r#"{"since": "2026-11-01", "group_by": "harness", "project": "/abs/project", "machine": "Main Mac"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
