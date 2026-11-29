@@ -18,6 +18,8 @@
 //! | `collabAgentToolCall` | one subagent row per agent it starts (`collab_updates`) |
 //! | `mcpServer/elicitation/request` | MCP tool approval: accepted for `rustcode`, else `session/request_permission`; forms with fields declined |
 
+#[path = "codex_apps.rs"]
+mod apps;
 #[path = "codex_mcp.rs"]
 mod mcp;
 
@@ -32,7 +34,7 @@ use agent_client_protocol::schema::v1::{
     ToolCallUpdate, ToolCallUpdateFields, ToolKind, UsageUpdate,
 };
 use serde_json::{Map, Value, json};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -197,11 +199,17 @@ fn access_policy(full_access: bool) -> (Value, &'static str) {
 fn codex_config(
     options: &StartOptions,
     own_servers: &HashMap<String, mcp::Transport>,
+    rustcode_connectors: &BTreeSet<String>,
 ) -> Option<Value> {
     let mut config = match &options.orchestrator {
         Some(launch) => launch.codex_config(),
         None => serde_json::Map::new().into(),
     };
+    if options.orchestrator.is_some() {
+        for id in rustcode_connectors {
+            config[format!("apps.{id}.enabled")] = json!(false);
+        }
+    }
     for server in &options.mcp {
         if own_servers
             .get(&server.name)
@@ -305,14 +313,12 @@ impl CodexAdapter {
         }
 
         let cwd_text = cwd.to_string_lossy().into_owned();
-        let own_servers = mcp::own_servers(
-            options
-                .account
-                .as_ref()
-                .map(super::config::HarnessAccount::resolved_dir)
-                .as_deref(),
-            &cwd,
-        );
+        let codex_home = options
+            .account
+            .as_ref()
+            .map(super::config::HarnessAccount::resolved_dir);
+        let own_servers = mcp::own_servers(codex_home.as_deref(), &cwd);
+        let rustcode_connectors = apps::rustcode_connectors(codex_home.as_deref());
         // Where it runs and how replies are formatted for RustCode's chat
         // (docs/output-style.md), where the skills are, and what Codex's own
         // sandbox denies on this platform: Codex appends it to its own
@@ -337,7 +343,7 @@ impl CodexAdapter {
             if let Some(model) = &options.model {
                 params["model"] = json!(model);
             }
-            if let Some(config) = codex_config(&options, &own_servers) {
+            if let Some(config) = codex_config(&options, &own_servers, &rustcode_connectors) {
                 params["config"] = config;
             }
             match peer
@@ -360,7 +366,7 @@ impl CodexAdapter {
                 if let Some(model) = &options.model {
                     params["model"] = json!(model);
                 }
-                if let Some(config) = codex_config(&options, &own_servers) {
+                if let Some(config) = codex_config(&options, &own_servers, &rustcode_connectors) {
                     params["config"] = config;
                 }
                 peer.request_within("thread/start", params, HANDSHAKE_TIMEOUT)
