@@ -523,7 +523,7 @@ pub const THREAD_STATUS: Tool = Tool {
 
 pub const MERGE_WHEN_GREEN: Tool = Tool {
     name: crate::orchestration::MERGE_WHEN_GREEN,
-    description: "Squash-merge a PR and delete its branch after checks pass, with user approval. Pass number for a PR in this thread's repository (its current-branch PR, or one on another branch such as a release PR): returns after approval and wakes this thread with the outcome; end the turn, do not poll. Or pass session_id for a delegate: waits up to timeout_ms (default/max 25 minutes). Advisory portability jobs and cancelled/superseded runs do not block; two quiet rounds catch late jobs. Failing checks stop the merge and report their names. Returns merged, failing, closed, no_checks or pending; no checks stops immediately.",
+    description: "Squash-merge a PR and delete its branch after checks pass, with user approval. Pass number for a PR in this thread's repository (any branch, a release PR too): returns after approval and wakes this thread with the outcome; end the turn, do not poll. Or pass session_id for a delegate: waits up to timeout_ms (default/max 25 minutes). Advisory portability jobs and cancelled/superseded runs do not block; two quiet rounds catch late jobs. Failing checks stop the merge and report their names. Returns merged, failing, closed, no_checks or pending; no checks stops immediately.",
     arguments: r#"{"session_id": "the delegate whose PR should merge", "timeout_ms": 1500000}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -545,7 +545,7 @@ pub const MERGE_WHEN_GREEN: Tool = Tool {
 
 pub const CLEANUP_WORKTREE: Tool = Tool {
     name: crate::orchestration::CLEANUP_WORKTREE,
-    description: "Remove a merged delegate's worktree and its branch, then settle the thread unless settle is false. It refuses a worktree on the base or default branch, dirtied, holding ignored files that are not build output, or with commits `git cherry <base> <branch>` shows are not on the base and not part of the merged pull request's head; the refusal says which commits or files those are. A branch the delegate renamed after the caller read its pull request is accepted when that branch's pull request merged and nothing would be lost, and the branch it was recorded on is removed too; otherwise the refusal names the merged-pull-request check that failed. Only worktrees under RustCode's worktrees folder are touched, never the main checkout, and a git that cannot answer refuses instead of guessing. The user approves it.",
+    description: "Remove a merged delegate's worktree and its branch, then settle the thread unless settle is false. It refuses a worktree on the base or default branch, dirty, holding ignored files that are not build output, or with commits (`git cherry`) neither on the base nor in the merged pull request; the refusal names them. A branch the delegate renamed is accepted when its pull request merged and nothing would be lost. Only RustCode's worktrees are touched, never the main checkout. The user approves it.",
     arguments: r#"{"session_id": "the merged delegate", "settle": true}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -874,7 +874,7 @@ pub const WORKTREE_STATUS: Tool = Tool {
 
 pub const HANDOFF_WORKTREE: Tool = Tool {
     name: crate::orchestration::HANDOFF_WORKTREE,
-    description: "Move a thread's work to where the user can continue it, keeping every commit. `to: \"checkout\"` (the default) removes a delegate's worktree, switches the user's active checkout to its branch and moves the thread there; `to: \"worktree\"` gives a thread that runs in the checkout a worktree of its own on a new branch from the checkout's HEAD, leaving the checkout untouched. It refuses rather than forces: a worktree with uncommitted or ignored files, a checkout with uncommitted changes, a checkout on another branch holding commits no remote has, and a running thread. Nothing is stashed, rebased or reset, and no branch is deleted. The user approves it.",
+    description: "Move a thread's work to where the user can continue it, keeping every commit. `to: \"checkout\"` (the default) removes a delegate's worktree, switches the user's active checkout to its branch and moves the thread there; `to: \"worktree\"` gives a thread that runs in the checkout a worktree of its own on a new branch from the checkout's HEAD, leaving the checkout untouched. It refuses, never forces, on uncommitted or ignored files in the worktree, uncommitted changes in the checkout, a checkout on another branch with unpushed commits, or a running thread; nothing is stashed, rebased, reset or deleted. The user approves it.",
     arguments: r#"{"session_id": "the delegate whose work the user takes over", "to": "checkout"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -940,8 +940,8 @@ fn manage_pull_links(args: &Value) -> Result<String, String> {
 /// "Let agents read threads in other projects".
 pub const THREAD_USAGE: Tool = Tool {
     name: crate::orchestration::THREAD_USAGE,
-    description: "Tokens and cost from what RustCode recorded of every turn, as rows with totals: input, output, cached and cache-write tokens, cost_usd (only the USD a harness reported, never a price RustCode computed), turns, per-column counts of turns that reported no input, output, cached or cache-write tokens, and how many reported no cost. Ask it when the user asks what they have spent or used. group_by: harness (default), model, day, project or thread; since takes a day or month, YYYY-MM-DD or YYYY-MM; project limits it to one project's threads.",
-    arguments: r#"{"since": "2026-11-01", "group_by": "harness", "project": "/abs/project"}"#,
+    description: "Tokens and cost RustCode recorded per turn, as rows with totals: input, output, cached and cache-write tokens, cost_usd (only USD a harness reported, never a price RustCode computed), turns, and counts of turns missing each token column or cost. Ask it when the user asks what they spent or used. group_by: harness (default), model, day, project or thread; since: YYYY-MM-DD or YYYY-MM; project: one project's threads. One machine's store, named in `machine`; `other_machines` lists the rest, not included: pass `machine` (from list_machines) to read one. Harnesses run outside RustCode (pi, Claude Code or Codex in a terminal) are never recorded.",
+    arguments: r#"{"since": "2026-11-01", "group_by": "harness", "project": "/abs/project", "machine": "Main Mac"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
     schema: || {
@@ -950,7 +950,8 @@ pub const THREAD_USAGE: Tool = Tool {
             "properties": {
                 "since": {"type": "string", "description": "YYYY-MM-DD or YYYY-MM; every turn from that day or month on"},
                 "group_by": {"type": "string", "enum": crate::data_store::GroupBy::ALL},
-                "project": {"type": "string", "description": "absolute path of one project, as list_projects prints it"}
+                "project": {"type": "string", "description": "absolute path of one project, as list_projects prints it"},
+                "machine": {"type": "string", "minLength": 1, "description": "A paired machine's id or name; omit for this computer"}
             },
             "required": [],
             "additionalProperties": false
@@ -965,7 +966,8 @@ pub const QUERY_DATA: Tool = Tool {
     name: crate::orchestration::QUERY_DATA,
     description: concat!(
         "Run one read-only SQL statement (SQLite) over what RustCode recorded, for questions thread_usage cannot answer: which tools fail, an exit code, a day's turns. At most 1000 rows. ",
-        "Tables: threads(id, title, project, harness, model, created_at); turns(thread_id, started_at, finished_at, harness, model, input_tokens, output_tokens, cached_tokens, cache_write_tokens, cost_usd, tool_calls, status, duration_ms, context_tokens, context_window, stop_reason, error_kind), Codex input includes cached; approvals(thread_id, tool_name, decision); tool_calls(thread_id, turn_id, tool_name, harness_tool, success, exit_code, at, duration_ms, output_bytes, truncated, mcp_server, command_name, error_kind), harness_tool is the harness's own name; compactions(thread_id, harness, model, at, duration_ms, trigger, mode, tokens_before, tokens_after, count, success, source), trigger is auto_context, manual, cache_expiry or harness_auto; thread_links; thread_outcomes (linked PR per thread); daily_usage, daily_compactions, tool_failure_rates, turn_latency_daily, pr_outcomes_by_model views; provider_requests(thread_id, started_at, status_code, error_kind, request_payload_json); harness_rpc_messages(thread_id, direction, method, at, latency_ms, payload_json); operational_events(thread_id, sequence, event_type, at, fields_json). Raw payloads are NULL unless captured. Unreported tokens/cost are NULL, never guessed. Needs \"Let agents read threads in other projects\" on."
+        "Tables: threads(id, title, project, harness, model, created_at); turns(thread_id, started_at, finished_at, harness, model, input_tokens, output_tokens, cached_tokens, cache_write_tokens, cost_usd, tool_calls, status, duration_ms, context_tokens, context_window, stop_reason, error_kind), Codex input includes cached; approvals(thread_id, tool_name, decision); tool_calls(thread_id, turn_id, tool_name, harness_tool, success, exit_code, at, duration_ms, output_bytes, truncated, mcp_server, command_name, error_kind), harness_tool is the harness's own name; compactions(thread_id, harness, model, at, duration_ms, trigger, mode, tokens_before, tokens_after, count, success, source), trigger is auto_context, manual, cache_expiry or harness_auto; thread_links; thread_outcomes (linked PR per thread); daily_usage, daily_compactions, tool_failure_rates, turn_latency_daily, pr_outcomes_by_model views; provider_requests(thread_id, started_at, status_code, error_kind, request_payload_json); harness_rpc_messages(thread_id, direction, method, at, latency_ms, payload_json); operational_events(thread_id, sequence, event_type, at, fields_json). Raw payloads are NULL unless captured. Unreported tokens/cost are NULL, never guessed. Needs \"Let agents read threads in other projects\" on. ",
+        "This computer's store only (`machine`; `other_machines` lists the rest): for one, run `rc data query \"<sql>\"` there with run_machine_command. Harnesses run outside RustCode are never recorded."
     ),
     arguments: r#"{"sql": "SELECT tool_name, COUNT(*) FROM tool_calls WHERE success = 0 GROUP BY 1 ORDER BY 2 DESC", "limit": 50}"#,
     handler: orchestration_unavailable,

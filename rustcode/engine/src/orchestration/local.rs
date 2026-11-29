@@ -38,7 +38,7 @@ const MAX_DELEGATES: usize = 12;
 /// How often a local `wait_session` re-reads the link book.
 const WAIT_CHECK: Duration = Duration::from_millis(250);
 /// What `list_machines` calls this computer, as the app does.
-const LOCAL_MACHINE_ID: &str = "local";
+pub(super) const LOCAL_MACHINE_ID: &str = "local";
 
 /// Answer one orchestration call without the app, as the tool result the
 /// engine's built-in harness returns.
@@ -243,6 +243,7 @@ fn thread_usage(session_id: &str, args: &Value) -> Value {
             if let Some(object) = answer.as_object_mut() {
                 object.insert("scope".to_owned(), json!(scope));
             }
+            super::data_scope::mark_local(super::THREAD_USAGE, &mut answer);
             answer
         }
         Err(why) => error("failed", format!("the data store did not answer: {why}")),
@@ -274,7 +275,10 @@ fn query_data(args: &Value) -> Value {
             .map(|limit| u32::try_from(limit).unwrap_or(u32::MAX)),
     };
     match crate::acp::data::query(request) {
-        Ok(answer) => answer,
+        Ok(mut answer) => {
+            super::data_scope::mark_local(super::QUERY_DATA, &mut answer);
+            answer
+        }
         Err(why) => error("failed", format!("the data store did not answer: {why}")),
     }
 }
@@ -429,7 +433,7 @@ pub(super) fn strip_own_host(id: &str) -> &str {
 
 /// Whether `args` targets a machine other than this computer (via `machine` or
 /// a `<host>/<session_id>` prefix).
-fn targets_remote_machine(args: &Value) -> bool {
+pub(super) fn targets_remote_machine(args: &Value) -> bool {
     if let Some(asked) = args
         .get("machine")
         .and_then(Value::as_str)
@@ -1785,7 +1789,7 @@ fn updated_at(meta: &crate::sessions::SessionMeta) -> Option<String> {
 }
 
 /// The name this computer reports, as the app's `list_machines` names it.
-fn local_name() -> String {
+pub(super) fn local_name() -> String {
     crate::fleet::own_name_override()
         .or_else(|| sysinfo::System::host_name().filter(|name| !name.trim().is_empty()))
         .unwrap_or_else(|| LOCAL_MACHINE_ID.to_owned())
@@ -2084,6 +2088,9 @@ mod tests {
         let usage = call(super::super::THREAD_USAGE, json!({})).await;
         assert!(usage.get("error").is_none(), "{usage}");
         assert_eq!(usage["scope"], "every project", "{usage}");
+        assert_eq!(usage["machine_id"], "local", "{usage}");
+        assert!(usage["machine"].is_string(), "{usage}");
+        assert!(usage["not_recorded"].is_string(), "{usage}");
         let rows = call(
             super::super::QUERY_DATA,
             json!({"sql": "SELECT 1 AS one", "limit": 5}),
@@ -2091,6 +2098,7 @@ mod tests {
         .await;
         assert!(rows.get("error").is_none(), "{rows}");
         assert_eq!(rows["columns"], json!(["one"]), "{rows}");
+        assert_eq!(rows["machine_id"], "local", "{rows}");
         let write = call(
             super::super::QUERY_DATA,
             json!({"sql": "DELETE FROM turns"}),

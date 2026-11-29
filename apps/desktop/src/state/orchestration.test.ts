@@ -398,9 +398,25 @@ describe("orchestration rules", () => {
     // The engine strips `account` below 5, `attachments` below 10, `machine` below 12,
     // `steer` below 14, `standalone` below 15, `wait` below 17, transfer `account`/`model`
     // below 18, `create_loop` below 19, `compact_session` below 20, `update_loop` below 21,
-    // and `run_machine_command` below 22, and refuses a call that carries one: the app speaks
-    // the newest, so it is offered all of them.
-    expect(CAPABILITY_VERSION).toBe(23);
+    // `run_machine_command` below 22, and `thread_usage`'s `machine` below 24, and refuses a
+    // call that carries one: the app speaks the newest, so it is offered all of them.
+    expect(CAPABILITY_VERSION).toBe(24);
+  });
+
+  test("thread_usage parses its filters and the machine to read", () => {
+    expect(
+      parseCall({
+        tool: "thread_usage",
+        args: { since: "2026-11", group_by: "model", project: "/repo", machine: "Main Mac" },
+      }),
+    ).toEqual({
+      tool: "thread_usage",
+      since: "2026-11",
+      groupBy: "model",
+      project: "/repo",
+      machine: "Main Mac",
+    });
+    expect(parseCall({ tool: "thread_usage", args: {} })).toEqual({ tool: "thread_usage" });
   });
 
   test("run_machine_command parses command, machine, cwd and timeout and rejects bad values", () => {

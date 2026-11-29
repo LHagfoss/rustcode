@@ -888,6 +888,42 @@ describe("the rest of the thread tools on another machine (orchestration 16)", (
     expect(asked).toMatchObject({ sessionId: "remote-1" });
   });
 
+  test("thread_usage with machine reads that machine's store and names it", async () => {
+    const { sent } = withRemotes(
+      {},
+      {
+        "_rustcode/data/usage": () => ({
+          group_by: "model",
+          rows: [{ harness: "pi", model: "deepseek-chat", input_tokens: 1200 }],
+          totals: { input_tokens: 1200 },
+        }),
+      },
+    );
+    useApp.setState({ readAcrossProjects: true });
+    const usage = await answerOrchestration({
+      sessionId: CALLER,
+      tool: "thread_usage",
+      args: { group_by: "model", since: "2026-11", machine: LINUX_NAME },
+    });
+    expect(usage.error).toBeUndefined();
+    expect(usage).toMatchObject({
+      machine: LINUX_NAME,
+      machine_id: LINUX,
+      scope: "every project",
+      rows: [{ harness: "pi", model: "deepseek-chat" }],
+    });
+    expect(String(usage.not_recorded)).toContain("outside RustCode");
+    const asked = sent().find((frame) => frame.method === "_rustcode/data/usage")?.params;
+    expect(asked).toEqual({ since: "2026-11", groupBy: "model" });
+    useApp.setState({ readAcrossProjects: false });
+    const refused = await answerOrchestration({
+      sessionId: CALLER,
+      tool: "thread_usage",
+      args: { machine: LINUX_NAME },
+    });
+    expect(refused.error).toMatchObject({ code: "not_allowed" });
+  });
+
   test("manage_queue and update_session reach a keyed thread; its machine renames it", async () => {
     const { sent } = withRemotes(
       {},

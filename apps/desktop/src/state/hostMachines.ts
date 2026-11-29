@@ -582,6 +582,43 @@ export async function runMachineCommand(
 }
 
 /**
+ * `thread_usage` with `machine`: that machine's tokens and reported cost, read
+ * from its own data store over `_rustcode/data/usage`. This computer's usage is
+ * the engine's to answer, so a call that lands here for it is refused.
+ */
+export async function threadUsageOn(
+  machine: MachineRef,
+  call: { since?: string; groupBy?: string; project?: string },
+): Promise<JsonObject> {
+  if (!machine.host) {
+    return failureJson(failure("invalid", "this computer's usage is read without `machine`"));
+  }
+  try {
+    const result = await requestOn<Json>(
+      machine.host,
+      Method.dataUsage,
+      {
+        ...(call.since ? { since: call.since } : {}),
+        ...(call.groupBy ? { groupBy: call.groupBy } : {}),
+        ...(call.project ? { project: call.project } : {}),
+      },
+      30_000,
+    );
+    return {
+      ...(obj(result) ?? {}),
+      scope: call.project ? "this project" : "every project",
+      ...machineFields(machine),
+      not_recorded:
+        "Only turns RustCode ran are recorded: a harness used outside RustCode (pi, Claude Code or Codex run directly in a terminal) is not in any store.",
+    };
+  } catch (error) {
+    return failureJson(
+      failure("unavailable", `the usage on ${machine.name} could not be read: ${errorText(error)}`),
+    );
+  }
+}
+
+/**
  * The harnesses one machine can run, as `list_machines` lists them: this app's
  * own snapshot, or that machine's. Each says whether it can run a thread and
  * why not, its first models and its named logins; `list_harnesses` with

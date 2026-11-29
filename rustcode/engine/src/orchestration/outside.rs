@@ -909,6 +909,9 @@ fn data_tool(tool: &str, args: &Value) -> rustcode_tools::ToolExecutionOutput {
             .and_then(Value::as_u64)
             .map(|value| value.min(u64::from(u32::MAX)) as u32)
     };
+    if let Err(remote) = super::local::local_machine(args) {
+        return super::output(tool, remote);
+    }
     let answer = if !super::local::read_across_projects() {
         Err(super::local::reach_refused())
     } else {
@@ -932,7 +935,12 @@ fn data_tool(tool: &str, args: &Value) -> rustcode_tools::ToolExecutionOutput {
         }
     };
     match answer {
-        Ok(value) => super::output(tool, value),
+        Ok(mut value) => {
+            if tool != super::READ_ACTIVITY {
+                super::data_scope::mark_local(tool, &mut value);
+            }
+            super::output(tool, value)
+        }
         Err(message) => super::output(
             tool,
             json!({ "error": { "code": "failed", "message": message } }),

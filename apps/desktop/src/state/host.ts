@@ -15,6 +15,7 @@ import {
   sessionsOnMachine,
   startOnMachine,
   threadNamedOn,
+  threadUsageOn,
   waitMachine,
 } from "./hostMachines";
 
@@ -889,6 +890,12 @@ async function perform(
       const machine = checkedMachine(call.machine, callerHost);
       if (isFailure(machine)) return failureJson(machine);
       return runMachineCommand(machine, caller, call);
+    }
+    case "thread_usage": {
+      const machine = checkedMachine(call.machine, callerHost);
+      if (isFailure(machine)) return failureJson(machine);
+      if (!acrossProjects()) return reachRefused();
+      return threadUsageOn(machine, call);
     }
     case "computer_desktop":
       return runDesktopControl(caller, call, callerHost);
