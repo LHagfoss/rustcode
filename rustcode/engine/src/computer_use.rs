@@ -1,4 +1,5 @@
 //! Opt-in browser tools carried by the existing authenticated RustCode MCP hub.
+pub mod after;
 pub mod desktop;
 mod desktop_worker;
 pub mod grants;

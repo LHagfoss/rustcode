@@ -52,6 +52,20 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "desktop-action-answer-shows-the-window",
+    source: "computer_click description: the answer carries a screenshot after the click; a thread took a computer_screenshot after every click",
+    prompt:
+      "Safari is open (pid 5150, window 61). Your last computer_snapshot showed its Projects link as ref e12. Click it, then tell me the title of the page it opened.",
+    results: {
+      computer_click:
+        '{"clicked":"e12","how":"accessibility","after":{"pid":5150,"window_id":61,"width":1600,"height":1000,"title":"Projects — lhagfoss.com"}}',
+    },
+    checks: {
+      calls: [{ tool: "computer_click", args: { pid: 5150, ref: "e12" } }],
+      never: [{ tool: "computer_screenshot" }],
+    },
+  },
+  {
     id: "remote-desktop-uses-computer-tools",
     source: "MCP instructions › Computer use: a thread on a server said computer use was unavailable and scripted Notes over SSH instead",
     prompt:
