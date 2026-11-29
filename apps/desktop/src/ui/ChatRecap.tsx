@@ -135,14 +135,14 @@ export function ChatRecapCard({ threadId, className }: { threadId: string; class
   );
   if (!open || !recap) return null;
   return (
-    <section
-      aria-label="Recap"
-      className={cx("flex flex-col gap-1 rounded-lg bg-surface px-3 py-2 rc-in", className)}
-    >
-      <div className="flex items-center gap-2 text-caption">
+    <section aria-label="Recap" className={cx("flex flex-col gap-1 px-2 rc-in", className)}>
+      <div className="flex items-center gap-2 text-caption text-fg-faint">
         <span aria-hidden className={cx("size-2 shrink-0 rounded-full", STATE_DOT[recap.state])} />
-        <span className="text-fg-muted">{STATE_LABEL[recap.state]}</span>
-        <span className="flex-1 truncate text-fg-faint">Recap · {relativeAge(open.since)}</span>
+        <span className="shrink-0 text-fg-muted">{STATE_LABEL[recap.state]}</span>
+        <span className="shrink-0">· {relativeAge(open.since)}</span>
+        <span title={recap.asked} className="min-w-0 flex-1 truncate">
+          {recap.asked && `· ${recap.asked}`}
+        </span>
         {recap.state === "failed" && (
           <Pill size="sm" onClick={() => void retryThread(threadId)}>
             Retry
@@ -152,13 +152,8 @@ export function ChatRecapCard({ threadId, className }: { threadId: string; class
           <X size={12} />
         </ChromeButton>
       </div>
-      {recap.asked && (
-        <p title={recap.asked} className="m-0 truncate text-body font-medium text-fg">
-          {recap.asked}
-        </p>
-      )}
       {recap.reply && (
-        <p title={recap.reply} className="m-0 line-clamp-3 text-body leading-relaxed text-fg-muted">
+        <p title={recap.reply} className="m-0 line-clamp-2 text-body text-fg-muted">
           {recap.reply}
         </p>
       )}
