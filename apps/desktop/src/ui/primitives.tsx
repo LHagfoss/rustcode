@@ -15,6 +15,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
   type Ref,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -22,6 +23,7 @@ import {
 import { useHoverTip } from "../lib/hover";
 import { useIntentRest } from "../lib/intent";
 import { quickActionTarget } from "../lib/menuNavigation";
+import { observeSize } from "../lib/resize";
 import { errorText, toast } from "../state/store";
 import { Check, ChevronDown, CircleAlert, Search, TriangleAlert, X } from "./icons";
 
@@ -665,7 +667,8 @@ export function Segments<T extends string>({
   size = "sm",
 }: {
   value: T;
-  options: { value: T; label: string; disabled?: boolean }[];
+  /** `icon` draws before the label; in a container under 22rem only the icon shows. */
+  options: { value: T; label: string; disabled?: boolean; icon?: ReactNode }[];
   onChange: (value: T) => void;
   label: string;
   /** A rest of the pointer or focus on an option: the screen may read ahead for that choice. */
@@ -690,6 +693,14 @@ export function Segments<T extends string>({
     const el = group.current?.querySelector<HTMLElement>("[data-on]");
     setThumb(el ? { left: el.offsetLeft, width: el.offsetWidth } : null);
   }, [shown, options.map((o) => o.label).join()]);
+  useEffect(() => {
+    const el = group.current;
+    if (!el) return;
+    return observeSize(el, () => {
+      const on = el.querySelector<HTMLElement>("[data-on]");
+      setThumb(on ? { left: on.offsetLeft, width: on.offsetWidth } : null);
+    });
+  }, []);
   const optionAt = (x: number): T | undefined => {
     const buttons = group.current?.querySelectorAll<HTMLButtonElement>("button[data-value]") ?? [];
     let best: { value: T; distance: number } | undefined;
@@ -776,10 +787,12 @@ export function Segments<T extends string>({
             "relative whitespace-nowrap font-medium disabled:opacity-40",
             tabs ? "h-7 rounded-lg px-3 text-callout" : cx(height, "rounded-full px-2 text-caption"),
             fill && "min-w-0 flex-1",
+            o.icon ? "inline-flex items-center gap-1" : null,
             o.value === shown ? selected : "text-fg-muted hover:text-fg",
           )}
         >
-          {o.label}
+          {o.icon}
+          {o.icon ? <span className="@max-[22rem]:sr-only">{o.label}</span> : o.label}
         </button>
       ))}
     </div>

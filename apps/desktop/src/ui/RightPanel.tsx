@@ -30,6 +30,7 @@ import { relationshipOf } from "../acp/types";
 import { appPlatform } from "../lib/platform";
 import { observeSize } from "../lib/resize";
 import { readStorage, writeStorage } from "../lib/storage";
+import { setBrowserPreviewWide, useBrowserPreview } from "../state/browserPreview";
 import { setPanel, showPanel, useApp } from "../state/store";
 import { PANEL_SHEET_AT } from "../state/viewActions";
 import { CircleDot, GitCompareArrows, GitPullRequest, Globe, Info, MessagesSquare } from "./icons";
@@ -88,6 +89,15 @@ export function panelMax(viewport: number, row: number): number {
   const fraction = Math.floor(viewport * 0.7);
   const shared = row > 0 ? Math.floor(row) - CHAT_MIN : Number.POSITIVE_INFINITY;
   return Math.max(MIN, Math.min(MAX, fraction, shared));
+}
+
+/**
+ * The width a widened preview draws: everything the chat leaves past `CHAT_MIN`, and before the
+ * row is measured the window's own 70%.
+ */
+export function panelWideWidth(viewport: number, row: number): number {
+  const room = row > 0 ? Math.floor(row) - CHAT_MIN : Math.floor(viewport * 0.7);
+  return Math.max(MIN, room);
 }
 
 /**
@@ -204,7 +214,9 @@ export function RightPanel() {
   const [previewLoaded, setPreviewLoaded] = useState(false);
   const kind = panel ?? shown;
   const sheet = panelIsSheet(viewport);
-  const card = panelWidth(width, viewport, row);
+  const previewWide = useBrowserPreview((s) => s.wide);
+  const wide = kind === "preview" && previewWide && !sheet;
+  const card = wide ? panelWideWidth(viewport, row) : panelWidth(width, viewport, row);
   const widest = panelMax(viewport, row);
   const overHeader = useCardOverHeader();
   const top = overHeader ? CARD_GAP : HEADER_HEIGHT + CARD_GAP;
@@ -214,9 +226,9 @@ export function RightPanel() {
   // window resize, the end of a drag) turns the transition off in the same
   // commit that changes the width, so the browser never starts one. The next
   // open or close turns it back on.
-  const [motion, setMotion] = useState({ open, width: card, enabled: true });
-  if (motion.open !== open || motion.width !== card) {
-    setMotion({ open, width: card, enabled: motion.open !== open });
+  const [motion, setMotion] = useState({ open, wide, width: card, enabled: true });
+  if (motion.open !== open || motion.wide !== wide || motion.width !== card) {
+    setMotion({ open, wide, width: card, enabled: motion.open !== open || motion.wide !== wide });
   }
 
   // The card's width lives in a custom property, so a drag writes one style per
@@ -256,6 +268,7 @@ export function RightPanel() {
   }
 
   const commit = (next: number) => {
+    if (wide) setBrowserPreviewWide(false);
     setWidth(next);
     persist(next);
   };
