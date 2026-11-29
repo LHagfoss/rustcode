@@ -1358,6 +1358,12 @@ fn response_content(tool: &str, answer: &CallAnswer) -> Value {
             }
         }
     }
+    if crate::computer_use::after::ACTIONS.contains(&tool)
+        && answer.success
+        && let Some(split) = crate::computer_use::after::split(&answer.content)
+    {
+        return json!([{"type":"text","text":split.text},{"type":"image","mimeType":split.mime_type,"data":split.data}]);
+    }
     // A failure with no text would reach the harness as `Error calling tool (name): ` and nothing
     // after it; it always says why (issue 3711).
     if !answer.success && answer.content.trim().is_empty() {

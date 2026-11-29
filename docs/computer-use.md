@@ -253,7 +253,14 @@ machine asks for are not kept on the computer that took them.
    a click or scroll moves the user's pointer for the moment and puts it back
    where it was). Foreground input is approved separately
    from background control of the same app.
-4. `computer_screenshot` captures one window (ScreenCaptureKit, longest side
+4. The answer to `computer_click`, `computer_type`, `computer_key` and
+   `computer_scroll` carries `after`: a screenshot of the window taken
+   0.4 s after the action (the window the action named, else the app's first
+   window), sent as an image next to the text. The agent checks it instead
+   of taking another screenshot, and the thread shows what each action did.
+   Its pixels are the x and y of the next action. When the window cannot be
+   captured the answer comes without it.
+5. `computer_screenshot` captures one window (ScreenCaptureKit, longest side
    1600 px). Pixel coordinates for `computer_click` and `computer_scroll`
    (`x`, `y` with `window_id`) are pixels of the latest screenshot of that
    window, for canvases and custom views without a usable tree.
