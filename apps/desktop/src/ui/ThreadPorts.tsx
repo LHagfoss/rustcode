@@ -130,23 +130,44 @@ export function ThreadPortsSection({ cwd }: { cwd: string | undefined }) {
                   {port.processName} · PID {port.pid}
                 </div>
               </div>
-              {selectedId && (
-                <Tooltip label={`Preview ${port.url} in side panel`}>
-                  <Pill size="sm" quiet onClick={() => void openBrowserPreview(selectedId, port.url)}>
-                    <Globe size={12} /> Preview
+              <div className="flex shrink-0 items-center">
+                {selectedId && (
+                  <Tooltip label={`Preview ${port.url} in the side panel`}>
+                    <Pill
+                      size="sm"
+                      quiet
+                      className="px-1.5"
+                      aria-label={`Preview ${port.url}`}
+                      onClick={() => void openBrowserPreview(selectedId, port.url)}
+                    >
+                      <Globe size={13} />
+                    </Pill>
+                  </Tooltip>
+                )}
+                <Tooltip label={`Open ${port.url} in the browser`}>
+                  <Pill
+                    size="sm"
+                    quiet
+                    className="px-1.5"
+                    aria-label={`Open ${port.url}`}
+                    onClick={() => openExternal(port.url)}
+                  >
+                    <ExternalLink size={13} />
                   </Pill>
                 </Tooltip>
-              )}
-              <Tooltip label={`Open ${port.url} in browser`}>
-                <Pill size="sm" quiet onClick={() => openExternal(port.url)}>
-                  <ExternalLink size={12} /> Open
-                </Pill>
-              </Tooltip>
-              <Tooltip label={`Stop ${port.processName} (PID ${port.pid})`}>
-                <Pill size="sm" danger disabled={busy} onClick={() => void stop(port)}>
-                  {busy ? <Spinner size={12} /> : <Square size={10} />} Kill
-                </Pill>
-              </Tooltip>
+                <Tooltip label={`Stop ${port.processName} (PID ${port.pid})`}>
+                  <Pill
+                    size="sm"
+                    quiet
+                    className="px-1.5 enabled:hover:bg-danger/12"
+                    aria-label={`Stop ${port.processName}`}
+                    disabled={busy}
+                    onClick={() => void stop(port)}
+                  >
+                    {busy ? <Spinner size={12} /> : <Square size={10} className="text-danger" />}
+                  </Pill>
+                </Tooltip>
+              </div>
             </div>
           );
         })}
