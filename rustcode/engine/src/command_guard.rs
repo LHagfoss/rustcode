@@ -880,6 +880,9 @@ pub fn hook_response(input: &str) -> Option<String> {
     if let Ok(thread_id) = std::env::var(THREAD_ENV) {
         record_violation(&thread_id, "claude-code", &verdict);
     }
+    if let Verdict::Rewrite { command, rules } = &verdict {
+        return Some(rewritten_call(&call, command, rules));
+    }
     Some(
         json!({
             "hookSpecificOutput": {
@@ -890,6 +893,25 @@ pub fn hook_response(input: &str) -> Option<String> {
         })
         .to_string(),
     )
+}
+
+/// A rewrite answered in place: `updatedInput` runs the rewritten command
+/// through Claude Code's normal permission flow (no `permissionDecision`), so
+/// the agent does not spend a round trip retyping it.
+fn rewritten_call(call: &Value, command: &str, rules: &[String]) -> String {
+    let mut input = call.get("tool_input").cloned().unwrap_or_else(|| json!({}));
+    input["command"] = json!(command);
+    json!({
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "updatedInput": input,
+            "additionalContext": format!(
+                "Command guard: rule `{}` ran this command as: {command} ({POLICY_PATH})",
+                rules.join("`, `")
+            ),
+        }
+    })
+    .to_string()
 }
 
 /// The text a finished Bash call printed, from a post-call hook's input: the

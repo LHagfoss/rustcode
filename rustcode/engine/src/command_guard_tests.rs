@@ -398,6 +398,39 @@ fn the_hook_denies_a_refused_bash_call_and_ignores_the_rest() {
 }
 
 #[test]
+fn claude_code_hook_rewrites_in_place() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(root.path().join(".git")).unwrap();
+    std::fs::create_dir_all(root.path().join(".rustcode")).unwrap();
+    std::fs::write(
+        root.path().join(POLICY_PATH),
+        "[[rule]]\nname = \"nice-cargo\"\naction = \"rewrite\"\nprogram = \"cargo\"\nsubcommand = [\"check\"]\nprefix_macos = \"nice -n 10\"\nprefix_linux = \"nice -n 10\"\nmessage = \"Low priority.\"\n",
+    )
+    .unwrap();
+    let call = json!({
+        "tool_name": "Bash",
+        "cwd": root.path(),
+        "tool_input": {"command": "cargo check", "description": "Check", "timeout": 600000},
+    })
+    .to_string();
+    let response: Value = serde_json::from_str(&hook_response(&call).unwrap()).unwrap();
+    let output = &response["hookSpecificOutput"];
+    assert_eq!(output["hookEventName"], "PreToolUse");
+    assert!(output.get("permissionDecision").is_none());
+    let input = &output["updatedInput"];
+    assert!(input["command"].as_str().unwrap().contains("nice -n 10"));
+    assert!(input["command"].as_str().unwrap().ends_with("cargo check"));
+    assert_eq!(input["description"], "Check");
+    assert_eq!(input["timeout"], 600000);
+    assert!(
+        output["additionalContext"]
+            .as_str()
+            .unwrap()
+            .contains("`nice-cargo`")
+    );
+}
+
+#[test]
 fn command_name_skips_a_leading_cd() {
     assert_eq!(
         command_name("cd /repo && cargo check").as_deref(),
