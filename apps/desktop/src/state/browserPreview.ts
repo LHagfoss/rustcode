@@ -118,15 +118,23 @@ const EMPTY_PREVIEW: ThreadBrowserPreview = {
 
 interface BrowserPreviewStore {
   byThread: Record<string, ThreadBrowserPreview>;
+  /** The preview takes the room the chat leaves instead of the side panel's own width. */
+  wide: boolean;
 }
 
 export const useBrowserPreview = create<BrowserPreviewStore>(() => ({
   byThread: {},
+  wide: false,
 }));
+
+/** Widens the preview over the chat's spare room, or hands the panel its own width back. */
+export function setBrowserPreviewWide(wide: boolean): void {
+  useBrowserPreview.setState({ wide });
+}
 
 /** Resets preview state between unit tests. */
 export function resetBrowserPreviewForTests(): void {
-  useBrowserPreview.setState({ byThread: {} });
+  useBrowserPreview.setState({ byThread: {}, wide: false });
 }
 
 function currentOf(threadId: string): ThreadBrowserPreview {
