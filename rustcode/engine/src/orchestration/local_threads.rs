@@ -1787,6 +1787,9 @@ fn model_for(
         return Ok(Some(asked.to_owned()));
     }
     let wanted = asked.to_lowercase();
+    if super::model_ids::takes_full_id(&harness.id, &wanted) {
+        return Ok(Some(wanted));
+    }
     if let Some(exact) = listed
         .iter()
         .find(|model| model.id.to_lowercase() == wanted || model.name.to_lowercase() == wanted)

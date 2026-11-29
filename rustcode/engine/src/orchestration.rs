@@ -36,6 +36,7 @@ pub mod mcp_manifest;
 mod mcp_names;
 pub mod mcp_server;
 pub(crate) mod memory_tools;
+mod model_ids;
 pub mod outside;
 pub mod outside_http;
 pub mod outside_hub;
