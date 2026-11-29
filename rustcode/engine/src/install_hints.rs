@@ -27,17 +27,19 @@ pub(crate) enum Tool {
 
 pub(crate) const fn hint(tool: Tool, platform: Platform) -> &'static str {
     match (tool, platform) {
-        (Tool::Codex, Platform::Windows) => "npm install -g @openai/codex",
-        (Tool::Codex, _) => "brew install codex",
+        (Tool::Codex, Platform::MacOs) => "brew install codex",
+        (Tool::Codex, _) => "npm install -g @openai/codex",
         (Tool::Claude, _) => "npm install -g @anthropic-ai/claude-code",
         (Tool::Gemini, _) => "npm install -g @google/gemini-cli",
         (Tool::OpenCode, Platform::Windows) => "npm install -g @opencode/cli",
         (Tool::OpenCode, _) => "curl -fsSL https://opencode.ai/install | bash",
         (Tool::Pi, _) => "npm install -g @earendil-works/pi-coding-agent",
         (Tool::GitHub, Platform::Windows) => "winget install --id GitHub.cli",
-        (Tool::GitHub, _) => "brew install gh",
+        (Tool::GitHub, Platform::MacOs) => "brew install gh",
+        (Tool::GitHub, Platform::Linux) => "sudo apt install gh",
         (Tool::Ripgrep, Platform::Windows) => "winget install BurntSushi.ripgrep.MSVC",
-        (Tool::Ripgrep, _) => "brew install ripgrep` / `cargo install ripgrep",
+        (Tool::Ripgrep, Platform::MacOs) => "brew install ripgrep",
+        (Tool::Ripgrep, Platform::Linux) => "sudo apt install ripgrep",
     }
 }
 
@@ -89,17 +91,27 @@ mod tests {
     }
 
     #[test]
-    fn unix_commands_unchanged() {
-        for platform in [Platform::MacOs, Platform::Linux] {
-            assert_eq!(hint(Tool::Codex, platform), "brew install codex");
-            assert_eq!(hint(Tool::GitHub, platform), "brew install gh");
+    fn unix_commands() {
+        for (platform, codex, github, ripgrep) in [
+            (
+                Platform::MacOs,
+                "brew install codex",
+                "brew install gh",
+                "brew install ripgrep",
+            ),
+            (
+                Platform::Linux,
+                "npm install -g @openai/codex",
+                "sudo apt install gh",
+                "sudo apt install ripgrep",
+            ),
+        ] {
+            assert_eq!(hint(Tool::Codex, platform), codex);
+            assert_eq!(hint(Tool::GitHub, platform), github);
+            assert_eq!(hint(Tool::Ripgrep, platform), ripgrep);
             assert_eq!(
                 hint(Tool::OpenCode, platform),
                 "curl -fsSL https://opencode.ai/install | bash"
-            );
-            assert_eq!(
-                hint(Tool::Ripgrep, platform),
-                "brew install ripgrep` / `cargo install ripgrep"
             );
         }
     }
