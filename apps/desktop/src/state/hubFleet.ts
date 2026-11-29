@@ -32,12 +32,24 @@ export function roleChanges(role: FleetHubRole): HubChange[] {
   }
 }
 
+/** Quote one argument for POSIX sh (or PowerShell on Windows), refusing control characters. */
+function quoteShellArg(value: string, platform?: string | null): string {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) {
+      throw new Error("invalid hub machine id");
+    }
+  }
+  if (platform === "windows") return `'${value.replace(/'/g, "''")}'`;
+  return `'${value.replace(/'/g, "'\\''")}'`;
+}
+
 /** The same changes as one `rc machines hub` command line, for another machine to run. */
-export function roleCommand(role: FleetHubRole): string {
+export function roleCommand(role: FleetHubRole, platform?: string | null): string {
   return roleChanges(role)
     .map((change) =>
       change.action === "join"
-        ? `rc machines hub join "${change.machine}" --access ${change.access} --ask ${change.ask}`
+        ? `rc machines hub join --access ${change.access} --ask ${change.ask} -- ${quoteShellArg(change.machine, platform)}`
         : `rc machines hub ${change.action}`,
     )
     .join(" && ");
@@ -61,7 +73,7 @@ async function applyRemote(machine: Machine, role: FleetHubRole): Promise<void> 
   const result = obj(
     await connection.request(
       Method.machineExec,
-      { command: roleCommand(role), timeoutSecs: EXEC_SECS },
+      { command: roleCommand(role, machine.platform), timeoutSecs: EXEC_SECS },
       (EXEC_SECS + 15) * 1000,
     ),
   );

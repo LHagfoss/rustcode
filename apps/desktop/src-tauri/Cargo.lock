@@ -3573,7 +3573,7 @@ dependencies = [
 
 [[package]]
 name = "rustcode-client"
-version = "1.56.2"
+version = "1.57.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -3620,6 +3620,8 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tokio",
  "trash",
+ "window-vibrancy",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

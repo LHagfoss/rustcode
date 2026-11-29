@@ -4,6 +4,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::time::Instant;
 
+mod computer;
 mod context_archive;
 mod delegate;
 mod dispatch;
@@ -1394,7 +1395,7 @@ pub fn tool_capabilities(name: &str) -> &'static [ToolCapability] {
 /// Plan mode is intentionally deny-by-default for tools not explicitly known
 /// to be read-only or user-facing.
 pub fn allowed_in_plan_mode(name: &str) -> bool {
-    if name == crate::desktop_control::TOOL_NAME || crate::computer_use::acts_on_pages(name) {
+    if crate::computer_use::acts_on_pages(name) {
         return false;
     }
     use ToolCapability::*;
@@ -1460,7 +1461,6 @@ pub const TOOLS: &[Tool] = &[
     misc::ZOOM_CONTEXT,
     misc::FORGET_MEMORY,
     misc::LOCALHOST_PREVIEW,
-    misc::DESKTOP_CONTROL,
     misc::SMART_UI_PREVIEW,
     misc::SMART_UI_CHECK,
     misc::ASK_USER_QUESTION,
@@ -1475,6 +1475,13 @@ pub const TOOLS: &[Tool] = &[
     misc::BROWSER_SCREENSHOT,
     misc::BROWSER_CLICK,
     misc::BROWSER_TYPE,
+    computer::COMPUTER_WINDOWS,
+    computer::COMPUTER_SNAPSHOT,
+    computer::COMPUTER_SCREENSHOT,
+    computer::COMPUTER_CLICK,
+    computer::COMPUTER_TYPE,
+    computer::COMPUTER_KEY,
+    computer::COMPUTER_SCROLL,
     misc::LIST_SESSIONS,
     misc::MESSAGE_SESSION,
     misc::WAIT_SESSION,

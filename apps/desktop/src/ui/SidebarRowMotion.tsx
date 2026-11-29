@@ -6,6 +6,8 @@ type Props = {
   ready: boolean;
 };
 
+export const SIDEBAR_ROW_SETTLED = "sidebar-row-settled";
+
 type Departure = { copy: HTMLElement; bounds: DOMRect };
 
 function rowFor(list: HTMLElement, id: string) {
@@ -53,7 +55,10 @@ export class SidebarRowMotion extends Component<Props, Record<string, never>, De
     for (const [id, settled] of threads) {
       if (settled || previous.threads.has(id)) continue;
       const row = rowFor(list, id);
-      if (row) play(row, true);
+      if (!row) continue;
+      const animation = play(row, true);
+      animation.onfinish = animation.oncancel = () =>
+        row.dispatchEvent(new Event(SIDEBAR_ROW_SETTLED, { bubbles: true }));
     }
     if (!departures.length) return;
 

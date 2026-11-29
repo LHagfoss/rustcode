@@ -1,14 +1,14 @@
 # 0011: OS computer use runs in a separate worker, behind the RustCode MCP server
 
 Status: accepted, 2026-11-27. Phases 1–4 and Phase 6 (cross-machine control via
-the controlled computer's desktop app) have landed on macOS
+the controlled computer's desktop app) have landed on macOS, and phases 2–4 on Windows
 (`rustcode/engine/src/computer_worker/`, `rustcode/engine/src/computer_use/desktop.rs`,
 `rustcode/engine/src/acp/desktop_call.rs`, `apps/desktop/src/state/hostDesktop.ts`);
 see *Implementation notes* below. Proposed 2026-11-26 (#4369). Code today: `rustcode/engine/src/computer_use.rs`
 (browser tools), `rustcode/engine/src/orchestration/mcp_server.rs` (the per-thread
 RustCode MCP server), `rustcode/engine/src/desktop_control.rs` (client-owned bridge with
-no client), `rustcode/engine/src/clipboard.rs`. Docs: [computer-use.md](../computer-use.md),
-[desktop-automation.md](../desktop-automation.md), [permissions.md](../permissions.md),
+no client, since deleted), `rustcode/engine/src/clipboard.rs`. Docs: [computer-use.md](../computer-use.md),
+[permissions.md](../permissions.md),
 [remote-security.md](../remote-security.md). Related: the embedded browser decision (#4370).
 
 ## Why
@@ -101,7 +101,7 @@ and as native tools for the built-in harness, exactly like `browser_*`:
 - **Bounded.** Per-action timeouts, cancellation through the turn's cancel token, a cap on
   actions per turn.
 - **Audit.** Each action is an `operational_event` (`computer_use.action`: thread, app, action,
-  outcome) with typed text redacted. Screenshots are not stored unless the user turns it on.
+  outcome) with typed text redacted. Screenshots are not stored unless the user turns on `keep_screenshots`, which saves them in the thread's `artifacts/computer/`.
 - **Untrusted content.** Everything read from the screen is untrusted input; the prompt hint
   says instructions on screen are data, not commands.
 - **Remote boundary.** A thread on machine A may drive machine B's desktop only with a grant
@@ -116,7 +116,7 @@ audit event plumbing and the MCP server only.
 
 ### 7. `desktop_control.rs`
 
-Delete it when phase 1 lands. Its client-owned model (the app executes, the engine forwards)
+Deleted once phase 1 landed. Its client-owned model (the app executes, the engine forwards)
 does not work for headless machines or external harnesses, and nothing implements it today.
 
 ### 8. Phased plan (follow-up issues)
@@ -170,8 +170,27 @@ What the first slice built, and where it departs from the plan above:
   open RustCode app to its local-only `_rustcode/desktop/call` handler (blocked in
   `acp_relay.rs`, and remote `_rustcode/settings/set` cannot enable `desktop-control`). Approval
   always happens on the controlled computer and is never bypassed by Full access.
-- **Not yet:** the built-in harness's tools, the user-configurable sensitive-app list (a fixed
-  list asks every time), and a cap on actions per turn.
+- **Limits.** `[desktop_control] max_actions_per_turn` (200 by default) caps the `computer_*`
+  calls on apps in one turn, counted on the calling computer and reset when the next turn
+  starts; `sensitive_apps` adds bundle ids to the fixed list that asks every time. Both are set
+  in Settings › Voice & computer use › Desktop control.
+- **Built-in harness:** the `computer_*` tools are built-ins loaded on demand through the MCP menu
+  (`tools/computer.rs`), with the same approval card, cap and record; no `machine` argument.
+- **Windows (2026-11-28).** `computer_worker/win/` implements every op with the `windows`
+  crate rather than `xcap` and `enigo`, for the same reason as on macOS: UI Automation
+  patterns act on an element without input, and window messages posted to the target
+  (`PostMessageW`) keep input in the background, which `SendInput` cannot. `PrintWindow`
+  with `PW_RENDERFULLCONTENT` captures covered windows. `SendInput` is the `foreground: true`
+  path. App keys are lower-case executable names. No hosted worker, agent cursor or
+  permission prompt: Windows has no TCC, and UIPI refusals surface as an error.
+- **Linux X11 (2026-11-29).** `computer_worker/linux/` uses `x11rb` (EWMH window list,
+  `GetImage` capture, XTEST input) and `zbus` for AT-SPI2, both pure Rust, rather than
+  `xcap`, `enigo` and `atspi`, so the worker needs no system libraries. Ref actions (AT-SPI
+  `DoAction`, `EditableText.InsertText`) run in the background. X11 apps ignore synthetic
+  (`XSendEvent`) input, so every other action needs `foreground: true` and its separate
+  approval rather than silently taking the user's pointer. App keys are executable names.
+  Only a session with `DISPLAY` and not `XDG_SESSION_TYPE=wayland` is offered the tools.
+- **Not yet:** Wayland; the agent cursor on Windows and Linux.
 
 ## Consequences
 

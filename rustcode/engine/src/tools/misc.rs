@@ -269,23 +269,6 @@ pub const ASK_QUESTION: Tool = Tool {
     safety: ToolSafety::Interactive,
 };
 
-fn desktop_control_schema() -> Value {
-    crate::desktop_control::schema()
-}
-fn desktop_control_unavailable(_: &Value) -> Result<String, String> {
-    Err("Desktop control is unavailable in this client.".into())
-}
-pub const DESKTOP_CONTROL: Tool = Tool {
-    name: crate::desktop_control::TOOL_NAME,
-    description: "Control a user-approved native macOS application. Snapshot an app, then click or type using its returned ref; observe again to verify. Each operation requires user approval.",
-    arguments: r#"{"action":"snapshot","app":"Finder"}"#,
-    handler: desktop_control_unavailable,
-    requires_confirmation: false,
-    schema: desktop_control_schema,
-    capabilities: &[ToolCapability::UserInteraction],
-    safety: ToolSafety::Interactive,
-};
-
 fn localhost_preview_schema() -> Value {
     crate::preview::operation_schema()
 }
@@ -1022,11 +1005,14 @@ pub fn list_mcp_tools(args: &Value) -> Result<String, String> {
     // tools this call binds are the ones that request carries.
     let tools = super::schema::collect_mcp_tools_with_servers()
         .into_iter()
+        .chain(super::computer::menu_entries())
         .map(
             |(advertised, server, name, description, input_schema)| McpDiscoveryTool {
-                callable_name: super::schema::mcp_canonical_name_for_clients(
-                    &server, &name, &clients,
-                ),
+                callable_name: if super::computer::is_on_demand(&advertised) {
+                    advertised.clone()
+                } else {
+                    super::schema::mcp_canonical_name_for_clients(&server, &name, &clients)
+                },
                 server,
                 name,
                 advertised,
@@ -1120,6 +1106,12 @@ fn format_mcp_discovery(
         .iter()
         .filter(|status| matches!(status.state, McpServerState::Running { .. }))
         .map(|status| status.name.as_str())
+        .chain(
+            tools
+                .iter()
+                .any(|tool| tool.server == super::computer::MENU_SERVER)
+                .then_some(super::computer::MENU_SERVER),
+        )
         .collect::<Vec<_>>();
     let outcome = super::mcp_discovery::discover(&docs, &running, args);
     let serialize = |value: Value| {

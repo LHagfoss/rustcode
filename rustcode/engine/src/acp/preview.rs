@@ -38,29 +38,16 @@ impl crate::preview::PreviewClient for AcpClientRequests {
             if method == crate::orchestration::METHOD
                 && clients.requester(Some(Capability::Orchestration)).is_none()
             {
-                let tool = params
-                    .get("tool")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default();
-                let args = params
-                    .get("args")
-                    .cloned()
-                    .filter(Value::is_object)
-                    .unwrap_or_else(|| serde_json::json!({}));
-                let cancel = tokio_util::sync::CancellationToken::new();
-                return Ok(crate::orchestration::local::answer_json(
-                    clients.session_id(),
-                    &cancel,
-                    tool,
-                    &args,
-                )
-                .await);
+                return Ok(answer_locally(&clients, &params).await);
             }
-            let message = UntypedMessage::new(method, params).map_err(|error| error.to_string())?;
-            clients
-                .request(Some(need), message)
-                .await
-                .map_err(|error| error.to_string())
+            let message =
+                UntypedMessage::new(method, params.clone()).map_err(|error| error.to_string())?;
+            match clients.request(Some(need), message).await {
+                Err(error) if repeats_after_drop(method, &params, &error) => {
+                    retry_after_drop(&clients, method, need, params).await
+                }
+                answer => answer.map_err(|error| error.to_string()),
+            }
         })
     }
 
@@ -80,6 +67,57 @@ impl crate::preview::PreviewClient for AcpClientRequests {
             let _ = connection.send_notification(message);
         }
     }
+}
+
+/// How long a call whose connection dropped waits for the app to reconnect.
+const RECONNECT_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// The engine's own answer to an orchestration call (`orchestration::local`).
+async fn answer_locally(clients: &SessionClients, params: &Value) -> Value {
+    let tool = params
+        .get("tool")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let args = params
+        .get("args")
+        .cloned()
+        .filter(Value::is_object)
+        .unwrap_or_else(|| serde_json::json!({}));
+    let cancel = tokio_util::sync::CancellationToken::new();
+    crate::orchestration::local::answer_json(clients.session_id(), &cancel, tool, &args).await
+}
+
+/// An orchestration call that lost the app's connection ("Incoming transport
+/// closed") and is safe to send again: it reads, or sets a value.
+fn repeats_after_drop(method: &str, params: &Value, error: &agent_client_protocol::Error) -> bool {
+    method == crate::orchestration::METHOD
+        && agent_client_protocol::is_incoming_transport_closed(error)
+        && params
+            .get("tool")
+            .and_then(Value::as_str)
+            .is_some_and(crate::orchestration::mcp_server::repeats_safely)
+}
+
+/// Sends the call once more to the app when it reconnects within
+/// [`RECONNECT_WAIT`], and answers it from the engine otherwise.
+async fn retry_after_drop(
+    clients: &SessionClients,
+    method: &'static str,
+    need: Capability,
+    params: Value,
+) -> Result<Value, String> {
+    let deadline = tokio::time::Instant::now() + RECONNECT_WAIT;
+    while clients.requester(Some(need)).is_none() && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    }
+    if clients.requester(Some(need)).is_none() {
+        return Ok(answer_locally(clients, &params).await);
+    }
+    let message = UntypedMessage::new(method, params).map_err(|error| error.to_string())?;
+    clients
+        .request(Some(need), message)
+        .await
+        .map_err(|error| error.to_string())
 }
 
 fn client_for(
@@ -107,18 +145,6 @@ pub(crate) fn preview_client_for(
         clients,
         crate::preview::PREVIEW_METHOD,
         Capability::Preview,
-    )
-}
-
-pub(crate) fn desktop_client_for(
-    supported: bool,
-    clients: &SessionClients,
-) -> Option<std::sync::Arc<dyn crate::preview::PreviewClient>> {
-    client_for(
-        supported,
-        clients,
-        crate::desktop_control::METHOD,
-        Capability::Desktop,
     )
 }
 
@@ -165,6 +191,38 @@ pub(crate) fn smart_ui_client_for(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_calls_that_repeat_safely_are_sent_again() {
+        let other = agent_client_protocol::Error::internal_error();
+        let closed = agent_client_protocol::Error::internal_error()
+            .data(serde_json::json!({"reason": "incoming_transport_closed"}));
+        let call = |tool: &str| serde_json::json!({"tool": tool, "args": {}});
+        let method = crate::orchestration::METHOD;
+        assert!(repeats_after_drop(method, &call("update_session"), &closed));
+        assert!(!repeats_after_drop(method, &call("update_session"), &other));
+        assert!(!repeats_after_drop(method, &call("start_session"), &closed));
+        assert!(!repeats_after_drop(
+            "_rustcode/preview",
+            &call("update_session"),
+            &closed
+        ));
+        assert!(crate::orchestration::mcp_server::repeats_safely(
+            "update_session"
+        ));
+        assert!(crate::orchestration::mcp_server::repeats_safely(
+            "update_thread"
+        ));
+        assert!(crate::orchestration::mcp_server::repeats_safely(
+            "list_sessions"
+        ));
+        assert!(!crate::orchestration::mcp_server::repeats_safely(
+            "start_session"
+        ));
+        assert!(!crate::orchestration::mcp_server::repeats_safely(
+            "merge_when_green"
+        ));
+    }
 
     #[test]
     fn the_request_names_its_session() {

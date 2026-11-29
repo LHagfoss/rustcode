@@ -106,7 +106,7 @@ import { plainPreview, type RailNode, TimelineRail, type Turn, turnTitle } from 
 import { TurnChanges } from "./TurnChanges";
 import { TurnTrace } from "./TurnTrace";
 import { paintMatches, searchable, selecting } from "./transcriptFind";
-import { estimatedRowHeight, flowRow, isWakeRow, rowGap } from "./transcriptHeight";
+import { estimatedRowHeight, flowRow, rowGap } from "./transcriptHeight";
 import { useNow, useTurnSettle } from "./transcriptTiming";
 import { UpdatesRow } from "./UpdatesRow";
 
@@ -1123,12 +1123,6 @@ export function Transcript({
             {items.map((v) => {
               const row = rows[v.index]!;
               const item = row.item;
-              const prev = rows[v.index - 1];
-              // A divider (a wake, a notice) already draws the line a fold header would draw again.
-              const afterDivider =
-                (prev?.item?.kind === "notice" && prev.item.tone === "info") ||
-                (prev?.item?.kind === "user" && !!prev.item.wake) ||
-                (prev?.item?.kind === "user" && !!prev.item.continued);
               // The air above the row, from the same answer its estimate reads (`rowGap`), so a row
               // mounts at the size the transcript already reserved for it.
               const turnGap = rowGap(rows, v.index);
@@ -1139,7 +1133,7 @@ export function Transcript({
                       className={cx("mx-auto w-full max-w-[var(--rc-chat-content-max-width)]", LANE_MOTION)}
                       style={{ paddingTop: turnGap }}
                     >
-                      <TurnFoldRow fold={row.fold} onToggle={toggleFold} rule={!afterDivider} />
+                      <TurnFoldRow fold={row.fold} onToggle={toggleFold} />
                     </div>
                   </div>
                 );
@@ -1259,7 +1253,6 @@ export function Transcript({
                         after={rows[v.index - 1]?.item?.kind === "user"}
                         before={rows[v.index + 1]?.item?.kind === "user"}
                         newDay={newDays.has(item.id)}
-                        stacked={!!item.wake && isWakeRow(rows[v.index - 1])}
                       />
                     ) : item?.kind === "assistant" ? (
                       <AssistantRow

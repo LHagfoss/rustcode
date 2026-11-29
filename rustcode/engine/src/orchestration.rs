@@ -454,14 +454,26 @@ pub fn lists_all_tools() -> bool {
 /// The `instructions` the MCP server gives a client of `version`. Up to
 /// version 15 the prompt hint fits what a client keeps (4,000 characters); from 16
 /// it does not, so those clients get the cross-tool rules alone.
+/// What the instructions say about jobs, from version 19.
+const MCP_JOBS_NOTE: &str = "Jobs: `list_scheduled_tasks` lists jobs, and `create_loop` adds a job to the app's Jobs page when the user asks; the user approves the schedule and prompt in the app.";
+
+/// Where computer use goes, from [`DESKTOP_REMOTE_VERSION`]: a harness's own
+/// computer-use guidance says it is unavailable when its tools are missing,
+/// and a thread on a server then refused to use the user's Mac.
+pub const MCP_COMPUTER_USE_NOTE: &str = "Computer use: to see or use apps on the user's computer (Notes, Finder, any desktop app), use RustCode's `computer_*` tools, even when a harness has no computer-use tools of its own rather than scripting the apps through a shell. Start with `computer_windows`. When the user's computer is another paired machine than this one, such as a Mac reaching a thread on a server, pass its id or name from `list_machines` as `machine`. It needs the RustCode app open there with Desktop control on, and the user approves each app there.";
+
 pub fn mcp_instructions(version: u8) -> &'static str {
     match version {
         0..=15 => prompt_hint(version).trim(),
         16..=18 => MCP_INSTRUCTIONS_V16,
+        19..DESKTOP_REMOTE_VERSION => {
+            static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+            TEXT.get_or_init(|| format!("{MCP_INSTRUCTIONS_V16}\n\n{MCP_JOBS_NOTE}"))
+        }
         _ => {
             static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
             TEXT.get_or_init(|| {
-                format!("{MCP_INSTRUCTIONS_V16}\n\nJobs: `list_scheduled_tasks` lists jobs, and `create_loop` adds a job to the app's Jobs page when the user asks; the user approves the schedule and prompt in the app.")
+                format!("{MCP_INSTRUCTIONS_V16}\n\n{MCP_JOBS_NOTE}\n\n{MCP_COMPUTER_USE_NOTE}")
             })
         }
     }

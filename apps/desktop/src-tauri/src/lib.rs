@@ -28,6 +28,7 @@ mod updater;
 mod url_scheme;
 mod webview;
 mod webview_watch;
+mod win_path;
 
 use engine::{Engine, EngineEvent};
 use std::sync::Arc;
@@ -78,6 +79,7 @@ fn engine_stop(engine: State<'_, EngineState>) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     crash_report::install_panic_hook();
+    win_path::refresh_process_path();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             webview::show_main_window(app);
@@ -182,6 +184,7 @@ pub fn run() {
             webview::display_info,
             webview::webview_blur,
             webview::window_theme,
+            webview::window_material,
             webview::open_new_window,
             webview::primary_window_label,
             crash_report::crash_report_status,

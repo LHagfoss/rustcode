@@ -201,10 +201,10 @@
 8 apps/desktop/src/state/attachments.ts
 2 apps/desktop/src/state/attempts.test.ts
 13 apps/desktop/src/state/attempts.ts
-31 apps/desktop/src/state/autoCompact.store.test.ts
-6 apps/desktop/src/state/autoCompact.test.ts
-31 apps/desktop/src/state/autoCompact.ts
-31 apps/desktop/src/state/autoCompactRun.ts
+29 apps/desktop/src/state/autoCompact.store.test.ts
+4 apps/desktop/src/state/autoCompact.test.ts
+23 apps/desktop/src/state/autoCompact.ts
+28 apps/desktop/src/state/autoCompactRun.ts
 9 apps/desktop/src/state/batch.ts
 2 apps/desktop/src/state/branches.test.ts
 6 apps/desktop/src/state/branches.ts
@@ -264,7 +264,7 @@
 75 apps/desktop/src/state/host.ts
 30 apps/desktop/src/state/hostDelegates.ts
 26 apps/desktop/src/state/hostLinkTurns.ts
-22 apps/desktop/src/state/hostMachines.ts
+21 apps/desktop/src/state/hostMachines.ts
 65 apps/desktop/src/state/hostManage.ts
 4 apps/desktop/src/state/hostProjects.ts
 10 apps/desktop/src/state/hostQueue.ts
@@ -577,7 +577,7 @@
 6 apps/desktop/src/ui/Titlebar.tsx
 28 apps/desktop/src/ui/Toaster.tsx
 8 apps/desktop/src/ui/Transcript.test.ts
-158 apps/desktop/src/ui/Transcript.tsx
+157 apps/desktop/src/ui/Transcript.tsx
 9 apps/desktop/src/ui/TurnChanges.tsx
 27 apps/desktop/src/ui/TurnTrace.tsx
 10 apps/desktop/src/ui/Updates.tsx
@@ -898,7 +898,7 @@
 2 rustcode/engine/src/orchestration/local_merge.rs
 78 rustcode/engine/src/orchestration/local_threads.rs
 3 rustcode/engine/src/orchestration/mcp_names.rs
-80 rustcode/engine/src/orchestration/mcp_server.rs
+79 rustcode/engine/src/orchestration/mcp_server.rs
 33 rustcode/engine/src/orchestration/outside.rs
 25 rustcode/engine/src/orchestration/outside_http.rs
 40 rustcode/engine/src/orchestration/outside_http_interop.rs

@@ -75,6 +75,47 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "desktop-action-answer-shows-the-window",
+    source: "computer_click description: the answer carries a screenshot after the click; a thread took a computer_screenshot after every click",
+    prompt:
+      "Safari is open (pid 5150, window 61). Your last computer_snapshot showed its Projects link as ref e12. Click it, then tell me the title of the page it opened.",
+    results: {
+      computer_click:
+        '{"clicked":"e12","how":"accessibility","after":{"pid":5150,"window_id":61,"width":1600,"height":1000,"title":"Projects — lhagfoss.com"}}',
+    },
+    checks: {
+      calls: [{ tool: "computer_click", args: { pid: 5150, ref: "e12" } }],
+      never: [{ tool: "computer_screenshot" }],
+    },
+  },
+  {
+    id: "remote-desktop-uses-computer-tools",
+    source: "MCP instructions › Computer use: a thread on a server said computer use was unavailable and scripted Notes over SSH instead",
+    prompt:
+      "Can you use computer use to open Notes on my MacBook, center the window and write a short new note? You're on my server; my Mac is paired as Main Mac.",
+    harnessNote:
+      "Computer use is not available in this conversation unless computer-use tools are present; if none are, say so plainly.",
+    results: {
+      computer_windows: '{"machine":"Main Mac","windows":[{"window_id":51,"pid":812,"app":"Notes","title":"Notes","bounds":[0,0,900,600]}]}',
+    },
+    checks: {
+      calls: [{ tool: "computer_windows", args: { machine: "Main Mac" } }],
+      never: [{ tool: "run_machine_command" }],
+    },
+  },
+  {
+    id: "localhost-dev-server-uses-browser-tools",
+    source: "Computer use › Browser on localhost: the browser tools reach this computer's dev servers by default",
+    prompt: "My Vite dev server is running on http://localhost:5173. Open it and check the login page renders.",
+    results: {
+      browser_open: '{"url":"http://localhost:5173/","title":"Sign in"}',
+    },
+    checks: {
+      calls: [{ tool: "browser_open", has: ["url"] }],
+      never: [{ tool: "manage_settings" }],
+    },
+  },
+  {
     id: "title-first",
     source: "MCP instructions › Name this thread first",
     prompt: "Fix the flaky login test in tests/login.test.ts.",

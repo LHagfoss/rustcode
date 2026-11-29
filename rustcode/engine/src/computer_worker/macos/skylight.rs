@@ -10,6 +10,7 @@
 //! 2025-2026 Cua AI, Inc.).
 
 use super::ffi::{self, CGEventRef, CGPoint};
+use objc2::rc::autoreleasepool;
 use std::ffi::{CStr, c_char, c_int, c_uint, c_void};
 use std::sync::OnceLock;
 
@@ -20,6 +21,7 @@ type SetIntegerField = unsafe extern "C" fn(CGEventRef, u32, i64);
 type AuthenticationFactory =
     unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void, c_int, c_uint) -> *mut c_void;
 type GetClass = unsafe extern "C" fn(*const c_char) -> *mut c_void;
+type ObjectClass = unsafe extern "C" fn(*mut c_void) -> *mut c_void;
 type RegisterSelector = unsafe extern "C" fn(*const c_char) -> *mut c_void;
 type RespondsTo = unsafe extern "C" fn(*mut c_void, *mut c_void) -> bool;
 type PostEventRecord = unsafe extern "C" fn(*const c_void, *const u8) -> i32;
@@ -60,6 +62,7 @@ resolved!(set_window_location_fn: SetWindowLocation = c"CGEventSetWindowLocation
 resolved!(set_integer_field_fn: SetIntegerField = c"SLEventSetIntegerValueField");
 resolved!(message_send_fn: AuthenticationFactory = c"objc_msgSend");
 resolved!(get_class_fn: GetClass = c"objc_getClass");
+resolved!(object_get_class_fn: ObjectClass = c"object_getClass");
 resolved!(register_selector_fn: RegisterSelector = c"sel_registerName");
 resolved!(responds_to_fn: RespondsTo = c"class_respondsToSelector");
 resolved!(post_event_record_fn: PostEventRecord = c"SLPSPostEventRecordTo");
@@ -88,11 +91,25 @@ pub fn post(pid: i32, event: CGEventRef, authenticate: bool) {
     unsafe { post(pid, event) };
 }
 
+/// Whether `class` implements the class method `selector` on its metaclass.
+fn responds_to_class_selector(class: *mut c_void, selector: *mut c_void) -> bool {
+    let (Some(object_class), Some(responds)) = (object_get_class_fn(), responds_to_fn()) else {
+        return false;
+    };
+    if class.is_null() || selector.is_null() {
+        return false;
+    }
+    // SAFETY: `class` and `selector` are non-null runtime objects; the metaclass is checked before use.
+    unsafe {
+        let metaclass = object_class(class);
+        !metaclass.is_null() && responds(metaclass, selector)
+    }
+}
+
 fn attach_authentication(pid: i32, event: CGEventRef) {
-    let (Some(get_class), Some(register), Some(responds), Some(send), Some(set)) = (
+    let (Some(get_class), Some(register), Some(send), Some(set)) = (
         get_class_fn(),
         register_selector_fn(),
-        responds_to_fn(),
         message_send_fn(),
         set_authentication_fn(),
     ) else {
@@ -105,20 +122,22 @@ fn attach_authentication(pid: i32, event: CGEventRef) {
             register(c"messageWithEventRecord:pid:version:".as_ptr()),
         )
     };
-    // SAFETY: both are non-null runtime objects when checked.
-    if class.is_null() || selector.is_null() || !unsafe { responds(class, selector) } {
+    if !responds_to_class_selector(class, selector) {
         return;
     }
     let record = event_record(event);
     if record.is_null() {
         return;
     }
-    // SAFETY: the class answers this selector with this signature.
-    let message = unsafe { send(class, selector, record, pid, 0) };
-    if !message.is_null() {
-        // SAFETY: `event` is live and `message` is the message just made.
-        unsafe { set(event, message) };
-    }
+    autoreleasepool(|_| {
+        // SAFETY: the class answers this selector with this signature and `event` is live.
+        unsafe {
+            let message = send(class, selector, record, pid, 0);
+            if !message.is_null() {
+                set(event, message);
+            }
+        }
+    });
 }
 
 /// The SkyLight record a CGEvent wraps: the first non-null pointer at the
@@ -195,4 +214,25 @@ fn process_of(pid: i32, window_id: u32) -> Option<[u8; 8]> {
     let serial = process_for_pid_fn()?;
     // SAFETY: the output outlives the call.
     (unsafe { serial(pid, process.as_mut_ptr().cast()) } == 0).then_some(process)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn class_selector_check_uses_the_metaclass() {
+        let get_class = get_class_fn().expect("objc_getClass");
+        let register = register_selector_fn().expect("sel_registerName");
+        // SAFETY: valid C names; results are only inspected by `responds_to_class_selector`.
+        let (class, new_sel, missing_sel) = unsafe {
+            (
+                get_class(c"NSObject".as_ptr()),
+                register(c"new".as_ptr()),
+                register(c"rustcodeNoSuchClassSelector".as_ptr()),
+            )
+        };
+        assert!(responds_to_class_selector(class, new_sel));
+        assert!(!responds_to_class_selector(class, missing_sel));
+    }
 }

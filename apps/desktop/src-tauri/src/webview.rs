@@ -237,6 +237,7 @@ pub fn build_window(app: &tauri::AppHandle, label: &str) -> tauri::Result<tauri:
         None => builder,
     };
     let window = builder.build()?;
+    apply_material(&window);
     let handle = app.clone();
     let window_label = label.to_owned();
     window.on_window_event(move |event| {
@@ -335,6 +336,38 @@ pub fn webview_blur() -> bool {
     }
 }
 
+/// Whether the window's backdrop material (Mica) took, for the page to let it show through.
+static MATERIAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Windows 11's Mica behind the sidebar (docs/design.md › Platforms). The window is transparent in
+/// `tauri.windows.conf.json`, so the page stays opaque until `window_material` says the material is
+/// on: Windows 10 has no Mica, and its window would show the desktop through the sidebar.
+/// `window_vibrancy::apply_mica` rather than `set_effects`, which returns Ok where nothing took.
+#[cfg(target_os = "windows")]
+fn apply_material(window: &tauri::WebviewWindow) {
+    let applied = window_vibrancy::apply_mica(window, None).is_ok();
+    MATERIAL.fetch_or(applied, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Only Windows applies a material here; macOS's comes from `windowEffects` in `tauri.conf.json`.
+#[cfg(not(target_os = "windows"))]
+fn apply_material(_window: &tauri::WebviewWindow) {}
+
+/// What `window_material` answers for whether the material took.
+fn material_name(applied: bool) -> &'static str {
+    if applied {
+        "mica"
+    } else {
+        "none"
+    }
+}
+
+/// `"mica"` when the Windows window has its material, else `"none"` (lib/material.ts).
+#[tauri::command]
+pub fn window_material() -> &'static str {
+    material_name(MATERIAL.load(std::sync::atomic::Ordering::Relaxed))
+}
+
 /// The theme a mode asks the window for: `None` follows the system.
 fn theme_for(mode: Option<&str>) -> Option<tauri::Theme> {
     match mode {
@@ -345,11 +378,11 @@ fn theme_for(mode: Option<&str>) -> Option<tauri::Theme> {
 }
 
 /// Gives the window the app's own light or dark mode, so the `sidebar` vibrancy behind the page
-/// (tauri.conf.json) is drawn in the tone the sidebar is tinted with (lib/material.ts). `None`
-/// follows the system again. Only macOS has that material; elsewhere this does nothing.
+/// (tauri.conf.json), or Windows' Mica, is drawn in the tone the sidebar is tinted with
+/// (lib/material.ts). `None` follows the system again. Linux has no material; there this does nothing.
 #[tauri::command]
 pub fn window_theme(window: tauri::WebviewWindow, mode: Option<String>) {
-    if cfg!(target_os = "macos") {
+    if cfg!(any(target_os = "macos", target_os = "windows")) {
         let _ = window.set_theme(theme_for(mode.as_deref()));
     }
 }
@@ -559,6 +592,12 @@ mod macos {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_material_is_only_announced_when_it_took() {
+        assert_eq!(material_name(true), "mica");
+        assert_eq!(material_name(false), "none");
+    }
 
     fn temp(name: &str) -> std::path::PathBuf {
         let dir =

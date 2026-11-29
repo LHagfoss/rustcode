@@ -2,7 +2,7 @@
 //! computer's apps through `rc computer-worker` (ADR 0011,
 //! docs/computer-use.md › Desktop control).
 //!
-//! Off by default and switched on per machine. The first action on an app in
+//! On by default and switched off per machine. The first action on an app in
 //! a thread asks the user, who can allow that app for the rest of the thread;
 //! password managers and system security settings ask every time. One thread
 //! at a time drives an app. Grants live in memory and end with the thread,
@@ -31,20 +31,41 @@ use std::{
 use tokio_util::sync::CancellationToken;
 
 /// `[desktop_control]` in the user's config.toml. On unless the user turned it
-/// off: macOS permissions and the per-app approval card still gate every action.
+/// off: the OS's permissions and the per-app approval card still gate every action.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct DesktopSettings {
     pub enabled: bool,
+    /// How many `computer_*` calls on an app one turn may make; the user's
+    /// next message starts the count again.
+    pub max_actions_per_turn: u32,
+    /// Bundle ids that ask on every action, besides the fixed `SENSITIVE` list.
+    pub sensitive_apps: Vec<String>,
+    /// Save each `computer_screenshot` in the thread's
+    /// `artifacts/computer/`, named on its `computer_use.action` event.
+    pub keep_screenshots: bool,
 }
 
 impl Default for DesktopSettings {
     fn default() -> Self {
-        Self { enabled: true }
+        Self {
+            enabled: true,
+            max_actions_per_turn: DEFAULT_MAX_ACTIONS,
+            sensitive_apps: Vec::new(),
+            keep_screenshots: false,
+        }
     }
 }
 
 impl DesktopSettings {
+    fn is_sensitive(&self, key: &str) -> bool {
+        SENSITIVE.contains(&key)
+            || self
+                .sensitive_apps
+                .iter()
+                .any(|app| app.eq_ignore_ascii_case(key))
+    }
+
     pub fn load() -> Self {
         #[derive(Default, Deserialize)]
         struct File {
@@ -76,8 +97,12 @@ const APP_LOCK: Duration = Duration::from_secs(2 * 60);
 const ACTION_LIMIT: Duration = Duration::from_secs(20);
 const REMOTE_CALL_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const MAX_REMOTE_IMAGE_BYTES: usize = 600 * 1024;
+const DEFAULT_MAX_ACTIONS: u32 = 200;
+const MAX_ACTIONS_CEILING: u64 = 10_000;
 /// Apps that ask on every action, whatever the thread was allowed.
-const SENSITIVE: [&str; 9] = [
+/// macOS bundle ids, Windows executable names (lower case, as the Windows
+/// worker reports them) and Linux executable names.
+const SENSITIVE: [&str; 25] = [
     "com.apple.keychainaccess",
     "com.apple.Passwords",
     "com.apple.systempreferences",
@@ -87,6 +112,22 @@ const SENSITIVE: [&str; 9] = [
     "com.bitwarden.desktop",
     "com.lastpass.LastPass",
     "com.dashlane.dashlanephonefinal",
+    "systemsettings.exe",
+    "credentialuibroker.exe",
+    "1password.exe",
+    "bitwarden.exe",
+    "keepass.exe",
+    "keepassxc.exe",
+    "lastpass.exe",
+    "dashlane.exe",
+    "consent.exe",
+    "gnome-control-center",
+    "systemsettings",
+    "seahorse",
+    "keepassxc",
+    "1password",
+    "bitwarden",
+    "polkit-gnome-authentication-agent-1",
 ];
 
 pub fn is_tool(name: &str) -> bool {
@@ -153,31 +194,33 @@ pub fn all_tools() -> Vec<Value> {
             "computer_click",
             json!({"pid": pid, "ref": reference, "window_id": window, "x": x, "y": y, "button": {"type": "string", "enum": ["left", "right"]}, "count": property("integer", "2 for a double click"), "foreground": foreground, "purpose": purpose, "machine": machine}),
             json!(["pid"]),
-            "Click an element by ref (pressed through Accessibility, in the background) or at x, y of the latest screenshot. The agent's own cursor shows where; the user's pointer and focus stay theirs. Observe again afterwards: success does not prove the effect. It works behind the user's windows, Chromium and Electron apps included. If a screenshot shows no change, retry once with foreground: true.",
+            "Click an element by ref (pressed through Accessibility, in the background) or at x, y of the latest screenshot. The agent's own cursor shows where; the user's pointer and focus stay theirs. The answer includes a screenshot of the window after the click (`after`); check it rather than taking another. It works behind the user's windows, Chromium and Electron apps included. If a screenshot shows no change, retry once with foreground: true.",
         ),
         (
             "computer_type",
             json!({"pid": pid, "ref": reference, "text": property("string", "The text to insert"), "foreground": foreground, "purpose": purpose, "machine": machine}),
             json!(["pid", "text"]),
-            "Type text into an element by ref, or into the app's focused element, behind the user's windows. Refuses password fields: hand those to the user. If the text does not appear, retry once with foreground: true.",
+            "Type text into an element by ref, or into the app's focused element, behind the user's windows. Refuses password fields: hand those to the user. The answer includes a screenshot of the window afterwards. If the text does not appear, retry once with foreground: true.",
         ),
         (
             "computer_key",
             json!({"pid": pid, "key": property("string", "A key or combo: return, escape, tab, cmd+t, ctrl+shift+tab"), "foreground": foreground, "purpose": purpose, "machine": machine}),
             json!(["pid", "key"]),
-            "Press a key or combo in the app, without taking focus from the user unless foreground is true.",
+            "Press a key or combo in the app, without taking focus from the user unless foreground is true. The answer includes a screenshot of the window afterwards.",
         ),
         (
             "computer_scroll",
             json!({"pid": pid, "ref": reference, "window_id": window, "x": x, "y": y, "dx": property("integer", "Lines right (negative: left)"), "dy": property("integer", "Lines down (negative: up)"), "foreground": foreground, "purpose": purpose, "machine": machine}),
             json!(["pid"]),
-            "Scroll at an element by ref, or at x, y of the latest screenshot.",
+            "Scroll at an element by ref, or at x, y of the latest screenshot. The answer includes a screenshot of the window afterwards, whose pixels the next x, y refer to.",
         ),
     ];
     entries
         .into_iter()
         .map(|(name, properties, required, description)| {
-            json!({"name": name, "description": description, "inputSchema": {
+            let reads = matches!(name, "computer_windows" | "computer_snapshot" | "computer_screenshot");
+            json!({"name": name, "title": super::title(name), "description": description,
+                "annotations": {"readOnlyHint": reads, "openWorldHint": false}, "inputSchema": {
                 "type": "object", "properties": properties, "required": required, "additionalProperties": false,
             }})
         })
@@ -284,6 +327,33 @@ pub fn unregister(session_id: &str) {
     let mut grants = grants();
     grants.apps.remove(session_id);
     grants.holders.retain(|_, (holder, _)| holder != session_id);
+    drop(grants);
+    turn_started(session_id);
+}
+
+fn action_counts() -> std::sync::MutexGuard<'static, HashMap<String, u32>> {
+    static ALL: OnceLock<Mutex<HashMap<String, u32>>> = OnceLock::new();
+    ALL.get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
+/// A new turn in `session_id`: its desktop actions count from zero again.
+pub fn turn_started(session_id: &str) {
+    action_counts().remove(session_id);
+}
+
+/// Count one action for this turn, or refuse it once the turn used `cap`.
+fn count_action(session_id: &str, cap: u32) -> Result<(), String> {
+    let mut counts = action_counts();
+    let used = counts.entry(session_id.to_owned()).or_default();
+    if *used >= cap {
+        return Err(format!(
+            "action_limit: this turn already made {cap} desktop actions, the cap set in Settings › Voice & computer use › Desktop control. Nothing was run. Stop and tell the user what is left; their next message starts a new count."
+        ));
+    }
+    *used += 1;
+    Ok(())
 }
 
 /// The worker stopped: every thread's grants end.
@@ -356,14 +426,18 @@ impl App {
 
 const FOREGROUND_SUFFIX: &str = "#foreground";
 
-async fn identify(pid: i32, cancel: &CancellationToken) -> Result<App, String> {
+async fn identify(
+    pid: i32,
+    settings: &DesktopSettings,
+    cancel: &CancellationToken,
+) -> Result<App, String> {
     let found = super::desktop_worker::call(Op::App { pid }, ACTION_LIMIT, cancel).await?;
     let name = found["name"].as_str().unwrap_or("this app").to_owned();
     let key = found["bundle_id"]
         .as_str()
         .map(str::to_owned)
         .unwrap_or_else(|| format!("name:{name}"));
-    let sensitive = SENSITIVE.contains(&key.as_str());
+    let sensitive = settings.is_sensitive(&key);
     Ok(App {
         key,
         name,
@@ -509,6 +583,14 @@ pub async fn answer_via_client(
             request.tool
         ));
     }
+    if request.tool != "computer_windows"
+        && let Err(error) = count_action(
+            &request.session_id,
+            DesktopSettings::load().max_actions_per_turn,
+        )
+    {
+        return CallAnswer::failure(error);
+    }
     let call_id = next_remote_call_id();
     let forwarded = json!({
         "tool": request.tool,
@@ -585,7 +667,8 @@ pub struct BridgeCall {
 
 /// Execute one `_rustcode/desktop/call` on this computer after checking grants.
 pub async fn bridge(call: BridgeCall, cancel: &CancellationToken) -> Result<Value, String> {
-    if !DesktopSettings::load().enabled {
+    let settings = DesktopSettings::load();
+    if !settings.enabled {
         return Err(off());
     }
     if let Some(reason) = computer_worker::unsupported_reason() {
@@ -596,7 +679,7 @@ pub async fn bridge(call: BridgeCall, cancel: &CancellationToken) -> Result<Valu
         let listed = super::desktop_worker::call(op, ACTION_LIMIT, cancel).await?;
         return Ok(json!({ "status": "ok", "result": listed }));
     };
-    let app = identify(pid, cancel).await?;
+    let app = identify(pid, &settings, cancel).await?;
     let approval = app.approval_for(&op);
     if !has_grant(&call.session_id, &approval) {
         let needs_approval = json!({
@@ -633,21 +716,30 @@ pub async fn bridge(call: BridgeCall, cancel: &CancellationToken) -> Result<Valu
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty());
-    let outcome = super::desktop_worker::call(op, ACTION_LIMIT, cancel).await;
-    let mut fields = json!({
-        "session_id": call.session_id,
-        "tool": call.tool,
-        "app": app.key,
-        "outcome": if outcome.is_ok() { "ok" } else { "failed" },
-    });
-    if let Some(from) = remote {
-        fields["remote_machine"] = json!(from);
-    }
-    crate::logger::operational_event("computer_use.action", fields);
+    let outcome = super::desktop_worker::call(op.clone(), ACTION_LIMIT, cancel).await;
+    super::record::action(
+        super::record::Action {
+            session_id: &call.session_id,
+            tool: &call.tool,
+            app: &app.key,
+            succeeded: outcome.is_ok(),
+            remote_machine: remote,
+        },
+        outcome.as_ref().ok(),
+        settings.keep_screenshots && remote.is_none(),
+    );
     let mut result = outcome?;
     wrap_snapshot_result(&call.tool, &app.name, &mut result);
     if call.tool == "computer_screenshot" && remote.is_some() {
         fit_remote_screenshot(&mut result)?;
+    }
+    super::after::attach(&op, &mut result, cancel).await;
+    let after_too_big = remote.is_some()
+        && result
+            .get_mut("after")
+            .is_some_and(|after| fit_remote_screenshot(after).is_err());
+    if after_too_big && let Some(fields) = result.as_object_mut() {
+        fields.remove("after");
     }
     Ok(json!({ "status": "ok", "result": result }))
 }
@@ -672,7 +764,8 @@ async fn run(
     asker: Option<Asker>,
     cancel: &CancellationToken,
 ) -> Result<String, String> {
-    if !DesktopSettings::load().enabled {
+    let settings = DesktopSettings::load();
+    if !settings.enabled {
         return Err(off());
     }
     if let Some(reason) = computer_worker::unsupported_reason() {
@@ -683,7 +776,7 @@ async fn run(
         let listed = super::desktop_worker::call(op, ACTION_LIMIT, cancel).await?;
         return Ok(listed.to_string());
     };
-    let app = identify(pid, cancel).await?;
+    let app = identify(pid, &settings, cancel).await?;
     let approval = app.approval_for(&op);
     if !has_grant(&request.session_id, &approval) {
         let asker = asker.ok_or("No approval channel is attached; nothing was run")?;
@@ -693,25 +786,34 @@ async fn run(
         }
     }
     claim(&request.session_id, &app.key, &app.name)?;
-    let outcome = super::desktop_worker::call(op, ACTION_LIMIT, cancel).await;
-    crate::logger::operational_event(
-        "computer_use.action",
-        json!({
-            "session_id": request.session_id,
-            "tool": request.tool,
-            "app": app.key,
-            "outcome": if outcome.is_ok() { "ok" } else { "failed" },
-        }),
+    count_action(&request.session_id, settings.max_actions_per_turn)?;
+    let outcome = super::desktop_worker::call(op.clone(), ACTION_LIMIT, cancel).await;
+    super::record::action(
+        super::record::Action {
+            session_id: &request.session_id,
+            tool: &request.tool,
+            app: &app.key,
+            succeeded: outcome.is_ok(),
+            remote_machine: None,
+        },
+        outcome.as_ref().ok(),
+        settings.keep_screenshots,
     );
     let mut result = outcome?;
     wrap_snapshot_result(&request.tool, &app.name, &mut result);
+    super::after::attach(&op, &mut result, cancel).await;
     Ok(result.to_string())
 }
 
 /// What Settings shows for desktop control on this machine.
 pub(crate) fn settings_value() -> Value {
+    let settings = DesktopSettings::load();
     let mut value = computer_worker::permissions(false);
-    value["enabled"] = json!(DesktopSettings::load().enabled);
+    value["enabled"] = json!(settings.enabled);
+    value["max_actions_per_turn"] = json!(settings.max_actions_per_turn);
+    value["sensitive_apps"] = json!(settings.sensitive_apps);
+    value["built_in_sensitive_apps"] = json!(SENSITIVE);
+    value["keep_screenshots"] = json!(settings.keep_screenshots);
     value
 }
 
@@ -728,7 +830,7 @@ pub(crate) fn save_settings(value: &Value) -> Result<(), String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(e) => return Err(e.to_string()),
     };
-    let updated = with_enabled(&text, enabled)?;
+    let updated = with_settings(&text, value)?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let temporary = path.with_extension("toml.tmp");
     std::fs::write(&temporary, updated).map_err(|e| e.to_string())?;
@@ -742,9 +844,13 @@ pub(crate) fn save_settings(value: &Value) -> Result<(), String> {
     Ok(())
 }
 
-/// `config.toml` text with `[desktop_control] enabled` set, creating the
-/// table when the file has none yet.
-fn with_enabled(text: &str, enabled: bool) -> Result<String, String> {
+/// `config.toml` text with `[desktop_control]` set from Settings' `value`
+/// (`enabled`, and optionally `max_actions_per_turn` and `sensitive_apps`),
+/// creating the table when the file has none yet.
+fn with_settings(text: &str, value: &Value) -> Result<String, String> {
+    let enabled = value["enabled"]
+        .as_bool()
+        .ok_or("enabled must be a boolean")?;
     let mut file: toml::Table = toml::from_str(text).map_err(|e| e.to_string())?;
     let section = file
         .entry("desktop_control")
@@ -752,6 +858,42 @@ fn with_enabled(text: &str, enabled: bool) -> Result<String, String> {
         .as_table_mut()
         .ok_or("desktop_control in config.toml is not a table")?;
     section.insert("enabled".into(), toml::Value::Boolean(enabled));
+    if let Some(cap) = value.get("max_actions_per_turn").filter(|v| !v.is_null()) {
+        let cap = cap
+            .as_u64()
+            .filter(|cap| (1..=MAX_ACTIONS_CEILING).contains(cap))
+            .ok_or(format!(
+                "max_actions_per_turn must be a whole number from 1 to {MAX_ACTIONS_CEILING}"
+            ))?;
+        section.insert(
+            "max_actions_per_turn".into(),
+            toml::Value::Integer(cap as i64),
+        );
+    }
+    if let Some(keep) = value.get("keep_screenshots").filter(|v| !v.is_null()) {
+        let keep = keep.as_bool().ok_or("keep_screenshots must be a boolean")?;
+        section.insert("keep_screenshots".into(), toml::Value::Boolean(keep));
+    }
+    if let Some(apps) = value.get("sensitive_apps").filter(|v| !v.is_null()) {
+        let apps = apps
+            .as_array()
+            .ok_or("sensitive_apps must be a list of bundle ids")?;
+        let mut kept: Vec<String> = Vec::new();
+        for app in apps {
+            let app = app
+                .as_str()
+                .map(str::trim)
+                .filter(|app| !app.is_empty() && !app.contains(char::is_whitespace))
+                .ok_or("each sensitive app must be a bundle id such as com.example.Vault")?;
+            if !kept.iter().any(|seen| seen.eq_ignore_ascii_case(app)) {
+                kept.push(app.to_owned());
+            }
+        }
+        section.insert(
+            "sensitive_apps".into(),
+            toml::Value::Array(kept.into_iter().map(toml::Value::String).collect()),
+        );
+    }
     toml::to_string_pretty(&file).map_err(|e| e.to_string())
 }
 
@@ -761,19 +903,78 @@ mod tests {
 
     #[test]
     fn saving_the_switch_adds_the_table_a_config_lacks() {
-        let saved = with_enabled("theme = \"dark\"\n", true).unwrap();
+        let saved = with_settings("theme = \"dark\"\n", &json!({"enabled": true})).unwrap();
         let file: toml::Table = toml::from_str(&saved).unwrap();
         assert_eq!(file["theme"].as_str(), Some("dark"));
         assert_eq!(file["desktop_control"]["enabled"].as_bool(), Some(true));
-        let off = with_enabled(&saved, false).unwrap();
+        let off = with_settings(&saved, &json!({"enabled": false})).unwrap();
         let file: toml::Table = toml::from_str(&off).unwrap();
         assert_eq!(file["desktop_control"]["enabled"].as_bool(), Some(false));
-        assert!(with_enabled("desktop_control = 1\n", true).is_err());
+        assert!(with_settings("desktop_control = 1\n", &json!({"enabled": true})).is_err());
+        assert!(with_settings("", &json!({})).is_err());
+    }
+
+    #[test]
+    fn saving_the_cap_and_sensitive_apps_keeps_them_for_the_next_load() {
+        let saved = with_settings(
+            "",
+            &json!({"enabled": true, "max_actions_per_turn": 30,
+                "sensitive_apps": [" com.example.Vault ", "COM.example.vault", "org.mozilla.firefox"]}),
+        )
+        .unwrap();
+        let file: toml::Table = toml::from_str(&saved).unwrap();
+        let settings: DesktopSettings = file["desktop_control"].clone().try_into().unwrap();
+        assert_eq!(settings.max_actions_per_turn, 30);
+        assert!(!settings.keep_screenshots);
+        let kept =
+            with_settings(&saved, &json!({"enabled": true, "keep_screenshots": true})).unwrap();
+        let file: toml::Table = toml::from_str(&kept).unwrap();
+        let reloaded: DesktopSettings = file["desktop_control"].clone().try_into().unwrap();
+        assert!(reloaded.keep_screenshots);
+        assert_eq!(reloaded.max_actions_per_turn, 30);
+        assert_eq!(
+            settings.sensitive_apps,
+            ["com.example.Vault", "org.mozilla.firefox"]
+        );
+        assert!(settings.is_sensitive("com.example.vault"));
+        assert!(settings.is_sensitive("com.1password.1password"));
+        assert!(!settings.is_sensitive("com.apple.TextEdit"));
+        for cap in [json!(0), json!(-1), json!(2.5), json!(10_001)] {
+            assert!(
+                with_settings("", &json!({"enabled": true, "max_actions_per_turn": cap})).is_err()
+            );
+        }
+        assert!(
+            with_settings(
+                "",
+                &json!({"enabled": true, "sensitive_apps": ["two words"]})
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn a_turn_stops_at_its_action_cap_until_the_next_turn() {
+        let session = "cap-test-session";
+        turn_started(session);
+        assert!(count_action(session, 2).is_ok());
+        assert!(count_action(session, 2).is_ok());
+        let refused = count_action(session, 2).unwrap_err();
+        assert!(refused.starts_with("action_limit:"), "{refused}");
+        assert!(count_action("cap-test-other", 2).is_ok());
+        turn_started(session);
+        assert!(count_action(session, 2).is_ok());
+        unregister(session);
+        unregister("cap-test-other");
     }
 
     #[test]
     fn desktop_control_is_on_until_the_user_turns_it_off() {
         assert!(DesktopSettings::default().enabled);
+        assert_eq!(
+            DesktopSettings::default().max_actions_per_turn,
+            DEFAULT_MAX_ACTIONS
+        );
         let off: DesktopSettings = toml::from_str("enabled = false").unwrap();
         assert!(!off.enabled);
     }
@@ -870,8 +1071,17 @@ mod tests {
 
     #[test]
     fn tools_are_hidden_while_off() {
-        assert!(tools(&DesktopSettings { enabled: false }).is_empty());
-        let listed = tools(&DesktopSettings { enabled: true });
+        assert!(
+            tools(&DesktopSettings {
+                enabled: false,
+                ..Default::default()
+            })
+            .is_empty()
+        );
+        let listed = tools(&DesktopSettings {
+            enabled: true,
+            ..Default::default()
+        });
         if computer_worker::unsupported_reason().is_none() {
             assert_eq!(listed.len(), NAMES.len());
         } else {

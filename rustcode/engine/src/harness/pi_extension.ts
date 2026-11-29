@@ -27,9 +27,25 @@ type ServerSpec = {
 };
 
 function stdioClient(command: string, args: string[], env: Record<string, string | undefined>): Client {
-  const server = spawn(command, args, { stdio: ["pipe", "pipe", "ignore"], env });
+  const startServer = () => spawn(command, args, { stdio: ["pipe", "pipe", "ignore"], env });
+  let server: ReturnType<typeof startServer>;
+  try {
+    server = startServer();
+  } catch {
+    const reason = `the ${command || "configured"} tool server could not start`;
+    return {
+      request: () => Promise.reject(new Error(reason)),
+      notify: () => {},
+    };
+  }
   const waiting = new Map<number, (message: any) => void>();
   let lastId = 0;
+  let closedReason: string | null = null;
+  const fail = (error: string) => {
+    if (!closedReason) closedReason = error;
+    for (const answer of waiting.values()) answer({ error: { message: closedReason } });
+    waiting.clear();
+  };
   createInterface({ input: server.stdout }).on("line", (line) => {
     try {
       const message = JSON.parse(line);
@@ -39,16 +55,33 @@ function stdioClient(command: string, args: string[], env: Record<string, string
       // Not a JSON-RPC line.
     }
   });
-  const fail = (error: string) => {
-    for (const answer of waiting.values()) answer({ error: { message: error } });
-    waiting.clear();
-  };
+  server.stdin.on("error", () => fail(`the ${command} tool server stopped`));
+  server.stdout.on("error", () => fail(`the ${command} tool server stopped`));
   server.on("exit", () => fail(`the ${command} tool server stopped`));
   server.on("error", () => fail(`the ${command} tool server could not start`));
   process.on("exit", () => server.kill());
-  const send = (message: unknown) => server.stdin.write(`${JSON.stringify(message)}\n`);
+  const send = (message: unknown): boolean => {
+    if (closedReason || server.stdin.destroyed || !server.stdin.writable) return false;
+    try {
+      server.stdin.write(`${JSON.stringify(message)}\n`, (error) => {
+        if (error) fail(`the ${command} tool server stopped`);
+      });
+      return true;
+    } catch {
+      fail(`the ${command} tool server stopped`);
+      return false;
+    }
+  };
   const request: Request = (method, params, signal) =>
     new Promise<any>((resolve, reject) => {
+      if (closedReason) {
+        reject(new Error(closedReason));
+        return;
+      }
+      if (signal?.aborted) {
+        reject(new Error("cancelled"));
+        return;
+      }
       const id = ++lastId;
       const onAbort = () => {
         waiting.delete(id);
@@ -58,12 +91,21 @@ function stdioClient(command: string, args: string[], env: Record<string, string
       signal?.addEventListener("abort", onAbort, { once: true });
       waiting.set(id, (message) => {
         signal?.removeEventListener("abort", onAbort);
-        if (message.error) reject(new Error(message.error.message));
+        if (message.error) reject(new Error(message.error.message ?? "MCP request failed"));
         else resolve(message.result);
       });
-      send({ jsonrpc: "2.0", id, method, params });
+      if (!send({ jsonrpc: "2.0", id, method, params })) {
+        waiting.delete(id);
+        signal?.removeEventListener("abort", onAbort);
+        reject(new Error(closedReason ?? `the ${command} tool server stopped`));
+      }
     });
-  return { request, notify: (method) => send({ jsonrpc: "2.0", method }) };
+  return {
+    request,
+    notify: (method) => {
+      send({ jsonrpc: "2.0", method });
+    },
+  };
 }
 
 async function eventStreamAnswer(body: ReadableStream<Uint8Array>, id: number) {

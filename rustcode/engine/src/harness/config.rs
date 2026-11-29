@@ -764,9 +764,40 @@ pub(crate) fn edit_in<T>(
     })
 }
 
+/// Whether `asked` loosely names the harness with this `id` and `name`: in any
+/// case, with or without spaces and dashes (`Claude Code`, `claudecode`), or by
+/// the first word of either (`claude` for `claude-code`, `gemini` for Gemini
+/// CLI). Callers try an exact id or name first and this after it.
+pub(crate) fn loosely_names(asked: &str, id: &str, name: &str) -> bool {
+    fn compact(text: &str) -> String {
+        text.chars()
+            .filter(char::is_ascii_alphanumeric)
+            .map(|ch| ch.to_ascii_lowercase())
+            .collect()
+    }
+    let asked = compact(asked);
+    !asked.is_empty()
+        && [id, name].iter().any(|candidate| {
+            let first = candidate.split([' ', '-', '_']).next().unwrap_or(candidate);
+            compact(candidate) == asked || compact(first) == asked
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn loose_names_reach_the_harness_a_person_means() {
+        assert!(loosely_names("claude", "claude-code", "Claude Code"));
+        assert!(loosely_names("Claude Code", "claude-code", "Claude Code"));
+        assert!(loosely_names("claudecode", "claude-code", "Claude Code"));
+        assert!(loosely_names("gemini", "gemini", "Gemini CLI"));
+        assert!(loosely_names("gemini-cli", "gemini", "Gemini CLI"));
+        assert!(!loosely_names("code", "claude-code", "Claude Code"));
+        assert!(!loosely_names("c", "codex", "Codex"));
+        assert!(!loosely_names("", "pi", "Pi"));
+    }
 
     #[test]
     fn advanced_retains_secret_values_without_returning_them() {

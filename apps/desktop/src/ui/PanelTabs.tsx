@@ -108,12 +108,15 @@ export function PanelTabs({
   onSelect,
   end,
   height,
+  endInset = 0,
 }: {
   tabs: PanelTab[];
   active: PanelKind;
   onSelect: (kind: PanelKind) => void;
   end: ReactNode;
   height: number;
+  /** Room kept clear at the row's end: the window's own controls on Windows, standing over it. */
+  endInset?: number;
 }) {
   const list = useRef<HTMLDivElement>(null);
   const mark = useRef<HTMLSpanElement>(null);
@@ -125,7 +128,7 @@ export function PanelTabs({
       role="tablist"
       aria-label="Side panel views"
       className="flex shrink-0 items-center border-separator border-b px-2"
-      style={{ height } as CSSProperties}
+      style={{ height, ...(endInset ? { paddingRight: endInset } : null) } as CSSProperties}
     >
       <div ref={list} className="relative flex min-w-0 items-center gap-0.5">
         <span

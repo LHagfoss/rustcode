@@ -79,7 +79,7 @@ export function harnessDenialText(denial: HarnessDenial): string {
 
 /** Why a card asks although the thread's access would cover the work: an account to spend on. */
 export const ACCOUNT_PROMPT_WHY =
-  "Asked even at Full access: this would run on a named account no one has approved for this thread yet, and that spends its usage.";
+  "This thread has Full access, but the new thread would spend an account this thread has not used yet.";
 
 export function parsePermissionMode(value: unknown): PermissionMode {
   return value === "edits" || value === "full" ? value : "ask";

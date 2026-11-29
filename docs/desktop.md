@@ -56,9 +56,8 @@ Next, in rough order:
 3. Compaction follow-ups: the built-in harness's context bar marks its
    auto-compact point and the card compares the context before and after a
    compaction; a harness that reports no threshold keeps the total-only view.
-   RustCode now also decides its own auto-compaction from the app: when a turn
-   ends above the size threshold, and, in its second mode, shortly before a
-   prompt cache expires.
+   RustCode now also decides its own auto-compaction from the app: right after
+   a turn ends above the size threshold, while the prompt cache is warm.
 4. SQLite as the store, not only an index: pins and status first, then an
    event table with projections, the
    sidebar listed from the index, lazy transcript import.
@@ -992,20 +991,18 @@ composer's keys stay outside the table.
   on, read when the thread first opens, never another login's. A new thread
   shows the limits the last thread learnt. The chat header no longer repeats
   them.
-- **Auto-compact.** Settings › General › Threads owns one mode and a size
-  threshold. RustCode sends the harness's own `/compact` after a turn when the
-  context is above the threshold. The second mode, *Also before the cache
-  expires*, adds a second rule: on Claude Code and Codex
-  again about 4.5 minutes after a turn ended, while the prompt cache is warm and
-  the context is above 60k. That rule is off by default: it once ran four and a
-  half minutes after an answer the reader had not come back to, which read as
-  the answer going missing. The threshold rule is the default one. Codex uses
-  only the cache rule when it is on (it compacts inside a turn itself); the
-  built-in harness keeps its own pre-request compaction; any other ACP agent is
-  used only when it advertises `/compact`. The decision is pure
+- **Auto-compact.** Settings › General › Threads owns *Off* or *After a turn*
+  and a size threshold. RustCode sends the harness's own `/compact` only in the
+  4.5 minutes after a turn ended above the threshold, while the prompt cache is
+  warm: opening or coming back to a thread later, a restart or a settings
+  change never compacts it. When a queued message or a delegate's wake follows
+  the turn, it compacts first and that message then runs on the small context,
+  so long work carries on. The retired *Also before the cache expires* mode
+  (`cache`) reads as *After a turn*. Claude Code, Codex and any ACP agent that
+  advertises `/compact` get the rule; the built-in harness keeps its own
+  pre-request compaction. The decision is pure
   (`state/autoCompact.ts`): it never fires while a turn runs, a message waits,
-  an approval is open, the user is typing, the thread is settled, the last
-  answer is still unread (the row says Done or Failed until it is opened), or a
+  an approval is open, the user is typing, the thread is settled, or a
   delegate's orchestrator has stopped talking to it, and it runs at most once
   per idle period. The thread menu turns it off for one thread. The compaction
   turn writes no rows of its own (`state/thread.ts` `beginQuietTurn`): the
@@ -1349,7 +1346,9 @@ composer's keys stay outside the table.
   maximize/restore and close at the window's top right
   (`src/ui/WindowControls.tsx`, 46 × 52 px each, the close one red under the
   pointer), the row drags the window, and a double-click on it maximizes.
-  macOS keeps its traffic lights and Linux its native title bar.
+  A docked side panel's card starts at the window's top as on macOS, with
+  the controls over its tab row's end (which keeps them clear); the chat
+  header leaves them room only when it reaches the window's edge. macOS keeps its traffic lights and Linux its native title bar.
 - **One shell.** The sidebar and the main header (`src/ui/MainHeader.tsx`)
   stay mounted for every view. The header floats in glass over its view
   (the chat, new or open), with a soft fade at its foot, and content

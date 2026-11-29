@@ -1594,6 +1594,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gethostname"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1bd49230192a3797a9a4d6abe9b3eed6f7fa4c8a8a4947977c6f80025f92cbd8"
+dependencies = [
+ "rustix",
+ "windows-link",
+]
+
+[[package]]
 name = "getopts"
 version = "0.2.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3621,7 +3631,7 @@ dependencies = [
 
 [[package]]
 name = "rustcode"
-version = "1.56.2"
+version = "1.57.0"
 dependencies = [
  "agent-client-protocol",
  "anyhow",
@@ -3689,13 +3699,16 @@ dependencies = [
  "url",
  "urlencoding",
  "uuid 1.26.0",
+ "windows",
  "windows-sys 0.61.2",
+ "x11rb",
+ "zbus",
  "zip",
 ]
 
 [[package]]
 name = "rustcode-cli"
-version = "1.56.2"
+version = "1.57.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -3717,7 +3730,7 @@ dependencies = [
 
 [[package]]
 name = "rustcode-client"
-version = "1.56.2"
+version = "1.57.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -3742,14 +3755,14 @@ dependencies = [
 
 [[package]]
 name = "rustcode-command"
-version = "1.56.2"
+version = "1.57.0"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "rustcode-core"
-version = "1.56.2"
+version = "1.57.0"
 dependencies = [
  "chrono",
  "serde",
@@ -3759,7 +3772,7 @@ dependencies = [
 
 [[package]]
 name = "rustcode-harness"
-version = "1.56.2"
+version = "1.57.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -3789,18 +3802,18 @@ dependencies = [
 
 [[package]]
 name = "rustcode-lifecycle"
-version = "1.56.2"
+version = "1.57.0"
 
 [[package]]
 name = "rustcode-loop-detect"
-version = "1.56.2"
+version = "1.57.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "rustcode-session"
-version = "1.56.2"
+version = "1.57.0"
 dependencies = [
  "chrono",
  "rustcode-command",
@@ -3812,14 +3825,14 @@ dependencies = [
 
 [[package]]
 name = "rustcode-tasks"
-version = "1.56.2"
+version = "1.57.0"
 dependencies = [
  "rustcode-command",
 ]
 
 [[package]]
 name = "rustcode-tool-protocol"
-version = "1.56.2"
+version = "1.57.0"
 dependencies = [
  "regex",
  "rustcode-core",
@@ -3828,7 +3841,7 @@ dependencies = [
 
 [[package]]
 name = "rustcode-tools"
-version = "1.56.2"
+version = "1.57.0"
 dependencies = [
  "rustcode-core",
  "serde_json",
@@ -5730,6 +5743,23 @@ name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
+
+[[package]]
+name = "x11rb"
+version = "0.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9993aa5be5a26815fe2c3eacfc1fde061fc1a1f094bf1ad2a18bf9c495dd7414"
+dependencies = [
+ "gethostname",
+ "rustix",
+ "x11rb-protocol",
+]
+
+[[package]]
+name = "x11rb-protocol"
+version = "0.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ea6fc2961e4ef194dcbfe56bb845534d0dc8098940c7e5c012a258bfec6701bd"
 
 [[package]]
 name = "x509-parser"

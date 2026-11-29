@@ -1498,12 +1498,6 @@ async fn execute_tool_batch_validated(
                     None,
                     std::time::Duration::ZERO,
                 )
-            } else if name_clone == crate::desktop_control::TOOL_NAME {
-                (
-                    crate::desktop_control::execute(&state_clone, &cancel_token_clone, &args_clone).await,
-                    None,
-                    std::time::Duration::ZERO,
-                )
             } else if name_clone == crate::smart_ui::PREVIEW_TOOL_NAME {
                 // Rendered offscreen by the app; no side effects, no approval.
                 (
@@ -1571,7 +1565,9 @@ async fn execute_tool_batch_validated(
                 )
                 .await
             };
-            let execution = if name_clone == "browser_screenshot" && execution.success {
+            let execution = if matches!(name_clone.as_str(), "browser_screenshot" | "computer_screenshot")
+                && execution.success
+            {
                 let (output, image) = crate::computer_use::attach_screenshot(
                     &execution.content,
                     crate::controller::save_image_attachment,
@@ -1580,6 +1576,17 @@ async fn execute_tool_batch_validated(
                     state_clone.lock().await.pending_preview_images.push(path);
                 }
                 output
+            } else if crate::computer_use::after::ACTIONS.contains(&name_clone.as_str())
+                && execution.success
+                && let Some((text, image)) = crate::computer_use::after::split_and_save(
+                    &execution.content,
+                    crate::controller::save_image_attachment,
+                )
+            {
+                if let Some(path) = image {
+                    state_clone.lock().await.pending_preview_images.push(path);
+                }
+                rustcode_tools::ToolExecutionOutput::success(text)
             } else {
                 execution
             };
