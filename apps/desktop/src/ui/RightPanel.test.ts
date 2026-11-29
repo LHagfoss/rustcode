@@ -12,6 +12,7 @@ import {
   MIN,
   panelIsSheet,
   panelMax,
+  panelWideWidth,
   panelWidth,
   resizedWidth,
   SHEET_AT,
@@ -55,6 +56,21 @@ describe("the width the card may draw", () => {
   test("a narrow window does not overwrite the width it was given", () => {
     expect(panelWidth(520, 600, 900)).toBe(Math.min(520, 420, 900 - CHAT_MIN));
     expect(panelWidth(520, 1600, 1600)).toBe(520);
+  });
+});
+
+describe("a widened preview", () => {
+  test("takes everything the chat leaves past its minimum, past the card's own cap", () => {
+    expect(panelWideWidth(1512, 1200)).toBe(1200 - CHAT_MIN);
+    expect(panelWideWidth(1512, 1200)).toBeGreaterThan(MAX);
+  });
+
+  test("never draws under the card's minimum", () => {
+    expect(panelWideWidth(800, 500)).toBe(MIN);
+  });
+
+  test("takes 70% of the window before the row is measured", () => {
+    expect(panelWideWidth(1000, 0)).toBe(700);
   });
 });
 

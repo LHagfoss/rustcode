@@ -15,6 +15,7 @@ import {
   scalePointerCoords,
   sendBrowserInput,
   setBrowserInspectMode,
+  setBrowserPreviewWide,
   setBrowserStreamActive,
   setBrowserViewport,
   useBrowserPreview,
@@ -24,7 +25,19 @@ import {
 import { formatPortLabel, useListeningPorts } from "../state/ports";
 import { useApp } from "../state/store";
 import { splitThreadKey } from "../state/threadKeys";
-import { ArrowLeft, ArrowRight, Code, Globe, RotateCw } from "./icons";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Expand,
+  Globe,
+  Monitor,
+  RotateCw,
+  Shrink,
+  Smartphone,
+  SquareMousePointer,
+  Tablet,
+} from "./icons";
+import { useCardOverHeader } from "./PanelToggle";
 import { Callout, cx, Pill, Segments, Spinner, Tooltip } from "./primitives";
 
 function modifierMask(e: {
@@ -56,6 +69,8 @@ export function BrowserPreviewPanel() {
   const ports = useListeningPorts(isRemote ? undefined : cwd);
 
   const preview = useBrowserPreview((s) => (threadId ? s.byThread[threadId] : undefined));
+  const wide = useBrowserPreview((s) => s.wide);
+  const docked = useCardOverHeader();
   const [urlDraft, setUrlDraft] = useState(preview?.url ?? "");
   const imgRef = useRef<HTMLImageElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -214,77 +229,94 @@ export function BrowserPreviewPanel() {
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 px-2 pb-2">
-      <form onSubmit={submitUrl} className="flex items-center gap-1">
-        <Tooltip label="Back">
-          <button
-            type="button"
-            aria-label="Back"
-            disabled={!state.canGoBack || state.loading}
-            onClick={() => void navigateBrowserPreview(threadId, "back")}
-            className="flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
-          >
-            <ArrowLeft size={14} />
-          </button>
-        </Tooltip>
-        <Tooltip label="Forward">
-          <button
-            type="button"
-            aria-label="Forward"
-            disabled={!state.canGoForward || state.loading}
-            onClick={() => void navigateBrowserPreview(threadId, "forward")}
-            className="flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
-          >
-            <ArrowRight size={14} />
-          </button>
-        </Tooltip>
-        <Tooltip label="Reload page">
-          <button
-            type="button"
-            aria-label="Reload page"
-            disabled={!state.url || state.loading}
-            onClick={() => void navigateBrowserPreview(threadId, "reload")}
-            className="flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
-          >
-            {state.loading ? <Spinner size={12} /> : <RotateCw size={13} />}
-          </button>
-        </Tooltip>
-        <input
-          type="text"
-          value={urlDraft}
-          onChange={(e) => setUrlDraft(e.target.value)}
-          placeholder="http://localhost:5173"
-          aria-label="Preview URL"
-          spellCheck={false}
-          className="h-7 min-w-0 flex-1 rounded-md border border-border bg-fill-subtle px-2 font-mono text-caption text-fg outline-none focus:border-focus"
-        />
-        <Pill size="sm" type="submit" disabled={!urlDraft.trim() || state.loading}>
-          Go
-        </Pill>
-      </form>
+    <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
+      <div className="flex flex-col gap-2">
+        <form onSubmit={submitUrl} className="flex items-center gap-1">
+          <Tooltip label="Back">
+            <button
+              type="button"
+              aria-label="Back"
+              disabled={!state.canGoBack || state.loading}
+              onClick={() => void navigateBrowserPreview(threadId, "back")}
+              className="flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
+            >
+              <ArrowLeft size={14} />
+            </button>
+          </Tooltip>
+          <Tooltip label="Forward">
+            <button
+              type="button"
+              aria-label="Forward"
+              disabled={!state.canGoForward || state.loading}
+              onClick={() => void navigateBrowserPreview(threadId, "forward")}
+              className="flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
+            >
+              <ArrowRight size={14} />
+            </button>
+          </Tooltip>
+          <Tooltip label="Reload page">
+            <button
+              type="button"
+              aria-label="Reload page"
+              disabled={!state.url || state.loading}
+              onClick={() => void navigateBrowserPreview(threadId, "reload")}
+              className="flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
+            >
+              {state.loading ? <Spinner size={12} /> : <RotateCw size={13} />}
+            </button>
+          </Tooltip>
+          <input
+            type="text"
+            value={urlDraft}
+            onChange={(e) => setUrlDraft(e.target.value)}
+            placeholder="http://localhost:5173"
+            aria-label="Preview URL"
+            spellCheck={false}
+            enterKeyHint="go"
+            className="h-7 min-w-0 flex-1 rounded-md bg-fill-subtle px-2 font-mono text-caption text-fg placeholder:text-fg-faint hover:bg-fill focus:bg-fill"
+          />
+          {docked && (
+            <Tooltip label={wide ? "Back to the panel's width" : "Widen the preview over the chat"}>
+              <button
+                type="button"
+                aria-label={wide ? "Narrow preview" : "Widen preview"}
+                aria-pressed={wide}
+                onClick={() => setBrowserPreviewWide(!wide)}
+                className="flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg"
+              >
+                {wide ? <Shrink size={14} /> : <Expand size={14} />}
+              </button>
+            </Tooltip>
+          )}
+        </form>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Segments
-          label="Viewport size"
-          value={state.viewport}
-          onChange={(preset) => void setBrowserViewport(threadId, preset)}
-          options={[
-            { value: "desktop" as const, label: "Desktop" },
-            { value: "tablet" as const, label: "Tablet" },
-            { value: "mobile" as const, label: "Mobile" },
-          ]}
-        />
-        <Tooltip label="Click an element in the preview to attach its context and screenshot to the composer">
-          <Pill
-            size="sm"
-            prominent={state.inspectMode}
-            disabled={!state.frame || state.picking}
-            onClick={() => void setBrowserInspectMode(threadId, !state.inspectMode)}
-          >
-            {state.picking ? <Spinner size={12} /> : <Code size={12} />}
-            <span>{state.inspectMode ? "Picking…" : "Pick element"}</span>
-          </Pill>
-        </Tooltip>
+        <div className="@container flex flex-wrap items-center gap-2">
+          <Segments
+            label="Viewport size"
+            value={state.viewport}
+            onChange={(preset) => void setBrowserViewport(threadId, preset)}
+            options={[
+              { value: "desktop" as const, label: "Desktop", icon: <Monitor size={12} /> },
+              { value: "tablet" as const, label: "Tablet", icon: <Tablet size={12} /> },
+              { value: "mobile" as const, label: "Mobile", icon: <Smartphone size={12} /> },
+            ]}
+          />
+          <span className="hidden font-mono text-caption text-fg-muted tabular @min-[22rem]:inline">
+            {frameWidth}×{frameHeight}
+          </span>
+          <span className="flex-1" />
+          <Tooltip label="Click an element in the preview to attach its context and screenshot to the composer">
+            <Pill
+              size="sm"
+              prominent={state.inspectMode}
+              disabled={!state.frame || state.picking}
+              onClick={() => void setBrowserInspectMode(threadId, !state.inspectMode)}
+            >
+              {state.picking ? <Spinner size={12} /> : <SquareMousePointer size={12} />}
+              <span>{state.inspectMode ? "Picking…" : "Pick element"}</span>
+            </Pill>
+          </Tooltip>
+        </div>
       </div>
 
       {state.inspectMode && (
@@ -303,7 +335,7 @@ export function BrowserPreviewPanel() {
           aria-label="Browser preview viewport"
           onKeyDown={onStageKeyDown}
           onKeyUp={onStageKeyUp}
-          className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto rounded-lg border border-border bg-fill-subtle p-2 outline-none focus-visible:border-focus"
+          className="flex min-h-0 flex-1 flex-col items-center overflow-auto rounded-lg"
         >
           <img
             ref={imgRef}
@@ -315,16 +347,13 @@ export function BrowserPreviewPanel() {
             onPointerUp={onPointerUp}
             onWheel={onWheel}
             className={cx(
-              "max-h-full max-w-full rounded border border-border object-contain select-none",
+              "max-h-full max-w-full rounded-lg object-contain shadow-1 select-none",
               state.inspectMode ? "cursor-crosshair" : "cursor-default",
             )}
           />
-          <span className="pointer-events-none absolute right-2 bottom-2 rounded bg-bg/85 px-1.5 py-0.5 font-mono text-caption text-fg-muted tabular">
-            {frameWidth}×{frameHeight}
-          </span>
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-border bg-fill-subtle p-4 text-center">
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-lg bg-fill-subtle p-4 text-center">
           <Globe size={18} className="text-fg-muted" />
           <div className="max-w-xs space-y-1">
             <p className="font-medium text-callout text-fg">Browser preview</p>

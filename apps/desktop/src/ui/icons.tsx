@@ -15,11 +15,13 @@ import {
   ArrowDataTransferVerticalIcon,
   ArrowDown01Icon,
   ArrowDown02Icon,
+  ArrowExpandDiagonal01Icon,
   ArrowLeft01Icon,
   ArrowLeft02Icon,
   ArrowMoveDownRightIcon,
   ArrowRight01Icon,
   ArrowRight02Icon,
+  ArrowShrink02Icon,
   ArrowTurnBackwardIcon,
   ArrowUp01Icon,
   ArrowUp02Icon,
@@ -47,6 +49,7 @@ import {
   ComputerIcon,
   ComputerTerminal01Icon,
   Copy01Icon,
+  CursorRectangleSelection01Icon,
   DashboardSpeed01Icon,
   DashedLineCircleIcon,
   Delete02Icon,
@@ -143,6 +146,7 @@ import {
   Stethoscope02Icon,
   StopIcon,
   Sun03Icon,
+  Tablet01Icon,
   Tag01Icon,
   TextWrapIcon,
   Tick02Icon,
@@ -469,7 +473,15 @@ export const Smartphone = (props: IconProps) => (
   <Rounded name="Smartphone" icon={SmartPhone01Icon} {...props} />
 );
 export const Sparkles = (props: IconProps) => <Rounded name="Sparkles" icon={SparklesIcon} {...props} />;
+export const Expand = (props: IconProps) => (
+  <Rounded name="Expand" icon={ArrowExpandDiagonal01Icon} {...props} />
+);
+export const Shrink = (props: IconProps) => <Rounded name="Shrink" icon={ArrowShrink02Icon} {...props} />;
 export const Square = (props: IconProps) => <Rounded name="Square" icon={SquareIcon} {...props} />;
+export const SquareMousePointer = (props: IconProps) => (
+  <Rounded name="SquareMousePointer" icon={CursorRectangleSelection01Icon} {...props} />
+);
+export const Tablet = (props: IconProps) => <Rounded name="Tablet" icon={Tablet01Icon} {...props} />;
 export const SquarePen = (props: IconProps) => (
   <Rounded name="SquarePen" icon={PencilEdit02Icon} {...props} />
 );
