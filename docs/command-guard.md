@@ -89,6 +89,9 @@ It reads a command the way the shell groups it, without running anything:
 - leading `VAR=value` assignments and the wrappers `env`, `command`, `exec`,
   `nohup`, `time`, `timeout`, `nice`, `ionice`, `taskpolicy`, `caffeinate` and
   `sudo` are looked through to the program that runs;
+- a here-document body is data (`cat > notes.md <<'EOF'` with a line that
+  mentions `cargo check` runs no cargo) unless a shell reads it
+  (`bash <<EOF`, `ssh host sh <<EOF`), which is checked as a script;
 - `sh|bash|zsh -c '…'` scripts are read too, up to three levels deep;
 - `git -C dir stash` and `cargo +nightly test` find their subcommand past the
   global options.
