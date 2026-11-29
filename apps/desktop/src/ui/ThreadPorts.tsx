@@ -87,6 +87,9 @@ export function ThreadPortsChip({ cwd }: { cwd: string | undefined }) {
   );
 }
 
+/** A row action in the ports section: a 24px icon button that fills on hover. */
+const portAction = "grid size-6 place-items-center rounded-sm text-fg-muted disabled:opacity-40";
+
 /**
  * Silent-when-empty section in `ThreadDetails` surfacing active listening ports
  * with one-click Open in browser and Kill process actions.
@@ -115,42 +118,70 @@ export function ThreadPortsSection({ cwd }: { cwd: string | undefined }) {
         <span className="font-medium text-fg">Listening ports</span>
         <span className="text-caption text-fg-muted tabular">{ports.length}</span>
       </div>
-      <div className="mt-2 flex flex-col gap-1.5">
+      <ul className="mt-1.5 -mx-1 flex flex-col">
         {ports.map((port) => {
           const key = `${port.pid}:${port.port}`;
           const busy = killing === key;
-          return (
-            <div key={key} className="flex items-center gap-2 rounded-md bg-bg/60 px-2 py-1.5">
+          const name = (
+            <>
               <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-success" />
-              <div className="min-w-0 flex-1">
-                <div className="truncate font-mono text-caption font-medium text-fg">
-                  {formatPortLabel(port)}
-                </div>
-                <div className="truncate text-caption text-fg-muted">
+              <span className="min-w-0 flex-1 text-left">
+                <span className="flex items-baseline gap-1.5">
+                  {port.label && <span className="truncate font-medium text-fg">{port.label}</span>}
+                  <span
+                    className={`shrink-0 font-mono text-caption ${port.label ? "text-fg-muted" : "text-fg"}`}
+                  >
+                    :{port.port}
+                  </span>
+                </span>
+                <span className="block truncate text-caption text-fg-muted">
                   {port.processName} · PID {port.pid}
-                </div>
-              </div>
-              {selectedId && (
-                <Tooltip label={`Preview ${port.url} in side panel`}>
-                  <Pill size="sm" quiet onClick={() => void openBrowserPreview(selectedId, port.url)}>
-                    <Globe size={12} /> Preview
-                  </Pill>
+                </span>
+              </span>
+            </>
+          );
+          return (
+            <li key={key} className="flex items-center gap-1 rounded-md hover:bg-fill-subtle">
+              {selectedId ? (
+                <Tooltip label={`Preview ${port.url} in the side panel`}>
+                  <button
+                    type="button"
+                    className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5"
+                    onClick={() => void openBrowserPreview(selectedId, port.url)}
+                  >
+                    {name}
+                  </button>
                 </Tooltip>
+              ) : (
+                <div className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5">{name}</div>
               )}
-              <Tooltip label={`Open ${port.url} in browser`}>
-                <Pill size="sm" quiet onClick={() => openExternal(port.url)}>
-                  <ExternalLink size={12} /> Open
-                </Pill>
-              </Tooltip>
-              <Tooltip label={`Stop ${port.processName} (PID ${port.pid})`}>
-                <Pill size="sm" danger disabled={busy} onClick={() => void stop(port)}>
-                  {busy ? <Spinner size={12} /> : <Square size={10} />} Kill
-                </Pill>
-              </Tooltip>
-            </div>
+              <span className="flex shrink-0 items-center gap-0.5 pr-1">
+                <Tooltip label={`Open ${port.url} in the browser`}>
+                  <button
+                    type="button"
+                    className={`${portAction} hover:bg-fill hover:text-fg`}
+                    aria-label={`Open ${port.url}`}
+                    onClick={() => openExternal(port.url)}
+                  >
+                    <ExternalLink size={12} />
+                  </button>
+                </Tooltip>
+                <Tooltip label={`Stop ${port.processName} (PID ${port.pid})`}>
+                  <button
+                    type="button"
+                    className={`${portAction} hover:bg-danger/12 hover:text-danger`}
+                    aria-label={`Stop ${port.processName}`}
+                    disabled={busy}
+                    onClick={() => void stop(port)}
+                  >
+                    {busy ? <Spinner size={12} /> : <Square size={10} />}
+                  </button>
+                </Tooltip>
+              </span>
+            </li>
           );
         })}
-      </div>
+      </ul>
     </section>
   );
 }
