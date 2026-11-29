@@ -97,8 +97,17 @@ export function ProjectHeader({
           <Folder size={14} className="shrink-0 text-fg-muted" />
         )}
         <span className="min-w-0 flex-1 truncate">{label}</span>
-        {!open && <HiddenDot kind={hidden} />}
-        {!open && <RollingNumber value={count} className="font-normal text-fg-faint text-sub" />}
+        {!open && (
+          <span
+            className={cx(
+              "flex shrink-0 items-center gap-2",
+              onNew && "group-hover/p:invisible group-has-[:focus-visible]/p:invisible",
+            )}
+          >
+            <HiddenDot kind={hidden} />
+            <RollingNumber value={count} className="font-normal text-fg-faint text-sub" />
+          </span>
+        )}
         <ChevronDown
           size={12}
           className={cx(
