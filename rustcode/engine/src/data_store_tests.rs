@@ -3631,3 +3631,57 @@ fn a_harness_last_account_is_the_newest_turn_that_named_one() {
     );
     assert_eq!(last_account_at(&path, "gemini").unwrap(), None);
 }
+
+#[test]
+fn tool_failure_rates_ranks_harness_tools_separately_from_other() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(DATA_FILE);
+    let connection = open(&path).unwrap();
+    let mut row = turn("t1", "2026-11-29T10:00:00Z", (10, 2), "completed");
+    row.tool_calls = vec![
+        ToolCallRow {
+            tool_name: "other".to_owned(),
+            harness_tool: Some("mcp__rustcode__merge_when_green".to_owned()),
+            success: Some(false),
+            at: Some("2026-11-29T10:01:00Z".to_owned()),
+            ..Default::default()
+        },
+        ToolCallRow {
+            tool_name: "other".to_owned(),
+            harness_tool: Some("mcp__rustcode__merge_when_green".to_owned()),
+            success: Some(true),
+            at: Some("2026-11-29T10:02:00Z".to_owned()),
+            ..Default::default()
+        },
+        ToolCallRow {
+            tool_name: "other".to_owned(),
+            harness_tool: Some("mcp__rustcode__update_thread".to_owned()),
+            success: Some(true),
+            at: Some("2026-11-29T10:03:00Z".to_owned()),
+            ..Default::default()
+        },
+        ToolCallRow {
+            tool_name: "run_command".to_owned(),
+            harness_tool: None,
+            success: Some(false),
+            at: Some("2026-11-29T10:04:00Z".to_owned()),
+            ..Default::default()
+        },
+    ];
+    write_turn(&connection, &row).unwrap();
+    let rows: Vec<(String, i64, i64)> = connection
+        .prepare("SELECT tool_name, calls, failures FROM tool_failure_rates ORDER BY tool_name")
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(
+        rows,
+        vec![
+            ("mcp__rustcode__merge_when_green".to_owned(), 2, 1),
+            ("mcp__rustcode__update_thread".to_owned(), 1, 0),
+            ("run_command".to_owned(), 1, 1),
+        ]
+    );
+}

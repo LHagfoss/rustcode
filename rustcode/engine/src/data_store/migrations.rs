@@ -489,4 +489,22 @@ pub(super) const MIGRATIONS: &[(i64, &str, &str)] = &[
                           / o.merged END AS tokens_per_merged_pr
          FROM cost c JOIN outcome o ON o.harness = c.harness AND o.model = c.model;",
     ),
+    (
+        17,
+        "tool_failure_rates_by_harness_tool",
+        "DROP VIEW IF EXISTS tool_failure_rates;
+         CREATE VIEW tool_failure_rates AS
+         SELECT date(at) AS day,
+                COALESCE(NULLIF(harness_tool, ''), tool_name) AS tool_name,
+                COUNT(*) AS calls,
+                SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END) AS failures,
+                CASE WHEN COUNT(*) > 0
+                     THEN 1.0 * SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END) / COUNT(*)
+                END AS failure_rate,
+                AVG(duration_ms) AS mean_duration_ms,
+                SUM(CASE WHEN truncated = 1 THEN 1 ELSE 0 END) AS truncated
+         FROM tool_calls
+         WHERE at IS NOT NULL
+         GROUP BY day, COALESCE(NULLIF(harness_tool, ''), tool_name);",
+    ),
 ];
