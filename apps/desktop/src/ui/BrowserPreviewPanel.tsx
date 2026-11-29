@@ -214,79 +214,83 @@ export function BrowserPreviewPanel() {
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 px-2 pb-2">
-      <form onSubmit={submitUrl} className="flex items-center gap-1">
-        <Tooltip label="Back">
-          <button
-            type="button"
-            aria-label="Back"
-            disabled={!state.canGoBack || state.loading}
-            onClick={() => void navigateBrowserPreview(threadId, "back")}
-            className="flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
-          >
-            <ArrowLeft size={14} />
-          </button>
-        </Tooltip>
-        <Tooltip label="Forward">
-          <button
-            type="button"
-            aria-label="Forward"
-            disabled={!state.canGoForward || state.loading}
-            onClick={() => void navigateBrowserPreview(threadId, "forward")}
-            className="flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
-          >
-            <ArrowRight size={14} />
-          </button>
-        </Tooltip>
-        <Tooltip label="Reload page">
-          <button
-            type="button"
-            aria-label="Reload page"
-            disabled={!state.url || state.loading}
-            onClick={() => void navigateBrowserPreview(threadId, "reload")}
-            className="flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
-          >
-            {state.loading ? <Spinner size={12} /> : <RotateCw size={13} />}
-          </button>
-        </Tooltip>
-        <input
-          type="text"
-          value={urlDraft}
-          onChange={(e) => setUrlDraft(e.target.value)}
-          placeholder="http://localhost:5173"
-          aria-label="Preview URL"
-          spellCheck={false}
-          enterKeyHint="go"
-          className="h-7 min-w-0 flex-1 rounded-md bg-fill-subtle px-2 font-mono text-caption text-fg placeholder:text-fg-faint hover:bg-fill focus:bg-fill"
-        />
-      </form>
+    <div className="flex min-h-0 flex-1 flex-col gap-3 p-3">
+      <div className="flex flex-col gap-2">
+        <form onSubmit={submitUrl} className="flex items-center gap-1">
+          <Tooltip label="Back">
+            <button
+              type="button"
+              aria-label="Back"
+              disabled={!state.canGoBack || state.loading}
+              onClick={() => void navigateBrowserPreview(threadId, "back")}
+              className="flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
+            >
+              <ArrowLeft size={14} />
+            </button>
+          </Tooltip>
+          <Tooltip label="Forward">
+            <button
+              type="button"
+              aria-label="Forward"
+              disabled={!state.canGoForward || state.loading}
+              onClick={() => void navigateBrowserPreview(threadId, "forward")}
+              className="flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
+            >
+              <ArrowRight size={14} />
+            </button>
+          </Tooltip>
+          <Tooltip label="Reload page">
+            <button
+              type="button"
+              aria-label="Reload page"
+              disabled={!state.url || state.loading}
+              onClick={() => void navigateBrowserPreview(threadId, "reload")}
+              className="flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
+            >
+              {state.loading ? <Spinner size={12} /> : <RotateCw size={13} />}
+            </button>
+          </Tooltip>
+          <input
+            type="text"
+            value={urlDraft}
+            onChange={(e) => setUrlDraft(e.target.value)}
+            placeholder="http://localhost:5173"
+            aria-label="Preview URL"
+            spellCheck={false}
+            enterKeyHint="go"
+            className="h-7 min-w-0 flex-1 rounded-md bg-fill-subtle px-2 font-mono text-caption text-fg placeholder:text-fg-faint hover:bg-fill focus:bg-fill"
+          />
+        </form>
 
-      <div className="@container flex flex-wrap items-center gap-2">
-        <Segments
-          label="Viewport size"
-          value={state.viewport}
-          onChange={(preset) => void setBrowserViewport(threadId, preset)}
-          options={[
-            { value: "desktop" as const, label: "Desktop" },
-            { value: "tablet" as const, label: "Tablet" },
-            { value: "mobile" as const, label: "Mobile" },
-          ]}
-        />
-        <span className="hidden font-mono text-caption text-fg-muted tabular @min-[22rem]:inline">
-          {frameWidth}×{frameHeight}
-        </span>
-        <span className="flex-1" />
-        <Tooltip label="Click an element in the preview to attach its context and screenshot to the composer">
-          <Pill
-            size="sm"
-            prominent={state.inspectMode}
-            disabled={!state.frame || state.picking}
-            onClick={() => void setBrowserInspectMode(threadId, !state.inspectMode)}
-          >
-            {state.picking ? <Spinner size={12} /> : <Code size={12} />}
-            <span>{state.inspectMode ? "Picking…" : "Pick element"}</span>
-          </Pill>
-        </Tooltip>
+        <div className="@container flex flex-wrap items-center gap-2">
+          <Segments
+            label="Viewport size"
+            value={state.viewport}
+            onChange={(preset) => void setBrowserViewport(threadId, preset)}
+            options={[
+              { value: "desktop" as const, label: "Desktop" },
+              { value: "tablet" as const, label: "Tablet" },
+              { value: "mobile" as const, label: "Mobile" },
+            ]}
+          />
+          <span className="hidden font-mono text-caption text-fg-muted tabular @min-[22rem]:inline">
+            {frameWidth}×{frameHeight}
+          </span>
+          <span className="flex-1" />
+          <Tooltip label="Click an element in the preview to attach its context and screenshot to the composer">
+            <Pill
+              size="sm"
+              prominent={state.inspectMode}
+              aria-label={state.inspectMode ? "Picking…" : "Pick element"}
+              className="@max-[19rem]:px-2"
+              disabled={!state.frame || state.picking}
+              onClick={() => void setBrowserInspectMode(threadId, !state.inspectMode)}
+            >
+              {state.picking ? <Spinner size={12} /> : <Code size={12} />}
+              <span className="@max-[19rem]:hidden">{state.inspectMode ? "Picking…" : "Pick element"}</span>
+            </Pill>
+          </Tooltip>
+        </div>
       </div>
 
       {state.inspectMode && (
