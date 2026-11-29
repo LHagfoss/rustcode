@@ -256,14 +256,12 @@ export function BrowserPreviewPanel() {
           placeholder="http://localhost:5173"
           aria-label="Preview URL"
           spellCheck={false}
-          className="h-7 min-w-0 flex-1 rounded-md border border-border bg-fill-subtle px-2 font-mono text-caption text-fg outline-none focus:border-focus"
+          enterKeyHint="go"
+          className="h-7 min-w-0 flex-1 rounded-md bg-fill-subtle px-2 font-mono text-caption text-fg placeholder:text-fg-faint hover:bg-fill focus:bg-fill"
         />
-        <Pill size="sm" type="submit" disabled={!urlDraft.trim() || state.loading}>
-          Go
-        </Pill>
       </form>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="@container flex flex-wrap items-center gap-2">
         <Segments
           label="Viewport size"
           value={state.viewport}
@@ -274,6 +272,10 @@ export function BrowserPreviewPanel() {
             { value: "mobile" as const, label: "Mobile" },
           ]}
         />
+        <span className="hidden font-mono text-caption text-fg-muted tabular @min-[22rem]:inline">
+          {frameWidth}×{frameHeight}
+        </span>
+        <span className="flex-1" />
         <Tooltip label="Click an element in the preview to attach its context and screenshot to the composer">
           <Pill
             size="sm"
@@ -303,7 +305,7 @@ export function BrowserPreviewPanel() {
           aria-label="Browser preview viewport"
           onKeyDown={onStageKeyDown}
           onKeyUp={onStageKeyUp}
-          className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto rounded-lg border border-border bg-fill-subtle p-2 outline-none focus-visible:border-focus"
+          className="flex min-h-0 flex-1 flex-col items-center overflow-auto rounded-lg"
         >
           <img
             ref={imgRef}
@@ -315,16 +317,13 @@ export function BrowserPreviewPanel() {
             onPointerUp={onPointerUp}
             onWheel={onWheel}
             className={cx(
-              "max-h-full max-w-full rounded border border-border object-contain select-none",
+              "max-h-full max-w-full rounded-lg object-contain shadow-1 select-none",
               state.inspectMode ? "cursor-crosshair" : "cursor-default",
             )}
           />
-          <span className="pointer-events-none absolute right-2 bottom-2 rounded bg-bg/85 px-1.5 py-0.5 font-mono text-caption text-fg-muted tabular">
-            {frameWidth}×{frameHeight}
-          </span>
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-border bg-fill-subtle p-4 text-center">
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-lg bg-fill-subtle p-4 text-center">
           <Globe size={18} className="text-fg-muted" />
           <div className="max-w-xs space-y-1">
             <p className="font-medium text-callout text-fg">Browser preview</p>
