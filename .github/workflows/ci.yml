@@ -169,7 +169,7 @@ jobs:
         runs-on: ubuntu-24.04
         # Healthy runs finish in ~6min. A hung runner or wedged test must
         # fail fast instead of burning the 6h default (seen 20min+ stuck).
-        timeout-minutes: 20
+        timeout-minutes: 25
         env:
             AFFECTED_PACKAGES: ${{ needs.changes.outputs.packages }}
         steps:
@@ -236,6 +236,10 @@ jobs:
                   cargo test --locked "${packages[@]}" -- "${bwrap_skips[@]}" \
                       --skip control_plane_tool_does_not_stall_while_reading_workspace_root \
                       --skip grep_stops_at_byte_cap_for_large_matching_lines
+
+            - name: Benchmark the data store
+              if: contains(env.AFFECTED_PACKAGES, '--workspace') || contains(env.AFFECTED_PACKAGES, '-p rustcode ')
+              run: cargo test --locked -p rustcode --lib data_store::bench_tests -- --ignored --nocapture
 
     lint:
         # Keep linting separate from the test job so the expensive compiler
