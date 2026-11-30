@@ -1351,9 +1351,9 @@ function onSessionUpdate(params: JsonObject) {
   }
   updateThread(sessionId, (t) => applyUpdate(t, update));
   if (update.kind === "toolCallUpdate" || update.kind === "toolCall") {
-    const item = get().threads[sessionId]?.items.find(
-      (item) => item.kind === "tool" && item.id === update.id,
-    );
+    const thread = get().threads[sessionId];
+    const index = thread?.toolIndex[update.id];
+    const item = index === undefined ? undefined : thread?.items[index];
     if (item?.kind === "tool" && item.status === "completed") {
       const pull = createdPull(item.input, item.output ?? "");
       const cwd = get().sessions.find((session) => session.id === sessionId)?.cwd;
