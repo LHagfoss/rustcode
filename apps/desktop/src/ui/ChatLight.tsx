@@ -2,12 +2,13 @@
 // the band an open thread's composer stands on. A turn ending plays a beat on the band: `done`
 // settles onto the composer, `fail` dips the light.
 
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { lazy, type RefObject, Suspense, useEffect, useRef, useState } from "react";
 import { useLiveBackdrop } from "../lib/backdrop/config";
 import { fieldBeat } from "../lib/backdrop/events";
 import { newThreadChoice, statusOf, useApp } from "../state/store";
 import { isRunning } from "../state/thread";
-import { LiveBackdrop } from "./LiveBackdrop";
+
+const LiveBackdrop = lazy(() => import("./LiveBackdrop").then((m) => ({ default: m.LiveBackdrop })));
 
 /** Whether any thread in this window is working: a new thread's light drifts quicker meanwhile. */
 function useAnyRunning() {
@@ -45,7 +46,9 @@ export function NewThreadLight() {
   if (!ready || cfg.source === "off") return null;
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0">
-      <LiveBackdrop surface="new" harness={harness} busy={busy} covered={covered} />
+      <Suspense fallback={null}>
+        <LiveBackdrop surface="new" harness={harness} busy={busy} covered={covered} />
+      </Suspense>
     </div>
   );
 }
@@ -86,7 +89,9 @@ export function ThreadLight({
   const height = `min(64%, ${Math.round(Math.max(0, stackHeight - 3) * 1.89)}px)`;
   return (
     <div aria-hidden className="rc-live-band rc-fade-in" style={{ height }}>
-      <LiveBackdrop surface="thread" harness={harness} status={status} covered={covered} />
+      <Suspense fallback={null}>
+        <LiveBackdrop surface="thread" harness={harness} status={status} covered={covered} />
+      </Suspense>
     </div>
   );
 }

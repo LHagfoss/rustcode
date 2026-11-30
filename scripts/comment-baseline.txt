@@ -30,7 +30,7 @@
 65 apps/desktop/src-tauri/src/updater.rs
 3 apps/desktop/src-tauri/src/url_scheme.rs
 9 apps/desktop/src-tauri/src/webview.rs
-20 apps/desktop/src/App.tsx
+19 apps/desktop/src/App.tsx
 2 apps/desktop/src/acp/jsonrpc.ts
 12 apps/desktop/src/acp/mock.machines.test.ts
 4 apps/desktop/src/acp/mock.notices.test.ts
@@ -181,7 +181,7 @@
 6 apps/desktop/src/smartui/host.ts
 5 apps/desktop/src/smartui/kit.ts
 7 apps/desktop/src/smartui/page.ts
-7 apps/desktop/src/smartui/parse.ts
+6 apps/desktop/src/smartui/parse.ts
 17 apps/desktop/src/smartui/selection.ts
 8 apps/desktop/src/smartui/shorthand.ts
 85 apps/desktop/src/smartui/smartui.test.ts

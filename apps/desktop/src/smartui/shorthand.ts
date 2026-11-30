@@ -4,42 +4,11 @@
 // the next `::` line or a line that starts with `<` ends it. Everything else is HTML
 // and passes through unchanged, as does a `<script>` or `<style>` body.
 
+import { BLOCKS, DIRECTIVE, isDirective } from "./directives";
+
+export { BLOCKS, isDirective };
+
 const TINTS = new Set(["ok", "warn", "bad", "info"]);
-/** Every block the shorthand knows, the catalog `smart_ui_check` and the skill name. */
-export const BLOCKS = new Set([
-  "title",
-  "head",
-  "h",
-  "p",
-  "callout",
-  "divider",
-  "tab",
-  "end",
-  "details",
-  "hero",
-  "stats",
-  "bars",
-  "progress",
-  "chart",
-  "heatmap",
-  "table",
-  "compare",
-  "list",
-  "kv",
-  "cards",
-  "steps",
-  "timeline",
-  "findings",
-  "files",
-  "tags",
-  "term",
-  "code",
-  "actions",
-  "form",
-  "sources",
-]);
-const DIRECTIVE = /^\s*::\s*([a-z]+)\b\s*(.*)$/;
-export const isDirective = (line: string) => BLOCKS.has(DIRECTIVE.exec(line)?.[1] ?? "");
 const ITEM = /^\s*[-*]\s+(.*)$/;
 const TINT_SUFFIX = /\s*\{(ok|warn|bad|info)\}\s*$/;
 const TINT_PREFIX = /^\s*\{(ok|warn|bad|info)\}(?:\s+|$)/;

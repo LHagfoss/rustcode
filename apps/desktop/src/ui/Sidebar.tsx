@@ -1,5 +1,7 @@
 import {
   Fragment,
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -116,7 +118,6 @@ import { SettingsButton } from "./MainHeader";
 import { HiddenDot, ProjectHeader } from "./ProjectHeader";
 import { Cluster, ClusterButton, cx, Pill, Skeleton, Tooltip } from "./primitives";
 import { RollingNumber } from "./RollingNumber";
-import { SettingsNav } from "./Settings";
 import { SidebarRowMotion } from "./SidebarRowMotion";
 import { SidebarSelection } from "./SidebarSelection";
 import { PendingRow, ROW_HEIGHT, ThreadRow } from "./SidebarThreadRow";
@@ -124,6 +125,8 @@ import { SidebarToolbar, ThreadSectionLabel } from "./SidebarToolbar";
 import { useThreadDrag } from "./sidebarDrag";
 import { LIGHTS_INSET, TitlebarRow } from "./Titlebar";
 import { UpdateRow } from "./Updates";
+
+const SettingsNav = lazy(() => import("./Settings").then((m) => ({ default: m.SettingsNav })));
 
 // The title row starts past the traffic lights and ends in the sidebar's toggle, so the sidebar
 // cannot be narrower than that row: the lights' inset, then room for the toggle.
@@ -1444,7 +1447,9 @@ export function Sidebar() {
           </div>
           {settingsOpen && (
             <div className={cx("absolute inset-0", mac ? "pt-4" : "pt-2")}>
-              <SettingsNav />
+              <Suspense fallback={null}>
+                <SettingsNav />
+              </Suspense>
             </div>
           )}
         </div>

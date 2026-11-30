@@ -140,6 +140,9 @@ jobs:
                   done
                   exit "$failed"
 
+            - name: Check startup bundle budget
+              run: bun run check:bundle
+
             # The release bundle's version comes from the root Cargo.toml
             # (scripts/bundle-version.ts); the build in build.yml relies on it.
             - name: Check the release version config
