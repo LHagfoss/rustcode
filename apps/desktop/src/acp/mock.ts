@@ -137,6 +137,7 @@ export class MockEngine {
     "workflow-kept-runs": 20,
     "workflow-token-budget": 0,
     "workflow-cost-budget-usd": 0,
+    "orchestration-cli-only": false,
   };
   /** The payload-capture switches (docs/data-store.md › Captured payloads), off as `config.toml` defaults them. */
   private payloadCapture = { providerPayloads: false, harnessRpcPayloads: false };
