@@ -22,13 +22,15 @@ import {
   useLocalIdentity,
   useMachines,
 } from "../state/machines";
+import { useMachineHarness } from "../state/settingsScope";
 import { openMachineSettings, openSettings, useApp } from "../state/store";
+import { HarnessIcon } from "./HarnessIcon";
 import { Settings } from "./icons";
 import { DeviceGlyphIcon } from "./MachineGlyph";
 import { MachineStatsPopover, Spark } from "./MachineStatsCard";
 import { ViewHeader } from "./MainHeader";
 import { machineStatus } from "./machineLabels";
-import { ChromeButton } from "./primitives";
+import { ChromeButton, Tooltip } from "./primitives";
 import { Action, Chip } from "./settingsKit";
 
 /** How often the list asks the shell which machines are connected. */
@@ -95,6 +97,32 @@ function LiveCells({ host }: { host: string }) {
   );
 }
 
+/** The harnesses a machine can run threads on now, as their marks only; one that needs a sign-in is drawn grey. */
+function HarnessMarks({ host }: { host: string }) {
+  const { snapshot } = useMachineHarness(host);
+  const ready = (snapshot?.harnesses ?? []).filter((harness) => harness.enabled && harness.installed);
+  if (!ready.length) return null;
+  return (
+    <span className="flex shrink-0 items-center gap-1">
+      {ready.map((harness) => (
+        <Tooltip
+          key={harness.id}
+          label={harness.auth === "needs_login" ? `${harness.name} · needs sign-in` : harness.name}
+        >
+          <span className="inline-flex" role="img" aria-label={harness.name}>
+            <HarnessIcon
+              id={harness.id}
+              name={harness.name}
+              size={14}
+              mono={harness.auth === "needs_login"}
+            />
+          </span>
+        </Tooltip>
+      ))}
+    </span>
+  );
+}
+
 function MachineLine({
   host,
   name,
@@ -112,7 +140,7 @@ function MachineLine({
 }) {
   return (
     <li className={`${GRID} border-border border-b px-3 py-3 last:border-b-0`}>
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 flex-col items-start gap-1">
         {online ? (
           <MachineStatsPopover
             host={host}
@@ -121,7 +149,7 @@ function MachineLine({
             trigger={
               <button
                 type="button"
-                className="flex min-w-0 items-center gap-2 font-medium text-callout text-fg hover:underline"
+                className="flex min-w-0 max-w-full items-center gap-2 font-medium text-callout text-fg hover:underline"
               >
                 {glyph}
                 <span className="truncate">{name}</span>
@@ -129,12 +157,15 @@ function MachineLine({
             }
           />
         ) : (
-          <span className="flex min-w-0 items-center gap-2 font-medium text-callout text-fg-muted">
+          <span className="flex min-w-0 max-w-full items-center gap-2 font-medium text-callout text-fg-muted">
             {glyph}
             <span className="truncate">{name}</span>
           </span>
         )}
-        {status}
+        <div className="flex min-w-0 max-w-full items-center gap-2 pl-6">
+          {status}
+          {online && <HarnessMarks host={host} />}
+        </div>
       </div>
       {online ? <LiveCells host={host} /> : <div className="col-span-5" />}
       <ChromeButton
