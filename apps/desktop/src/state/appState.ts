@@ -425,6 +425,7 @@ export interface AppState {
     | { kind: "inbox" }
     | { kind: "board" }
     | { kind: "loops" }
+    | { kind: "machines" }
     | { kind: "dashboard" }
     | { kind: "review"; threadId: string }
     | { kind: "compare"; fanOut: string };

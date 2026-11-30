@@ -23,7 +23,17 @@ const HEIGHT = 24;
 const NETWORK_FLOOR = 16 * 1024;
 
 /** Bars of `values` against `max`, newest at the right, over a dotted baseline. */
-function Spark({ values, max, tone, label }: { values: number[]; max: number; tone: string; label: string }) {
+export function Spark({
+  values,
+  max,
+  tone,
+  label,
+}: {
+  values: number[];
+  max: number;
+  tone: string;
+  label: string;
+}) {
   const width = STATS_HISTORY * BAR;
   const offset = width - values.length * BAR;
   return (

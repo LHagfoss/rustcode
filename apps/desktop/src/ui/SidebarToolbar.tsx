@@ -12,7 +12,7 @@ import {
 } from "../state/sidebarPrefs";
 import { setView, toast, useApp } from "../state/store";
 import { startNewThreadFromContext } from "../state/threadOpen";
-import { ArrowDownUp, Check, LayoutGrid, ListFilter, Repeat, SquarePen, X } from "./icons";
+import { ArrowDownUp, Check, LayoutGrid, ListFilter, Repeat, Server, SquarePen, X } from "./icons";
 import { cx, MenuContent, menuItem, menuLabel, menuSeparator, Tooltip } from "./primitives";
 import { SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 
@@ -72,6 +72,9 @@ export function SidebarToolbar() {
         </NavRow>
         <NavRow label="Jobs" current={view === "loops"} onClick={() => setView({ kind: "loops" })}>
           <Repeat size={14} />
+        </NavRow>
+        <NavRow label="Machines" current={view === "machines"} onClick={() => setView({ kind: "machines" })}>
+          <Server size={14} />
         </NavRow>
       </nav>
       {/* A hairline sets the actions apart from the list under them. */}

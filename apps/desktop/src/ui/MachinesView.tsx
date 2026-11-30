@@ -1,0 +1,253 @@
+/**
+ * Machines, beside Jobs in the sidebar: every machine this app reaches in one list, each with its
+ * live CPU, memory, network and disk (state/machineStats.ts). A row's name opens the full stats card;
+ * its gear opens the machine's settings. Offline machines stay listed, dimmed, with when they were
+ * last seen; adding and repairing machines stays in Settings › Machines.
+ */
+
+import { type ReactNode, useEffect, useState } from "react";
+import { currentPlatform } from "../lib/platform";
+import { hasShell } from "../lib/shell";
+import { formatBytes, formatUptime, useMachineStats } from "../state/machineStats";
+import {
+  LOCAL_MACHINE_ID,
+  lastSeen,
+  type Machine,
+  machineGlyph,
+  machineName,
+  machineTint,
+  platformIcon,
+  refreshMachines,
+  selfName,
+  useLocalIdentity,
+  useMachines,
+} from "../state/machines";
+import { openMachineSettings, openSettings, useApp } from "../state/store";
+import { Settings } from "./icons";
+import { DeviceGlyphIcon } from "./MachineGlyph";
+import { MachineStatsPopover, Spark } from "./MachineStatsCard";
+import { ViewHeader } from "./MainHeader";
+import { machineStatus } from "./machineLabels";
+import { ChromeButton } from "./primitives";
+import { Action, Chip } from "./settingsKit";
+
+/** How often the list asks the shell which machines are connected. */
+const MACHINES_POLL_MS = 5000;
+const NETWORK_FLOOR = 16 * 1024;
+const GRID =
+  "grid grid-cols-[minmax(0,1.4fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,1.4fr)_minmax(0,0.9fr)_minmax(0,0.8fr)_auto] items-center gap-4";
+
+const percent = (value: number) => (value < 10 ? `${value.toFixed(1)}%` : `${Math.round(value)}%`);
+
+function Cell({ value, detail, children }: { value: string; detail?: string; children?: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <span className="truncate text-callout text-fg tabular-nums">
+        {value}
+        {detail && <span className="text-fg-muted"> {detail}</span>}
+      </span>
+      {children}
+    </div>
+  );
+}
+
+function LiveCells({ host }: { host: string }) {
+  const { stats, error } = useMachineStats(host);
+  if (!stats) {
+    return <div className="col-span-5 truncate text-caption text-fg-muted">{error ?? "Measuring…"}</div>;
+  }
+  const { latest } = stats;
+  const memory = latest.memoryTotalBytes ? (100 * latest.memoryUsedBytes) / latest.memoryTotalBytes : 0;
+  const disk = latest.diskTotalBytes ? (100 * latest.diskUsedBytes) / latest.diskTotalBytes : 0;
+  const network = Math.max(NETWORK_FLOOR, ...stats.down);
+  return (
+    <>
+      <Cell value={percent(latest.cpuPercent)} detail={`of ${latest.cores}`}>
+        <Spark values={stats.cpu} max={100} tone="text-fg-muted" label="CPU use over the last minute" />
+      </Cell>
+      <Cell value={percent(memory)} detail={formatBytes(latest.memoryTotalBytes)}>
+        <Spark values={stats.memory} max={100} tone="text-fg-muted" label="Memory use over the last minute" />
+      </Cell>
+      <Cell
+        value={`↓ ${formatBytes(stats.down.at(-1) ?? 0)}/s`}
+        detail={`↑ ${formatBytes(stats.up.at(-1) ?? 0)}/s`}
+      >
+        <Spark
+          values={stats.down}
+          max={network}
+          tone="text-accent"
+          label="Download rate over the last minute"
+        />
+      </Cell>
+      <Cell value={latest.diskTotalBytes ? percent(disk) : "—"} detail={formatBytes(latest.diskTotalBytes)}>
+        <div className="flex h-6 items-end pb-0.5">
+          <div className="h-1 w-full overflow-hidden rounded-full bg-fill">
+            <div className="h-full rounded-full bg-fg-muted" style={{ width: `${Math.min(100, disk)}%` }} />
+          </div>
+        </div>
+      </Cell>
+      <Cell value={formatUptime(latest.uptimeSecs)}>
+        <span className="truncate text-caption text-fg-muted tabular-nums">
+          load {latest.load[0].toFixed(2)}
+        </span>
+      </Cell>
+    </>
+  );
+}
+
+function MachineLine({
+  host,
+  name,
+  glyph,
+  online,
+  status,
+  settingsId,
+}: {
+  host: string;
+  name: string;
+  glyph: ReactNode;
+  online: boolean;
+  status: ReactNode;
+  settingsId: string;
+}) {
+  return (
+    <li className={`${GRID} border-border border-b px-3 py-3 last:border-b-0`}>
+      <div className="flex min-w-0 items-center gap-2">
+        {online ? (
+          <MachineStatsPopover
+            host={host}
+            name={name}
+            tip="Live stats"
+            trigger={
+              <button
+                type="button"
+                className="flex min-w-0 items-center gap-2 font-medium text-callout text-fg hover:underline"
+              >
+                {glyph}
+                <span className="truncate">{name}</span>
+              </button>
+            }
+          />
+        ) : (
+          <span className="flex min-w-0 items-center gap-2 font-medium text-callout text-fg-muted">
+            {glyph}
+            <span className="truncate">{name}</span>
+          </span>
+        )}
+        {status}
+      </div>
+      {online ? <LiveCells host={host} /> : <div className="col-span-5" />}
+      <ChromeButton
+        label={`Settings for ${name}`}
+        tooltip="Machine settings"
+        onClick={() => openMachineSettings(settingsId)}
+      >
+        <Settings size={14} />
+      </ChromeButton>
+    </li>
+  );
+}
+
+function PeerLine({ machine, now }: { machine: Machine; now: number }) {
+  const status = machineStatus(machine);
+  const online = machine.state === "connected";
+  return (
+    <MachineLine
+      host={machine.id}
+      name={machineName(machine)}
+      glyph={<DeviceGlyphIcon glyph={machineGlyph(machine)} tint={machineTint(machine)} size={16} />}
+      online={online}
+      settingsId={machine.id}
+      status={
+        <>
+          <Chip tone={status.tone}>{status.label}</Chip>
+          {!online && (
+            <span className="truncate text-caption text-fg-faint">
+              {machine.lastConnectedAt
+                ? `Last seen ${lastSeen(machine.lastConnectedAt, now)}`
+                : "Not reached yet"}
+            </span>
+          )}
+        </>
+      }
+    />
+  );
+}
+
+export function MachinesView() {
+  const machines = useMachines((s) => s.machines);
+  const engine = useApp((s) => s.engine.phase);
+  const local = useLocalIdentity();
+  const [now, setNow] = useState(() => Date.now());
+  const platform = currentPlatform();
+
+  useEffect(() => {
+    if (!hasShell()) return;
+    void refreshMachines();
+    const timer = setInterval(() => {
+      void refreshMachines();
+      setNow(Date.now());
+    }, MACHINES_POLL_MS);
+    return () => clearInterval(timer);
+  }, []);
+
+  const online =
+    machines.filter((machine) => machine.state === "connected").length + (engine === "ready" ? 1 : 0);
+  const total = machines.length + 1;
+  const sorted = [...machines].sort(
+    (a, b) =>
+      Number(b.state === "connected") - Number(a.state === "connected") ||
+      machineName(a).localeCompare(machineName(b)),
+  );
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col bg-bg">
+      <ViewHeader />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-6 pt-2 pb-8">
+          <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+            <h1 className="font-semibold text-title tracking-tight text-fg">Machines</h1>
+            <div className="flex items-center gap-3">
+              <p className="text-callout text-fg-muted">
+                {online} of {total} online
+              </p>
+              <Action quiet size="sm" onClick={() => openSettings("machines")}>
+                Manage machines
+              </Action>
+            </div>
+          </div>
+          <div className="rounded-xl border border-border">
+            <div className={`${GRID} border-border border-b px-3 py-2 text-caption text-fg-muted`}>
+              <span>Machine</span>
+              <span>CPU</span>
+              <span>Memory</span>
+              <span>Network</span>
+              <span>Disk</span>
+              <span>Uptime</span>
+              <span className="w-[30px]" />
+            </div>
+            <ul>
+              <MachineLine
+                host=""
+                name={selfName()}
+                glyph={
+                  <DeviceGlyphIcon
+                    glyph={local.icon ?? platformIcon(platform === "mac" ? "macos" : platform)}
+                    tint={local.tint}
+                    size={16}
+                  />
+                }
+                online={engine === "ready"}
+                settingsId={LOCAL_MACHINE_ID}
+                status={<span className="shrink-0 text-caption text-fg-faint">This computer</span>}
+              />
+              {sorted.map((machine) => (
+                <PeerLine key={machine.id} machine={machine} now={now} />
+              ))}
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
