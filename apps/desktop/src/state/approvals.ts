@@ -354,12 +354,7 @@ export function answerSecret(request: PermissionRequest, value: string | null): 
       value === null
         ? "Declined"
         : `Secret ${request.secret.name}: ${secretTargets(request.secret).join("; ")}`;
-    set((s) => ({
-      resolvedApprovals: {
-        ...s.resolvedApprovals,
-        [request.sessionId]: { rpcId: request.rpcId, text, at: Date.now(), allowed: value !== null },
-      },
-    }));
+    settleLine(request, text, value !== null);
   }
   return answered;
 }
