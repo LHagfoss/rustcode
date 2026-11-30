@@ -20,6 +20,7 @@ mod native;
 mod notify;
 mod process;
 mod service;
+mod shell_hardening;
 mod smartui;
 mod system_setup;
 mod threads;
@@ -31,6 +32,7 @@ mod webview_watch;
 mod win_path;
 
 use engine::{Engine, EngineEvent};
+pub use shell_hardening::prepare_process;
 use std::sync::Arc;
 use tauri::ipc::Channel;
 use tauri::{Emitter, Manager, RunEvent, State};
@@ -80,7 +82,14 @@ fn engine_stop(engine: State<'_, EngineState>) {
 pub fn run() {
     crash_report::install_panic_hook();
     win_path::refresh_process_path();
-    let app = tauri::Builder::default()
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+    let mut builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder
+            .on_web_content_process_terminate(shell_hardening::on_web_content_process_terminate);
+    }
+    let app = builder
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             webview::show_main_window(app);
         }))
@@ -254,6 +263,7 @@ pub fn run() {
                     }
                 });
             }
+            shell_hardening::harden_webview_data_dir(app.handle());
             // The engine starts with the app, in parallel with the webview loading the UI.
             app.state::<EngineState>().prestart();
             computer_worker_host::start();
