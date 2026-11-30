@@ -56,7 +56,10 @@ test("always allows an edit from the Grant menu", async ({ page }) => {
   await expect(main.getByText("Allow edit src/app.ts?")).toBeVisible();
 
   await main.getByRole("button", { name: "Allow for longer" }).click();
-  await page.getByRole("menu", { name: "Allow for longer" }).getByRole("menuitem", { name: /^Always allow/ }).click();
+  await page
+    .getByRole("menu", { name: "Allow for longer" })
+    .getByRole("menuitem", { name: /^Always allow/ })
+    .click();
   await expect(main.getByRole("button", { name: /^Approve/ })).toHaveCount(0);
   await expect(main.getByText("Done. I updated the greeting in src/app.ts")).toBeVisible();
 });

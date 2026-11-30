@@ -59,7 +59,9 @@ test("unsettles a settled thread back into the list", async ({ page }) => {
   await settle.click();
 
   await expect(aside.getByRole("button", { name: /^Settled 7/ })).toBeVisible();
-  await expect(aside.getByRole("region", { name: "Threads" }).getByText("Add a dark mode toggle")).toBeVisible();
+  await expect(
+    aside.getByRole("region", { name: "Threads" }).getByText("Add a dark mode toggle"),
+  ).toBeVisible();
 });
 
 test("pins a thread to the top of the list", async ({ page }) => {
