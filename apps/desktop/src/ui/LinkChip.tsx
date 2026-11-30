@@ -1,9 +1,3 @@
-// A link as a compact chip, like the composer's slash-command token: the
-// site's favicon, or a globe when it has none, and the title on a tint of the
-// page's own colour. The metadata comes from the shell (never fetched by the
-// webview); until it arrives, or without it, the chip shows the host on a
-// neutral fill.
-
 import { useEffect, useState } from "react";
 import { type LinkMeta, linkChipLabel, linkMetaCached, loadLinkMeta } from "../lib/links";
 import { openExternal } from "../lib/native";
@@ -41,7 +35,6 @@ export function LinkChip({
 }) {
   const meta = useLinkMeta(url);
   const { title, host, showsHost, tag, github } = linkChipLabel(url, meta);
-  const tint = meta?.color;
   const inline = variant === "inline";
   const short = inline && !onRemove && !!github;
   const padding = inline ? "pr-[5px] pl-1" : "pr-1 pl-1.5";
@@ -79,17 +72,9 @@ export function LinkChip({
           // Reply chips are round and composer chips match the field's other tokens.
           inline ? "h-[18px] rounded-full align-middle" : "h-[21px] rounded-sm",
           onRemove && padding,
-          !tint && "bg-fill shadow-[inset_0_0_0_0.5px_var(--color-border)]",
+          "bg-fill shadow-[inset_0_0_0_0.5px_var(--color-border)]",
           className,
         )}
-        style={
-          tint
-            ? {
-                background: `color-mix(in srgb, ${tint} 14%, var(--color-fill))`,
-                boxShadow: `inset 0 0 0 0.5px color-mix(in srgb, ${tint} 35%, var(--color-border))`,
-              }
-            : undefined
-        }
       >
         <a
           href={url}
