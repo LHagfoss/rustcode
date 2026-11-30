@@ -288,23 +288,25 @@ export function App() {
               so it is never beside the board, the review or the compare view.
             */}
             <div className={cx("flex min-w-0 flex-1 flex-col", settings && "invisible")} inert={settings}>
-              {view.kind === "chat" ? (
-                <ChatView />
-              ) : view.kind === "inbox" ? (
-                <Inbox />
-              ) : (
-                <Suspense fallback={<div className="flex-1 bg-bg" />}>
-                  {view.kind === "board" && <Board />}
-                  {view.kind === "loops" && <Loops />}
-                  {view.kind === "machines" && <MachinesView />}
-                  {view.kind === "dashboard" && <Dashboard />}
-                  {view.kind === "review" && <Review key={view.threadId} threadId={view.threadId} />}
-                  {view.kind === "compare" && <Compare fanOut={view.fanOut} />}
-                </Suspense>
-              )}
+              <div key={view.kind} className="rc-in flex min-h-0 min-w-0 flex-1 flex-col">
+                {view.kind === "chat" ? (
+                  <ChatView />
+                ) : view.kind === "inbox" ? (
+                  <Inbox />
+                ) : (
+                  <Suspense fallback={<div className="flex-1 bg-bg" />}>
+                    {view.kind === "board" && <Board />}
+                    {view.kind === "loops" && <Loops />}
+                    {view.kind === "machines" && <MachinesView />}
+                    {view.kind === "dashboard" && <Dashboard />}
+                    {view.kind === "review" && <Review key={view.threadId} threadId={view.threadId} />}
+                    {view.kind === "compare" && <Compare fanOut={view.fanOut} />}
+                  </Suspense>
+                )}
+              </div>
             </div>
             {settings && (
-              <div className="absolute inset-0 flex">
+              <div className="rc-in absolute inset-0 flex">
                 <Suspense fallback={<div className="flex-1 bg-bg" />}>
                   <SettingsPage />
                 </Suspense>
