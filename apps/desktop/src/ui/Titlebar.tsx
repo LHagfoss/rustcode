@@ -15,7 +15,7 @@ import { cx } from "./primitives";
  * The sidebar keeps the native controls clear of its content; the inset also
  * leaves room for the show-sidebar control when the sidebar is hidden.
  */
-export const LIGHTS_INSET = 98;
+export const LIGHTS_INSET = 106;
 
 /**
  * The title row's height: the window's drag strip and the main column's header
