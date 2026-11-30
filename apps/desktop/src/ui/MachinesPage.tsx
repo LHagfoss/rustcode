@@ -71,8 +71,9 @@ import { AddMachineDialog } from "./AddMachineDialog";
 import { connectionDirection, peerInbound } from "./connectionDirection";
 import { ForwardTakeover } from "./ForwardTakeover";
 import { HubGroup } from "./HubGroup";
-import { Settings } from "./icons";
+import { Activity, Settings } from "./icons";
 import { DeviceGlyphIcon } from "./MachineGlyph";
+import { MachineStatsPopover } from "./MachineStatsCard";
 import { MachinesMap, SELF_NODE } from "./MachinesMap";
 import {
   knownMachine,
@@ -307,6 +308,7 @@ function ThisComputer() {
             Install server
           </Action>
         )}
+        {running && <MachineStatsButton host="" name={selfName()} />}
         <MachineSettingsButton name={selfName()} onClick={() => openMachineSettings(LOCAL_MACHINE_ID)} />
       </Row>
     </OpensSettings>
@@ -487,6 +489,7 @@ export function MachineRow({
             {status.kind === "connecting" ? "Retry now" : recoveryLabel(recovery)}
           </Action>
         ) : null}
+        {connected && <MachineStatsButton host={machine.id} name={name} />}
         <MachineSettingsButton name={name} onClick={() => openMachineSettings(machine.id)} />
       </Row>
     </OpensSettings>
@@ -507,6 +510,22 @@ function PairAgainAction({ machine }: { machine: Machine }) {
     >
       Pair again
     </Action>
+  );
+}
+
+/** A machine's live CPU, memory, network and disk, in a card beside the row. */
+function MachineStatsButton({ host, name }: { host: string; name: string }) {
+  return (
+    <MachineStatsPopover
+      host={host}
+      name={name}
+      align="end"
+      trigger={
+        <ChromeButton label={`Live stats for ${name}`} tooltip="Live stats">
+          <Activity size={14} />
+        </ChromeButton>
+      }
+    />
   );
 }
 

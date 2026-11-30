@@ -12,6 +12,7 @@ import {
   mockNameWins,
   mockRemote,
 } from "./mockMachineFixtures";
+import { mockMachineStats } from "./mockMachineStats";
 import type { HarnessSnapshot } from "./types";
 
 // The mock of a paired computer (`MockMachine`): its threads, settings and routes, as the
@@ -469,6 +470,9 @@ export class MockMachine {
         JSON.stringify({ jsonrpc: "2.0", id, result: { stopReason: "end_turn" } }),
       ];
       return reply.filter((x): x is string => x !== null);
+    }
+    if (frame.method === "_rustcode/machine/stats") {
+      return [JSON.stringify({ jsonrpc: "2.0", id, result: mockMachineStats() })];
     }
     if (frame.method === "_rustcode/settings/get") {
       const keys = arr(obj(frame.params)?.keys).flatMap((key) => (typeof key === "string" ? [key] : []));

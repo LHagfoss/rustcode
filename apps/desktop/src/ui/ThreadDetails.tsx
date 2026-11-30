@@ -3,7 +3,15 @@
 // branch), its uncommitted files, its pull requests, lineage, and activity (counts, tokens, cost,
 // age, context). The full diff and pull list open from their sections (ui/RightPanel.tsx).
 
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { pullErrorTitle } from "../acp/rustcode";
 import { modelName, projectName } from "../acp/types";
 import { STATUS_LABEL } from "../acp/v2";
@@ -22,6 +30,7 @@ import { statusOf } from "../state/threadStatus";
 import { DelegatePreview, delegateBranchCount } from "./DelegateTree";
 import { HarnessIcon } from "./HarnessIcon";
 import { ChevronDown, ChevronRight, CircleCheck, CircleSlash, CircleX, GitBranch, Laptop } from "./icons";
+import { MachineStatsPopover } from "./MachineStatsCard";
 import { PullRow } from "./OverviewPulls";
 import {
   FOLDED_EVENT,
@@ -185,7 +194,12 @@ export function ThreadDetails({ className }: { className?: string } = {}) {
             <span className="truncate">{account}</span>
           </Property>
         )}
-        <Property label="Machine">
+        <Property
+          label="Machine"
+          wrap={(body) => (
+            <MachineStatsPopover host={host} name={machineLabel} tip="Live stats" trigger={body} />
+          )}
+        >
           <Laptop size={14} className={icon} />
           <span className="truncate">{machineLabel}</span>
         </Property>
@@ -554,25 +568,29 @@ function Property({
   children,
   onClick,
   tip,
+  wrap,
 }: {
   label: string;
   children: ReactNode;
   onClick?: () => void;
   tip?: string;
+  /** Makes the value a button and hands it to a popover that opens from it. */
+  wrap?: (body: ReactElement) => ReactNode;
 }) {
   const value =
     "flex min-h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-callout text-fg";
-  const body = onClick ? (
-    <button type="button" onClick={onClick} className={cx(value, "hover:bg-fill-subtle")}>
-      {children}
-    </button>
-  ) : (
-    <div className={value}>{children}</div>
-  );
+  const body =
+    onClick || wrap ? (
+      <button type="button" onClick={onClick} className={cx(value, "hover:bg-fill-subtle")}>
+        {children}
+      </button>
+    ) : (
+      <div className={value}>{children}</div>
+    );
   return (
     <div className="flex items-center gap-1">
       <span className="w-24 shrink-0 px-2 text-callout text-fg-muted">{label}</span>
-      {tip ? <Tooltip label={tip}>{body}</Tooltip> : body}
+      {wrap ? wrap(body) : tip ? <Tooltip label={tip}>{body}</Tooltip> : body}
     </div>
   );
 }
