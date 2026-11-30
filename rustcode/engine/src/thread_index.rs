@@ -450,4 +450,49 @@ mod tests {
             .unwrap();
         assert!(migrate(&connection).unwrap_err().contains("recorded as"));
     }
+
+    #[test]
+    fn thread_index_queries_use_fts_and_primary_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let connection = open(&dir.path().join(INDEX_FILE)).unwrap();
+        let explain = |sql: &str| -> Vec<String> {
+            let mut stmt = connection
+                .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+                .unwrap();
+            let mut rows = stmt.raw_query();
+            let mut plan = Vec::new();
+            while let Some(row) = rows.next().unwrap() {
+                plan.push(row.get::<_, String>(3).unwrap());
+            }
+            plan
+        };
+
+        let lookup = explain("SELECT folder_mtime FROM threads WHERE id = ?1");
+        assert!(
+            lookup
+                .iter()
+                .any(|line| line.contains("INDEX sqlite_autoindex_threads_1")),
+            "expected primary-key index lookup:\n{lookup:#?}"
+        );
+
+        let search_plan = explain(
+            "SELECT t.id, t.title, snippet(messages_fts, 2, '', '', '…', 64), t.folder_mtime
+             FROM messages_fts JOIN threads t ON t.id = messages_fts.thread_id
+             WHERE messages_fts MATCH ?1
+             ORDER BY t.folder_mtime DESC
+             LIMIT ?2",
+        );
+        assert!(
+            search_plan
+                .iter()
+                .any(|line| line.contains("messages_fts VIRTUAL TABLE INDEX")),
+            "expected FTS5 index scan:\n{search_plan:#?}"
+        );
+        assert!(
+            search_plan
+                .iter()
+                .any(|line| line.contains("INDEX sqlite_autoindex_threads_1")),
+            "expected primary-key join into threads:\n{search_plan:#?}"
+        );
+    }
 }
