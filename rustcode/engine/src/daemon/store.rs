@@ -1479,4 +1479,87 @@ mod tests {
         assert_eq!(cancelled.error_class.as_deref(), Some("shutdown"));
         assert!(cancelled.started_at.is_none());
     }
+
+    #[test]
+    fn hot_job_store_queries_use_their_indexes() {
+        let store = JobStore::in_memory().unwrap();
+        let explain = |sql: &str| -> Vec<String> {
+            let mut stmt = store
+                .connection
+                .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+                .unwrap();
+            let mut rows = stmt.raw_query();
+            let mut plan = Vec::new();
+            while let Some(row) = rows.next().unwrap() {
+                plan.push(row.get::<_, String>(3).unwrap());
+            }
+            plan
+        };
+        let mut covered = std::collections::BTreeSet::new();
+        let mut check = |sql: &str, index: &str| {
+            covered.insert(index.to_owned());
+            let plan = explain(sql);
+            assert!(
+                plan.iter()
+                    .any(|line| line.contains(&format!("INDEX {index} "))
+                        || line.ends_with(&format!("INDEX {index}"))),
+                "expected `{index}` for `{sql}`, got:\n{plan:#?}"
+            );
+            let scans: Vec<&String> = plan
+                .iter()
+                .filter(|line| {
+                    line.starts_with("SCAN ")
+                        && !line.contains(" USING ")
+                        && !line.contains("CONSTANT ROW")
+                })
+                .collect();
+            assert!(
+                scans.is_empty(),
+                "unexpected full scan for `{sql}`:\n{plan:#?}"
+            );
+        };
+
+        check(
+            "SELECT payload FROM jobs WHERE id=?1",
+            "sqlite_autoindex_jobs_1",
+        );
+        check(
+            "SELECT payload FROM jobs WHERE paused=0 AND next_due<=?1 ORDER BY next_due,id",
+            "jobs_due",
+        );
+        check(
+            "SELECT payload FROM job_runs WHERE active=1",
+            "job_active_run",
+        );
+        check(
+            "SELECT EXISTS(SELECT 1 FROM job_runs WHERE job_id=?1 AND active=1)",
+            "job_active_run",
+        );
+        check(
+            "SELECT payload FROM job_runs WHERE job_id=?1 ORDER BY scheduled_order DESC,rowid DESC LIMIT ?2",
+            "run_history",
+        );
+        check(
+            "SELECT EXISTS(SELECT 1 FROM webhook_deliveries WHERE job_id=?1 AND delivery=?2)",
+            "sqlite_autoindex_webhook_deliveries_1",
+        );
+
+        let mut stmt = store
+            .connection
+            .prepare(
+                "SELECT name FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL ORDER BY name",
+            )
+            .unwrap();
+        let explicit: Vec<String> = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        for index in explicit {
+            assert!(
+                covered.contains(&index),
+                "daemon schema index `{index}` has no EXPLAIN QUERY PLAN check"
+            );
+        }
+    }
 }

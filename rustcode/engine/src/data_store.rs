@@ -35,6 +35,7 @@ use rusqlite::{
 use serde_json::{Value, json};
 
 mod migrations;
+mod queries;
 pub mod redact;
 use migrations::MIGRATIONS;
 mod links;
@@ -674,8 +675,7 @@ fn stored_cursor(
         Option<f64>,
     )> = connection
         .query_row(
-            "SELECT input_tokens, output_tokens, cached_tokens, cache_write_tokens, cost_usd
-                 FROM usage_cursors WHERE thread_id = ?1 AND harness = ?2 AND series = ?3",
+            queries::STORED_CURSOR_SQL,
             params![thread_id, harness, series],
             |row| {
                 Ok((
@@ -706,11 +706,9 @@ fn stored_cursor(
 /// Whether any series of this thread and harness has a cursor.
 fn has_cursor(connection: &Connection, thread_id: &str, harness: &str) -> Result<bool, String> {
     connection
-        .query_row(
-            "SELECT 1 FROM usage_cursors WHERE thread_id = ?1 AND harness = ?2 LIMIT 1",
-            params![thread_id, harness],
-            |_| Ok(()),
-        )
+        .query_row(queries::HAS_CURSOR_SQL, params![thread_id, harness], |_| {
+            Ok(())
+        })
         .optional()
         .map(|found| found.is_some())
         .map_err(|error| error.to_string())
@@ -876,10 +874,7 @@ pub fn recorded(
 ) -> Result<SessionUsage, String> {
     connection
         .query_row(
-            "SELECT COALESCE(SUM(input_tokens), 0), COALESCE(SUM(output_tokens), 0),
-                    COALESCE(SUM(cached_tokens), 0), COALESCE(SUM(cache_write_tokens), 0),
-                    COALESCE(SUM(cost_usd), 0.0), COUNT(*)
-             FROM turns WHERE thread_id = ?1 AND harness = ?2",
+            queries::RECORDED_TURNS_SQL,
             params![thread_id, harness],
             |row| {
                 let input: i64 = row.get(0)?;
@@ -908,10 +903,7 @@ pub fn recorded(
 
 fn remove_backfill(connection: &Connection, thread_id: &str) -> Result<(), String> {
     connection
-        .execute(
-            "DELETE FROM turns WHERE thread_id = ?1 AND status = 'backfill'",
-            [thread_id],
-        )
+        .execute(queries::REMOVE_BACKFILL_TURNS_SQL, [thread_id])
         .map_err(|error| error.to_string())?;
     Ok(())
 }
@@ -1015,7 +1007,7 @@ fn write_turn_in(transaction: &Connection, turn: &TurnRow) -> Result<(), String>
         .map_err(|error| error.to_string())?;
     let turn_id: i64 = transaction
         .query_row(
-            "SELECT id FROM turns WHERE thread_id = ?1 AND started_at = ?2",
+            queries::TURN_ID_BY_KEY_SQL,
             params![turn.thread_id, turn.started_at],
             |row| row.get(0),
         )
@@ -1023,7 +1015,7 @@ fn write_turn_in(transaction: &Connection, turn: &TurnRow) -> Result<(), String>
     // A re-recorded turn (a retried write) replaces its calls instead of
     // adding a second copy.
     transaction
-        .execute("DELETE FROM tool_calls WHERE turn_id = ?1", [turn_id])
+        .execute(queries::DELETE_TURN_TOOL_CALLS_SQL, [turn_id])
         .map_err(|error| error.to_string())?;
     for call in &turn.tool_calls {
         let mcp_server = call
@@ -1218,8 +1210,7 @@ pub fn record_pull_request_at(
     type Previous = (Option<String>, Option<String>, Option<i64>, Option<i64>);
     let previous: Option<Previous> = connection
         .query_row(
-            "SELECT head, failed_head, ci_failures, fix_rounds FROM thread_outcomes
-             WHERE thread_id = ?1 AND repo = ?2 AND pr_number = ?3",
+            queries::THREAD_OUTCOME_LOOKUP_SQL,
             params![thread_id, repo, number],
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )
@@ -1308,9 +1299,7 @@ pub fn record_pull_request_at(
         if outcome.reverts_number.is_some() || title.is_some() {
             connection
                 .execute(
-                    "UPDATE thread_outcomes SET reverted = 1, reverted_by = ?2
-                     WHERE repo = ?1 AND pr_number <> ?2 AND state = 'merged'
-                       AND (pr_number = ?3 OR (?4 IS NOT NULL AND title = ?4))",
+                    queries::THREAD_OUTCOME_MARK_REVERTED_SQL,
                     params![
                         repo,
                         number,
@@ -2688,15 +2677,7 @@ fn rfc3339_days_ago(now: chrono::DateTime<chrono::Utc>, days: i64) -> String {
 /// because this budget never deletes them.
 fn telemetry_bytes(connection: &Connection) -> Result<i64, String> {
     connection
-        .query_row(
-            "SELECT COALESCE((SELECT SUM(LENGTH(COALESCE(request_payload_json, '')) +
-                                       LENGTH(COALESCE(response_summary_json, '')))
-                               FROM provider_requests), 0)
-                  + COALESCE((SELECT SUM(LENGTH(COALESCE(payload_json, '')))
-                              FROM harness_rpc_messages), 0)",
-            [],
-            |row| row.get(0),
-        )
+        .query_row(queries::TELEMETRY_BYTES_SQL, [], |row| row.get(0))
         .map_err(|error| error.to_string())
 }
 
@@ -2706,10 +2687,7 @@ fn telemetry_bytes(connection: &Connection) -> Result<i64, String> {
 fn clear_noise_payloads(connection: &Connection) -> Result<usize, String> {
     let mut cleared = connection
         .execute(
-            "UPDATE harness_rpc_messages SET payload_json = NULL
-             WHERE payload_json IS NOT NULL
-               AND ((method GLOB '*/outputDelta' AND LENGTH(payload_json) > ?1)
-                    OR method = ?2 OR method = ?3)",
+            queries::CLEAR_NOISE_DELTA_SQL,
             params![
                 STREAMED_PAYLOAD_BODY_BYTES,
                 NOISE_METHODS[0],
@@ -2722,12 +2700,7 @@ fn clear_noise_payloads(connection: &Connection) -> Result<usize, String> {
     // A captured tool-call payload is not that, whatever its size, and stays.
     cleared += connection
         .execute(
-            "UPDATE harness_rpc_messages SET payload_json = NULL
-             WHERE payload_json IS NOT NULL AND method = 'session/update'
-               AND LENGTH(payload_json) > ?1
-               AND (payload_json LIKE '%\"sessionUpdate\":\"agent_message_chunk\"%'
-                    OR payload_json LIKE '%\"sessionUpdate\":\"agent_thought_chunk\"%'
-                    OR payload_json LIKE '%\"sessionUpdate\":\"user_message_chunk\"%')",
+            queries::CLEAR_NOISE_SESSION_UPDATE_SQL,
             [STREAMED_PAYLOAD_BODY_BYTES],
         )
         .map_err(|error| error.to_string())?;
@@ -2736,19 +2709,10 @@ fn clear_noise_payloads(connection: &Connection) -> Result<usize, String> {
 
 fn clear_payloads_before(connection: &Connection, cutoff: &str) -> Result<usize, String> {
     let mut cleared = connection
-        .execute(
-            "UPDATE provider_requests SET request_payload_json = NULL, response_summary_json = NULL
-             WHERE started_at < ?1
-               AND (request_payload_json IS NOT NULL OR response_summary_json IS NOT NULL)",
-            [cutoff],
-        )
+        .execute(queries::CLEAR_PROVIDER_PAYLOADS_BEFORE_SQL, [cutoff])
         .map_err(|error| error.to_string())?;
     cleared += connection
-        .execute(
-            "UPDATE harness_rpc_messages SET payload_json = NULL
-             WHERE at < ?1 AND payload_json IS NOT NULL",
-            [cutoff],
-        )
+        .execute(queries::CLEAR_RPC_PAYLOADS_BEFORE_SQL, [cutoff])
         .map_err(|error| error.to_string())?;
     Ok(cleared)
 }
@@ -2758,13 +2722,10 @@ fn clear_payloads_before(connection: &Connection, cutoff: &str) -> Result<usize,
 /// are never deleted by the retention pass.
 fn delete_rows_before(connection: &Connection, cutoff: &str) -> Result<usize, String> {
     let mut deleted = connection
-        .execute(
-            "DELETE FROM provider_requests WHERE started_at < ?1",
-            [cutoff],
-        )
+        .execute(queries::DELETE_PROVIDER_ROWS_BEFORE_SQL, [cutoff])
         .map_err(|error| error.to_string())?;
     deleted += connection
-        .execute("DELETE FROM harness_rpc_messages WHERE at < ?1", [cutoff])
+        .execute(queries::DELETE_RPC_ROWS_BEFORE_SQL, [cutoff])
         .map_err(|error| error.to_string())?;
     Ok(deleted)
 }
@@ -2802,40 +2763,20 @@ fn trim_to_budget(
 
 fn clear_oldest_payloads(connection: &Connection, batch: i64) -> Result<usize, String> {
     let mut cleared = connection
-        .execute(
-            "UPDATE provider_requests SET request_payload_json = NULL, response_summary_json = NULL
-             WHERE id IN (SELECT id FROM provider_requests
-                          WHERE request_payload_json IS NOT NULL
-                             OR response_summary_json IS NOT NULL
-                          ORDER BY started_at, id LIMIT ?1)",
-            [batch],
-        )
+        .execute(queries::CLEAR_OLDEST_PROVIDER_PAYLOADS_SQL, [batch])
         .map_err(|error| error.to_string())?;
     cleared += connection
-        .execute(
-            "UPDATE harness_rpc_messages SET payload_json = NULL
-             WHERE id IN (SELECT id FROM harness_rpc_messages
-                          WHERE payload_json IS NOT NULL ORDER BY at, id LIMIT ?1)",
-            [batch],
-        )
+        .execute(queries::CLEAR_OLDEST_RPC_PAYLOADS_SQL, [batch])
         .map_err(|error| error.to_string())?;
     Ok(cleared)
 }
 
 fn delete_oldest_rows(connection: &Connection, batch: i64) -> Result<usize, String> {
     let mut deleted = connection
-        .execute(
-            "DELETE FROM provider_requests WHERE id IN
-                (SELECT id FROM provider_requests ORDER BY started_at, id LIMIT ?1)",
-            [batch],
-        )
+        .execute(queries::DELETE_OLDEST_PROVIDER_ROWS_SQL, [batch])
         .map_err(|error| error.to_string())?;
     deleted += connection
-        .execute(
-            "DELETE FROM harness_rpc_messages WHERE id IN
-                (SELECT id FROM harness_rpc_messages ORDER BY at, id LIMIT ?1)",
-            [batch],
-        )
+        .execute(queries::DELETE_OLDEST_RPC_ROWS_SQL, [batch])
         .map_err(|error| error.to_string())?;
     Ok(deleted)
 }
@@ -3153,7 +3094,7 @@ pub fn activity_at_ordered(
     }
     let connection = open_readonly(path)?;
     let newest_sql = newest.then(|| {
-        ACTIVITY_SQL
+        queries::ACTIVITY_SQL
             .replace(
                 "(at, source, row_id) > (?2, ?3, ?4)",
                 "(?2 = '' OR (at, source, row_id) < (?2, ?3, ?4))",
@@ -3164,7 +3105,7 @@ pub fn activity_at_ordered(
             )
     });
     let mut statement = connection
-        .prepare(newest_sql.as_deref().unwrap_or(ACTIVITY_SQL))
+        .prepare(newest_sql.as_deref().unwrap_or(queries::ACTIVITY_SQL))
         .map_err(|error| error.to_string())?;
     // One more than the page, so `has_more` needs no second count.
     let mut rows = statement
@@ -3208,11 +3149,9 @@ pub(crate) fn last_account_at(path: &Path, harness: &str) -> Result<Option<Strin
     let connection = open_readonly(path)?;
     use rusqlite::OptionalExtension;
     connection
-        .query_row(
-            "SELECT account FROM turns WHERE harness = ?1 AND account IS NOT NULL AND account <> '' ORDER BY started_at DESC, id DESC LIMIT 1",
-            [harness],
-            |row| row.get::<_, String>(0),
-        )
+        .query_row(queries::LAST_ACCOUNT_SQL, [harness], |row| {
+            row.get::<_, String>(0)
+        })
         .optional()
         .map_err(query_error)
 }
@@ -3229,7 +3168,7 @@ fn last_provider_error_at(path: &Path, thread_id: &str) -> Result<Option<Value>,
     let connection = open_readonly(path)?;
     use rusqlite::OptionalExtension;
     connection.query_row(
-        "SELECT started_at, provider, model, status_code, error_kind, attempt FROM provider_requests WHERE thread_id = ?1 AND (error_kind IS NOT NULL OR status_code >= 400) ORDER BY started_at DESC, id DESC LIMIT 1",
+        queries::LAST_PROVIDER_ERROR_SQL,
         [thread_id],
         |row| Ok(json!({"at": row.get::<_, String>(0)?, "provider": row.get::<_, Option<String>>(1)?, "model": row.get::<_, Option<String>>(2)?, "status_code": row.get::<_, Option<i64>>(3)?, "error_kind": row.get::<_, Option<String>>(4)?, "attempt": row.get::<_, Option<i64>>(5)?})),
     ).optional().map_err(query_error)
@@ -3252,35 +3191,6 @@ fn activity_cursor(after: Option<&str>) -> Result<(String, String, i64), String>
     let row = row.parse::<i64>().map_err(|_| invalid())?;
     Ok((at.to_string(), source.to_string(), row))
 }
-
-/// The one statement behind [`activity`]: the three tables with the columns
-/// each source needs, and a row-value comparison for the cursor, so a page can
-/// neither repeat nor skip an item when two rows share a timestamp.
-const ACTIVITY_SQL: &str = "
-WITH merged AS (
-    SELECT 'event' AS source, id AS row_id, at AS at, event_type, fields_json,
-           NULL AS provider, NULL AS model, NULL AS status_code, NULL AS latency_ms,
-           NULL AS error_kind, NULL AS input_tokens, NULL AS output_tokens,
-           NULL AS cached_tokens, NULL AS direction, NULL AS message_kind,
-           NULL AS method, NULL AS byte_size, NULL AS attempt
-      FROM operational_events WHERE thread_id = ?1
-    UNION ALL
-    SELECT 'provider_request', id, started_at, NULL, NULL, provider, model, status_code,
-           latency_ms, error_kind, input_tokens, output_tokens, cached_tokens,
-           NULL, NULL, NULL, NULL, attempt
-      FROM provider_requests WHERE thread_id = ?1
-    UNION ALL
-    SELECT 'rpc_message', id, at, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-           NULL, direction, message_kind, method, byte_size, NULL
-      FROM harness_rpc_messages WHERE thread_id = ?1
-)
-SELECT source, row_id, at, event_type, fields_json, provider, model, status_code,
-       latency_ms, error_kind, input_tokens, output_tokens, cached_tokens, direction,
-       message_kind, method, byte_size, attempt
-  FROM merged
- WHERE (at, source, row_id) > (?2, ?3, ?4)
- ORDER BY at, source, row_id
- LIMIT ?5";
 
 /// One merged row as the item `read_activity` returns. `fields_json` was already
 /// redacted and bounded when it was written; it is re-parsed so the answer is
@@ -3398,3 +3308,7 @@ fn single_statement(sql: &str) -> bool {
 #[cfg(test)]
 #[path = "data_store_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "data_store/query_plan_tests.rs"]
+mod query_plan_tests;
