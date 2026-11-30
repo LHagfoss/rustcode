@@ -41,7 +41,7 @@ fn collect() -> Value {
         .ok()
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty());
-    let server_running = rustcode::orchestration::tool_socket::published_socket().is_some();
+    let server_running = rustcode::published_orchestrator_socket().is_some();
 
     json!({
         "version": env!("CARGO_PKG_VERSION"),
