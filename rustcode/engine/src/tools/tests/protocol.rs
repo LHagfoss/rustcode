@@ -2267,6 +2267,8 @@ fn harness_instructions_teach_smart_ui_from_the_setting() {
         ":: actions",
         ":: sources",
         "one short line",
+        "[label](url)",
+        "no HTML tags in a `::` block",
         "no colours, fonts or heights of your own",
         "data-rc-send",
         "No outer border",

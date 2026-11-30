@@ -163,6 +163,15 @@ describe("smart ui", () => {
     expect(parts).toEqual([{ kind: "ui", source: "<div>", complete: false, index: 0 }]);
   });
 
+  test("a closing fence with the next message glued on still closes the view", () => {
+    const parts = splitReply("Shipped.\n\n```rustcode-ui v1\n:: stats\n- 8 | PRs\n```Noted — all merged.");
+    expect(parts).toEqual([
+      { kind: "markdown", text: "Shipped.\n" },
+      { kind: "ui", source: ":: stats\n- 8 | PRs", complete: true, index: 0 },
+      { kind: "markdown", text: "Noted — all merged." },
+    ]);
+  });
+
   test("shorthand after a closed fence joins that view", () => {
     const reply =
       "Done.\n\n```rustcode-ui v1\n<div>hero</div>\n```\n\n:: bars Time\n- Build | 962\n\n:: callout info\nNo retries.\n\nThanks.";
