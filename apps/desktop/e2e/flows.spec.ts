@@ -1,0 +1,83 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+});
+
+function sidebar(page: Page) {
+  return page.getByRole("complementary", { name: "Threads" });
+}
+
+async function openThread(page: Page, title: string) {
+  await sidebar(page).getByText(title).click();
+}
+
+test("opens the Dashboard with activity and pull requests", async ({ page }) => {
+  await sidebar(page)
+    .getByRole("button", { name: /^Dashboard/ })
+    .click();
+  await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Activity" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Pull requests" })).toBeVisible();
+});
+
+test("opens Jobs with the jobs that need attention", async ({ page }) => {
+  await sidebar(page).getByRole("button", { name: /^Jobs/ }).click();
+  await expect(page.getByRole("heading", { name: "Jobs", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Needs attention" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Active" })).toBeVisible();
+});
+
+test("answers a question from Needs you", async ({ page }) => {
+  await sidebar(page).getByRole("button", { name: "Needs you 3" }).click();
+  const main = page.locator("main");
+  await expect(main.getByText("Which tone should the pricing blurbs use?")).toBeVisible();
+  const answer = main.getByRole("button", { name: /Plain and short/ });
+
+  await answer.click();
+  await expect(answer).toHaveCount(0);
+  await expect(sidebar(page).getByRole("button", { name: "Needs you 2" })).toBeVisible();
+});
+
+test("declines one of two pending approvals", async ({ page }) => {
+  await openThread(page, "Add the login form");
+  const main = page.locator("main");
+  await expect(main.getByText("Waiting for approval")).toHaveCount(2);
+
+  await main
+    .getByRole("button", { name: /^Decline/ })
+    .first()
+    .click();
+  await expect(main.getByText("Waiting for approval")).toHaveCount(1);
+});
+
+test("settles a thread from the sidebar", async ({ page }) => {
+  const aside = sidebar(page);
+  await expect(aside.getByRole("button", { name: "Settled 8" })).toBeVisible();
+  await aside.getByText("Bump the bun lockfile").hover();
+  await aside.getByRole("button", { name: "Settle", exact: true }).click();
+
+  await expect(aside.getByText("Bump the bun lockfile")).toHaveCount(0);
+  await expect(aside.getByRole("button", { name: "Settled 9" })).toBeVisible();
+});
+
+test("shows a thread's pull request and opens its changes", async ({ page }) => {
+  await openThread(page, "Add the login form");
+  await expect(page.getByText("feat(desktop): add the login form")).toBeVisible();
+  await expect(page.getByText("Checks failing")).toBeVisible();
+
+  await page.getByText("3 files", { exact: true }).click();
+  await expect(page.getByText("Changes (3)")).toBeVisible();
+  await expect(page.getByText("src/ui/Composer.tsx")).toBeVisible();
+});
+
+test("switches a thread's model", async ({ page }) => {
+  await openThread(page, "Add the login form");
+  const model = page.getByRole("button", { name: "Model", exact: true });
+  await expect(model).toContainText("GPT 6 Astra");
+
+  await model.click();
+  await page.getByRole("option", { name: "GPT 6 Luna" }).click();
+  await expect(model).toContainText("GPT 6 Luna");
+});
