@@ -507,4 +507,20 @@ pub(super) const MIGRATIONS: &[(i64, &str, &str)] = &[
          WHERE at IS NOT NULL
          GROUP BY day, COALESCE(NULLIF(harness_tool, ''), tool_name);",
     ),
+    (
+        18,
+        "hot_query_partial_indexes",
+        "CREATE INDEX IF NOT EXISTS turns_harness_account
+             ON turns(harness, started_at DESC, id DESC, account)
+             WHERE account IS NOT NULL AND account <> '';
+         CREATE INDEX IF NOT EXISTS harness_rpc_messages_payload
+             ON harness_rpc_messages(at)
+             WHERE payload_json IS NOT NULL;
+         CREATE INDEX IF NOT EXISTS harness_rpc_messages_payload_method
+             ON harness_rpc_messages(method)
+             WHERE payload_json IS NOT NULL;
+         CREATE INDEX IF NOT EXISTS provider_requests_payload
+             ON provider_requests(started_at)
+             WHERE request_payload_json IS NOT NULL OR response_summary_json IS NOT NULL;",
+    ),
 ];
