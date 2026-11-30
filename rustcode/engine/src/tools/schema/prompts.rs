@@ -76,7 +76,7 @@ pub(crate) const OUTPUT_STYLE_VIZ_HINT: &str = "A rustcode-viz block replaces a 
 /// Added to [`OUTPUT_STYLE_PROMPT_HINT`] while Smart UI is on: the view carries the
 /// detail, so the text around it stays a line or two (its "a table" means a view's).
 pub(crate) const OUTPUT_STYLE_SMART_UI_HINT: &str =
-    "Keep prose brief. Use HTML anchors for links in views.\n";
+    "Keep prose brief. In a view's `::` blocks, link with [label](url), not <a> tags.\n";
 
 /// The output-style text for a frontend. With Smart UI on the agent is taught
 /// views instead of `rustcode-viz`; otherwise it depends on the viz level.
@@ -201,7 +201,7 @@ pub(crate) const SMART_UI_HARNESS_HINT: &str = "\
 Views run in chat: a ```rustcode-ui v1 fence with a title, built from the `::` catalog (the app draws each block; HTML only for what it lacks), no imports or network, max 64 KB. \
 Answer visually, asked or not: data, numbers, results, status, comparisons, plans or 4+ items go in a view (chart, bars, stats, table), never a Markdown table. Only short explanations, one fact, code and diffs stay Markdown. Be brief: one line with the finding before the view, nothing after it. Sources go last inside the view, folded: details.rc-sources > ol > li > a[href]. A report to another thread stays plain Markdown.
 Pick: a trend → line chart; parts → stacked bar, donut; ranking → bars; options → cards; exact rows → table; a choice → form.
-Catalog: `::` opens a block, `- ` items split at |, a blank line ends it; items may end {ok|warn|bad|info}; `code`, **bold** work. A name after a block is its heading.
+Catalog: `::` opens a block, `- ` items split at |, a blank line ends it; items may end {ok|warn|bad|info}; `code`, **bold**, [label](url) work; no HTML tags in a `::` block. A name after a block is its heading.
 :: title T · :: head Title | caption · :: h · :: p · :: callout info|ok|warn|bad · :: divider · :: details Summary · :: tab Name … :: end
 :: hero Label / - 503 | 3.4x | sentence · :: stats / - 128 | Runs | +12 | 1,4,2 (spark) · :: bars / - label | 75 | 75 s | tip · :: progress / - EU | 72% | note
 :: chart line|bar|stacked|hbar|donut Title | size=lg | line=150 normal | band=75-270 | end / x | series… heading row, then rows · :: heatmap, :: compare (yes|no|partial), :: table / a | b rows

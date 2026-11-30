@@ -66,6 +66,13 @@ export function splitReply(text: string, done = true): Segment[] {
       continue;
     }
     flush();
+    const glued = end < 0 ? gluedClose(lines, i + 1, fence) : null;
+    if (glued) {
+      out.push({ kind, source: lines.slice(i + 1, glued.line).join("\n"), complete: true, index: block++ });
+      lines[glued.line] = glued.rest;
+      i = glued.line - 1;
+      continue;
+    }
     const body = lines.slice(i + 1, end < 0 ? lines.length : end).join("\n");
     out.push({ kind, source: body, complete: end >= 0, index: block++ });
     i = end < 0 ? lines.length : end;
@@ -75,6 +82,21 @@ export function splitReply(text: string, done = true): Segment[] {
 }
 
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})\s*(.*?)\s*$/;
+
+/**
+ * A view's closing fence with the next reply's text run onto its line
+ * ("```Noted — …"): when the harness joins two messages without a newline,
+ * the block would otherwise never close and show as unfinished source.
+ */
+function gluedClose(lines: string[], from: number, fence: string): { line: number; rest: string } | null {
+  for (let j = from; j < lines.length; j++) {
+    const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(lines[j]!);
+    if (m && m[1]![0] === fence[0] && m[1]!.length >= fence.length && m[2]!.trim()) {
+      return { line: j, rest: m[2]! };
+    }
+  }
+  return null;
+}
 
 function shorthandEnd(lines: string[], start: number): number {
   let i = start + 1;
