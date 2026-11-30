@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { expect, send, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -9,12 +9,6 @@ async function crashEngine(page: Page) {
   await page.evaluate(() =>
     (globalThis as unknown as { __mockEngine: { crash(): void } }).__mockEngine.crash(),
   );
-}
-
-async function send(page: Page, text: string) {
-  const composer = page.getByRole("textbox", { name: "Message" });
-  await composer.fill(text);
-  await composer.press("Enter");
 }
 
 const APPROVAL = "Allow edit src/app.ts?";
