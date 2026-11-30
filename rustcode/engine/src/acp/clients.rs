@@ -503,7 +503,7 @@ fn count_hosting(before: bool, after: bool) {
             HOSTING_APPS.fetch_add(1, Ordering::SeqCst);
         }
         (true, false) => {
-            let _ = HOSTING_APPS.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| {
+            let _ = HOSTING_APPS.try_update(Ordering::SeqCst, Ordering::SeqCst, |n| {
                 Some(n.saturating_sub(1))
             });
         }
