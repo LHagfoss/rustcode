@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, send, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -12,9 +12,7 @@ test("boots to an empty composer and the thread list", async ({ page }) => {
 });
 
 test("sends a message, approves the edit and finishes the turn", async ({ page }) => {
-  const composer = page.getByRole("textbox", { name: "Message" });
-  await composer.fill("Hello from e2e");
-  await composer.press("Enter");
+  await send(page, "Hello from e2e");
 
   const main = page.locator("main");
   await expect(main.getByText("Allow edit src/app.ts?")).toBeVisible();

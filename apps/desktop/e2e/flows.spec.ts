@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { expect, openThread, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -7,10 +7,6 @@ test.beforeEach(async ({ page }) => {
 
 function sidebar(page: Page) {
   return page.getByRole("complementary", { name: "Threads" });
-}
-
-async function openThread(page: Page, title: string) {
-  await sidebar(page).getByText(title).click();
 }
 
 test("opens the Dashboard with activity and pull requests", async ({ page }) => {
@@ -55,8 +51,9 @@ test("declines one of two pending approvals", async ({ page }) => {
 test("settles a thread from the sidebar", async ({ page }) => {
   const aside = sidebar(page);
   await expect(aside.getByRole("button", { name: "Settled 8" })).toBeVisible();
-  await aside.getByText("Bump the bun lockfile").hover();
-  await aside.getByRole("button", { name: "Settle", exact: true }).click();
+  const row = aside.locator("[data-sidebar-hover]").filter({ hasText: "Bump the bun lockfile" });
+  await row.hover();
+  await row.getByRole("button", { name: "Settle", exact: true }).click();
 
   await expect(aside.getByText("Bump the bun lockfile")).toHaveCount(0);
   await expect(aside.getByRole("button", { name: "Settled 9" })).toBeVisible();
