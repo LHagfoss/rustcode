@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { pullErrorTitle } from "../acp/rustcode";
 import { modelName, projectName } from "../acp/types";
 import { STATUS_LABEL } from "../acp/v2";
@@ -92,9 +93,59 @@ export function threadCounts(items: readonly TranscriptItem[]) {
   return { messages, tools, startedAt };
 }
 
+type ItemFacts = {
+  items?: readonly TranscriptItem[];
+  running: boolean;
+  counts: ReturnType<typeof threadCounts>;
+  entries: TurnEntry[];
+};
+const NO_ITEMS: readonly TranscriptItem[] = [];
+const NO_FACTS: ItemFacts = { running: false, counts: threadCounts([]), entries: [] };
+
+/**
+ * The counts and finished turns a thread's details show, as the same objects while they read the
+ * same: a streamed chunk replaces the items but changes neither, so the panel does not redraw.
+ */
+export function itemFacts(
+  last: ItemFacts,
+  items: readonly TranscriptItem[] | undefined,
+  running: boolean,
+): ItemFacts {
+  if (items === last.items && running === last.running) return last;
+  const counts = threadCounts(items ?? []);
+  const entries = turnEntries(items ?? [], running);
+  const sameCounts =
+    counts.messages === last.counts.messages &&
+    counts.tools === last.counts.tools &&
+    counts.startedAt === last.counts.startedAt;
+  const sameEntries = JSON.stringify(entries) === JSON.stringify(last.entries);
+  if (sameCounts && sameEntries) return { ...last, items, running };
+  return {
+    items,
+    running,
+    counts: sameCounts ? last.counts : counts,
+    entries: sameEntries ? last.entries : entries,
+  };
+}
+
 export function ThreadDetails({ className }: { className?: string } = {}) {
   const id = useApp((s) => s.selectedId);
-  const thread = useApp((s) => (s.selectedId ? s.threads[s.selectedId] : undefined));
+  const thread = useApp(
+    useShallow((s) => {
+      const t = s.selectedId ? s.threads[s.selectedId] : undefined;
+      return t
+        ? {
+            harness: t.harness,
+            cwd: t.cwd,
+            usage: t.usage,
+            enginePhase: t.enginePhase,
+            turnStartedAt: t.turn?.startedAt,
+            running: isRunning(t),
+            loading: isLoading(t),
+          }
+        : undefined;
+    }),
+  );
   const worktree = useApp((s) => (s.selectedId ? worktreeOf(s, s.selectedId) : undefined));
   const links = useApp((s) => s.links.links);
   const host = id ? splitThreadKey(id).host : "";
@@ -107,14 +158,20 @@ export function ThreadDetails({ className }: { className?: string } = {}) {
   );
   const harnessName = harnessId ? (harnessEntry?.name ?? harnessId) : undefined;
   const status = useApp((s) => (s.selectedId ? statusOf(s, s.selectedId) : "idle"));
-  const items = thread?.items;
-  const counts = useMemo(() => threadCounts(items ?? []), [items]);
-  const running = isRunning(thread) || isLoading(thread) || !!thread?.enginePhase || engineBusy(status);
-  const changes = useChanges(host ? undefined : thread?.cwd, isRunning(thread));
-  const entries = useMemo(() => turnEntries(items ?? [], running), [items, running]);
+  const running =
+    !!thread && (thread.running || thread.loading || !!thread.enginePhase || engineBusy(status));
+  const changes = useChanges(host ? undefined : thread?.cwd, !!thread?.running);
+  const derived = useRef<ItemFacts>(NO_FACTS);
+  const { counts, entries } = useApp(
+    useShallow((s) => {
+      const items = s.selectedId ? s.threads[s.selectedId]?.items : undefined;
+      derived.current = itemFacts(derived.current, items, running);
+      return { counts: derived.current.counts, entries: derived.current.entries };
+    }),
+  );
   const stored = useStoredTurns(id ?? undefined, entries.length);
   const turns = useMemo(() => withStoredTurns(entries, stored), [entries, stored]);
-  const liveStart = thread?.turn?.startedAt ?? thread?.enginePhase?.startedAt;
+  const liveStart = thread?.turnStartedAt ?? thread?.enginePhase?.startedAt;
   const now = useNow(liveStart !== undefined);
   const totals = useMemo(
     () =>
@@ -286,7 +343,7 @@ export function ThreadDetails({ className }: { className?: string } = {}) {
       <TurnsSection
         key={id}
         turns={turns}
-        items={items ?? []}
+        threadId={id}
         running={running}
         model={model}
         harness={harnessId}
@@ -382,7 +439,7 @@ function turnPrice(
 /** Finished turns, newest first. Open a row for its messages and calls. */
 function TurnsSection({
   turns: oldestFirst,
-  items,
+  threadId,
   running,
   model,
   harness,
@@ -391,7 +448,7 @@ function TurnsSection({
   onToggle,
 }: {
   turns: readonly TurnEntry[];
-  items: readonly TranscriptItem[];
+  threadId: string;
   running?: boolean;
   model?: string;
   harness?: string;
@@ -401,13 +458,14 @@ function TurnsSection({
   onToggle: (id: SectionId) => void;
 }) {
   const turns = useMemo(() => [...oldestFirst].reverse(), [oldestFirst]);
+  const [open, setOpen] = useState<string | null>(null);
+  const items = useApp((s) => (open ? s.threads[threadId]?.items : undefined)) ?? NO_ITEMS;
   const byEnd = useMemo(() => turnItemsByEnd(items, undefined, running), [items, running]);
   const ends = useMemo(() => {
     const map = new Map<string, Extract<TranscriptItem, { kind: "turnEnd" }>>();
     for (const item of items) if (item.kind === "turnEnd") map.set(item.id, item);
     return map;
   }, [items]);
-  const [open, setOpen] = useState<string | null>(null);
   const opened = open && open !== ALL ? turns.find((turn) => turn.id === open) : undefined;
   const openedEnd = opened ? ends.get(opened.id) : undefined;
   const logTurn = (turn: (typeof turns)[number]): LogTurn => ({ ...turn, items: byEnd[turn.id] ?? [] });

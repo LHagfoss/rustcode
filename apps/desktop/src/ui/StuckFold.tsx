@@ -1,6 +1,7 @@
 import type { Virtualizer } from "@tanstack/react-virtual";
-import { type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { observeSize } from "../lib/resize";
+import { useSettledState } from "../lib/useSettledState";
 import { cx } from "./primitives";
 import { ToolGroupRow, TurnFoldRow } from "./Rows";
 import type { Row } from "./Transcript";
@@ -8,6 +9,7 @@ import type { Row } from "./Transcript";
 type Stuck = { index: number; top: number };
 type Stack = { items: Stuck[]; height: number; left: number; width: number };
 const EMPTY: Stack = { items: [], height: 0, left: 0, width: 0 };
+const sameStack = (a: Stack, b: Stack) => JSON.stringify(a) === JSON.stringify(b);
 
 export function useStuckFold({
   rows,
@@ -39,7 +41,7 @@ export function useStuckFold({
   }, [rows]);
   const boxes = useRef<(HTMLDivElement | null)[]>([]);
   const moved = useRef(new Map<HTMLElement, number>());
-  const [stack, setStack] = useState<Stack>(EMPTY);
+  const [stack, setStack] = useSettledState<Stack>(EMPTY, sameStack);
 
   const updateStuck = useCallback(() => {
     const el = scrollRef.current;
@@ -70,7 +72,7 @@ export function useStuckFold({
           width: lane?.width ?? el.clientWidth,
         }
       : EMPTY;
-    setStack((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+    setStack(next);
 
     const line = el.getBoundingClientRect().top + topInset + offset + 8;
     const heads = new Set(el.querySelectorAll<HTMLElement>(".rc-sticky-head"));
@@ -90,7 +92,7 @@ export function useStuckFold({
       if (by) moved.current.set(head, by);
       else moved.current.delete(head);
     }
-  }, [ranges, topInset, virtualizer, scrollRef, innerRef]);
+  }, [ranges, topInset, virtualizer, scrollRef, innerRef, setStack]);
 
   useLayoutEffect(() => {
     updateStuck();
