@@ -67,6 +67,7 @@ pub(super) const READ: &[&str] = &[
     "_rustcode/harnesses/models",
     "_rustcode/environment/sync",
     "_rustcode/attachments/read",
+    "_rustcode/machine/stats",
 ];
 
 /// Methods a `threads` device may call besides [`READ`]: starting, driving

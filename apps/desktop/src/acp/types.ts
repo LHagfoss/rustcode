@@ -123,6 +123,8 @@ export const Method = {
    * `status`, and `claim` for the app on that machine.
    */
   machineUpdate: "_rustcode/machine/update",
+  /** A machine's live CPU, memory, disk and network (`engine/src/acp/machine_stats.rs`). */
+  machineStats: "_rustcode/machine/stats",
   /** The scheduler daemon's work, as `rc cron` asks it (`docs/daemon.md`). */
   scheduledList: "_rustcode/scheduled/list",
   scheduledCreate: "_rustcode/scheduled/create",
