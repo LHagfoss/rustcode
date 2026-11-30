@@ -488,7 +488,7 @@
 23 apps/desktop/src/ui/Lightbox.tsx
 6 apps/desktop/src/ui/LimitFallback.tsx
 5 apps/desktop/src/ui/LinkChip.test.ts
-27 apps/desktop/src/ui/LinkChip.tsx
+22 apps/desktop/src/ui/LinkChip.tsx
 14 apps/desktop/src/ui/Links.tsx
 12 apps/desktop/src/ui/LiveBackdrop.tsx
 6 apps/desktop/src/ui/LiveBackgroundGroup.tsx
