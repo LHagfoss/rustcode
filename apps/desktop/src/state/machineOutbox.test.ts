@@ -34,7 +34,7 @@ import {
   unsettleThreads,
   useApp,
 } from "./store";
-import { setWindowRoleForTests } from "./windowSync";
+import { setWindowRoleForTests } from "./windowRole";
 
 const STUDIO = "gw-8e1f4b7a5c2d4e6f";
 const ID = "mock-studio-1";

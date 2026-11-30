@@ -18,14 +18,12 @@ import {
 } from "./store";
 import { emptyThread, isLoaded, isRunning } from "./thread";
 import {
-  applyStorageChange,
-  applyWindowMessage,
-  dismissResolvedPermission,
   isPrimaryWindow,
   primaryWindowChanged,
   setWindowRoleForTests,
   whenPrimaryWindow,
-} from "./windowSync";
+} from "./windowRole";
+import { applyStorageChange, applyWindowMessage, dismissResolvedPermission } from "./windowSync";
 
 const until = async (check: () => boolean, ms = 4000) => {
   const start = Date.now();

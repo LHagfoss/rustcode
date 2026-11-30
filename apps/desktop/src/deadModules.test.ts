@@ -2,7 +2,8 @@
  * Every source module is reachable from the app's entry, so code a refactor stops using is
  * deleted with it instead of lingering as a file only its own test imports. A module is
  * reached through a static or dynamic import, an `export … from`, or a worker's
- * `new URL(…, import.meta.url)`, starting at `main.tsx` (what `index.html` loads).
+ * `new URL(…, import.meta.url)`, starting at `main.tsx` (what `index.html` loads). Test files and
+ * the `*.testkit.ts` helpers they share are not sources.
  */
 
 import { expect, test } from "bun:test";
@@ -18,7 +19,9 @@ function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) return sources(path);
-    return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) && !name.endsWith(".d.ts") ? [path] : [];
+    return /\.tsx?$/.test(name) && !/\.(test|testkit)\.tsx?$/.test(name) && !name.endsWith(".d.ts")
+      ? [path]
+      : [];
   });
 }
 

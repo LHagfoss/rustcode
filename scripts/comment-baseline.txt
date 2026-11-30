@@ -404,7 +404,7 @@
 16 apps/desktop/src/state/steerLinks.test.ts
 8 apps/desktop/src/state/stopTrace.store.test.ts
 7 apps/desktop/src/state/stopTrace.ts
-387 apps/desktop/src/state/store.test.ts
+162 apps/desktop/src/state/store.test.ts
 99 apps/desktop/src/state/store.ts
 13 apps/desktop/src/state/streamRenders.test.ts
 4 apps/desktop/src/state/themeActions.ts

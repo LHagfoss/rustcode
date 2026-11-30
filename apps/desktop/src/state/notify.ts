@@ -15,7 +15,7 @@ import {
   playNotificationSound,
 } from "../lib/notifySound";
 import { shellCall } from "../lib/shell";
-import { isPrimaryWindow } from "./windowSync";
+import { isPrimaryWindow } from "./windowRole";
 
 /** What a thread has to tell the user about. */
 export type NotifyKind = "approval" | "question" | "limit" | "failed" | "finished";
