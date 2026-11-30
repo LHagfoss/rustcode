@@ -760,7 +760,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   theme, harness-switch or steering notice); an error about a thread's turn
   stays an error card over the composer. No banners.
 - **Title row:** the window's title row is one row (48px on macOS, 36px elsewhere) with no brand in it:
-  the traffic lights (`trafficLightPosition` x 19, y 26, centred on the row) and the
+  the traffic lights (`trafficLightPosition` x 27, y 34, centred on the row) and the
   sidebar's toggle with **Settings** beside it (the same two buttons, in the same place, whether the sidebar is open or hidden; Settings shows a small amber dot while a paired machine is not connected); the main column's header shares its
   height and line (`ui/Titlebar.tsx`). The app's name and version live in
   Settings › About.
