@@ -24,6 +24,8 @@ const TEST_BUDGET: BundleBudget = {
   maxStartupCssGzipBytes: 1024,
   forbiddenStartupPatterns: [/^Settings-/i, /mermaid/i],
   requiredLazyChunks: ["Settings-"],
+  maxChunkRawBytes: 1024,
+  oversizedLazyChunks: [{ prefix: "elk-", maxRawBytes: 4096 }],
 };
 
 describe("bundle-budget", () => {
@@ -96,6 +98,24 @@ describe("bundle-budget", () => {
           maxEntryJsGzipBytes: 20,
         });
         expect(report.violations.some((v) => v.includes("Entry JS gzip"))).toBe(true);
+      },
+    );
+  });
+
+  test("flags a chunk over the raw-size ceiling unless it has its own", () => {
+    const html = `<script type="module" src="/assets/index-1.js"></script>`;
+    withTempDist(
+      html,
+      {
+        "index-1.js": "console.log('entry');",
+        "Settings-1.js": "x".repeat(2048),
+        "elk-1.js": "x".repeat(2048),
+      },
+      (dir) => {
+        const report = evaluateBundleBudget(dir, TEST_BUDGET);
+        expect(report.violations.filter((v) => v.includes("ceiling"))).toEqual([
+          'Chunk "Settings-1.js" is 2.0 KiB raw, over its 1.0 KiB ceiling',
+        ]);
       },
     );
   });
