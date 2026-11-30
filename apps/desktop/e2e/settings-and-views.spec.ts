@@ -57,8 +57,10 @@ test("renders a lazy-loaded Smart UI table view in a sandboxed frame and switche
 
   const view = group.frameLocator("iframe");
   await expect(view.getByText("Files in question answers")).toBeVisible();
-  await view.getByRole("tab", { name: "Closed" }).click();
-  await expect(view.getByText("Nothing closed yet")).toBeVisible();
+  await expect(async () => {
+    await view.getByRole("tab", { name: "Closed" }).click();
+    await expect(view.getByText("Nothing closed yet")).toBeVisible({ timeout: 1000 });
+  }).toPass();
 });
 
 test("renders lazy-loaded VizView charts and checklists", async ({ page }) => {
