@@ -6,7 +6,9 @@
 //! every call ([`SessionClients::request`]), so it follows the session from
 //! one connection to another.
 
-use agent_client_protocol::UntypedMessage;
+use std::sync::Arc;
+
+use agent_client_protocol::{ErrorCode, UntypedMessage};
 use serde_json::Value;
 
 use super::clients::{Capability, SessionClients};
@@ -72,6 +74,19 @@ impl crate::preview::PreviewClient for AcpClientRequests {
 /// How long a call whose connection dropped waits for the app to reconnect.
 const RECONNECT_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
+/// Sends approval cards for engine-handled orchestration calls through the
+/// session's client registry, waiting for a client to attach if none is connected.
+fn permission_asker(clients: SessionClients) -> crate::orchestration::ask_user::Asker {
+    Arc::new(move |mut request| {
+        let clients = clients.clone();
+        Box::pin(async move {
+            request.session_id = clients.session_id().to_owned().into();
+            let _waiting = crate::thread_status::waiting(clients.session_id());
+            clients.request_approval(request).await.ok()
+        })
+    })
+}
+
 /// The engine's own answer to an orchestration call (`orchestration::local`).
 async fn answer_locally(clients: &SessionClients, params: &Value) -> Value {
     let tool = params
@@ -84,14 +99,36 @@ async fn answer_locally(clients: &SessionClients, params: &Value) -> Value {
         .filter(Value::is_object)
         .unwrap_or_else(|| serde_json::json!({}));
     let cancel = tokio_util::sync::CancellationToken::new();
-    crate::orchestration::local::answer_json(clients.session_id(), &cancel, tool, &args).await
+    crate::orchestration::local::answer_json_with_asker(
+        clients.session_id(),
+        &cancel,
+        tool,
+        &args,
+        Some(permission_asker(clients.clone())),
+    )
+    .await
+}
+
+/// Whether `error` indicates the client's transport closed before answering.
+fn is_transport_drop(error: &agent_client_protocol::Error) -> bool {
+    agent_client_protocol::is_incoming_transport_closed(error)
+        || (error.code == ErrorCode::InternalError
+            && error
+                .data
+                .as_ref()
+                .and_then(Value::as_str)
+                .is_some_and(|detail| {
+                    detail.starts_with("failed to send outgoing request")
+                        || detail.contains("receiver is gone")
+                        || detail.contains("channel closed")
+                }))
 }
 
 /// An orchestration call that lost the app's connection ("Incoming transport
 /// closed") and is safe to send again: it reads, or sets a value.
 fn repeats_after_drop(method: &str, params: &Value, error: &agent_client_protocol::Error) -> bool {
     method == crate::orchestration::METHOD
-        && agent_client_protocol::is_incoming_transport_closed(error)
+        && is_transport_drop(error)
         && params
             .get("tool")
             .and_then(Value::as_str)
@@ -99,7 +136,8 @@ fn repeats_after_drop(method: &str, params: &Value, error: &agent_client_protoco
 }
 
 /// Sends the call once more to the app when it reconnects within
-/// [`RECONNECT_WAIT`], and answers it from the engine otherwise.
+/// [`RECONNECT_WAIT`], and answers it from the engine otherwise (including when
+/// the retried send hits a second connection drop).
 async fn retry_after_drop(
     clients: &SessionClients,
     method: &'static str,
@@ -113,11 +151,12 @@ async fn retry_after_drop(
     if clients.requester(Some(need)).is_none() {
         return Ok(answer_locally(clients, &params).await);
     }
-    let message = UntypedMessage::new(method, params).map_err(|error| error.to_string())?;
-    clients
-        .request(Some(need), message)
-        .await
-        .map_err(|error| error.to_string())
+    let message = UntypedMessage::new(method, params.clone()).map_err(|error| error.to_string())?;
+    match clients.request(Some(need), message).await {
+        Ok(answer) => Ok(answer),
+        Err(error) if is_transport_drop(&error) => Ok(answer_locally(clients, &params).await),
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 fn client_for(
@@ -221,6 +260,19 @@ mod tests {
         ));
         assert!(!crate::orchestration::mcp_server::repeats_safely(
             "merge_when_green"
+        ));
+        let channel_closed = agent_client_protocol::Error::internal_error().data("channel closed");
+        let send_failed = agent_client_protocol::Error::internal_error()
+            .data("failed to send outgoing request: broken pipe");
+        assert!(repeats_after_drop(
+            method,
+            &call("update_session"),
+            &channel_closed
+        ));
+        assert!(repeats_after_drop(
+            method,
+            &call("update_session"),
+            &send_failed
         ));
     }
 
