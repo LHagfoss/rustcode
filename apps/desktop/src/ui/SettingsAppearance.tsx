@@ -239,7 +239,7 @@ export function AppearancePage() {
               ? () => setTextSize(SETTINGS_DEFAULTS.textSize)
               : undefined
           }
-          subtitle="Larger sizes scale the chat and sidebar text."
+          subtitle="Applies to chat and the sidebar."
         >
           <Choice
             label="Text size"
@@ -279,7 +279,6 @@ export function AppearancePage() {
                 ? () => setTransparency(SETTINGS_DEFAULTS.transparency)
                 : undefined
             }
-            subtitle="How much of the window shows through the sidebar."
           >
             <Slider
               label="Transparency"
