@@ -1288,14 +1288,14 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         && let Some(op) = crate::manage_command::mcp_op(command)
     {
         if let Err(error) = crate::manage_command::capability(op, false).await {
-            eprintln!("rustcode mcp: {error}");
+            eprintln!("rc mcp: {error}");
             std::process::exit(1);
         }
         return Ok(());
     }
     if let Some(crate::cli::Commands::Mcp { command }) = cli_args.command.as_ref() {
         if let Err(error) = run_mcp_command(command, &std::env::current_dir()?) {
-            eprintln!("rustcode mcp: {error}");
+            eprintln!("rc mcp: {error}");
             std::process::exit(1);
         }
         return Ok(());
