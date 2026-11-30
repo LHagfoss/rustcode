@@ -4,9 +4,6 @@
  */
 export const SIDEBAR_ROW_RADIUS = "rounded-lg";
 
-/** A row's fill on hover and while pressed, for a row that draws its own background. */
-export const SIDEBAR_ROW_HOVER = "hover:bg-fill active:bg-fill-strong";
-
 /** The fill of the row that is open: the current view or the selected thread. */
 export const SIDEBAR_ROW_CURRENT = "bg-fill-strong glass-filter";
 
