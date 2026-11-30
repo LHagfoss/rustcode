@@ -1953,3 +1953,7 @@ mod tests;
 #[cfg(test)]
 #[path = "data_store/query_plan_tests.rs"]
 mod query_plan_tests;
+
+#[cfg(test)]
+#[path = "data_store/bench_tests.rs"]
+mod bench_tests;
