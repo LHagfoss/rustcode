@@ -15,7 +15,7 @@ use std::{
 
 pub const TOOL_NAME: &str = "request_secret";
 pub fn schema() -> Value {
-    json!({"type":"object","properties":{"name":{"type":"string","pattern":"^[A-Za-z_][A-Za-z0-9_]*$"},"reason":{"type":"string","minLength":1},"destination":{"type":"string","minLength":1},"env":{"type":"boolean"},"url":{"type":"string","pattern":"^https?://\\S+$"}},"required":["name","reason"],"additionalProperties":false})
+    json!({"type":"object","properties":{"name":{"type":"string","pattern":"^[A-Za-z_][A-Za-z0-9_]*$"},"reason":{"type":"string","minLength":1},"destination":{"type":"string","minLength":1},"env":{"type":"boolean"},"url":{"type":"string"}},"required":["name","reason"],"additionalProperties":false})
 }
 
 /// Secrets a thread received as environment variables (`env: true`). They live
