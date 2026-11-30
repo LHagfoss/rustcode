@@ -325,7 +325,7 @@ jobs:
               shell: bash
               run: |
                   read -ra packages <<< "$AFFECTED_PACKAGES"
-                  cargo clippy --locked "${packages[@]}" -- -A warnings -D clippy::correctness -D dead_code
+                  cargo clippy --locked "${packages[@]}" --all-targets -- -A warnings -D clippy::correctness -D dead_code -D unused_imports -D deprecated
 
             - name: Check the TUI stays behind the frontend seam
               if: needs.changes.outputs.code == 'true'
