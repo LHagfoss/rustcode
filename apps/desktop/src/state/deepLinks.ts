@@ -16,7 +16,7 @@ import {
   toast,
   useApp,
 } from "./store";
-import { isPrimaryWindow } from "./windowSync";
+import { isPrimaryWindow } from "./windowRole";
 
 export function openDeepLink(raw: string): void {
   const link = parseDeepLink(raw);

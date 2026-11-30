@@ -21,7 +21,7 @@ import {
 } from "./store";
 import { splitThreadKey, threadKey } from "./threadKeys";
 import { isTombstoned, keptUnlisted } from "./threadListGuards";
-import { isPrimaryWindow } from "./windowSync";
+import { isPrimaryWindow } from "./windowRole";
 
 // Read through `useApp` at call time: store.ts imports this module, so `useApp` is not defined yet
 // while this one loads.

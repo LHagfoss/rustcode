@@ -404,8 +404,13 @@
 16 apps/desktop/src/state/steerLinks.test.ts
 8 apps/desktop/src/state/stopTrace.store.test.ts
 7 apps/desktop/src/state/stopTrace.ts
-387 apps/desktop/src/state/store.test.ts
+150 apps/desktop/src/state/store.controller.test.ts
+20 apps/desktop/src/state/store.merge.test.ts
+35 apps/desktop/src/state/store.restart.test.ts
+162 apps/desktop/src/state/store.test.ts
+1 apps/desktop/src/state/store.testkit.ts
 99 apps/desktop/src/state/store.ts
+19 apps/desktop/src/state/store.wake.test.ts
 13 apps/desktop/src/state/streamRenders.test.ts
 4 apps/desktop/src/state/themeActions.ts
 41 apps/desktop/src/state/thread.test.ts

@@ -28,7 +28,7 @@ import {
 import { deliverPendingRevocations } from "./revokeEverywhere";
 import { connectionFor } from "./store";
 import { LOCAL_HOST } from "./threadKeys";
-import { isPrimaryWindow } from "./windowSync";
+import { isPrimaryWindow } from "./windowRole";
 
 /**
  * The wire name of the machine sync. It keeps the word "environment" on purpose: older paired

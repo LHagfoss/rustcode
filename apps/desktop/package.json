@@ -14,7 +14,7 @@
     "typecheck": "tsc --noEmit -p .",
     "lint": "biome check --error-on-warnings src scripts e2e playwright.config.ts playwright.webkit.config.ts",
     "format": "biome check --write src scripts e2e playwright.config.ts playwright.webkit.config.ts",
-    "test": "bun test src scripts",
+    "test": "bun test src scripts --parallel",
     "tauri": "tauri",
     "bundle:engine": "bun scripts/bundle-engine.ts",
     "bundle": "bun scripts/bundle-engine.ts --release && bun run bundle:app",

@@ -31,6 +31,7 @@ import { notifySidebarPrefs } from "./sidebarPrefs";
 import { applySyncedStorage } from "./storageSync";
 import { refreshSessions, updateThread, useApp } from "./store";
 import { beginTurn, finishTurn, isRunning } from "./thread";
+import { primaryWindowChanged, setCurrentWindowLabel } from "./windowRole";
 
 /** Tauri event emitted when another window answers an in-flight permission prompt. */
 export const PERMISSION_RESOLVED_EVENT = "rustcode:permission-resolved";
@@ -53,66 +54,7 @@ export type WindowSyncMessage =
   | { type: "permission:resolved"; rpcId: number | string }
   | { type: "sessions:refresh" };
 
-let currentWindowLabel: string | null = null;
-let primaryWindowLabel: string | null = "main";
 let channel: BroadcastChannel | null = null;
-
-let roleKnown = !isTauri();
-let roleChanges = 0;
-let waitingForPrimary: (() => void)[] = [];
-
-/** Overrides the window role state for unit tests. */
-export function setWindowRoleForTests(current: string | null, primary: string | null, known = true): void {
-  currentWindowLabel = current;
-  primaryWindowLabel = primary;
-  roleKnown = known;
-  roleChanges = 0;
-  waitingForPrimary = [];
-}
-
-/** Whether this window's primary/secondary role has been resolved. */
-export function isWindowRoleKnown(): boolean {
-  return roleKnown;
-}
-
-/** How many primary-window role updates this window has observed. */
-export function primaryRoleChanges(): number {
-  return roleChanges;
-}
-
-/**
- * Run `start` in the primary window only: now when this window is primary, else once it becomes
- * primary (the one before it closed). Background loops that talk to every machine start this way,
- * so a second window does not run them twice.
- */
-export function whenPrimaryWindow(start: () => void): void {
-  if (roleKnown && isPrimaryWindow()) start();
-  else waitingForPrimary.push(start);
-}
-
-/** The window's role is known or changed: start what waits for the primary window. */
-export function primaryWindowChanged(primary: string | null): void {
-  if (primary) primaryWindowLabel = primary;
-  roleKnown = true;
-  roleChanges += 1;
-  if (!isPrimaryWindow()) return;
-  const waiting = waitingForPrimary;
-  waitingForPrimary = [];
-  for (const start of waiting) start();
-}
-
-/** Whether this window is currently the primary app window for background side effects. */
-export function isPrimaryWindow(): boolean {
-  if (!isTauri()) {
-    if (currentWindowLabel !== null && primaryWindowLabel !== null) {
-      return currentWindowLabel === primaryWindowLabel;
-    }
-    return true;
-  }
-  if (!roleKnown) return false;
-  if (!currentWindowLabel || !primaryWindowLabel) return true;
-  return currentWindowLabel === primaryWindowLabel;
-}
 
 function parseJson<T>(raw: string | null, fallback: T): T {
   if (!raw) return fallback;
@@ -378,7 +320,7 @@ export function startWindowSync(): () => void {
           import("@tauri-apps/api/core"),
         ]);
         if (!live) return;
-        currentWindowLabel = getCurrentWindow().label;
+        setCurrentWindowLabel(getCurrentWindow().label);
         const primary = await invoke<string | null>("primary_window_label").catch(() => null);
         primaryWindowChanged(primary);
 
