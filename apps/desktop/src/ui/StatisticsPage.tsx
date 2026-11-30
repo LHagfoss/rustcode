@@ -80,17 +80,22 @@ const costsOf = costOfRows;
 /** A row's best known cost, or -1 so an unknown row ranks after every known one. */
 const rankOf = (cost: CostTotals | undefined): number => cost?.usd ?? -1;
 
+const hasCostToReview = (cost: CostTotals): boolean => cost.usd !== 0 || cost.unknownTurns > 0;
+
 /** Harnesses and their models by cost, costliest first: the bar and the table share this order. */
 function rankGroups(groups: HarnessTotal[], costs: Map<string, CostTotals>): HarnessTotal[] {
   return groups
+    .filter((group) => hasCostToReview(group.cost))
     .map((group) => ({
       ...group,
-      models: [...group.models].sort(
-        (one, other) =>
-          rankOf(other.cost) - rankOf(one.cost) ||
-          usedTokens(other.totals) - usedTokens(one.totals) ||
-          one.model.localeCompare(other.model),
-      ),
+      models: group.models
+        .filter((model) => hasCostToReview(model.cost))
+        .sort(
+          (one, other) =>
+            rankOf(other.cost) - rankOf(one.cost) ||
+            usedTokens(other.totals) - usedTokens(one.totals) ||
+            one.model.localeCompare(other.model),
+        ),
     }))
     .sort(
       (one, other) =>
@@ -396,7 +401,7 @@ export function StatisticsPage() {
         <Group
           title="Cost by harness and model"
           footer={`≈ marks an estimate at API list prices on ${PRICE_DATE}.`}
-          hint="The bar is each harness's share of the period's cost; picking a name in the legend takes it off the bar. A row with neither number has no bar."
+          hint="Select a harness in the legend to toggle its share of spend. Rows with a confirmed zero cost are hidden."
         >
           {usage.ranked.some((group) => rankOf(usage.costs.get(group.harness)) > 0) ? (
             <CostShare
@@ -414,20 +419,19 @@ export function StatisticsPage() {
               onHover={setHovered}
               formatCost={formatCost}
             />
-          ) : (
-            <Row
-              title="No cost to compare"
-              subtitle="No model this period reported a cost or has a list price."
+          ) : null}
+          {usage.ranked.length > 0 ? (
+            <UsageTable
+              groups={usage.ranked}
+              names={names}
+              costs={usage.costs}
+              hovered={hovered}
+              hidden={hidden}
+              onHover={setHovered}
             />
+          ) : (
+            <Row title="No spend in this period" />
           )}
-          <UsageTable
-            groups={usage.ranked}
-            names={names}
-            costs={usage.costs}
-            hovered={hovered}
-            hidden={hidden}
-            onHover={setHovered}
-          />
         </Group>
       )}
 
@@ -565,6 +569,9 @@ function UsageTable({
               Harness / model
             </th>
             <th scope="col" className="px-2 py-2 text-right font-normal">
+              Cost
+            </th>
+            <th scope="col" className="px-2 py-2 text-right font-normal">
               Input
             </th>
             <th scope="col" className="px-2 py-2 text-right font-normal">
@@ -575,9 +582,6 @@ function UsageTable({
             </th>
             <th scope="col" className={`px-2 py-2 text-right font-normal ${NARROW_COLUMN}`}>
               Cache write
-            </th>
-            <th scope="col" className="px-2 py-2 text-right font-normal">
-              Cost
             </th>
             <th scope="col" className="px-4 py-2 text-right font-normal">
               Turns
@@ -610,6 +614,9 @@ function UsageTable({
                       </Tooltip>
                     </span>
                   </th>
+                  <Tooltip label={costTotalsTitle(groupCost)}>
+                    <td className="px-2 py-2 text-right tabular">{costValue(groupCost)}</td>
+                  </Tooltip>
                   <NumberCell
                     count={group.totals.input}
                     missing={group.totals.turnsWithoutInputTokens}
@@ -632,9 +639,6 @@ function UsageTable({
                     missing={group.totals.turnsWithoutCacheWriteTokens}
                     label="cache write"
                   />
-                  <Tooltip label={costTotalsTitle(groupCost)}>
-                    <td className="px-2 py-2 text-right tabular">{costValue(groupCost)}</td>
-                  </Tooltip>
                   <td className="px-4 py-2 text-right text-fg-muted tabular">{group.totals.turns}</td>
                 </tr>
                 {group.models.map((model) => {
@@ -659,6 +663,7 @@ function UsageTable({
                           </Tooltip>
                         </span>
                       </td>
+                      <CostCell cost={model.cost} />
                       <NumberCell
                         count={model.totals.input}
                         missing={model.totals.turnsWithoutInputTokens}
@@ -681,7 +686,6 @@ function UsageTable({
                         missing={model.totals.turnsWithoutCacheWriteTokens}
                         label="cache write"
                       />
-                      <CostCell cost={model.cost} />
                       <td className="px-4 py-2 text-right text-fg-muted tabular">{model.totals.turns}</td>
                     </tr>
                   );
