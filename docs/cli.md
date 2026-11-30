@@ -37,6 +37,7 @@ still works under its old top-level name (`rc mcp list` is
 | `rustcode acp` | Run as an ACP server over stdio (what an editor starts) | — |
 | `rc up` | Make this computer pairable in one step: background server from login, remote access on, a connect code | Service, remote access |
 | `rc status [--json]` | Current thread, workspace, git branch, orchestrator bridge and server status | — |
+| `rc feedback <msg> [--category] \| list` | Record or list local agent and UX friction notes in `feedback.jsonl` | `feedback.jsonl` |
 | `rustcode doctor` | Check config, binaries, harnesses (install, version, sign-in, named accounts) and skills | Creates missing folders with `--fix` |
 | `rustcode bench` | Inspect or compare structured turn telemetry | — |
 | `rc export [<id>]` | Export a thread as a zip (same as `threads export`) | A zip file |
@@ -166,6 +167,7 @@ thread these commands say so and exit 1.
 | `rc terminal output <name> [--since N] [--tail BYTES]` | Its output, the last 16 KiB by default; prints the offset to pass as `--since` next |
 | `rc terminal wait <name> --contains <text> [--timeout S] [--new]` | Waits until its output holds the text, searching from the first line (`--new`: only what it prints after this call): exit 0 found, 1 the command ended first, 2 timed out |
 | `rc terminal send <name> --text <t> [--enter]` · `list [--all]` · `stop <name>` | Types into its input, lists this thread's terminals, or stops one with everything it started |
+| `rc pr list\|link\|unlink\|status\|merge-when-green` | List project pull requests, watch/unwatch PR links on this thread, or squash-merge when CI is green (same approvals as MCP) |
 
 A terminal's files are under `<config>/run/terminals/<thread>/<name>/`
 (`output.log`, a named pipe for input, its `exit` status). Its input is a pipe,

@@ -38,6 +38,16 @@ pub enum AgentCommands {
         #[command(subcommand)]
         command: crate::terminal_command::TerminalCommand,
     },
+    /// List, link, watch, and squash-merge pull requests from this thread's shell
+    #[command(after_help = "Examples:
+  rc pr list --state open
+  rc pr link 42
+  rc pr status
+  rc pr merge-when-green 42")]
+    Pr {
+        #[command(subcommand)]
+        command: crate::pr_command::PrCommands,
+    },
 }
 
 #[derive(clap::Subcommand, Debug)]
@@ -100,6 +110,7 @@ pub async fn run(command: &AgentCommands) -> i32 {
         AgentCommands::Tools { command } => tools(command).await,
         AgentCommands::Secret { command } => secret(command).await,
         AgentCommands::Terminal { command } => crate::terminal_command::run(command).await,
+        AgentCommands::Pr { command } => crate::pr_command::run(command).await,
     }
 }
 
