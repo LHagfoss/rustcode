@@ -15,7 +15,6 @@ import {
   connectionRouteLabel,
   connectionRouteTone,
   distinctConnectionRoutes,
-  heldBackReason,
   type RemoteOffer,
   type RemotePairing,
   type RemoteRefusedConnection,
@@ -42,7 +41,6 @@ import { remainingPairingSeconds } from "../state/remotePairing";
 import { remoteSummary } from "../state/remoteSummary";
 import { askConfirm, errorText, toast, useApp } from "../state/store";
 import { connectionDirection, peerOutbound } from "./connectionDirection";
-import { Smartphone, WifiOff } from "./icons";
 import { copyText, cx, Spinner } from "./primitives";
 import { ConnectRequestsGroup, RevokeDeviceAction } from "./RemoteConnect";
 import { RemoteStatusBanner } from "./RemoteStatusBanner";
@@ -690,42 +688,4 @@ function QrCode({ payload, rows }: { payload: string; rows?: string[] }) {
   );
 }
 
-/**
- * A thread's own share, in its header: a small chip while the thread is shared
- * (with the number of devices attached to it), and a muted one saying the
- * host cannot share this thread right now.
- *
- * It polls the thread's own status, so it does not depend on Settings being
- * open to learn that remote access was switched on in a terminal.
- */
-export function RemoteThreadIndicator({ sessionId }: { sessionId?: string }) {
-  const remote = useApp((s) => (sessionId ? s.remoteByThread[sessionId] : undefined));
-  useEffect(() => {
-    if (!sessionId) return;
-    void refreshRemote(sessionId);
-    const timer = setInterval(() => void refreshRemote(sessionId), POLL_MS);
-    return () => clearInterval(timer);
-  }, [sessionId]);
-  if (!sessionId || !remote) return null;
-  if (!remote.shared) {
-    const reason = heldBackReason(remote);
-    if (!reason) return null;
-    return (
-      <Chip tone="warn" title={`Not shared with paired devices: ${reason}`}>
-        <WifiOff size={12} />
-        <span className="sr-only">Not shared with paired devices: {reason}</span>
-      </Chip>
-    );
-  }
-  const count = remote.gateway?.attachedDevices.length ?? 0;
-  const label =
-    count === 0
-      ? "Shared with paired devices"
-      : `${count} ${count === 1 ? "device" : "devices"} attached to this thread`;
-  return (
-    <Chip tone={count > 0 ? "ok" : "idle"} title={label}>
-      <Smartphone size={12} />
-      {count > 0 ? count : <span className="sr-only">{label}</span>}
-    </Chip>
-  );
-}
+export { RemoteThreadIndicator } from "./RemoteThreadIndicator";

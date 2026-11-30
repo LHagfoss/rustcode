@@ -2,7 +2,17 @@
 // replies full width without a bubble, quiet thought disclosures, one-line
 // tool rows that open to their diff or output, and a turn footer.
 
-import { Fragment, memo, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  lazy,
+  memo,
+  type ReactNode,
+  Suspense,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { effortLabel, type HarnessDenial, modelName } from "../acp/types";
 import { type AnsiLine, ansiClass } from "../lib/ansi";
 import { displayCommand } from "../lib/command";
@@ -11,7 +21,7 @@ import { observeSize } from "../lib/resize";
 import { type ArgRow, type ToolBody, toolBody } from "../lib/toolBody";
 import { hasTimeline } from "../lib/trace";
 import { turnFlavor } from "../lib/workingMotion";
-import { splitReply } from "../smartui/parse";
+import { splitReply } from "../smartui/splitReply";
 import { messageCollapses, splitImageMarkers, splitSlashCommand } from "../state/compose";
 import { foldLabel, inferToolKind, type ToolGroup, type TurnFold } from "../state/fold";
 import { stateOf } from "../state/host";
@@ -90,10 +100,11 @@ import { NoticeShell } from "./NoticeShell";
 import { PasteChip } from "./PasteChip";
 import { Callout, cx, Pill, Spinner, Tooltip } from "./primitives";
 import { turnActions, turnFooterHidden } from "./replyActions";
-import { SmartUIView } from "./SmartUIView";
-import { VizView } from "./Viz";
 import { WorkflowCard } from "./WorkflowRuns";
 import { DotMatrix, WaveText, WaveWord } from "./WorkingIndicator";
+
+const SmartUIView = lazy(() => import("./SmartUIView").then((m) => ({ default: m.SmartUIView })));
+const VizView = lazy(() => import("./Viz").then((m) => ({ default: m.VizView })));
 
 type Item<K extends TranscriptItem["kind"]> = Extract<TranscriptItem, { kind: K }>;
 
@@ -436,15 +447,18 @@ export const AssistantRow = memo(function AssistantRow({
             revealKey={`${item.id}:${i}`}
           />
         ) : segment.kind === "ui" ? (
-          <SmartUIView
-            key={`ui${segment.index}`}
-            source={segment.source}
-            complete={segment.complete}
-            streaming={streaming}
-            threadId={threadId}
-          />
+          <Suspense key={`ui${segment.index}`} fallback={null}>
+            <SmartUIView
+              source={segment.source}
+              complete={segment.complete}
+              streaming={streaming}
+              threadId={threadId}
+            />
+          </Suspense>
         ) : (
-          <VizView key={`viz${segment.index}`} source={segment.source} complete={segment.complete} />
+          <Suspense key={`viz${segment.index}`} fallback={null}>
+            <VizView source={segment.source} complete={segment.complete} />
+          </Suspense>
         ),
       )}
     </div>

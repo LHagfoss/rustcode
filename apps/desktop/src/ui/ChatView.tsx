@@ -55,7 +55,7 @@ import { PANEL_TOGGLE_LABEL, PanelToggle } from "./PanelToggle";
 import { ProjectMark } from "./ProjectMark";
 import { ProjectPicker, useMoveBlockedReason } from "./ProjectPicker";
 import { Callout, cx, Kbd, Pill, Skeleton, Spinner, surfaceCollisionPadding, Tooltip } from "./primitives";
-import { RemoteThreadIndicator } from "./RemoteAccessPage";
+import { RemoteThreadIndicator } from "./RemoteThreadIndicator";
 import { ReportPanel } from "./ReportPanel";
 import { RightPanel } from "./RightPanel";
 import { RollingNumber } from "./RollingNumber";
