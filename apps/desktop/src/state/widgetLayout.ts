@@ -19,7 +19,8 @@ export const WIDGET_IDS = [
   "harnesses",
   "rhythm",
 ] as const;
-export type WidgetId = (typeof WIDGET_IDS)[number];
+type BuiltinWidgetId = (typeof WIDGET_IDS)[number];
+export type WidgetId = BuiltinWidgetId | `note-${string}`;
 
 /** The overview's grid is this many columns wide; a card takes one or two columns and one or two rows. */
 export const GRID_COLUMNS = 4;
@@ -27,6 +28,7 @@ export type WidgetExtent = 1 | 2;
 
 export interface WidgetSlot {
   id: WidgetId;
+  note?: { title: string; text: string };
   w: WidgetExtent;
   h: WidgetExtent;
   /** The other cards stacked in this place, which take turns with `id` (a stack, as on iOS). */
@@ -41,7 +43,7 @@ export function stackMembers(slot: WidgetSlot): WidgetId[] {
   return [slot.id, ...(slot.stack ?? [])];
 }
 
-export const WIDGET_NAMES: Record<WidgetId, string> = {
+export const WIDGET_NAMES: Record<BuiltinWidgetId, string> = {
   activity: "Activity",
   threads: "Recent threads",
   spend: "Spend",
@@ -54,7 +56,7 @@ export const WIDGET_NAMES: Record<WidgetId, string> = {
   rhythm: "Weekly rhythm",
 };
 
-export const WIDGET_BLURBS: Record<WidgetId, string> = {
+export const WIDGET_BLURBS: Record<BuiltinWidgetId, string> = {
   activity: "Turns per day and your streak",
   threads: "This project's latest threads",
   spend: "This month's spend and 30 days of tokens",
@@ -68,7 +70,7 @@ export const WIDGET_BLURBS: Record<WidgetId, string> = {
 };
 
 /** The size a card takes when it is added back: the cards with the most to show get the most room. */
-const DEFAULT_SIZE: Record<WidgetId, Pick<WidgetSlot, "w" | "h">> = {
+const DEFAULT_SIZE: Record<BuiltinWidgetId, Pick<WidgetSlot, "w" | "h">> = {
   activity: { w: 2, h: 2 },
   threads: { w: 1, h: 2 },
   needs: { w: 1, h: 1 },
@@ -81,7 +83,7 @@ const DEFAULT_SIZE: Record<WidgetId, Pick<WidgetSlot, "w" | "h">> = {
   rhythm: { w: 1, h: 1 },
 };
 
-const slotOf = (id: WidgetId): WidgetSlot => ({ id, ...DEFAULT_SIZE[id] });
+const slotOf = (id: BuiltinWidgetId): WidgetSlot => ({ id, ...DEFAULT_SIZE[id] });
 
 /**
  * Four full rows: the activity square and the threads column with the two quiet cards beside them,
@@ -93,9 +95,10 @@ export const DEFAULT_LAYOUT: readonly WidgetSlot[] = (
 ).map(slotOf);
 
 /** Cards an earlier version had, and the card that took their place. */
-const RENAMED: Record<string, WidgetId> = { usage: "spend", month: "spend" };
+const RENAMED: Record<string, BuiltinWidgetId> = { usage: "spend", month: "spend" };
 
-const isWidgetId = (value: unknown): value is WidgetId => WIDGET_IDS.includes(value as WidgetId);
+const isWidgetId = (value: unknown): value is BuiltinWidgetId =>
+  WIDGET_IDS.includes(value as BuiltinWidgetId);
 const isExtent = (value: unknown): value is WidgetExtent => value === 1 || value === 2;
 
 /** A stored layout, or the default when it is missing or unreadable. Unknown and repeated cards drop out, and a bad size takes the card's own. */
@@ -109,6 +112,24 @@ export function parseLayout(raw: string | null): WidgetSlot[] {
     for (const item of parsed) {
       const stored = (item as { id?: unknown })?.id;
       const id = typeof stored === "string" ? (RENAMED[stored] ?? stored) : stored;
+      if (typeof id === "string" && /^note-[a-z0-9-]{1,40}$/.test(id)) {
+        const { w, h, note } = item as WidgetSlot;
+        if (
+          !seen.has(id as WidgetId) &&
+          isExtent(w) &&
+          isExtent(h) &&
+          typeof note?.title === "string" &&
+          note.title.trim() &&
+          note.title.length <= 80 &&
+          typeof note.text === "string" &&
+          note.text.length <= 2000 &&
+          slots.filter((slot) => slot.note).length < 12
+        ) {
+          seen.add(id as WidgetId);
+          slots.push({ id: id as WidgetId, w, h, note: { title: note.title, text: note.text } });
+        }
+        continue;
+      }
       if (!isWidgetId(id) || seen.has(id)) continue;
       seen.add(id);
       const { w, h, stack } = item as { w?: unknown; h?: unknown; stack?: unknown };
@@ -150,13 +171,14 @@ export function removeWidget(layout: readonly WidgetSlot[], id: WidgetId): Widge
 
 /** The layout with `id` stacked into the place `target` holds, taken from wherever it was. */
 export function stackWidget(layout: readonly WidgetSlot[], target: WidgetId, id: WidgetId): WidgetSlot[] {
-  if (target === id) return [...layout];
+  if (target === id || layout.some((slot) => slot.note && (slot.id === target || slot.id === id)))
+    return [...layout];
   const without = removeWidget(layout, id);
   if (!without.some((slot) => slot.id === target)) return [...layout];
   return without.map((slot) => (slot.id === target ? { ...slot, stack: [...(slot.stack ?? []), id] } : slot));
 }
 
-export function addWidget(layout: readonly WidgetSlot[], id: WidgetId): WidgetSlot[] {
+export function addWidget(layout: readonly WidgetSlot[], id: BuiltinWidgetId): WidgetSlot[] {
   if (layout.some((slot) => stackMembers(slot).includes(id))) return [...layout];
   return [...layout, slotOf(id)];
 }
@@ -179,7 +201,7 @@ export function resizeWidget(layout: readonly WidgetSlot[], id: WidgetId): Widge
 }
 
 /** The cards the layout leaves out, in the catalogue's order, for the add tray. */
-export function hiddenWidgets(layout: readonly WidgetSlot[]): WidgetId[] {
+export function hiddenWidgets(layout: readonly WidgetSlot[]): BuiltinWidgetId[] {
   return WIDGET_IDS.filter((id) => !layout.some((slot) => stackMembers(slot).includes(id)));
 }
 
@@ -189,11 +211,18 @@ export function sameLayout(one: readonly WidgetSlot[], other: readonly WidgetSlo
     one.every(
       (slot, i) =>
         slot.id === other[i]?.id &&
+        slot.note?.title === other[i]?.note?.title &&
+        slot.note?.text === other[i]?.note?.text &&
         slot.w === other[i]?.w &&
         slot.h === other[i]?.h &&
         (slot.stack ?? []).join() === (other[i]?.stack ?? []).join(),
     )
   );
+}
+
+export function widgetName(id: WidgetId, layout: readonly WidgetSlot[]): string {
+  if (isWidgetId(id)) return WIDGET_NAMES[id];
+  return layout.find((slot) => slot.id === id)?.note?.title ?? "Note";
 }
 
 const LAYOUT_KEY = "rc-new-thread-widgets";
