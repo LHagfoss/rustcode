@@ -87,19 +87,6 @@ export const FOLDED_EVENT = "rustcode:overview-folded";
 
 // ---------------------------------------------------------------- deliverables
 
-/** How the Deliverables section draws what it has. */
-export type DeliverableMode = "grid" | "list";
-export const DELIVERABLE_MODE_KEY = "rustcode.overview.deliverables";
-
-export function readDeliverableMode(): DeliverableMode {
-  return readStorage(DELIVERABLE_MODE_KEY) === "list" ? "list" : "grid";
-}
-
-export function writeDeliverableMode(mode: DeliverableMode): void {
-  // Not kept in a private window.
-  writeStorage(DELIVERABLE_MODE_KEY, mode);
-}
-
 /** A picture a reply shows, by the path the reply named. */
 export interface DeliverablePicture {
   key: string;
@@ -475,9 +462,3 @@ export function logTotals(
  */
 export const turnHasTrace = (turn: TurnEntry): boolean =>
   turn.startedAt !== undefined && turn.at !== undefined && turn.at > turn.startedAt;
-
-/** A path a diff names, made absolute against the thread's folder for the shell to open. */
-export function absolutePath(folder: string, path: string): string {
-  if (/^(?:[a-zA-Z]:[\\/]|[\\/])/.test(path)) return path;
-  return `${folder.replace(/[\\/]+$/, "")}/${path}`;
-}

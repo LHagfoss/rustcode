@@ -1,28 +1,9 @@
-// The overview's Pull requests section: the pulls this thread's branches have —
-// its own, then the ones its delegate threads opened — each with its state, what
-// it changes and a pill saying where it stands (ui/ThreadDetails.tsx draws the
-// sections, state/pullQueries.ts holds the reads). The first three rows show;
-// a thread with more work on the go lists the rest behind "Show N more".
-
-import { DropdownMenu } from "radix-ui";
-import { useMemo, useState } from "react";
-import { type PullRequest, pullErrorTitle } from "../acp/rustcode";
-import { openExternal } from "../lib/native";
-import { PULL_LIMIT, readPullList, usePullList } from "../state/pullQueries";
+import type { PullRequest } from "../acp/rustcode";
 import { pullState } from "../state/pulls";
-import { setDraft, showPanel, startNewThread } from "../state/store";
 import { relativeAge } from "../state/thread";
-import {
-  GitMerge,
-  GitPullRequest,
-  GitPullRequestClosed,
-  GitPullRequestDraft,
-  MoreHorizontal,
-  Plus,
-} from "./icons";
-import { OverviewSection, SectionButton, sectionIconButton } from "./OverviewSection";
-import { type PullPill, pullPill, pullsForBranches } from "./overview";
-import { cx, MenuContent, menuItem, menuSeparator, Pill } from "./primitives";
+import { GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft } from "./icons";
+import { type PullPill, pullPill } from "./overview";
+import { cx } from "./primitives";
 import { DiffCount } from "./Rows";
 
 /** How many pulls the section shows before it asks: the rest are behind one press. */
@@ -89,102 +70,5 @@ export function PullRow({ pull, onOpen }: { pull: PullRequest; onOpen: () => voi
         {pill.label}
       </span>
     </button>
-  );
-}
-
-export function PullRequestsSection({
-  cwd,
-  host,
-  branches,
-  branch,
-  folded,
-  onToggle,
-}: {
-  /** The project the reads go to: the worktree's repository, else the thread's folder. */
-  cwd: string | undefined;
-  /** The thread's computer: the ask starts there, where the folder is. */
-  host: string;
-  /** The branches whose pulls belong here: the thread's own first. */
-  branches: string[];
-  /** The thread's branch, for the ask that opens a pull. */
-  branch?: string;
-  folded: boolean;
-  onToggle: () => void;
-}) {
-  // The same read the Pull requests view makes, so opening both costs one process.
-  const { data: pulls, error } = usePullList(cwd, "all", { limit: PULL_LIMIT });
-  const rows = useMemo(() => pullsForBranches(pulls, branches), [pulls, branches]);
-  const [all, setAll] = useState(false);
-  const shown = all ? rows : rows.slice(0, PULL_ROWS);
-  const hidden = rows.length - shown.length;
-
-  const askForPull = () => {
-    if (!cwd) return;
-    startNewThread(cwd, host || undefined);
-    setDraft(
-      "new",
-      `Open a pull request${branch ? ` from ${branch}` : ""}: write up what changed, push the branch and open the PR.`,
-    );
-  };
-
-  const actions = (
-    <>
-      <SectionButton label="Open a pull request" onClick={askForPull} disabled={!cwd}>
-        <Plus size={13} />
-      </SectionButton>
-      <DropdownMenu.Root modal={false}>
-        <DropdownMenu.Trigger asChild>
-          <button type="button" aria-label="More pull request actions" className={sectionIconButton}>
-            <MoreHorizontal size={13} />
-          </button>
-        </DropdownMenu.Trigger>
-        <MenuContent align="end">
-          <DropdownMenu.Item className={menuItem} onSelect={() => showPanel("pulls")}>
-            All pull requests
-          </DropdownMenu.Item>
-          <DropdownMenu.Separator className={menuSeparator} />
-          <DropdownMenu.Item
-            className={menuItem}
-            disabled={!cwd}
-            onSelect={() => cwd && void readPullList(cwd, "all", { limit: PULL_LIMIT, force: true })}
-          >
-            Reload
-          </DropdownMenu.Item>
-        </MenuContent>
-      </DropdownMenu.Root>
-    </>
-  );
-
-  return (
-    <OverviewSection
-      id="pulls"
-      title="Pull requests"
-      count={rows.length}
-      actions={actions}
-      folded={folded}
-      onToggle={onToggle}
-    >
-      {shown.map((pull) => (
-        <PullRow
-          key={pull.number}
-          pull={pull}
-          onOpen={() => (pull.url ? openExternal(pull.url) : showPanel("pulls"))}
-        />
-      ))}
-      {hidden > 0 && (
-        <Pill quiet size="sm" className="mt-0.5 ml-2" onClick={() => setAll(true)}>
-          Show {hidden} more
-        </Pill>
-      )}
-      {rows.length === 0 && (
-        <p className="px-2 py-1 text-callout text-fg-muted">
-          {error
-            ? pullErrorTitle(error.code)
-            : branches.length
-              ? "No pull request for this branch yet."
-              : "This thread has no branch yet."}
-        </p>
-      )}
-    </OverviewSection>
   );
 }

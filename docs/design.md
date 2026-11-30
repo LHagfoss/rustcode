@@ -833,8 +833,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   Approval, Input, Waiting, Failed, Done, Review), then always a time: the running turn's
   clock, else its age. The hover actions take the state's place. Line 2 starts where the
   title does: where it runs (`state/sidebarGroups.ts` `rowWhere`: a worktree's branch, a
-  branch off the default one, or a subfolder), cut in the middle at its real width
-  (`ui/MiddleTruncate.tsx`, adapted from T3 Code), else the computer it runs on; then
+  branch off the default one, or a subfolder), cut at its real width, else the computer it runs on; then
   delegates, the pull request, a remote computer's glyph, and against the edge the harness
   mark with its model name, never cut. The Threads label carries no count and sits close
   above its rows. Each line

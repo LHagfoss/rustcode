@@ -24,8 +24,3 @@ export function mockPortsCall(method: string, params: JsonObject): JsonObject {
   }
   return { list: { cwd, ports: current } };
 }
-
-/** Stage listening ports for `cwd` in the mock, for screenshots of the ports UI. */
-export function seedMockPorts(cwd: string, ports: MockPort[]) {
-  mockPortsByCwd.set(cwd, ports);
-}

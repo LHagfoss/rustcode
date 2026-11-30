@@ -365,15 +365,6 @@ export function DelegateTree({
   );
 }
 
-/**
- * The details section's tree: the component that reads the costs, mounted only
- * when the thread has delegates, so a thread without any costs nothing to read.
- */
-export function DelegatedThreads({ threadId }: { threadId: string }) {
-  const costs = useDelegateCosts();
-  return <DelegateTree key={threadId} threadId={threadId} costs={costs} />;
-}
-
 export function DelegatePreview({
   threadId,
   expanded,

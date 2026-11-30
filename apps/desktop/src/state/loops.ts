@@ -357,7 +357,6 @@ export interface ScheduleForm {
 export const HOUR_STEPS = [1, 2, 3, 4, 6, 8, 12] as const;
 export const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
 export const WEEKDAYS = [1, 2, 3, 4, 5];
-export const WEEKENDS = [0, 6];
 /** Weekday names a cron reads the same in every implementation, unlike numbers. */
 const CRON_DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
@@ -996,11 +995,6 @@ export async function saveLoopResult(
   const answer = await loopRequest(host, Method.loopsSave, saveParams(draft), 30_000);
   const id = str(obj(obj(answer)?.loop)?.id);
   return { id, webhook: webhookOf(answer) };
-}
-
-/** Save a loop; answers its webhook when the save made a new URL, which is shown only then. */
-export async function saveLoop(draft: LoopDraft, host = LOCAL_HOST): Promise<LoopWebhook | null> {
-  return (await saveLoopResult(draft, host)).webhook;
 }
 
 export async function setLoopPaused(id: string, paused: boolean, host = LOCAL_HOST): Promise<void> {
