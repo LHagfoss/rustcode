@@ -5,7 +5,6 @@
 //! a harness thread with its question channel. An answered checkpoint is a
 //! recorded call, so a resumed run replays the answer without asking again.
 
-use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
 use serde_json::{Value, json};
