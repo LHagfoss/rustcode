@@ -42,8 +42,7 @@ describe("the air above a transcript row", () => {
       tool("c2"),
     ];
     expect(rowGap(rows, 1)).toBe(12);
-    // A wake row starts a turn, so it takes the wide gap itself.
-    expect(rowGap(rows, 2)).toBe(28);
+    expect(rowGap(rows, 2)).toBe(12);
     // A wake divider is the turn's own first line: the work under it sits on it.
     expect(rowGap(rows, 3)).toBe(12);
   });

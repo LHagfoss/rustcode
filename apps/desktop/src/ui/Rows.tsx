@@ -955,7 +955,7 @@ export function WakeRow({ text, flat }: { text: string; flat?: boolean }) {
   return (
     <Tooltip label={text}>
       <NoticeShell label={text} flat={flat}>
-        <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0">
           {icons.length ? (
             icons.map((d, i) => (
               <HarnessIcon key={d.linkId ?? i} id={harnessId(d.harness ?? "")} name={d.harness} size={13} />
@@ -972,7 +972,7 @@ export function WakeRow({ text, flat }: { text: string; flat?: boolean }) {
               <span aria-hidden className="text-fg-faint">
                 ·
               </span>
-              <span className="min-w-0 truncate">{notice.titles}</span>
+              <span className="min-w-0 break-words">{notice.titles}</span>
             </>
           )}
           {notice.harness && (
@@ -1019,7 +1019,7 @@ export function NoticeRow({
     return (
       <NoticeShell flat={flat} strong={event === "failed"}>
         {item.progress ? <Spinner size={12} /> : <NoticeIcon event={event} />}
-        <span className="truncate">{item.text}</span>
+        <span className="min-w-0 flex-1 basis-32 [overflow-wrap:anywhere]">{item.text}</span>
         {times}
         {item.setting === "auto-compact" && (
           <button
