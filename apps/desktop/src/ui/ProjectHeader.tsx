@@ -3,7 +3,7 @@ import type { HiddenKind } from "../state/sidebarRows";
 import { ChevronDown, Folder, FolderOpen, SquarePen } from "./icons";
 import { cx, Tooltip } from "./primitives";
 import { RollingNumber } from "./RollingNumber";
-import { SIDEBAR_ROW_HOVER, SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
+import { SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 
 /** A small icon button in a row's hover slot: 24px, so three of them take the 80px slot. */
 export function RowAction({
@@ -69,6 +69,7 @@ export function ProjectHeader({
   hidden,
   onToggle,
   onNew,
+  dragging = false,
 }: {
   label: string;
   count: number;
@@ -76,9 +77,14 @@ export function ProjectHeader({
   hidden?: HiddenKind;
   onToggle: () => void;
   onNew?: () => void;
+  /** Being dragged to another place: the shared hover fill lets it go. */
+  dragging?: boolean;
 }) {
   return (
-    <div className="group/p relative flex h-[34px] items-center">
+    <div
+      className="group/p relative flex h-[34px] items-center"
+      data-sidebar-hover={dragging ? undefined : ""}
+    >
       <button
         type="button"
         onClick={onToggle}
@@ -87,8 +93,7 @@ export function ProjectHeader({
         className={cx(
           "flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left font-medium text-body text-fg/90",
           SIDEBAR_ROW_RADIUS,
-          SIDEBAR_ROW_HOVER,
-          "hover:glass-filter active:glass-filter",
+          "active:bg-fill-strong active:glass-filter",
         )}
       >
         {open ? (

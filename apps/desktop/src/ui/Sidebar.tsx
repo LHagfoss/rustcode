@@ -1354,6 +1354,7 @@ export function Sidebar() {
                                       open={projectOpen}
                                       onToggle={() => toggle(`project:${p.key}`)}
                                       onNew={onNew}
+                                      dragging={projectDrag.draggedId === p.key}
                                     />
                                     {/* Only delegates are indented; project threads keep the full row width. */}
                                     <Fold open={projectOpen}>
