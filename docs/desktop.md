@@ -1857,8 +1857,11 @@ scripts/perf-budget.json`, which fails the job when a metric passes its
 budget, and keeps the JSON as the `desktop-perf` artifact. Only what a shared
 runner measures steadily is budgeted: React commits while idle, while
 streaming and when reopening the long thread, the stream's backlog after it
-ends, and heap. Raise a budget only with the change that needs it, and say
-why in the pull request.
+ends, and heap. A leak check then switches between four threads 40 times
+and fails on growth after the first round: more than 5 MB of heap after a
+forced collection, 200 DOM nodes, 20 event listeners or any document
+(`leak.*`; a healthy run grows by under 1 MB and no nodes). Raise a budget
+only with the change that needs it, and say why in the pull request.
 
 What was slow, and what changed:
 

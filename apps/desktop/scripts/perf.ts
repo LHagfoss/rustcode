@@ -450,6 +450,31 @@ await profiled("stream", async () => {
   put("stream.backlogAfterEndMs", ended ? performance.now() - t : ">120000");
 }
 
+const domCounters = async () =>
+  (await cdp("Memory.getDOMCounters")) as { documents: number; nodes: number; jsEventListeners: number };
+async function showThread(id: string) {
+  await evaluate(`(async () => {
+    window.__rustcode.selectThread(${JSON.stringify(id)});
+    await window.__perf.until(() => window.__rustcode.useApp.getState().threads[${JSON.stringify(id)}]?.load?.phase === "loaded", 60000);
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 50)));
+  })()`);
+}
+const LEAK_CYCLE = ["perf-long", "perf-1", "perf-stream", "perf-2"];
+const LEAK_ROUNDS = flag("leak-rounds", 10);
+for (const id of LEAK_CYCLE) await showThread(id);
+await Bun.sleep(500);
+const leakHeapBefore = await heapMb();
+const leakDomBefore = await domCounters();
+for (let round = 0; round < LEAK_ROUNDS; round++) for (const id of LEAK_CYCLE) await showThread(id);
+await Bun.sleep(500);
+const leakHeapAfter = await heapMb();
+const leakDomAfter = await domCounters();
+put("leak.switches", LEAK_ROUNDS * LEAK_CYCLE.length);
+put("leak.heapGrowthMb", leakHeapAfter - leakHeapBefore);
+put("leak.domNodeGrowth", leakDomAfter.nodes - leakDomBefore.nodes);
+put("leak.listenerGrowth", leakDomAfter.jsEventListeners - leakDomBefore.jsEventListeners);
+put("leak.documentGrowth", leakDomAfter.documents - leakDomBefore.documents);
+
 // ---------------------------------------------------------------- ⌘K switcher over 500 threads
 await evaluate(`window.__rustcode.setSwitcher(true)`);
 await evaluate(
