@@ -18,6 +18,7 @@ import { type Checkpoint, checkpointsByTurn } from "../acp/v2";
 import { observeSize } from "../lib/resize";
 import { flyInFromComposer, takesFlight } from "../lib/sendFlight";
 import { hasTimeline } from "../lib/trace";
+import { useSettledState } from "../lib/useSettledState";
 import { checkpointsByMessage } from "../state/attempts";
 import { type Branch, branchesOf } from "../state/branches";
 import {
@@ -324,7 +325,7 @@ export function Transcript({
   const scrollRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
-  const [showLatest, setShowLatest] = useState(false);
+  const [showLatest, setShowLatest] = useSettledState(false);
   // A paired engine can keep running a prompt this window did not send.
   const remoteBusy = useApp((s) => threadIsRemote(thread.id) && engineBusy(statusOf(s, thread.id)));
   const runningHere = isRunning(thread);
@@ -855,9 +856,9 @@ export function Transcript({
     setShowLatest(false);
     virtualizer.scrollToIndex(Math.max(0, rows.length - 1), { align: "end" });
     requestAnimationFrame(toBottom);
-  }, [turns.length, thread.id, rows.length, toBottom, virtualizer]);
-  const [readTurn, setReadTurn] = useState(0);
-  const [lastOnScreen, setLastOnScreen] = useState(0);
+  }, [turns.length, thread.id, rows.length, toBottom, virtualizer, setShowLatest]);
+  const [readTurn, setReadTurn] = useSettledState(0);
+  const [lastOnScreen, setLastOnScreen] = useSettledState(0);
   // How a turn was answered, read when the minimap asks: the rail does not redraw as a reply streams.
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
@@ -918,7 +919,7 @@ export function Transcript({
       setShowLatest(true);
       virtualizer.scrollToIndex(row, { align: "start" });
     },
-    [virtualizer],
+    [virtualizer, setShowLatest],
   );
 
   const { updateStuck, stuckHeader } = useStuckFold({
