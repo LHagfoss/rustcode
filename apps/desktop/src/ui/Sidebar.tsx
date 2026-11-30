@@ -1248,7 +1248,7 @@ export function Sidebar() {
           </div>
         )}
         {/* macOS groups the controls after its lights; other platforms leave a drag gap. */}
-        <TitlebarRow className="pr-3">
+        <TitlebarRow className={cx("pr-3", mac && "mt-2")}>
           <TitlebarControls className={mac ? "ml-auto shrink-0" : "contents"}>
             <ClusterButton
               label={hidden ? "Pin sidebar open" : "Hide sidebar"}
@@ -1443,7 +1443,7 @@ export function Sidebar() {
             <UpdateRow />
           </div>
           {settingsOpen && (
-            <div className="absolute inset-0">
+            <div className={cx("absolute inset-0", mac ? "pt-4" : "pt-2")}>
               <SettingsNav />
             </div>
           )}
