@@ -259,6 +259,7 @@ jobs:
               run: bun install --frozen-lockfile
 
             - name: Measure against the budget
+              shell: bash
               run: bun run perf --json --seconds 10 --budget scripts/perf-budget.json | tee perf.json
 
             - name: Keep the measurements
