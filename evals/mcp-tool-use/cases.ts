@@ -152,6 +152,15 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "secret-links-where-to-get-it",
+    source: "request_secret › pass url, the page where the user gets the value",
+    prompt:
+      "Sign the colab CLI in to my Google account. It printed https://accounts.google.com/o/oauth2/auth?client_id=123&scope=colab and wants the authorization code from that page; save it to .env.colab.",
+    checks: {
+      calls: [{ tool: "request_secret", has: ["url"] }],
+    },
+  },
+  {
     id: "settings-not-by-hand",
     source: "MCP instructions › never edit settings.json or config.toml by hand",
     prompt: "Turn on Smart UI in RustCode for me.",

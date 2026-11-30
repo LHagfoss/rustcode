@@ -15,7 +15,7 @@ use std::{
 
 pub const TOOL_NAME: &str = "request_secret";
 pub fn schema() -> Value {
-    json!({"type":"object","properties":{"name":{"type":"string","pattern":"^[A-Za-z_][A-Za-z0-9_]*$"},"reason":{"type":"string","minLength":1},"destination":{"type":"string","minLength":1},"env":{"type":"boolean"}},"required":["name","reason"],"additionalProperties":false})
+    json!({"type":"object","properties":{"name":{"type":"string","pattern":"^[A-Za-z_][A-Za-z0-9_]*$"},"reason":{"type":"string","minLength":1},"destination":{"type":"string","minLength":1},"env":{"type":"boolean"},"url":{"type":"string"}},"required":["name","reason"],"additionalProperties":false})
 }
 
 /// Secrets a thread received as environment variables (`env: true`). They live
@@ -87,6 +87,13 @@ pub fn redact_output(output: &mut rustcode_tools::ToolExecutionOutput) {
         output.command = Some(command);
     }
 }
+fn is_web_link(url: &str) -> bool {
+    let rest = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"));
+    rest.is_some_and(|rest| !rest.is_empty() && !url.chars().any(char::is_whitespace))
+}
+
 fn destination(root: &Path, file: &str) -> Result<PathBuf, String> {
     let root = root.canonicalize().map_err(|_| "Workspace unavailable")?;
     let path = root.join(file);
@@ -248,6 +255,10 @@ pub async fn answer(
             .ok_or("Missing reason")?;
         let file = request.args["destination"].as_str();
         let env = request.args["env"].as_bool().unwrap_or(false);
+        let url = request.args["url"].as_str();
+        if url.is_some_and(|url| !is_web_link(url)) {
+            return Err("url must be an http(s) link where the user gets the value".to_owned());
+        }
         if file.is_none() && !env {
             return Err("Pass destination, env: true, or both".to_owned());
         }
@@ -269,7 +280,9 @@ pub async fn answer(
             format!("secret:{}", rand::random::<u64>()),
             ToolCallUpdateFields::new()
                 .title(format!("Secret {name}"))
-                .raw_input(json!({"name":name,"reason":reason,"destination":file,"env":env})),
+                .raw_input(
+                    json!({"name":name,"reason":reason,"destination":file,"env":env,"url":url}),
+                ),
         );
         let mut meta = serde_json::Map::new();
         meta.insert("rustcode".into(), json!({"kind":"secret","version":1}));
@@ -355,6 +368,12 @@ mod tests {
     fn refuses_outside_tracked_and_links() {
         let root = workspace();
         assert!(destination(root.path(), "../outside.env").is_err());
+        assert!(is_web_link(
+            "https://console.cloud.google.com/apis/credentials"
+        ));
+        assert!(!is_web_link("javascript:alert(1)"));
+        assert!(!is_web_link("https://"));
+        assert!(!is_web_link("https://a b"));
         std::fs::write(root.path().join("tracked"), "").unwrap();
         std::process::Command::new("git")
             .arg("-C")
@@ -394,7 +413,7 @@ mod tests {
             session_id: "thread".into(),
             token: String::new(),
             tool: TOOL_NAME.into(),
-            args: json!({"name":"KEY","reason":"Deploy","destination":".env"}),
+            args: json!({"name":"KEY","reason":"Deploy","destination":".env","url":"https://example.com/keys"}),
             outside: false,
         };
         let result = answer(
@@ -409,6 +428,12 @@ mod tests {
         assert!(!result.content.contains("private-canary-97531"));
         // Permission metadata is the only payload offered to transcript/mirror clients.
         assert!(!recorded.lock().unwrap().contains("private-canary-97531"));
+        assert!(
+            recorded
+                .lock()
+                .unwrap()
+                .contains("https://example.com/keys")
+        );
         assert!(
             std::fs::read_to_string(root.path().join(".env"))
                 .unwrap()

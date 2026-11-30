@@ -49,6 +49,7 @@ import {
   Clock,
   CornerDownRight,
   Hand,
+  KeyRound,
   ListChecks,
   MessageCircleQuestion,
   Paperclip,
@@ -352,6 +353,20 @@ export function ApprovalRow({
             <ApprovalActions request={request} pending={pending} answers={answers} keys={false} />
           </div>
         )}
+      </div>
+    );
+  }
+  if (request.secret) {
+    return (
+      <div className="flex min-w-0 items-center gap-2" role="group" aria-label="Secret requested">
+        <span className="flex w-[18px] shrink-0 justify-center">
+          <KeyRound size={16} className="text-warning" />
+        </span>
+        <span className="shrink-0 font-medium text-body text-warning">Waiting for a secret</span>
+        <span className="shrink-0 font-mono text-callout text-fg">{request.secret.name}</span>
+        <span className="min-w-0 truncate text-callout text-fg-muted" title={request.secret.reason}>
+          {request.secret.reason}
+        </span>
       </div>
     );
   }
