@@ -71,8 +71,8 @@ import {
   settingLanded,
   useApp,
 } from "../state/store";
-import { AddHarnessForm } from "./AddHarness";
 import { ConfigIssueNotice } from "./ConfigIssueNotice";
+import { AddHarnessPanel } from "./HarnessCatalog";
 import {
   ArrowLeft,
   Blocks,
@@ -120,7 +120,7 @@ const OutsideAgentsPage = lazy(() =>
 );
 const PermissionsPage = lazy(() => import("./PermissionsPage").then((m) => ({ default: m.PermissionsPage })));
 
-import { cx, Kbd, noTextHelpers, Spinner, Switch, Tooltip } from "./primitives";
+import { cx, Kbd, MenuSearchField, noTextHelpers, Spinner, Switch, Tooltip } from "./primitives";
 import { RemoteAccessPage } from "./RemoteAccessPage";
 import { SchemeWarning } from "./SchemeWarning";
 import { ScopedHarnessList } from "./ScopedHarnesses";
@@ -744,6 +744,7 @@ function AgentsPage() {
   const chosenProject = useProjectScope((state) => state.project);
   const [saved, setSaved] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [harnessQuery, setHarnessQuery] = useState("");
   const harnessesRef = useRef<HTMLDivElement>(null);
   const checking = useHarnessChecks((s) => Object.values(s.byHarness).some((e) => "running" in e));
   const checkingAll = useHarnessChecks((s) => s.all);
@@ -836,15 +837,28 @@ function AgentsPage() {
       <div ref={harnessesRef}>
         <Group
           title="Harnesses"
+          action={
+            thisMachine && snapshot.harnesses.length > 4 ? (
+              <MenuSearchField
+                size="sm"
+                value={harnessQuery}
+                onChange={setHarnessQuery}
+                placeholder="Filter"
+                label="Filter harnesses"
+                onClear={harnessQuery ? () => setHarnessQuery("") : undefined}
+                className="w-44"
+              />
+            ) : undefined
+          }
           footer={
             thisMachine
               ? "Each harness signs in on its own."
               : "A switch here turns a harness on or off on every connected machine."
           }
         >
-          {thisMachine && adding && <AddHarnessForm onClose={() => setAdding(false)} />}
+          {thisMachine && adding && <AddHarnessPanel onClose={() => setAdding(false)} />}
           {thisMachine ? (
-            <HarnessList snapshot={snapshot} />
+            <HarnessList snapshot={snapshot} query={harnessQuery} />
           ) : (
             <ScopedHarnessList targets={targets} writes={writes} />
           )}

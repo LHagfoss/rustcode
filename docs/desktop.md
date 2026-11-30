@@ -513,9 +513,16 @@ React UI (webview)  ──Transport──▶  Tauri shell (src-tauri)  ──std
   to list its models, and always ends in one of *Ready*, *Needs sign-in*, *Not
   installed* or an error with the harness's own text (`state/harnessCheck.ts`);
   it never leaves *Installed* or *Not checked* behind. The group has *Check
-  all* and *Add harness*; no Refresh sits beside them. *Add harness* opens the
-  *Local ACP command* form (`ui/AddHarness.tsx`, rules in
-  `state/harnessForm.ts`): a name, an executable, one literal argument per row
+  all* and *Add harness*; no Refresh sits beside them, and past four harnesses
+  a *Filter* field in the group's title row narrows the list by name, id or
+  command. *Add harness* opens a searchable list of ACP coding agents RustCode
+  does not ship with (`ui/HarnessCatalog.tsx`, entries in
+  `state/harnessCatalog.ts`: GitHub Copilot CLI, Grok Build, Devin, Goose,
+  Qwen Code, Kimi, Auggie, Cline, Kilo Code, Command Code, DeepSeek, Hermes,
+  fx); one already listed shows *Added*. Picking one opens the form filled in,
+  under its install and sign-in commands (each with Copy) and a *Docs* link;
+  *Custom ACP command* opens it empty. The form (`ui/AddHarness.tsx`, rules in
+  `state/harnessForm.ts`) has a name, an executable, one literal argument per row
   and environment rows. The command is started directly, never through a
   shell. It is added turned off, checked (the ACP handshake and a model list),
   and turned on only if that worked; a failure shows the engine's reason in the
@@ -523,7 +530,7 @@ React UI (webview)  ──Transport──▶  Tauri shell (src-tauri)  ──std
   the handshake (a wrong flag), and removes it again. While it is checked, the
   form's own entry in the list is not a name clash. A verified one lists under *Added by you*, appears in
   the model picker like any other harness, and has *Remove* under *Details*.
-  RustCode searches no ACP registry. The command and what it supports fold under *Details*. On a card whose
+  RustCode fetches no ACP registry: the list is bundled. The command and what it supports fold under *Details*. On a card whose
   harness has named logins (Claude Code, Codex), *Accounts* lists each named login (its own `CLAUDE_CONFIG_DIR` or
   `CODEX_HOME`) as *Signed in*, *Not signed in* or *Unknown*, with a remove
   that says the directory stays on disk. *Add account* asks only for a name and

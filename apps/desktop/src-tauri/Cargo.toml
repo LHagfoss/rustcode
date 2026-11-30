@@ -52,6 +52,9 @@ png = "0.18"
 # Trash, the macOS volume's Trash), where it can be put back.
 trash = "5.3"
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 # The registry's PATH and the environment-change broadcast (src/win_path.rs).
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
