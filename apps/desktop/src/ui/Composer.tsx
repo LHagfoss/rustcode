@@ -13,7 +13,7 @@ import { primaryModifier } from "../lib/platform";
 // closes suggestions, then leaves a queued edit, then clears the draft, then
 // stops the turn.
 
-import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, memo, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { SlashCommand } from "../acp/types";
 import { fieldBeat } from "../lib/backdrop/events";
@@ -108,7 +108,6 @@ import { DeclineNotice, sendTip } from "./DeclineNotice";
 import { DictationButton, MicrophoneNotice, useDictation } from "./Dictation";
 import { draftMirror, listContinuation } from "./DraftMirror";
 import { overFolderDrop, overQuestionDrop } from "./folderDropTarget";
-import { IssueReportDialog } from "./IssueReportDialog";
 import { ArrowUp, Check, GitBranch, ListEnd, Pencil, Square } from "./icons";
 import { LinkChip } from "./LinkChip";
 import { MachineSelector } from "./MachineSelector";
@@ -121,6 +120,10 @@ import { SendLaterDialog } from "./SendLaterDialog";
 import { useMentionSources } from "./useMentionSources";
 
 export { PermissionMenu } from "./ComposerFooter";
+
+const IssueReportDialog = lazy(() =>
+  import("./IssueReportDialog").then((m) => ({ default: m.IssueReportDialog })),
+);
 
 // The field's line box: 14px at 1.5 (`leading-normal`), a hair tighter than a reply's, which is what
 // makes a draft read as something being typed rather than something read back.
@@ -1433,12 +1436,16 @@ export const Composer = memo(function Composer({
           <PermissionMenu threadId={thread?.id} cwd={thread ? undefined : cwd} compact={compact} />
         </div>
       </div>
-      <IssueReportDialog
-        open={reportOpen}
-        onOpenChange={setReportOpen}
-        harness={thread ? harness?.name : undefined}
-        threadId={thread?.id}
-      />
+      {reportOpen && (
+        <Suspense fallback={null}>
+          <IssueReportDialog
+            open={reportOpen}
+            onOpenChange={setReportOpen}
+            harness={thread ? harness?.name : undefined}
+            threadId={thread?.id}
+          />
+        </Suspense>
+      )}
       {thread && (
         <SendLaterDialog
           open={sendLater}

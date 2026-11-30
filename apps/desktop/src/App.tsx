@@ -32,7 +32,6 @@ import { startUpdateChecks } from "./state/updates";
 import { whenPrimaryWindow } from "./state/windowSync";
 import { useChatRecapWatch } from "./ui/ChatRecap";
 import { ChatView } from "./ui/ChatView";
-import { CommandPalette } from "./ui/CommandPalette";
 import { ConnectRequests } from "./ui/ConnectRequests";
 import { Inbox } from "./ui/Inbox";
 import { Lightbox } from "./ui/Lightbox";
@@ -41,13 +40,16 @@ import { useLoopBadges } from "./ui/LoopBadge";
 import { OutsideApprovals } from "./ui/OutsideApprovals";
 import { cx, Pill } from "./ui/primitives";
 import { PANEL_SLOT_ID } from "./ui/RightPanel";
-// Eager, not lazy: the first ⌘, must not wait for a chunk (it showed an empty pane for frames).
-import { SettingsPage } from "./ui/Settings";
 import { Sidebar } from "./ui/Sidebar";
 import { Toaster } from "./ui/Toaster";
 import { WhatsNewDialog } from "./ui/Updates";
 import { WindowControls } from "./ui/WindowControls";
 
+const loadSettings = () => import("./ui/Settings");
+const loadCommandPalette = () => import("./ui/CommandPalette");
+
+const SettingsPage = lazy(() => loadSettings().then((m) => ({ default: m.SettingsPage })));
+const CommandPalette = lazy(() => loadCommandPalette().then((m) => ({ default: m.CommandPalette })));
 const Onboarding = lazy(() => import("./ui/Onboarding").then((m) => ({ default: m.Onboarding })));
 const Board = lazy(() => import("./ui/Board").then((m) => ({ default: m.Board })));
 const Dashboard = lazy(() => import("./ui/Dashboard").then((m) => ({ default: m.Dashboard })));
@@ -242,7 +244,20 @@ export function App() {
   useEffect(() => whenPrimaryWindow(startUpdateChecks), []);
   // The sidebar's Loop badges: which threads loops ran in (issue 3937).
   useLoopBadges(useApp((s) => sessionsListed(s.engine)));
+  useEffect(() => {
+    const warm = () => {
+      void loadSettings();
+      void loadCommandPalette();
+    };
+    if (typeof requestIdleCallback === "function") {
+      const id = requestIdleCallback(warm, { timeout: 1500 });
+      return () => cancelIdleCallback(id);
+    }
+    const timer = window.setTimeout(warm, 1500);
+    return () => window.clearTimeout(timer);
+  }, []);
   const settings = useApp((s) => s.settings !== null);
+  const switcherOpen = useApp((s) => s.switcherOpen);
   const onboarding = useApp((s) => s.onboardingOpen);
   const view = useApp((s) => s.view);
   return (
@@ -288,14 +303,20 @@ export function App() {
             </div>
             {settings && (
               <div className="absolute inset-0 flex">
-                <SettingsPage />
+                <Suspense fallback={<div className="flex-1 bg-bg" />}>
+                  <SettingsPage />
+                </Suspense>
               </div>
             )}
           </div>
           <div id={PANEL_SLOT_ID} className={cx("flex min-h-0 shrink-0", settings && "hidden")} />
         </div>
       </div>
-      <CommandPalette />
+      {switcherOpen && (
+        <Suspense fallback={null}>
+          <CommandPalette />
+        </Suspense>
+      )}
       <Suspense fallback={null}>{onboarding && <Onboarding onClose={() => setOnboarding(false)} />}</Suspense>
       <ConfirmDialog />
       <GrantDialog />

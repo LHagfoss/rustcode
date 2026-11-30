@@ -504,7 +504,7 @@ export function urlTransform(url: string, key: string): string {
 // function (no hooks), so its element tree can be kept: a row scrolled back
 // into view, or a finished block above a streaming one, is not parsed again.
 const rendered = new Map<string, ReactElement>();
-const RENDERED_MAX = 800;
+export const RENDERED_MAX = 800;
 
 export function renderBlock(text: string): ReactElement {
   const hit = rendered.get(text);
@@ -524,18 +524,30 @@ export function renderBlock(text: string): ReactElement {
  * Where the reveal keeps each streaming block's word birth times, by reply and
  * block, outside the component: a row the virtualizer drops and brings back,
  * or a thread switched away and back, picks up where it was instead of fading
- * its visible text in again. Entries go when the reply stops streaming.
+ * its visible text in again. Entries go when the reply stops streaming, and an
+ * LRU cap bounds abandoned streams.
  */
 const revealStates = new Map<string, RevealState>();
+export const REVEAL_STATES_MAX = 64;
 
-function forgetReveal(key: string) {
+export function forgetReveal(key: string) {
   for (const k of revealStates.keys()) if (k.startsWith(`${key}\u0000`)) revealStates.delete(k);
 }
 
+/** Count of cached streaming reveal states, exposed for memory-bound tests. */
+export function revealStateCount(): number {
+  return revealStates.size;
+}
+
 /** The block being written, with the words still fading wrapped in spans (lib/reveal.ts). */
-function renderLive(text: string, stateKey: string): ReactElement {
-  const state = advance(revealStates.get(stateKey) ?? newRevealState(), text);
+export function renderLive(text: string, stateKey: string): ReactElement {
+  const previous = revealStates.get(stateKey);
+  const state = advance(previous ?? newRevealState(), text);
+  if (previous !== undefined) revealStates.delete(stateKey);
   revealStates.set(stateKey, state);
+  if (revealStates.size > REVEAL_STATES_MAX) {
+    revealStates.delete(revealStates.keys().next().value as string);
+  }
   return ReactMarkdown({
     children: text,
     remarkPlugins: plugins,
