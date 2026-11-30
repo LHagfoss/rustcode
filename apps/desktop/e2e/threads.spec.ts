@@ -71,3 +71,51 @@ test("pins a thread to the top of the list", async ({ page }) => {
   await row(page, "Bump the bun lockfile").click({ button: "right" });
   await expect(page.getByRole("menuitemcheckbox", { name: "Pin" })).toBeChecked();
 });
+
+async function rowAction(page: Page, title: string, item: string, submenu?: string) {
+  const target = row(page, title);
+  await expect(async () => {
+    await target.hover();
+    await target.getByRole("button", { name: /^Actions for/ }).click({ timeout: 1_000 });
+  }).toPass();
+  if (submenu) await page.getByRole("menuitem", { name: submenu }).hover();
+  await page
+    .getByRole("menuitem", { name: item })
+    .or(page.getByRole("menuitemcheckbox", { name: item }))
+    .click();
+}
+
+test("moves a thread to the Trash after asking", async ({ page }) => {
+  await rowAction(page, "Give the settings panel a search field", "Move to Trash");
+  const confirm = page.getByRole("alertdialog", { name: "Move this thread to the Trash?" });
+  await confirm.getByRole("button", { name: "Move to Trash" }).click();
+
+  await expect(confirm).toHaveCount(0);
+  await expect(row(page, "Give the settings panel a search field")).toHaveCount(0);
+});
+
+test("keeps a thread when the Trash question is dismissed", async ({ page }) => {
+  await rowAction(page, "Give the settings panel a search field", "Move to Trash");
+  const confirm = page.getByRole("alertdialog", { name: "Move this thread to the Trash?" });
+  await expect(confirm).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await expect(confirm).toHaveCount(0);
+  await expect(row(page, "Give the settings panel a search field")).toBeVisible();
+});
+
+test("marks a thread for review", async ({ page }) => {
+  await rowAction(page, "Draft the release notes", "Mark for Review", "More");
+
+  await expect(
+    sidebar(page).getByRole("button", { name: /^Draft the release notes It waits for your review/ }),
+  ).toBeVisible();
+});
+
+test("marks a thread unread", async ({ page }) => {
+  await rowAction(page, "Fix the flaky CI job", "Mark Unread");
+
+  await expect(
+    sidebar(page).getByRole("button", { name: /^Fix the flaky CI job It finished while you were elsewhere/ }),
+  ).toBeVisible();
+});
