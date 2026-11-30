@@ -12,39 +12,42 @@ import {
   type PointerEvent,
   type ReactNode,
   useContext,
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
-import { resetDashboardLayout } from "../state/dashboardDocument";
+import { saveDashboardVersion } from "../state/dashboardDocument";
+import { fillWidgetGrid } from "../state/fillWidgetGrid";
 import {
   addWidget,
+  beginWidgetLayoutEdit,
   cardHeight,
   DEFAULT_LAYOUT,
+  endWidgetLayoutEdit,
   fittedRowHeight,
   getWidgetLayout,
   hiddenWidgets,
   moveWidget,
-  packLayout,
   ROW_HEIGHT,
   removeWidget,
   resizeWidget,
   sameLayout,
+  savedWidgetLayout,
   setWidgetLayout,
   stackMembers,
   stackWidget,
   useWidgetLayout,
   WIDGET_BLURBS,
   WIDGET_NAMES,
+  WIDGET_SIZES,
   type WidgetExtent,
   type WidgetId,
   type WidgetSlot,
   widgetName,
 } from "../state/widgetLayout";
-import { GripVertical, Layers, Plus, RotateCcw, SlidersHorizontal, X } from "./icons";
-import { cx, MenuContent, menuItem, menuLabel, Pill, Tooltip } from "./primitives";
+import { Check, Expand, GripVertical, Layers, Pencil, Plus, RotateCcw, X } from "./icons";
+import { MenuContent, menuItem, menuLabel, Pill, Tooltip } from "./primitives";
 import { StackContext, type StackState } from "./WidgetStack";
 
 /** The grid's columns for its width: four on a wide window, two on a narrow one, one on a sliver. */
@@ -54,12 +57,19 @@ export function columnsFor(width: number): number {
   return 1;
 }
 
-const sizeName = (slot: WidgetSlot) => `${slot.w}×${slot.h}`;
+const sizeName = ({ w, h }: Pick<WidgetSlot, "w" | "h">) =>
+  w === 4 ? `Full width · ${h === 2 ? "Tall" : "Short"}` : `${w} × ${h}`;
 
 let editing = false;
 const editListeners = new Set<() => void>();
 
-export function setWidgetsEditing(on: boolean): void {
+export function setWidgetsEditing(on: boolean, save = false): void {
+  if (on === editing) return;
+  if (on) beginWidgetLayoutEdit();
+  else {
+    if (save && !sameLayout(savedWidgetLayout(), getWidgetLayout())) saveDashboardVersion();
+    endWidgetLayoutEdit(save);
+  }
   editing = on;
   for (const listener of editListeners) listener();
 }
@@ -78,8 +88,7 @@ interface Frame {
   slot: WidgetSlot;
   /** The card the place shows now: its own, or one of its stack's. */
   shown: WidgetId;
-  columns: number;
-  index: number;
+  place: ReturnType<typeof fillWidgetGrid>["cards"][number];
   editing: boolean;
   dragging: boolean;
   startDrag: (event: PointerEvent<HTMLButtonElement>) => void;
@@ -92,7 +101,7 @@ const RowContext = createContext(ROW_HEIGHT);
 /** The card's height in pixels: its rows of the grid, which grow when the overview has room to fill. */
 export function useCardHeight(): number {
   const row = useContext(RowContext);
-  return cardHeight(row, useContext(FrameContext)?.slot.h ?? 1);
+  return cardHeight(row, useContext(FrameContext)?.place.h ?? 1);
 }
 
 /**
@@ -130,17 +139,17 @@ function useRoom(scroller: HTMLElement | null | undefined, on: boolean): number 
 export function useWidgetPlacement(): CSSProperties {
   const frame = useContext(FrameContext);
   if (!frame) return {};
-  const wide = Math.min(frame.slot.w, frame.columns);
+  const { row, column, w, h } = frame.place;
   return {
-    gridColumn: `span ${wide} / span ${wide}`,
-    gridRow: `span ${frame.slot.h} / span ${frame.slot.h}`,
+    gridColumn: `${column + 1} / span ${w}`,
+    gridRow: `${row + 1} / span ${h}`,
   };
 }
 
 /** How many of the grid's columns the card spans, so a card can lay out for its width. */
 export function useWidgetColumns(): number {
   const frame = useContext(FrameContext);
-  return frame ? Math.min(frame.slot.w, frame.columns) : 1;
+  return frame?.place.w ?? 1;
 }
 
 /** How many columns a grid of `width` pixels has, followed as the element resizes. */
@@ -159,7 +168,7 @@ function useColumns(element: HTMLElement | null): number {
 
 /** How many rows of the grid the card spans. */
 export function useWidgetRows(): WidgetExtent {
-  return useContext(FrameContext)?.slot.h ?? 1;
+  return useContext(FrameContext)?.place.h ?? 1;
 }
 
 /** The card's id for the grid's hit test, and the edit mode's outline. */
@@ -183,25 +192,16 @@ export function WidgetChrome({ fallback }: { fallback?: ReactNode }) {
   return (
     <span className="flex shrink-0 items-center gap-0.5">
       {!frame.slot.note && <StackMenu slot={frame.slot} name={name} />}
-      <Tooltip label="Change the size: wide, tall or both">
-        <button
-          type="button"
-          aria-label={`Size of ${name}: ${frame.slot.w} wide, ${frame.slot.h} tall`}
-          onClick={() => setWidgetLayout(resizeWidget(getWidgetLayout(), frame.slot.id))}
-          className="h-5 min-w-5 rounded-sm px-1 font-medium text-caption text-fg-muted tabular hover:bg-fill-subtle hover:text-fg"
-        >
-          {sizeName(frame.slot)}
-        </button>
-      </Tooltip>
+      <SizeMenu slot={frame.slot} name={name} />
       <Tooltip label="Drag to move, or use the arrow keys">
         <button
           type="button"
           aria-label={`Move ${name}`}
           onPointerDown={frame.startDrag}
           onKeyDown={frame.nudge}
-          className="flex size-5 cursor-grab touch-none items-center justify-center rounded-sm text-fg-muted hover:bg-fill-subtle hover:text-fg active:cursor-grabbing"
+          className="flex size-6 cursor-grab touch-none items-center justify-center rounded-sm text-fg-muted hover:bg-fill-subtle hover:text-fg active:cursor-grabbing"
         >
-          <GripVertical size={12} />
+          <GripVertical size={14} aria-hidden />
         </button>
       </Tooltip>
       <Tooltip label={stacked ? "Remove this card from the stack" : "Remove from the overview"}>
@@ -209,12 +209,43 @@ export function WidgetChrome({ fallback }: { fallback?: ReactNode }) {
           type="button"
           aria-label={`Remove ${name}`}
           onClick={() => setWidgetLayout(removeWidget(getWidgetLayout(), frame.shown))}
-          className="flex size-5 items-center justify-center rounded-sm text-fg-muted hover:bg-fill-subtle hover:text-danger"
+          className="flex size-6 items-center justify-center rounded-sm text-fg-muted hover:bg-fill-subtle hover:text-danger"
         >
-          <X size={12} />
+          <X size={14} aria-hidden />
         </button>
       </Tooltip>
     </span>
+  );
+}
+
+function SizeMenu({ slot, name }: { slot: WidgetSlot; name: string }) {
+  return (
+    <DropdownMenu.Root modal={false}>
+      <Tooltip label={`Resize · ${sizeName(slot)}`}>
+        <DropdownMenu.Trigger asChild>
+          <button
+            type="button"
+            aria-label={`Resize ${name}`}
+            className="flex size-6 items-center justify-center rounded-sm text-fg-muted hover:bg-fill-subtle hover:text-fg data-[state=open]:bg-fill-subtle"
+          >
+            <Expand size={14} aria-hidden />
+          </button>
+        </DropdownMenu.Trigger>
+      </Tooltip>
+      <MenuContent align="end">
+        <div className={menuLabel}>Card size</div>
+        {WIDGET_SIZES.map((size) => (
+          <DropdownMenu.Item
+            key={sizeName(size)}
+            className={menuItem}
+            onSelect={() => setWidgetLayout(resizeWidget(getWidgetLayout(), slot.id, size))}
+          >
+            <span className="flex-1">{sizeName(size)}</span>
+            {slot.w === size.w && slot.h === size.h && <Check size={14} aria-label="Selected" />}
+          </DropdownMenu.Item>
+        ))}
+      </MenuContent>
+    </DropdownMenu.Root>
   );
 }
 
@@ -229,9 +260,9 @@ function StackMenu({ slot, name }: { slot: WidgetSlot; name: string }) {
           <button
             type="button"
             aria-label={`Stack a card with ${name}`}
-            className="flex size-5 items-center justify-center rounded-sm text-fg-muted hover:bg-fill-subtle hover:text-fg data-[state=open]:bg-fill-subtle"
+            className="flex size-6 items-center justify-center rounded-sm text-fg-muted hover:bg-fill-subtle hover:text-fg data-[state=open]:bg-fill-subtle"
           >
-            <Layers size={12} />
+            <Layers size={14} aria-hidden />
           </button>
         </DropdownMenu.Trigger>
       </Tooltip>
@@ -343,7 +374,13 @@ export function WidgetGrid({
   const room = useRoom(scroller, fill);
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   const columns = useColumns(box);
-  const row = room === undefined ? ROW_HEIGHT : fittedRowHeight(room, packLayout(layout, columns).rows);
+  const { cards, rows } = fillWidgetGrid(layout, columns);
+  const row = room === undefined ? ROW_HEIGHT : fittedRowHeight(room, rows);
+  const endDrag = useRef<() => void>(undefined);
+  useLayoutEffect(() => {
+    if (!isEditing) return;
+    return () => endDrag.current?.();
+  }, [isEditing]);
 
   const hoverTarget = (x: number, pointerY: number, id: WidgetId) => {
     const box = grid.current?.parentElement?.getBoundingClientRect();
@@ -400,6 +437,7 @@ export function WidgetGrid({
       hoverTarget(next.clientX, next.clientY, id);
     };
     const end = () => {
+      endDrag.current = undefined;
       cancelAnimationFrame(frame);
       scroller?.style.removeProperty("scroll-snap-type");
       window.removeEventListener("pointermove", move);
@@ -408,6 +446,8 @@ export function WidgetGrid({
       setDragId(undefined);
       setGhost(undefined);
     };
+    endDrag.current?.();
+    endDrag.current = end;
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", end);
     window.addEventListener("pointercancel", end);
@@ -436,32 +476,35 @@ export function WidgetGrid({
           grid.current = element;
           setBox(element);
         }}
-        className="relative grid grid-flow-row-dense gap-2"
+        className="relative grid gap-2"
         style={{ gridAutoRows: row, gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
         role="group"
         aria-label="Activity, usage and recent work"
       >
-        {layout.map((slot, index) => (
-          <StackPlace key={slot.id} slot={slot} editing={isEditing}>
-            {(shown) => (
-              <FrameContext.Provider
-                key={shown}
-                value={{
-                  slot,
-                  shown,
-                  columns,
-                  index,
-                  editing: isEditing,
-                  dragging: dragId === slot.id,
-                  startDrag: startDrag(slot.id),
-                  nudge: nudge(slot.id),
-                }}
-              >
-                {render(shown)}
-              </FrameContext.Provider>
-            )}
-          </StackPlace>
-        ))}
+        {cards.map((place, index) => {
+          const slot = layout[index];
+          if (!slot) return null;
+          return (
+            <StackPlace key={slot.id} slot={slot} editing={isEditing}>
+              {(shown) => (
+                <FrameContext.Provider
+                  key={shown}
+                  value={{
+                    slot,
+                    shown,
+                    place,
+                    editing: isEditing,
+                    dragging: dragId === slot.id,
+                    startDrag: startDrag(slot.id),
+                    nudge: nudge(slot.id),
+                  }}
+                >
+                  {render(shown)}
+                </FrameContext.Provider>
+              )}
+            </StackPlace>
+          );
+        })}
         {!isEditing && layout.length === 0 && (
           <div className="col-span-full flex items-center justify-center gap-2 py-6 text-caption text-fg-muted">
             The overview is empty.
@@ -488,13 +531,8 @@ export function WidgetGrid({
 
 function AddTray({ hidden, layout }: { hidden: ReturnType<typeof hiddenWidgets>; layout: WidgetSlot[] }) {
   const changed = !sameLayout(layout, DEFAULT_LAYOUT);
-  const tray = useRef<HTMLElement>(null);
-  useEffect(() => {
-    tray.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, []);
   return (
     <section
-      ref={tray}
       aria-label="Add cards"
       className="mt-2 flex flex-col gap-2 rounded-xl border border-accent/35 border-dashed p-3"
     >
@@ -504,14 +542,11 @@ function AddTray({ hidden, layout }: { hidden: ReturnType<typeof hiddenWidgets>;
         </h3>
         <span className="flex items-center gap-1">
           {changed && (
-            <Pill quiet size="sm" onClick={resetDashboardLayout}>
+            <Pill quiet size="sm" onClick={() => setWidgetLayout(DEFAULT_LAYOUT)}>
               <RotateCcw size={12} />
               Reset
             </Pill>
           )}
-          <Pill size="sm" onClick={() => setWidgetsEditing(false)}>
-            Done
-          </Pill>
         </span>
       </div>
       {hidden.length > 0 && (
@@ -537,22 +572,22 @@ function AddTray({ hidden, layout }: { hidden: ReturnType<typeof hiddenWidgets>;
   );
 }
 
-/** The pill beside "Hide overview" that turns the edit mode on and off. */
-export function CustomizeOverview({ glass }: { glass: boolean }) {
-  const isEditing = useWidgetsEditing();
+export function CustomizeOverview() {
+  if (useWidgetsEditing()) {
+    return (
+      <>
+        <Pill quiet onClick={() => setWidgetsEditing(false)}>
+          <X size={14} aria-hidden /> Cancel
+        </Pill>
+        <Pill prominent onClick={() => setWidgetsEditing(false, true)}>
+          <Check size={14} aria-hidden /> Done
+        </Pill>
+      </>
+    );
+  }
   return (
-    <button
-      type="button"
-      aria-pressed={isEditing}
-      onClick={() => setWidgetsEditing(!isEditing)}
-      className={cx(
-        "flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-caption",
-        isEditing ? "bg-accent/15 text-accent" : "text-fg-muted",
-        !isEditing && (glass ? "rc-glass hover:text-fg" : "hover:bg-fill-subtle"),
-      )}
-    >
-      <SlidersHorizontal size={12} aria-hidden />
-      {isEditing ? "Done" : "Customize"}
-    </button>
+    <Pill onClick={() => setWidgetsEditing(true)}>
+      <Pencil size={14} aria-hidden /> Customize
+    </Pill>
   );
 }

@@ -5,7 +5,7 @@ import { DEFAULT_LAYOUT, parseLayout } from "./widgetLayout";
 test("round trips built-ins, stacks, and text cards through storage and fenced agent replies", () => {
   const cards = [
     { id: "activity", w: 2, h: 2, stack: ["spend"] },
-    { id: "note-focus", w: 2, h: 1, note: { title: "Focus", text: "First\nSecond" } },
+    { id: "note-focus", w: 4, h: 1, note: { title: "Focus", text: "First\nSecond" } },
   ];
   const layout = parseLayout(JSON.stringify(cards));
   expect<unknown>(layout).toEqual(cards);
