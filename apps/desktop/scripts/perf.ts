@@ -461,14 +461,28 @@ async function showThread(id: string) {
 }
 const LEAK_CYCLE = ["perf-long", "perf-1", "perf-stream", "perf-2"];
 const LEAK_ROUNDS = flag("leak-rounds", 10);
+const LEAK_SETTLE_SAMPLES = 3;
 for (const id of LEAK_CYCLE) await showThread(id);
 await Bun.sleep(500);
 const leakHeapBefore = await heapMb();
 const leakDomBefore = await domCounters();
 for (let round = 0; round < LEAK_ROUNDS; round++) for (const id of LEAK_CYCLE) await showThread(id);
-await Bun.sleep(500);
-const leakHeapAfter = await heapMb();
-const leakDomAfter = await domCounters();
+let leakHeapAfter = Number.POSITIVE_INFINITY;
+let leakDomAfter = {
+  documents: Number.POSITIVE_INFINITY,
+  nodes: Number.POSITIVE_INFINITY,
+  jsEventListeners: Number.POSITIVE_INFINITY,
+};
+for (let settle = 0; settle < LEAK_SETTLE_SAMPLES; settle++) {
+  await Bun.sleep(settle ? 1000 : 500);
+  leakHeapAfter = Math.min(leakHeapAfter, await heapMb());
+  const dom = await domCounters();
+  leakDomAfter = {
+    documents: Math.min(leakDomAfter.documents, dom.documents),
+    nodes: Math.min(leakDomAfter.nodes, dom.nodes),
+    jsEventListeners: Math.min(leakDomAfter.jsEventListeners, dom.jsEventListeners),
+  };
+}
 put("leak.switches", LEAK_ROUNDS * LEAK_CYCLE.length);
 put("leak.heapGrowthMb", leakHeapAfter - leakHeapBefore);
 put("leak.domNodeGrowth", leakDomAfter.nodes - leakDomBefore.nodes);
