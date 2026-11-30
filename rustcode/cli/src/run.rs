@@ -1192,14 +1192,17 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     std::process::exit(1);
                 }
             }
-            Some(crate::cli::SessionCommands::Settle { ids }) => {
-                run_sessions_set_status(ids, ThreadStatusChange::Settle);
+            Some(crate::cli::SessionCommands::Settle { ids, self_thread }) => {
+                run_sessions_set_status(&with_self(ids, *self_thread), ThreadStatusChange::Settle);
             }
-            Some(crate::cli::SessionCommands::Unsettle { ids }) => {
-                run_sessions_set_status(ids, ThreadStatusChange::Unsettle);
+            Some(crate::cli::SessionCommands::Unsettle { ids, self_thread }) => {
+                run_sessions_set_status(
+                    &with_self(ids, *self_thread),
+                    ThreadStatusChange::Unsettle,
+                );
             }
-            Some(crate::cli::SessionCommands::Review { ids }) => {
-                run_sessions_set_status(ids, ThreadStatusChange::Review);
+            Some(crate::cli::SessionCommands::Review { ids, self_thread }) => {
+                run_sessions_set_status(&with_self(ids, *self_thread), ThreadStatusChange::Review);
             }
             Some(
                 command @ (crate::cli::SessionCommands::Move { .. }
@@ -1213,8 +1216,18 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     std::process::exit(1);
                 }
             }
-            Some(crate::cli::SessionCommands::List { all }) => {
-                run_sessions_list(*all || cli_args.all);
+            Some(crate::cli::SessionCommands::List {
+                all,
+                limit,
+                json,
+                fields,
+            }) => {
+                run_sessions_list(
+                    *all || cli_args.all,
+                    *limit,
+                    *json || fields.is_some(),
+                    fields.as_deref(),
+                );
             }
             Some(crate::cli::SessionCommands::Search {
                 query,
@@ -1225,10 +1238,19 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 run_sessions_search(query, *all || cli_args.all, *limit, *json);
             }
             Some(crate::cli::SessionCommands::Path { id }) => {
-                match rustcode::sessions::get_active_session_dir(id) {
+                let raw = id.as_deref().unwrap_or("self");
+                let saved = rustcode::sessions::session_ids();
+                let resolved = match resolve_thread_id(raw, &saved) {
+                    Ok(id) => id,
+                    Err(message) => {
+                        eprintln!("{message}");
+                        std::process::exit(1);
+                    }
+                };
+                match rustcode::sessions::get_active_session_dir(&resolved) {
                     Some(dir) if dir.is_dir() => println!("{}", dir.display()),
                     Some(_) => {
-                        eprintln!("No saved thread with id `{id}`.");
+                        eprintln!("No saved thread with id `{resolved}`.");
                         std::process::exit(1);
                     }
                     None => {
@@ -1237,11 +1259,18 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
             }
+            Some(crate::cli::SessionCommands::Agent(command)) => {
+                std::process::exit(crate::thread_agent_command::run(command).await);
+            }
             None => {
-                run_sessions_list(cli_args.all);
+                run_sessions_list(cli_args.all, 50, false, None);
             }
         }
         return Ok(());
+    }
+
+    if let Some(crate::cli::Commands::Status { json }) = cli_args.command.as_ref() {
+        std::process::exit(crate::status_command::run(*json));
     }
 
     if let Some(crate::cli::Commands::Doctor { fix }) = cli_args.command.as_ref() {
@@ -1627,12 +1656,35 @@ fn run_sessions_set_status(ids: &[String], change: ThreadStatusChange) {
     }
 }
 
-/// A thread id, or a unique prefix of one, resolved against the saved threads.
+fn with_self(ids: &[String], self_thread: bool) -> Vec<String> {
+    let mut out = ids.to_vec();
+    if self_thread {
+        out.push("self".to_owned());
+    }
+    out
+}
+
+/// A thread id, `self`/`@self`, or a unique prefix of one, resolved against the saved threads.
 pub(crate) fn resolve_thread_id(raw: &str, saved: &[String]) -> Result<String, String> {
-    let wanted = raw.trim();
-    if wanted.is_empty() {
+    let raw_trimmed = raw.trim();
+    if raw_trimmed.is_empty() {
         return Err("A thread id is required.".to_owned());
     }
+    let expanded = if matches!(raw_trimmed, "self" | "@self") {
+        std::env::var(rustcode::cli_bridge::THREAD_ENV)
+            .ok()
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| {
+                format!(
+                    "`{raw_trimmed}` requires {} to be set (run from a RustCode thread shell).",
+                    rustcode::cli_bridge::THREAD_ENV
+                )
+            })?
+    } else {
+        raw_trimmed.to_owned()
+    };
+    let wanted = expanded.as_str();
     if let Some(id) = saved.iter().find(|id| id.as_str() == wanted) {
         return Ok(id.clone());
     }
@@ -1664,14 +1716,53 @@ pub(crate) fn resolve_thread_id(raw: &str, saved: &[String]) -> Result<String, S
     }
 }
 
-fn run_sessions_list(show_all: bool) {
-    const LIMIT: usize = 50;
+fn filter_thread_fields(row: serde_json::Value, fields: Option<&[String]>) -> serde_json::Value {
+    let Some(fields) = fields else {
+        return row;
+    };
+    let Some(map) = row.as_object() else {
+        return row;
+    };
+    let mut filtered = serde_json::Map::new();
+    for field in fields {
+        let key = field.trim();
+        if let Some(value) = map.get(key) {
+            filtered.insert(key.to_owned(), value.clone());
+        }
+    }
+    serde_json::Value::Object(filtered)
+}
+
+fn run_sessions_list(show_all: bool, limit: usize, json_output: bool, fields: Option<&[String]>) {
     let scope = if show_all {
         rustcode::sessions::SessionScope::All
     } else {
         rustcode::sessions::SessionScope::for_current_dir()
     };
-    let (sessions, truncated) = rustcode::sessions::list_sessions_in_scope(LIMIT, &scope);
+    let (sessions, truncated) = rustcode::sessions::list_sessions_in_scope(limit, &scope);
+    if json_output {
+        let rows: Vec<serde_json::Value> = sessions
+            .iter()
+            .map(|meta| {
+                let id = rustcode::sessions::session_id_from_path(&meta.path).unwrap_or_default();
+                let status = rustcode::sessions::session_status(&id);
+                let row = serde_json::json!({
+                    "id": id,
+                    "title": meta.title,
+                    "status": status,
+                    "messages": meta.message_count,
+                    "when": meta.when,
+                    "cwd": meta.workspace_cwd.as_ref().map(|cwd| cwd.display().to_string()),
+                });
+                filter_thread_fields(row, fields)
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&rows).unwrap_or_else(|_| "[]".to_owned())
+        );
+        return;
+    }
     if sessions.is_empty() {
         println!("No saved threads found.");
         return;
@@ -1696,7 +1787,7 @@ fn run_sessions_list(show_all: bool) {
         }
     }
     if truncated {
-        eprintln!("Showing the {LIMIT} most recent threads; use --all to see every workspace.");
+        eprintln!("Showing the {limit} most recent threads; use --all to see every workspace.");
     }
 }
 

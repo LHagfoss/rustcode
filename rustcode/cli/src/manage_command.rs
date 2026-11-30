@@ -340,9 +340,13 @@ pub async fn thread(command: &SessionCommands) -> Result<(), String> {
             rustcode::sessions::save_session_title(&id, title);
             println!("renamed {id} {title}");
         }
-        SessionCommands::Pin { ids } | SessionCommands::Unpin { ids } => {
+        SessionCommands::Pin { ids, self_thread } | SessionCommands::Unpin { ids, self_thread } => {
             let pinned = matches!(command, SessionCommands::Pin { .. });
-            for raw in ids {
+            let mut targets = ids.clone();
+            if *self_thread {
+                targets.push("self".to_owned());
+            }
+            for raw in &targets {
                 let id = resolve(raw)?;
                 rustcode::manage::threads::set_pinned(&id, pinned)?;
                 println!("{} {id}", if pinned { "pinned" } else { "unpinned" });

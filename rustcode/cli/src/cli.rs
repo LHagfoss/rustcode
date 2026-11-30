@@ -71,8 +71,8 @@ pub enum Commands {
         out: Option<std::path::PathBuf>,
     },
 
-    /// List, search, settle, export or locate saved threads (`sessions` still works)
-    #[command(name = "threads", alias = "sessions")]
+    /// List, search, settle, export, inspect or orchestrate threads (`thread`, `sessions` also work)
+    #[command(name = "threads", aliases = ["thread", "sessions"])]
     Sessions {
         #[command(subcommand)]
         command: Option<SessionCommands>,
@@ -197,6 +197,13 @@ pub enum Commands {
         /// Reasoning effort for the default profile ("default" clears it)
         #[arg(long)]
         effort: Option<String>,
+    },
+
+    /// Show current thread, workspace, git branch, and server status
+    Status {
+        /// Print the status as JSON
+        #[arg(long)]
+        json: bool,
     },
 
     /// Check environment prerequisites (config, binaries, skills)
@@ -455,7 +462,10 @@ impl Cli {
 /// visible command is in exactly one (`help_groups_cover_every_command`);
 /// `config` lists its own commands.
 const HELP_GROUPS: &[(&str, &[&str])] = &[
-    ("General", &["init", "acp", "doctor", "bench", "discord"]),
+    (
+        "General",
+        &["status", "init", "acp", "doctor", "bench", "discord"],
+    ),
     (
         "Threads",
         &["threads", "export", "worktree", "usage", "data", "storage"],
@@ -1131,6 +1141,15 @@ pub enum SessionCommands {
         /// List threads from all workspaces with their workspace per entry
         #[arg(long)]
         all: bool,
+        /// Maximum number of threads to print
+        #[arg(long, default_value_t = 50)]
+        limit: usize,
+        /// Print threads as a JSON array
+        #[arg(long)]
+        json: bool,
+        /// Comma-separated JSON fields to include (`id,title,status,messages,when,cwd`)
+        #[arg(long, value_delimiter = ',')]
+        fields: Option<Vec<String>>,
     },
     /// Find saved threads whose messages contain a text (case-insensitive),
     /// scoped to the current workspace by default
@@ -1147,22 +1166,28 @@ pub enum SessionCommands {
         #[arg(long)]
         json: bool,
     },
-    /// Print the on-disk directory of a thread (history.json, logs, …)
+    /// Print the on-disk directory of a thread (defaults to this thread when omitted)
     Path {
-        /// Thread id, as shown by `threads list` or `/session`
-        id: String,
+        /// Thread id, `self`, or omit inside a RustCode thread shell
+        id: Option<String>,
     },
     /// Mark threads settled (done), so they leave the app's thread list
     Settle {
-        /// Thread ids, or unique prefixes of them
-        #[arg(required = true, value_name = "ID")]
+        /// Thread ids, `self`, or unique prefixes of them
+        #[arg(required_unless_present = "self_thread", value_name = "ID")]
         ids: Vec<String>,
+        /// Target the current thread from `RUSTCODE_THREAD_ID`
+        #[arg(long = "self")]
+        self_thread: bool,
     },
     /// Put settled threads back to active; a thread in review is kept there
     Unsettle {
-        /// Thread ids, or unique prefixes of them
-        #[arg(required = true, value_name = "ID")]
+        /// Thread ids, `self`, or unique prefixes of them
+        #[arg(required_unless_present = "self_thread", value_name = "ID")]
         ids: Vec<String>,
+        /// Target the current thread from `RUSTCODE_THREAD_ID`
+        #[arg(long = "self")]
+        self_thread: bool,
     },
     /// Move a thread to another harness, account or model (needs the
     /// running server, which runs the thread)
@@ -1202,20 +1227,29 @@ pub enum SessionCommands {
     },
     /// Pin threads to the top of the app's list
     Pin {
-        /// Thread ids, or unique prefixes of them
-        #[arg(required = true)]
+        /// Thread ids, `self`, or unique prefixes of them
+        #[arg(required_unless_present = "self_thread")]
         ids: Vec<String>,
+        /// Target the current thread from `RUSTCODE_THREAD_ID`
+        #[arg(long = "self")]
+        self_thread: bool,
     },
     /// Unpin threads
     Unpin {
-        #[arg(required = true)]
+        #[arg(required_unless_present = "self_thread")]
         ids: Vec<String>,
+        /// Target the current thread from `RUSTCODE_THREAD_ID`
+        #[arg(long = "self")]
+        self_thread: bool,
     },
     /// Mark threads as needing review
     Review {
-        /// Thread ids, or unique prefixes of them
-        #[arg(required = true, value_name = "ID")]
+        /// Thread ids, `self`, or unique prefixes of them
+        #[arg(required_unless_present = "self_thread", value_name = "ID")]
         ids: Vec<String>,
+        /// Target the current thread from `RUSTCODE_THREAD_ID`
+        #[arg(long = "self")]
+        self_thread: bool,
     },
     /// Export a thread as a zip archive (default: into ~/Downloads)
     Export {
@@ -1225,6 +1259,8 @@ pub enum SessionCommands {
         #[arg(long)]
         out: Option<std::path::PathBuf>,
     },
+    #[command(flatten)]
+    Agent(crate::thread_agent_command::ThreadAgentCommands),
 }
 
 #[derive(clap::Subcommand, Debug)]
