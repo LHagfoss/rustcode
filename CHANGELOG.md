@@ -1,3 +1,34 @@
+## [v1.58.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.58.0) - 2026-11-30
+
+### Features
+- Codex threads no longer call RustCode through your ChatGPT connector, which failed to settle or merge for the thread. (#4639)
+- RustCode tool calls such as settling a thread no longer fail when the app reconnects mid-call. (#4641)
+- Agents can name a harness loosely, such as `claude` for Claude Code, when listing harnesses or starting threads. (#4640)
+- The command guard no longer refuses writing a file whose heredoc text mentions a cargo command. (#4642)
+- On Linux, the install commands for Codex, the GitHub CLI and ripgrep no longer assume Homebrew. (#4643)
+- The agent's cursor no longer flashes when RustCode starts, and foreground clicks put your pointer back where it was. (#4644)
+- Desktop control shows the window right after each click, keystroke or scroll, without a separate screenshot step. (#4645)
+- Fix the open-thread highlight in the sidebar sitting misaligned after starting a new thread. (#4646)
+- Agents' usage and data answers now say which machine they came from, list your other paired machines, and `thread_usage` can read another machine's usage. (#4647)
+- Fix the thread count showing under the new-thread button when you hover a folded project in the sidebar. (#4648)
+- The thread recap is now two quiet lines: status, age and your question, then the last reply. (#4649)
+- Claude Code threads run commands the project's command guard rewrites (such as low-priority cargo) straight away instead of being refused and retrying. (#4650)
+- merge_when_green finds the pull request a thread linked when its folder is on main, and accepts the PR number from outside agents. (#4651)
+- Delegates on Claude Code can be started with a full model id such as claude-opus-5-5. (#4652)
+- Listening ports in Thread info stay readable on a narrow side panel; click a port's name to preview it. (#4654)
+- The live preview can widen over the chat, and its toolbar is cleaner, with device icons. (#4655)
+- Rank MCP and external harness tools individually in the `tool_failure_rates` data-store view instead of grouping them under `other`. (#4656)
+- Fix external harness runtime instructions to invoke `rc` instead of `rustcode` for thread, usage, and data-store shell commands. (#4657)
+- Keep orchestration approval cards and safe read/update fallbacks working when the desktop app connection drops mid-call. (#4658)
+- Add `rc status`, `rc thread` orchestration subcommands (`spawn`, `read`, `tell`, `wait`, `status`, `stop`, `compact`), `--self` targeting, and `--json`/`--fields`/`--limit` on `rc threads list`. (#4659)
+- Add `rc pr` (`list`, `link`, `unlink`, `status`, `merge-when-green`) and `rc feedback` CLI commands. (#4660)
+- Add a built-in `rc-cli` skill and an `orchestration-cli-only` setting to run threads with the `rc` CLI bridge instead of injecting the `rustcode` MCP server. (#4661)
+- Add a **Use rc CLI instead of MCP in threads** switch in Settings › Delegation to disable MCP injection and run threads on the `rc` CLI bridge. (#4662)
+- Add a **Triage a RustCode issue** action to the command palette that starts a diagnostic thread pointing at the active thread's logs, `tool_failure_rates`, and `rc feedback list`. (#4663)
+- Threads back from a snooze say "Back" on their row, with a short return animation, until you open them. (#4664)
+- Align the macOS traffic lights with the title row's buttons. (#4666)
+- The sidebar's hover highlight now slides onto project folders the same way it does between threads. (#4667)
+- Smart UI views no longer show as unfinished source when the next message runs onto the closing fence, and agents link with Markdown instead of mixing HTML into catalog views. (#4665)
 ## [v1.57.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.57.0) - 2026-11-29
 
 ### Features
