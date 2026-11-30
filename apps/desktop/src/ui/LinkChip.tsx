@@ -37,11 +37,13 @@ export function LinkChip({
   const { title, host, showsHost, tag, github } = linkChipLabel(url, meta);
   const inline = variant === "inline";
   const short = inline && !onRemove && !!github;
-  const padding = inline ? "pr-[5px] pl-1" : "pr-1 pl-1.5";
   // A favicon that will not decode is the same as no favicon: a globe, never a gap. The URL is
   // what is remembered, so a chip that later gets another icon tries that one.
   const [brokenIcon, setBrokenIcon] = useState<string | null>(null);
   const icon = meta?.icon === brokenIcon ? undefined : meta?.icon;
+  const iconSize = !github && icon ? 14 : 12;
+  const leftPadding = ((inline ? 18 : 21) - iconSize) / 2;
+  const padding = inline ? "pr-[5px]" : "pr-1";
   return (
     <Tooltip
       label={
@@ -59,6 +61,7 @@ export function LinkChip({
         // Never a drag source: a press on a chip and a drag across it select the words around
         // it, instead of starting a drag of the URL that no text selection survives.
         draggable={false}
+        style={onRemove ? { paddingLeft: leftPadding } : undefined}
         className={cx(
           // `align-middle` centres the chip on the x-height rather than on a flex baseline, and
           // that keeps it inside the line box: on the reply's 14px/22.75px line an 18px chip
@@ -72,12 +75,13 @@ export function LinkChip({
           // Reply chips are round and composer chips match the field's other tokens.
           inline ? "h-[18px] rounded-full align-middle" : "h-[21px] rounded-sm",
           onRemove && padding,
-          "bg-fill shadow-[inset_0_0_0_0.5px_var(--color-border)]",
+          "bg-fill",
           className,
         )}
       >
         <a
           href={url}
+          style={onRemove ? undefined : { paddingLeft: leftPadding }}
           draggable={false}
           onClick={(e) => {
             e.preventDefault();
