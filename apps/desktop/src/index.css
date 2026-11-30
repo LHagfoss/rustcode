@@ -920,6 +920,12 @@
   animation: rc-out 120ms ease-in forwards;
 }
 
+/* A preview that takes no pointer (a tooltip, a thread's hover card) must not let its wrapper take
+   one either: the wrapper sits over whatever is under the card and swallowed clicks there. */
+[data-radix-popper-content-wrapper]:has(> .pointer-events-none) {
+  pointer-events: none;
+}
+
 [role="dialog"][data-state="open"],
 [role="alertdialog"] {
   animation: rc-in 180ms var(--ease-snappy);
