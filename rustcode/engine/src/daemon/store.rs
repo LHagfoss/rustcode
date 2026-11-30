@@ -1553,7 +1553,7 @@ mod tests {
         let explicit: Vec<String> = stmt
             .query_map([], |row| row.get::<_, String>(0))
             .unwrap()
-            .map(Result::unwrap)
+            .map(|name| name.unwrap())
             .collect();
         for index in explicit {
             assert!(
