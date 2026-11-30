@@ -34,8 +34,9 @@ import {
   useApp,
 } from "../state/store";
 import { isRunning, relativeAge } from "../state/thread";
-import { createSkillWithAgent, startNewThreadFromContext } from "../state/threadOpen";
+import { createSkillWithAgent, startNewThreadFromContext, triageIssueWithAgent } from "../state/threadOpen";
 import {
+  Bug,
   CircleCheck,
   CircleDashed,
   Columns3,
@@ -233,6 +234,14 @@ export function baseActions(): PaletteAction[] {
       icon: Sparkles,
       words: "new skill capability make write",
       run: () => createSkillWithAgent(),
+    },
+    {
+      id: "triage-issue",
+      label: "Triage a RustCode issue",
+      detail: "Starts a thread that inspects logs, tool failures and feedback",
+      icon: Bug,
+      words: "bug diagnose report log failure feedback issue triage",
+      run: () => triageIssueWithAgent(s.selectedId),
     },
     {
       id: "new-worktree",
