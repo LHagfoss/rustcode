@@ -37,6 +37,7 @@ import {
   validateDefault,
 } from "../state/harness";
 import { buildHarnessChange } from "../state/harnessAdvanced";
+import { harnessMatches } from "../state/harnessCatalog";
 import { CHECK_STEP_LABEL, currentResult, resultTone } from "../state/harnessCheck";
 import { forgetHarnessCheck, runHarnessCheck, useHarnessChecks } from "../state/harnessChecks";
 import { type HarnessForm, hasFormErrors, validateHarnessForm } from "../state/harnessForm";
@@ -670,9 +671,13 @@ export function HarnessListSkeleton({ rows = 3 }: { rows?: number }) {
   );
 }
 
-export function HarnessList({ snapshot }: { snapshot: HarnessSnapshot }) {
+export function HarnessList({ snapshot, query = "" }: { snapshot: HarnessSnapshot; query?: string }) {
   // The agents RustCode ships with, then the ones the user added by hand.
-  const { standard, custom } = groupHarnesses(snapshot.harnesses);
+  const { standard, custom } = groupHarnesses(
+    snapshot.harnesses.filter((harness) => harnessMatches(harness, query)),
+  );
+  if (!standard.length && !custom.length)
+    return <p className="px-4 py-3 text-callout text-fg-muted">No harness matches “{query}”.</p>;
   return (
     <div className="rule-rows">
       {standard.map((h) => (
