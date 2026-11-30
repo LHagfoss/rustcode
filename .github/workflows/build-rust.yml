@@ -35,15 +35,16 @@ jobs:
                 include: ${{ fromJSON(inputs.matrix) }}
 
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
             - name: Install Rust toolchain
-              uses: dtolnay/rust-toolchain@stable
+              uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
               with:
+                  toolchain: stable
                   targets: ${{ matrix.target }}
 
             - name: Rust Cache
-              uses: Swatinem/rust-cache@v2
+              uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
               with:
                   # A key per binary: `rc` alone compiles a smaller dependency
                   # set, with different features, than both together.
@@ -52,7 +53,7 @@ jobs:
 
             - name: Set up mold linker (Linux)
               if: runner.os == 'Linux'
-              uses: rui314/setup-mold@v1
+              uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
 
             - name: Build release
               shell: bash
@@ -71,6 +72,24 @@ jobs:
                       *) packages=(-p rustcode-cli --bin rc -p rustcode-harness --bin rustcode) ;;
                   esac
                   cargo build --locked --release --target ${{ matrix.target }} "${packages[@]}"
+
+            - name: Smoke-test the release binaries
+              shell: bash
+              env:
+                  BIN: ${{ matrix.bin }}
+              run: |
+                  expected="$(cargo pkgid -p rustcode-cli)"
+                  expected="${expected##*[@#]}"
+                  bins=()
+                  if [ "$BIN" != rustcode ]; then bins+=(rc); fi
+                  if [ "$BIN" != rc ]; then bins+=(rustcode); fi
+                  for bin in "${bins[@]}"; do
+                      path="target/${{ matrix.target }}/release/$bin${{ runner.os == 'Windows' && '.exe' || '' }}"
+                      out="$("$path" --version)"
+                      echo "$bin: $out"
+                      [[ "$out" == *"$expected"* ]] || { echo "::error::$bin --version printed '$out', expected $expected"; exit 1; }
+                      "$path" --help > /dev/null
+                  done
 
             # Developer ID signing switches on once all five MACOS_* secrets
             # exist (docs/macos-release-signing.md); until then the binary
@@ -164,7 +183,7 @@ jobs:
 
             - name: Upload artifact
               if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-              uses: actions/upload-artifact@v7
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: ${{ matrix.name }}${{ matrix.bin && format('-{0}', matrix.bin) || '' }}
                   if-no-files-found: error
