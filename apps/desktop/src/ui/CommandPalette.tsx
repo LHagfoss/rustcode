@@ -55,6 +55,7 @@ import {
   RefreshCw,
   Repeat,
   Search,
+  Server,
   Sparkles,
   SquarePen,
   Sun,
@@ -181,6 +182,14 @@ export function baseActions(): PaletteAction[] {
       keys: shortcutHint("jobs") || undefined,
       words: "jobs loops scheduled cron webhook repeat",
       run: () => setView(s.view.kind === "loops" ? { kind: "chat" } : { kind: "loops" }),
+    },
+    {
+      id: "machines",
+      label: s.view.kind === "machines" ? "Show the chat" : "Show Machines",
+      detail: "Every machine with its live CPU, memory, network and disk",
+      icon: Server,
+      words: "machines computers servers stats cpu memory ram disk network load",
+      run: () => setView(s.view.kind === "machines" ? { kind: "chat" } : { kind: "machines" }),
     },
     {
       id: "board",
