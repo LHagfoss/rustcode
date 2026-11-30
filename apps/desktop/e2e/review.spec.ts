@@ -1,0 +1,56 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Thread list" })
+    .getByRole("button", { name: /^Add the login form It waits/ })
+    .click();
+  await expect(chat(page).getByRole("heading", { name: "Add the login form", level: 1 })).toBeVisible();
+});
+
+function chat(page: Page) {
+  return page.getByRole("main", { name: "Chat" });
+}
+
+function panel(page: Page) {
+  return page.getByRole("complementary", { name: "Side panel" });
+}
+
+test("shows the worktree's branch and folder for a thread", async ({ page }) => {
+  await expect(panel(page)).toContainText("feat/login-form");
+  await expect(chat(page).getByRole("button", { name: "Project folder: feat-login-form" })).toBeVisible();
+});
+
+test("lists the thread's changed files in the Changes tab", async ({ page }) => {
+  await panel(page).getByRole("tab", { name: "Changes" }).click();
+
+  await expect(panel(page).getByRole("tab", { name: "Changes" })).toHaveAttribute("aria-selected", "true");
+  await expect(panel(page).getByText("LoginForm.tsx").first()).toBeVisible();
+});
+
+test("declines a destructive command and moves to the next approval", async ({ page }) => {
+  const bar = chat(page).getByRole("region", { name: "Approval needed" });
+  await expect(bar).toContainText("rm -rf node_modules");
+
+  await bar.getByRole("button", { name: /^Decline/ }).click();
+
+  await expect(chat(page).getByRole("region", { name: "Approval needed" })).not.toContainText(
+    "rm -rf node_modules",
+  );
+  await expect(chat(page).getByRole("region", { name: "Approval needed" })).toContainText("LoginForm.tsx");
+});
+
+test("offers a paired remote machine when moving a thread", async ({ page }) => {
+  await chat(page).getByRole("button", { name: "Machine: This Mac" }).click();
+
+  const menu = page.getByRole("menu", { name: "Move this thread to" }).first();
+  await expect(menu.getByRole("menuitemradio", { name: /^This Mac/ })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(menu.getByRole("menuitemradio", { name: /^Lars's Linux box/ })).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+});
