@@ -53,8 +53,8 @@ type Kind = PanelKind;
 
 /** The card's own bounds, in px, and the width it starts with. */
 export const MIN = 320;
-export const MAX = 560;
-export const DEFAULT_WIDTH = 420;
+export const MAX = 760;
+const SHEET_WIDTH = "min(88vw, 560px)";
 /** The room the chat column always keeps of the row, however wide the card asks to be. */
 export const CHAT_MIN = 360;
 /** One press of an arrow key, and with Shift. */
@@ -109,6 +109,11 @@ export function panelWidth(wanted: number, viewport: number, row: number): numbe
   return Math.min(Math.min(MAX, Math.max(MIN, Math.round(wanted))), panelMax(viewport, row));
 }
 
+export function panelDefaultWidth(viewport: number, row: number): number {
+  const available = row > 0 ? row : viewport;
+  return panelWidth(Math.min(520, Math.max(360, available * 0.36)), viewport, row);
+}
+
 /**
  * The width after a resize key moves the edge; null for a key that does not.
  * `current` is the width on screen and `max` the widest it may draw, so a key
@@ -139,14 +144,14 @@ export function panelIsSheet(viewport: number): boolean {
 }
 
 /** The width kept for the panel, else the default. */
-function storedWidth(): number {
+function storedWidth(): number | null {
   const kept = Number(readStorage(KEY));
-  return kept >= MIN && kept <= MAX ? kept : DEFAULT_WIDTH;
+  return kept >= MIN && kept <= MAX ? kept : null;
 }
 
 /** Kept when it settles: the end of a drag, a key, a reset. Never per frame. */
-function persist(width: number) {
-  writeStorage(KEY, String(width));
+function persist(width: number | null) {
+  writeStorage(KEY, width === null ? "" : String(width));
 }
 
 /** Focus inside the panel that a key should not take for closing it. */
@@ -216,7 +221,9 @@ export function RightPanel() {
   const sheet = panelIsSheet(viewport);
   const previewWide = useBrowserPreview((s) => s.wide);
   const wide = kind === "preview" && previewWide && !sheet;
-  const card = wide ? panelWideWidth(viewport, row) : panelWidth(width, viewport, row);
+  const card = wide
+    ? panelWideWidth(viewport, row)
+    : panelWidth(width ?? panelDefaultWidth(viewport, row), viewport, row);
   const widest = panelMax(viewport, row);
   const overHeader = useCardOverHeader();
   const top = overHeader ? CARD_GAP : HEADER_HEIGHT + CARD_GAP;
@@ -267,7 +274,7 @@ export function RightPanel() {
     dock.current?.style.setProperty("--rc-panel-width", `${width}px`);
   }
 
-  const commit = (next: number) => {
+  const commit = (next: number | null) => {
     if (wide) setBrowserPreviewWide(false);
     setWidth(next);
     persist(next);
@@ -304,10 +311,12 @@ export function RightPanel() {
   };
 
   const onResizeKey = (e: React.KeyboardEvent) => {
-    const next =
-      e.key === "Enter"
-        ? panelWidth(DEFAULT_WIDTH, viewport, row)
-        : resizedWidth(card, e.key, e.shiftKey, widest);
+    if (e.key === "Enter") {
+      e.preventDefault();
+      commit(null);
+      return;
+    }
+    const next = resizedWidth(card, e.key, e.shiftKey, widest);
     if (next === null) return;
     e.preventDefault();
     commit(next);
@@ -403,7 +412,7 @@ export function RightPanel() {
         <aside
           aria-label="Thread info preview"
           className="rc-edge-peek-surface rc-panel-card absolute right-3 bottom-3 flex flex-col overflow-hidden"
-          style={{ top: top + 4, width: sheet ? "min(88vw, 380px)" : card }}
+          style={{ top: top + 4, width: sheet ? SHEET_WIDTH : card }}
         >
           <div className="flex h-11 shrink-0 items-center justify-between border-border border-b px-5">
             <span className="text-callout font-medium text-fg">Thread info</span>
@@ -448,9 +457,10 @@ export function RightPanel() {
             onTransitionEnd={(e) => {
               if (e.target === e.currentTarget && e.propertyName === "opacity" && !open) setShown(null);
             }}
+            style={{ width: SHEET_WIDTH }}
             className={cx(
               SHEET_SURFACE,
-              "absolute inset-y-0 right-0 flex w-[min(88vw,380px)] flex-col overflow-hidden rounded-l-2xl outline-none transition-[opacity,translate] duration-200 ease-snappy",
+              "absolute inset-y-0 right-0 flex flex-col overflow-hidden rounded-l-2xl outline-none transition-[opacity,translate] duration-200 ease-snappy",
               open ? "translate-x-0 opacity-100" : "translate-x-4 opacity-0",
             )}
           >
@@ -514,7 +524,7 @@ export function RightPanel() {
             onPointerUp={onResizeEnd}
             onPointerCancel={onResizeEnd}
             onLostPointerCapture={onResizeEnd}
-            onDoubleClick={() => commit(panelWidth(DEFAULT_WIDTH, viewport, row))}
+            onDoubleClick={() => commit(null)}
             onKeyDown={onResizeKey}
             className="group absolute inset-y-0 left-0 z-10 w-2 cursor-col-resize touch-none select-none outline-none keyboard:focus-visible:bg-focus/20"
           >
