@@ -15,7 +15,7 @@ export default defineConfig({
   },
   webServer: {
     command: `bunx vite build --outDir dist-e2e-webkit --emptyOutDir --logLevel warn && bunx vite preview --outDir dist-e2e-webkit --host 127.0.0.1 --port ${port} --strictPort`,
-    env: { VITE_TRANSPORT: "mock" },
+    env: { VITE_TRANSPORT: "mock", VITE_MOCK_DELAY_MS: "10" },
     url: `http://127.0.0.1:${port}`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
