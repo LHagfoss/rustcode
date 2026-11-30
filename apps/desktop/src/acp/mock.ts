@@ -17,6 +17,7 @@ import {
 } from "./mockFixtures";
 import { mockGit, mockGitRun, mockQrRows } from "./mockGit";
 import { mockIssuesList } from "./mockIssues";
+import { mockMachineStats } from "./mockMachineStats";
 import { mockPortsCall } from "./mockPorts";
 import { mockBrowserCall } from "./mockPreview";
 // A fake `rustcode --acp` engine with canned traffic, for tests and for
@@ -1433,6 +1434,8 @@ export class MockEngine {
       case "_rustcode/ports/list":
       case "_rustcode/ports/kill":
         return mockPortsCall(method, obj(params) ?? {});
+      case "_rustcode/machine/stats":
+        return mockMachineStats();
       case "_rustcode/project/read": {
         // The engine's `_rustcode/project/read`: a folder's git facts.
         const path = str(obj(params)?.path) || "/Users/me/code/rustcode";

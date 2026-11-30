@@ -37,7 +37,7 @@ pub(crate) struct KillRequest {
     pub port: u16,
 }
 
-/// Dispatch port inspection methods, forwarding anything else to `memory::dispatch`.
+/// Dispatch port inspection methods, forwarding anything else to `machine_stats::dispatch`.
 pub(super) fn dispatch(
     method: String,
     params: Value,
@@ -76,6 +76,6 @@ pub(super) fn dispatch(
                 Ok(())
             })
         }
-        _ => super::config_files::dispatch(method, params, responder, connection, unhandled),
+        _ => super::machine_stats::dispatch(method, params, responder, connection, unhandled),
     }
 }

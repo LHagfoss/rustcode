@@ -50,6 +50,7 @@ import {
   ComputerIcon,
   ComputerTerminal01Icon,
   Copy01Icon,
+  CpuIcon,
   CursorRectangleSelection01Icon,
   DashboardSpeed01Icon,
   DashedLineCircleIcon,
@@ -79,6 +80,7 @@ import {
   GitPullRequestIcon,
   Globe02Icon,
   GridViewIcon,
+  HardDriveIcon,
   HelpCircleIcon,
   HierarchyIcon,
   Home01Icon,
@@ -123,6 +125,7 @@ import {
   PlusSignIcon,
   PuzzleIcon,
   QuoteDownIcon,
+  RamMemoryIcon,
   RefreshIcon,
   RepeatIcon,
   Search01Icon,
@@ -299,6 +302,11 @@ export const Columns3 = (props: IconProps) => (
 );
 export const Command = (props: IconProps) => <Rounded name="Command" icon={CommandIcon} {...props} />;
 export const Computer = (props: IconProps) => <Rounded name="Computer" icon={ComputerIcon} {...props} />;
+export const Cpu = (props: IconProps) => <Rounded name="Cpu" icon={CpuIcon} {...props} />;
+export const HardDrive = (props: IconProps) => <Rounded name="HardDrive" icon={HardDriveIcon} {...props} />;
+export const MemoryStick = (props: IconProps) => (
+  <Rounded name="MemoryStick" icon={RamMemoryIcon} {...props} />
+);
 export const Copy = (props: IconProps) => <Rounded name="Copy" icon={Copy01Icon} {...props} />;
 export const CornerDownLeft = (props: IconProps) => (
   <Rounded name="CornerDownLeft" icon={ArrowTurnBackwardIcon} {...props} />

@@ -174,6 +174,7 @@ const EXACT_METHODS: &[&str] = &[
     // Update, `acp/machine_update.rs`): only the newest stable release, checked
     // as `rc --update` checks it, and restarted onto once no turn runs.
     "_rustcode/machine/update",
+    "_rustcode/machine/stats",
     // A thread's own operations: moving it to another harness or one of the
     // accounts this machine already has (a model of another harness in the
     // picker), and the images its messages carry, read back and sent ahead in
@@ -564,6 +565,7 @@ mod tests {
                 "_rustcode/remote/revoke_machine",
                 "_rustcode/machine/exec",
                 "_rustcode/machine/update",
+                "_rustcode/machine/stats",
                 "_rustcode/session/harness",
                 "_rustcode/session/move",
                 "_rustcode/session/export",
