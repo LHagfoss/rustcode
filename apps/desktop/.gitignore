@@ -4,5 +4,7 @@
 /src-tauri/gen-version/
 # Playwright output from `bun run e2e`.
 /test-results/
+/test-results-webkit/
 /playwright-report/
 /dist-e2e/
+/dist-e2e-webkit/
