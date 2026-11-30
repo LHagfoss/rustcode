@@ -1,11 +1,6 @@
 import type { ReactNode } from "react";
 import { cx } from "./primitives";
 
-/**
- * Something that happened to the thread (a pull request's news, a delegate finished, it compacted):
- * a small centred pill, as wide as its words, so it never draws a rule across the transcript and the
- * `Worked for` row under it keeps its own.
- */
 export function NoticeShell({
   children,
   flat,
@@ -18,10 +13,10 @@ export function NoticeShell({
   label?: string;
 }) {
   return (
-    <div role="separator" aria-label={label} className={cx("flex justify-center", flat ? "py-0" : "py-1")}>
+    <div role="group" aria-label={label} className={cx("flex", flat ? "py-0" : "py-1")}>
       <span
         className={cx(
-          "flex min-w-0 max-w-full items-center gap-1.5 h-6 rounded-full bg-fill-subtle px-3 text-caption text-fg-muted",
+          "flex min-w-0 max-w-full flex-wrap items-baseline gap-x-2 gap-y-0 py-1 text-callout leading-5 text-fg-muted [&>svg]:self-start [&>svg]:mt-1",
           strong && "text-fg",
         )}
       >
