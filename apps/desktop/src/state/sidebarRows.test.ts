@@ -619,6 +619,16 @@ describe("the compact row's leading mark", () => {
     expect(compactMark(rowStatus({ running: true, failed: true }))).toBe("working");
     expect(compactMark(rowStatus({ running: false, failed: true, fresh: true }))).toBe("failed");
     expect(compactMark(rowStatus({ running: false, fresh: true }))).toBe("unread");
+    expect(compactMark(rowStatus({ running: false, back: true }))).toBe("back");
+  });
+
+  test("a thread back from a snooze says Back, under anything newer it has to say", () => {
+    expect(rowStatus({ running: false, back: true, review: true })).toMatchObject({
+      kind: "back",
+      label: "Back",
+    });
+    expect(rowStatus({ running: false, back: true, fresh: true })?.kind).toBe("completed");
+    expect(rowStatus({ running: true, back: true })?.kind).toBe("working");
   });
 
   test("leaves waiting, review and quiet rows without a dot", () => {

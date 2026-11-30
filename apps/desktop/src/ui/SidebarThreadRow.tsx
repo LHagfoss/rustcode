@@ -70,6 +70,7 @@ import { splitThreadKey } from "../state/threadKeys";
 import { useWaiting, waitingLabel, waitingTitle } from "../state/waiting";
 import { HarnessIcon } from "./HarnessIcon";
 import {
+  AlarmClock,
   Bot,
   Check,
   ChevronRight,
@@ -505,6 +506,7 @@ const STATUS_TINT: Record<RowStatusKind, string> = {
   waiting: "text-fg-muted",
   failed: "text-danger",
   completed: "text-success",
+  back: "text-accent",
   review: "text-accent",
 };
 
@@ -535,6 +537,8 @@ function RowStatusLabel({ status }: { status: RowStatus }) {
         <CircleAlert size={12} className="shrink-0" />
       ) : kind === "completed" ? (
         <CircleCheck size={12} className="shrink-0" />
+      ) : kind === "back" ? (
+        <AlarmClock size={12} className="rc-wake-ring shrink-0" />
       ) : (
         <Eye size={12} className="shrink-0" />
       )}
@@ -599,11 +603,15 @@ const ROW_RIGHT =
 // longest one and pushed the age out of view; the title's `minmax(0,1fr)` track asks for nothing.
 const COMPACT_ROW = "grid h-[34px] grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-2 px-2";
 
+/** How long after its snooze ends a row that mounts still plays its return. */
+const JUST_BACK_MS = 30_000;
+
 /** The compact row's leading dot, in the tone the detailed row's chip takes for the same state. */
 const COMPACT_DOT: Record<Exclude<CompactMark, "working">, string> = {
   needs: "bg-warning motion-safe:animate-pulse",
   failed: "bg-danger",
   unread: "bg-success",
+  back: "bg-accent rc-dot-in",
 };
 
 function RowIcon({ mark, project, className }: { mark?: CompactMark; project: string; className?: string }) {
@@ -772,6 +780,7 @@ export const ThreadRow = memo(function ThreadRow({
   const unsynced = useOutbox((o) => hasPendingChange(o.byHost, session.id));
   const finishedAt = useApp((s) => s.finished[session.id]);
   const failedAt = useApp((s) => s.failed[session.id]);
+  const wokeAt = useApp((s) => s.woke[session.id]);
   const items = useApp((s) => s.threads[session.id]?.items);
   // Its own subagents count with the threads it started: one stack, whichever way they were spawned.
   const ownAgents = useApp((s) => s.agents[session.id] ?? NO_AGENTS);
@@ -786,6 +795,8 @@ export const ThreadRow = memo(function ThreadRow({
   // Done or Failed while you were elsewhere, until you open it.
   const fresh = !!finishedAt && !selected;
   const failed = !!failedAt && !selected;
+  const back = wokeAt !== undefined && !selected;
+  const justBack = back && Date.now() - wokeAt < JUST_BACK_MS;
   // What the row's one status chip says, or nothing when it shows its age instead
   // (state/sidebarRows.ts `rowStatus`).
   const chip = rowStatus({
@@ -797,6 +808,7 @@ export const ThreadRow = memo(function ThreadRow({
     waiting: status !== "done" && wait ? { label: waitingLabel(wait), title: waitingTitle(wait) } : undefined,
     failed,
     fresh,
+    back,
     review: status === "review",
   });
   const [renaming, setRenaming] = useState(false);
@@ -845,7 +857,7 @@ export const ThreadRow = memo(function ThreadRow({
   // The open thread is a delegated one with no row of its own: its parent stands in as the context.
   const lit = selected || !!context;
   // What wants you reads strong; what works, waits or has been read recedes until hovered.
-  const wantsYou = !!request || fresh || failed || lit || picked;
+  const wantsYou = !!request || fresh || failed || back || lit || picked;
   const markTint = cx(
     "transition-opacity duration-150 ease-snappy",
     wantsYou ? "opacity-100" : "opacity-60 group-hover:opacity-100",
@@ -918,7 +930,11 @@ export const ThreadRow = memo(function ThreadRow({
       <ContextMenu.Trigger asChild>
         <div
           data-sidebar-hover={!dragging && !picked ? "" : undefined}
-          className={cx("group relative", dragging && "cursor-grabbing")}
+          className={cx(
+            "group relative",
+            dragging && "cursor-grabbing",
+            justBack && cx("rc-wake", SIDEBAR_ROW_RADIUS),
+          )}
         >
           {/* A moment's hover says what the row has no room for: its project, harness and model,
               what it is doing, its branch and folder, and the last thing said in it. */}
