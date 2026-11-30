@@ -33,7 +33,6 @@ import {
   delegated,
   delivered,
   depthOf,
-  doneLinks,
   effectivePerThreadLimit,
   emptyBook,
   failQueuedLinks,
@@ -79,7 +78,6 @@ import {
   STALL_NOTICE_MS,
   sameProject,
   sameReach,
-  stripLinks,
   supersededLinks,
   unheard,
   updateLink,
@@ -2021,45 +2019,6 @@ describe("a group of threads", () => {
     expect(linkGroupStatus(linkCounts(["done", "done"]))).toBe("done");
     expect(linkGroupStatus(linkCounts(["failed", "failed"]))).toBe("2 failed");
     expect(linkGroupStatus(linkCounts(["needs_user", "needs_user"]))).toBe("2 need you");
-  });
-
-  test("the strip shows what works now, and what the transcript has no row for", () => {
-    const working = link("a", "b", "working");
-    const started = { ...link("a", "c", "done"), started: true };
-    const messaged = link("a", "d", "done");
-    const links = [working, started, messaged];
-    // `c` has a row in the transcript; `b` works, so the strip is its live place; `d` has none.
-    expect(stripLinks(links, new Set(["c"])).map((l) => l.target)).toEqual(["b", "d"]);
-    expect(stripLinks(links, new Set(["b", "c"])).map((l) => l.target)).toEqual(["b", "d"]);
-    expect(stripLinks(links, new Set(["b", "c", "d"]))).toEqual([working]);
-  });
-
-  test("a link a restart severed still has its strip place while its thread works", () => {
-    // The book says interrupted, the thread says running: the row that reads live is the live one.
-    const severed = { ...link("a", "b", "interrupted"), started: true };
-    expect(stripLinks([severed], new Set(["b"]))).toEqual([]);
-    expect(stripLinks([severed], new Set(["b"]), ["working"])).toEqual([severed]);
-  });
-
-  test("the done list is one row per thread, newest first, and a count for the rest", () => {
-    const links = [
-      { ...link("a", "older", "done"), started: true, settledAt: 100 },
-      { ...link("a", "newer", "done"), started: true, settledAt: 300 },
-      { ...link("a", "newer", "working"), started: true },
-      { ...link("a", "refused", "failed"), started: true, settledAt: 200 },
-      { ...link("a", "busy", "working"), started: true },
-      link("other", "elsewhere", "done"),
-    ];
-    // One row for `newer`, at its latest moment; the live ones and another parent are not done.
-    expect(doneLinks(links, "a").shown.map((l) => [l.target, l.state])).toEqual([
-      ["newer", "done"],
-      ["refused", "failed"],
-      ["older", "done"],
-    ]);
-    const capped = doneLinks(links, "a", 2);
-    expect(capped.shown.map((l) => l.target)).toEqual(["newer", "refused"]);
-    expect(capped.more).toBe(1);
-    expect(doneLinks(links, "a", 0)).toEqual({ shown: [], more: 3 });
   });
 });
 

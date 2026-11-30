@@ -336,48 +336,6 @@ export function linkGroupStatus(counts: LinkCounts): string {
   return counts.failed ? `${counts.failed} failed` : "done";
 }
 
-/**
- * The links the strip above the composer shows: everything still working,
- * because that is the live control (Stop lives there), and a settled link with
- * no row of its own in the transcript — a thread this one started reads there,
- * a thread it only messaged reads here. `states` is what each link shows now
- * ({@link liveState}, `state/host.ts` `stateOf`), so a link a restart marked
- * `interrupted` whose thread kept working still has its live row here.
- */
-export function stripLinks(
-  links: readonly Link[],
-  shown: ReadonlySet<string>,
-  states?: readonly LinkState[],
-): Link[] {
-  return links.filter((link, i) => isActive(states?.[i] ?? link.state) || !shown.has(link.target));
-}
-
-/** How many settled delegates the strip's popover lists under "Done"; the rest are one count. */
-export const DONE_SHOWN = 10;
-
-/**
- * The delegates of `orchestrator` that settled, one row per thread (a follow-up
- * is the same delegate), newest first, and how many more there are than `cap`.
- * The strip has one line for the live work; this is the history it unfolds
- * under "Done", without a day of delegating turned into 34 rows.
- */
-export function doneLinks(
-  links: readonly Link[],
-  orchestrator: string,
-  cap = DONE_SHOWN,
-): { shown: Link[]; more: number } {
-  const settledAt = (link: Link) => link.settledAt ?? link.createdAt;
-  const newest = new Map<string, Link>();
-  for (const link of links) {
-    if (link.orchestrator !== orchestrator || isActive(link.state)) continue;
-    const seen = newest.get(link.target);
-    if (!seen || settledAt(link) > settledAt(seen)) newest.set(link.target, link);
-  }
-  const all = [...newest.values()].sort((one, other) => settledAt(other) - settledAt(one));
-  const most = Math.max(0, cap);
-  return { shown: all.slice(0, most), more: Math.max(0, all.length - most) };
-}
-
 /** One thread in a thread's links: the link that speaks for it now, and every message. */
 export interface LinkThread {
   /** The thread the row opens. */

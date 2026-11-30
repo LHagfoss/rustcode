@@ -164,7 +164,7 @@
 5 apps/desktop/src/lib/toolBody.ts
 4 apps/desktop/src/lib/toolOutput.test.ts
 10 apps/desktop/src/lib/toolOutput.ts
-12 apps/desktop/src/lib/trace.test.ts
+8 apps/desktop/src/lib/trace.test.ts
 21 apps/desktop/src/lib/trace.ts
 3 apps/desktop/src/lib/transparency.test.ts
 10 apps/desktop/src/lib/transparency.ts
@@ -224,11 +224,10 @@
 4 apps/desktop/src/state/delegatePresets.ts
 1 apps/desktop/src/state/delegateStatus.test.ts
 5 apps/desktop/src/state/delegateStatus.ts
-18 apps/desktop/src/state/delegates.test.ts
-22 apps/desktop/src/state/delegates.ts
-3 apps/desktop/src/state/details.ts
+11 apps/desktop/src/state/delegates.test.ts
+18 apps/desktop/src/state/delegates.ts
 5 apps/desktop/src/state/deviceRows.test.ts
-12 apps/desktop/src/state/deviceRows.ts
+9 apps/desktop/src/state/deviceRows.ts
 4 apps/desktop/src/state/diff.ts
 1 apps/desktop/src/state/drafts.test.ts
 6 apps/desktop/src/state/drafts.ts
@@ -314,7 +313,7 @@
 16 apps/desktop/src/state/mirrorBackfill.ts
 7 apps/desktop/src/state/notify.test.ts
 17 apps/desktop/src/state/notify.ts
-191 apps/desktop/src/state/orchestration.test.ts
+188 apps/desktop/src/state/orchestration.test.ts
 37 apps/desktop/src/state/orchestration.ts
 11 apps/desktop/src/state/orchestrationCalls.ts
 26 apps/desktop/src/state/orchestrationWake.ts

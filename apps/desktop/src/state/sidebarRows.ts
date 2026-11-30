@@ -270,10 +270,6 @@ const SHELVES: Record<SidebarLayout, readonly ShelfId[]> = {
   shelf: ["working", "snoozed", "settled"],
 };
 
-export function shelvesOf(layout: SidebarLayout): readonly ShelfId[] {
-  return SHELVES[layout];
-}
-
 export function isShelf(id: string, layout: SidebarLayout): id is ShelfId {
   return (SHELVES[layout] as readonly string[]).includes(id);
 }
@@ -465,32 +461,6 @@ export function sortSection<T>(
           b.at.backAt - a.at.backAt,
   );
   return keyed.map((row) => row.item);
-}
-
-/** What the sidebar's search reads of a thread: its title, project folder and branch. */
-export interface Searchable {
-  title?: string;
-  cwd?: string;
-  worktree?: { branch?: string; repo?: string } | null;
-}
-
-/**
- * Whether a thread matches the sidebar's search: every word of the query is in its title, its
- * project's folder name or its branch, ignoring case. An empty query matches every thread.
- */
-export function threadMatches(thread: Searchable, query: string): boolean {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return true;
-  const base = (path?: string) => path?.split(/[\\/]/).filter(Boolean).pop() ?? "";
-  const hay = [
-    thread.title ?? "",
-    base(thread.cwd),
-    base(thread.worktree?.repo),
-    thread.worktree?.branch ?? "",
-  ]
-    .join(" ")
-    .toLowerCase();
-  return words.every((word) => hay.includes(word));
 }
 
 function compare(section: SectionId, a: OrderKey, b: OrderKey): number {

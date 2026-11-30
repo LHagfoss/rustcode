@@ -1,13 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  CYCLE_STEPS,
-  cyclePatterns,
-  GRID,
-  PATTERNS,
-  splitWorkingLabel,
-  turnFlavor,
-  WORKING_WORDS,
-} from "./workingMotion";
+import { CYCLE_STEPS, cyclePatterns, GRID, PATTERNS, turnFlavor, WORKING_WORDS } from "./workingMotion";
 
 describe("working indicator", () => {
   test("every pattern lights cells inside the grid and keeps moving", () => {
@@ -46,18 +38,5 @@ describe("working indicator", () => {
     const words = new Set(Array.from({ length: 40 }, (_, i) => turnFlavor(1700000000000 + i * 977).word));
     expect(words.size).toBeGreaterThan(5);
     for (const word of words) expect(WORKING_WORDS).toContain(word as never);
-  });
-
-  test("the label splits into one word and the step's detail", () => {
-    expect(splitWorkingLabel("Working", "Churning")).toEqual({ word: "Churning", detail: "" });
-    expect(splitWorkingLabel("Thinking · Plan the fix", "Churning")).toEqual({
-      word: "Thinking",
-      detail: "Plan the fix",
-    });
-    expect(splitWorkingLabel("Writing the reply", "Churning")).toEqual({ word: "Writing", detail: "" });
-    expect(splitWorkingLabel("Read Composer.tsx", "Brewing")).toEqual({
-      word: "Brewing",
-      detail: "Read Composer.tsx",
-    });
   });
 });

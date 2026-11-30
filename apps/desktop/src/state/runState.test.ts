@@ -2,13 +2,11 @@ import { describe, expect, test } from "bun:test";
 import {
   DRIFT_GRACE_MS,
   engineBusy,
-  FORCE_STOP_MS,
   noDrift,
   POLL_ACTIVE_MS,
   POLL_IDLE_MS,
   pollDelay,
   reconcileRuns,
-  stopOverdue,
 } from "./runState";
 
 const NOW = 1_000_000;
@@ -122,10 +120,5 @@ describe("timing", () => {
     expect(pollDelay(true)).toBe(POLL_ACTIVE_MS);
     expect(pollDelay(false)).toBe(POLL_IDLE_MS);
     expect(POLL_ACTIVE_MS).toBeLessThanOrEqual(5_000);
-  });
-
-  test("a stop is forced once it has waited the limit", () => {
-    expect(stopOverdue(NOW, NOW + FORCE_STOP_MS - 1)).toBe(false);
-    expect(stopOverdue(NOW, NOW + FORCE_STOP_MS)).toBe(true);
   });
 });

@@ -1,5 +1,4 @@
-import { bindingOf, formatBinding } from "../lib/keys";
-import type { Platform } from "../lib/platform";
+import { bindingOf } from "../lib/keys";
 
 export const NEW_THREAD_TIPS = [
   { text: "Open the command palette", command: "command-palette" },
@@ -14,10 +13,6 @@ export const NEW_THREAD_TIPS = [
   { text: "Steer a running turn", command: "composer-steer" },
   { text: "Insert a new line", command: "composer-newline" },
 ] as const;
-
-export function tipBinding(binding: string, platform: Platform): string {
-  return formatBinding(binding, platform);
-}
 
 /** Tips with a currently assigned shortcut. */
 export function boundTips(overrides: Readonly<Record<string, string>>) {

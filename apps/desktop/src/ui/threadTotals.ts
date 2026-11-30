@@ -85,8 +85,3 @@ export function costTotal(
     tip: totals.estimated ? "Partly estimated from tokens at list price" : "As the harness reported it",
   };
 }
-
-/** How full the context window is, as the meter's colour: calm, then a warning, then danger. */
-export function contextTone(percent: number): "accent" | "warning" | "danger" {
-  return percent >= 90 ? "danger" : percent >= 70 ? "warning" : "accent";
-}

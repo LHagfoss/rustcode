@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { applySidebarSort, settleAfterDays, settleAfterMs, sidebarSort } from "./sidebarPrefs";
-import { type OrderKey, sortSection, threadMatches } from "./sidebarRows";
+import { type OrderKey, sortSection } from "./sidebarRows";
 import { idleSettled } from "./thread";
 
 const DAY = 86_400_000;
@@ -35,26 +35,6 @@ describe("the sidebar's sort", () => {
       applySidebarSort("manual");
     }
     expect(sidebarSort()).toBe("manual");
-  });
-});
-
-describe("the sidebar's search", () => {
-  const thread = {
-    title: "Fix the flaky CI job",
-    cwd: "/home/me/code/rustcode",
-    worktree: { branch: "fix/ci-flake", repo: "/home/me/code/rustcode" },
-  };
-
-  test("every word must be in the title, the project or the branch", () => {
-    expect(threadMatches(thread, "")).toBe(true);
-    expect(threadMatches(thread, "flaky")).toBe(true);
-    expect(threadMatches(thread, "RUSTCODE ci")).toBe(true);
-    expect(threadMatches(thread, "ci-flake")).toBe(true);
-    expect(threadMatches(thread, "flaky website")).toBe(false);
-  });
-
-  test("only the folder's name counts, not its parents", () => {
-    expect(threadMatches(thread, "home")).toBe(false);
   });
 });
 

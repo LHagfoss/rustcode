@@ -345,40 +345,6 @@ export function branchWord(total: BranchTotal): string {
   return "done";
 }
 
-/** `2 need you`, `1 needs you`: how a wait on the user reads. */
-const needsWord = (needs: number) => `${needs} ${needs === 1 ? "needs" : "need"} you`;
-
-/** What the strip above the composer says of a branch, one header wide. */
-export interface DelegateBar {
-  /** Threads working now; a queued one reads as working, as its own row does. */
-  working: number;
-  /** Threads waiting on the user. */
-  needs: number;
-  /** Threads that failed: history here, so the header never names it (the inbox and details do). */
-  failed: number;
-  /** Working and waiting: what the count and the marks of the header stand for. */
-  live: number;
-  /**
-   * How long the longest of the working threads has run, by the wall clock, so
-   * it ticks up once a second. Absent when nothing works: a branch's summed
-   * work time is not a duration anyone can read.
-   */
-  longestMs?: number;
-  /** What the header's mark is tinted by. */
-  state: AgentState;
-  /** The count itself: `5 running`, `2 need you`; empty when quiet. */
-  label: string;
-  /** What follows the count after its `·`: `2 need you` beside `5 running`; empty otherwise. */
-  status: string;
-  /**
-   * Whether the strip has anything to say now: work under way or a wait on the
-   * user. Anything settled is history, and history is not a status: a failure
-   * from hours ago pins nothing over the composer (the inbox and the details
-   * panel's Delegated and Messaged lists keep it).
-   */
-  show: boolean;
-}
-
 type ToolItem = Extract<TranscriptItem, { kind: "tool" }>;
 
 /** A harness's own agent at work in a thread: `item` is the call that started it. */
@@ -421,54 +387,6 @@ export function runningSubagents(items: readonly TranscriptItem[]): NativeAgent[
     if (item.kind !== "tool" || item.parent || !working(item) || !subagentOf(item)) return [];
     return [{ item, steps: steps.get(item.id) ?? [] }];
   });
-}
-
-/**
- * A branch as the strip above the composer reads it: what runs now and how long
- * the longest of it has been at it (wall clock, never the branch's summed work
- * time). Nothing else is a status: a branch whose threads all settled leaves the
- * strip empty, whether the last one finished, failed or was stopped, rather than
- * reading `34 threads` or pinning an old failure over the composer.
- */
-export function branchBar(
-  total: BranchTotal,
-  /** When each thread working now started its turn (`link.startedAt`, else when it was made). */
-  runningSince: readonly number[],
-  now = Date.now(),
-): DelegateBar {
-  const { working, needs, failed } = total.counts;
-  const live = working + needs;
-  const longestMs = working && runningSince.length ? now - Math.min(...runningSince) : undefined;
-  // A branch that works says how many run, and how many of those wait on the user;
-  // a branch that only waits says that alone.
-  if (working) {
-    return {
-      working,
-      needs,
-      failed,
-      live,
-      longestMs,
-      state: needs ? "needs" : "working",
-      label: `${working} running`,
-      status: needs ? needsWord(needs) : "",
-      show: true,
-    };
-  }
-  if (needs) {
-    return {
-      working,
-      needs,
-      failed,
-      live,
-      state: "needs",
-      label: needsWord(needs),
-      status: "",
-      show: true,
-    };
-  }
-  // Nothing works and nothing waits: a finished, failed or stopped branch is history, and the
-  // strip draws nothing for it.
-  return { working, needs, failed, live, state: "done", label: "", status: "", show: false };
 }
 
 /**
@@ -526,60 +444,4 @@ export function typicalRun(label: string, links: readonly Link[]): TypicalRun | 
   const mid = Math.floor(times.length / 2);
   const ms = times.length % 2 ? times[mid]! : (times[mid - 1]! + times[mid]!) / 2;
   return { ms, runs: times.length };
-}
-
-/** One delegate as a card in the lanes view: where it ran, in what order, and how it stands. */
-export interface LaneCard {
-  id: string;
-  /** Its place in the order the work was handed out, from 1. */
-  n: number;
-  title: string;
-  state: LinkState;
-  /** How long it worked, or has worked so far (ms); undefined before it starts. */
-  ms?: number;
-  /** The column it sits in: one per card, in the order handed out. */
-  column: number;
-}
-
-/** One agent and model, with the delegates that ran on it. */
-export interface Lane {
-  key: string;
-  /** `Claude Code · Opus 5.5`, or the harness alone when the model is not known. */
-  label: string;
-  harness: string;
-  model?: string;
-  cards: LaneCard[];
-}
-
-/**
- * A branch of delegates as lanes, one per harness and model, with a card per delegate in the order
- * it was handed out, at any depth. Read across, it is what ran on which agent and when; read down,
- * which agents worked side by side. Lanes keep the order their first card came in.
- */
-export function delegateLanes(nodes: readonly DelegateNode[], now: number): Lane[] {
-  const flat: DelegateNode[] = [];
-  const walk = (list: readonly DelegateNode[]) => {
-    for (const node of list) {
-      flat.push(node);
-      walk(node.children);
-    }
-  };
-  walk(nodes);
-  flat.sort((a, b) => a.link.createdAt - b.link.createdAt);
-  const lanes = new Map<string, Lane>();
-  flat.forEach((node, i) => {
-    const link = node.link;
-    const harness = link.harnessName ?? link.harness ?? "RustCode";
-    const key = `${harness}\u0000${link.model ?? ""}`;
-    const label = link.model ? `${harness} · ${link.model}` : harness;
-    const lane = lanes.get(key) ?? { key, label, harness, model: link.model, cards: [] };
-    lanes.set(key, lane);
-    const ms =
-      link.workedMs ??
-      (link.startedAt !== undefined
-        ? (link.settledAt ?? now) - link.startedAt - (link.waitedMs ?? 0)
-        : undefined);
-    lane.cards.push({ id: node.id, n: i + 1, title: link.targetTitle, state: link.state, ms, column: i });
-  });
-  return [...lanes.values()];
 }
