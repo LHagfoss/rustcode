@@ -160,6 +160,8 @@ export type TranscriptItem =
       from: string;
       to: string;
       model?: string;
+      fromAccount?: string;
+      toAccount?: string;
       fromMachine?: string;
       toMachine?: string;
       resumedNative?: boolean;
@@ -825,6 +827,8 @@ export function applyUpdate(state: ThreadState, update: SessionUpdate, now = Dat
             from: update.from,
             to: update.to,
             model: update.model,
+            fromAccount: update.fromAccount,
+            toAccount: update.toAccount,
             ...(update.fromMachine ? { fromMachine: update.fromMachine } : {}),
             ...(update.toMachine ? { toMachine: update.toMachine } : {}),
             ...(update.resumedNative ? { resumedNative: update.resumedNative } : {}),
