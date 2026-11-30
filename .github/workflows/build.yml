@@ -8,7 +8,7 @@ name: Build
 on:
     push:
         tags: ["v*"]
-        # Builds on main only warm the Rust and sccache caches: GitHub scopes
+        # Builds on main only warm the Rust caches: GitHub scopes
         # caches by ref, and a tag build can restore main's but never another
         # tag's, so without these every release compiled from scratch. Path
         # filters do not apply to tag pushes.
@@ -21,6 +21,7 @@ on:
             - "!rustcode/**/*.md"
             - harness/**
             - "!harness/**/*.md"
+            - apps/desktop/src-tauri/**
     workflow_dispatch:
 
 concurrency:
@@ -30,9 +31,6 @@ concurrency:
 
 env:
     CARGO_TERM_COLOR: always
-    # Only main writes the shared compiler cache; see build-rust.yml.
-    SCCACHE_GHA_ENABLED: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
-    RUSTC_WRAPPER: "sccache"
 
 jobs:
     verify-tag:
@@ -157,10 +155,8 @@ jobs:
               uses: Swatinem/rust-cache@v2
               with:
                   workspaces: apps/desktop/src-tauri
-                  save-if: ${{ github.ref == 'refs/heads/main' }}
-
-            - name: Configure shared compiler cache
-              uses: mozilla-actions/sccache-action@v0.0.11
+                  shared-key: desktop-${{ runner.os }}
+                  save-if: false
 
             - name: Compile the app while the engine builds
               working-directory: apps/desktop
@@ -327,10 +323,8 @@ jobs:
               uses: Swatinem/rust-cache@v2
               with:
                   workspaces: apps/desktop/src-tauri
-                  save-if: ${{ github.ref == 'refs/heads/main' }}
-
-            - name: Configure shared compiler cache
-              uses: mozilla-actions/sccache-action@v0.0.11
+                  shared-key: desktop-${{ runner.os }}
+                  save-if: false
 
             - name: Compile the app while the engine builds
               shell: bash
@@ -408,6 +402,59 @@ jobs:
               with:
                   name: rustcode-desktop-${{ runner.os }}
                   path: desktop-assets/*
+
+    # Warms the desktop jobs' Rust cache, which only main can save and a tag
+    # can read: the release jobs run on tags alone, so before this every
+    # release compiled the shell's dependencies from scratch (desktop-macos
+    # spent 9.5 of its 15.7 min there in v1.58.0).
+    desktop-cache:
+        needs: verify-tag
+        if: github.ref == 'refs/heads/main' && needs.verify-tag.outputs.release-running != 'true'
+        runs-on: ${{ matrix.os }}
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - os: macos-26
+                      triple: aarch64-apple-darwin
+                    - os: windows-latest
+                      triple: x86_64-pc-windows-msvc
+                    - os: ubuntu-24.04
+                      triple: x86_64-unknown-linux-gnu
+        steps:
+            - uses: actions/checkout@v7
+
+            - name: Install Linux build dependencies
+              if: runner.os == 'Linux'
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf file
+
+            - name: Set up Bun
+              uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.3.14
+
+            - name: Install Rust toolchain
+              uses: dtolnay/rust-toolchain@stable
+
+            - name: Cache the shell crate
+              uses: Swatinem/rust-cache@v2
+              with:
+                  workspaces: apps/desktop/src-tauri
+                  shared-key: desktop-${{ runner.os }}
+
+            - name: Compile the app
+              shell: bash
+              working-directory: apps/desktop
+              run: |
+                  mkdir -p src-tauri/binaries
+                  sidecar=src-tauri/binaries/rc-${{ matrix.triple }}
+                  if [ "$RUNNER_OS" = Windows ]; then sidecar="$sidecar.exe"; fi
+                  printf 'placeholder\n' > "$sidecar"
+                  chmod 755 "$sidecar"
+                  bun install --frozen-lockfile
+                  bun run bundle:app --no-bundle
 
     # The web app a hub serves to a browser (`bun run build:hub`), the same
     # for every platform. Installed as `share/rustcode/web` beside the CLI by
