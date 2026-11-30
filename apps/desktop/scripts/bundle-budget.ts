@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 
@@ -8,6 +8,8 @@ export interface BundleBudget {
   maxStartupCssGzipBytes: number;
   forbiddenStartupPatterns: readonly RegExp[];
   requiredLazyChunks: readonly string[];
+  maxChunkRawBytes: number;
+  oversizedLazyChunks: readonly { prefix: string; maxRawBytes: number }[];
 }
 
 export interface BundleAssetStat {
@@ -31,9 +33,9 @@ export interface BundleReport {
  * Chart.js, Shiki grammars) out of the first-paint bundle.
  */
 export const DEFAULT_BUNDLE_BUDGET: BundleBudget = {
-  maxEntryJsGzipBytes: 250 * 1024,
-  maxStartupJsGzipBytes: 660 * 1024,
-  maxStartupCssGzipBytes: 32 * 1024,
+  maxEntryJsGzipBytes: 225 * 1024,
+  maxStartupJsGzipBytes: 625 * 1024,
+  maxStartupCssGzipBytes: 26 * 1024,
   forbiddenStartupPatterns: [
     /^Settings-/i,
     /^SmartUIView-/i,
@@ -48,7 +50,27 @@ export const DEFAULT_BUNDLE_BUDGET: BundleBudget = {
     /^elk-/i,
   ],
   requiredLazyChunks: ["Settings-", "SmartUIView-", "LiveBackdrop-", "CommandPalette-", "IssueReportDialog-"],
+  maxChunkRawBytes: 800 * 1024,
+  oversizedLazyChunks: [{ prefix: "elk-", maxRawBytes: 1500 * 1024 }],
 };
+
+/** Every JS chunk in `assetsDir` above its raw-size ceiling: `maxChunkRawBytes`, or its `oversizedLazyChunks` entry. */
+export function oversizedChunks(assetsDir: string, budget: BundleBudget): string[] {
+  const violations: string[] = [];
+  for (const file of readdirSync(assetsDir)) {
+    if (!file.endsWith(".js")) continue;
+    const rawBytes = statSync(join(assetsDir, file)).size;
+    const ceiling =
+      budget.oversizedLazyChunks.find((chunk) => file.startsWith(chunk.prefix))?.maxRawBytes ??
+      budget.maxChunkRawBytes;
+    if (rawBytes > ceiling) {
+      violations.push(
+        `Chunk "${file}" is ${formatKiB(rawBytes)} raw, over its ${formatKiB(ceiling)} ceiling`,
+      );
+    }
+  }
+  return violations;
+}
 
 function formatKiB(bytes: number): string {
   return `${(bytes / 1024).toFixed(1)} KiB`;
@@ -145,6 +167,8 @@ export function evaluateBundleBudget(
       );
     }
   }
+
+  violations.push(...oversizedChunks(assetsDir, budget));
 
   return {
     assets,
