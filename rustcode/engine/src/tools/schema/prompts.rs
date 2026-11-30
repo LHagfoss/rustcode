@@ -129,10 +129,10 @@ pub(crate) fn harness_instructions(
          view or fence, one per line. Link any other file you produce by its absolute path so the user can \
          open it from RustCode. RustCode is the app that owns this machine's threads, its projects and its \
          settings: when the `rustcode` tools (or `mcp__rustcode__*`) are listed, they answer what the user \
-         asks about them; without them, `rustcode threads list --all` and `rustcode threads path <id>` do \
+         asks about them; without them, `rc threads list --all` and `rc threads path <id>` do \
          the same from a shell. Thread data lives in `~/.config/rustcode/threads`, not in another tool's \
-         database. Tokens and reported cost are `thread_usage` (or `rustcode usage`), and what the \
-         harnesses recorded of turns and tool calls is `query_data` (or `rustcode data query \"<sql>\"`); \
+         database. Tokens and reported cost are `thread_usage` (or `rc usage`), and what the \
+         harnesses recorded of turns and tool calls is `query_data` (or `rc data query \"<sql>\"`); \
          its description lists the tables.</runtime_info>\n\n{}{}{}{}{}",
         taught_visualization_hint(visualization_level, smart_ui),
         harness_smart_ui_hint(smart_ui),

@@ -2173,13 +2173,13 @@ fn harness_instructions_teach_the_viz_types_the_client_draws() {
     assert!(none.contains("through the Claude Code harness"));
     // It knows the app is what owns its threads, and where to ask or look.
     assert!(none.contains("owns this machine's threads"));
-    assert!(none.contains("rustcode threads list --all"));
+    assert!(none.contains("rc threads list --all"));
     assert!(none.contains("~/.config/rustcode/threads"));
     // It knows where usage and the recorded turns are, and that a shell can ask.
     assert!(none.contains("`thread_usage`"));
-    assert!(none.contains("`rustcode usage`"));
+    assert!(none.contains("`rc usage`"));
     assert!(none.contains("`query_data`"));
-    assert!(none.contains("`rustcode data query"));
+    assert!(none.contains("`rc data query"));
     assert!(!none.contains("rustcode-viz"));
     let style = harness_output_style(crate::app::SmartUi::Unsupported);
     assert!(none.ends_with(&style));
