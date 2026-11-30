@@ -101,15 +101,8 @@ const SETTINGS: Record<SettingsSection, [name: string, holds?: string]> = {
 /** Pages an action of their own already opens (Open Usage, Statistics), so the palette lists them once. */
 const PAGES_WITH_ACTIONS: ReadonlySet<SettingsSection> = new Set(["usage", "statistics"]);
 
-/** Actions other views add (board, review, …), so the palette lists them without knowing them. */
-const extra: (() => PaletteAction[])[] = [];
-
 /** Title matches shown above the threads; the rest follow the threads, so threads stay in view. */
 const LEADING_ACTIONS = 3;
-
-export function registerPaletteActions(provider: () => PaletteAction[]) {
-  extra.push(provider);
-}
 
 export function baseActions(): PaletteAction[] {
   const s = useApp.getState();
@@ -408,7 +401,7 @@ export function CommandPalette() {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: actions read live state when the palette opens
   const results = useMemo<Result[]>(() => {
-    const all = [...baseActions(), ...extra.flatMap((p) => p())];
+    const all = baseActions();
     const actions = ranked(
       all.filter((a) => (q ? matches(`${a.label} ${a.words ?? ""} ${a.detail ?? ""}`, q) : !a.searchOnly)),
       q,

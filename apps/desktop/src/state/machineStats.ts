@@ -212,11 +212,3 @@ export function formatUptime(seconds: number): string {
   if (hours > 0) return `${hours}h ${minutes}m`;
   return `${minutes}m`;
 }
-
-/** Reset every machine's history and stop asking: tests only. */
-export function resetMachineStatsForTests() {
-  for (const timer of pollers.values()) if (timer !== "asking") clearTimeout(timer);
-  pollers.clear();
-  states.clear();
-  listeners.clear();
-}

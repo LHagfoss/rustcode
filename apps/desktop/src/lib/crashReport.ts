@@ -53,11 +53,6 @@ export function crashReportsConfigured(): boolean {
   return configuredState;
 }
 
-export function setCrashReportsConfiguredForTest(configured: boolean) {
-  configuredState = configured;
-  notifyConfigured();
-}
-
 export function crashReportsEnabled(): boolean {
   return readFlag(ENABLED_KEY, CRASH_REPORTS_DEFAULT);
 }

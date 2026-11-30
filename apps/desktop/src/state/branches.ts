@@ -1,5 +1,5 @@
 // Forks and side chats: threads the user opened from another thread, as opposed to the
-// delegates an agent started (state/lineage.ts). The engine records the relationship in the
+// delegates an agent started (ui/DelegateTree.tsx). The engine records the relationship in the
 // child's own metadata (`_meta.rustcode.parent`), so what is derived here survives a reload
 // and needs no row stored in the parent's transcript. Pure, so the sidebar, the header, the
 // details card and the transcript's lifecycle rows share one answer.
