@@ -37,6 +37,7 @@ test("a turn cut off by a crash continues once and its approval still works", as
 
 test("a message sent after a crash runs on the restarted engine", async ({ page }) => {
   const main = page.locator("main");
+  await expect(page.locator("aside").getByText("Bump the bun lockfile")).toBeVisible();
   await crashEngine(page);
   await expect(page.locator("aside").getByText("Bump the bun lockfile")).toBeVisible();
 

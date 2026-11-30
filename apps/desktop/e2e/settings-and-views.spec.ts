@@ -3,29 +3,34 @@ import { expect, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
+  await expect(page.locator("aside").getByText("Bump the bun lockfile")).toBeVisible();
 });
 
 async function sendAndApprove(page: Page, prompt: string) {
   const composer = page.getByRole("textbox", { name: "Message" });
   await composer.fill(prompt);
+  await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
   await composer.press("Enter");
   const main = page.locator("main");
   await expect(main.getByText("Allow edit src/app.ts?")).toBeVisible();
   await main.getByRole("button", { name: /^Approve/ }).click();
 }
 
-test("switches Settings sections, searches settings, and toggles Light and Dark mode", async ({ page }) => {
+test("searches Settings, toggles Light and Dark mode, and closes with Escape", async ({ page }) => {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   const nav = page.getByRole("navigation", { name: "Settings sections" });
   await expect(nav).toBeVisible();
 
-  await nav.getByRole("button", { name: "Appearance" }).click();
+  const search = page.getByRole("textbox", { name: "Search settings" });
+  await search.fill("Light or dark");
+  await page.getByRole("option", { name: /Light or dark/ }).click();
   await expect(page.getByRole("heading", { name: "Appearance", exact: true })).toBeVisible();
 
   await page.getByRole("radio", { name: "Light", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 
   await page.reload();
+  await expect(page.locator("aside").getByText("Bump the bun lockfile")).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 
   await page.getByRole("button", { name: "Settings", exact: true }).click();
@@ -36,6 +41,7 @@ test("switches Settings sections, searches settings, and toggles Light and Dark 
   await page.getByRole("radio", { name: "Dark", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
+  await page.getByRole("textbox", { name: "Search settings" }).focus();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("navigation", { name: "Settings sections" })).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
