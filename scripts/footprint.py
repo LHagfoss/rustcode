@@ -141,9 +141,19 @@ def cli(rc, samples, cold):
         print()
 
 
+
+def stop_descendants(root_pid: int, seen: set[int]) -> None:
+    """Kills what the app left running (its engine and the tools that engine started)."""
+    for pid in (descendants(ps_table(), root_pid) | seen) - {root_pid}:
+        try:
+            os.kill(pid, 9)
+        except (ProcessLookupError, PermissionError):
+            pass
+    time.sleep(0.5)
+
 def desktop(app, rc, seconds):
     header(app)
-    with tempfile.TemporaryDirectory() as root:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as root:
         env = isolated_env(root)
         env["RUSTCODE_ENGINE"] = rc
         before = set(ps_table())
@@ -175,6 +185,7 @@ def desktop(app, rc, seconds):
             proc.wait(10)
         except subprocess.TimeoutExpired:
             proc.kill()
+        stop_descendants(proc.pid, tree)
 
     print("Launch with an empty configuration; ms from spawn to the first process of each kind:")
     print()
