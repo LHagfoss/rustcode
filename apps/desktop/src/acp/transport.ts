@@ -348,6 +348,7 @@ export async function defaultTransport(): Promise<Transport> {
     const q = new URLSearchParams(window.location.search);
     return new MockTransport({
       scenario: q.get("scenario") ?? undefined,
+      delayMs: mockDelayMs(import.meta.env.VITE_MOCK_DELAY_MS),
       // The inbox's demo rows (a question, approvals, a failed turn); `?needsYou=0` starts clean.
       needsYou: q.get("needsYou") !== "0",
       bootMs: Number(q.get("boot")) || undefined,
@@ -369,4 +370,10 @@ export async function defaultTransport(): Promise<Transport> {
   }
   const port = import.meta.env.VITE_BRIDGE_PORT ?? "1421";
   return new WebSocketTransport(`ws://127.0.0.1:${port}`);
+}
+
+/** The mock engine's step delay a build asks for (`VITE_MOCK_DELAY_MS`), or the mock's own default. */
+export function mockDelayMs(value: string | undefined): number | undefined {
+  const ms = Number(value);
+  return value && Number.isFinite(ms) && ms >= 0 ? ms : undefined;
 }

@@ -52,8 +52,10 @@ test("settles a thread from the sidebar", async ({ page }) => {
   const aside = sidebar(page);
   await expect(aside.getByRole("button", { name: "Settled 8" })).toBeVisible();
   const row = aside.locator("[data-sidebar-hover]").filter({ hasText: "Bump the bun lockfile" });
-  await row.hover();
-  await row.getByRole("button", { name: "Settle", exact: true }).click();
+  await expect(async () => {
+    await row.hover();
+    await row.getByRole("button", { name: "Settle", exact: true }).click({ timeout: 2_000 });
+  }).toPass();
 
   await expect(aside.getByText("Bump the bun lockfile")).toHaveCount(0);
   await expect(aside.getByRole("button", { name: "Settled 9" })).toBeVisible();
