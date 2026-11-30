@@ -1,0 +1,84 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+});
+
+async function openSettingsSection(page: Page, section: string) {
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Settings sections" })
+    .getByRole("button", { name: section, exact: true })
+    .click();
+}
+
+test("shows Statistics with activity, totals and cost by harness", async ({ page }) => {
+  await openSettingsSection(page, "Statistics");
+  const settings = page.getByRole("region", { name: "Settings" });
+  await expect(settings.getByRole("heading", { name: "Statistics", level: 1 })).toBeVisible();
+  await expect(settings.getByRole("heading", { name: "Your activity" })).toBeVisible();
+  await expect(settings.getByRole("heading", { name: "Totals" })).toBeVisible();
+  await expect(settings.getByRole("img", { name: /^Claude Code \$/ })).toBeVisible();
+  await expect(settings.getByRole("table").first()).toBeVisible();
+});
+
+test("shows Usage limits on the Usage page", async ({ page }) => {
+  await openSettingsSection(page, "Usage");
+  const settings = page.getByRole("region", { name: "Settings" });
+  await expect(settings.getByRole("heading", { name: "Usage", level: 1 })).toBeVisible();
+});
+
+test("lists the paired machines with their live load", async ({ page }) => {
+  await page.getByRole("navigation", { name: "Sidebar" }).getByRole("button", { name: "Machines" }).click();
+  await expect(page.getByRole("heading", { name: "Machines", level: 1 })).toBeVisible();
+  await expect(page.getByText("2 of 2 online")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Settings for This Mac" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Settings for Lars's Linux box" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "CPU use over the last minute" })).toHaveCount(2);
+});
+
+test("finds a setting with the settings search", async ({ page }) => {
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const search = page.getByRole("textbox", { name: "Search settings" });
+  await search.fill("theme");
+  const results = page.getByRole("listbox", { name: "Settings results" });
+  await expect(results.getByRole("option", { name: "Theme Appearance" })).toBeVisible();
+
+  await results.getByRole("option", { name: "Theme Appearance" }).click();
+  await expect(page.getByRole("region", { name: "Settings" }).getByRole("heading", { name: "Appearance", level: 1 })).toBeVisible();
+});
+
+/** The mock runs as a Mac whatever the host is (lib/platform.ts), so Mod is Meta. */
+test.describe("keyboard shortcuts", () => {
+  test("Mod+K opens the command palette and Escape closes it", async ({ page }) => {
+    await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+    await page.keyboard.press("Meta+k");
+    const palette = page.getByRole("dialog");
+    await expect(palette.getByLabel("Search threads and actions")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(palette).toHaveCount(0);
+  });
+
+  test("Mod+, opens Settings", async ({ page }) => {
+    await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+    await page.keyboard.press("Meta+,");
+    await expect(page.getByRole("navigation", { name: "Settings sections" })).toBeVisible();
+  });
+
+  test("Mod+B hides and shows the sidebar", async ({ page }) => {
+    const aside = page.getByRole("complementary", { name: "Threads" });
+    await expect(aside).toBeVisible();
+    await page.keyboard.press("Meta+b");
+    await expect(aside).toBeHidden();
+    await page.keyboard.press("Meta+b");
+    await expect(aside).toBeVisible();
+  });
+
+  test("Mod+N starts a new thread from an open one", async ({ page }) => {
+    await page.getByRole("complementary", { name: "Threads" }).getByText("Bump the bun lockfile").click();
+    await expect(page.getByRole("heading", { name: /What should we build in/ })).toHaveCount(0);
+    await page.keyboard.press("Meta+n");
+    await expect(page.getByRole("heading", { name: /What should we build in/ })).toBeVisible();
+  });
+});
