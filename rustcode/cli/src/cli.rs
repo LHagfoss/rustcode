@@ -206,6 +206,9 @@ pub enum Commands {
         json: bool,
     },
 
+    /// Record or list local agent and UX friction notes
+    Feedback(crate::feedback_command::FeedbackArgs),
+
     /// Check environment prerequisites (config, binaries, skills)
     Doctor {
         /// Create missing config/skill directories where possible
@@ -464,14 +467,16 @@ impl Cli {
 const HELP_GROUPS: &[(&str, &[&str])] = &[
     (
         "General",
-        &["status", "init", "acp", "doctor", "bench", "discord"],
+        &[
+            "status", "feedback", "init", "acp", "doctor", "bench", "discord",
+        ],
     ),
     (
         "Threads",
         &["threads", "export", "worktree", "usage", "data", "storage"],
     ),
     ("Config", &["config"]),
-    ("In a thread", &["tools", "secret", "terminal"]),
+    ("In a thread", &["tools", "secret", "terminal", "pr"]),
     (
         "Machines & remote",
         &[

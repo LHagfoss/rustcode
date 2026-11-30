@@ -1273,6 +1273,10 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         std::process::exit(crate::status_command::run(*json));
     }
 
+    if let Some(crate::cli::Commands::Feedback(args)) = cli_args.command.as_ref() {
+        std::process::exit(crate::feedback_command::run(args));
+    }
+
     if let Some(crate::cli::Commands::Doctor { fix }) = cli_args.command.as_ref() {
         let code = rustcode::doctor::run_doctor(*fix);
         if code != 0 {
