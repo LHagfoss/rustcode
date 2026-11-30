@@ -263,6 +263,10 @@ export const HARNESS_MODELS: Record<
     { id: "sonnet", name: "Claude Sonnet", efforts: [] },
     { id: "opus", name: "Claude Opus", efforts: [] },
   ],
+  gemini: [
+    { id: "gemini-3-pro", name: "Gemini 3 Pro", efforts: [] },
+    { id: "gemini-3-flash", name: "Gemini 3 Flash", efforts: [] },
+  ],
   opencode: [{ id: "default", name: "Default", efforts: [] }],
 };
 
