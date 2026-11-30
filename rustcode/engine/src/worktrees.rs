@@ -498,6 +498,23 @@ pub(crate) fn create(request: &CreateRequest) -> Result<Worktree, WorktreeError>
         worktree: worktree.clone(),
         session_ids: Vec::new(),
     });
+    match crate::worktree_include::copy_included_files(&worktree.repo, &worktree.path) {
+        Ok(summary) if !summary.copied.is_empty() || !summary.skipped.is_empty() => {
+            crate::dbg_log!(
+                "[worktrees] .worktreeinclude copied {} file(s) ({} skipped) into {}",
+                summary.copied.len(),
+                summary.skipped.len(),
+                worktree.path.display()
+            );
+        }
+        Ok(_) => {}
+        Err(error) => {
+            crate::dbg_log!(
+                "[worktrees] .worktreeinclude copy skipped for {}: {error}",
+                worktree.path.display()
+            );
+        }
+    }
     crate::worktree_scripts::on_worktree_created(&worktree.repo, &worktree.path);
     Ok(worktree)
 }
