@@ -42,7 +42,10 @@ test("opens the thread behind a request", async ({ page }) => {
   const request = waiting(page)
     .getByRole("listitem")
     .filter({ hasText: "Wants to run rm -rf node_modules && bun install" });
-  await request.getByRole("button", { name: "Open", exact: true }).click();
+  await request
+    .getByRole("button", { name: /^Open( \d)?$/ })
+    .first()
+    .click();
 
   const chat = page.getByRole("main", { name: "Chat" });
   await expect(chat.getByRole("heading", { name: "Add the login form", level: 1 })).toBeVisible();
