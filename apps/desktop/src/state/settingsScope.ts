@@ -69,7 +69,7 @@ import {
   useApp,
 } from "./store";
 import { LOCAL_HOST } from "./threadKeys";
-import { whenPrimaryWindow } from "./windowSync";
+import { whenPrimaryWindow } from "./windowRole";
 
 // ------------------------------------------------------------ the choice
 

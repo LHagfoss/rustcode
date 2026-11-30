@@ -29,7 +29,7 @@ import {
   useApp,
 } from "./state/store";
 import { startUpdateChecks } from "./state/updates";
-import { whenPrimaryWindow } from "./state/windowSync";
+import { whenPrimaryWindow } from "./state/windowRole";
 import { useChatRecapWatch } from "./ui/ChatRecap";
 import { ChatView } from "./ui/ChatView";
 import { ConnectRequests } from "./ui/ConnectRequests";

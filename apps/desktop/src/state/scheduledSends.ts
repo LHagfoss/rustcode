@@ -31,7 +31,7 @@ import {
 } from "./store";
 import { isRunning, localId } from "./thread";
 import { unsettleThreads } from "./threadStatus";
-import { isPrimaryWindow } from "./windowSync";
+import { isPrimaryWindow } from "./windowRole";
 
 // Read through `useApp` at call time: store.ts imports this module, so `useApp` is not defined yet
 // while this one loads.

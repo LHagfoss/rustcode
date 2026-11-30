@@ -321,7 +321,7 @@ import {
   type ToastTone,
 } from "./toasts";
 import { noticeOnlyHistory } from "./topLevel";
-import { isPrimaryWindow, isWindowRoleKnown, primaryRoleChanges, whenPrimaryWindow } from "./windowSync";
+import { isPrimaryWindow, isWindowRoleKnown, primaryRoleChanges, whenPrimaryWindow } from "./windowRole";
 import { onWorkflowChanged, subscribeWorkflows } from "./workflows";
 
 export {
