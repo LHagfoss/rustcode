@@ -22,14 +22,15 @@ export const WIDGET_IDS = [
 type BuiltinWidgetId = (typeof WIDGET_IDS)[number];
 export type WidgetId = BuiltinWidgetId | `note-${string}`;
 
-/** The overview's grid is this many columns wide; a card takes one or two columns and one or two rows. */
+/** The overview's grid is this many columns wide; a card takes one, two or four columns and one or two rows. */
 export const GRID_COLUMNS = 4;
 export type WidgetExtent = 1 | 2;
+export type WidgetWidth = WidgetExtent | 4;
 
 export interface WidgetSlot {
   id: WidgetId;
   note?: { title: string; text: string };
-  w: WidgetExtent;
+  w: WidgetWidth;
   h: WidgetExtent;
   /** The other cards stacked in this place, which take turns with `id` (a stack, as on iOS). */
   stack?: WidgetId[];
@@ -99,6 +100,7 @@ const RENAMED: Record<string, BuiltinWidgetId> = { usage: "spend", month: "spend
 
 const isWidgetId = (value: unknown): value is BuiltinWidgetId =>
   WIDGET_IDS.includes(value as BuiltinWidgetId);
+const isWidth = (value: unknown): value is WidgetWidth => value === 1 || value === 2 || value === 4;
 const isExtent = (value: unknown): value is WidgetExtent => value === 1 || value === 2;
 
 /** A stored layout, or the default when it is missing or unreadable. Unknown and repeated cards drop out, and a bad size takes the card's own. */
@@ -116,7 +118,7 @@ export function parseLayout(raw: string | null): WidgetSlot[] {
         const { w, h, note } = item as WidgetSlot;
         if (
           !seen.has(id as WidgetId) &&
-          isExtent(w) &&
+          isWidth(w) &&
           isExtent(h) &&
           typeof note?.title === "string" &&
           note.title.trim() &&
@@ -133,7 +135,7 @@ export function parseLayout(raw: string | null): WidgetSlot[] {
       if (!isWidgetId(id) || seen.has(id)) continue;
       seen.add(id);
       const { w, h, stack } = item as { w?: unknown; h?: unknown; stack?: unknown };
-      const slot = isExtent(w) && isExtent(h) && id === stored ? { id, w, h } : slotOf(id);
+      const slot = isWidth(w) && isExtent(h) && id === stored ? { id, w, h } : slotOf(id);
       const members: WidgetId[] = [];
       for (const member of Array.isArray(stack) ? stack : []) {
         if (!isWidgetId(member) || seen.has(member)) continue;
@@ -183,21 +185,21 @@ export function addWidget(layout: readonly WidgetSlot[], id: BuiltinWidgetId): W
   return [...layout, slotOf(id)];
 }
 
-/** The sizes a card steps through, wide before tall, so one control reaches them all. */
-const SIZES: readonly Pick<WidgetSlot, "w" | "h">[] = [
+export const WIDGET_SIZES = [
   { w: 1, h: 1 },
   { w: 2, h: 1 },
+  { w: 4, h: 1 },
   { w: 1, h: 2 },
   { w: 2, h: 2 },
-];
+  { w: 4, h: 2 },
+] as const satisfies readonly Pick<WidgetSlot, "w" | "h">[];
 
-export function nextSize(slot: WidgetSlot): WidgetSlot {
-  const at = SIZES.findIndex((size) => size.w === slot.w && size.h === slot.h);
-  return { ...slot, ...SIZES[(at + 1) % SIZES.length] };
-}
-
-export function resizeWidget(layout: readonly WidgetSlot[], id: WidgetId): WidgetSlot[] {
-  return layout.map((slot) => (slot.id === id ? nextSize(slot) : slot));
+export function resizeWidget(
+  layout: readonly WidgetSlot[],
+  id: WidgetId,
+  size: Pick<WidgetSlot, "w" | "h">,
+): WidgetSlot[] {
+  return layout.map((slot) => (slot.id === id ? { ...slot, ...size } : slot));
 }
 
 /** The cards the layout leaves out, in the catalogue's order, for the add tray. */
@@ -228,15 +230,41 @@ export function widgetName(id: WidgetId, layout: readonly WidgetSlot[]): string 
 const LAYOUT_KEY = "rc-new-thread-widgets";
 const listeners = new Set<() => void>();
 let current: WidgetSlot[] | undefined;
+let draft: WidgetSlot[] | undefined;
 
 export function getWidgetLayout(): WidgetSlot[] {
+  return draft ?? savedWidgetLayout();
+}
+
+export function savedWidgetLayout(): WidgetSlot[] {
   current ??= parseLayout(readStorage(LAYOUT_KEY));
   return current;
 }
 
 export function setWidgetLayout(layout: readonly WidgetSlot[]): void {
-  current = [...layout];
+  if (draft) draft = [...layout];
+  else persistWidgetLayout([...layout]);
+  notifyWidgetLayout();
+}
+
+export function beginWidgetLayoutEdit(): void {
+  draft ??= savedWidgetLayout();
+}
+
+export function endWidgetLayoutEdit(save: boolean): void {
+  if (!draft) return;
+  const edited = draft;
+  draft = undefined;
+  if (save && !sameLayout(edited, savedWidgetLayout())) persistWidgetLayout(edited);
+  notifyWidgetLayout();
+}
+
+function persistWidgetLayout(layout: WidgetSlot[]): void {
+  current = layout;
   writeStorage(LAYOUT_KEY, sameLayout(layout, DEFAULT_LAYOUT) ? null : JSON.stringify(layout));
+}
+
+function notifyWidgetLayout(): void {
   for (const listener of listeners) listener();
 }
 
@@ -272,7 +300,7 @@ export function packLayout(
   };
   const places: { id: WidgetId; row: number; column: number }[] = [];
   for (const wanted of layout) {
-    const slot = { ...wanted, w: Math.min(wanted.w, columns) as WidgetExtent };
+    const slot = { ...wanted, w: Math.min(wanted.w, columns) as WidgetWidth };
     let row = 0;
     let column = 0;
     while (!fits(row, column, slot)) {

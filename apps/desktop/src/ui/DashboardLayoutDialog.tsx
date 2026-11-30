@@ -1,14 +1,13 @@
 import { Dialog } from "radix-ui";
 import { useState } from "react";
 import {
-  applyDashboardLayout,
   dashboardAgentPrompt,
   dashboardDocument,
   dashboardVersions,
   parseDashboardDocument,
   saveDashboardVersion,
 } from "../state/dashboardDocument";
-import { useWidgetLayout, widgetName } from "../state/widgetLayout";
+import { setWidgetLayout, useWidgetLayout, widgetName } from "../state/widgetLayout";
 import { copyText, Pill } from "./primitives";
 
 export function DashboardLayoutDialog() {
@@ -92,12 +91,12 @@ export function DashboardLayoutDialog() {
               disabled={!preview}
               onClick={() => {
                 if (!preview) return;
-                applyDashboardLayout(preview);
-                setVersions(dashboardVersions());
+                setWidgetLayout(preview);
+                setOpen(false);
                 setDraft("");
               }}
             >
-              Apply layout
+              Preview layout
             </Pill>
             <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
               <h3 className="font-medium text-callout text-fg">Saved versions</h3>
@@ -109,13 +108,11 @@ export function DashboardLayoutDialog() {
                   setVersions(dashboardVersions());
                 }}
               >
-                Save current
+                Save current version
               </Pill>
             </div>
             {versions.length === 0 && (
-              <p className="text-caption text-fg-muted">
-                Applying a layout or resetting saves the previous layout here.
-              </p>
+              <p className="text-caption text-fg-muted">Done saves the previous layout here.</p>
             )}
             {versions.map(({ at, layout: saved }, index) => (
               <div

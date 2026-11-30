@@ -8,7 +8,6 @@ import {
   MAX_ROW_HEIGHT,
   MIN_ROW_HEIGHT,
   moveWidget,
-  nextSize,
   packLayout,
   parseLayout,
   ROW_HEIGHT,
@@ -90,15 +89,14 @@ describe("arranging", () => {
     expect(addWidget(back, "spend")).toHaveLength(back.length);
   });
 
-  test("steps through every size, wide before tall, and wraps", () => {
-    let slot = nextSize({ id: "needs", w: 1, h: 1 });
-    const sizes = [slot];
-    for (let i = 0; i < 3; i++) {
-      slot = nextSize(slot);
-      sizes.push(slot);
-    }
-    expect(sizes.map((slot) => `${slot.w}x${slot.h}`)).toEqual(["2x1", "1x2", "2x2", "1x1"]);
-    expect(resizeWidget(DEFAULT_LAYOUT, "needs")[2]).toEqual({ id: "needs", w: 2, h: 1 });
+  test("resizes a card to full width and preserves its stack", () => {
+    const layout = stackWidget(DEFAULT_LAYOUT, "needs", "spend");
+    expect(resizeWidget(layout, "needs", { w: 4, h: 2 })[2]).toEqual({
+      id: "needs",
+      w: 4,
+      h: 2,
+      stack: ["spend"],
+    });
   });
 });
 

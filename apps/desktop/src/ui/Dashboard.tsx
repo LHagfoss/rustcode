@@ -6,8 +6,8 @@
  */
 
 import { useEffect } from "react";
-import { projectName } from "../acp/types";
-import { useApp } from "../state/store";
+import { APP_VERSION, useApp } from "../state/store";
+import { useUpdates } from "../state/updates";
 import { DashboardLayoutDialog } from "./DashboardLayoutDialog";
 import { DashboardBody } from "./DashboardWidgets";
 import { ViewHeader } from "./MainHeader";
@@ -16,6 +16,7 @@ import { CustomizeOverview, setWidgetsEditing, useWidgetsEditing } from "./Widge
 export function Dashboard() {
   const editing = useWidgetsEditing();
   const projectCwd = useApp((s) => s.projectCwd);
+  const version = useUpdates((s) => s.info?.current ?? s.version ?? APP_VERSION);
   useEffect(() => () => setWidgetsEditing(false), []);
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-bg">
@@ -25,13 +26,11 @@ export function Dashboard() {
           <div className="flex shrink-0 flex-wrap items-end justify-between gap-x-4 gap-y-1">
             <div className="flex min-w-0 items-baseline gap-2">
               <h1 className="font-semibold text-title tracking-tight text-fg">Dashboard</h1>
-              {projectCwd && (
-                <span className="truncate text-callout text-fg-muted">{projectName(projectCwd)}</span>
-              )}
+              <span className="text-caption text-fg-muted tabular">v{version}</span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               {editing && <DashboardLayoutDialog />}
-              <CustomizeOverview glass={false} />
+              <CustomizeOverview />
             </div>
           </div>
           <DashboardBody project={projectCwd} />
