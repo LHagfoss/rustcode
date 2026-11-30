@@ -39,7 +39,7 @@ import {
 import { openSettings, selectThread, setPanel, setView, useApp } from "../state/store";
 import { formatTokens, relativeAge } from "../state/thread";
 import { isRunning } from "../state/turn";
-import type { WidgetId } from "../state/widgetLayout";
+import { getWidgetLayout, type WidgetId } from "../state/widgetLayout";
 import {
   activitySummary,
   HEATMAP_WEEKS,
@@ -72,6 +72,7 @@ import { ActivitySkeleton, RowsSkeleton, SpendSkeleton, useThreadsListing } from
 import {
   Activity,
   CircleCheck,
+  FileText,
   Flame,
   Gauge,
   GitMerge,
@@ -781,6 +782,16 @@ export function DashboardBody({ project }: { project: string }) {
     utcOffsetMinutes: offset,
   });
   const render = (id: WidgetId) => {
+    const note = getWidgetLayout().find((slot) => slot.id === id)?.note;
+    if (note) {
+      return (
+        <Card label={note.title} icon={FileText}>
+          <p className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words text-callout text-fg">
+            {note.text}
+          </p>
+        </Card>
+      );
+    }
     switch (id) {
       case "activity":
         return <ActivityCard rows={rows} since={since} />;

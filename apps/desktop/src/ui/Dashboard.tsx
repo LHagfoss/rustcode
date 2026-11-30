@@ -8,11 +8,13 @@
 import { useEffect } from "react";
 import { projectName } from "../acp/types";
 import { useApp } from "../state/store";
+import { DashboardLayoutDialog } from "./DashboardLayoutDialog";
 import { DashboardBody } from "./DashboardWidgets";
 import { ViewHeader } from "./MainHeader";
-import { CustomizeOverview, setWidgetsEditing } from "./WidgetGrid";
+import { CustomizeOverview, setWidgetsEditing, useWidgetsEditing } from "./WidgetGrid";
 
 export function Dashboard() {
+  const editing = useWidgetsEditing();
   const projectCwd = useApp((s) => s.projectCwd);
   useEffect(() => () => setWidgetsEditing(false), []);
   return (
@@ -27,7 +29,10 @@ export function Dashboard() {
                 <span className="truncate text-callout text-fg-muted">{projectName(projectCwd)}</span>
               )}
             </div>
-            <CustomizeOverview glass={false} />
+            <div className="flex items-center gap-2">
+              {editing && <DashboardLayoutDialog />}
+              <CustomizeOverview glass={false} />
+            </div>
           </div>
           <DashboardBody project={projectCwd} />
         </div>

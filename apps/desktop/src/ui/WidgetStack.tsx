@@ -5,7 +5,7 @@
  */
 
 import { createContext, useContext } from "react";
-import { STACK_INTERVAL_MS, WIDGET_NAMES, type WidgetId } from "../state/widgetLayout";
+import { getWidgetLayout, STACK_INTERVAL_MS, type WidgetId, widgetName } from "../state/widgetLayout";
 import { cx, Tooltip } from "./primitives";
 
 export interface StackState {
@@ -37,12 +37,12 @@ export function StackDots() {
       {stack.members.map((id, index) => {
         const current = index === stack.at;
         return (
-          <Tooltip key={id} label={WIDGET_NAMES[id]}>
+          <Tooltip key={id} label={widgetName(id, getWidgetLayout())}>
             <button
               type="button"
               role="tab"
               aria-selected={current}
-              aria-label={`Show ${WIDGET_NAMES[id]}`}
+              aria-label={`Show ${widgetName(id, getWidgetLayout())}`}
               onClick={() => stack.select(index)}
               className="group flex w-2.5 items-center justify-center py-[2px]"
             >
