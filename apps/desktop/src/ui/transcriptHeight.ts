@@ -29,7 +29,7 @@ export function estimatedRowHeight(row: Row | undefined, hidden = false): number
   if (row.queued) return 96;
   if (row.resume) return 30;
   if (row.branch) return 24;
-  if (row.queueWake || row.queueNotice) return 26;
+  if (row.queueWake || row.queueNotice || isWakeRow(row)) return 28;
   if (row.working) return 35;
   const item = row.item;
   if (!item) return 24;
@@ -100,5 +100,5 @@ export function rowGap(rows: readonly Row[], index: number): number {
   if (rows[index - 1]?.fold) return FOLD_GAP;
   if (item?.kind === "turnEnd" && prev?.kind === "assistant") return FOOTER_GAP;
   if ((prev?.kind === "notice" && prev.tone === "info") || prev?.kind === "user") return ITEM_GAP;
-  return item?.kind === "user" ? TURN_GAP : ITEM_GAP;
+  return item?.kind === "user" && !isWakeRow(rows[index]) ? TURN_GAP : ITEM_GAP;
 }
