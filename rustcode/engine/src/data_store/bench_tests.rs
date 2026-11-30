@@ -20,10 +20,10 @@ struct Budget {
 }
 
 const BUDGET: Budget = Budget {
-    write_turn_each: Duration::from_millis(25),
-    activity_page: Duration::from_millis(150),
-    usage_by_day: Duration::from_secs(3),
-    prune: Duration::from_secs(60),
+    write_turn_each: Duration::from_millis(2),
+    activity_page: Duration::from_millis(50),
+    usage_by_day: Duration::from_millis(500),
+    prune: Duration::from_secs(15),
 };
 
 fn thread_id(index: usize) -> String {
