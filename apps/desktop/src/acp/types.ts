@@ -962,7 +962,7 @@ export interface PermissionRequest {
   options: PermissionOption[];
   question?: Question;
   /** `destination` is the dotenv file the value is saved to; `env` passes it to the thread's later commands. */
-  secret?: { name: string; reason: string; destination?: string; env: boolean };
+  secret?: { name: string; reason: string; destination?: string; env: boolean; url?: string };
   diffs: FileDiff[];
   /** When the app received it, so several waiting requests can read oldest first. */
   at?: number;
@@ -1014,11 +1014,17 @@ export function parsePermissionRequest(rpcId: number | string, params: JsonObjec
             reason: str(i?.reason) ?? "",
             destination: str(i?.destination),
             env: bool(i?.env) ?? false,
+            url: webLink(str(i?.url)),
           }
         : undefined,
     question,
     diffs: parseDiffs(toolCall.content),
   };
+}
+
+/** Only an http(s) link reaches a secret card's "Get it" button. */
+export function webLink(url: string | undefined): string | undefined {
+  return url && /^https?:\/\/\S+$/i.test(url) ? url : undefined;
 }
 
 /** What a question's `_meta.rustcode` says about its answer beyond the choices: files, and its place in a set. */

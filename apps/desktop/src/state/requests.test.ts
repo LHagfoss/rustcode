@@ -11,7 +11,9 @@ import { isLoaded } from "./thread";
 import { beforeEach, describe, expect, test } from "bun:test";
 import type { JsonObject } from "../acp/jsonrpc";
 import { MockTransport } from "../acp/mock";
-import { permissionSelected, questionTextAnswer } from "../acp/types";
+import { permissionSelected, questionTextAnswer, webLink } from "../acp/types";
+import { cleanSecret, linkHost } from "../ui/SecretCard";
+import { RESOLVED_APPROVAL_MS } from "./approvals";
 import { answerOrchestration, resolveGrant } from "./host";
 import { emptyBook, type Link } from "./orchestration";
 import {
@@ -595,5 +597,24 @@ describe("private secret replies", () => {
     expect(JSON.stringify(useApp.getState().resolvedApprovals)).not.toContain("private-canary-97531");
     expect(JSON.stringify(responseTo(sent, 803))).toContain("private-canary-97531");
     expect(useApp.getState().threads[child]?.permissions).toHaveLength(0);
+  });
+
+  test("the answered line over the composer clears on its own", async () => {
+    const { child } = await staged();
+    const request = { ...ask(child, 804), secret: { name: "TOKEN", reason: "Sign in", env: true } };
+    updateThread(child, (t) => ({ ...t, permissions: [request] }));
+    expect(answerSecret(request, "value")).toBe(true);
+    expect(useApp.getState().resolvedApprovals[child]?.text).toContain("TOKEN");
+    await until(() => !useApp.getState().resolvedApprovals[child], RESOLVED_APPROVAL_MS + 1000);
+  });
+
+  test("a pasted key loses its stray whitespace and only http(s) links reach the card", () => {
+    expect(cleanSecret("  4/0AbCd-123\n")).toBe("4/0AbCd-123");
+    expect(webLink("https://accounts.google.com/o/oauth2/auth?x=1")).toBe(
+      "https://accounts.google.com/o/oauth2/auth?x=1",
+    );
+    expect(webLink("javascript:alert(1)")).toBeUndefined();
+    expect(webLink("file:///etc/passwd")).toBeUndefined();
+    expect(linkHost("https://www.example.com/keys")).toBe("example.com");
   });
 });
