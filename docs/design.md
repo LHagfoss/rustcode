@@ -1562,3 +1562,11 @@ Retired class names (failing `design.test.ts`): `fg-2`, `fg-3`, `fg-4`,
 `attention`, `info`, the `surface` utility (now `elevated`), `shadow-float`,
 `shadow-panel`. Off-scale spacing (`p-3.5`, `px-2.5`, `gap-7` and the like) is
 held by the spacing scale's test, not this list.
+
+## Mermaid diagrams
+
+Diagrams fit the chat column and use the transcript's scroll. Click a
+diagram to open it in the lightbox for a closer look. Use
+`A@{ icon: "rc:brain", label: "Orchestrator", form: "rounded" }` in a
+flowchart to draw a bundled icon node. The `rc` pack includes `book`,
+`brain`, `check`, `display`, `download`, `edit`, `message`, `search`, and `tools`.
