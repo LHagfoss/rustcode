@@ -315,7 +315,7 @@ export function StatisticsPage() {
             note={
               totals.turnsWithoutAnyTokens > 0
                 ? `${count(totals.turnsWithoutAnyTokens, "turn")} with missing counts`
-                : `${count(totals.turns, "turn")} recorded`
+                : undefined
             }
             trend={change(totals.turns, previousTotals?.turns)}
             compare={compare}
@@ -361,7 +361,7 @@ export function StatisticsPage() {
           ) : undefined
         }
         footer="One bar a day, by this computer's clock."
-        hint="Cost is what harnesses reported that day; the tiles add a list-price estimate where none was reported."
+        hint="Daily cost uses reported values. Dates follow the machine’s local clock."
       >
         {!days.data ? (
           <ChartSkeleton />
@@ -862,14 +862,15 @@ function ThreadRow({ thread, harness }: { thread: ThreadTotal; harness: string }
 function ThreadFootnote({ report }: { report: ThreadReport }) {
   return (
     <div className="space-y-1">
-      <span className="block">Each thread is counted once, under the thread that started it.</span>
-      <HowThisIsCounted>
-        <span className="block">
-          A parent's total includes its delegates at any depth; the number on the right is input and output
-          tokens, and cached tokens are not added to it. A thread's cost is its reported cost or, when every
-          turn ran one harness and model, its estimate, rolled up the same way; a thread that switched is
-          estimated only where a reported cost exists, so a parent can mix reported and estimated parts.
-        </span>
+      <HowThisIsCounted label="How threads are counted">
+        <p>
+          <strong>Tokens.</strong> Each parent includes input and output tokens from its entire delegate tree.
+          Cached tokens are excluded.
+        </p>
+        <p>
+          <strong>Cost.</strong> Each parent includes its delegates’ reported costs and estimates. A thread
+          that used a single harness and model can use an estimate where reported cost is missing.
+        </p>
         {report.unlinked > 0 && (
           <span className="block">
             {report.unlinked} {report.unlinked === 1 ? "thread records its" : "threads record their"} parent
@@ -910,15 +911,14 @@ function missingColumns(totals: UsageTotals): string {
   return missing.length ? `: ${missing.join(", ")} turns` : "";
 }
 
-/** The method behind a number, folded away: one sentence shows, the rest on demand. */
-function HowThisIsCounted({ children }: { children: ReactNode }) {
+function HowThisIsCounted({ label, children }: { label: string; children: ReactNode }) {
   return (
     <details className="group">
-      <summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-sm text-caption text-fg-faint hover:text-fg-muted">
+      <summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-sm py-1 text-caption text-fg-muted hover:text-fg">
         <ChevronRight size={12} className="shrink-0 transition-transform group-open:rotate-90" aria-hidden />
-        How this is counted
+        {label}
       </summary>
-      <div className="mt-1 space-y-1">{children}</div>
+      <div className="mt-1 space-y-2 pb-2 pl-4 text-fg-muted">{children}</div>
     </details>
   );
 }
@@ -941,19 +941,21 @@ function UsageFootnote({
 }) {
   return (
     <div className="space-y-1">
-      <span className="block">
-        Every turn in this computer's local data store.{period ? ` Each tile compares ${period}.` : ""} A
-        blank count means no turn in that row reported it.
-      </span>
-      <HowThisIsCounted>
-        <span className="block">
-          Each column sums only the counts that were reported, so a turn that reported one count and not
-          another is included as it was reported. A * after a number means not every turn in that row reported
-          that count. Cost is the USD a harness reported, or the same tokens at API list prices on{" "}
-          {PRICE_DATE} where it reported none; a reported number is never altered. The total adds each row's
-          reported cost or its estimate, never both, and shows the two parts beneath it. Estimates are not a
-          bill: a subscription can charge differently. The CLI's rc usage is still reported-only.
-        </span>
+      <HowThisIsCounted label="How totals are calculated">
+        {period && (
+          <p>
+            <strong>Comparison.</strong> Changes are measured {period}.
+          </p>
+        )}
+        <p>
+          <strong>Token counts.</strong> Each column adds the counts it received. A blank means no counts were
+          reported. An asterisk means some turns are missing that count.
+        </p>
+        <p>
+          <strong>Cost.</strong> Totals combine reported costs with estimates at API list prices on{" "}
+          {PRICE_DATE} for missing costs. Estimates may differ from your bill. The CLI’s <code>rc usage</code>{" "}
+          shows reported costs only.
+        </p>
         {totals.turnsWithoutAnyTokens > 0 && (
           <span className="block">
             {count(totals.turnsWithoutAnyTokens, "turn")} of {count(totals.turns, "turn")}{" "}

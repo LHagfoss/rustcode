@@ -327,8 +327,7 @@ function GeneralPage() {
       <Group title="New threads">
         <Row
           title="Default project folder"
-          subtitle="Where a new thread starts, unless you pick a folder for it."
-          hint="Used in place of the open thread's folder. A folder picked for one new thread still wins."
+          subtitle="A folder you pick for an individual thread takes precedence."
           status={defaultCwd || "None chosen"}
         >
           <Action onClick={() => void pickFolder(defaultCwd).then((p) => p && setDefaultCwd(p))}>
@@ -580,7 +579,7 @@ function GeneralPage() {
       </Group>
       <Group title="This computer">
         <PresenceRow />
-        <Row title="Tab moves focus between controls" subtitle="Tab and Shift+Tab move between controls.">
+        <Row title="Tab moves focus between controls" hint="Use Shift+Tab to move backward.">
           <Switch
             label="Tab moves focus between controls"
             checked={tabFocus}

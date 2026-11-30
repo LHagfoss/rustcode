@@ -338,7 +338,6 @@ function ModelAccountsGroup({
               name="No model accounts yet"
             />
           }
-          subtitle={<span className="pl-11">{withCode("Type `/login` in a thread to add one.")}</span>}
         />
       )}
       {accounts.map((a) => {
