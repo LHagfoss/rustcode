@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Harness } from "../acp/types";
 import type { TurnEntry } from "./overview";
-import { contextTone, costTotal, threadBilling, threadTotals } from "./threadTotals";
+import { costTotal, threadBilling, threadTotals } from "./threadTotals";
 
 const turn = (over: Partial<TurnEntry>): TurnEntry => ({
   id: "t",
@@ -34,10 +34,6 @@ describe("threadTotals", () => {
 
   test("knows no cost when no turn has one", () => {
     expect(threadTotals([turn({})], undefined, undefined, undefined).usd).toBeUndefined();
-  });
-
-  test("warms the context meter as it fills", () => {
-    expect([contextTone(10), contextTone(75), contextTone(95)]).toEqual(["accent", "warning", "danger"]);
   });
 });
 

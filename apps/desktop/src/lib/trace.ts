@@ -341,11 +341,6 @@ function onTrack(
   return { left, width: right - left };
 }
 
-/** Where a row's bar sits on the turn's timeline, as percentages of the track. */
-export function barLayout(row: TraceRow, trace: Pick<Trace, "start" | "end">) {
-  return onTrack(row.startedAt, row.endedAt, trace);
-}
-
 /** One drawn piece of a row's bar: the work it did, or the approval it waited for. */
 export interface TraceBar {
   kind: "work" | "wait";

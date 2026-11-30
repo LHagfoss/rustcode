@@ -99,17 +99,6 @@ export function rowKind(section: SettingsSection, title: string): SettingKind {
   return ROW_INDEX.get(`${section}\u0000${title}`) ?? SECTION_KIND[section];
 }
 
-/** Whether a page shows the **Applying to** selector (it has server rows). */
-export function pageHasServerSettings(section: SettingsSection): boolean {
-  if (SECTION_KIND[section] === "server") return true;
-  return ROW_KINDS.some((row) => row.section === section && row.kind === "server");
-}
-
-/** Whether a page is machine-only: its rows are shown for one machine at a time. */
-export function pageIsMachineOnly(section: SettingsSection): boolean {
-  return SECTION_KIND[section] === "machine" && !pageHasServerSettings(section);
-}
-
 // ------------------------------------------------------------ server settings
 
 /** The generic server settings, kept in each machine's `settings.json`. */
@@ -268,21 +257,6 @@ export interface ScopedMachine {
 
 /** The panel's one choice for every server setting. */
 export type ScopeChoice = { mode: "this" } | { mode: "all" } | { mode: "machine"; host: string };
-
-/** The machines a choice shows: All machines includes the offline ones. */
-export function scopedMachines(choice: ScopeChoice, machines: ScopedMachine[]): ScopedMachine[] {
-  if (choice.mode === "all") return machines;
-  if (choice.mode === "machine") return machines.filter((machine) => machine.host === choice.host);
-  return machines.filter((machine) => machine.local);
-}
-
-/**
- * The machines a write reaches: All machines skips every offline one, so it
- * keeps its value, and one named offline machine is not written either.
- */
-export function writableMachines(choice: ScopeChoice, machines: ScopedMachine[]): ScopedMachine[] {
-  return scopedMachines(choice, machines).filter((machine) => machine.online);
-}
 
 /** One machine a fan-out failed on, and why. */
 export interface MachineRunFailure {

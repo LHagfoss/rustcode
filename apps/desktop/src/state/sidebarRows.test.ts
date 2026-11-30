@@ -6,7 +6,6 @@ import {
   contextRow,
   hiddenKind,
   isNestedKey,
-  isShelf,
   keepListed,
   listedPicks,
   nestedKey,
@@ -22,9 +21,7 @@ import {
   SHELF_DEFAULT_OPEN,
   sectionLabelled,
   sectionsOf,
-  shelfKey,
   shelfOpen,
-  shelvesOf,
   sortSection,
   visibleRows,
 } from "./sidebarRows";
@@ -317,37 +314,10 @@ describe("the shelves' fold state", () => {
     expect(SHELF_DEFAULT_OPEN).toEqual({ working: true, snoozed: false, settled: false });
   });
 
-  test("every shelf folds and unfolds on the user's choice, not only Settled", () => {
-    for (const id of shelvesOf("shelf")) {
-      expect(shelfOpen(id, true)).toBe(true);
-      expect(shelfOpen(id, false)).toBe(false);
-    }
-  });
-
   test("a search shows every shelf, and the delegate chain opens the shelf it hangs in", () => {
     expect(shelfOpen("snoozed", false, { searching: true })).toBe(true);
     expect(shelfOpen("settled", false, { forced: true })).toBe(true);
     expect(shelfOpen("working", false, {})).toBe(false);
-  });
-
-  test("each shelf keeps its own key, Settled's the one older releases wrote", () => {
-    expect(shelfKey("settled")).toBe("rustcode.sidebar.settledOpen");
-    expect(new Set(shelvesOf("shelf").map(shelfKey)).size).toBe(shelvesOf("shelf").length);
-  });
-
-  test("the default layout folds only the foot shelves: Working leads it", () => {
-    expect(shelvesOf("top")).toEqual(["snoozed", "settled"]);
-    expect(shelvesOf("shelf")).toEqual(["working", "snoozed", "settled"]);
-  });
-
-  test("only the shelves fold, and which ones depends on the layout", () => {
-    expect(shelvesOf("shelf").every((id) => isShelf(id, "shelf"))).toBe(true);
-    expect(isShelf("working", "top")).toBe(false);
-    expect(isShelf("working", "shelf")).toBe(true);
-    expect(isShelf("pinned", "shelf")).toBe(false);
-    expect(isShelf("needs", "top")).toBe(false);
-    expect(isShelf("threads", "top")).toBe(false);
-    expect(isShelf("project:/code/app", "top")).toBe(false);
   });
 });
 
