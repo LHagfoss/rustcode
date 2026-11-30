@@ -243,6 +243,11 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   },
   {
     section: "orchestration",
+    title: "Use rc CLI instead of MCP in threads",
+    keywords: "cli only rc mcp tools context schemas bridge orchestration threads",
+  },
+  {
+    section: "orchestration",
     title: "Workflows",
     keywords:
       "workflow run workers concurrency agent calls budget time limit timeout minutes durable script kept runs retention history token cost usd spend dollars",

@@ -261,6 +261,7 @@ function localValues(): Record<ServerSettingKey, Json> {
     "workflow-kept-runs": serverSetting("workflow-kept-runs").default,
     "workflow-token-budget": 0,
     "workflow-cost-budget-usd": 0,
+    "orchestration-cli-only": false,
   };
 }
 
