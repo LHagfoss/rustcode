@@ -1664,13 +1664,6 @@ composer's keys stay outside the table.
   or this checkout); its access; and what happens when it is done (reports
   back, or a thread of yours). Don't Start, Start, and Start, and Allow for
   This Thread answer it. Nothing starts on a timer: a start is an approval.
-- **Delegate lanes.** The overview's Delegates section switches between Tree
-  and Lanes (kept in `rustcode.delegatesView`). Lanes draws one row per
-  harness and model and a card per delegate, at any depth, in the order the
-  work was handed out: its number, how long it worked, its title and state,
-  the live ones ringed in the accent; a card opens its thread
-  (`delegateLanes` in `state/delegates.ts`, `ui/DelegateLanes.tsx`). It reads
-  an implement-review-fix loop or a fan-out as what ran where, side by side.
 - **Fan-out compare.** A `fan_out` adds *Compare* to the chips: one card per
   harness with its status, branch, files changed and diff stat of the
   branch, its answer, Open and Review. *Keep this* marks the others done

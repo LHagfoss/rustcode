@@ -12,9 +12,6 @@ export function makeChallenge(
 ): PairingChallenge {
   return { offer, expiresAt: receivedAt + offer.expiresInSecs * 1000, baselineIds };
 }
-export function activeChallenge(challenge: PairingChallenge | null, now: number): PairingChallenge | null {
-  return challenge && now < challenge.expiresAt ? challenge : null;
-}
 export function remainingPairingSeconds(expiresAt: number, now: number): number {
   return Math.max(0, Math.ceil((expiresAt - now) / 1000));
 }

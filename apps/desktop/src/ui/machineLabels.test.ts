@@ -5,7 +5,6 @@ import {
   addressSteps,
   codeSteps,
   knownMachine,
-  machineAddress,
   machineChoices,
   machineIds,
   machineOutdated,
@@ -71,12 +70,6 @@ describe("machine route", () => {
     expect(machineRoute(machine({ route: TAILNET, routes: [TAILNET] }))).toBe(
       "100.64.0.7:17879 · Tailscale · Encrypted",
     );
-  });
-
-  test("falls back to the first saved route, and says when there is none", () => {
-    expect(machineAddress(machine({ route: null }))).toBe("192.168.1.31:17879");
-    expect(machineRoute(machine({ route: null, routes: [] }))).toBe("No route saved");
-    expect(machineAddress(machine({ route: null, routes: [] }))).toBeNull();
   });
 });
 

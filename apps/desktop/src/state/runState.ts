@@ -92,8 +92,3 @@ export function reconcileRuns(
 export function pollDelay(active: boolean): number {
   return active ? POLL_ACTIVE_MS : POLL_IDLE_MS;
 }
-
-/** Whether a stop asked at `askedAt` has waited long enough to be forced. */
-export function stopOverdue(askedAt: number, now: number): boolean {
-  return now - askedAt >= FORCE_STOP_MS;
-}

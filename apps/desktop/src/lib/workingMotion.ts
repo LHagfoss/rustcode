@@ -205,15 +205,3 @@ export function turnFlavor(seed: number | undefined): { word: string; pattern: P
     pattern: PATTERN_NAMES[Math.floor(hash(s + 1) * PATTERN_NAMES.length)]!,
   };
 }
-
-/**
- * The one word the indicator says for a step label from `workingLabel`: Thinking while the model
- * thinks, Writing while it replies, the turn's own word otherwise; the rest is the step's detail.
- */
-export function splitWorkingLabel(label: string, word: string): { word: string; detail: string } {
-  if (label === "Thinking") return { word: "Thinking", detail: "" };
-  if (label.startsWith("Thinking · ")) return { word: "Thinking", detail: label.slice("Thinking · ".length) };
-  if (label === "Writing the reply") return { word: "Writing", detail: "" };
-  if (!label || label === "Working") return { word, detail: "" };
-  return { word, detail: label };
-}

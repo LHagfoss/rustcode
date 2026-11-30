@@ -6,12 +6,10 @@ import { describe, expect, test } from "bun:test";
 import type { PullRequest } from "../acp/rustcode";
 import type { TranscriptItem } from "../state/thread";
 import {
-  delegatedIds,
   deliverables,
   FOLDED_BY_DEFAULT,
   logTotals,
   parseFolded,
-  pullBranches,
   pullPill,
   pullsForBranches,
   replyHeadline,
@@ -117,34 +115,6 @@ describe("the pulls a thread's branches have", () => {
     const open = pull({ number: 2, updatedAt: 1, headRef: "b" });
     const closed = pull({ number: 3, state: "closed", updatedAt: 2, headRef: "c" });
     expect(pullsForBranches([merged, closed, open], ["a", "b", "c"]).map((p) => p.number)).toEqual([2, 1, 3]);
-  });
-
-  test("a thread with no branch matches nothing", () => {
-    expect(pullsForBranches([pull()], [undefined])).toEqual([]);
-    expect(pullsForBranches(undefined, ["feat/one"])).toEqual([]);
-    expect(pullBranches(undefined, [undefined])).toEqual([]);
-    expect(pullBranches("feat/one", ["feat/two"])).toEqual(["feat/one", "feat/two"]);
-  });
-});
-
-describe("the threads a thread started", () => {
-  test("every delegate, however deep", () => {
-    const link = (orchestrator: string, target: string) => ({
-      id: `${orchestrator}-${target}`,
-      orchestrator,
-      target,
-      orchestratorTitle: orchestrator,
-      targetTitle: target,
-      message: "go",
-      state: "done" as const,
-      createdAt: 1,
-      started: true,
-    });
-    expect(delegatedIds("root", [link("root", "a"), link("a", "b"), link("root", "c")])).toEqual([
-      "a",
-      "b",
-      "c",
-    ]);
   });
 });
 

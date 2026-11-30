@@ -7,8 +7,6 @@ import type { PullRequest } from "../acp/rustcode";
 import type { FileDiff } from "../acp/types";
 import { readStorage, writeStorage } from "../lib/storage";
 import { rowTokens, type TraceUsage, usageDelta } from "../lib/trace";
-import { type DelegateNode, delegateTree } from "../state/delegates";
-import type { Link } from "../state/orchestration";
 import {
   CONTINUE_MARK,
   diffCounts,
@@ -246,20 +244,6 @@ export function pullsForBranches(
       wanted.indexOf(one.headRef) - wanted.indexOf(other.headRef) ||
       (other.updatedAt ?? 0) - (one.updatedAt ?? 0),
   );
-}
-
-/** Every thread a thread started, however deep, in the order the tree draws them. */
-export function delegatedIds(root: string, links: readonly Link[]): string[] {
-  return flattenTree(delegateTree(root, links)).map((node) => node.id);
-}
-
-function flattenTree(nodes: readonly DelegateNode[]): DelegateNode[] {
-  return nodes.flatMap((node) => [node, ...flattenTree(node.children)]);
-}
-
-/** The branches a thread's pull requests can be on: its own, then its delegates'. */
-export function pullBranches(own: string | undefined, delegated: readonly (string | undefined)[]): string[] {
-  return [own, ...delegated].filter((branch): branch is string => !!branch);
 }
 
 // ---------------------------------------------------------------- the execution log

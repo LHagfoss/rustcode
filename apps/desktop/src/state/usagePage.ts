@@ -5,18 +5,6 @@
 import { planKey, planOf, type UsagePlan } from "../acp/rustcode";
 import { type PageAnswer, pageIsFresh } from "./pageCache";
 
-/** Keep each harness's account rows together in their original order. */
-export function groupPlans(plans: UsagePlan[]): { harness: string; plans: UsagePlan[] }[] {
-  const groups = new Map<string, UsagePlan[]>();
-  for (const plan of plans) {
-    const harness = planOf(plan);
-    const group = groups.get(harness) ?? [];
-    group.push(plan);
-    groups.set(harness, group);
-  }
-  return Array.from(groups, ([harness, plans]) => ({ harness, plans }));
-}
-
 /** The cache key of the page's own answer: every subscription, every login. */
 export const USAGE_PLANS_KEY = "settings/usage/plans";
 

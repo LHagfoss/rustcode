@@ -5,12 +5,10 @@
 import { describe, expect, test } from "bun:test";
 import {
   agentStateOf,
-  branchBar,
   branchWord,
   costLabel,
   type DelegateRead,
   delegateCount,
-  delegateLanes,
   delegateTree,
   delegateViews,
   elapsedOf,
@@ -240,112 +238,6 @@ describe("a branch's cost and time", () => {
   });
 });
 
-describe("the strip above the composer", () => {
-  const links = [
-    link("root", "longest", { createdAt: 0 }),
-    link("root", "second", { createdAt: 4 * MINUTE }),
-    link("root", "asking", { createdAt: 5 * MINUTE, state: "needs_user", waitingSince: 6 * MINUTE }),
-    link("root", "finished", { createdAt: 1 * MINUTE, state: "done", settledAt: 3 * MINUTE }),
-    link("root", "older", { createdAt: 0, state: "done", settledAt: 2 * MINUTE }),
-  ];
-  const read = (over: Partial<DelegateRead> = {}): DelegateRead => ({
-    now: 20 * MINUTE,
-    title: (_id, link) => link.targetTitle,
-    harness: () => "codex",
-    activity: (id) => (id === "asking" ? "needs_input" : undefined),
-    waitingSince: (_id, link) => link.waitingSince,
-    cost: () => undefined,
-    ...over,
-  });
-  const total = (over: Partial<DelegateRead> = {}) =>
-    forestTotal(delegateViews(delegateTree("root", links), read(over)));
-  // The longest working thread started at 0, the second at 4m.
-  const starts = [0, 4 * MINUTE];
-
-  test("counts live work, not every delegate ever started", () => {
-    const bar = branchBar(total(), starts, 20 * MINUTE);
-    expect(bar.working).toBe(2);
-    expect(bar.needs).toBe(1);
-    expect(bar.live).toBe(3);
-    // The two finished delegates are history: the header counts what runs now.
-    expect(bar.label).toBe("2 running");
-    expect(bar.status).toBe("1 needs you");
-    expect(bar.show).toBe(true);
-  });
-
-  test("the time is the longest working thread's wall clock, never a sum", () => {
-    // The branch's own summed work time is far larger; the strip reads the clock.
-    expect(total().ms).toBeGreaterThan(20 * MINUTE);
-    expect(branchBar(total(), starts, 20 * MINUTE).longestMs).toBe(20 * MINUTE);
-    // The clock reads from the earliest of the working threads, so the newest start never wins.
-    expect(branchBar(total(), [4 * MINUTE, 10 * MINUTE], 20 * MINUTE).longestMs).toBe(16 * MINUTE);
-  });
-
-  test("a thread only waiting on the user says that alone", () => {
-    const asking = [
-      link("root", "one", { state: "needs_user", waitingSince: MINUTE }),
-      link("root", "two", { state: "needs_user", waitingSince: 2 * MINUTE }),
-    ];
-    const bar = branchBar(
-      forestTotal(delegateViews(delegateTree("root", asking), read({ activity: () => undefined }))),
-      [],
-      3 * MINUTE,
-    );
-    expect(bar.working).toBe(0);
-    expect(bar.needs).toBe(2);
-    expect(bar.label).toBe("2 need you");
-    expect(bar.status).toBe("");
-    expect(bar.state).toBe("needs");
-    expect(bar.show).toBe(true);
-  });
-
-  test("a branch that only finished has nothing to show, however long it ran", () => {
-    const done = [
-      link("root", "one", { state: "done", settledAt: MINUTE }),
-      link("root", "two", { state: "done", settledAt: 2 * MINUTE }),
-      link("root", "three", { state: "done", settledAt: 3 * MINUTE }),
-    ];
-    const bar = branchBar(
-      forestTotal(delegateViews(delegateTree("root", done), read({ activity: () => undefined }))),
-      [],
-      60 * MINUTE,
-    );
-    expect(bar.working).toBe(0);
-    expect(bar.live).toBe(0);
-    expect(bar.longestMs).toBeUndefined();
-    expect(bar.label).toBe("");
-    expect(bar.status).toBe("");
-    expect(bar.show).toBe(false);
-    // A stopped delegate is the user's own doing, and history too.
-    const stopped = branchBar(
-      forestTotal(
-        delegateViews(delegateTree("root", [link("root", "stopped", { state: "cancelled" })]), read()),
-      ),
-      [],
-      2 * MINUTE,
-    );
-    expect(stopped.show).toBe(false);
-    expect(stopped.label).toBe("");
-  });
-
-  test("a failure that settled stops naming itself", () => {
-    // A failed delegate from hours ago is history: the inbox and the details panel keep it, and it
-    // does not pin a header over the composer forever.
-    const failed = [link("root", "broken", { state: "failed", settledAt: MINUTE })];
-    const bar = branchBar(
-      forestTotal(delegateViews(delegateTree("root", failed), read({ activity: () => undefined }))),
-      [],
-      2 * MINUTE,
-    );
-    expect(bar.failed).toBe(1);
-    expect(bar.label).toBe("");
-    expect(bar.status).toBe("");
-    expect(bar.state).toBe("done");
-    expect(bar.longestMs).toBeUndefined();
-    expect(bar.show).toBe(false);
-  });
-});
-
 describe("the words on a row", () => {
   test("a time under a second says nothing rather than 0s", () => {
     expect(timeLabel(0)).toBe("—");
@@ -468,50 +360,5 @@ describe("a delegate's typical run", () => {
       done("e", MINUTE, { state: "failed" }),
     ];
     expect(typicalRun("Claude Code · Opus 5.5", links)).toBeUndefined();
-  });
-});
-
-describe("delegate lanes", () => {
-  test("a lane per agent and model, a card per delegate in the order handed out, at any depth", () => {
-    const links = [
-      link("root", "impl", {
-        harnessName: "Claude Code",
-        model: "Opus 5.5",
-        createdAt: 1,
-        startedAt: 1,
-        workedMs: 21 * MINUTE,
-        state: "done",
-      }),
-      link("root", "review", {
-        harnessName: "Codex",
-        model: "sol",
-        createdAt: 2,
-        startedAt: 2,
-        settledAt: 2 + 3 * MINUTE,
-        state: "done",
-      }),
-      link("impl", "fix", {
-        harnessName: "Claude Code",
-        model: "Opus 5.5",
-        createdAt: 3,
-        startedAt: 10,
-        state: "working",
-      }),
-    ];
-    const lanes = delegateLanes(delegateTree("root", links), 10 + MINUTE);
-    expect(lanes.map((l) => l.label)).toEqual(["Claude Code · Opus 5.5", "Codex · sol"]);
-    expect(lanes[0]!.cards.map((c) => [c.n, c.id, c.column, c.ms])).toEqual([
-      [1, "impl", 0, 21 * MINUTE],
-      [3, "fix", 2, MINUTE],
-    ]);
-    expect(lanes[1]!.cards).toEqual([
-      { id: "review", n: 2, title: "review", state: "done", ms: 3 * MINUTE, column: 1 },
-    ]);
-  });
-
-  test("names the harness alone when the model is not known", () => {
-    expect(delegateLanes(delegateTree("root", [link("root", "a", { harness: "pi" })]), 0)[0]!.label).toBe(
-      "pi",
-    );
   });
 });

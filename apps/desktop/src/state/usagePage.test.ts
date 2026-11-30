@@ -4,7 +4,6 @@ import { PAGE_FRESH_MS, type PageAnswer } from "./pageCache";
 import {
   answeredPlans,
   failureText,
-  groupPlans,
   oneReadAtATime,
   PLAN_REFRESH_MAX_BACKOFF_MS,
   refreshBackoff,
@@ -40,20 +39,6 @@ const codex = plan({
 const answer = (plans: UsagePlan[], asked = true, readAt = NOW): PageAnswer<UsageAnswer> => ({
   data: { plans, asked },
   readAt,
-});
-
-test("groups interleaved accounts under their harness, including unavailable plans", () => {
-  const denied = plan({
-    id: "claude:denied",
-    account: "denied",
-    status: "unavailable",
-    reason: "denied",
-    windows: [],
-  });
-  expect(groupPlans([claude, codex, work, denied])).toEqual([
-    { harness: "claude-code", plans: [claude, work, denied] },
-    { harness: "codex", plans: [codex] },
-  ]);
 });
 
 describe("what Settings › Usage shows", () => {

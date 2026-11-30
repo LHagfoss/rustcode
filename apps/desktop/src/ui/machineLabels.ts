@@ -94,11 +94,6 @@ export function knownMachine(
   };
 }
 
-/** The address a machine is reached on (or tried first), or null before one is saved. */
-export function machineAddress(machine: Pick<Machine, "route" | "routes">): string | null {
-  return machine.route?.address ?? machine.routes[0]?.address ?? null;
-}
-
 /** `192.168.1.31:17879 · LAN · Unencrypted`: where it is, and how it travels. */
 export function machineRoute(machine: Pick<Machine, "route" | "routes">): string {
   const route = machine.route ?? machine.routes[0] ?? null;
