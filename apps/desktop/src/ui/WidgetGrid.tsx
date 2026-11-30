@@ -18,6 +18,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { resetDashboardLayout } from "../state/dashboardDocument";
 import {
   addWidget,
   cardHeight,
@@ -40,6 +41,7 @@ import {
   type WidgetExtent,
   type WidgetId,
   type WidgetSlot,
+  widgetName,
 } from "../state/widgetLayout";
 import { GripVertical, Layers, Plus, RotateCcw, SlidersHorizontal, X } from "./icons";
 import { cx, MenuContent, menuItem, menuLabel, Pill, Tooltip } from "./primitives";
@@ -176,11 +178,11 @@ export function useWidgetEditClass(): string | undefined {
 export function WidgetChrome({ fallback }: { fallback?: ReactNode }) {
   const frame = useContext(FrameContext);
   if (!frame?.editing) return <>{fallback}</>;
-  const name = WIDGET_NAMES[frame.shown];
+  const name = widgetName(frame.shown, getWidgetLayout());
   const stacked = stackMembers(frame.slot).length > 1;
   return (
     <span className="flex shrink-0 items-center gap-0.5">
-      <StackMenu slot={frame.slot} name={name} />
+      {!frame.slot.note && <StackMenu slot={frame.slot} name={name} />}
       <Tooltip label="Change the size: wide, tall or both">
         <button
           type="button"
@@ -477,14 +479,14 @@ export function WidgetGrid({
           style={{ left: ghost.x + 12, top: ghost.y + 12 }}
         >
           <GripVertical size={12} className="text-fg-muted" />
-          {WIDGET_NAMES[dragId]}
+          {widgetName(dragId, layout)}
         </div>
       )}
     </RowContext.Provider>
   );
 }
 
-function AddTray({ hidden, layout }: { hidden: WidgetId[]; layout: WidgetSlot[] }) {
+function AddTray({ hidden, layout }: { hidden: ReturnType<typeof hiddenWidgets>; layout: WidgetSlot[] }) {
   const changed = !sameLayout(layout, DEFAULT_LAYOUT);
   const tray = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -502,7 +504,7 @@ function AddTray({ hidden, layout }: { hidden: WidgetId[]; layout: WidgetSlot[] 
         </h3>
         <span className="flex items-center gap-1">
           {changed && (
-            <Pill quiet size="sm" onClick={() => setWidgetLayout(DEFAULT_LAYOUT)}>
+            <Pill quiet size="sm" onClick={resetDashboardLayout}>
               <RotateCcw size={12} />
               Reset
             </Pill>
