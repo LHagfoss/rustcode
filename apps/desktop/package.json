@@ -12,8 +12,8 @@
     "build": "vite build",
     "build:hub": "VITE_TRANSPORT=hub vite build --outDir dist-hub",
     "typecheck": "tsc --noEmit -p .",
-    "lint": "biome check --error-on-warnings src scripts e2e playwright.config.ts",
-    "format": "biome check --write src scripts e2e playwright.config.ts",
+    "lint": "biome check --error-on-warnings src scripts e2e playwright.config.ts playwright.webkit.config.ts",
+    "format": "biome check --write src scripts e2e playwright.config.ts playwright.webkit.config.ts",
     "test": "bun test src scripts",
     "tauri": "tauri",
     "bundle:engine": "bun scripts/bundle-engine.ts",
@@ -24,7 +24,8 @@
     "check:bundle": "bun scripts/bundle-budget.ts",
     "perf": "bun scripts/perf.ts",
     "perf:native": "bun scripts/perf-native.ts",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "e2e:webkit": "playwright test --config playwright.webkit.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.2.8",
