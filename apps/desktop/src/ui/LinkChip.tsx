@@ -1,9 +1,3 @@
-// A link as a compact chip, like the composer's slash-command token: the
-// site's favicon, or a globe when it has none, and the title on a tint of the
-// page's own colour. The metadata comes from the shell (never fetched by the
-// webview); until it arrives, or without it, the chip shows the host on a
-// neutral fill.
-
 import { useEffect, useState } from "react";
 import { type LinkMeta, linkChipLabel, linkMetaCached, loadLinkMeta } from "../lib/links";
 import { openExternal } from "../lib/native";
@@ -41,14 +35,15 @@ export function LinkChip({
 }) {
   const meta = useLinkMeta(url);
   const { title, host, showsHost, tag, github } = linkChipLabel(url, meta);
-  const tint = meta?.color;
   const inline = variant === "inline";
   const short = inline && !onRemove && !!github;
-  const padding = inline ? "pr-[5px] pl-1" : "pr-1 pl-1.5";
   // A favicon that will not decode is the same as no favicon: a globe, never a gap. The URL is
   // what is remembered, so a chip that later gets another icon tries that one.
   const [brokenIcon, setBrokenIcon] = useState<string | null>(null);
   const icon = meta?.icon === brokenIcon ? undefined : meta?.icon;
+  const iconSize = !github && icon ? 14 : 12;
+  const leftPadding = ((inline ? 18 : 21) - iconSize) / 2;
+  const padding = inline ? "pr-[5px]" : "pr-1";
   return (
     <Tooltip
       label={
@@ -66,6 +61,7 @@ export function LinkChip({
         // Never a drag source: a press on a chip and a drag across it select the words around
         // it, instead of starting a drag of the URL that no text selection survives.
         draggable={false}
+        style={onRemove ? { paddingLeft: leftPadding } : undefined}
         className={cx(
           // `align-middle` centres the chip on the x-height rather than on a flex baseline, and
           // that keeps it inside the line box: on the reply's 14px/22.75px line an 18px chip
@@ -79,20 +75,13 @@ export function LinkChip({
           // Reply chips are round and composer chips match the field's other tokens.
           inline ? "h-[18px] rounded-full align-middle" : "h-[21px] rounded-sm",
           onRemove && padding,
-          !tint && "bg-fill shadow-[inset_0_0_0_0.5px_var(--color-border)]",
+          "bg-fill",
           className,
         )}
-        style={
-          tint
-            ? {
-                background: `color-mix(in srgb, ${tint} 14%, var(--color-fill))`,
-                boxShadow: `inset 0 0 0 0.5px color-mix(in srgb, ${tint} 35%, var(--color-border))`,
-              }
-            : undefined
-        }
       >
         <a
           href={url}
+          style={onRemove ? undefined : { paddingLeft: leftPadding }}
           draggable={false}
           onClick={(e) => {
             e.preventDefault();
