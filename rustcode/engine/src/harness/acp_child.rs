@@ -435,15 +435,18 @@ fn set_claude_option_if_absent(meta: &mut Value, key: &str, value: Value) {
 /// to a child that advertised `mcpCapabilities.http`, so one that cannot take it still starts; a
 /// workspace server named like the orchestrator gives way to it.
 fn mcp_servers(options: &StartOptions, http: bool) -> Value {
+    let injects_orchestrator = options
+        .orchestrator
+        .as_ref()
+        .is_some_and(|launch| !launch.cli_only);
     let mut servers: Vec<Value> = options
         .orchestrator
         .iter()
+        .filter(|launch| !launch.cli_only)
         .map(crate::orchestration::tool_socket::Launch::acp_server)
         .collect();
     for server in &options.mcp {
-        if options.orchestrator.is_some()
-            && server.name == crate::orchestration::tool_socket::SERVER_NAME
-        {
+        if injects_orchestrator && server.name == crate::orchestration::tool_socket::SERVER_NAME {
             crate::dbg_log!(
                 "harness MCP: '{}' is the orchestrator's name; skipped",
                 server.name

@@ -62,7 +62,10 @@ fn install(dir: &Path) -> std::io::Result<(PathBuf, PathBuf)> {
 pub(crate) fn thread_environment(options: &StartOptions) -> Vec<(String, String)> {
     match super::config::config_dir() {
         Ok(config) => environment(
-            options.orchestrator.as_ref(),
+            options
+                .orchestrator
+                .as_ref()
+                .filter(|launch| !launch.cli_only),
             &options.mcp,
             &skill_dirs(),
             &config.join("run").join("pi"),
@@ -207,6 +210,7 @@ mod tests {
             smart_ui: false,
             ask_user: true,
             defer_tools: true,
+            cli_only: false,
             version: crate::orchestration::VERSION,
         };
         let env = environment(Some(&launch), &[], &[], dir.path());
@@ -249,6 +253,7 @@ mod tests {
             smart_ui: false,
             ask_user: false,
             defer_tools: false,
+            cli_only: false,
             version: crate::orchestration::VERSION,
         };
         let mut remote = server("sentry");

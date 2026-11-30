@@ -928,6 +928,25 @@ async fn the_orchestrator_is_added_to_the_child_session() {
         .unwrap()
         .1;
     assert_eq!(new["mcpServers"], json!([]), "no orchestrator, no servers");
+
+    let (_thread, mut seen) = start(
+        None,
+        StartOptions {
+            orchestrator: Some(orchestrator().with_cli_only(true)),
+            ..StartOptions::default()
+        },
+    )
+    .await;
+    let new = requests(&mut seen)
+        .into_iter()
+        .find(|(method, _)| method == "session/new")
+        .unwrap()
+        .1;
+    assert_eq!(
+        new["mcpServers"],
+        json!([]),
+        "cli-only orchestrator omits MCP server"
+    );
 }
 
 #[tokio::test]
