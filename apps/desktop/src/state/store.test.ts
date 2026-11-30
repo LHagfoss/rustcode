@@ -4245,6 +4245,29 @@ describe("which thread endings are announced", () => {
   });
 });
 
+describe("a thread back from a snooze", () => {
+  test("says Back until it is opened, unless it was the open one or the user unsnoozed it", async () => {
+    const { applySnooze, clearFinished } = await import("./store");
+    useApp.setState({ selectedId: "open", snoozed: {}, woke: {} });
+    applySnooze("t1", 1000);
+    applySnooze("open", 1000);
+    applySnooze("t2", 1000);
+    setSnoozed("t2", null);
+    wakeSnoozed(2000);
+    expect(useApp.getState().snoozed).toEqual({});
+    expect(useApp.getState().woke).toEqual({ t1: 2000 });
+    clearFinished("t1");
+    expect(useApp.getState().woke).toEqual({});
+  });
+
+  test("snoozing it again puts Back away", async () => {
+    const { applySnooze } = await import("./store");
+    useApp.setState({ selectedId: null, snoozed: {}, woke: { t1: 2000 } });
+    applySnooze("t1", 9000);
+    expect(useApp.getState().woke).toEqual({});
+  });
+});
+
 describe("finished threads", () => {
   test("a turn that completes elsewhere is flagged until the thread is seen", async () => {
     const { markFinished, clearFinished } = await import("./store");

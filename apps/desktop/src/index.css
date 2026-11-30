@@ -1185,6 +1185,50 @@
  * search found holds a `fill` that fades away, so the eye finds it. Colour
  * only, once; off under reduced motion.
  */
+/*
+ * A thread whose snooze ran out drops back into the list with a wash of accent that fades
+ * (ui/SidebarThreadRow.tsx `justBack`), and the alarm clock on its Back chip rings once.
+ * Transform, opacity and colour only; instant under reduced motion.
+ */
+@keyframes rc-wake {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px);
+    background-color: color-mix(in srgb, var(--rc-accent) 18%, transparent);
+  }
+  30% {
+    opacity: 1;
+    transform: none;
+    background-color: color-mix(in srgb, var(--rc-accent) 18%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+.rc-wake {
+  animation: rc-wake 1.6s var(--ease-snappy);
+}
+@keyframes rc-wake-ring {
+  0%,
+  60%,
+  100% {
+    transform: rotate(0);
+  }
+  10%,
+  30%,
+  50% {
+    transform: rotate(-14deg);
+  }
+  20%,
+  40% {
+    transform: rotate(14deg);
+  }
+}
+.rc-wake .rc-wake-ring {
+  transform-origin: 50% 40%;
+  animation: rc-wake-ring 1.2s ease-in-out 200ms;
+}
+
 @keyframes rc-setting-hit {
   from {
     background-color: var(--rc-fill);

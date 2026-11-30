@@ -149,12 +149,12 @@ export function opensRowMenu(e: { key: string; shiftKey?: boolean }): boolean {
 }
 
 /** What a row's one status chip says: the states worth words rather than an age. */
-export type RowStatusKind = "needs" | "working" | "waiting" | "failed" | "completed" | "review";
+export type RowStatusKind = "needs" | "working" | "waiting" | "failed" | "completed" | "back" | "review";
 
 /** The chip a row's first line ends with (`ui/Sidebar.tsx` draws it). */
 export interface RowStatus {
   kind: RowStatusKind;
-  /** The chip's words: `Needs you`, `Working`, `Waiting`, `Failed`, `Done`, `Review`. */
+  /** The chip's words: `Needs you`, `Working`, `Waiting`, `Failed`, `Done`, `Back`, `Review`. */
   label: string;
   /** What the chip says on hover, when its words leave something out. */
   title?: string;
@@ -175,6 +175,8 @@ export interface RowStatusRead {
   stalled?: boolean;
   /** Its last turn finished while the row was not open, and it has not been opened since. */
   fresh?: boolean;
+  /** Its snooze ran out on its own and it has not been opened since. */
+  back?: boolean;
   /** The thread is listed as waiting for review. */
   review?: boolean;
 }
@@ -182,7 +184,7 @@ export interface RowStatusRead {
 /**
  * The one chip a row shows. One state at a time, in the order the reader needs it: what it asks of
  * you, then that it works, then that it waits on work it handed out, then a failure, then a
- * completion you have not seen, then a review. Nothing when it is idle or settled: the row then
+ * completion you have not seen, then a thread back from a snooze, then a review. Nothing when it is idle or settled: the row then
  * shows how long ago it moved, as it always has. The clock beside `Working` is the running turn's
  * own, so a row ticks in exactly one place.
  */
@@ -209,12 +211,13 @@ export function rowStatus(read: RowStatusRead): RowStatus | undefined {
   }
   if (read.failed) return { kind: "failed", label: "Failed", title: "Its last turn failed" };
   if (read.fresh) return { kind: "completed", label: "Done", title: "It finished while you were elsewhere" };
+  if (read.back) return { kind: "back", label: "Back", title: "Its snooze ended" };
   if (read.review) return { kind: "review", label: "Review", title: "It waits for your review" };
   return undefined;
 }
 
 /** The dot a compact row leads with: the state its one line has to flag before the title. */
-export type CompactMark = "needs" | "working" | "failed" | "unread";
+export type CompactMark = "needs" | "working" | "failed" | "unread" | "back";
 
 /**
  * What a compact row's leading dot says, from the same chip the detailed row ends with: what asks
@@ -231,6 +234,8 @@ export function compactMark(status: RowStatus | undefined): CompactMark | undefi
       return "failed";
     case "completed":
       return "unread";
+    case "back":
+      return "back";
     default:
       return undefined;
   }

@@ -187,7 +187,7 @@ export async function setSnoozed(id: string, at: number | null): Promise<boolean
 export function applySnooze(id: string, at: number | null) {
   const { [id]: _, ...rest } = get().snoozed;
   const snoozed = at === null ? rest : { ...rest, [id]: at };
-  set({ snoozed });
+  set((s) => ({ snoozed, woke: at === null ? s.woke : without(s.woke, id) }));
   store(STORAGE.snoozed, JSON.stringify(snoozed));
 }
 
@@ -251,6 +251,7 @@ export function snoozeWakeEvent(id: string): NotifyEvent | null {
 export function wakeSnoozed(now = Date.now()) {
   for (const id of dueSnoozes(get().snoozed, now)) {
     applySnooze(id, null);
+    if (id !== get().selectedId) set((s) => ({ woke: { ...s.woke, [id]: now } }));
     const event = snoozeWakeEvent(id);
     if (event) notifyThread(event, get());
   }
@@ -270,6 +271,7 @@ export function without(map: Record<string, number>, id: string): Record<string,
 export function clearFinished(id: string | null) {
   if (!id) return;
   seeFailure(id);
+  if (id in get().woke) set((s) => ({ woke: without(s.woke, id) }));
   if (!(id in get().finished || id in get().failed)) return;
   set((s) => ({ finished: without(s.finished, id), failed: without(s.failed, id) }));
 }
