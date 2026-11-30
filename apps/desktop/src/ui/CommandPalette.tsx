@@ -101,7 +101,6 @@ const SETTINGS: Record<SettingsSection, [name: string, holds?: string]> = {
 /** Pages an action of their own already opens (Open Usage, Statistics), so the palette lists them once. */
 const PAGES_WITH_ACTIONS: ReadonlySet<SettingsSection> = new Set(["usage", "statistics"]);
 
-/** Actions other views add (board, review, …), so the palette lists them without knowing them. */
 /** Title matches shown above the threads; the rest follow the threads, so threads stay in view. */
 const LEADING_ACTIONS = 3;
 
