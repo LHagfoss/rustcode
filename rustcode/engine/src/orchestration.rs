@@ -452,6 +452,18 @@ pub fn lists_all_tools() -> bool {
         .unwrap_or(false)
 }
 
+/// Server setting: keep the `rc` shell bridge env vars on external harness
+/// threads without injecting the `rustcode` MCP server or its tool schemas.
+pub const CLI_ONLY_SETTING: &str = "orchestration-cli-only";
+
+/// Whether external harness threads use `rc` CLI alone without injecting the
+/// `rustcode` MCP server ([`CLI_ONLY_SETTING`]).
+pub fn uses_cli_only() -> bool {
+    crate::acp::settings::value(CLI_ONLY_SETTING)
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false)
+}
+
 /// The `instructions` the MCP server gives a client of `version`. Up to
 /// version 15 the prompt hint fits what a client keeps (4,000 characters); from 16
 /// it does not, so those clients get the cross-tool rules alone.
