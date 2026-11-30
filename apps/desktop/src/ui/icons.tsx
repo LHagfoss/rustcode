@@ -8,6 +8,7 @@
 import {
   Activity01Icon,
   AddCircleIcon,
+  AlarmClockIcon,
   Alert02Icon,
   AlertCircleIcon,
   Analytics01Icon,
@@ -283,6 +284,9 @@ export const CircleSlash = (props: IconProps) => (
 export const CircleX = (props: IconProps) => <Rounded name="CircleX" icon={CancelCircleIcon} {...props} />;
 export const ClipboardPaste = (props: IconProps) => (
   <Rounded name="ClipboardPaste" icon={ClipboardPasteIcon} {...props} />
+);
+export const AlarmClock = (props: IconProps) => (
+  <Rounded name="AlarmClock" icon={AlarmClockIcon} {...props} />
 );
 export const Clock = (props: IconProps) => <Rounded name="Clock" icon={Clock01Icon} {...props} />;
 export const Cloud = (props: IconProps) => <Rounded name="Cloud" icon={CloudIcon} {...props} />;

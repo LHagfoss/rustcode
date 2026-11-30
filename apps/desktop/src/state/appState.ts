@@ -366,6 +366,8 @@ export interface AppState {
   autoCompactOff: Record<string, boolean>;
   /** Threads out of the list until a time (state/snooze.ts). */
   snoozed: Record<string, number>;
+  /** Threads whose snooze ran out on its own, by when, until the user opens them: their row says Back. */
+  woke: Record<string, number>;
   /** The thread the custom snooze dialog is open for. */
   snoozeAsk: string | null;
   /** What threads may do without asking (Settings › Permissions › Default access)... */
