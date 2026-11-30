@@ -450,6 +450,11 @@ that change use `tabular`.
   one is open.
 - Opening: popovers, menus, tooltips 160ms `--ease-snappy` (fade + 4px);
   closing 120ms `ease-in`. Dialogs 180ms.
+- A screen the sidebar or a shortcut opens (Settings, the inbox, the board,
+  the dashboard, Jobs, Machines, a review, a comparison) enters with `rc-in`
+  (200ms `--ease-snappy`, fade + 4px), keyed on the kind of view in
+  `App.tsx`. Switching threads does not animate: the new-thread hand-over
+  must move nothing, and a thread you flip between should be there at once.
 - Nothing animates layout on hover. Height transitions only for folding
   sections (`ui/Fold.tsx`: the sidebar's sections, a Settings row's details,
   an inline add form, a card a feature switch turns on), and for the composer's field, which grows and shrinks with its
