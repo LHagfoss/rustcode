@@ -18,15 +18,13 @@ permissions:
 
 env:
     CARGO_TERM_COLOR: always
-    # Only main writes the shared caches. GitHub scopes caches by ref, so
+    # Only main writes the Rust cache. GitHub scopes caches by ref, so
     # nothing a tag build saves can be read by a later build, and the v1.46.1
     # entries (1.9 GB) took the repository past its 10 GB cache budget,
-    # where GitHub evicts the oldest: main's warm entries. A tag build also
-    # compiles nothing sccache could hit: rust-cache restores the
-    # dependencies, and the version bump changes every workspace crate
-    # (0 hits in the v1.46.0 and v1.46.1 builds).
-    SCCACHE_GHA_ENABLED: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
-    RUSTC_WRAPPER: "sccache"
+    # where GitHub evicts the oldest: main's warm entries. No sccache: a tag
+    # build compiles nothing it could hit, since rust-cache restores the
+    # dependencies and the version bump changes every workspace crate (0 hits
+    # from v1.46.0 to v1.58.0), while its 4.6 GB crowded out the desktop cache.
 
 jobs:
     build:
@@ -52,9 +50,6 @@ jobs:
                   shared-key: ${{ matrix.target }}${{ matrix.bin && format('-{0}', matrix.bin) || '' }}
                   save-if: ${{ github.ref == 'refs/heads/main' }}
 
-            - name: Configure shared compiler cache
-              uses: mozilla-actions/sccache-action@v0.0.11
-
             - name: Set up mold linker (Linux)
               if: runner.os == 'Linux'
               uses: rui314/setup-mold@v1
@@ -65,11 +60,6 @@ jobs:
                   # ThinLTO makes the Windows MSVC release link disproportionately slow.
                   # Keep the optimized release profile, but skip LTO for this platform.
                   CARGO_PROFILE_RELEASE_LTO: ${{ runner.os == 'Windows' && 'off' || 'thin' }}
-                  # No sccache on Windows: the engine's rustc command line is
-                  # past Windows' 32 KiB limit, and cargo's @argfile fallback
-                  # does not survive the wrapper ("The filename or extension
-                  # is too long", os error 206). An empty wrapper turns it off.
-                  RUSTC_WRAPPER: ${{ runner.os != 'Windows' && 'sccache' || '' }}
                   BIN: ${{ matrix.bin }}
               # The shipping binaries: `rc` (orchestrator CLI and desktop
               # sidecar, zero TUI deps) and `rustcode` (standalone TUI harness),
@@ -81,11 +71,6 @@ jobs:
                       *) packages=(-p rustcode-cli --bin rc -p rustcode-harness --bin rustcode) ;;
                   esac
                   cargo build --locked --release --target ${{ matrix.target }} "${packages[@]}"
-
-            - name: Show compiler cache stats
-              if: always()
-              shell: bash
-              run: ${SCCACHE_PATH} --show-stats
 
             # Developer ID signing switches on once all five MACOS_* secrets
             # exist (docs/macos-release-signing.md); until then the binary
