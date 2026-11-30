@@ -85,6 +85,11 @@ fn registry() -> &'static [(&'static str, SettingType, Value)] {
                 SettingType::Boolean,
                 json!(false),
             ),
+            (
+                crate::orchestration::CLI_ONLY_SETTING,
+                SettingType::Boolean,
+                json!(false),
+            ),
         ]
     })
 }
@@ -458,6 +463,10 @@ fn about(key: &str) -> (&'static str, Option<&'static [&'static str]>) {
         "workflow-cost-budget-usd" => ("Workflow run reported cost budget, USD (0 is none)", None),
         crate::orchestration::ALL_TOOLS_SETTING => (
             "List the project, loop, workflow and worktree handoff tools to threads",
+            None,
+        ),
+        crate::orchestration::CLI_ONLY_SETTING => (
+            "Use the rc CLI bridge in threads without injecting the rustcode MCP server",
             None,
         ),
         _ => ("", None),

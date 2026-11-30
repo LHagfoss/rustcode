@@ -531,7 +531,13 @@ async fn set_launch(
             .await;
     crate::orchestration::tool_socket::set_secret_workspace(&session.id, session.cwd.clone()).await;
     let ask_user = ask_user && channel;
-    let launch = launch.map(|launch| launch.with_ask_user(ask_user).with_defer_tools(defer_tools));
+    let cli_only = crate::orchestration::uses_cli_only();
+    let launch = launch.map(|launch| {
+        launch
+            .with_ask_user(ask_user)
+            .with_defer_tools(defer_tools)
+            .with_cli_only(cli_only)
+    });
     let attached = launch.is_some();
     session.set_orchestrator(launch);
     attached

@@ -202,8 +202,8 @@ fn codex_config(
     rustcode_connectors: &BTreeSet<String>,
 ) -> Option<Value> {
     let mut config = match &options.orchestrator {
-        Some(launch) => launch.codex_config(),
-        None => serde_json::Map::new().into(),
+        Some(launch) if !launch.cli_only => launch.codex_config(),
+        _ => serde_json::Map::new().into(),
     };
     if options.orchestrator.is_some() {
         for id in rustcode_connectors {

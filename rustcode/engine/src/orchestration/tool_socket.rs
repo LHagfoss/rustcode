@@ -75,6 +75,9 @@ pub struct Launch {
     /// The harness lists every MCP schema with each request, so the server
     /// lists a few tools plus `tool_search` and `call_tool` for the rest.
     pub defer_tools: bool,
+    /// Expose orchestration through the `rc` shell bridge env vars alone,
+    /// without injecting the `rustcode` MCP server into the harness.
+    pub cli_only: bool,
     /// The orchestration version the client advertises: which tools it can answer.
     pub version: u8,
 }
@@ -201,6 +204,7 @@ impl Launch {
             smart_ui: false,
             ask_user: false,
             defer_tools: false,
+            cli_only: false,
             version: super::VERSION,
         }
     }
@@ -221,6 +225,12 @@ impl Launch {
     /// harness that does not defer MCP tools itself.
     pub fn with_defer_tools(mut self, on: bool) -> Self {
         self.defer_tools = on;
+        self
+    }
+
+    /// Keep the `rc` shell bridge env vars without injecting the MCP server.
+    pub fn with_cli_only(mut self, on: bool) -> Self {
+        self.cli_only = on;
         self
     }
 
