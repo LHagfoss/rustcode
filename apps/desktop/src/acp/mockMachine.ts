@@ -801,7 +801,7 @@ export class MockMachine {
       : [
           { title: "Run the tests", cwd: "/home/lars/code/rustcode", harness: "codex" },
           { title: "Fix the flaky CI job", cwd: "/home/lars/code/rustcode", harness: "codex" },
-          { title: "Draft the release notes", cwd: "/home/lars/code/rustcode", harness: "rustcode" },
+          { title: "Draft the release notes", cwd: "/home/lars/code/rustcode", harness: "gemini" },
         ];
     const count = this.threads ?? (studio ? MOCK_STUDIO.threads : MOCK_MACHINE.threads);
     // The engine lists a session once it saved history: a just-made thread has none until its

@@ -163,8 +163,8 @@ export function seedBranchThreads(): MockThread[] {
   ];
   const base = {
     cwd: "/Users/you/code/rustcode",
-    harness: "rustcode",
-    model: "chatgpt/gpt-6-luna",
+    harness: "claude-code",
+    model: "opus",
     effort: "medium",
     checkpoints: [],
   };
@@ -231,8 +231,8 @@ export function seedDelegatedThreads(): MockThread[] {
       cwd: "/Users/you/code/rustcode",
       title: "Update the desktop sidebar",
       updatedAt: minutes(2),
-      harness: "rustcode",
-      model: "chatgpt/gpt-6-luna",
+      harness: "claude-code",
+      model: "opus",
       effort: "medium",
       checkpoints: [],
       history: turn("mock-parent", "Make the sidebar calmer.", "Done: fewer rows, same information."),
@@ -275,8 +275,8 @@ export function seedDelegatedThreads(): MockThread[] {
       cwd: "/Users/you/code/rustcode",
       title: "Pick a name for the new command",
       updatedAt: minutes(8),
-      harness: "rustcode",
-      model: "chatgpt/gpt-6-luna",
+      harness: "gemini",
+      model: "gemini-3-pro",
       effort: "medium",
       checkpoints: [],
       history: turn("mock-plain", "What should the new command be called?", "`rc data query`."),
@@ -344,8 +344,8 @@ export function seedDelegateTreeThreads(): MockThread[] {
   return [
     thread(
       DELEGATES.root,
-      "rustcode",
-      "chatgpt/gpt-6-luna",
+      "claude-code",
+      "opus",
       "high",
       minutes(2),
       undefined,
@@ -407,8 +407,8 @@ export function seedDelegateTreeThreads(): MockThread[] {
     ),
     thread(
       DELEGATES.stop,
-      "rustcode",
-      "chatgpt/gpt-6-luna",
+      "gemini",
+      "gemini-3-pro",
       "medium",
       minutes(9),
       DELEGATES.root,
@@ -498,11 +498,11 @@ export function seedDelegateLinks(): JsonObject[] {
       ],
     }),
     link(DELEGATES.root, 4, DELEGATES.stop, "cancelled", minutes(10), {
-      harness: "rustcode",
-      harnessName: "RustCode",
+      harness: "claude-code",
+      harnessName: "Claude Code",
       settledAt: minutes(9),
       events: [
-        { kind: "started", at: minutes(10), detail: "RustCode · chatgpt/gpt-6-luna" },
+        { kind: "started", at: minutes(10), detail: "Claude Code · opus" },
         { kind: "working", at: minutes(10) },
         { kind: "stopped", at: minutes(9) },
       ],
@@ -640,8 +640,8 @@ export function seedThreads(): MockThread[] {
       cwd: "/Users/you/code/rustcode",
       title: "Fix the composer focus ring",
       updatedAt: minutes(5),
-      harness: "rustcode",
-      model: "chatgpt/gpt-6-luna",
+      harness: "claude-code",
+      model: "opus",
       effort: "medium",
       checkpoints: [
         {
@@ -777,7 +777,7 @@ export function seedThreads(): MockThread[] {
       cwd: "/Users/you/code/website",
       title: "Add a dark mode toggle",
       updatedAt: minutes(60 * 26),
-      harness: "rustcode",
+      harness: "claude-code",
       // Not in pricing.ts's table: Statistics shows this row as unknown, not $0.
       model: "claude-sonnet-6",
       effort: "high",
@@ -1038,8 +1038,8 @@ export function seedThreads(): MockThread[] {
       cwd: "/Users/you/code/rustcode",
       title: "Bump the bun lockfile",
       updatedAt: minutes(1800),
-      harness: "codex",
-      model: "gpt-6-luna",
+      harness: "gemini",
+      model: "gemini-3-pro",
       effort: "medium",
       checkpoints: [],
       history: [
@@ -1082,8 +1082,8 @@ export function seedThreads(): MockThread[] {
       title: "Explain the command guard rules",
       updatedAt: minutes(2400),
       status: "done",
-      harness: "rustcode",
-      model: "chatgpt/gpt-6-luna",
+      harness: "gemini",
+      model: "gemini-3-flash",
       effort: "medium",
       checkpoints: [],
       history: [
@@ -1174,8 +1174,8 @@ export function seedThreads(): MockThread[] {
       title: "Draft the release notes",
       updatedAt: minutes(4200),
       status: "done",
-      harness: "rustcode",
-      model: "chatgpt/gpt-6-luna",
+      harness: "claude-code",
+      model: "opus",
       effort: "medium",
       checkpoints: [],
       history: [

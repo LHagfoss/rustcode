@@ -433,7 +433,7 @@ describe("engine controller with the mock engine", () => {
       "assistant",
       "turnEnd",
     ]);
-    expect(selected()!.configOptions.map((o) => o.id)).toEqual(["model", "effort"]);
+    expect(selected()!.configOptions.map((o) => o.id)).toEqual(["model"]);
   });
 
   test("commands the app answers itself never reach the engine", async () => {
@@ -490,7 +490,7 @@ describe("engine controller with the mock engine", () => {
     // Back to a new thread, then to a harness that has not listed anything: only the app's own
     // commands, never the list the last thread's harness left behind.
     startNewThread();
-    switchNewThreadHarness("claude-code");
+    switchNewThreadHarness("opencode");
     const menu = commandsFor(useApp.getState(), null).map((c) => c.name);
     expect(menu).not.toContain("/status");
     expect(menu).toContain("/clear");
@@ -3843,7 +3843,7 @@ describe("model picker", () => {
     const { pickerModels } = await import("../ui/ModelPicker");
     await connect(new MockTransport({ delayMs: 0 }));
     await until(() => useApp.getState().engine.phase === "ready" && useApp.getState().sessions.length > 0);
-    selectThread(useApp.getState().sessions[0]!.id);
+    selectThread("mock-thread-attempts");
     await until(() => isLoaded(selected()) === true);
     const picked = pickerModels(
       selected(),
