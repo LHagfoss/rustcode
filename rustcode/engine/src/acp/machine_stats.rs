@@ -4,12 +4,15 @@
 //! device at `read` access may ask. Network counters are totals since boot;
 //! the app turns two answers into a rate. CPU use is measured between calls
 //! against one kept `System`, so the first answer waits one short sample.
+//! The engine's own health rides along: its resident memory and how long the
+//! request waited for the async runtime before it ran (`engineLagMs`), which
+//! grows when something blocks the runtime.
 
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
-use sysinfo::{Disks, Networks, System};
+use sysinfo::{Disks, Networks, Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 /// `_rustcode/machine/stats`.
 #[derive(
@@ -64,6 +67,16 @@ pub(crate) fn sample() -> Value {
     samplers.system.refresh_cpu_usage();
     samplers.system.refresh_memory();
     samplers.networks.refresh(true);
+    let engine_pid = Pid::from_u32(std::process::id());
+    samplers.system.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&[engine_pid]),
+        true,
+        ProcessRefreshKind::nothing().with_memory(),
+    );
+    let engine_memory = samplers
+        .system
+        .process(engine_pid)
+        .map_or(0, |process| process.memory());
 
     let (received, sent) = samplers
         .networks
@@ -102,8 +115,20 @@ pub(crate) fn sample() -> Value {
         "diskTotalBytes": disk_total,
         "networkReceivedBytes": received,
         "networkSentBytes": sent,
+        "engineMemoryBytes": engine_memory,
         "sampledAtMs": sampled_at_ms,
     })
+}
+
+/// [`sample`] with how long the request waited for the runtime.
+fn sample_with_lag(lag: Duration) -> Value {
+    let mut answer = sample();
+    answer["engineLagMs"] = json!(lag_ms(lag));
+    answer
+}
+
+fn lag_ms(lag: Duration) -> f64 {
+    (lag.as_secs_f64() * 1000.0 * 10.0).round() / 10.0
 }
 
 fn finite(value: f64) -> f64 {
@@ -126,8 +151,10 @@ pub(super) fn dispatch(
         return super::config_files::dispatch(method, params, responder, connection, unhandled);
     }
     let _: MachineStatsRequest = super::parse_params(params)?;
+    let queued = Instant::now();
     connection.spawn(async move {
-        let answer = tokio::task::spawn_blocking(sample)
+        let lag = queued.elapsed();
+        let answer = tokio::task::spawn_blocking(move || sample_with_lag(lag))
             .await
             .unwrap_or_else(|error| json!({ "error": error.to_string() }));
         responder.respond(answer)?;
@@ -150,6 +177,14 @@ mod tests {
         assert!(second["diskUsedBytes"].as_u64() <= second["diskTotalBytes"].as_u64());
         assert!(second["networkReceivedBytes"].is_u64());
         assert_eq!(second["load"].as_array().unwrap().len(), 3);
+        assert!(second["engineMemoryBytes"].as_u64().unwrap() > 0);
+    }
+
+    #[test]
+    fn the_answer_carries_runtime_lag_in_tenths_of_a_millisecond() {
+        let answer = sample_with_lag(Duration::from_micros(12_345));
+        assert_eq!(answer["engineLagMs"].as_f64(), Some(12.3));
+        assert_eq!(lag_ms(Duration::ZERO), 0.0);
     }
 
     #[test]

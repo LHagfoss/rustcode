@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { formatBytes, formatUptime, nextStats, parseMachineSample } from "./machineStats";
+import { engineHealth, formatBytes, formatUptime, nextStats, parseMachineSample } from "./machineStats";
 
 const answer = (at: number, rx: number, tx: number) => ({
   hostName: "my-env",
@@ -26,6 +26,22 @@ test("two answers make a network rate, and a counter that went back reads as no 
   const reset = nextStats(second, parseMachineSample(answer(5000, 100, 100))!);
   expect(reset.down.at(-1)).toBe(0);
   expect(reset.cpu).toHaveLength(3);
+});
+
+test("the engine's own memory and runtime lag, and an older engine without them", () => {
+  const sample = parseMachineSample({
+    ...answer(0, 0, 0),
+    engineMemoryBytes: 84 * 1024 ** 2,
+    engineLagMs: 0.4,
+  })!;
+  expect(sample.engineMemoryBytes).toBe(84 * 1024 ** 2);
+  expect(sample.engineLagMs).toBe(0.4);
+  const older = parseMachineSample(answer(0, 0, 0))!;
+  expect(older.engineMemoryBytes).toBe(0);
+  expect(older.engineLagMs).toBeNull();
+  expect(engineHealth(sample)).toBe("Engine 84.0 MiB · 0.4 ms lag");
+  expect(engineHealth({ ...sample, engineLagMs: 1234 })).toBe("Engine 84.0 MiB · 1.2 s lag");
+  expect(engineHealth(older)).toBeNull();
 });
 
 test("history keeps only the newest samples", () => {
