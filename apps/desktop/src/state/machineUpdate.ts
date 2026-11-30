@@ -159,14 +159,6 @@ function setUpdate(id: string, update: RemoteUpdate) {
   if (entry) put(id, { ...entry, update });
 }
 
-/** Forget what the row says (the line under a finished or failed update). */
-export function dismissMachineUpdate(id: string) {
-  useMachineUpdates.setState((s) => {
-    const { [id]: _, ...rest } = s.byMachine;
-    return { byMachine: rest };
-  });
-}
-
 async function ask(machineId: string, params: JsonObject): Promise<RemoteUpdate | null> {
   const connection = connectionFor(machineId);
   if (!connection) throw new Error("that machine is not connected");

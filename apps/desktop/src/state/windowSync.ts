@@ -337,11 +337,6 @@ export function broadcastTurnFinished(
   post({ type: "thread:turn-finished", threadId, outcome, at, failure });
 }
 
-/** Notifies sibling windows to refresh the session list quietly. */
-export function broadcastSessionsRefresh(): void {
-  post({ type: "sessions:refresh" });
-}
-
 /** Starts cross-window storage, BroadcastChannel, and Tauri event listeners. */
 export function startWindowSync(): () => void {
   const cleanups: (() => void)[] = [];
