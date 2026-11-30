@@ -1,5 +1,6 @@
 import { ContextMenu, DropdownMenu } from "radix-ui";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import type { PullRequest, SubagentInfo } from "../acp/rustcode";
 import { projectName, type SessionSummary } from "../acp/types";
 import { formatBinding } from "../lib/keys";
@@ -7,7 +8,7 @@ import { catalogModelTitle } from "../lib/modelNames";
 import { openTerminalAt, openThreadLog, revealPath } from "../lib/native";
 import { appPlatform, fileManagerName, trashName } from "../lib/platform";
 import { hasShell } from "../lib/shell";
-import { delegateCount, liveSubagents, type StackAgent } from "../state/agentStack";
+import { delegateCount, liveSubagents, runningSubagentCalls, type StackAgent } from "../state/agentStack";
 import { autoCompactOffFor, setAutoCompactForThread } from "../state/autoCompactRun";
 import { branchKindOf } from "../state/branches";
 import { useCheckoutBranch } from "../state/checkoutBranch";
@@ -65,7 +66,7 @@ import {
   useMovingMachine,
   worktreeOf,
 } from "../state/store";
-import { formatClock, isRunning, shortAge } from "../state/thread";
+import { formatClock, isRunning, shortAge, type TranscriptItem } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
 import { useWaiting, waitingLabel, waitingTitle } from "../state/waiting";
 import { HarnessIcon } from "./HarnessIcon";
@@ -579,6 +580,8 @@ const NO_AGENTS: SubagentInfo[] = [];
  * cut and one line's right part never narrows another line's left one.
  */
 export const ROW_HEIGHT = 54;
+
+const NO_CALLS: TranscriptItem[] = [];
 /** Two lines: the title with its state and time; where it runs, its marks and its model. */
 const ROW_GRID = "grid h-[54px] grid-rows-[22px_18px] content-center px-3";
 /** Line 2 starts where the title does, past the project mark (14px and its 6px gap). */
@@ -781,13 +784,15 @@ export const ThreadRow = memo(function ThreadRow({
   const finishedAt = useApp((s) => s.finished[session.id]);
   const failedAt = useApp((s) => s.failed[session.id]);
   const wokeAt = useApp((s) => s.woke[session.id]);
-  const items = useApp((s) => s.threads[session.id]?.items);
+  const calls = useApp(
+    useShallow((s) => (running ? runningSubagentCalls(s.threads[session.id]?.items) : NO_CALLS)),
+  );
   // Its own subagents count with the threads it started: one stack, whichever way they were spawned.
   const ownAgents = useApp((s) => s.agents[session.id] ?? NO_AGENTS);
   const stack = useMemo(() => {
-    const own = liveSubagents(items, ownAgents, running, session.harness);
+    const own = liveSubagents(calls, ownAgents, running, session.harness);
     return own.length ? [...own, ...(agents ?? [])] : agents;
-  }, [items, ownAgents, running, session.harness, agents]);
+  }, [calls, ownAgents, running, session.harness, agents]);
   const delegates = useMemo(
     () => delegateCount(stack, (id) => harnesses?.harnesses.find((h) => h.id === id)?.name ?? id),
     [stack, harnesses],
@@ -947,7 +952,6 @@ export const ThreadRow = memo(function ThreadRow({
             branch={gitBranch}
             status={chip?.label ?? (done ? "Settled" : "Idle")}
             now={now}
-            items={items}
             disabled={dragging || renaming}
           >
             <button

@@ -10,7 +10,8 @@ import { HoverCard } from "radix-ui";
 import { type ReactNode, useEffect, useMemo } from "react";
 import { displayPath, type SessionSummary } from "../acp/types";
 import { useHoverTip } from "../lib/hover";
-import { lastWords, messageTime, type TranscriptItem } from "../state/thread";
+import { useApp } from "../state/store";
+import { lastWords, messageTime } from "../state/thread";
 import { Folder, GitBranch, Laptop, MessageSquare } from "./icons";
 import { ProjectMark } from "./ProjectMark";
 import { cx, surfaceCollisionPadding, tipSurface } from "./primitives";
@@ -33,7 +34,6 @@ export function ThreadHoverCard({
   branch: rowBranch,
   status,
   now,
-  items,
   disabled,
   children,
 }: {
@@ -51,8 +51,6 @@ export function ThreadHoverCard({
   status: string;
   /** The list's clock, so the card's age matches the rows'. */
   now: number;
-  /** The thread's transcript, when this window has read it: the card quotes its last words. */
-  items?: readonly TranscriptItem[];
   /** A row being dragged shows no card. */
   disabled?: boolean;
   children: ReactNode;
@@ -65,6 +63,7 @@ export function ThreadHoverCard({
     if (disabled) dismiss();
   }, [disabled, dismiss]);
   // The words are only worth reading out while the card is on screen.
+  const items = useApp((s) => (open ? s.threads[session.id]?.items : undefined));
   const words = useMemo(() => (open ? lastWords(items) : undefined), [open, items]);
   const branch = rowBranch || session.worktree?.branch;
   const said = [harness, model].filter(Boolean).join(" · ");

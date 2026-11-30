@@ -1860,7 +1860,12 @@ streaming and when reopening the long thread, the stream's backlog after it
 ends, and heap. A leak check then switches between four threads 40 times
 and fails on growth after the first round: more than 5 MB of heap after a
 forced collection, 200 DOM nodes, 20 event listeners or any document
-(`leak.*`; a healthy run grows by under 1 MB and no nodes). Raise a budget
+(`leak.*`; a healthy run grows by under 1 MB and no nodes). It reads the
+counters three times over two seconds and keeps the lowest, so memory a
+collection has not freed yet does not fail the run (one run on unchanged
+code read 1,732 listeners and 23 MB more after a single sample). The commits while first opening the
+long thread (`open2000.commits`) are recorded but not budgeted: they scale
+with how long the load takes on the runner, 24 to 500 on the same code. Raise a budget
 only with the change that needs it, and say why in the pull request.
 
 What was slow, and what changed:

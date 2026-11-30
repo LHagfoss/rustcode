@@ -154,6 +154,22 @@ export function stackDescription(view: AgentStackView): string {
  * their own, so they show the mark of the thread they run on, and only a running
  * turn has any: a replayed call is over.
  */
+type ToolCall = Extract<TranscriptItem, { kind: "tool" }>;
+
+const NO_CALLS: ToolCall[] = [];
+
+/** The subagent calls still running in a transcript, the same array when there are none. */
+export function runningSubagentCalls(items: readonly TranscriptItem[] | undefined): ToolCall[] {
+  let out = NO_CALLS;
+  for (const item of items ?? []) {
+    if (item.kind !== "tool" || (item.status !== "pending" && item.status !== "in_progress")) continue;
+    if (!subagentOf(item)) continue;
+    if (out === NO_CALLS) out = [];
+    out.push(item);
+  }
+  return out;
+}
+
 export function liveSubagents(
   items: readonly TranscriptItem[] | undefined,
   agents: readonly SubagentInfo[],
@@ -169,8 +185,7 @@ export function liveSubagents(
     since: a.startedAt,
   }));
   if (!running) return out;
-  for (const item of items ?? []) {
-    if (item.kind !== "tool" || (item.status !== "pending" && item.status !== "in_progress")) continue;
+  for (const item of runningSubagentCalls(items)) {
     const agent = subagentOf(item);
     if (agent)
       out.push({
