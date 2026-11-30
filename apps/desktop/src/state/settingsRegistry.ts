@@ -134,7 +134,8 @@ export type ServerSettingKey =
   | "workflow-timeout-minutes"
   | "workflow-kept-runs"
   | "workflow-token-budget"
-  | "workflow-cost-budget-usd";
+  | "workflow-cost-budget-usd"
+  | "orchestration-cli-only";
 
 export interface ServerSettingSpec {
   key: ServerSettingKey;
@@ -205,6 +206,12 @@ export const SERVER_SETTINGS: readonly ServerSettingSpec[] = [
   { key: "workflow-kept-runs", label: "Finished workflow runs kept", type: "number", default: 20 },
   { key: "workflow-token-budget", label: "Workflow run token budget", type: "number", default: 0 },
   { key: "workflow-cost-budget-usd", label: "Workflow run cost budget", type: "number", default: 0 },
+  {
+    key: "orchestration-cli-only",
+    label: "Use rc CLI instead of MCP in threads",
+    type: "boolean",
+    default: false,
+  },
 ];
 
 /** The most each workflow limit may be set to (`rustcode/engine/src/workflow.rs`): the engine clamps to these. */

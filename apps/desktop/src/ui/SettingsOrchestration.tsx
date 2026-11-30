@@ -133,8 +133,10 @@ function OrchestrationGroup() {
   const wakeBatch = Number(wakeBatchSetting.value ?? WAKE_BATCH_DEFAULT_S);
   const trustAccounts = useScopedSetting("trust-delegate-accounts", boolLabel);
   const readAcrossProjects = useScopedSetting("read-across-projects", boolLabel);
+  const cliOnly = useScopedSetting("orchestration-cli-only", boolLabel);
   const orchestrationValue = Boolean(orchestration.value ?? true);
   const readAcrossValue = Boolean(readAcrossProjects.value ?? true);
+  const cliOnlyValue = Boolean(cliOnly.value ?? false);
   const threadLimit = Number(threadLimitSetting.value ?? SETTINGS_DEFAULTS.threadLimit);
   const totalLimit = Number(totalLimitSetting.value ?? SETTINGS_DEFAULTS.totalLimit);
   const pending = useApp((s) => s.orchestrationPending);
@@ -207,6 +209,20 @@ function OrchestrationGroup() {
               label="Let agents read threads in other projects"
               checked={readAcrossValue}
               onChange={(value) => void readAcrossProjects.set(value)}
+            />
+          </ScopedValue>
+        </Row>
+        <Row
+          title="Use rc CLI instead of MCP in threads"
+          reset={cliOnly.mixed || cliOnlyValue ? () => void cliOnly.set(false) : undefined}
+          subtitle="Skip injecting the rustcode MCP server and its tool schemas into new threads."
+          hint="Threads keep the rc shell bridge (rc status, rc thread, rc pr, rc secret, rc terminal) with the same approval cards and zero MCP context cost. Outside agents via rc mcp-connect are unaffected."
+        >
+          <ScopedValue mixed={cliOnly.mixed} breakdown={cliOnly.breakdown} project={cliOnly.project}>
+            <Switch
+              label="Use rc CLI instead of MCP in threads"
+              checked={cliOnlyValue}
+              onChange={(value) => void cliOnly.set(value)}
             />
           </ScopedValue>
         </Row>
