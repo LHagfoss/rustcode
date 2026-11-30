@@ -1942,7 +1942,7 @@ pub const MANAGE_CAPABILITIES: Tool = Tool {
 
 pub const REQUEST_SECRET: Tool = Tool {
     name: crate::orchestration::secret::TOOL_NAME,
-    description: "Ask for a credential privately. Saves to an untracked dotenv file; env=true sets $NAME for later commands; url: where to get it. Never print it.",
+    description: "Ask for a credential privately; saves to an untracked dotenv file, env=true sets $NAME, url: where to get it. Never print it.",
     arguments: r#"{"name":"API_KEY","reason":"Deploy","destination":"optional .env.local","env":"optional true"}"#,
     handler: ask_user_question_unavailable,
     requires_confirmation: false,
