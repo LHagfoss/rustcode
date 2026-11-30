@@ -1061,6 +1061,29 @@ describe("a harness switch", () => {
       expect.objectContaining({ kind: "handoff", from: "claude-code", to: "codex", model: "gpt-6-luna" }),
     ]);
   });
+
+  test("keeps both account names when the harness stays the same", () => {
+    const update = parseSessionUpdate({
+      sessionId: "s",
+      update: {
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: "Switched accounts" },
+        _meta: {
+          rustcode: {
+            kind: "handoff",
+            from: "claude-code",
+            to: "claude-code",
+            from_account: "Work",
+            to_account: "Personal",
+          },
+        },
+      },
+    } as never);
+    const thread = applyUpdate(emptyThread("s", "/p"), update);
+    expect(thread.items).toEqual([
+      expect.objectContaining({ kind: "handoff", fromAccount: "Work", toAccount: "Personal" }),
+    ]);
+  });
 });
 
 describe("checkCommands", () => {

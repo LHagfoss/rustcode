@@ -648,6 +648,8 @@ export type SessionUpdate =
       from: string;
       to: string;
       model?: string;
+      fromAccount?: string;
+      toAccount?: string;
       fromMachine?: string;
       toMachine?: string;
       resumedNative?: boolean;
@@ -793,6 +795,8 @@ export function parseSessionUpdate(params: JsonObject): SessionUpdate {
           from: str(meta?.from) ?? "",
           to: str(meta?.to) ?? "",
           model: str(meta?.model),
+          fromAccount: str(meta?.from_account),
+          toAccount: str(meta?.to_account),
           ...(fromMachine ? { fromMachine } : {}),
           ...(toMachine ? { toMachine } : {}),
           ...(resumedNative ? { resumedNative } : {}),
