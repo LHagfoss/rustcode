@@ -36,6 +36,7 @@ still works under its old top-level name (`rc mcp list` is
 | `rustcode init` | Create a project `.rustcode/config.toml` from the global defaults | Project config |
 | `rustcode acp` | Run as an ACP server over stdio (what an editor starts) | — |
 | `rc up` | Make this computer pairable in one step: background server from login, remote access on, a connect code | Service, remote access |
+| `rc status [--json]` | Current thread, workspace, git branch, orchestrator bridge and server status | — |
 | `rustcode doctor` | Check config, binaries, harnesses (install, version, sign-in, named accounts) and skills | Creates missing folders with `--fix` |
 | `rustcode bench` | Inspect or compare structured turn telemetry | — |
 | `rc export [<id>]` | Export a thread as a zip (same as `threads export`) | A zip file |
@@ -58,10 +59,19 @@ still works under its old top-level name (`rc mcp list` is
 
 | Command | What it does | Changes | Server |
 | --- | --- | --- | --- |
-| `rc threads list\|search\|path` | Find threads and their folders | — | |
-| `rc threads settle\|unsettle\|review <id>…` | Change a thread's status | Thread status | |
-| `rc threads pin\|unpin <id>…` | Pin a thread to the top of the list | Thread status | |
-| `rc threads rename <id> <title>` | Give a thread a new title | Thread title | |
+| `rc threads list [--all] [--limit N] [--json] [--fields …]` | Find threads (`rc thread` is an alias) | — | |
+| `rc threads search <q> [--all] [--limit N] [--json]` | Search messages across threads | — | |
+| `rc threads path [<id>]` | Thread folder (`self` or omitted uses `RUSTCODE_THREAD_ID`) | — | |
+| `rc threads settle\|unsettle\|review (<id>…\|--self)` | Change a thread's status (`self` / `--self` targets this thread) | Thread status | |
+| `rc threads pin\|unpin (<id>…\|--self)` | Pin a thread to the top of the list | Thread status | |
+| `rc threads rename <id> <title>` | Give a thread a new title (`self` targets this thread) | Thread title | |
+| `rc threads spawn --prompt <p> [--harness] [--standalone] [--worktree] [--request-id]` | Start a thread or delegate from a thread shell (`-` reads stdin) | New thread | Bridge |
+| `rc threads read [<id>] [--last-turns N] [--offset N]` | Read recent turns of a thread (`self` or omitted reads this thread) | — | Bridge |
+| `rc threads tell <id> <msg> [--steer] [--wait-reply] [--request-id]` | Message another thread (alias `message`; `-` reads stdin) | Target turn | Bridge |
+| `rc threads wait <link-id>… [--all] [--timeout S]` | Wait for delegate links to settle | — | Bridge |
+| `rc threads status [<id>]` | Report delegate status, branch, pull request and checks | — | Bridge |
+| `rc threads stop <id>` | Stop a running turn on another thread (alias `interrupt`) | Target turn | Bridge |
+| `rc threads compact [<id>] [--resume]` | Request native context compaction (omitted compacts this thread) | Compaction | Bridge |
 | `rc threads move <id> --harness <h> [--account] [--model]` | Continue a thread on another harness, account or model | The thread's harness | Needed |
 | `rc threads configure <id> [--model] [--effort] [--json]` | Show a thread's model and effort, or change them on its own harness; a value its harness does not list is refused | The thread's model and effort | Needed to change |
 | `rc threads export\|migrate` | Export a thread as a zip, or move legacy threads | Files | |

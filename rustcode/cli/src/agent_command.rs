@@ -236,7 +236,7 @@ fn secret_names(names: &[String]) -> Result<Vec<&str>, String> {
 }
 
 /// What to add when the harness's sandbox kept the call from RustCode's socket.
-fn sandbox_hint(content: &str) -> &'static str {
+pub(crate) fn sandbox_hint(content: &str) -> &'static str {
     let refused = [
         "Operation not permitted",
         "Permission denied",

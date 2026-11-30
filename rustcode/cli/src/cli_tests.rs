@@ -28,22 +28,43 @@ fn parses_sessions_list_with_all_flag() {
     assert!(matches!(
         threads.command,
         Some(Commands::Sessions {
-            command: Some(SessionCommands::List { all: false })
+            command: Some(SessionCommands::List {
+                all: false,
+                limit: 50,
+                json: false,
+                fields: None,
+            })
         })
     ));
     let cli = Cli::try_parse_from(["rustcode", "sessions", "list"]).unwrap();
     assert!(matches!(
         cli.command,
         Some(Commands::Sessions {
-            command: Some(SessionCommands::List { all: false })
+            command: Some(SessionCommands::List { all: false, .. })
         })
     ));
-    let cli_all = Cli::try_parse_from(["rustcode", "sessions", "list", "--all"]).unwrap();
+    let cli_all = Cli::try_parse_from([
+        "rc",
+        "thread",
+        "list",
+        "--all",
+        "--limit",
+        "10",
+        "--json",
+        "--fields",
+        "id,title,status",
+    ])
+    .unwrap();
     assert!(matches!(
         cli_all.command,
         Some(Commands::Sessions {
-            command: Some(SessionCommands::List { all: true })
-        })
+            command: Some(SessionCommands::List {
+                all: true,
+                limit: 10,
+                json: true,
+                fields: Some(fields),
+            })
+        }) if fields == ["id", "title", "status"]
     ));
 }
 
@@ -81,24 +102,36 @@ fn parses_threads_settle_unsettle_and_review_with_several_ids() {
     assert!(matches!(
         cli.command,
         Some(Commands::Sessions {
-            command: Some(SessionCommands::Settle { ids })
+            command: Some(SessionCommands::Settle { ids, self_thread: false })
         }) if ids == ["a".to_owned(), "b".to_owned()]
+    ));
+    let cli_self = Cli::try_parse_from(["rc", "thread", "settle", "--self"]).unwrap();
+    assert!(matches!(
+        cli_self.command,
+        Some(Commands::Sessions {
+            command: Some(SessionCommands::Settle { ids, self_thread: true })
+        }) if ids.is_empty()
     ));
     let cli = Cli::try_parse_from(["rustcode", "threads", "unsettle", "a"]).unwrap();
     assert!(matches!(
         cli.command,
         Some(Commands::Sessions {
-            command: Some(SessionCommands::Unsettle { ids })
+            command: Some(SessionCommands::Unsettle { ids, self_thread: false })
         }) if ids == ["a".to_owned()]
     ));
     let cli = Cli::try_parse_from(["rustcode", "threads", "review", "a"]).unwrap();
     assert!(matches!(
         cli.command,
         Some(Commands::Sessions {
-            command: Some(SessionCommands::Review { ids })
+            command: Some(SessionCommands::Review { ids, self_thread: false })
         }) if ids == ["a".to_owned()]
     ));
     assert!(Cli::try_parse_from(["rc", "threads", "settle"]).is_err());
+    let status = Cli::try_parse_from(["rc", "status", "--json"]).unwrap();
+    assert!(matches!(
+        status.command,
+        Some(Commands::Status { json: true })
+    ));
 }
 
 #[test]
@@ -234,8 +267,15 @@ fn parses_session_migration_dry_run() {
     assert!(matches!(
         path.command,
         Some(Commands::Sessions {
-            command: Some(SessionCommands::Path { id })
+            command: Some(SessionCommands::Path { id: Some(id) })
         }) if id == "abc"
+    ));
+    let path_self = Cli::try_parse_from(["rc", "thread", "path"]).unwrap();
+    assert!(matches!(
+        path_self.command,
+        Some(Commands::Sessions {
+            command: Some(SessionCommands::Path { id: None })
+        })
     ));
 }
 
@@ -1004,7 +1044,7 @@ fn parses_thread_and_worktree_commands() {
     ));
     assert!(matches!(
         Cli::try_parse_from(["rustcode", "threads", "pin", "a", "b"]).unwrap().command,
-        Some(Commands::Sessions { command: Some(SessionCommands::Pin { ids }) }) if ids.len() == 2
+        Some(Commands::Sessions { command: Some(SessionCommands::Pin { ids, self_thread: false }) }) if ids.len() == 2
     ));
     assert!(matches!(
         Cli::try_parse_from(["rustcode", "worktree", "remove", "/tmp/w", "--force", "-y"])
