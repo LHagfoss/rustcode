@@ -1,10 +1,12 @@
 mod agent_command;
 mod cli;
+mod feedback_command;
 mod hub_command;
 mod hub_member;
 mod machines;
 mod machines_revoke;
 mod manage_command;
+mod pr_command;
 mod price_estimate;
 mod relay_command;
 mod run;
