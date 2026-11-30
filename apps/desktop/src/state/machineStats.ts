@@ -30,6 +30,10 @@ export interface MachineSample {
   diskTotalBytes: number;
   networkReceivedBytes: number;
   networkSentBytes: number;
+  /** The engine's resident memory; 0 from an engine that does not report it. */
+  engineMemoryBytes: number;
+  /** How long the request waited for the engine's async runtime; null from an older engine. */
+  engineLagMs: number | null;
   sampledAtMs: number;
 }
 
@@ -71,6 +75,8 @@ export function parseMachineSample(value: Json | undefined): MachineSample | nul
     diskTotalBytes: count(o.diskTotalBytes),
     networkReceivedBytes: count(o.networkReceivedBytes),
     networkSentBytes: count(o.networkSentBytes),
+    engineMemoryBytes: count(o.engineMemoryBytes),
+    engineLagMs: num(o.engineLagMs) === undefined ? null : count(o.engineLagMs),
     sampledAtMs: count(o.sampledAtMs),
   };
 }
@@ -182,6 +188,19 @@ export function formatBytes(bytes: number): string {
     unit++;
   }
   return unit === 0 ? `${Math.round(value)} B` : `${value.toFixed(1)} ${UNITS[unit]}`;
+}
+
+/** How long the engine's runtime made a request wait, as `0.4 ms`, `35 ms` or `1.2 s`. */
+export function formatLag(ms: number): string {
+  if (ms >= 1000) return `${(ms / 1000).toFixed(1)} s`;
+  return ms < 10 ? `${ms.toFixed(1)} ms` : `${Math.round(ms)} ms`;
+}
+
+/** The engine's own memory and runtime lag in one line, or null from an engine that sends neither. */
+export function engineHealth(sample: MachineSample): string | null {
+  if (sample.engineMemoryBytes <= 0) return null;
+  const memory = `Engine ${formatBytes(sample.engineMemoryBytes)}`;
+  return sample.engineLagMs === null ? memory : `${memory} · ${formatLag(sample.engineLagMs)} lag`;
 }
 
 /** Time since boot, as `2d 10h`, `3h 12m` or `5m`. */

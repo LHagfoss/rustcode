@@ -8,6 +8,7 @@
 import { Popover } from "radix-ui";
 import type { ReactElement, ReactNode } from "react";
 import {
+  engineHealth,
   formatBytes,
   formatUptime,
   type MachineStats,
@@ -159,6 +160,7 @@ function Body({ stats }: { stats: MachineStats }) {
 export function MachineStatsCard({ host, name }: { host: string; name: string }) {
   const { stats, error } = useMachineStats(host);
   const load = stats?.latest.load.map((value) => value.toFixed(2)).join(" ");
+  const engine = stats ? engineHealth(stats.latest) : null;
   return (
     <div className="flex flex-col gap-3" aria-live="off">
       <div className="flex min-w-0 flex-col">
@@ -170,6 +172,7 @@ export function MachineStatsCard({ host, name }: { host: string; name: string })
               ? "No live stats"
               : "Measuring…"}
         </span>
+        {engine && <span className="truncate text-caption text-fg-muted tabular-nums">{engine}</span>}
       </div>
       {stats ? (
         <Body stats={stats} />
