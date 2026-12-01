@@ -30,6 +30,29 @@ test("lists the thread's changed files in the Changes tab", async ({ page }) => 
   await expect(panel(page).getByText("LoginForm.tsx").first()).toBeVisible();
 });
 
+test("folds a file's diff and opens it again", async ({ page }) => {
+  await panel(page).getByRole("tab", { name: "Changes" }).click();
+  const file = panel(page).getByRole("button", { name: "src/ui/LoginForm.tsx +14" });
+  const line = panel(page).getByText('<button type="submit">Sign in</button>');
+  await expect(file).toHaveAttribute("aria-expanded", "true");
+  await expect(line).toBeVisible();
+
+  await file.click();
+  await expect(file).toHaveAttribute("aria-expanded", "false");
+  await expect(line).toHaveCount(0);
+
+  await file.click();
+  await expect(line).toBeVisible();
+});
+
+test("stages one changed file", async ({ page }) => {
+  await panel(page).getByRole("tab", { name: "Changes" }).click();
+  await panel(page).getByRole("button", { name: "Stage src/app.ts" }).click();
+  await expect(panel(page).getByText(/^Staged \(1\)/)).toBeVisible();
+  await expect(panel(page).getByText(/Unstaged \(2\)/)).toBeVisible();
+  await expect(panel(page).getByRole("button", { name: "Unstage src/app.ts" })).toBeVisible();
+});
+
 test("declines a destructive command and moves to the next approval", async ({ page }) => {
   const bar = chat(page).getByRole("region", { name: "Approval needed" });
   await expect(bar).toContainText("rm -rf node_modules");
