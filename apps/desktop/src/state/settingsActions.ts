@@ -79,15 +79,6 @@ export function openChatRecap(threadId: string, since: number, messages?: number
   set((s) => ({ recaps: { ...s.recaps, [threadId]: { since, messages } } }));
 }
 
-/** Puts a chat's recap away until the next return after a long enough quiet. */
-export function dismissChatRecap(threadId: string) {
-  set((s) => {
-    if (!s.recaps[threadId]) return s;
-    const { [threadId]: _gone, ...rest } = s.recaps;
-    return { recaps: rest };
-  });
-}
-
 /** Counts each open recap's messages once its chat has loaded, and closes one when more arrive. */
 export function settleRecaps(counts: (threadId: string) => number | undefined) {
   set((s) => {

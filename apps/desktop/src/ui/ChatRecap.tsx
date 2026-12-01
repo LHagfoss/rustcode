@@ -2,14 +2,12 @@
  * The chat recap card: back in any chat after it went quiet for a while (Settings ›
  * General, an hour by default), a card after its last turn says what the user
  * asked last, where the reply left off and whether the thread still works, waits on
- * them or failed. Each chat keeps its own until it is dismissed or a new message
- * arrives in it.
+ * them or failed. Each chat keeps its own until a new message arrives in it.
  */
 
 import { useEffect, useMemo } from "react";
 import { chatRecapOf, messageCount, quietSince, type RecapState, recapDue } from "../state/recap";
 import {
-  dismissChatRecap,
   openChatRecap,
   retryThread,
   settleRecaps,
@@ -19,8 +17,7 @@ import {
 } from "../state/store";
 import { isLoaded, relativeAge } from "../state/thread";
 import { isRunning } from "../state/turn";
-import { X } from "./icons";
-import { ChromeButton, cx, Pill } from "./primitives";
+import { cx, Pill } from "./primitives";
 
 /** A chat's message count once its history is in, for {@link settleRecaps}. */
 function loadedMessages(threadId: string): number | undefined {
@@ -113,13 +110,6 @@ const STATE_LABEL: Record<RecapState, string> = {
   done: "Finished",
 };
 
-const STATE_DOT: Record<RecapState, string> = {
-  running: "bg-accent animate-pulse",
-  needs: "bg-warning",
-  failed: "bg-danger",
-  done: "bg-success",
-};
-
 /** The recap of the chat on screen: a row after its last turn (ui/Transcript.tsx). */
 export function ChatRecapCard({ threadId, className }: { threadId: string; className?: string }) {
   const open = useApp((s) => (s.chatRecaps ? s.recaps[threadId] : undefined));
@@ -134,28 +124,31 @@ export function ChatRecapCard({ threadId, className }: { threadId: string; class
     [open, items, pending, running],
   );
   if (!open || !recap) return null;
+  const summary = recap.reply ?? recap.asked;
+  const attention = recap.state === "failed" || recap.state === "needs";
   return (
-    <section aria-label="Recap" className={cx("flex flex-col gap-1 text-caption rc-in", className)}>
-      <div className="flex items-center gap-2 text-fg-faint">
-        <span aria-hidden className={cx("size-2 shrink-0 rounded-full", STATE_DOT[recap.state])} />
-        <span title={recap.asked} className="min-w-0 flex-1 truncate">
-          <span className="text-fg-muted">{STATE_LABEL[recap.state]}</span>
-          {` · ${relativeAge(open.since)}`}
-          {recap.asked && ` · ${recap.asked}`}
-        </span>
-        {recap.state === "failed" && (
-          <Pill size="sm" onClick={() => void retryThread(threadId)}>
-            Retry
-          </Pill>
+    <section aria-label="Recap" className={cx("flex items-start gap-2 text-caption rc-in", className)}>
+      <span
+        className={cx(
+          "mt-px shrink-0 rounded-full bg-fill px-2 leading-5",
+          recap.state === "failed"
+            ? "text-danger"
+            : recap.state === "needs"
+              ? "text-warning"
+              : "text-fg-muted",
         )}
-        <ChromeButton label="Dismiss the recap" onClick={() => dismissChatRecap(threadId)}>
-          <X size={12} />
-        </ChromeButton>
-      </div>
-      {recap.reply && (
-        <p title={recap.reply} className="m-0 line-clamp-2 pl-4 text-fg-muted">
-          {recap.reply}
+      >
+        {attention || recap.state === "running" ? STATE_LABEL[recap.state] : relativeAge(open.since)}
+      </span>
+      {summary && (
+        <p title={summary} className="m-0 line-clamp-2 min-w-0 flex-1 leading-5 text-fg-faint">
+          {summary}
         </p>
+      )}
+      {recap.state === "failed" && (
+        <Pill size="sm" quiet onClick={() => void retryThread(threadId)}>
+          Retry
+        </Pill>
       )}
     </section>
   );
