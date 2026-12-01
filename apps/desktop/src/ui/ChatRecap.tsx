@@ -127,10 +127,11 @@ export function ChatRecapCard({ threadId, className }: { threadId: string; class
   const summary = recap.reply ?? recap.asked;
   const attention = recap.state === "failed" || recap.state === "needs";
   return (
-    <section aria-label="Recap" className={cx("flex items-start gap-2 text-caption rc-in", className)}>
+    <section aria-label="Recap" className={cx("flex items-center gap-1.5 text-caption rc-in", className)}>
+      <span className="shrink-0 rounded-full bg-fill px-2 leading-5 text-fg-muted">Summary</span>
       <span
         className={cx(
-          "mt-px shrink-0 rounded-full bg-fill px-2 leading-5",
+          "shrink-0 rounded-full bg-fill px-2 leading-5",
           recap.state === "failed"
             ? "text-danger"
             : recap.state === "needs"
@@ -141,7 +142,7 @@ export function ChatRecapCard({ threadId, className }: { threadId: string; class
         {attention || recap.state === "running" ? STATE_LABEL[recap.state] : relativeAge(open.since)}
       </span>
       {summary && (
-        <p title={summary} className="m-0 line-clamp-2 min-w-0 flex-1 leading-5 text-fg-faint">
+        <p title={summary} className="m-0 ml-0.5 min-w-0 flex-1 truncate leading-5 text-fg-faint">
           {summary}
         </p>
       )}
