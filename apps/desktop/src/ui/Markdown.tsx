@@ -567,6 +567,9 @@ const Block = memo(function Block({ text, live }: { text: string; live?: string 
   return live ? renderLive(text, live) : renderBlock(text);
 });
 
+/** The birth each word span's animation was last pinned to: `getAnimations` flushes style, so a span is only asked again when React reused it for a later word. */
+const pinnedBirths = new WeakMap<HTMLElement, number>();
+
 export const Markdown = memo(function Markdown({
   text,
   className,
@@ -599,6 +602,8 @@ export const Markdown = memo(function Markdown({
     // than restarting: an animation already at its birth is left alone.
     for (const el of root.current?.querySelectorAll<HTMLElement>("[data-birth]") ?? []) {
       const birth = Number(el.dataset.birth);
+      if (pinnedBirths.get(el) === birth) continue;
+      pinnedBirths.set(el, birth);
       for (const animation of el.getAnimations?.() ?? [])
         if (animation.startTime !== birth) animation.startTime = birth;
     }
