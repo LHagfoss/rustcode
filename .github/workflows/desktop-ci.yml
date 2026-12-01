@@ -63,6 +63,7 @@ jobs:
                 working-directory: .
         outputs:
             shell: ${{ steps.filter.outputs.shell }}
+            release: ${{ steps.release.outputs.release }}
         steps:
             - name: Check changed paths
               id: filter
@@ -90,6 +91,37 @@ jobs:
                   else
                       echo "UI only; the shell crate is untouched"
                       echo "shell=false" >> "$GITHUB_OUTPUT"
+                  fi
+                  if [[ "$(wc -l < "$changed")" -lt 3000 ]] && [[ -s "$changed" ]] &&
+                      ! grep -Evx 'CHANGELOG\.md|Cargo\.(toml|lock)|rustcode/.+/Cargo\.toml|harness/Cargo\.toml|apps/desktop/src-tauri/Cargo\.lock' "$changed" > /dev/null; then
+                      echo "release_paths=true" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "release_paths=false" >> "$GITHUB_OUTPUT"
+                  fi
+
+            # A release PR (version literals, lockfiles and the changelog only,
+            # scripts/ci-version-only.sh) changes nothing these suites cover,
+            # and the code they test already passed them on its own PR and on
+            # main. Skipping them took the release PR from ~4 to ~1 min.
+            - name: Check out the release metadata diff
+              if: steps.filter.outputs.release_paths == 'true'
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  fetch-depth: 0
+                  sparse-checkout: scripts
+
+            - name: Check for a version-only release PR
+              id: release
+              shell: bash
+              env:
+                  BASE_SHA: ${{ github.event.pull_request.base.sha }}
+                  RELEASE_PATHS: ${{ steps.filter.outputs.release_paths }}
+              run: |
+                  if [[ "$RELEASE_PATHS" == "true" ]] && bash scripts/ci-version-only.sh "$BASE_SHA"; then
+                      echo "Release metadata only; reusing the suites from the code PRs"
+                      echo "release=true" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "release=false" >> "$GITHUB_OUTPUT"
                   fi
 
     ui:
@@ -156,6 +188,8 @@ jobs:
     # Chrome, so it downloads no browser.
     e2e:
         name: Desktop UI end-to-end
+        needs: changes
+        if: needs.changes.outputs.release != 'true'
         runs-on: ubuntu-24.04
         timeout-minutes: 10
         steps:
@@ -192,6 +226,8 @@ jobs:
     # alongside Chromium to catch engine-specific CSS, focus and iframe bugs.
     e2e-webkit:
         name: Desktop UI end-to-end (WebKit)
+        needs: changes
+        if: needs.changes.outputs.release != 'true'
         runs-on: ubuntu-24.04
         timeout-minutes: 15
         steps:
@@ -238,6 +274,8 @@ jobs:
     # runner vary too much to gate on, and are kept in the uploaded JSON.
     perf:
         name: Desktop UI performance budget
+        needs: changes
+        if: needs.changes.outputs.release != 'true'
         runs-on: ubuntu-24.04
         timeout-minutes: 15
         steps:
@@ -273,7 +311,7 @@ jobs:
     shell:
         name: Desktop shell (${{ matrix.name }})
         needs: changes
-        if: needs.changes.outputs.shell == 'true'
+        if: needs.changes.outputs.shell == 'true' && needs.changes.outputs.release != 'true'
         runs-on: ${{ matrix.os }}
         strategy:
             fail-fast: false
