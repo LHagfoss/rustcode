@@ -5,17 +5,19 @@ import {
   accountLeft,
   clampEffort,
   dedupeModels,
+  edgeFade,
   filterModelRows,
+  listMaxHeight,
   modelDisplayName,
   modelProviderOf,
   modelThreadWrites,
   movePickerIndex,
   orderEfforts,
-  panelHeight,
   pickerModels,
   pillLabel,
   repeatedModelNames,
   shownAccounts,
+  splitContextTag,
   traitsLabel,
   writeModelPick,
 } from "./ModelPicker";
@@ -217,21 +219,36 @@ describe("the effort pill", () => {
   });
 });
 
-describe("the card's height", () => {
-  test("leaves the effort and account column room even beside a short list", () => {
-    // Two models would be 104px tall; the column's levels and logins need more than that.
-    expect(panelHeight([{ models: [1, 2] }])).toBeGreaterThanOrEqual(264);
+describe("the model list's height", () => {
+  test("a short list is as tall as its rows, so no gap sits above the effort", () => {
+    expect(listMaxHeight(2, 0)).toBeLessThan(listMaxHeight(5, 0));
+    expect(listMaxHeight(3, 0)).toBe(listMaxHeight(3, 0));
   });
-  test("follows the longest harness's list, so moving along the rail does not resize it", () => {
-    const groups = [{ models: [1, 2] }, { models: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }];
-    expect(panelHeight(groups)).toBe(panelHeight([{ models: groups[1]!.models }, { models: [] }]));
-    expect(panelHeight(groups)).toBeGreaterThan(panelHeight([{ models: [1, 2] }, { models: [] }]));
+  test("a long list stops at seven rows and scrolls", () => {
+    expect(listMaxHeight(40, 0)).toBe(listMaxHeight(7, 0));
+    expect(listMaxHeight(40, 1)).toBeGreaterThan(listMaxHeight(40, 0));
   });
+});
 
-  test("a harness with no models still leaves room for a line, and the rail is never cut", () => {
-    expect(panelHeight([{ models: [] }])).toBeGreaterThan(0);
-    const rail = Array.from({ length: 12 }, () => ({ models: [] }));
-    expect(panelHeight(rail)).toBeGreaterThan(panelHeight([{ models: [] }]));
+describe("the list's edge fades", () => {
+  test("none on a list that fits", () => {
+    expect(edgeFade(0, 200, 200)).toEqual({ top: 0, bottom: 0 });
+  });
+  test("only below at the top, both in the middle, only above at the end", () => {
+    expect(edgeFade(0, 400, 200)).toEqual({ top: 0, bottom: 24 });
+    expect(edgeFade(100, 400, 200)).toEqual({ top: 24, bottom: 24 });
+    expect(edgeFade(200, 400, 200)).toEqual({ top: 24, bottom: 0 });
+  });
+});
+
+describe("a model's context size", () => {
+  test("is split off the name to be drawn quieter", () => {
+    expect(splitContextTag("Opus 5.5 1M")).toEqual({ name: "Opus 5.5", tag: "1M" });
+    expect(splitContextTag("DeepSeek V4 128K")).toEqual({ name: "DeepSeek V4", tag: "128K" });
+  });
+  test("a name without one is left alone", () => {
+    expect(splitContextTag("GPT-5.5")).toEqual({ name: "GPT-5.5", tag: null });
+    expect(splitContextTag("1M")).toEqual({ name: "1M", tag: null });
   });
 });
 
