@@ -1203,20 +1203,24 @@ mod tests {
             .claim_due(at(0), "owner", Duration::seconds(10), 2)
             .unwrap()
         {
-            store
-                .settle_run(
-                    &run.id,
-                    "owner",
-                    run.lease_fence,
-                    RunSettlement {
-                        state: JobRunState::Succeeded,
-                        finished_at: at(0),
-                        result_summary: Some("done".into()),
-                        error_class: None,
-                        output: Some(r#"{"thread_id":"t-1","note":"checked PRs 1-4"}"#.into()),
-                    },
-                )
-                .unwrap();
+            for state in [JobRunState::Running, JobRunState::Succeeded] {
+                let done = state == JobRunState::Succeeded;
+                store
+                    .settle_run(
+                        &run.id,
+                        "owner",
+                        run.lease_fence,
+                        RunSettlement {
+                            state,
+                            finished_at: at(0),
+                            result_summary: done.then(|| "done".into()),
+                            error_class: None,
+                            output: done
+                                .then(|| r#"{"thread_id":"t-1","note":"checked PRs 1-4"}"#.into()),
+                        },
+                    )
+                    .unwrap();
+            }
         }
         let fresh = store.get("fresh").unwrap();
         assert_eq!(super::loop_memory(&store, &fresh), ["checked PRs 1-4"]);

@@ -519,7 +519,7 @@ mod tests {
             let answer = list_with(&client).await.unwrap();
             assert_eq!(answer["daemon_running"], false);
             assert!(answer["tasks"].as_array().unwrap().is_empty());
-            assert!(answer["hint"].as_str().unwrap().contains("Jobs"));
+            assert!(answer["hint"].as_str().unwrap().contains("Loops"));
             let created = create_with(
                 &client,
                 create_job(
