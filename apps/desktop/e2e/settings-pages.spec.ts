@@ -1,0 +1,85 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+
+const SECTIONS = [
+  "General",
+  "Chat",
+  "Permissions",
+  "Appearance",
+  "Keyboard",
+  "Harnesses",
+  "Delegation",
+  "Capabilities",
+  "Connections",
+  "Voice & computer use",
+  "Machines",
+  "Remote access",
+  "Outside agents",
+  "Usage",
+  "Statistics",
+  "Diagnostics",
+  "About",
+];
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+});
+
+async function openSection(page: Page, name: string) {
+  const nav = page.getByRole("navigation", { name: "Settings sections" });
+  if (!(await nav.isVisible())) await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await nav.getByRole("button", { name, exact: true }).click();
+  await expect(page.getByRole("main", { name }).getByRole("heading", { name, level: 1 })).toBeVisible();
+}
+
+async function closeSettings(page: Page) {
+  await page.getByRole("textbox", { name: "Search settings" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("navigation", { name: "Settings sections" })).toHaveCount(0);
+}
+
+test("opens every Settings section without a page error", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  for (const name of SECTIONS) await openSection(page, name);
+  expect(errors).toEqual([]);
+});
+
+test("a new thread starts with the default access chosen in Settings", async ({ page }) => {
+  await openSection(page, "Permissions");
+  await page.getByRole("radio", { name: /^Auto-edit/ }).check();
+  await closeSettings(page);
+  await expect(page.getByRole("button", { name: /^Permissions: Auto-edit/ })).toBeVisible();
+});
+
+test("rebinds the command palette's shortcut and resets it", async ({ page }) => {
+  await openSection(page, "Keyboard");
+  const main = page.getByRole("main", { name: "Keyboard" });
+  await main.getByRole("button", { name: /^Command palette: threads, actions: .* Change it$/ }).click();
+  await expect(main.getByRole("button", { name: /press the new keys/ })).toBeVisible();
+  await page.keyboard.press("Meta+j");
+  await expect(
+    main.getByRole("button", { name: "Command palette: threads, actions: ⌘J. Change it" }),
+  ).toBeVisible();
+
+  await closeSettings(page);
+  await page.keyboard.press("Meta+j");
+  const palette = page.getByLabel("Search threads and actions");
+  await expect(palette).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(palette).toHaveCount(0);
+
+  await openSection(page, "Keyboard");
+  await main.getByRole("button", { name: "Reset Command palette: threads, actions to default" }).click();
+  await expect(
+    main.getByRole("button", { name: "Command palette: threads, actions: ⌘K. Change it" }),
+  ).toBeVisible();
+});
+
+test("revokes a remembered approval", async ({ page }) => {
+  await openSection(page, "Permissions");
+  const main = page.getByRole("main", { name: "Permissions" });
+  await expect(main.getByText("bun test")).toBeVisible();
+  await main.getByRole("button", { name: "Revoke" }).click();
+  await expect(main.getByText("bun test")).toHaveCount(0);
+});
