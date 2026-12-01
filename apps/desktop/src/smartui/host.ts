@@ -54,6 +54,40 @@ export class AutoRun {
   }
 }
 
+export type WatchdogVerdict = "did-not-load" | "stopped-answering" | null;
+
+/**
+ * Tells a page that stopped answering (a busy loop) from one the app could not hear:
+ * a page out of sight or in a hidden window has its timers slowed, and a tick that
+ * itself came late means the app was blocked or napping, not the page.
+ */
+export class Watchdog {
+  private lastSign: number;
+  private lastTick: number;
+  private loaded = false;
+  constructor(
+    now: number,
+    private readonly loadTimeout: number,
+    private readonly busyTimeout: number,
+    private readonly tickEvery: number,
+  ) {
+    this.lastSign = now;
+    this.lastTick = now;
+  }
+  sign(now: number) {
+    this.loaded = true;
+    this.lastSign = now;
+  }
+  check(now: number, audible: boolean): WatchdogVerdict {
+    const tickWasLate = now - this.lastTick > this.tickEvery * 3;
+    this.lastTick = now;
+    if (!audible || tickWasLate) this.lastSign = now;
+    const quiet = now - this.lastSign;
+    if (!this.loaded) return quiet > this.loadTimeout ? "did-not-load" : null;
+    return quiet > this.busyTimeout ? "stopped-answering" : null;
+  }
+}
+
 /**
  * The height a frame is drawn at. A measurement that arrives while the pointer is in
  * the page may come from a hover overlay (a tip, a bar's label), so it is ignored until the page reports again after the pointer leaves

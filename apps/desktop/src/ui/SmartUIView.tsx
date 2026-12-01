@@ -25,6 +25,7 @@ import {
   rememberHeight,
   SendGate,
   StreamPump,
+  Watchdog,
 } from "../smartui/host";
 import {
   buildPage,
@@ -53,6 +54,7 @@ import { copyText, cx, Pill, Tooltip } from "./primitives";
 
 const LOAD_TIMEOUT = 5000;
 const BUSY_TIMEOUT = 3000;
+const WATCH_EVERY = 500;
 const HIDDEN_TIMEOUT = 30_000;
 /** A view starts this far before it scrolls into sight, so it is drawn when it arrives. */
 const SEEN_MARGIN = "200px";
@@ -362,8 +364,7 @@ export function SmartUIView({
     if (!page) return;
     const gate = new SendGate();
     const links = new SendGate(1000);
-    let lastSign = Date.now();
-    let loaded = false;
+    const watchdog = new Watchdog(Date.now(), LOAD_TIMEOUT, BUSY_TIMEOUT, WATCH_EVERY);
     // The reply's selection runs on into this view and out of it (smartui/selection.ts).
     const target = frame.current;
     const selection = target
@@ -374,8 +375,7 @@ export function SmartUIView({
     const onMessage = (event: MessageEvent) => {
       const data = event.data as { rc?: string; type?: string; [k: string]: unknown } | null;
       if (!frame.current || event.source !== frame.current.contentWindow || data?.rc !== page.token) return;
-      loaded = true;
-      lastSign = Date.now();
+      watchdog.sign(Date.now());
       switch (data.type) {
         case "stream-ready":
           // The preview frame can take the fragment now, including the part it was built after.
@@ -477,13 +477,11 @@ export function SmartUIView({
     window.addEventListener("message", onMessage);
     // Watchdogs: a page that never starts, or stops answering (a busy loop), is stopped.
     const watch = setInterval(() => {
-      // A hidden window throttles the page's heartbeat; that is not a failure, and a failure sticks.
-      if (document.hidden) lastSign = Date.now();
-      const quiet = Date.now() - lastSign;
-      if (!loaded && quiet > LOAD_TIMEOUT) haltWith("The view did not load in 5 seconds.");
-      else if (loaded && quiet > BUSY_TIMEOUT)
+      const verdict = watchdog.check(Date.now(), !document.hidden && autoRun.current.inView);
+      if (verdict === "did-not-load") haltWith("The view did not load in 5 seconds.");
+      else if (verdict === "stopped-answering")
         haltWith("The view stopped answering for 3 seconds (a busy loop?).");
-    }, 500);
+    }, WATCH_EVERY);
     // The app's appearance changed: the page's variables follow.
     const unTheme = onAppThemeChange(() => {
       const theme = currentTheme();
