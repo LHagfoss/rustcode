@@ -119,3 +119,29 @@ test("marks a thread unread", async ({ page }) => {
     sidebar(page).getByRole("button", { name: /^Fix the flaky CI job It finished while you were elsewhere/ }),
   ).toBeVisible();
 });
+
+async function pickTwo(page: Page) {
+  await sidebar(page)
+    .getByRole("button", { name: /^Give the settings panel a search field/ })
+    .click({ modifiers: ["Meta"] });
+  await sidebar(page)
+    .getByRole("button", { name: /^Review agent screenshots/ })
+    .click({ modifiers: ["Meta"] });
+  await expect(page.getByText("2 selected")).toBeVisible();
+}
+
+test("settles two picked threads at once", async ({ page }) => {
+  await pickTwo(page);
+  await page.getByRole("button", { name: "Settle", exact: true }).last().click();
+
+  await expect(page.getByText("2 selected")).toHaveCount(0);
+  await expect(sidebar(page).getByRole("button", { name: "Settled 10" })).toBeVisible();
+});
+
+test("clears a selection of threads", async ({ page }) => {
+  await pickTwo(page);
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+
+  await expect(page.getByText("2 selected")).toHaveCount(0);
+  await expect(sidebar(page).getByRole("button", { name: /^Review agent screenshots/ })).toBeVisible();
+});
