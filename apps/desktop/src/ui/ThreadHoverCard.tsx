@@ -84,46 +84,80 @@ export function ThreadHoverCard({
           // takes a press meant for the transcript beside the sidebar.
           className={cx(tipSurface, "pointer-events-none z-40 flex w-[292px] flex-col gap-2 p-3")}
         >
-          <span className="min-w-0 truncate font-medium text-body text-fg">
-            {session.title || "New thread"}
-          </span>
-          <span className="flex min-w-0 flex-col gap-1">
-            <Line>
-              <ProjectMark name={project} />
-              <span className="min-w-0 truncate">{project}</span>
-            </Line>
-            {machine && (
-              <Line>
-                <Laptop size={12} className="shrink-0" />
-                <span className="min-w-0 truncate">Runs on {machine}</span>
-              </Line>
-            )}
-            {said && <Line>{said}</Line>}
-            <Line>
-              <span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden />
-              <span>{status}</span>
-              <span className="text-fg-faint">·</span>
-              <span className="truncate">{messageTime(session.updatedAt, now)}</span>
-            </Line>
-            {branch && (
-              <Line>
-                <GitBranch size={12} className="shrink-0" />
-                <span className="min-w-0 truncate font-mono text-[10px]">{branch}</span>
-              </Line>
-            )}
-            <Line>
-              <Folder size={12} className="shrink-0" />
-              <span className="min-w-0 truncate font-mono text-[10px]">{displayPath(session.cwd)}</span>
-            </Line>
-          </span>
-          {words && (
-            <span className="flex min-w-0 items-start gap-1.5 border-border border-t pt-2 text-fg-muted text-sub">
-              <MessageSquare size={12} className="mt-[3px] shrink-0" />
-              <span className="line-clamp-3 min-w-0">{words}</span>
-            </span>
-          )}
+          <CardBody
+            session={session}
+            project={project}
+            machine={machine}
+            said={said}
+            status={status}
+            now={now}
+            branch={branch}
+            words={words}
+          />
         </HoverCard.Content>
       </HoverCard.Portal>
     </HoverCard.Root>
+  );
+}
+
+/** What the card says, drawn only while the card is open. */
+function CardBody({
+  session,
+  project,
+  machine,
+  said,
+  status,
+  now,
+  branch,
+  words,
+}: {
+  session: SessionSummary;
+  project: string;
+  machine?: string;
+  said: string;
+  status: string;
+  now: number;
+  branch?: string;
+  words?: string;
+}) {
+  return (
+    <>
+      <span className="min-w-0 truncate font-medium text-body text-fg">{session.title || "New thread"}</span>
+      <span className="flex min-w-0 flex-col gap-1">
+        <Line>
+          <ProjectMark name={project} />
+          <span className="min-w-0 truncate">{project}</span>
+        </Line>
+        {machine && (
+          <Line>
+            <Laptop size={12} className="shrink-0" />
+            <span className="min-w-0 truncate">Runs on {machine}</span>
+          </Line>
+        )}
+        {said && <Line>{said}</Line>}
+        <Line>
+          <span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden />
+          <span>{status}</span>
+          <span className="text-fg-faint">·</span>
+          <span className="truncate">{messageTime(session.updatedAt, now)}</span>
+        </Line>
+        {branch && (
+          <Line>
+            <GitBranch size={12} className="shrink-0" />
+            <span className="min-w-0 truncate font-mono text-[10px]">{branch}</span>
+          </Line>
+        )}
+        <Line>
+          <Folder size={12} className="shrink-0" />
+          <span className="min-w-0 truncate font-mono text-[10px]">{displayPath(session.cwd)}</span>
+        </Line>
+      </span>
+      {words && (
+        <span className="flex min-w-0 items-start gap-1.5 border-border border-t pt-2 text-fg-muted text-sub">
+          <MessageSquare size={12} className="mt-[3px] shrink-0" />
+          <span className="line-clamp-3 min-w-0">{words}</span>
+        </span>
+      )}
+    </>
   );
 }
