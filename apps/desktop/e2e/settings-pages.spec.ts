@@ -64,8 +64,8 @@ test("rebinds the command palette's shortcut and resets it", async ({ page }) =>
 
   await closeSettings(page);
   await page.keyboard.press("Meta+j");
-  const palette = page.getByLabel("Search threads and actions");
-  await expect(palette).toBeVisible();
+  const palette = page.getByRole("dialog");
+  await expect(palette.getByLabel("Search threads and actions")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(palette).toHaveCount(0);
 
