@@ -10,12 +10,15 @@ export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
  * Where a harness stands on the way to running a thread: ready, one sign-in
  * away, failing to start, or not on this computer.
  */
+/** A failed check whose words say the harness wants a login, which the card offers instead of an error. */
+const SIGN_IN_ERROR = /sign(?:ed)?[ -]?in|log(?:ged)?[ -]?in|not authenticated|unauthori[sz]ed/i;
+
 export type HarnessStage = "ready" | "signin" | "attention" | "install";
 
 export function harnessStage(h: Harness, result: CheckResult | null): HarnessStage {
   if (!h.installed) return "install";
   if (result?.state === "needs_login") return "signin";
-  if (result?.state === "error") return "attention";
+  if (result?.state === "error") return SIGN_IN_ERROR.test(result.text) ? "signin" : "attention";
   if (result?.state === "ready") return "ready";
   if (h.error) return "attention";
   const accounts = accountState(h);
@@ -67,8 +70,12 @@ export function harnessesToTurnOn(
 }
 
 /** Why the harness page cannot continue yet, or null when a thread could start on something. */
-export function continueBlocker(snapshot: HarnessSnapshot, groups: OnboardingGroups): string | null {
-  if (usableHarnesses(snapshot).length) return null;
+export function continueBlocker(
+  snapshot: HarnessSnapshot,
+  groups: OnboardingGroups,
+  resultOf: (h: Harness) => CheckResult | null,
+): string | null {
+  if (usableNow(snapshot, resultOf).length) return null;
   if (groups.ready.length) return "Turn on a harness to continue.";
   const [pending] = groups.pending;
   if (pending) return `Sign in to ${pending.name} to continue.`;
@@ -76,8 +83,16 @@ export function continueBlocker(snapshot: HarnessSnapshot, groups: OnboardingGro
 }
 
 /** The harnesses the defaults page offers: the ones a thread can start on now. */
-export function defaultChoices(snapshot: HarnessSnapshot): Harness[] {
-  return orderHarnesses(usableHarnesses(snapshot));
+export function defaultChoices(
+  snapshot: HarnessSnapshot,
+  resultOf: (h: Harness) => CheckResult | null,
+): Harness[] {
+  return orderHarnesses(usableNow(snapshot, resultOf));
+}
+
+/** On, signed in and not failing its last check: what a thread can start on now. */
+function usableNow(snapshot: HarnessSnapshot, resultOf: (h: Harness) => CheckResult | null): Harness[] {
+  return usableHarnesses(snapshot).filter((h) => h.builtin || harnessStage(h, resultOf(h)) === "ready");
 }
 
 /** The coding agents found on this computer, for the welcome page. */
@@ -105,17 +120,20 @@ export type WaitingFor = "install" | "signin";
 
 /** The status line under a harness's name in the setup. */
 export function stageLabel(h: Harness, stage: HarnessStage, waiting: WaitingFor | undefined): string {
-  if (waiting === "install") return "Installing in Terminal…";
+  if (waiting === "install") return "Waiting for install…";
   if (waiting === "signin") return "Waiting for sign-in…";
   const accounts = h.accounts?.length ?? 0;
-  const count = accounts > 1 ? ` · ${accounts} accounts` : "";
   if (stage === "install") return "Not installed";
   if (stage === "signin") return accountState(h) === "needs_login" ? "Sign in an account" : "Sign in needed";
   if (stage === "attention") return "Didn't start";
-  return `${h.version ? `Ready · ${h.version}` : "Ready"}${count}`;
+  if (accounts > 1) return `${accounts} accounts`;
+  return h.version ? `Ready · ${h.version}` : "Ready";
 }
 
 /** The first-run default among the harnesses that are on: never one setup would then refuse. */
-export function setupDefault(snapshot: HarnessSnapshot): ReturnType<typeof preferredDefault> {
-  return preferredDefault({ ...snapshot, harnesses: snapshot.harnesses.filter((h) => h.enabled) });
+export function setupDefault(
+  snapshot: HarnessSnapshot,
+  resultOf: (h: Harness) => CheckResult | null,
+): ReturnType<typeof preferredDefault> {
+  return preferredDefault({ ...snapshot, harnesses: usableNow(snapshot, resultOf) });
 }

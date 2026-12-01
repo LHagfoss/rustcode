@@ -59,6 +59,10 @@ describe("onboarding stages", () => {
     expect(harnessStage(base, { state: "needs_login", text: "Needs sign-in" })).toBe("signin");
     expect(harnessStage(opencode, { state: "ready", text: "Ready" })).toBe("ready");
     expect(harnessStage({ ...base, error: "spawn failed" }, null)).toBe("attention");
+    expect(harnessStage(base, { state: "error", text: "Claude Code needs you to sign in first." })).toBe(
+      "signin",
+    );
+    expect(harnessStage(base, { state: "error", text: "Not logged in · Please run /login" })).toBe("signin");
   });
 
   test("only harnesses known to be signed in turn on by themselves", () => {
@@ -72,17 +76,19 @@ describe("onboarding stages", () => {
 describe("onboarding gates", () => {
   test("continue waits for something a thread can start on", () => {
     const s = snap([base, claude, gemini]);
-    expect(continueBlocker(s, groupForOnboarding(s.harnesses, none))).toBe("Turn on a harness to continue.");
+    expect(continueBlocker(s, groupForOnboarding(s.harnesses, none), none)).toBe(
+      "Turn on a harness to continue.",
+    );
     const signedOut = snap([claude, gemini]);
-    expect(continueBlocker(signedOut, groupForOnboarding(signedOut.harnesses, none))).toBe(
+    expect(continueBlocker(signedOut, groupForOnboarding(signedOut.harnesses, none), none)).toBe(
       "Sign in to Claude Code to continue.",
     );
     const bare = snap([gemini]);
-    expect(continueBlocker(bare, groupForOnboarding(bare.harnesses, none))).toBe(
+    expect(continueBlocker(bare, groupForOnboarding(bare.harnesses, none), none)).toBe(
       "Install a harness to continue.",
     );
     const on = snap([{ ...base, enabled: true }]);
-    expect(continueBlocker(on, groupForOnboarding(on.harnesses, none))).toBeNull();
+    expect(continueBlocker(on, groupForOnboarding(on.harnesses, none), none)).toBeNull();
   });
 
   test("setup never suggests a harness that is off", () => {
@@ -92,14 +98,26 @@ describe("onboarding gates", () => {
           { ...base, enabled: true },
           { ...claude, auth: "ok" },
         ]),
+        none,
       ).harness,
     ).toBe("codex");
-    expect(setupDefault(snap([{ ...claude, auth: "ok", enabled: true }, base])).harness).toBe("claude-code");
+    expect(setupDefault(snap([{ ...claude, auth: "ok", enabled: true }, base]), none).harness).toBe(
+      "claude-code",
+    );
+  });
+
+  test("a harness whose check asked for a sign-in is not offered", () => {
+    const s = snap([{ ...base, enabled: true }]);
+    const failed = () => ({ state: "error" as const, text: "needs you to sign in first" });
+    expect(defaultChoices(s, failed)).toEqual([]);
+    expect(continueBlocker(s, groupForOnboarding(s.harnesses, failed), failed)).toBe(
+      "Sign in to Codex to continue.",
+    );
   });
 
   test("the defaults page offers only harnesses a thread can start on", () => {
     const s = snap([{ ...base, enabled: true }, { ...claude, enabled: true }, opencode, gemini]);
-    expect(defaultChoices(s).map((h) => h.id)).toEqual(["codex"]);
+    expect(defaultChoices(s, none).map((h) => h.id)).toEqual(["codex"]);
   });
 });
 
@@ -116,7 +134,12 @@ describe("install and labels", () => {
   test("the status line names the next step", () => {
     expect(stageLabel({ ...base, version: "0.1" }, "ready", undefined)).toBe("Ready · 0.1");
     expect(stageLabel(claude, "signin", undefined)).toBe("Sign in needed");
+    const two = [
+      { id: "a", name: "A", config_dir: "/a", auth: "ok" as const },
+      { id: "b", name: "B", config_dir: "/b", auth: "ok" as const },
+    ];
+    expect(stageLabel({ ...base, version: "0.1", accounts: two }, "ready", undefined)).toBe("2 accounts");
     expect(stageLabel(claude, "signin", "signin")).toBe("Waiting for sign-in…");
-    expect(stageLabel(gemini, "install", "install")).toBe("Installing in Terminal…");
+    expect(stageLabel(gemini, "install", "install")).toBe("Waiting for install…");
   });
 });
