@@ -157,10 +157,6 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
     if (saved.status === "done") go("done");
   };
 
-  const later = async () => {
-    if (await completeOnboarding(false)) onClose();
-  };
-
   const startThread = () => {
     onClose();
     startNewThreadFromContext();
@@ -181,7 +177,7 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
     primary.run();
   };
 
-  const canLeave = !!snapshot?.onboarded;
+  const canLeave = !firstRun || step === "done";
   const copy = COPY[step];
   const progress = Math.min(ONBOARDING_STEPS.indexOf(step), 2);
   const found = snapshot ? foundHarnesses(snapshot) : [];
@@ -252,10 +248,6 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
             {canLeave && step !== "done" ? (
               <Pill quiet onClick={onClose}>
                 Cancel
-              </Pill>
-            ) : firstRun && (step === "welcome" || step === "harnesses") ? (
-              <Pill quiet onClick={() => void later()}>
-                Set up later
               </Pill>
             ) : null}
             {step === "harnesses" && (

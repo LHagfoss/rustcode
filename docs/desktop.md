@@ -513,7 +513,9 @@ React UI (webview)  ──Transport──▶  Tauri shell (src-tauri)  ──std
   shown to copy. *Sign in* runs the harness's own login. A harness waiting on
   either is checked again when the window regains focus and every 10 s.
   Defaults offer only harnesses that are on and passed their last check.
-  *Run setup* in Settings opens it at the harness page.
+  A first run cannot be closed or skipped until it is done: no *Set up
+  later*, and Escape and a click outside do nothing. *Run setup* in Settings
+  opens it at the harness page, with *Cancel*.
 - **Settings › Harnesses.** Every harness is detected again (installed, signed in, version, each account's sign-in) when the page opens and whenever the window regains focus (`useAutoDetect`, at most once in three seconds); no start of a harness is involved. *New threads start on* comes first and saves as
   it changes (no Save button); picking an external harness lists its
   models at once (`ensureHarnessModels`). Under it, *Harnesses*: one
