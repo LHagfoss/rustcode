@@ -23,4 +23,14 @@ describe("themes", () => {
     expect(resolveTheme(snap, "night", "light").name).toBe("light");
     expect(resolveTheme(null, "missing", "dark").name).toBe("rustcode");
   });
+
+  test("keeps the cached theme at start-up until the engine lists its themes", () => {
+    const night = parseThemes({ active: "night", themes: [{ name: "night", mode: "dark", tokens: {} }] })
+      .themes[0]!;
+    expect(resolveTheme(null, "night", "dark", night).name).toBe("night");
+    expect(resolveTheme(null, "night", "light", night).name).toBe("light");
+    expect(resolveTheme(null, "other", "dark", night).name).toBe("rustcode");
+    const listed = parseThemes({ active: "rustcode", themes: BUILTIN_THEMES as never });
+    expect(resolveTheme(listed, "night", "dark", night).name).toBe("rustcode");
+  });
 });

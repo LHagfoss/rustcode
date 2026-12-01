@@ -125,6 +125,11 @@ export class HoverTips {
     if (this.#open === id) this.#hide();
   }
 
+  /** Something opened over every target (the command palette): no tip stays or appears behind it. */
+  dismissAll(): void {
+    this.#hide();
+  }
+
   /** The target is gone (it unmounted, or its row was dragged away): nothing waits for it. */
   forget(id: TipId): void {
     if (this.#waiting === id) this.#cancelOpen();
@@ -177,6 +182,12 @@ export class HoverTips {
 export type TipTrack = "tooltip" | "card";
 
 const TRACKS: Record<TipTrack, HoverTips> = { tooltip: new HoverTips(), card: new HoverTips() };
+
+/** Puts out every tooltip and hover card, open or still waiting, for a surface that opens over
+ * them all: a tip that appeared on top would take its Escape. */
+export function dismissAllTips(): void {
+  for (const tips of Object.values(TRACKS)) tips.dismissAll();
+}
 
 /** The tips of one track: a tooltip waits behind a tooltip, a hover card behind a hover card. */
 export function tipTrack(track: TipTrack): HoverTips {

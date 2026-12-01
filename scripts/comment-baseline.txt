@@ -157,7 +157,7 @@
 3 apps/desktop/src/lib/systemSetup.ts
 2 apps/desktop/src/lib/theme.ts
 1 apps/desktop/src/lib/themes.test.ts
-9 apps/desktop/src/lib/themes.ts
+8 apps/desktop/src/lib/themes.ts
 4 apps/desktop/src/lib/title.test.ts
 1 apps/desktop/src/lib/title.ts
 2 apps/desktop/src/lib/toastDrag.test.ts
@@ -572,7 +572,7 @@
 157 apps/desktop/src/ui/Transcript.tsx
 9 apps/desktop/src/ui/TurnChanges.tsx
 27 apps/desktop/src/ui/TurnTrace.tsx
-10 apps/desktop/src/ui/Updates.tsx
+6 apps/desktop/src/ui/Updates.tsx
 4 apps/desktop/src/ui/UsagePage.test.ts
 60 apps/desktop/src/ui/UsagePage.tsx
 5 apps/desktop/src/ui/Viz.tsx
