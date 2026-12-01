@@ -1,3 +1,34 @@
+## [v1.59.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.59.0) - 2026-12-01
+
+### Features
+### New
+- New Machines screen in the sidebar lists every machine with its live CPU, memory, network and disk, and which harnesses each has. Click a thread's Machine row, or the activity button in Settings › Machines, to open it. The stats card also shows the engine's own memory use and runtime lag. (#4681, #4683, #4684, #4692)
+- Share dashboard layouts with agents, add custom text cards, choose full-width cards, preview changes with Done and Cancel, and restore earlier layouts. (#4676, #4677)
+- Add harness lists 13 more coding agents (Copilot CLI, Grok, Devin, Goose, Qwen Code, Kimi and others), each filled in with one click, and the list can be filtered. (#4680)
+- New worktrees copy the gitignored files listed in `.worktreeinclude`. (#4689)
+- The chat recap is quieter: an age pill and a short summary of where the reply left off. (#4730)
+- Screens ease in when you open them from the sidebar. (#4714)
+
+### Faster
+- Long threads open about three times faster: icons no longer re-render on every row update. (#4721)
+- Streaming replies redraw less: the sidebar row, the details panel and the transcript's scroll state no longer re-render on every chunk, and typing uses less main-thread time with many threads. (#4717, #4718, #4722, #4723, #4724, #4727)
+- The ⌘K switcher opens and closes faster with many threads. (#4728)
+- The app's initial JavaScript bundle is 46.5% smaller. (#4682, #4703)
+
+### Fixes
+- The desktop shell recovers from macOS webview crashes, raises the open-file limit, avoids a Linux COLRv1 font crash, keeps Linux webview storage private and tightens its content policy. (#4679)
+- Mermaid diagrams fit the chat without nested scrollbars and support bundled flowchart icons. (#4706)
+- Project folders in the sidebar collapse reliably when you click the chevron. (#4726)
+- Secret requests link to where the key comes from, trim pasted whitespace and no longer leave a stuck line over the composer. (#4674)
+- Thread Info opens at a width that fits the window and can be resized wider. (#4675)
+- The sidebar's buttons line up with the macOS traffic lights. (#4671)
+- Clearer chat status updates, earlier updates that expand and collapse more easily, and long notices that wrap. (#4678, #4686)
+- Simpler Settings copy and usage details; the spend breakdown hides zero-cost rows. (#4687, #4688)
+- Handoff pills show account names, and link pills look the same across websites. (#4691, #4699)
+
+### Under the hood
+- CI pins actions to commit SHAs and launches release binaries before they ship. (#4711, #4715)
+- New CI guards: thread-switch memory leaks, data store performance budgets, SQLite query plans, WCAG contrast across themes, WebKit end-to-end runs, and many new end-to-end flows. (#4685, #4690, #4704, #4705, #4707, #4708, #4712, #4713, #4716, #4719, #4725, #4729)
 ## [v1.58.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.58.0) - 2026-11-30
 
 ### Features
