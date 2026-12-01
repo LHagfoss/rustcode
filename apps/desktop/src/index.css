@@ -935,33 +935,23 @@
   animation: rc-out 120ms ease-in forwards;
 }
 
-/*
- * What's New (ui/Updates.tsx): the one dialog that is its own card rather than a
- * panel, so it scales from 96% into place over 200ms and leaves the way it came.
- * `scale` and `opacity` only, and `scale` rather than `transform`, because the
- * card is centred with `translate`: the two properties do not fight. The closed
- * rule is what holds the dialog on screen until the exit has played.
- */
-@keyframes rc-whatsnew-in {
+@keyframes rc-whatsnew-timer {
   from {
-    opacity: 0;
-    scale: 0.96;
+    scale: 1 1;
   }
-}
-
-@keyframes rc-whatsnew-out {
   to {
-    opacity: 0;
-    scale: 0.96;
+    scale: 0 1;
   }
 }
 
-[role="dialog"].rc-whatsnew[data-state="open"] {
-  animation: rc-whatsnew-in 200ms var(--ease-snappy);
+.rc-whatsnew-timer {
+  animation: rc-whatsnew-timer linear forwards;
 }
 
-[role="dialog"].rc-whatsnew[data-state="closed"] {
-  animation: rc-whatsnew-out 140ms ease-in forwards;
+@media (prefers-reduced-motion: reduce) {
+  .rc-whatsnew-timer {
+    display: none;
+  }
 }
 
 /* Dialog overlays fade. */
@@ -1892,12 +1882,6 @@
 }
 :root[data-platform="linux"] .rc-toast-in-top {
   animation-name: rc-toast-in-top-flat;
-}
-:root[data-platform="linux"] [role="dialog"].rc-whatsnew[data-state="open"] {
-  animation-name: rc-fade;
-}
-:root[data-platform="linux"] [role="dialog"].rc-whatsnew[data-state="closed"] {
-  animation-name: rc-out;
 }
 
 /* Mermaid diagrams in replies (ui/MarkdownMedia.tsx): fit the column, flat like the rest of the chat. */
