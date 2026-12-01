@@ -850,7 +850,7 @@ tokio::task_local! {
     static WEBHOOK_SCRIPT_ENV: Vec<(String, String)>;
     /// The Loop notes of the job's past runs (`JobRunContext::memory`), set
     /// around each run so the Loop branch can put them in its prompt.
-    static LOOP_MEMORY: Vec<String>;
+    pub(crate) static LOOP_MEMORY: Vec<String>;
 }
 
 /// [`webhook_prompt`] for a delivery, with the event and delivery it came

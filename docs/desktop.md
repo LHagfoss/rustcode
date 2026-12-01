@@ -1233,7 +1233,7 @@ composer's keys stay outside the table.
 - **Loops** (formerly Jobs). The sidebar's *Loops* row (and ⌘K › *Show Loops*) opens
   `ui/Loops.tsx`: prompts the scheduler daemon runs once, on a schedule,
   manually, or from a webhook, each run in a fresh thread or one chosen thread
-  (`docs/daemon.md` › Jobs). The **Director** template makes a job that checks
+  (`docs/daemon.md` › Loops). The **Director** template makes a job that checks
   one stopped thread of its project each hour and messages it when the next
   move is obvious (`docs/daemon.md` › Director). Each card puts the job's name, project, schedule
   and latest outcome/verdict first with calm next-run timing underneath, and

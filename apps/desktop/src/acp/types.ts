@@ -130,7 +130,7 @@ export const Method = {
   scheduledCreate: "_rustcode/scheduled/create",
   scheduledDelete: "_rustcode/scheduled/delete",
   scheduledRun: "_rustcode/scheduled/run",
-  /** Jobs: scheduled, one-off, manual and webhook agent runs (`docs/daemon.md` › Jobs). */
+  /** Jobs: scheduled, one-off, manual and webhook agent runs (`docs/daemon.md` › Loops). */
   loopsList: "_rustcode/loops/list",
   loopsSave: "_rustcode/loops/save",
   workflowsSaved: "_rustcode/workflows/saved",

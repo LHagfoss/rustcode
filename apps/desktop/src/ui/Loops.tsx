@@ -1,6 +1,6 @@
 /**
  * Jobs (issues 3892, 3937): prompts the scheduler daemon runs once, on a schedule, manually, or
- * from a webhook, each run in a fresh thread or one chosen thread (docs/daemon.md › Jobs). Reached
+ * from a webhook, each run in a fresh thread or one chosen thread (docs/daemon.md › Loops). Reached
  * from the sidebar's Jobs row. Jobs live across the entire paired machine network: every connected
  * computer's scheduler is read and managed directly over ACP, and a hub's members remain reachable
  * too. Each job is a card with its agent, last result, schedule and next run; the card opens one

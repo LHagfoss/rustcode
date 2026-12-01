@@ -875,6 +875,36 @@ fn loop_action() -> JobAction {
     }
 }
 
+struct MemoryBackend(Arc<Mutex<Option<Vec<String>>>>);
+impl ActionBackend for MemoryBackend {
+    fn run(&self, _: JobAction, _: String, _: CancellationToken) -> ExecutionFuture {
+        let seen = self.0.clone();
+        Box::pin(async move {
+            *seen.lock().unwrap() = LOOP_MEMORY.try_with(Clone::clone).ok();
+            success(json!({"thread_id": "t-1"}))
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_loop_run_gets_its_past_notes() {
+    let seen = Arc::new(Mutex::new(None));
+    let executor = ActionExecutor::with_backend(
+        Arc::new(MemoryBackend(seen.clone())),
+        Duration::from_secs(30),
+    );
+    let mut run = context(loop_action());
+    run.memory = vec!["checked PRs 1-4".into()];
+    assert!(matches!(
+        executor.execute(run).await,
+        RunOutcome::Succeeded { .. }
+    ));
+    assert_eq!(
+        seen.lock().unwrap().as_deref(),
+        Some(&["checked PRs 1-4".to_owned()][..])
+    );
+}
+
 #[test]
 fn a_webhook_body_is_fenced_as_outside_data() {
     let prompt = webhook_prompt("Triage the issue", "{\"action\":\"opened\"}\n");
