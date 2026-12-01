@@ -721,10 +721,13 @@ export function DefaultsForm({
   snapshot,
   value,
   onChange,
+  choices,
 }: {
   snapshot: HarnessSnapshot;
   value: NewThreadChoice;
   onChange: (v: NewThreadChoice) => void;
+  /** The harnesses to offer; every one, with why it cannot run, when absent. */
+  choices?: Harness[];
 }) {
   const threads = useApp((s) => s.threads);
   const harness = snapshot.harnesses.find((h) => h.id === value.harness);
@@ -770,7 +773,7 @@ export function DefaultsForm({
           label="Harness"
           value={value.harness}
           onChange={(harnessId) => set({ harness: harnessId, model: null, effort: null })}
-          options={orderHarnesses(snapshot.harnesses).map((h) => {
+          options={orderHarnesses(choices ?? snapshot.harnesses).map((h) => {
             const reason = unavailableReason(h);
             const name = h.builtin ? `${h.name} (local)` : h.name;
             return { value: h.id, label: reason ? `${name} — ${reason}` : name, disabled: !!reason };

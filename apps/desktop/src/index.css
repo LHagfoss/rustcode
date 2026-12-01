@@ -733,6 +733,26 @@
   animation: rc-row-in 260ms var(--ease-snappy) both;
 }
 
+/* A setup page slides in from the side it was reached from (ui/Onboarding.tsx). */
+@keyframes rc-step-next {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+@keyframes rc-step-back {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+}
+.rc-step-next {
+  animation: rc-step-next 220ms var(--ease-snappy) both;
+}
+.rc-step-back {
+  animation: rc-step-back 220ms var(--ease-snappy) both;
+}
+
 /*
  * A steer takes a queued message out of the stack: it keeps its place and glides up toward the
  * transcript it was read in, fading as it goes (`ui/QueuedMessages.tsx` `LeavingQueuedRow`,
