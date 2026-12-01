@@ -43,6 +43,13 @@ export async function openInTerminal(command: string[], env?: [string, string][]
   return true;
 }
 
+/** Runs a harness's install hint in a terminal; the shell refuses anything but a known harness install. */
+export async function installInTerminal(command: string[]): Promise<boolean> {
+  if (!isTauri()) return false;
+  await invoke("open_install_terminal", { command });
+  return true;
+}
+
 export function canOpenTerminal(): boolean {
   return isTauri();
 }

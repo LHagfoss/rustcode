@@ -15,6 +15,9 @@ const LOGIN_TOOLS: &[&str] = &[
     "gh",
     "rc",
     "rustcode",
+    "agent",
+    "pi",
+    "perch",
 ];
 
 fn is_known_login_tool(tool: &str) -> bool {
@@ -171,7 +174,16 @@ pub fn open_login_terminal(
             return Err("Invalid environment.".into());
         }
     }
-    let line = login_line(&command, &env);
+    launch_in_terminal(&command, &env)
+}
+
+/// Opens a new terminal window running `command` with `env` prefixed. Callers
+/// validate both first: this runs exactly what it is given.
+pub(crate) fn launch_in_terminal(
+    command: &[String],
+    env: &[(String, String)],
+) -> Result<(), String> {
+    let line = login_line(command, env);
     #[cfg(target_os = "macos")]
     {
         // AppleScript string: escape backslashes and quotes.
@@ -190,7 +202,7 @@ pub fn open_login_terminal(
     {
         let quote = |word: &str| format!("'{}'", word.replace('\'', "''"));
         let mut script = String::new();
-        for (key, value) in &env {
+        for (key, value) in env {
             script.push_str(&format!("$env:{key} = {}; ", quote(value)));
         }
         script.push_str("& ");
@@ -215,7 +227,7 @@ pub fn open_login_terminal(
             .iter()
             .map(|(key, value)| format!("{key}={value}"))
             .collect();
-        args.extend(command);
+        args.extend(command.iter().cloned());
         for terminal in ["x-terminal-emulator", "gnome-terminal", "konsole"] {
             let separator = if terminal == "gnome-terminal" {
                 "--"
