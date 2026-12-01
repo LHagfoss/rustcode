@@ -140,6 +140,8 @@ export interface WhatsNew {
   version: string;
   notes: string | null;
   state: "loading" | "ready" | "error";
+  /** Opened from Settings › About: the card opens with every note and stays until closed. */
+  requested?: boolean;
 }
 
 export const useUpdates = create<UpdatesState>(() => ({
@@ -258,7 +260,9 @@ async function loadNotes(version: string) {
     whatsNew = { version, notes: null, state: "error" };
   }
   // Closed meanwhile, or another version's dialog opened: this answer is stale.
-  if (useUpdates.getState().whatsNew?.version === version) useUpdates.setState({ whatsNew });
+  const current = useUpdates.getState().whatsNew;
+  if (current?.version === version)
+    useUpdates.setState({ whatsNew: { ...whatsNew, requested: current.requested } });
 }
 
 /**
@@ -708,9 +712,9 @@ export function closeWhatsNew() {
 export async function showWhatsNew(version: string) {
   const notes = cachedNotes(version);
   if (notes) {
-    useUpdates.setState({ whatsNew: { version, notes, state: "ready" } });
+    useUpdates.setState({ whatsNew: { version, notes, state: "ready", requested: true } });
     return;
   }
-  useUpdates.setState({ whatsNew: { version, notes: null, state: "loading" } });
+  useUpdates.setState({ whatsNew: { version, notes: null, state: "loading", requested: true } });
   await loadNotes(version);
 }
