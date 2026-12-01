@@ -295,13 +295,16 @@ impl JobExecutor for ActionExecutor {
                 let child = cancellation.child_token();
                 // Dropping a future must also request cancellation of blocking adapters.
                 let _cancel_on_drop = child.clone().drop_guard();
-                let future = WEBHOOK_SCRIPT_ENV.scope(
-                    script_env.clone(),
-                    backend.run_job(
-                        action.clone(),
-                        session.clone(),
-                        job_id.clone(),
-                        child.clone(),
+                let future = LOOP_MEMORY.scope(
+                    memory.clone(),
+                    WEBHOOK_SCRIPT_ENV.scope(
+                        script_env.clone(),
+                        backend.run_job(
+                            action.clone(),
+                            session.clone(),
+                            job_id.clone(),
+                            child.clone(),
+                        ),
                     ),
                 );
                 tokio::pin!(future);
@@ -644,7 +647,7 @@ impl ActionBackend for ProductionActions {
                         effort,
                         read_only,
                         thread_id,
-                        memory,
+                        memory: LOOP_MEMORY.try_with(Clone::clone).unwrap_or_default(),
                     };
                     loop_outcome(
                         crate::orchestration::local_threads::run_loop_thread(run, cancellation)
@@ -845,6 +848,9 @@ tokio::task_local! {
     /// around a Loop run that a webhook started; every other shell run sees
     /// none.
     static WEBHOOK_SCRIPT_ENV: Vec<(String, String)>;
+    /// The Loop notes of the job's past runs (`JobRunContext::memory`), set
+    /// around each run so the Loop branch can put them in its prompt.
+    static LOOP_MEMORY: Vec<String>;
 }
 
 /// [`webhook_prompt`] for a delivery, with the event and delivery it came
