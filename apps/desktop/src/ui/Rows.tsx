@@ -19,7 +19,6 @@ import { displayCommand } from "../lib/command";
 import { openPath } from "../lib/native";
 import { observeSize } from "../lib/resize";
 import { type ArgRow, type ToolBody, toolBody } from "../lib/toolBody";
-import { hasTimeline } from "../lib/trace";
 import { turnFlavor } from "../lib/workingMotion";
 import { splitReply } from "../smartui/splitReply";
 import { messageCollapses, splitImageMarkers, splitSlashCommand } from "../state/compose";
@@ -1051,10 +1050,9 @@ function NoticeIcon({ event }: { event?: PullRequestEvent }) {
 export function CompletionCard({ completion }: { completion: TurnCompletion }) {
   const [open, setOpen] = useState(false);
   const failed = completion.checks.filter((c) => c.outcome === "failed");
-  const passed = completion.checks.length > 0 && completion.checks.every((c) => c.outcome === "passed");
   // The files are what RustCode's own tools edited. An external harness edits on its own, so an
   // empty list does not mean nothing changed (the turn's Changes chip says what did): say nothing.
-  if (!completion.files.length && !completion.checks.length) return null;
+  if (!completion.files.length && !failed.length) return null;
   return (
     // A pill at the left, as wide as what it says; the files open under it.
     <div className="mb-2 text-callout">
@@ -1076,7 +1074,7 @@ export function CompletionCard({ completion }: { completion: TurnCompletion }) {
             />
           </button>
         ) : null}
-        {completion.files.length > 0 && (failed.length > 0 || passed) && (
+        {completion.files.length > 0 && failed.length > 0 && (
           <span aria-hidden className="text-fg-faint">
             ·
           </span>
@@ -1086,12 +1084,6 @@ export function CompletionCard({ completion }: { completion: TurnCompletion }) {
             <span className="flex items-center gap-1 font-medium text-caption text-danger">
               <CircleX size={12} />
               {failed.length === 1 ? "1 check failed" : `${failed.length} checks failed`}
-            </span>
-          </Tooltip>
-        ) : passed ? (
-          <Tooltip label={completion.checks.map((c) => c.command).join("\n")}>
-            <span className="flex items-center gap-1 font-medium text-caption text-success">
-              <CircleCheck size={12} /> Checks passed
             </span>
           </Tooltip>
         ) : null}
@@ -1229,7 +1221,6 @@ export function TurnEndRow({
   reply,
   completion,
   changes,
-  trace,
   folded,
   timeInFold,
   threadId,
@@ -1246,20 +1237,17 @@ export function TurnEndRow({
   completion?: TurnCompletion | null;
   /** The turn's checkpoint chip (Changes), when the harness reported no completion. */
   changes?: ReactNode;
-  /** The turn's Trace chip, when the app watched it run. */
-  trace?: ReactNode;
   /** The thread, so the footer's fork can copy its conversation. */
   threadId?: string;
   latest?: boolean;
 }) {
-  // The turn's only action row: outcome and time, the trace and changes chips, then copy and fork. The newest
+  // The turn's only action row: outcome and time, the changes chip, then copy and fork. The newest
   // answer keeps its actions in view; an older turn's fade in under the pointer or focus, in room
   // the row always keeps (docs/design.md › Type).
   const row = turnActions({ text: reply, at: item.at, threadId });
   const sideChat = useApp(
     (s) => s.sessions.find((session) => session.id === threadId)?.parent?.relationship === "side_chat",
   );
-  const traced = hasTimeline(item) && !!trace;
   // An empty turn that folded its work: its header already says the time, and there is no reply
   // to copy or fork, so a footer row of icons would sit over nothing.
   if (
@@ -1268,7 +1256,6 @@ export function TurnEndRow({
       reply,
       completion: !!completion,
       changes: !!changes,
-      trace: traced,
       outcome: item.outcome,
     })
   )
@@ -1292,7 +1279,6 @@ export function TurnEndRow({
         )}
       >
         {item.outcome === "cancelled" && !folded && <SquareStop size={12} />}
-        {traced && trace}
         {changes}
         {parts.length > 0 && (
           <span

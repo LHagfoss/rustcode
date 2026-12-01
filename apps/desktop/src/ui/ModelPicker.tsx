@@ -1296,7 +1296,7 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
         <button
           type="button"
           aria-label="Model"
-          className="flex h-[30px] min-w-0 items-center gap-1.5 rounded-full px-2 text-callout text-fg hover:bg-fill data-[state=open]:bg-fill-strong"
+          className="flex h-8 min-w-0 items-center gap-1.5 rounded-full bg-fill-subtle px-3 text-callout text-fg hover:bg-fill data-[state=open]:bg-fill-strong"
         >
           <HarnessIcon id={harness?.id ?? "rustcode"} name={harness?.name} size={14} />
           <span className="flex h-[1lh] min-w-0 flex-wrap items-start gap-x-1.5 overflow-hidden">

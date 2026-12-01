@@ -25,7 +25,7 @@ import { PULL_LIMIT, usePullList } from "../state/pullQueries";
 import { engineBusy } from "../state/runState";
 import { showPanel, useApp, worktreeOf } from "../state/store";
 import { formatDuration, formatTokens, isLoading, isRunning, type TranscriptItem } from "../state/thread";
-import { relativeAge } from "../state/threadFormat";
+import { relativeAge, type TurnCompletion, turnCompletion } from "../state/threadFormat";
 import { splitThreadKey } from "../state/threadKeys";
 import { statusOf } from "../state/threadStatus";
 import { DelegatePreview, delegateBranchCount } from "./DelegateTree";
@@ -459,7 +459,8 @@ function TurnsSection({
 }) {
   const turns = useMemo(() => [...oldestFirst].reverse(), [oldestFirst]);
   const [open, setOpen] = useState<string | null>(null);
-  const items = useApp((s) => (open ? s.threads[threadId]?.items : undefined)) ?? NO_ITEMS;
+  const items = useApp((s) => s.threads[threadId]?.items) ?? NO_ITEMS;
+  const checks = useMemo(() => turnChecks(items), [items]);
   const byEnd = useMemo(() => turnItemsByEnd(items, undefined, running), [items, running]);
   const ends = useMemo(() => {
     const map = new Map<string, Extract<TranscriptItem, { kind: "turnEnd" }>>();
@@ -531,6 +532,7 @@ function TurnsSection({
                     .join(" · ")}
                 </span>
               </span>
+              {checks.get(turn.id) && <TurnChecks checks={checks.get(turn.id)!} />}
               <ChevronRight size={14} className="shrink-0 text-fg-muted" />
             </button>
           );
@@ -550,6 +552,41 @@ function TurnsSection({
         />
       )}
     </Section>
+  );
+}
+
+type Checks = TurnCompletion["checks"];
+
+/** Each finished turn's checks, by the id of its end, for the turns that ran any. */
+function turnChecks(items: readonly TranscriptItem[]): Map<string, Checks> {
+  const map = new Map<string, Checks>();
+  items.forEach((item, index) => {
+    if (item.kind !== "turnEnd") return;
+    const checks = turnCompletion(items as TranscriptItem[], index)?.checks;
+    if (checks?.length) map.set(item.id, checks);
+  });
+  return map;
+}
+
+/** A turn's checks in one mark: green when they all passed, red with the count when some failed. */
+function TurnChecks({ checks }: { checks: Checks }) {
+  const failed = checks.filter((c) => c.outcome === "failed").length;
+  const passed = !failed && checks.every((c) => c.outcome === "passed");
+  if (!failed && !passed) return null;
+  return (
+    <Tooltip label={checks.map((c) => `${c.outcome === "failed" ? "✕" : "✓"} ${c.command}`).join("\n")}>
+      <span
+        role="img"
+        aria-label={failed ? `${failed} checks failed` : "Checks passed"}
+        className={cx(
+          "flex shrink-0 items-center gap-1 text-caption",
+          failed ? "text-danger" : "text-success",
+        )}
+      >
+        {failed ? <CircleX size={12} /> : <CircleCheck size={12} />}
+        {failed ? failed : null}
+      </span>
+    </Tooltip>
   );
 }
 

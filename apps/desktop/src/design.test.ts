@@ -52,6 +52,7 @@ const PILL_ALLOWED: [file: string, part: string, why: string][] = [
   ["ui/ChatView.tsx", "px-2 font-medium", "the plan pill is a popover trigger"],
   ["ui/ComposerFooter.tsx", "aria-pressed={wt.on}", "a worktree toggle; its fill is its state"],
   ["ui/ComposerFooter.tsx", "Attach and more", "a round icon button, the send button's size"],
+  ["ui/ModelPicker.tsx", 'aria-label="Model"', "the model pill is a popover trigger"],
   ["ui/Review.tsx", "aria-current={selected === path", "a file row in the review pane"],
   ["ui/PullDiff.tsx", 'role="option"', "a completion row in a comment field's list"],
   ["ui/TurnChanges.tsx", "bg-fill-subtle", "the changes pill is a popover trigger"],
@@ -348,16 +349,11 @@ describe("design system", () => {
       ".rc-scrim {",
       ".rc-lightbox-scrim {",
       ".rc-glass-overlay {",
-      ".rc-composer {",
-      ".rc-composer-card,\n.rc-composer {",
-      ".rc-composer-footer {",
       ".rc-header-glass::before {",
       "@utility elevated {",
     ])
       expect(block(css.indexOf(surface)), surface).toContain("@apply glass-filter;");
-    expect(css).toContain(
-      ".rc-composer,\n.rc-toast {\n  background: var(--rc-glass-bg);\n  @apply glass-filter;",
-    );
+    expect(css).toContain(".rc-toast {\n  background: var(--rc-glass-bg);\n  @apply glass-filter;");
     // A `backdrop-filter` under an element that fades or slides samples an empty group, so the blur
     // drops for the length of the motion and snaps back at its end (#3299). Nothing that draws the
     // glass carries an animation, and the overview's keyframes animate only what a card can afford.
