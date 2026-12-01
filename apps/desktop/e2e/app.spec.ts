@@ -48,3 +48,17 @@ test("opens Settings", async ({ page }) => {
   await expect(page.getByRole("navigation", { name: "Settings sections" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Notifications" })).toBeVisible();
 });
+
+test("the command palette keeps Tab inside and closes on a click outside", async ({ page }) => {
+  await page.getByRole("button", { name: "Search threads", exact: true }).click();
+  const palette = page.getByRole("dialog");
+  const search = palette.getByLabel("Search threads and actions");
+  await expect(search).toBeFocused();
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press("Shift+Tab");
+    expect(await palette.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  }
+  await page.mouse.click(20, 900);
+  await expect(palette).toHaveCount(0);
+  await expect(page.locator("body")).not.toHaveCSS("pointer-events", "none");
+});
