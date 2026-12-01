@@ -28,7 +28,7 @@ test("filters the harness list by name", async ({ page }) => {
 });
 
 test("searches the agent catalog and picks an agent", async ({ page }) => {
-  await harnesses(page).getByRole("button", { name: "Add harness" }).click();
+  await page.getByRole("button", { name: "Add harness" }).filter({ visible: true }).first().click();
   const agents = harnesses(page).getByRole("list", { name: "Agents" });
   await expect(agents.getByRole("button", { name: /^GitHub Copilot CLI/ })).toBeVisible();
 
