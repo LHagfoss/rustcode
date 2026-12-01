@@ -13,6 +13,7 @@ import {
   rememberHeight,
   SendGate,
   StreamPump,
+  Watchdog,
 } from "./host";
 import { kitHelpers } from "./kit";
 import {
@@ -145,6 +146,42 @@ describe("live views", () => {
     expect(haltOf("key")).toEqual({ kind: "failed", reason: "busy" });
     clearHalt("key");
     expect(haltOf("key")).toBeUndefined();
+  });
+});
+
+describe("the view watchdog", () => {
+  const tick = 500;
+  const watch = (start = 0) => new Watchdog(start, 5000, 3000, tick);
+
+  test("a page in sight that goes quiet for 3 seconds is stopped", () => {
+    const dog = watch();
+    dog.sign(0);
+    let verdict = null;
+    for (let now = tick; now <= 4000 && !verdict; now += tick) verdict = dog.check(now, true);
+    expect(verdict).toBe("stopped-answering");
+  });
+
+  test("a page that never answers did not load", () => {
+    const dog = watch();
+    let verdict = null;
+    for (let now = tick; now <= 6000 && !verdict; now += tick) verdict = dog.check(now, true);
+    expect(verdict).toBe("did-not-load");
+  });
+
+  test("a page out of sight or in a hidden window is not called busy", () => {
+    const dog = watch();
+    dog.sign(0);
+    for (let now = tick; now <= 20_000; now += tick) expect(dog.check(now, false)).toBeNull();
+    expect(dog.check(20_000 + tick, true)).toBeNull();
+  });
+
+  test("a check that came late blames the app, not the page", () => {
+    const dog = watch();
+    dog.sign(0);
+    expect(dog.check(tick, true)).toBeNull();
+    expect(dog.check(6000, true)).toBeNull();
+    dog.sign(6100);
+    expect(dog.check(6000 + tick, true)).toBeNull();
   });
 });
 

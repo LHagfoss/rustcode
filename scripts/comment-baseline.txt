@@ -553,7 +553,7 @@
 2 apps/desktop/src/ui/SidebarDensitySetting.tsx
 55 apps/desktop/src/ui/SidebarThreadRow.tsx
 2 apps/desktop/src/ui/SidebarToolbar.tsx
-43 apps/desktop/src/ui/SmartUIView.tsx
+42 apps/desktop/src/ui/SmartUIView.tsx
 18 apps/desktop/src/ui/StatisticsCharts.tsx
 29 apps/desktop/src/ui/StatisticsPage.tsx
 2 apps/desktop/src/ui/Status.tsx
