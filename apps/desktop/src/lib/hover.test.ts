@@ -134,6 +134,22 @@ describe("hover tip timing", () => {
     expect(store.isOpen(a)).toBe(false);
   });
 
+  test("a surface opening over everything puts out the open tip and the one still waiting", () => {
+    const { store, time } = tips();
+    store.enter(a);
+    time.advance(HOVER_OPEN_MS);
+    store.dismissAll();
+    expect(store.isOpen(a)).toBe(false);
+
+    store.leave(a);
+    time.advance(HOVER_SWITCH_MS * 2);
+    store.enter(b);
+    store.dismissAll();
+    time.advance(HOVER_OPEN_MS * 2);
+    expect(store.isOpen(b)).toBe(false);
+    expect(store.isArmed(b)).toBe(false);
+  });
+
   test("a target that goes away leaves no tip behind, and its neighbours still hand over", () => {
     const { store, time } = tips();
     store.enter(a);

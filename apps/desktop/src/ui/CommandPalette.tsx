@@ -8,6 +8,7 @@
 import { Dialog } from "radix-ui";
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { modelName, projectName } from "../acp/types";
+import { dismissAllTips } from "../lib/hover";
 import { openNewWindow } from "../lib/native";
 import { copyPromptLink, copyThreadLink } from "../state/deepLinks";
 import { PREF, usePref, useSidebarSort } from "../state/sidebarPrefs";
@@ -374,6 +375,9 @@ export function CommandPalette() {
   useEffect(() => {
     listRef.current?.querySelectorAll('[role="option"]')[index]?.scrollIntoView({ block: "nearest" });
   }, [index]);
+  useEffect(() => {
+    if (open) dismissAllTips();
+  }, [open]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a changed result order resets keyboard selection
   useEffect(() => {
