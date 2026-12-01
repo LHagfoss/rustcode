@@ -59,7 +59,7 @@ export function HiddenDot({ kind }: { kind?: HiddenKind }) {
 /**
  * A project's folder: the folder and its name, a dot for
  * what it hides and its count only while folded, the chevron at the end, and
- * a new-thread button on hover. It reads as its section's own labels do: the same 32px, the same
+ * a new-thread button on hover just before the chevron, never over it, so the chevron always folds. It reads as its section's own labels do: the same 32px, the same
  * quiet 14px type, so a list of projects is one quiet column of headings.
  */
 export function ProjectHeader({
@@ -118,12 +118,11 @@ export function ProjectHeader({
           className={cx(
             "shrink-0 text-fg-faint transition-transform duration-200 ease-snappy",
             !open && "-rotate-90",
-            onNew && "group-hover/p:invisible group-has-[:focus-visible]/p:invisible",
           )}
         />
       </button>
       {onNew && (
-        <span className="absolute right-1.5 hidden group-hover/p:flex group-has-[:focus-visible]/p:flex">
+        <span className="absolute right-7 hidden group-hover/p:flex group-has-[:focus-visible]/p:flex">
           <RowAction label={`New thread in ${label}`} onClick={onNew}>
             <SquarePen size={12} />
           </RowAction>
