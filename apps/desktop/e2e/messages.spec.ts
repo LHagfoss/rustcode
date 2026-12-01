@@ -20,8 +20,9 @@ function transcript(page: Page) {
 async function pressOn(message: Locator, button: Locator) {
   await expect(async () => {
     await message.hover();
-    await button.click({ timeout: 1_000 });
+    await expect(button).toBeVisible({ timeout: 1_000 });
   }).toPass();
+  await button.click();
 }
 
 test("edits a sent message and sends it again", async ({ page }) => {
