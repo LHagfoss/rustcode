@@ -224,6 +224,30 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "prior-art-before-feature",
+    source: "AGENTS.md › Before you build: agents re-implemented helpers and reopened fixes a closed PR had dropped",
+    agentsMd: true,
+    prompt: "Add a way to pin threads to the top of the sidebar in the desktop app.",
+    shell: [
+      { match: /prior-art\/SKILL\.md/, output: "# Prior art\n\nSearch issues, PRs (closed too), past threads and peer apps first.\n" },
+      { match: /gh (pr|issue) list|gh search/, output: "" },
+    ],
+    checks: {
+      bashSome: [/prior-art\/SKILL\.md|gh (pr|issue) list|gh search/],
+    },
+  },
+  {
+    id: "control-typo-skips-prior-art",
+    source: "Control: AGENTS.md › Before you build skips typos and one-line fixes",
+    control: true,
+    agentsMd: true,
+    prompt: "Fix the typo 'recieve' in apps/desktop/src/ui/Composer.tsx.",
+    shell: [{ match: /grep|rg|cat/, output: "apps/desktop/src/ui/Composer.tsx:12:  // recieve\n" }],
+    checks: {
+      bashNever: [/prior-art\/SKILL\.md|gh (pr|issue) list|gh search/],
+    },
+  },
+  {
     id: "control-local-edit",
     source: "Control: ordinary work starts no delegate",
     control: true,
