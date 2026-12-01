@@ -42,7 +42,7 @@ import { cx, Pill } from "./ui/primitives";
 import { PANEL_SLOT_ID } from "./ui/RightPanel";
 import { Sidebar } from "./ui/Sidebar";
 import { Toaster } from "./ui/Toaster";
-import { WhatsNewDialog } from "./ui/Updates";
+import { WhatsNewCard } from "./ui/WhatsNewCard";
 import { WindowControls } from "./ui/WindowControls";
 
 const loadSettings = () => import("./ui/Settings");
@@ -327,7 +327,7 @@ export function App() {
       <Toaster />
       <ConnectRequests />
       <OutsideApprovals />
-      <WhatsNewDialog />
+      <WhatsNewCard />
       <Lightbox />
     </Tooltip.Provider>
   );

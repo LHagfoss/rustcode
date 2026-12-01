@@ -1,15 +1,13 @@
-// The update row at the foot of the sidebar and the What's New dialog
+// The update row at the foot of the sidebar and the What's New notes
 // (state/updates.ts). The row shows only when a newer release is out; the
-// dialog once, after the app updated, with that release's notes.
+// notes in the What's New card (WhatsNewCard.tsx) once, after the app updated.
 
-import { Dialog } from "radix-ui";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { openExternal } from "../lib/native";
 import { parseReleaseNotes, splitPullRefs } from "../lib/releaseNotes";
 import { toast, useApp } from "../state/store";
 import {
   busyThreads,
-  closeWhatsNew,
   installNow,
   installNowLabel,
   installProgress,
@@ -38,10 +36,10 @@ import {
   Wrench,
 } from "./icons";
 import { Markdown } from "./Markdown";
-import { cx, Pill, Skeleton, Spinner } from "./primitives";
+import { cx, Skeleton, Spinner } from "./primitives";
 
 /** The repository the release pages and pull requests live in. */
-const REPO = "LHagfoss/rustcode";
+export const REPO = "LHagfoss/rustcode";
 
 export function UpdateRow() {
   const info = useUpdates((s) => s.info);
@@ -151,59 +149,13 @@ export function UpdateRow() {
   );
 }
 
-export function WhatsNewDialog() {
-  const whatsNew = useUpdates((s) => s.whatsNew);
-  // The card keeps its version and its notes while it scales away: closing clears `whatsNew` in
-  // the store, and the exit is drawn with the last answer rather than an empty dialog.
-  const [shown, setShown] = useState<WhatsNew | null>(whatsNew);
-  if (whatsNew && whatsNew !== shown) setShown(whatsNew);
-  if (!shown) return null;
-  const page = `https://github.com/${REPO}/releases/tag/v${shown.version}`;
-  return (
-    <Dialog.Root open={whatsNew !== null} onOpenChange={(open) => !open && closeWhatsNew()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="rc-overlay fixed inset-0 z-50 bg-bg/60" />
-        {/* The dialog rises and scales in through `rc-whatsnew` (index.css), 200ms, and leaves the
-            way it came; the class carries both, so the close holds until it has played. */}
-        <Dialog.Content className="elevated rc-whatsnew fixed overflow-hidden top-1/2 left-1/2 z-50 flex max-h-[min(640px,calc(100vh-80px))] w-[min(560px,calc(100vw-56px))] -translate-x-1/2 -translate-y-1/2 flex-col">
-          <header className="relative shrink-0 overflow-hidden px-5 pt-5 pb-4">
-            <ReleaseBanner />
-            <span className="relative flex size-9 items-center justify-center rounded-lg bg-accent/20 text-accent shadow-1">
-              <Sparkles size={16} />
-            </span>
-            <Dialog.Title className="relative mt-3 font-semibold text-title2">
-              What's new in {shown.version}
-            </Dialog.Title>
-            <Dialog.Description className="relative text-sub text-fg-muted">
-              RustCode updated. Here is what changed.
-            </Dialog.Description>
-          </header>
-          <div
-            aria-busy={shown.state === "loading"}
-            className="selectable min-h-0 flex-1 overflow-y-auto px-5 pb-3"
-          >
-            <Notes whatsNew={shown} page={page} />
-          </div>
-          <div className="rule-t [--rc-rule-inset:1.25rem] flex items-center gap-2 px-5 py-3">
-            <Pill onClick={() => openExternal(page)}>Release page</Pill>
-            <span className="flex-1" />
-            <Pill prominent onClick={closeWhatsNew}>
-              Continue
-            </Pill>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
-  );
-}
-
 /**
- * The dialog's body: the notes' own shape while the shell looks them up, then
+ * The What's New card's notes: the notes' own shape while the shell looks them up, then
  * the notes as one badge per category (lib/releaseNotes.ts), so a release reads
  * as what changed rather than as GitHub's generated pull request list.
  */
-function Notes({ whatsNew, page }: { whatsNew: WhatsNew; page: string }) {
-  // One parse per answer: a re-render (the pointer moving over the dialog) keeps it.
+export function Notes({ whatsNew, page }: { whatsNew: WhatsNew; page: string }) {
+  // One parse per answer: a re-render (the pointer moving over the card) keeps it.
   const notes = useMemo(
     () => (whatsNew.notes ? parseReleaseNotes(whatsNew.notes, REPO) : null),
     [whatsNew.notes],
@@ -269,7 +221,7 @@ function Note({ item }: { item: string }) {
  * The header's picture: a dot grid in the accent that fades out toward the
  * notes, over a soft accent wash, drawn in SVG so it follows the theme.
  */
-function ReleaseBanner() {
+export function ReleaseBanner() {
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 text-accent">
       <div className="absolute inset-0 bg-linear-to-b from-accent/18 to-transparent" />
