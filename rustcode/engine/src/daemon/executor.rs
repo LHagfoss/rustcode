@@ -11,6 +11,8 @@ pub struct JobRunContext {
     pub job: JobRecord,
     pub run: JobRunRecord,
     pub cancellation: CancellationToken,
+    /// A Loop's past "Loop note:" lines, newest first, for its next fresh run.
+    pub memory: Vec<String>,
 }
 
 /// Implementations must honor cancellation at safe action boundaries and report
@@ -61,8 +63,12 @@ pub(crate) fn loop_outcome(end: crate::orchestration::local_threads::LoopRunEnd)
             quiet,
             verdict,
             outcome,
+            note,
         } => {
             let mut body = serde_json::json!({ "thread_id": thread_id });
+            if let Some(note) = note {
+                body["note"] = serde_json::json!(note);
+            }
             if quiet {
                 body["quiet"] = serde_json::json!(true);
             }
@@ -205,6 +211,7 @@ impl JobExecutor for ActionExecutor {
                     .unwrap_or_else(|| format!("daemon-{}", context.job.id)),
             };
             let cancellation = context.cancellation;
+            let memory = context.memory;
             let mut delivery = None;
             let (action, interval, max_runs, deadline, stop_on_change) = match context.job.action {
                 JobAction::Poll {
@@ -637,6 +644,7 @@ impl ActionBackend for ProductionActions {
                         effort,
                         read_only,
                         thread_id,
+                        memory,
                     };
                     loop_outcome(
                         crate::orchestration::local_threads::run_loop_thread(run, cancellation)

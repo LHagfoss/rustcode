@@ -107,9 +107,10 @@ daemon for them: when it is stopped, `list_jobs` says `daemon_running: false`
 with a `hint` (start it from Jobs in the app, or `rc daemon start`), and
 the other calls refuse with the same reason.
 
-The user-facing name for all of this is **Jobs**: the app's page, its dialog,
-the CLI (`rc jobs`), agent instructions and MCP tool names use "job" (once,
-recurring, manual or webhook-triggered). Internal daemon persistence
+The user-facing name for all of this is **Loops** (it was **Jobs**): the
+app's page and its dialog say "loop". The CLI (`rc jobs`, alias `rc loops`),
+agent instructions and MCP tool names still use "job" (once, recurring,
+manual or webhook-triggered), with `loops` and `*_loop` aliases. Internal daemon persistence
 (`JobStore`, `daemon/jobs.sqlite`), wire action `"type": "loop"`, ACP
 `_rustcode/loops/*` routes and legacy tool/CLI aliases keep their names for
 existing callers.
@@ -171,8 +172,16 @@ login while named accounts exist.
   `"quiet": true`; the page says "Nothing to report" and the review list
   leaves it out. For non-quiet runs, the opening prose line (or a Smart UI
   view's title when the reply opens with a fenced block) is captured as
-  `verdict` in the run output and shown on the Jobs page and Review tab. A
+  `verdict` in the run output and shown on the Loops page and Review tab. A
   job's own thread is never archived.
+- **Loop memory.** A fresh-thread run's prompt ends by asking for one final
+  line that starts with “Loop note:” and says what the run covered and found.
+  The scheduler keeps that line as `note` in the run output, and the next
+  fresh run's prompt lists the newest 20 notes (newest first, up to 10,000
+  bytes, from the last 100 runs) so it skips what earlier runs covered. The
+  Loops page shows each run's note under its result. Loops that reuse one
+  thread already keep their history there, and hub Loops run on another
+  machine, so neither gets notes.
 - **Transient retries before pausing.** Transient failures (timeouts, rate
   limits, 502/503/504, connection resets) retry with backoff according to the
   job's `retry_policy` before counting toward the three-failure auto-pause.

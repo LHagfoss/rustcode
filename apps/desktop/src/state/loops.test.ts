@@ -320,6 +320,7 @@ describe("reviewItems", () => {
               state: "succeeded",
               outcome: "attention",
               verdict: "Budget hit **3M tokens** on `main`",
+              note: "checked the token budget on main",
               tokens: 3_000_000,
               costUsd: 1.42,
             },
@@ -330,6 +331,7 @@ describe("reviewItems", () => {
     const first = parsed.loops[0]?.runs[0];
     expect(first?.verdict).toBe("Budget hit 3M tokens on main");
     expect(first?.outcome).toBe("attention");
+    expect(first?.note).toBe("checked the token budget on main");
     expect(first?.tokens).toBe(3_000_000);
     expect(first?.costUsd).toBe(1.42);
   });

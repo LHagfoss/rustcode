@@ -269,6 +269,11 @@ export function RunList({
               >
                 {detailedRunText(run)}
               </p>
+              {run.note && (
+                <p className="line-clamp-2 break-words text-caption text-fg-faint" title={run.note}>
+                  Remembered: {run.note}
+                </p>
+              )}
             </div>
           );
           return (

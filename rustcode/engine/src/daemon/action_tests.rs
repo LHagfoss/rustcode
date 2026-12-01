@@ -345,6 +345,7 @@ fn context(action: JobAction) -> JobRunContext {
             input: None,
         },
         cancellation: CancellationToken::new(),
+        memory: Vec::new(),
     }
 }
 fn executor(results: Vec<RunOutcome>) -> (ActionExecutor, Arc<MockActions>) {
@@ -960,6 +961,7 @@ fn a_loop_run_records_its_thread_and_skip_reason() {
         quiet: false,
         verdict: None,
         outcome: None,
+        note: None,
     }) {
         RunOutcome::Succeeded { output, .. } => {
             assert_eq!(output.as_deref(), Some(r#"{"thread_id":"t-1"}"#));
@@ -971,6 +973,7 @@ fn a_loop_run_records_its_thread_and_skip_reason() {
         quiet: false,
         verdict: Some("CI broke on main: test_x fails.".into()),
         outcome: Some(VerdictKind::Attention),
+        note: Some("checked main CI; test_x fails".into()),
     }) {
         RunOutcome::Succeeded { summary, output } => {
             assert_eq!(summary, "CI broke on main: test_x fails.");
@@ -979,6 +982,7 @@ fn a_loop_run_records_its_thread_and_skip_reason() {
                 output,
                 json!({
                     "thread_id": "t-5",
+                    "note": "checked main CI; test_x fails",
                     "outcome": "attention",
                     "verdict": "CI broke on main: test_x fails."
                 })
@@ -991,6 +995,7 @@ fn a_loop_run_records_its_thread_and_skip_reason() {
         quiet: false,
         verdict: Some("daily-dev MCP is not connected".into()),
         outcome: Some(VerdictKind::Blocked),
+        note: None,
     }) {
         RunOutcome::Succeeded { summary, output } => {
             assert_eq!(summary, "daily-dev MCP is not connected");
@@ -1011,6 +1016,7 @@ fn a_loop_run_records_its_thread_and_skip_reason() {
         quiet: true,
         verdict: None,
         outcome: None,
+        note: None,
     }) {
         RunOutcome::Succeeded { summary, output } => {
             assert!(summary.contains("nothing"));

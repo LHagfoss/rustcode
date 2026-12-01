@@ -1230,7 +1230,7 @@ composer's keys stay outside the table.
   any harness, or in a worktree), board, review, mark for review, settle the
   open thread (unsettle it while it is settled),
   compare a fan-out, panels, every Settings page, appearance, restart.
-- **Jobs**. The sidebar's *Jobs* row (and ⌘K › *Show Jobs*) opens
+- **Loops** (formerly Jobs). The sidebar's *Loops* row (and ⌘K › *Show Loops*) opens
   `ui/Loops.tsx`: prompts the scheduler daemon runs once, on a schedule,
   manually, or from a webhook, each run in a fresh thread or one chosen thread
   (`docs/daemon.md` › Jobs). The **Director** template makes a job that checks
@@ -1238,14 +1238,15 @@ composer's keys stay outside the table.
   move is obvious (`docs/daemon.md` › Director). Each card puts the job's name, project, schedule
   and latest outcome/verdict first with calm next-run timing underneath, and
   expands across the full row header to show the prompt, pre-check script,
-  agent/access/timezone chips and timestamped run history with durations;
+  agent/access/timezone chips and timestamped run history with durations and
+  each run's Loop note (*Remembered: …*, `docs/daemon.md` › Loop memory);
   active runs show a **Stop** button (`_rustcode/loops/cancel`), and the
   overflow menu holds Edit, Duplicate, Open last run and Delete. A job the
   daemon paused after three failed runs (or immediately on a signed-out login)
   says why under its row. *Review* lists the last seven days' failed runs and
   runs whose thread is still open (not archived), showing each run's captured
-  verdict; *Mark reviewed* clears one (kept in app storage). *New job* / *Edit
-  job* (`ui/LoopDialog.tsx`) offers quick starter templates (CI watch, Security
+  verdict; *Mark reviewed* clears one (kept in app storage). *New loop* / *Edit
+  loop* (`ui/LoopDialog.tsx`) offers quick starter templates (CI watch, Security
   sweep, Issue triage, Perf & tech debt) and takes a name, project, prompt, an
   optional pre-check script (the agent starts only when it prints something), a
   schedule preset (`Hourly`, `Daily`, `Monthly`, `Once`, `Cron`, `Manual`) with
