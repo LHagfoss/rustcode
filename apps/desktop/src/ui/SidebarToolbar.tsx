@@ -70,7 +70,7 @@ export function SidebarToolbar() {
         >
           <LayoutGrid size={14} />
         </NavRow>
-        <NavRow label="Jobs" current={view === "loops"} onClick={() => setView({ kind: "loops" })}>
+        <NavRow label="Loops" current={view === "loops"} onClick={() => setView({ kind: "loops" })}>
           <Repeat size={14} />
         </NavRow>
         <NavRow label="Machines" current={view === "machines"} onClick={() => setView({ kind: "machines" })}>

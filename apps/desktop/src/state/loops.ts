@@ -41,6 +41,8 @@ export interface LoopRun {
   verdict?: string;
   /** Structured classification of a finished run's verdict. */
   outcome?: LoopRunOutcome;
+  /** The run's "Loop note:" line: what it covered, which later runs are given. */
+  note?: string;
   /** The run found nothing for the user, and its thread was archived. */
   quiet?: boolean;
   /** Why the run started nothing: the app was closed, or the loop's thread was busy. */
@@ -186,6 +188,7 @@ function runOf(value: Json): LoopRun | null {
     threadId: str(raw.threadId),
     verdict,
     outcome: outcomeOf(raw.outcome),
+    note: str(raw.note) || undefined,
     quiet: bool(raw.quiet) ?? false,
     skipped: str(raw.skipped),
     silent: bool(raw.silent) ?? false,
@@ -711,14 +714,14 @@ export function crossPlatformPathWarning({
   if (isLinuxTarget) {
     const match = MACOS_PATH_RE.exec(combined);
     if (match?.[1]) {
-      return `This job targets a Linux machine, but mentions macOS path ${match[1]}. Use a Linux path or a path relative to the project folder.`;
+      return `This loop targets a Linux machine, but mentions macOS path ${match[1]}. Use a Linux path or a path relative to the project folder.`;
     }
   }
   const isMacTarget = platform === "macos" || trimmedWorkspace.startsWith("/Users/");
   if (isMacTarget) {
     const match = LINUX_HOME_PATH_RE.exec(combined);
     if (match?.[1]) {
-      return `This job targets a macOS machine, but mentions Linux path ${match[1]}. Use a macOS path or a path relative to the project folder.`;
+      return `This loop targets a macOS machine, but mentions Linux path ${match[1]}. Use a macOS path or a path relative to the project folder.`;
     }
   }
   return null;

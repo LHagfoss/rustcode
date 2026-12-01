@@ -203,7 +203,7 @@ export async function updateLoop(
     caller: caller.id,
     callerTitle: caller.title,
     target: label,
-    detail: `Update job “${label}”:\n${changes.join("\n")}`,
+    detail: `Update loop “${label}”:\n${changes.join("\n")}`,
   });
   if (no) return failureJson(no);
 
@@ -269,7 +269,7 @@ async function scheduledTaskName(id: string): Promise<string> {
   const task = tasks.find((entry) => obj(entry)?.id === id);
   const name = str(obj(task)?.name);
   const workspace = str(obj(task)?.workspace);
-  if (!name && !workspace) return "that job";
+  if (!name && !workspace) return "that loop";
   return `“${name ?? id}”${workspace ? `, which runs in ${workspace}` : ""}`;
 }
 

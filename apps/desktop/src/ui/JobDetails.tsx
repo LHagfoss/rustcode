@@ -512,7 +512,7 @@ export function JobDetails({
                       <p className="max-w-xs text-caption text-fg-muted">
                         {next !== undefined
                           ? `Scheduled for ${FULL_RUN_FORMAT.format(next)}. Use Run now to try it right away.`
-                          : "Use Run now above whenever you want to run this job."}
+                          : "Use Run now above whenever you want to run this loop."}
                       </p>
                       {!running && (
                         <div className="pt-1">
