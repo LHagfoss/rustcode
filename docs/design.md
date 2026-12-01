@@ -161,7 +161,7 @@ the shadow where it floats), not by a line drawn round it.
   match its padding, e.g. `[--rc-rule-inset:0.75rem]`). `menuSeparator`
   is `mx-2` to line up with a menu row's text. A separator inside a padded
   parent is already inset by that padding and keeps a plain `border-t`.
-- A panel nested in a rounded surface (the model card's effort column) is
+- A panel nested in a rounded surface (the model card's effort foot) is
   inset by the surface's padding, takes the step below its radius and has
   no edge line of its own.
 - Raised surfaces get their edge from `--rc-shadow-*`, which includes a 1px
@@ -329,8 +329,9 @@ Reduce transparency.
 
 ## Spacing
 
-The model picker puts its effort and account control above the search and model list,
-inset 12px from the card edges. The card stays fixed while its model list scrolls.
+The model picker puts its effort and account control under the model list, in a
+`bg-fill-subtle` inset 6px from the card edges with 12px of padding. Only the model list
+scrolls.
 
 One scale, on Tailwind's 4px grid: every screen takes its gaps and insets from
 it, and `design.test.ts` fails on a half step that sits between two of them
