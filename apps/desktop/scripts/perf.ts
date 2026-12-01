@@ -495,12 +495,14 @@ await evaluate(
   `window.__perf.until(() => document.querySelector('input[aria-label="Search threads and actions"]'))`,
 );
 await evaluate("window.__perf.reset()");
-for (const key of "thread 4") {
-  await cdp("Input.dispatchKeyEvent", { type: "keyDown", key, text: key });
-  await cdp("Input.dispatchKeyEvent", { type: "keyUp", key });
-  await Bun.sleep(80);
-}
-await Bun.sleep(300);
+await profiled("switcher", async () => {
+  for (const key of "thread 4") {
+    await cdp("Input.dispatchKeyEvent", { type: "keyDown", key, text: key });
+    await cdp("Input.dispatchKeyEvent", { type: "keyUp", key });
+    await Bun.sleep(80);
+  }
+  await Bun.sleep(300);
+});
 {
   const p = await probe();
   put("switcher.keyToFrameP95Ms", stat(p.keys).p95);

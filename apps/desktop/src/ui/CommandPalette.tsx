@@ -6,7 +6,7 @@
 // projects and this one.
 
 import { Dialog } from "radix-ui";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { modelName, projectName } from "../acp/types";
 import { openNewWindow } from "../lib/native";
 import { copyPromptLink, copyThreadLink } from "../state/deepLinks";
@@ -480,6 +480,7 @@ export function CommandPalette() {
   return (
     <Dialog.Root
       open={open}
+      modal={false}
       onOpenChange={(o) => {
         setSwitcher(o);
         if (!o) {
@@ -489,9 +490,11 @@ export function CommandPalette() {
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="rc-overlay fixed inset-0 z-40 bg-bg/60" />
+        <div data-state={open ? "open" : "closed"} className="rc-overlay fixed inset-0 z-40 bg-bg/60" />
         <Dialog.Content
           aria-describedby={undefined}
+          aria-modal
+          onKeyDownCapture={keepTabInside}
           className="elevated fixed top-[max(72px,14vh)] left-1/2 z-50 flex w-[min(620px,calc(100vw-56px))] -translate-x-1/2 flex-col overflow-hidden rc-in"
           onKeyDown={(e) => {
             if (
@@ -621,4 +624,28 @@ export function CommandPalette() {
       </Dialog.Portal>
     </Dialog.Root>
   );
+}
+
+/**
+ * Tab and Shift+Tab wrap at the palette's edges. The dialog is non-modal so that Radix does not set
+ * `pointer-events: none` on `body`, which restyles the whole app (about 220 ms with 500 threads) on
+ * open and again on close; the overlay already covers the app, and this keeps the focus trap.
+ */
+function keepTabInside(e: KeyboardEvent<HTMLDivElement>) {
+  if (e.key !== "Tab") return;
+  const focusable = [
+    ...e.currentTarget.querySelectorAll<HTMLElement>(
+      "input:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex='-1']), a[href]",
+    ),
+  ];
+  const first = focusable[0];
+  const last = focusable.at(-1);
+  if (!first || !last) return;
+  if (e.shiftKey && document.activeElement === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault();
+    first.focus();
+  }
 }
