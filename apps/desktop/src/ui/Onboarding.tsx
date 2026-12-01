@@ -193,10 +193,10 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
             e.preventDefault();
             primaryRef.current?.focus();
           }}
-          className="elevated fixed top-1/2 left-1/2 z-50 flex h-[min(620px,calc(100vh-56px))] w-[min(760px,calc(100vw-56px))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rc-in"
+          className="elevated fixed top-1/2 left-1/2 z-50 flex h-[min(480px,calc(100vh-56px))] w-[min(760px,calc(100vw-56px))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rc-in"
           onEscapeKeyDown={(e) => !canLeave && e.preventDefault()}
         >
-          <div className="flex items-center gap-3 px-6 pt-6">
+          <div className="flex items-center gap-3 px-6 pt-5">
             <img src="/icon.png" alt="" className="size-10" />
             <div className="min-w-0 flex-1">
               <Dialog.Title className="font-semibold text-title2">{copy.title}</Dialog.Title>
@@ -219,7 +219,7 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
           <div
             key={step}
             className={cx(
-              "min-h-0 flex-1 overflow-y-auto px-6 py-5",
+              "min-h-0 flex-1 overflow-y-auto px-6 py-4",
               direction > 0 ? "rc-step-next" : "rc-step-back",
             )}
           >
@@ -281,7 +281,7 @@ const NEXT: [string, string][] = [
 
 function Welcome({ found, loading }: { found: Harness[]; loading: boolean }) {
   return (
-    <div className="flex h-full flex-col justify-center gap-6">
+    <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-1.5">
         <p className="text-body">A harness is the coding agent that runs a thread.</p>
         <p className="text-callout text-fg-muted">

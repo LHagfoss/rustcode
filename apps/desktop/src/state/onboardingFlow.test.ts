@@ -133,7 +133,7 @@ describe("install and labels", () => {
 
   test("the status line names the next step", () => {
     expect(stageLabel({ ...base, version: "0.1" }, "ready", undefined)).toBe("Ready · 0.1");
-    expect(stageLabel(claude, "signin", undefined)).toBe("Sign in needed");
+    expect(stageLabel(claude, "signin", undefined)).toBe("Signed out");
     const two = [
       { id: "a", name: "A", config_dir: "/a", auth: "ok" as const },
       { id: "b", name: "B", config_dir: "/b", auth: "ok" as const },

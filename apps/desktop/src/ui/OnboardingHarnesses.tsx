@@ -152,32 +152,26 @@ function SetupCard({ harness, stage, waits }: { harness: Harness; stage: Harness
   return (
     <div
       className={cx(
-        "flex flex-col gap-3 rounded-lg p-3 rc-row-in",
+        "flex items-center gap-3 rounded-lg p-3 rc-row-in",
         stage === "ready" && harness.enabled ? "bg-fill" : "bg-fill-subtle",
       )}
     >
-      <div className="flex items-start gap-3">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-fill">
-          <HarnessIcon id={harness.id} name={harness.name} size={16} />
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate font-semibold text-callout">{harness.name}</span>
-          <span className="flex items-center gap-1.5 text-caption text-fg-muted">
-            {checking || waiting ? <Spinner size={10} /> : <Dot stage={stage} />}
-            <span className="truncate" title={failure ?? label}>
-              {label}
-            </span>
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-fill">
+        <HarnessIcon id={harness.id} name={harness.name} size={16} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate font-semibold text-callout">{harness.name}</span>
+        <span className="flex items-center gap-1.5 text-caption text-fg-muted">
+          {checking || waiting ? <Spinner size={10} /> : <Dot stage={stage} />}
+          <span className="truncate" title={failure ?? label}>
+            {label}
           </span>
         </span>
-        {stage === "ready" && (
-          <Switch label={`Use ${harness.name}`} checked={harness.enabled} onChange={toggle} />
-        )}
-      </div>
-      {stage !== "ready" && (
-        <div className="flex items-center gap-1.5">
-          {stage === "install" && <InstallAction harness={harness} waits={waits} />}
-          {(stage === "signin" || stage === "attention") && <SignInAction harness={harness} waits={waits} />}
-          <span className="flex-1" />
+      </span>
+      {stage === "ready" ? (
+        <Switch label={`Use ${harness.name}`} checked={harness.enabled} onChange={toggle} />
+      ) : (
+        <span className="flex shrink-0 items-center gap-1">
           {(stage === "attention" || waiting) && (
             <Tooltip label={failure ?? "Check again"}>
               <button
@@ -191,7 +185,9 @@ function SetupCard({ harness, stage, waits }: { harness: Harness; stage: Harness
               </button>
             </Tooltip>
           )}
-        </div>
+          {stage === "install" && <InstallAction harness={harness} waits={waits} />}
+          {(stage === "signin" || stage === "attention") && <SignInAction harness={harness} waits={waits} />}
+        </span>
       )}
     </div>
   );
@@ -236,7 +232,7 @@ export function OnboardingHarnesses({
   waits: SetupWaits;
 }) {
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <Group
         title="Ready"
         hint="Installed on this computer"
@@ -267,7 +263,7 @@ export function OnboardingHarnessesSkeleton() {
   return (
     <div role="status" aria-label="Loading" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
       {Array.from({ length: 6 }, (_, i) => (
-        <Skeleton key={i} className="h-[92px] rounded-lg" />
+        <Skeleton key={i} className="h-14 rounded-lg" />
       ))}
     </div>
   );

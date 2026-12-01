@@ -124,7 +124,7 @@ export function stageLabel(h: Harness, stage: HarnessStage, waiting: WaitingFor 
   if (waiting === "signin") return "Waiting for sign-in…";
   const accounts = h.accounts?.length ?? 0;
   if (stage === "install") return "Not installed";
-  if (stage === "signin") return accountState(h) === "needs_login" ? "Sign in an account" : "Sign in needed";
+  if (stage === "signin") return "Signed out";
   if (stage === "attention") return "Didn't start";
   if (accounts > 1) return `${accounts} accounts`;
   return h.version ? `Ready · ${h.version}` : "Ready";
