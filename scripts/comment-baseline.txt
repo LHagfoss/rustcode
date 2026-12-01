@@ -157,7 +157,7 @@
 3 apps/desktop/src/lib/systemSetup.ts
 2 apps/desktop/src/lib/theme.ts
 1 apps/desktop/src/lib/themes.test.ts
-9 apps/desktop/src/lib/themes.ts
+8 apps/desktop/src/lib/themes.ts
 4 apps/desktop/src/lib/title.test.ts
 1 apps/desktop/src/lib/title.ts
 2 apps/desktop/src/lib/toastDrag.test.ts

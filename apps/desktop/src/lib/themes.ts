@@ -178,8 +178,17 @@ export function parseThemes(value: Json): ThemesSnapshot {
   return { active: str(root?.active) ?? themes[0]?.name ?? "rustcode", themes };
 }
 
-/** The theme to paint in `mode`: the active one when it is that mode, else a built-in of it. */
-export function resolveTheme(snapshot: ThemesSnapshot | null, active: string, mode: ThemeMode): Theme {
+/**
+ * The theme to paint in `mode`: the active one when it is that mode, else a built-in of it. Before
+ * the engine lists its themes, `cached` (the last one applied) stands in for the active one.
+ */
+export function resolveTheme(
+  snapshot: ThemesSnapshot | null,
+  active: string,
+  mode: ThemeMode,
+  cached?: Theme,
+): Theme {
+  if (!snapshot && cached?.name === active && cached.mode === mode) return cached;
   const themes = snapshot?.themes.length ? snapshot.themes : BUILTIN_THEMES;
   const chosen = themes.find((t) => t.name === active);
   if (chosen?.mode === mode) return chosen;
@@ -210,13 +219,12 @@ export function applyTheme(theme: Theme, root: HTMLElement = document.documentEl
   writeStorage(CACHE, JSON.stringify(theme));
 }
 
-/** Paints the last applied theme before the first render, so a custom theme does not flash. */
-export function applyCachedTheme(): void {
+/** The last theme applied, kept for the next start: it stands in until the engine lists its themes. */
+export function cachedTheme(): Theme | undefined {
   try {
     const raw = readStorage(CACHE);
-    const theme = raw ? parseTheme(JSON.parse(raw) as Json) : undefined;
-    if (theme) applyTheme(theme);
+    return raw ? parseTheme(JSON.parse(raw) as Json) : undefined;
   } catch {
-    // Nothing cached.
+    return undefined;
   }
 }

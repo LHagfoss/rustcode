@@ -1,5 +1,6 @@
 import { Tooltip } from "radix-ui";
 import { lazy, Suspense, useEffect, useState } from "react";
+import { paintAppearance } from "./lib/appearance";
 import {
   CRASH_REPORT_NOTICE_ID,
   crashReportNoticeSeen,
@@ -11,9 +12,6 @@ import {
   syncCrashReporting,
 } from "./lib/crashReport";
 import { rememberFocus } from "./lib/focusAreas";
-import { matchWindowTheme } from "./lib/material";
-import { applyTheme, resolveTheme } from "./lib/themes";
-import { paintTransparency, setUserReduceTransparency } from "./lib/transparency";
 import { restoreZoom } from "./lib/zoom";
 import { startDeepLinks } from "./state/deepLinks";
 import { sessionsListed } from "./state/engine";
@@ -66,21 +64,8 @@ const Compare = lazy(() => import("./ui/Compare").then((m) => ({ default: m.Comp
 function useTheme() {
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const paint = () => {
-      const s = useApp.getState();
-      const mode = s.theme === "system" ? (media.matches ? "dark" : "light") : s.theme;
-      const theme = resolveTheme(s.themes, s.themeActive, mode);
-      applyTheme(theme);
-      document.documentElement.dataset.theme = mode;
-      matchWindowTheme(s.theme === "system" ? null : mode);
-      document.documentElement.dataset.font = s.font;
-      document.documentElement.dataset.textSize = s.textSize;
-      document.documentElement.dataset.chatWidth = s.chatWidth;
-      setUserReduceTransparency(s.reduceTransparency);
-      paintTransparency(s.transparency);
-    };
-    paint();
-    media.addEventListener("change", paint);
+    paintAppearance();
+    media.addEventListener("change", paintAppearance);
     const unsubscribe = useApp.subscribe((s, prev) => {
       if (
         s.theme !== prev.theme ||
@@ -92,10 +77,10 @@ function useTheme() {
         s.transparency !== prev.transparency ||
         s.chatWidth !== prev.chatWidth
       )
-        paint();
+        paintAppearance();
     });
     return () => {
-      media.removeEventListener("change", paint);
+      media.removeEventListener("change", paintAppearance);
       unsubscribe();
     };
   }, []);
