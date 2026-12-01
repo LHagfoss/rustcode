@@ -98,7 +98,7 @@ function ReviewRow({
       </div>
       <div className="relative z-10 flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100">
         {(failed || blocked) && onEditJob && (
-          <Tooltip label="Edit job">
+          <Tooltip label="Edit loop">
             <button
               type="button"
               aria-label={`Edit ${loop.name}`}
@@ -154,7 +154,7 @@ export function JobReview({
   if (!groups.length) {
     return (
       <p className="py-8 text-center text-callout text-fg-muted">
-        All caught up. Failed runs, blocked checks, and threads jobs left open in the last {REVIEW_DAYS} days
+        All caught up. Failed runs, blocked checks, and threads loops left open in the last {REVIEW_DAYS} days
         show here.
       </p>
     );

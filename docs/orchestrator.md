@@ -1467,7 +1467,7 @@ before the call; a machine-only caller gets the engine's guess (`TZ`, else
 `/etc/localtime`, else UTC). An `at` time is ISO 8601 with its offset, so it is
 never ambiguous. Nothing starts the daemon: `list_jobs` answers
 `daemon_running: false` and the mutating calls refuse with a hint to start it
-from Jobs or run `rc daemon start`.
+from Loops or run `rc daemon start`.
 
 The app advertises 11 from `CAPABILITY_VERSION` (`state/orchestration.ts`),
 and a v10 app keeps exactly the v10 set and `PROMPT_HINT_V10`.

@@ -23,7 +23,11 @@
 //! access).
 
 pub(crate) mod job_workflow;
+mod loop_run;
+mod memory;
 mod verdict;
+pub(crate) use loop_run::{LoopRunEnd, LoopThread};
+pub(crate) use memory::{MEMORY_SCAN_RUNS, notes_from_outputs};
 use std::path::PathBuf;
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -1967,53 +1971,6 @@ pub(super) fn account_for(
 
 // ------------------------------------------------------------------ loops
 
-/// What one run of a Job (`docs/daemon.md` › Jobs) starts: a fresh
-/// top-level thread in the project's own folder, or a turn on the one thread
-/// the job sends every run to.
-#[derive(Debug, Clone)]
-pub(crate) struct LoopThread {
-    pub id: String,
-    pub name: String,
-    pub prompt: String,
-    pub workspace: String,
-    pub harness: Option<String>,
-    pub account: Option<String>,
-    pub model: Option<String>,
-    pub effort: Option<String>,
-    pub read_only: bool,
-    /// The thread every run goes to; `None` starts a fresh one per run.
-    pub thread_id: Option<String>,
-}
-
-/// How a Loop's run ended.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum LoopRunEnd {
-    /// The turn ended on its own. `quiet`: it found nothing for the user, so
-    /// its fresh thread was archived. `verdict`: the non-quiet opening line
-    /// shown on the Loops page and Review tab.
-    Finished {
-        thread_id: String,
-        quiet: bool,
-        verdict: Option<String>,
-        outcome: Option<VerdictKind>,
-    },
-    /// The thread could not start, or its turn did not end well.
-    Failed {
-        thread_id: Option<String>,
-        error: String,
-    },
-    /// The harness's login was signed out; `error` names the login, its
-    /// folder and how to sign in. The job pauses until the user has.
-    SignedOut {
-        thread_id: Option<String>,
-        error: String,
-    },
-    /// Nothing ran because the job's thread was busy or held by another process.
-    Skipped(String),
-    /// The daemon stopped the run.
-    Cancelled { thread_id: Option<String> },
-}
-
 /// Prefer the app's engine, then the shared server. A crash can leave a stale
 /// endpoint description, so try the connection before starting a server.
 async fn open_job_engine(access: Access, thread_id: Option<&str>) -> Result<(Engine, u32), Value> {
@@ -2234,7 +2191,10 @@ pub(crate) async fn run_loop_thread(
             Err(end) => return end,
         },
     };
-    let text = loop_prompt(&run.name, &run.prompt, run.read_only);
+    let mut text = loop_prompt(&run.name, &run.prompt, run.read_only);
+    if fresh {
+        text.push_str(&memory::memory_text(&run.memory));
+    }
     let ended = tokio::select! {
         _ = cancellation.cancelled() => {
             let _ = engine.cancel(&thread_id);
@@ -2246,6 +2206,9 @@ pub(crate) async fn run_loop_thread(
         Ok(StopReason::EndTurn) => {
             let reply = super::local::last_reply_cut(&thread_id).map(|(reply, _)| reply);
             let classified = reply.as_deref().map(classify_reply);
+            let note = fresh
+                .then(|| reply.as_deref().and_then(memory::last_note))
+                .flatten();
             let quiet = fresh
                 && matches!(classified, Some((VerdictKind::Quiet, _)))
                 && crate::thread_status::set(&thread_id, "done").is_ok();
@@ -2262,6 +2225,7 @@ pub(crate) async fn run_loop_thread(
                 quiet,
                 verdict,
                 outcome,
+                note,
             }
         }
         Ok(other) => LoopRunEnd::Failed {

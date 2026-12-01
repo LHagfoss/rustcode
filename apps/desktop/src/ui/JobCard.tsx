@@ -171,7 +171,7 @@ export function JobCard({
   const state = loopState(loop);
   const running = state === "running";
   const paused = pauseReason(loop);
-  const reason = paused ?? (offHarness && `${offHarness.name} is turned off, so this job cannot run`);
+  const reason = paused ?? (offHarness && `${offHarness.name} is turned off, so this loop cannot run`);
   const result = lastResult(loop, now);
   const latest = loop.runs[0];
   const lastAt = latest ? (latest.finishedAt ?? latest.startedAt ?? latest.scheduledAt) : undefined;
@@ -222,7 +222,7 @@ export function JobCard({
         <div className="relative -mt-1 -mr-2 flex shrink-0 items-center">
           {running ? (
             <IconAction
-              label="Stop running job"
+              label="Stop running loop"
               tone="danger"
               onClick={() => act("Stopped run", () => cancelLoopRun(loop.id, loop.host))}
             >

@@ -170,7 +170,7 @@ export function baseActions(): PaletteAction[] {
     },
     {
       id: "loops",
-      label: s.view.kind === "loops" ? "Show the chat" : "Show Jobs",
+      label: s.view.kind === "loops" ? "Show the chat" : "Show Loops",
       detail: "Scheduled, one-off and webhook runs",
       icon: Repeat,
       keys: shortcutHint("jobs") || undefined,

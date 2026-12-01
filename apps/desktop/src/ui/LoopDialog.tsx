@@ -251,7 +251,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 /** Why the machine picker offers only this computer, and where to change that. */
 export function machineHint(_hub?: HubStatus | null): string {
-  return "Pair another computer in Settings › Machines to run jobs on it.";
+  return "Pair another computer in Settings › Machines to run loops on it.";
 }
 
 /** One part of the form (what, when, how), under a heading and a rule after the first. */
@@ -489,7 +489,7 @@ export function LoopDialog({
     )
     .map((session) => ({ value: splitThreadKey(session.id).id, label: session.title || "New thread" }));
   if (draft.threadId && !threadOptions.some((option) => option.value === draft.threadId)) {
-    threadOptions.unshift({ value: draft.threadId, label: "The job's thread" });
+    threadOptions.unshift({ value: draft.threadId, label: "The loop's thread" });
   }
   const threadId = target === "one" ? draft.threadId || threadOptions[0]?.value : undefined;
   const timezone = draft.timezone ?? userTimeZone();
@@ -669,7 +669,7 @@ export function LoopDialog({
                 <div className="flex min-w-0 flex-1 flex-col">
                   <div className="flex shrink-0 flex-col gap-1 px-5 pt-5 pb-3">
                     <Dialog.Title className="font-semibold text-title3">
-                      {isEditing ? (loop?.name ?? "Edit job") : "New job"}
+                      {isEditing ? (loop?.name ?? "Edit loop") : "New loop"}
                     </Dialog.Title>
                     <p className="text-caption text-fg-muted">
                       {isHubDispatch
@@ -997,7 +997,7 @@ export function LoopDialog({
                         label="Webhook"
                         hint={
                           draft.webhook
-                            ? "A POST to the job’s URL starts a run, with the request body added to the prompt as data."
+                            ? "A POST to the loop’s URL starts a run, with the request body added to the prompt as data."
                             : "Also start runs from GitHub or another service by calling a URL."
                         }
                         checked={draft.webhook ?? false}
@@ -1178,7 +1178,7 @@ export function LoopDialog({
                       </Pill>
                     )}
                     <Pill prominent disabled={!ready || saving || running} onClick={() => void save()}>
-                      {saving ? "Saving…" : isEditing ? "Save changes" : "Create job"}
+                      {saving ? "Saving…" : isEditing ? "Save changes" : "Create loop"}
                     </Pill>
                   </div>
                 </div>
@@ -1227,7 +1227,7 @@ function WebhookMade({ webhook, onDone }: { webhook: LoopWebhook; onDone: () => 
         <div className="flex min-w-0 flex-col gap-1">
           <Dialog.Title className="font-semibold text-title3">Webhook ready</Dialog.Title>
           <p className="text-caption text-fg-muted">
-            Copy the URL now. It is shown only this once; if it is lost, replace it from the job’s editor.
+            Copy the URL now. It is shown only this once; if it is lost, replace it from the loop’s editor.
           </p>
         </div>
       </div>

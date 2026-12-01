@@ -395,21 +395,25 @@ function orchestrationLabel(
     case "remove_project":
       return { title: "Removed project", summary: text(args.path) || undefined };
     case "create_loop":
-      return { title: "Created a job", summary: text(args.name) || undefined };
+      return { title: "Created a loop", summary: text(args.name) || undefined };
     case "update_loop":
       return {
         title:
-          args.paused === true ? "Paused a job" : args.paused === false ? "Resumed a job" : "Updated a job",
+          args.paused === true
+            ? "Paused a loop"
+            : args.paused === false
+              ? "Resumed a loop"
+              : "Updated a loop",
         summary: text(args.name) || text(args.id) || undefined,
       };
     case "schedule_task":
       return { title: "Scheduled a task", summary: text(args.name) || text(args.prompt) || undefined };
     case "list_scheduled_tasks":
-      return { title: "Listed jobs" };
+      return { title: "Listed loops" };
     case "delete_scheduled_task":
-      return { title: "Deleted a job", summary: text(args.id) || undefined };
+      return { title: "Deleted a loop", summary: text(args.id) || undefined };
     case "run_scheduled_task_now":
-      return { title: "Ran a job", summary: text(args.id) || undefined };
+      return { title: "Ran a loop", summary: text(args.id) || undefined };
     case "update_session":
       return { title: "Updated thread", summary: text(args.title) || text(args.status) || undefined };
     case "interrupt_session":

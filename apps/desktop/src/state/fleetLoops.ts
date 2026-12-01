@@ -63,7 +63,7 @@ export function isLoopsUnsupported(error: unknown): boolean {
 /** Human-friendly error when a remote machine refuses a loops call because it needs an update. */
 export function remoteLoopError(error: unknown, name: string): string {
   if (isLoopsUnsupported(error)) {
-    return `Update RustCode on ${name} to manage its jobs from here.`;
+    return `Update RustCode on ${name} to manage its loops from here.`;
   }
   return errorText(error);
 }

@@ -212,6 +212,7 @@ pub(super) fn run_json_with_usage(run: &JobRunRecord, usage: Option<&ThreadRunUs
         "runId": output.get("run_id"),
         "workflowStatus": output.get("status"),
         "verdict": output.get("verdict"),
+        "note": output.get("note"),
         "outcome": output.get("outcome"),
         "quiet": output.get("quiet").and_then(Value::as_bool).unwrap_or(false),
         "silent": output.get("silent").and_then(Value::as_bool).unwrap_or(false),
@@ -1092,11 +1093,12 @@ mod tests {
             finished_at: Some(now),
             result_summary: Some("The run's thread finished".into()),
             error_class: None,
-            output: Some(r#"{"thread_id":"t-1"}"#.into()),
+            output: Some(r#"{"thread_id":"t-1","note":"checked PRs 1-4"}"#.into()),
             input: None,
         };
         let shown = run_json(&run);
         assert_eq!(shown["threadId"], "t-1");
+        assert_eq!(shown["note"], "checked PRs 1-4");
         assert!(shown["error"].is_null());
         run.state = crate::daemon::model::JobRunState::Cancelled;
         run.error_class = Some("cancelled".into());

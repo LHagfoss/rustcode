@@ -18,9 +18,11 @@ test("opens the Dashboard with activity and pull requests", async ({ page }) => 
   await expect(page.getByRole("region", { name: "Pull requests" })).toBeVisible();
 });
 
-test("opens Jobs with the jobs that need attention", async ({ page }) => {
-  await sidebar(page).getByRole("button", { name: /^Jobs/ }).click();
-  await expect(page.getByRole("heading", { name: "Jobs", exact: true })).toBeVisible();
+test("opens Loops with the loops that need attention", async ({ page }) => {
+  await sidebar(page)
+    .getByRole("button", { name: /^Loops/ })
+    .click();
+  await expect(page.getByRole("heading", { name: "Loops", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Needs attention" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Active" })).toBeVisible();
 });

@@ -1,6 +1,6 @@
 /**
  * Jobs (issues 3892, 3937): prompts the scheduler daemon runs once, on a schedule, manually, or
- * from a webhook, each run in a fresh thread or one chosen thread (docs/daemon.md › Jobs). Reached
+ * from a webhook, each run in a fresh thread or one chosen thread (docs/daemon.md › Loops). Reached
  * from the sidebar's Jobs row. Jobs live across the entire paired machine network: every connected
  * computer's scheduler is read and managed directly over ACP, and a hub's members remain reachable
  * too. Each job is a card with its agent, last result, schedule and next run; the card opens one
@@ -280,7 +280,7 @@ export function Loops() {
       destructive: true,
       run: async () => {
         await deleteLoop(loop.id, loop.host);
-        toast("Job deleted", "success");
+        toast("Loop deleted", "success");
         setNow(Date.now());
         onDeleted?.();
         void reload();
@@ -383,10 +383,10 @@ export function Loops() {
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-6 pt-2 pb-8">
           <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
-            <h1 className="font-semibold text-title tracking-tight text-fg">Jobs</h1>
+            <h1 className="font-semibold text-title tracking-tight text-fg">Loops</h1>
             {loops.length > 0 && (
               <p className="text-callout text-fg-muted">
-                {loops.length} {loops.length === 1 ? "job" : "jobs"} · {upcoming.length} active ·{" "}
+                {loops.length} {loops.length === 1 ? "loop" : "loops"} · {upcoming.length} active ·{" "}
                 {attention.length} need attention
               </p>
             )}
@@ -398,7 +398,7 @@ export function Loops() {
                   label="Show"
                   value={tab}
                   options={[
-                    { value: "jobs", label: "Jobs" },
+                    { value: "jobs", label: "Loops" },
                     { value: "review", label: review.length ? `Review ${review.length}` : "Review" },
                   ]}
                   onChange={setTab}
@@ -422,7 +422,7 @@ export function Loops() {
               {canCreate && (
                 <Pill prominent onClick={openNew}>
                   <Plus size={13} />
-                  New job
+                  New loop
                 </Pill>
               )}
             </div>
@@ -435,11 +435,11 @@ export function Loops() {
             )
           ) : scopeOffline && scopeMachine ? (
             <Callout tone="warning">
-              {machineName(scopeMachine)} is offline. Connect to it to view or edit its jobs.
+              {machineName(scopeMachine)} is offline. Connect to it to view or edit its loops.
             </Callout>
           ) : scopeState?.unsupported && scopeMachine ? (
             <Callout tone="warning">
-              Update RustCode on {machineName(scopeMachine)} to view and manage its jobs from here.
+              Update RustCode on {machineName(scopeMachine)} to view and manage its loops from here.
             </Callout>
           ) : (
             <>
@@ -462,12 +462,12 @@ export function Loops() {
                   >
                     {name ? (
                       <>
-                        The scheduler on <span className="font-medium">{name}</span> is stopped, so its jobs
+                        The scheduler on <span className="font-medium">{name}</span> is stopped, so its loops
                         cannot be listed or run.
                       </>
                     ) : (
                       <>
-                        The scheduler is stopped, so jobs cannot be listed or run. It runs in the background,
+                        The scheduler is stopped, so loops cannot be listed or run. It runs in the background,
                         apart from the app, as <span className="font-mono">rc daemon start</span> does.
                       </>
                     )}
@@ -482,15 +482,15 @@ export function Loops() {
                     </span>
                     <h2 className="font-semibold text-title3 text-fg">
                       {effectiveScope === ALL_MACHINES
-                        ? "No jobs yet"
-                        : `No jobs on ${hostLabel(effectiveScope)}`}
+                        ? "No loops yet"
+                        : `No loops on ${hostLabel(effectiveScope)}`}
                     </h2>
                     <p className="max-w-sm text-callout text-fg-muted">
-                      A job runs a prompt once, on a schedule, manually, or from a webhook—like “every 4
+                      A loop runs a prompt once, on a schedule, manually, or from a webhook—like “every 4
                       hours, check CI on main”—each run in a fresh thread that stays out of your thread list.
                     </p>
                     <Pill prominent onClick={openNew}>
-                      New job
+                      New loop
                     </Pill>
                   </div>
                 )
@@ -598,7 +598,7 @@ export function Loops() {
             : undefined
         }
         onSaved={() => {
-          toast(editing && !duplicating ? "Job saved" : "Job created", "success");
+          toast(editing && !duplicating ? "Loop saved" : "Loop created", "success");
           void reload();
         }}
       />
