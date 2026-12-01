@@ -6,13 +6,13 @@ import type { CheckResult } from "./harnessCheck";
 export const ONBOARDING_STEPS = ["welcome", "harnesses", "defaults", "done"] as const;
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
 
+/** A failed check whose words say the harness wants a login, which the card offers instead of an error. */
+const SIGN_IN_ERROR = /sign(?:ed)?[ -]?in|log(?:ged)?[ -]?in|not authenticated|unauthori[sz]ed/i;
+
 /**
  * Where a harness stands on the way to running a thread: ready, one sign-in
  * away, failing to start, or not on this computer.
  */
-/** A failed check whose words say the harness wants a login, which the card offers instead of an error. */
-const SIGN_IN_ERROR = /sign(?:ed)?[ -]?in|log(?:ged)?[ -]?in|not authenticated|unauthori[sz]ed/i;
-
 export type HarnessStage = "ready" | "signin" | "attention" | "install";
 
 export function harnessStage(h: Harness, result: CheckResult | null): HarnessStage {
