@@ -195,10 +195,15 @@ jobs:
                   name: rustcode-macos-aarch64-rc
                   path: engine
 
+            # Keeps the placeholder's mtime: Tauri's build script watches the
+            # sidecar, and a newer file recompiled the whole shell crate.
             - name: Place the engine sidecar
               run: |
+                  sidecar=apps/desktop/src-tauri/binaries/rc-aarch64-apple-darwin
+                  touch -r "$sidecar" "$RUNNER_TEMP/placeholder-mtime"
                   tar xzf engine/rc-macos-aarch64.tar.gz -C engine
-                  install -m 755 engine/rc-macos-aarch64 apps/desktop/src-tauri/binaries/rc-aarch64-apple-darwin
+                  install -m 755 engine/rc-macos-aarch64 "$sidecar"
+                  touch -r "$RUNNER_TEMP/placeholder-mtime" "$sidecar"
 
             # Without the MACOS_* secrets the app stays ad-hoc signed and
             # unnotarized (docs/macos-release-signing.md).
@@ -229,10 +234,15 @@ jobs:
               working-directory: apps/desktop
               env:
                   RUSTCODE_SENTRY_DSN: ${{ vars.RUSTCODE_SENTRY_DSN || secrets.RUSTCODE_SENTRY_DSN }}
+                  RUSTCODE_FRONTEND_BUILT: "1"
               run: |
                   bun install --frozen-lockfile
                   if [ -n "${MACOS_SIGN_IDENTITY:-}" ]; then export APPLE_SIGNING_IDENTITY="$MACOS_SIGN_IDENTITY"; fi
                   bun run bundle:app --bundles app
+                  version="$(bun scripts/bundle-version.ts)"
+                  bundled="$(src-tauri/target/release/bundle/macos/RustCode.app/Contents/MacOS/rc --version)"
+                  echo "Bundled engine: $bundled"
+                  grep -qF "$version" <<<"$bundled"
 
             - name: Verify app version
               if: startsWith(github.ref, 'refs/tags/v')
@@ -373,19 +383,24 @@ jobs:
               run: |
                   rc_engine="rc-${{ matrix.engine }}"
                   rc_engine="rc-${rc_engine#rc-rustcode-}"
+                  sidecar=apps/desktop/src-tauri/binaries/rc-${{ matrix.triple }}
+                  if [ "$RUNNER_OS" = Windows ]; then sidecar="$sidecar.exe"; fi
+                  touch -r "$sidecar" "$RUNNER_TEMP/placeholder-mtime"
                   if [ "$RUNNER_OS" = Windows ]; then
                       7z x -oengine engine/${rc_engine}.zip
-                      cp engine/${rc_engine}.exe apps/desktop/src-tauri/binaries/rc-${{ matrix.triple }}.exe
+                      cp engine/${rc_engine}.exe "$sidecar"
                   else
                       tar xzf engine/${rc_engine}.tar.gz -C engine
-                      install -m 755 engine/${rc_engine} apps/desktop/src-tauri/binaries/rc-${{ matrix.triple }}
+                      install -m 755 engine/${rc_engine} "$sidecar"
                   fi
+                  touch -r "$RUNNER_TEMP/placeholder-mtime" "$sidecar"
 
             - name: Build the installer
               shell: bash
               working-directory: apps/desktop
               env:
                   RUSTCODE_SENTRY_DSN: ${{ vars.RUSTCODE_SENTRY_DSN || secrets.RUSTCODE_SENTRY_DSN }}
+                  RUSTCODE_FRONTEND_BUILT: "1"
               run: |
                   bun install --frozen-lockfile
                   bun run bundle:app --bundles ${{ matrix.bundles }}
@@ -398,6 +413,9 @@ jobs:
                   version=$(bun -p 'require("./apps/desktop/src-tauri/gen-version/tauri.conf.json").version')
                   mkdir -p linux-tarball
                   dpkg-deb -x "desktop-assets/RustCode-${version}-linux-x86_64.deb" linux-tarball
+                  bundled="$(linux-tarball/usr/bin/rc --version)"
+                  echo "Bundled engine: $bundled"
+                  grep -qF "$version" <<<"$bundled"
                   tar czf "desktop-assets/RustCode-${version}-linux-x86_64.tar.gz" -C linux-tarball .
                   test "$(stat -c %s "desktop-assets/RustCode-${version}-linux-x86_64.tar.gz")" -lt 50000000
 
