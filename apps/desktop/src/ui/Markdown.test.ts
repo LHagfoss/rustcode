@@ -46,7 +46,7 @@ describe("blocks in a reply", () => {
   });
 
   test("bold is the semibold titles use, not the browser's 700", () => {
-    expect(drawn("**bold**")).toContain('<strong class="font-semibold">');
+    expect(drawn("**bold**")).toContain('<strong class="font-semibold text-fg">');
   });
 });
 

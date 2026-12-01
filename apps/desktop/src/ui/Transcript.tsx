@@ -276,8 +276,6 @@ const TurnFooter = memo(function TurnFooter({
   reply,
   completion,
   checkpoint,
-  items,
-  model,
   latest,
 }: {
   item: Extract<TranscriptItem, { kind: "turnEnd" }>;
@@ -287,8 +285,6 @@ const TurnFooter = memo(function TurnFooter({
   reply?: string;
   completion?: TurnCompletion;
   checkpoint?: Checkpoint;
-  items?: TranscriptItem[];
-  model?: string;
   latest?: boolean;
 }) {
   return (
@@ -301,7 +297,6 @@ const TurnFooter = memo(function TurnFooter({
       reply={reply}
       completion={completion}
       changes={checkpoint ? <TurnChanges threadId={threadId} checkpoint={checkpoint} /> : undefined}
-      trace={hasTimeline(item) ? <TurnTrace end={item} items={items} model={model} /> : undefined}
     />
   );
 });
@@ -634,35 +629,13 @@ export function Transcript({
     return new Set(footerChangeTurns(ends, { last: lastEnd, folded }));
   }, [thread.items, lastEnd, foldedEnds, rows]);
 
-  // An older turn with steps draws its change line as the last row inside its own fold, so it
-  // appears only when that turn is opened.
-  const foldChanges = useMemo(() => {
-    const map = new Map<number, ReactNode>();
-    const ends = foldEnds(rows);
-    for (const item of thread.items) {
-      if (item.kind !== "turnEnd" || footerLines.has(item.id)) continue;
-      const at = ends[turnFoldKey(item.id)];
-      const line = changeLines[item.id];
-      if (at === undefined || !line) continue;
-      map.set(at, <ChangeLine threadId={thread.id} line={line} />);
-    }
-    return map;
-  }, [rows, thread.items, changeLines, footerLines, thread.id]);
-
-  // Those turns' lines as their footer's props: the completion card, else the checkpoint chip.
-  const footerLineOf = (id: string): { completion?: TurnCompletion; checkpoint?: Checkpoint } => {
-    const line = footerLines.has(id) ? changeLines[id] : undefined;
-    if (!line) return {};
-    return line.kind === "completion" ? { completion: line.completion } : { checkpoint: line.checkpoint };
-  };
-
   // The thread's model names its Trace's model calls (state/thread.ts TurnUsage).
   const model = useMemo(
     () => modelName(selectOption(thread.configOptions, "model")?.current),
     [thread.configOptions],
   );
 
-  // Each finished turn's own rows, for its Trace chip: everything since the
+  // Each finished turn's own rows, for its Trace: everything since the
   // turn before it, so a wake turn (which has no message of its own) comes out
   // whole. The trace keeps only what falls between its start and its end.
   // A finished turn keeps its array, so its memoised footer skips a streamed chunk.
@@ -671,6 +644,39 @@ export function Transcript({
     drawnTurnItems.current = turnItemsByEnd(thread.items, drawnTurnItems.current, running);
     return drawnTurnItems.current;
   }, [thread.items, running]);
+
+  // An older turn with steps draws its change line and its Trace as the last row inside its own
+  // fold, so they appear only when that turn is opened.
+  const foldChanges = useMemo(() => {
+    const map = new Map<number, ReactNode>();
+    const ends = foldEnds(rows);
+    for (const item of thread.items) {
+      if (item.kind !== "turnEnd") continue;
+      const at = ends[turnFoldKey(item.id)];
+      const line = footerLines.has(item.id) ? undefined : changeLines[item.id];
+      const traced = hasTimeline(item);
+      if (at === undefined || (!line && !traced)) continue;
+      map.set(
+        at,
+        <>
+          {line && <ChangeLine threadId={thread.id} line={line} />}
+          {traced && (
+            <div className="flex h-6 items-center">
+              <TurnTrace end={item} items={turnItems[item.id]} model={model} />
+            </div>
+          )}
+        </>,
+      );
+    }
+    return map;
+  }, [rows, thread.items, changeLines, footerLines, thread.id, turnItems, model]);
+
+  // Those turns' lines as their footer's props: the completion card, else the checkpoint chip.
+  const footerLineOf = (id: string): { completion?: TurnCompletion; checkpoint?: Checkpoint } => {
+    const line = footerLines.has(id) ? changeLines[id] : undefined;
+    if (!line) return {};
+    return line.kind === "completion" ? { completion: line.completion } : { checkpoint: line.checkpoint };
+  };
 
   // Turn footers that render nothing at all. Nothing measures a row that never mounts, so the
   // virtualizer has to estimate no height for it, or every row below drifts by a footer.
@@ -686,7 +692,6 @@ export function Transcript({
         reply: turnReply.byEnd[item.id]?.text,
         completion: line?.kind === "completion",
         changes: line?.kind === "checkpoint",
-        trace: hasTimeline(item),
         outcome: item.outcome,
       });
       if (hidden) set.add(item.id);
@@ -1290,8 +1295,6 @@ export function Transcript({
                         threadId={thread.id}
                         reply={turnReply.byEnd[item.id]?.text}
                         {...footerLineOf(item.id)}
-                        items={turnItems[item.id]}
-                        model={model}
                         latest={item.id === latestEndId && !!turnReply.byEnd[item.id]?.text}
                       />
                     ) : null}

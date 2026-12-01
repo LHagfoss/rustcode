@@ -347,15 +347,15 @@ const components: Components = {
   h4: ({ children }) => <h4 className="mt-2 font-semibold text-title3 text-fg leading-[1.3]">{children}</h4>,
   p: ({ children }) => <p className="leading-[1.625]">{children}</p>,
   // 600, not the browser's 700: the app's heaviest weight is the semibold of titles.
-  strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
+  strong: ({ children }) => <strong className="font-semibold text-fg">{children}</strong>,
   // A nested list steps its marker (disc, circle, square) instead of only indenting.
   ul: ({ children }) => (
-    <ul className="ml-[1.1em] list-disc space-y-1 marker:text-fg-muted [&_ul]:list-[circle] [&_ul_ul]:list-[square]">
+    <ul className="ml-[1.1em] list-disc space-y-1 marker:text-accent [&_ul]:list-[circle] [&_ul_ul]:list-[square]">
       {children}
     </ul>
   ),
   ol: ({ children }) => (
-    <ol className="ml-[1.4em] list-decimal space-y-1 tabular marker:text-fg-muted [&_ol]:list-[lower-alpha] [&_ol_ol]:list-[lower-roman]">
+    <ol className="ml-[1.4em] list-decimal space-y-1 tabular marker:font-medium marker:text-accent [&_ol]:list-[lower-alpha] [&_ol_ol]:list-[lower-roman]">
       {children}
     </ol>
   ),
@@ -480,7 +480,7 @@ const components: Components = {
           className={cx(
             PILL,
             // `clone` rounds every fragment of code that wraps onto a second line, not only its ends.
-            "cursor-pointer bg-fill font-mono text-[0.85em] [box-decoration-break:clone] hover:bg-fill-strong",
+            "cursor-pointer bg-code-inline/12 font-mono text-[0.85em] text-code-inline [box-decoration-break:clone] hover:bg-code-inline/20",
           )}
         >
           {children}
@@ -619,7 +619,7 @@ export const Markdown = memo(function Markdown({
       // Replies read at 14px on 24px (`leading-chat`) with 16px between blocks; the app's rows keep
       // the body's 19px (docs/design.md › Type).
       className={cx(
-        "selectable flex flex-col gap-4 text-body leading-chat text-fg/90 break-words",
+        "selectable flex flex-col gap-4 text-body leading-chat text-fg/85 break-words",
         className,
       )}
     >
