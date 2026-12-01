@@ -385,7 +385,7 @@ export function PlusMenu({
         <button
           type="button"
           aria-label="Attach and more"
-          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-fill-subtle text-fg hover:bg-fill active:bg-fill-strong data-[state=open]:bg-fill-strong sm:size-8"
+          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-fill-subtle text-fg hover:bg-fill active:bg-fill-strong data-[state=open]:bg-fill-strong"
         >
           <PlusMark />
         </button>

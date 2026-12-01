@@ -1108,8 +1108,8 @@ export const Composer = memo(function Composer({
         )}
         <div
           className={cx(
-            // The field's own card: glass, floating over the transcript. Focus steps the glass;
-            // there is no ring or colour. Its radius is its own, larger step (index.css). A draft
+            // The field's own card: solid, one step off the pane, with a hairline. Focus steps the
+            // fill; there is no ring or colour. Its radius is its own, larger step (index.css). A draft
             // that gains or loses a line grows the card over 150ms instead of jumping; the
             // transcript, pinned to its end, follows it up.
             "rc-composer relative z-10 flex flex-col gap-1",
@@ -1180,12 +1180,11 @@ export const Composer = memo(function Composer({
           )}
           {/* The field and what reads in front of it. The chip and the links drop the field's own 6px
               of padding so they sit on its first line box, not above it. Every text row in the card
-              starts at the same 20px (`px-5`), the bigger card's own inset; the tray is inset 12px
-              (`px-3`) because its round controls carry a few px of their own, which puts their icons
-              on the same edge. */}
+              starts at the same 16px (`px-4`); the tray is inset 8px (`px-2`) because its round
+              controls carry a few px of their own, which puts their icons on the same edge. */}
           <div
             className={cx(
-              "flex min-w-0 flex-wrap items-start gap-x-1.5 gap-y-1 px-5",
+              "flex min-w-0 flex-wrap items-start gap-x-1.5 gap-y-1 px-4",
               // Pictures above already carry their own band and padding: the field then sits close
               // under them, while a field with nothing above it keeps the card's own air.
               extras.attachments.length > 0 ? "pt-1.5" : "pt-3",
@@ -1293,13 +1292,11 @@ export const Composer = memo(function Composer({
               )}
             </div>
           </div>
-          {/* The card's own row: the + that adds to the message at one end, what sends it at the
-              other. Where the thread works and what it may do are not here: they are the strip under
-              the card (index.css `.rc-composer-footer`), so this row keeps the two things it is
-              about — writing the message and sending it — apart and quiet. No divider: the field's
-              own air, and the row's `pt-1`, separate them. */}
+          {/* The card's own row: the + that adds to the message at one end; the model beside send at
+              the other. Where the thread works and what it may do are the plain line under the card
+              (index.css `.rc-composer-footer`). No divider: the field's own air separates them. */}
           {!offline && <MicrophoneNotice dictation={dictation} />}
-          <div className="rc-composer-tray flex items-center gap-2 px-3 pt-1 pb-3">
+          <div className="rc-composer-tray flex items-center gap-1 px-2 pt-0.5 pb-2">
             <PlusMenu
               onAttach={chooseFiles}
               attachLabel={images ? "Attach Files or Images…" : "Attach Files…"}
@@ -1336,7 +1333,7 @@ export const Composer = memo(function Composer({
               }}
             />
             <span className="flex-1" />
-            <div className="flex min-w-0 items-center gap-2 [&>:not([aria-label=Model])]:shrink-0">
+            <div className="flex min-w-0 items-center gap-1 [&>:not([aria-label=Model])]:shrink-0">
               {!offline && <DictationButton dictation={dictation} />}
               <ModelPicker thread={thread} />
               {queuedEdit ? (
@@ -1348,7 +1345,7 @@ export const Composer = memo(function Composer({
                       saveQueuedEdit();
                       field.current?.focus();
                     }}
-                    className="flex size-9 items-center justify-center rounded-full bg-fg text-bg hover:bg-fg/85 sm:size-8"
+                    className="ml-1 flex size-8 items-center justify-center rounded-full bg-send text-send-fg hover:bg-send/85"
                   >
                     <Check size={14} strokeWidth={2.75} />
                   </button>
@@ -1361,7 +1358,7 @@ export const Composer = memo(function Composer({
                       type="button"
                       aria-label="Queue message"
                       onClick={() => send(false)}
-                      className="flex size-9 items-center justify-center rounded-full bg-fg text-bg hover:bg-fg/85 sm:size-8"
+                      className="ml-1 flex size-8 items-center justify-center rounded-full bg-send text-send-fg hover:bg-send/85"
                     >
                       <ListEnd size={13} strokeWidth={2.5} />
                     </button>
@@ -1382,7 +1379,7 @@ export const Composer = memo(function Composer({
                       haptic("level");
                       void cancel(thread?.id);
                     }}
-                    className="flex size-9 items-center justify-center rounded-full bg-danger text-accent-fg hover:bg-danger/85 disabled:opacity-40 sm:size-8"
+                    className="ml-1 flex size-8 items-center justify-center rounded-full bg-danger text-accent-fg hover:bg-danger/85 disabled:opacity-40"
                   >
                     {stopping ? (
                       <Spinner size={12} />
@@ -1399,7 +1396,7 @@ export const Composer = memo(function Composer({
                     disabled={!canSend || offline || status !== "ready" || (!thread && !projectCwd)}
                     onPointerEnter={(e) => !e.currentTarget.disabled && haptic("alignment")}
                     onClick={() => send(false)}
-                    className="flex size-9 items-center justify-center rounded-full bg-fg text-bg transition-[background-color,opacity] duration-150 enabled:hover:bg-fg/85 disabled:bg-fill-strong disabled:text-fg-muted sm:size-8"
+                    className="ml-1 flex size-8 items-center justify-center rounded-full bg-send text-send-fg transition-[background-color,opacity] duration-150 enabled:hover:bg-send/85 disabled:bg-fill-strong disabled:text-fg-muted"
                   >
                     <ArrowUp size={14} strokeWidth={2.75} />
                   </button>
@@ -1409,15 +1406,11 @@ export const Composer = memo(function Composer({
           </div>
         </div>
       </div>
-      {/* The strip under the card: where this thread works (its folder, its worktree or branch),
-          what it may do without asking, and what it has spent. It is the card's footer rather than
-          a row in it: the card floats and keeps its own air, and the strip is attached under its
-          bottom edge, a step lighter than the pane, inset 12px each side, its top edge tucked
-          behind the card (index.css `.rc-composer-footer`). Its padding (`px-2 pt-[14px] pb-1.5`,
-          the top 8px of it behind the card) leaves its pills the same 8px on every side. Labels give
-          way with the width (the folder's first), so a narrow window keeps every control and drops
-          what it says. */}
-      <div className="rc-composer-footer relative z-0 mx-3 -mt-2 flex items-center gap-4 px-2 pt-[14px] pb-1.5 text-callout text-fg-muted">
+      {/* The line under the card: where this thread works (its machine, its folder, its worktree
+          or branch) and, at the end, what it may do without asking. Plain text on the pane's colour, not a second card (index.css
+          `.rc-composer-footer`). Labels give way with the width (the folder's first), so a narrow
+          window keeps every control and drops what it says. */}
+      <div className="rc-composer-footer relative z-0 flex items-center gap-4 px-2 pt-1 text-caption text-fg-muted">
         <div className="flex min-w-0 items-center gap-1">
           <MachineSelector thread={thread} />
           {thread && <OrphanThreadMachineChip host={host} />}
