@@ -197,6 +197,12 @@ describe("compose", () => {
       paths: ["/c/attachments/b.png"],
       lost: 1,
     });
+    expect(splitImageMarkers("  plain text, no pictures  ")).toEqual({
+      text: "  plain text, no pictures  ",
+      images: 0,
+      paths: [],
+      lost: 0,
+    });
     // `[image]` inside a sentence is the writer's own text.
     expect(splitImageMarkers("an [image] tag")).toEqual({
       text: "an [image] tag",

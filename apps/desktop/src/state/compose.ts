@@ -641,6 +641,7 @@ export function splitImageMarkers(text: string): {
   paths: string[];
   lost: number;
 } {
+  if (!text.includes("[image]")) return { text, images: 0, paths: [], lost: 0 };
   const paths = Array.from(text.matchAll(IMAGE_MARKER), (m) => m[1]!);
   const lost = text.match(LOST_IMAGE)?.length ?? 0;
   if (!paths.length && !lost) return { text, images: 0, paths, lost };

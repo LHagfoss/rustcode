@@ -46,12 +46,9 @@ export function estimatedRowHeight(row: Row | undefined, hidden = false): number
     const body = lines(item.text, 60) * BODY_LINE;
     const text = messageCollapses(body) ? COLLAPSED_MESSAGE_HEIGHT + SHOW_FULL_PILL : body;
     const sent = item.attachments ?? [];
-    const pictures = sent.some((a) => a.kind === "image") || splitImageMarkers(item.text).paths.length > 0;
-    const above = pictures
-      ? THUMBNAIL_ROW
-      : sent.length || splitImageMarkers(item.text).lost
-        ? ATTACHMENT_CHIPS
-        : 0;
+    const markers = splitImageMarkers(item.text);
+    const pictures = sent.some((a) => a.kind === "image") || markers.paths.length > 0;
+    const above = pictures ? THUMBNAIL_ROW : sent.length || markers.lost ? ATTACHMENT_CHIPS : 0;
     return above + BUBBLE_PADDING * 2 + text + META_LINE;
   }
   const text = "text" in item ? item.text : "";

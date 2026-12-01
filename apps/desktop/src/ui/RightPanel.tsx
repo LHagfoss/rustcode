@@ -18,6 +18,7 @@
 import {
   type CSSProperties,
   lazy,
+  memo,
   Suspense,
   useCallback,
   useEffect,
@@ -165,7 +166,7 @@ function headerToggle(): HTMLElement | null {
   return document.querySelector<HTMLElement>("[data-panel-toggle]");
 }
 
-export function RightPanel() {
+export const RightPanel = memo(function RightPanel() {
   const panel = useApp((s) => s.panel);
   const hasHeaderToggle = useApp((s) => s.headerButtons.includes("details"));
   // A side chat opened beside this thread gives its tab that name.
@@ -545,4 +546,4 @@ export function RightPanel() {
   ) : (
     docked
   );
-}
+});
