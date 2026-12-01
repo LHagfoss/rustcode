@@ -11,6 +11,7 @@ mod engine;
 mod engine_mux;
 mod git_review;
 mod hub;
+mod install;
 mod issue_report;
 mod links;
 mod machine_link;
@@ -140,6 +141,7 @@ pub fn run() {
             native::open_url,
             native::reveal_path,
             native::open_login_terminal,
+            install::open_install_terminal,
             native::git_changes,
             git_review::git_commits,
             git_review::git_commit_changes,

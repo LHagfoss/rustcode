@@ -247,9 +247,11 @@ export async function setDefaultHarness(choice: NewThreadChoice): Promise<Harnes
   if (snapshot) clearNewThreadDraft(LOCAL_HOST);
   return snapshot;
 }
-export const completeOnboarding = async () => {
+/** Marks setup done; `close: false` keeps the dialog for its last page. */
+export const completeOnboarding = async (close = true) => {
   const snapshot = await harnessCall(Method.onboardingComplete, {});
-  if (snapshot) set({ onboardingOpen: false });
+  if (snapshot && close) set({ onboardingOpen: false });
+  return !!snapshot;
 };
 
 /** "Test": ask the harness for its models. Throws the harness's error so the card can show it. */
