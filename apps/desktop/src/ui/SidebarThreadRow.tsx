@@ -36,6 +36,7 @@ import {
   rowStatus,
 } from "../state/sidebarRows";
 import { snoozePresets, wakeLabel } from "../state/snooze";
+import type { AppState } from "../state/store";
 import {
   askConfirm,
   askCustomSnooze,
@@ -714,6 +715,40 @@ function RowMachine({ hostId, unsynced }: { hostId?: string; unsynced?: boolean 
   );
 }
 
+/** Everything a row reads from the app's state, in one subscription: the sidebar mounts hundreds of rows and the store changes with every streamed chunk. */
+function rowState(s: AppState, session: SessionSummary) {
+  const thread = s.threads[session.id];
+  return {
+    request: thread?.permissions[0],
+    running: isRunning(thread),
+    startedAt: thread?.turn?.startedAt,
+    wake: s.snoozed[session.id],
+    status: statusOf(s, session.id),
+    worktree: worktreeOf(s, session.id),
+    harnesses: harnessesOn(s, session.host) ?? s.harnesses,
+    pinned: s.pinned.includes(session.id),
+    finishedAt: s.finished[session.id],
+    failedAt: s.failed[session.id],
+    wokeAt: s.woke[session.id],
+    ownAgents: s.agents[session.id] ?? NO_AGENTS,
+  };
+}
+
+type RowState = ReturnType<typeof rowState>;
+
+/** [`rowState`] kept as the same object while every field is: zustand's `shallow` builds two maps per call. */
+function useRowState(session: SessionSummary): RowState {
+  const last = useRef<RowState | undefined>(undefined);
+  return useApp((s) => {
+    const next = rowState(s, session);
+    const prev = last.current;
+    if (prev && (Object.keys(next) as (keyof RowState)[]).every((key) => Object.is(prev[key], next[key])))
+      return prev;
+    last.current = next;
+    return next;
+  });
+}
+
 // Memoized, and reads only the flags it shows: a streamed chunk must not re-render 500 rows.
 // Compact: a title and state.
 // Comfortable: the project mark and title, then branch or subfolder and model. Hovering swaps the
@@ -767,28 +802,30 @@ export const ThreadRow = memo(function ThreadRow({
   const host = useMachines((s) => s.machines.find((m) => m.id === session.host));
   const machine = host ? machineName(host) : undefined;
 
-  const request = useApp((s) => s.threads[session.id]?.permissions[0]);
-  const running = useApp((s) => isRunning(s.threads[session.id]));
-  const startedAt = useApp((s) => s.threads[session.id]?.turn?.startedAt);
+  const {
+    request,
+    running,
+    startedAt,
+    wake,
+    status,
+    worktree,
+    harnesses,
+    pinned,
+    finishedAt,
+    failedAt,
+    wokeAt,
+    ownAgents,
+  } = useRowState(session);
   // No turn runs, but the threads it started or messaged still work (state/waiting.ts).
   const wait = useWaiting(session.id);
-  const wake = useApp((s) => s.snoozed[session.id]);
-  const status = useApp((s) => statusOf(s, session.id));
-  const worktree = useApp((s) => worktreeOf(s, session.id));
   const checkout = useCheckoutBranch(session, host?.state, !worktree);
   const gitBranch = worktree?.branch || checkout?.branch;
-  const harnesses = useApp((s) => harnessesOn(s, session.host) ?? s.harnesses);
-  const pinned = useApp((s) => s.pinned.includes(session.id));
   // A settle or pin made while its machine was away, waiting to be sent (state/machineOutbox.ts).
   const unsynced = useOutbox((o) => hasPendingChange(o.byHost, session.id));
-  const finishedAt = useApp((s) => s.finished[session.id]);
-  const failedAt = useApp((s) => s.failed[session.id]);
-  const wokeAt = useApp((s) => s.woke[session.id]);
   const calls = useApp(
     useShallow((s) => (running ? runningSubagentCalls(s.threads[session.id]?.items) : NO_CALLS)),
   );
   // Its own subagents count with the threads it started: one stack, whichever way they were spawned.
-  const ownAgents = useApp((s) => s.agents[session.id] ?? NO_AGENTS);
   const stack = useMemo(() => {
     const own = liveSubagents(calls, ownAgents, running, session.harness);
     return own.length ? [...own, ...(agents ?? [])] : agents;
