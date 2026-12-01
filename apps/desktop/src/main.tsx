@@ -3,19 +3,14 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { defaultTransport, isTauri } from "./acp/transport";
 import "./index.css";
+import { paintAppearance } from "./lib/appearance";
 import { installCrashReporting } from "./lib/crashReport";
 import { installFocusModality } from "./lib/focusModality";
 import { applyMaterial } from "./lib/material";
 import { applyPlatform } from "./lib/platform";
 import { quietNativeChrome } from "./lib/quietNative";
 import { shellCall } from "./lib/shell";
-import { applyCachedTheme } from "./lib/themes";
-import {
-  installReduceTransparency,
-  paintTransparency,
-  setSystemReduceTransparency,
-  setUserReduceTransparency,
-} from "./lib/transparency";
+import { installReduceTransparency, setSystemReduceTransparency } from "./lib/transparency";
 import { startFleetSync } from "./state/fleet";
 import { startMachines } from "./state/machines";
 import * as store from "./state/store";
@@ -25,15 +20,13 @@ import { Recoverable } from "./ui/Recover";
 // The OS look (fonts, glass, motion; docs/design.md › Platforms), before the first render.
 const platform = applyPlatform();
 
-// The last theme, before the first render, so a custom theme does not flash the default.
-applyCachedTheme();
-
 // Glass goes solid when the user, the system or a web view that cannot blur asks (lib/transparency.ts).
 // The kept switch is read here, not in App's effect, so the first frame is already solid for someone
 // who asked for that; the system's answer follows below, once the shell has it.
 installReduceTransparency();
-setUserReduceTransparency(store.useApp.getState().reduceTransparency);
-paintTransparency(store.useApp.getState().transparency);
+
+// The kept theme and mode before the first render, so a start does not flash the system's look.
+paintAppearance();
 
 // The window's material shows through the sidebar where there is one (macOS; lib/material.ts).
 applyMaterial(platform);
