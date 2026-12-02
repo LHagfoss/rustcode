@@ -249,7 +249,7 @@
 4 apps/desktop/src/state/grants.ts
 14 apps/desktop/src/state/harness.test.ts
 7 apps/desktop/src/state/harness.ts
-26 apps/desktop/src/state/harnessActions.ts
+25 apps/desktop/src/state/harnessActions.ts
 4 apps/desktop/src/state/harnessCheck.ts
 2 apps/desktop/src/state/harnessChecks.test.ts
 6 apps/desktop/src/state/harnessChecks.ts
@@ -383,7 +383,7 @@
 3 apps/desktop/src/state/settingsRegistry.test.ts
 22 apps/desktop/src/state/settingsRegistry.ts
 3 apps/desktop/src/state/settingsScope.test.ts
-38 apps/desktop/src/state/settingsScope.ts
+37 apps/desktop/src/state/settingsScope.ts
 4 apps/desktop/src/state/setup.test.ts
 8 apps/desktop/src/state/setup.ts
 11 apps/desktop/src/state/shortcuts.ts

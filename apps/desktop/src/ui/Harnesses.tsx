@@ -41,6 +41,7 @@ import { harnessMatches } from "../state/harnessCatalog";
 import { CHECK_STEP_LABEL, currentResult, resultTone } from "../state/harnessCheck";
 import { forgetHarnessCheck, runHarnessCheck, useHarnessChecks } from "../state/harnessChecks";
 import { type HarnessForm, hasFormErrors, validateHarnessForm } from "../state/harnessForm";
+import { harnessToggleKey, useHarnessToggles } from "../state/harnessToggles";
 import { accountToSignIn } from "../state/logins";
 import {
   accountSlug,
@@ -56,6 +57,7 @@ import {
   setHarnessEnabled,
   useApp,
 } from "../state/store";
+import { LOCAL_HOST } from "../state/threadKeys";
 import { HarnessCommandFields } from "./AddHarness";
 import { Fold } from "./Fold";
 import { HarnessIcon } from "./HarnessIcon";
@@ -460,6 +462,8 @@ function HarnessAdvanced({ harness }: { harness: Harness }) {
 }
 
 export function HarnessCard({ harness }: { harness: Harness }) {
+  const key = harnessToggleKey(LOCAL_HOST, harness.id);
+  const enabled = useHarnessToggles((state) => state.pending[key]?.value) ?? harness.enabled;
   const entry = useHarnessChecks((s) => s.byHarness[harness.id]);
   const checking = !!entry && "running" in entry;
   const result = currentResult(harness, entry);
@@ -554,12 +558,12 @@ export function HarnessCard({ harness }: { harness: Harness }) {
           <span className="flex">
             <Switch
               label={`Use ${harness.name}`}
-              checked={harness.enabled}
+              checked={enabled}
               disabled={!harness.installed || pinned}
               onChange={(v) =>
                 // Turning a harness on checks it at once, so its models are ready to pick.
                 void setHarnessEnabled(harness.id, v).then((snap) => {
-                  if (v && snap) check();
+                  if (v && snap && !useHarnessToggles.getState().pending[key]) check();
                 })
               }
             />
