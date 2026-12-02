@@ -1048,10 +1048,10 @@
 58 rustcode/engine/src/shell_env.rs
 85 rustcode/engine/src/skills.rs
 15 rustcode/engine/src/smart_ui.rs
-3 rustcode/engine/src/storage_cleanup.rs
-6 rustcode/engine/src/storage_migrations.rs
-4 rustcode/engine/src/storage_migrations_tests.rs
-1 rustcode/engine/src/storage_report.rs
+3 rustcode/engine/src/storage/cleanup.rs
+6 rustcode/engine/src/storage/migrations.rs
+4 rustcode/engine/src/storage/migrations_tests.rs
+1 rustcode/engine/src/storage/report.rs
 21 rustcode/engine/src/symbols.rs
 5 rustcode/engine/src/text_generation.rs
 12 rustcode/engine/src/themes/mod.rs
