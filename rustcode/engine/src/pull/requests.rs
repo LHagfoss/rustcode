@@ -409,7 +409,7 @@ pub(crate) async fn gh(
             });
         }
         Ok(Err(error)) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Err(crate::pull_spawn::not_found(cwd));
+            return Err(crate::pull::spawn::not_found(cwd));
         }
         Ok(Err(error)) => {
             return Err(PullError {
@@ -479,7 +479,7 @@ pub struct PostedReview {
     pub url: Option<String>,
 }
 
-pub use crate::pull_review::{ReviewComment, review_payload};
+pub use crate::pull::review::{ReviewComment, review_payload};
 
 /// Post one review. A review the provider refuses comes back as `failed`
 /// with its message; one whose answer never arrived as `uncertain`, which
@@ -1266,7 +1266,7 @@ pub async fn merge_when_green(
                         // race on the branch delete). The pull request is the
                         // truth: if it merged, report that and keep the note.
                         let after = watch_view(cwd, number).await?;
-                        let merged = crate::pull_requests::detail(&after)
+                        let merged = crate::pull::requests::detail(&after)
                             .is_some_and(|after| after.summary.state == PullState::Merged);
                         if merged {
                             return Ok(MergeOutcome {

@@ -51,7 +51,7 @@ fn registry() -> &'static [(&'static str, SettingType, Value)] {
             ("resume-after-restart", SettingType::Boolean, json!(true)),
             ("continue-after-limit", SettingType::Boolean, json!(true)),
             (
-                crate::pull_auto_merge::SETTING,
+                crate::pull::auto_merge::SETTING,
                 SettingType::Boolean,
                 json!(false),
             ),

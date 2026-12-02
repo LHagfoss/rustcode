@@ -5,7 +5,7 @@
 //! The app hosts these for a thread because it holds the thread's worktree,
 //! pull request and card. An outside agent has no thread and no app behind
 //! it, so the engine runs them itself on the same operations the app asks of
-//! it: `thread_status`, `pull_requests::merge_branch_when_green` and
+//! it: `thread_status`, `pull::requests::merge_branch_when_green` and
 //! `worktrees::cleanup_resolving_rename` (the bodies of `_rustcode/pulls/merge`
 //! and `_rustcode/worktrees/cleanup`), and the loopback `session/cancel` the
 //! app's stop button sends. The grant's scope and the user's approval are
@@ -411,14 +411,14 @@ async fn merge_when_green(caller: &str, cancel: &CancellationToken, args: &Value
     // the delegate renamed to after the worktree was recorded.
     let now_on = {
         let probe = path.clone();
-        tokio::task::spawn_blocking(move || crate::pull_requests::current_branch(&probe))
+        tokio::task::spawn_blocking(move || crate::pull::requests::current_branch(&probe))
             .await
             .ok()
             .flatten()
     };
     let asked = now_on.or(Some(branch).filter(|branch| !branch.is_empty()));
     if let (Some(number), Some(branch)) = (number, asked.as_deref()) {
-        match crate::pull_requests::for_branch(&path, branch).await {
+        match crate::pull::requests::for_branch(&path, branch).await {
             Ok(Some(pull)) if pull.number == number => {}
             Ok(Some(pull)) => {
                 return error(
@@ -438,7 +438,7 @@ async fn merge_when_green(caller: &str, cancel: &CancellationToken, args: &Value
             Err(why) => return error(why.code, why.message),
         }
     }
-    match crate::pull_requests::merge_branch_when_green(&path, None, asked, wait, cancel).await {
+    match crate::pull::requests::merge_branch_when_green(&path, None, asked, wait, cancel).await {
         Ok(outcome) => {
             let mut answer = json!({
                 "session_id": target,
@@ -480,12 +480,12 @@ async fn cleanup_worktree(caller: &str, args: &Value) -> Value {
     // the branch the worktree is on now, so a squash merge is not mistaken
     // for lost work. When it cannot be read, cleanup decides from git alone.
     let probe = path.clone();
-    let now_on = tokio::task::spawn_blocking(move || crate::pull_requests::current_branch(&probe))
+    let now_on = tokio::task::spawn_blocking(move || crate::pull::requests::current_branch(&probe))
         .await
         .ok()
         .flatten()
         .unwrap_or_else(|| branch.clone());
-    let pull = crate::pull_requests::for_branch(&path, &now_on)
+    let pull = crate::pull::requests::for_branch(&path, &now_on)
         .await
         .ok()
         .flatten();

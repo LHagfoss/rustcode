@@ -4,7 +4,7 @@ use std::path::Path;
 use rusqlite::params;
 
 use crate::data_store::PullRequestOutcome;
-use crate::pull_watch::Snapshot;
+use crate::pull::watch::Snapshot;
 
 /// How often one settled thread's open pull request is read again.
 pub const RECHECK_SECS: i64 = 10 * 60;
@@ -66,7 +66,7 @@ pub fn due(owed: &[Owed], tried: &HashMap<(String, u64), i64>, now: i64) -> Vec<
     for row in owed {
         let key = (row.repo.clone(), row.number);
         let recent = tried.get(&key).is_some_and(|at| now - at < RECHECK_SECS);
-        if !recent && !due.contains(&key) && crate::pull_requests::is_repository(&row.repo) {
+        if !recent && !due.contains(&key) && crate::pull::requests::is_repository(&row.repo) {
             due.push(key);
         }
         if due.len() == PER_ROUND {
@@ -88,7 +88,7 @@ pub fn outcome_of(row: &Owed, value: &serde_json::Value) -> Option<PullRequestOu
             .map(str::to_owned)
     };
     let (reverts_number, reverts_title) = if snapshot.state == "merged" {
-        crate::pull_watch::reverts(value, &row.repo)
+        crate::pull::watch::reverts(value, &row.repo)
     } else {
         (None, None)
     };
@@ -125,7 +125,7 @@ pub async fn follow_settled(tried: &mut HashMap<(String, u64), i64>) {
     };
     for key in due(&owed, tried, now.timestamp()) {
         tried.insert(key.clone(), now.timestamp());
-        let value = match crate::pull_requests::watch_view_on(&folder, &key.0, key.1).await {
+        let value = match crate::pull::requests::watch_view_on(&folder, &key.0, key.1).await {
             Ok(value) => value,
             Err(error) => {
                 crate::dbg_log!(
@@ -149,5 +149,5 @@ pub async fn follow_settled(tried: &mut HashMap<(String, u64), i64>) {
 }
 
 #[cfg(test)]
-#[path = "pull_outcomes_tests.rs"]
+#[path = "outcomes_tests.rs"]
 mod tests;

@@ -126,7 +126,7 @@ pub fn tools_with(version: u8, smart_ui: bool, ask_user: bool) -> Vec<Value> {
     let names = super::tool_names(version).into_iter().chain(
         // Answered by this server itself rather than by the client, so no
         // orchestration version gates it (#3369).
-        std::iter::once(crate::pull_watch::LINK_TOOL_NAME)
+        std::iter::once(crate::pull::watch::LINK_TOOL_NAME)
             .chain(std::iter::once(super::secret::TOOL_NAME))
             .chain(super::memory_tools::TOOL_NAMES)
             // Managing RustCode itself (#3821): answered by the engine, which
@@ -297,7 +297,7 @@ const LISTING: &[(&str, &str, Effect)] = &[
         Effect::Sets,
     ),
     (
-        crate::pull_watch::LINK_TOOL_NAME,
+        crate::pull::watch::LINK_TOOL_NAME,
         "Manage pull request links",
         Effect::Sets,
     ),
@@ -808,14 +808,14 @@ async fn call_inside(
     if super::memory_tools::is_tool(tool) {
         return super::memory_tools::answer(tool, &args, &identity.session_id);
     }
-    if tool == crate::pull_watch::LINK_TOOL_NAME {
+    if tool == crate::pull::watch::LINK_TOOL_NAME {
         let cwd = crate::checkpoints::thread_cwd(&identity.session_id)
             .filter(|cwd| cwd.is_dir())
             .or_else(|| std::env::current_dir().ok());
         let Some(cwd) = cwd else {
             return CallAnswer::failure("error: there is no folder to read the pull request in");
         };
-        return match crate::pull_watch::answer(&args, &identity.session_id, &cwd).await {
+        return match crate::pull::watch::answer(&args, &identity.session_id, &cwd).await {
             Ok(content) => CallAnswer {
                 success: true,
                 content,
@@ -1699,7 +1699,7 @@ mod tests {
             outside: false,
         };
         let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                          "params": {"name": crate::pull_watch::LINK_TOOL_NAME,
+                          "params": {"name": crate::pull::watch::LINK_TOOL_NAME,
                                      "arguments": {"action": "status", "number": 9_999_999}}});
         let answers = exchange_with(identity(), missing, &[call], false).await;
         let result = &answers[0]["result"];
@@ -1713,7 +1713,7 @@ mod tests {
 
         // A bad action is refused with the ones it takes.
         let call = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
-                          "params": {"name": crate::pull_watch::LINK_TOOL_NAME,
+                          "params": {"name": crate::pull::watch::LINK_TOOL_NAME,
                                      "arguments": {"action": "watch"}}});
         let answers =
             exchange_with(identity(), dir.path().join("missing.sock"), &[call], false).await;
@@ -1775,7 +1775,7 @@ mod tests {
             .collect::<Vec<_>>();
         // The link tool needs no orchestration version, so it is listed last
         // for every client and answered by this server (#3369).
-        expected.push(crate::pull_watch::LINK_TOOL_NAME.to_owned());
+        expected.push(crate::pull::watch::LINK_TOOL_NAME.to_owned());
         expected.push(super::super::secret::TOOL_NAME.to_owned());
         expected.extend(super::super::memory_tools::TOOL_NAMES.map(str::to_owned));
         expected.extend(crate::manage::TOOL_NAMES.map(str::to_owned));

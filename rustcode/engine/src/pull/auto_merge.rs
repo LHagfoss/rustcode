@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::pull_watch::Watch;
+use crate::pull::watch::Watch;
 
 /// The project setting that merges a worktree thread's pull request once its
 /// checks pass.
@@ -48,10 +48,10 @@ pub fn linked(watch: Watch) -> Value {
 /// (the thread's fix) and try again, up to [`FIX_ROUNDS`] times.
 async fn merge(watch: Watch) {
     let cancel = tokio_util::sync::CancellationToken::new();
-    let wait = Duration::from_secs(crate::pull_requests::MAX_MERGE_WAIT_SECS);
+    let wait = Duration::from_secs(crate::pull::requests::MAX_MERGE_WAIT_SECS);
     for _ in 0..=FIX_ROUNDS {
         let before = head(&watch.cwd, &watch.repo, watch.number).await;
-        let outcome = crate::pull_requests::merge_branch_when_green(
+        let outcome = crate::pull::requests::merge_branch_when_green(
             &watch.cwd,
             Some(watch.number),
             None,
@@ -94,11 +94,11 @@ async fn new_head(watch: &Watch, before: Option<String>) -> bool {
     for _ in 0..polls {
         tokio::time::sleep(Duration::from_secs(FIX_POLL_SECS)).await;
         let value =
-            crate::pull_requests::watch_view_on(&watch.cwd, &watch.repo, watch.number).await;
-        let Some(detail) = value.ok().as_ref().and_then(crate::pull_requests::detail) else {
+            crate::pull::requests::watch_view_on(&watch.cwd, &watch.repo, watch.number).await;
+        let Some(detail) = value.ok().as_ref().and_then(crate::pull::requests::detail) else {
             continue;
         };
-        if detail.summary.state != crate::pull_requests::PullState::Open {
+        if detail.summary.state != crate::pull::requests::PullState::Open {
             return false;
         }
         if before.as_deref() != Some(detail.summary.head_sha.as_str()) {
@@ -109,12 +109,12 @@ async fn new_head(watch: &Watch, before: Option<String>) -> bool {
 }
 
 async fn head(cwd: &Path, repo: &str, number: u64) -> Option<String> {
-    let value = crate::pull_requests::watch_view_on(cwd, repo, number)
+    let value = crate::pull::requests::watch_view_on(cwd, repo, number)
         .await
         .ok()?;
-    crate::pull_requests::detail(&value).map(|detail| detail.summary.head_sha)
+    crate::pull::requests::detail(&value).map(|detail| detail.summary.head_sha)
 }
 
 #[cfg(test)]
-#[path = "pull_auto_merge_tests.rs"]
+#[path = "auto_merge_tests.rs"]
 mod tests;

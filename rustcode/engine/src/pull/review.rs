@@ -2,7 +2,7 @@
 //! on one line or a range of lines, checked and shaped into the provider's
 //! request so a review is posted whole or not at all.
 
-use crate::pull_requests::PullError;
+use crate::pull::requests::PullError;
 use serde::Serialize;
 use serde_json::Value;
 
