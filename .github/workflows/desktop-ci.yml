@@ -187,18 +187,22 @@ jobs:
     # runs beside `ui` and adds no wall time. It uses the runner's preinstalled
     # Chrome, so it downloads no browser.
     e2e:
-        name: Desktop UI end-to-end
+        name: Desktop UI end-to-end (${{ matrix.shard }}/2)
         needs: changes
         if: needs.changes.outputs.release != 'true'
         runs-on: ubuntu-24.04
         timeout-minutes: 10
+        strategy:
+            fail-fast: false
+            matrix:
+                shard: [1, 2]
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
             - name: Set up Bun
               uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
               with:
-                  bun-version: 1.3.14
+                  bun-version: 1.4.4
 
             - name: Restore Bun's install cache
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -211,13 +215,13 @@ jobs:
               run: bun install --frozen-lockfile
 
             - name: Run the end-to-end flows
-              run: bun run e2e
+              run: bun run e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
             - name: Keep the traces of a failure
               if: failure()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
-                  name: desktop-e2e-traces
+                  name: desktop-e2e-traces-${{ matrix.shard }}
                   path: apps/desktop/test-results/
                   retention-days: 7
 
@@ -225,18 +229,22 @@ jobs:
     # WebKitGTK), so run the same end-to-end flows on Playwright's WebKit build
     # alongside Chromium to catch engine-specific CSS, focus and iframe bugs.
     e2e-webkit:
-        name: Desktop UI end-to-end (WebKit)
+        name: Desktop UI end-to-end (WebKit ${{ matrix.shard }}/3)
         needs: changes
         if: needs.changes.outputs.release != 'true'
         runs-on: ubuntu-24.04
         timeout-minutes: 15
+        strategy:
+            fail-fast: false
+            matrix:
+                shard: [1, 2, 3]
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
             - name: Set up Bun
               uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
               with:
-                  bun-version: 1.3.14
+                  bun-version: 1.4.4
 
             - name: Restore Bun's install cache
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -245,26 +253,58 @@ jobs:
                   key: bun-${{ runner.os }}-${{ hashFiles('apps/desktop/bun.lock') }}
                   restore-keys: bun-${{ runner.os }}-
 
-            - name: Restore Playwright WebKit cache
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ~/.cache/ms-playwright
-                  key: playwright-webkit-${{ runner.os }}-${{ hashFiles('apps/desktop/bun.lock') }}
-
             - name: Install dependencies
               run: bun install --frozen-lockfile
 
-            - name: Install WebKit browser and system libraries
-              run: bunx playwright install --with-deps webkit
+            - name: Resolve Playwright version
+              id: playwright_version
+              run: echo "version=$(bun -p 'require("./node_modules/@playwright/test/package.json").version')" >> "$GITHUB_OUTPUT"
+
+            - name: Restore Playwright WebKit cache
+              id: webkit_cache
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.cache/ms-playwright
+                  key: playwright-webkit-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright_version.outputs.version }}
+
+            - name: Install WebKit browser
+              if: steps.webkit_cache.outputs.cache-hit != 'true'
+              run: bunx playwright install webkit
+
+            - name: Install missing WebKit system libraries
+              shell: bash
+              run: |
+                  missing=0
+                  bins="$(find "$HOME/.cache/ms-playwright" -maxdepth 4 \( -name MiniBrowser -o -name WebKitWebProcess \) -type f)"
+                  if [[ -z "$bins" ]]; then
+                      missing=1
+                  else
+                      while IFS= read -r bin; do
+                          if ldd "$bin" | grep -q '=> not found'; then
+                              missing=1
+                              break
+                          fi
+                      done <<< "$bins"
+                  fi
+                  if (( missing )); then
+                      sudo tee /etc/apt/apt.conf.d/99lean-ci >/dev/null <<'EOF'
+                  Acquire::Retries "3";
+                  Acquire::Languages "none";
+                  Acquire::IndexTargets::deb::DEP-11::DefaultEnabled "false";
+                  Acquire::IndexTargets::deb::CNF::DefaultEnabled "false";
+                  APT::Install-Recommends "false";
+                  EOF
+                      bunx playwright install-deps webkit
+                  fi
 
             - name: Run the end-to-end flows in WebKit
-              run: bun run e2e:webkit
+              run: bun run e2e:webkit -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
             - name: Keep the traces of a failure
               if: failure()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
-                  name: desktop-e2e-webkit-traces
+                  name: desktop-e2e-webkit-traces-${{ matrix.shard }}
                   path: apps/desktop/test-results-webkit/
                   retention-days: 7
 
@@ -284,7 +324,7 @@ jobs:
             - name: Set up Bun
               uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
               with:
-                  bun-version: 1.3.14
+                  bun-version: 1.4.4
 
             - name: Restore Bun's install cache
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -327,11 +367,19 @@ jobs:
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-            - name: Install Linux shell dependencies
+            - name: Start installing Linux shell dependencies
               if: runner.os == 'Linux'
+              shell: bash
               run: |
-                  sudo apt-get update
-                  sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
+                  (
+                      set +e
+                      sudo apt-get update -o Acquire::Retries=3 -o Acquire::Languages=none \
+                          -o Acquire::IndexTargets::deb::DEP-11::DefaultEnabled=false \
+                          -o Acquire::IndexTargets::deb::CNF::DefaultEnabled=false &&
+                          sudo apt-get install --no-install-recommends -y -o Acquire::Retries=3 \
+                              libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
+                      echo "$?" > "$RUNNER_TEMP/shell-apt-status"
+                  ) > "$RUNNER_TEMP/shell-apt.log" 2>&1 < /dev/null &
 
             - name: Install Rust
               uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
@@ -344,6 +392,15 @@ jobs:
               with:
                   workspaces: apps/desktop/src-tauri
                   save-if: ${{ github.ref == 'refs/heads/main' }}
+
+            - name: Finish installing Linux shell dependencies
+              if: runner.os == 'Linux'
+              shell: bash
+              timeout-minutes: 5
+              run: |
+                  until test -s "$RUNNER_TEMP/shell-apt-status"; do sleep 1; done
+                  cat "$RUNNER_TEMP/shell-apt.log"
+                  exit "$(cat "$RUNNER_TEMP/shell-apt-status")"
 
             - name: Format
               if: runner.os == 'macOS'

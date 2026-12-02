@@ -24,8 +24,9 @@ use super::{
 };
 
 static SYNTAX_SET: OnceLock<SyntaxSet> = OnceLock::new();
-static CURRENT_SYNTAX_THEME: std::sync::RwLock<Option<(String, Theme)>> =
-    std::sync::RwLock::new(None);
+static CURRENT_SYNTAX_THEMES: OnceLock<
+    std::sync::RwLock<std::collections::HashMap<String, Theme>>,
+> = OnceLock::new();
 
 fn color_to_hex(c: Color, fallback: &str) -> String {
     match c {
@@ -196,19 +197,17 @@ fn syntax_set() -> &'static SyntaxSet {
 }
 
 fn syntax_theme() -> Theme {
-    let active_name = super::theme::active_palette().name;
-    if let Ok(guard) = CURRENT_SYNTAX_THEME.read() {
-        if let Some((cached_name, theme)) = guard.as_ref() {
-            if cached_name == &active_name {
-                return theme.clone();
-            }
-        }
+    let palette = super::theme::active_palette();
+    let cache = CURRENT_SYNTAX_THEMES.get_or_init(|| std::sync::RwLock::new(Default::default()));
+    if let Ok(guard) = cache.read()
+        && let Some(theme) = guard.get(&palette.name)
+    {
+        return theme.clone();
     }
 
-    let palette = super::theme::active_palette();
     let theme = create_syntect_theme(&palette);
-    if let Ok(mut guard) = CURRENT_SYNTAX_THEME.write() {
-        *guard = Some((palette.name, theme.clone()));
+    if let Ok(mut guard) = cache.write() {
+        guard.insert(palette.name, theme.clone());
     }
     theme
 }

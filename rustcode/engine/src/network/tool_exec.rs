@@ -27,7 +27,7 @@ mod result;
 pub(crate) use preview::extract_diff_block;
 pub(crate) use preview::{
     capture_text_mutation_before, final_tool_diff, finish_text_mutation_diff, get_diff_preview,
-    get_tool_project_root, tool_result_precludes_preview_fallback,
+    get_tool_project_root, get_tool_project_root_in, tool_result_precludes_preview_fallback,
 };
 pub(crate) use result::{
     bounded_tool_result_history_message, compact_replayed_read_result, finalize_tool_result,
@@ -310,13 +310,19 @@ pub(crate) async fn confirm_and_execute(
         args,
         display_name,
         bypass_confirm,
-        workspace_root,
+        workspace_root.clone(),
         live_key,
         None,
     )
     .await;
 
-    let sandbox_mode = { state.lock().await.effective_sandbox_mode() };
+    let (sandbox_mode, effective_root) = {
+        let s = state.lock().await;
+        (
+            s.effective_sandbox_mode(),
+            workspace_root.or_else(|| s.effective_workspace_root()),
+        )
+    };
     // Standalone subagent calls have no batch-level compiler check.
     if matches!(
         name,
@@ -327,7 +333,7 @@ pub(crate) async fn confirm_and_execute(
             | "move_file"
             | "copy_file"
     ) && result.success
-        && let Some(cwd) = get_tool_project_root(name, args)
+        && let Some(cwd) = get_tool_project_root_in(name, args, effective_root.as_deref())
         && let Some(errors) = run_compiler_check(&cwd, cancel_token, sandbox_mode).await
     {
         append_standalone_compiler_result(&mut result, &errors);

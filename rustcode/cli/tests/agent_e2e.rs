@@ -86,6 +86,9 @@ for line in sys.stdin:
         elif "wait for cancel" in text:
             say("Working on it.")
             waiting.append(ident)
+        elif "crash now" in text:
+            say("Starting before crash.")
+            sys.exit(42)
         else:
             say("Echo: " + text)
             send({"id": ident, "result": {"stopReason": "end_turn"}})
@@ -96,6 +99,7 @@ for line in sys.stdin:
 /// `rc acp` in a sandbox, with the fake agent registered as harness `fake`.
 struct Engine {
     root: PathBuf,
+    remove_root_on_drop: bool,
     child: Child,
     stdin: ChildStdin,
     messages: Receiver<Value>,
@@ -123,6 +127,10 @@ impl Engine {
             "[[harnesses]]\nid = \"fake\"\nname = \"Fake agent\"\nkind = \"acp\"\ncommand = [\"python3\", \"-I\", {agent_path}]\n"
         );
         std::fs::write(root.join("config").join("config.toml"), config).expect("write config");
+        Self::spawn_in(root)
+    }
+
+    fn spawn_in(root: PathBuf) -> Self {
         let log = File::create(root.join("engine.log")).expect("create the engine log");
 
         let mut child = Command::new(BINARY)
@@ -154,12 +162,45 @@ impl Engine {
         });
         Self {
             root,
+            remove_root_on_drop: true,
             child,
             stdin,
             messages,
             next_id: 0,
             seen: Vec::new(),
         }
+    }
+
+    /// Stops this engine process while keeping its sandbox directory on disk,
+    /// then spawns a fresh `rc acp` process against the same store.
+    fn restart(mut self) -> Self {
+        self.remove_root_on_drop = false;
+        let root = self.root.clone();
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        Self::spawn_in(root)
+    }
+
+    /// Runs a one-shot `rc` subcommand against this sandbox's store.
+    fn run_cli(&self, args: &[&str]) -> String {
+        let output = Command::new(BINARY)
+            .args(args)
+            .current_dir(self.work_dir())
+            .env("RUSTCODE_CONFIG_DIR", self.root.join("config"))
+            .env("HOME", self.root.join("home"))
+            .env("XDG_CONFIG_HOME", self.root.join("home"))
+            .env("NO_COLOR", "1")
+            .output()
+            .expect("run rc subcommand");
+        assert!(
+            output.status.success(),
+            "rc {:?} failed ({}):\nstdout: {}\nstderr: {}",
+            args,
+            output.status,
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).expect("utf-8 rc stdout")
     }
 
     fn work_dir(&self) -> PathBuf {
@@ -210,22 +251,14 @@ impl Engine {
         }
     }
 
-    /// Waits for the response to request `id`, answering every request the
-    /// engine sends meanwhile with `answer`.
-    fn response(&mut self, id: u64, mut answer: impl FnMut(&Value) -> Value) -> Value {
+    /// Waits for the raw JSON-RPC response to request `id`.
+    fn response_message(&mut self, id: u64, mut answer: impl FnMut(&Value) -> Value) -> Value {
         let waiting_for = format!("the response to request {id}");
         loop {
             let message = self.next(&waiting_for);
             let is_request = message.get("method").is_some();
             match message.get("id").cloned() {
-                Some(got) if !is_request && got == json!(id) => {
-                    assert!(
-                        message.get("error").is_none(),
-                        "request {id} failed: {message}\n{}",
-                        self.log()
-                    );
-                    return message["result"].clone();
-                }
+                Some(got) if !is_request && got == json!(id) => return message,
                 Some(request) if is_request => {
                     let result = answer(&message);
                     self.send(json!({"jsonrpc": "2.0", "id": request, "result": result}));
@@ -234,6 +267,18 @@ impl Engine {
                 _ => self.seen.push(message),
             }
         }
+    }
+
+    /// Waits for the response to request `id`, answering every request the
+    /// engine sends meanwhile with `answer`.
+    fn response(&mut self, id: u64, answer: impl FnMut(&Value) -> Value) -> Value {
+        let message = self.response_message(id, answer);
+        assert!(
+            message.get("error").is_none(),
+            "request {id} failed: {message}\n{}",
+            self.log()
+        );
+        message["result"].clone()
     }
 
     fn call(&mut self, method: &str, params: Value) -> Value {
@@ -341,7 +386,9 @@ impl Drop for Engine {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
-        let _ = std::fs::remove_dir_all(&self.root);
+        if self.remove_root_on_drop {
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
     }
 }
 
@@ -469,5 +516,114 @@ fn a_cancelled_turn_stops_and_the_thread_takes_the_next_message() {
         engine.agent_text(&session).contains("Echo: say hello"),
         "{}",
         engine.agent_text(&session)
+    );
+}
+
+#[test]
+fn completed_acp_thread_is_visible_to_cli_threads_and_path() {
+    let mut engine = Engine::start("cli-roundtrip");
+    engine.initialize();
+    let session = engine.new_fake_thread();
+
+    let prompt = engine.prompt(&session, "remember this thread");
+    let result = engine.response(prompt, |request| {
+        panic!("unexpected request from the engine: {request}")
+    });
+    assert_eq!(result["stopReason"], "end_turn", "{result}");
+
+    let list_json = engine.run_cli(&["threads", "list", "--all", "--json"]);
+    let rows: Value = serde_json::from_str(&list_json).expect("valid JSON from rc threads list");
+    let rows = rows.as_array().expect("rc threads list returns an array");
+    assert!(
+        rows.iter().any(|row| row["id"] == session),
+        "expected {session} in rc threads list: {rows:?}"
+    );
+
+    let thread_path = engine.run_cli(&["threads", "path", &session]);
+    let thread_path = PathBuf::from(thread_path.trim());
+    assert!(
+        thread_path.join("history.json").is_file(),
+        "rc threads path should point to the stored thread directory: {}",
+        thread_path.display()
+    );
+}
+
+#[test]
+fn restarted_engine_loads_saved_thread_and_continues_conversation() {
+    let mut engine = Engine::start("restart-load");
+    engine.initialize();
+    let session = engine.new_fake_thread();
+
+    let first = engine.prompt(&session, "first turn");
+    let result = engine.response(first, |request| {
+        panic!("unexpected request from the engine: {request}")
+    });
+    assert_eq!(result["stopReason"], "end_turn", "{result}");
+
+    let mut restarted = engine.restart();
+    restarted.initialize();
+    let cwd = restarted.work_dir();
+    restarted.call(
+        "session/load",
+        json!({"sessionId": session, "cwd": cwd, "mcpServers": []}),
+    );
+    let replayed = restarted.agent_text(&session);
+    assert!(
+        replayed.starts_with("Echo: ") && replayed.ends_with("first turn"),
+        "session/load should replay prior assistant output: {replayed}"
+    );
+
+    let second = restarted.prompt(&session, "second turn");
+    let result = restarted.response(second, |request| {
+        panic!("unexpected request from the engine: {request}")
+    });
+    assert_eq!(result["stopReason"], "end_turn", "{result}");
+    let after_second = restarted.agent_text(&session);
+    let streamed_second = after_second
+        .strip_prefix(&replayed)
+        .expect("follow-up output should append after replayed output");
+    assert!(
+        streamed_second.starts_with("Echo: ") && streamed_second.ends_with("second turn"),
+        "follow-up turn after reload should stream: {streamed_second}"
+    );
+
+    let history = restarted.stored_json(&session, "history.json");
+    let history = history.as_array().expect("history is a list of messages");
+    assert!(
+        history.iter().any(|msg| msg["content"]
+            .as_str()
+            .is_some_and(|t| t.contains("first turn")))
+            && history.iter().any(|msg| msg["content"]
+                .as_str()
+                .is_some_and(|t| t.contains("second turn"))),
+        "history.json should preserve both turns across restart: {history:?}"
+    );
+}
+
+#[test]
+fn harness_exit_mid_turn_surfaces_an_error_and_leaves_engine_usable() {
+    let mut engine = Engine::start("crash-recovery");
+    engine.initialize();
+    let crashed_session = engine.new_fake_thread();
+
+    let prompt = engine.prompt(&crashed_session, "crash now");
+    let response = engine.response_message(prompt, |request| {
+        panic!("unexpected request from the engine: {request}")
+    });
+    assert!(
+        response.get("error").is_some(),
+        "mid-turn harness crash should return a JSON-RPC error: {response}"
+    );
+
+    let healthy_session = engine.new_fake_thread();
+    let next = engine.prompt(&healthy_session, "still alive");
+    let result = engine.response(next, |request| {
+        panic!("unexpected request from the engine: {request}")
+    });
+    assert_eq!(result["stopReason"], "end_turn", "{result}");
+    let healthy_reply = engine.agent_text(&healthy_session);
+    assert!(
+        healthy_reply.starts_with("Echo: ") && healthy_reply.ends_with("still alive"),
+        "healthy session should still complete after a crashed session: {healthy_reply}"
     );
 }

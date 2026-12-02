@@ -1,21 +1,21 @@
 use super::*;
 use crate::ui::render_snapshot::{render_snapshot, set_current_response};
 
-/// Serialises tests that change the active theme, so the palette a test sets
-/// stays in force for its assertions. The active theme itself is thread-local
-/// under `cfg(test)` (see `ui::theme`), so render tests on other threads cannot
-/// change it. Take it through [`lock_theme_test`].
-static THEME_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+/// Resets the thread-local active theme on entry and drop so each test starts
+/// and leaves its worker thread on the default palette without serialising
+/// tests across threads.
+pub(crate) struct ThemeTestGuard;
 
-/// Take [`THEME_TEST_LOCK`] for a test that sets a theme.
-///
-/// A theme test that panics poisons the lock, which says nothing about the
-/// tests that follow: recovering here keeps one real failure from being
-/// reported as a failure of every other theme test in the run.
-pub(crate) fn lock_theme_test() -> std::sync::MutexGuard<'static, ()> {
-    THEME_TEST_LOCK
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+impl Drop for ThemeTestGuard {
+    fn drop(&mut self) {
+        crate::ui::theme::clear_active_theme_for_test();
+    }
+}
+
+/// Isolate the current thread's active theme for the duration of a test.
+pub(crate) fn lock_theme_test() -> ThemeTestGuard {
+    crate::ui::theme::clear_active_theme_for_test();
+    ThemeTestGuard
 }
 
 fn render_state_to_text(state: &mut RenderState, width: u16, height: u16) -> String {
