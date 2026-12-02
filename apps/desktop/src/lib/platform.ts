@@ -14,10 +14,15 @@ export function platformFor(userAgent: string, tauri: boolean): Platform {
   return "mac";
 }
 
+/** The platform already read for a window: its user agent does not change, and every shortcut label asks. */
+let read: { window: Window; platform: Platform } | undefined;
+
 /** This page's platform. */
 export function currentPlatform(): Platform {
   if (typeof window === "undefined") return "mac";
-  return platformFor(navigator.userAgent, "__TAURI_INTERNALS__" in window);
+  if (read?.window !== window)
+    read = { window, platform: platformFor(navigator.userAgent, "__TAURI_INTERNALS__" in window) };
+  return read.platform;
 }
 
 /**

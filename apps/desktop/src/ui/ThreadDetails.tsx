@@ -79,6 +79,8 @@ type ItemFacts = {
   running: boolean;
   counts: ReturnType<typeof threadCounts>;
   entries: TurnEntry[];
+  /** `entries` as text, kept so each new transcript serializes only its own turns to compare. */
+  entriesText?: string;
 };
 const NO_ITEMS: readonly TranscriptItem[] = [];
 
@@ -98,13 +100,15 @@ export function itemFacts(
     counts.messages === last.counts.messages &&
     counts.tools === last.counts.tools &&
     counts.startedAt === last.counts.startedAt;
-  const sameEntries = JSON.stringify(entries) === JSON.stringify(last.entries);
-  if (sameCounts && sameEntries) return { ...last, items, running };
+  const entriesText = JSON.stringify(entries);
+  const sameEntries = entriesText === (last.entriesText ?? JSON.stringify(last.entries));
+  if (sameCounts && sameEntries) return { ...last, items, running, entriesText };
   return {
     items,
     running,
     counts: sameCounts ? last.counts : counts,
     entries: sameEntries ? last.entries : entries,
+    entriesText,
   };
 }
 

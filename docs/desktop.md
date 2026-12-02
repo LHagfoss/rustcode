@@ -1958,6 +1958,32 @@ frames, key-to-frame p95 15.3 / 15.7 ms, main thread 22 / 23 % busy; idle
 1–2 %. Mermaid is its own lazy chunk; the opening thread's skeleton shows
 only after 200 ms, so a fast open never draws it.
 
+A later round, measured with `perf prod` on a Linux server without a GPU
+(Chrome's software renderer, so compare only before with after):
+
+- **A thread's load replay rendered once per frame behind the skeleton.**
+  The transcript is not drawn until `session/load` answers, yet every frame
+  of replayed updates notified the store and re-rendered the chat view, the
+  details panel and the sidebar: 341 commits and 10.2 s to open `perf-long`.
+  While the thread on screen is loading, its `session/update` lines are now
+  applied once per 100 ms (`state/replayPace.ts`, `frameQueue`'s `pace`);
+  an answer or a request from the engine is applied at once, so the load
+  ends when it did before. 38 commits, 1.4 to 1.7 s. A stream in a loaded
+  thread is not paced.
+- **Pinning the word fade asked each new span for its animations**, and
+  each `startTime` it set made the next `getAnimations` flush style again:
+  2.8 s of a 30 s stream. One `getAnimations({ subtree: true })` on the
+  reply reads them all after one flush (`pinReveal` in `ui/Markdown.tsx`):
+  1.6 to 1.8 s.
+- **The ⌘K switcher** worked out each thread's project name (two path
+  normalizations) and re-ranked actions inside the sort's comparator on
+  every key: an 82 ms task with the profiler on. `projectName` keeps the
+  names it has worked out and `ranked` ranks each action once: no long
+  task, key-to-frame p95 85 to 50 ms.
+- Smaller: the details panel serialized the previous turns again on every
+  transcript change, `whenText` built two `Intl` formatters per draw of a
+  scheduled message, and every shortcut label read the user agent.
+
 Still open: the sidebar's 500 rows are not virtualized, so every store
 notification runs their selectors (about 3 % of the main thread while
 streaming) and filtering re-renders them. (The vibrancy and
