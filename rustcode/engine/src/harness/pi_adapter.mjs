@@ -19,7 +19,7 @@ export async function load(url, context, nextLoad) {
   const result = await nextLoad(url, context);
   if (url !== adapterUrl) return result;
 
-  const source = compactionUpdates(result.source.toString());
+  const source = toolNames(compactionUpdates(result.source.toString()));
   const initialize = "  async initialize(params) {";
   const protocol = "      protocolVersion: requested === supportedVersion ? requested : supportedVersion,";
   if (!source.includes(initialize) || !source.includes(protocol) || source.includes("async extMethod(")) {
@@ -77,4 +77,13 @@ function compactionUpdates(source) {
         break;
       }
 `);
+}
+
+function toolNames(source) {
+  return source
+    .replace(
+      "      ...params.includeTerminal ? { _meta: bashTerminalInfoMeta(params.toolCallId, this.cwd) } : {}",
+      () => "      _meta: { ...params.includeTerminal ? bashTerminalInfoMeta(params.toolCallId, this.cwd) : {}, rustcode: { toolName: params.toolName } }",
+    )
+    .replace(/title: toolName,(\s+)kind: toToolKind\(toolName\),/g, (match, gap) => `${match}${gap}_meta: { rustcode: { toolName } },`);
 }
