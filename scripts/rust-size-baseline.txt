@@ -39,4 +39,3 @@
 2300 rustcode/engine/src/skills.rs
 2400 rustcode/engine/src/tools/exec.rs
 3300 rustcode/engine/src/tools/exec/policy.rs
-3700 rustcode/engine/src/worktrees.rs
