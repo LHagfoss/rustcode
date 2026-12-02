@@ -187,10 +187,10 @@ jobs:
                   ENGINE_JOB: rustcode-macos-aarch64
               run: |
                   for _ in $(seq 1 480); do
-                      count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$ARTIFACT" --jq '.total_count')"
-                      if [ "$count" != 0 ]; then exit 0; fi
-                      failed="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '[.jobs[] | select((.name | contains(env.ENGINE_JOB)) and (.conclusion == "failure" or .conclusion == "cancelled"))] | length')"
-                      if [ "$failed" != 0 ]; then echo "The engine build for $ARTIFACT failed."; exit 1; fi
+                      count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$ARTIFACT" --jq '.total_count' || true)"
+                      if [[ "${count:-0}" =~ ^[1-9][0-9]*$ ]]; then exit 0; fi
+                      failed="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '[.jobs[] | select((.name | contains(env.ENGINE_JOB)) and (.conclusion == "failure" or .conclusion == "cancelled"))] | length' || true)"
+                      if [[ "${failed:-0}" =~ ^[1-9][0-9]*$ ]]; then echo "The engine build for $ARTIFACT failed."; exit 1; fi
                       sleep 5
                   done
                   echo "The engine artifact $ARTIFACT did not appear in 40 minutes."
@@ -401,10 +401,10 @@ jobs:
                   ENGINE_JOB: ${{ matrix.engine }}
               run: |
                   for _ in $(seq 1 480); do
-                      count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$ARTIFACT" --jq '.total_count')"
-                      if [ "$count" != 0 ]; then exit 0; fi
-                      failed="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '[.jobs[] | select((.name | contains(env.ENGINE_JOB)) and (.conclusion == "failure" or .conclusion == "cancelled"))] | length')"
-                      if [ "$failed" != 0 ]; then echo "The engine build for $ARTIFACT failed."; exit 1; fi
+                      count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$ARTIFACT" --jq '.total_count' || true)"
+                      if [[ "${count:-0}" =~ ^[1-9][0-9]*$ ]]; then exit 0; fi
+                      failed="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '[.jobs[] | select((.name | contains(env.ENGINE_JOB)) and (.conclusion == "failure" or .conclusion == "cancelled"))] | length' || true)"
+                      if [[ "${failed:-0}" =~ ^[1-9][0-9]*$ ]]; then echo "The engine build for $ARTIFACT failed."; exit 1; fi
                       sleep 5
                   done
                   echo "The engine artifact $ARTIFACT did not appear in 40 minutes."

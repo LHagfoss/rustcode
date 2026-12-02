@@ -264,7 +264,8 @@ jobs:
               if: contains(env.AFFECTED_PACKAGES, '--workspace') || contains(env.AFFECTED_PACKAGES, '-p rustcode ')
               shell: bash
               run: |
-                  cargo test --locked -p rustcode --lib data_store::bench_tests -- --ignored --nocapture
+                  read -ra packages <<< "$AFFECTED_PACKAGES"
+                  cargo test --locked "${packages[@]}" --tests data_store::bench_tests -- --ignored --nocapture
 
     lint:
         # Keep linting separate from the test job so the expensive compiler
