@@ -31,10 +31,10 @@ test("answers an agent's question from the inbox", async ({ page }) => {
 test("allows a request without opening its thread", async ({ page }) => {
   const request = waiting(page)
     .getByRole("listitem")
-    .filter({ hasText: "Wants to read src/ui/Composer.tsx" });
+    .filter({ hasText: "Wants to edit src/ui/Composer.tsx" });
   await request.getByRole("button", { name: "Allow" }).click();
 
-  await expect(waiting(page).getByText("Wants to read src/ui/Composer.tsx")).toHaveCount(0);
+  await expect(waiting(page).getByText("Wants to edit src/ui/Composer.tsx")).toHaveCount(0);
   await expect(inbox(page)).toBeVisible();
 });
 
