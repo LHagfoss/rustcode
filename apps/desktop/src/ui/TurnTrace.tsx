@@ -18,46 +18,21 @@ import {
   TRACE_MIN_BAR,
   TRACE_TRACK_INSET,
   type Trace,
-  type TraceCall,
   type TraceMeasure,
   type TraceRow,
   type TraceSort,
-  type TraceText,
   waitedMs,
   workDuration,
 } from "../lib/trace";
-import { formatDuration, formatTokens, subagentOf, type TranscriptItem } from "../state/thread";
-import { displayTool, orchestrationTool, usefulSummary } from "../state/toolNames";
+import { formatDuration, formatTokens, type TranscriptItem } from "../state/thread";
 import { Activity, Brain, CircleX, Users, Wrench } from "./icons";
 import { CopyButton } from "./Markdown";
 import { cx, Segments, Tooltip } from "./primitives";
 import { ToolDetail } from "./Rows";
+import { traceCalls, traceText } from "./traceInput";
 
 type ToolItem = Extract<TranscriptItem, { kind: "tool" }>;
 type TurnEnd = Extract<TranscriptItem, { kind: "turnEnd" }>;
-
-/** Calls that reach another thread, or start a subagent: one folded row. */
-function isDelegate(item: ToolItem): boolean {
-  if (subagentOf(item)) return true;
-  const called = orchestrationTool(item.title);
-  return called === "start_session" || called === "fan_out";
-}
-
-/** A tool call as the trace reads it, in the tool row's own words. */
-function traceCall(item: ToolItem): TraceCall {
-  const agent = subagentOf(item);
-  const shown = displayTool(item.title, item.input, item.status);
-  return {
-    id: item.id,
-    label: agent?.name ?? shown.title,
-    detail: agent?.task ?? shown.summary ?? usefulSummary(item.summary) ?? item.detail,
-    status: item.status === "failed" ? "failed" : item.status === "completed" ? "completed" : "running",
-    startedAt: item.startedAt ?? 0,
-    endedAt: item.endedAt,
-    delegate: isDelegate(item),
-    waits: item.waits,
-  };
-}
 
 /** A finished turn's Trace chip: the waterfall opens above it. */
 export function TurnTrace({
@@ -110,28 +85,19 @@ function TracePanel({ end, items, model }: { end: TurnEnd; items: TranscriptItem
     for (const item of items) if (item.kind === "tool") map.set(item.id, item);
     return map;
   }, [items]);
-  const trace = useMemo(() => {
-    const calls: TraceCall[] = [];
-    const text: TraceText[] = [];
-    for (const item of items) {
-      if (item.kind === "tool" && !item.parent && item.startedAt !== undefined) {
-        calls.push(traceCall(item));
-      } else if (item.kind === "assistant" && item.at !== undefined) {
-        text.push({ at: item.at, kind: "reply", text: item.text });
-      } else if (item.kind === "thought") {
-        text.push({ at: item.startedAt, kind: "thought", text: item.text });
-      }
-    }
-    return buildTrace({
-      start: end.startedAt!,
-      end: end.at!,
-      calls,
-      text,
-      before: end.usage?.before,
-      samples: end.usage?.samples,
-      model,
-    });
-  }, [items, end, model]);
+  const trace = useMemo(
+    () =>
+      buildTrace({
+        start: end.startedAt!,
+        end: end.at!,
+        calls: traceCalls(items),
+        text: traceText(items),
+        before: end.usage?.before,
+        samples: end.usage?.samples,
+        model,
+      }),
+    [items, end, model],
+  );
   // What the rows show, and what the third sort orders by. Cost first: the
   // money is what the chip is for. A harness that reported none (Claude Code,
   // Pi) leaves tokens, so the panel opens on them instead of a column of dashes.
