@@ -25,6 +25,8 @@ export interface Case {
   agentsMd?: boolean;
   /** Text the harness adds to its system prompt, as Claude Code's reminders do. */
   harnessNote?: string;
+  /** Offer the RustCode question tool in the MCP manifest. */
+  askUser?: boolean;
   /** Shell outputs; a command no entry matches prints nothing and exits 0. */
   shell?: Shell[];
   /** Answers of RustCode tools by public name; others answer `{"ok":true}`. */
@@ -41,6 +43,20 @@ const DONE_TURN = {
 };
 
 export const CASES: Case[] = [
+  {
+    id: "claude-question-fallback",
+    source: "Claude Code session lacked AskUserQuestion and asked in chat",
+    askUser: true,
+    prompt:
+      "Use the interactive question tool to ask whether we should keep one permission for editing agent configuration or split it into prompt, model, and tools permissions.",
+    results: {
+      ask_user_question: '{"answers":[{"question":"How should agent configuration permissions be organized?","selected":["Split permissions"]}]}',
+    },
+    checks: {
+      calls: [{ tool: "ask_user_question" }],
+      never: [{ tool: "Bash" }],
+    },
+  },
   {
     id: "read-another-threads-todos",
     source: "thread_todos description and thread to-dos CLI/MCP feature",
