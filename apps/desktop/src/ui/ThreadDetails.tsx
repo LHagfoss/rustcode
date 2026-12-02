@@ -13,10 +13,11 @@ import {
   useState,
 } from "react";
 import { pullErrorTitle } from "../acp/rustcode";
-import { type GitChanges, gitChangeSummary, openExternal } from "../lib/native";
+import { type GitChanges, openExternal } from "../lib/native";
 import { turnItemsByEnd } from "../state/fold";
+import { changesOn } from "../state/machineChanges";
 import { formatCost } from "../state/pricing";
-import { PULL_LIMIT, usePullList } from "../state/pullQueries";
+import { PULL_LIMIT, pullScope, usePullList } from "../state/pullQueries";
 import { showPanel, useApp } from "../state/store";
 import { formatDuration, type TranscriptItem } from "../state/thread";
 import { type TurnCompletion, turnCompletion } from "../state/threadFormat";
@@ -37,24 +38,25 @@ import { useThreadInfo } from "./threadInfo/useThreadInfo";
 import { turnCost } from "./threadTotals";
 
 /**
- * The thread's working tree against HEAD, read once its turn ends, so a finished turn counts. Only
+ * The thread's working tree against HEAD, read on its machine once its turn ends, so a finished turn counts. Only
  * the counts and branch: the panel shows no diff here. Another folder starts empty, so the previous
  * thread's branch is never shown under this one while the read is out.
  */
-export function useChanges(cwd: string | undefined, running: boolean) {
-  const [changes, setChanges] = useState<{ cwd: string; changes: GitChanges | null } | null>(null);
+export function useChanges(host: string, cwd: string | undefined, running: boolean) {
+  const [changes, setChanges] = useState<{ at: string; changes: GitChanges | null } | null>(null);
+  const at = `${host}\u0000${cwd ?? ""}`;
   useEffect(() => {
     if (!cwd || running) return;
     let alive = true;
-    void gitChangeSummary(cwd).then(
-      (result) => alive && setChanges({ cwd, changes: result }),
+    void changesOn(host, cwd, { summary: true }).then(
+      (result) => alive && setChanges({ at, changes: result }),
       () => alive && setChanges(null),
     );
     return () => {
       alive = false;
     };
-  }, [cwd, running]);
-  return changes && changes.cwd === cwd ? changes.changes : null;
+  }, [at, host, cwd, running]);
+  return changes && changes.at === at ? changes.changes : null;
 }
 
 /** What the thread did, counted from its transcript: messages typed, tool calls, first message. */
@@ -126,19 +128,20 @@ const PULL_ROWS = 2;
 /** The pulls opened from the thread's branch: the first few, the full list one press away. */
 export function PullsSection({
   cwd,
-  remote,
+  host,
   branch,
   folded,
   onToggle,
 }: {
   cwd: string | undefined;
-  remote: boolean;
+  /** The paired computer the thread runs on, `""` for this one: `gh` reads the folder there. */
+  host: string;
   branch: string | undefined;
   folded: boolean;
   onToggle: (id: SectionId) => void;
 }) {
   const branches = useMemo(() => (branch ? [branch] : []), [branch]);
-  const { data, error } = usePullList(cwd, "all", { limit: PULL_LIMIT, enabled: !!branch });
+  const { data, error } = usePullList(pullScope(host, cwd), "all", { limit: PULL_LIMIT, enabled: !!branch });
   const rows = useMemo(() => pullsForBranches(data, branches), [data, branches]);
   const openAll = () => showPanel("pulls");
   return (
@@ -150,7 +153,7 @@ export function PullsSection({
       onToggle={onToggle}
       action={
         <div className="flex items-center gap-0.5">
-          {!remote && <OpenButton label="Issues" onClick={() => showPanel("issues")} />}
+          <OpenButton label="Issues" onClick={() => showPanel("issues")} />
           <OpenButton label="All" tip="All pull requests" onClick={openAll} />
         </div>
       }

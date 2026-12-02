@@ -53,7 +53,7 @@ export function useThreadInfo() {
   const status = useApp((s) => (s.selectedId ? statusOf(s, s.selectedId) : "idle"));
   const running =
     !!thread && (thread.running || thread.loading || !!thread.enginePhase || engineBusy(status));
-  const changes = useChanges(host ? undefined : thread?.cwd, !!thread?.running);
+  const changes = useChanges(host, thread?.cwd, !!thread?.running);
   const derived = useRef<Facts>(EMPTY);
   const { counts, entries } = useApp(
     useShallow((s) => {

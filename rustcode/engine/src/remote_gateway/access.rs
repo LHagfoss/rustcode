@@ -84,6 +84,9 @@ pub(super) const THREADS: &[&str] = &[
     "_rustcode/project/browse",
     "_rustcode/project/create",
     "_rustcode/project/clone",
+    "_rustcode/git/state",
+    "_rustcode/git/changes",
+    "_rustcode/issues",
     "_rustcode/settings/get",
     "_rustcode/skills/get",
     "_rustcode/config/files/list",
@@ -154,6 +157,9 @@ mod tests {
             "session/prompt",
             "_rustcode/steer",
             "_rustcode/session/harness",
+            "_rustcode/git/state",
+            "_rustcode/git/changes",
+            "_rustcode/issues",
         ] {
             assert!(refusal(Access::Threads, method).is_none(), "{method}");
         }

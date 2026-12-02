@@ -7,6 +7,7 @@ import { arr, bool, type Json, num, obj, RpcError, str } from "../acp/jsonrpc";
 export const GitMethod = {
   state: "_rustcode/git/state",
   run: "_rustcode/git/run",
+  changes: "_rustcode/git/changes",
 } as const;
 
 export interface GitFile {

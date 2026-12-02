@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Json } from "../acp/jsonrpc";
 import { setDiffMode, useDiffLayout, useDiffWidth } from "../lib/diffMode";
 import { latest } from "../lib/latest";
-import { type GitChanges, gitChanges } from "../lib/native";
+import type { GitChanges } from "../lib/native";
 import { parsePatch } from "../state/diff";
 import {
   GitMethod,
@@ -18,7 +18,8 @@ import {
   type StageKind,
   stageKindOf,
 } from "../state/gitActions";
-import { request, toast, useApp } from "../state/store";
+import { changesOn } from "../state/machineChanges";
+import { errorText, request, toast, useApp } from "../state/store";
 import { isRunning } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
 import { Patch } from "./DiffView";
@@ -187,7 +188,9 @@ export function ChangesPanel() {
   const running = useApp((s) => (s.selectedId ? isRunning(s.threads[s.selectedId]) : false));
   const thread = useApp((s) => (s.selectedId ? s.threads[s.selectedId] : undefined));
   // Git runs in this computer's folder: a thread on a paired machine gets no git button.
-  const local = useApp((s) => !!s.selectedId && !splitThreadKey(s.selectedId).host);
+  const host = useApp((s) => (s.selectedId ? splitThreadKey(s.selectedId).host : ""));
+  const local = !host;
+  const place = cwd ? `${host}\u0000${cwd}` : undefined;
   const [gitRead, refreshGit, applyGitState] = useGitState(local ? cwd : undefined, running);
   const [stagingBusy, setStagingBusy] = useState(false);
   // What was read, and for which folder: an answer for another thread's folder
@@ -199,10 +202,10 @@ export function ChangesPanel() {
   // Each read takes a ticket; only the newest one may set what the panel shows
   // (`lib/latest.ts`), so a slow answer for the last folder cannot land on this one.
   const asks = useRef(latest());
-  const folder = useRef(cwd);
-  const here = changesForFolder(shown, cwd);
+  const folder = useRef(place);
+  const here = changesForFolder(shown, place);
   const data = here?.changes ?? null;
-  const error = failure?.folder === cwd ? failure.text : null;
+  const error = place && failure?.folder === place ? failure.text : null;
   const loadedAt = here?.at;
   const body = bodyWithoutChanges({ loading, running });
   // Split is measured on this pane's own column, not the window: a wide window
@@ -211,25 +214,25 @@ export function ChangesPanel() {
   const { mode, wide } = useDiffLayout(bodyWidth);
 
   const load = useCallback(async () => {
-    if (!cwd) return;
+    if (!cwd || !place) return;
     const ticket = asks.current.take();
     setLoading(true);
     try {
-      const result = await gitChanges(cwd);
+      const result = await changesOn(host, cwd);
       if (!asks.current.current(ticket)) return;
       if (!result)
-        setFailure({ folder: cwd, text: "Changes need the desktop app: git runs in its native shell." });
+        setFailure({ folder: place, text: "Changes need the desktop app: git runs in its native shell." });
       else {
-        setShown({ folder: cwd, changes: result, at: Date.now() });
+        setShown({ folder: place, changes: result, at: Date.now() });
         setFailure(null);
       }
     } catch (e) {
       if (!asks.current.current(ticket)) return;
-      setFailure({ folder: cwd, text: e instanceof Error ? e.message : String(e) });
+      setFailure({ folder: place, text: errorText(e) });
     } finally {
       if (asks.current.current(ticket)) setLoading(false);
     }
-  }, [cwd]);
+  }, [host, cwd, place]);
 
   const runStage = useCallback(
     async (action: "stage" | "unstage", files: string[]) => {
@@ -254,11 +257,11 @@ export function ChangesPanel() {
   // Another thread's folder drops what is in flight for the last one, and its
   // spinner with it; what it showed stays keyed to its own folder above.
   useEffect(() => {
-    if (folder.current === cwd) return;
-    folder.current = cwd;
+    if (folder.current === place) return;
+    folder.current = place;
     asks.current.drop();
     setLoading(false);
-  }, [cwd]);
+  }, [place]);
 
   // Reload on open, on a folder change, and when a turn ends.
   // Runs again when `running` flips, so a finished turn reloads.

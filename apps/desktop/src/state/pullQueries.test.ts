@@ -19,6 +19,7 @@ import {
   pullList,
   pullListError,
   pullQueriesVersion,
+  pullScope,
   pullSummary,
   readPullDetail,
   readPullDiff,
@@ -32,6 +33,7 @@ import {
   savedPayload,
   savePullQueries,
   setPullReader,
+  splitPullScope,
 } from "./pullQueries";
 import { loadPulls, PULLS_TTL } from "./pulls";
 import { useApp } from "./store";
@@ -77,12 +79,12 @@ const detailAnswer = (over: JsonObject = {}): Json => ({ pull: detailPull(over) 
 const failure = (code: string, message: string): Json => ({ error: { code, message } });
 
 /** What the store asked the engine, in order. */
-let asked: { method: string; params: JsonObject }[] = [];
+let asked: { method: string; params: JsonObject; host?: string }[] = [];
 /** The answer each method gets. */
 let answers: Record<string, (params: JsonObject) => Json | Promise<Json>> = {};
 
-function reader(method: string, params: JsonObject): Promise<Json> {
-  asked.push({ method, params });
+function reader(method: string, params: JsonObject, _timeoutMs?: number, host?: string): Promise<Json> {
+  asked.push({ method, params, ...(host ? { host } : {}) });
   const answer = answers[method];
   if (!answer) return Promise.reject(new Error(`no answer for ${method}`));
   return Promise.resolve(answer(params));
@@ -609,5 +611,38 @@ describe("a rest on a row that is already answered", () => {
     slow.settle(detailAnswer({ number: 13 }));
     await opening;
     expect(asked).toHaveLength(2);
+  });
+});
+
+describe("a thread on a paired computer", () => {
+  test("its pulls are read by gh there, in its own folder", async () => {
+    answerWith({
+      "_rustcode/pulls": () => listAnswer([wirePull()]),
+      "_rustcode/pulls/view": () => detailAnswer(),
+      "_rustcode/pulls/diff": () => ({ diff: "diff --git a/x b/x\n" }),
+    });
+    const scope = pullScope("studio", CWD) ?? "";
+    await readPullList(scope, "all");
+    await readPullDetail(scope, 12);
+    await loadPullDiff(scope, 12);
+    expect(asked).toEqual([
+      { method: "_rustcode/pulls", params: { state: "all", limit: PULL_LIMIT, cwd: CWD }, host: "studio" },
+      { method: "_rustcode/pulls/view", params: { number: 12, cwd: CWD }, host: "studio" },
+      { method: "_rustcode/pulls/diff", params: { number: 12, cwd: CWD }, host: "studio" },
+    ]);
+  });
+
+  test("the same path here and there are two answers", async () => {
+    answerWith({ "_rustcode/pulls": () => listAnswer([wirePull()]) });
+    await readPullList(CWD, "open");
+    expect(pullList(pullScope("studio", CWD) ?? "", "open")).toBeUndefined();
+    expect(asked.map((ask) => ask.host)).toEqual([undefined]);
+  });
+
+  test("a scope names its machine and folder, and this computer's is the folder", () => {
+    expect(pullScope("", CWD)).toBe(CWD);
+    expect(pullScope("studio", undefined)).toBeUndefined();
+    expect(splitPullScope(pullScope("studio", CWD) ?? "")).toEqual({ host: "studio", cwd: CWD });
+    expect(splitPullScope(CWD)).toEqual({ host: "", cwd: CWD });
   });
 });
