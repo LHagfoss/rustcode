@@ -59,6 +59,7 @@ describe("the sections a reader folds away", () => {
     expect(parseFolded('["log","details"]')).toEqual(["log", "details"]);
     expect(parseFolded('["log","gone"]')).toEqual(["log"]);
     expect(parseFolded("[]")).toEqual([]);
+    expect(parseFolded('["log","limits","todos"]')).toEqual(["todos", "limits", "log"]);
   });
 
   test("a press on a header flips only that section", () => {
