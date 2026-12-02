@@ -67,7 +67,7 @@ import { errorText, openSettings, toast, useApp } from "../state/store";
 import { LOCAL_HOST } from "../state/threadKeys";
 import { AutoSyncStatusGroup } from "./AutoSyncStatus";
 import { FollowFiles } from "./FollowFiles";
-import { ArrowLeft, Trash2 } from "./icons";
+import { ArrowLeft, Pencil, Settings, Trash2 } from "./icons";
 import { DeviceGlyphIcon } from "./MachineGlyph";
 import { MachineIdentityEditor } from "./MachineProfile";
 import { ChromeButton, cx, noTextHelpers, Segments, Spinner, Switch } from "./primitives";
@@ -129,11 +129,19 @@ function LocalMachineSettings() {
           identity={identity}
           onName={(next) => setLocalIdentity({ displayName: next })}
           onIcon={(icon, tint) => setLocalIdentity({ icon, tint })}
-          trigger={<Action>Edit identity</Action>}
+          trigger={
+            <Action>
+              <Pencil size={14} />
+              Edit identity
+            </Action>
+          }
         />
       </Row>
       <Row title="Remote access" subtitle="Manage how other devices connect to this computer.">
-        <Action onClick={() => openSettings("remote")}>Remote access</Action>
+        <Action onClick={() => openSettings("remote")}>
+          <Settings size={14} />
+          Manage remote access
+        </Action>
       </Row>
     </Group>
   );

@@ -273,7 +273,7 @@ function ThisComputer() {
             <Chip tone={running ? "ok" : "warn"}>
               {running ? "Online" : status === "connecting" ? "Connecting" : "Offline"}
             </Chip>
-            <span className="font-normal text-caption text-fg-faint">This computer</span>
+            <span className="font-normal text-caption text-fg-muted">This computer</span>
           </>
         }
         subtitle={`Local server · ${open === 1 ? "1 thread" : `${open} threads`}`}
@@ -521,7 +521,11 @@ function MachineStatsButton({ host, name }: { host: string; name: string }) {
       name={name}
       align="end"
       trigger={
-        <ChromeButton label={`Live stats for ${name}`} tooltip="Live stats">
+        <ChromeButton
+          label={`Live stats for ${name}`}
+          tooltip="Live stats"
+          className="border border-border-strong bg-fill-subtle"
+        >
           <Activity size={14} />
         </ChromeButton>
       }
@@ -535,7 +539,12 @@ function MachineStatsButton({ host, name }: { host: string; name: string }) {
  */
 function MachineSettingsButton({ name, onClick }: { name: string; onClick: () => void }) {
   return (
-    <ChromeButton label={`Settings for ${name}`} tooltip="Machine settings" onClick={onClick}>
+    <ChromeButton
+      label={`Settings for ${name}`}
+      tooltip="Machine settings"
+      className="border border-border-strong bg-fill-subtle"
+      onClick={onClick}
+    >
       <Settings size={14} />
     </ChromeButton>
   );
@@ -549,7 +558,7 @@ function OpensSettings({ onOpen, children }: { onOpen: () => void; children: Rea
   return (
     <div
       data-opens-settings
-      className="cursor-pointer hover:bg-fill-subtle"
+      className="cursor-pointer hover:bg-fill-subtle focus-within:bg-fill-subtle"
       onClick={(event) => {
         const target = event.target as Element;
         if (target.closest("button, a, input, textarea, select, label, [role='button']")) return;
