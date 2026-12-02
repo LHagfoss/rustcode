@@ -1,3 +1,4 @@
+import { pressFocusesField } from "../lib/composerFocus";
 import { formatBinding } from "../lib/keys";
 import { primaryModifier } from "../lib/platform";
 
@@ -1119,7 +1120,7 @@ export const Composer = memo(function Composer({
           // edge (lib/sendFlight.ts).
           data-rc-composer=""
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget) {
+            if (e.button === 0 && pressFocusesField(e.target as Element, e.currentTarget)) {
               e.preventDefault();
               field.current?.focus();
             }

@@ -74,3 +74,20 @@ test("declines an edit and the agent does not make it", async ({ page }) => {
   await expect(main.getByRole("region", { name: "Answer sent" })).toContainText("Declined edit src/app.ts");
   await expect(main.getByRole("button", { name: /^Approve/ })).toHaveCount(0);
 });
+
+test("focuses the field from anywhere on the card's background", async ({ page }) => {
+  await composer(page).fill("Draft");
+  await page.locator("main").click({ position: { x: 5, y: 5 } });
+  await expect(composer(page)).not.toBeFocused();
+
+  const tray = page.locator("[data-rc-composer] .rc-composer-tray");
+  const box = await tray.boundingBox();
+  if (!box) throw new Error("the composer tray is not laid out");
+  await tray.click({ position: { x: box.width / 2, y: box.height / 2 } });
+  await expect(composer(page)).toBeFocused();
+
+  await page.locator("main").click({ position: { x: 5, y: 5 } });
+  await page.getByRole("button", { name: "Attach and more" }).click();
+  await expect(page.getByRole("menu", { name: "Attach and more" })).toBeVisible();
+  await expect(composer(page)).not.toBeFocused();
+});
