@@ -16,14 +16,15 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 [build-dependencies]
 tauri-build = { version = "=2.7.4", features = [] }
 
+[target.'cfg(target_os = "macos")'.build-dependencies]
+cc = "1"
+
 [dependencies]
 tauri-plugin-deep-link = "=2.6.3"
 tauri-plugin-single-instance = { version = "=2.5.5", features = ["deep-link"] }
 # macos-private-api: the transparent window behind the sidebar vibrancy (tauri.conf.json).
 tauri = { version = "=2.12.5", features = ["macos-private-api"] }
 tauri-plugin-dialog = "=2.8.4"
-# System notifications for a thread that needs the user (src/notify.rs).
-tauri-plugin-notification = "=2.8.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 base64 = "0.22"
@@ -51,6 +52,9 @@ png = "0.18"
 # A trashed thread goes to the system's own Trash (Recycle Bin, freedesktop
 # Trash, the macOS volume's Trash), where it can be put back.
 trash = "5.3"
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+tauri-plugin-notification = "=2.8.0"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

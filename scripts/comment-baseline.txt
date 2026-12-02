@@ -16,7 +16,7 @@
 2 apps/desktop/src-tauri/src/diagnostics.rs
 4 apps/desktop/src-tauri/src/engine.rs
 1 apps/desktop/src-tauri/src/hub.rs
-16 apps/desktop/src-tauri/src/lib.rs
+15 apps/desktop/src-tauri/src/lib.rs
 9 apps/desktop/src-tauri/src/links.rs
 114 apps/desktop/src-tauri/src/machines.rs
 1 apps/desktop/src-tauri/src/main.rs
