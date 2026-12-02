@@ -817,7 +817,7 @@ export const ThreadRow = memo(function ThreadRow({
     ownAgents,
   } = useRowState(session);
   // No turn runs, but the threads it started or messaged still work (state/waiting.ts).
-  const wait = useWaiting(session.id);
+  const wait = useWaiting(session.id, session.waitingCommands);
   const checkout = useCheckoutBranch(session, host?.state, !worktree);
   const gitBranch = worktree?.branch || checkout?.branch;
   // A settle or pin made while its machine was away, waiting to be sent (state/machineOutbox.ts).
@@ -1069,7 +1069,9 @@ export const ThreadRow = memo(function ThreadRow({
                         <span aria-hidden>{delegates.count}</span>
                       </span>
                     )}
-                    <span className="flex min-w-0 items-center justify-end">{time}</span>
+                    <span className="flex min-w-0 items-center justify-end">
+                      {chip?.kind === "waiting" ? <RowStatusLabel status={chip} /> : time}
+                    </span>
                   </span>
                 </>
               ) : (
