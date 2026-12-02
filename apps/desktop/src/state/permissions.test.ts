@@ -31,9 +31,13 @@ describe("autoAnswer", () => {
     expect(autoAnswer(secret, "edits")).toBeNull();
   });
 
-  test("Ask leaves every request to the user", () => {
+  test("Ask allows reads and searches and leaves the rest to the user", () => {
+    expect(autoAnswer(request("read"), "ask")?.id).toBe("allow");
+    expect(autoAnswer(request("search"), "ask")?.id).toBe("allow");
     expect(autoAnswer(request("execute"), "ask")).toBeNull();
     expect(autoAnswer(request("edit"), "ask")).toBeNull();
+    expect(autoAnswer(request("fetch"), "ask")).toBeNull();
+    expect(autoAnswer(request("other"), "ask")).toBeNull();
   });
 
   test("Auto-edit allows edits and reads, not commands", () => {
