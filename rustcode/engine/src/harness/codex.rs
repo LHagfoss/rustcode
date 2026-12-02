@@ -1488,11 +1488,7 @@ fn translate(state: &Mutex<State>, method: &str, params: &Value) -> Vec<SessionU
                             thread_id, model, manual, &id,
                         ));
                     }
-                    vec![crate::acp::usage::compaction_card(
-                        None,
-                        None,
-                        Some("Context compacted: Codex summarized the conversation to free the context window.".to_owned()),
-                    )]
+                    vec![super::compaction::completed_notice()]
                 }
                 Some("agentMessage") => {
                     let mut state = lock(state);

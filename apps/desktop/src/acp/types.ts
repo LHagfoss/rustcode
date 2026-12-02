@@ -635,7 +635,7 @@ export interface SlashCommand {
 }
 
 /** Where a compaction is: running, done, or ended without compacting. */
-export type CompactionPhase = "started" | "completed" | "failed";
+export type CompactionPhase = "started" | "completed" | "failed" | "skipped";
 
 /** One `session/update`, reduced to what the transcript renders. */
 export type SessionUpdate =
@@ -646,7 +646,7 @@ export type SessionUpdate =
   /**
    * The harness compacts the conversation (`_meta.rustcode.kind == "compaction"`): `started` while
    * the summary is written, then `completed` (the card, the default for a harness that sends no
-   * phase) or `failed` with the reason in `text`.
+   * phase), `failed`, or `skipped` for a no-op.
    */
   | { kind: "compaction"; text: string; phase?: CompactionPhase }
   /** The thread moved to another harness or machine here (`_meta.rustcode.kind == "handoff"`). */
@@ -790,7 +790,7 @@ export function parseSessionUpdate(params: JsonObject): SessionUpdate {
         return {
           kind: "compaction",
           text: contentText(update.content),
-          phase: phase === "started" || phase === "failed" ? phase : "completed",
+          phase: phase === "started" || phase === "failed" || phase === "skipped" ? phase : "completed",
         };
       }
       if (str(meta?.kind) === "handoff") {

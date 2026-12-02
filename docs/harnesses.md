@@ -648,22 +648,20 @@ Each harness compacts its own context with its own command; the desktop app
 decides when to ask, but it never writes the summary itself. `/compact` on its
 own asks for a compaction now: the Codex adapter calls Codex's `thread/compact/start`
 instead of sending the text to the model, and an ACP harness (Claude Code,
-OpenCode) gets `/compact` as its prompt and runs its own command. Codex's
-`contextCompaction` item, whether asked for or automatic mid-turn, becomes
-the engine's compaction card (`_meta.rustcode.kind = "compaction"`), which
-the desktop app shows as one quiet "Context compacted" row. The context
-panel has *Compact now*, which sends `/compact`.
+OpenCode, Pi) gets `/compact` as its prompt and runs its own command. The
+context panel has *Compact now*, which sends `/compact`.
 
-A compaction shows while it runs, not only after (#3251). The same chunk
-carries `_meta.rustcode.phase`: `started` ("Compacting context…") when the
-summarizer begins, then `completed` (the card; the default when a harness sends
-no phase) or `failed` with the reason as its text. The desktop app draws one
-row for it and the card or the failure takes that row's place. The built-in
-harness sends `started` for `/compact` and for its automatic compaction, and
-`failed` when a summary ends without compacting; Codex's `item/started`
-`contextCompaction` is `started`. No start notice from Claude Code or another ACP agent is mapped (their
-adapters send none that RustCode reads), so for them the row comes from the
-app's own `/compact`, shown the moment the app sends it.
+RustCode, Codex, Claude Code and Pi report compaction through the same desktop
+transcript row. It says "Compacting context…" while the harness runs and is
+replaced by the result. Pi keeps the generated summary in its own context.
+A completed compaction still appears after reopening the thread.
+
+The ACP update uses `_meta.rustcode.kind = "compaction"` and
+`_meta.rustcode.phase` of `started`, `completed`, `failed` or `skipped`.
+For a terminal failure or no-op, the text gives the reason. A client can
+also read the chunk's text directly. For other harnesses that do not report
+these events, RustCode's own auto-compaction still uses the context gauge to
+confirm that context shrank.
 
 The desktop app can also decide to compact on its own (#3170): after a turn
 above its size threshold, and in the minute after a prompt cache is due to

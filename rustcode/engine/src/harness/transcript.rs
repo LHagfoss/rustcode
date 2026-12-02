@@ -75,15 +75,6 @@ pub(crate) struct Transcript {
     pub usage_revision: u64,
 }
 
-/// Whether a message chunk is a compaction that is running or failed, shown
-/// while it happens and never kept (`acp/usage.rs` › `compaction_progress_card`).
-fn live_compaction_line(meta: Option<&Meta>) -> bool {
-    meta.and_then(|meta| meta.get("rustcode"))
-        .filter(|rustcode| rustcode.get("kind").and_then(Value::as_str) == Some("compaction"))
-        .and_then(|rustcode| rustcode.get("phase")?.as_str())
-        .is_some_and(|phase| matches!(phase, "started" | "failed"))
-}
-
 impl Transcript {
     pub(crate) fn usage_since(&self, revision: u64) -> Option<serde_json::Value> {
         (self.usage_revision != revision)
@@ -101,12 +92,18 @@ impl Transcript {
     pub(crate) fn observe(&mut self, update: &SessionUpdate) {
         match update {
             SessionUpdate::AgentMessageChunk(chunk) => {
-                // "Compacting context…" and a compaction failure are live lines
-                // (`_meta.rustcode.phase`), not part of the reply.
-                if live_compaction_line(chunk.meta.as_ref()) {
-                    return;
-                }
+                let phase = super::compaction::phase(chunk.meta.as_ref());
                 if let ContentBlock::Text(text) = &chunk.content {
+                    if phase == Some("completed") {
+                        let reply = self.take_reply();
+                        self.history.extend(reply);
+                        self.history
+                            .push(ChatMessage::new(super::compaction::ROLE, text.text.clone()));
+                        return;
+                    }
+                    if phase.is_some() {
+                        return;
+                    }
                     self.reply.push_str(&text.text);
                 }
             }
@@ -882,7 +879,8 @@ pub(crate) fn replay(history: &[ChatMessage], cwd: Option<&std::path::Path>) -> 
         .map(|call| (call.id.as_str(), call))
         .collect::<HashMap<_, _>>();
     let mut updates = Vec::new();
-    for message in without_startup_banner(history) {
+    let history = without_startup_banner(history);
+    for (index, message) in history.iter().enumerate() {
         match (
             message.role.as_str(),
             &message.tool_result,
@@ -895,6 +893,19 @@ pub(crate) fn replay(history: &[ChatMessage], cwd: Option<&std::path::Path>) -> 
             }
             ("tool", Some(record), Some(id)) => {
                 let reference = titles.get(id.as_str());
+                if record.tool_name == "think"
+                    && super::compaction::is_compaction_tool(
+                        None,
+                        reference.map(|call| call.name.as_str()),
+                    )
+                {
+                    if record.success && !record.pending {
+                        updates.push(super::compaction::completed_notice());
+                    } else {
+                        updates.push(super::compaction::failed_notice(Some(&message.content)));
+                    }
+                    continue;
+                }
                 let mut call = ToolCall::new(
                     id.clone(),
                     reference.map_or_else(|| "Tool".to_owned(), |call| call.name.clone()),
@@ -939,6 +950,15 @@ pub(crate) fn replay(history: &[ChatMessage], cwd: Option<&std::path::Path>) -> 
                     call = call.raw_input(input);
                 }
                 updates.push(SessionUpdate::ToolCall(call));
+            }
+            ("assistant", _, _)
+                if history[..index].last().is_some_and(|previous| {
+                    previous.role == "user"
+                        && previous.content.split_whitespace().next() == Some("/compact")
+                }) && message.tool_calls.is_empty()
+                    && super::compaction::is_legacy_pi_reply(&message.content) =>
+            {
+                updates.push(super::compaction::completed_notice());
             }
             ("assistant", _, _) if !message.tool_calls.is_empty() => {
                 if !message.content.is_empty() {

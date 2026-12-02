@@ -16,7 +16,7 @@
 //! result.
 
 use agent_client_protocol::schema::v1::{
-    Meta, SessionUpdate, ToolCallStatus, ToolCallUpdate, ToolCallUpdateFields,
+    SessionUpdate, ToolCallStatus, ToolCallUpdate, ToolCallUpdateFields,
 };
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -67,20 +67,15 @@ pub(crate) struct Effects {
     pub update: Option<SessionUpdate>,
 }
 
-fn is_compaction_notice(meta: Option<&Meta>) -> bool {
-    meta.and_then(|meta| meta.get("rustcode"))
-        .and_then(|rustcode| rustcode.get("kind"))
-        .and_then(Value::as_str)
-        == Some("compaction")
-}
-
 fn is_implicit_turn_work(update: &SessionUpdate) -> bool {
     match update {
         SessionUpdate::AgentThoughtChunk(_)
         | SessionUpdate::ToolCall(_)
         | SessionUpdate::ToolCallUpdate(_)
         | SessionUpdate::Plan(_) => true,
-        SessionUpdate::AgentMessageChunk(chunk) => !is_compaction_notice(chunk.meta.as_ref()),
+        SessionUpdate::AgentMessageChunk(chunk) => {
+            super::compaction::phase(chunk.meta.as_ref()).is_none()
+        }
         _ => false,
     }
 }

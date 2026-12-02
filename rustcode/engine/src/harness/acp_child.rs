@@ -809,6 +809,7 @@ impl AcpAdapter {
             }
         }
 
+        let compact_command = super::compact_noop::is_compact_command(&prompt);
         let mut prompt = prompt;
         let started_activity = {
             let mut state = lock(&self.state);
@@ -817,7 +818,7 @@ impl AcpAdapter {
             // here instead: once, at the head of the first prompt (after a
             // leading slash command, which must stay first). The user's own
             // text is already recorded, so this never reaches history.
-            if let Some(reminder) = state.reminder.take() {
+            if !compact_command && let Some(reminder) = state.reminder.take() {
                 super::session::prepend_text(&mut prompt, reminder);
             }
             state.background.begin_prompt()
@@ -831,7 +832,6 @@ impl AcpAdapter {
             antigravity: self.antigravity,
             finished: false,
         };
-        let compact_command = super::compact_noop::is_compact_command(&prompt);
         let answer = self
             .peer
             .request(
