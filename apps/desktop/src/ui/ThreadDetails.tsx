@@ -1,7 +1,7 @@
-// The side panel's home, Multica-style: foldable sections of label and value rows, all on one
-// card with no tabs. The thread's properties (status, agent and model, account, machine, project,
-// branch), its uncommitted files, its pull requests, lineage, and activity (counts, tokens, cost,
-// age, context). The full diff and pull list open from their sections (ui/RightPanel.tsx).
+// The side panel's home, Multica-style: foldable sections on one card with no tabs. A header names
+// the thread; then its rows, to-dos, usage (context, totals, plan limits) and its work (changes,
+// pull requests, turns), drawn by ui/threadInfo/ThreadInfoBody.tsx from the pieces kept here. The
+// full diff and pull list open from their sections (ui/RightPanel.tsx).
 
 import {
   type ReactElement,
@@ -12,57 +12,36 @@ import {
   useRef,
   useState,
 } from "react";
-import { useShallow } from "zustand/react/shallow";
 import { pullErrorTitle } from "../acp/rustcode";
-import { modelName, projectName } from "../acp/types";
-import { STATUS_LABEL } from "../acp/v2";
-import { type GitChanges, gitChangeSummary, openExternal, openPath } from "../lib/native";
-import { appPlatform, fileManagerName } from "../lib/platform";
-import { useNow } from "../lib/useNow";
+import { type GitChanges, gitChangeSummary, openExternal } from "../lib/native";
 import { turnItemsByEnd } from "../state/fold";
 import { formatCost } from "../state/pricing";
 import { PULL_LIMIT, usePullList } from "../state/pullQueries";
-import { engineBusy } from "../state/runState";
-import { showPanel, useApp, worktreeOf } from "../state/store";
-import { formatDuration, formatTokens, isLoading, isRunning, type TranscriptItem } from "../state/thread";
-import { relativeAge, type TurnCompletion, turnCompletion } from "../state/threadFormat";
-import { splitThreadKey } from "../state/threadKeys";
-import { statusOf } from "../state/threadStatus";
-import { DelegatePreview, delegateBranchCount } from "./DelegateTree";
-import { HarnessIcon } from "./HarnessIcon";
-import { ChevronDown, ChevronRight, CircleCheck, CircleSlash, CircleX, GitBranch, Laptop } from "./icons";
-import { MachineStatsPopover } from "./MachineStatsCard";
+import { showPanel, useApp } from "../state/store";
+import { formatDuration, type TranscriptItem } from "../state/thread";
+import { type TurnCompletion, turnCompletion } from "../state/threadFormat";
+import { ChevronDown, ChevronRight, CircleCheck, CircleSlash, CircleX } from "./icons";
 import { PullRow } from "./OverviewPulls";
 import {
-  FOLDED_EVENT,
-  isFolded as isFoldedOf,
   pullsForBranches,
-  readFolded,
   type OverviewSection as SectionId,
   type TurnEntry,
-  toggleFolded,
   turnEntries,
   turnHasTrace,
-  writeFolded,
 } from "./overview";
-import { ProjectMark } from "./ProjectMark";
 import { cx, Tooltip } from "./primitives";
-import { DiffCount } from "./Rows";
-import { StatusIcon } from "./Status";
-import { useStoredTurns, withStoredTurns } from "./storedTurns";
-import { ThreadPortsSection } from "./ThreadPorts";
-import { ThreadUsage } from "./ThreadUsage";
 import { type LogTurn, TurnEvents } from "./TurnEvents";
 import { TurnTrace } from "./TurnTrace";
-import { costTotal, threadBilling, threadTotals, turnCost } from "./threadTotals";
-import { WorktreeScriptsSection } from "./WorktreeScriptsSection";
+import { ThreadInfoBody } from "./threadInfo/ThreadInfoBody";
+import { useThreadInfo } from "./threadInfo/useThreadInfo";
+import { turnCost } from "./threadTotals";
 
 /**
  * The thread's working tree against HEAD, read once its turn ends, so a finished turn counts. Only
  * the counts and branch: the panel shows no diff here. Another folder starts empty, so the previous
  * thread's branch is never shown under this one while the read is out.
  */
-function useChanges(cwd: string | undefined, running: boolean) {
+export function useChanges(cwd: string | undefined, running: boolean) {
   const [changes, setChanges] = useState<{ cwd: string; changes: GitChanges | null } | null>(null);
   useEffect(() => {
     if (!cwd || running) return;
@@ -100,7 +79,6 @@ type ItemFacts = {
   entries: TurnEntry[];
 };
 const NO_ITEMS: readonly TranscriptItem[] = [];
-const NO_FACTS: ItemFacts = { running: false, counts: threadCounts([]), entries: [] };
 
 /**
  * The counts and finished turns a thread's details show, as the same objects while they read the
@@ -128,229 +106,16 @@ export function itemFacts(
   };
 }
 
+/** The selected thread's details: what it is, its to-dos and usage, then its work (`ui/threadInfo/`). */
 export function ThreadDetails({ className }: { className?: string } = {}) {
-  const id = useApp((s) => s.selectedId);
-  const thread = useApp(
-    useShallow((s) => {
-      const t = s.selectedId ? s.threads[s.selectedId] : undefined;
-      return t
-        ? {
-            harness: t.harness,
-            cwd: t.cwd,
-            usage: t.usage,
-            enginePhase: t.enginePhase,
-            turnStartedAt: t.turn?.startedAt,
-            running: isRunning(t),
-            loading: isLoading(t),
-          }
-        : undefined;
-    }),
-  );
-  const worktree = useApp((s) => (s.selectedId ? worktreeOf(s, s.selectedId) : undefined));
-  const links = useApp((s) => s.links.links);
-  const host = id ? splitThreadKey(id).host : "";
-  const machine = useApp((s) => s.machineNames[host]);
-  const summary = useApp((s) => (s.selectedId ? s.sessions.find((x) => x.id === s.selectedId) : undefined));
-  const pullsOn = useApp((s) => !!s.agent?.pullRequests);
-  const harnessId = thread?.harness?.id ?? summary?.harness;
-  const harnessEntry = useApp((s) =>
-    harnessId ? s.harnesses?.harnesses.find((h) => h.id === harnessId) : undefined,
-  );
-  const harnessName = harnessId ? (harnessEntry?.name ?? harnessId) : undefined;
-  const status = useApp((s) => (s.selectedId ? statusOf(s, s.selectedId) : "idle"));
-  const running =
-    !!thread && (thread.running || thread.loading || !!thread.enginePhase || engineBusy(status));
-  const changes = useChanges(host ? undefined : thread?.cwd, !!thread?.running);
-  const derived = useRef<ItemFacts>(NO_FACTS);
-  const { counts, entries } = useApp(
-    useShallow((s) => {
-      const items = s.selectedId ? s.threads[s.selectedId]?.items : undefined;
-      derived.current = itemFacts(derived.current, items, running);
-      return { counts: derived.current.counts, entries: derived.current.entries };
-    }),
-  );
-  const stored = useStoredTurns(id ?? undefined, entries.length);
-  const turns = useMemo(() => withStoredTurns(entries, stored), [entries, stored]);
-  const liveStart = thread?.turnStartedAt ?? thread?.enginePhase?.startedAt;
-  const now = useNow(liveStart !== undefined);
-  const totals = useMemo(
-    () =>
-      threadTotals(
-        turns,
-        thread?.usage,
-        harnessId,
-        summary?.model,
-        liveStart === undefined ? 0 : Math.max(0, now - liveStart),
-      ),
-    [turns, thread?.usage, harnessId, summary?.model, liveStart, now],
-  );
-  // Which sections are folded away: the reader's habit, kept for every thread.
-  const [folded, setFolded] = useState<SectionId[]>(readFolded);
-  // A row elsewhere (`+2 nested` in the strip's popover) opens a section: the fold is read again.
-  useEffect(() => {
-    const reread = () => setFolded(readFolded());
-    window.addEventListener(FOLDED_EVENT, reread);
-    return () => window.removeEventListener(FOLDED_EVENT, reread);
-  }, []);
-  // The whole branch the thread handed work to, for the Delegates section's count.
-  const delegates = useMemo(() => (id ? delegateBranchCount(id, links) : 0), [id, links]);
-  const toggle = (section: SectionId) => {
-    setFolded((current) => {
-      const next = toggleFolded(current, section);
-      writeFolded(next);
-      return next;
-    });
-  };
-  const isFolded = (section: SectionId) => isFoldedOf(folded, section);
-
-  const branch = worktree?.branch ?? changes?.branch;
-
-  if (!id || !thread) {
-    return (
-      <p className="px-3 py-4 text-center text-callout text-fg-muted">Open a thread to see its details.</p>
-    );
-  }
-
-  const usage = thread.usage;
-  const model = modelName(summary?.model);
-  const account = thread.harness?.account ?? summary?.account;
-  const billing = threadBilling(harnessEntry, account);
-  const activity: [string, string][] = [
-    ["Messages", String(counts.messages)],
-    ["Tool calls", String(counts.tools)],
-  ];
-  if (counts.startedAt) activity.push(["Started", relativeAge(counts.startedAt)]);
-  if (summary?.updatedAt) activity.push(["Last active", relativeAge(summary.updatedAt)]);
-
-  const files = changes?.files ?? [];
-  const added = files.reduce((sum, f) => sum + f.added, 0);
-  const removed = files.reduce((sum, f) => sum + f.removed, 0);
-
-  const project = projectName(worktree?.repo || thread.cwd);
-  const machineLabel =
-    machine ?? (host ? "Paired computer" : appPlatform() === "mac" ? "This Mac" : "This computer");
-  const icon = "shrink-0 text-fg-muted";
-  const openChanges = () => showPanel("changes");
-
+  const info = useThreadInfo();
   return (
     <div className={cx("flex min-h-0 flex-1 flex-col overflow-y-auto pb-2 [&>*]:shrink-0", className)}>
-      <div className="px-2">
-        <Property label="Status">
-          <StatusIcon status={status} size={13} />
-          <span className="truncate">{STATUS_LABEL[status]}</span>
-        </Property>
-        {harnessId && (
-          <Property label="Agent" tip={model ? `${harnessName} · ${model}` : undefined}>
-            <HarnessIcon id={harnessId} size={14} />
-            <span className="shrink-0">{harnessName}</span>
-            {model && <span className="truncate text-fg-muted">{model}</span>}
-          </Property>
-        )}
-        {account && (
-          <Property label="Account">
-            <span className="truncate">{account}</span>
-          </Property>
-        )}
-        <Property
-          label="Machine"
-          wrap={(body) => (
-            <MachineStatsPopover host={host} name={machineLabel} tip="Live stats" trigger={body} />
-          )}
-        >
-          <Laptop size={14} className={icon} />
-          <span className="truncate">{machineLabel}</span>
-        </Property>
-        <Property
-          label="Project"
-          onClick={host ? undefined : () => openPath(thread.cwd)}
-          tip={host ? undefined : `Open in ${fileManagerName(appPlatform())}`}
-        >
-          <ProjectMark name={project} />
-          <span className="truncate">{project}</span>
-        </Property>
-        {branch && (
-          <Property label="Branch" tip={branch}>
-            <GitBranch size={14} className={icon} />
-            <span className="truncate font-mono text-caption">{branch}</span>
-          </Property>
-        )}
-        {changes && (
-          <Property label="Changes" onClick={openChanges} tip="Open the diff">
-            {files.length ? (
-              <>
-                <span className="shrink-0">
-                  {files.length} file{files.length === 1 ? "" : "s"}
-                </span>
-                <DiffCount added={added} removed={removed} />
-              </>
-            ) : (
-              <span className="truncate text-fg-muted">None uncommitted</span>
-            )}
-            <span className="flex-1" />
-            <ChevronRight size={14} className={icon} />
-          </Property>
-        )}
-        <Property label="Preview" onClick={() => showPanel("preview")}>
-          <span className="truncate text-fg-muted">Browser panel</span>
-          <span className="flex-1" />
-          <ChevronRight size={14} className={icon} />
-        </Property>
-      </div>
-      <WorktreeScriptsSection cwd={host ? undefined : thread.cwd} />
-      <ThreadPortsSection cwd={host ? undefined : thread.cwd} />
-      {pullsOn && (
-        <PullsSection
-          cwd={worktree?.repo || thread.cwd}
-          remote={!!host}
-          branch={branch}
-          folded={isFolded("pulls")}
-          onToggle={toggle}
-        />
+      {info ? (
+        <ThreadInfoBody info={info} />
+      ) : (
+        <p className="px-3 py-4 text-center text-callout text-fg-muted">Open a thread to see its details.</p>
       )}
-      {delegates > 0 && (
-        <Section id="delegates" title="Lineage" folded={false} onToggle={toggle}>
-          <DelegatePreview
-            threadId={id}
-            expanded={!isFolded("delegates")}
-            onToggle={() => toggle("delegates")}
-          />
-        </Section>
-      )}
-      <Section id="activity" title="Activity" folded={isFolded("activity")} onToggle={toggle}>
-        <dl className="mx-2 mb-2 grid grid-cols-3 divide-x divide-border rounded-lg bg-fill-subtle py-2">
-          <Total {...costTotal(totals, billing, formatCost)} />
-          <Total label="Worked" value={formatDuration(totals.workedMs)} tip="Time the agent spent on turns" />
-          <Total
-            label="Tokens"
-            value={totals.tokens === undefined ? "–" : formatTokens(totals.tokens)}
-            tip={
-              usage?.inputTokens !== undefined || usage?.outputTokens !== undefined
-                ? `${formatTokens(usage.inputTokens ?? 0)} in · ${formatTokens(usage.outputTokens ?? 0)} out`
-                : "Input and output tokens"
-            }
-          />
-        </dl>
-        <dl className="grid grid-cols-3 gap-x-2 gap-y-2 px-2 py-1">
-          {activity.map(([label, value]) => (
-            <div key={label} className="min-w-0">
-              <dt className="truncate text-caption text-fg-muted">{label}</dt>
-              <dd className="truncate text-callout text-fg tabular">{value}</dd>
-            </div>
-          ))}
-        </dl>
-        <ThreadUsage key={id} threadId={id} />
-      </Section>
-      <TurnsSection
-        key={id}
-        turns={turns}
-        threadId={id}
-        running={running}
-        model={model}
-        harness={harnessId}
-        rawModel={summary?.model}
-        folded={isFolded("log")}
-        onToggle={toggle}
-      />
     </div>
   );
 }
@@ -359,7 +124,7 @@ export function ThreadDetails({ className }: { className?: string } = {}) {
 const PULL_ROWS = 2;
 
 /** The pulls opened from the thread's branch: the first few, the full list one press away. */
-function PullsSection({
+export function PullsSection({
   cwd,
   remote,
   branch,
@@ -437,7 +202,7 @@ function turnPrice(
 }
 
 /** Finished turns, newest first. Open a row for its messages and calls. */
-function TurnsSection({
+export function TurnsSection({
   turns: oldestFirst,
   threadId,
   running,
@@ -628,21 +393,9 @@ function TurnScroll({ children }: { children: ReactNode }) {
   );
 }
 
-/** One of the Activity section's headline numbers: a small label over a large value. */
-function Total({ label, value, tip }: { label: string; value: string; tip: string }) {
-  return (
-    <Tooltip label={tip}>
-      <div className="flex min-w-0 flex-col items-center gap-0.5 px-2">
-        <dt className="truncate text-caption text-fg-muted">{label}</dt>
-        <dd className="truncate font-medium text-body text-fg tabular">{value}</dd>
-      </div>
-    </Tooltip>
-  );
-}
-
 /** A section's way to its full view: the diff, the pull list. */
 /** A quiet text link in a section heading: its word says where it goes, so two never read alike. */
-function OpenButton({ label, tip, onClick }: { label: string; tip?: string; onClick: () => void }) {
+export function OpenButton({ label, tip, onClick }: { label: string; tip?: string; onClick: () => void }) {
   return (
     <Tooltip label={tip ?? label}>
       <button
@@ -658,7 +411,7 @@ function OpenButton({ label, tip, onClick }: { label: string; tip?: string; onCl
 }
 
 /** A label in the fixed left column and its value beside it; a value that acts gets a hover fill. */
-function Property({
+export function Property({
   label,
   children,
   onClick,
@@ -691,7 +444,7 @@ function Property({
 }
 
 /** A titled group that folds away from its title; the fold is the reader's habit, kept for every thread. */
-function Section({
+export function Section({
   id,
   title,
   count,

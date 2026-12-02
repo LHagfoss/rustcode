@@ -21,13 +21,15 @@ import {
 /** The overview's sections, in the order the panel draws them. */
 export const OVERVIEW_SECTIONS = [
   "properties",
-  "delegates",
-  "pulls",
-  "deliverables",
-  "log",
-  "details",
-  "changes",
+  "todos",
   "activity",
+  "limits",
+  "delegates",
+  "changes",
+  "pulls",
+  "log",
+  "deliverables",
+  "details",
   "context",
 ] as const;
 export type OverviewSection = (typeof OVERVIEW_SECTIONS)[number];

@@ -1379,8 +1379,11 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   less the 360px the chat column always keeps, nor narrower than 320; it is
   fitted down when the window or the row cannot hold what was asked and comes back
   when it can. One width is kept for every tab and thread. Details is one card with no
-  tabs: the properties (with a Changes row that opens the diff), Pull requests,
-  Activity, then Turns, which takes the height left: every turn newest first with its
+  tabs: a header (the harness mark, the title, then status · model · age), the
+  properties (Account, Machine, Project, Branch), To-dos while the agent keeps a
+  plan, This thread (a context ring with Compact, then Cost, Worked and Tokens),
+  Plan limits, Changes (the first files, Review opens the diff), Pull requests,
+  then Turns, which takes the height left: every turn newest first with its
   Trace chip, and a press opens its event log (`ui/TurnEvents.tsx`), every message,
   thought and tool call laid flat with a strip of its shape; View all opens every
   turn's. Opening and closing animate the
@@ -1513,7 +1516,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   works through the plan — live, with the running step's clock — and once the
   thread waits on you with something left; an all-done plan still draws it
   while it holds a note, and otherwise leaves no card. The header's popover
-  remains available. Context and plan usage live under Activity in Thread info.
+  remains available. Thread info draws the plan as To-dos, with context under This
+  thread and plan usage under Plan limits.
 - **Steering note:** a message sent into a running turn says where the turn
   read it. The plan card marks it on the step that was active then; a thread
   with no plan, or a plan rewritten past that step, gets a quiet row in the
