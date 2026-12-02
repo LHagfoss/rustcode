@@ -308,14 +308,14 @@ export const SETTINGS_INDEX: SettingEntry[] = [
       "connectors plugins integrations apps gallery linear notion jira confluence sentry vercel cloudflare zapier canva mcp oauth connect",
   },
 
-  // ------------------------------------------------------------ Capabilities
+  // ------------------------------------------------------------ MCP Servers and Skills
   {
-    section: "capabilities",
+    section: "mcp",
     title: "MCP servers",
     keywords: "mcp server tools config add remove connect scope headers",
   },
   {
-    section: "capabilities",
+    section: "skills",
     title: "Skills",
     keywords: "skill agents shared project user edit folder create",
   },
