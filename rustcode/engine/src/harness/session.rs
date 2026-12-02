@@ -214,7 +214,7 @@ impl Adapter {
         }
         let (child, stdout, stdin) = process::spawn_with(
             &harness.id,
-            &super::npx::with_pi_steering(harness),
+            &super::npx::with_pi_adapter(harness),
             cwd,
             options.log_session.clone(),
             &env,
@@ -1104,6 +1104,7 @@ impl ExternalSession {
                 let mut last_activity_running = false;
                 let mut woken_turn: Option<crate::thread_status::TurnGuard> = None;
                 let mut checkpoints = checkpoint::Checkpoints::default();
+                let mut compactions = super::compaction::ToolNotices::default();
                 while let Some(output) = outputs.recv().await {
                     // Anything the thread does renews the idle timer: an update,
                     // a question, a heartbeat (`reap_once`).
@@ -1114,26 +1115,34 @@ impl ExternalSession {
                             // A refusal by the harness's own permission layer
                             // is marked on its row instead of passing as a
                             // plain failure (`harness::denial`).
-                            let update = super::denial::mark(update, &thread_id, &harness_id);
-                            let compact_command = {
+                            let mut update = super::denial::mark(update, &thread_id, &harness_id);
+                            let (row, forward) = {
                                 let mut transcript =
                                     transcript.lock().unwrap_or_else(|error| error.into_inner());
-                                transcript.observe(&update);
-                                if persist
-                                    && (transcript.is_live() || woken_turn.is_some())
-                                    && checkpoints.due(&update, std::time::Instant::now())
-                                {
-                                    checkpoint::save(&thread_id, &transcript);
+                                let row = Self::harness_compaction(
+                                    &update,
+                                    &thread_id,
+                                    &harness_id,
+                                    transcript.turn_is_compact_command(),
+                                );
+                                let forward = harness_id != "claude-code"
+                                    || compactions.normalize(&mut update);
+                                if forward {
+                                    transcript.observe(&update);
+                                    if persist
+                                        && (transcript.is_live() || woken_turn.is_some())
+                                        && checkpoints.due(&update, std::time::Instant::now())
+                                    {
+                                        checkpoint::save(&thread_id, &transcript);
+                                    }
                                 }
-                                transcript.turn_is_compact_command()
+                                (row, forward)
                             };
-                            if let Some(row) = Self::harness_compaction(
-                                &update,
-                                &thread_id,
-                                &harness_id,
-                                compact_command,
-                            ) {
+                            if let Some(row) = row {
                                 crate::data_store::record_compaction(&row);
+                            }
+                            if !forward {
+                                continue;
                             }
                             if persist
                                 && let SessionUpdate::Plan(plan) = &update
@@ -1939,25 +1948,16 @@ impl ExternalSession {
         // `_meta.jetbrains.air.contextCompaction` and sends its facts (trigger,
         // tokens, duration) there, in an update of their own after the
         // `completed` status, with no status or title.
-        let air = meta
-            .and_then(|meta| meta.get("jetbrains"))
-            .and_then(|jetbrains| jetbrains.get("air"))
-            .and_then(|air| air.get("contextCompaction"));
+        let air = super::compaction::air_metadata(meta);
         let air_facts =
             air.filter(|facts| facts.get("trigger").is_some() || facts.get("preTokens").is_some());
         let completed = matches!(
             status,
             Some(ToolCallStatus::Completed | ToolCallStatus::Failed)
         );
-        if !completed && air_facts.is_none() {
-            return None;
-        }
-        let named_compaction = meta
-            .and_then(|meta| meta.get("claudeCode"))
-            .and_then(|claude| claude.get("toolName"))
-            .and_then(serde_json::Value::as_str)
-            == Some("compact");
-        if !named_compaction && air.is_none() && title != Some("Compact conversation") {
+        if (!completed && air_facts.is_none())
+            || !super::compaction::is_compaction_tool(meta, title)
+        {
             return None;
         }
         let facts = air_facts.or(facts);
@@ -1979,24 +1979,8 @@ impl ExternalSession {
         let failed = status == Some(ToolCallStatus::Failed);
         // The adapter puts the error in the facts and, once, in the content
         // as `Compaction failed: <error>`.
-        let error = failed.then(|| {
-            let from_facts = facts
-                .and_then(|facts| facts.get("error"))
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_owned);
-            let from_content = || {
-                content?.iter().find_map(|item| match item {
-                    agent_client_protocol::schema::v1::ToolCallContent::Content(content) => {
-                        match &content.content {
-                            ContentBlock::Text(text) => Some(text.text.clone()),
-                            _ => None,
-                        }
-                    }
-                    _ => None,
-                })
-            };
-            compaction_error_kind(from_facts.or_else(from_content).as_deref())
-        });
+        let error =
+            failed.then(|| compaction_error_kind(super::compaction::tool_error(facts, content)));
         Some(crate::data_store::CompactionRow {
             thread_id: thread_id.to_owned(),
             turn_id: None,

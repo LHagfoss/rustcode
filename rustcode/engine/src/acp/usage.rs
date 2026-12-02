@@ -184,6 +184,7 @@ pub(crate) fn compaction_card(
 pub(crate) enum CompactionPhase {
     Started,
     Failed,
+    Skipped,
 }
 
 pub(crate) fn compaction_progress_card(phase: CompactionPhase, text: String) -> SessionUpdate {
@@ -191,6 +192,7 @@ pub(crate) fn compaction_progress_card(phase: CompactionPhase, text: String) -> 
     let phase = match phase {
         CompactionPhase::Started => "started",
         CompactionPhase::Failed => "failed",
+        CompactionPhase::Skipped => "skipped",
     };
     let mut meta = serde_json::Map::new();
     meta.insert(

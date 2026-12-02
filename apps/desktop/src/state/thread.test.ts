@@ -737,6 +737,18 @@ describe("compaction", () => {
     expect(applyUpdate(emptyThread("s", "/p"), phase("failed", "Nothing to compact.")).items).toHaveLength(1);
   });
 
+  test("a skipped compaction replaces its spinner with a neutral notice", () => {
+    const during = applyUpdate(emptyThread("s", "/p"), phase("started", "Compacting context…"));
+    const skipped = applyUpdate(during, phase("skipped", "Nothing to compact yet."));
+    expect(skipped.items).toHaveLength(1);
+    expect(skipped.items[0]).toMatchObject({
+      kind: "notice",
+      tone: "info",
+      text: "Nothing to compact yet.",
+    });
+    expect(skipped.items[0]).not.toHaveProperty("progress");
+  });
+
   test("a running compaction does not outlive its turn", () => {
     const during = applyUpdate(
       { ...emptyThread("s", "/p"), turn: { kind: "user" as const, startedAt: 0 } },

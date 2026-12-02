@@ -155,6 +155,7 @@ export function autoCompactingText(threshold: number): string {
 export function automaticCompactionText(text: string): string {
   const clean = text.replace(/^🧹\s*/, "").trim();
   if (/^compacted automatically\b/i.test(clean)) return clean;
+  if (/^(history|context) compacted\.?$/i.test(clean)) return "Compacted automatically.";
   const rest = clean.replace(/^(history|context) compacted\b[:\s-]*/i, "").trim();
   return rest ? `Compacted automatically: ${rest}` : "Compacted automatically.";
 }
