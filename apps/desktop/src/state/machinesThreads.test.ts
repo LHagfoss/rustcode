@@ -164,7 +164,7 @@ function permissionFrame(id: number, sessionId: string): string {
     method: "session/request_permission",
     params: {
       sessionId,
-      toolCall: { toolCallId: "call-1", title: "read src/ui/Composer.tsx", kind: "read" },
+      toolCall: { toolCallId: "call-1", title: "edit src/ui/Composer.tsx", kind: "edit" },
       options: [
         { optionId: "allow", name: "Allow once", kind: "allow_once" },
         { optionId: "deny", name: "Decline", kind: "reject_once" },

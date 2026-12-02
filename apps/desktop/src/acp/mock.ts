@@ -513,26 +513,26 @@ export class MockEngine {
         sessionId: "mock-thread-1",
         toolCall: {
           toolCallId: "seed-approval-1",
-          title: "read src/ui/Composer.tsx",
-          kind: "read",
+          title: "edit src/ui/Composer.tsx",
+          kind: "edit",
           rawInput: {
             path: "src/ui/Composer.tsx",
-            summary: "Read the composer before changing it",
+            summary: "Tighten the composer's send button",
           },
         },
         options: [
           { optionId: "allow", name: "Allow once", kind: "allow_once" },
           {
             optionId: "allow_hour",
-            name: "Allow for 1 hour `cat src/ui/Composer.tsx`",
+            name: "Allow for 1 hour `edit src/ui/Composer.tsx`",
             kind: "allow_always",
           },
-          { optionId: "always", name: "Always allow `cat src/ui/Composer.tsx`", kind: "allow_always" },
+          { optionId: "always", name: "Always allow `edit src/ui/Composer.tsx`", kind: "allow_always" },
           { optionId: "reject", name: "Reject", kind: "reject_once" },
         ],
       }).then((answer) => {
         // An hour granted here is listed and revocable, like the engine's own.
-        if (obj(answer.outcome)?.optionId === "allow_hour") this.addGrant("cat src/ui/Composer.tsx");
+        if (obj(answer.outcome)?.optionId === "allow_hour") this.addGrant("edit src/ui/Composer.tsx");
       });
     }
     if (has("mock-thread-4")) {

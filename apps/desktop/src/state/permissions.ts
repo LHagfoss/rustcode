@@ -100,8 +100,11 @@ export function effectiveMode(parent: PermissionMode, requested: PermissionMode)
   return RANK[requested] <= RANK[parent] ? requested : parent;
 }
 
+/** Tool kinds "Ask" lets through: reading and searching files, as its description promises. */
+const READ_KINDS = new Set(["read", "search", "think"]);
+
 /** Tool kinds "Auto-edit" lets through: reading and editing files, not running commands. */
-const EDIT_KINDS = new Set(["read", "edit", "move", "search", "think", "fetch"]);
+const EDIT_KINDS = new Set([...READ_KINDS, "edit", "move", "fetch"]);
 
 /**
  * Whether a thread at `mode` may delegate without a prompt. Starting or messaging
@@ -146,7 +149,8 @@ export function modeLabel(mode: PermissionMode): string {
  * secret: only the user can type its value, and an allow without one fails.
  */
 export function autoAnswer(request: PermissionRequest, mode: PermissionMode): PermissionOption | null {
-  if (mode === "ask" || request.question || request.secret || request.toolKind === "switch_mode") return null;
+  if (request.question || request.secret || request.toolKind === "switch_mode") return null;
+  if (mode === "ask" && !READ_KINDS.has(kindOf(request))) return null;
   if (mode === "edits" && !EDIT_KINDS.has(kindOf(request))) return null;
   return allowOption(request);
 }
