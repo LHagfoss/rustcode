@@ -164,6 +164,29 @@ describe("theme contrast and token invariants", () => {
     }
   });
 
+  test("inline code, the theme's warning mixed 72% with its text as index.css derives it, reads at 4.5:1", () => {
+    const mix = (a: string, b: string, weight: number) => {
+      const [ar, ag, ab] = parseHexRgba(a);
+      const [br, bg, bb] = parseHexRgba(b);
+      const channel = (x: number, y: number) =>
+        Math.round(x * weight + y * (1 - weight))
+          .toString(16)
+          .padStart(2, "0");
+      return `#${channel(ar, br)}${channel(ag, bg)}${channel(ab, bb)}`;
+    };
+    for (const theme of themes) {
+      const codeInline = mix(theme.tokens.warning, theme.tokens.text, 0.72);
+      const tint = `${codeInline}24`;
+      const pane = `#${compositeOver(tint, theme.tokens.bg)
+        .map((c) => Math.round(c).toString(16).padStart(2, "0"))
+        .join("")}`;
+      const ratio = contrastRatio(codeInline, pane);
+      expect(ratio, `${theme.label} inline code on its tint (${ratio.toFixed(2)}:1)`).toBeGreaterThanOrEqual(
+        4.5,
+      );
+    }
+  });
+
   test("faint text clears contrast floors on bg and sidebar", () => {
     for (const theme of themes) {
       const floor = theme.mode === "dark" ? 3.0 : 2.6;
