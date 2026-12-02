@@ -16,7 +16,9 @@ test("sends a message, approves the edit and finishes the turn", async ({ page }
 
   const main = page.locator("main");
   await expect(main.getByText("Allow edit src/app.ts?")).toBeVisible();
-  await expect(page.locator("aside").getByText("Hello from e2e")).toBeVisible();
+  await expect(
+    page.getByRole("complementary", { name: "Threads" }).getByText("Hello from e2e"),
+  ).toBeVisible();
 
   await main.getByRole("button", { name: /^Approve/ }).click();
   await expect(main.getByText("Done. I updated the greeting in src/app.ts")).toBeVisible();

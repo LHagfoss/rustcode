@@ -68,7 +68,7 @@ test("shows a thread's pull request and opens its changes", async ({ page }) => 
   await expect(page.getByText("feat(desktop): add the login form")).toBeVisible();
   await expect(page.getByText("Checks failing")).toBeVisible();
 
-  await page.getByText("3 files", { exact: true }).click();
+  await page.getByRole("button", { name: "Review", exact: true }).click();
   await expect(page.getByText("Changes (3)")).toBeVisible();
   await expect(page.getByText("src/ui/Composer.tsx")).toBeVisible();
 });
