@@ -559,7 +559,7 @@
 2 apps/desktop/src/ui/Status.tsx
 7 apps/desktop/src/ui/SteerMark.tsx
 5 apps/desktop/src/ui/TextGeneration.tsx
-7 apps/desktop/src/ui/ThreadDetails.tsx
+4 apps/desktop/src/ui/ThreadDetails.tsx
 11 apps/desktop/src/ui/ThreadHoverCard.tsx
 5 apps/desktop/src/ui/ThreadMirrorGroup.tsx
 7 apps/desktop/src/ui/ThreadPeek.tsx
