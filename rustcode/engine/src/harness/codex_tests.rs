@@ -47,6 +47,7 @@ async fn fake_codex(
                     "data": [
                         {"id": "gpt-6-luna", "model": "gpt-6-luna", "displayName": "GPT-6-Luna",
                          "hidden": false, "isDefault": false, "defaultReasoningEffort": "medium",
+                         "serviceTiers": [{"id": "priority", "name": "Fast", "description": ""}],
                          "supportedReasoningEfforts": [
                             {"reasoningEffort": "low", "description": ""},
                             {"reasoningEffort": "medium", "description": ""},
@@ -344,6 +345,38 @@ async fn a_cancelled_approval_cancels_the_codex_request() {
         .find(|(method, _)| method == "decision")
         .unwrap();
     assert_eq!(decision.1, json!({"decision": "cancel"}));
+}
+
+#[tokio::test]
+async fn fast_mode_changes_the_codex_turn_service_tier() {
+    let (thread, mut seen) = start(Script::Reply, None, StartOptions::default()).await;
+    assert!(
+        thread
+            .session
+            .set_config("fast", json!(true))
+            .await
+            .is_err()
+    );
+    thread
+        .session
+        .set_config("model", json!("gpt-6-luna"))
+        .await
+        .unwrap();
+    for (enabled, tier) in [(true, "priority"), (false, "default")] {
+        let options = thread
+            .session
+            .set_config("fast", json!(enabled))
+            .await
+            .unwrap();
+        let options = serde_json::to_value(options).unwrap();
+        assert_eq!(options[2]["id"], "fast");
+        thread.session.prompt(text("hi")).await.unwrap();
+        let (_, params) = requests(&mut seen)
+            .into_iter()
+            .find(|(method, _)| method == "turn/start")
+            .unwrap();
+        assert_eq!(params["serviceTier"], tier);
+    }
 }
 
 #[tokio::test]

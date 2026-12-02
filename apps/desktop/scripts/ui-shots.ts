@@ -38,6 +38,14 @@ const VIEWS: View[] = [
   { name: "home", title: "New thread", open: async () => {} },
   { name: "thread", title: "Thread", open: openThread },
   {
+    name: "model-picker",
+    title: "Model picker",
+    open: async (page) => {
+      await page.getByRole("button", { name: "Model", exact: true }).click();
+      await page.clock.runFor(1_000);
+    },
+  },
+  {
     name: "thread-panel-windows",
     title: "Thread with its panel, Windows",
     query: "?platform=windows",
