@@ -878,9 +878,13 @@ pub(super) async fn handle_agent_tool_for_parent(
         }
         "todo_write" => {
             let mut s = state.lock().await;
-            let todos = match crate::app::apply_todo_write(&s.todos, &args) {
+            let todos = match crate::orchestration::thread_todos::replace(
+                &s.active_session_id,
+                &s.todos,
+                &args,
+            ) {
                 Ok(todos) => todos,
-                Err(error) => return crate::tools::ToolExecutionOutput::failure(error),
+                Err(error) => return crate::tools::ToolExecutionOutput::failure(error.to_string()),
             };
             let summary = format!(
                 "Plan updated ({} item(s)): {}",

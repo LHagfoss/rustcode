@@ -147,6 +147,16 @@ pub fn validate(name: &str, args: &Value) -> Result<(), String> {
     }
     match name {
         LIST_SESSIONS | LIST_WORKTREES => optional_flag(args, "all_projects"),
+        THREAD_TODOS => {
+            optional_name(args, "session_id")?;
+            if args.get("merge").is_some() {
+                return Err("thread_todos only supports replacement".into());
+            }
+            if args.get("todos").is_some() {
+                crate::app::apply_todo_write(&[], args)?;
+            }
+            Ok(())
+        }
         THREAD_USAGE => {
             if let Some(since) = args.get("since").and_then(Value::as_str) {
                 crate::data_store::parse_since(since)?;

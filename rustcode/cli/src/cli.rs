@@ -1135,6 +1135,13 @@ fn parse_bounded_usize(value: &str, min: usize, max: usize, name: &str) -> Resul
 
 #[derive(clap::Subcommand, Debug)]
 pub enum SessionCommands {
+    /// Read or replace a thread's to-dos
+    Todos {
+        id: String,
+        /// Replace the list with a JSON array or the path to a JSON file
+        #[arg(long)]
+        set: Option<String>,
+    },
     /// Migrate legacy threads into threads/YYYY/MM/DD/<id>
     Migrate {
         /// Report the migration without changing files

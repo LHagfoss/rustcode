@@ -577,7 +577,8 @@ impl Hub {
         }
         let output = match client {
             Some(client)
-                if super::engine_answers(&request.tool)
+                if request.tool != super::THREAD_TODOS
+                    && super::engine_answers(&request.tool)
                     && super::takes_machine(&request.tool, version)
                     && super::local::targets_remote_machine(args) =>
             {

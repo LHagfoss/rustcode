@@ -1720,6 +1720,9 @@ async fn prepare_turn_request_pass(
             })
             .collect();
         read_files.sort();
+        if let Ok(Some(todos)) = crate::orchestration::thread_todos::load(&s.active_session_id) {
+            s.todos = todos;
+        }
         let todos = s.todos.clone();
         let volatile_usage = s.current_token_usage.clone();
         let volatile_quota = s.model_quota_remaining;

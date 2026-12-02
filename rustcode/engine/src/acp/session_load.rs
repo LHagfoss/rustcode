@@ -650,6 +650,7 @@ pub(super) async fn acp_load_session(
         // restarted, or it was closed): the transcript replaces what it has.
         let reset = cursor::requested_cursor(&request).is_some();
         let mut snapshot = replay;
+        snapshot.extend(super::thread_todos::snapshot(&session_id));
         if !meta.title.trim().is_empty() {
             snapshot.push(SessionUpdate::SessionInfoUpdate(
                 SessionInfoUpdate::new().title(meta.title.clone()),
@@ -744,7 +745,12 @@ pub(super) async fn attach_open_builtin(
         &session_id,
         cursor::requested_cursor(request),
         || agent.history(),
-        |history| replay_history_updates_with_compaction(history, Some(&cwd), compaction.as_ref()),
+        |history| {
+            let mut updates =
+                replay_history_updates_with_compaction(history, Some(&cwd), compaction.as_ref());
+            updates.extend(super::thread_todos::snapshot(&session_id));
+            updates
+        },
     )
     .await?;
     let super::builtin::AttachSnapshot {
