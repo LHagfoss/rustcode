@@ -126,6 +126,7 @@ import {
   PuzzleIcon,
   QuoteDownIcon,
   RamMemoryIcon,
+  RefreshDotIcon,
   RefreshIcon,
   RepeatIcon,
   Search01Icon,
@@ -512,6 +513,9 @@ export const PinOff = (props: IconProps) => <Rounded name="PinOff" icon={PinOffI
 export const Play = (props: IconProps) => <Rounded name="Play" icon={PlayIcon} {...props} />;
 export const Plug = (props: IconProps) => <Rounded name="Plug" icon={Plug01Icon} {...props} />;
 export const Plus = (props: IconProps) => <Rounded name="Plus" icon={PlusSignIcon} {...props} />;
+export const RefreshDot = (props: IconProps) => (
+  <Rounded name="RefreshDot" icon={RefreshDotIcon} {...props} />
+);
 export const RefreshCw = (props: IconProps) => (
   <Rounded name="RefreshCw" icon={RefreshIcon} strokeWidth={2} {...props} />
 );
