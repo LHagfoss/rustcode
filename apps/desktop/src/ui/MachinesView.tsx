@@ -37,14 +37,25 @@ import { Action, Chip } from "./settingsKit";
 const MACHINES_POLL_MS = 5000;
 const NETWORK_FLOOR = 16 * 1024;
 const GRID =
-  "grid grid-cols-[minmax(0,1.4fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,1.4fr)_minmax(0,0.9fr)_minmax(0,0.8fr)_auto] items-center gap-4";
+  "grid-cols-2 gap-3 @min-[30rem]:grid-cols-3 @min-[56rem]:grid-cols-[minmax(0,1.4fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,1.4fr)_minmax(0,0.9fr)_minmax(0,0.8fr)_auto] @min-[56rem]:items-center @min-[56rem]:gap-4";
 
 const percent = (value: number) => (value < 10 ? `${value.toFixed(1)}%` : `${Math.round(value)}%`);
 
-function Cell({ value, detail, children }: { value: string; detail?: string; children?: ReactNode }) {
+function Cell({
+  label,
+  value,
+  detail,
+  children,
+}: {
+  label: string;
+  value: string;
+  detail?: string;
+  children?: ReactNode;
+}) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
-      <span className="truncate text-callout text-fg tabular-nums">
+      <span className="font-medium text-caption text-fg-muted @min-[56rem]:sr-only">{label}</span>
+      <span className="text-callout text-fg tabular-nums">
         {value}
         {detail && <span className="text-fg-muted"> {detail}</span>}
       </span>
@@ -56,7 +67,11 @@ function Cell({ value, detail, children }: { value: string; detail?: string; chi
 function LiveCells({ host }: { host: string }) {
   const { stats, error } = useMachineStats(host);
   if (!stats) {
-    return <div className="col-span-5 truncate text-caption text-fg-muted">{error ?? "Measuring…"}</div>;
+    return (
+      <div className="col-span-full @min-[56rem]:col-span-5 text-caption text-fg-muted">
+        {error ?? "Measuring…"}
+      </div>
+    );
   }
   const { latest } = stats;
   const memory = latest.memoryTotalBytes ? (100 * latest.memoryUsedBytes) / latest.memoryTotalBytes : 0;
@@ -64,13 +79,14 @@ function LiveCells({ host }: { host: string }) {
   const network = Math.max(NETWORK_FLOOR, ...stats.down);
   return (
     <>
-      <Cell value={percent(latest.cpuPercent)} detail={`of ${latest.cores}`}>
+      <Cell label="CPU" value={percent(latest.cpuPercent)} detail={`of ${latest.cores}`}>
         <Spark values={stats.cpu} max={100} tone="text-fg-muted" label="CPU use over the last minute" />
       </Cell>
-      <Cell value={percent(memory)} detail={formatBytes(latest.memoryTotalBytes)}>
+      <Cell label="Memory" value={percent(memory)} detail={formatBytes(latest.memoryTotalBytes)}>
         <Spark values={stats.memory} max={100} tone="text-fg-muted" label="Memory use over the last minute" />
       </Cell>
       <Cell
+        label="Network"
         value={`↓ ${formatBytes(stats.down.at(-1) ?? 0)}/s`}
         detail={`↑ ${formatBytes(stats.up.at(-1) ?? 0)}/s`}
       >
@@ -81,14 +97,18 @@ function LiveCells({ host }: { host: string }) {
           label="Download rate over the last minute"
         />
       </Cell>
-      <Cell value={latest.diskTotalBytes ? percent(disk) : "—"} detail={formatBytes(latest.diskTotalBytes)}>
+      <Cell
+        label="Disk"
+        value={latest.diskTotalBytes ? percent(disk) : "—"}
+        detail={formatBytes(latest.diskTotalBytes)}
+      >
         <div className="flex h-6 items-end pb-0.5">
           <div className="h-1 w-full overflow-hidden rounded-full bg-fill">
             <div className="h-full rounded-full bg-fg-muted" style={{ width: `${Math.min(100, disk)}%` }} />
           </div>
         </div>
       </Cell>
-      <Cell value={formatUptime(latest.uptimeSecs)}>
+      <Cell label="Uptime" value={formatUptime(latest.uptimeSecs)}>
         <span className="truncate text-caption text-fg-muted tabular-nums">
           load {latest.load[0].toFixed(2)}
         </span>
@@ -139,8 +159,10 @@ function MachineLine({
   settingsId: string;
 }) {
   return (
-    <li className={`${GRID} border-border border-b px-3 py-3 last:border-b-0`}>
-      <div className="flex min-w-0 flex-col items-start gap-1">
+    <li
+      className={`${GRID} relative grid border-border-strong border-b px-4 py-4 last:border-b-0 hover:bg-fill-subtle focus-within:bg-fill-subtle`}
+    >
+      <div className="col-span-full flex min-w-0 flex-col items-start gap-1 pe-10 @min-[56rem]:col-span-1 @min-[56rem]:pe-0">
         {online ? (
           <MachineStatsPopover
             host={host}
@@ -149,7 +171,7 @@ function MachineLine({
             trigger={
               <button
                 type="button"
-                className="flex min-w-0 max-w-full items-center gap-2 font-medium text-callout text-fg hover:underline"
+                className="flex min-w-0 max-w-full items-center gap-2 font-medium text-callout text-fg underline-offset-4 hover:underline focus-visible:underline"
               >
                 {glyph}
                 <span className="truncate">{name}</span>
@@ -162,15 +184,20 @@ function MachineLine({
             <span className="truncate">{name}</span>
           </span>
         )}
-        <div className="flex min-w-0 max-w-full items-center gap-2 pl-6">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 pl-6">
           {status}
           {online && <HarnessMarks host={host} />}
         </div>
       </div>
-      {online ? <LiveCells host={host} /> : <div className="col-span-5" />}
+      {online ? (
+        <LiveCells host={host} />
+      ) : (
+        <div className="hidden @min-[56rem]:col-span-5 @min-[56rem]:block" />
+      )}
       <ChromeButton
         label={`Settings for ${name}`}
         tooltip="Machine settings"
+        className="absolute end-3 top-3 border border-border-strong bg-fill-subtle @min-[56rem]:static"
         onClick={() => openMachineSettings(settingsId)}
       >
         <Settings size={14} />
@@ -193,7 +220,7 @@ function PeerLine({ machine, now }: { machine: Machine; now: number }) {
         <>
           <Chip tone={status.tone}>{status.label}</Chip>
           {!online && (
-            <span className="truncate text-caption text-fg-faint">
+            <span className="truncate text-caption text-fg-muted">
               {machine.lastConnectedAt
                 ? `Last seen ${lastSeen(machine.lastConnectedAt, now)}`
                 : "Not reached yet"}
@@ -235,20 +262,22 @@ export function MachinesView() {
     <div className="flex min-h-0 flex-1 flex-col bg-bg">
       <ViewHeader />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-6 pt-2 pb-8">
-          <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-6 pt-3 pb-8">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <h1 className="font-semibold text-title tracking-tight text-fg">Machines</h1>
             <div className="flex items-center gap-3">
               <p className="text-callout text-fg-muted">
                 {online} of {total} online
               </p>
-              <Action quiet size="sm" onClick={() => openSettings("machines")}>
+              <Action size="sm" onClick={() => openSettings("machines")}>
                 Manage machines
               </Action>
             </div>
           </div>
-          <div className="rounded-xl border border-border">
-            <div className={`${GRID} border-border border-b px-3 py-2 text-caption text-fg-muted`}>
+          <div className="@container overflow-hidden rounded-xl border border-border-strong bg-surface">
+            <div
+              className={`${GRID} hidden border-border-strong border-b bg-fill-subtle px-4 py-2.5 font-medium text-caption text-fg-muted @min-[56rem]:grid`}
+            >
               <span>Machine</span>
               <span>CPU</span>
               <span>Memory</span>
@@ -270,7 +299,7 @@ export function MachinesView() {
                 }
                 online={engine === "ready"}
                 settingsId={LOCAL_MACHINE_ID}
-                status={<span className="shrink-0 text-caption text-fg-faint">This computer</span>}
+                status={<span className="shrink-0 text-caption text-fg-muted">This computer</span>}
               />
               {sorted.map((machine) => (
                 <PeerLine key={machine.id} machine={machine} now={now} />
