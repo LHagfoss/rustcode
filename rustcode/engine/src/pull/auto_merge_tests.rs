@@ -1,5 +1,5 @@
 use super::*;
-use crate::pull_watch::Snapshot;
+use crate::pull::watch::Snapshot;
 
 fn watch(link: bool, state: Option<&str>) -> Watch {
     let mut watch: Watch = serde_json::from_value(json!({

@@ -227,7 +227,7 @@ terminal picker shows it on its next list.
 
 ## Linked pull requests
 
-Built (`rustcode/engine/src/pull_watch.rs`). A thread links itself to a pull
+Built (`rustcode/engine/src/pull/watch.rs`). A thread links itself to a pull
 request and keeps working; the engine checks the pull request on the same
 schedule as the manual watches (`_rustcode/pulls/watch*`, #2648) and the
 thread reads what changed instead of polling `gh` itself (#3369).
@@ -1306,7 +1306,7 @@ out, and a v8 app has neither the code nor the engine methods.
 | `cleanup_worktree` | `{ session_id, settle? }` — `settle` is true by default | `{ session_id, removed: true, branch, branch_removed, recorded_branch?, recorded_branch_removed?, settled? }`. A refusal is `conflict`, with the reason (`dirty`, `unmerged`, `ignored_files`, `branch_changed`, `protected_branch`, `no_base` or `not_managed`) and, for unmerged commits, their subjects; `branch_changed` also names the merged-pull-request check that failed (no pull request for the branch, one that is not merged, a dirty tree, or commits not in its head). `unknown` means git could not answer and is an `unavailable` failure | Asked, allowed by Full access, grant `cleanup:<session id>` |
 
 `thread_status` asks the engine `_rustcode/pulls/state` `{ cwd, branch? }`
-(`engine/src/pull_requests.rs` `for_branch`) for the branch the worktree is on
+(`engine/src/pull/requests.rs` `for_branch`) for the branch the worktree is on
 now (`cwd` is the worktree, so the engine resolves its `HEAD`): a delegate that
 renamed its branch still shows its pull request, and `merge_when_green` and
 `cleanup_worktree` use that same branch. The match keeps only a pull request

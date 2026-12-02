@@ -96,11 +96,11 @@ pub struct Snapshot {
 impl Snapshot {
     /// The snapshot of a `gh pr view --json` answer.
     pub fn from_view(value: &Value) -> Option<Self> {
-        let detail = crate::pull_requests::detail(value)?;
+        let detail = crate::pull::requests::detail(value)?;
         let state = match detail.summary.state {
-            crate::pull_requests::PullState::Open => "open",
-            crate::pull_requests::PullState::Closed => "closed",
-            crate::pull_requests::PullState::Merged => "merged",
+            crate::pull::requests::PullState::Open => "open",
+            crate::pull::requests::PullState::Closed => "closed",
+            crate::pull::requests::PullState::Merged => "merged",
         };
         Some(Self {
             state: state.to_owned(),
@@ -203,7 +203,7 @@ pub fn changes(
 
 /// The authors of reviews and comments after `since`, oldest first.
 pub fn authors_since(value: &Value, since: &str) -> Vec<String> {
-    let Some(detail) = crate::pull_requests::detail(value) else {
+    let Some(detail) = crate::pull::requests::detail(value) else {
         return Vec::new();
     };
     detail
@@ -1052,7 +1052,7 @@ pub fn reverts(value: &Value, repository: &str) -> (Option<u64>, Option<String>)
 
 /// One `gh` read for a pull request, through the first folder of the group
 /// that can answer: a link outlives a worktree another thread followed it in.
-async fn read(group: &[Watch]) -> Result<Value, crate::pull_requests::PullError> {
+async fn read(group: &[Watch]) -> Result<Value, crate::pull::requests::PullError> {
     let number = group.first().map(|watch| watch.number).unwrap_or_default();
     let repo = group
         .first()
@@ -1060,7 +1060,7 @@ async fn read(group: &[Watch]) -> Result<Value, crate::pull_requests::PullError>
         .unwrap_or_default();
     let mut error = None;
     for folder in read_folders(group) {
-        match crate::pull_requests::watch_view_on(&folder, repo, number).await {
+        match crate::pull::requests::watch_view_on(&folder, repo, number).await {
             Ok(value) => return Ok(value),
             // Not this folder's repository: another one of the group's may be.
             Err(failed) if matches!(failed.code, "not_a_repository" | "no_provider") => {
@@ -1069,7 +1069,7 @@ async fn read(group: &[Watch]) -> Result<Value, crate::pull_requests::PullError>
             Err(failed) => return Err(failed),
         }
     }
-    Err(error.unwrap_or_else(|| crate::pull_requests::PullError {
+    Err(error.unwrap_or_else(|| crate::pull::requests::PullError {
         code: "failed",
         message: "there is no folder to read the pull request in".to_owned(),
     }))
@@ -1093,7 +1093,7 @@ fn read_folders(group: &[Watch]) -> Vec<PathBuf> {
         }
     }
     if folders.is_empty()
-        && crate::pull_requests::is_repository(repo)
+        && crate::pull::requests::is_repository(repo)
         && let Ok(cwd) = std::env::current_dir()
     {
         folders.push(cwd);
@@ -1117,7 +1117,7 @@ fn number_of(args: &Value) -> Result<Option<u64>, String> {
 
 // Fetch diagnostics only for a newly observed failure, never on every round.
 async fn failed_log_tail(cwd: &Path, repo: &str, value: &Value) -> String {
-    let Some(detail) = crate::pull_requests::detail(value) else {
+    let Some(detail) = crate::pull::requests::detail(value) else {
         return String::new();
     };
     let mut tails = Vec::new();
@@ -1148,7 +1148,7 @@ async fn failed_log_tail(cwd: &Path, repo: &str, value: &Value) -> String {
         if !repo.is_empty() {
             args.extend(["--repo", repo]);
         }
-        if let Ok(bytes) = crate::pull_requests::gh(cwd, &args, None).await {
+        if let Ok(bytes) = crate::pull::requests::gh(cwd, &args, None).await {
             let text = String::from_utf8_lossy(&bytes);
             let lines: Vec<_> = text.lines().rev().take(20).collect();
             tails.push(
@@ -1195,10 +1195,10 @@ pub async fn answer(args: &Value, session_id: &str, cwd: &Path) -> Result<String
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .trim();
-            if !repo.is_empty() && !crate::pull_requests::is_repository(repo) {
+            if !repo.is_empty() && !crate::pull::requests::is_repository(repo) {
                 return Err(format!("repo must be owner/name, not '{repo}'"));
             }
-            let value = crate::pull_requests::watch_view_on(cwd, repo, number)
+            let value = crate::pull::requests::watch_view_on(cwd, repo, number)
                 .await
                 .map_err(|error| {
                     format!("could not read pull request #{number}: {}", error.message)
@@ -1909,14 +1909,14 @@ mod tests {
         assert_eq!(number_of(&json!({})).unwrap(), None);
         assert!(number_of(&json!({"number": 0})).is_err());
         assert!(number_of(&json!({"number": "seven"})).is_err());
-        assert!(crate::pull_requests::is_repository("LHagfoss/rustcode"));
-        assert!(crate::pull_requests::is_repository("o/r.mirror"));
-        assert!(!crate::pull_requests::is_repository("/Users/me/repo"));
-        assert!(!crate::pull_requests::is_repository("rustcode"));
-        assert!(!crate::pull_requests::is_repository("o/"));
-        assert!(!crate::pull_requests::is_repository("/r"));
-        assert!(!crate::pull_requests::is_repository("o/r/extra"));
-        assert!(!crate::pull_requests::is_repository("../r"));
+        assert!(crate::pull::requests::is_repository("LHagfoss/rustcode"));
+        assert!(crate::pull::requests::is_repository("o/r.mirror"));
+        assert!(!crate::pull::requests::is_repository("/Users/me/repo"));
+        assert!(!crate::pull::requests::is_repository("rustcode"));
+        assert!(!crate::pull::requests::is_repository("o/"));
+        assert!(!crate::pull::requests::is_repository("/r"));
+        assert!(!crate::pull::requests::is_repository("o/r/extra"));
+        assert!(!crate::pull::requests::is_repository("../r"));
     }
 
     #[test]

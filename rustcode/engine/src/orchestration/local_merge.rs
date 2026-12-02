@@ -21,17 +21,17 @@ async fn merge_target(
     (
         std::path::PathBuf,
         String,
-        crate::pull_requests::DelegatePull,
+        crate::pull::requests::DelegatePull,
     ),
     Value,
 > {
     let probe = path.clone();
-    let branch = tokio::task::spawn_blocking(move || crate::pull_requests::current_branch(&probe))
+    let branch = tokio::task::spawn_blocking(move || crate::pull::requests::current_branch(&probe))
         .await
         .ok()
         .flatten();
     let own = match &branch {
-        Some(branch) => crate::pull_requests::for_branch(&path, branch)
+        Some(branch) => crate::pull::requests::for_branch(&path, branch)
             .await
             .map_err(|why| error(why.code, why.message))?,
         None => None,
@@ -50,7 +50,7 @@ async fn merge_target(
             None => error("not_found", "cannot read this thread's current branch"),
         });
     };
-    let pull = crate::pull_requests::by_number(&path, number)
+    let pull = crate::pull::requests::by_number(&path, number)
         .await
         .map_err(|why| error(why.code, why.message))?
         .ok_or_else(|| {
@@ -84,11 +84,11 @@ async fn merge_target(
 async fn linked_pull(session_id: &str) -> Option<u64> {
     let session_id = session_id.to_owned();
     tokio::task::spawn_blocking(move || {
-        let store = crate::pull_watch::WatchStore::default_store()?;
+        let store = crate::pull::watch::WatchStore::default_store()?;
         let watched: Vec<u64> = store
             .links(&session_id)
             .into_iter()
-            .filter(crate::pull_watch::Watch::is_watching)
+            .filter(crate::pull::watch::Watch::is_watching)
             .map(|watch| watch.number)
             .collect();
         match watched.as_slice() {
@@ -167,7 +167,7 @@ pub(super) async fn answer(
     // Delegate calls retain their existing synchronous result contract. Only the
     // caller's numbered PR is handed off as a background merge.
     if args.get("number").is_none() {
-        return match crate::pull_requests::merge_branch_when_green(
+        return match crate::pull::requests::merge_branch_when_green(
             &path,
             Some(number),
             Some(branch),
@@ -184,7 +184,7 @@ pub(super) async fn answer(
     }
     let caller = caller.to_owned();
     tokio::spawn(async move {
-        let result = crate::pull_requests::merge_branch_when_green(
+        let result = crate::pull::requests::merge_branch_when_green(
             &path,
             Some(number),
             Some(branch),

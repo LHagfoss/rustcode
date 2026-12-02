@@ -832,7 +832,7 @@ composer's keys stay outside the table.
   comments still on the diff and the failing checks, edit the instruction
   ("Address the review comments and fix failing checks."), and *Start*. The
   engine fetches the head into a local branch (`_rustcode/pulls/branch`,
-  `prepare_branch` in `engine/src/pull_requests.rs`; a fork's through
+  `prepare_branch` in `engine/src/pull/requests.rs`; a fork's through
   `refs/pull/N/head`, pushing back to the fork when maintainers may edit, else
   read-only with a note), a worktree thread starts on it with the message in
   its composer to read and send (`startPullThread`, `state/pullThread.ts`),

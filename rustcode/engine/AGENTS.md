@@ -41,7 +41,7 @@ The root `rustcode` library crate (`Cargo.toml` declares `[lib] path = "rustcode
 
 ### Workspace, git, PRs, and configuration
 - `src/worktrees.rs`, `src/worktree_include.rs`, `src/worktree_scripts.rs` — git worktree lifecycle and setup scripts.
-- `src/pull_*.rs` — pull request inspection, watch loops, outcomes, review, and auto-merge.
+- `src/pull.rs`, `src/pull/` — pull request inspection, watch loops, outcomes, review, and auto-merge.
 - `src/storage_*.rs` — storage migrations, cleanup, and disk usage reports.
 - `src/config.rs`, `src/config/`, `src/config_files.rs` — configuration loading and schema (`docs/configuration.md`).
 - `src/provider_auth/` — provider credentials and account switching (`docs/provider-auth.md`).

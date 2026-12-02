@@ -343,7 +343,7 @@ fn set_status(session_id: &str, status: &str, own: bool) -> Result<(), String> {
     // A timestamp on the thread's row; settling never removes anything.
     crate::data_store::record_thread_settled(session_id, status == Status::Done);
     if status == Status::Done {
-        if let Some(watches) = crate::pull_watch::WatchStore::default_store() {
+        if let Some(watches) = crate::pull::watch::WatchStore::default_store() {
             watches
                 .settle(session_id)
                 .map_err(|error| error.to_string())?;
@@ -528,7 +528,7 @@ pub(crate) struct PinRequest {
 /// pull request merged, and the thread runs in a worktree (whose branch the
 /// pull request carries).
 pub(crate) fn merged_means_done(
-    watch: &crate::pull_watch::Watch,
+    watch: &crate::pull::watch::Watch,
     worktree: Option<&crate::worktrees::Worktree>,
 ) -> bool {
     worktree.is_some()
@@ -540,7 +540,7 @@ pub(crate) fn merged_means_done(
 
 /// A pull request watch was checked: a worktree thread whose pull request
 /// merged becomes `done`.
-pub(crate) fn on_pull_watch(watch: &crate::pull_watch::Watch) {
+pub(crate) fn on_pull_watch(watch: &crate::pull::watch::Watch) {
     let worktree = crate::worktrees::of_session(&watch.session_id);
     if merged_means_done(watch, worktree.as_ref()) && current(&watch.session_id) != Status::Done {
         let _ = set(&watch.session_id, "done");
@@ -557,7 +557,7 @@ pub(crate) fn on_pull_watch(watch: &crate::pull_watch::Watch) {
 /// A thread with a turn running is not marked: its status is `running` now and
 /// the turn ends `idle`, so a stored mark would only be cleared, and the events
 /// wait for the thread's next turn either way.
-pub(crate) fn on_pull_events(session_id: &str, events: &[crate::pull_watch::WatchEvent]) {
+pub(crate) fn on_pull_events(session_id: &str, events: &[crate::pull::watch::WatchEvent]) {
     if events.is_empty() || current(session_id) != Status::Idle {
         return;
     }
@@ -619,7 +619,7 @@ mod tests {
             assert_eq!(current(&id), Status::Done);
             on_pull_events(
                 &id,
-                &[crate::pull_watch::WatchEvent {
+                &[crate::pull::watch::WatchEvent {
                     kind: "checks_failed".into(),
                     message: "Checks failed".into(),
                     at: String::new(),
@@ -738,7 +738,7 @@ mod tests {
 
     #[test]
     fn a_merged_watch_marks_a_worktree_thread_done() {
-        let mut watch: crate::pull_watch::Watch = serde_json::from_value(json!({
+        let mut watch: crate::pull::watch::Watch = serde_json::from_value(json!({
             "sessionId": "s", "cwd": "/r", "number": 1, "interests": {},
             "status": "watching", "createdAt": 0, "nextCheckAt": 0
         }))
@@ -752,7 +752,7 @@ mod tests {
             created_at: String::new(),
         };
         assert!(!merged_means_done(&watch, Some(&worktree)));
-        watch.snapshot = Some(crate::pull_watch::Snapshot {
+        watch.snapshot = Some(crate::pull::watch::Snapshot {
             state: "merged".into(),
             ..Default::default()
         });
@@ -763,7 +763,7 @@ mod tests {
     #[test]
     fn a_link_event_marks_an_idle_thread_for_review_once() {
         let id = crate::sessions::create_detached_session();
-        let event = crate::pull_watch::WatchEvent {
+        let event = crate::pull::watch::WatchEvent {
             kind: "checks_failed".into(),
             message: "Checks failed: test".into(),
             at: String::new(),

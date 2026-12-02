@@ -39,7 +39,7 @@ export function mergeControl(
 
 /**
  * The checks a merge never waits for, as the engine's `ADVISORY_CHECKS`
- * (rustcode/engine/src/pull_requests.rs) and scripts/pr-merge.sh name them.
+ * (rustcode/engine/src/pull/requests.rs) and scripts/pr-merge.sh name them.
  */
 export const ADVISORY_CHECKS = ["portability coverage"] as const;
 

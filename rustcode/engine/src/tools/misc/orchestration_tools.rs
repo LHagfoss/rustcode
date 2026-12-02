@@ -894,11 +894,11 @@ pub const HANDOFF_WORKTREE: Tool = Tool {
 };
 
 /// Link a thread to a pull request (#3369) and read it back: the engine keeps
-/// checking through the watch machinery (`pull_watch.rs`), so the thread hears
+/// checking through the watch machinery (`pull/watch.rs`), so the thread hears
 /// about a change once instead of polling `gh` itself. Built in since #3376
 /// freed the room for it; the `rustcode` MCP server answers it too.
 pub const MANAGE_PULL_LINKS: Tool = Tool {
-    name: crate::pull_watch::LINK_TOOL_NAME,
+    name: crate::pull::watch::LINK_TOOL_NAME,
     description: "Link this thread to a pull request and keep it checked without polling: `link` answers its state now, then each change reaches this thread once through `status` (checks, reviews, comments, conflicts, merged, closed); `unlink` stops. It stops itself when the PR merges or closes, after six failed GitHub reads, or after two weeks; 5 per thread, 20 at once, and a PR several threads link is read once.",
     arguments: r#"{"action": "link|status|unlink", "repo": "owner/name", "number": 7}"#,
     handler: manage_pull_links,
@@ -907,7 +907,7 @@ pub const MANAGE_PULL_LINKS: Tool = Tool {
         serde_json::json!({
             "type": "object",
             "properties": {
-                "action": {"type": "string", "enum": crate::pull_watch::LINK_ACTIONS},
+                "action": {"type": "string", "enum": crate::pull::watch::LINK_ACTIONS},
                 "repo": {"type": "string", "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$", "description": "owner/name; defaults to this thread's folder"},
                 "number": {"type": "integer", "minimum": 1}
             },
@@ -932,7 +932,7 @@ fn manage_pull_links(args: &Value) -> Result<String, String> {
         .enable_all()
         .build()
         .map_err(|error| format!("failed to create async runtime: {error}"))?;
-    runtime.block_on(crate::pull_watch::answer(args, &session_id, &cwd))
+    runtime.block_on(crate::pull::watch::answer(args, &session_id, &cwd))
 }
 
 /// Tokens and the cost a harness reported, from the local data store

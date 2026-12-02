@@ -1,12 +1,12 @@
 //! Read-only listing of a project's GitHub issues through the `gh` CLI,
 //! reusing the process, timeout, and error classification helpers from
-//! `crate::pull_requests`.
+//! `crate::pull::requests`.
 
 use serde::Serialize;
 use serde_json::Value;
 use std::path::Path;
 
-use crate::pull_requests::{MAX_LIMIT, PullError, gh};
+use crate::pull::requests::{MAX_LIMIT, PullError, gh};
 
 const ISSUE_FIELDS: &str = "number,title,author,state,labels,assignees,body,updatedAt,url";
 
