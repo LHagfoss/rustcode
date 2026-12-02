@@ -276,20 +276,35 @@ describe("design system", () => {
     expect(found).toEqual([]);
   });
 
-  test("the engine's built-in themes carry the same surfaces", () => {
+  test("the engine's built-in themes carry the same opaque tokens", () => {
     // The app applies a theme's tokens inline, so an engine built-in that still
     // holds an old fill shadows index.css: the real app shows the theme file's
-    // surface, not this one. Only the surface stack is compared: the engine
+    // surface, not this one. Only the opaque tokens are compared: the engine
     // resolves every token to #rrggbb, so it flattens the app's translucent
-    // borders and scrollbar, which cannot match byte for byte.
-    const SURFACES = ["bg", "sidebar", "surface", "surface_2", "surface_3"] as const;
+    // borders, selection and scrollbar, which cannot match byte for byte.
+    const OPAQUE = [
+      "bg",
+      "sidebar",
+      "surface",
+      "surface_2",
+      "surface_3",
+      "text",
+      "text_muted",
+      "text_faint",
+      "accent",
+      "accent_text",
+      "danger",
+      "success",
+      "warning",
+      "focus",
+    ] as const;
     for (const theme of BUILTIN_THEMES) {
       const toml = readFileSync(
         join(SRC, `../../../rustcode/engine/src/themes/builtin/${theme.name}.toml`),
         "utf8",
       );
       const desktop = toml.slice(toml.indexOf("[desktop]"));
-      for (const token of SURFACES) {
+      for (const token of OPAQUE) {
         const value = new RegExp(`^${token} = "([^"]+)"`, "m").exec(desktop)?.[1];
         expect(value, `${theme.name}.toml desktop.${token}`).toBe(theme.tokens[token]);
       }

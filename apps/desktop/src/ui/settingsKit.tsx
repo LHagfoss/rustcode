@@ -544,21 +544,22 @@ export function Chip({
   children: ReactNode;
 }) {
   return (
-    <span
-      title={title}
-      className={cx(
-        "inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 font-medium text-caption",
-        tone === "ok"
-          ? "bg-success/12 text-success"
-          : tone === "warn"
-            ? "bg-warning/12 text-warning"
-            : tone === "bad"
-              ? "bg-danger/12 text-danger"
-              : "bg-fill text-fg-muted",
-      )}
-    >
-      {children}
-    </span>
+    <Tooltip label={title}>
+      <span
+        className={cx(
+          "inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 font-medium text-caption",
+          tone === "ok"
+            ? "bg-success/12 text-success"
+            : tone === "warn"
+              ? "bg-warning/12 text-warning"
+              : tone === "bad"
+                ? "bg-danger/12 text-danger"
+                : "bg-fill text-fg-muted",
+        )}
+      >
+        {children}
+      </span>
+    </Tooltip>
   );
 }
 
@@ -587,9 +588,9 @@ export function withCode(text: string): ReactNode {
 /** One short literal the user may copy (a path, command, id or version), inline in the normal text around it. */
 export function Literal({ children, title }: { children: ReactNode; title?: string }) {
   return (
-    <span title={title} className="selectable font-mono">
-      {children}
-    </span>
+    <Tooltip label={title}>
+      <span className="selectable font-mono">{children}</span>
+    </Tooltip>
   );
 }
 
@@ -597,12 +598,9 @@ export function Literal({ children, title }: { children: ReactNode; title?: stri
 export function PathText({ path, className }: { path: string; className?: string }) {
   const short = displayPath(path);
   return (
-    <span
-      title={short === path ? undefined : path}
-      className={cx("selectable min-w-0 truncate font-mono", className)}
-    >
-      {short}
-    </span>
+    <Tooltip label={short === path ? undefined : path}>
+      <span className={cx("selectable min-w-0 truncate font-mono", className)}>{short}</span>
+    </Tooltip>
   );
 }
 

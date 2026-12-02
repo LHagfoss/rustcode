@@ -378,7 +378,7 @@ export function Loops() {
   const details = allLoops.find((loop) => loopKey(loop) === detailsKey);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-bg">
+    <main className="flex min-h-0 flex-1 flex-col bg-bg" aria-label="Loops" data-focus-area="main">
       <ViewHeader />
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-6 pt-2 pb-8">
@@ -602,6 +602,6 @@ export function Loops() {
           void reload();
         }}
       />
-    </div>
+    </main>
   );
 }
