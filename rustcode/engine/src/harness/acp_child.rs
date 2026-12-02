@@ -831,6 +831,7 @@ impl AcpAdapter {
             antigravity: self.antigravity,
             finished: false,
         };
+        let compact_command = super::compact_noop::is_compact_command(&prompt);
         let answer = self
             .peer
             .request(
@@ -842,13 +843,25 @@ impl AcpAdapter {
         // first.
         self.peer.barrier().await;
         lock(&self.state).echo_pending.clear();
-        let answer = answer.map_err(|error| {
-            if self.antigravity {
-                prompt_error(&error)
-            } else {
-                error.describe()
+        let answer = match answer {
+            Ok(answer) => answer,
+            Err(error) => {
+                let described = error.describe();
+                if let Some(said) = compact_command
+                    .then(|| super::compact_noop::nothing_to_compact(&described))
+                    .flatten()
+                {
+                    let _ = self.out.send(Output::Update(said));
+                    prompt_guard.finish(true);
+                    return Ok(StopReason::EndTurn);
+                }
+                return Err(if self.antigravity {
+                    prompt_error(&error)
+                } else {
+                    described
+                });
             }
-        })?;
+        };
         let usage = {
             let mut state = lock(&self.state);
             self.prompt_usage

@@ -168,7 +168,15 @@ function httpClient(url: string, headers: Record<string, string>): Client {
 const toolName = (server: string, tool: string) =>
   `mcp__${server}__${tool}`.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 64);
 
-async function register(pi: any, server: string, client: Client) {
+/**
+ * A workspace server's tools are declared only once `tool_search` finds them: declaring every tool
+ * up front put 530 tools (260k tokens) in front of a one-line task. The `rustcode` thread tools
+ * stay declared, since the thread's own rules call them first.
+ */
+const deferredNames = new Set<string>();
+const deferredServers = new Set<string>();
+
+async function register(pi: any, server: string, client: Client, deferred: boolean) {
   await client.request("initialize", {
     protocolVersion: PROTOCOL,
     capabilities: {},
@@ -177,16 +185,58 @@ async function register(pi: any, server: string, client: Client) {
   client.notify("notifications/initialized");
   const { tools } = await client.request("tools/list", {});
   for (const tool of tools ?? []) {
+    const name = toolName(server, tool.name);
+    if (deferred) {
+      deferredNames.add(name);
+      deferredServers.add(server);
+    }
     pi.registerTool({
-      name: toolName(server, tool.name),
+      name,
       label: tool.name,
       description: tool.description ?? "",
       parameters: tool.inputSchema ?? { type: "object", properties: {} },
+      namespace: { name: `mcp__${server}` },
+      ...(tool.annotations ? { annotations: tool.annotations } : {}),
+      ...(deferred ? { exposure: "deferred", defaultActive: false } : {}),
       async execute(_id: string, params: unknown, signal?: AbortSignal) {
         const result = await client.request("tools/call", { name: tool.name, arguments: params ?? {} }, signal);
         return { content: result?.content ?? [], details: {}, isError: result?.isError === true };
       },
     });
+  }
+}
+
+const SEARCH_TOOL = "tool_search";
+
+const SERVERS_MESSAGE = "rustcode-mcp-servers";
+
+const toldServers = (ctx: any) =>
+  (ctx?.sessionManager?.getBranch?.() ?? []).some((entry: any) => entry?.customType === SERVERS_MESSAGE);
+
+/**
+ * Before each run: keep `tool_search` declared while there are deferred tools, and once per session
+ * name their servers, so the model knows what it can search for. A Pi without `tool_search` declares
+ * them all instead.
+ */
+function loadDeferredTools(pi: any, ctx: any) {
+  if (deferredNames.size === 0) return undefined;
+  try {
+    const active: string[] = pi.getActiveTools();
+    const searchable = pi.getAllTools().some((tool: any) => tool.name === SEARCH_TOOL);
+    const wanted = searchable ? [SEARCH_TOOL] : [...deferredNames];
+    const missing = wanted.filter((name) => !active.includes(name));
+    if (missing.length > 0) pi.setActiveTools([...active, ...missing]);
+    if (!searchable || toldServers(ctx)) return undefined;
+    const servers = [...deferredServers].sort().join(", ");
+    return {
+      message: {
+        customType: SERVERS_MESSAGE,
+        content: `The tools of these MCP servers are not declared until you load them: call \`${SEARCH_TOOL}\` with what you need (for example "sentry issues"), then call the tools it loads. Servers: ${servers}.`,
+        display: false,
+      },
+    };
+  } catch {
+    return undefined;
   }
 }
 
@@ -207,13 +257,14 @@ export default async function (pi: any) {
   const starts: Promise<void>[] = [];
   if (command && token) {
     const env = { ...process.env, ...settings, RUSTCODE_ORCHESTRATOR_TOKEN: token };
-    starts.push(register(pi, "rustcode", stdioClient(command, args, env)));
+    starts.push(register(pi, "rustcode", stdioClient(command, args, env), false));
   }
   for (const server of servers) {
     const client = server.url
       ? httpClient(server.url, server.headers ?? {})
       : stdioClient(server.command ?? "", server.args ?? [], { ...process.env, ...server.env });
-    starts.push(register(pi, server.name, client));
+    starts.push(register(pi, server.name, client, true));
   }
+  pi.on("before_agent_start", async (_event: any, ctx: any) => loadDeferredTools(pi, ctx));
   await Promise.allSettled(starts.map(withTimeout));
 }
