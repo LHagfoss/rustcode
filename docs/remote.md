@@ -679,7 +679,9 @@ never travels whole over it:
   serves an image file (checked by its first bytes) inside that thread's
   working directory, added directories, thread folder or the OS temporary
   folders, as the desktop shell does for a local thread. A computer on an
-  older RustCode refuses, and the app asks to update it.
+  older RustCode refuses, and the app asks to update it. **Show image** reads
+  a single reply image from outside those folders after a click. For paired
+  computers that read uses `outside: true`, which requires Full access.
 - **Sending:** for a thread on another computer the app first uploads each
   image with `_rustcode/attachments/upload` (`uploadId`, `mimeType`, `offset`,
   `data`, `done`) and the prompt then carries an `image` block with empty

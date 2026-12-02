@@ -719,7 +719,7 @@ function splitOptions(extra: string): string {
   return out;
 }
 
-const FIELD_KINDS = new Set(["text", "number", "date", "select", "choice", "check", "range"]);
+const FIELD_KINDS = new Set(["text", "number", "date", "select", "choice", "multi", "check", "range"]);
 let fieldIds = 0;
 
 /** One form field: `kind name | Label | extra`, where extra is options, a placeholder, `0-100 = 40` or `on`. */
@@ -735,6 +735,7 @@ function field(item: string): string {
   const chosen = (option: string) => /^\*/.test(option);
   const bare = (option: string) => option.replace(/^\*/, "").trim();
   const preset = options.findIndex(chosen);
+  const other = `<label class="rc-other"><span>Other</span><input type="text" name="${attrName} (other)" aria-label="${escapeAttr(plain(labelCell || name))} — Other"></label>`;
   switch (kind) {
     case "select": {
       const opts = options
@@ -744,20 +745,22 @@ function field(item: string): string {
         )
         .join("");
       // design-lint: allow (markup for the sandboxed view page, not app chrome)
-      return `<label class="rc-field" for="${id}"><span>${label}</span><select id="${id}" name="${attrName}">${opts}</select></label>`;
+      return `<div class="rc-field"><label class="rc-field-label" for="${id}">${label}</label><div class="rc-option-field"><select id="${id}" name="${attrName}">${opts}</select>${other}</div></div>`;
     }
+    case "multi":
     case "choice": {
+      const multi = kind === "multi";
       const opts = options
         .map(
           (option, i) =>
-            `<label><input type="radio" name="${attrName}" value="${escapeAttr(bare(option))}"${i === Math.max(0, preset) ? " checked" : ""}><span>${escapeHtml(bare(option))}</span></label>`,
+            `<label><input type="${multi ? "checkbox" : "radio"}" name="${attrName}" value="${escapeAttr(bare(option))}"${(multi ? chosen(option) : i === Math.max(0, preset)) ? " checked" : ""}><span>${escapeHtml(bare(option))}</span></label>`,
         )
         .join("");
       const words = options.map((option) => plain(bare(option)).length);
       const fitsOnOneSegmentedRow =
         options.length <= 4 && Math.max(0, ...words) <= 16 && words.reduce((a, b) => a + b, 0) <= 40;
-      const variant = fitsOnOneSegmentedRow ? "rc-choice" : "rc-choice rc-choice-list";
-      return `<div class="rc-field" role="radiogroup" aria-label="${escapeAttr(plain(labelCell || name))}"><span>${label}</span><div class="${variant}">${opts}</div></div>`;
+      const variant = !multi && fitsOnOneSegmentedRow ? "rc-choice" : "rc-choice rc-choice-list";
+      return `<div class="rc-field" role="group" aria-labelledby="${id}"><span id="${id}">${label}</span><div class="rc-option-field"><div class="${variant}"${multi ? "" : ` role="radiogroup" aria-labelledby="${id}"`}>${opts}</div>${other}</div></div>`;
     }
     case "check":
       return `<label class="rc-field rc-check"><input type="checkbox" name="${attrName}"${/^(on|yes|true|checked)$/i.test(extra.trim()) ? " checked" : ""}><span>${label}</span></label>`;

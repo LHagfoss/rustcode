@@ -187,8 +187,8 @@ export async function readImage(path: string): Promise<ImageFile> {
  * `roots` (thread, worktree and project). The shell adds OS temporary roots
  * and validates the resolved path, image signature and size.
  */
-export async function threadImage(path: string, roots: string[]): Promise<ImageFile> {
-  return invoke<ImageFile>("thread_image", { path, roots });
+export async function threadImage(path: string, roots: string[], outside = false): Promise<ImageFile> {
+  return invoke<ImageFile>("thread_image", { path, roots, outside });
 }
 
 /**

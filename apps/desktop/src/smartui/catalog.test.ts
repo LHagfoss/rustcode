@@ -241,14 +241,24 @@ describe("shorthand catalog", () => {
     expect(out).toContain('type="text" name="q" placeholder="name"');
     expect(out).toContain('data-primary data-rc-send="Apply these filters">Apply</button>');
     expect(out).toContain('<button type="button" data-rc-draft>Add to draft</button>');
-    expect(out).toContain('<div class="rc-choice">');
+    expect(out).toContain('name="range (other)" aria-label="Range — Other"');
+    expect(out).toContain('name="kind (other)" aria-label="Kind — Other"');
+    expect(out).toContain('<div class="rc-choice" role="radiogroup"');
+  });
+
+  test("a multi-select preselects every starred option and offers Other", () => {
+    const out = expandShorthand(":: form Go | Start\n- multi teams | Teams | *Core, Release, *Infra");
+    expect(out).toContain('<input type="checkbox" name="teams" value="Core" checked>');
+    expect(out).toContain('<input type="checkbox" name="teams" value="Release">');
+    expect(out).toContain('<input type="checkbox" name="teams" value="Infra" checked>');
+    expect(out).toContain('name="teams (other)" aria-label="Teams — Other"');
   });
 
   test("a choice with long options is a list and keeps commas inside parentheses", () => {
     const out = expandShorthand(
       ":: form Go | Start\n- choice who | Who | *delegate waves (faster, more usage), only this thread (the default)",
     );
-    expect(out).toContain('<div class="rc-choice rc-choice-list">');
+    expect(out).toContain('<div class="rc-choice rc-choice-list" role="radiogroup"');
     expect(out).toContain('value="delegate waves (faster, more usage)" checked>');
     expect(out).toContain('value="only this thread (the default)">');
   });
