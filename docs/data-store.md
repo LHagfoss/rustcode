@@ -141,7 +141,7 @@ Migration 12 adds two columns, both `NULL` where nothing reported them:
 | column | meaning |
 | --- | --- |
 | `turns.error_kind` | why a failed external-harness turn failed, a short kind from its error: `unknown_session`, `rate_limited`, `usage_limit`, `auth`, `context_overflow`, `provider_error`, `timeout`, `harness_exited`, `harness_start`, `network`, `other`. The error text is not stored. The built-in harness keeps using `stop_reason` |
-| `tool_calls.harness_tool` | an external harness's own name for the tool: Claude Code's `Bash`, `Read`, `mcp__rustcode__wait_session`; a Codex item type (`commandExecution`, `fileChange`) or `mcp__<server>__<tool>`. `tool_name` stays the ACP kind (`execute`, `other`), and `mcp_server` is filled from either |
+| `tool_calls.harness_tool` | an external harness's own name for the tool: Claude Code's `Bash`, `Read`, `mcp__rustcode__wait_session`; a Codex item type (`commandExecution`, `fileChange`) or `mcp__<server>__<tool>`; Pi's tool name (`bash`, `read`, `edit`, an `mcp__…` tool its extension registered). `tool_name` stays the ACP kind (`execute`, `other`), and `mcp_server` is filled from either |
 
 A failed external tool call's `error_kind` is `exit_status` (ran and exited
 non-zero; Claude Code's `Exit code N` gives `exit_code` too),

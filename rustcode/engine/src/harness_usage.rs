@@ -130,6 +130,17 @@ pub fn turn_model(
     latest.map(|(_, model)| model)
 }
 
+/// The model a turn ran on when its harness's log names none, such as Pi's
+/// `/compact`: the selected model in the form the log uses. Pi's picker id is
+/// `provider/model` (`lithosai/deepseek-ai/DeepSeek-V4.1`) and its log has the
+/// bare model.
+pub fn selected_model(harness: &str, selected: &str) -> String {
+    match (harness, selected.split_once('/')) {
+        ("pi", Some((_, model))) if !model.is_empty() => model.to_owned(),
+        _ => selected.to_owned(),
+    }
+}
+
 /// A set of logs' identity: a poll is worth a read only when this changed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct LogStamp {
@@ -660,6 +671,19 @@ mod tests {
         assert_eq!(
             turn_model("pi", &[path], start + chrono::Duration::seconds(5)),
             None
+        );
+    }
+
+    #[test]
+    fn a_pi_turn_without_a_logged_model_drops_the_provider() {
+        assert_eq!(
+            selected_model("pi", "lithosai/deepseek-ai/DeepSeek-V4.1-Flash-ultra"),
+            "deepseek-ai/DeepSeek-V4.1-Flash-ultra"
+        );
+        assert_eq!(selected_model("pi", "default"), "default");
+        assert_eq!(
+            selected_model("opencode", "openai/gpt-6-luna"),
+            "openai/gpt-6-luna"
         );
     }
 
