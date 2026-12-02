@@ -6,23 +6,21 @@ type Props = {
   ready: boolean;
 };
 
-export const SIDEBAR_ROW_SETTLED = "sidebar-row-settled";
-
 type Departure = { copy: HTMLElement; bounds: DOMRect };
 
 function rowFor(list: HTMLElement, id: string) {
   return list.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(id)}"]`);
 }
 
-function play(row: HTMLElement, entering: boolean) {
-  const faded = {
-    opacity: 0,
-    transform: matchMedia("(prefers-reduced-motion: reduce)").matches ? "none" : "translateY(6px)",
-  };
-  const visible = { opacity: 1, transform: "none" };
-  return row.animate(entering ? [faded, visible] : [visible, faded], {
-    duration: entering ? 180 : 125,
-    easing: getComputedStyle(row).getPropertyValue("--ease-snappy").trim() || "ease-out",
+function rowEasing(row: HTMLElement) {
+  return getComputedStyle(row).getPropertyValue("--ease-snappy").trim() || "ease-out";
+}
+
+function fadeOut(row: HTMLElement) {
+  const offset = matchMedia("(prefers-reduced-motion: reduce)").matches ? "none" : "translateY(6px)";
+  return row.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: offset }], {
+    duration: 125,
+    easing: rowEasing(row),
   });
 }
 
@@ -56,9 +54,10 @@ export class SidebarRowMotion extends Component<Props, Record<string, never>, De
       if (settled || previous.threads.has(id)) continue;
       const row = rowFor(list, id);
       if (!row) continue;
-      const animation = play(row, true);
-      animation.onfinish = animation.oncancel = () =>
-        row.dispatchEvent(new Event(SIDEBAR_ROW_SETTLED, { bubbles: true }));
+      row.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: 180,
+        easing: rowEasing(row),
+      });
     }
     if (!departures.length) return;
 
@@ -74,7 +73,7 @@ export class SidebarRowMotion extends Component<Props, Record<string, never>, De
         pointerEvents: "none",
       });
       list.append(copy);
-      const animation = play(copy, false);
+      const animation = fadeOut(copy);
       animation.onfinish = animation.oncancel = () => copy.remove();
     }
   }
