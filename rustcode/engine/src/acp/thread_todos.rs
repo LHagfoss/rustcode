@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use agent_client_protocol::v1::SessionUpdate;
+use agent_client_protocol::schema::v1::SessionUpdate;
 
 use crate::orchestration::thread_todos;
 

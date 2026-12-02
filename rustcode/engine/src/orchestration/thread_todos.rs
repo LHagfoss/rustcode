@@ -1,7 +1,7 @@
 use std::io;
 use std::path::Path;
 
-use agent_client_protocol::v1::{
+use agent_client_protocol::schema::v1::{
     Plan, PlanEntry, PlanEntryPriority, PlanEntryStatus, SessionUpdate,
 };
 use serde_json::{Value, json};
