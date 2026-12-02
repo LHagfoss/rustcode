@@ -10,6 +10,7 @@ debug.log
 /clewdr_data/
 
 AGENTS.md
+!/apps/mobile/AGENTS.md
 
 # superpowers local state
 .superpowers/

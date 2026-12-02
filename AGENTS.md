@@ -229,7 +229,7 @@ build and sharing a public mock link are in the `desktop-check` skill
 - To try a batch on a Mac first, cut a beta: `scripts/release.sh --beta`
   (macOS CLI and app only, a GitHub prerelease that Homebrew and both
   updaters skip).
-- The phone app is an Expo app in its own repository, `rustcode-mobile`; see
+- The phone app is an Expo app in `apps/mobile`. See
   `docs/mobile.md`.
 
 ## Issues and the session-driven fix loop

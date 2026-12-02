@@ -9,9 +9,8 @@ client is built against is [remote-protocol/README.md](remote-protocol/README.md
 and the design behind both is
 [`Live terminal sessions from an iOS client`](architecture/mobile-remote-plan.md).
 
-The phone app is an Expo (React Native) app in its own repository,
-`rustcode-mobile`, built against the remote gateway and the wire contract in
-this one; the gateway and the wire contract stay here and stay supported. The
+The phone app is an Expo (React Native) app in [apps/mobile](../apps/mobile/README.md).
+It uses the remote gateway and the wire contract in this repository. The
 older SwiftUI client that lived in `ios/` has been removed from this
 repository.
 
