@@ -1094,7 +1094,12 @@
 3 rustcode/engine/src/workflow/store.rs
 3 rustcode/engine/src/workflow/threads.rs
 29 rustcode/engine/src/workspace_intelligence.rs
-158 rustcode/engine/src/worktrees.rs
+24 rustcode/engine/src/worktrees/cleanup.rs
+4 rustcode/engine/src/worktrees/git.rs
+14 rustcode/engine/src/worktrees/handoff.rs
+24 rustcode/engine/src/worktrees/lifecycle.rs
+76 rustcode/engine/src/worktrees/tests.rs
+9 rustcode/engine/src/worktrees/threads.rs
 3 rustcode/engine/tests/storage_migrations_fresh_profile.rs
 10 scripts/evals/thread-tools/extension.ts
 9 scripts/evals/thread-tools/run.ts
