@@ -1481,6 +1481,19 @@
   padding-bottom: 16px;
   background: var(--rc-bg);
 }
+@media (hover: hover) {
+  .rc-composer-reveal-footer:not(
+      :has(
+        .rc-composer:hover,
+        .rc-composer-footer:is(:hover, :focus-within),
+        .rc-composer-footer [aria-expanded="true"]
+      )
+    )
+    .rc-composer-footer {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
 .rc-composer-plain-footer .rc-composer-footer {
   margin-inline: 0;
   margin-top: 0;
@@ -1532,9 +1545,11 @@
 /* Focus inside the card changes its fill only. Its ring is the keyboard's, and it is the card's
    only rim: clicking into the field never draws one, tabbing into the card does
    (lib/focusModality.ts). */
-.rc-composer-card:focus-within,
-.rc-composer:focus-within {
+.rc-composer-card:focus-within {
   background: color-mix(in srgb, var(--rc-text) 3%, var(--rc-composer-hue, var(--rc-sidebar)));
+}
+.rc-composer:focus-within {
+  background: color-mix(in srgb, var(--rc-composer-hue) 94%, #000);
 }
 :root[data-keyboard-nav] :is(.rc-composer, .rc-composer-card):focus-within {
   outline: 2px solid color-mix(in srgb, var(--rc-focus) 40%, transparent);
@@ -1758,8 +1773,7 @@
   .rc-header-glass.rc-frost::before {
     --rc-glass-pane: var(--rc-bg);
   }
-  .rc-composer-card:focus-within,
-  .rc-composer:focus-within {
+  .rc-composer-card:focus-within {
     background: var(--rc-composer-bg-focus);
   }
   /* The filter goes with the translucency: a blur behind an opaque fill is a compositing layer for
@@ -1794,7 +1808,6 @@
   --rc-composer-bg-focus: var(--rc-composer-hue);
   --rc-composer-bg-over: var(--rc-composer-hue);
 }
-:root.reduce-transparency .rc-composer:focus-within,
 :root.reduce-transparency .rc-composer-card:focus-within {
   background: var(--rc-composer-bg-focus);
 }

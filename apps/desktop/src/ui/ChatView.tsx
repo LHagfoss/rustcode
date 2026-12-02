@@ -844,7 +844,7 @@ export function ChatView() {
                   thread={thread}
                   compact={width < 600}
                   className={cx(
-                    isNew && "rc-composer-over",
+                    isNew && "rc-composer-over rc-composer-reveal-footer",
                     isNew && !showsBanner && "rc-composer-plain-footer",
                   )}
                 />
