@@ -1276,6 +1276,8 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
       root?.querySelector<HTMLElement>("[data-menu-row]:not([disabled])");
     row?.focus({ preventScroll: true });
   };
+  const hasTraits =
+    (!effortReason && efforts.length > 0) || Boolean(effortReason) || Boolean(fast) || allAccounts.length > 0;
   return (
     <CardPopover
       open={open}
@@ -1314,7 +1316,10 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
     >
       <div
         style={{ maxHeight: CARD_MAX }}
-        className="flex min-h-0 w-[min(560px,calc(100vw-32px))] flex-col overflow-hidden"
+        className={cx(
+          "flex min-h-0 flex-col overflow-hidden",
+          hasTraits ? "w-[min(560px,calc(100vw-32px))]" : "w-[min(360px,calc(100vw-32px))]",
+        )}
       >
         <div className="flex min-h-0 flex-1">
           <ModelPanel
@@ -1332,23 +1337,25 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
             onRefresh={engineReady ? refreshModels : undefined}
             refreshing={refreshing}
           />
-          <TraitsColumn
-            model={displayName ?? label}
-            levels={efforts}
-            effort={effort}
-            effortReason={effortReason}
-            effortIsRequested={(isNew ? effective.harness : thread?.harness?.id) === "pi"}
-            fast={!!fast}
-            fastOn={!!fast?.currentBool}
-            accounts={allAccounts}
-            accountsDisabled={accountBlocked || (!!harness && !!unavailableReason(harness))}
-            onEffort={pickEffort}
-            onFast={(on) => thread && void setConfigOption(thread.id, "fast", on)}
-            onPickAccount={pickAccount}
-            onSearch={focusSearch}
-            focusAsk={columnFocus}
-            askTick={columnAsk}
-          />
+          {hasTraits && (
+            <TraitsColumn
+              model={displayName ?? label}
+              levels={efforts}
+              effort={effort}
+              effortReason={effortReason}
+              effortIsRequested={(isNew ? effective.harness : thread?.harness?.id) === "pi"}
+              fast={!!fast}
+              fastOn={!!fast?.currentBool}
+              accounts={allAccounts}
+              accountsDisabled={accountBlocked || (!!harness && !!unavailableReason(harness))}
+              onEffort={pickEffort}
+              onFast={(on) => thread && void setConfigOption(thread.id, "fast", on)}
+              onPickAccount={pickAccount}
+              onSearch={focusSearch}
+              focusAsk={columnFocus}
+              askTick={columnAsk}
+            />
+          )}
         </div>
         {modelReason && (
           <p className="rule-t [--rc-rule-inset:0.75rem] flex shrink-0 items-start gap-1.5 px-3 py-2 text-caption text-fg-faint">
