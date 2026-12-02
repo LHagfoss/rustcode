@@ -52,6 +52,7 @@ struct CodexModel {
     efforts: Vec<String>,
     default_effort: Option<String>,
     is_default: bool,
+    fast_tier: Option<String>,
 }
 
 #[derive(Debug)]
@@ -71,6 +72,7 @@ struct State {
     models: Vec<CodexModel>,
     model: Option<String>,
     effort: Option<String>,
+    service_tier: Option<String>,
     turn_id: Option<String>,
     waiter: Option<oneshot::Sender<TurnEnd>>,
     cancel_requested: bool,
@@ -129,6 +131,27 @@ fn str_field<'a>(value: &'a Value, name: &str) -> Option<&'a str> {
     value.get(name).and_then(Value::as_str)
 }
 
+fn fast_tier(model: &Value) -> Option<String> {
+    let tiers = model.get("serviceTiers").and_then(Value::as_array);
+    let tier = match tiers.filter(|tiers| !tiers.is_empty()) {
+        Some(tiers) => tiers
+            .iter()
+            .filter_map(|tier| str_field(tier, "id"))
+            .find(|id| is_fast_tier(id)),
+        None => model
+            .get("additionalSpeedTiers")?
+            .as_array()?
+            .iter()
+            .filter_map(Value::as_str)
+            .find(|id| is_fast_tier(id)),
+    };
+    tier.map(str::to_owned)
+}
+
+fn is_fast_tier(tier: &str) -> bool {
+    matches!(tier, "priority" | "fast")
+}
+
 fn parse_models(answer: &Value) -> Vec<CodexModel> {
     answer
         .get("data")
@@ -160,6 +183,7 @@ fn parse_models(answer: &Value) -> Vec<CodexModel> {
                             .unwrap_or_default(),
                         default_effort: str_field(model, "defaultReasoningEffort")
                             .map(str::to_owned),
+                        fast_tier: fast_tier(model),
                         is_default: model
                             .get("isDefault")
                             .and_then(Value::as_bool)
@@ -383,6 +407,7 @@ impl CodexAdapter {
             let mut state = lock(&state);
             state.codex_thread_id = Some(thread_id.clone());
             state.models = models;
+            state.service_tier = str_field(&thread, "serviceTier").map(str::to_owned);
             state.model = options
                 .model
                 .clone()
@@ -428,7 +453,7 @@ impl CodexAdapter {
 
     pub(crate) async fn prompt(&self, prompt: Vec<ContentBlock>) -> Result<StopReason, String> {
         let (sender, receiver) = oneshot::channel();
-        let (model, effort, access) = {
+        let (model, effort, service_tier, access) = {
             let mut state = lock(&self.state);
             state.waiter = Some(sender);
             state.turn_id = None;
@@ -441,7 +466,21 @@ impl CodexAdapter {
             let access = state
                 .full_access
                 .filter(|full| state.sent_full_access.unwrap_or(false) != *full);
-            (state.model.clone(), state.effort.clone(), access)
+            let service_tier = state.service_tier.as_deref().map(|tier| {
+                if is_fast_tier(tier) {
+                    current_model(&state)
+                        .and_then(|model| model.fast_tier.clone())
+                        .unwrap_or_else(|| "default".to_owned())
+                } else {
+                    tier.to_owned()
+                }
+            });
+            (
+                state.model.clone(),
+                state.effort.clone(),
+                service_tier,
+                access,
+            )
         };
         // `/compact` alone is Codex's own compaction, not a message for the model
         // (`thread/compact/start`); its `contextCompaction`
@@ -457,6 +496,9 @@ impl CodexAdapter {
             }
             if let Some(effort) = effort {
                 params["effort"] = json!(effort);
+            }
+            if let Some(tier) = service_tier {
+                params["serviceTier"] = json!(tier);
             }
             if let Some(full) = access {
                 let (sandbox, approval) = access_policy(full);
@@ -557,11 +599,19 @@ impl CodexAdapter {
         id: &str,
         value: Value,
     ) -> Result<Vec<SessionConfigOption>, String> {
+        let mut state = lock(&self.state);
+        if id == "fast" {
+            let on = value.as_bool().ok_or("expected a boolean for 'fast'")?;
+            let tier = current_model(&state)
+                .and_then(|model| model.fast_tier.clone())
+                .ok_or("this Codex model does not offer Fast mode")?;
+            state.service_tier = Some(if on { tier } else { "default".to_owned() });
+            return Ok(config_options(&state));
+        }
         let value = value
             .as_str()
             .map(str::to_owned)
             .ok_or_else(|| format!("expected a value id for '{id}'"))?;
-        let mut state = lock(&self.state);
         match id {
             "model" => {
                 let model = state.models.iter().find(|model| model.id == value).cloned();
@@ -669,6 +719,16 @@ fn config_options(state: &State) -> Vec<SessionConfigOption> {
             SessionConfigOption::select("effort", "Effort", effort, choices)
                 .category(SessionConfigOptionCategory::ThoughtLevel)
                 .description("Reasoning effort"),
+        );
+    }
+    if current_model(state).is_some_and(|model| model.fast_tier.is_some()) {
+        options.push(
+            SessionConfigOption::boolean(
+                "fast",
+                "Fast mode",
+                state.service_tier.as_deref().is_some_and(is_fast_tier),
+            )
+            .description("Faster responses; uses your plan’s usage faster"),
         );
     }
     options
