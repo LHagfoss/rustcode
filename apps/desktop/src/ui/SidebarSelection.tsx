@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef } from "react";
-import { SIDEBAR_ROW_SETTLED } from "./SidebarRowMotion";
 import { SIDEBAR_ROW_CURRENT, SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 
 /**
@@ -58,7 +57,6 @@ export function SidebarSelection({ hover = false }: { hover?: boolean }) {
     };
     const resize = new ResizeObserver(() => measure());
     const onScroll = () => measure(true);
-    const onSettled = () => measure();
     const observe = () => {
       resize.disconnect();
       resize.observe(list);
@@ -87,7 +85,6 @@ export function SidebarSelection({ hover = false }: { hover?: boolean }) {
       attributeFilter: ["data-sidebar-current", "data-sidebar-hover", "data-fold"],
     });
     list.addEventListener("scroll", onScroll, { capture: true, passive: true });
-    list.addEventListener(SIDEBAR_ROW_SETTLED, onSettled);
     if (hover) {
       list.addEventListener("pointerover", onPointer);
       list.addEventListener("pointerout", onPointer);
@@ -95,7 +92,6 @@ export function SidebarSelection({ hover = false }: { hover?: boolean }) {
     observe();
     return () => {
       list.removeEventListener("scroll", onScroll, { capture: true });
-      list.removeEventListener(SIDEBAR_ROW_SETTLED, onSettled);
       if (hover) {
         list.removeEventListener("pointerover", onPointer);
         list.removeEventListener("pointerout", onPointer);
