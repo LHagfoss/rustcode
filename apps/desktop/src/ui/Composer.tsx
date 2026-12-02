@@ -1407,8 +1407,8 @@ export const Composer = memo(function Composer({
         </div>
       </div>
       {/* The line under the card: where this thread works (its machine, its folder, its worktree
-          or branch) and, at the end, what it may do without asking. Plain text on the pane's colour, not a second card (index.css
-          `.rc-composer-footer`). Labels give way with the width (the folder's first), so a narrow
+          or branch) and, at the end, what it may do without asking.
+          Labels give way with the width (the folder's first), so a narrow
           window keeps every control and drops what it says. */}
       <div className="rc-composer-footer relative z-0 flex items-center gap-4 px-2 pt-1 text-caption text-fg-muted">
         <div className="flex min-w-0 items-center gap-1">
