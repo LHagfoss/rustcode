@@ -1,7 +1,9 @@
 use std::io;
 use std::path::Path;
 
-use agent_client_protocol::{Plan, PlanEntry, PlanEntryPriority, PlanEntryStatus, SessionUpdate};
+use agent_client_protocol::v1::{
+    Plan, PlanEntry, PlanEntryPriority, PlanEntryStatus, SessionUpdate,
+};
 use serde_json::{Value, json};
 
 use crate::app::{TodoItem, apply_todo_write};
