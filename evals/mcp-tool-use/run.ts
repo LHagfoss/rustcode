@@ -68,10 +68,10 @@ function loadEnv() {
 }
 
 /** The manifest from a file, or from `rc tools manifest` built from this checkout. */
-function loadManifest(file?: string): Manifest {
+function loadManifest(file?: string, askUser = false): Manifest {
   if (file) return JSON.parse(readFileSync(file, "utf8"));
   const built = Bun.spawnSync(
-    ["nice", "-n", "10", "cargo", "run", "--quiet", "-p", "rustcode-cli", "--bin", "rc", "--", "tools", "manifest"],
+    ["nice", "-n", "10", "cargo", "run", "--quiet", "-p", "rustcode-cli", "--bin", "rc", "--", "tools", "manifest", ...(askUser ? ["--ask-user"] : [])],
     { cwd: ROOT, stderr: "inherit" },
   );
   if (built.exitCode !== 0) throw new Error("`rc tools manifest` failed; pass --manifest <file>");
@@ -211,11 +211,15 @@ async function main() {
   if (unknown.length) throw new Error(`unknown case ${unknown.join(", ")}`);
   const manifest = loadManifest(options.manifest);
   const agentsMd = readFileSync(join(ROOT, "AGENTS.md"), "utf8");
-  const tools = anthropicTools(manifest);
+  const questionManifest = cases.some((c) => c.askUser)
+    ? loadManifest(options.manifest, true)
+    : manifest;
   mkdirSync(options.out, { recursive: true });
   const rows: Row[] = [];
   for (const testCase of cases) {
-    const system = systemPrompt(manifest, testCase, agentsMd);
+    const caseManifest = testCase.askUser ? questionManifest : manifest;
+    const system = systemPrompt(caseManifest, testCase, agentsMd);
+    const tools = anthropicTools(caseManifest);
     const runs = Array.from({ length: options.samples }, (_, index) =>
       sample(options, testCase, system, tools).then((result) => ({
         case: testCase.id,
