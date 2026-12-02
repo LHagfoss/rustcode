@@ -302,9 +302,9 @@ function DecidedRow({ item }: { item: DecidedItem }) {
       <button
         type="button"
         onClick={() => selectThread(item.threadId)}
-        className="min-w-0 flex-1 truncate text-left text-callout text-fg-muted hover:text-fg"
+        className="min-w-0 flex-1 truncate text-left text-callout text-fg-faint hover:text-fg"
       >
-        <span className="text-fg">{item.title}</span> · {item.detail}
+        <span className="text-fg-muted">{item.title}</span> · {item.detail}
       </button>
       <span className="shrink-0 text-caption text-fg-faint">{item.label}</span>
     </li>
@@ -525,7 +525,7 @@ export function Inbox() {
           )}
 
           {decided.length > 0 && (
-            <section aria-label="Decided" className="flex flex-col opacity-50">
+            <section aria-label="Decided" className="flex flex-col border-separator border-t pt-3">
               <div className="flex items-center gap-2 px-2 pb-1">
                 <span className="font-medium text-caption text-fg-faint">Decided</span>
                 <button

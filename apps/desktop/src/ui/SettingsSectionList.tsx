@@ -1,6 +1,6 @@
 import { type ComponentType, useLayoutEffect, useRef, useState } from "react";
 import type { SettingsSection } from "../state/appState";
-import { cx } from "./primitives";
+import { cx, Tooltip } from "./primitives";
 
 export interface SettingsNavPage {
   id: SettingsSection;
@@ -63,29 +63,30 @@ export function SettingsSectionList({
           {group.pages.map((s) => {
             const current = s.id === section;
             return (
-              <button
-                key={s.id}
-                type="button"
-                data-section={s.id}
-                aria-current={current ? "page" : undefined}
-                aria-description={attention[s.id]}
-                onClick={() => onOpen(s.id)}
-                className={cx(
-                  "relative flex h-8 items-center gap-2 rounded-lg px-2 text-left font-medium text-body",
-                  current ? "text-fg" : "text-fg-muted hover:bg-fill-subtle hover:text-fg",
-                  current && !highlight && "bg-fill",
-                )}
-              >
-                <s.icon size={16} strokeWidth={1.85} className="shrink-0" />
-                <span className="min-w-0 flex-1 truncate">{s.label}</span>
-                {attention[s.id] && (
-                  <span
-                    data-testid={`settings-attention-${s.id}`}
-                    title={attention[s.id]}
-                    className="size-1.5 shrink-0 rounded-full bg-warning"
-                  />
-                )}
-              </button>
+              <Tooltip key={s.id} label={attention[s.id]} side="right">
+                <button
+                  type="button"
+                  data-section={s.id}
+                  aria-current={current ? "page" : undefined}
+                  aria-description={attention[s.id]}
+                  onClick={() => onOpen(s.id)}
+                  className={cx(
+                    "relative flex h-8 items-center gap-2 rounded-lg px-2 text-left font-medium text-body",
+                    current ? "text-fg" : "text-fg-muted hover:bg-fill-subtle hover:text-fg",
+                    current && !highlight && "bg-fill",
+                  )}
+                >
+                  <s.icon size={16} strokeWidth={1.85} className="shrink-0" />
+                  <span className="min-w-0 flex-1 truncate">{s.label}</span>
+                  {attention[s.id] && (
+                    <span
+                      data-testid={`settings-attention-${s.id}`}
+                      aria-hidden
+                      className="size-1.5 shrink-0 rounded-full bg-warning"
+                    />
+                  )}
+                </button>
+              </Tooltip>
             );
           })}
         </div>

@@ -108,7 +108,7 @@ body { position: relative; color: var(--rc-text); font: var(--rc-text-size)/1.5 
 * { box-sizing: border-box; }
 ::selection { background: var(--rc-knob); color: var(--rc-knob-fg); text-shadow: none; }
 :focus { outline: none; }
-:root[data-keyboard-nav] :focus-visible { outline: 2px solid color-mix(in srgb, var(--rc-accent) 60%, transparent); outline-offset: 1px; }
+:root[data-keyboard-nav] :focus-visible { outline: 2px solid color-mix(in srgb, var(--rc-accent) 75%, transparent); outline-offset: 1px; }
 /* One vertical rhythm for whatever the view writes, kit block or bare tag: the gaps
    between blocks are the page's, not each class's own. The gap goes between drawn blocks only: a leading <title> or <style> is an element too,
    and a plain \`* + *\` gave the first visible block a 12px margin that collapsed out of the
@@ -515,7 +515,7 @@ pre.rc-term { white-space: pre-wrap; }
 .rc-choice:not(.rc-choice-list) label:hover span { color: var(--rc-text); }
 .rc-choice:not(.rc-choice-list) input:checked + span { color: var(--rc-text); background: var(--rc-bg);
   box-shadow: 0 1px 2px color-mix(in srgb, black 25%, transparent); }
-:root[data-keyboard-nav] .rc-choice input:focus-visible + span { outline: 2px solid color-mix(in srgb, var(--rc-accent) 60%, transparent); }
+:root[data-keyboard-nav] .rc-choice input:focus-visible + span { outline: 2px solid color-mix(in srgb, var(--rc-accent) 75%, transparent); }
 .rc-choice-list { display: grid; width: 100%; gap: 0; padding: 3px; }
 .rc-choice-list > label { display: flex; align-items: flex-start; gap: 10px; padding: 6px 9px; border-radius: var(--rc-radius-xs); }
 .rc-choice-list > label:hover { background: color-mix(in srgb, var(--rc-text) 5%, transparent); }
@@ -526,7 +526,7 @@ pre.rc-term { white-space: pre-wrap; }
 .rc-choice-list input:checked { background: var(--rc-accent); border-color: var(--rc-accent); }
 .rc-choice-list input[type=radio]:checked::after { transform: scale(1); }
 .rc-choice-list span { min-width: 0; overflow-wrap: anywhere; font-size: var(--rc-text-size); line-height: 20px; color: var(--rc-text); }
-:root[data-keyboard-nav] .rc-choice-list input:focus-visible { outline: 2px solid color-mix(in srgb, var(--rc-accent) 60%, transparent); outline-offset: 1px; }
+:root[data-keyboard-nav] .rc-choice-list input:focus-visible { outline: 2px solid color-mix(in srgb, var(--rc-accent) 75%, transparent); outline-offset: 1px; }
 pre[data-lang] { position: relative; }
 pre[data-lang]::before { content: attr(data-lang); position: absolute; top: 6px; right: 10px; font: var(--rc-text-size-xs)/1 var(--rc-font);
   color: var(--rc-faint); }

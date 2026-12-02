@@ -44,9 +44,72 @@ fn the_default_theme_is_the_neutral_rustcode_dark() {
     assert_eq!(theme.desktop.mode, Mode::Dark);
     assert_eq!(tokens.bg, "#111113");
     assert_eq!(tokens.text, "#f2f1ee");
-    assert_eq!(tokens.text_muted, "#aeada9");
-    assert_eq!(tokens.text_faint, "#7a7975");
+    assert_eq!(tokens.text_muted, "#b6b5b0");
+    assert_eq!(tokens.text_faint, "#8e8d89");
     assert!(contrast(rgb(&tokens.text), rgb(&tokens.bg)) > 15.0);
+}
+
+#[test]
+fn every_builtin_meets_wcag_aa_contrast() {
+    for theme in builtin_themes() {
+        let name = theme.name();
+        let tokens = &theme.desktop.tokens;
+        let surfaces = [
+            ("bg", rgb(&tokens.bg)),
+            ("sidebar", rgb(&tokens.sidebar)),
+            ("surface", rgb(&tokens.surface)),
+            ("surface_2", rgb(&tokens.surface_2)),
+        ];
+        for (token_name, fg_hex) in [
+            ("text", &tokens.text),
+            ("text_muted", &tokens.text_muted),
+            ("text_faint", &tokens.text_faint),
+            ("accent", &tokens.accent),
+            ("danger", &tokens.danger),
+            ("success", &tokens.success),
+            ("warning", &tokens.warning),
+            ("focus", &tokens.focus),
+        ] {
+            let fg = rgb(fg_hex);
+            for (surface_name, bg) in surfaces {
+                let ratio = contrast(fg, bg);
+                assert!(
+                    ratio >= MIN_TEXT_CONTRAST,
+                    "{name}: {token_name} ({fg_hex}) on {surface_name} is {ratio:.2}:1"
+                );
+            }
+        }
+        for (token_name, fg_hex) in [
+            ("accent", &tokens.accent),
+            ("danger", &tokens.danger),
+            ("success", &tokens.success),
+            ("warning", &tokens.warning),
+        ] {
+            let fg = rgb(fg_hex);
+            for (surface_name, bg) in [("bg", surfaces[0].1), ("surface", surfaces[2].1)] {
+                let chip = mix(bg, fg, 0.14);
+                let ratio = contrast(fg, chip);
+                assert!(
+                    ratio >= MIN_TEXT_CONTRAST,
+                    "{name}: {token_name} ({fg_hex}) on 14% chip over {surface_name} is {ratio:.2}:1"
+                );
+            }
+        }
+        let accent_ratio = contrast(rgb(&tokens.accent_text), rgb(&tokens.accent));
+        assert!(
+            accent_ratio >= MIN_TEXT_CONTRAST,
+            "{name}: accent_text on accent is {accent_ratio:.2}:1"
+        );
+        let focus = rgb(&tokens.focus);
+        for (surface_name, bg) in surfaces {
+            let ring = mix(bg, focus, 0.75);
+            let ratio = contrast(ring, bg);
+            assert!(
+                ratio >= 3.0,
+                "{name}: 75% focus ring on {surface_name} is {ratio:.2}:1"
+            );
+        }
+    }
 }
 
 #[test]
