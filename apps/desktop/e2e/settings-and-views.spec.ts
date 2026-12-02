@@ -60,6 +60,23 @@ test("renders a lazy-loaded Smart UI table view in a sandboxed frame and switche
   }).toPass();
 });
 
+test("adds Smart UI form answers to the existing draft for editing", async ({ page }) => {
+  await sendAndApprove(page, "catalog form");
+  await expect(page.locator("main").getByText(/^Worked for /)).toBeVisible();
+
+  const composer = page.getByRole("textbox", { name: "Message", exact: true });
+  const view = page.frameLocator("main iframe");
+  await composer.fill("Please keep this note.");
+  const draft = /^Please keep this note\.\n\nGo with these answers\n\n[\s\S]*who: delegate waves/;
+  await expect(async () => {
+    if ((await composer.inputValue()) === "Please keep this note.") {
+      await view.getByRole("button", { name: "Add to draft" }).click();
+    }
+    await expect(composer).toHaveValue(draft, { timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
+  await expect(composer).toBeFocused();
+});
+
 test("renders lazy-loaded VizView charts and checklists", async ({ page }) => {
   await sendAndApprove(page, "show charts");
 

@@ -362,7 +362,7 @@ tr:is([data-rc-send], [data-rc-copy]):hover > td { background: color-mix(in srgb
 /* A plan that has not started reads at full strength; once some steps are done or running,
    the ones still to do step back. */
 .rc-steps:has(.rc-done, .rc-active, .rc-failed) .rc-todo { color: var(--rc-muted); }
-.rc-todo::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--rc-faint); }
+.rc-todo::before { background: radial-gradient(circle closest-side, transparent 53%, var(--rc-faint) 68% 84%, transparent); }
 
 /* A review's findings: the severity in its own column, then where (file:line) and who found it,
    the finding, and what the author did about it. */
@@ -479,11 +479,13 @@ pre.rc-term { white-space: pre-wrap; }
 .rc-legend > li > span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin: 0 7px 0 0; border-radius: 50%;
   background: var(--rc-tint); }
 .rc-legend > li > b { font-weight: 500; font-variant-numeric: tabular-nums; }
-.rc-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px 20px; align-items: start; }
+.rc-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); column-gap: 16px; row-gap: 8px; align-items: start; }
 .rc-form > .rc-row { grid-column: 1 / -1; padding-top: 2px; }
-.rc-field { display: grid; gap: 6px; min-width: 0; }
-.rc-field > span:first-child { font-size: var(--rc-text-size-xs); font-weight: 500; line-height: 1.45; color: var(--rc-muted); }
-.rc-field > :is(input:not([type=checkbox], [type=radio]), select) { width: 100%; min-width: 0; }
+.rc-field { display: grid; gap: 8px; min-width: 0; }
+.rc-form > .rc-field:not(.rc-check) { grid-row: span 2; grid-template-rows: subgrid; padding-bottom: 8px; }
+.rc-form > .rc-field:not(.rc-check) > :nth-child(2) { align-self: start; }
+.rc-field > span:first-child { font-size: var(--rc-text-size-sm); font-weight: 500; line-height: 1.45; color: var(--rc-text); overflow-wrap: anywhere; }
+.rc-field > :is(input:not([type=checkbox], [type=radio]), select) { width: 100%; min-width: 0; min-height: 34px; }
 .rc-field.rc-check { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
 .rc-form > .rc-check + .rc-check { margin-top: -6px; }
 .rc-field.rc-check > span { font-size: var(--rc-text-size); line-height: 1.45; color: var(--rc-text); }
@@ -500,10 +502,10 @@ pre.rc-term { white-space: pre-wrap; }
 .rc-range > output { min-width: 3ch; text-align: right; font-size: var(--rc-text-size-sm); }
 .rc-choice { display: inline-flex; flex-wrap: wrap; width: fit-content; max-width: 100%; gap: 2px; padding: 2px;
   background: var(--rc-surface); border-radius: var(--rc-radius-sm); }
-.rc-choice > label { position: relative; cursor: pointer; }
+.rc-choice > label { position: relative; cursor: pointer; min-width: 0; max-width: 100%; }
 .rc-choice:not(.rc-choice-list) input { position: absolute; opacity: 0; pointer-events: none; }
 .rc-choice:not(.rc-choice-list) span { display: block; padding: 2px 12px; font-size: var(--rc-text-size-sm); line-height: 22px; color: var(--rc-muted);
-  white-space: nowrap; border-radius: var(--rc-radius-xs); transition: background-color 90ms ease-out, color 90ms ease-out; }
+  overflow-wrap: anywhere; border-radius: var(--rc-radius-xs); transition: background-color 90ms ease-out, color 90ms ease-out; }
 .rc-choice:not(.rc-choice-list) label:hover span { color: var(--rc-text); }
 .rc-choice:not(.rc-choice-list) input:checked + span { color: var(--rc-text); background: var(--rc-bg);
   box-shadow: 0 1px 2px color-mix(in srgb, black 25%, transparent); }
@@ -517,8 +519,7 @@ pre.rc-term { white-space: pre-wrap; }
   transform: scale(0); transition: transform 90ms ease-out; }
 .rc-choice-list input:checked { background: var(--rc-accent); border-color: var(--rc-accent); }
 .rc-choice-list input:checked::after { transform: scale(1); }
-.rc-choice-list span { font-size: var(--rc-text-size-sm); line-height: 20px; color: var(--rc-muted); }
-.rc-choice-list input:checked + span { color: var(--rc-text); }
+.rc-choice-list span { min-width: 0; overflow-wrap: anywhere; font-size: var(--rc-text-size); line-height: 20px; color: var(--rc-text); }
 :root[data-keyboard-nav] .rc-choice-list input:focus-visible { outline: 2px solid color-mix(in srgb, var(--rc-accent) 60%, transparent); outline-offset: 1px; }
 pre[data-lang] { position: relative; }
 pre[data-lang]::before { content: attr(data-lang); position: absolute; top: 6px; right: 10px; font: var(--rc-text-size-xs)/1 var(--rc-font);
@@ -782,9 +783,11 @@ ${KIT_SCRIPT}
     }
     return lines.join("\\n");
   };
-  const sendForm = (form, prompt) => {
+  const sendForm = (form, prompt, draft = false) => {
     const fields = formText(form);
-    rustcode.send(fields ? (prompt ? prompt + "\\n\\n" : "") + fields : prompt);
+    const text = fields ? (prompt ? prompt + "\\n\\n" : "") + fields : prompt;
+    if (!draft) rustcode.send(text);
+    else if (navigator.userActivation?.isActive ?? true) post({ type: "draft", text: compose(text) });
   };
   document.addEventListener("submit", (event) => {
     // A form never navigates (CSP would not allow it). One marked data-rc-send sends its
@@ -824,14 +827,21 @@ ${KIT_SCRIPT}
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
     if (openLink(event)) return;
+    const draftForm = target.closest("button[data-rc-draft]")?.closest("form[data-rc-send]");
+    if (draftForm) {
+      sendForm(draftForm, (draftForm.getAttribute("data-rc-send") || "").trim(), true);
+      return;
+    }
     const send = target.closest("[data-rc-send]");
     // A form marked data-rc-send sends on submit (above), never on a click into it. A control
     // marked inside a form sends its own text with that form's fields.
     if (send && send.tagName !== "FORM") {
       const form = send.closest("form");
       const prompt = (send.getAttribute("data-rc-send") || "").trim();
-      if (form) sendForm(form, prompt);
-      else rustcode.send(prompt);
+      if (form) {
+        event.preventDefault();
+        sendForm(form, prompt);
+      } else rustcode.send(prompt);
     }
     const copy = target.closest("[data-rc-copy]");
     if (copy) { rustcode.copy(copy.getAttribute("data-rc-copy")); flashCopied(copy); }
