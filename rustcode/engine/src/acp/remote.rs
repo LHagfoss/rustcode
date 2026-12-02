@@ -2072,7 +2072,7 @@ impl Share {
             // the reply the device saw streaming.
             share
                 .mirror
-                .sync_turn(crate::thread_status::is_active(&share.session_id));
+                .sync_turn(crate::threads::status::is_active(&share.session_id));
             let room_for_resync = state.link.outbound.capacity() > 1;
             let dirty = share.mirror.dirty();
             if let Some(resync) = state.publisher.harness_snapshot(dirty, room_for_resync) {
@@ -2160,7 +2160,7 @@ impl HarnessShare {
 
     /// Start a prompt a device queued, if the harness is idle.
     fn start_queued(self: &Arc<Self>) {
-        if crate::thread_status::is_active(&self.session_id) {
+        if crate::threads::status::is_active(&self.session_id) {
             return;
         }
         let Some(text) = self.mirror.take_queue() else {
@@ -2180,7 +2180,7 @@ async fn harness_mutation(
     share.mirror.check(registration, request)?;
     match &request.operation {
         RemoteOperation::SubmitPrompt { prompt } => {
-            if crate::thread_status::is_active(&share.session_id) {
+            if crate::threads::status::is_active(&share.session_id) {
                 return Err(RemoteError::new(
                     RemoteErrorCode::Busy,
                     "a turn is already running on this session",
@@ -2192,7 +2192,7 @@ async fn harness_mutation(
             })
         }
         RemoteOperation::Queue { prompt } => {
-            if !crate::thread_status::is_active(&share.session_id) {
+            if !crate::threads::status::is_active(&share.session_id) {
                 return Err(RemoteError::new(
                     RemoteErrorCode::NotRunning,
                     "no turn is running on this session",
@@ -2716,7 +2716,7 @@ mod tests {
         // What the share loop does every pass: follow the turn, then publish.
         let mut texts = Vec::new();
         for _ in 0..400 {
-            mirror.sync_turn(crate::thread_status::is_active(session_id));
+            mirror.sync_turn(crate::threads::status::is_active(session_id));
             let snapshot = mirror.snapshot(&registration, 1, &ProjectionLimits::default());
             texts = snapshot
                 .transcript

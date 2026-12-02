@@ -717,7 +717,7 @@ impl WatchStore {
         session_id: &str,
         number: u64,
     ) -> std::io::Result<Option<(Watch, Vec<WatchEvent>)>> {
-        let settled = crate::thread_status::is_settled(session_id);
+        let settled = crate::threads::status::is_settled(session_id);
         self.update(|watches| {
             let Some(watch) = watches.iter_mut().find(|watch| {
                 watch.session_id == session_id && watch.number == number && watch.link
@@ -876,7 +876,7 @@ impl WatchStore {
             .load()
             .into_iter()
             .filter(|watch| {
-                watch.is_watching() && !crate::thread_status::is_settled(&watch.session_id)
+                watch.is_watching() && !crate::threads::status::is_settled(&watch.session_id)
             })
             .collect();
         watching.sort_by_key(|watch| watch.next_check_at);

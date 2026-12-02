@@ -23,7 +23,7 @@ pub(super) async fn switch(
     request: super::harnesses::SwitchHarnessRequest,
 ) -> Result<Value, agent_client_protocol::Error> {
     let session_id = request.session_id.clone();
-    if crate::thread_status::is_running(&session_id) {
+    if crate::threads::status::is_running(&session_id) {
         return Err(failure("stop the running turn before switching harness"));
     }
     let current = super::harnesses::get(&server.external, &session_id).await;

@@ -142,7 +142,7 @@ are untouched.
   the thread `review` the same way (#3369), so the user sees it without a turn
   running.
 
-Built (`rustcode/engine/src/thread_status.rs`). Every change of a thread's
+Built (`rustcode/engine/src/threads/status.rs`). Every change of a thread's
 status, derived or stored, is sent as `session/update` with a
 `session_info_update` whose only content is `_meta.rustcode.status`.
 `needs_input` covers tool approvals and questions of built-in turns and
@@ -290,7 +290,7 @@ Lifecycle and limits:
   Tauri app has not ported watches yet, so this is not how a linked thread
   hears about a change today — the `review` status and the next `status` call
   are. A worktree thread whose linked pull request merges becomes `done`
-  (`thread_status::on_pull_watch`).
+  (`threads::status::on_pull_watch`).
 
 ## Checkpoints
 
@@ -779,7 +779,7 @@ that continues after a usage limit (`userTypedPrompt`).
 Threads started before the record existed are classified once, before
 the first session list, from the first message's `From thread “…” (agent):`
 heading, with a surviving `thread_links` row for the parent's id when there is
-one (`rustcode/engine/src/thread_parent.rs`).
+one (`rustcode/engine/src/threads/parent.rs`).
 
 ### Who sent a message
 

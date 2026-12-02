@@ -155,7 +155,7 @@ what a restart rebuilds it from: [ADR 0010](adr/0010-thread-state-ownership.md).
 
 ## Thread index
 
-`~/.config/rustcode/index.sqlite` (`engine/src/thread_index.rs`) indexes the
+`~/.config/rustcode/index.sqlite` (`engine/src/threads/index.rs`) indexes the
 thread folders: a `threads` table (title,
 folder, message count, folder mtime) and an FTS5 trigram index over user and
 assistant messages (each capped at 6,000 characters). The folders stay the

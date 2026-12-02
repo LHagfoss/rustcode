@@ -65,7 +65,7 @@ impl Capacity {
             },
             memory_free_mb: system.available_memory() / (1024 * 1024),
             on_battery: on_battery(),
-            running_turns: crate::thread_status::running_count() as u32,
+            running_turns: crate::threads::status::running_count() as u32,
             at: now,
         }
         .cleaned(now)

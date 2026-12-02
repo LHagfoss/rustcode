@@ -311,7 +311,7 @@ impl ClientSink for AcpClientSink {
     fn request_permission(&self, mut request: RequestPermissionRequest) -> PermissionFuture {
         request.session_id = self.clients.session_id().to_owned().into();
         let clients = self.clients.clone();
-        let waiting = crate::thread_status::waiting(clients.session_id());
+        let waiting = crate::threads::status::waiting(clients.session_id());
         // What kind of tool is asking and what each option means, never the
         // call's title or arguments, which can hold a command or a path.
         let tool_kind = request
@@ -420,9 +420,9 @@ pub(crate) async fn new_session(
     // The name the thread was made with, from the app that made it (issue 3524).
     crate::sessions::save_requested_title(&session_id, request.meta.as_ref());
     // The thread that started this one, kept in its metadata so a pruned link
-    // cannot turn it into a top-level thread (`thread_parent.rs`).
-    if let Some((parent, relationship)) = crate::thread_parent::requested(request.meta.as_ref()) {
-        crate::thread_parent::record(&session_id, &parent, relationship);
+    // cannot turn it into a top-level thread (`threads/parent.rs`).
+    if let Some((parent, relationship)) = crate::threads::parent::requested(request.meta.as_ref()) {
+        crate::threads::parent::record(&session_id, &parent, relationship);
     }
     // A scheduled job's run: its thread lives in the job's view, not the list.
     if let Some(job) = crate::sessions::requested_scheduled_job(request.meta.as_ref()) {
@@ -775,7 +775,7 @@ pub(super) fn handoff_history(
 
 /// Why a thread cannot change harness or account now: its turn is running.
 fn switch_refusal(session_id: &str) -> Option<&'static str> {
-    crate::thread_status::is_running(session_id)
+    crate::threads::status::is_running(session_id)
         .then_some("stop the running turn before switching harness")
 }
 
@@ -1084,7 +1084,7 @@ mod tests {
         let id = "switch-refusal-test";
         assert_eq!(switch_refusal(id), None);
         {
-            let _turn = crate::thread_status::turn(id);
+            let _turn = crate::threads::status::turn(id);
             assert_eq!(
                 switch_refusal(id),
                 Some("stop the running turn before switching harness")

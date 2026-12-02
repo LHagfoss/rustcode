@@ -1102,7 +1102,7 @@ impl ExternalSession {
             tokio::spawn(async move {
                 let mut in_prompt_turn = false;
                 let mut last_activity_running = false;
-                let mut woken_turn: Option<crate::thread_status::TurnGuard> = None;
+                let mut woken_turn: Option<crate::threads::status::TurnGuard> = None;
                 let mut checkpoints = checkpoint::Checkpoints::default();
                 let mut compactions = super::compaction::ToolNotices::default();
                 while let Some(output) = outputs.recv().await {
@@ -1188,7 +1188,7 @@ impl ExternalSession {
                             last_activity_running = running;
                             if running {
                                 if !in_prompt_turn && woken_turn.is_none() {
-                                    woken_turn = Some(crate::thread_status::turn(&thread_id));
+                                    woken_turn = Some(crate::threads::status::turn(&thread_id));
                                     let history = transcript
                                         .lock()
                                         .unwrap_or_else(|error| error.into_inner())
@@ -1252,7 +1252,7 @@ impl ExternalSession {
                             checkpoints.reset();
                             sink.turn_ended();
                             if last_activity_running && woken_turn.is_none() {
-                                woken_turn = Some(crate::thread_status::turn(&thread_id));
+                                woken_turn = Some(crate::threads::status::turn(&thread_id));
                                 let history = transcript
                                     .lock()
                                     .unwrap_or_else(|error| error.into_inner())
@@ -1787,7 +1787,7 @@ impl ExternalSession {
             }
         }
         let _bound = TurnBound(self.out.clone());
-        let _status = crate::thread_status::turn(&self.id);
+        let _status = crate::threads::status::turn(&self.id);
         if self.persist {
             crate::checkpoints::before_turn(&self.id, &self.cwd, &recorded, None).await;
         }

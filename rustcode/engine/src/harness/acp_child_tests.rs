@@ -1874,7 +1874,7 @@ async fn antigravity_autonomous_wakeup_reports_running_and_persists_reply() {
             background: 1
         })
     );
-    assert!(!crate::thread_status::is_running(session_id));
+    assert!(!crate::threads::status::is_running(session_id));
 
     // Background tool must NOT have been marked failed/interrupted on EndTurn.
     let prompt_updates = drain(&mut updates_rx);
@@ -1896,7 +1896,7 @@ async fn antigravity_autonomous_wakeup_reports_running_and_persists_reply() {
     );
     let (_, woken_prompt) = starts_rx.recv().await.unwrap();
     assert_eq!(woken_prompt, "");
-    assert!(crate::thread_status::is_running(session_id));
+    assert!(crate::threads::status::is_running(session_id));
 
     // Stop (`cancel`) reaches the harness while the woken turn runs.
     assert!(session.cancel());
@@ -1917,7 +1917,7 @@ async fn antigravity_autonomous_wakeup_reports_running_and_persists_reply() {
         })
     );
     ends_rx.recv().await.unwrap();
-    assert!(!crate::thread_status::is_running(session_id));
+    assert!(!crate::threads::status::is_running(session_id));
 
     // Recorded history updated `bg-1` in place and persisted the woken reply.
     let history = session.recorded_history();

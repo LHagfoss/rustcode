@@ -618,7 +618,7 @@ turn.
 ## Backfill
 
 On first open the store scans the thread folders once, on a background thread
-at engine start (`thread_index::warm` has a sibling), and writes a `threads`
+at engine start (`threads::index::warm` has a sibling), and writes a `threads`
 row for every thread from `metadata.json`, `title.txt`, `workspace.json` and
 `harness.json`, plus one summary turn per external thread with
 `status = 'backfill'`. The summary's tokens come from the harness's own log
@@ -631,7 +631,7 @@ is never overwritten and a refreshed summary is never added twice.
 thing to open the file.
 
 A second one-time pass runs at engine start, before the first session list
-is read (`thread_parent::ensure_ready`): it records the parent of threads
+is read (`threads::parent::ensure_ready`): it records the parent of threads
 delegated before that record existed, reading each thread's first
 `From thread “…” (agent):` heading (a byte scan; only a match is parsed) and
 writing `metadata.json`'s `parent`, then marks itself done with

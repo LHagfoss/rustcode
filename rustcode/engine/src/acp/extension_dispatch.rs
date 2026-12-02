@@ -1094,7 +1094,7 @@ pub(super) async fn dispatch_request(
                     .is_some()
                 {
                     None
-                } else if crate::thread_status::is_running(&session_id) {
+                } else if crate::threads::status::is_running(&session_id) {
                     return responder.respond_with_error(
                         agent_client_protocol::Error::invalid_params()
                             .data("stop the running turn before switching harness"),
@@ -1366,9 +1366,9 @@ pub(super) async fn dispatch_request(
                 })
         }
         "_rustcode/session/pin" => {
-            let request: crate::thread_status::PinRequest = parse_params(params)?;
+            let request: crate::threads::status::PinRequest = parse_params(params)?;
 
-            match crate::thread_status::set_pinned(&request.session_id, request.pinned) {
+            match crate::threads::status::set_pinned(&request.session_id, request.pinned) {
                 Ok(()) => responder.respond(serde_json::json!({})),
                 Err(message) => responder.respond_with_error(
                     agent_client_protocol::Error::invalid_params().data(message),
@@ -1432,9 +1432,9 @@ pub(super) async fn dispatch_request(
             })
         }
         "_rustcode/session/snooze" => {
-            let request: crate::thread_status::SnoozeRequest = parse_params(params)?;
+            let request: crate::threads::status::SnoozeRequest = parse_params(params)?;
 
-            match crate::thread_status::set_snoozed(&request.session_id, request.until) {
+            match crate::threads::status::set_snoozed(&request.session_id, request.until) {
                 Ok(()) => responder.respond(serde_json::json!({})),
                 Err(message) => responder.respond_with_error(
                     agent_client_protocol::Error::invalid_params().data(message),
@@ -1442,9 +1442,9 @@ pub(super) async fn dispatch_request(
             }
         }
         "_rustcode/session/title" => {
-            let request: crate::thread_status::SetTitleRequest = parse_params(params)?;
+            let request: crate::threads::status::SetTitleRequest = parse_params(params)?;
 
-            match crate::thread_status::set_title(&request) {
+            match crate::threads::status::set_title(&request) {
                 Ok(answer) => responder.respond(answer),
                 Err(message) => responder.respond_with_error(
                     agent_client_protocol::Error::invalid_params().data(message),
@@ -1452,9 +1452,9 @@ pub(super) async fn dispatch_request(
             }
         }
         "_rustcode/session/status" => {
-            let request: crate::thread_status::SetStatusRequest = parse_params(params)?;
+            let request: crate::threads::status::SetStatusRequest = parse_params(params)?;
 
-            match crate::thread_status::set(&request.session_id, &request.status) {
+            match crate::threads::status::set(&request.session_id, &request.status) {
                 Ok(()) => responder.respond(serde_json::json!({})),
                 Err(message) => responder.respond_with_error(
                     agent_client_protocol::Error::invalid_params().data(message),
@@ -1462,11 +1462,11 @@ pub(super) async fn dispatch_request(
             }
         }
         "_rustcode/threads/search" => {
-            let request: crate::thread_index::SearchRequest = parse_params(params)?;
+            let request: crate::threads::index::SearchRequest = parse_params(params)?;
 
             connection.spawn(async move {
                 let answer = tokio::task::spawn_blocking(move || {
-                    crate::thread_index::answer_search(&request)
+                    crate::threads::index::answer_search(&request)
                 })
                 .await;
                 match answer {
