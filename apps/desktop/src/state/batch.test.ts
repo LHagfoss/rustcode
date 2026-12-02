@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createStore } from "zustand/vanilla";
-import { createBatcher, frameQueue } from "./batch";
+import { createBatcher, frameQueue, paceDelay } from "./batch";
 
 function counterStore() {
   const batcher = createBatcher<{ n: number }>();
@@ -90,5 +90,25 @@ describe("frame queue", () => {
     for (let i = 0; i < 5; i++) q.push(i);
     q.flush();
     expect(batches).toEqual([[2, 3, 4]]);
+  });
+
+  test("a paced queue waits out its pace only while every item can wait", () => {
+    expect(paceDelay(20, 100, true)).toBe(80);
+    expect(paceDelay(100, 100, true)).toBe(0);
+    expect(paceDelay(Number.POSITIVE_INFINITY, 100, true)).toBe(0);
+    expect(paceDelay(20, 100, false)).toBe(0);
+  });
+
+  test("a paced queue still applies everything in order", async () => {
+    const batches: string[][] = [];
+    const q = frameQueue<string>((items) => batches.push(items), 16, Number.POSITIVE_INFINITY, {
+      ms: 100,
+      canWait: (item) => item !== "answer",
+    });
+    q.push("row");
+    q.push("answer");
+    q.push("row");
+    await Promise.resolve();
+    expect(batches).toEqual([["row", "answer", "row"]]);
   });
 });

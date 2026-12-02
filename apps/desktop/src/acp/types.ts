@@ -402,11 +402,23 @@ export function displayPath(path: string): string {
  * path is split on both separators; a drive or share root names itself (`C:`, `share`).
  */
 export function projectName(cwd: string): string {
+  if (!cwd) return "";
+  const known = projectNames.get(cwd);
+  if (known !== undefined) return known;
   // The path inside `\\?\C:\code\app` (or `\\?\UNC\server\share`), whose own `\` and `?` are
   // separators and prefix, not folders.
-  const plain = plainPath(cwd);
-  return cwd ? basename(plain) || cwd : "";
+  const name = basename(plainPath(cwd)) || cwd;
+  if (projectNames.size >= PROJECT_NAMES_MAX) projectNames.clear();
+  projectNames.set(cwd, name);
+  return name;
 }
+
+/**
+ * Names already worked out, by path: every thread row, palette row and header asks for its
+ * folder's name on each draw, and the threads share a few folders.
+ */
+const projectNames = new Map<string, string>();
+const PROJECT_NAMES_MAX = 2000;
 
 /** `provider/model` reads as just the model (an alias such as `deepseek/flash` first stands for its model), and a Claude id or alias as `Opus 5.5`. */
 export function modelName(model: string | undefined): string | undefined {

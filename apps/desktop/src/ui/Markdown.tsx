@@ -570,7 +570,29 @@ const Block = memo(function Block({ text, live }: { text: string; live?: string 
 });
 
 /** The birth each word span's animation was last pinned to: `getAnimations` flushes style, so a span is only asked again when React reused it for a later word. */
-const pinnedBirths = new WeakMap<HTMLElement, number>();
+const pinnedBirths = new WeakMap<Element, number>();
+
+/**
+ * Pins the animation of every word span under `root` whose birth changed since it was last pinned.
+ * The animations are read once for the whole reply: asking each span flushed style again after the
+ * previous span's `startTime` was set, one style pass per new word in a chunk.
+ */
+export function pinReveal(root: Element | null) {
+  if (!root) return;
+  const unpinned = new Map<Element, number>();
+  for (const el of root.querySelectorAll<HTMLElement>("[data-birth]")) {
+    const birth = Number(el.dataset.birth);
+    if (pinnedBirths.get(el) === birth) continue;
+    pinnedBirths.set(el, birth);
+    unpinned.set(el, birth);
+  }
+  if (unpinned.size === 0 || !root.getAnimations) return;
+  for (const animation of root.getAnimations({ subtree: true })) {
+    const target = (animation.effect as KeyframeEffect | null)?.target;
+    const birth = target ? unpinned.get(target) : undefined;
+    if (birth !== undefined && animation.startTime !== birth) animation.startTime = birth;
+  }
+}
 
 export const Markdown = memo(function Markdown({
   text,
@@ -602,13 +624,7 @@ export const Markdown = memo(function Markdown({
     // Pin each fading word's animation to its birth (lib/reveal.ts): a span React reused for
     // another word, or one that just mounted, then shows that word's point in its fade. Cheaper
     // than restarting: an animation already at its birth is left alone.
-    for (const el of root.current?.querySelectorAll<HTMLElement>("[data-birth]") ?? []) {
-      const birth = Number(el.dataset.birth);
-      if (pinnedBirths.get(el) === birth) continue;
-      pinnedBirths.set(el, birth);
-      for (const animation of el.getAnimations?.() ?? [])
-        if (animation.startTime !== birth) animation.startTime = birth;
-    }
+    pinReveal(root.current);
     // Only when the tail changed: that is when Block drew new spans. An unrelated re-render keeps
     // the running animations as they are.
   }, [tailText, live]);

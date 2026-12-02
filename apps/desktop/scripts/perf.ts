@@ -387,16 +387,18 @@ await evaluate("window.__perf.reset()");
   );
   const start = Date.now();
   let n = 0;
-  while (Date.now() - start < 3000) {
-    await cdp("Input.dispatchMouseEvent", {
-      type: "mouseWheel",
-      x: box.x,
-      y: box.y,
-      deltaX: 0,
-      deltaY: n++ < 90 ? -120 : 120,
-    });
-    await Bun.sleep(16);
-  }
+  await profiled("scroll", async () => {
+    while (Date.now() - start < 3000) {
+      await cdp("Input.dispatchMouseEvent", {
+        type: "mouseWheel",
+        x: box.x,
+        y: box.y,
+        deltaX: 0,
+        deltaY: n++ < 90 ? -120 : 120,
+      });
+      await Bun.sleep(16);
+    }
+  });
   const p = await probe();
   const f = frameStats(p.frames, 3);
   put("scroll.fps", f.fps);
