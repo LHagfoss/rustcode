@@ -25,7 +25,8 @@ bun run mcp-tool-use --out runs/after --baseline runs/sonnet/results.jsonl
 - Without `--manifest`, the eval builds `rc` from this checkout and runs
   `rc tools manifest`. Pass `--manifest <file>` to use one saved earlier
   (`rc tools manifest > manifest.json`), for example on a machine that should
-  not build Rust.
+  not build Rust. For the Claude question fallback case, generate the saved
+  manifest with `rc tools manifest --ask-user`.
 - `--model` defaults to `claude-sonnet-5-5`, `--samples` to 3 and
   `--max-turns` (model requests per sample) to 6.
 

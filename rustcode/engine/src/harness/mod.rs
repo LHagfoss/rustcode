@@ -227,9 +227,8 @@ pub(crate) struct KnownHarness {
     /// `npx -y pi-acp` starts, but the `pi` it spawns does not. Missing means
     /// not installed, not a turn that fails at start.
     pub requires: Option<&'static str>,
-    /// The harness has its own tool to stop and ask the user a
-    /// multiple-choice question (Claude Code's `AskUserQuestion`); without
-    /// one the thread gets RustCode's `ask_user_question` (#3393).
+    /// The harness reliably offers a native question tool. Otherwise an ACP
+    /// thread also gets RustCode's `ask_user_question` (#3393).
     pub native_questions: bool,
     /// A signed-in session always offers a model choice, so a listing that
     /// comes back empty is a failure to report, not a harness without models.
@@ -290,7 +289,7 @@ pub(crate) const KNOWN: &[KnownHarness] = &[
         version: Some(("claude", &["--version"])),
         auth_probe: Some(AuthProbe::Json(&["claude", "auth", "status", "--json"])),
         requires: None,
-        native_questions: true,
+        native_questions: false,
         lists_models: false,
     },
     KnownHarness {
@@ -783,10 +782,8 @@ pub(crate) fn capabilities(harness: &ResolvedHarness) -> Capabilities {
     capabilities
 }
 
-/// Whether a thread on `harness` should get RustCode's `ask_user_question`
-/// tool: an external harness with no question tool of its own (#3393). The
-/// built-in harness has `ask_question`, Codex `request_user_input`, Claude
-/// Code `AskUserQuestion`.
+/// Whether RustCode should offer its MCP question tool. Claude Code can
+/// omit `AskUserQuestion`, so its ACP threads also get the fallback.
 pub(crate) fn needs_question_tool(harness: &ResolvedHarness) -> bool {
     match harness.kind {
         HarnessKind::Builtin | HarnessKind::Codex => false,
@@ -1593,7 +1590,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_harness_without_a_question_tool_gets_ask_user_question() {
+    fn offers_ask_user_question_when_native_questions_are_not_guaranteed() {
         let entries = vec![config::HarnessEntry {
             id: "my-agent".into(),
             command: Some(vec!["my-agent".into(), "--acp".into()]),
@@ -1602,7 +1599,7 @@ mod tests {
         for (id, needs) in [
             (BUILTIN_ID, false),
             ("codex", false),
-            ("claude-code", false),
+            ("claude-code", true),
             ("pi", true),
             ("opencode", true),
             ("gemini", true),

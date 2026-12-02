@@ -257,6 +257,11 @@ new threads start on; that stays `[harness_defaults].harness`. A known
 harness without an entry gets one with `enabled = false` (as it was);
 `rustcode` gets an entry of its own. An unknown harness is `invalid_params`.
 
+Claude Code threads with RustCode tools enabled can use `ask_user_question`
+when Claude Code omits `AskUserQuestion`. The MCP tool and the thread-scoped
+`rc tools call ask_user_question` command both open the existing question
+card and return the user's answer to the agent.
+
 ### Named accounts (Claude Code and Codex)
 
 A harness may have named logins, each only a config directory of its own:

@@ -1,6 +1,6 @@
 //! `ask_user_question` (#3393): a multiple-choice question for an external
-//! harness that has no question tool of its own (Pi, OpenCode, Gemini CLI, a
-//! custom ACP agent; `harness::needs_question_tool`). The `rustcode` MCP
+//! harness that may lack a native question tool (see
+//! `harness::needs_question_tool`). The `rustcode` MCP
 //! server lists it and forwards each call to the hub, and the hub asks it
 //! through the thread's own permission channel as the same RustCode question
 //! Codex's `request_user_input` becomes (`acp/questions.rs`). The app shows
