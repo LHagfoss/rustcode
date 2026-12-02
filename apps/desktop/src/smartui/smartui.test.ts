@@ -613,7 +613,7 @@ describe("smart ui", () => {
       expect(script).toContain(part);
     }
     // The delegated send goes through `rustcode.send`, which checks the user's gesture.
-    expect(script).toContain("rustcode.send(fields ?");
+    expect(script).toContain("rustcode.send(text)");
     expect(script.match(/post\(\{ type: "send"/g)).toHaveLength(1);
     // A generated script that does not parse would break every view; check it here.
     expect(() => new Function(script)).not.toThrow();

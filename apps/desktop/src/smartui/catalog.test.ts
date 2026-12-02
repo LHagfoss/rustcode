@@ -239,7 +239,8 @@ describe("shorthand catalog", () => {
     expect(out).toContain('<input type="checkbox" name="flaky" checked>');
     expect(out).toContain('min="0" max="100" value="40" data-rc-out><output class="rc-num">40</output>');
     expect(out).toContain('type="text" name="q" placeholder="name"');
-    expect(out).toContain("<button data-primary>Apply</button></div></form>");
+    expect(out).toContain('data-primary data-rc-send="Apply these filters">Apply</button>');
+    expect(out).toContain('<button type="button" data-rc-draft>Add to draft</button>');
     expect(out).toContain('<div class="rc-choice">');
   });
 

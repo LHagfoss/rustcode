@@ -47,6 +47,7 @@ import {
 } from "../smartui/parse";
 import { joinSelection } from "../smartui/selection";
 import { expandShorthand } from "../smartui/shorthand";
+import { appendToComposer } from "../state/composerInsert";
 import { sendFromView, setSmartUi, toast, useApp } from "../state/store";
 import { Check, Code, Copy, Download, Maximize2, Play, Square, X } from "./icons";
 import { CodeBlock } from "./Markdown";
@@ -412,6 +413,7 @@ export function SmartUIView({
           }
           break;
         }
+        case "draft":
         case "send": {
           // A message only from a real click or key press: the page checked its own activation;
           // here the app checks the gesture reached it too (activation propagates to the app's
@@ -421,6 +423,10 @@ export function SmartUIView({
             document.activeElement === frame.current;
           const text = viewMessage(data.text);
           if (!gesture || !text || !threadId) return;
+          if (data.type === "draft") {
+            if (useApp.getState().selectedId === threadId) appendToComposer(text);
+            return;
+          }
           if (!gate.allow()) {
             toast("The view can send one message every 2 seconds", "info");
             return;
