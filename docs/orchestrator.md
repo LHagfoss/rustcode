@@ -1828,7 +1828,15 @@ a stdio MCP server (`tools/list`, `tools/call`, `ping`; server name
   for every harness but Claude Code) and the workspace's own MCP servers
   (stdio and Streamable HTTP, with RustCode's saved sign-ins), registers what
   each lists as `mcp__<server>__*`, and removes the token and the server list
-  from the environment the agent's shell commands inherit.
+  from the environment the agent's shell commands inherit. The workspace
+  servers' tools are registered with Pi's `deferred` exposure: the extension
+  keeps Pi's built-in `tool_search` declared, and the first prompt of a session
+  carries one hidden message naming the servers, so a model loads only the
+  tools it searches for (530 declared tools once put 260k tokens in front of a
+  one-line task). A Pi without `tool_search` declares them all, as before. A
+  `/compact` Pi declines ("Nothing to compact", "Already compacted") ends the
+  turn with "Nothing to compact yet" instead of an error
+  (`harness/compact_noop.rs`).
 
 Each tool call goes to the parent engine over a local unix socket,
 `<config>/run/orchestrator-<pid>.sock` (socket 0600, directory 0700; sockets
