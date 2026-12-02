@@ -249,16 +249,8 @@ export function forgetThreads(threadIds: ReadonlySet<string>): void {
   soundGate.retain(threadIds);
 }
 
-/** Settings › Notifications asks whether the system takes these; asked once, on the first one. */
-let permission: Promise<boolean> | null = null;
-
-function permitted(): Promise<boolean> {
-  permission ??= shellCall<boolean>("notify_permission").catch(() => false);
-  return permission;
-}
-
 async function show(event: NotifyEvent): Promise<void> {
-  if (!isTauri() || !(await permitted())) return;
+  if (!isTauri()) return;
   try {
     await shellCall("notify_show", {
       title: event.title,
