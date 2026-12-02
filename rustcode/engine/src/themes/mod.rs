@@ -795,6 +795,35 @@ fn previous_builtin(filename: &str, content: &str) -> bool {
             include_str!("builtin/previous/rustcode-graphite.toml"),
         ),
         ("nord.toml", include_str!("builtin/previous/nord.toml")),
+        (
+            "rustcode.toml",
+            include_str!("builtin/previous/v2-rustcode.toml"),
+        ),
+        ("oled.toml", include_str!("builtin/previous/v2-oled.toml")),
+        ("light.toml", include_str!("builtin/previous/v2-light.toml")),
+        (
+            "catppuccin-mocha.toml",
+            include_str!("builtin/previous/v2-catppuccin-mocha.toml"),
+        ),
+        (
+            "cozy-rain.toml",
+            include_str!("builtin/previous/v2-cozy-rain.toml"),
+        ),
+        (
+            "default.toml",
+            include_str!("builtin/previous/v2-default.toml"),
+        ),
+        (
+            "dracula.toml",
+            include_str!("builtin/previous/v2-dracula.toml"),
+        ),
+        ("nord.toml", include_str!("builtin/previous/v2-nord.toml")),
+        ("rain.toml", include_str!("builtin/previous/v2-rain.toml")),
+        ("sky.toml", include_str!("builtin/previous/v2-sky.toml")),
+        (
+            "tokyo-night.toml",
+            include_str!("builtin/previous/v2-tokyo-night.toml"),
+        ),
     ];
     PREVIOUS_BUILTINS
         .iter()

@@ -140,15 +140,15 @@
   --rc-border: #00000008;
   --rc-border-strong: #0000001a;
   --rc-text: #171717;
-  --rc-text-muted: #5c5c5c;
-  --rc-text-faint: #9a9a9a;
-  --rc-accent: #2f6fe4;
+  --rc-text-muted: #4d4d4d;
+  --rc-text-faint: #666666;
+  --rc-accent: #1850bf;
   --rc-accent-text: #ffffff;
-  --rc-danger: #d93d3d;
-  --rc-success: #1f9d55;
-  --rc-warning: #b7791f;
-  --rc-focus: #2f6fe4;
-  --rc-selection: #2f6fe433;
+  --rc-danger: #ac1e1e;
+  --rc-success: #0d6634;
+  --rc-warning: #824e05;
+  --rc-focus: #1850bf;
+  --rc-selection: #1850bf33;
   --rc-code-bg: #f6f6f7;
   --rc-scrollbar: #00000026;
   --rc-shadow-color: #0000001a;
@@ -178,11 +178,11 @@
     --rc-border: #ffffff0a;
     --rc-border-strong: #ffffff17;
     --rc-text: #f2f1ee;
-    --rc-text-muted: #aeada9;
-    --rc-text-faint: #7a7975;
+    --rc-text-muted: #b6b5b0;
+    --rc-text-faint: #8e8d89;
     --rc-accent: #93a3e8;
     --rc-accent-text: #0b0b0c;
-    --rc-send: #5b6fd6;
+    --rc-send: #4e62c9;
     --rc-send-text: #ffffff;
     --rc-danger: #f26d6d;
     --rc-success: #4ec27a;
@@ -217,11 +217,11 @@
   --rc-border: #ffffff0a;
   --rc-border-strong: #ffffff17;
   --rc-text: #f2f1ee;
-  --rc-text-muted: #aeada9;
-  --rc-text-faint: #7a7975;
+  --rc-text-muted: #b6b5b0;
+  --rc-text-faint: #8e8d89;
   --rc-accent: #93a3e8;
   --rc-accent-text: #0b0b0c;
-  --rc-send: #5b6fd6;
+  --rc-send: #4e62c9;
   --rc-send-text: #ffffff;
   --rc-danger: #f26d6d;
   --rc-success: #4ec27a;
@@ -440,7 +440,7 @@
     cursor: inherit;
   }
 
-  /* Keyboard focus only: a 2px ring at 40%, never on a click. `:focus-visible` alone also matches
+  /* Keyboard focus only: a 2px ring at 75%, never on a click. `:focus-visible` alone also matches
      a text field, and a control focused from script after a click, so the ring waits for
      `data-keyboard-nav` (lib/focusModality.ts): on from a Tab, off at the next pointer press. */
   :focus {
@@ -448,7 +448,7 @@
   }
 
   :root[data-keyboard-nav] :focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--rc-focus) 40%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--rc-focus) 75%, transparent);
     outline-offset: 2px;
   }
 
@@ -1138,7 +1138,7 @@
  * focus. This one has no container of its own, so it draws the ring like any other control does.
  */
 :root[data-keyboard-nav] .rc-range:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--rc-focus) 40%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--rc-focus) 75%, transparent);
   outline-offset: 2px;
 }
 .rc-range::-webkit-slider-runnable-track {
@@ -1594,7 +1594,7 @@
   background: color-mix(in srgb, var(--rc-composer-hue) 94%, #000);
 }
 :root[data-keyboard-nav] :is(.rc-composer, .rc-composer-card):focus-within {
-  outline: 2px solid color-mix(in srgb, var(--rc-focus) 40%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--rc-focus) 75%, transparent);
   outline-offset: 1px;
 }
 /*

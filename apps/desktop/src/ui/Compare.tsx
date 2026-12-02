@@ -132,7 +132,7 @@ export function Compare({ fanOut }: { fanOut: string }) {
   const links = useApp((s) => s.links.links);
   if (!group) {
     return (
-      <main className="flex min-w-0 flex-1 flex-col bg-bg">
+      <main className="flex min-w-0 flex-1 flex-col bg-bg" aria-label="Compare" data-focus-area="main">
         <ViewHeader title="Compare" />
         <p className="px-6 text-callout text-fg-muted">This fan-out is no longer kept.</p>
       </main>
