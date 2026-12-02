@@ -735,7 +735,7 @@ function field(item: string): string {
   const chosen = (option: string) => /^\*/.test(option);
   const bare = (option: string) => option.replace(/^\*/, "").trim();
   const preset = options.findIndex(chosen);
-  const other = `<label class="rc-other"><span>Other</span><input type="text" name="${attrName} (other)" aria-label="${escapeAttr(plain(labelCell || name))} — Other"></label>`;
+  const otherLabel = `${escapeAttr(plain(labelCell || name))} — Other`;
   switch (kind) {
     case "select": {
       const opts = options
@@ -745,7 +745,7 @@ function field(item: string): string {
         )
         .join("");
       // design-lint: allow (markup for the sandboxed view page, not app chrome)
-      return `<div class="rc-field"><label class="rc-field-label" for="${id}">${label}</label><div class="rc-option-field"><select id="${id}" name="${attrName}">${opts}</select>${other}</div></div>`;
+      return `<div class="rc-field"><label class="rc-field-label" for="${id}">${label}</label><div class="rc-option-field"><select id="${id}" name="${attrName}">${opts}<option value="" data-rc-other>Other…</option></select><input type="text" name="${attrName}" data-rc-other-text hidden disabled placeholder="Your answer" aria-label="${otherLabel}"></div></div>`;
     }
     case "multi":
     case "choice": {
@@ -759,8 +759,10 @@ function field(item: string): string {
       const words = options.map((option) => plain(bare(option)).length);
       const fitsOnOneSegmentedRow =
         options.length <= 4 && Math.max(0, ...words) <= 16 && words.reduce((a, b) => a + b, 0) <= 40;
-      const variant = !multi && fitsOnOneSegmentedRow ? "rc-choice" : "rc-choice rc-choice-list";
-      return `<div class="rc-field" role="group" aria-labelledby="${id}"><span id="${id}">${label}</span><div class="rc-option-field"><div class="${variant}"${multi ? "" : ` role="radiogroup" aria-labelledby="${id}"`}>${opts}</div>${other}</div></div>`;
+      const listed = multi || !fitsOnOneSegmentedRow;
+      const variant = listed ? "rc-choice rc-choice-list" : "rc-choice";
+      const other = `<label class="rc-other"><input type="${multi ? "checkbox" : "radio"}" name="${attrName}" value="" data-rc-other aria-label="Other"><span>Other</span><input type="text" data-rc-other-text placeholder="${listed ? "Other" : "Your answer"}" aria-label="${otherLabel}"></label>`;
+      return `<div class="rc-field" role="group" aria-labelledby="${id}"><span id="${id}">${label}</span><div class="${variant}"${multi ? "" : ` role="radiogroup" aria-labelledby="${id}"`}>${opts}${other}</div></div>`;
     }
     case "check":
       return `<label class="rc-field rc-check"><input type="checkbox" name="${attrName}"${/^(on|yes|true|checked)$/i.test(extra.trim()) ? " checked" : ""}><span>${label}</span></label>`;

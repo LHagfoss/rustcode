@@ -241,8 +241,16 @@ describe("shorthand catalog", () => {
     expect(out).toContain('type="text" name="q" placeholder="name"');
     expect(out).toContain('data-primary data-rc-send="Apply these filters">Apply</button>');
     expect(out).toContain('<button type="button" data-rc-draft>Add to draft</button>');
-    expect(out).toContain('name="range (other)" aria-label="Range — Other"');
-    expect(out).toContain('name="kind (other)" aria-label="Kind — Other"');
+    expect(out).toContain(
+      '<option value="" data-rc-other>Other…</option></select><input type="text" name="range" data-rc-other-text hidden disabled',
+    );
+    expect(out).toContain(
+      '<span>failed</span></label><label class="rc-other"><input type="radio" name="kind" value="" data-rc-other',
+    );
+    expect(out).toContain(
+      'data-rc-other-text placeholder="Your answer" aria-label="Kind — Other"></label></div></div>',
+    );
+    expect(out).not.toContain("(other)");
     expect(out).toContain('<div class="rc-choice" role="radiogroup"');
   });
 
@@ -251,7 +259,12 @@ describe("shorthand catalog", () => {
     expect(out).toContain('<input type="checkbox" name="teams" value="Core" checked>');
     expect(out).toContain('<input type="checkbox" name="teams" value="Release">');
     expect(out).toContain('<input type="checkbox" name="teams" value="Infra" checked>');
-    expect(out).toContain('name="teams (other)" aria-label="Teams — Other"');
+    expect(out).toContain(
+      '<span>Infra</span></label><label class="rc-other"><input type="checkbox" name="teams" value="" data-rc-other',
+    );
+    expect(out).toContain(
+      'data-rc-other-text placeholder="Other" aria-label="Teams — Other"></label></div></div>',
+    );
   });
 
   test("a choice with long options is a list and keeps commas inside parentheses", () => {
