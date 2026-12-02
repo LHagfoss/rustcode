@@ -31,16 +31,16 @@ import { useThreadRates } from "./useThreadRates";
 
 const FILE_ROWS = 4;
 
-/** A cell of the panel's stat grids: what it says, the number under it, what that number is, and its unit. */
+/** A cell of the panel's stat grid: what it says, the number under it, what that number is, and its unit. */
 type Stat = [label: string, value: string, tip: string, unit?: string];
 
 function StatGrid({ stats }: { stats: readonly Stat[] }) {
   return (
-    <dl className="grid grid-cols-3 gap-2">
+    <dl className="grid grid-cols-2 gap-2">
       {stats.map(([label, value, tip, unit]) => (
         <Tooltip key={label} label={tip}>
-          <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-fill-subtle px-2 py-2">
-            <dd className="truncate font-medium text-body text-fg tabular">
+          <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-fill-subtle px-3 py-2">
+            <dd className="truncate font-medium text-callout text-fg tabular">
               {value}
               {unit && <span className="text-caption font-normal text-fg-muted"> {unit}</span>}
             </dd>
@@ -49,6 +49,21 @@ function StatGrid({ stats }: { stats: readonly Stat[] }) {
         </Tooltip>
       ))}
     </dl>
+  );
+}
+
+/** Two facts about the input a turn read, sharing one row so they stay below the totals. */
+function InputRow({ facts }: { facts: readonly Stat[] }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 rounded-lg bg-fill-subtle px-3 py-2 text-caption text-fg-muted tabular">
+      {facts.map(([label, value, tip]) => (
+        <Tooltip key={label} label={tip}>
+          <span>
+            <span className="font-medium text-fg">{value}</span> {label}
+          </span>
+        </Tooltip>
+      ))}
+    </div>
   );
 }
 
@@ -272,35 +287,37 @@ function ActivitySection({ info, folded, onToggle }: SectionProps) {
     .sort((a, b) => a - b)[0];
   const cost = costOf(info);
   const over = rates && rates.turns > 1 ? `Over the thread's last ${rates.turns} turns` : "This thread";
-  const totals: Stat[] = [
+  const speed = rateValue(rates?.perSecond);
+  const stats: Stat[] = [
     [cost.label, cost.value, cost.tip],
-    ["Worked", fmt.duration(info.totals.workedMs), "Time the agent spent on turns"],
     [
       "Tokens",
       info.totals.tokens === undefined ? "–" : fmt.tokens(info.totals.tokens),
       "Input and output tokens",
     ],
-  ];
-  const pace: Stat[] = [
+    ["Worked", fmt.duration(info.totals.workedMs), "Time the agent spent on turns"],
     [
       "Speed",
-      rateValue(rates?.perSecond),
-      rates?.perSecond === undefined
+      speed,
+      speed === "–"
         ? "How fast the model wrote needs a turn this window watched: a turn replayed from history has no timing of its calls"
         : `${over}: output tokens the model wrote per second of model time. Tool calls and approvals are not in it.`,
-      "tok/s",
+      speed === "–" ? undefined : "tok/s",
     ],
+  ];
+  const input: Stat[] = [
     [
-      "Prompt",
+      "read a turn",
       rates?.promptPerTurn === undefined ? "–" : fmt.tokens(Math.round(rates.promptPerTurn)),
       "Input tokens an average turn read, cached ones included",
     ],
     [
-      "Cached",
+      "cached",
       rates?.cacheShare === undefined ? "–" : percent(rates.cacheShare),
       "The share of that input the harness served from its prompt cache",
     ],
   ];
+  const readInput = rates?.promptPerTurn !== undefined || rates?.cacheShare !== undefined;
   const facts = [
     `${info.counts.messages} message${info.counts.messages === 1 ? "" : "s"}`,
     `${info.counts.tools} tool call${info.counts.tools === 1 ? "" : "s"}`,
@@ -341,8 +358,8 @@ function ActivitySection({ info, folded, onToggle }: SectionProps) {
             </Tooltip>
           </div>
         )}
-        <StatGrid stats={totals} />
-        <StatGrid stats={pace} />
+        <StatGrid stats={stats} />
+        {readInput && <InputRow facts={input} />}
         <p className="px-0.5 pb-1 text-caption text-fg-muted tabular">{facts.join(" · ")}</p>
       </div>
     </Section>
