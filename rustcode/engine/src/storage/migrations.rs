@@ -588,5 +588,5 @@ pub fn run_at_startup() {
 }
 
 #[cfg(test)]
-#[path = "storage_migrations_tests.rs"]
+#[path = "migrations_tests.rs"]
 mod tests;
