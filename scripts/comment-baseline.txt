@@ -510,8 +510,8 @@
 30 apps/desktop/src/ui/MarkdownMedia.tsx
 9 apps/desktop/src/ui/McpAppView.tsx
 2 apps/desktop/src/ui/MergeButton.test.tsx
-13 apps/desktop/src/ui/ModelPicker.test.ts
-95 apps/desktop/src/ui/ModelPicker.tsx
+12 apps/desktop/src/ui/ModelPicker.test.ts
+76 apps/desktop/src/ui/ModelPicker.tsx
 19 apps/desktop/src/ui/NewThreadBanner.tsx
 13 apps/desktop/src/ui/OutsideAgentsPage.tsx
 8 apps/desktop/src/ui/OutsideApprovals.tsx
