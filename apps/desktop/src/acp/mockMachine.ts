@@ -1,7 +1,9 @@
 import { arr, type Json, type JsonObject, num, obj, str } from "./jsonrpc";
 import { MockConfigFiles } from "./mockConfigFiles";
-import { mockSettingsAnswer, mockSettingsSet, withoutSkillContent } from "./mockFixtures";
+import { MOCK_PULLS, mockSettingsAnswer, mockSettingsSet, withoutSkillContent } from "./mockFixtures";
+import { mockGitChanges } from "./mockGit";
 import { EFFORTS, initialHarnesses, RUSTCODE_MODELS, withLast } from "./mockHarnesses";
+import { mockIssuesList } from "./mockIssues";
 import { MockLoops } from "./mockLoops";
 import {
   MOCK_FLEET_PI,
@@ -575,6 +577,15 @@ export class MockMachine {
       return this.receive(JSON.stringify({ jsonrpc: "2.0", id, method: "_rustcode/capabilities" }));
     }
     const method = str(frame.method) ?? "";
+    const reply = (result: Json) => [JSON.stringify({ jsonrpc: "2.0", id, result })];
+    if (method === "_rustcode/pulls")
+      return reply({ list: { provider: "github", hasMore: false, pulls: MOCK_PULLS } });
+    if (method === "_rustcode/issues") return reply(mockIssuesList(obj(frame.params) ?? {}));
+    if (method === "_rustcode/git/changes") {
+      const params = obj(frame.params);
+      const changes = mockGitChanges(str(params?.path) ?? "");
+      return reply(params?.summary === true ? { ...changes, diff: "" } : changes);
+    }
     if (method.startsWith("_rustcode/config/files/")) {
       try {
         const result = this.configFiles.answer(method, obj(frame.params) ?? {});

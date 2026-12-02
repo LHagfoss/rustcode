@@ -34,6 +34,7 @@ import {
   PULL_LIMIT,
   type PullListState,
   prefetchPullDetail,
+  pullScope,
   readPullList,
   usePullDetail,
   usePullList,
@@ -463,7 +464,8 @@ function ChecksSection({ runs }: { runs: PullDetail["checkRuns"] }) {
 function PullView({ cwd, host, number }: { cwd: string; host: string; number: number }) {
   // The row the list already read draws the header at once; the body, the
   // files and the activity come from the detail read behind it.
-  const { detail, summary, error, live } = usePullDetail(cwd, number);
+  const scope = pullScope(host, cwd) ?? cwd;
+  const { detail, summary, error, live } = usePullDetail(scope, number);
   const [reviewing, setReviewing] = useState(false);
   const [working, setWorking] = useState(false);
   const [tab, setTab] = useState<"details" | "guide" | "diff">("details");
@@ -580,12 +582,12 @@ function PullView({ cwd, host, number }: { cwd: string; host: string; number: nu
       )}
       {tab === "diff" && summary && (
         <div className="mt-3">
-          <PullDiff cwd={cwd} local={!host} pull={summary} detail={detail} />
+          <PullDiff cwd={cwd} scope={scope} local={!host} pull={summary} detail={detail} />
         </div>
       )}
       {tab === "guide" && summary && (
         <div className="mt-3">
-          <PullGuide cwd={cwd} pull={summary} body={detail?.body ?? ""} />
+          <PullGuide cwd={cwd} scope={scope} pull={summary} body={detail?.body ?? ""} />
         </div>
       )}
       {tab === "details" && detail && (
@@ -736,16 +738,17 @@ export function PullsPanel() {
   const setViewing = (number: number | null) => setOpened(number === null ? null : { scope, number });
   // The panel paints the last answer for this state at once and refreshes
   // behind it; the skeleton is only for a first read with nothing saved.
-  const { data: pulls, error } = usePullList(cwd, state, { limit: PULL_LIMIT });
+  const source = pullScope(host, cwd);
+  const { data: pulls, error } = usePullList(source, state, { limit: PULL_LIMIT });
   // Only a reload the user asked for spins: a background refresh shows nothing.
   const [asked, setAsked] = useState(false);
-  const intent = useRowIntent(cwd);
+  const intent = useRowIntent(source);
 
   const reload = useCallback(() => {
-    if (!cwd) return;
+    if (!source) return;
     setAsked(true);
-    void readPullList(cwd, state, { limit: PULL_LIMIT, force: true }).finally(() => setAsked(false));
-  }, [cwd, state]);
+    void readPullList(source, state, { limit: PULL_LIMIT, force: true }).finally(() => setAsked(false));
+  }, [source, state]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -765,7 +768,7 @@ export function PullsPanel() {
             value={state}
             onChange={setState}
             // A rest on a state reads it: choosing it then draws rows at once.
-            onIntent={(next) => cwd && void readPullList(cwd, next, { limit: PULL_LIMIT })}
+            onIntent={(next) => source && void readPullList(source, next, { limit: PULL_LIMIT })}
             options={[
               { value: "open", label: "Open" },
               { value: "merged", label: "Merged" },

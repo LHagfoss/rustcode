@@ -36,8 +36,13 @@ const WRITE_TIMEOUT_MS = 250_000;
 const writing = new Map<string, Promise<ReviewGuide | null>>();
 const guideKey = (cwd: string, number: number) => `${cwd}\u0000${number}`;
 
-async function writeGuide(cwd: string, pull: PullRequest, body: string): Promise<ReviewGuide | null> {
-  const answer = await loadPullDiff(cwd, pull.number);
+async function writeGuide(
+  cwd: string,
+  scope: string,
+  pull: PullRequest,
+  body: string,
+): Promise<ReviewGuide | null> {
+  const answer = await loadPullDiff(scope, pull.number);
   if (answer.error) throw new Error(`${pullErrorTitle(answer.error.code)}: ${answer.error.message}`);
   const files: PullDiffFile[] = pullDiffFiles(answer.diff ?? "");
   if (!files.length) throw new Error("The diff is empty.");
@@ -52,11 +57,11 @@ async function writeGuide(cwd: string, pull: PullRequest, body: string): Promise
   return guide;
 }
 
-function startWrite(cwd: string, pull: PullRequest, body: string) {
+function startWrite(cwd: string, scope: string, pull: PullRequest, body: string) {
   const key = guideKey(cwd, pull.number);
   const running = writing.get(key);
   if (running) return running;
-  const promise = writeGuide(cwd, pull, body).finally(() => writing.delete(key));
+  const promise = writeGuide(cwd, scope, pull, body).finally(() => writing.delete(key));
   writing.set(key, promise);
   return promise;
 }
@@ -67,7 +72,18 @@ type GuideState =
   | { status: "unconfigured" }
   | { status: "failed"; error: string };
 
-export function PullGuide({ cwd, pull, body }: { cwd: string; pull: PullRequest; body: string }) {
+export function PullGuide({
+  cwd,
+  scope = cwd,
+  pull,
+  body,
+}: {
+  cwd: string;
+  /** Where the diff is read: `cwd`, or it on the paired computer (`pullScope`). */
+  scope?: string;
+  pull: PullRequest;
+  body: string;
+}) {
   const [guide, setGuide] = useState<ReviewGuide | null>(() => savedGuide(cwd, pull.number));
   const [state, setState] = useState<GuideState>({ status: "idle" });
   const [at, setAt] = useState(0);
@@ -99,7 +115,7 @@ export function PullGuide({ cwd, pull, body }: { cwd: string; pull: PullRequest;
     const running = writing.get(key);
     if (running) follow(running);
   }, [cwd, pull.number, key, follow]);
-  const write = () => follow(startWrite(cwd, pull, body));
+  const write = () => follow(startWrite(cwd, scope, pull, body));
   const stale = !!guide && guide.headSha !== pull.headSha;
   const stop = guide?.stops[Math.min(at, guide.stops.length - 1)];
 

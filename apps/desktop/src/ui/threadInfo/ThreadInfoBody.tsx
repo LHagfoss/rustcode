@@ -104,7 +104,7 @@ export function ThreadInfoBody({ info }: { info: ThreadInfo }) {
       {info.pullsOn && (
         <PullsSection
           cwd={info.repo}
-          remote={!local}
+          host={info.host}
           branch={info.branch}
           folded={isFolded("pulls")}
           onToggle={toggle}

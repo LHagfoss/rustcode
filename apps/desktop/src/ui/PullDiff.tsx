@@ -594,11 +594,14 @@ const PullFile = memo(function PullFile({
 /** The pull request's diff and review conversations, read when the view opens. */
 export function PullDiff({
   cwd,
+  scope = cwd,
   pull,
   detail,
   local = true,
 }: {
   cwd: string;
+  /** Where the diff is read: `cwd`, or it on the paired computer (`pullScope`). */
+  scope?: string;
   pull: PullRequest;
   detail?: PullDetail;
   local?: boolean;
@@ -615,11 +618,11 @@ export function PullDiff({
   const pendingScrollId = useRef<number | null>(null);
   useEffect(() => {
     void runLoad(async () => {
-      const answer = await loadPullDiff(cwd, pull.number);
+      const answer = await loadPullDiff(scope, pull.number);
       if (answer.error) throw new Error(`${pullErrorTitle(answer.error.code)}: ${answer.error.message}`);
       return pullDiffFiles(answer.diff ?? "");
     });
-  }, [cwd, pull.number, runLoad]);
+  }, [scope, pull.number, runLoad]);
   const conversations = useMemo(() => (detail ? reviewConversations(detail) : []), [detail]);
   const orderedConversations = useMemo(
     () => orderedPullConversations(conversations, files ?? []),

@@ -589,6 +589,12 @@ fn every_dispatched_method_matches_its_request_type() {
         "method mismatch for github_issues::IssuesRequest"
     );
     assert!(
+        <git_changes::ChangesRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/git/changes"
+        ),
+        "method mismatch for git_changes::ChangesRequest"
+    );
+    assert!(
         <ports::ListRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
             "_rustcode/ports/list"
         ),

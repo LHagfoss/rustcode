@@ -15,6 +15,7 @@ mod desktop_call;
 mod director;
 mod edit_diff;
 mod extension_dispatch;
+mod git_changes;
 mod github_issues;
 mod harnesses;
 mod hosted;

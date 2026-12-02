@@ -163,6 +163,9 @@ const EXACT_METHODS: &[&str] = &[
     "_rustcode/project/browse",
     "_rustcode/project/create",
     "_rustcode/worktrees/state",
+    "_rustcode/git/state",
+    "_rustcode/git/changes",
+    "_rustcode/issues",
     // The machine fleet's names, versions and last-seen times, exchanged
     // between paired computers (`crate::fleet`): metadata only.
     "_rustcode/environment/sync",
@@ -569,6 +572,9 @@ mod tests {
                 "_rustcode/project/browse",
                 "_rustcode/project/create",
                 "_rustcode/worktrees/state",
+                "_rustcode/git/state",
+                "_rustcode/git/changes",
+                "_rustcode/issues",
                 "_rustcode/environment/sync",
                 "_rustcode/remote/revoke_machine",
                 "_rustcode/machine/exec",
@@ -639,6 +645,9 @@ mod tests {
             "_rustcode/project/browse",
             "_rustcode/project/create",
             "_rustcode/worktrees/state",
+            "_rustcode/git/state",
+            "_rustcode/git/changes",
+            "_rustcode/issues",
             "_rustcode/session/harness",
             "_rustcode/session/move",
             "_rustcode/session/export",
@@ -671,6 +680,7 @@ mod tests {
         for method in [
             "_rustcode/settings/changed",
             "_rustcode/settings/reset",
+            "_rustcode/git/run",
             "_rustcode/threads/changes",
             "_rustcode/createOptions",
             "_rustcode/pending",
