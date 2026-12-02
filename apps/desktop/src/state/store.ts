@@ -181,6 +181,7 @@ export {
 import { AcpConnection, type Inbound, type Json, type JsonObject, obj, RpcError, str } from "../acp/jsonrpc";
 import type { Transport } from "../acp/transport";
 import {
+  activityWaitingCommands,
   byActivity,
   initializeParams,
   isReportUpdate,
@@ -1109,7 +1110,14 @@ export function onSessionActivity(params: unknown) {
   const p = obj(params);
   const id = str(p?.sessionId);
   const state = str(p?.state);
-  if (!id || !get().threads[id]) return;
+  if (!id) return;
+  const waitingCommands = p ? activityWaitingCommands(p) : undefined;
+  if (get().sessions.some((row) => row.id === id && row.waitingCommands !== waitingCommands)) {
+    set((s) => ({
+      sessions: s.sessions.map((row) => (row.id === id ? { ...row, waitingCommands } : row)),
+    }));
+  }
+  if (!get().threads[id]) return;
   const background = typeof p?.background === "number" ? p.background : 0;
   const before = get().threads[id];
   const wokenEnd = state !== "running" && isRunning(before) && isWoken(before);

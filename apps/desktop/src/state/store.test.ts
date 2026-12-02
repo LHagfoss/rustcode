@@ -895,6 +895,17 @@ describe("which thread endings are announced", () => {
   };
   const said = () => useApp.getState().toasts.map((t) => t.text);
 
+  test("background activity updates a thread row before its transcript loads", async () => {
+    const { onSessionActivity } = await import("./store");
+    await stage({});
+    useApp.setState({ sessions: [{ id: "a", cwd: "/p" }] });
+    onSessionActivity({ sessionId: "a", state: "waiting", background: 2 });
+    expect(useApp.getState().sessions[0]?.waitingCommands).toBe(2);
+    expect(useApp.getState().threads.a).toBeUndefined();
+    onSessionActivity({ sessionId: "a", state: "running", background: 1 });
+    expect(useApp.getState().sessions[0]?.waitingCommands).toBeUndefined();
+  });
+
   test("a turn that ends with a background command parked says nothing; the woken turn's end does", async () => {
     const { finishToast, announceFinished } = await import("./store");
     await stage({ a: live("a", { waiting: 2 }) });

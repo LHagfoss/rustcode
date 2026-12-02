@@ -1334,8 +1334,24 @@ async fn dispatch_request(
         "session/list" => {
             let request: ListSessionsRequest = parse_params(params)?;
 
+            let clients = server.clients.clone();
             connection.spawn(async move {
-                match tokio::task::spawn_blocking(move || acp_list_sessions(request)).await {
+                match tokio::task::spawn_blocking(move || {
+                    let mut response = acp_list_sessions(request)?;
+                    let waiting = clients.waiting_commands();
+                    for session in &mut response.sessions {
+                        if let Some(count) = waiting.get(&session.session_id.to_string()) {
+                            session.meta = Some(crate::worktrees::merge_rustcode_meta(
+                                session.meta.take(),
+                                "waitingCommands",
+                                serde_json::json!(count),
+                            ));
+                        }
+                    }
+                    Ok(response)
+                })
+                .await
+                {
                     Ok(Ok(response)) => respond_typed(responder, response),
                     Ok(Err(error)) => responder.respond_with_error(error),
                     Err(error) => responder.respond_with_error(
