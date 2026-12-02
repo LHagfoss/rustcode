@@ -139,6 +139,23 @@ export function foldEnds(rows: readonly FoldBlockRow[]): Record<string, number> 
   return ends;
 }
 
+/**
+ * Which row the harness is writing into, or -1: the row of the last item the turn appended, while
+ * it runs. Taken from the items, not from the last row that holds one, because the rows after a
+ * reply disappear into a fold as the turn works (a run of finished calls reads as one line), and a
+ * row index then named that old reply the live row again after every call, fading its words in
+ * afresh (ui/Transcript.tsx, lib/reveal.ts).
+ */
+export function writingRow(
+  rows: readonly (FoldBlockRow & { item?: TranscriptItem })[],
+  items: readonly TranscriptItem[],
+  running: boolean,
+): number {
+  if (!running) return -1;
+  const id = items.at(-1)?.id;
+  return id === undefined ? -1 : rows.findIndex((row) => row.item?.id === id);
+}
+
 /** Whether an item stays in view when its turn folds. */
 function staysVisible(item: TranscriptItem): boolean {
   return (

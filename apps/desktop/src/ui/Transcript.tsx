@@ -37,6 +37,7 @@ import {
   turnChangeLine,
   turnFoldKey,
   turnItemsByEnd,
+  writingRow,
 } from "../state/fold";
 import { selectOption } from "../state/harness";
 import type { Link } from "../state/orchestration";
@@ -1013,9 +1014,8 @@ export function Transcript({
       f && matches.length ? { ...f, index: (f.index + delta + matches.length) % matches.length } : f,
     );
 
-  // The last row that holds a transcript item: the streaming reply is that one, whatever follows
-  // it (the live foot, an approval, the plan).
-  const lastIndex = rows.findLastIndex((r) => !!r.item);
+  // The row the harness writes into now: the one holding the last item the turn appended.
+  const writingAt = writingRow(rows, thread.items, running);
   // The first render draws no rows: the virtualizer has no scroll element yet and would pick the
   // thread's first rows. `attachScroll` then puts the view at the end, and the second render
   // (still before the first paint) draws the last rows straight away.
@@ -1264,11 +1264,11 @@ export function Transcript({
                       <AssistantRow
                         item={item}
                         threadId={thread.id}
-                        streaming={running && v.index === lastIndex}
+                        streaming={v.index === writingAt}
                         interim={flowRow(rows[v.index + 1])}
                       />
                     ) : item?.kind === "thought" ? (
-                      <ThoughtRow item={item} live={running && !item.done && v.index === lastIndex} />
+                      <ThoughtRow item={item} live={!item.done && v.index === writingAt} />
                     ) : item?.kind === "tool" && (subagentOf(item) || subagentSteps.has(item.id)) ? (
                       <SubagentRow
                         item={item}
