@@ -57,7 +57,8 @@ export type SettingsSection =
   | "orchestration"
   | "voice"
   | "connections"
-  | "capabilities"
+  | "mcp"
+  | "skills"
   | "remote"
   | "outside"
   | "machines"
@@ -77,7 +78,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   "keyboard",
   "agents",
   "orchestration",
-  "capabilities",
+  "mcp",
+  "skills",
   "connections",
   "voice",
   "machines",
@@ -99,6 +101,7 @@ const LEGACY_SECTIONS: Record<string, SettingsSection> = {
   harnesses: "agents",
   engine: "diagnostics",
   advanced: "diagnostics",
+  capabilities: "mcp",
 };
 
 /** A section id as the panel shows it, with the fallbacks a stored old one needs. */

@@ -26,7 +26,8 @@ export const SECTION_KIND: Record<SettingsSection, SettingKind> = {
   orchestration: "server",
   voice: "machine",
   connections: "machine",
-  capabilities: "server",
+  mcp: "server",
+  skills: "server",
   remote: "machine",
   outside: "machine",
   machines: "machine",
@@ -81,8 +82,8 @@ const ROW_KINDS: { section: SettingsSection; title: string; kind: SettingKind }[
   { section: "connections", title: "GitHub", kind: "machine" },
   { section: "connections", title: "Model accounts", kind: "machine" },
   // Skills and MCP servers are server settings, listed per machine.
-  { section: "capabilities", title: "MCP servers", kind: "server" },
-  { section: "capabilities", title: "Skills", kind: "server" },
+  { section: "mcp", title: "MCP servers", kind: "server" },
+  { section: "skills", title: "Skills", kind: "server" },
   // The rest of the machine-only pages.
   { section: "remote", title: "Share this computer's threads with a phone", kind: "machine" },
   { section: "remote", title: "Gateway address", kind: "machine" },

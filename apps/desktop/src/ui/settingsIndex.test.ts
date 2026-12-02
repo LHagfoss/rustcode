@@ -69,6 +69,8 @@ describe("settings search", () => {
     // nothing else moved.
     expect(settingsSection("harnesses")).toBe("agents");
     expect(settingsSection("engine")).toBe("diagnostics");
+    expect(settingsSection("capabilities")).toBe("mcp");
+    expect(settingsSection("skills")).toBe("skills");
     expect(settingsSection("advanced")).toBe("diagnostics");
     expect(settingsSection("usage")).toBe("usage");
     expect(settingsSection("orchestration")).toBe("orchestration");
