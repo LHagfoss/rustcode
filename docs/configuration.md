@@ -662,7 +662,7 @@ overridden; any other key is refused.
 `merge-when-green` (Settings › General › *Merge pull requests when checks
 pass*): when a worktree thread opens a pull request and RustCode links it, the
 engine waits for every check except the advisory ones and squash-merges it, as
-`merge_when_green` does (`rustcode/engine/src/pull_auto_merge.rs`). The link
+`merge_when_green` does (`rustcode/engine/src/pull/auto_merge.rs`). The link
 tells the thread the outcome, and the merge settles the thread and removes its
 worktree. After a failing check it waits up to two hours for a new head (the
 thread's fix) and tries again, three times at most. A thread in the main

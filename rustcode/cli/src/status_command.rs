@@ -36,7 +36,7 @@ fn collect() -> Value {
     let cwd = std::env::current_dir().ok();
     let git_branch = cwd
         .as_deref()
-        .and_then(rustcode::pull_requests::current_branch);
+        .and_then(rustcode::pull::requests::current_branch);
     let orchestrator_socket = std::env::var(rustcode::cli_bridge::SOCKET_ENV)
         .ok()
         .map(|value| value.trim().to_owned())

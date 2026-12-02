@@ -19,7 +19,7 @@ pub(crate) struct PullWatchStartRequest {
     pub cwd: std::path::PathBuf,
     pub number: u64,
     #[serde(default)]
-    pub interests: Option<crate::pull_watch::Interests>,
+    pub interests: Option<crate::pull::watch::Interests>,
     #[serde(default)]
     pub link: bool,
     #[serde(default)]
@@ -116,13 +116,13 @@ pub(crate) struct ThreadDeleteRequest {
 )]
 #[notification(method = "_rustcode/pulls/watch")]
 pub(crate) struct PullWatchNotification {
-    pub watch: crate::pull_watch::Watch,
-    pub events: Vec<crate::pull_watch::WatchEvent>,
+    pub watch: crate::pull::watch::Watch,
+    pub events: Vec<crate::pull::watch::WatchEvent>,
 }
 
 /// Lists pull watches, settling any whose thread is already marked `done`.
-pub(super) fn list_pull_watches(session_id: Option<&str>) -> Vec<crate::pull_watch::Watch> {
-    let Some(store) = crate::pull_watch::WatchStore::default_store() else {
+pub(super) fn list_pull_watches(session_id: Option<&str>) -> Vec<crate::pull::watch::Watch> {
+    let Some(store) = crate::pull::watch::WatchStore::default_store() else {
         return Vec::new();
     };
     let list = store.list(session_id);
@@ -150,7 +150,7 @@ pub(super) fn start_pull_watching(clients: &clients::Clients) {
     if STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
         return;
     }
-    let Some(store) = crate::pull_watch::WatchStore::default_store() else {
+    let Some(store) = crate::pull::watch::WatchStore::default_store() else {
         return;
     };
     let notify = clients.clone();
@@ -165,7 +165,7 @@ pub(super) fn start_pull_watching(clients: &clients::Clients) {
             }
             // A link can already have pending events when it is created.
             // Forward those as well as events written by another engine.
-            for (watch, events) in crate::pull_watch::unannounced(&store.load(), &mut announced) {
+            for (watch, events) in crate::pull::watch::unannounced(&store.load(), &mut announced) {
                 if crate::thread_status::is_settled(&watch.session_id) {
                     let _ = store.settle(&watch.session_id);
                     continue;
@@ -176,7 +176,7 @@ pub(super) fn start_pull_watching(clients: &clients::Clients) {
                 );
             }
             if lease.is_some() {
-                crate::pull_watch::check_due(&store, |watch, events| {
+                crate::pull::watch::check_due(&store, |watch, events| {
                     // A worktree thread whose pull request merged is done.
                     crate::thread_status::on_pull_watch(watch);
                     if crate::thread_status::is_settled(&watch.session_id) {
@@ -197,7 +197,7 @@ pub(super) fn start_pull_watching(clients: &clients::Clients) {
                     );
                 })
                 .await;
-                crate::pull_outcomes::follow_settled(&mut followed).await;
+                crate::pull::outcomes::follow_settled(&mut followed).await;
                 // A worktree thread whose own pull request merged no longer
                 // needs its checkout: remove it, as `cleanup_worktree` would.
                 crate::worktrees::clean_merged(&store.load(), &mut cleaned).await;
@@ -406,7 +406,7 @@ pub(crate) struct PullReviewRequest {
     #[serde(default)]
     pub body: String,
     #[serde(default)]
-    pub comments: Vec<crate::pull_requests::ReviewComment>,
+    pub comments: Vec<crate::pull::requests::ReviewComment>,
 }
 
 /// The repository's newest issues and pull requests, for `#` completion in a
@@ -438,5 +438,5 @@ pub(crate) struct PullThreadRequest {
     #[serde(default)]
     pub repository: String,
     pub number: u64,
-    pub action: crate::pull_requests::ThreadAction,
+    pub action: crate::pull::requests::ThreadAction,
 }

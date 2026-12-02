@@ -451,7 +451,7 @@ async fn create_pr(path: &Path, request: &RunRequest) -> Result<(String, String)
         args.push("--draft".into());
     }
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let printed = crate::pull_requests::gh(path, &args, None)
+    let printed = crate::pull::requests::gh(path, &args, None)
         .await
         .map_err(|error| GitError::new(error.code, error.message))?;
     let printed = String::from_utf8_lossy(&printed).into_owned();

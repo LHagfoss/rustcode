@@ -1314,7 +1314,7 @@ pub(crate) async fn cleanup_resolving_rename(
 ) -> Result<Result<Value, WorktreeError>, tokio::task::JoinError> {
     let probe = path.clone();
     let renamed =
-        match tokio::task::spawn_blocking(move || crate::pull_requests::current_branch(&probe))
+        match tokio::task::spawn_blocking(move || crate::pull::requests::current_branch(&probe))
             .await
         {
             Ok(Some(now))
@@ -1322,7 +1322,7 @@ pub(crate) async fn cleanup_resolving_rename(
                     .as_deref()
                     .is_some_and(|asked| !asked.trim().is_empty() && asked != now) =>
             {
-                match crate::pull_requests::for_branch(&path, &now).await {
+                match crate::pull::requests::for_branch(&path, &now).await {
                     Ok(Some(pull)) => Some(RenamedPull {
                         branch: now,
                         number: Some(pull.number),
@@ -1354,7 +1354,7 @@ pub(crate) async fn cleanup_resolving_rename(
 /// reviews) never removes its own work, and neither does a commit made after
 /// the merge.
 pub(crate) fn merged_cleanup_due(
-    snapshot: &crate::pull_watch::Snapshot,
+    snapshot: &crate::pull::watch::Snapshot,
     worktree_head: &str,
 ) -> bool {
     snapshot.state == "merged"
@@ -1371,7 +1371,7 @@ pub(crate) fn merged_cleanup_due(
 /// every other thread is tried once per engine, so a refusal is not retried
 /// every 30 seconds.
 pub(crate) async fn clean_merged(
-    watches: &[crate::pull_watch::Watch],
+    watches: &[crate::pull::watch::Watch],
     tried: &mut std::collections::HashSet<String>,
 ) {
     use crate::thread_status::Status;
@@ -2329,7 +2329,7 @@ pub(crate) mod tests {
 
     #[test]
     fn only_a_worktree_at_its_merged_head_is_cleaned_up() {
-        let snapshot = |state: &str, head: &str| crate::pull_watch::Snapshot {
+        let snapshot = |state: &str, head: &str| crate::pull::watch::Snapshot {
             state: state.to_owned(),
             head: head.to_owned(),
             ..Default::default()

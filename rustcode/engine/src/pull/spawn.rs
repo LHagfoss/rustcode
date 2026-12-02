@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use crate::pull_requests::PullError;
+use crate::pull::requests::PullError;
 
 /// The error for a `gh` spawn that failed with "not found". On macOS and
 /// Linux a missing working folder, such as a removed worktree, fails the same
@@ -41,7 +41,7 @@ mod tests {
     async fn gh_in_a_removed_folder_says_the_folder_is_gone() {
         let dir = tempfile::tempdir().unwrap();
         let gone = dir.path().join("removed-worktree");
-        let error = crate::pull_requests::gh(&gone, &["--version"], None)
+        let error = crate::pull::requests::gh(&gone, &["--version"], None)
             .await
             .unwrap_err();
         assert_eq!(error.code, "folder_missing", "{error:?}");
