@@ -197,6 +197,7 @@ describe("what the thread shows", () => {
       ),
     ).toBe("Compacted automatically: Codex summarized the conversation to free the context window.");
     expect(automaticCompactionText("Compacted automatically.")).toBe("Compacted automatically.");
+    expect(automaticCompactionText("Context compacted.")).toBe("Compacted automatically.");
   });
 
   test("the divider says RustCode started the compaction, and why", () => {

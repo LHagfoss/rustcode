@@ -25,7 +25,7 @@ pub(crate) fn online_retry(command: &[String], error: &str) -> Option<Vec<String
     )
 }
 
-pub(crate) fn with_pi_steering(harness: &super::ResolvedHarness) -> std::borrow::Cow<'_, [String]> {
+pub(crate) fn with_pi_adapter(harness: &super::ResolvedHarness) -> std::borrow::Cow<'_, [String]> {
     use base64::Engine as _;
     use std::borrow::Cow;
 
@@ -34,7 +34,7 @@ pub(crate) fn with_pi_steering(harness: &super::ResolvedHarness) -> std::borrow:
             if harness.id == "pi" && program == "npx" && package == super::PI_ACP =>
         {
             let loader =
-                base64::engine::general_purpose::STANDARD.encode(include_str!("pi_steering.mjs"));
+                base64::engine::general_purpose::STANDARD.encode(include_str!("pi_adapter.mjs"));
             let mut command = harness.command.clone();
             command.insert(
                 1,

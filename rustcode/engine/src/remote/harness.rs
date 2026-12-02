@@ -563,8 +563,20 @@ impl HarnessMirror {
         match update {
             SessionUpdate::AgentMessageChunk(chunk) => {
                 if let ContentBlock::Text(text) = &chunk.content {
-                    state.live.push_str(&text.text);
-                    state.touch();
+                    match crate::harness::compaction::phase(chunk.meta.as_ref()) {
+                        Some("completed") => {
+                            state.flush_reply();
+                            state.push(ChatMessage::new(
+                                crate::harness::compaction::ROLE,
+                                text.text.clone(),
+                            ));
+                        }
+                        Some(_) => {}
+                        None => {
+                            state.live.push_str(&text.text);
+                            state.touch();
+                        }
+                    }
                 }
             }
             SessionUpdate::AgentThoughtChunk(chunk) => {
@@ -1408,6 +1420,38 @@ mod tests {
         let last = snapshot.transcript.last().expect("the reply was kept");
         assert_eq!(last.role, "assistant");
         assert_eq!(last.content.text, "hi there");
+    }
+
+    #[test]
+    fn compaction_is_a_notice_instead_of_part_of_the_remote_reply() {
+        use crate::acp::usage::{CompactionPhase, compaction_progress_card};
+
+        let mirror = mirror();
+        mirror.note_prompt("continue");
+        mirror.sync_turn(true);
+        mirror.observe(&text_chunk("Before"));
+        mirror.observe(&compaction_progress_card(
+            CompactionPhase::Started,
+            "Compacting context…".to_owned(),
+        ));
+        mirror.observe(&crate::harness::compaction::completed_notice());
+        mirror.observe(&text_chunk("After"));
+
+        let snapshot = mirror.snapshot(&registration(), 1, &ProjectionLimits::default());
+        let rows: Vec<_> = snapshot
+            .transcript
+            .iter()
+            .map(|message| (message.role.as_str(), message.content.text.as_str()))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("user", "continue"),
+                ("assistant", "Before"),
+                ("compaction", "Context compacted."),
+            ]
+        );
+        assert_eq!(snapshot.turn.unwrap().live_response.text, "After");
     }
 
     #[test]

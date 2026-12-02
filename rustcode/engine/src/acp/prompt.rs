@@ -758,13 +758,17 @@ pub(crate) async fn run_prompt(
                     }
                     // It did not compact (too short, stale, the summary
                     // failed): the reason ends the "Compacting" line.
-                    (None, _, _) if compacting => super::usage::compaction_progress_card(
-                        super::usage::CompactionPhase::Failed,
-                        reply
-                            .trim_start_matches("**Compact**")
-                            .trim_start()
-                            .to_owned(),
-                    ),
+                    (None, _, _) if compacting => {
+                        let reason = reply.trim_start_matches("**Compact**").trim_start();
+                        crate::harness::compact_noop::nothing_to_compact(reason).unwrap_or_else(
+                            || {
+                                super::usage::compaction_progress_card(
+                                    super::usage::CompactionPhase::Failed,
+                                    reason.to_owned(),
+                                )
+                            },
+                        )
+                    }
                     (None, SessionUpdate::AgentMessageChunk(chunk), Some(meta)) => {
                         SessionUpdate::AgentMessageChunk(chunk.meta(meta))
                     }

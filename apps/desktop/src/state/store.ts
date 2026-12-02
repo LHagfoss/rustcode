@@ -1313,10 +1313,8 @@ function onSessionUpdate(params: JsonObject) {
   // A compaction the app sent for the thread's own good says so, whichever
   // harness produced the card. The card's before → after comes from the usage
   // the meter keeps (`autoCompactBeforeUsage`).
-  // The harness's own "started" and "failed" are not the card: a failure ends the compaction
-  // without the "Compacted automatically" notice that would follow a quiet turn.
   if (update.kind === "compaction" && update.phase !== "started" && noteCompactionCard(sessionId)) {
-    if (update.phase !== "failed") update = { ...update, text: automaticCompactionText(update.text) };
+    if (update.phase === "completed") update = { ...update, text: automaticCompactionText(update.text) };
   }
   if (update.kind === "commands") {
     // The thread's own list, and the harness's last one for the next new thread on it.

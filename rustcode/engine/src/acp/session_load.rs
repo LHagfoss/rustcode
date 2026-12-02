@@ -237,6 +237,13 @@ pub(super) fn replay_history_updates_with_compaction(
     let mut updates = Vec::new();
     for (index, message) in history.iter().enumerate() {
         match message.role.as_str() {
+            role if role == crate::harness::compaction::ROLE => {
+                updates.push(super::usage::compaction_card(
+                    None,
+                    None,
+                    Some(message.content.clone()),
+                ));
+            }
             role if role == crate::harness::handoff::ROLE => {
                 updates.extend(crate::harness::handoff::divider(message));
             }
