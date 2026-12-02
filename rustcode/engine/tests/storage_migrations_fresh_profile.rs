@@ -11,10 +11,10 @@
 use std::fs;
 use std::path::Path;
 
-use rustcode::storage_migrations::{self, CheckpointState, RunOutcome, checkpoint_path, status};
+use rustcode::storage::migrations::{self, CheckpointState, RunOutcome, checkpoint_path, status};
 
 fn shipped_ids() -> Vec<String> {
-    storage_migrations::MIGRATIONS
+    migrations::MIGRATIONS
         .iter()
         .map(|migration| migration.id.to_owned())
         .collect()
@@ -50,7 +50,7 @@ fn a_fresh_profile_records_its_checkpoint_and_a_restart_reruns_nothing() {
     fs::create_dir_all(&fresh).unwrap();
     let shipped = shipped_ids();
 
-    let applied = match storage_migrations::run_pending(&fresh) {
+    let applied = match migrations::run_pending(&fresh) {
         RunOutcome::Applied(applied) => applied,
         other => panic!("a fresh profile must run the shipped steps, got {other:?}"),
     };
@@ -73,10 +73,7 @@ fn a_fresh_profile_records_its_checkpoint_and_a_restart_reruns_nothing() {
 
     // A clean restart on the same profile: no step runs and nothing is
     // rewritten, so the checkpoint did persist.
-    assert_eq!(
-        storage_migrations::run_pending(&fresh),
-        RunOutcome::UpToDate
-    );
+    assert_eq!(migrations::run_pending(&fresh), RunOutcome::UpToDate);
     assert_eq!(fs::read_to_string(&path).unwrap(), recorded);
     assert_eq!(status(&fresh).pending().count(), 0);
 }

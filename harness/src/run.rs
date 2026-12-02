@@ -120,7 +120,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     // Apply user-data migrations a newer release introduced, once, before
     // anything reads the config directory (#2599). A failure is reported and
     // retried next start; it never stops startup.
-    rustcode::storage_migrations::run_at_startup();
+    rustcode::storage::migrations::run_at_startup();
 
     if let Some(crate::cli::Commands::Remote {
         command: crate::cli::RemoteCommands::SessionOwner { session_id },

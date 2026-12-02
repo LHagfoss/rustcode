@@ -404,7 +404,7 @@ fn run_storage_command(
                 eprintln!("Configuration directory is unavailable.");
                 std::process::exit(1);
             };
-            let status = rustcode::storage_migrations::status(&config_dir);
+            let status = rustcode::storage::migrations::status(&config_dir);
             if *json {
                 println!("{}", serde_json::to_string_pretty(&status)?);
             } else {
@@ -416,7 +416,7 @@ fn run_storage_command(
                 eprintln!("Configuration directory is unavailable.");
                 std::process::exit(1);
             };
-            let usage = rustcode::storage_report::usage(&config_dir);
+            let usage = rustcode::storage::report::usage(&config_dir);
             if *json {
                 println!("{}", serde_json::to_string_pretty(&usage)?);
             } else {
@@ -428,11 +428,11 @@ fn run_storage_command(
                 eprintln!("Configuration directory is unavailable.");
                 std::process::exit(1);
             };
-            let plan = rustcode::storage_cleanup::plan(
+            let plan = rustcode::storage::cleanup::plan(
                 &config_dir,
-                rustcode::storage_cleanup::Policy::default(),
+                rustcode::storage::cleanup::Policy::default(),
             );
-            let result = apply.then(|| rustcode::storage_cleanup::apply(&plan));
+            let result = apply.then(|| rustcode::storage::cleanup::apply(&plan));
             if *json {
                 println!(
                     "{}",
@@ -1004,7 +1004,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    rustcode::storage_migrations::run_at_startup();
+    rustcode::storage::migrations::run_at_startup();
     if heals_service_at_start(cli_args.command.as_ref()) {
         rustcode::service::server_service::heal_at_startup();
     }
