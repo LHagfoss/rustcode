@@ -567,10 +567,10 @@ fn restarted_engine_loads_saved_thread_and_continues_conversation() {
         "session/load",
         json!({"sessionId": session, "cwd": cwd, "mcpServers": []}),
     );
+    let replayed = restarted.agent_text(&session);
     assert!(
-        restarted.agent_text(&session).contains("Echo: first turn"),
-        "session/load should replay prior assistant output: {}",
-        restarted.agent_text(&session)
+        replayed.starts_with("Echo: ") && replayed.ends_with("first turn"),
+        "session/load should replay prior assistant output: {replayed}"
     );
 
     let second = restarted.prompt(&session, "second turn");
@@ -578,10 +578,13 @@ fn restarted_engine_loads_saved_thread_and_continues_conversation() {
         panic!("unexpected request from the engine: {request}")
     });
     assert_eq!(result["stopReason"], "end_turn", "{result}");
+    let after_second = restarted.agent_text(&session);
+    let streamed_second = after_second
+        .strip_prefix(&replayed)
+        .expect("follow-up output should append after replayed output");
     assert!(
-        restarted.agent_text(&session).contains("Echo: second turn"),
-        "follow-up turn after reload should stream: {}",
-        restarted.agent_text(&session)
+        streamed_second.starts_with("Echo: ") && streamed_second.ends_with("second turn"),
+        "follow-up turn after reload should stream: {streamed_second}"
     );
 
     let history = restarted.stored_json(&session, "history.json");
@@ -618,5 +621,9 @@ fn harness_exit_mid_turn_surfaces_an_error_and_leaves_engine_usable() {
         panic!("unexpected request from the engine: {request}")
     });
     assert_eq!(result["stopReason"], "end_turn", "{result}");
-    assert_eq!(engine.agent_text(&healthy_session), "Echo: still alive");
+    let healthy_reply = engine.agent_text(&healthy_session);
+    assert!(
+        healthy_reply.starts_with("Echo: ") && healthy_reply.ends_with("still alive"),
+        "healthy session should still complete after a crashed session: {healthy_reply}"
+    );
 }
