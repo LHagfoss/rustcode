@@ -78,6 +78,11 @@ Where both words appear today they mean the same:
 | `/session` | (unchanged command name) | Slash commands keep their names |
 | `SessionStore`, `selectedSession`, `session_id` | (unchanged) | Internal code identifiers |
 
+## To-dos
+
+Use **to-dos** for the thread’s ordered list of work items. ACP calls the list a
+`plan`. The MCP tool is `thread_todos` and the CLI command is `rc threads todos`.
+
 ## Machine
 
 A computer a thread can run on is a **machine**, in the apps, the docs, the

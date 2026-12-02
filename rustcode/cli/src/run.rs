@@ -1165,6 +1165,12 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     if let Some(crate::cli::Commands::Sessions { command }) = cli_args.command.as_ref() {
         match command {
+            Some(crate::cli::SessionCommands::Todos { id, set }) => {
+                if let Err(error) = crate::thread_todos_command::run(id, set.as_deref()) {
+                    eprintln!("{error}");
+                    std::process::exit(1);
+                }
+            }
             Some(crate::cli::SessionCommands::Export { id, out }) => {
                 run_session_export(id.as_deref(), out.as_deref());
             }

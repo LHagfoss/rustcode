@@ -1503,6 +1503,7 @@ pub const TOOLS: &[Tool] = &[
     misc::ANSWER_REQUEST,
     misc::ORGANIZE_THREADS,
     misc::THREAD_USAGE,
+    misc::THREAD_TODOS,
     misc::QUERY_DATA,
     misc::READ_ACTIVITY,
     misc::MANAGE_QUEUE,

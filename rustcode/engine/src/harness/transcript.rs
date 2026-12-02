@@ -865,6 +865,13 @@ pub(crate) fn without_startup_banner(history: &[ChatMessage]) -> &[ChatMessage] 
     }
 }
 
+pub(crate) fn latest_plan(history: &[ChatMessage]) -> Option<Plan> {
+    history.iter().rev().find_map(|message| {
+        let record = message.tool_result.as_ref()?;
+        (record.tool_name == PLAN_TOOL).then(|| parse_checklist(&message.content))
+    })
+}
+
 /// The updates that show a recorded external transcript again: text as the
 /// built-in replay sends it, each tool call as one finished card, each plan
 /// as a `plan`.

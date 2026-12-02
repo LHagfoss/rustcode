@@ -55,7 +55,15 @@ pub(crate) async fn answer(
         AgentsAction::History { id } => history(&*state.lock().await, id, cwd),
         AgentsAction::Send { id, text } => send(state, client, id, text).await,
         AgentsAction::Cancel { id } => cancel(state, id).await,
-        AgentsAction::Plan => Ok(plan(&*state.lock().await)),
+        AgentsAction::Plan => {
+            let mut state = state.lock().await;
+            if let Ok(Some(todos)) =
+                crate::orchestration::thread_todos::load(&state.active_session_id)
+            {
+                state.todos = todos;
+            }
+            Ok(plan(&state))
+        }
     }
 }
 

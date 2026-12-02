@@ -42,6 +42,18 @@ const DONE_TURN = {
 
 export const CASES: Case[] = [
   {
+    id: "read-another-threads-todos",
+    source: "thread_todos description and thread to-dos CLI/MCP feature",
+    prompt: "What are the remaining to-dos on thread thread-example? Just read them.",
+    results: {
+      thread_todos:
+        '{"todos":[{"content":"Review changes","status":"pending","priority":"medium"}],"writable":true}',
+    },
+    checks: {
+      calls: [{ tool: "thread_todos", args: { thread_id: "thread-example" }, lacks: ["todos"] }],
+    },
+  },
+  {
     id: "usage-on-another-machine",
     source: "thread_usage description: one machine's store; other_machines and `machine`",
     prompt: "How many tokens have I spent on pi with DeepSeek this month?",

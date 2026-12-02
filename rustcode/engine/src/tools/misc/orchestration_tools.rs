@@ -1038,3 +1038,35 @@ pub const MANAGE_QUEUE: Tool = Tool {
     capabilities: &[ToolCapability::UserInteraction],
     safety: ToolSafety::Interactive,
 };
+
+pub const THREAD_TODOS: Tool = Tool {
+    name: crate::orchestration::THREAD_TODOS,
+    description: "Read a thread's to-dos. Omit thread_id for your own thread, or pass the target thread's id and its machine from list_machines if remote. Omit todos to read. Pass the entire ordered todos array to replace the list, or [] to clear it. Only the built-in RustCode harness supports replacements. External harnesses expose the latest plan they reported. Use this for explicit requests about thread to-dos.",
+    arguments: r#"{"session_id":"thread-id"}"#,
+    handler: orchestration_unavailable,
+    requires_confirmation: false,
+    schema: || {
+        serde_json::json!({
+            "type": "object",
+            "properties": {
+                "session_id": {"type": "string", "description": "Thread id. Omit for the calling thread."},
+                "machine": {"type": "string", "description": "A paired machine's id or name."},
+                "todos": {"type": "array", "description": "The complete replacement list. Omit to read.", "items": {
+                    "type": "object",
+                    "properties": {
+                        "id": {"type": "string"},
+                        "content": {"type": "string", "minLength": 1},
+                        "status": {"type": "string", "enum": crate::app::TODO_STATUSES},
+                        "priority": {"type": "string", "enum": crate::app::TODO_PRIORITIES},
+                        "blocked_reason": {"type": "string"}
+                    },
+                    "required": ["content"],
+                    "additionalProperties": false
+                }}
+            },
+            "additionalProperties": false
+        })
+    },
+    capabilities: &[ToolCapability::UserInteraction],
+    safety: ToolSafety::Interactive,
+};

@@ -55,6 +55,7 @@ mod streaming;
 mod switch_to_builtin;
 mod telemetry;
 mod themes;
+mod thread_todos;
 pub(crate) mod usage;
 pub(crate) mod workflows;
 mod worktree_scripts;
@@ -739,6 +740,7 @@ impl AcpServer {
         // `/remote` in a terminal and Settings › Remote access here are one
         // switch.
         if !self.auto_sharing.swap(true, Ordering::AcqRel) {
+            thread_todos::watch(self.sessions.clone(), self.clients.clone());
             let autosharer = self.clone();
             tokio::spawn(async move {
                 let mut interval = tokio::time::interval(std::time::Duration::from_secs(2));
