@@ -1,7 +1,7 @@
 import { basename, join } from "../lib/paths";
 import { appPlatform, fileManagerName } from "../lib/platform";
 
-// Settings › Capabilities: skills and MCP servers in one place, through the
+// Settings › MCP Servers and Settings › Skills, through the
 // engine process that runs them (`_rustcode/capabilities*`), so a status
 // is never a guess. Skills by where they come from, each with its file;
 // servers with their state, tools, errors and log lines.
@@ -110,7 +110,10 @@ function useCapabilities(host: string, version: number) {
   return { data, error, reload: load, run };
 }
 
-export function CapabilitiesPage() {
+type CapabilitySection = "mcp" | "skills";
+
+export function CapabilitiesPage({ section }: { section: CapabilitySection }) {
+  const items = section === "mcp" ? "MCP servers" : "skills";
   useLoadScopeSettings();
   const { targets, writes, machines } = useScope();
   const [filter, setFilter] = useState("");
@@ -172,8 +175,8 @@ export function CapabilitiesPage() {
           <input
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
-            placeholder="Filter skills and servers"
-            aria-label="Filter skills and servers"
+            placeholder={`Filter ${items}`}
+            aria-label={`Filter ${items}`}
             {...noTextHelpers}
             className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-fg-faint"
           />
@@ -181,10 +184,10 @@ export function CapabilitiesPage() {
       </div>
       {online.length === 0 && (
         <p className="mb-6 rounded-lg bg-warning/10 px-3 py-2 text-callout">
-          No connected machine. Add one in Settings › Machines to read or change its skills and MCP servers.
+          No connected machine. Add one in Settings › Machines to read or change its {items}.
         </p>
       )}
-      {writes.length > 1 && (
+      {section === "mcp" && writes.length > 1 && (
         <Group
           title="Add to all machines"
           action={
@@ -207,6 +210,7 @@ export function CapabilitiesPage() {
       {targets.map((machine, index) => (
         <MachineCapabilities
           key={machine.host || "local"}
+          section={section}
           machine={machine}
           others={machines.filter((other) => other.host !== machine.host && other.online)}
           filter={q}
@@ -220,8 +224,9 @@ export function CapabilitiesPage() {
   );
 }
 
-/** One machine's two sections, under its name when the page shows more than one. */
+/** One machine's settings, under its name when the page shows more than one. */
 function MachineCapabilities({
+  section,
   machine,
   others,
   filter,
@@ -230,6 +235,7 @@ function MachineCapabilities({
   last,
   onChanged,
 }: {
+  section: CapabilitySection;
   machine: { host: string; name: string; online: boolean; local: boolean };
   others: { host: string; name: string; online: boolean; local: boolean }[];
   filter: string;
@@ -243,7 +249,7 @@ function MachineCapabilities({
     return (
       <Group title={showName ? machine.name : undefined}>
         <Row
-          title="Offline — keeps its skills and servers"
+          title={`Offline — keeps its ${section === "mcp" ? "MCP servers" : "skills"}`}
           subtitle="Connect the machine in Settings › Machines to read or change them."
         />
       </Group>
@@ -252,15 +258,18 @@ function MachineCapabilities({
   return (
     <div className={cx(!last && "mb-8")}>
       {showName && <SectionTitle title={machine.local ? "This machine" : machine.name} />}
-      <McpSection data={data} filter={filter} run={run} others={others} onChanged={onChanged} />
-      <SkillsSection
-        data={data}
-        filter={filter}
-        run={run}
-        host={machine.host}
-        others={others}
-        onChanged={onChanged}
-      />
+      {section === "mcp" ? (
+        <McpSection data={data} filter={filter} run={run} others={others} onChanged={onChanged} />
+      ) : (
+        <SkillsSection
+          data={data}
+          filter={filter}
+          run={run}
+          host={machine.host}
+          others={others}
+          onChanged={onChanged}
+        />
+      )}
     </div>
   );
 }

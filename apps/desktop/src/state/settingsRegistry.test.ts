@@ -30,7 +30,8 @@ describe("setting kinds", () => {
     expect(rowKind("orchestration", "Delegation")).toBe("server");
     expect(rowKind("voice", "Voice")).toBe("machine");
     expect(rowKind("voice", "Computer use")).toBe("machine");
-    expect(rowKind("capabilities", "MCP servers")).toBe("server");
+    expect(rowKind("mcp", "MCP servers")).toBe("server");
+    expect(rowKind("skills", "Skills")).toBe("server");
     expect(rowKind("connections", "GitHub")).toBe("machine");
     expect(rowKind("general", "Default project folder")).toBe("machine");
     expect(rowKind("remote", "Gateway address")).toBe("machine");

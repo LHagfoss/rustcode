@@ -76,6 +76,7 @@ import { AddHarnessPanel } from "./HarnessCatalog";
 import {
   ArrowLeft,
   Blocks,
+  BookOpen,
   ChartColumn,
   Check,
   Gauge,
@@ -177,7 +178,8 @@ const NAV: { heading?: string; pages: Page[] }[] = [
     pages: [
       { id: "agents", label: "Harnesses", icon: Layers },
       { id: "orchestration", label: "Delegation", icon: Network },
-      { id: "capabilities", label: "Capabilities", icon: Blocks },
+      { id: "mcp", label: "MCP Servers", icon: Blocks },
+      { id: "skills", label: "Skills", icon: BookOpen },
       { id: "connections", label: "Connections", icon: KeyRound },
       { id: "voice", label: "Voice & computer use", icon: Mic },
     ],
@@ -1197,7 +1199,9 @@ export function SettingsPage() {
                 {section === "orchestration" && <OrchestrationPage />}
                 {section === "voice" && <VoicePage />}
                 {section === "connections" && <ConnectionsPage />}
-                {section === "capabilities" && <CapabilitiesPage />}
+                {(section === "mcp" || section === "skills") && (
+                  <CapabilitiesPage key={section} section={section} />
+                )}
                 {section === "remote" && <RemoteAccessPage />}
                 {section === "outside" && <OutsideAgentsPage />}
                 {section === "machines" &&

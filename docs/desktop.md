@@ -220,7 +220,7 @@ machine's skills, themes and commands here once without following, like
 `rc config sync from <machine>` (docs/configuration.md). Beyond those, only
 the Shared rows move; credentials, accounts, local paths and app preferences
 stay put. A server-setting page — General's server rows,
-Harnesses and Capabilities — starts with **Applying to**: This machine (the
+Harnesses, MCP Servers and Skills — starts with **Applying to**: This machine (the
 default), one paired machine, or All machines, and the choice persists across
 pages (`src/state/settingsScope.ts`). A row whose connected machines disagree
 shows **Mixed** with a layers mark; its hover card lists each machine's value.
@@ -281,7 +281,7 @@ project's default. Every control applies at once: the row and the app change
 first and the server confirms, and a machine that refuses goes back with a
 toast (`useScopedSetting` in `src/state/settingsScope.ts`).
 
-Skills and MCP servers are listed per machine under Capabilities. **Add server
+Skills and MCP servers are listed per machine on their own Settings pages. **Add server
 to all** adds an MCP definition to every connected machine; **Copy to ‹machine›**
 on a row copies its definition. Values of MCP environment variables and
 headers never travel: the machine you type them on keeps them, the others get
@@ -1500,7 +1500,7 @@ composer's keys stay outside the table.
   thread is counted when it wakes, not before. The
   shell shows them: the page calls `notify_show` and `notify_badge`, and the webview's capabilities gain no notification
   permission.
-- **Settings › Capabilities.** Skills and MCP servers in one page, through
+- **Settings › MCP Servers and Settings › Skills.** Both pages use
   `_rustcode/capabilities*`: servers with their state, tool count and
   names, errors and the engine log lines that name them, on/off (servers
   from a project config are read-only), Retry (reconnects a failed or dropped

@@ -133,7 +133,7 @@ export function ConnectorGallery() {
       <SectionTitle
         title="Apps"
         action={
-          <Action size="sm" quiet onClick={() => openSettings("capabilities")}>
+          <Action size="sm" quiet onClick={() => openSettings("mcp")}>
             Manage servers
           </Action>
         }
