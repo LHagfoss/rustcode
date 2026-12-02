@@ -212,6 +212,11 @@ const LISTING: &[(&str, &str, Effect)] = &[
         Effect::Reads,
     ),
     (super::THREAD_STATUS, "Delegate status", Effect::Reads),
+    (
+        super::THREAD_TODOS,
+        "Read or replace thread to-dos",
+        Effect::Sets,
+    ),
     (super::THREAD_USAGE, "Token usage", Effect::Reads),
     (super::QUERY_DATA, "Query the data store", Effect::Reads),
     (super::LIST_HARNESSES, "List harnesses", Effect::Reads),

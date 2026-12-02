@@ -127,6 +127,7 @@ pub(crate) async fn answer_json_with_asker(
     }
     let answer = match name {
         super::LIST_SESSIONS => list_sessions(session_id, args),
+        super::THREAD_TODOS => super::thread_todos::answer(Some(session_id), args),
         super::READ_SESSION => read_session(session_id, args),
         super::SEARCH_SESSIONS => search_sessions(session_id, args).await,
         super::LIST_PROJECTS => list_projects(args),

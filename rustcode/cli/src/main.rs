@@ -15,6 +15,7 @@ mod status_command;
 mod sync_from;
 mod terminal_command;
 mod thread_agent_command;
+mod thread_todos_command;
 mod up;
 
 #[cfg(test)]

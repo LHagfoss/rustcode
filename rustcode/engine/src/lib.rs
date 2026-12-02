@@ -39,6 +39,27 @@ mod notifications;
 mod orchestration;
 pub mod permission_places;
 pub use orchestration::cli_bridge;
+
+/// Read or replace the named thread's to-dos as the local user.
+pub fn local_thread_todos(
+    thread_id: &str,
+    todos: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    use serde_json::json;
+    let mut args = json!({"session_id": thread_id});
+    if let Some(todos) = todos {
+        args["todos"] = todos;
+    }
+    orchestration::validate(orchestration::THREAD_TODOS, &args)?;
+    let result = orchestration::thread_todos::answer(None, &args);
+    match result.get("error") {
+        Some(error) => Err(error["message"]
+            .as_str()
+            .unwrap_or("Could not read thread to-dos")
+            .to_owned()),
+        None => Ok(result),
+    }
+}
 pub use orchestration::mcp_manifest::{Offer as McpOffer, manifest as mcp_manifest};
 pub use orchestration::mcp_server::run as run_mcp_orchestrator;
 pub use orchestration::mcp_server::run_outside as run_mcp_connect;
