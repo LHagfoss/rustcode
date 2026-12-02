@@ -262,14 +262,14 @@ function ToastActionButton({ toast, compact }: { toast: Toast; compact: boolean 
 }
 
 /** The stack's place in the window for a position. */
-function anchorStyle(position: ToastPosition): CSSProperties {
+export function toastAnchorStyle(position: ToastPosition): CSSProperties {
   switch (position) {
     case "bottom-left":
       return { left: TOAST_INSET, bottom: TOAST_INSET };
     case "top-right":
       return { right: TOAST_INSET, top: TOAST_TOP };
     case "top-center":
-      return { left: "50%", top: TOAST_TOP, transform: "translateX(-50%)" };
+      return { left: "50%", top: TOAST_TOP, translate: "-50%" };
     default:
       return { right: TOAST_INSET, bottom: TOAST_INSET };
   }
@@ -362,7 +362,7 @@ export function Toaster() {
       aria-label="Notifications"
       data-position={position}
       className="pointer-events-none fixed z-50 flex w-[340px] max-w-[calc(100vw-32px)] flex-col items-stretch"
-      style={anchorStyle(position)}
+      style={toastAnchorStyle(position)}
       onPointerEnter={() => setHovering(true)}
       onPointerLeave={() => setHovering(false)}
       onFocus={() => setFocused(true)}

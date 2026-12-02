@@ -2139,14 +2139,15 @@ sits at the foot of the sidebar: it installs in place where the app can
 (below), else opens the release page; while it installs, the row shows a
 progress bar (`Downloading · 39% of 58.2 MB`, then Verifying and Installing)
 fed by the `update_install` command's progress channel. The first launch of a
-new version shows *What's New* with that release's notes. It decides from the
+new version shows *What's New* with that release's notes at the configured
+toast position (bottom right by default). It decides from the
 app's own version (`getVersion`, no network) against the version seen last
 launch and the `rustcode.updatedFrom` marker an in-app install writes, so it
 shows even offline or after a failed check; the notes are that version's
 section of the repo's `CHANGELOG.md` at the release's tag — what
 `scripts/release.sh` writes from each PR's `## Changelog` line — fetched by the
 shell's `release_notes` command, which falls back to the GitHub release body
-when the tag has no section. The dialog opens at once with the notes' shape as
+when the tag has no section. The card opens at once with the notes' shape as
 a skeleton, and reads either form through `src/lib/releaseNotes.ts`: one badge
 per category, GitHub's `by @user in <pull url>` tail as a compact `#N` link,
 and the release commit and full-changelog line out of the way. A first install

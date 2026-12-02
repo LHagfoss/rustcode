@@ -1,5 +1,5 @@
 /**
- * What's New as a floating card in the corner the toasts leave free: the version, the release's
+ * What's New as a floating card at the configured toast position: the version, the release's
  * first few notes, and a bar that runs down for 12 s before the card leaves on its own. The
  * pointer or focus on the card, the window in the background, or "See all" stops the clock;
  * "See all" opens every note in the card. Opened from Settings › About, the card starts open and
@@ -14,6 +14,7 @@ import { closeWhatsNew, useUpdates, type WhatsNew } from "../state/updates";
 import { Sparkles, X } from "./icons";
 import { Markdown } from "./Markdown";
 import { cx, Pill } from "./primitives";
+import { toastAnchorStyle } from "./Toaster";
 import { Notes, REPO, ReleaseBanner } from "./Updates";
 
 /** How long the card stays when nothing holds it. */
@@ -52,7 +53,7 @@ export function WhatsNewCard() {
 
 function Card({ whatsNew, leaving }: { whatsNew: WhatsNew; leaving: boolean }) {
   const [position] = useToastPosition();
-  const atBottom = toastFromTop(position);
+  const edge = toastFromTop(position) ? "-top" : "";
   const [expanded, setExpanded] = useState(!!whatsNew.requested);
   const [held, setHeld] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -72,16 +73,10 @@ function Card({ whatsNew, leaving }: { whatsNew: WhatsNew; leaving: boolean }) {
       onFocus={() => setFocused(true)}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setFocused(false)}
       onKeyDown={(e) => e.key === "Escape" && closeWhatsNew()}
+      style={toastAnchorStyle(position)}
       className={cx(
-        "elevated fixed right-4 z-40 flex w-[min(380px,calc(100vw-32px))] flex-col overflow-hidden",
-        atBottom ? "bottom-4" : "top-[52px]",
-        leaving
-          ? atBottom
-            ? "rc-toast-out"
-            : "rc-toast-out-top"
-          : atBottom
-            ? "rc-toast-in"
-            : "rc-toast-in-top",
+        "elevated fixed z-40 flex w-[min(380px,calc(100vw-32px))] flex-col overflow-hidden",
+        leaving ? `rc-toast-out${edge}` : `rc-toast-in${edge}`,
         expanded && "max-h-[min(560px,calc(100vh-104px))]",
       )}
     >
