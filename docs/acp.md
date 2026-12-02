@@ -202,6 +202,10 @@ worktree thread); a status or pin change is sent as `session/update`
 `session_info_update` with `_meta.rustcode.status` or
 `_meta.rustcode.pinned`.
 
+`session/list` includes `_meta.rustcode.waitingCommands` when a thread is
+parked on background commands. Clients that list threads receive
+`_rustcode/session/activity` changes even before attaching to the transcript.
+
 ## Replay cursor
 
 Every update of a session's stream (what its turns, tools and title changes

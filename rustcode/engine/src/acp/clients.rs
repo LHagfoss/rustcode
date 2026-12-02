@@ -42,6 +42,9 @@ use super::cursor::{LogMark, Position, UpdateLog, rustcode_meta};
 #[path = "clients_approval.rs"]
 mod approval;
 
+#[path = "clients_activity.rs"]
+mod activity;
+
 #[cfg(test)]
 #[path = "clients_approval_tests.rs"]
 mod approval_tests;
@@ -1192,30 +1195,6 @@ impl SessionClients {
         send_all(self.clients.audience(&self.session_id), notification)
     }
 
-    /// `_rustcode/session/activity`: what the session does outside a prompt
-    /// (`waiting` on background commands, `running` a turn it woke for,
-    /// `idle`). Kept, so a client that loads or resumes the session later is
-    /// told too, then sent to every connection that has it now.
-    pub(crate) fn activity(
-        &self,
-        state: &str,
-        background: usize,
-    ) -> Result<(), agent_client_protocol::Error> {
-        let activity = Activity {
-            state: state.to_owned(),
-            background,
-        };
-        // Recorded and addressed under one lock, as an update is: a client
-        // attaching meanwhile gets it either in its load or here, never
-        // neither. Sending only queues the message.
-        let registry = &mut *self.clients.registry();
-        let notification = activity_notification(&self.session_id, &activity);
-        registry
-            .activities
-            .insert(self.session_id.clone(), activity);
-        send_all(audience_of(registry, &self.session_id), notification)
-    }
-
     /// A `session/update` of this session. A running turn keeps it for a
     /// client that loads the session later in the turn.
     pub(crate) fn update(&self, update: SessionUpdate) -> Result<(), agent_client_protocol::Error> {
@@ -1615,7 +1594,9 @@ mod tests {
         sender.update(text("before")).expect("send");
         let seen = clients.head("woken");
         sender.activity("waiting", 2).expect("recorded");
+        assert_eq!(clients.waiting_commands().get("woken"), Some(&2));
         sender.activity("running", 1).expect("recorded");
+        assert!(clients.waiting_commands().is_empty());
 
         let (loader, _notes, mut loaded, _close) = connected_with_activity(&clients).await;
         loader

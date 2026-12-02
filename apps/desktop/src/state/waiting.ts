@@ -102,14 +102,14 @@ export const waitingTitle = (wait: Waiting) =>
  * changes whether that link still owes an answer, and no link's own state says
  * so.
  */
-export function useWaiting(threadId: string): Waiting | undefined {
+export function useWaiting(threadId: string, listedCommands = 0): Waiting | undefined {
   const turns = useApp((s) =>
     Object.keys(s.threads)
       .filter((id) => isRunning(s.threads[id]!))
       .join(" "),
   );
   const running = useMemo(() => new Set(turns.split(" ")), [turns]);
-  const commands = useApp((s) => s.threads[threadId]?.waiting ?? 0);
+  const commands = useApp((s) => s.threads[threadId]?.waiting ?? listedCommands);
   const links = useApp((s) => s.links.links);
   // The links this thread handed out: the ones `waitingOn` asks about, and no other thread's.
   const mine = useMemo(() => links.filter((link) => link.orchestrator === threadId), [links, threadId]);
@@ -195,13 +195,16 @@ export function useWaitingIds(ids: readonly string[]): ReadonlySet<string> {
       .flatMap((id) => (s.threads[id]!.waiting ? [`${id}:${s.threads[id]!.waiting}`] : []))
       .join(" "),
   );
+  const listed = useApp((s) =>
+    s.sessions.flatMap((row) => (row.waitingCommands ? [`${row.id}:${row.waitingCommands}`] : [])).join(" "),
+  );
   const links = useApp((s) => s.links.links);
   // The links' shown states, so a delegate that starts, asks or finishes redraws this set.
   const shown = useApp((s) => links.map((link) => stateOf(s, link)).join(" "));
   const states = useMemo(() => statesOf(links, shown), [links, shown]);
   return useMemo(() => {
     const counts = new Map<string, number>();
-    for (const row of parked.split(" ")) {
+    for (const row of `${listed} ${parked}`.split(" ")) {
       if (!row) continue;
       const at = row.indexOf(":");
       counts.set(row.slice(0, at), Number(row.slice(at + 1)));
@@ -215,5 +218,5 @@ export function useWaitingIds(ids: readonly string[]): ReadonlySet<string> {
       quiet: subtreeQuiet,
       quietBelow: subtreeQuietBelow,
     });
-  }, [ids, running, parked, links, states]);
+  }, [ids, running, parked, listed, links, states]);
 }

@@ -279,6 +279,7 @@ export interface SessionSummary {
   account?: string;
   /** Engine-reported status (`_meta.rustcode.status`). */
   status?: ThreadStatus;
+  waitingCommands?: number;
   /** Pinned in the engine (`_meta.rustcode.pinned`). */
   pinned?: boolean;
   /**
@@ -326,6 +327,11 @@ export const relationshipOf = (parent: ThreadParent): ThreadRelationship => pare
 export const delegateParent = (parent?: ThreadParent): ThreadParent | undefined =>
   parent && relationshipOf(parent) === "delegate" ? parent : undefined;
 
+export function activityWaitingCommands(params: JsonObject): number | undefined {
+  const count = num(params.background);
+  return params.state === "waiting" && count !== undefined && count > 0 ? count : undefined;
+}
+
 export function parseSessionList(result: Json): { sessions: SessionSummary[]; nextCursor?: string } {
   const root = obj(result);
   const sessions: SessionSummary[] = [];
@@ -346,6 +352,7 @@ export function parseSessionList(result: Json): { sessions: SessionSummary[]; ne
       repo: str(rc?.repo),
       remote: str(rc?.remote),
       status: parseStatus(rc?.status),
+      waitingCommands: num(rc?.waitingCommands),
       pinned: bool(rc?.pinned),
       workspaceUnknown: bool(rc?.workspaceUnknown),
       snoozedUntil: rc?.snoozedUntil === null ? null : num(rc?.snoozedUntil),
