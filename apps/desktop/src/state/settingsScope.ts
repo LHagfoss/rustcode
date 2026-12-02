@@ -21,7 +21,9 @@ import { readStorage, writeStorage } from "../lib/storage";
 import { parseAutoCompactMode } from "./autoCompact";
 import { setAutoCompactMode, setAutoCompactThreshold } from "./autoCompactRun";
 import { rememberConfigIssues } from "./configIssues";
+import { mergeHarnessEnabled, saveHarnessToggle } from "./harnessToggles";
 import { useMachines } from "./machines";
+import { optimisticWrites } from "./optimisticWrites";
 import { readProjectBook, updateProjectEntry } from "./projectBook";
 import { matchProject, type Project, projectsOn } from "./projects";
 import { settingsReadCache } from "./settingsReadCache";
@@ -475,11 +477,15 @@ const writeVersions = new Map<string, number>();
 export async function writeServerSetting(host: string, key: ServerSettingKey, value: Json): Promise<void> {
   const cacheKey = valueKey(host, key);
   if (!writesInFlight.has(cacheKey))
-    confirmedValues.set(cacheKey, useSettingValues.getState().values[cacheKey]);
+    confirmedValues.set(
+      cacheKey,
+      useSettingValues.getState().values[cacheKey] ?? (host === LOCAL_HOST ? localValues()[key] : undefined),
+    );
   const version = (writeVersions.get(cacheKey) ?? 0) + 1;
   writeVersions.set(cacheKey, version);
   settingsRevision.set(host, (settingsRevision.get(host) ?? 0) + 1);
   remember(host, { [key]: value });
+  if (host === LOCAL_HOST) applyLocalSettings({ [key]: value });
   useSettingsSave.setState((s) => ({ pending: s.pending + 1, error: null, saved: false }));
   const prior = writesInFlight.get(cacheKey);
   const task = (async () => {
@@ -488,7 +494,6 @@ export async function writeServerSetting(host: string, key: ServerSettingKey, va
       await machineRequest(host, "_rustcode/settings/set", { values: { [key]: value } }, 10_000);
       // A full response can contain old values for other writes; commit only this key.
       confirmedValues.set(cacheKey, value);
-      if (host === LOCAL_HOST) void applyLocalSettings({ [key]: value });
       useSettingsSave.setState({ saved: true });
     } catch (error) {
       if (writeVersions.get(cacheKey) === version) {
@@ -499,6 +504,7 @@ export async function writeServerSetting(host: string, key: ServerSettingKey, va
           else values[cacheKey] = previous;
           return { values };
         });
+        if (host === LOCAL_HOST) applyLocalSettings({ [key]: previous });
       }
       useSettingsSave.setState({ error: errorText(error), saved: false });
       throw error;
@@ -511,7 +517,11 @@ export async function writeServerSetting(host: string, key: ServerSettingKey, va
   try {
     await task;
   } finally {
-    if (writesInFlight.get(cacheKey) === task) writesInFlight.delete(cacheKey);
+    if (writesInFlight.get(cacheKey) === task) {
+      writesInFlight.delete(cacheKey);
+      writeVersions.delete(cacheKey);
+      confirmedValues.delete(cacheKey);
+    }
   }
 }
 
@@ -525,6 +535,8 @@ interface ProjectAnswer {
 const useProjectValues = create<{ answers: Record<string, ProjectAnswer> }>(() => ({ answers: {} }));
 
 const projectKeyOf = (host: string, path: string) => `${host}\u0000${path}`;
+const projectWrites = optimisticWrites<Json>();
+const projectRevisions = new Map<string, number>();
 
 function rememberProject(host: string, path: string, answer: Json): void {
   // An older server answers without `project`: it has no overrides, and the app's own stay.
@@ -556,12 +568,11 @@ function mirrorLocalProject(path: string, overrides: Record<string, Json>): void
 
 /** Read one project's overrides from one machine. */
 export async function loadProjectSettings(host: string, path: string): Promise<void> {
+  const group = projectKeyOf(host, path);
+  const revision = projectRevisions.get(group);
   try {
-    rememberProject(
-      host,
-      path,
-      await machineRequest(host, "_rustcode/settings/get", { project: path }, 10_000),
-    );
+    const answer = await machineRequest(host, "_rustcode/settings/get", { project: path }, 10_000);
+    if (projectRevisions.get(group) === revision) rememberProject(host, path, answer);
   } catch {
     // An older server has no project overrides: the row shows the machine's value.
   }
@@ -576,7 +587,12 @@ export async function writeProjectSetting(
 ): Promise<void> {
   const params: JsonObject =
     value === null ? { project: path, clear: [key] } : { project: path, values: { [key]: value } };
-  rememberProject(host, path, await machineRequest(host, "_rustcode/settings/set", params, 10_000));
+  const group = projectKeyOf(host, path);
+  await projectWrites.save(group, key, value, async () => {
+    const answer = await machineRequest(host, "_rustcode/settings/set", params, 10_000);
+    projectRevisions.set(group, (projectRevisions.get(group) ?? 0) + 1);
+    rememberProject(host, path, answer);
+  });
 }
 
 const PROJECT_SEEDED = "rustcode.projectOverridesSeeded";
@@ -647,6 +663,7 @@ export function projectLayers(
   answers: Record<string, ProjectAnswer>,
   fallback: Json,
   format: (value: Json | undefined) => string,
+  pending?: ReturnType<typeof projectWrites.useWrites.getState>["pending"],
 ): {
   value: Json | undefined;
   source: SettingSource;
@@ -657,7 +674,9 @@ export function projectLayers(
 } {
   const { reached, skipped } = projectTargets(targets, (machine) => projectPathOn(project, machine.host));
   const resolved = reached.map((target) => {
-    const own = answers[projectKeyOf(target.machine.host, target.path!)]?.overrides[key];
+    const group = projectKeyOf(target.machine.host, target.path!);
+    const write = pending?.[projectWrites.keyOf(group, key)];
+    const own = write ? (write.value ?? undefined) : answers[group]?.overrides[key];
     return {
       target,
       ...resolveSetting({ default: fallback, machine: machineValue(target.machine.host), project: own }),
@@ -722,6 +741,7 @@ export function useScopedSetting(
   const offline = machines.filter((machine) => !machine.online);
   const chosen = useProjectScope((state) => state.project);
   const answers = useProjectValues((state) => state.answers);
+  const pendingProjects = projectWrites.useWrites((state) => state.pending);
   useLoadProjectSettings(chosen, targets);
   if (chosen) {
     const reason = projectReadOnlyReason("server", key);
@@ -748,6 +768,7 @@ export function useScopedSetting(
       answers,
       serverSetting(key).default,
       format,
+      pendingProjects,
     );
     const writable = layers.reached.filter(
       (target) => target.machine.online && writes.some((w) => w.host === target.machine.host),
@@ -787,20 +808,8 @@ export function useScopedSetting(
   // Optimistic: the row shows the new value and this app follows it at once, then each machine
   // confirms; one that refuses goes back to what it had, with the reason in a toast.
   const set = async (value: Json) => {
-    const before = useSettingValues.getState().values;
-    for (const machine of writes) remember(machine.host, { [key]: value });
-    if (writes.some((machine) => machine.host === LOCAL_HOST)) void applyLocalSettings({ [key]: value });
     const result = await runOnMachines(writes, (machine) => writeServerSetting(machine.host, key, value));
-    if (!result.failures.length) return;
-    for (const failed of result.failures) {
-      const previous = before[valueKey(failed.host, key)];
-      // A newer pick since this one was sent is the one the row keeps.
-      const now = useSettingValues.getState().values[valueKey(failed.host, key)];
-      if (previous === undefined || JSON.stringify(now) !== JSON.stringify(value)) continue;
-      remember(failed.host, { [key]: previous });
-      if (failed.host === LOCAL_HOST) void applyLocalSettings({ [key]: previous });
-    }
-    toast(failureSummary(result), "error");
+    if (result.failures.length) toast(failureSummary(result), "error");
   };
   return {
     value: shown?.value,
@@ -846,6 +855,27 @@ const useMachineHarnesses = create<HarnessStore>(() => ({
   errors: {},
 }));
 
+let machineHarnessRequest = 0;
+const machineHarnessSnapshot = new Map<string, number>();
+
+function rememberMachineHarness(host: string, seq: number, snapshot: HarnessSnapshot, enabledId?: string) {
+  if (seq < (machineHarnessSnapshot.get(host) ?? 0)) {
+    if (enabledId) {
+      useMachineHarnesses.setState((state) => {
+        const current = state.byHost[host];
+        const merged = current ? mergeHarnessEnabled(current, snapshot, enabledId) : snapshot;
+        return { byHost: { ...state.byHost, [host]: merged } };
+      });
+    }
+    return;
+  }
+  machineHarnessSnapshot.set(host, seq);
+  useMachineHarnesses.setState((state) => ({
+    byHost: { ...state.byHost, [host]: snapshot },
+    errors: { ...state.errors, [host]: null },
+  }));
+}
+
 /** One machine's harnesses: the local snapshot from the store, a remote one over its connection. */
 export function useMachineHarness(host: string): MachineHarness {
   const local = useApp((state) => state.harnesses);
@@ -875,17 +905,17 @@ export const HARNESS_READ_MS = 10_000;
 
 export async function loadMachineHarness(host: string): Promise<void> {
   if (host === LOCAL_HOST) return;
+  const seq = ++machineHarnessRequest;
   useMachineHarnesses.setState((state) => ({ loading: { ...state.loading, [host]: true } }));
   try {
     const snapshot = parseHarnessSnapshot(await machineRequest(host, Method.harnesses, {}, HARNESS_READ_MS));
-    useMachineHarnesses.setState((state) => ({
-      byHost: { ...state.byHost, [host]: snapshot },
-      errors: { ...state.errors, [host]: null },
-    }));
+    rememberMachineHarness(host, seq, snapshot);
   } catch (error) {
-    useMachineHarnesses.setState((state) => ({
-      errors: { ...state.errors, [host]: errorText(error) },
-    }));
+    if (seq >= (machineHarnessSnapshot.get(host) ?? 0)) {
+      useMachineHarnesses.setState((state) => ({
+        errors: { ...state.errors, [host]: errorText(error) },
+      }));
+    }
   } finally {
     useMachineHarnesses.setState((state) => {
       const loading = { ...state.loading };
@@ -963,16 +993,17 @@ export function useMachineHarnessList(hosts: string[]): {
 /** Enable or disable one harness on one machine; answers with the machine's fresh snapshot. */
 export async function writeHarnessEnabled(host: string, id: string, enabled: boolean): Promise<void> {
   if (host === LOCAL_HOST) {
-    await setHarnessEnabled(id, enabled);
+    await setHarnessEnabled(id, enabled, false);
     return;
   }
-  const snapshot = parseHarnessSnapshot(
-    await machineRequest(host, Method.harnessSet, { id, enabled }, HARNESS_WRITE_MS),
-  );
-  useMachineHarnesses.setState((state) => ({
-    byHost: { ...state.byHost, [host]: snapshot },
-  }));
-  clearNewThreadDraft(host);
+  await saveHarnessToggle(host, id, enabled, async () => {
+    const seq = ++machineHarnessRequest;
+    const snapshot = parseHarnessSnapshot(
+      await machineRequest(host, Method.harnessSet, { id, enabled }, HARNESS_WRITE_MS),
+    );
+    rememberMachineHarness(host, seq, snapshot, id);
+    clearNewThreadDraft(host);
+  });
 }
 
 /** Set the default harness, model and effort on one machine. */
@@ -981,6 +1012,7 @@ export async function writeDefaultHarness(host: string, choice: NewThreadChoice)
     await setDefaultHarness(choice);
     return;
   }
+  const seq = ++machineHarnessRequest;
   const snapshot = parseHarnessSnapshot(
     await machineRequest(
       host,
@@ -989,9 +1021,7 @@ export async function writeDefaultHarness(host: string, choice: NewThreadChoice)
       HARNESS_WRITE_MS,
     ),
   );
-  useMachineHarnesses.setState((state) => ({
-    byHost: { ...state.byHost, [host]: snapshot },
-  }));
+  rememberMachineHarness(host, seq, snapshot);
   clearNewThreadDraft(host);
 }
 
@@ -1041,6 +1071,7 @@ export function useScopedDefaultHarness(): ScopedDefaultHarness {
   };
   const chosen = useProjectScope((state) => state.project);
   const answers = useProjectValues((state) => state.answers);
+  const pendingProjects = projectWrites.useWrites((state) => state.pending);
   useLoadProjectSettings(chosen, targets);
   if (chosen) {
     const layers = projectLayers(
@@ -1051,6 +1082,7 @@ export function useScopedDefaultHarness(): ScopedDefaultHarness {
       answers,
       null,
       format,
+      pendingProjects,
     );
     const writable = layers.reached.filter((target) => target.machine.online);
     const write = async (choice: NewThreadChoice | null) => {

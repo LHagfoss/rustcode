@@ -16,6 +16,7 @@ import {
   parseSessionHarness,
 } from "../acp/types";
 import { type EffortMemory, restoreChoice } from "./harness";
+import { mergeHarnessEnabled, saveHarnessToggle } from "./harnessToggles";
 import { newThreadAccountOn } from "./logins";
 import { reloadThread } from "./lostTurns";
 import { CLAUDE_CODE, markClaudePlansStarted, refreshPlanCache, refreshPlanUsage } from "./planUsage";
@@ -86,11 +87,18 @@ async function harnessCall(
   method: string,
   params: JsonObject,
   report = true,
+  enabledId?: string,
 ): Promise<HarnessSnapshot | null> {
   const seq = ++harnessRequestSeq;
   try {
     const snapshot = parseHarnessSnapshot(await engine().request(method, params, 15_000));
-    applyHarnessSnapshot(seq, snapshot);
+    if (enabledId && seq < harnessSnapshotSeq) {
+      set((state) => ({
+        harnesses: state.harnesses ? mergeHarnessEnabled(state.harnesses, snapshot, enabledId) : snapshot,
+      }));
+    } else {
+      applyHarnessSnapshot(seq, snapshot);
+    }
     return snapshot;
   } catch (error) {
     if (!report) throw error;
@@ -104,9 +112,14 @@ export async function setHarnessAdvanced(change: JsonObject): Promise<void> {
   // The set response already invalidates detection and returns a fresh snapshot.
 }
 
-export async function setHarnessEnabled(id: string, enabled: boolean): Promise<HarnessSnapshot | null> {
-  // The switch in Settings shows the new state; only a failure needs a word.
-  return harnessCall(Method.harnessSet, { id, enabled });
+export function setHarnessEnabled(
+  id: string,
+  enabled: boolean,
+  report = true,
+): Promise<HarnessSnapshot | null> {
+  return saveHarnessToggle(LOCAL_HOST, id, enabled, () =>
+    harnessCall(Method.harnessSet, { id, enabled }, report, id),
+  );
 }
 /** The account id a harness was last given for new threads; null is its default login. */
 export function lastAccountFor(harness: string): string | null {

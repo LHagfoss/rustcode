@@ -5,8 +5,9 @@
 // chosen value to all of them. Sign-in, accounts, Check and Remove stay on the
 // machine itself, so they are absent here.
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { Harness } from "../acp/types";
+import { harnessToggleKey, useHarnessToggles } from "../state/harnessToggles";
 import { failureSummary, runOnMachines } from "../state/settingsRegistry";
 import {
   loadMachineHarness,
@@ -14,26 +15,27 @@ import {
   useMachineHarnessList,
   writeHarnessEnabled,
 } from "../state/settingsScope";
+import { toast } from "../state/store";
 import { HarnessIcon } from "./HarnessIcon";
-import { cx, Spinner, Switch, Tooltip } from "./primitives";
+import { cx, Switch, Tooltip } from "./primitives";
 import { MixedChip } from "./SettingsScope";
 import { Action, Row } from "./settingsKit";
 
 export function ScopedHarnessList({ targets, writes }: { targets: ScopeMachine[]; writes: ScopeMachine[] }) {
   const snapshots = useMachineHarnessList(targets.map((machine) => machine.host));
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const pending = useHarnessToggles((state) => state.pending);
   const rows = useMemo(() => {
     const byId = new Map<string, { harness: Harness; byHost: Map<string, Harness> }>();
     for (const entry of snapshots) {
       for (const harness of entry.snapshot?.harnesses ?? []) {
         const row = byId.get(harness.id) ?? { harness, byHost: new Map<string, Harness>() };
-        row.byHost.set(entry.host, harness);
+        const toggle = pending[harnessToggleKey(entry.host, harness.id)];
+        row.byHost.set(entry.host, toggle ? { ...harness, enabled: toggle.value } : harness);
         byId.set(harness.id, row);
       }
     }
     return [...byId.values()];
-  }, [snapshots]);
+  }, [snapshots, pending]);
   if (snapshots.every((entry) => !entry.snapshot && !entry.loading && !entry.error)) {
     return <Row title="No harnesses read" subtitle="The machine did not answer." />;
   }
@@ -69,13 +71,10 @@ export function ScopedHarnessList({ targets, writes }: { targets: ScopeMachine[]
         const checked = mixed ? values.some(Boolean) : (known[0] ?? false);
         const offline = targets.some((machine) => !machine.online && !byHost.has(machine.host));
         const toggle = async (enabled: boolean) => {
-          setBusy(harness.id);
-          setError(null);
           const result = await runOnMachines(writes, (machine) =>
             writeHarnessEnabled(machine.host, harness.id, enabled),
           );
-          setError(result.failures.length ? failureSummary(result) : null);
-          setBusy(null);
+          if (result.failures.length) toast(failureSummary(result), "error");
         };
         return (
           <div key={harness.id} className="flex min-h-14 items-center gap-3 px-4 py-3">
@@ -110,24 +109,19 @@ export function ScopedHarnessList({ targets, writes }: { targets: ScopeMachine[]
                 </div>
               )}
             </div>
-            {busy === harness.id ? (
-              <Spinner size={12} />
-            ) : (
-              <Tooltip label={writes.length === 0 ? "No connected machine to change" : undefined}>
-                <span>
-                  <Switch
-                    label={`Use ${harness.name}`}
-                    checked={checked}
-                    disabled={writes.length === 0}
-                    onChange={(value) => void toggle(value)}
-                  />
-                </span>
-              </Tooltip>
-            )}
+            <Tooltip label={writes.length === 0 ? "No connected machine to change" : undefined}>
+              <span>
+                <Switch
+                  label={`Use ${harness.name}`}
+                  checked={checked}
+                  disabled={writes.length === 0}
+                  onChange={(value) => void toggle(value)}
+                />
+              </span>
+            </Tooltip>
           </div>
         );
       })}
-      {error && <p className={cx("px-4 py-2 text-callout text-warning")}>{error}</p>}
     </div>
   );
 }
