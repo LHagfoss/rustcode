@@ -309,8 +309,13 @@ The project follows the machine: `src/state/projects.ts` finds the same project
 there by path, then by git remote (`_meta.rustcode.remote`, normalized so
 `git@…` and `https://…` compare equal), then by folder name, and otherwise the
 composer offers that machine's most recent project and its other folders from
-its thread list. Its disk has no file dialog here, so the picker's last row is
-"Browse Folders…" instead of "Choose Folder…": a dialog
+its thread list. The project picker's bottom actions offer **New Project…**
+(`src/ui/NewProjectDialog.tsx`, also in ⌘K as *New project* and remappable in
+Settings › Keyboard) to create a folder by name and parent location on this
+computer or any connected machine with optional `git init`
+(`_rustcode/project/create`), register it, and start a new thread there. Beside
+it is "Choose Folder…" locally, or "Browse Folders…" on a paired machine (whose
+disk has no file dialog here): a dialog
 (`src/ui/MachineFolderBrowser.tsx`) that lists that machine's folders one at a
 time through its engine (`_rustcode/project/browse`, from its home folder or the
 thread's), goes up and home, and with **New Project** makes a folder in the one

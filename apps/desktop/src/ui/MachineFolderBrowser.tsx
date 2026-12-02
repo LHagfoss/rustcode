@@ -24,6 +24,7 @@ export function MachineFolderBrowser({
   machine,
   start,
   action,
+  allowCreate = true,
   onPick,
 }: {
   open: boolean;
@@ -34,6 +35,8 @@ export function MachineFolderBrowser({
   start?: string;
   /** The primary button's verb: "Open" for a new thread, "Move Here" for an open one. */
   action: string;
+  /** Whether to show the inline New Project button inside the browser. */
+  allowCreate?: boolean;
   onPick: (path: string) => void;
 }) {
   // A slow answer for a folder already left is dropped, not shown over the one asked after it.
@@ -90,7 +93,9 @@ export function MachineFolderBrowser({
             aria-describedby={undefined}
             className="elevated pointer-events-auto flex max-h-[min(560px,calc(100%-48px))] w-[min(460px,calc(100vw-48px))] flex-col gap-3 p-5"
           >
-            <Dialog.Title className="font-semibold text-body">Folders on {machine}</Dialog.Title>
+            <Dialog.Title className="font-semibold text-body">
+              {machine ? `Folders on ${machine}` : "Choose a folder"}
+            </Dialog.Title>
             <div className="flex items-center gap-1.5">
               <Tooltip label="Enclosing folder">
                 <Pill
@@ -187,7 +192,7 @@ export function MachineFolderBrowser({
               </p>
             )}
             <div className="flex items-center gap-2">
-              {!naming && (
+              {allowCreate && !naming && (
                 <Pill quiet disabled={!listing} onClick={() => setNaming(true)}>
                   <FolderPlus size={13} /> New Project
                 </Pill>

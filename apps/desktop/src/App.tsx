@@ -35,6 +35,7 @@ import { Inbox } from "./ui/Inbox";
 import { Lightbox } from "./ui/Lightbox";
 import { GrantDialog } from "./ui/Links";
 import { useLoopBadges } from "./ui/LoopBadge";
+import { NewProjectDialogHost } from "./ui/NewProjectDialog";
 import { OutsideApprovals } from "./ui/OutsideApprovals";
 import { cx, Pill } from "./ui/primitives";
 import { PANEL_SLOT_ID } from "./ui/RightPanel";
@@ -309,6 +310,7 @@ export function App() {
       <Suspense fallback={null}>{onboarding && <Onboarding onClose={() => setOnboarding(false)} />}</Suspense>
       <ConfirmDialog />
       <GrantDialog />
+      <NewProjectDialogHost />
       <Toaster />
       <ConnectRequests />
       <OutsideApprovals />

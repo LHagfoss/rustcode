@@ -7,6 +7,7 @@ import type { PullRequest } from "../acp/rustcode";
 import { projectName, type SessionSummary } from "../acp/types";
 import { pickFolder } from "../lib/native";
 import { issuesAvailableFor } from "../state/githubIssues";
+import { openNewProject } from "../state/newProject";
 import { registerProject } from "../state/projectBook";
 import { cachedPulls, pullForBranch } from "../state/pulls";
 import {
@@ -28,6 +29,7 @@ import {
   openSettings,
   setPanel,
   setPinned,
+  shortcutHint,
   snoozeThread,
   startNewThread,
   statusOf,
@@ -42,6 +44,7 @@ import {
   CircleDot,
   Clock,
   Filter,
+  FolderOpen,
   FolderPlus,
   Gauge,
   GitPullRequest,
@@ -159,10 +162,19 @@ export function sidebarActions(now = Date.now()): PaletteAction[] {
   const state = (on: boolean) => (on ? "On" : "Off");
   return [
     {
+      id: "new-project",
+      label: "New project",
+      detail: "Create a new project folder and start a thread in it",
+      icon: FolderPlus,
+      keys: shortcutHint("new-project") || undefined,
+      words: "create new project folder directory repository git init mkdir workspace",
+      run: () => openNewProject(),
+    },
+    {
       id: "add-project",
       label: "Add project folder",
-      detail: "Open a folder and start a thread in it",
-      icon: FolderPlus,
+      detail: "Open an existing folder and start a thread in it",
+      icon: FolderOpen,
       words: "open add folder directory workspace project",
       run: () =>
         void pickFolder(s.projectCwd || undefined).then((p) => {
