@@ -17,7 +17,7 @@ import {
   writeFolded,
 } from "../overview";
 import { ProjectMark } from "../ProjectMark";
-import { cx, Tooltip } from "../primitives";
+import { cx, Pill, Tooltip } from "../primitives";
 import { DiffCount } from "../Rows";
 import { StatusIcon } from "../Status";
 import { Property, PullsSection, Section, TurnsSection } from "../ThreadDetails";
@@ -86,9 +86,7 @@ export function ThreadInfoBody({ info }: { info: ThreadInfo }) {
           </Property>
         )}
       </div>
-      {info.plan.length > 0 && (
-        <PlanSection info={info} folded={isFolded("todos")} onToggle={toggle} />
-      )}
+      {info.plan.length > 0 && <PlanSection info={info} folded={isFolded("todos")} onToggle={toggle} />}
       <ActivitySection info={info} folded={isFolded("activity")} onToggle={toggle} />
       <PlanLimitsSection threadId={info.id} folded={isFolded("limits")} onToggle={toggle} />
       <WorktreeScriptsSection cwd={local ? info.cwd : undefined} />
@@ -136,7 +134,7 @@ function Header({ info }: { info: ThreadInfo }) {
       <div className="flex min-w-0 flex-col gap-0.5">
         <span className="line-clamp-2 font-medium text-body text-fg">{info.title}</span>
         <span className="flex min-w-0 items-center gap-1.5 text-caption text-fg-muted">
-          <StatusIcon status={info.status} size={11} />
+          <StatusIcon status={info.status} size={12} />
           <span className="truncate">
             {[
               info.statusLabel,
@@ -266,9 +264,9 @@ function ActivitySection({ info, folded, onToggle }: SectionProps) {
     <Section id="activity" title="This thread" folded={folded} onToggle={onToggle}>
       <div className="flex flex-col gap-2 px-2">
         {ctx && (
-          <div className="flex items-center gap-3 rounded-lg bg-fill-subtle p-2.5">
+          <div className="flex items-center gap-3 rounded-lg bg-fill-subtle p-3">
             <div className="relative">
-              <Ring fraction={ctx.fraction} size={56} stroke={6} />
+              <Ring fraction={ctx.fraction} diameter={56} stroke={6} />
               <span className="absolute inset-0 flex items-center justify-center font-medium text-caption text-fg tabular">
                 {percent(ctx.fraction)}
               </span>
@@ -286,22 +284,21 @@ function ActivitySection({ info, folded, onToggle }: SectionProps) {
               )}
             </div>
             <Tooltip label={info.running ? "Available when this turn ends" : "Compact the conversation"}>
-              <button
-                type="button"
+              <Pill
+                size="sm"
                 aria-label="Compact the conversation"
                 disabled={info.running}
                 onClick={() => void submit("/compact")}
-                className="flex h-7 shrink-0 items-center rounded-md bg-fill px-2.5 text-caption text-fg hover:bg-fill-strong disabled:opacity-40"
               >
                 Compact
-              </button>
+              </Pill>
             </Tooltip>
           </div>
         )}
         <dl className="grid grid-cols-3 gap-1.5">
           {totals.map(([label, value, tip]) => (
             <Tooltip key={label} label={tip}>
-              <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-fill-subtle px-2.5 py-2">
+              <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-fill-subtle px-3 py-2">
                 <dd className="truncate font-medium text-body text-fg tabular">{value}</dd>
                 <dt className="truncate text-caption text-fg-muted">{label}</dt>
               </div>
@@ -333,7 +330,7 @@ function PlanLimitsSection({
       folded={folded}
       onToggle={onToggle}
     >
-      <div className="flex flex-col gap-2.5 px-2 pb-1">
+      <div className="flex flex-col gap-3 px-2 pb-1">
         {plan.windows.map((w) => (
           <PlanWindow key={`${w.minutes}-${w.label ?? ""}`} window={w} compact />
         ))}

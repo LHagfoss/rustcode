@@ -57,27 +57,34 @@ export function Meter({ fraction, className }: { fraction: number; className?: s
 /** A ring meter: the used share drawn as an arc around a muted track. */
 export function Ring({
   fraction,
-  size = 92,
+  diameter = 92,
   stroke = 8,
 }: {
   fraction: number;
-  size?: number;
+  diameter?: number;
   stroke?: number;
 }) {
-  const r = (size - stroke) / 2;
+  const r = (diameter - stroke) / 2;
   const c = 2 * Math.PI * r;
   return (
     <svg
-      width={size}
-      height={size}
-      viewBox={`0 0 ${size} ${size}`}
+      width={diameter}
+      height={diameter}
+      viewBox={`0 0 ${diameter} ${diameter}`}
       className="shrink-0 -rotate-90"
       aria-hidden
     >
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--rc-fill)" strokeWidth={stroke} />
       <circle
-        cx={size / 2}
-        cy={size / 2}
+        cx={diameter / 2}
+        cy={diameter / 2}
+        r={r}
+        fill="none"
+        stroke="var(--rc-fill)"
+        strokeWidth={stroke}
+      />
+      <circle
+        cx={diameter / 2}
+        cy={diameter / 2}
         r={r}
         fill="none"
         stroke={tintFor(fraction)}
