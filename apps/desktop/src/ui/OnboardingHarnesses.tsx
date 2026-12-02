@@ -12,6 +12,7 @@ import { canOpenTerminal, installInTerminal, openInTerminal } from "../lib/nativ
 import { accountSignIn, commandLine } from "../state/harness";
 import { CHECK_STEP_LABEL, currentResult } from "../state/harnessCheck";
 import { runHarnessCheck, useHarnessChecks } from "../state/harnessChecks";
+import { harnessToggleKey, useHarnessToggles } from "../state/harnessToggles";
 import {
   type HarnessStage,
   installWords,
@@ -20,6 +21,7 @@ import {
   type WaitingFor,
 } from "../state/onboardingFlow";
 import { errorText, setHarnessEnabled, toast } from "../state/store";
+import { LOCAL_HOST } from "../state/threadKeys";
 import { isOwnLoginDir } from "./Harnesses";
 import { HarnessIcon } from "./HarnessIcon";
 import { RefreshCw } from "./icons";
@@ -134,6 +136,8 @@ function Dot({ stage }: { stage: HarnessStage }) {
 }
 
 function SetupCard({ harness, stage, waits }: { harness: Harness; stage: HarnessStage; waits: SetupWaits }) {
+  const key = harnessToggleKey(LOCAL_HOST, harness.id);
+  const enabled = useHarnessToggles((state) => state.pending[key]?.value) ?? harness.enabled;
   const entry = useHarnessChecks((s) => s.byHarness[harness.id]);
   const checking = !!entry && "running" in entry;
   const waiting = waits.waiting[harness.id];
@@ -145,7 +149,7 @@ function SetupCard({ harness, stage, waits }: { harness: Harness; stage: Harness
   const toggle = (on: boolean) => {
     waits.touch(harness.id);
     void setHarnessEnabled(harness.id, on).then((snap) => {
-      if (on && snap) void runHarnessCheck(harness.id);
+      if (on && snap && !useHarnessToggles.getState().pending[key]) void runHarnessCheck(harness.id);
     });
   };
   const failure = stage === "attention" ? (result?.state === "error" ? result.text : harness.error) : null;
@@ -153,7 +157,7 @@ function SetupCard({ harness, stage, waits }: { harness: Harness; stage: Harness
     <div
       className={cx(
         "flex items-center gap-3 rounded-lg p-3 rc-row-in",
-        stage === "ready" && harness.enabled ? "bg-fill" : "bg-fill-subtle",
+        stage === "ready" && enabled ? "bg-fill" : "bg-fill-subtle",
       )}
     >
       <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-fill">
@@ -169,7 +173,7 @@ function SetupCard({ harness, stage, waits }: { harness: Harness; stage: Harness
         </span>
       </span>
       {stage === "ready" ? (
-        <Switch label={`Use ${harness.name}`} checked={harness.enabled} onChange={toggle} />
+        <Switch label={`Use ${harness.name}`} checked={enabled} onChange={toggle} />
       ) : (
         <span className="flex shrink-0 items-center gap-1">
           {(stage === "attention" || waiting) && (
