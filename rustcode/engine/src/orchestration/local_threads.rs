@@ -647,7 +647,7 @@ async fn start_one(
     let title = title_of(ask);
 
     // Everything the engine reads from `session/new` sits under `_meta.rustcode`
-    // (`harness::requested`, `thread_parent::requested`, `worktrees::requested`).
+    // (`harness::requested`, `threads::parent::requested`, `worktrees::requested`).
     let mut meta = Map::new();
     meta.insert("harness".to_owned(), json!(harness.id));
     meta.insert("title".to_owned(), json!(title));
@@ -899,7 +899,7 @@ pub(crate) async fn message(caller: &str, args: &Value) -> Value {
     }
     // One turn at a time: with no queue here, a message to a thread that is
     // working joins its turn (`steer`) or is refused, never started beside it.
-    if crate::thread_status::is_running(target) {
+    if crate::threads::status::is_running(target) {
         if args.get("steer").and_then(Value::as_bool) == Some(true) {
             return match engine.steer(target, text).await {
                 // A steer joins the turn already running: the app makes no new
@@ -1248,7 +1248,7 @@ pub(super) async fn merge_notice(caller: &str, number: u64, result: Value) {
 /// Run `text` as `thread`'s next turn once its current turn ends: the engine
 /// waits, not the model, and never interrupts the turn that is running.
 pub(super) async fn deliver_notice(thread: &str, text: &str) -> Result<(), String> {
-    while crate::thread_status::is_active(thread) {
+    while crate::threads::status::is_active(thread) {
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
     let engine = Engine::open(access_of(thread))
@@ -2211,7 +2211,7 @@ pub(crate) async fn run_loop_thread(
                 .flatten();
             let quiet = fresh
                 && matches!(classified, Some((VerdictKind::Quiet, _)))
-                && crate::thread_status::set(&thread_id, "done").is_ok();
+                && crate::threads::status::set(&thread_id, "done").is_ok();
             let (outcome, verdict) = if quiet {
                 (None, None)
             } else if let Some((kind, text)) = classified {
@@ -2355,7 +2355,7 @@ async fn open_loop_thread(
             "the Loop's thread {thread_id} no longer exists; edit the Loop to pick another"
         )));
     };
-    if crate::thread_status::is_running(thread_id) {
+    if crate::threads::status::is_running(thread_id) {
         return Err(LoopRunEnd::Skipped(
             "the Loop's thread was working on a turn, so the run was skipped".to_owned(),
         ));
@@ -2683,7 +2683,7 @@ pub(crate) async fn interrupt(caller: &str, args: &Value) -> Value {
             "that thread is in another project; acting across projects is off. Turn on “Let agents read threads in other projects” in Settings › Harnesses. Nothing was stopped.",
         );
     }
-    let was_running = crate::thread_status::is_active(target);
+    let was_running = crate::threads::status::is_active(target);
     let engine = match Engine::open(Access::Ask).await {
         Ok(engine) => engine,
         Err(refusal) => return refusal,
@@ -2694,7 +2694,7 @@ pub(crate) async fn interrupt(caller: &str, args: &Value) -> Value {
     let mut answer = json!({
         "session_id": target,
         "interrupted": was_running,
-        "status": crate::thread_status::current(target).as_str(),
+        "status": crate::threads::status::current(target).as_str(),
     });
     if !was_running {
         answer["note"] = json!("no turn was running on that thread");

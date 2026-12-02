@@ -69,7 +69,7 @@ pub(super) fn dispatch(
             let request: StateRequest = super::parse_params(params)?;
             connection.spawn(async move {
                 match tokio::task::spawn_blocking(move || {
-                    crate::worktree_scripts::state(&request.path)
+                    crate::worktrees::scripts::state(&request.path)
                 })
                 .await
                 {
@@ -86,7 +86,7 @@ pub(super) fn dispatch(
             let request: TrustRequest = super::parse_params(params)?;
             connection.spawn(async move {
                 match tokio::task::spawn_blocking(move || {
-                    crate::worktree_scripts::set_trust(
+                    crate::worktrees::scripts::set_trust(
                         &request.path,
                         request.sha256.as_deref(),
                         request.trusted,
@@ -107,7 +107,7 @@ pub(super) fn dispatch(
             let request: ActionRequest = super::parse_params(params)?;
             connection.spawn(async move {
                 match tokio::task::spawn_blocking(move || {
-                    crate::worktree_scripts::run_action(&request.path, &request.action)
+                    crate::worktrees::scripts::run_action(&request.path, &request.action)
                 })
                 .await
                 {

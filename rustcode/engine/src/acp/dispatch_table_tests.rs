@@ -532,10 +532,10 @@ fn every_dispatched_method_matches_its_request_type() {
         "method mismatch for worktree_scripts::ActionRequest"
     );
     assert!(
-        <crate::thread_status::PinRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+        <crate::threads::status::PinRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
             "_rustcode/session/pin"
         ),
-        "method mismatch for crate::thread_status::PinRequest"
+        "method mismatch for crate::threads::status::PinRequest"
     );
     assert!(
         <permissions::PermissionsRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
@@ -556,10 +556,10 @@ fn every_dispatched_method_matches_its_request_type() {
         ),
         "method mismatch for themes::SetThemeRequest"
     );
-    assert!(<crate::thread_status::SnoozeRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/session/snooze"), "method mismatch for crate::thread_status::SnoozeRequest");
-    assert!(<crate::thread_status::SetStatusRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/session/status"), "method mismatch for crate::thread_status::SetStatusRequest");
-    assert!(<crate::thread_status::SetTitleRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/session/title"), "method mismatch for crate::thread_status::SetTitleRequest");
-    assert!(<crate::thread_index::SearchRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/threads/search"), "method mismatch for crate::thread_index::SearchRequest");
+    assert!(<crate::threads::status::SnoozeRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/session/snooze"), "method mismatch for crate::threads::status::SnoozeRequest");
+    assert!(<crate::threads::status::SetStatusRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/session/status"), "method mismatch for crate::threads::status::SetStatusRequest");
+    assert!(<crate::threads::status::SetTitleRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/session/title"), "method mismatch for crate::threads::status::SetTitleRequest");
+    assert!(<crate::threads::index::SearchRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/threads/search"), "method mismatch for crate::threads::index::SearchRequest");
     assert!(
         <crate::checkpoints::ListRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
             "_rustcode/checkpoints/list"

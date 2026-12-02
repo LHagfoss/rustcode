@@ -1,9 +1,9 @@
 //! `rc config sync from <machine>`: copy a paired machine's skills, themes
 //! and prompt commands here once, over the paired connection, without a Git
-//! remote and without following it (`rustcode::config_files`, #4485).
+//! remote and without following it (`rustcode::config::files`, #4485).
 
 use anyhow::{Context, Result, bail};
-use rustcode::config_files::{self, ConfigKind, Entry, EntrySummary};
+use rustcode::config::files::{self as config_files, ConfigKind, Entry, EntrySummary};
 use rustcode_client::{ClientKind, Connector, MachineRegistry, TokenStore};
 
 /// Which machine to copy from and which folders.

@@ -456,7 +456,7 @@ fn fork(state: &crate::app::AppState) -> String {
     crate::sessions::save_session_title(&session_id, &title);
     // Where the fork came from, so the app nests it under this chat and the
     // fork can link back (the title is as it is now, kept if this one is renamed).
-    crate::thread_parent::record(
+    crate::threads::parent::record(
         &session_id,
         &state.active_session_id,
         rustcode_session::SessionRelationship::Fork,

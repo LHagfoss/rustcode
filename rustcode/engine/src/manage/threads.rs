@@ -42,7 +42,7 @@ pub async fn configure_thread(
 
 /// Pin or unpin a thread in the app's list.
 pub fn set_pinned(session_id: &str, pinned: bool) -> Result<(), String> {
-    crate::thread_status::set_pinned(session_id, pinned)
+    crate::threads::status::set_pinned(session_id, pinned)
 }
 
 /// The RustCode-managed worktrees of the repository at `repo`.

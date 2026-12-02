@@ -5,7 +5,7 @@
 //! The app hosts these for a thread because it holds the thread's worktree,
 //! pull request and card. An outside agent has no thread and no app behind
 //! it, so the engine runs them itself on the same operations the app asks of
-//! it: `thread_status`, `pull::requests::merge_branch_when_green` and
+//! it: `threads::status`, `pull::requests::merge_branch_when_green` and
 //! `worktrees::cleanup_resolving_rename` (the bodies of `_rustcode/pulls/merge`
 //! and `_rustcode/worktrees/cleanup`), and the loopback `session/cancel` the
 //! app's stop button sends. The grant's scope and the user's approval are
@@ -300,9 +300,9 @@ async fn run_loop(args: &Value) -> Value {
 
 /// The status words `update_session` speaks, from what the engine stores.
 fn status_word(session_id: &str) -> &'static str {
-    match crate::thread_status::current(session_id) {
-        crate::thread_status::Status::Review => "review",
-        crate::thread_status::Status::Done => "settled",
+    match crate::threads::status::current(session_id) {
+        crate::threads::status::Status::Review => "review",
+        crate::threads::status::Status::Done => "settled",
         _ => "active",
     }
 }
@@ -327,7 +327,7 @@ fn update_session(caller: &str, args: &Value) -> Value {
         crate::sessions::save_session_title(&target, title);
     }
     if let Some(pinned) = args.get("pinned").and_then(Value::as_bool)
-        && let Err(reason) = crate::thread_status::set_pinned(&target, pinned)
+        && let Err(reason) = crate::threads::status::set_pinned(&target, pinned)
     {
         return error("failed", format!("the pin was not changed: {reason}"));
     }
@@ -337,14 +337,14 @@ fn update_session(caller: &str, args: &Value) -> Value {
             "review" => "review",
             _ => "idle",
         };
-        if let Err(reason) = crate::thread_status::set(&target, stored) {
+        if let Err(reason) = crate::threads::status::set(&target, stored) {
             return error("failed", format!("the status was not changed: {reason}"));
         }
     }
     json!({
         "session_id": target,
         "title": crate::sessions::load_session_title(&target).unwrap_or_default(),
-        "pinned": crate::thread_status::pinned(&target),
+        "pinned": crate::threads::status::pinned(&target),
         "status": status_word(&target),
     })
 }
@@ -510,7 +510,7 @@ async fn cleanup_worktree(caller: &str, args: &Value) -> Value {
     };
     answer["session_id"] = json!(target);
     let settle = args.get("settle").and_then(Value::as_bool).unwrap_or(true);
-    if settle && crate::thread_status::set(&target, "done").is_ok() {
+    if settle && crate::threads::status::set(&target, "done").is_ok() {
         answer["settled"] = json!(true);
     }
     answer

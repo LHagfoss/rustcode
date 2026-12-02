@@ -147,9 +147,9 @@ fn stopped_rows(workspace: &str, now_ms: u64) -> Vec<Row> {
         if aside {
             continue;
         }
-        let stalled = match crate::thread_status::snapshot(&id) {
-            (crate::thread_status::Status::Idle, false) => false,
-            (crate::thread_status::Status::Stalled, false) => true,
+        let stalled = match crate::threads::status::snapshot(&id) {
+            (crate::threads::status::Status::Idle, false) => false,
+            (crate::threads::status::Status::Stalled, false) => true,
             _ => continue,
         };
         let Some(stopped_at) = chrono::DateTime::parse_from_rfc3339(&meta.when)

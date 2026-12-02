@@ -833,7 +833,7 @@
 18 rustcode/engine/src/checkpoints.rs
 2 rustcode/engine/src/clipboard.rs
 6 rustcode/engine/src/command_guard.rs
-9 rustcode/engine/src/command_guard_tests.rs
+9 rustcode/engine/src/command_guard/tests.rs
 2 rustcode/engine/src/computer_use.rs
 73 rustcode/engine/src/config.rs
 4 rustcode/engine/src/config/mcp_servers.rs
@@ -1057,9 +1057,9 @@
 12 rustcode/engine/src/themes/mod.rs
 6 rustcode/engine/src/themes/tests.rs
 1 rustcode/engine/src/themes/watch.rs
-4 rustcode/engine/src/thread_index.rs
-7 rustcode/engine/src/thread_parent.rs
-11 rustcode/engine/src/thread_status.rs
+4 rustcode/engine/src/threads/index.rs
+7 rustcode/engine/src/threads/parent.rs
+11 rustcode/engine/src/threads/status.rs
 3 rustcode/engine/src/tools/context_archive.rs
 10 rustcode/engine/src/tools/dispatch.rs
 73 rustcode/engine/src/tools/exec.rs

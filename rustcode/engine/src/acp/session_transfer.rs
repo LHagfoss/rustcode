@@ -251,7 +251,7 @@ pub(crate) async fn export_session(
     if !super::valid_acp_session_id(&session_id) {
         return Err(invalid("invalid session id"));
     }
-    if crate::thread_status::is_running(&session_id) {
+    if crate::threads::status::is_running(&session_id) {
         return Err(invalid(
             "stop the running turn before moving this thread to another machine",
         ));
@@ -325,10 +325,10 @@ pub(crate) async fn export_session(
                 .map(|(meta, _)| meta.title.clone())
                 .filter(|t| !t.trim().is_empty())
         });
-    let status = crate::thread_status::current(&session_id);
+    let status = crate::threads::status::current(&session_id);
     let status_str = matches!(
         status,
-        crate::thread_status::Status::Review | crate::thread_status::Status::Done
+        crate::threads::status::Status::Review | crate::threads::status::Status::Done
     )
     .then(|| status.as_str().to_owned());
     let bundle = SessionTransferBundle {
@@ -339,8 +339,8 @@ pub(crate) async fn export_session(
         user_titled: crate::sessions::session_user_titled(&session_id),
         cwd,
         status: status_str,
-        pinned: crate::thread_status::pinned(&session_id),
-        snoozed_until: crate::thread_status::snoozed_until(&session_id),
+        pinned: crate::threads::status::pinned(&session_id),
+        snoozed_until: crate::threads::status::snoozed_until(&session_id),
         yolo: metadata.as_ref().and_then(|m| m.yolo),
         access: crate::sessions::load_session_access(&session_id),
         model: metadata.as_ref().and_then(|m| m.model.clone()),
@@ -515,7 +515,7 @@ pub(crate) async fn import_session(
     if !super::valid_acp_session_id(&session_id) {
         return Err(invalid("invalid session id in bundle"));
     }
-    if crate::thread_status::is_running(&session_id) {
+    if crate::threads::status::is_running(&session_id) {
         return Err(invalid(
             "a thread with this id is currently running on this machine",
         ));
@@ -863,7 +863,7 @@ fn persist_imported_bundle(
         crate::sessions::save_session_compaction(&session_id, compaction);
     }
     crate::sessions::save_session_machine_origins(&session_id, origins);
-    crate::thread_status::restore_state(
+    crate::threads::status::restore_state(
         &session_id,
         bundle.status.as_deref(),
         bundle.pinned,
@@ -896,7 +896,7 @@ pub(crate) async fn remove_session(
     if !super::valid_acp_session_id(&session_id) {
         return Err(invalid("invalid session id"));
     }
-    if crate::thread_status::is_running(&session_id) {
+    if crate::threads::status::is_running(&session_id) {
         return Err(invalid("stop the running turn before removing this thread"));
     }
     if super::harnesses::close(&server.external, &session_id, &server.remote).await {

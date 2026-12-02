@@ -81,7 +81,7 @@ fn permission_asker(clients: SessionClients) -> crate::orchestration::ask_user::
         let clients = clients.clone();
         Box::pin(async move {
             request.session_id = clients.session_id().to_owned().into();
-            let _waiting = crate::thread_status::waiting(clients.session_id());
+            let _waiting = crate::threads::status::waiting(clients.session_id());
             clients.request_approval(request).await.ok()
         })
     })
