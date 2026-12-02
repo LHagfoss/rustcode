@@ -29,6 +29,10 @@ pub const VIOLATION_EVENT: &str = "command_guard.violation";
 /// The thread a hook process attributes its violations to.
 pub const THREAD_ENV: &str = "RUSTCODE_THREAD_ID";
 
+/// The harness a `guard-command` call answers for, as violations record it;
+/// Claude Code when unset.
+pub const HARNESS_ENV: &str = "RUSTCODE_GUARD_HARNESS";
+
 /// How many `sh -c '…'` layers the matcher looks into.
 const MAX_NESTING: usize = 3;
 
@@ -57,6 +61,16 @@ struct Rule {
     /// `--flag=value`. Empty matches any.
     #[serde(default)]
     flags: Vec<String>,
+    /// Match only when one of these words is among the arguments, anywhere
+    /// after the program (`watch` in `gh run watch`). Empty matches any.
+    #[serde(default)]
+    arguments: Vec<String>,
+    /// Match only when the arguments add up to a duration of at least this
+    /// many seconds, as `sleep` reads them (`30`, `2m`, `1m 30s`,
+    /// `infinity`). A command whose arguments are not a duration does not
+    /// match.
+    #[serde(default)]
+    min_seconds: Option<f64>,
     /// What the agent is told: why, and what to run instead.
     #[serde(default)]
     message: String,
@@ -323,6 +337,19 @@ impl Rule {
         {
             return false;
         }
+        if !self.arguments.is_empty()
+            && !invocation
+                .args
+                .iter()
+                .any(|arg| self.arguments.contains(arg))
+        {
+            return false;
+        }
+        if let Some(min) = self.min_seconds
+            && !duration_seconds(&invocation.args).is_some_and(|seconds| seconds >= min)
+        {
+            return false;
+        }
         self.flags.is_empty()
             || invocation.args.iter().any(|arg| {
                 self.flags.iter().any(|flag| {
@@ -360,6 +387,32 @@ impl Rule {
         };
         specific.or(self.prefix.as_deref())
     }
+}
+
+/// The seconds `sleep` would wait for `args`: each a number with an optional
+/// `s`, `m`, `h` or `d` suffix, or `infinity`, added together. `None` when
+/// there are none or one is not a duration.
+fn duration_seconds(args: &[String]) -> Option<f64> {
+    let mut total = 0.0;
+    for arg in args {
+        let arg = arg.trim();
+        if arg.eq_ignore_ascii_case("infinity") || arg.eq_ignore_ascii_case("inf") {
+            return Some(f64::INFINITY);
+        }
+        let (number, unit) = match arg.char_indices().last()? {
+            (at, 's') => (&arg[..at], 1.0),
+            (at, 'm') => (&arg[..at], 60.0),
+            (at, 'h') => (&arg[..at], 3_600.0),
+            (at, 'd') => (&arg[..at], 86_400.0),
+            _ => (arg, 1.0),
+        };
+        let value: f64 = number
+            .parse()
+            .ok()
+            .filter(|value: &f64| value.is_finite())?;
+        total += value * unit;
+    }
+    (!args.is_empty()).then_some(total)
 }
 
 /// One program run found in a command.
@@ -799,21 +852,26 @@ pub fn requested_command(raw_input: &Value) -> Option<String> {
     }
 }
 
+/// The `rc` binary that answers `guard-command`: this process, when it is
+/// one. `None` where the hook cannot run (a test binary, not Unix).
+pub fn guard_executable() -> Option<PathBuf> {
+    if !cfg!(unix) {
+        return None;
+    }
+    let exe = std::env::current_exe().ok()?;
+    matches!(
+        exe.file_stem().and_then(|stem| stem.to_str()),
+        Some("rc" | "rustcode")
+    )
+    .then_some(exe)
+}
+
 /// The Claude Code settings that run [`hook_response`] before and after each
 /// Bash call of thread `thread_id`, as an inline SDK settings object.
 /// The ACP adapter treats string settings as file paths, not serialized JSON.
 /// `None` where the hook cannot run (not the `rustcode` binary, not Unix).
 pub fn claude_code_settings(thread_id: Option<&str>) -> Option<Value> {
-    if !cfg!(unix) {
-        return None;
-    }
-    let exe = std::env::current_exe().ok()?;
-    if !matches!(
-        exe.file_stem().and_then(|stem| stem.to_str()),
-        Some("rc" | "rustcode")
-    ) {
-        return None;
-    }
+    let exe = guard_executable()?;
     let mut command = String::new();
     if let Some(thread_id) = thread_id.filter(|id| !id.is_empty()) {
         command.push_str(&format!("{THREAD_ENV}={} ", shell_quote(thread_id)));
@@ -878,7 +936,8 @@ pub fn hook_response(input: &str) -> Option<String> {
     let verdict = check(&dir, command, &[]);
     let reason = refusal(&verdict)?;
     if let Ok(thread_id) = std::env::var(THREAD_ENV) {
-        record_violation(&thread_id, "claude-code", &verdict);
+        let harness = std::env::var(HARNESS_ENV).unwrap_or_else(|_| "claude-code".to_owned());
+        record_violation(&thread_id, &harness, &verdict);
     }
     if let Verdict::Rewrite { command, rules } = &verdict {
         return Some(rewritten_call(&call, command, rules));
