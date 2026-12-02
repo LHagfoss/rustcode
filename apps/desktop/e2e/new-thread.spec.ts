@@ -6,7 +6,12 @@ test.beforeEach(async ({ page }) => {
 
 test("chooses how much a new thread may do without asking", async ({ page }) => {
   const main = page.getByRole("main");
-  await main.getByRole("button", { name: /^Permissions/ }).click();
+  const permissions = main.getByRole("button", { name: /^Permissions/ });
+  const footer = main.locator(".rc-composer-footer");
+  await expect(footer).toHaveCSS("opacity", "0");
+  await main.getByRole("textbox", { name: "Message" }).hover();
+  await expect(footer).toHaveCSS("opacity", "1");
+  await permissions.click();
   await expect(page.getByRole("menuitemradio", { name: /^Ask/ })).toHaveAttribute("aria-checked", "true");
   await page.getByRole("menuitemradio", { name: /^Auto-edit/ }).click();
 
@@ -15,6 +20,7 @@ test("chooses how much a new thread may do without asking", async ({ page }) => 
 
 test("starts a new thread in another project folder", async ({ page }) => {
   const main = page.getByRole("main");
+  await main.getByRole("textbox", { name: "Message" }).hover();
   await main.getByRole("button", { name: /^Project folder/ }).click();
   await page.getByRole("menuitem", { name: /^website/ }).click();
 
@@ -23,7 +29,9 @@ test("starts a new thread in another project folder", async ({ page }) => {
 });
 
 test("runs a new thread in a worktree of its own", async ({ page }) => {
-  const worktree = page.getByRole("main").getByRole("button", { name: "Run in a new worktree" });
+  const main = page.getByRole("main");
+  await main.getByRole("textbox", { name: "Message" }).hover();
+  const worktree = main.getByRole("button", { name: "Run in a new worktree" });
   await expect(worktree).toHaveAttribute("aria-pressed", "false");
   await worktree.click();
 
