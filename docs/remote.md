@@ -1642,6 +1642,11 @@ Client requests and notifications are restricted to these exact methods:
 - `_rustcode/threads/search`, `_rustcode/data/activity`, `_rustcode/project/read`,
   `_rustcode/project/clone` and `_rustcode/worktrees/state`: what an agent on the
   paired computer reads and does here (`docs/orchestrator.md` › Machines)
+- `_rustcode/git/state`, `_rustcode/git/changes` and `_rustcode/issues`
+  (Threads access): a thread's branch, its uncommitted changes (the diff
+  capped at 400 KB to fit a frame) and its repository's GitHub issues, read by
+  git and `gh` here, for the paired app's thread details, Changes panel and
+  Issues panel. Committing and staging (`_rustcode/git/run`) stay denied.
 - `_rustcode/project/browse` and `_rustcode/project/create`: the folders in one
   folder, and a new project folder with `git init`, for the picker's Browse
   Folders… on a machine with no project yet (`docs/desktop.md`). Neither

@@ -15,7 +15,6 @@ import {
   type IssueListState,
   issueBranchSlug,
   issueErrorTitle,
-  issuesCwd,
   startIssueThread,
 } from "../state/githubIssues";
 import {
@@ -356,7 +355,7 @@ export function IssuesPanel() {
   const selectedId = useApp((s) => s.selectedId);
   const cwd = useApp((s) => {
     const thread = s.selectedId ? s.threads[s.selectedId] : undefined;
-    return issuesCwd(s.selectedId, thread?.worktree?.repo || thread?.cwd || s.projectCwd);
+    return thread?.worktree?.repo || thread?.cwd || s.projectCwd || undefined;
   });
   const host = selectedId ? splitThreadKey(selectedId).host : "";
   const [state, setState] = useState<IssueListState>("open");
@@ -374,20 +373,23 @@ export function IssuesPanel() {
   const viewingNumber = opened?.scope === scope ? opened.number : null;
   const setViewingNumber = (number: number | null) => setOpened(number === null ? null : { scope, number });
 
-  const load = useCallback(async (targetCwd: string, targetState: IssueListState) => {
-    setLoading(true);
-    const result = await fetchIssues(targetCwd, { state: targetState, limit: ISSUE_LIMIT });
-    setLoading(false);
-    if (result.error) {
-      setError(result.error);
-      setIssues([]);
-      setHasMore(false);
-      return;
-    }
-    setError(null);
-    setIssues(result.issues);
-    setHasMore(result.hasMore);
-  }, []);
+  const load = useCallback(
+    async (targetCwd: string, targetState: IssueListState) => {
+      setLoading(true);
+      const result = await fetchIssues(targetCwd, { state: targetState, limit: ISSUE_LIMIT, host });
+      setLoading(false);
+      if (result.error) {
+        setError(result.error);
+        setIssues([]);
+        setHasMore(false);
+        return;
+      }
+      setError(null);
+      setIssues(result.issues);
+      setHasMore(result.hasMore);
+    },
+    [host],
+  );
 
   useEffect(() => {
     setSelectedNumbers(new Set());
@@ -399,7 +401,7 @@ export function IssuesPanel() {
     }
     let cancelled = false;
     setLoading(true);
-    void fetchIssues(cwd, { state, limit: ISSUE_LIMIT }).then((result) => {
+    void fetchIssues(cwd, { state, limit: ISSUE_LIMIT, host }).then((result) => {
       if (cancelled) return;
       setLoading(false);
       if (result.error) {
@@ -415,7 +417,7 @@ export function IssuesPanel() {
     return () => {
       cancelled = true;
     };
-  }, [cwd, state]);
+  }, [cwd, state, host]);
 
   const labels = useMemo(() => collectIssueLabels(issues ?? []), [issues]);
   const visibleIssues = useMemo(
@@ -440,16 +442,6 @@ export function IssuesPanel() {
       return next;
     });
   };
-
-  if (host) {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col p-3">
-        <Callout>
-          Issues are available for threads on this computer. Switch to a local thread to browse them.
-        </Callout>
-      </div>
-    );
-  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

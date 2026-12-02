@@ -445,7 +445,9 @@ React UI (webview)  ──Transport──▶  Tauri shell (src-tauri)  ──std
   on every connect.
 - **Native helpers**, each validated in Rust:
   - `native.rs`: `open_url` (http, https, mailto only), `reveal_path`,
-    `git_changes` (the Changes panel: `git diff HEAD` plus untracked files),
+    `git_changes` (the Changes panel: `git diff HEAD` plus untracked files;
+    a thread on a paired computer reads the same answer from that machine's
+    engine, `_rustcode/git/changes`),
     `read_image` (an absolute path to a PNG, JPEG, GIF or WebP of at most
     20 MB, for attachments), `open_login_terminal`, which runs a
     harness's own login in Terminal and accepts only known harness tools,
