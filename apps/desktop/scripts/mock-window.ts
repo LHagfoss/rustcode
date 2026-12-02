@@ -14,8 +14,9 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { closeSync, existsSync, openSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { ensureDeps } from "./ensure-deps";
+import { screenshotTarget } from "./screenshot-path";
 
 const root = join(import.meta.dir, "..");
 // Chrome where it installs on macOS and Linux; `MOCK_WINDOW_CHROME` names another binary.
@@ -817,8 +818,10 @@ async function main() {
       const params = clip ? { format: "png", clip: { ...clip, scale: 1 } } : { format: "png" };
       return (await send("Page.captureScreenshot", params)).data as string;
     });
-    await Bun.write(file, Buffer.from(data, "base64"));
-    console.log(`Saved ${resolve(file)}`);
+    const target = screenshotTarget(file, process.cwd());
+    await Bun.write(target.path, Buffer.from(data, "base64"));
+    console.log(`Saved ${target.path}`);
+    if (target.warning) console.error(target.warning);
   } else {
     throw new Error(USAGE);
   }

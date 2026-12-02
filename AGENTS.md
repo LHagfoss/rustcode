@@ -181,7 +181,11 @@ dependency version leaves artifacts behind.
 Look at UI changes in the headless mock window (`bun run mock-window open` in
 `apps/desktop`): no engine and no model turns. Drive it with real input,
 screenshot it in the user's theme, and close it when finished. Never pass
-`open --show`: a visible window steals the user's focus. The commands,
+`open --show`: a visible window steals the user's focus. Save screenshots
+under `$TMPDIR` (a bare file name does) or in the worktree: a reply shows a
+picture inline only from the thread's checkouts and the temporary folders,
+and one in a sibling folder of `~/code` shows as a "Show image" button. The
+`/tmp` warning under Workflow is about worktrees, not screenshots. The commands,
 staging state, testing an engine change in the app, installing a local
 build and sharing a public mock link are in the `desktop-check` skill
 (`.rustcode/skills/desktop-check/SKILL.md`).
