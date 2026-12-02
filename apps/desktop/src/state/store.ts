@@ -32,6 +32,7 @@ import {
 
 export * from "./appState";
 
+import { replayPace } from "./replayPace";
 import { isLoaded } from "./thread";
 // App state (Zustand) and the engine controller that drives it over ACP.
 // Components read slices with `useApp(selector)` and call the actions below.
@@ -745,19 +746,23 @@ export function engine(): AcpConnection {
 }
 
 /** Engine lines, applied together once a frame: one store notification and one render per frame. */
-const inbound = frameQueue<string>((lines) =>
-  batcher.batch(() =>
-    foldingBatch(() => {
-      for (const line of lines) {
-        try {
-          connection?.receive(line);
-        } catch (error) {
-          // One bad line must not drop the rest of the frame's lines.
-          console.error("engine line failed", error);
+const inbound = frameQueue<string>(
+  (lines) =>
+    batcher.batch(() =>
+      foldingBatch(() => {
+        for (const line of lines) {
+          try {
+            connection?.receive(line);
+          } catch (error) {
+            // One bad line must not drop the rest of the frame's lines.
+            console.error("engine line failed", error);
+          }
         }
-      }
-    }),
-  ),
+      }),
+    ),
+  16,
+  Number.POSITIVE_INFINITY,
+  replayPace(get),
 );
 /** Lines of server stderr kept for Settings › Diagnostics. */
 export const SERVER_LOG_LINES = 1000;

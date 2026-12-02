@@ -114,10 +114,11 @@ export function rankOf(a: PaletteAction, query: string): number {
  */
 export function ranked(actions: PaletteAction[], query: string): PaletteAction[] {
   if (!query.trim()) return actions;
-  const rank = (a: PaletteAction) => rankOf(a, query);
+  const ranks = new Map(actions.map((a) => [a, rankOf(a, query)]));
   return [...actions].sort((a, b) => {
-    const r = rank(a) - rank(b);
-    return r || (rank(a) === 0 ? a.label.length - b.label.length : 0);
+    const rank = ranks.get(a) as number;
+    const r = rank - (ranks.get(b) as number);
+    return r || (rank === 0 ? a.label.length - b.label.length : 0);
   });
 }
 
