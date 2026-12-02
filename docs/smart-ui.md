@@ -243,8 +243,11 @@ sortable table keeps every row's text in place.
 A Smart UI form sends its prompt followed by one `name: value` line per named,
 non-empty field. Unchecked boxes are omitted. Use `multi` for several
 choices and prefix each default with `*`. Selected options each get their own
-line. The optional Other field below `select`, `choice` and `multi` adds a
-separate `name (other): value` line. Catalog forms also offer **Add to
+line. `select`, `choice` and `multi` each end with their own Other option:
+picking it opens a text field in that question (typing there picks it), and
+what is typed is sent as that field's `name: value` line, like any option.
+In HTML, mark the option `data-rc-other` and the text input beside it
+`data-rc-other-text` inside a `label.rc-other`. Catalog forms also offer **Add to
 draft**, which appends the same text to the open thread's composer for editing.
 
 ```html

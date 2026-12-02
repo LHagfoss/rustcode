@@ -76,7 +76,7 @@ test("adds Smart UI form answers to the existing draft for editing", async ({ pa
     await expect(other).toHaveValue("Africa", { timeout: 1_000 });
   }).toPass({ timeout: 10_000 });
   const draft =
-    /^Please keep this note\.\n\nGo with these answers\n\n[\s\S]*who: delegate waves[\s\S]*region: Europe\nregion: North America\nregion \(other\): Africa/;
+    /^Please keep this note\.\n\nGo with these answers\n\n[\s\S]*who: delegate waves[\s\S]*region: Europe\nregion: North America\nregion: Africa\n/;
   await expect(async () => {
     if ((await composer.inputValue()) === "Please keep this note.") {
       await view.getByRole("button", { name: "Add to draft" }).click();

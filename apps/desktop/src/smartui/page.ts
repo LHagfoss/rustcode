@@ -487,15 +487,19 @@ pre.rc-term { white-space: pre-wrap; }
 .rc-field > :is(span:first-child, .rc-field-label) { font-size: var(--rc-text-size-sm); font-weight: 500; line-height: 1.45; color: var(--rc-text); overflow-wrap: anywhere; }
 .rc-field > :is(input:not([type=checkbox], [type=radio]), select) { width: 100%; min-width: 0; min-height: 34px; }
 .rc-option-field { display: grid; gap: 8px; min-width: 0; }
-.rc-form:has(> .rc-field > .rc-option-field) > .rc-field:not(.rc-check) { grid-row: span 3; }
-.rc-form > .rc-field > .rc-option-field { grid-row: span 2; grid-template-rows: subgrid; align-self: stretch; }
-.rc-option-field > :first-child { align-self: start; }
-.rc-option-field > select, .rc-other > input { width: 100%; min-width: 0; min-height: 34px; }
-.rc-other { display: grid; gap: 4px; font-size: var(--rc-text-size-sm); color: var(--rc-muted); }
+.rc-option-field > :is(select, input) { width: 100%; min-width: 0; min-height: 34px; }
+.rc-option-field > [hidden] { display: none; }
+.rc-other > input[type=text] { flex: 1; min-width: 0; }
+.rc-choice-list > .rc-other { align-items: center; }
+.rc-choice-list > .rc-other > span { display: none; }
+.rc-choice-list > .rc-other > input[type=checkbox], .rc-choice-list > .rc-other > input[type=radio] { margin-top: 0; }
+.rc-choice:not(.rc-choice-list) > .rc-other { display: flex; align-items: center; gap: 4px; }
+.rc-choice:not(.rc-choice-list) > .rc-other > input[type=text] { flex: 0 1 140px; min-height: 26px; padding-block: 2px; }
+.rc-choice:not(.rc-choice-list) > .rc-other:not(:has(input:checked)) > input[type=text] { display: none; }
 .rc-field.rc-check { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
 .rc-form > .rc-check + .rc-check { margin-top: -6px; }
 .rc-field.rc-check > span { font-size: var(--rc-text-size); line-height: 1.45; color: var(--rc-text); }
-.rc-check > input, .rc-choice-list input { appearance: none; flex: none; display: grid; place-content: center; width: 16px; height: 16px;
+.rc-check > input, .rc-choice-list input:not([type=text]) { appearance: none; flex: none; display: grid; place-content: center; width: 16px; height: 16px;
   margin: 2px 0 0; padding: 0; border: 1.5px solid color-mix(in srgb, var(--rc-text) 35%, transparent); background: transparent; }
 .rc-check > input, .rc-choice-list input[type=checkbox] { border-radius: 4px; }
 .rc-check > input::after, .rc-choice-list input[type=checkbox]::after { content: ""; width: 4px; height: 8px; margin-top: -2px; border: solid var(--rc-accent-text);
@@ -509,7 +513,7 @@ pre.rc-term { white-space: pre-wrap; }
 .rc-choice { display: inline-flex; flex-wrap: wrap; width: fit-content; max-width: 100%; gap: 2px; padding: 2px;
   background: var(--rc-surface); border-radius: var(--rc-radius-sm); }
 .rc-choice > label { position: relative; cursor: pointer; min-width: 0; max-width: 100%; }
-.rc-choice:not(.rc-choice-list) input { position: absolute; opacity: 0; pointer-events: none; }
+.rc-choice:not(.rc-choice-list) input:not([type=text]) { position: absolute; opacity: 0; pointer-events: none; }
 .rc-choice:not(.rc-choice-list) span { display: block; padding: 2px 12px; font-size: var(--rc-text-size-sm); line-height: 22px; color: var(--rc-muted);
   overflow-wrap: anywhere; border-radius: var(--rc-radius-xs); transition: background-color 90ms ease-out, color 90ms ease-out; }
 .rc-choice:not(.rc-choice-list) label:hover span { color: var(--rc-text); }
@@ -807,9 +811,32 @@ ${KIT_SCRIPT}
   // A slider the kit drew (\`:: form\` range) shows its value beside it as it moves.
   document.addEventListener("input", (event) => {
     const input = event.target instanceof HTMLInputElement ? event.target : null;
+    const otherToggle = input && input.hasAttribute("data-rc-other-text") ? input.closest(".rc-other")?.querySelector("input[data-rc-other]") : null;
+    if (otherToggle) {
+      otherToggle.value = input.value;
+      otherToggle.checked = otherToggle.type === "radio" || input.value.trim() !== "";
+    }
     if (!input || !input.hasAttribute("data-rc-out")) return;
     const out = input.nextElementSibling;
     if (out && out.tagName === "OUTPUT") out.textContent = input.value;
+  });
+  document.addEventListener("focusin", (event) => {
+    const input = event.target instanceof HTMLInputElement && event.target.hasAttribute("data-rc-other-text") ? event.target : null;
+    const radio = input?.closest(".rc-other")?.querySelector("input[type=radio][data-rc-other]");
+    if (radio) radio.checked = true;
+  });
+  document.addEventListener("change", (event) => {
+    const target = event.target;
+    if (target instanceof HTMLInputElement && target.hasAttribute("data-rc-other") && target.checked) {
+      target.closest(".rc-other")?.querySelector("input[data-rc-other-text]")?.focus();
+    }
+    const answer = target instanceof HTMLSelectElement ? target.parentElement?.querySelector(":scope > input[data-rc-other-text]") : null;
+    if (answer) {
+      const picked = !!target.selectedOptions[0]?.hasAttribute("data-rc-other");
+      answer.hidden = answer.disabled = !picked;
+      if (picked) answer.focus();
+      report();
+    }
   });
   // A link never navigates the frame, which would replace the view. A web or mail link
   // asks the app to open it in the browser, only from a click.
