@@ -275,8 +275,16 @@ pub(crate) fn get_file_preview(name: &str, args: &serde_json::Value) -> Option<(
 }
 
 pub(crate) fn get_tool_project_root(
+    name: &str,
+    args: &serde_json::Value,
+) -> Option<std::path::PathBuf> {
+    get_tool_project_root_in(name, args, None)
+}
+
+pub(crate) fn get_tool_project_root_in(
     _name: &str,
     args: &serde_json::Value,
+    workspace_root: Option<&std::path::Path>,
 ) -> Option<std::path::PathBuf> {
     let raw_path = if let Some(p) = args.get("path").and_then(|p| p.as_str()) {
         Some(p)
@@ -289,7 +297,10 @@ pub(crate) fn get_tool_project_root(
     let resolved = if let Some(rp) = raw_path {
         let p = crate::tools::resolve_tool_path(rp);
         if p.is_relative() {
-            std::env::current_dir().unwrap_or_default().join(p)
+            workspace_root
+                .map(std::path::Path::to_path_buf)
+                .unwrap_or_else(|| std::env::current_dir().unwrap_or_default())
+                .join(p)
         } else {
             p
         }

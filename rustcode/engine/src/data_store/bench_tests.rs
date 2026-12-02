@@ -1,3 +1,4 @@
+use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
 use super::*;
@@ -6,8 +7,8 @@ const THREADS: usize = 500;
 const TURNS: usize = 50_000;
 const RPC_MESSAGES: usize = 500_000;
 const SPAN_DAYS: i64 = 120;
-const RPC_BATCH: usize = 10_000;
 const TIMED_WRITES: usize = 200;
+const PAYLOAD_PAD: &str = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
 
 /// Ceilings for one timed operation on the fixture: a timing past its budget
 /// fails the run. They sit several times above what CI measured, so they
@@ -31,12 +32,11 @@ fn thread_id(index: usize) -> String {
 }
 
 /// An RFC 3339 instant `step` of `steps` evenly spread over the last
-/// [`SPAN_DAYS`], oldest first.
-fn instant(step: usize, steps: usize) -> String {
+/// [`SPAN_DAYS`] before `now`, oldest first.
+fn instant_at(now: chrono::DateTime<chrono::Utc>, step: usize, steps: usize) -> String {
     let span = chrono::Duration::days(SPAN_DAYS).num_seconds();
     let offset = span - span * step as i64 / steps as i64;
-    (chrono::Utc::now() - chrono::Duration::seconds(offset))
-        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+    (now - chrono::Duration::seconds(offset)).to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }
 
 fn turn(index: usize, started_at: String) -> TurnRow {
@@ -55,35 +55,44 @@ fn turn(index: usize, started_at: String) -> TurnRow {
     }
 }
 
-fn rpc_message(index: usize) -> RpcMessageRow {
-    RpcMessageRow {
-        thread_id: thread_id(index),
-        harness: Some("codex".to_owned()),
-        protocol: Some("acp".to_owned()),
-        direction: DIRECTION_HARNESS_TO_RUSTCODE.to_owned(),
-        message_kind: KIND_NOTIFICATION.to_owned(),
-        method: Some("session/update".to_owned()),
-        at: instant(index, RPC_MESSAGES),
-        byte_size: Some(180),
-        payload_json: Some(format!(
-            "{{\"jsonrpc\":\"2.0\",\"method\":\"tool/result\",\"params\":{{\"index\":{index},\"text\":\"{}\"}}}}",
-            "x".repeat(120)
-        )),
-        ..RpcMessageRow::default()
-    }
-}
-
 fn seed(connection: &Connection) {
+    let now = chrono::Utc::now();
+    let thread_ids: Vec<String> = (0..THREADS).map(thread_id).collect();
     let transaction = connection.unchecked_transaction().unwrap();
     for index in 0..TURNS {
-        write_turn_in(&transaction, &turn(index, instant(index, TURNS))).unwrap();
+        write_turn_in(&transaction, &turn(index, instant_at(now, index, TURNS))).unwrap();
+    }
+    {
+        let mut insert = transaction
+            .prepare_cached(
+                "INSERT INTO harness_rpc_messages (thread_id, turn_id, harness, protocol,
+                        direction, message_kind, rpc_id, method, at, latency_ms, byte_size,
+                        payload_json, payload_truncated, redaction_version)
+                 VALUES (?1, NULL, 'codex', 'acp', ?2, ?3, NULL, 'session/update', ?4, NULL,
+                        180, ?5, 0, ?6)",
+            )
+            .unwrap();
+        let mut payload = String::with_capacity(200);
+        for index in 0..RPC_MESSAGES {
+            payload.clear();
+            let _ = write!(
+                payload,
+                "{{\"jsonrpc\":\"2.0\",\"method\":\"tool/result\",\"params\":{{\"index\":{index},\"text\":\"{PAYLOAD_PAD}\"}}}}"
+            );
+            let at = instant_at(now, index, RPC_MESSAGES);
+            insert
+                .execute(params![
+                    &thread_ids[index % THREADS],
+                    DIRECTION_HARNESS_TO_RUSTCODE,
+                    KIND_NOTIFICATION,
+                    &at,
+                    &payload,
+                    redact::REDACTION_VERSION,
+                ])
+                .unwrap();
+        }
     }
     transaction.commit().unwrap();
-    for start in (0..RPC_MESSAGES).step_by(RPC_BATCH) {
-        let rows: Vec<RpcMessageRow> = (start..start + RPC_BATCH).map(rpc_message).collect();
-        let rows: Vec<&RpcMessageRow> = rows.iter().collect();
-        assert_eq!(write_rpc_messages(connection, &rows).unwrap(), RPC_BATCH);
-    }
     connection.execute_batch("ANALYZE").unwrap();
 }
 

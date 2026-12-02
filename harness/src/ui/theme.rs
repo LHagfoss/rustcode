@@ -80,10 +80,17 @@ pub fn get_palette(name: &str) -> ThemePalette {
     } else {
         name
     };
+    #[cfg(test)]
+    let themes = {
+        static TEST_THEMES: std::sync::OnceLock<Vec<ThemePalette>> = std::sync::OnceLock::new();
+        TEST_THEMES.get_or_init(load_available_themes).as_slice()
+    };
+    #[cfg(not(test))]
     let themes = load_available_themes();
     themes
-        .into_iter()
+        .iter()
         .find(|t| t.name.eq_ignore_ascii_case(name))
+        .cloned()
         .unwrap_or_else(|| {
             if let Some(theme) = rustcode::controller::themes::find(
                 &rustcode::controller::themes::builtin_themes(),
@@ -154,6 +161,11 @@ fn store_active_theme(palette: ThemePalette) {
     ACTIVE_THEME.with(|slot| *slot.borrow_mut() = Some(palette));
 }
 
+#[cfg(test)]
+pub(crate) fn clear_active_theme_for_test() {
+    ACTIVE_THEME.with(|slot| *slot.borrow_mut() = None);
+}
+
 pub fn set_active_theme(name: &str) {
     // Every frame re-applies the configured theme. Loading a palette reads the
     // themes directory, so an unchanged name must not pay for that again.
@@ -184,6 +196,14 @@ pub fn active_palette() -> ThemePalette {
     if let Some(palette) = active_theme() {
         return palette;
     }
+    #[cfg(test)]
+    {
+        static DEFAULT_TEST_PALETTE: std::sync::OnceLock<ThemePalette> = std::sync::OnceLock::new();
+        return DEFAULT_TEST_PALETTE
+            .get_or_init(|| get_palette(DEFAULT_THEME_NAME))
+            .clone();
+    }
+    #[cfg(not(test))]
     get_palette(DEFAULT_THEME_NAME)
 }
 
