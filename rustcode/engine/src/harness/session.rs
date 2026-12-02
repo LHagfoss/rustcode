@@ -2147,7 +2147,12 @@ impl ExternalSession {
                 started_at: started_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
                 finished_at: Some(finished_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)),
                 harness: Some(self.harness.id.clone()),
-                model: actual_model.or_else(|| record.model.clone()),
+                model: actual_model.or_else(|| {
+                    record
+                        .model
+                        .as_deref()
+                        .map(|model| crate::harness_usage::selected_model(&self.harness.id, model))
+                }),
                 input_tokens: None,
                 output_tokens: None,
                 cached_tokens: None,
