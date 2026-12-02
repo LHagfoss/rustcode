@@ -67,7 +67,16 @@ test("adds Smart UI form answers to the existing draft for editing", async ({ pa
   const composer = page.getByRole("textbox", { name: "Message", exact: true });
   const view = page.frameLocator("main iframe");
   await composer.fill("Please keep this note.");
-  const draft = /^Please keep this note\.\n\nGo with these answers\n\n[\s\S]*who: delegate waves/;
+  const europe = view.getByRole("checkbox", { name: "Europe", exact: true });
+  const other = view.getByRole("textbox", { name: "Regions — Other" });
+  await expect(async () => {
+    if (!(await europe.isChecked())) await europe.press("Space");
+    await expect(europe).toBeChecked({ timeout: 1_000 });
+    await other.fill("Africa");
+    await expect(other).toHaveValue("Africa", { timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
+  const draft =
+    /^Please keep this note\.\n\nGo with these answers\n\n[\s\S]*who: delegate waves[\s\S]*region: Europe\nregion: North America\nregion \(other\): Africa/;
   await expect(async () => {
     if ((await composer.inputValue()) === "Please keep this note.") {
       await view.getByRole("button", { name: "Add to draft" }).click();
@@ -75,6 +84,16 @@ test("adds Smart UI form answers to the existing draft for editing", async ({ pa
     await expect(composer).toHaveValue(draft, { timeout: 1_000 });
   }).toPass({ timeout: 10_000 });
   await expect(composer).toBeFocused();
+});
+
+test("shows an image outside the thread folders only after a click", async ({ page }) => {
+  await page.getByRole("button", { name: /^Review agent screenshots/ }).click();
+  const image = page.getByRole("img", { name: "Blocked screenshot", exact: true });
+  const show = page.getByRole("button", { name: "Show image", exact: true });
+  await expect(show).toBeVisible();
+  await expect(image).toHaveCount(0);
+  await show.click();
+  await expect(image).toBeVisible();
 });
 
 test("renders lazy-loaded VizView charts and checklists", async ({ page }) => {

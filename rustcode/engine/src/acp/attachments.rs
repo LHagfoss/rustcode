@@ -21,6 +21,8 @@ pub(crate) struct AttachmentReadRequest {
     /// too, not only the stored attachments.
     #[serde(default)]
     pub session_id: Option<String>,
+    #[serde(default)]
+    pub outside: bool,
 }
 
 /// Send one chunk of an image ahead of the prompt that carries it.
@@ -46,9 +48,12 @@ pub(crate) struct AttachmentUploadRequest {
 
 pub(crate) fn read(request: AttachmentReadRequest) -> Result<serde_json::Value, String> {
     let chunk = match request.session_id.as_deref() {
-        Some(session_id) => {
-            crate::controller::read_thread_image_chunk(session_id, &request.path, request.offset)?
-        }
+        Some(session_id) => crate::controller::read_thread_image_chunk(
+            session_id,
+            &request.path,
+            request.offset,
+            request.outside,
+        )?,
         None => crate::controller::read_image_chunk(&request.path, request.offset)?,
     };
     serde_json::to_value(chunk).map_err(|error| error.to_string())
@@ -76,6 +81,7 @@ mod tests {
             serde_json::from_str(r#"{"path":"/a/attachments/x.png"}"#).unwrap();
         assert_eq!(read.offset, 0);
         assert_eq!(read.session_id, None);
+        assert!(!read.outside);
         let read: AttachmentReadRequest =
             serde_json::from_str(r#"{"path":"/tmp/a.png","sessionId":"abc"}"#).unwrap();
         assert_eq!(read.session_id.as_deref(), Some("abc"));

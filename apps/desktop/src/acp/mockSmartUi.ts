@@ -458,7 +458,7 @@ export const MOCK_FORM = [
   "- choice who | Who does the work | *delegate waves (faster, more usage), only this thread (AGENTS.md default)\n",
   "- choice agent | Built-in agent (2 of 3,600 turns) | *move to its own crate, delete it\n",
   "- choice phone | Phone on ACP | *in scope, I have rustcode-mobile checked out, skip for now\n",
-  "- select region | Region | Europe, *North America, Asia Pacific\n",
+  "- multi region | Regions | Europe, *North America, Asia Pacific\n",
   "- check branches | Delete merged remote branches (~990) and the 4 stale worktrees\n",
   "- check slots | Delete build slots under ~/.config/rustcode/build (74 GB)\n",
   "```\n",

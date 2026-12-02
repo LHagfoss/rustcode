@@ -50,6 +50,18 @@ const VIEWS: View[] = [
     },
   },
   {
+    name: "reply-images",
+    title: "Images in a reply",
+    open: async (page) => {
+      await page
+        .locator("aside")
+        .getByRole("button", { name: /^Review agent screenshots/ })
+        .click();
+      await page.clock.runFor(2_000);
+      await page.locator("main").getByRole("img", { name: "Temp screenshot", exact: true }).waitFor();
+    },
+  },
+  {
     name: "palette",
     title: "Command palette",
     open: async (page) => {

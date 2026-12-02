@@ -702,7 +702,12 @@ fn image_signature(mime: &str, bytes: &[u8]) -> bool {
 }
 
 /// Canonicalize before checking containment, including symlinks in every root.
-fn image_path(path: &str, roots: &[PathBuf], temp_roots: &[PathBuf]) -> Result<PathBuf, String> {
+fn image_path(
+    path: &str,
+    roots: &[PathBuf],
+    temp_roots: &[PathBuf],
+    outside: bool,
+) -> Result<PathBuf, String> {
     let raw = expand_home(path);
     let joined = if raw.is_absolute() {
         raw
@@ -712,12 +717,13 @@ fn image_path(path: &str, roots: &[PathBuf], temp_roots: &[PathBuf]) -> Result<P
     let real = joined
         .canonicalize()
         .map_err(|_| "No such picture.".to_string())?;
-    if !roots
-        .iter()
-        .chain(temp_roots)
-        .filter(|r| r.is_absolute())
-        .filter_map(|r| r.canonicalize().ok())
-        .any(|root| real.starts_with(root))
+    if !outside
+        && !roots
+            .iter()
+            .chain(temp_roots)
+            .filter(|r| r.is_absolute())
+            .filter_map(|r| r.canonicalize().ok())
+            .any(|root| real.starts_with(root))
     {
         return Err("Outside the thread, project, worktree and temporary folders.".into());
     }
@@ -726,13 +732,17 @@ fn image_path(path: &str, roots: &[PathBuf], temp_roots: &[PathBuf]) -> Result<P
 
 /// A reply picture, inside the thread, project, worktree or OS scratch folders.
 #[tauri::command(async)]
-pub fn thread_image(path: String, roots: Vec<String>) -> Result<ImageFile, String> {
+pub fn thread_image(
+    path: String,
+    roots: Vec<String>,
+    outside: Option<bool>,
+) -> Result<ImageFile, String> {
     let roots: Vec<PathBuf> = roots
         .into_iter()
         .map(PathBuf::from)
         .filter(|r| r.is_absolute())
         .collect();
-    let real = image_path(&path, &roots, &image_temp_roots())?;
+    let real = image_path(&path, &roots, &image_temp_roots(), outside.unwrap_or(false))?;
     checked_picture(&real)
 }
 
@@ -1374,19 +1384,27 @@ mod tests {
         let allowed = &roots[..3];
         let temp = &roots[3..4];
         for dir in &roots[..4] {
-            let real = image_path(dir.join("shot.png").to_str().unwrap(), allowed, temp).unwrap();
+            let real =
+                image_path(dir.join("shot.png").to_str().unwrap(), allowed, temp, false).unwrap();
             assert!(checked_picture(&real).is_ok());
         }
-        assert!(image_path("../outside/shot.png", allowed, temp).is_err());
-        assert!(image_path("shot.png", &[], &[]).is_err());
-        assert!(image_path("missing.png", allowed, temp).is_err());
+        assert!(image_path("../outside/shot.png", allowed, temp, false).is_err());
+        let approved = image_path("../outside/shot.png", allowed, temp, true).unwrap();
+        assert_eq!(approved, roots[4].join("shot.png").canonicalize().unwrap());
+        assert!(checked_picture(&approved).is_ok());
+        assert!(image_path("shot.png", &[], &[], false).is_err());
+        assert!(image_path("missing.png", allowed, temp, false).is_err());
         #[cfg(unix)]
         {
             std::os::unix::fs::symlink(roots[4].join("shot.png"), roots[3].join("link.png"))
                 .unwrap();
-            assert!(
-                image_path(roots[3].join("link.png").to_str().unwrap(), allowed, temp).is_err()
-            );
+            assert!(image_path(
+                roots[3].join("link.png").to_str().unwrap(),
+                allowed,
+                temp,
+                false
+            )
+            .is_err());
         }
         let fake = roots[0].join("fake.png");
         std::fs::write(&fake, b"not an image").unwrap();
@@ -1407,12 +1425,13 @@ mod tests {
         assert!(checked_picture(&big).err().unwrap().contains("20 MB"));
         assert!(thread_image(
             roots[3].join("shot.png").to_string_lossy().into_owned(),
-            vec![]
+            vec![],
+            None
         )
         .is_ok());
         for temp_root in image_temp_roots() {
             if let Ok(real) = temp_root.canonicalize() {
-                assert!(image_path(real.to_str().unwrap(), &[], &[temp_root]).is_ok());
+                assert!(image_path(real.to_str().unwrap(), &[], &[temp_root], false).is_ok());
                 assert!(checked_picture(&real).is_err());
             }
         }

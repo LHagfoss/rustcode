@@ -94,6 +94,9 @@ export function systemPrompt(manifest: Manifest, testCase: Case, agentsMd: strin
     "You are a coding agent working in the user's project at /home/user/app (the GitHub repository acme/app), on the main branch. Use the tools to act; keep answers short.",
   ];
   if (testCase.harnessNote) parts.push(testCase.harnessNote);
+  if (testCase.smartUi) {
+    parts.push(readFileSync(join(ROOT, "rustcode/engine/src/skills_builtin/smart-ui.md"), "utf8"));
+  }
   if (testCase.agentsMd) parts.push(`Project instructions (AGENTS.md):\n\n${agentsMd}`);
   parts.push(`# MCP Server Instructions\n\n## rustcode\n${manifest.instructions}`);
   return parts.join("\n\n");

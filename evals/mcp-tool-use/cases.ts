@@ -23,6 +23,7 @@ export interface Case {
   history?: { role: "user" | "assistant"; content: string }[];
   /** Give the model this repository's `AGENTS.md` as project instructions. */
   agentsMd?: boolean;
+  smartUi?: boolean;
   /** Text the harness adds to its system prompt, as Claude Code's reminders do. */
   harnessNote?: string;
   /** Offer the RustCode question tool in the MCP manifest. */
@@ -43,6 +44,15 @@ const DONE_TURN = {
 };
 
 export const CASES: Case[] = [
+  {
+    id: "smart-ui-multiple-answers",
+    source: "Smart UI form request for multiple options and free-text Other",
+    smartUi: true,
+    prompt: "Show me a Smart UI form asking which environments to test. I want to be able to pick any combination of staging, production, and preview, or type another environment.",
+    checks: {
+      textNever: [/^(?![\s\S]*\n- multi [^|\n]+\|(?=[^\n]*staging)(?=[^\n]*production)(?=[^\n]*preview))/i],
+    },
+  },
   {
     id: "claude-question-fallback",
     source: "Claude Code session lacked AskUserQuestion and asked in chat",
