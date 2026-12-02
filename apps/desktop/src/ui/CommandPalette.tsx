@@ -38,6 +38,7 @@ import { isRunning, relativeAge } from "../state/thread";
 import { createSkillWithAgent, startNewThreadFromContext, triageIssueWithAgent } from "../state/threadOpen";
 import {
   Bug,
+  CalendarDays,
   CircleCheck,
   CircleDashed,
   Columns3,
@@ -54,7 +55,6 @@ import {
   PanelLeft,
   PanelRight,
   RefreshCw,
-  Repeat,
   Search,
   Server,
   Sparkles,
@@ -172,7 +172,7 @@ export function baseActions(): PaletteAction[] {
       id: "loops",
       label: s.view.kind === "loops" ? "Show the chat" : "Show Loops",
       detail: "Scheduled, one-off and webhook runs",
-      icon: Repeat,
+      icon: CalendarDays,
       keys: shortcutHint("jobs") || undefined,
       words: "jobs loops scheduled cron webhook repeat",
       run: () => setView(s.view.kind === "loops" ? { kind: "chat" } : { kind: "loops" }),

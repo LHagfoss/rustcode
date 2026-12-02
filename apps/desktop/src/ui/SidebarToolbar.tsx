@@ -12,7 +12,7 @@ import {
 } from "../state/sidebarPrefs";
 import { setView, toast, useApp } from "../state/store";
 import { startNewThreadFromContext } from "../state/threadOpen";
-import { ArrowDownUp, Check, LayoutGrid, ListFilter, Repeat, Server, SquarePen, X } from "./icons";
+import { ArrowDownUp, CalendarDays, Check, LayoutGrid, ListFilter, Server, SquarePen, X } from "./icons";
 import { cx, MenuContent, menuItem, menuLabel, menuSeparator, Tooltip } from "./primitives";
 import { SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 
@@ -71,7 +71,7 @@ export function SidebarToolbar() {
           <LayoutGrid size={14} />
         </NavRow>
         <NavRow label="Loops" current={view === "loops"} onClick={() => setView({ kind: "loops" })}>
-          <Repeat size={14} />
+          <CalendarDays size={14} />
         </NavRow>
         <NavRow label="Machines" current={view === "machines"} onClick={() => setView({ kind: "machines" })}>
           <Server size={14} />
