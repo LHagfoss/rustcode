@@ -457,7 +457,7 @@
 20 apps/desktop/src/ui/Capabilities.tsx
 2 apps/desktop/src/ui/Catalog.tsx
 3 apps/desktop/src/ui/ChangesPanel.test.ts
-21 apps/desktop/src/ui/ChangesPanel.tsx
+20 apps/desktop/src/ui/ChangesPanel.tsx
 5 apps/desktop/src/ui/ChatBackgroundGroup.tsx
 5 apps/desktop/src/ui/ChatLight.tsx
 93 apps/desktop/src/ui/ChatView.tsx

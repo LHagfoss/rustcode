@@ -112,7 +112,9 @@ export function itemFacts(
 export function ThreadDetails({ className }: { className?: string } = {}) {
   const info = useThreadInfo();
   return (
-    <div className={cx("flex min-h-0 flex-1 flex-col overflow-y-auto pb-2 [&>*]:shrink-0", className)}>
+    <div
+      className={cx("flex min-h-0 flex-1 flex-col overflow-y-auto gap-3 px-1 pb-5 [&>*]:shrink-0", className)}
+    >
       {info ? (
         <ThreadInfoBody info={info} />
       ) : (
@@ -279,7 +281,7 @@ export function TurnsSection({
               type="button"
               aria-haspopup="dialog"
               onClick={() => setOpen(turn.id)}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-fill-subtle"
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-fill-subtle"
             >
               <span
                 role="img"
@@ -468,8 +470,8 @@ export function Section({
   children: ReactNode;
 }) {
   return (
-    <section className={cx("px-2 pt-1.5", grow && !folded && "flex min-h-40 flex-1 flex-col")}>
-      <div className="flex min-h-7 items-center gap-1 pr-1">
+    <section className={cx("px-2 pt-1", grow && !folded && "flex min-h-40 flex-1 flex-col")}>
+      <div className="mb-1 flex min-h-7 items-center gap-1 pr-1">
         <button
           type="button"
           aria-expanded={!folded}

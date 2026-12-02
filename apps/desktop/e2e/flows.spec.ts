@@ -70,7 +70,7 @@ test("shows a thread's pull request and opens its changes", async ({ page }) => 
 
   await page.getByRole("button", { name: "Review", exact: true }).click();
   await expect(page.getByText("Changes (3)")).toBeVisible();
-  await expect(page.getByText("src/ui/Composer.tsx")).toBeVisible();
+  await expect(page.getByRole("button", { name: "src/ui/Composer.tsx", exact: true })).toBeVisible();
 });
 
 test("switches a thread's model", async ({ page }) => {
