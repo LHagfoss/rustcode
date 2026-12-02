@@ -276,7 +276,7 @@ export function MachinesView() {
           </div>
           <div className="@container overflow-hidden rounded-xl border border-border-strong bg-surface">
             <div
-              className={`${GRID} hidden border-border-strong border-b bg-fill-subtle px-4 py-2.5 font-medium text-caption text-fg-muted @min-[56rem]:grid`}
+              className={`${GRID} hidden border-border-strong border-b bg-fill-subtle px-4 py-3 font-medium text-caption text-fg-muted @min-[56rem]:grid`}
             >
               <span>Machine</span>
               <span>CPU</span>
