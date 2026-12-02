@@ -539,6 +539,14 @@ fn a_fetch_race_on_a_ref_lock_is_explained_with_a_retry() {
 }
 
 #[test]
+fn a_printed_file_that_quotes_the_error_gives_no_hint() {
+    let command = "git pull --ff-only && cat .rustcode/command-policy.toml";
+    assert_eq!(policy().hint(command, REPO_POLICY), None);
+    let indented = format!("Already up to date.\n  {REF_LOCK}");
+    assert!(policy().hint(command, &indented).is_some());
+}
+
+#[test]
 fn the_post_call_hook_adds_the_hint_as_context() {
     let root = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(root.path().join(".git")).unwrap();
