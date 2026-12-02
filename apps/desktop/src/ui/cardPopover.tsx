@@ -128,7 +128,16 @@ export function CardPopover({
   // and pulling it back to the pill would take the caret out of the field the user just clicked.
   const closedOutside = useRef(false);
   const anchor = useRef<Measurable>({
-    getBoundingClientRect: () => pill.current?.getBoundingClientRect() ?? new DOMRect(),
+    getBoundingClientRect: () => {
+      const button = pill.current;
+      if (!button) return new DOMRect();
+      const rect = button.getBoundingClientRect();
+      if (button.closest(".rc-composer-footer")) return rect;
+      const box = card.current ?? findCard(button);
+      if (!box) return rect;
+      const top = Math.min(rect.top, box.getBoundingClientRect().top);
+      return new DOMRect(rect.left, top, rect.width, rect.bottom - top);
+    },
   });
   // The trigger's own ref, kept: a panel the app opens itself (`/model`) has no press to measure
   // from, so the node has to be known from the moment it mounts.

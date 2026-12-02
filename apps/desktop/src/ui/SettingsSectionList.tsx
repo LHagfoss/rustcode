@@ -43,7 +43,7 @@ export function SettingsSectionList({
     setHighlight((prev) => ({ top: row.offsetTop, height: row.offsetHeight, ready: prev !== null }));
   }, [section]);
   return (
-    <div ref={list} className="relative flex flex-col gap-4">
+    <div ref={list} className="relative flex flex-col gap-3">
       {highlight && (
         <span
           aria-hidden

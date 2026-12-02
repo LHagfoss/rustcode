@@ -121,7 +121,16 @@ const OutsideAgentsPage = lazy(() =>
 );
 const PermissionsPage = lazy(() => import("./PermissionsPage").then((m) => ({ default: m.PermissionsPage })));
 
-import { cx, Kbd, MenuSearchField, noTextHelpers, Spinner, Switch, Tooltip } from "./primitives";
+import {
+  ChromeButton,
+  cx,
+  Kbd,
+  MenuSearchField,
+  noTextHelpers,
+  Spinner,
+  Switch,
+  Tooltip,
+} from "./primitives";
 import { RemoteAccessPage } from "./RemoteAccessPage";
 import { SchemeWarning } from "./SchemeWarning";
 import { ScopedHarnessList } from "./ScopedHarnesses";
@@ -1021,7 +1030,10 @@ export function SettingsNav() {
           )}
         </div>
       </div>
-      <div ref={resultsScroll} className="scroll-stable flex min-h-0 flex-1 flex-col gap-4 pb-1">
+      <div
+        ref={resultsScroll}
+        className="scroll-stable fade-bottom [--rc-fade-bottom:24px] flex min-h-0 flex-1 flex-col gap-3 pb-4"
+      >
         {query.trim() ? (
           results.length ? (
             <div
@@ -1324,6 +1336,14 @@ function PanelHeader({
           </span>
         </div>
         <PageActions slotRef={onSlotRef} active={scrolled} />
+      </div>
+      <div
+        className="absolute top-1/2 z-20 -translate-y-1/2"
+        style={{ right: controlsInset ? controlsInset + 8 : 12 }}
+      >
+        <ChromeButton label="Close settings" onClick={() => openSettings(null)}>
+          <X size={14} />
+        </ChromeButton>
       </div>
     </header>
   );
