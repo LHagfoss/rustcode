@@ -240,24 +240,22 @@ sortable table keeps every row's text in place.
 
 ### Sending values back
 
-The controls a view draws are only worth something if their state can reach the
-thread. Two ways, and both go through `send`, so both carry the user's gesture,
-the rate limit and the thread's own message list:
+A Smart UI form sends its prompt followed by one `name: value` line per named,
+non-empty field. Unchecked boxes are omitted. Catalog forms also offer **Add to
+draft**, which appends the same text to the open thread's composer for editing.
 
 ```html
 <form data-rc-send="Apply these filters">
   <select name="range"><option>7d</option><option>30d</option></select>
-  <button>Apply</button>
+  <button type="button" data-rc-send="Apply these filters">Apply</button>
+  <button type="button" data-rc-draft>Add to draft</button>
 </form>
 ```
 
-Submitting the form (its button, or Enter in a field) sends "Apply these filters", an empty line, then `range: 7d`: the
-prompt the view wrote, then one `name: value` line per named, non-empty field
-(unchecked boxes and unnamed controls are left out). A control with
-its own `data-rc-send` inside a form sends its text with that form's fields;
-a click anywhere else in the form sends nothing; a `data-rc-send` on a plain control outside a form
-sends its text alone, as before. The form never
-navigates: the runtime prevents it, and the policy would cancel it.
+Inside a form, a control with `data-rc-send` sends its own text with the fields.
+Outside a form it sends its text alone. A `button[data-rc-draft]` inside a
+`form[data-rc-send]` uses the form's text and fields. Both actions require a
+user gesture, and direct sends are rate-limited.
 
 From a script, the second argument of `send` is the structured form of the same
 thing:

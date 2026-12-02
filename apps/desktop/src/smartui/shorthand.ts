@@ -780,7 +780,7 @@ function form(block: Block): string {
   const [message = "", button] = cells(block.arg, 2);
   const send = plain(message) || "Apply";
   const fields = block.items.map(field).join("");
-  return `<form class="rc-form" data-rc-send="${escapeAttr(send)}">${fields}<div class="rc-row rc-gap-2"><button data-primary>${inline(button || "Apply")}</button></div></form>`;
+  return `<form class="rc-form" data-rc-send="${escapeAttr(send)}">${fields}<div class="rc-row rc-gap-2"><button type="submit" data-primary data-rc-send="${escapeAttr(send)}">${inline(button || "Apply")}</button><button type="button" data-rc-draft>Add to draft</button></div></form>`;
 }
 
 function render(block: Block): string {
