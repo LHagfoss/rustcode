@@ -14,6 +14,7 @@ pub(crate) mod build_env;
 pub(crate) mod cache;
 pub(crate) mod child_activity;
 pub(crate) mod codex;
+pub(crate) mod compact_noop;
 pub mod config;
 pub(crate) mod denial;
 pub(crate) mod detect;
