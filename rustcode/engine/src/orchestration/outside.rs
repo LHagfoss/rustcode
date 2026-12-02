@@ -130,6 +130,7 @@ pub fn required_scope(tool: &str) -> Option<Scope> {
         | crate::workflow::STATUS_TOOL_NAME
         | LIST_SESSIONS
         | READ_SESSION
+        | THREAD_TODOS
         | SEARCH_SESSIONS
         | LIST_WORKTREES
         | LIST_HARNESSES
@@ -177,6 +178,9 @@ pub fn required_scope(tool: &str) -> Option<Scope> {
 /// The scope one call needs: a manage tool's reads need Read-only, and its
 /// writes Admin. Every other tool needs what [`required_scope`] says.
 pub fn required_scope_for(tool: &str, args: &Value) -> Option<Scope> {
+    if tool == super::THREAD_TODOS && args.get("todos").is_some() {
+        return Some(Scope::Manage);
+    }
     if crate::manage::is_write(tool, args) {
         return Some(Scope::Admin);
     }
@@ -196,6 +200,7 @@ pub fn implemented(tool: &str) -> bool {
             | WHOAMI
             | LIST_SESSIONS
             | READ_SESSION
+            | THREAD_TODOS
             | SEARCH_SESSIONS
             | LIST_PROJECTS
             | READ_PROJECT

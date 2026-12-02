@@ -1963,3 +1963,16 @@ that scope native resume to a directory may start a fresh native session, as wit
 changing a thread's project folder. Linked worktrees, submodules, shared Git
 objects, bare repositories and custom Git worktree paths are refused. A failed
 record write restores earlier records and the folder and reports rollback errors.
+
+### Read and replace thread to-dos
+
+Use `thread_todos` through MCP or
+`rc tools call thread_todos '{"thread_id":"<id>"}'`. Omit `thread_id` for the
+calling thread. With a hub link, pass the target's `machine` from
+`list_machines`. The result includes `todos` and `writable`.
+
+From a local shell, `rc threads todos <id>` prints the list. Use
+`rc threads todos <id> --set '[{"content":"Review changes","status":"pending"}]'`
+or pass a path to a file containing the array. In MCP, send the same array in
+`todos`. The array replaces the whole list in order. Pass an empty array
+to clear it. See [harness support](harnesses.md#thread-to-dos).

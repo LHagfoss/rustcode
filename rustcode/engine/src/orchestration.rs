@@ -46,6 +46,7 @@ pub mod outside_signin;
 pub mod outside_web;
 pub mod presets;
 pub mod secret;
+pub(crate) mod thread_todos;
 pub mod tool_socket;
 mod validation;
 
@@ -60,6 +61,7 @@ pub const CANCELLED_METHOD: &str = "_rustcode/orchestration/cancelled";
 pub const LIST_SESSIONS: &str = "list_sessions";
 pub const MESSAGE_SESSION: &str = "message_session";
 pub const WAIT_SESSION: &str = "wait_session";
+pub const THREAD_TODOS: &str = "thread_todos";
 pub const READ_SESSION: &str = "read_session";
 pub const START_SESSION: &str = "start_session";
 pub const FAN_OUT: &str = "fan_out";
@@ -126,7 +128,7 @@ pub const V3_TOOL_NAMES: [&str; 10] = [
 pub const V4_TOOL_NAMES: [&str; 2] = [THREAD_USAGE, QUERY_DATA];
 /// The tools the engine answers itself even while an app hosts the others:
 /// reads of this machine's data store, which the app could only pass through.
-pub const ENGINE_TOOL_NAMES: [&str; 2] = [THREAD_USAGE, QUERY_DATA];
+pub const ENGINE_TOOL_NAMES: [&str; 3] = [THREAD_USAGE, QUERY_DATA, THREAD_TODOS];
 
 /// Whether the engine answers `name` itself, whoever hosts the thread's other
 /// orchestration calls.
@@ -237,7 +239,7 @@ pub fn machine_version(name: &str) -> Option<u8> {
         Some(REMOTE_TOOLS_VERSION)
     } else if name == RUN_MACHINE_COMMAND {
         Some(MACHINE_EXEC_VERSION)
-    } else if name == THREAD_USAGE {
+    } else if matches!(name, THREAD_USAGE | THREAD_TODOS) {
         Some(FLEET_USAGE_VERSION)
     } else {
         None
@@ -494,7 +496,8 @@ pub fn mcp_instructions(version: u8) -> &'static str {
 
 /// Every orchestration tool of any version.
 pub fn is_tool(name: &str) -> bool {
-    TOOL_NAMES.contains(&name)
+    name == THREAD_TODOS
+        || TOOL_NAMES.contains(&name)
         || V2_TOOL_NAMES.contains(&name)
         || V3_TOOL_NAMES.contains(&name)
         || V4_TOOL_NAMES.contains(&name)
@@ -642,6 +645,9 @@ pub fn tool_names(version: u8) -> Vec<&'static str> {
         _ => {
             let mut names = tool_names(21);
             names.push(RUN_MACHINE_COMMAND);
+            if version >= FLEET_USAGE_VERSION {
+                names.push(THREAD_TODOS);
+            }
             names
         }
     }

@@ -967,3 +967,14 @@ transport, with [`agent --version`](https://cursor.com/docs/cli/installation)
 for detection. `agent login` signs in. The documented status command's output
 contract has not been verified, so sign-in status remains unknown until an ACP
 check succeeds. This integration does not use the Cursor SDK.
+
+## Thread to-dos
+
+| Harness | Read from outside the agent | Replace from outside the agent |
+| --- | --- | --- |
+| RustCode | The thread's saved to-dos | Yes. Replacements update the same list that `todo_write` edits. |
+| Codex | Latest recorded ACP plan from Codex's plan updates | Read-only. Codex owns the plan it updates with `update_plan`. |
+| Claude Code | Latest recorded ACP plan, if the adapter reports one | Read-only. Claude Code owns its `TodoWrite` list. |
+| Gemini CLI, OpenCode, Pi, and other ACP harnesses | Latest recorded ACP plan, if the adapter reports one | Read-only. ACP does not expose a plan replacement request for these harnesses. |
+
+An external harness that has reported no plan returns an empty list.
