@@ -1,6 +1,6 @@
 //! Session metadata, scope matching, workspace records, and migration report types.
 
-use crate::SESSION_METADATA_SCHEMA_VERSION;
+use crate::{SESSION_METADATA_SCHEMA_VERSION, SessionStatusRecord};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -353,7 +353,7 @@ pub struct SessionModel {
 }
 
 impl SessionMetadata {
-    fn new(id: &str, created_at_ms: u64, migrated_from: Option<String>) -> Self {
+    pub(crate) fn new(id: &str, created_at_ms: u64, migrated_from: Option<String>) -> Self {
         Self {
             schema_version: SESSION_METADATA_SCHEMA_VERSION,
             id: id.to_string(),
