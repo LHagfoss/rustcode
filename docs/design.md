@@ -1380,7 +1380,12 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   when it can. One width is kept for every tab and thread. Details is one card with no
   tabs: a header (the harness mark, the title, then status · model · age), the
   properties (Account, Machine, Project, Branch), To-dos while the agent keeps a
-  plan, This thread (a context ring with Compact, then Cost, Worked and Tokens),
+  plan, This thread (a context ring with Compact, then two rows of three facts:
+  Cost, Worked and Tokens over Speed, Prompt and Cached — the speed is the output
+  tokens the model wrote per second of its own time, read from the turns this
+  window timed, so a thread replayed from history reads `–` there while its
+  prompt, the input an average turn read, and its cache share, both taken from
+  what the thread reported for the whole of it, still read),
   Plan limits, Changes (the first files, Review opens the diff), Pull requests,
   then Turns, which takes the height left: every turn newest first with its
   Trace chip, and a press opens its event log (`ui/TurnEvents.tsx`), every message,

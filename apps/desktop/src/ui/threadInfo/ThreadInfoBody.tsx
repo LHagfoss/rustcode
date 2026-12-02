@@ -23,11 +23,34 @@ import { StatusIcon } from "../Status";
 import { Property, PullsSection, Section, TurnsSection } from "../ThreadDetails";
 import { ThreadPortsSection } from "../ThreadPorts";
 import { PlanWindow } from "../ThreadUsage";
+import { rateValue } from "../threadRates";
 import { WorktreeScriptsSection } from "../WorktreeScriptsSection";
 import { contextOf, costOf, fmt, Meter, percent, Ring, TextAction, usePlan } from "./parts";
 import type { ThreadInfo } from "./useThreadInfo";
+import { useThreadRates } from "./useThreadRates";
 
 const FILE_ROWS = 4;
+
+/** A cell of the panel's stat grids: what it says, the number under it, what that number is, and its unit. */
+type Stat = [label: string, value: string, tip: string, unit?: string];
+
+function StatGrid({ stats }: { stats: readonly Stat[] }) {
+  return (
+    <dl className="grid grid-cols-3 gap-2">
+      {stats.map(([label, value, tip, unit]) => (
+        <Tooltip key={label} label={tip}>
+          <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-fill-subtle px-2 py-2">
+            <dd className="truncate font-medium text-body text-fg tabular">
+              {value}
+              {unit && <span className="text-caption font-normal text-fg-muted"> {unit}</span>}
+            </dd>
+            <dt className="truncate text-caption text-fg-muted">{label}</dt>
+          </div>
+        </Tooltip>
+      ))}
+    </dl>
+  );
+}
 
 function useFolded() {
   const [folded, setFolded] = useState<OverviewSection[]>(readFolded);
@@ -242,18 +265,40 @@ function ChangesSection({ info, folded, onToggle }: SectionProps) {
 
 function ActivitySection({ info, folded, onToggle }: SectionProps) {
   const ctx = contextOf(info);
+  const rates = useThreadRates(info);
   const autoAt = useApp((s) => autoCompactThresholdFor(s, info.id));
   const compactAt = [ctx?.compactAt, autoAt]
     .filter((v): v is number => v !== undefined && v > 0 && !!ctx && v < ctx.size)
     .sort((a, b) => a - b)[0];
   const cost = costOf(info);
-  const totals: [string, string, string][] = [
+  const over = rates && rates.turns > 1 ? `Over the thread's last ${rates.turns} turns` : "This thread";
+  const totals: Stat[] = [
     [cost.label, cost.value, cost.tip],
     ["Worked", fmt.duration(info.totals.workedMs), "Time the agent spent on turns"],
     [
       "Tokens",
       info.totals.tokens === undefined ? "–" : fmt.tokens(info.totals.tokens),
       "Input and output tokens",
+    ],
+  ];
+  const pace: Stat[] = [
+    [
+      "Speed",
+      rateValue(rates?.perSecond),
+      rates?.perSecond === undefined
+        ? "How fast the model wrote needs a turn this window watched: a turn replayed from history has no timing of its calls"
+        : `${over}: output tokens the model wrote per second of model time. Tool calls and approvals are not in it.`,
+      "tok/s",
+    ],
+    [
+      "Prompt",
+      rates?.promptPerTurn === undefined ? "–" : fmt.tokens(Math.round(rates.promptPerTurn)),
+      "Input tokens an average turn read, cached ones included",
+    ],
+    [
+      "Cached",
+      rates?.cacheShare === undefined ? "–" : percent(rates.cacheShare),
+      "The share of that input the harness served from its prompt cache",
     ],
   ];
   const facts = [
@@ -296,16 +341,8 @@ function ActivitySection({ info, folded, onToggle }: SectionProps) {
             </Tooltip>
           </div>
         )}
-        <dl className="grid grid-cols-3 gap-2">
-          {totals.map(([label, value, tip]) => (
-            <Tooltip key={label} label={tip}>
-              <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-fill-subtle px-3 py-2">
-                <dd className="truncate font-medium text-body text-fg tabular">{value}</dd>
-                <dt className="truncate text-caption text-fg-muted">{label}</dt>
-              </div>
-            </Tooltip>
-          ))}
-        </dl>
+        <StatGrid stats={totals} />
+        <StatGrid stats={pace} />
         <p className="px-0.5 pb-1 text-caption text-fg-muted tabular">{facts.join(" · ")}</p>
       </div>
     </Section>
