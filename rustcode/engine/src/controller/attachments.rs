@@ -158,6 +158,7 @@ pub fn read_thread_image_chunk(
     session_id: &str,
     path_or_uri: &str,
     offset: u64,
+    outside: bool,
 ) -> Result<ImageChunk, String> {
     let config_dir = config_dir().map_err(|error| error.to_string())?;
     if let Some(path) = stored_image_in(&config_dir, path_or_uri) {
@@ -184,7 +185,7 @@ pub fn read_thread_image_chunk(
         }));
     }
     let scratch = scratch_roots();
-    let path = match thread_image_in(path_or_uri, &roots, &scratch, home.as_deref()) {
+    let path = match thread_image_in(path_or_uri, &roots, &scratch, home.as_deref(), outside) {
         Err(error) if error == OUTSIDE_THREAD_FOLDERS => {
             let checkouts = roots
                 .first()
@@ -194,7 +195,7 @@ pub fn read_thread_image_chunk(
                 return Err(error);
             }
             roots.extend(checkouts);
-            thread_image_in(path_or_uri, &roots, &scratch, home.as_deref())?
+            thread_image_in(path_or_uri, &roots, &scratch, home.as_deref(), outside)?
         }
         other => other?,
     };
@@ -242,6 +243,7 @@ fn thread_image_in(
     roots: &[PathBuf],
     scratch: &[PathBuf],
     home: Option<&Path>,
+    outside: bool,
 ) -> Result<PathBuf, String> {
     let raw = path_or_uri.strip_prefix("file://").unwrap_or(path_or_uri);
     let raw = crate::home::expand_home(raw, home);
@@ -264,7 +266,7 @@ fn thread_image_in(
         .filter(|root| root.is_absolute())
         .filter_map(|root| fs::canonicalize(root).ok())
         .any(|root| real.starts_with(root));
-    if !inside {
+    if !inside && !outside {
         return Err(OUTSIDE_THREAD_FOLDERS.to_owned());
     }
     Ok(real)
@@ -281,6 +283,16 @@ fn read_chunk(path: &Path, offset: u64, sniffed: bool) -> Result<ImageChunk, Str
     }
     if offset > size {
         return Err(format!("offset {offset} is past the image's {size} bytes"));
+    }
+    if sniffed && offset != 0 {
+        let mut header = Vec::new();
+        (&mut file)
+            .take(IMAGE_CHUNK_BYTES as u64)
+            .read_to_end(&mut header)
+            .map_err(|error| error.to_string())?;
+        if sniff(&header) != Some(mime) {
+            return Err("the file's contents are not the picture its name says".to_owned());
+        }
     }
     file.seek(SeekFrom::Start(offset))
         .map_err(|error| error.to_string())?;
@@ -554,7 +566,7 @@ mod tests {
         fs::write(elsewhere.path().join("c.png"), PNG).unwrap();
         fs::write(project.path().join("notes.png"), b"not a picture").unwrap();
         fs::write(project.path().join("notes.txt"), b"text").unwrap();
-        let resolve = |path: &str| thread_image_in(path, &roots, &scratch_roots, None);
+        let resolve = |path: &str| thread_image_in(path, &roots, &scratch_roots, None, false);
 
         // Relative to the thread's folder, absolute, and a file:// URI.
         let relative = resolve("shots/a.png").unwrap();
@@ -573,6 +585,18 @@ mod tests {
         assert!(read_chunk(&relative, 0, true).unwrap().done);
         let renamed = resolve("notes.png").unwrap();
         assert!(read_chunk(&renamed, 0, true).is_err());
+        assert!(read_chunk(&renamed, 1, true).is_err());
+        let approved = elsewhere.path().join("c.png");
+        let resolved = thread_image_in(
+            approved.to_str().unwrap(),
+            &roots,
+            &scratch_roots,
+            None,
+            true,
+        )
+        .unwrap();
+        assert_eq!(resolved, approved.canonicalize().unwrap());
+        assert!(read_chunk(&resolved, 1, true).unwrap().done);
     }
 
     #[test]

@@ -484,18 +484,24 @@ pre.rc-term { white-space: pre-wrap; }
 .rc-field { display: grid; gap: 8px; min-width: 0; }
 .rc-form > .rc-field:not(.rc-check) { grid-row: span 2; grid-template-rows: subgrid; padding-bottom: 8px; }
 .rc-form > .rc-field:not(.rc-check) > :nth-child(2) { align-self: start; }
-.rc-field > span:first-child { font-size: var(--rc-text-size-sm); font-weight: 500; line-height: 1.45; color: var(--rc-text); overflow-wrap: anywhere; }
+.rc-field > :is(span:first-child, .rc-field-label) { font-size: var(--rc-text-size-sm); font-weight: 500; line-height: 1.45; color: var(--rc-text); overflow-wrap: anywhere; }
 .rc-field > :is(input:not([type=checkbox], [type=radio]), select) { width: 100%; min-width: 0; min-height: 34px; }
+.rc-option-field { display: grid; gap: 8px; min-width: 0; }
+.rc-form:has(> .rc-field > .rc-option-field) > .rc-field:not(.rc-check) { grid-row: span 3; }
+.rc-form > .rc-field > .rc-option-field { grid-row: span 2; grid-template-rows: subgrid; align-self: stretch; }
+.rc-option-field > :first-child { align-self: start; }
+.rc-option-field > select, .rc-other > input { width: 100%; min-width: 0; min-height: 34px; }
+.rc-other { display: grid; gap: 4px; font-size: var(--rc-text-size-sm); color: var(--rc-muted); }
 .rc-field.rc-check { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
 .rc-form > .rc-check + .rc-check { margin-top: -6px; }
 .rc-field.rc-check > span { font-size: var(--rc-text-size); line-height: 1.45; color: var(--rc-text); }
 .rc-check > input, .rc-choice-list input { appearance: none; flex: none; display: grid; place-content: center; width: 16px; height: 16px;
   margin: 2px 0 0; padding: 0; border: 1.5px solid color-mix(in srgb, var(--rc-text) 35%, transparent); background: transparent; }
-.rc-check > input { border-radius: 4px; }
-.rc-check > input::after { content: ""; width: 4px; height: 8px; margin-top: -2px; border: solid var(--rc-accent-text);
+.rc-check > input, .rc-choice-list input[type=checkbox] { border-radius: 4px; }
+.rc-check > input::after, .rc-choice-list input[type=checkbox]::after { content: ""; width: 4px; height: 8px; margin-top: -2px; border: solid var(--rc-accent-text);
   border-width: 0 2px 2px 0; transform: rotate(45deg) scale(0); transition: transform 90ms ease-out; }
-.rc-check > input:checked { background: var(--rc-accent); border-color: var(--rc-accent); }
-.rc-check > input:checked::after { transform: rotate(45deg) scale(1); }
+.rc-check > input:checked, .rc-choice-list input[type=checkbox]:checked { background: var(--rc-accent); border-color: var(--rc-accent); }
+.rc-check > input:checked::after, .rc-choice-list input[type=checkbox]:checked::after { transform: rotate(45deg) scale(1); }
 .rc-check:hover > input:not(:checked), .rc-choice-list label:hover input:not(:checked) { border-color: color-mix(in srgb, var(--rc-text) 60%, transparent); }
 .rc-range { display: flex; align-items: center; gap: 8px; }
 .rc-range > input { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; }
@@ -514,11 +520,11 @@ pre.rc-term { white-space: pre-wrap; }
 .rc-choice-list > label { display: flex; align-items: flex-start; gap: 10px; padding: 6px 9px; border-radius: var(--rc-radius-xs); }
 .rc-choice-list > label:hover { background: color-mix(in srgb, var(--rc-text) 5%, transparent); }
 .rc-choice-list > label:has(input:checked) { background: color-mix(in srgb, var(--rc-text) 8%, transparent); }
-.rc-choice-list input { border-radius: 50%; }
-.rc-choice-list input::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--rc-accent-text);
+.rc-choice-list input[type=radio] { border-radius: 50%; }
+.rc-choice-list input[type=radio]::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--rc-accent-text);
   transform: scale(0); transition: transform 90ms ease-out; }
 .rc-choice-list input:checked { background: var(--rc-accent); border-color: var(--rc-accent); }
-.rc-choice-list input:checked::after { transform: scale(1); }
+.rc-choice-list input[type=radio]:checked::after { transform: scale(1); }
 .rc-choice-list span { min-width: 0; overflow-wrap: anywhere; font-size: var(--rc-text-size); line-height: 20px; color: var(--rc-text); }
 :root[data-keyboard-nav] .rc-choice-list input:focus-visible { outline: 2px solid color-mix(in srgb, var(--rc-accent) 60%, transparent); outline-offset: 1px; }
 pre[data-lang] { position: relative; }

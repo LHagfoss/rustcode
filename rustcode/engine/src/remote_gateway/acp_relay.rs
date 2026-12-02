@@ -239,6 +239,14 @@ fn remote_frame_refusal(
     if let Some(message) = super::access::refusal(access, method) {
         return Some(message);
     }
+    if method == "_rustcode/attachments/read"
+        && access < super::access::Access::Full
+        && value.get("params").is_some_and(|params| {
+            !params.is_object() || params.get("outside").and_then(Value::as_bool) == Some(true)
+        })
+    {
+        return Some("Showing images outside the thread folders requires Full access.".to_owned());
+    }
     if method == "_rustcode/settings/set"
         && let Some(setting) = value
             .get("params")
@@ -697,6 +705,23 @@ mod tests {
             "unknown",
         ] {
             assert!(!allowed(method), "{method}");
+        }
+    }
+
+    #[test]
+    fn only_full_devices_can_read_images_outside_thread_folders() {
+        use super::super::access::Access;
+        let method = "_rustcode/attachments/read";
+        let normal = json!({"params": {"path": "/tmp/image.png", "sessionId": "thread"}});
+        assert!(remote_frame_refusal(Access::Read, &normal, method).is_none());
+        for params in [
+            json!({"path": "/home/user/image.png", "sessionId": "thread", "outside": true}),
+            json!(["/home/user/image.png", 0, "thread", true]),
+        ] {
+            let frame = json!({"params": params});
+            assert!(remote_frame_refusal(Access::Read, &frame, method).is_some());
+            assert!(remote_frame_refusal(Access::Threads, &frame, method).is_some());
+            assert!(remote_frame_refusal(Access::Full, &frame, method).is_none());
         }
     }
 

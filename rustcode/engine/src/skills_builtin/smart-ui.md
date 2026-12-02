@@ -76,9 +76,9 @@ to one short line: status goes in its tint, size or effort in its badge.
   `:: term` and `:: code lang`, lines as written
 - `:: actions` `- Label | message` (follow-up chips; the message is sent as the user)
 - `:: form Message | Button` then fields: `- select name | Label | 7d, *30d` (`*`
-  preselects), `choice` (segmented), `text|number|date name | Label | placeholder`,
+  preselects), `choice` (single answer), `multi` (several answers, each starred option is preselected), `text|number|date name | Label | placeholder`,
   `check name | Label`, `range name | Label | 0-100 = 40`. Sends Message, then
-  `name: value` lines.
+  `name: value` lines. Choice, select and multi fields include a free-text Other field.
 - `:: sources` `- Title | url`, last
 
 No network, imports or storage; a link opens in the browser, never in the
