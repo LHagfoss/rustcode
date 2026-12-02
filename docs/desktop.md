@@ -461,7 +461,7 @@ React UI (webview)  ──Transport──▶  Tauri shell (src-tauri)  ──std
     Trash moves the folder to `~/.Trash` after `session/close`.
   - `smartui.rs`: `smartui_page` and the `rcui://` scheme that serves a
     Smart UI page once, with its own CSP header (see Smart UI below).
-  - `notify.rs`: `notify_show`, `notify_permission` and `notify_badge`, the
+  - `notify.rs`: `notify_show` and `notify_badge`, the
     system notifications and the Dock badge (Features, Notifications); a
     click on one brings the window forward and emits `notify:open` with the
     thread's id. The page never touches the notification plugin, so
@@ -1489,13 +1489,12 @@ composer's keys stay outside the table.
   all of it until its snooze ends: the gate is told which threads sleep, so a
   request or a finished turn on one says nothing now and says its one thing when
   the snooze ends (`wakeEvent`, `wakeSnoozed`). Settings › General › *System
-  notifications* (on by default) turns them off; the system's own permission
-  is asked the first time one is due, from the shell, so nothing on startup
+  notifications* (on by default) turns them off. On macOS, Notification Center permission
+  is requested the first time one is due, from the shell, so nothing on startup
   prompts. The Dock badge counts the threads that need the user, the unread
   finished ones and the failed ones, and clears as they are opened; a sleeping
   thread is counted when it wakes, not before. The
-  shell shows them: the page calls `notify_show`, `notify_permission` and
-  `notify_badge`, and the webview's capabilities gain no notification
+  shell shows them: the page calls `notify_show` and `notify_badge`, and the webview's capabilities gain no notification
   permission.
 - **Settings › Capabilities.** Skills and MCP servers in one page, through
   `_rustcode/capabilities*`: servers with their state, tool count and

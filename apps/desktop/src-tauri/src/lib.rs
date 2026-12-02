@@ -90,14 +90,15 @@ pub fn run() {
         builder = builder
             .on_web_content_process_terminate(shell_hardening::on_web_content_process_terminate);
     }
-    let app = builder
+    let builder = builder
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             webview::show_main_window(app);
         }))
         .plugin(tauri_plugin_deep_link::init())
-        .plugin(tauri_plugin_dialog::init())
-        // Notifications for a thread that needs the user (src/notify.rs).
-        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init());
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.plugin(tauri_plugin_notification::init());
+    let app = builder
         .manage(Arc::new(Engine::default()) as EngineState)
         .manage(Arc::new(machines::Machines::default()))
         .manage(links::LinkCache::default())
@@ -164,7 +165,6 @@ pub fn run() {
             url_scheme::url_scheme_status,
             url_scheme::claim_url_scheme,
             notify::notify_show,
-            notify::notify_permission,
             notify::notify_badge,
             banner::banner_save,
             banner::banner_read,
