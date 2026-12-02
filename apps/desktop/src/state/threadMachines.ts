@@ -1,5 +1,5 @@
 import { type AcpConnection, type Inbound, type JsonObject, str } from "../acp/jsonrpc";
-import { type HarnessSnapshot, Method } from "../acp/types";
+import { activityWaitingCommands, type HarnessSnapshot, Method } from "../acp/types";
 import type { AppState } from "./appState";
 import { resumeLostTurns } from "./lostTurns";
 import { saveTranscript } from "./machineCache";
@@ -10,6 +10,7 @@ import {
   machineName,
   onMachineLinks,
   onMachineThreadsReady,
+  patchMachineSession,
   resetMachinesForTests as resetMachineStoreForTests,
   useMachines,
 } from "./machines";
@@ -239,7 +240,14 @@ export function watchMachineConnection(id: string, next: AcpConnection | null): 
   void subscribeWorkflows(next).catch(() => {});
   machineOff.set(
     id,
-    next.onInbound((message) => void handleInbound(scopeInbound(message, id), next, id)),
+    next.onInbound((message) => {
+      if (message.type === "notification" && message.method === Method.sessionActivity) {
+        const sessionId = str(message.params.sessionId);
+        if (sessionId)
+          patchMachineSession(id, sessionId, { waitingCommands: activityWaitingCommands(message.params) });
+      }
+      void handleInbound(scopeInbound(message, id), next, id);
+    }),
   );
   // Back: a harness or login added there while it was away is in the list a second read gives.
   if (useApp.getState().remoteHarnesses[id]) void loadMachineHarnesses(id, { refresh: true });

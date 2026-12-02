@@ -1316,8 +1316,9 @@ composer's keys stay outside the table.
   ⌘K *Sidebar: Compact rows*; `rustcode.sidebar.density`), draws each thread on
   one 32px line instead: the project's mark with a status dot on its corner
   (needs you, working, failed, finished unseen; `compactMark`), the title in
-  muted text (the open thread's at full strength) and its age in faint text,
-  with the computer, branch, agent and model on the hover card and in Thread
+  muted text (the open thread's at full strength) and its age in faint text.
+  A thread parked on background work reads **Waiting**, including before you open it.
+  The computer, branch, agent and model appear on the hover card and in Thread
   info, so about twice as many threads fit. The sidebar opens 288px wide. Renaming edits the title in place, at the row's height. A turn that ended while you looked elsewhere keeps its row at
   full strength until you open the thread (`finished`/`failed` in the store;
   *Mark Unread* in the menu brings it back). Hovering swaps the state for Pin,
