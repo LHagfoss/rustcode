@@ -11,10 +11,21 @@ import { primaryModifier } from "../lib/platform";
 // not the message. What waits for the thread is not here: queued messages are rows at the end of the transcript
 // (ui/QueuedMessages.tsx), and one of them is edited in this field. Keys follow
 // the SwiftUI app: ⏎ send (or queue while running), ⇧⏎ newline, ⌘⏎ steer, Esc
-// closes suggestions, then leaves a queued edit, then clears the draft, then
+// closes suggestions, then leaves a queued edit, then clears the draft, then twice
 // stops the turn.
 
-import { lazy, memo, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  memo,
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { SlashCommand } from "../acp/types";
 import { fieldBeat } from "../lib/backdrop/events";
@@ -33,6 +44,7 @@ import {
 import { isLongPaste, pastedImages } from "../lib/paste";
 import { observeSize } from "../lib/resize";
 import { fadeClearedField } from "../lib/sendFlight";
+import { escapeStop, STOP_CONFIRM_MS } from "../lib/stopConfirm";
 import {
   type Attachment,
   type ComposeExtras,
@@ -118,6 +130,7 @@ import { cx, noTextHelpers, Pill, Spinner, Tooltip } from "./primitives";
 import { QueuedAnnouncer } from "./QueuedMessages";
 import { ScheduledMessages } from "./ScheduledMessages";
 import { SendLaterDialog } from "./SendLaterDialog";
+import { StopConfirmHint } from "./StopConfirmHint";
 import { useMentionSources } from "./useMentionSources";
 
 export { PermissionMenu } from "./ComposerFooter";
@@ -211,8 +224,23 @@ export const Composer = memo(function Composer({
   // The send-later dialog: opened from the + menu, with the draft it is scheduling.
   const [sendLater, setSendLater] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [stopArmedAt, setStopArmedAt] = useState<number | null>(null);
+  const stopTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const running = isRunning(thread);
+  const disarmStop = useCallback(() => {
+    clearTimeout(stopTimer.current);
+    setStopArmedAt(null);
+  }, []);
+  const armStop = useCallback(() => {
+    clearTimeout(stopTimer.current);
+    setStopArmedAt(Date.now());
+    stopTimer.current = setTimeout(() => setStopArmedAt(null), STOP_CONFIRM_MS);
+  }, []);
+  useEffect(() => () => clearTimeout(stopTimer.current), []);
+  useEffect(() => {
+    if (!running || draft) disarmStop();
+  }, [running, draft, disarmStop]);
   // A thread on a paired computer that is not connected now is read-only: its turns run there,
   // and the header and a note over the field say which computer it is (state/store.ts `threadOffline`).
   const offline = useThreadOffline(thread?.id);
@@ -950,10 +978,15 @@ export const Composer = memo(function Composer({
         change(() => emptyExtras);
         return;
       }
-      // Nothing here to take it: no preventDefault, so an open toast can dismiss (ui/Toaster.tsx).
       if (running) {
         e.preventDefault();
-        void cancel(thread?.id);
+        if (escapeStop(stopArmedAt, Date.now()) === "stop") {
+          disarmStop();
+          haptic("level");
+          void cancel(thread?.id);
+        } else {
+          armStop();
+        }
       }
       return;
     }
@@ -1369,7 +1402,7 @@ export const Composer = memo(function Composer({
               {running ? (
                 <Tooltip
                   {...tooltipBelowCard}
-                  label={cancelReason ?? (stopping ? "Stopping…" : "Stop turn (Esc)")}
+                  label={cancelReason ?? (stopping ? "Stopping…" : "Stop turn (Esc twice)")}
                 >
                   <button
                     type="button"
@@ -1378,6 +1411,7 @@ export const Composer = memo(function Composer({
                     disabled={!!cancelReason}
                     onClick={() => {
                       haptic("level");
+                      disarmStop();
                       void cancel(thread?.id);
                     }}
                     className="ml-1 flex size-8 items-center justify-center rounded-full bg-danger text-accent-fg hover:bg-danger/85 disabled:opacity-40"
@@ -1405,6 +1439,7 @@ export const Composer = memo(function Composer({
               )}
             </div>
           </div>
+          {stopArmedAt !== null && <StopConfirmHint />}
         </div>
       </div>
       {/* The line under the card: where this thread works (its machine, its folder, its worktree
