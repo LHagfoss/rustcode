@@ -90,6 +90,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: "usage", label: "Usage", binding: "mod+u", group: "App", remappable: true },
   // No key of its own: the user gives it one (⌘J, say, taken from the terminal).
   { id: "jobs", label: "Loops", binding: "", group: "App", remappable: true },
+  { id: "new-project", label: "New project", binding: "", group: "App", remappable: true },
   { id: "inbox", label: "Needs you inbox", binding: "mod+shift+i", group: "View", remappable: true },
   { id: "toggle-sidebar", label: "Toggle sidebar", binding: "mod+b", group: "View", remappable: true },
   {

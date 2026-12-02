@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import type { SessionSummary } from "../acp/types";
+import { closeNewProject, useNewProjectDialog } from "../state/newProject";
 import { PREF, readPref, writePref } from "../state/sidebarPrefs";
 import { shelfKey } from "../state/sidebarRows";
 import { shortcutHint, useApp } from "../state/store";
@@ -148,6 +149,7 @@ describe("the actions the sidebar's buttons and filter left for ⌘K", () => {
   test("add project, pull requests, usage, statistics and the view options are all there", () => {
     expect(ids()).toEqual(
       expect.arrayContaining([
+        "new-project",
         "add-project",
         "pulls",
         "usage",
@@ -159,6 +161,20 @@ describe("the actions the sidebar's buttons and filter left for ⌘K", () => {
         "settled-open",
       ]),
     );
+  });
+
+  test("new project is searchable and opens the New project dialog", () => {
+    closeNewProject();
+    useApp.setState({ switcherOpen: true });
+    const action = actions().find((a) => a.id === "new-project");
+    expect(action).toBeDefined();
+    expect(action?.label).toBe("New project");
+    expect(matches(found(action!), "new project")).toBe(true);
+    expect(matches(found(action!), "create project")).toBe(true);
+    action!.run();
+    expect(useNewProjectDialog.getState().request).not.toBeNull();
+    expect(useApp.getState().switcherOpen).toBe(false);
+    closeNewProject();
   });
 
   test("pin and snooze are offered for the open thread only", () => {

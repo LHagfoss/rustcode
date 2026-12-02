@@ -10,6 +10,7 @@ import { cycleFocusArea } from "../lib/focusAreas";
 import { openNewWindow } from "../lib/native";
 import { stepZoom, zoomLabel } from "../lib/zoom";
 import { chooseFolder } from "./folders";
+import { openNewProject, useNewProjectDialog } from "./newProject";
 import {
   cancel,
   errorText,
@@ -75,6 +76,9 @@ export function runShortcut(command: string): boolean {
       // Like the inbox: the key that opened Jobs takes you back to the chat.
       setView(s.view.kind === "loops" ? { kind: "chat" } : { kind: "loops" });
       return true;
+    case "new-project":
+      openNewProject();
+      return true;
     case "inbox":
       // The row toggles: the shortcut that opened the inbox takes you back to the chat.
       setView(s.view.kind === "inbox" ? { kind: "chat" } : { kind: "inbox" });
@@ -89,7 +93,14 @@ export function runShortcut(command: string): boolean {
     case "focus-previous-area":
       // The palette, a confirmation and a permission request keep the keyboard; a dialog or a
       // menu that has focus is left alone by `cycleFocusArea` itself.
-      if (s.switcherOpen || s.confirm || s.grant || s.onboardingOpen) return false;
+      if (
+        s.switcherOpen ||
+        s.confirm ||
+        s.grant ||
+        s.onboardingOpen ||
+        useNewProjectDialog.getState().request
+      )
+        return false;
       return cycleFocusArea(command === "focus-next-area" ? 1 : -1);
     case "zoom-in":
       zoom(1);
@@ -101,7 +112,15 @@ export function runShortcut(command: string): boolean {
       zoom(0);
       return true;
     case "toggle-model-picker":
-      if (s.view.kind !== "chat" || s.settings || s.switcherOpen || s.confirm || s.grant || s.onboardingOpen)
+      if (
+        s.view.kind !== "chat" ||
+        s.settings ||
+        s.switcherOpen ||
+        s.confirm ||
+        s.grant ||
+        s.onboardingOpen ||
+        useNewProjectDialog.getState().request
+      )
         return false;
       useApp.setState({ modelPickerAsk: { toggle: true } });
       return true;
