@@ -753,7 +753,7 @@ export function PullsPanel() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* The panel's tab already says "Pull requests": the bar holds the state filter or the way back. */}
-      <div className="flex h-9 shrink-0 items-center gap-2 px-3">
+      <div className="flex min-h-12 shrink-0 items-center gap-2 px-4">
         {viewing !== null && cwd ? (
           <button
             type="button"
@@ -785,7 +785,7 @@ export function PullsPanel() {
       {viewing !== null && cwd ? (
         <PullView key={`${scope}#${viewing}`} cwd={cwd} host={host} number={viewing} />
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
           {error && <ErrorView error={error} />}
           {!error && pulls?.length === 0 && (
             <p className="px-2 py-2 text-callout text-fg-muted">No pull requests.</p>

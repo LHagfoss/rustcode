@@ -56,7 +56,7 @@ export function ThreadInfoBody({ info }: { info: ThreadInfo }) {
   return (
     <>
       <Header info={info} />
-      <div className="px-2">
+      <div className="mx-3 flex flex-col gap-0.5 rounded-lg bg-fill-subtle px-2 py-2">
         {info.account && (
           <Property label="Account">
             <span className="truncate">{info.account}</span>
@@ -127,7 +127,7 @@ export function ThreadInfoBody({ info }: { info: ThreadInfo }) {
 
 function Header({ info }: { info: ThreadInfo }) {
   return (
-    <div className="flex items-start gap-3 px-4 pt-3 pb-2">
+    <div className="flex items-start gap-3 px-4 pt-4">
       <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-fill-subtle">
         {info.harnessId ? <HarnessIcon id={info.harnessId} size={18} /> : <ProjectMark name={info.project} />}
       </span>
@@ -211,19 +211,20 @@ function ChangesSection({ info, folded, onToggle }: SectionProps) {
         const parts = file.path.split("/");
         const name = parts.pop();
         return (
-          <button
-            key={file.path}
-            type="button"
-            onClick={openDiff}
-            className="flex min-h-7 w-full items-center gap-2 rounded-md px-2 text-left text-callout hover:bg-fill-subtle"
-          >
-            <span className="w-3 shrink-0 font-mono text-caption text-fg-faint">
-              {file.status.slice(0, 1).toUpperCase()}
-            </span>
-            <span className="shrink-0 text-fg">{name}</span>
-            <span className="min-w-0 flex-1 truncate text-caption text-fg-faint">{parts.join("/")}</span>
-            <DiffCount added={file.added} removed={file.removed} />
-          </button>
+          <Tooltip key={file.path} label={file.path}>
+            <button
+              type="button"
+              onClick={openDiff}
+              className="flex min-h-7 w-full items-center gap-2 rounded-md px-2 text-left text-callout hover:bg-fill-subtle"
+            >
+              <span className="w-3 shrink-0 font-mono text-caption text-fg-faint">
+                {file.status.slice(0, 1).toUpperCase()}
+              </span>
+              <span className="min-w-0 truncate text-fg">{name}</span>
+              <span className="min-w-0 flex-1 truncate text-caption text-fg-faint">{parts.join("/")}</span>
+              <DiffCount added={file.added} removed={file.removed} />
+            </button>
+          </Tooltip>
         );
       })}
       {info.files.length > FILE_ROWS && (
@@ -295,7 +296,7 @@ function ActivitySection({ info, folded, onToggle }: SectionProps) {
             </Tooltip>
           </div>
         )}
-        <dl className="grid grid-cols-3 gap-1.5">
+        <dl className="grid grid-cols-3 gap-2">
           {totals.map(([label, value, tip]) => (
             <Tooltip key={label} label={tip}>
               <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-fill-subtle px-3 py-2">
