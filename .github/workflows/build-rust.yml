@@ -8,7 +8,10 @@ on:
         inputs:
             matrix:
                 # `bin` (optional) builds one binary, `rc` or `rustcode`, and
-                # names the artifact `<name>-<bin>`; without it a job builds both.
+                # names the artifact `<name>-<bin>`; without it a job builds
+                # `rc` first, uploads `<name>-rc` so the desktop job unblocks
+                # immediately, then builds and uploads `<name>-rustcode` reusing
+                # the already-compiled `rustcode` library in `target/`.
                 description: JSON list of {os, target, name, bin?}
                 required: true
                 type: string
@@ -46,8 +49,8 @@ jobs:
             - name: Rust Cache
               uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
               with:
-                  # A key per binary: `rc` alone compiles a smaller dependency
-                  # set, with different features, than both together.
+                  # A key per binary when split: `rc` alone compiles a smaller
+                  # dependency set than both together.
                   shared-key: ${{ matrix.target }}${{ matrix.bin && format('-{0}', matrix.bin) || '' }}
                   save-if: ${{ github.ref == 'refs/heads/main' }}
 
@@ -55,41 +58,37 @@ jobs:
               if: runner.os == 'Linux'
               uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
 
-            - name: Build release
+            - name: Build rc release
+              if: matrix.bin != 'rustcode'
               shell: bash
-              env:
-                  # ThinLTO makes the Windows MSVC release link disproportionately slow.
-                  # Keep the optimized release profile, but skip LTO for this platform.
-                  CARGO_PROFILE_RELEASE_LTO: ${{ runner.os == 'Windows' && 'off' || 'thin' }}
-                  BIN: ${{ matrix.bin }}
-              # The shipping binaries: `rc` (orchestrator CLI and desktop
-              # sidecar, zero TUI deps) and `rustcode` (standalone TUI harness),
-              # both unless the matrix entry names one.
-              run: |
-                  case "$BIN" in
-                      rc) packages=(-p rustcode-cli --bin rc) ;;
-                      rustcode) packages=(-p rustcode-harness --bin rustcode) ;;
-                      *) packages=(-p rustcode-cli --bin rc -p rustcode-harness --bin rustcode) ;;
-                  esac
-                  cargo build --locked --release --target ${{ matrix.target }} "${packages[@]}"
+              run: cargo build --locked --release --target ${{ matrix.target }} -p rustcode-cli --bin rc
 
-            - name: Smoke-test the release binaries
+            - name: Smoke-test rc release binary
+              if: matrix.bin != 'rustcode'
               shell: bash
-              env:
-                  BIN: ${{ matrix.bin }}
               run: |
                   expected="$(cargo pkgid -p rustcode-cli)"
                   expected="${expected##*[@#]}"
-                  bins=()
-                  if [ "$BIN" != rustcode ]; then bins+=(rc); fi
-                  if [ "$BIN" != rc ]; then bins+=(rustcode); fi
-                  for bin in "${bins[@]}"; do
-                      path="target/${{ matrix.target }}/release/$bin${{ runner.os == 'Windows' && '.exe' || '' }}"
-                      out="$("$path" --version)"
-                      echo "$bin: $out"
-                      [[ "$out" == *"$expected"* ]] || { echo "::error::$bin --version printed '$out', expected $expected"; exit 1; }
-                      "$path" --help > /dev/null
-                  done
+                  path="target/${{ matrix.target }}/release/rc${{ runner.os == 'Windows' && '.exe' || '' }}"
+                  out="$("$path" --version)"
+                  echo "rc: $out"
+                  [[ "$out" == *"$expected"* ]] || { echo "::error::rc --version printed '$out', expected $expected"; exit 1; }
+                  "$path" --help > /dev/null
+                  sandbox="$(mktemp -d)"
+                  trap 'rm -rf "$sandbox"' EXIT
+                  cfg="$sandbox/config"
+                  home_dir="$sandbox/home"
+                  mkdir -p "$cfg" "$home_dir"
+                  if [[ "$RUNNER_OS" == "Windows" ]]; then
+                      cfg="$(cygpath -w "$cfg")"
+                      home_dir="$(cygpath -w "$home_dir")"
+                  fi
+                  threads="$(RUSTCODE_CONFIG_DIR="$cfg" HOME="$home_dir" XDG_CONFIG_HOME="$home_dir" "$path" threads list --all --json)"
+                  echo "rc threads list: $threads"
+                  [[ "$threads" == "["* ]] || { echo "::error::rc threads list --all --json returned unexpected output: $threads"; exit 1; }
+                  query="$(RUSTCODE_CONFIG_DIR="$cfg" HOME="$home_dir" XDG_CONFIG_HOME="$home_dir" "$path" data query "SELECT 1 AS ok" --json)"
+                  echo "rc data query: $query"
+                  [[ "$query" == *"1"* ]] || { echo "::error::rc data query returned unexpected output: $query"; exit 1; }
 
             # Developer ID signing switches on once all five MACOS_* secrets
             # exist (docs/macos-release-signing.md); until then the binary
@@ -119,8 +118,8 @@ jobs:
 
             # A bare executable cannot be stapled: it is signed and submitted,
             # and Gatekeeper finds the ticket online.
-            - name: Sign and notarize macOS binaries
-              if: steps.signing.outputs.enabled == 'true'
+            - name: Sign and notarize macOS rc binary
+              if: steps.signing.outputs.enabled == 'true' && matrix.bin != 'rustcode'
               shell: bash
               env:
                   MACOS_DEVELOPER_ID_P12_BASE64: ${{ secrets.MACOS_DEVELOPER_ID_P12_BASE64 }}
@@ -128,49 +127,32 @@ jobs:
                   MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
                   MACOS_NOTARY_TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
                   MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
-                  BIN: ${{ matrix.bin }}
               run: |
-                  bins=()
-                  if [ "$BIN" != rustcode ]; then bins+=(target/${{ matrix.target }}/release/rc); fi
-                  if [ "$BIN" != rc ]; then bins+=(target/${{ matrix.target }}/release/rustcode); fi
-                  for bin in "${bins[@]}"; do scripts/macos-release-signing.sh sign "$bin"; done
-                  mkdir -p "$RUNNER_TEMP/notarize-bins"
-                  cp "${bins[@]}" "$RUNNER_TEMP/notarize-bins/"
-                  ditto -c -k --keepParent "$RUNNER_TEMP/notarize-bins" "$RUNNER_TEMP/rustcode-cli-notarize.zip"
-                  scripts/macos-release-signing.sh notarize "$RUNNER_TEMP/rustcode-cli-notarize.zip"
+                  bin="target/${{ matrix.target }}/release/rc"
+                  scripts/macos-release-signing.sh sign "$bin"
+                  rm -rf "$RUNNER_TEMP/notarize-rc" && mkdir -p "$RUNNER_TEMP/notarize-rc"
+                  cp "$bin" "$RUNNER_TEMP/notarize-rc/"
+                  ditto -c -k --keepParent "$RUNNER_TEMP/notarize-rc" "$RUNNER_TEMP/rustcode-rc-notarize.zip"
+                  scripts/macos-release-signing.sh notarize "$RUNNER_TEMP/rustcode-rc-notarize.zip"
 
-            - name: Remove signing keychain
-              if: always() && steps.signing.outputs.enabled == 'true'
+            - name: Package rc binary (Linux / macOS)
+              if: (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && runner.os != 'Windows' && matrix.bin != 'rustcode'
               shell: bash
-              run: scripts/macos-release-signing.sh cleanup
-
-            - name: Package Linux / macOS binaries
-              if: (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && runner.os != 'Windows'
-              shell: bash
-              env:
-                  BIN: ${{ matrix.bin }}
               run: |
-                  if [ "$BIN" != rustcode ]; then
-                      rc_name="${{ matrix.name }}"
-                      rc_name="rc-${rc_name#rustcode-}"
-                      cp target/${{ matrix.target }}/release/rc "$rc_name"
-                      chmod +x "$rc_name"
-                      # rc 1.45.0 and older take the first `rustcode*` entry of
-                      # its own archive, so `rc --update` failed with "could not
-                      # find rustcode executable inside archive". This copy keeps
-                      # them updating; newer updaters only take `rc`/`rc-*`. Drop
-                      # it once no machine runs 1.45.0 or older.
-                      cp "$rc_name" rustcode_rc
-                      tar czf "${rc_name}.tar.gz" -C . "$rc_name" rustcode_rc
-                  fi
-                  if [ "$BIN" != rc ]; then
-                      cp target/${{ matrix.target }}/release/rustcode ${{ matrix.name }}
-                      chmod +x ${{ matrix.name }}
-                      tar czf ${{ matrix.name }}.tar.gz -C . ${{ matrix.name }}
-                  fi
+                  rc_name="rc-${{ matrix.name }}"
+                  rc_name="rc-${rc_name#rc-rustcode-}"
+                  cp target/${{ matrix.target }}/release/rc "$rc_name"
+                  chmod +x "$rc_name"
+                  # rc 1.45.0 and older take the first `rustcode*` entry of
+                  # its own archive, so `rc --update` failed with "could not
+                  # find rustcode executable inside archive". This copy keeps
+                  # them updating; newer updaters only take `rc`/`rc-*`. Drop
+                  # it once no machine runs 1.45.0 or older.
+                  cp "$rc_name" rustcode_rc
+                  tar czf "${rc_name}.tar.gz" -C . "$rc_name" rustcode_rc
 
-            - name: Package Windows binaries
-              if: (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && runner.os == 'Windows'
+            - name: Package rc binary (Windows)
+              if: (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && runner.os == 'Windows' && matrix.bin != 'rustcode'
               shell: powershell
               run: |
                   $rcName = "rc-" + ("${{ matrix.name }}" -replace '^rustcode-', '')
@@ -178,20 +160,79 @@ jobs:
                   # Older updaters look for `rustcode*.exe`; see the Linux / macOS step.
                   Copy-Item "$rcName.exe" "rustcode_rc.exe"
                   Compress-Archive -Path "$rcName.exe", "rustcode_rc.exe" -DestinationPath "$rcName.zip"
-                  Copy-Item "target/${{ matrix.target }}/release/rustcode.exe" "${{ matrix.name }}.exe"
-                  Compress-Archive -Path "${{ matrix.name }}.exe" -DestinationPath "${{ matrix.name }}.zip"
 
-            - name: Upload artifact
-              if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+            - name: Upload rc artifact
+              if: (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && matrix.bin != 'rustcode'
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
-                  name: ${{ matrix.name }}${{ matrix.bin && format('-{0}', matrix.bin) || '' }}
+                  name: ${{ matrix.name }}-rc
                   if-no-files-found: error
-                  # Each runner produces only one archive format (tar.gz or zip),
-                  # for `rc` (orchestrator CLI), `rustcode` (harness) or both.
+                  compression-level: 0
                   path: |
-                      ${{ matrix.name }}.tar.gz
-                      ${{ matrix.name }}.zip
                       rc-*.tar.gz
                       rc-*.zip
 
+            - name: Build rustcode harness release
+              if: matrix.bin != 'rc'
+              shell: bash
+              run: cargo build --locked --release --target ${{ matrix.target }} -p rustcode-harness --bin rustcode
+
+            - name: Smoke-test rustcode harness binary
+              if: matrix.bin != 'rc'
+              shell: bash
+              run: |
+                  expected="$(cargo pkgid -p rustcode-cli)"
+                  expected="${expected##*[@#]}"
+                  path="target/${{ matrix.target }}/release/rustcode${{ runner.os == 'Windows' && '.exe' || '' }}"
+                  out="$("$path" --version)"
+                  echo "rustcode: $out"
+                  [[ "$out" == *"$expected"* ]] || { echo "::error::rustcode --version printed '$out', expected $expected"; exit 1; }
+                  "$path" --help > /dev/null
+
+            - name: Sign and notarize macOS rustcode binary
+              if: steps.signing.outputs.enabled == 'true' && matrix.bin != 'rc'
+              shell: bash
+              env:
+                  MACOS_DEVELOPER_ID_P12_BASE64: ${{ secrets.MACOS_DEVELOPER_ID_P12_BASE64 }}
+                  MACOS_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.MACOS_DEVELOPER_ID_P12_PASSWORD }}
+                  MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
+                  MACOS_NOTARY_TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
+                  MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
+              run: |
+                  bin="target/${{ matrix.target }}/release/rustcode"
+                  scripts/macos-release-signing.sh sign "$bin"
+                  rm -rf "$RUNNER_TEMP/notarize-rustcode" && mkdir -p "$RUNNER_TEMP/notarize-rustcode"
+                  cp "$bin" "$RUNNER_TEMP/notarize-rustcode/"
+                  ditto -c -k --keepParent "$RUNNER_TEMP/notarize-rustcode" "$RUNNER_TEMP/rustcode-harness-notarize.zip"
+                  scripts/macos-release-signing.sh notarize "$RUNNER_TEMP/rustcode-harness-notarize.zip"
+
+            - name: Remove signing keychain
+              if: always() && steps.signing.outputs.enabled == 'true'
+              shell: bash
+              run: scripts/macos-release-signing.sh cleanup
+
+            - name: Package rustcode binary (Linux / macOS)
+              if: (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && runner.os != 'Windows' && matrix.bin != 'rc'
+              shell: bash
+              run: |
+                  cp target/${{ matrix.target }}/release/rustcode ${{ matrix.name }}
+                  chmod +x ${{ matrix.name }}
+                  tar czf ${{ matrix.name }}.tar.gz -C . ${{ matrix.name }}
+
+            - name: Package rustcode binary (Windows)
+              if: (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && runner.os == 'Windows' && matrix.bin != 'rc'
+              shell: powershell
+              run: |
+                  Copy-Item "target/${{ matrix.target }}/release/rustcode.exe" "${{ matrix.name }}.exe"
+                  Compress-Archive -Path "${{ matrix.name }}.exe" -DestinationPath "${{ matrix.name }}.zip"
+
+            - name: Upload rustcode artifact
+              if: (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && matrix.bin != 'rc'
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: ${{ matrix.name }}-rustcode
+                  if-no-files-found: error
+                  compression-level: 0
+                  path: |
+                      ${{ matrix.name }}.tar.gz
+                      ${{ matrix.name }}.zip

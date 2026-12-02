@@ -1006,6 +1006,14 @@ fn project_root_from_relative_file_is_a_real_directory() {
         &serde_json::json!({"path": "/tmp/scratch.py"}),
     );
     assert!(tmp_root.is_none());
+
+    let isolated = tempfile::tempdir().expect("isolated workspace");
+    let isolated_root = super::super::tool_exec::get_tool_project_root_in(
+        "write_to_file",
+        &serde_json::json!({"path": "relative.txt"}),
+        Some(isolated.path()),
+    );
+    assert!(isolated_root.is_none());
 }
 
 // Regression: session 1785600769226. 25 loop warnings were written to
