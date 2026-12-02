@@ -309,16 +309,10 @@ jobs:
                   APT::Keep-Downloaded-Packages "true";
                   Dir::Cache::Archives "$debs";
                   EOF
-                  installed=0
-                  for attempt in 1 2; do
-                      if timeout 300 bunx playwright install-deps webkit; then
-                          installed=1
-                          break
-                      fi
-                      echo "install-deps attempt $attempt timed out or failed; retrying"
-                  done
+                  status=0
+                  bunx playwright install-deps webkit || status=$?
                   sudo chown -R "$(id -u):$(id -g)" "$debs"
-                  (( installed ))
+                  exit "$status"
 
             - name: Run the end-to-end flows in WebKit
               run: bun run e2e:webkit -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
