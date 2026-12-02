@@ -407,7 +407,7 @@ const components: Components = {
     );
   },
   blockquote: ({ children }) => (
-    <blockquote className="relative rounded-md bg-fill-subtle py-2 pr-3 pl-[21px] text-fg/80 before:absolute before:top-2 before:bottom-2 before:left-2 before:w-[3px] before:rounded-full before:bg-fg-muted/45">
+    <blockquote className="relative rounded-md bg-fill-subtle py-2 pr-3 pl-[21px] text-fg/85 before:absolute before:top-2 before:bottom-2 before:left-2 before:w-[3px] before:rounded-full before:bg-accent/70">
       {children}
     </blockquote>
   ),
@@ -416,7 +416,9 @@ const components: Components = {
   table: ({ children }) => <MarkdownTable>{children}</MarkdownTable>,
   // Rows inside the table's card are parted by a hairline, the way a card's rows are.
   tr: ({ children }) => <tr className="border-b border-border/60 last:border-0">{children}</tr>,
-  th: ({ children }) => <th className="border-b border-border px-2 py-1.5 font-semibold">{children}</th>,
+  th: ({ children }) => (
+    <th className="border-b border-border-strong px-2 py-1.5 font-semibold text-fg">{children}</th>
+  ),
   td: ({ children }) => <td className="px-2 py-1.5 align-top text-pretty">{children}</td>,
   pre: ({ children }) => <>{children}</>,
   code: ({ className, children, node }: ComponentProps<"code"> & { node?: { position?: unknown } }) => {
@@ -480,7 +482,7 @@ const components: Components = {
           className={cx(
             PILL,
             // `clone` rounds every fragment of code that wraps onto a second line, not only its ends.
-            "cursor-pointer bg-code-inline/12 font-mono text-[0.85em] text-code-inline [box-decoration-break:clone] hover:bg-code-inline/20",
+            "cursor-pointer bg-code-inline/14 font-mono text-[0.85em] text-code-inline [box-decoration-break:clone] hover:bg-code-inline/20",
           )}
         >
           {children}
@@ -619,7 +621,7 @@ export const Markdown = memo(function Markdown({
       // Replies read at 14px on 24px (`leading-chat`) with 16px between blocks; the app's rows keep
       // the body's 19px (docs/design.md › Type).
       className={cx(
-        "selectable flex flex-col gap-4 text-body leading-chat text-fg/85 break-words",
+        "selectable flex flex-col gap-4 text-body leading-chat text-fg/95 break-words",
         className,
       )}
     >
