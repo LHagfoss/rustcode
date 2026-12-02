@@ -1,3 +1,26 @@
+## [v1.60.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.60.0) - 2026-12-02
+
+### Features
+- The app opens straight in your chosen theme instead of flashing the system's look first. (#4732)
+- What's New after an update is a small floating card that closes itself after 12 seconds, with See all for the full notes. (#4733)
+- Escape closes the command palette even when it was opened with the pointer resting on a thread row or button. (#4734)
+- The handoff divider shows both sides as harness (account) with an icon on each. (#4738)
+- First-run setup is now four short pages with harness cards grouped by what they need, and install and sign-in run from the setup itself. (#4736)
+- The chat recap fits on one line: a Summary pill, how long ago, and the summary cut short. (#4739)
+- Jobs are now Loops, and each loop run remembers what earlier runs covered so it stops repeating them. (#4740)
+- Smart UI views no longer fail as a "busy loop" after being scrolled out of sight or while the app is busy. (#4741)
+- The composer is a solid, shorter card with the model beside send. Chat notices, bold text and inline code stand out more, and Trace and passed checks move out of the chat into the opened turn and the thread panel. (#4742)
+- The model picker is one compact card: harness tabs, a list that fits its models, and an effort slider with Fast mode under it. (#4743)
+- Read thread to-dos from the CLI or MCP and replace or clear them on the built-in RustCode harness. (#4745)
+- Thread info opens on the thread's title and status, its to-dos, a context ring with cost, time and tokens, and plan limits; changes, pull requests and turns move to the bottom. (#4744)
+- Restore macOS system notifications for finished threads and threads that need your attention. (#4747)
+- Claude Code threads can use RustCode's interactive question tool when their native question tool is unavailable. (#4749)
+- Move the Expo app into `apps/mobile` and run its checks in RustCode CI. (#4750)
+- Improve the layout, contrast, and action feedback on the Machines screens. (#4751)
+- Edit Smart UI form answers in the composer before sending, with clearer form layouts and centered step markers. (#4753)
+- Show out-of-folder reply images on demand and answer Smart UI form questions with multiple choices or custom text. (#4755)
+- Add a New project dialog in the command palette and project picker to create a folder by name and location (with optional git init) and start a thread in it. (#4757)
+- Update the Loops navigation icon. (#4759)
 ## [v1.59.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.59.0) - 2026-12-01
 
 ### Features
