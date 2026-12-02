@@ -64,7 +64,7 @@ const PILL_ALLOWED: [file: string, part: string, why: string][] = [
   [
     "ui/ModelPicker.tsx",
     "aria-pressed={selected}",
-    "a harness tab in the model card's strip; its fill marks the one browsed",
+    "a harness in the model card's rail; its fill marks the one browsed",
   ],
   ["ui/Settings.tsx", 'role="option"', "a settings result row"],
   [
