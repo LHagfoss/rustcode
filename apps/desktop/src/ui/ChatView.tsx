@@ -742,9 +742,7 @@ export function ChatView() {
           ) : (
             <div className="flex-1" />
           )}
-          {/* The transcript fades out at the column's bottom edge, behind the composer: the
-              card's glass blurs the text behind it, while this short fade stops text reading
-              against the window's very edge. */}
+          {/* Fade the transcript behind the pinned composer and along the bottom of the pane. */}
           {!isNew && <div className="rc-composer-fade pointer-events-none absolute inset-x-0 bottom-0" />}
           <div
             ref={stackRef}
@@ -843,10 +841,7 @@ export function ChatView() {
                 <Composer
                   thread={thread}
                   compact={width < 600}
-                  className={cx(
-                    isNew && "rc-composer-over rc-composer-reveal-footer",
-                    isNew && !showsBanner && "rc-composer-plain-footer",
-                  )}
+                  className={isNew ? "rc-composer-over rc-composer-reveal-footer" : undefined}
                 />
               </LaneItem>
             </div>
