@@ -105,43 +105,51 @@ function FileSection({
   onStage?: (path: string) => void;
   onUnstage?: (path: string) => void;
 }) {
-  const [collapsed, setCollapsed] = useState(false);
-  const lines = useMemo(() => parsePatch(chunk ?? []), [chunk]);
+  const [collapsed, setCollapsed] = useState(true);
+  const lines = useMemo(() => (!collapsed && chunk ? parsePatch(chunk) : []), [chunk, collapsed]);
+  const slash = file.path.lastIndexOf("/");
   const canStage = !!onStage && (stageKind === "unstaged" || stageKind === "partial");
   const canUnstage = !!onUnstage && (stageKind === "staged" || stageKind === "partial");
   return (
-    <section className="mb-1">
-      <div className="sticky top-0 z-10 -mx-3 flex w-[calc(100%+1.5rem)] items-center gap-1.5 bg-bg px-4 py-1.5 hover:bg-fill-subtle">
-        <button
-          type="button"
-          aria-expanded={!collapsed}
-          onClick={() => setCollapsed(!collapsed)}
-          // Full-bleed while it holds its place: nothing of the file above shows beside it.
-          className="flex min-w-0 flex-1 items-center gap-2 text-left"
-        >
-          <ChevronRight
-            size={12}
-            strokeWidth={2.5}
-            className={cx(
-              "shrink-0 text-fg-faint transition-transform duration-150",
-              !collapsed && "rotate-90",
-            )}
-          />
-          <StatusMark status={file.status} />
-          <span className="min-w-0 flex-1 truncate font-mono text-callout" dir="rtl">
-            <bdi>{file.path}</bdi>
-          </span>
-          {stageKind === "partial" && (
-            <span className="shrink-0 rounded-sm bg-warning/15 px-1.5 py-0.5 text-caption text-warning">
-              partial
+    <section className="mb-1.5">
+      <div className="sticky top-0 z-10 flex min-h-9 items-center gap-1.5 rounded-md bg-bg px-2 py-1.5 hover:bg-fill-subtle">
+        <Tooltip label={file.path}>
+          <button
+            type="button"
+            aria-expanded={!collapsed}
+            onClick={() => setCollapsed(!collapsed)}
+            aria-label={file.path}
+            className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          >
+            <ChevronRight
+              size={12}
+              strokeWidth={2.5}
+              className={cx(
+                "shrink-0 text-fg-faint transition-transform duration-150",
+                !collapsed && "rotate-90",
+              )}
+            />
+            <StatusMark status={file.status} />
+            <span className="flex min-w-0 flex-1 items-baseline gap-2">
+              <span className="min-w-0 truncate text-callout">{file.path.slice(slash + 1)}</span>
+              {slash >= 0 && (
+                <span className="min-w-0 flex-1 truncate text-caption text-fg-muted">
+                  {file.path.slice(0, slash)}
+                </span>
+              )}
             </span>
-          )}
-          {file.binary ? (
-            <span className="text-caption text-fg-faint">binary</span>
-          ) : (
-            <DiffCount added={file.added} removed={file.removed} />
-          )}
-        </button>
+            {stageKind === "partial" && (
+              <span className="shrink-0 rounded-sm bg-warning/15 px-1.5 py-0.5 text-caption text-warning">
+                partial
+              </span>
+            )}
+            {file.binary ? (
+              <span className="text-caption text-fg-faint">binary</span>
+            ) : (
+              <DiffCount added={file.added} removed={file.removed} />
+            )}
+          </button>
+        </Tooltip>
         {canStage && (
           <Tooltip label={stageKind === "partial" ? "Stage remaining changes" : "Stage file"}>
             <button
@@ -171,7 +179,7 @@ function FileSection({
       </div>
       {!collapsed &&
         (lines.length ? (
-          <div className="mb-2">
+          <div className="mt-1 mb-3">
             <Patch lines={lines} path={file.path} mode={mode} />
           </div>
         ) : (
@@ -299,7 +307,7 @@ export function ChangesPanel() {
       {/* One bar: what changed, the layout when there is room for two columns, git's actions
           (commit, push, open a pull request) and a reload. The panel's tab already says "Changes",
           and the branch is on the Details card. */}
-      <div className="flex h-9 shrink-0 items-center gap-2 px-3 text-callout tabular">
+      <div className="flex min-h-12 shrink-0 items-center gap-2 px-4 text-callout tabular">
         {data && !error ? (
           <>
             <span className="font-semibold">
@@ -345,7 +353,7 @@ export function ChangesPanel() {
           {loading ? <Spinner size={12} /> : <RefreshCw size={13} />}
         </ClusterButton>
       </div>
-      <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+      <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
         {error && <p className="text-callout text-fg-muted">{error}</p>}
         {!error && data && (
           <>
@@ -357,7 +365,7 @@ export function ChangesPanel() {
             )}
             {canStage && groups.staged.length > 0 && (
               <>
-                <div className="mt-1 mb-1 flex items-center justify-between px-1 py-1 text-caption text-fg-muted">
+                <div className="mt-2 mb-1.5 flex items-center justify-between px-2 py-1 text-caption text-fg-muted">
                   <span className="flex items-center gap-1.5 font-medium">
                     <span className="size-1.5 rounded-full bg-success" aria-hidden />
                     Staged ({groups.staged.length})
@@ -385,7 +393,7 @@ export function ChangesPanel() {
                 </div>
                 {groups.staged.map((file) => (
                   <FileSection
-                    key={`staged:${file.path}`}
+                    key={`${place}:staged:${file.path}`}
                     file={file}
                     chunk={chunks[file.path]}
                     mode={mode}
@@ -400,7 +408,7 @@ export function ChangesPanel() {
             {groups.unstaged.length > 0 && (
               <>
                 {canStage && (
-                  <div className="mt-1 mb-1 flex items-center justify-between px-1 py-1 text-caption text-fg-muted">
+                  <div className="mt-2 mb-1.5 flex items-center justify-between px-2 py-1 text-caption text-fg-muted">
                     <span className="font-medium">
                       {groups.staged.length > 0 ? "Unstaged" : "Changes"} ({groups.unstaged.length})
                     </span>
@@ -416,7 +424,7 @@ export function ChangesPanel() {
                 )}
                 {groups.unstaged.map((file) => (
                   <FileSection
-                    key={`unstaged:${file.path}`}
+                    key={`${place}:unstaged:${file.path}`}
                     file={file}
                     chunk={chunks[file.path]}
                     mode={mode}
