@@ -930,8 +930,13 @@
 11 rustcode/engine/src/network/provider_error.rs
 50 rustcode/engine/src/network/retry.rs
 17 rustcode/engine/src/network/runner.rs
-118 rustcode/engine/src/network/stream_request.rs
-38 rustcode/engine/src/network/stream_request/responses.rs
+82 rustcode/engine/src/network/stream_request/execute.rs
+15 rustcode/engine/src/network/stream_request/options.rs
+39 rustcode/engine/src/network/stream_request/responses.rs
+4 rustcode/engine/src/network/stream_request/sse.rs
+3 rustcode/engine/src/network/stream_request/telemetry.rs
+5 rustcode/engine/src/network/stream_request/tool_calls.rs
+2 rustcode/engine/src/network/stream_request/trace.rs
 60 rustcode/engine/src/network/stream_request_tests.rs
 24 rustcode/engine/src/network/subagents.rs
 29 rustcode/engine/src/network/subagents/agent_tools.rs
