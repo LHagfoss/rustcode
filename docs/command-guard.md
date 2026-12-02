@@ -61,9 +61,11 @@ A deny rule beats a rewrite rule in the same command.
 
 ### Hints
 
-A **hint** rule never stops or changes a command. After it ran, when its
-output (stdout or stderr) contains one of `output`, the agent is told
-`message`, so a failure with a known cause is not diagnosed from scratch:
+A **hint** rule never stops or changes a command. After it ran, when a line
+of its output (stdout or stderr) starts with one of `output`, leading spaces
+aside, the agent is told `message`, so a failure with a known cause is not
+diagnosed from scratch. Matching at a line start keeps the hint from firing on
+a file or log the command printed that only quotes the error:
 
 ```toml
 [[rule]]
@@ -71,7 +73,7 @@ name = "git-ref-lock-race"
 action = "hint"
 program = "git"
 subcommand = ["fetch", "pull", "remote", "worktree"]
-output = ["cannot lock ref"]
+output = ["error: cannot lock ref", "fatal: cannot lock ref"]
 message = "Another thread fetched this repository at the same time and moved the ref under this command. Nothing is broken: run the same command again."
 ```
 

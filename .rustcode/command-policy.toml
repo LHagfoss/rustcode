@@ -82,5 +82,5 @@ name = "git-ref-lock-race"
 action = "hint"
 program = "git"
 subcommand = ["fetch", "pull", "remote", "worktree"]
-output = ["cannot lock ref"]
+output = ["error: cannot lock ref", "fatal: cannot lock ref"]
 message = "Another thread fetched this repository at the same time and moved the ref under this command. Nothing is broken: run the same command again."
