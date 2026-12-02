@@ -261,31 +261,31 @@ export function StatisticsPage() {
         <SectionTitle
           title="Totals"
           action={
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              {connected.length > 0 && (
-                <Choice<MachineScope>
-                  label="Machines"
-                  value={connected.includes(scope) || scope === "" ? scope : "all"}
-                  options={[
-                    { value: "all", label: "All machines" },
-                    { value: "", label: "This computer" },
-                    ...connected.map((host) => ({ value: host, label: machineNames[host] ?? host })),
-                  ]}
-                  onChange={setScope}
-                />
-              )}
-              <Choice<StatsPeriod>
-                label="Period"
-                value={period}
-                options={STATS_PERIODS.map((one) => ({ value: one.value, label: one.label }))}
-                onChange={setPeriod}
-              />
-              <Action onClick={() => void refresh()} disabled={refreshing}>
-                {refreshing ? <Spinner size={12} /> : null} Refresh
-              </Action>
-            </div>
+            <Action onClick={() => void refresh()} disabled={refreshing}>
+              {refreshing ? <Spinner size={12} /> : null} Refresh
+            </Action>
           }
         />
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
+          <Choice<StatsPeriod>
+            label="Period"
+            value={period}
+            options={STATS_PERIODS.map((one) => ({ value: one.value, label: one.label }))}
+            onChange={setPeriod}
+          />
+          {connected.length > 0 && (
+            <Choice<MachineScope>
+              label="Machines"
+              value={connected.includes(scope) || scope === "" ? scope : "all"}
+              options={[
+                { value: "all", label: "All machines" },
+                { value: "", label: "This computer" },
+                ...connected.map((host) => ({ value: host, label: machineNames[host] ?? host })),
+              ]}
+              onChange={setScope}
+            />
+          )}
+        </div>
         <div className="grid grid-cols-2 gap-3 @min-[44rem]:grid-cols-4">
           <Tile
             label="Cost"

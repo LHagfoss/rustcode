@@ -497,7 +497,7 @@ export function Select({
           align="end"
           sideOffset={6}
           collisionPadding={8}
-          className="elevated rounded-2xl z-[60] max-h-[min(360px,var(--radix-select-content-available-height))] max-w-[380px] min-w-[var(--radix-select-trigger-width)] overflow-hidden p-2 rc-in"
+          className="elevated rounded-2xl z-[60] max-h-[min(360px,var(--radix-select-content-available-height))] max-w-[380px] min-w-[var(--radix-select-trigger-width)] overflow-hidden p-2"
         >
           <RadixSelect.Viewport>
             {options.map((o) => (
@@ -677,13 +677,15 @@ export function Slider({
     onCommit(next);
   };
   const shown = onCommit ? draft : value;
+  const compactUnit = unit === "%" || unit === "°" || unit === "px" || unit.startsWith("k ");
+  const valueText = compactUnit ? `${shown}${unit}` : `${shown} ${unit}`;
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-3">
         <input
           type="range"
           aria-label={label}
-          aria-valuetext={`${shown} ${unit}`}
+          aria-valuetext={valueText}
           min={min}
           max={max}
           step={step}
@@ -717,8 +719,13 @@ export function Slider({
           className="rc-range h-5 w-36 cursor-pointer"
           style={{ "--rc-range-progress": `${((shown - min) / (max - min)) * 100}%` } as React.CSSProperties}
         />
-        <span className="min-w-20 text-right font-medium text-callout text-fg tabular">
-          {shown} {unit}
+        <span
+          className={cx(
+            "text-right font-medium text-callout text-fg tabular",
+            compactUnit && !unit.includes(" ") ? "min-w-12" : "min-w-20",
+          )}
+        >
+          {valueText}
         </span>
       </div>
       {/* Under the rail, not under the row: `min` sits at the range's start and `max` at its end. */}

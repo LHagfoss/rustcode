@@ -248,12 +248,11 @@ describe("the list's grouping", () => {
     number: 1,
   });
 
-  test("consecutive rows from one thread share a header", () => {
+  test("interleaved rows from one thread collapse under one header ordered by newest item", () => {
     const groups = groupInbox([row("one", 4), row("one", 3), row("two", 2), row("one", 1)]);
-    expect(groups.map((group) => [group.threadId, group.title, group.items.length])).toEqual([
-      ["one", "Add the login form", 2],
-      ["two", "Pricing page", 1],
-      ["one", "Add the login form", 1],
+    expect(groups.map((group) => [group.threadId, group.title, group.items.map((item) => item.at)])).toEqual([
+      ["one", "Add the login form", [4, 3, 1]],
+      ["two", "Pricing page", [2]],
     ]);
   });
 });

@@ -285,7 +285,7 @@ function ShareRow({
   );
 }
 
-const SHARE_ROW = 36;
+const SHARE_ROW = 40;
 
 /** This month's turns by model, each with its cost when one is known. */
 export function ModelsCard({ month }: { month?: UsageRow[] }) {
@@ -313,7 +313,9 @@ export function ModelsCard({ month }: { month?: UsageRow[] }) {
       ) : shown.length === 0 ? (
         <Nothing>No turns this month yet.</Nothing>
       ) : (
-        <div className={cx("grid min-h-0 flex-1 content-start gap-x-4", columns === 2 && "grid-cols-2")}>
+        <div
+          className={cx("grid min-h-0 flex-1 content-start gap-x-4 gap-y-2", columns === 2 && "grid-cols-2")}
+        >
           {shown.map((share, index) => {
             const cost = costs.get(share.key);
             const priced = cost?.usd !== undefined ? ` · ${formatBestCost(cost)}` : "";

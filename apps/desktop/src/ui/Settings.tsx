@@ -28,6 +28,7 @@ import {
 } from "../lib/crashReport";
 import { HAPTICS_DEFAULT, haptic, hapticsEnabled, setHaptics } from "../lib/haptics";
 import { LINK_PREVIEWS_DEFAULT, linkPreviewsEnabled, setLinkPreviews } from "../lib/links";
+import { catalogModelTitle } from "../lib/modelNames";
 import { pickFolder } from "../lib/native";
 import { NEXT_PROMPT_DEFAULT, nextPromptEnabled, setNextPrompt } from "../lib/nextPrompt";
 import { NOTIFY_SOUND_TONES, type NotifySoundTone, playNotificationSound } from "../lib/notifySound";
@@ -299,9 +300,7 @@ function newThreadLabel({ snapshot, value, mixed }: ScopedDefaultHarness): strin
   const choice = value ?? snapshot.default;
   const harness = snapshot.harnesses.find((h) => h.id === choice.harness);
   if (!harness) return choice.harness;
-  const model = choice.model
-    ? (harness.models.find((m) => m.id === choice.model)?.name ?? choice.model)
-    : null;
+  const model = choice.model ? (catalogModelTitle(choice.model, harness) ?? choice.model) : null;
   return model ? `${harness.name} · ${model}` : harness.name;
 }
 
@@ -798,7 +797,6 @@ function AgentsPage() {
             </button>
           </Tooltip>
           <Action
-            prominent
             onClick={() => {
               setAdding(true);
               requestAnimationFrame(() =>
@@ -1032,7 +1030,7 @@ export function SettingsNav() {
       </div>
       <div
         ref={resultsScroll}
-        className="scroll-stable fade-bottom [--rc-fade-bottom:24px] flex min-h-0 flex-1 flex-col gap-3 pb-4"
+        className="scroll-stable fade-bottom [--rc-fade:24px] flex min-h-0 flex-1 flex-col gap-3 pb-4"
       >
         {query.trim() ? (
           results.length ? (

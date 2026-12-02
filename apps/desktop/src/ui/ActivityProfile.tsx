@@ -5,7 +5,7 @@
  * the page below is set to.
  */
 
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { UsageReport } from "../acp/rustcode";
 import { count } from "../lib/plural";
 import {
@@ -68,15 +68,34 @@ function cellTip(cell: ProfileCell, mode: ProfileMode): string {
 export function ActivityProfile({ report, error }: { report: UsageReport | null; error?: string | null }) {
   const [mode, setMode] = useState<ProfileMode>("daily");
   const scroller = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
   const rows = report?.rows;
   const summary = useMemo(() => (rows ? profileSummary(rows) : undefined), [rows]);
   const columns = useMemo(() => (rows ? profileWeeks(rows, mode) : []), [rows, mode]);
   const months = useMemo(() => monthLabels(columns), [columns]);
   const loaded = Boolean(rows);
+  const syncEdges = useCallback(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const left = el.scrollLeft > 2;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    setEdges((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+  }, []);
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (loaded && el) el.scrollLeft = el.scrollWidth;
-  }, [loaded]);
+    if (!loaded || !el) return;
+    el.scrollLeft = el.scrollWidth;
+    syncEdges();
+  }, [loaded, syncEdges]);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const observer = new ResizeObserver(syncEdges);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [syncEdges]);
+  const edgeFade =
+    edges.left && edges.right ? "fade-x" : edges.left ? "fade-left" : edges.right ? "fade-right" : undefined;
 
   const streak = summary?.streak;
   const best =
@@ -162,7 +181,7 @@ export function ActivityProfile({ report, error }: { report: UsageReport | null;
             />
           </div>
         )}
-        <div ref={scroller} className={cx("overflow-x-auto", !rows && "p-4")}>
+        <div ref={scroller} onScroll={syncEdges} className={cx("overflow-x-auto", !rows && "p-4", edgeFade)}>
           {!rows ? (
             <Skeleton className="h-[110px] w-full" />
           ) : (

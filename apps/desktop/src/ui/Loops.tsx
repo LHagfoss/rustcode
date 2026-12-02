@@ -387,7 +387,7 @@ export function Loops() {
             {loops.length > 0 && (
               <p className="text-callout text-fg-muted">
                 {loops.length} {loops.length === 1 ? "loop" : "loops"} · {upcoming.length} active ·{" "}
-                {attention.length} need attention
+                {attention.length} {attention.length === 1 ? "needs" : "need"} attention
               </p>
             )}
           </div>
