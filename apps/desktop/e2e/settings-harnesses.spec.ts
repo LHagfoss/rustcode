@@ -28,8 +28,17 @@ test("filters the harness list by name", async ({ page }) => {
 });
 
 test("searches the agent catalog and picks an agent", async ({ page }) => {
-  await page.getByRole("button", { name: "Add harness" }).filter({ visible: true }).first().click();
   const agents = harnesses(page).getByRole("list", { name: "Agents" });
+  await expect(async () => {
+    if (!(await agents.isVisible())) {
+      await page
+        .getByRole("button", { name: "Add harness" })
+        .filter({ visible: true })
+        .first()
+        .click({ timeout: 2_000 });
+    }
+    await expect(agents).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
   await expect(agents.getByRole("button", { name: /^GitHub Copilot CLI/ })).toBeVisible();
 
   await harnesses(page).getByRole("textbox", { name: "Search agents" }).fill("grok");

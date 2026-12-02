@@ -233,7 +233,7 @@ jobs:
         needs: changes
         if: needs.changes.outputs.release != 'true'
         runs-on: ubuntu-24.04
-        timeout-minutes: 15
+        timeout-minutes: 25
         strategy:
             fail-fast: false
             matrix:
@@ -258,7 +258,9 @@ jobs:
 
             - name: Resolve Playwright version
               id: playwright_version
-              run: echo "version=$(bun -p 'require("./node_modules/@playwright/test/package.json").version')" >> "$GITHUB_OUTPUT"
+              run: |
+                  echo "version=$(bun -p 'require("./node_modules/@playwright/test/package.json").version')" >> "$GITHUB_OUTPUT"
+                  echo "image=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
 
             - name: Restore Playwright WebKit cache
               id: webkit_cache
@@ -271,31 +273,46 @@ jobs:
               if: steps.webkit_cache.outputs.cache-hit != 'true'
               run: bunx playwright install webkit
 
+            # The libraries `playwright install-deps` fetches are kept between
+            # runs: a slow apt mirror once took 14 minutes and cancelled every
+            # shard at the job's cap.
+            - name: Restore WebKit system packages
+              id: webkit_debs
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/webkit-debs
+                  key: webkit-debs-${{ runner.arch }}-${{ steps.playwright_version.outputs.image }}-${{ steps.playwright_version.outputs.version }}
+
             - name: Install missing WebKit system libraries
               shell: bash
+              timeout-minutes: 12
               run: |
-                  missing=0
-                  bins="$(find "$HOME/.cache/ms-playwright" -maxdepth 4 \( -name MiniBrowser -o -name WebKitWebProcess \) -type f)"
-                  if [[ -z "$bins" ]]; then
-                      missing=1
-                  else
+                  libraries_missing() {
+                      local bins
+                      bins="$(find "$HOME/.cache/ms-playwright" -maxdepth 4 \( -name MiniBrowser -o -name WebKitWebProcess \) -type f)"
+                      [[ -z "$bins" ]] && return 0
                       while IFS= read -r bin; do
-                          if ldd "$bin" | grep -q '=> not found'; then
-                              missing=1
-                              break
-                          fi
+                          ldd "$bin" | grep -q '=> not found' && return 0
                       done <<< "$bins"
-                  fi
-                  if (( missing )); then
-                      sudo tee /etc/apt/apt.conf.d/99lean-ci >/dev/null <<'EOF'
+                      return 1
+                  }
+                  libraries_missing || exit 0
+                  debs="$HOME/webkit-debs"
+                  mkdir -p "$debs/partial"
+                  sudo tee /etc/apt/apt.conf.d/99lean-ci >/dev/null <<EOF
                   Acquire::Retries "3";
+                  Acquire::http::Timeout "20";
                   Acquire::Languages "none";
                   Acquire::IndexTargets::deb::DEP-11::DefaultEnabled "false";
                   Acquire::IndexTargets::deb::CNF::DefaultEnabled "false";
                   APT::Install-Recommends "false";
+                  APT::Keep-Downloaded-Packages "true";
+                  Dir::Cache::Archives "$debs";
                   EOF
-                      bunx playwright install-deps webkit
-                  fi
+                  status=0
+                  bunx playwright install-deps webkit || status=$?
+                  sudo chown -R "$(id -u):$(id -g)" "$debs"
+                  exit "$status"
 
             - name: Run the end-to-end flows in WebKit
               run: bun run e2e:webkit -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
