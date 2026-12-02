@@ -362,7 +362,7 @@ pub(crate) fn external_tool_approver(
                             .map_or_else(|| call.arguments.clone(), |approval| approval.arguments),
                     ),
             );
-            let _waiting = crate::thread_status::waiting(&session_id);
+            let _waiting = crate::threads::status::waiting(&session_id);
             let request = RequestPermissionRequest::new(
                 session_id.clone(),
                 tool_call,
@@ -480,7 +480,7 @@ impl crate::network::policy::TurnPolicy for AcpPolicy {
                     .await
                     .begin_user_wait(std::time::Instant::now());
                 let wait_started = std::time::Instant::now();
-                let waiting = crate::thread_status::waiting(&session_id);
+                let waiting = crate::threads::status::waiting(&session_id);
                 let response = clients.request_approval(request).await;
                 drop(waiting);
                 let wait = wait_started.elapsed();

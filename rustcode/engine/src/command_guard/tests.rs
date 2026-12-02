@@ -1,6 +1,6 @@
 use super::*;
 
-const REPO_POLICY: &str = include_str!("../../../.rustcode/command-policy.toml");
+const REPO_POLICY: &str = include_str!("../../../../.rustcode/command-policy.toml");
 
 fn mac() -> Host {
     Host {

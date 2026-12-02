@@ -400,7 +400,7 @@ fn update_settings(config: &Path, update: &RemoteSettings) -> Result<RemoteSetti
 }
 
 fn pin_thread(session_id: &str, pinned: bool) -> Result<RemoteResult, String> {
-    crate::thread_status::set_pinned(session_id, pinned)?;
+    crate::threads::status::set_pinned(session_id, pinned)?;
     Ok(RemoteResult::ThreadPinned {
         session_id: session_id.to_owned(),
         pinned,
@@ -1602,22 +1602,22 @@ mod tests {
             pin_thread(&id, true).unwrap(),
             RemoteResult::ThreadPinned { pinned: true, .. }
         ));
-        assert!(crate::thread_status::pinned(&id));
+        assert!(crate::threads::status::pinned(&id));
         assert!(matches!(
             pin_thread(&id, false).unwrap(),
             RemoteResult::ThreadPinned { pinned: false, .. }
         ));
-        assert!(!crate::thread_status::pinned(&id));
+        assert!(!crate::threads::status::pinned(&id));
         assert!(matches!(
             settle_thread(&id, true).unwrap(),
             RemoteResult::ThreadSettled { settled: true, .. }
         ));
-        assert_eq!(crate::thread_status::current(&id).as_str(), "done");
+        assert_eq!(crate::threads::status::current(&id).as_str(), "done");
         assert!(matches!(
             settle_thread(&id, false).unwrap(),
             RemoteResult::ThreadSettled { settled: false, .. }
         ));
-        assert_eq!(crate::thread_status::current(&id).as_str(), "idle");
+        assert_eq!(crate::threads::status::current(&id).as_str(), "idle");
         // An id with no thread folder is refused, as the engine path does.
         assert!(pin_thread("../escape", true).is_err());
         assert!(settle_thread("../escape", true).is_err());

@@ -27,7 +27,7 @@ The root `rustcode` library crate (`Cargo.toml` declares `[lib] path = "rustcode
 - `src/harness/` — adapters for Codex, Claude Code, Gemini CLI, OpenCode, Pi, and the built-in harness (`docs/harnesses.md`).
 - `src/network.rs`, `src/network/` — built-in agent loop: streaming requests, history, context compaction (`docs/compaction.md`), and tool execution.
 - `src/tools/` — built-in tool registry (`src/tools/mod.rs`), search/filesystem/exec/misc tools, command policy, and sandbox (`docs/sandbox.md`, `docs/shell-approvals.md`). Adding a built-in tool only requires defining `pub const …: Tool` in `src/tools/{search,filesystem,exec,misc}.rs` and registering it in `TOOLS` in `src/tools/mod.rs`.
-- `src/command_guard.rs`, `src/command_guard_heredoc.rs` — `.rustcode/command-policy.toml` shell enforcement (`docs/command-guard.md`).
+- `src/command_guard.rs`, `src/command_guard/` — `.rustcode/command-policy.toml` shell enforcement (`docs/command-guard.md`).
 - `src/mcp.rs`, `src/mcp/` — MCP client integration and MCP Apps (`docs/mcp-apps.md`).
 - `src/computer_use/`, `src/computer_worker/` — computer-use execution and worker bridge (`docs/computer-use.md`).
 
@@ -35,15 +35,16 @@ The root `rustcode` library crate (`Cargo.toml` declares `[lib] path = "rustcode
 - `src/orchestration.rs`, `src/orchestration/` — MCP orchestrator server, local/remote delegation, outside-agent connect, secrets, and thread to-dos (`docs/orchestrator.md`, `docs/multi-agent.md`, `docs/mcp-outside-agents.md`).
 - `src/app/`, `src/controller/` — shared runtime state and event controllers.
 - `src/sessions.rs`, `src/sessions/` — thread persistence, history storage, and metadata.
+- `src/threads.rs`, `src/threads/` — thread search index, parent links, and lifecycle status.
 - `src/data_store.rs`, `src/data_store/` — local SQLite telemetry, outcomes, links, receipts, and activity store (`docs/data-store.md`).
 - `src/workflow.rs`, `src/workflow/` — scheduled and multi-step workflows (`docs/workflows.md`).
 - `src/fleet.rs`, `src/fleet/` — multi-machine fleet coordination.
 
 ### Workspace, git, PRs, and configuration
-- `src/worktrees.rs`, `src/worktree_include.rs`, `src/worktree_scripts.rs` — git worktree lifecycle and setup scripts.
+- `src/worktrees.rs`, `src/worktrees/` — git worktree lifecycle, include copy rules, and setup scripts.
 - `src/pull.rs`, `src/pull/` — pull request inspection, watch loops, outcomes, review, and auto-merge.
 - `src/storage.rs`, `src/storage/` — storage migrations, cleanup, and disk usage reports.
-- `src/config.rs`, `src/config/`, `src/config_files.rs` — configuration loading and schema (`docs/configuration.md`).
+- `src/config.rs`, `src/config/` — configuration loading, schema, and synced config files (`docs/configuration.md`).
 - `src/provider_auth/` — provider credentials and account switching (`docs/provider-auth.md`).
 - `src/skills.rs`, `src/skills_builtin/` — skill discovery and built-in skills.
 - `src/themes/` — built-in theme definitions (`docs/themes.md`).

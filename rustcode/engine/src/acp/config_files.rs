@@ -1,8 +1,8 @@
 //! `_rustcode/config/files/{list,get,put,prune}`: the config directory's
 //! skills, themes and prompt commands, copied between paired machines one
-//! entry at a time (`crate::config_files`, #4485).
+//! entry at a time (`crate::config::files`, #4485).
 
-use crate::config_files::{self, ConfigKind, Entry};
+use crate::config::files::{self as config_files, ConfigKind, Entry};
 use serde_json::Value;
 
 /// Every skill, theme and command entry of `kinds` (all three when empty),

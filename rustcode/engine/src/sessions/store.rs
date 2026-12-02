@@ -769,14 +769,14 @@ pub fn set_session_status(session_id: &str, status: &str) -> Result<(), String> 
     get_active_session_dir(session_id)
         .filter(|dir| dir.is_dir())
         .ok_or_else(|| format!("no saved thread has id `{session_id}`"))?;
-    crate::thread_status::set(session_id, status)
+    crate::threads::status::set(session_id, status)
 }
 
 /// The status stored for a thread (`done`, `review`, or `idle` when it has
 /// none), for a caller outside the engine such as `rc threads unsettle`,
 /// which leaves a `review` thread alone.
 pub fn session_status(session_id: &str) -> String {
-    crate::thread_status::current(session_id)
+    crate::threads::status::current(session_id)
         .as_str()
         .to_owned()
 }

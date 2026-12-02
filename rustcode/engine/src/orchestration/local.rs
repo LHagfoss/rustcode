@@ -329,7 +329,7 @@ fn update_own_session(session_id: &str, args: &Value) -> Value {
         && !title_kept
     {
         crate::sessions::save_session_title(session_id, title);
-        crate::thread_status::announce(
+        crate::threads::status::announce(
             session_id,
             agent_client_protocol::schema::v1::SessionUpdate::SessionInfoUpdate(
                 agent_client_protocol::schema::v1::SessionInfoUpdate::new().title(title.to_owned()),
@@ -337,7 +337,7 @@ fn update_own_session(session_id: &str, args: &Value) -> Value {
         );
     }
     if let Some(pinned) = args.get("pinned").and_then(Value::as_bool)
-        && let Err(why) = crate::thread_status::set_pinned(session_id, pinned)
+        && let Err(why) = crate::threads::status::set_pinned(session_id, pinned)
     {
         return error("failed", why);
     }
@@ -350,7 +350,7 @@ fn update_own_session(session_id: &str, args: &Value) -> Value {
             other => other,
         });
     if let Some(status) = status
-        && let Err(why) = crate::thread_status::set_own_status(session_id, status)
+        && let Err(why) = crate::threads::status::set_own_status(session_id, status)
     {
         return error("failed", why);
     }
@@ -359,11 +359,11 @@ fn update_own_session(session_id: &str, args: &Value) -> Value {
     let mut answer = json!({
         "session_id": session_id,
         "title": title,
-        "pinned": crate::thread_status::pinned(session_id),
+        "pinned": crate::threads::status::pinned(session_id),
         // The status this call set: a thread settled in its own last turn still
         // runs until that turn ends (issue 3529); `running` says so.
-        "status": status.unwrap_or_else(|| crate::thread_status::current(session_id).as_str()),
-        "running": crate::thread_status::is_running(session_id),
+        "status": status.unwrap_or_else(|| crate::threads::status::current(session_id).as_str()),
+        "running": crate::threads::status::is_running(session_id),
         "snoozed_until": Value::Null,
         "not_applied": not_applied,
     });
@@ -376,7 +376,7 @@ fn update_own_session(session_id: &str, args: &Value) -> Value {
 /// Whether the user named the thread themselves: the engine's record of a
 /// `/change_title`, or the marker the app leaves beside it on a rename.
 fn user_titled(session_id: &str) -> bool {
-    crate::thread_status::user_titled(session_id)
+    crate::threads::status::user_titled(session_id)
 }
 
 /// The refusal for a call that sets only what needs the app, naming it.
@@ -561,7 +561,7 @@ fn list_sessions(session_id: &str, args: &Value) -> Value {
             continue;
         }
         let updated = updated_at(&meta);
-        let (status, working) = crate::thread_status::snapshot(&id);
+        let (status, working) = crate::threads::status::snapshot(&id);
         let mut row = json!({
             "session_id": id,
             "title": meta.title.clone(),
@@ -621,13 +621,13 @@ async fn search_sessions(session_id: &str, args: &Value) -> Value {
         .unwrap_or_default()
         .trim()
         .to_owned();
-    let request = crate::thread_index::SearchRequest {
+    let request = crate::threads::index::SearchRequest {
         query: query.clone(),
         limit: Some(100),
     };
     // The index is a convenience: a title match still answers without it.
     let said: HashMap<String, String> =
-        tokio::task::spawn_blocking(move || crate::thread_index::answer_search(&request))
+        tokio::task::spawn_blocking(move || crate::threads::index::answer_search(&request))
             .await
             .ok()
             .and_then(Result::ok)
@@ -674,7 +674,7 @@ async fn search_sessions(session_id: &str, args: &Value) -> Value {
         let mut row = json!({
             "session_id": id,
             "title": meta.title.clone(),
-            "status": crate::thread_status::current(&id).as_str(),
+            "status": crate::threads::status::current(&id).as_str(),
         });
         if all_projects {
             row["project"] = json!(project_of(&id, &meta));
@@ -716,7 +716,7 @@ fn list_projects(args: &Value) -> Value {
         }
         let entry = by_path.entry(path).or_default();
         entry.0 += 1;
-        entry.1 |= crate::thread_status::current(&id).as_str() == "running";
+        entry.1 |= crate::threads::status::current(&id).as_str() == "running";
         entry.2 = entry.2.clone().max(updated_at(&meta).unwrap_or_default());
     }
     let mut rows: Vec<(String, usize, bool, String)> = by_path
@@ -773,7 +773,7 @@ fn read_session(caller: &str, args: &Value) -> Value {
         );
     }
     let title = meta.title.clone();
-    let status = crate::thread_status::current(target).as_str().to_owned();
+    let status = crate::threads::status::current(target).as_str().to_owned();
     let project = project_of(target, &meta);
     let history = crate::sessions::load_session_file(&meta.path);
     let last_turns = args
@@ -1491,7 +1491,7 @@ fn delegates(targets: &[String]) -> Value {
         .filter_map(|target| {
             let meta = crate::sessions::session_meta_by_id(target)?;
             let worktree = crate::worktrees::list_meta(target);
-            let (status, working) = crate::thread_status::snapshot(target);
+            let (status, working) = crate::threads::status::snapshot(target);
             let mut row = json!({
                 "session_id": target,
                 "title": meta.title,
@@ -1674,7 +1674,7 @@ fn link_result(link: &Value) -> Value {
     if let Some(files) = link.get("filesChanged").and_then(Value::as_i64) {
         row["files_changed"] = json!(files);
     }
-    row["thread_status"] = json!(crate::thread_status::current(target).as_str());
+    row["thread_status"] = json!(crate::threads::status::current(target).as_str());
     if state == "needs_user" {
         row["note"] = json!(
             "That thread is waiting for the user to answer it in the app, in its chat or the one above it."
@@ -2000,8 +2000,8 @@ mod tests {
         assert_eq!(answer["status"], "done", "{answer}");
         assert_eq!(answer["pinned"], true, "{answer}");
         assert_eq!(
-            crate::thread_status::current(&caller),
-            crate::thread_status::Status::Done
+            crate::threads::status::current(&caller),
+            crate::threads::status::Status::Done
         );
         // Naming itself explicitly is the same call.
         let answer = answer_json(
@@ -2023,8 +2023,8 @@ mod tests {
         assert_eq!(answer["status"], "done", "{answer}");
         assert_eq!(answer["not_applied"], json!(["unread"]), "{answer}");
         assert_eq!(
-            crate::thread_status::current(&caller),
-            crate::thread_status::Status::Done
+            crate::threads::status::current(&caller),
+            crate::threads::status::Status::Done
         );
         // A read mark on its own fails, naming the field.
         let answer = answer_json(
@@ -2129,7 +2129,7 @@ mod tests {
         let child = super::super::local_threads::test_thread(elsewhere.path());
         let sibling = super::super::local_threads::test_thread(mine.path());
         let other = super::super::local_threads::test_thread(theirs.path());
-        crate::thread_parent::record(
+        crate::threads::parent::record(
             &child,
             &caller,
             rustcode_session::SessionRelationship::Delegate,

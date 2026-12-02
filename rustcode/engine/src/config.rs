@@ -3015,6 +3015,7 @@ fn write_config_file(path: &Path, contents: &str) -> std::io::Result<()> {
 }
 
 mod credentials;
+pub mod files;
 mod load_issues;
 pub use credentials::{AuthMethod, CredentialRef};
 pub use load_issues::{ConfigLoadIssue, config_load_issues};

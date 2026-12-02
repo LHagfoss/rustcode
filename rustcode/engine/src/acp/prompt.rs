@@ -480,7 +480,7 @@ impl super::builtin::BuiltinAgent for StateAgent {
     {
         Box::pin(async move {
             let mut state = self.state.lock().await;
-            if first_only && !crate::thread_status::has_only_first_prompt(&state.history) {
+            if first_only && !crate::threads::status::has_only_first_prompt(&state.history) {
                 return Err(agent_client_protocol::Error::invalid_params()
                     .data("the first message is no longer the entire transcript"));
             }
@@ -601,7 +601,7 @@ pub(crate) async fn run_prompt(
     let turn = scheduled_turn.begin().await;
     // Running from here; the checkpoint is taken once the turn holds the
     // session, so a queued prompt never snapshots a turn still editing.
-    let _status = crate::thread_status::turn(&session_id);
+    let _status = crate::threads::status::turn(&session_id);
     // A client that loads the session mid-turn is sent the history from
     // before this prompt, the prompt, and what the turn sent since.
     let _live = clients.begin_turn(state.lock().await.history.len(), Some(text.clone()));
@@ -983,7 +983,7 @@ async fn resume_after_background_inner(mut wakeup: BackgroundWakeup) {
     let scheduled = turns.schedule();
     drop(turns);
     let turn = scheduled.begin().await;
-    let _status = crate::thread_status::turn(&session_id);
+    let _status = crate::threads::status::turn(&session_id);
     let _live = wakeup
         .clients
         .begin_turn(wakeup.state.lock().await.history.len(), None);
@@ -1191,7 +1191,7 @@ where
 {
     use crate::network::AgentUiEvent;
     let mut run = Box::pin(run);
-    let deadline = tokio::time::sleep(crate::thread_status::FIRST_RESPONSE_TIMEOUT);
+    let deadline = tokio::time::sleep(crate::threads::status::FIRST_RESPONSE_TIMEOUT);
     tokio::pin!(deadline);
     let mut timed_out = false;
     let mut title_tracker =
@@ -1249,7 +1249,7 @@ where
         }
     };
     if timed_out {
-        crate::thread_status::first_response_timed_out(session_id);
+        crate::threads::status::first_response_timed_out(session_id);
         return Err(agent_client_protocol::Error::internal_error()
             .data("No response to the first message within two minutes."));
     }

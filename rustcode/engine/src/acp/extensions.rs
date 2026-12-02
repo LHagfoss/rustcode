@@ -129,7 +129,7 @@ pub(super) fn list_pull_watches(session_id: Option<&str>) -> Vec<crate::pull::wa
     let mut settled_any = false;
     for watch in &list {
         if (!watch.pending().is_empty() || watch.is_watching())
-            && crate::thread_status::is_settled(&watch.session_id)
+            && crate::threads::status::is_settled(&watch.session_id)
             && store.settle(&watch.session_id).is_ok()
         {
             settled_any = true;
@@ -166,7 +166,7 @@ pub(super) fn start_pull_watching(clients: &clients::Clients) {
             // A link can already have pending events when it is created.
             // Forward those as well as events written by another engine.
             for (watch, events) in crate::pull::watch::unannounced(&store.load(), &mut announced) {
-                if crate::thread_status::is_settled(&watch.session_id) {
+                if crate::threads::status::is_settled(&watch.session_id) {
                     let _ = store.settle(&watch.session_id);
                     continue;
                 }
@@ -178,8 +178,8 @@ pub(super) fn start_pull_watching(clients: &clients::Clients) {
             if lease.is_some() {
                 crate::pull::watch::check_due(&store, |watch, events| {
                     // A worktree thread whose pull request merged is done.
-                    crate::thread_status::on_pull_watch(watch);
-                    if crate::thread_status::is_settled(&watch.session_id) {
+                    crate::threads::status::on_pull_watch(watch);
+                    if crate::threads::status::is_settled(&watch.session_id) {
                         let _ = store.settle(&watch.session_id);
                         return;
                     }
@@ -187,7 +187,7 @@ pub(super) fn start_pull_watching(clients: &clients::Clients) {
                     // user's look: the thread's status says so in every
                     // client, and its next `status` call hands the events
                     // over (#3369).
-                    crate::thread_status::on_pull_events(&watch.session_id, events);
+                    crate::threads::status::on_pull_events(&watch.session_id, events);
                     notify.publish(
                         clients::Topic::PullWatches,
                         PullWatchNotification {

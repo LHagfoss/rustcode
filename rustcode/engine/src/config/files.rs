@@ -545,5 +545,5 @@ fn put_unchanged(
 }
 
 #[cfg(test)]
-#[path = "config_files_tests.rs"]
+#[path = "files_tests.rs"]
 mod tests;

@@ -728,10 +728,10 @@ impl AcpServer {
             self.clients.connect(peer.id(), peer.connection(), info);
             // A thread's status is shown in every client's thread list.
             let clients = self.clients.clone();
-            crate::thread_status::set_notifier(move |session_id, update| {
+            crate::threads::status::set_notifier(move |session_id, update| {
                 clients.broadcast(SessionNotification::new(session_id, update));
             });
-            crate::thread_status::start_watching();
+            crate::threads::status::start_watching();
             self.refresh_presence();
             self.refresh_thread_host();
         }
@@ -954,10 +954,10 @@ impl AcpEngine {
         crate::mcp::defer_enabled_servers(&startup_state.config.mcp_servers);
         tokio::spawn(crate::mcp::start_deferred_servers());
         // The thread above each delegated one, recorded once for threads older than
-        // the record, before the first session list is read (`thread_parent.rs`).
+        // the record, before the first session list is read (`threads/parent.rs`).
         // After that first run it reads one `store_meta` row and returns.
-        crate::thread_parent::ensure_ready();
-        crate::thread_index::warm();
+        crate::threads::parent::ensure_ready();
+        crate::threads::index::warm();
         // Metadata for `rc usage` and `rc data query`; a background
         // backfill of the existing threads runs once, on first open.
         crate::data_store::warm();

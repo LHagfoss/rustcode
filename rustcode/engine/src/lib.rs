@@ -10,7 +10,6 @@ mod checkpoints;
 pub mod clipboard;
 pub mod command_guard;
 pub mod config;
-pub mod config_files;
 pub mod connections;
 mod context;
 pub mod controller;
@@ -94,16 +93,12 @@ mod smart_ui;
 pub mod storage;
 mod symbols;
 pub mod themes;
-mod thread_index;
-mod thread_parent;
-mod thread_status;
+mod threads;
 pub mod tools;
 pub mod update;
 mod usage_days;
 mod workflow;
 mod workspace_intelligence;
-mod worktree_include;
-mod worktree_scripts;
 mod worktrees;
 
 // Declared apart from the list above so it cannot collide with `remote`, the

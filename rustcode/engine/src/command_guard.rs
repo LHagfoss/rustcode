@@ -1005,11 +1005,9 @@ fn hook_output_text(call: &Value) -> String {
     text
 }
 
-#[path = "command_guard_heredoc.rs"]
 mod heredoc;
 
 #[cfg(test)]
-#[path = "command_guard_tests.rs"]
 mod tests;
 
 #[cfg(test)]

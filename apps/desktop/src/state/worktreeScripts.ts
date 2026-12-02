@@ -1,6 +1,6 @@
 /**
  * Client contract and helpers for project worktree lifecycle scripts
- * (`.rustcode/worktrees.toml`, `rustcode/engine/src/worktree_scripts.rs`).
+ * (`.rustcode/worktrees.toml`, `rustcode/engine/src/worktrees/scripts.rs`).
  */
 
 import { arr, bool, type Json, num, obj, RpcError, str } from "../acp/jsonrpc";

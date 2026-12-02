@@ -13,6 +13,9 @@ use std::process::Stdio;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
+pub(crate) mod include;
+pub(crate) mod scripts;
+
 /// The file in a thread's directory naming the worktree it runs in.
 const THREAD_FILE: &str = "worktree.json";
 
@@ -498,7 +501,7 @@ pub(crate) fn create(request: &CreateRequest) -> Result<Worktree, WorktreeError>
         worktree: worktree.clone(),
         session_ids: Vec::new(),
     });
-    match crate::worktree_include::copy_included_files(&worktree.repo, &worktree.path) {
+    match include::copy_included_files(&worktree.repo, &worktree.path) {
         Ok(summary) if !summary.copied.is_empty() || !summary.skipped.is_empty() => {
             crate::dbg_log!(
                 "[worktrees] .worktreeinclude copied {} file(s) ({} skipped) into {}",
@@ -515,7 +518,7 @@ pub(crate) fn create(request: &CreateRequest) -> Result<Worktree, WorktreeError>
             );
         }
     }
-    crate::worktree_scripts::on_worktree_created(&worktree.repo, &worktree.path);
+    scripts::on_worktree_created(&worktree.repo, &worktree.path);
     Ok(worktree)
 }
 
@@ -965,7 +968,7 @@ pub(crate) fn remove(path: &Path, force: bool) -> Result<Value, WorktreeError> {
             });
         }
     }
-    crate::worktree_scripts::on_worktree_removing(&repo, &path);
+    scripts::on_worktree_removing(&repo, &path);
     let path_text = path.to_string_lossy().into_owned();
     let mut args = vec!["worktree", "remove"];
     if force {
@@ -1374,7 +1377,7 @@ pub(crate) async fn clean_merged(
     watches: &[crate::pull::watch::Watch],
     tried: &mut std::collections::HashSet<String>,
 ) {
-    use crate::thread_status::Status;
+    use crate::threads::status::Status;
     for watch in watches {
         let Some(snapshot) = watch.snapshot.as_ref() else {
             continue;
@@ -1386,7 +1389,7 @@ pub(crate) async fn clean_merged(
             continue;
         };
         if matches!(
-            crate::thread_status::current(&watch.session_id),
+            crate::threads::status::current(&watch.session_id),
             Status::Running | Status::NeedsInput
         ) {
             continue;
@@ -1725,7 +1728,7 @@ pub(crate) fn cleanup(
     }
     let path_text = path.to_string_lossy().into_owned();
     if path.exists() {
-        crate::worktree_scripts::on_worktree_removing(&repo, &path);
+        scripts::on_worktree_removing(&repo, &path);
         git(&repo, &["worktree", "remove", &path_text]).map_err(|message| {
             WorktreeError::failed(format!("git worktree remove failed: {message}"))
         })?;
@@ -2218,9 +2221,9 @@ fn thread_meta(
     if let Some(worktree) = of_session(session_id) {
         meta = Some(merge_rustcode_meta(meta, "worktree", json!(worktree)));
     }
-    let status = crate::thread_status::current(session_id).as_str();
+    let status = crate::threads::status::current(session_id).as_str();
     let mut meta = merge_rustcode_meta(meta, "status", json!(status));
-    let pinned = crate::thread_status::pinned(session_id);
+    let pinned = crate::threads::status::pinned(session_id);
     meta = merge_rustcode_meta(Some(meta), "pinned", json!(pinned));
     // The repository the thread's folder belongs to: a main checkout and every
     // worktree of it are one project for the orchestration tools (#3150). It

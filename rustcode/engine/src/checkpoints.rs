@@ -828,7 +828,7 @@ pub(crate) async fn answer_restore(
     request: &RestoreRequest,
     agent: Option<std::sync::Arc<dyn crate::acp::builtin::BuiltinAgent>>,
 ) -> Result<Value, agent_client_protocol::Error> {
-    if crate::thread_status::is_running(&request.session_id) {
+    if crate::threads::status::is_running(&request.session_id) {
         return Err(invalid("the thread is busy; restore once its turn ends"));
     }
     let cwd = cwd_of(&request.session_id)?;

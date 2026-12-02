@@ -612,7 +612,7 @@ harness delivers it, because adapters differ:
   audio and other binary blocks are left out.
 
 `read_session` still gives a thread's turns without tool output, and the
-search index (`thread_index.rs`) still indexes only user and assistant
+search index (`threads/index.rs`) still indexes only user and assistant
 messages, so neither grows with this.
 
 ## Switching a thread's harness
