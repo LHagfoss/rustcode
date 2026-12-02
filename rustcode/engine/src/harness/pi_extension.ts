@@ -240,6 +240,64 @@ function loadDeferredTools(pi: any, ctx: any) {
   }
 }
 
+const GUARD_TIMEOUT_MS = 5_000;
+
+function askGuard(guard: string, thread: string | undefined, call: Record<string, unknown>): Promise<any> {
+  return new Promise((resolve) => {
+    const env = { ...process.env, RUSTCODE_GUARD_HARNESS: "pi", ...(thread ? { RUSTCODE_THREAD_ID: thread } : {}) };
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(guard, ["guard-command"], { stdio: ["pipe", "pipe", "ignore"], env });
+    } catch {
+      return resolve(null);
+    }
+    let out = "";
+    const timer = setTimeout(() => child.kill(), GUARD_TIMEOUT_MS);
+    child.stdout?.on("data", (chunk) => (out += chunk));
+    child.on("error", () => resolve(null));
+    child.on("close", () => {
+      clearTimeout(timer);
+      try {
+        resolve(out.trim() ? JSON.parse(out).hookSpecificOutput ?? null : null);
+      } catch {
+        resolve(null);
+      }
+    });
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(JSON.stringify(call));
+  });
+}
+
+const resultText = (content: any) =>
+  Array.isArray(content) ? content.flatMap((part: any) => (part?.type === "text" ? [part.text] : [])).join("\n") : "";
+
+function guardBash(pi: any, guard: string, thread: string | undefined) {
+  pi.on("tool_call", async (event: any, ctx: any) => {
+    const command = event.toolName === "bash" ? event.input?.command : undefined;
+    if (typeof command !== "string") return undefined;
+    const call = { hook_event_name: "PreToolUse", tool_name: "Bash", cwd: ctx?.cwd ?? process.cwd(), tool_input: { command } };
+    const answer = await askGuard(guard, thread, call);
+    if (answer?.permissionDecision === "deny") return { block: true, reason: answer.permissionDecisionReason };
+    if (typeof answer?.updatedInput?.command === "string") event.input.command = answer.updatedInput.command;
+    return undefined;
+  });
+  pi.on("tool_result", async (event: any, ctx: any) => {
+    const command = event.toolName === "bash" ? event.input?.command : undefined;
+    if (typeof command !== "string") return undefined;
+    const text = resultText(event.content);
+    const call = {
+      hook_event_name: event.isError ? "PostToolUseFailure" : "PostToolUse",
+      tool_name: "Bash",
+      cwd: ctx?.cwd ?? process.cwd(),
+      tool_input: { command },
+      tool_response: text,
+    };
+    const hint = (await askGuard(guard, thread, call))?.additionalContext;
+    if (typeof hint !== "string" || !hint) return undefined;
+    return { content: [...(Array.isArray(event.content) ? event.content : []), { type: "text", text: hint }] };
+  });
+}
+
 const withTimeout = (work: Promise<void>) =>
   Promise.race([work, new Promise<void>((resolve) => setTimeout(resolve, START_TIMEOUT_MS).unref())]);
 
@@ -251,6 +309,9 @@ export default async function (pi: any) {
   const token = take("RUSTCODE_ORCHESTRATOR_TOKEN");
   const servers: ServerSpec[] = JSON.parse(take("RUSTCODE_PI_MCP_SERVERS") ?? "[]");
   const skillPaths: string[] = JSON.parse(take("RUSTCODE_PI_SKILLS") ?? "[]");
+  const guard = take("RUSTCODE_PI_GUARD_COMMAND");
+  const guardThread = take("RUSTCODE_PI_GUARD_THREAD");
+  if (guard) guardBash(pi, guard, guardThread);
   pi.on("resources_discover", async () => ({ skillPaths }));
   const settings = Object.fromEntries(SERVER_SETTINGS.flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])));
 

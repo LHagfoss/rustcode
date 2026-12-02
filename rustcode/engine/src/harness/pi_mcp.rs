@@ -23,6 +23,8 @@ const SERVERS_ENV: &str = "RUSTCODE_PI_MCP_SERVERS";
 /// The skill directories Pi lists, as JSON: the ones on in Settings › Skills and Pi's own user
 /// root, which RustCode does not read.
 const SKILLS_ENV: &str = "RUSTCODE_PI_SKILLS";
+const GUARD_ENV: &str = "RUSTCODE_PI_GUARD_COMMAND";
+const GUARD_THREAD_ENV: &str = "RUSTCODE_PI_GUARD_THREAD";
 
 const EXTENSION: &str = include_str!("pi_extension.ts");
 /// Keep both script formats testable on every host platform.
@@ -60,18 +62,35 @@ fn install(dir: &Path) -> std::io::Result<(PathBuf, PathBuf)> {
 /// orchestrator's tools, the workspace's MCP servers and the skills that are on, as
 /// `StartOptions` and Settings › Skills name them.
 pub(crate) fn thread_environment(options: &StartOptions) -> Vec<(String, String)> {
-    match super::config::config_dir() {
-        Ok(config) => environment(
-            options
-                .orchestrator
-                .as_ref()
-                .filter(|launch| !launch.cli_only),
-            &options.mcp,
-            &skill_dirs(),
-            &config.join("run").join("pi"),
-        ),
-        Err(_) => Vec::new(),
+    let Ok(config) = super::config::config_dir() else {
+        return Vec::new();
+    };
+    let mut env = environment(
+        options
+            .orchestrator
+            .as_ref()
+            .filter(|launch| !launch.cli_only),
+        &options.mcp,
+        &skill_dirs(),
+        &config.join("run").join("pi"),
+    );
+    if !env.is_empty()
+        && let Some(exe) = crate::command_guard::guard_executable()
+    {
+        env.extend(guard_environment(&exe, options.thread_id.as_deref()));
     }
+    env
+}
+
+/// The environment that lets the extension ask `rc guard-command` about each
+/// `bash` call: Pi sends no approval request RustCode could refuse, so the
+/// project's command policy reaches it only through this hook.
+fn guard_environment(exe: &Path, thread_id: Option<&str>) -> Vec<(String, String)> {
+    let mut env = vec![(GUARD_ENV.to_owned(), exe.to_string_lossy().into_owned())];
+    if let Some(thread_id) = thread_id.filter(|id| !id.is_empty()) {
+        env.push((GUARD_THREAD_ENV.to_owned(), thread_id.to_owned()));
+    }
+    env
 }
 
 /// Pi's own user root (`PI_CODING_AGENT_DIR`, else `~/.pi/agent`) keeps its skills, since
@@ -285,6 +304,25 @@ mod tests {
         let get = |name: &str| env.iter().any(|(key, _)| key == name);
         assert!(get("PI_ACP_PI_COMMAND") && get(SERVERS_ENV));
         assert!(!get(ORCHESTRATOR_TOKEN_ENV) && !get("RUSTCODE_PI_MCP_COMMAND"));
+    }
+
+    #[test]
+    fn the_guard_reaches_pi_with_its_thread() {
+        let env = guard_environment(Path::new("/opt/rc"), Some("thread-1"));
+        assert_eq!(
+            env,
+            vec![
+                (GUARD_ENV.to_owned(), "/opt/rc".to_owned()),
+                (GUARD_THREAD_ENV.to_owned(), "thread-1".to_owned()),
+            ]
+        );
+        assert_eq!(guard_environment(Path::new("/opt/rc"), Some("")).len(), 1);
+    }
+
+    #[test]
+    fn the_extension_asks_the_guard_before_each_bash_call() {
+        assert!(EXTENSION.contains(GUARD_ENV) && EXTENSION.contains(GUARD_THREAD_ENV));
+        assert!(EXTENSION.contains("\"tool_call\"") && EXTENSION.contains("guard-command"));
     }
 
     #[test]
