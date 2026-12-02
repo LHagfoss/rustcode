@@ -53,7 +53,11 @@ export function parseListing(value: unknown): FolderListing {
 /** A failure as the dialog says it; an engine from before these calls is named for an update. */
 function folderError(error: unknown, machine: string): Error {
   if (error instanceof RpcError && error.isMethodNotFound) {
-    return new Error(`Update RustCode on ${machine} to browse its folders from here.`);
+    return new Error(
+      machine
+        ? `Update RustCode on ${machine} to browse its folders from here.`
+        : "Update RustCode to create project folders from here.",
+    );
   }
   if (error instanceof RpcError) {
     const data = typeof error.data === "string" ? error.data : "";
@@ -88,6 +92,48 @@ export function childPath(parent: string, name: string): string {
   return `${parent.replace(/[\\/]+$/, "")}${separator}${name.trim()}`;
 }
 
+export interface CreatedProjectFolder {
+  path: string;
+  created: boolean;
+  initialized: boolean;
+}
+
+/**
+ * Make `parent/name` on `host`, optionally run `git init`, and remember it on a paired machine
+ * before any thread runs there. Answers the resolved path and whether it was newly created or initialized.
+ */
+export async function createProjectOnHost(
+  host: string,
+  machine: string,
+  parent: string,
+  name: string,
+  init = true,
+): Promise<CreatedProjectFolder> {
+  const problem = folderNameProblem(name);
+  if (problem) throw new Error(problem);
+  let answer: JsonObject;
+  try {
+    answer = await requestOn<JsonObject>(
+      host,
+      Method.projectCreate,
+      { path: childPath(parent, name), init },
+      CREATE_MS,
+    );
+  } catch (error) {
+    throw folderError(error, machine);
+  }
+  const at = str(answer.path) ?? childPath(parent, name);
+  if (host) {
+    const known = clonedOn.get(host) ?? [];
+    if (!known.includes(at)) clonedOn.set(host, [...known, at]);
+  }
+  return {
+    path: at,
+    created: bool(answer.created) ?? true,
+    initialized: bool(answer.initialized) ?? init,
+  };
+}
+
 /**
  * Make `parent/name` on `host` and `git init` it, and remember it as one of that machine's projects
  * so `clone_project` and `start_session` find it before a thread has run there. Answers the folder
@@ -99,21 +145,6 @@ export async function createProjectFolder(
   parent: string,
   name: string,
 ): Promise<string> {
-  const problem = folderNameProblem(name);
-  if (problem) throw new Error(problem);
-  let answer: JsonObject;
-  try {
-    answer = await requestOn<JsonObject>(
-      host,
-      Method.projectCreate,
-      { path: childPath(parent, name), init: true },
-      CREATE_MS,
-    );
-  } catch (error) {
-    throw folderError(error, machine);
-  }
-  const at = str(answer.path) ?? childPath(parent, name);
-  const known = clonedOn.get(host) ?? [];
-  if (!known.includes(at)) clonedOn.set(host, [...known, at]);
-  return at;
+  const result = await createProjectOnHost(host, machine, parent, name, true);
+  return result.path;
 }

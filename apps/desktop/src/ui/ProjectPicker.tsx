@@ -13,6 +13,7 @@ import { canOpenTerminal, openFolderInEditor, openPath, openTerminalAt, pickFold
 import { fileManagerName } from "../lib/platform";
 import { hasShell } from "../lib/shell";
 import { pickProject } from "../state/folders";
+import { openNewProject } from "../state/newProject";
 import { registeredProjects } from "../state/projectBook";
 import { isCurrentProject, moveBlockedReason } from "../state/projectPick";
 import { startNewThread, toast, useApp, useMachineOfThread } from "../state/store";
@@ -199,13 +200,16 @@ export function ProjectPicker({
           )}
         </div>
         {all.length > 0 && <div className="mx-1.5 my-1 h-px shrink-0 bg-border" />}
+        <CardMenuItem onSelect={() => openNewProject({ host })}>
+          <FolderPlus size={13} className="text-fg-muted" /> New Project…
+        </CardMenuItem>
         {/* Another computer's disk has no file dialog here: its engine lists the folders instead. */}
         <CardMenuItem
           disabled={!!thread && !!blocked}
           className="disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent"
           onSelect={() => (host ? setBrowsing(true) : void pickFolder(cwd).then((p) => p && choose(p)))}
         >
-          <FolderPlus size={13} className="text-fg-muted" /> {host ? "Browse Folders…" : "Choose Folder…"}
+          <FolderOpen size={13} className="text-fg-muted" /> {host ? "Browse Folders…" : "Choose Folder…"}
         </CardMenuItem>
       </CardPopover>
       {host && (
