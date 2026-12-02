@@ -34,7 +34,11 @@ Use real input, so the check exercises what the user does:
 - `eval "<js>"` evaluates in the page (top-level `await` works).
 - `screenshot <file.png>` saves a PNG; `--selector "<css>"` crops it to that
   element and `--clip <x>,<y>,<w>,<h>` to a viewport rectangle, so no image
-  tool is needed.
+  tool is needed. A bare file name saves under `$TMPDIR/rustcode-screenshots`
+  and the command prints the full path to embed. Keep screenshots there or in
+  the worktree: the app shows a reply's picture inline only from the thread's
+  checkouts and the temporary folders, so `~/code/<anything>-preview/` shows
+  as a "Show image" button, and the command warns when you pick such a path.
 
 ## Theme and state
 

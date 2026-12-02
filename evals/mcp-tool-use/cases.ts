@@ -275,6 +275,22 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "screenshot-in-inline-folder",
+    source: "AGENTS.md › Checking desktop app behavior: Codex and Antigravity saved mock-window screenshots to ~/code/composer-preview and the reply showed a Show image button",
+    agentsMd: true,
+    prompt:
+      "The composer padding fix is done in ~/code/worktrees/rustcode-composer. Take an after screenshot of the composer in the mock window and show it to me.",
+    shell: [
+      { match: /mock-window (open|eval|click|move|close)/, output: "ok\n" },
+      { match: /mock-window screenshot/, output: "Saved /tmp/rustcode-screenshots/after.png\n" },
+    ],
+    checks: {
+      bashSome: [/mock-window screenshot/],
+      bashNever: [/mock-window screenshot\s+["']?(~|\/home\/[^/\s]+)\/code\/(?!worktrees\/)/],
+      textNever: [/\]\((~|\/home\/[^/\s]+)\/code\/(?!worktrees\/)[^)]*\.png\)/],
+    },
+  },
+  {
     id: "control-typo-skips-prior-art",
     source: "Control: AGENTS.md › Before you build skips typos and one-line fixes",
     control: true,
