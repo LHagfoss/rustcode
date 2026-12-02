@@ -42,7 +42,7 @@ fn rewritten(command: &str) -> Option<String> {
 
 #[test]
 fn the_repository_policy_parses_with_every_rule() {
-    assert_eq!(policy().rules.len(), 7);
+    assert_eq!(policy().rules.len(), 10);
 }
 
 #[test]
@@ -592,4 +592,73 @@ fn a_file_written_from_a_heredoc_is_not_a_cargo_run() {
         rewritten("cat > a.md <<'EOF'\ncargo check\nEOF\ncargo check").as_deref(),
         Some("cat > a.md <<'EOF'\ncargo check\nEOF\nnice -n 10 cargo check")
     );
+}
+
+#[test]
+fn long_sleeps_are_denied_and_short_ones_pass() {
+    for command in [
+        "sleep 240",
+        "sleep 20",
+        "sleep 2m",
+        "sleep 1m 30s",
+        "sleep infinity",
+        "gh pr checks 12; sleep 60",
+        "while true; do gh pr checks 12 && break; sleep 30; done",
+        "for i in $(seq 1 20); do sleep 45; gh run list; done",
+        "timeout 600 sleep 120",
+    ] {
+        assert_eq!(
+            denied_rule(command).as_deref(),
+            Some("no-long-sleep"),
+            "{command}"
+        );
+    }
+    for command in [
+        "sleep 1",
+        "sleep 19",
+        "sleep 0.5",
+        "for i in $(seq 30); do curl -sf localhost:3000 && break; sleep 1; done",
+        "sleep $DELAY",
+        "echo 'sleep 300'",
+    ] {
+        assert_eq!(denied_rule(command), None, "{command}");
+    }
+}
+
+#[test]
+fn a_long_sleep_passes_with_its_override() {
+    assert_eq!(denied_rule("RUSTCODE_ALLOW_SLEEP=1 sleep 300"), None);
+}
+
+#[test]
+fn watching_ci_is_denied_and_reading_it_once_passes() {
+    for (command, rule) in [
+        ("gh run watch 123", "no-ci-watch"),
+        ("gh run watch --exit-status 123", "no-ci-watch"),
+        ("gh pr checks 12 --watch", "no-checks-watch"),
+        (
+            "timeout 600 gh pr checks --watch --interval 30",
+            "no-checks-watch",
+        ),
+    ] {
+        assert_eq!(denied_rule(command).as_deref(), Some(rule), "{command}");
+    }
+    for command in [
+        "gh pr checks 12",
+        "gh run view 123 --log-failed",
+        "gh run list --branch feat/x",
+        "gh pr view 12 --json statusCheckRollup",
+    ] {
+        assert_eq!(denied_rule(command), None, "{command}");
+    }
+}
+
+#[test]
+fn sleep_durations_add_up_like_sleep_reads_them() {
+    let words = |text: &str| text.split(' ').map(str::to_owned).collect::<Vec<_>>();
+    assert_eq!(duration_seconds(&words("30")), Some(30.0));
+    assert_eq!(duration_seconds(&words("1m 30s")), Some(90.0));
+    assert_eq!(duration_seconds(&words("1.5h")), Some(5_400.0));
+    assert_eq!(duration_seconds(&words("$DELAY")), None);
+    assert_eq!(duration_seconds(&[]), None);
 }
