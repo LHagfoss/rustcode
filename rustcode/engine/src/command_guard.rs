@@ -282,8 +282,8 @@ impl Policy {
     }
 
     /// What to tell the agent after `command` ran and printed `output`: the
-    /// message of each hint rule that matches the command and whose output
-    /// text appears, or `None`.
+    /// message of each hint rule that matches the command and one of whose
+    /// output texts starts a line of it, or `None`.
     pub fn hint(&self, command: &str, output: &str) -> Option<String> {
         let mut found = Vec::new();
         scan(command, None, 0, &Context::default(), &mut found);
@@ -292,7 +292,7 @@ impl Policy {
             let shown = rule
                 .output
                 .iter()
-                .any(|text| !text.trim().is_empty() && output.contains(text.as_str()));
+                .any(|text| !text.trim().is_empty() && starts_a_line(output, text));
             if !shown || !found.iter().any(|invocation| rule.matches(invocation)) {
                 continue;
             }
@@ -795,6 +795,15 @@ pub fn shell_quote(word: &str) -> String {
         return word.to_owned();
     }
     format!("'{}'", word.replace('\'', "'\\''"))
+}
+
+/// Whether a line of `output`, past its indentation, starts with `text`: a
+/// tool's own error line, not the same words in a file the command printed
+/// (`cat command-policy.toml` after a `git pull`).
+fn starts_a_line(output: &str, text: &str) -> bool {
+    output
+        .lines()
+        .any(|line| line.trim_start().starts_with(text))
 }
 
 /// The first program in a shell command, peeling wrappers, assignments and shells.
