@@ -185,6 +185,7 @@ export const Pill = forwardRef<
     <button
       ref={ref}
       type="button"
+      data-prominent={prominent ? "" : undefined}
       className={cx(
         "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full font-medium text-callout whitespace-nowrap disabled:opacity-40",
         size === "lg" ? "h-[30px] px-4" : size === "sm" ? "h-6 px-3" : "h-7 px-3",

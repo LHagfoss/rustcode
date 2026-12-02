@@ -333,34 +333,36 @@ function ActivitySection({ info, folded, onToggle }: SectionProps) {
       <div className="flex flex-col gap-2 px-2">
         {ctx && (
           <div className="flex items-center gap-3 rounded-lg bg-fill-subtle p-3">
-            <div className="relative">
-              <Ring fraction={ctx.fraction} diameter={56} stroke={6} />
+            <div className="relative shrink-0">
+              <Ring fraction={ctx.fraction} diameter={48} stroke={5} />
               <span className="absolute inset-0 flex items-center justify-center font-medium text-caption text-fg tabular">
                 {percent(ctx.fraction)}
               </span>
             </div>
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="font-medium text-callout text-fg">Context</span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium text-callout text-fg">Context</span>
+                <Tooltip label={info.running ? "Available when this turn ends" : "Compact the conversation"}>
+                  <Pill
+                    size="sm"
+                    aria-label="Compact the conversation"
+                    disabled={info.running}
+                    onClick={() => void submit("/compact")}
+                  >
+                    Compact
+                  </Pill>
+                </Tooltip>
+              </div>
               <span className="truncate text-caption text-fg-muted tabular">
                 {ctx.estimated && "≈"}
                 {fmt.tokens(ctx.used)} of {fmt.tokens(ctx.size)}
               </span>
               {compactAt && (
-                <span className="truncate text-caption text-fg-faint tabular">
+                <span className="text-caption text-fg-faint tabular">
                   Compacts at {fmt.tokens(compactAt)}
                 </span>
               )}
             </div>
-            <Tooltip label={info.running ? "Available when this turn ends" : "Compact the conversation"}>
-              <Pill
-                size="sm"
-                aria-label="Compact the conversation"
-                disabled={info.running}
-                onClick={() => void submit("/compact")}
-              >
-                Compact
-              </Pill>
-            </Tooltip>
           </div>
         )}
         <StatGrid stats={totals} />
@@ -392,7 +394,7 @@ function PlanLimitsSection({
     >
       <div className="flex flex-col gap-3 px-2 pb-1">
         {plan.windows.map((w) => (
-          <PlanWindow key={`${w.minutes}-${w.label ?? ""}`} window={w} compact />
+          <PlanWindow key={`${w.minutes}-${w.label ?? ""}`} window={w} title={w.label} compact />
         ))}
       </div>
     </Section>
