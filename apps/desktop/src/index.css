@@ -150,7 +150,6 @@
   --rc-focus: #2f6fe4;
   --rc-selection: #2f6fe433;
   --rc-code-bg: #f6f6f7;
-  --rc-code-inline: #b5531f;
   --rc-scrollbar: #00000026;
   --rc-shadow-color: #0000001a;
 }
@@ -191,7 +190,6 @@
     --rc-focus: #93a3e8;
     --rc-selection: #93a3e84d;
     --rc-code-bg: #0c0c0e;
-    --rc-code-inline: #eba57c;
     --rc-scrollbar: #ffffff26;
     --rc-shadow-color: #00000040;
     --rc-composer-hue: color-mix(in srgb, #ffffff 5%, var(--rc-bg));
@@ -231,7 +229,6 @@
   --rc-focus: #93a3e8;
   --rc-selection: #93a3e84d;
   --rc-code-bg: #0c0c0e;
-  --rc-code-inline: #eba57c;
   --rc-scrollbar: #ffffff26;
   --rc-shadow-color: #00000040;
   --rc-composer-hue: color-mix(in srgb, #ffffff 5%, var(--rc-bg));
@@ -259,6 +256,7 @@
   /* A sent message's surface: 8.5% of the text over the pane lands a step above the background in
      either mode, and follows whatever neutrals a theme brings. */
   --rc-message: color-mix(in srgb, var(--rc-text) 8.5%, var(--rc-bg));
+  --rc-code-inline: color-mix(in srgb, var(--rc-warning) 72%, var(--rc-text));
   /* The composer's strip: the card's own glass with a 4% lift of the text colour, so it reads as
      attached to the floating card rather than as a slab beside it, in either mode. */
   --rc-composer-footer-bg: color-mix(in srgb, var(--rc-text) 4%, var(--rc-composer-bg));
