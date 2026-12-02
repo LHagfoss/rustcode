@@ -1466,6 +1466,56 @@
   border-radius: var(--rc-radius-xl);
   box-shadow: 0 0 0 1px var(--rc-separator);
 }
+/*
+ * Escape twice to stop: the card washes in the danger tint and names the second press while the
+ * window is open. The pill keeps the card's own solid fill, so the wash reads as a hole in it, and
+ * the line under the words counts the window down.
+ */
+.rc-stop-confirm {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--rc-danger) 10%, var(--rc-composer-hue, var(--rc-sidebar)));
+  pointer-events: none;
+  animation: rc-in 120ms var(--ease-snappy);
+}
+.rc-stop-confirm-pill {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 168px;
+  padding: 6px 14px 8px;
+  border-radius: var(--rc-radius-xl);
+  background: var(--rc-composer-hue, var(--rc-sidebar));
+  box-shadow: 0 0 0 1px var(--rc-separator);
+  color: var(--rc-danger);
+  animation: rc-in 160ms var(--ease-snappy);
+}
+@keyframes rc-stop-count {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+.rc-stop-confirm-count {
+  transform-origin: left center;
+  animation: rc-stop-count linear forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rc-stop-confirm,
+  .rc-stop-confirm-pill {
+    animation: none;
+  }
+  .rc-stop-confirm-count {
+    display: none;
+  }
+}
 /* The tray is the card's last row, not a slab of its own: the card's one glass carries it. Its
    controls come from four files and each sets its own height (`h-7` on the pills, the round send
    and + buttons one step up on both ends of the row), so no rule here reaches into another

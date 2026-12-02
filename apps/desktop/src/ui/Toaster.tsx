@@ -343,7 +343,7 @@ export function Toaster() {
   }, [expiry]);
 
   // Escape dismisses the front toast, after the field's own handler (a draft
-  // clears first) and after an open popover or dialog has taken the key.
+  // clears, or a turn's stop is armed) and after an open popover or dialog.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || aboveToasts()) return;
