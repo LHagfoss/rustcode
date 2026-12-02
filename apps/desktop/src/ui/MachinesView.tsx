@@ -262,8 +262,8 @@ export function MachinesView() {
     <main className="flex min-h-0 flex-1 flex-col bg-bg" aria-label="Machines" data-focus-area="main">
       <ViewHeader />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-6 pt-3 pb-8">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-6 pt-2 pb-8">
+          <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
             <h1 className="font-semibold text-title tracking-tight text-fg">Machines</h1>
             <div className="flex items-center gap-3">
               <p className="text-callout text-fg-muted">

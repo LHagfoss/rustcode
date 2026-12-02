@@ -532,7 +532,7 @@ export function CommandPalette() {
                 setQuery(e.target.value);
                 setIndex(0);
               }}
-              placeholder="Search threads, settings, projects and pull requests, or > for actions…"
+              placeholder="Search threads, settings, projects, or > for actions…"
               aria-label="Search threads and actions"
               {...noTextHelpers}
               className="min-w-0 flex-1 bg-transparent text-title3 outline-none placeholder:text-fg-faint"
@@ -544,7 +544,7 @@ export function CommandPalette() {
           </div>
           <div
             ref={listRef}
-            className="max-h-[440px] overflow-y-auto p-2"
+            className="fade-bottom [--rc-fade:28px] max-h-[440px] overflow-y-auto p-2 pb-5"
             role="listbox"
             aria-label="Results"
           >

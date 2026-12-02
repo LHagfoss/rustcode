@@ -92,7 +92,7 @@ function SignIn({ harness }: { harness: Harness }) {
         <Popover.Content
           align="end"
           sideOffset={6}
-          className="elevated z-[60] flex w-[340px] flex-col gap-2 p-3 rc-in"
+          className="elevated z-[60] flex w-[340px] flex-col gap-2 p-3"
         >
           <p className="text-callout text-fg-muted">
             Run this in a terminal to sign in. RustCode never sees the credentials.
@@ -571,12 +571,14 @@ export function HarnessCard({ harness }: { harness: Harness }) {
         </Tooltip>
       </div>
       {!harness.installed && harness.install_hint && (
-        <div className="ml-11 flex items-center gap-2 rounded-md bg-fill-subtle py-1 pr-1 pl-2">
-          <span className="text-caption text-fg-muted">Install</span>
-          <code className="selectable flex-1 truncate font-mono text-callout" title={harness.install_hint}>
-            {harness.install_hint}
-          </code>
-          <CopyButton text={harness.install_hint} label="Copy install command" iconOnly />
+        <div className="ml-11 flex items-center gap-2">
+          <span className="shrink-0 text-caption text-fg-muted">Install</span>
+          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md bg-fill-subtle py-1 pr-1 pl-2">
+            <code className="selectable flex-1 truncate font-mono text-callout" title={harness.install_hint}>
+              {harness.install_hint}
+            </code>
+            <CopyButton text={harness.install_hint} label="Copy install command" iconOnly />
+          </div>
         </div>
       )}
       {/* A failure's own words; every other end is already the status line. */}
