@@ -18,10 +18,16 @@ function rowEasing(row: HTMLElement) {
 
 function fadeOut(row: HTMLElement) {
   const offset = matchMedia("(prefers-reduced-motion: reduce)").matches ? "none" : "translateY(6px)";
-  return row.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: offset }], {
-    duration: 125,
-    easing: rowEasing(row),
-  });
+  return row.animate(
+    [
+      { opacity: 1, transform: "none" },
+      { opacity: 0, transform: offset },
+    ],
+    {
+      duration: 125,
+      easing: rowEasing(row),
+    },
+  );
 }
 
 export class SidebarRowMotion extends Component<Props, Record<string, never>, Departure[]> {
