@@ -91,7 +91,7 @@ export function ProjectHeader({
         data-project-handle
         aria-expanded={open}
         className={cx(
-          "flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left font-medium text-body text-fg/90",
+          "flex h-full min-w-0 flex-1 items-center gap-2 px-3 text-left font-medium text-callout text-fg/90",
           SIDEBAR_ROW_RADIUS,
           "active:bg-fill-strong active:glass-filter",
         )}

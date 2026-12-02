@@ -510,6 +510,33 @@
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--rc-fade, 56px)), transparent);
 }
 
+@utility fade-left {
+  mask-image: linear-gradient(to right, transparent, var(--rc-fg) var(--rc-fade-x, 28px));
+  -webkit-mask-image: linear-gradient(to right, transparent, var(--rc-fg) var(--rc-fade-x, 28px));
+}
+
+@utility fade-right {
+  mask-image: linear-gradient(to left, transparent, var(--rc-fg) var(--rc-fade-x, 28px));
+  -webkit-mask-image: linear-gradient(to left, transparent, var(--rc-fg) var(--rc-fade-x, 28px));
+}
+
+@utility fade-x {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    var(--rc-fg) var(--rc-fade-x, 28px),
+    var(--rc-fg) calc(100% - var(--rc-fade-x, 28px)),
+    transparent
+  );
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    var(--rc-fg) var(--rc-fade-x, 28px),
+    var(--rc-fg) calc(100% - var(--rc-fade-x, 28px)),
+    transparent
+  );
+}
+
 /*
  * Inset separators. A divider stops where the content's padding does instead of running to the
  * container's edges: `rule-t` / `rule-b` draw a hairline along the top or bottom edge, `rule-l` /

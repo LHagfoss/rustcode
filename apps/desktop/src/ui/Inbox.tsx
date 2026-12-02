@@ -36,6 +36,7 @@ import { ChevronDown, CircleAlert, CircleCheck, CornerDownRight, Hand, MessageCi
 import { ViewHeader } from "./MainHeader";
 import { ProjectMark } from "./ProjectMark";
 import { cx, Kbd, Pill, Tooltip } from "./primitives";
+import { SIDEBAR_ROW_CURRENT, SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 
 /** One thing a row offers, in the order the digit keys pick it. */
 interface RowAction {
@@ -332,7 +333,11 @@ export function NeedsYouRow({ threadIds }: { threadIds: ReadonlySet<string> }) {
           type="button"
           onClick={() => setView({ kind: "inbox" })}
           aria-current={here ? "page" : undefined}
-          className="flex h-[38px] w-full items-center gap-2 rounded-md px-3 text-left text-callout text-fg-muted hover:bg-fill hover:text-fg"
+          className={cx(
+            "flex h-[34px] w-full items-center gap-2 px-3 text-left text-callout hover:bg-fill hover:text-fg",
+            SIDEBAR_ROW_RADIUS,
+            here ? cx(SIDEBAR_ROW_CURRENT, "text-fg") : "text-fg-muted",
+          )}
         >
           <Hand size={14} className="shrink-0 text-warning" fill="currentColor" fillOpacity={0.2} />
           <span className="min-w-0 flex-1 truncate font-medium">Needs you</span>
@@ -488,7 +493,7 @@ export function Inbox() {
           </Pill>
         )}
       </ViewHeader>
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-10 sm:px-12">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-10 sm:px-6">
         <div className="mx-auto flex w-full max-w-[var(--rc-chat-content-max-width)] flex-col gap-4 pt-1">
           {items.length > 0 ? (
             <section aria-label="Waiting on you" className="flex flex-col">

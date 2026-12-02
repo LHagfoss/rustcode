@@ -113,7 +113,7 @@ export function ThreadSectionLabel({
   return (
     <div
       className={cx(
-        "flex w-full px-2 font-medium text-[10.5px] text-fg-faint uppercase tracking-[0.08em]",
+        "flex w-full px-3 font-medium text-[10.5px] text-fg-faint uppercase tracking-[0.08em]",
         threads ? "h-7 items-center gap-1" : "h-5 items-start",
       )}
     >

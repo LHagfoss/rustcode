@@ -83,7 +83,7 @@ export function ViewHeader({ title, children }: { title?: ReactNode; children?: 
     <header
       data-tauri-drag-region
       onDoubleClick={maximizes ? onTitleRowDoubleClick : undefined}
-      className={cx("flex shrink-0 items-center gap-2 pr-2", !sidebarHidden && "pl-4")}
+      className={cx("flex shrink-0 items-center gap-2 pr-4", !sidebarHidden && "pl-4")}
       style={{
         height: HEADER_HEIGHT,
         ...(sidebarHidden ? { paddingLeft: lightsInset } : null),

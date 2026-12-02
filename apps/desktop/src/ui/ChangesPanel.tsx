@@ -150,31 +150,35 @@ function FileSection({
             )}
           </button>
         </Tooltip>
-        {canStage && (
-          <Tooltip label={stageKind === "partial" ? "Stage remaining changes" : "Stage file"}>
-            <button
-              type="button"
-              aria-label={`Stage ${file.path}`}
-              disabled={stagingBusy}
-              onClick={() => onStage(file.path)}
-              className="flex size-5 shrink-0 items-center justify-center rounded-sm text-fg-muted hover:bg-fill-strong hover:text-fg disabled:opacity-40"
-            >
-              <Plus size={12} />
-            </button>
-          </Tooltip>
-        )}
-        {canUnstage && (
-          <Tooltip label="Unstage file">
-            <button
-              type="button"
-              aria-label={`Unstage ${file.path}`}
-              disabled={stagingBusy}
-              onClick={() => onUnstage(file.path)}
-              className="flex size-5 shrink-0 items-center justify-center rounded-sm text-fg-muted hover:bg-fill-strong hover:text-fg disabled:opacity-40"
-            >
-              <Minus size={12} />
-            </button>
-          </Tooltip>
+        {(canStage || canUnstage) && (
+          <div className="ml-1 flex shrink-0 items-center gap-1 border-border border-l pl-2">
+            {canStage && (
+              <Tooltip label={stageKind === "partial" ? "Stage remaining changes" : "Stage file"}>
+                <button
+                  type="button"
+                  aria-label={`Stage ${file.path}`}
+                  disabled={stagingBusy}
+                  onClick={() => onStage(file.path)}
+                  className="flex size-6 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill-strong hover:text-fg disabled:opacity-40"
+                >
+                  <Plus size={12} />
+                </button>
+              </Tooltip>
+            )}
+            {canUnstage && (
+              <Tooltip label="Unstage file">
+                <button
+                  type="button"
+                  aria-label={`Unstage ${file.path}`}
+                  disabled={stagingBusy}
+                  onClick={() => onUnstage(file.path)}
+                  className="flex size-6 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill-strong hover:text-fg disabled:opacity-40"
+                >
+                  <Minus size={12} />
+                </button>
+              </Tooltip>
+            )}
+          </div>
         )}
       </div>
       {!collapsed &&
@@ -409,7 +413,8 @@ export function ChangesPanel() {
               <>
                 {canStage && (
                   <div className="mt-2 mb-1.5 flex items-center justify-between px-2 py-1 text-caption text-fg-muted">
-                    <span className="font-medium">
+                    <span className="flex items-center gap-1.5 font-medium">
+                      <span className="size-1.5 rounded-full bg-fg-faint" aria-hidden />
                       {groups.staged.length > 0 ? "Unstaged" : "Changes"} ({groups.unstaged.length})
                     </span>
                     <button

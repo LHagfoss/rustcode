@@ -7,9 +7,12 @@ import { useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { projectName, type SessionSummary } from "../acp/types";
 import { STATUS_LABEL, type ThreadStatus } from "../acp/v2";
+import { assessApproval } from "../lib/approval";
+import { requestDetail } from "../state/inbox";
 import type { CostTotals } from "../state/pricing";
 import { selectThread, setThreadStatus, settleThread, statusOf, useApp } from "../state/store";
 import { relativeAge } from "../state/thread";
+import { RiskBadge } from "./AttentionCards";
 import { DelegateTree, useDelegateCosts } from "./DelegateTree";
 import { CircleCheck, Eye, GitBranch, Undo2 } from "./icons";
 import { ViewHeader } from "./MainHeader";
@@ -41,6 +44,7 @@ function Card({
       : undefined,
   );
   const request = useApp((s) => s.threads[session.id]?.permissions[0]);
+  const risk = request && !request.question ? assessApproval(request, session.cwd ?? "") : null;
   const wt = session.worktree;
   return (
     <div
@@ -49,18 +53,21 @@ function Card({
         e.dataTransfer.setData("text/rustcode-thread", session.id);
         e.dataTransfer.effectAllowed = "move";
       }}
-      className="group rounded-lg bg-surface-2 p-2 transition-[background-color,transform,box-shadow] duration-150 ease-out hover:-translate-y-px hover:bg-surface-3 hover:shadow-1 rc-in"
+      className="group relative rounded-lg bg-surface-2 p-3 transition-[background-color,box-shadow] duration-150 ease-out hover:bg-surface-3 hover:shadow-1 rc-in"
     >
       <button type="button" onClick={() => selectThread(session.id)} className="block w-full text-left">
         <span className="line-clamp-2 text-body">{session.title || "New thread"}</span>
         {request && (
-          <span className="mt-0.5 block truncate text-warning text-caption">
-            {request.question ? `Asks: ${request.question.text}` : `Approve: ${request.title}`}
+          <span className="mt-1 flex items-center gap-1.5 text-caption">
+            {risk && risk.level !== "safe" && <RiskBadge risk={risk} />}
+            <span className="min-w-0 flex-1 truncate text-warning">
+              {request.question ? `Asks: ${request.question.text}` : requestDetail(request)}
+            </span>
           </span>
         )}
         <span className="mt-1.5 flex flex-wrap items-center gap-1 text-caption text-fg-muted">
           {wt ? (
-            <span className="flex max-w-full items-center gap-0.5 rounded-sm bg-fill-subtle px-1 font-mono text-[10px]">
+            <span className="flex max-w-full items-center gap-0.5 rounded-sm bg-fill-subtle px-1 font-mono text-caption">
               <GitBranch size={10} className="shrink-0" />
               <span className="truncate">{wt.branch}</span>
             </span>
@@ -73,7 +80,7 @@ function Card({
       </button>
       <DelegateTree threadId={session.id} compact costs={costs} />
       {(status === "review" || status === "done") && (
-        <div className="mt-2 flex gap-1 opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100">
+        <div className="pointer-events-none absolute right-2 bottom-2 flex items-center gap-1 rounded-full bg-surface-3/95 p-0.5 opacity-0 transition-opacity duration-150 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100">
           {status === "review" ? (
             <Tooltip label="Settle">
               <Pill size="sm" aria-label="Settle" onClick={() => settleThread(session.id)}>

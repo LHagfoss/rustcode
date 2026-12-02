@@ -13,7 +13,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { PullRequest, UsageRow } from "../acp/rustcode";
 import { parseUsageReport, pullErrorTitle } from "../acp/rustcode";
-import { Method } from "../acp/types";
+import { Method, projectName } from "../acp/types";
 import { openExternal } from "../lib/native";
 import { count } from "../lib/plural";
 import { useInboxItems } from "../state/inboxRead";
@@ -490,17 +490,29 @@ function NeedsYouCard({ project }: { project: string }) {
   const items = useInboxItems();
   const sessions = useApp((s) => s.sessions);
   const threads = useMemo(() => projectNeeds(items, sessions, project), [items, sessions, project]);
+  const totalThreads = useMemo(() => new Set(items.map((item) => item.threadId)).size, [items]);
+  const scoped = Boolean(project) && totalThreads > threads.length;
   const twoLines = useTwoLines();
   const shown = threads.slice(0, useShownRows(twoLines ? TWO_LINE_ROW_HEIGHT : ROW_HEIGHT));
   const listing = useThreadsListing();
+  const asideTitle = scoped
+    ? `${threads.length} in ${projectName(project)} · ${totalThreads} across all projects — open the inbox`
+    : "Open the inbox";
   return (
     <Card
       label="Needs you"
       icon={Hand}
       aside={
-        <LabelNote title="Open the inbox" onClick={() => setView({ kind: "inbox" })}>
+        <LabelNote title={asideTitle} onClick={() => setView({ kind: "inbox" })}>
           {threads.length ? (
-            <span className="rounded-full bg-warning/14 px-2 font-medium text-warning">{threads.length}</span>
+            <span className="flex items-center gap-1.5">
+              {scoped && <span className="text-caption text-fg-faint tabular">of {totalThreads}</span>}
+              <span className="rounded-full bg-warning/14 px-2 font-medium text-warning tabular">
+                {threads.length}
+              </span>
+            </span>
+          ) : scoped ? (
+            `Inbox (${totalThreads})`
           ) : (
             "Inbox"
           )}

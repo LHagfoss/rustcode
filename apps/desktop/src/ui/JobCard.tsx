@@ -178,7 +178,6 @@ export function JobCard({
   const lastThread = running ? undefined : runThreadKey(loop, latest, machines, localName);
   const next = !loop.paused && loop.nextDueAt !== undefined ? loop.nextDueAt : undefined;
   const waiting = state === "active" && next === undefined && listening(loop);
-  const blocked = !loop.paused && isBlockedRun(latest);
   const quiet = latest?.state === "succeeded" && (latest.quiet || latest.silent);
   const hasRuns = loop.runs.length > 0;
   const promptPreview = loop.prompt.trim();
@@ -195,8 +194,6 @@ export function JobCard({
       data-loop={loopKey(loop)}
       className={cx(
         "group/job relative flex min-w-0 flex-col gap-2 rounded-xl bg-surface p-4 hover:bg-surface-2",
-        reason && "ring-1 ring-danger/35",
-        !reason && blocked && "ring-1 ring-warning/35",
         loop.paused && !reason && "opacity-75",
       )}
     >

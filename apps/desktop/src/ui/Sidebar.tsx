@@ -252,7 +252,7 @@ function SectionHeader({
       onClick={onToggle}
       aria-expanded={open}
       className={cx(
-        "group/h flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left font-medium text-fg-muted text-body hover:bg-fill-subtle",
+        "group/h flex h-8 w-full items-center gap-2 rounded-lg px-3 text-left font-medium text-fg-muted text-callout hover:bg-fill-subtle",
       )}
     >
       <span className="min-w-0 flex-1 truncate">{section.label}</span>
