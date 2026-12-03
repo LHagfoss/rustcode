@@ -101,7 +101,7 @@ export function Tooltip({
           side={side}
           sideOffset={sideOffset}
           collisionPadding={surfaceCollisionPadding}
-          className={cx(tipSurface, "pointer-events-none z-50 max-w-80 px-2 py-1")}
+          className={cx(tipSurface, "pointer-events-none z-50 max-w-80 px-2 py-1 wrap-anywhere")}
         >
           {label}
         </RadixTooltip.Content>
