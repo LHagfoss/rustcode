@@ -72,7 +72,7 @@ import {
   useApp,
   viewingThread,
 } from "./store";
-import { emptyThread, finishLoad, isRunning, localId, type ThreadState } from "./thread";
+import { emptyThread, finishLoad, isRunning, localId, rejoinTurn, type ThreadState } from "./thread";
 import { renameThread } from "./threadActions";
 import { LOCAL_HOST, splitThreadKey, threadKey } from "./threadKeys";
 import { patchKeptUnlisted } from "./threadListGuards";
@@ -527,8 +527,10 @@ export function openThread(id: string): Promise<string | null> {
         if (fixedCwd === null) throw first;
         result = await conn.request(Method.sessionLoad, { sessionId, cwd: fixedCwd, mcpServers: [] }, 60_000);
       }
+      const wokenByHeldActivity = str(obj(activityDuringLoad.get(id))?.state) === "running";
+      const rejoins = threadIsRemote(id) && !wokenByHeldActivity;
       updateThread(id, (t) => ({
-        ...finishLoad(t),
+        ...(rejoins ? rejoinTurn(finishLoad(t)) : finishLoad(t)),
         configOptions: parseConfigOptions((result as JsonObject | null)?.configOptions),
         harness: parseSessionHarness(result) ?? t.harness,
       }));

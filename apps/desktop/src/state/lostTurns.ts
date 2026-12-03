@@ -38,6 +38,8 @@ interface LostTurn {
   deadline: number;
   /** The next look at the machine, or the give-up, whichever comes first. */
   timer?: ReturnType<typeof setTimeout>;
+  /** When `timer` is due: one that fires much later slept through it with this computer. */
+  due?: number;
   /** A read of the machine is in flight: a second one would settle the same links twice. */
   busy?: boolean;
   /** The thread has been read again since the machine said the turn still runs there. */
@@ -84,6 +86,19 @@ export function lostTurn(thread: string, links: readonly (string | undefined)[])
   void lookAtLostTurn(record);
 }
 
+/** A timer this late was held up by a sleep, not by a busy window. */
+const SLEPT_MS = 5_000;
+
+/**
+ * How long this computer slept past a timer due at `due`. The machine could not be reached for that
+ * time, so it does not count against it: a Mac waking after an hour gives it the rest of its wait
+ * to reconnect instead of failing the delegate on the spot.
+ */
+export function sleptPast(due: number | undefined, now: number): number {
+  const late = due === undefined ? 0 : now - due;
+  return late >= SLEPT_MS ? late : 0;
+}
+
 /**
  * One look at a lost turn's machine, then the next look before the deadline. A machine that
  * answers resets the deadline (`askMachine`), so this repeats only while the turn runs there or
@@ -92,10 +107,13 @@ export function lostTurn(thread: string, links: readonly (string | undefined)[])
 async function lookAtLostTurn(record: LostTurn): Promise<void> {
   if (lostTurns.get(record.thread) !== record) return;
   clearTimeout(record.timer);
+  record.deadline += sleptPast(record.due, Date.now());
+  record.due = undefined;
   if (Date.now() >= record.deadline) return giveUpLostTurn(record);
   await askMachine(record);
   if (lostTurns.get(record.thread) !== record) return;
   const next = Math.min(record.deadline, Date.now() + LOST_RECHECK_MS);
+  record.due = next;
   record.timer = setTimeout(() => void lookAtLostTurn(record), Math.max(0, next - Date.now()));
 }
 

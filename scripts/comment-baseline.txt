@@ -306,7 +306,7 @@
 40 apps/desktop/src/state/machines.test.ts
 66 apps/desktop/src/state/machines.ts
 36 apps/desktop/src/state/machinesOrchestration.test.ts
-48 apps/desktop/src/state/machinesThreads.test.ts
+47 apps/desktop/src/state/machinesThreads.test.ts
 4 apps/desktop/src/state/mcpAppRoute.ts
 5 apps/desktop/src/state/mentionDrawer.test.ts
 16 apps/desktop/src/state/mentionDrawer.ts
@@ -419,7 +419,7 @@
 18 apps/desktop/src/state/threadFormat.ts
 8 apps/desktop/src/state/threadKeys.ts
 5 apps/desktop/src/state/threadListGuards.ts
-27 apps/desktop/src/state/threadMachines.ts
+25 apps/desktop/src/state/threadMachines.ts
 6 apps/desktop/src/state/threadMoveMachine.test.ts
 29 apps/desktop/src/state/threadMoveMachine.ts
 11 apps/desktop/src/state/threadNotices.ts

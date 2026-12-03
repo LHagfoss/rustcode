@@ -54,7 +54,7 @@ import type { LimitWait } from "./limitResume";
 import { newThreadAccountOn } from "./logins";
 import { lostTurn, reloadThread } from "./lostTurns";
 import { notifyThread } from "./notify";
-import { MACHINE_LOST_TURN, parseDelivered } from "./orchestration";
+import { parseDelivered } from "./orchestration";
 import { refreshPlanCache, refreshPlanUsage } from "./planUsage";
 import { nextQueued } from "./queue";
 import { engineBusy, FORCE_STOP_MS } from "./runState";
@@ -75,6 +75,7 @@ import {
   appendNotice,
   beginQuietTurn,
   beginTurn,
+  disconnectTurn,
   finishTurn,
   isContinueMessage,
   isLoaded,
@@ -338,7 +339,7 @@ export async function runPrompt(
       // The channel's close usually ended the turn already (`watchMachineConnection`); when a
       // closed channel is what refused the request, this is what ends it.
       if (isRunning(useApp.getState().threads[id]))
-        updateThread(id, (t) => finishTurn(t, "failed", Date.now(), MACHINE_LOST_TURN));
+        updateThread(id, (t) => disconnectTurn(t, machineOfThread(id)));
       lostTurn(id, [options.link, ...(options.resumeLinks ?? []), ...takeSteeredLinks(id)]);
       return "skipped";
     }

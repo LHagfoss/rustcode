@@ -272,6 +272,7 @@ import { autoAnswer, type PermissionMode, parsePermissionMode } from "./permissi
 import { projectKey } from "./projectBook";
 import { createdPull, deliverPullWatch, PULL_WATCH, subscribePullWatches } from "./pullWatch";
 import { parseRecapMinutes } from "./recap";
+import { turnPhaseEnded } from "./rejoinedTurns";
 import { resetRemoteStatusReads } from "./remoteAccess";
 import { forgetRunDrift, reconcileRunState, resetRunStatePoll, startRunStatePoll } from "./runStatePoll";
 import { parseScheduleBook, SCHEDULED_KEY } from "./schedule";
@@ -1153,7 +1154,7 @@ function onTurnPhase(params: unknown) {
       return { ...t, enginePhase: { startedAt } };
     });
   } else if (get().threads[id]?.enginePhase) {
-    updateThread(id, (t) => ({ ...t, enginePhase: undefined }));
+    turnPhaseEnded(id);
   }
 }
 

@@ -14,10 +14,9 @@ import {
   resetMachinesForTests as resetMachineStoreForTests,
   useMachines,
 } from "./machines";
-import { MACHINE_LOST_TURN } from "./orchestration";
 import { subscribePullWatches } from "./pullWatch";
 import { connection, handleInbound, useApp } from "./store";
-import { endTurn, finishTurn, isLoaded, isRunning } from "./thread";
+import { disconnectTurn, endTurn, isLoaded, isRunning } from "./thread";
 import { isRemoteThread, LOCAL_HOST, splitThreadKey, threadKey } from "./threadKeys";
 import { loadMachineHarnesses, openThread } from "./threadOpen";
 import { subscribeWorkflows } from "./workflows";
@@ -212,21 +211,15 @@ export function watchMachineConnection(id: string, next: AcpConnection | null): 
   if (!next) {
     machineConnections.delete(id);
     // Its threads stay listed and keep the copy this window drew, read-only: the last replay is
-    // still the thread. A turn that was running there ended with the connection, and the request
-    // it waited on died with it (the engine keeps no pending-permission replay): its card goes
-    // with the turn's own failure rather than holding an answer no connection can carry. A request
-    // on a thread that was not running goes too, for the same reason (`reply` refuses an answer
-    // made in the moment before this runs).
+    // still the thread. A turn running there goes on without this window (`disconnectTurn`). A
+    // request's card goes, as no connection can carry its answer: the engine asks again once the
+    // thread is loaded (`clients_approval.rs`).
     useApp.setState((s) => ({
       connectedHosts: [...machineConnections.keys()],
       threads: Object.fromEntries(
         Object.entries(s.threads).map(([key, t]) => {
           if (splitThreadKey(key).host !== id) return [key, t];
-          if (isRunning(t))
-            return [
-              key,
-              { ...finishTurn(t, "failed", Date.now(), MACHINE_LOST_TURN), enginePhase: undefined },
-            ];
+          if (isRunning(t)) return [key, disconnectTurn(t, s.machineNames[id])];
           return [
             key,
             t.permissions.length || t.enginePhase ? { ...t, permissions: [], enginePhase: undefined } : t,
