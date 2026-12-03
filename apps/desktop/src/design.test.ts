@@ -33,6 +33,8 @@ const SHADOW_CLASS = /(?<![\w-])shadow-([\w-]+)/g;
 const HAND_TIMED_HOVER = /(?<![\w-])transition-colors(?![\w-])/;
 const HAND_MADE_BLUR = /(?<![\w-])backdrop-blur/;
 const HAND_MADE_MENU_ITEM = /data-\[highlighted\]:/;
+const ROW_TITLE_TINT = /truncate text-body font-medium text-fg/;
+const ROW_TINT_MODULE = "ui/sidebarRowStyle.ts";
 // A labelled button is a `Pill` (docs/design.md › Component recipes): its own resting
 // fill plus a `rounded-md`/`lg`/`full` shape is a hand-made one. Whether a tag also has
 // text cannot be told here, so the two class families alone are the signal.
@@ -191,6 +193,8 @@ describe("design system", () => {
         violations.push(`${where} hand-made blur, use the glass: ${line.trim()}`);
       if (HAND_MADE_MENU_ITEM.test(line) && !path.endsWith("primitives.tsx"))
         violations.push(`${where} hand-made menu item, use menuItem: ${line.trim()}`);
+      if (ROW_TITLE_TINT.test(line) && relative(SRC, path) !== ROW_TINT_MODULE)
+        violations.push(`${where} hand-written row title tint, use rowTitleTint: ${line.trim()}`);
     });
   }
 
