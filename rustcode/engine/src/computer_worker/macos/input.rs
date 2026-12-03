@@ -63,7 +63,6 @@ impl Drop for PointerReturn {
     fn drop(&mut self) {
         let Some(point) = self.0 else { return };
         std::thread::sleep(POINTER_RETURN_DELAY);
-        super::ui::acting();
         // SAFETY: neither call has preconditions.
         unsafe {
             ffi::CGWarpMouseCursorPosition(point);

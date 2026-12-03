@@ -24,8 +24,10 @@ pub const ACTIONS: [&str; 4] = [
 /// result. Nothing is added when the window cannot be captured.
 pub(super) async fn attach(op: &Op, result: &mut Value, cancel: &CancellationToken) {
     let (pid, window_id) = match op {
-        Op::Click { pid, window_id, .. } | Op::Scroll { pid, window_id, .. } => (*pid, *window_id),
-        Op::Type { pid, .. } | Op::Key { pid, .. } => (*pid, None),
+        Op::Click { pid, window_id, .. }
+        | Op::Scroll { pid, window_id, .. }
+        | Op::Type { pid, window_id, .. }
+        | Op::Key { pid, window_id, .. } => (*pid, *window_id),
         _ => return,
     };
     if !result.is_object() {

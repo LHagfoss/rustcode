@@ -475,7 +475,7 @@ const MCP_JOBS_NOTE: &str = "Jobs: `list_scheduled_tasks` lists jobs, and `creat
 /// Where computer use goes, from [`DESKTOP_REMOTE_VERSION`]: a harness's own
 /// computer-use guidance says it is unavailable when its tools are missing,
 /// and a thread on a server then refused to use the user's Mac.
-pub const MCP_COMPUTER_USE_NOTE: &str = "Computer use: to see or use apps on the user's computer (Notes, Finder, any desktop app), use RustCode's `computer_*` tools, even when a harness has no computer-use tools of its own rather than scripting the apps through a shell. Start with `computer_windows`. When the user's computer is another paired machine than this one, such as a Mac reaching a thread on a server, pass its id or name from `list_machines` as `machine`. It needs the RustCode app open there with Desktop control on, and the user approves each app there.";
+pub const MCP_COMPUTER_USE_NOTE: &str = "Computer use: to see or use apps on the user's computer (Notes, Finder, any desktop app), use RustCode's `computer_*` tools, even when a harness has no computer-use tools of its own rather than scripting the apps through a shell. Start with `computer_windows` and pick the app's main window (not small untitled overlays). Prefer `computer_snapshot` (with `query` in large web or Electron windows) and act by ref in the background, checking each action's `after` screenshot before the next step. When the user's computer is another paired machine than this one, such as a Mac reaching a thread on a server, pass its id or name from `list_machines` as `machine`. It needs the RustCode app open there with Desktop control on, and the user approves each app there.";
 
 pub fn mcp_instructions(version: u8) -> &'static str {
     match version {

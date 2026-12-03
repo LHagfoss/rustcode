@@ -66,17 +66,19 @@ pub fn window(pid: i32, window: Option<u32>) -> Option<input::Window> {
 }
 
 fn key_window(pid: i32) -> Option<u32> {
-    ax::Element::app(pid)
-        .ok()
-        .and_then(|app| app.focused())
+    let listed = capture::windows();
+    let app = ax::Element::app(pid).ok();
+    app.as_ref()
+        .and_then(ax::Element::focused)
         .and_then(|element| element.window())
         .and_then(|window| window.window_id())
-        .or_else(|| {
-            capture::windows()
-                .into_iter()
-                .find(|found| found.pid == pid)
-                .map(|found| found.window_id)
+        .filter(|&id| {
+            listed
+                .iter()
+                .any(|window| window.window_id == id && window.is_listable())
         })
+        .or_else(|| app.as_ref().and_then(ax::Element::main_window_id))
+        .or_else(|| capture::largest_window_id(&listed, pid))
 }
 
 fn frontmost_pid() -> Option<i32> {

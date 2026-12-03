@@ -272,7 +272,11 @@ pub struct Element {
 }
 
 /// Read `window`'s tree as indented lines with a ref per element.
-pub fn snapshot(window: &Window, max_elements: usize) -> Result<(Value, Vec<Element>), String> {
+pub fn snapshot(
+    window: &Window,
+    max_elements: usize,
+    query: Option<&str>,
+) -> Result<(Value, Vec<Element>), String> {
     let app = application(window.pid)?;
     let root = top_level(&app, window)?;
     let max_elements = max_elements.min(MAX_ELEMENTS);
@@ -306,13 +310,16 @@ pub fn snapshot(window: &Window, max_elements: usize) -> Result<(Value, Vec<Elem
         };
         let quiet = QUIET.contains(&role.as_str()) && label.is_none() && value.is_none();
         let child_depth = if quiet { depth } else { depth + 1 };
-        if !quiet {
-            let mut line = format!(
-                "{}[e{}] {}",
-                "  ".repeat(depth),
-                refs.len() + 1,
-                role_title(&role)
-            );
+        let title = role_title(&role);
+        if !quiet
+            && crate::computer_worker::matches_query(
+                query,
+                &title,
+                label.as_deref(),
+                value.as_deref(),
+            )
+        {
+            let mut line = format!("{}[e{}] {}", "  ".repeat(depth), refs.len() + 1, title);
             if let Some(label) = &label {
                 line.push_str(&format!(" \"{label}\""));
             }
