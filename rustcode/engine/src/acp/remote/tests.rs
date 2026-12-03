@@ -5,7 +5,7 @@ use serde_json::json;
 
 use crate::remote::{
     ReceiptState, RemoteOperation, RemoteRequest, RemoteResult, RemoteSessionInfo,
-    SessionCloseReason, SessionRegistration,
+    SessionRegistration,
 };
 use crate::remote_gateway::address::ConnectionPath;
 use crate::remote_gateway::control::{ConnectionSummary, DeviceSummary};
