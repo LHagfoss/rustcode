@@ -1437,6 +1437,11 @@ async fn dispatch_request(
             .await;
             responder.respond(answer)
         }
+        "_rustcode/session/access" => {
+            let request: clients::access::SessionAccessRequest = parse_params(params)?;
+            server.clients.change_access(&request);
+            responder.respond(serde_json::json!({}))
+        }
         "session/prompt" => {
             let server = server.clone();
             let mut request: PromptRequest = parse_params(params)?;
@@ -1474,15 +1479,9 @@ async fn dispatch_request(
             );
             // The access the client runs this thread at, kept where the
             // engine reads it with no app attached (orchestration/local_threads.rs).
-            if let Some(access) = request
-                .meta
-                .as_ref()
-                .and_then(|meta| meta.get("rustcode"))
-                .and_then(|rustcode| rustcode.get("access"))
-                .and_then(serde_json::Value::as_str)
-            {
-                crate::sessions::save_session_access(&session_id, access);
-            }
+            server
+                .clients
+                .prompt_access(&session_id, request.meta.as_ref());
             if let Some(external) = harnesses::get(&server.external, &session_id).await {
                 // The access level the client runs the thread at: a harness that
                 // sandboxes its own shell leaves the sandbox for Full access.

@@ -1,7 +1,7 @@
 use super::clients::SessionClients;
 use agent_client_protocol::schema::v1::{
     PermissionOption, PermissionOptionKind, RequestPermissionOutcome, RequestPermissionRequest,
-    ToolCallUpdate, ToolCallUpdateFields,
+    RequestPermissionResponse, ToolCallUpdate, ToolCallUpdateFields,
 };
 use std::sync::Arc;
 #[derive(Debug, PartialEq, Eq)]
@@ -330,6 +330,20 @@ fn confirmation_response(
     }
 }
 
+/// Approve `tool`: by the thread's access where that covers it, else by asking.
+/// A tool that always asks is never covered by the access.
+async fn ask_for_tool(
+    clients: &SessionClients,
+    tool: &str,
+    request: RequestPermissionRequest,
+) -> Result<RequestPermissionResponse, agent_client_protocol::Error> {
+    if crate::tools::always_asks(tool) {
+        clients.request_approval(request).await
+    } else {
+        clients.approve_tool(request).await
+    }
+}
+
 /// Asks the client to approve a call that runs outside the turn policy, such
 /// as a subagent's tool call, through `session/request_permission`. The
 /// terminal shows these in its approval modal; an ACP client never sees that
@@ -369,7 +383,7 @@ pub(crate) fn external_tool_approver(
                 permission_options(&call),
             );
             let started = std::time::Instant::now();
-            let response = clients.request_approval(request).await;
+            let response = ask_for_tool(&clients, &call.name, request).await;
             let choice = response
                 .as_ref()
                 .map_or(PermissionChoice::Reject, |response| {
@@ -481,7 +495,7 @@ impl crate::network::policy::TurnPolicy for AcpPolicy {
                     .begin_user_wait(std::time::Instant::now());
                 let wait_started = std::time::Instant::now();
                 let waiting = crate::threads::status::waiting(&session_id);
-                let response = clients.request_approval(request).await;
+                let response = ask_for_tool(&clients, &call.name, request).await;
                 drop(waiting);
                 let wait = wait_started.elapsed();
                 record_approval_wait(&mut *state.lock().await, wait);
