@@ -25,7 +25,7 @@ import {
   toggleFavourite,
   writeModelHistory,
 } from "../lib/modelHistory";
-import { modelIconHarness, modelTitle, usageModelId } from "../lib/modelNames";
+import { modelIconHarness, modelTitle, usageModelId, withoutProviderTag } from "../lib/modelNames";
 import { matchModels } from "../lib/modelSearch";
 import {
   concreteModels,
@@ -209,7 +209,7 @@ function catalogModelName(model: Choice): string {
 /** Clean up known ids while respecting model names supplied by the catalog. */
 export function modelDisplayName(model: Choice): string {
   const name = catalogModelName(model);
-  return name === model.value ? (modelName(name) ?? name) : modelTitle(name);
+  return name === model.value ? (modelName(name) ?? name) : modelTitle(withoutProviderTag(name, model.value));
 }
 
 /**
@@ -1244,7 +1244,7 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
   const catalogName = models.find((item) => item.value === model)?.name;
   const displayName =
     catalogName && catalogName !== model
-      ? modelTitle(catalogName)
+      ? modelTitle(withoutProviderTag(catalogName, model ?? undefined))
       : modelName(usageModelId(providerId, model ?? undefined));
   const label = pillLabel(displayName);
   // Why the current harness's model is not this card's to change (one that picks its own).
