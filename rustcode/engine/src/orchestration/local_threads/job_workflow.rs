@@ -8,7 +8,9 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
-use super::{LoopRunEnd, LoopThread, open_job_engine, start_job_thread};
+use super::loops::{open_job_engine, refusal, start_job_thread};
+use super::policy::Access;
+use super::{LoopRunEnd, LoopThread};
 use crate::acp::workflows::WorkflowStartRequest;
 
 /// How often the run's record is read while it goes.
@@ -68,9 +70,9 @@ pub(crate) async fn run_workflow_thread(
     let (engine, _) = tokio::select! {
         biased;
         _ = cancellation.cancelled() => return WorkflowRunEnd::NotRun(LoopRunEnd::Cancelled { thread_id: None }),
-        opened = open_job_engine(super::Access::Full, None) => match opened {
+        opened = open_job_engine(Access::Full, None) => match opened {
             Ok(engine) => engine,
-            Err(value) => return failed(None, super::refusal(value)),
+            Err(value) => return failed(None, refusal(value)),
         },
     };
     let thread = LoopThread {
