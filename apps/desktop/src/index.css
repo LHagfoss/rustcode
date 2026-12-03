@@ -1559,7 +1559,7 @@
   inset: auto 0 0;
   height: 24px;
 }
-.rc-composer-tray > * {
+.rc-composer-tray > :not(.rc-composer-edge) {
   position: relative;
   z-index: 1;
 }
@@ -1569,13 +1569,12 @@
     --rc-composer-wait: 140ms;
   }
   .rc-chat-column:has(
-    .rc-composer-docked .rc-composer-edge:hover,
-    .rc-composer-docked .rc-composer-dock:hover,
+    .rc-composer-docked[data-footer-revealed],
     .rc-composer-docked .rc-composer-footer [aria-expanded="true"]
   ),
   :root[data-keyboard-nav] .rc-chat-column:has(.rc-composer-docked .rc-composer-footer :focus-visible) {
     --rc-composer-lift: 28px;
-    --rc-composer-wait: 60ms;
+    --rc-composer-wait: 0ms;
   }
   .rc-chat-column > .rc-lane-stack {
     margin-bottom: var(--rc-composer-lift);

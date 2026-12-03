@@ -65,6 +65,12 @@ test("keeps an open thread's footer behind the composer until its bottom edge is
 
   await main.locator(".rc-composer-edge").hover();
   await expect(footer).toHaveCSS("translate", "0px");
+  await main.getByRole("button", { name: "Attach and more" }).hover();
+  await expect(footer).toHaveCSS("translate", "0px");
   await main.getByRole("button", { name: /^Permissions/ }).click();
   await expect(page.getByRole("menuitemradio", { name: /^Ask/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await main.getByRole("heading", { name: "Give the settings panel a search field" }).hover();
+  await expect(footer).toHaveCSS("translate", "0px -36px");
 });

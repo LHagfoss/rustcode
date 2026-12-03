@@ -1135,9 +1135,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
 - **Composer strip:** what the thread works in and what it is allowed to do
   sit under the card instead of in its glass (`.rc-composer-footer`). On a new thread it is always
   shown, as plain controls with no fill. In an open thread it is a 36px tray (28px controls, 4px
-  above and below) inset 8px each side and hidden behind the card. Hovering the card's bottom 24px
+  above and below) inset 8px each side and hidden behind the card. Resting 120ms on the card's bottom 24px
   (its buttons aside) or the gap under it, tabbing to a control or opening one of its menus lifts
-  the composer 28px over the transcript and slides the tray out over 220ms; leaving slides it back.
+  the composer 28px over the transcript and slides the tray out over 220ms; it slides back once the
+  pointer leaves the whole composer, so a button never drops from under it.
   The transcript keeps 28px more room at its end, so it never moves and no line is covered.
   Without a hover pointer it is always shown; `text-callout` in `fg-muted`, 14px icons, `gap-4`
   between the groups. The thread's folder, its worktree toggle and its branch chip are on
