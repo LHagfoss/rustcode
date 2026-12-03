@@ -264,7 +264,7 @@ export function App() {
           whatever view is open (ui/WindowControls.tsx). macOS's traffic lights and Linux's
           native title bar draw themselves.
         */}
-        <WindowControls className="absolute top-0 right-0 z-40" />
+        <WindowControls />
         <div data-tauri-drag-region className="flex h-full w-full overflow-hidden bg-sidebar-glass">
           <Sidebar />
           <div className="rc-main-panel relative flex min-w-0 flex-1 overflow-hidden bg-bg">
