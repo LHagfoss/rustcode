@@ -18,8 +18,9 @@
 //!   (`pkexec dpkg -i` without apt-get), then the app reopens.
 //! - Windows (an NSIS install, `uninstall.exe` beside the app): the setup is
 //!   run silently with the flags Tauri's NSIS template reads (`/S /UPDATE
-//!   /R`: no UI, keep the install, start the app again), and this process
-//!   quits so the installer can replace its files.
+//!   /R`: no UI, keep the install, start the app again) by a hidden waiter
+//!   once this process has quit (`update_windows`), so the installer never
+//!   kills an app that is still shutting down.
 //!
 //! Any other copy (Flatpak, a folder it cannot write) reports the
 //! release and opens its page instead.
@@ -981,16 +982,26 @@ fn install_package(
             // OS clears its temp directory) unless it could not start.
             let started = std::fs::write(&setup, bytes)
                 .map_err(|e| e.to_string())
-                .and_then(|()| run_installer(&setup));
+                .and_then(|()| crate::update_windows::start_setup_after_exit(&setup, &NSIS_ARGS));
             if started.is_err() {
                 let _ = std::fs::remove_dir_all(&work);
             }
-            return started.map(|()| app.exit(0));
+            return started.map(|()| quit_for_update(app));
         }
         Install::ReadOnly(_) | Install::Manual => Err("This copy cannot update itself.".into()),
     };
     let _ = std::fs::remove_dir_all(&work);
-    result.map(|()| app.exit(0))
+    result.map(|()| quit_for_update(app))
+}
+
+/// Hides every window, then quits. Quitting stops the engine first, which can
+/// take seconds; a window left on screen meanwhile shows as "Not Responding".
+fn quit_for_update(app: &AppHandle) {
+    use tauri::Manager;
+    for window in app.webview_windows().values() {
+        let _ = window.hide();
+    }
+    app.exit(0);
 }
 
 /// A new folder only this user can enter, for a download that is about to be
@@ -1280,20 +1291,6 @@ fn install_deb(deb: &Path) -> Result<(), String> {
 /// skip the pages, `/R` start the app again once it is done (silent and
 /// passive installs only).
 const NSIS_ARGS: [&str; 3] = ["/S", "/UPDATE", "/R"];
-
-/// Runs the NSIS setup silently and leaves it running: the caller quits so it
-/// can replace the app's files, and it reopens the app when it is done. The
-/// path is passed as one argument, never through a shell.
-fn run_installer(setup: &Path) -> Result<(), String> {
-    crate::process::command(setup)
-        .args(NSIS_ARGS)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .map(drop)
-        .map_err(|e| format!("Could not start the installer: {e}"))
-}
 
 /// Tries one download makes before the install gives up: a network that drops
 /// for a moment, or a server that answers 5xx, is tried again after these waits.
@@ -1592,7 +1589,7 @@ rm -rf "$4""#;
         .stderr(std::process::Stdio::null())
         .spawn()
         .map_err(|e| e.to_string())?;
-    app.exit(0);
+    quit_for_update(app);
     Ok(())
 }
 
