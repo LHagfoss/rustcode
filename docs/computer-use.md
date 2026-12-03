@@ -235,26 +235,35 @@ machine asks for are not kept on the computer that took them.
 1. `computer_windows` lists on-screen windows with their `window_id` and `pid`.
    On macOS it omits WindowManager icon and gesture overlays and windows
    smaller than two points on either side.
-2. `computer_snapshot` reads one window's accessibility tree. Each element gets
-   a ref such as `e12`. Password fields are marked and their values never
-   listed; everything read is wrapped as untrusted screen content.
+2. `computer_snapshot` reads one window's accessibility tree (defaulting to
+   the app's main or largest window when `window_id` is omitted). Each element
+   gets a ref such as `e12`. Pass `query` for a case-insensitive substring
+   filter on role, label or value when a large browser or Electron window
+   truncates. Password fields are marked and their values never listed;
+   everything read is wrapped as untrusted screen content.
 3. `computer_click`, `computer_type` and `computer_scroll` act on a ref, and
    the app works behind the user's windows: the user's pointer, keyboard focus
    and front window stay theirs. A click presses the element through
-   Accessibility when it can. Otherwise clicks, keys and typing are posted to
-   the app's process through WindowServer (`SLEventPostToPid`), after its
-   window is made key without being raised; keyboard events carry the
-   authentication message Chromium asks for, and a left click is preceded by a
-   move and an off-screen press, so Chromium and Electron apps (Discord, Slack,
-   Chrome, VS Code) take it as a real gesture. If the target brings itself to
-   the front anyway, the app the user was in goes back in front. This is Cua
-   Driver's recipe (MIT) on private interfaces; when they are missing the
-   public per-process post is used. Only when an app still ignores the input
-   does the agent pass `foreground: true`, which brings the app to the front
-   and sends the input through the system's own input stream (it takes focus;
-   a click or scroll moves the user's pointer for the moment and puts it back
-   where it was). Foreground input is approved separately
-   from background control of the same app.
+   Accessibility when it can (falling back to a background click if `AXPress`
+   is unsupported, or noting when an element vanished mid-press so a closed
+   sheet is not clicked twice). When `computer_type` targets a ref whose
+   `AXFocused` attribute does not take in Chromium or Electron, it clicks the
+   element in the background first to move focus there. Otherwise clicks, keys
+   and typing are posted to the app's process through WindowServer
+   (`SLEventPostToPid`), after its window is made key without being raised;
+   keyboard events carry the authentication message Chromium asks for, and a
+   left click is preceded by a move and an off-screen press, so Chromium and
+   Electron apps (Discord, Slack, Chrome, VS Code) take it as a real gesture.
+   `computer_type` and `computer_key` also accept an optional `window_id` to
+   keep focus and the `after` capture on that window. If the target brings
+   itself to the front anyway, the app the user was in goes back in front.
+   This is Cua Driver's recipe (MIT) on private interfaces; when they are
+   missing the public per-process post is used. Only when an app still ignores
+   the input does the agent pass `foreground: true`, which brings the app to
+   the front and sends the input through the system's own input stream (it
+   takes focus; a click or scroll moves the user's pointer for the moment and
+   puts it back where it was). Foreground input is approved separately from
+   background control of the same app.
 4. The answer to `computer_click`, `computer_type`, `computer_key` and
    `computer_scroll` carries `after` when the window can be captured. It uses
    the action's window when available, the app's main window for macOS
@@ -291,11 +300,11 @@ drawn by RustCode in a click-through window that screen captures leave out.
 
 The agent's cursor glides to each target on a short eased arc (longer moves
 take longer, up to about 0.7 s), starting from the user's pointer the first
-time, and shrinks briefly on each click. It then floats gently for half a
-minute and rests where it last acted. It fades away as soon as the user moves
-their pointer or types, and comes back with the agent's next action. After
-the app restarts it stays hidden until the agent acts again, then glides from
-where it last rested (`<config>/run/cursor-position`). Its outline is Cua
+time, and eases through a brief press on each click. It then floats smoothly
+at 60 fps inside a layer-backed overlay for about 45 seconds before settling
+onto its resting point. Moving your own pointer or typing does not dismiss it.
+After the app restarts it stays hidden until the agent acts again, then glides
+from where it last rested (`<config>/run/cursor-position`). Its outline is Cua
 Driver's default cursor (MIT). Nothing is added to the menu bar.
 Turning the switch off, closing the thread, or revoking `desktop:<thread>`
 through `_rustcode/permissions/revoke` also ends a thread's grants. The worker

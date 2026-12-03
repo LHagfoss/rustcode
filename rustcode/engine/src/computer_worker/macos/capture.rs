@@ -57,6 +57,19 @@ pub fn rect_json(rect: CGRect) -> Value {
     })
 }
 
+/// The largest listable on-screen window belonging to `pid`, skipping tiny
+/// overlays and popups when a larger window is open.
+pub fn largest_window_id(windows: &[Window], pid: i32) -> Option<u32> {
+    windows
+        .iter()
+        .filter(|window| window.pid == pid && window.is_listable())
+        .max_by(|a, b| {
+            let area = |window: &Window| window.bounds.size.width * window.bounds.size.height;
+            area(a).total_cmp(&area(b))
+        })
+        .map(|window| window.window_id)
+}
+
 /// The windows on screen, front to back, without menus, the Dock or this worker's own.
 pub fn windows() -> Vec<Window> {
     let own = std::process::id() as i64;
@@ -303,4 +316,32 @@ fn encode_png(
         .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
         .map_err(|e| e.to_string())?;
     Ok((png, width, height))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample(window_id: u32, pid: i32, app: &str, width: f64, height: f64) -> Window {
+        Window {
+            window_id,
+            pid,
+            app: app.into(),
+            title: None,
+            bounds: CGRect::new(0.0, 0.0, width, height),
+        }
+    }
+
+    #[test]
+    fn largest_window_prefers_main_window_over_small_helper_or_tiny_overlay() {
+        let windows = vec![
+            sample(10, 42, "Discord", 1.0, 1.0),
+            sample(11, 42, "Discord", 201.0, 175.0),
+            sample(12, 42, "Discord", 1400.0, 900.0),
+            sample(13, 99, "Aside", 2000.0, 1200.0),
+        ];
+        assert_eq!(largest_window_id(&windows, 42), Some(12));
+        assert_eq!(largest_window_id(&windows, 99), Some(13));
+        assert_eq!(largest_window_id(&windows, 7), None);
+    }
 }

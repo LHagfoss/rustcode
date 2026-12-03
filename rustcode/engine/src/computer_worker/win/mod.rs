@@ -70,10 +70,17 @@ pub fn handle(op: Op) -> Result<Value, String> {
             pid,
             window_id,
             max_elements,
+            query,
         } => {
             let window = window_of(pid, window_id)?;
             let limit = max_elements.unwrap_or(300).clamp(1, MAX_ELEMENTS);
-            let (answer, elements) = uia::snapshot(window, pid, listing::window_id(window), limit)?;
+            let (answer, elements) = uia::snapshot(
+                window,
+                pid,
+                listing::window_id(window),
+                limit,
+                query.as_deref(),
+            )?;
             STATE.with(|state| {
                 state
                     .borrow_mut()
@@ -110,18 +117,24 @@ pub fn handle(op: Op) -> Result<Value, String> {
         Op::Type {
             pid,
             element,
+            window_id,
             text,
             foreground,
-        } => type_text(pid, element, &text, foreground),
+        } => type_text(pid, element, window_id, &text, foreground),
         Op::Key {
             pid,
             key,
+            window_id,
             foreground,
         } => {
             let combo = keys::parse(&key, input::layout)?;
-            let window = window_of(pid, None)?;
+            let window = window_of(pid, window_id)?;
             input::key(target(window, foreground)?, &combo)?;
-            Ok(json!({"pressed": key, "how": how(foreground)}))
+            Ok(json!({
+                "pressed": key,
+                "how": how(foreground),
+                "window_id": listing::window_id(window),
+            }))
         }
         Op::Scroll {
             pid,
@@ -351,6 +364,7 @@ fn click(
 fn type_text(
     pid: i32,
     element: Option<String>,
+    window_id: Option<u32>,
     text: &str,
     foreground: bool,
 ) -> Result<Value, String> {
@@ -370,19 +384,32 @@ fn type_text(
             Ok(false)
         })?;
         if appended {
-            return Ok(json!({"typed": text.chars().count(), "how": "accessibility"}));
+            let capture_window = window_id.or_else(|| snapshot_window(pid).map(listing::window_id));
+            return Ok(json!({
+                "typed": text.chars().count(),
+                "how": "accessibility",
+                "window_id": capture_window,
+            }));
         }
         if foreground {
-            let (point, window) = target_point(pid, Some(element), None, None, None)?;
+            let (point, window) = target_point(pid, Some(element), window_id, None, None)?;
             let target = target(window, true)?;
             input::click(target, point, false, 1)?;
             input::type_text(target, None, text)?;
-            return Ok(json!({"typed": text.chars().count(), "how": how(true)}));
+            return Ok(json!({
+                "typed": text.chars().count(),
+                "how": how(true),
+                "window_id": listing::window_id(window),
+            }));
         }
     }
-    let window = match element.as_ref().and(snapshot_window(pid)) {
-        Some(window) if live(window, pid) => window,
-        _ => window_of(pid, None)?,
+    let window = if window_id.is_some() {
+        window_of(pid, window_id)?
+    } else {
+        match element.as_ref().and(snapshot_window(pid)) {
+            Some(window) if live(window, pid) => window,
+            _ => window_of(pid, None)?,
+        }
     };
     let target = target(window, foreground)?;
     let focused_secure = match target {
@@ -395,5 +422,9 @@ fn type_text(
         return Err("The focused field is a password field; hand it to the user instead".into());
     }
     input::type_text(target, into, text)?;
-    Ok(json!({"typed": text.chars().count(), "how": how(foreground)}))
+    Ok(json!({
+        "typed": text.chars().count(),
+        "how": how(foreground),
+        "window_id": listing::window_id(window),
+    }))
 }

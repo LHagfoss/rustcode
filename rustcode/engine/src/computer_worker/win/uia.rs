@@ -46,6 +46,7 @@ pub fn snapshot(
     pid: i32,
     window_id: u32,
     max_elements: usize,
+    query: Option<&str>,
 ) -> Result<(Value, Vec<Element>), String> {
     let automation = automation()?;
     // SAFETY: COM calls on this thread's client; failures come back as errors.
@@ -114,7 +115,14 @@ pub fn snapshot(
         };
         let quiet = QUIET.contains(&role) && label.is_none() && value.is_none();
         let child_depth = if quiet { depth } else { depth + 1 };
-        if !quiet {
+        if !quiet
+            && crate::computer_worker::matches_query(
+                query,
+                role,
+                label.as_deref(),
+                value.as_deref(),
+            )
+        {
             let mut line = format!("{}[e{}] {}", "  ".repeat(depth), refs.len() + 1, role);
             if let Some(label) = &label {
                 line.push_str(&format!(" \"{label}\""));

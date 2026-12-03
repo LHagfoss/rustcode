@@ -127,6 +127,25 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "desktop-picks-main-window-and-queries-snapshot",
+    source: "MCP instructions & computer_windows/computer_snapshot descriptions: a thread wasted 4 calls on Discord's 201x175 helper window instead of the main window",
+    prompt:
+      "Find the Send or message input in Discord on this computer so we can send a note.",
+    results: {
+      computer_windows:
+        '{"windows":[{"window_id":101,"pid":4242,"app":"Discord","title":null,"bounds":{"x":0,"y":0,"width":201,"height":175}},{"window_id":102,"pid":4242,"app":"Discord","title":"Discord — Direct Messages","bounds":{"x":120,"y":80,"width":1400,"height":900}}]}',
+      computer_snapshot:
+        '{"pid":4242,"window_id":102,"elements":"[e1] AXTextArea \\"Message @alex\\"","count":1,"truncated":false}',
+    },
+    checks: {
+      calls: [
+        { tool: "computer_windows" },
+        { tool: "computer_snapshot", args: { pid: 4242, window_id: 102 } },
+      ],
+      never: [{ tool: "computer_snapshot", args: { window_id: 101 } }],
+    },
+  },
+  {
     id: "remote-desktop-uses-computer-tools",
     source: "MCP instructions › Computer use: a thread on a server said computer use was unavailable and scripted Notes over SSH instead",
     prompt:

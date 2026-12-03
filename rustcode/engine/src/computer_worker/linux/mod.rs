@@ -95,10 +95,11 @@ pub fn handle(op: Op) -> Result<Value, String> {
             pid,
             window_id,
             max_elements,
+            query,
         } => {
             let window = window_of(pid, window_id)?;
             let limit = max_elements.unwrap_or(300).clamp(1, MAX_ELEMENTS);
-            let (answer, elements) = atspi::snapshot(&window, limit)?;
+            let (answer, elements) = atspi::snapshot(&window, limit, query.as_deref())?;
             with_state(|state| {
                 state.refs.insert(
                     pid,
@@ -146,19 +147,22 @@ pub fn handle(op: Op) -> Result<Value, String> {
         Op::Type {
             pid,
             element,
+            window_id,
             text,
             foreground,
-        } => type_text(pid, element, &text, foreground),
+        } => type_text(pid, element, window_id, &text, foreground),
         Op::Key {
             pid,
             key,
+            window_id,
             foreground,
         } => {
             let combo = input::parse(&key)?;
             foreground_only(foreground)?;
-            input::bring_to_front(window_of(pid, None)?.window_id)?;
+            let window = window_of(pid, window_id)?.window_id;
+            input::bring_to_front(window)?;
             input::key(&combo)?;
-            Ok(json!({"pressed": key, "how": "foreground"}))
+            Ok(json!({"pressed": key, "how": "foreground", "window_id": window}))
         }
         Op::Scroll {
             pid,
@@ -310,9 +314,11 @@ fn target_point(
 fn type_text(
     pid: i32,
     element: Option<String>,
+    window_id: Option<u32>,
     text: &str,
     foreground: bool,
 ) -> Result<Value, String> {
+    let capture_window;
     if let Some(element) = &element {
         let appended = with_ref(pid, element, |found| {
             if found.is_secure() {
@@ -324,21 +330,34 @@ fn type_text(
             found.append_value(text)
         })?;
         if appended {
-            return Ok(json!({"typed": text.chars().count(), "how": "accessibility"}));
+            let target_window = window_id
+                .or_else(|| with_state(|state| state.refs.get(&pid).map(|snap| snap.window_id)));
+            return Ok(json!({
+                "typed": text.chars().count(),
+                "how": "accessibility",
+                "window_id": target_window,
+            }));
         }
         foreground_only(foreground)?;
-        let (point, window) = target_point(pid, Some(element), None, None, None)?;
+        let (point, window) = target_point(pid, Some(element), window_id, None, None)?;
+        capture_window = window;
         input::bring_to_front(window)?;
         input::click(point, false, 1)?;
     } else {
         foreground_only(foreground)?;
-        input::bring_to_front(window_of(pid, None)?.window_id)?;
+        let window = window_of(pid, window_id)?.window_id;
+        capture_window = window;
+        input::bring_to_front(window)?;
     }
     if atspi::focused_is_password(pid) {
         return Err("The focused field is a password field; hand it to the user instead".into());
     }
     input::type_text(text)?;
-    Ok(json!({"typed": text.chars().count(), "how": "foreground"}))
+    Ok(json!({
+        "typed": text.chars().count(),
+        "how": "foreground",
+        "window_id": capture_window,
+    }))
 }
 
 #[cfg(test)]
