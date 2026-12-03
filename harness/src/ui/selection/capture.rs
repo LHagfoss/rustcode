@@ -151,10 +151,6 @@ impl TranscriptSelection {
         }
     }
 
-    fn row_key(&self, local_row: usize) -> i64 {
-        self.viewport_top_key + local_row as i64
-    }
-
     /// Captures the painted rows that are not pinned yet.
     ///
     /// Pinned rows are already in `captured`, so a scrolled frame only pays for
