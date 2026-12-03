@@ -14,6 +14,13 @@ merge, clean up, hand off), and the management changes its work needs. It is
 set per thread in the **Permissions** menu under the composer, and for new
 threads in Settings › Permissions › Default access.
 
+The engine answers these itself (`acp/clients_access.rs`), at Ask and Auto-edit
+too for what they cover, so a thread on another machine keeps working while the
+computer that shows it sleeps or is offline. The app tells the engine when the
+access changes during a turn (`_rustcode/session/access`); a change made while
+that machine is unreachable arrives when it reconnects. An app too old to
+report changes is asked for every call, as before.
+
 ## What still asks at Full access
 
 Each of these has one reason, and Settings › Permissions › "Still asks at Full
@@ -61,7 +68,7 @@ on there. A refusal is shown instead, with where to change it.
 | Layer | Code | Covered by Full access |
 | --- | --- | --- |
 | Thread access (built-in harness tools) | `rustcode/engine/src/acp/permissions.rs` | Yes |
-| A harness's approval requests | `acp/permissions.rs` (`external_tool_approver`), `harness/session.rs`, `apps/desktop/src/state/permissions.ts` | Yes |
+| A harness's approval requests | `acp/clients_access.rs`, `acp/permissions.rs` (`external_tool_approver`), `harness/session.rs`, `apps/desktop/src/state/permissions.ts` | Yes |
 | Orchestration hosted by the app | `apps/desktop/src/state/host.ts` (`permitted`) | Yes, except named accounts |
 | Orchestration with no app hosting | `rustcode/engine/src/orchestration/local_threads.rs` | Only at Full; named accounts ask with the thread's card or are refused |
 | Management tools | `rustcode/engine/src/manage.rs` (`gate`) | Asked with the thread's card; with no window, refused with the command to run |

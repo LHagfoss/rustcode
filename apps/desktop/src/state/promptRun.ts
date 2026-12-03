@@ -11,8 +11,8 @@ import {
 import { byActivity, type Harness, Method, parseConfigOptions, permissionCancelled } from "../acp/types";
 import { afterPaint } from "../lib/frame";
 import { titleFrom } from "../lib/title";
+import { promptAccess } from "./accessSync";
 import { refreshAgents } from "./agentActions";
-import { permissionModeOf } from "./approvals";
 import { uploadPromptImages } from "./attachmentTransfer";
 import {
   autoCompactTurnEnded,
@@ -303,7 +303,7 @@ export async function runPrompt(
     // the sandbox for Full access, on this machine and on a remote one alike.
     request._meta = {
       rustcode: {
-        access: permissionModeOf(useApp.getState(), id),
+        ...promptAccess(id),
         ...(options.sender && parseDelivered(text)
           ? {
               origin: {

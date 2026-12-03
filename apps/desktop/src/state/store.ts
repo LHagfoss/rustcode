@@ -35,6 +35,7 @@ import { refreshThemes } from "./themeActions";
 
 export { createTheme, setActiveTheme } from "./themeActions";
 
+import { syncAccess } from "./accessSync";
 import { startAgentPolling } from "./agentActions";
 import { refreshGrants } from "./approvals";
 import { forgetAskedModels, refreshHarnesses } from "./harnessActions";
@@ -736,6 +737,7 @@ async function handshake(): Promise<void> {
       refreshCommands(conn),
       refreshGrants(conn),
     ]);
+    syncAccess();
     // The composer's meter is ready before the first thread opens.
     void refreshPlanCache();
     if (connection === conn) await syncPinsAndSettled(conn);

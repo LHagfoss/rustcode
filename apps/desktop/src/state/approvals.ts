@@ -13,6 +13,7 @@ import {
 } from "../acp/types";
 import { approvalSubject, optionScope, resolvedLine } from "../lib/approval";
 import { type QuestionChoice, shapeQuestionAnswer } from "../lib/questionAnswer";
+import { syncAccess } from "./accessSync";
 import { browserGrantId, parseBrowserGrants, parseGrants } from "./grants";
 import { linkWaitEnded } from "./host";
 import { autoAnswer, type PermissionMode } from "./permissions";
@@ -312,6 +313,7 @@ export function setPermissionMode(threadId: string | undefined, mode: Permission
   set({ permissionModes: modes });
   store(STORAGE.permissionModes, JSON.stringify(modes));
   answerWaiting(threadId);
+  syncAccess();
 }
 
 /** Drop the own access of every thread listed, so each follows its project's default again. */
@@ -339,6 +341,7 @@ function answerWaiting(threadId: string) {
 /** After a default changed: every waiting thread answers what its access now allows. */
 function answerAllowedWaiting() {
   for (const [id, thread] of Object.entries(get().threads)) if (thread.permissions.length) answerWaiting(id);
+  syncAccess();
 }
 
 /** Where a requested secret goes: a dotenv file, the thread's command environment, or both. */

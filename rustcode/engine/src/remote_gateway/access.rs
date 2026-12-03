@@ -79,6 +79,7 @@ pub(super) const THREADS: &[&str] = &[
     "_rustcode/session/stop",
     "_rustcode/session/harness",
     "_rustcode/session/move",
+    "_rustcode/session/access",
     "_rustcode/steer",
     "_rustcode/attachments/upload",
     "_rustcode/project/browse",
@@ -155,6 +156,7 @@ mod tests {
         for method in [
             "session/new",
             "session/prompt",
+            "_rustcode/session/access",
             "_rustcode/steer",
             "_rustcode/session/harness",
             "_rustcode/git/state",
