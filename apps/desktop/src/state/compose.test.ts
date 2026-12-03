@@ -81,6 +81,10 @@ describe("compose", () => {
     expect(promptBlocks("to staging", extras, options)).toEqual([
       { type: "text", text: "Use the deploy skill. to staging" },
     ]);
+    const prefixed = { ...command, name: "/skill:Deploy", action: "skill" };
+    expect(promptBlocks("to staging", { ...emptyExtras, command: prefixed }, options)).toEqual([
+      { type: "text", text: "Use the Deploy skill. to staging" },
+    ]);
   });
 
   test("a typed /name that is no command of RustCode's reaches the harness as typed", () => {

@@ -121,7 +121,7 @@ import { DeclineNotice, sendTip } from "./DeclineNotice";
 import { DictationButton, MicrophoneNotice, useDictation } from "./Dictation";
 import { draftMirror, listContinuation } from "./DraftMirror";
 import { overFolderDrop, overQuestionDrop } from "./folderDropTarget";
-import { ArrowUp, Check, GitBranch, ListEnd, Pencil, Square } from "./icons";
+import { ArrowUp, Check, GitBranch, ListEnd, Pencil, Sparkles, Square } from "./icons";
 import { LinkChip } from "./LinkChip";
 import { MachineSelector } from "./MachineSelector";
 import { ModelPicker } from "./ModelPicker";
@@ -1227,8 +1227,15 @@ export const Composer = memo(function Composer({
             {extras.command && (
               // One line of the field's own height (21px), so the command and its argument read
               // as one entry: the same leading keeps their baselines together.
-              <Tooltip label={extras.command.description}>
-                <span className="mt-1.5 flex h-[21px] shrink-0 items-center rounded-full bg-accent/12 px-2 font-medium font-mono text-caption text-accent leading-[21px] rc-in">
+              <Tooltip
+                label={
+                  extras.command.action === "skill"
+                    ? `Skill · ${extras.command.description}`
+                    : extras.command.description
+                }
+              >
+                <span className="mt-1.5 flex h-[21px] shrink-0 items-center gap-1 rounded-full bg-accent/12 px-2 font-medium font-mono text-caption text-accent leading-[21px] rc-in">
+                  {extras.command.action === "skill" && <Sparkles size={12} aria-hidden />}
                   {extras.command.name}
                 </span>
               </Tooltip>
