@@ -8,7 +8,7 @@
 import { Dialog } from "radix-ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { effortLabel, modelName, plainPath, projectName } from "../acp/types";
-import { modelTitle } from "../lib/modelNames";
+import { modelTitle, withoutProviderTag } from "../lib/modelNames";
 import { DIRECTOR_PROMPT } from "../state/director";
 import { useFleet } from "../state/fleet";
 import { jobMachineTargets, remoteLoopError, runThreadKey, targetKeyOf } from "../state/fleetLoops";
@@ -558,7 +558,10 @@ export function LoopDialog({
   const runModel = chosenModel?.id ?? (draft.model === "default" ? undefined : draft.model);
   const modelOptions = models.map((model) => ({
     value: model.id,
-    label: model.name && model.name !== model.id ? modelTitle(model.name) : (modelName(model.id) ?? model.id),
+    label:
+      model.name && model.name !== model.id
+        ? modelTitle(withoutProviderTag(model.name, model.id))
+        : (modelName(model.id) ?? model.id),
   }));
   if (runModel && !chosenModel) {
     modelOptions.push({ value: runModel, label: modelName(runModel) ?? runModel });

@@ -11,7 +11,7 @@ import {
   type HarnessSnapshot,
   modelName,
 } from "../acp/types";
-import { modelTitle } from "../lib/modelNames";
+import { modelTitle, withoutProviderTag } from "../lib/modelNames";
 import { canOpenTerminal, openInTerminal } from "../lib/native";
 import {
   addRowOpen,
@@ -794,7 +794,10 @@ export function DefaultsForm({
             models.length
               ? models.map((m) => ({
                   value: m.id,
-                  label: m.name && m.name !== m.id ? modelTitle(m.name) : (modelName(m.id) ?? m.id),
+                  label:
+                    m.name && m.name !== m.id
+                      ? modelTitle(withoutProviderTag(m.name, m.id))
+                      : (modelName(m.id) ?? m.id),
                 }))
               : [
                   {
