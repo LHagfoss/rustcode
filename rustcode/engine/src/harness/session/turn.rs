@@ -1,0 +1,215 @@
+//! Turn execution, cancellation, and silence-timeout handling.
+
+use super::helpers::{prepend_text, recorded_prompt_text, waited};
+use super::{CANCEL_GRACE, ExternalSession, Output, OutputSender};
+use crate::harness::watchdog;
+use agent_client_protocol::schema::v1::{ContentBlock, StopReason};
+use std::sync::Arc;
+use tokio::sync::Notify;
+
+impl ExternalSession {
+    /// Run one turn.
+    ///
+    /// Taken on the `Arc` so the turn can follow itself in the client's
+    /// context gauge for as long as it runs (`follow_live_usage`).
+    pub(crate) async fn prompt(
+        self: &Arc<Self>,
+        prompt: Vec<ContentBlock>,
+    ) -> Result<StopReason, String> {
+        let _turn = self.turn.lock().await;
+        // Seen by the idle reaper: no process goes while a turn runs.
+        let _mark = self.idle.begin_turn();
+        // Bounds the turn for a client that opens the thread mid-turn,
+        // however this function returns.
+        let recorded = recorded_prompt_text(&prompt);
+        let _ = self.out.send(Output::TurnStarted(recorded.clone()));
+        struct TurnBound(OutputSender);
+        impl Drop for TurnBound {
+            fn drop(&mut self) {
+                let _ = self.0.send(Output::TurnEnded);
+            }
+        }
+        let _bound = TurnBound(self.out.clone());
+        let _status = crate::threads::status::turn(&self.id);
+        if self.persist {
+            crate::checkpoints::before_turn(&self.id, &self.cwd, &recorded, None).await;
+        }
+        let cancel = Arc::new(Notify::new());
+        *self
+            .cancel
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(Arc::clone(&cancel));
+        let started_at = chrono::Utc::now();
+        let (history_from, usage_revision) = {
+            let transcript = self
+                .transcript
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            (transcript.history.len(), transcript.usage_revision)
+        };
+        // A harness that keeps its token counts in its own log says nothing
+        // about them until the turn ends, so the gauge is fed from the log.
+        // Dropped when this function returns, whichever way the turn leaves.
+        let _poll = self.spawn_live_usage();
+        let result = self.run_turn(prompt, &recorded, &cancel).await;
+        *self
+            .cancel
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = None;
+        self.flush().await;
+        let waiting_background =
+            matches!(result, Ok(StopReason::EndTurn)) && self.progress.background_running();
+        {
+            let mut transcript = self
+                .transcript
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            if self.harness.id == "antigravity" && !waiting_background {
+                for update in transcript.interrupted_tool_updates() {
+                    let _ = self.out.send(Output::Marker(update));
+                }
+            }
+            if waiting_background {
+                transcript.end_reply_keeping_pending();
+            } else {
+                transcript.end_reply();
+            }
+        }
+        if self.harness.id == "antigravity" && !waiting_background {
+            self.flush().await;
+        }
+        self.save_history();
+        self.record_turn_in_data_store(started_at, history_from, usage_revision, &result)
+            .await;
+        result
+    }
+
+    async fn run_turn(
+        &self,
+        prompt: Vec<ContentBlock>,
+        recorded: &str,
+        cancel: &Notify,
+    ) -> Result<StopReason, String> {
+        let adapter = self.ensure_started_for_turn().await?;
+        // The first prompt after a switch carries the conversation so far.
+        let handoff = self.record().handoff_from.and_then(|from| {
+            let transcript = self
+                .transcript
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            crate::harness::handoff::context_for(
+                &transcript.history,
+                &from,
+                &self.harness.id,
+                Some(&self.id),
+            )
+        });
+        self.transcript
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push_user(recorded);
+        self.save_history();
+        let mut prompt = prompt;
+        let handed = handoff.is_some();
+        if let Some(context) = handoff {
+            prepend_text(&mut prompt, context);
+        }
+        // Nothing a finished turn left running still counts against this one.
+        self.progress.begin_turn();
+        // A turn parked in a long build says nothing; its children's CPU does.
+        let _children = adapter
+            .pid()
+            .map(|pid| crate::harness::child_activity::watch(pid, self.out.clone()));
+        let silence = self.silence_timeout();
+        adapter.apply_access(
+            *self
+                .full_access
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()),
+        );
+        let turn = adapter.prompt(prompt);
+        tokio::pin!(turn);
+        let silent = async {
+            match silence {
+                Some(timeout) => self.progress.silence(timeout).await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::pin!(silent);
+        // The turn is polled first, so its request is on the wire before a
+        // cancel that is already waiting goes out.
+        tokio::select! {
+            biased;
+            result = &mut turn => {
+                if !adapter.is_alive() {
+                    self.forget_adapter(&adapter).await;
+                }
+                if handed && result.is_ok() {
+                    self.save_record(|record| record.handoff_from = None);
+                }
+                result
+            }
+            () = cancel.notified() => {
+                let attempt = self
+                    .stop_attempt
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .take();
+                let asked = std::time::Instant::now();
+                adapter.cancel();
+                self.stop_event("stop.harness_cancel", attempt.as_deref(), None, None);
+                let (result, outcome) = match tokio::time::timeout(CANCEL_GRACE, &mut turn).await {
+                    // A harness that answers a cancel with an error has still
+                    // stopped.
+                    Ok(Ok(stop)) => (Ok(stop), "obeyed"),
+                    Ok(Err(_)) => (Ok(StopReason::Cancelled), "errored"),
+                    Err(_) => {
+                        crate::dbg_log!(
+                            "harness {} ignored cancel for {} s; killing it",
+                            self.harness.id,
+                            CANCEL_GRACE.as_secs()
+                        );
+                        adapter.kill();
+                        self.forget_adapter(&adapter).await;
+                        (Ok(StopReason::Cancelled), "killed")
+                    }
+                };
+                self.stop_event(
+                    "stop.harness_stopped",
+                    attempt.as_deref(),
+                    Some(outcome),
+                    Some(asked.elapsed().as_millis() as u64),
+                );
+                result
+            }
+            () = &mut silent => {
+                // Unreachable when the deadline is off: that future never resolves.
+                let timeout = silence.unwrap_or(watchdog::DEFAULT_TIMEOUT);
+                crate::logger::operational_event(
+                    "harness.turn_silent",
+                    serde_json::json!({
+                        "session_id": self.id,
+                        "harness": self.harness.id,
+                        "native_session_id": self.record().native_session_id,
+                        "timeout_ms": timeout.as_millis() as u64,
+                    }),
+                );
+                crate::dbg_log!(
+                    "harness {} sent nothing for {}; killing it",
+                    self.harness.id,
+                    waited(timeout)
+                );
+                // The same teardown a harness that ignores a cancel gets: the
+                // process goes, and the next message starts a new one from the
+                // recorded native session.
+                adapter.kill();
+                self.forget_adapter(&adapter).await;
+                Err(format!(
+                    "No output from {} for {}. Send a message to try again.",
+                    self.harness.name,
+                    waited(timeout)
+                ))
+            }
+        }
+    }
+}
