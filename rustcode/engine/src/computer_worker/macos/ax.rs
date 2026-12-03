@@ -104,6 +104,15 @@ impl Element {
         Ok(ffi::string(value.get()).unwrap_or_default())
     }
 
+    pub fn focus_description(&self) -> Value {
+        json!({
+            "role": self.role().ok(),
+            "label": self.text("AXTitle").filter(|title| !title.is_empty())
+                .or_else(|| self.text("AXDescription"))
+                .map(|label| label.chars().take(200).collect::<String>()),
+        })
+    }
+
     pub fn is_secure(&self) -> bool {
         self.text("AXSubrole").as_deref() == Some("AXSecureTextField")
             || self.text("AXRole").as_deref() == Some("AXSecureTextField")
@@ -188,6 +197,10 @@ impl Element {
     /// The element of the app that has keyboard focus.
     pub fn focused(&self) -> Option<Element> {
         self.element("AXFocusedUIElement")
+    }
+
+    pub fn main_window_id(&self) -> Option<u32> {
+        self.element("AXMainWindow")?.window_id()
     }
 
     /// The window that contains this element.

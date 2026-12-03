@@ -10,7 +10,7 @@ use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
 const SETTLE: Duration = Duration::from_millis(400);
-const LIMIT: Duration = Duration::from_secs(10);
+const LIMIT: Duration = Duration::from_secs(3);
 
 /// The tools whose answer carries the window after the action.
 pub const ACTIONS: [&str; 4] = [
@@ -31,25 +31,52 @@ pub(super) async fn attach(op: &Op, result: &mut Value, cancel: &CancellationTok
     if !result.is_object() {
         return;
     }
-    tokio::select! {
-        () = tokio::time::sleep(SETTLE) => {}
-        () = cancel.cancelled() => return,
-    }
-    let window_id = match window_id {
-        Some(id) => id,
-        None => match first_window(pid, cancel).await {
+    let mut latest = None;
+    let capture = async {
+        let window_id = window_id.or_else(|| result.get("window_id")?.as_u64()?.try_into().ok());
+        let window_id = match window_id {
             Some(id) => id,
-            None => return,
-        },
+            None => match main_window(pid, cancel).await {
+                Some(id) => id,
+                None => return,
+            },
+        };
+        let mut stable_since = tokio::time::Instant::now();
+        loop {
+            tokio::time::sleep(SETTLE).await;
+            let Ok(shot) =
+                desktop_worker::call(Op::Screenshot { pid, window_id }, LIMIT, cancel).await
+            else {
+                return;
+            };
+            if shot.get("data").and_then(Value::as_str).is_none() {
+                return;
+            }
+            let stable = latest
+                .as_ref()
+                .is_some_and(|previous: &Value| same_frame(previous, &shot));
+            latest = Some(shot);
+            if !stable {
+                stable_since = tokio::time::Instant::now();
+            } else if stable_since.elapsed() >= SETTLE {
+                return;
+            }
+        }
     };
-    if let Ok(shot) = desktop_worker::call(Op::Screenshot { pid, window_id }, LIMIT, cancel).await
-        && shot.get("data").and_then(Value::as_str).is_some()
-    {
+    tokio::select! {
+        _ = cancel.cancelled() => return,
+        _ = tokio::time::timeout(LIMIT, capture) => {}
+    }
+    if let Some(shot) = latest {
         result["after"] = shot;
     }
 }
 
-async fn first_window(pid: i32, cancel: &CancellationToken) -> Option<u32> {
+fn same_frame(previous: &Value, current: &Value) -> bool {
+    previous["data"] == current["data"] && previous["bounds"] == current["bounds"]
+}
+
+async fn main_window(pid: i32, cancel: &CancellationToken) -> Option<u32> {
     let listed = desktop_worker::call(Op::Windows, LIMIT, cancel)
         .await
         .ok()?;
@@ -57,13 +84,24 @@ async fn first_window(pid: i32, cancel: &CancellationToken) -> Option<u32> {
 }
 
 fn window_of(listed: &Value, pid: i32) -> Option<u32> {
-    listed
+    let mut candidates = listed
         .get("windows")?
         .as_array()?
         .iter()
-        .find(|window| window.get("pid").and_then(Value::as_i64) == Some(i64::from(pid)))
-        .and_then(|window| window.get("window_id")?.as_u64())
-        .and_then(|id| u32::try_from(id).ok())
+        .filter(|window| window.get("pid").and_then(Value::as_i64) == Some(i64::from(pid)))
+        .filter_map(|window| {
+            let id = u32::try_from(window.get("window_id")?.as_u64()?).ok()?;
+            let bounds = &window["bounds"];
+            let area = bounds["width"].as_f64().unwrap_or_default()
+                * bounds["height"].as_f64().unwrap_or_default();
+            Some((id, area))
+        });
+    let first = candidates.next()?;
+    let (id, _) = candidates.fold(
+        first,
+        |best, next| if next.1 > best.1 { next } else { best },
+    );
+    Some(id)
 }
 
 /// An action's answer split into its text, without the image data, and the
@@ -109,14 +147,28 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn an_action_without_a_window_id_uses_the_apps_first_window() {
+    fn an_action_without_a_window_id_skips_a_small_popup() {
         let listed = json!({"windows": [
             {"pid": 7, "window_id": 11},
-            {"pid": 9, "window_id": 21},
-            {"pid": 9, "window_id": 22},
+            {"pid": 9, "window_id": 21, "bounds": {"width": 1700, "height": 150}},
+            {"pid": 9, "window_id": 22, "bounds": {"width": 1700, "height": 900}},
         ]});
-        assert_eq!(window_of(&listed, 9), Some(21));
+        assert_eq!(window_of(&listed, 9), Some(22));
         assert_eq!(window_of(&listed, 3), None);
+    }
+
+    #[test]
+    fn a_frame_change_includes_pixel_or_window_geometry_changes() {
+        let first = json!({"data": "first", "bounds": {"x": 1}});
+        assert!(same_frame(&first, &first));
+        assert!(!same_frame(
+            &first,
+            &json!({"data": "next", "bounds": {"x": 1}})
+        ));
+        assert!(!same_frame(
+            &first,
+            &json!({"data": "first", "bounds": {"x": 2}})
+        ));
     }
 
     #[test]
