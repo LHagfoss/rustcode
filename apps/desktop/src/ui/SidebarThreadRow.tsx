@@ -129,7 +129,13 @@ import {
   surfaceCollisionPadding,
   Tooltip,
 } from "./primitives";
-import { SIDEBAR_ROW_CURRENT, SIDEBAR_ROW_LIFTED, SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
+import {
+  rowMarkTint,
+  rowTitleTint,
+  SIDEBAR_ROW_CURRENT,
+  SIDEBAR_ROW_LIFTED,
+  SIDEBAR_ROW_RADIUS,
+} from "./sidebarRowStyle";
 import { ThreadHoverCard } from "./ThreadHoverCard";
 import { ThreadQuickActions } from "./ThreadQuickActions";
 
@@ -900,14 +906,8 @@ export const ThreadRow = memo(function ThreadRow({
   const lit = selected || !!context;
   // What wants you reads strong; what works, waits or has been read recedes until hovered.
   const wantsYou = !!request || fresh || failed || back || lit || picked;
-  const markTint = cx(
-    "transition-opacity duration-150 ease-snappy",
-    wantsYou ? "opacity-100" : "opacity-60 group-hover:opacity-100",
-  );
-  // One weight for every title, whatever the thread is doing: the status word says that.
-  const titleTint = compact
-    ? cx("min-w-0 flex-1 truncate text-body", lit ? "text-fg" : "text-fg-muted")
-    : "min-w-0 flex-1 truncate text-body font-medium text-fg";
+  const markTint = rowMarkTint(!!wantsYou);
+  const titleTint = rowTitleTint(!!compact, !!lit);
   const fromText = from ? originText(from) : undefined;
   // Line 2's end: the harness mark with its model, never cut.
   const modelMark = (model || harnessName) && (
@@ -1219,8 +1219,8 @@ export const PendingRow = memo(function PendingRow({
           {/* The thread row's grid, so a thread being set up is the height and shape it will have. */}
           <span className={cx(ROW_LINE, compact && "col-span-full")}>
             <span className={ROW_LEFT}>
-              <ProjectMark name={project} size={14} className="opacity-60 group-hover:opacity-100" />
-              <span className="min-w-0 flex-1 truncate text-body font-medium text-fg">{pending.title}</span>
+              <ProjectMark name={project} size={14} className={rowMarkTint(selected || !!failure)} />
+              <span className={rowTitleTint(!!compact, selected)}>{pending.title}</span>
             </span>
             {/* Dismiss sits over the slot's end when the setup failed, so the words keep its room. */}
             <span className={cx(ROW_RIGHT, "text-sub text-fg-muted", failure && "pr-6")}>
