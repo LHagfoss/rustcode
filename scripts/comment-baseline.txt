@@ -791,7 +791,13 @@
 7 rustcode/engine/src/acp/projects.rs
 45 rustcode/engine/src/acp/prompt.rs
 5 rustcode/engine/src/acp/questions.rs
-84 rustcode/engine/src/acp/remote.rs
+3 rustcode/engine/src/acp/remote/harness.rs
+13 rustcode/engine/src/acp/remote/host.rs
+9 rustcode/engine/src/acp/remote/manager.rs
+3 rustcode/engine/src/acp/remote/session.rs
+20 rustcode/engine/src/acp/remote/share.rs
+8 rustcode/engine/src/acp/remote/sink.rs
+23 rustcode/engine/src/acp/remote/tests.rs
 1 rustcode/engine/src/acp/rewind.rs
 3 rustcode/engine/src/acp/scheduled.rs
 1 rustcode/engine/src/acp/session.rs
