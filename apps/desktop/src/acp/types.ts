@@ -633,8 +633,10 @@ export interface TurnTiming {
 
 export interface PlanEntry {
   content: string;
-  status: "pending" | "in_progress" | "completed";
+  status: "pending" | "in_progress" | "completed" | "blocked";
   priority?: string;
+  /** Why a blocked step cannot go on (`_meta.rustcode.blockedReason`). */
+  blockedReason?: string;
 }
 
 export interface SlashCommand {
@@ -899,11 +901,18 @@ export function parseSessionUpdate(params: JsonObject): SessionUpdate {
           const content = str(entry?.content);
           if (!content) return [];
           const status = str(entry?.status);
+          const meta = obj(obj(entry?._meta)?.rustcode);
           return [
             {
               content,
-              status: status === "completed" || status === "in_progress" ? status : "pending",
+              status:
+                bool(meta?.blocked) || status === "blocked"
+                  ? "blocked"
+                  : status === "completed" || status === "in_progress"
+                    ? status
+                    : "pending",
               priority: str(entry?.priority),
+              blockedReason: str(meta?.blockedReason),
             },
           ];
         }),

@@ -6,7 +6,7 @@ import { openSettings, showPanel, submit, useApp } from "../../state/store";
 import { relativeAge } from "../../state/threadFormat";
 import { DelegatePreview } from "../DelegateTree";
 import { HarnessIcon } from "../HarnessIcon";
-import { Check, ChevronRight, GitBranch, Laptop } from "../icons";
+import { Check, ChevronRight, CircleAlert, GitBranch, Laptop } from "../icons";
 import { MachineStatsPopover } from "../MachineStatsCard";
 import {
   FOLDED_EVENT,
@@ -220,14 +220,21 @@ function PlanSection({ info, folded, onToggle }: SectionProps) {
                   "mt-px flex size-4 shrink-0 items-center justify-center rounded-full border",
                   entry.status === "completed" && "border-accent bg-accent text-accent-fg",
                   entry.status === "in_progress" && "border-accent",
+                  entry.status === "blocked" && "border-warning text-warning",
                   entry.status === "pending" && "border-border-strong",
                 )}
               >
                 {entry.status === "completed" && <Check size={10} />}
                 {entry.status === "in_progress" && <span className="size-1.5 rounded-full bg-accent" />}
+                {entry.status === "blocked" && <CircleAlert size={10} />}
               </span>
-              <span className={cx("min-w-0", entry.status === "completed" ? "text-fg-muted" : "text-fg")}>
-                {entry.content}
+              <span className="min-w-0">
+                <span className={cx("block", entry.status === "completed" ? "text-fg-muted" : "text-fg")}>
+                  {entry.content}
+                </span>
+                {entry.status === "blocked" && entry.blockedReason && (
+                  <span className="block text-caption text-fg-muted">{entry.blockedReason}</span>
+                )}
               </span>
             </li>
           ))}

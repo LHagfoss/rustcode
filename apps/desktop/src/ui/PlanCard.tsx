@@ -22,9 +22,11 @@ const SHOWN = 220;
 /** The fade under the last line, so a cut-off list reads as continued, not as finished. */
 const FADE = 24;
 
-/** The plan as text, for the clipboard: `- [x] done`, `- [ ] to do`. */
+/** The plan as text, for the clipboard: `- [x] done`, `- [!] blocked`, `- [ ] to do`. */
 export function planText(entries: PlanEntry[]): string {
-  return entries.map((e) => `- [${e.status === "completed" ? "x" : " "}] ${e.content}`).join("\n");
+  return entries
+    .map((e) => `- [${e.status === "completed" ? "x" : e.status === "blocked" ? "!" : " "}] ${e.content}`)
+    .join("\n");
 }
 
 /**
@@ -117,6 +119,7 @@ export function PlanCard({
                     "mt-[7px] size-1.5 shrink-0 rounded-full",
                     entry.status === "completed" && "bg-success",
                     entry.status === "in_progress" && "bg-accent",
+                    entry.status === "blocked" && "bg-warning",
                     entry.status === "pending" && "bg-fill-strong",
                   )}
                 />
@@ -138,6 +141,17 @@ export function PlanCard({
                   </Tooltip>
                 )}
               </div>
+              {entry.status === "blocked" && (
+                <div className="pl-[14px] text-caption text-fg-muted">
+                  {entry.blockedReason ? (
+                    <>
+                      <span className="text-warning">Blocked</span> · {entry.blockedReason}
+                    </>
+                  ) : (
+                    <span className="text-warning">Blocked</span>
+                  )}
+                </div>
+              )}
               {/* What the turn was told while it was on this step: the note it read here. */}
               {notes && (
                 <div className="pl-[14px]">

@@ -5,6 +5,7 @@ import {
   configOptions,
   MOCK_CHECK_RUNS,
   MOCK_DESKTOP_CONTROL,
+  MOCK_PLAN,
   MOCK_PULLS,
   MOCK_REPORTS,
   MOCK_SKILLS,
@@ -2936,11 +2937,7 @@ export class MockEngine {
       else if (/\bagents\b|subagents?/i.test(prompt)) await this.spawnAgents(sid, push, run);
       push({
         sessionUpdate: "plan",
-        entries: [
-          { content: "Find the code", status: "completed", priority: "medium" },
-          { content: "Make the change", status: "in_progress", priority: "medium" },
-          { content: "Run the checks", status: "pending", priority: "low" },
-        ],
+        entries: MOCK_PLAN,
       });
       // A prompt about a plan stops there, with the plan still open: the card at the foot of the
       // transcript has something left to do and offers Implement.
