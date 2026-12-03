@@ -4,6 +4,7 @@ permissions:
     actions: read
 
 name: Build
+run-name: ${{ startsWith(github.ref, 'refs/tags/v') && format('Release {0}', github.ref_name) || github.event_name == 'push' && 'Warm release caches (not a release)' || format('Manual build of {0} (not a release)', github.ref_name) }}
 
 on:
     push:
@@ -490,20 +491,6 @@ jobs:
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-            - name: Start installing Linux build dependencies
-              if: runner.os == 'Linux'
-              shell: bash
-              run: |
-                  (
-                      set +e
-                      sudo apt-get update -o Acquire::Retries=3 -o Acquire::Languages=none \
-                          -o Acquire::IndexTargets::deb::DEP-11::DefaultEnabled=false \
-                          -o Acquire::IndexTargets::deb::CNF::DefaultEnabled=false &&
-                          sudo apt-get install --no-install-recommends -y -o Acquire::Retries=3 \
-                              libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf file
-                      echo "$?" > "$RUNNER_TEMP/cache-apt-status"
-                  ) > "$RUNNER_TEMP/cache-apt.log" 2>&1 < /dev/null &
-
             - name: Set up Bun
               uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
               with:
@@ -522,17 +509,32 @@ jobs:
                   toolchain: stable
 
             - name: Cache the shell crate
+              id: cache
               uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
               with:
                   workspaces: apps/desktop/src-tauri
                   shared-key: desktop-${{ runner.os }}
+
+            - name: Start installing Linux build dependencies
+              if: runner.os == 'Linux' && steps.cache.outputs.cache-hit != 'true'
+              shell: bash
+              run: |
+                  (
+                      set +e
+                      sudo apt-get update -o Acquire::Retries=3 -o Acquire::Languages=none \
+                          -o Acquire::IndexTargets::deb::DEP-11::DefaultEnabled=false \
+                          -o Acquire::IndexTargets::deb::CNF::DefaultEnabled=false &&
+                          sudo apt-get install --no-install-recommends -y -o Acquire::Retries=3 \
+                              libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf file
+                      echo "$?" > "$RUNNER_TEMP/cache-apt-status"
+                  ) > "$RUNNER_TEMP/cache-apt.log" 2>&1 < /dev/null &
 
             - name: Set up mold linker (Linux)
               if: runner.os == 'Linux'
               uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
 
             - name: Finish installing Linux build dependencies
-              if: runner.os == 'Linux'
+              if: runner.os == 'Linux' && steps.cache.outputs.cache-hit != 'true'
               shell: bash
               timeout-minutes: 5
               run: |
@@ -540,7 +542,12 @@ jobs:
                   cat "$RUNNER_TEMP/cache-apt.log"
                   exit "$(cat "$RUNNER_TEMP/cache-apt-status")"
 
+            - name: Fill Bun's install cache
+              working-directory: apps/desktop
+              run: bun install --frozen-lockfile
+
             - name: Compile the app
+              if: steps.cache.outputs.cache-hit != 'true'
               shell: bash
               working-directory: apps/desktop
               run: |
@@ -549,7 +556,6 @@ jobs:
                   if [ "$RUNNER_OS" = Windows ]; then sidecar="$sidecar.exe"; fi
                   printf 'placeholder\n' > "$sidecar"
                   chmod 755 "$sidecar"
-                  bun install --frozen-lockfile
                   bun run bundle:app --no-bundle
 
     # The web app a hub serves to a browser (`bun run build:hub`), the same
