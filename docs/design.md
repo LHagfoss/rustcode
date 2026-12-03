@@ -636,11 +636,15 @@ pointer. Only one tip of a track is ever on screen.
 
 Both sit on `tipSurface` (`elevated rounded-xl text-callout text-fg`, the
 `xl` radius) and share `surfaceCollisionPadding` (8px from the window's
-edges). A tooltip adds `pointer-events-none px-2 py-1 max-w-80`, opens on
-top by default, 8px from its trigger, and flips when there is no room; a
-hover card adds `p-3` and its own width, and takes the pointer only when it
-has controls in it. Controls in the composer open theirs below, clear of the
-box. Inside a popover, hints are secondary text, not tooltips.
+edges). A tooltip adds `pointer-events-none px-2 py-1 max-w-80
+wrap-anywhere`, opens on top by default, 8px from its trigger, and flips
+when there is no room; a hover card adds `p-3` and its own width, and takes
+the pointer only when it has controls in it. Controls in the composer open
+theirs below, clear of the box. Inside a popover, hints are secondary text,
+not tooltips. A tooltip's line stops at 320px and a word wider than that
+breaks inside itself (`wrap-anywhere`) rather than running out of the
+panel: the labels here are paths, branch names and `folder · reason` pairs,
+and a path has no space to break at.
 
 The enter and exit are the popper rule in `index.css` (160 ms
 `--ease-snappy` in, 120 ms `ease-in` out), one motion for every tip: no tip
