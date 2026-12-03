@@ -634,7 +634,7 @@ describe("a remote thread's operations", () => {
     expect(sent().some((frame) => frame.id === 77 && frame.result !== undefined)).toBe(true);
   });
 
-  test("a drop ends the turn waiting on an approval, and its card with it", async () => {
+  test("a drop takes an approval card with it and does not call the turn failed", async () => {
     const { conn } = recordingConnection();
     watchMachineConnection(LINUX, conn);
     await openThread(LINUX_THREAD);
@@ -654,11 +654,12 @@ describe("a remote thread's operations", () => {
 
     watchMachineConnection(LINUX, null);
     const thread = useApp.getState().threads[LINUX_THREAD];
-    // The connection the request arrived on is gone, so the turn ends and the card goes with it,
-    // saying why, rather than holding an answer nothing can carry.
+    // The connection the request arrived on is gone, so the card goes with it. The turn goes on there.
     expect(isRunning(thread)).toBe(false);
     expect(thread?.permissions).toHaveLength(0);
-    expect(thread?.error).toContain("machine disconnected");
+    expect(thread?.error).toBeUndefined();
+    expect(thread?.items.some((item) => item.kind === "turnEnd")).toBe(false);
+    expect(thread?.items.at(-1)).toMatchObject({ kind: "notice", tone: "info" });
     expect(threadOffline(LINUX_THREAD)).toBe(true);
   });
 

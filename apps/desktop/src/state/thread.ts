@@ -893,6 +893,36 @@ export function endTurn(state: ThreadState): ThreadState {
 }
 
 /**
+ * The connection to the machine running this thread's turn went away (this computer slept, the
+ * network dropped). That says nothing about the turn, so it gets no footer and no error: the thread
+ * says what is known, and the machine's own replay takes its place when it is back.
+ */
+export function disconnectTurn(
+  state: ThreadState,
+  machine: string | undefined,
+  now = Date.now(),
+): ThreadState {
+  if (!state.turn) return state;
+  const settled = endTurn(settleEveryWait(state, now));
+  return appendNotice(
+    {
+      ...settled,
+      items: finishAllThoughts(settled.items, now),
+      pendingTurn: undefined,
+      permissions: [],
+      enginePhase: undefined,
+    },
+    `Disconnected from ${machine ?? "the machine"}. A turn running there does not need this computer: the thread catches up when it reconnects.`,
+  );
+}
+
+/** A loaded thread whose engine said a turn runs on it takes that turn up, timed from its start. */
+export function rejoinTurn(state: ThreadState): ThreadState {
+  if (state.turn || !state.enginePhase) return state;
+  return startTurn(state, "rejoined", state.enginePhase.startedAt, usageBaseline(state));
+}
+
+/**
  * What the engine last sampled of the processes the running turn's harness started, or none when
  * they all exited. A sample that arrives after the turn ended belongs to no turn and is dropped.
  */
