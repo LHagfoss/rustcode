@@ -23,9 +23,12 @@ export interface ChildActivity {
  * - `woken`: the engine resumed the turn itself, when the background commands it parked on finished;
  * - `quiet`: the app's own turn (an automatic compaction). It writes no rows, so the answer the user
  *   has not read stays the last thing in the transcript and one notice below it says what the app
- *   did (`applyUpdate`).
+ *   did (`applyUpdate`);
+ * - `rejoined`: a paired machine's turn this window found running when it loaded the thread, after a
+ *   sleep or a dropped connection. No prompt response ends it; the engine's turn phase does
+ *   (`state/rejoinedTurns.ts`).
  */
-export type TurnKind = "user" | "woken" | "quiet";
+export type TurnKind = "user" | "woken" | "quiet" | "rejoined";
 
 /** A running turn: `ThreadState.turn`, absent while the thread is idle. */
 export interface ThreadTurn {
@@ -51,6 +54,10 @@ export function isRunning<T extends { turn?: ThreadTurn }>(
 
 /** Whether the running turn is one the engine resumed itself, not a prompt the app sent. */
 export const isWoken = (thread: { turn?: ThreadTurn } | undefined): boolean => thread?.turn?.kind === "woken";
+
+/** Whether the running turn is a machine's, found running when the thread loaded. */
+export const isRejoined = (thread: { turn?: ThreadTurn } | undefined): boolean =>
+  thread?.turn?.kind === "rejoined";
 
 /** Whether the running turn is the app's own (an automatic compaction). */
 export const isQuiet = (thread: { turn?: ThreadTurn } | undefined): boolean => thread?.turn?.kind === "quiet";

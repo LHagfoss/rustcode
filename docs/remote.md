@@ -1027,6 +1027,14 @@ again on a doubling wait too (`state/machines.ts` `startMachines`, 1 s to
 30 s), so a shell that was still starting up does not leave every machine
 without a connection until a page is opened. A pairing that was refused is not retried:
 nothing changes until it is paired again, and the row says so.
+A turn on a machine does not need this computer. When the connection drops (this
+computer slept, the network went), the open thread says it is disconnected, not
+that the turn failed. On reconnecting the app reads the thread again and takes
+up a turn still running there (`state/thread.ts` `rejoinTurn`): its clock, Stop
+and the queue work as before. A message queued in this app waits for the app to
+be back, and so does an approval. Time this computer slept does not count
+against the two minutes a delegate's machine has to come back.
+
 The connection and the token live in the app's Rust shell
 (`apps/desktop/src-tauri/src/machines.rs`); the page only shows what it is
 told, and the thread count comes from the machine's own `session/list` over
