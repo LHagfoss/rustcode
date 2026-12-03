@@ -28,6 +28,9 @@ docs/superpowers/
 !/docs/remote-protocol/
 !/docs/architecture/
 !/docs/adr/
+!/docs/desktop/
+!/docs/orchestrator/
+!/docs/remote/
 
 # impeccable local state
 .impeccable/

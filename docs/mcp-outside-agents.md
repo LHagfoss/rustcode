@@ -116,7 +116,7 @@ reads them.
 
 ## Other machines through the hub
 
-On a machine that is the fleet's [hub](remote.md#the-hub), an outside agent
+On a machine that is the fleet's [hub](remote/hub-and-relay.md#the-hub), an outside agent
 passes `machine` (an id or name from `list_machines`) to act on a member. The
 call needs the access on the hub as usual, and runs on the member at most at
 the ceiling that member granted the hub, asking in the app there when it asks.
