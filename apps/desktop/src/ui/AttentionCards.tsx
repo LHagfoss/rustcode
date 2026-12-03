@@ -504,13 +504,17 @@ export function ApprovalNotice({
 /**
  * What an answered approval leaves where its card was: one line, tinted by
  * whether it was allowed or declined, held for a moment (state/store.ts
- * `RESOLVED_APPROVAL_MS`) so the answer has a visible result.
+ * `RESOLVED_APPROVAL_MS`) so the answer has a visible result, then faded out
+ * over `RESOLVED_EXIT_MS` before it goes.
  */
 export function ResolvedApprovalBar({ approval }: { approval: ResolvedApproval }) {
   return (
     <section
       aria-label="Answer sent"
-      className="elevated rc-resolve flex min-h-[34px] items-center gap-2 rounded-2xl px-2 py-1"
+      className={cx(
+        "elevated flex min-h-[34px] items-center gap-2 rounded-2xl px-2 py-1",
+        approval.leaving ? "rc-resolve-out" : "rc-resolve",
+      )}
     >
       <span className="ml-1 flex w-[14px] shrink-0 justify-center">
         {approval.allowed ? (

@@ -1482,8 +1482,9 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   `success` for an allow or the `Hand` in `text-fg-muted` for a decline, then
   `Allowed edit src/app.ts · once`, `Allowed cargo test --lib · 1 hour` or
   `Declined git push --force`. It stays `RESOLVED_APPROVAL_MS` (1.8 s) and
-  leaves, so an answer has a visible result instead of a card vanishing under
-  the pointer.
+  then drops away over `RESOLVED_EXIT_MS` (140 ms, `rc-resolve-out`, fade and
+  4px down, `ease-in` as a closing surface is), so an answer has a visible
+  result instead of a card vanishing under the pointer.
 - **Question panel:** a question waiting on the user is a panel over the
   composer (`ui/AttentionCards.tsx` `QuestionCard`, `rc-composer-card px-5 py-4`,
   `rc-in`), sharing the composer's surface, glass, shadow and `--rc-composer-radius`

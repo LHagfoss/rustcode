@@ -46,6 +46,7 @@ export interface ResolvedApproval {
   text: string;
   allowed: boolean;
   at: number;
+  leaving?: boolean;
 }
 
 /**
@@ -112,6 +113,7 @@ export function answerPermission(request: PermissionRequest, option: PermissionO
 
 /** How long an answered card stays as one settled line before it leaves. */
 export const RESOLVED_APPROVAL_MS = 1800;
+export const RESOLVED_EXIT_MS = 140;
 
 /**
  * The card an answer just closed folds into one line in place ("Allowed edit
@@ -136,13 +138,21 @@ function settleLine(request: PermissionRequest, text: string, allowed: boolean) 
     },
   }));
   const timer = setTimeout(() => {
-    resolvedTimers.delete(threadId);
     set((s) => {
       // A later answer replaced it: that one owns the line and its own timer.
-      if (s.resolvedApprovals[threadId]?.rpcId !== request.rpcId) return s;
-      const { [threadId]: _gone, ...rest } = s.resolvedApprovals;
-      return { resolvedApprovals: rest };
+      const current = s.resolvedApprovals[threadId];
+      if (current?.rpcId !== request.rpcId) return s;
+      return { resolvedApprovals: { ...s.resolvedApprovals, [threadId]: { ...current, leaving: true } } };
     });
+    const exit = setTimeout(() => {
+      resolvedTimers.delete(threadId);
+      set((s) => {
+        if (s.resolvedApprovals[threadId]?.rpcId !== request.rpcId) return s;
+        const { [threadId]: _gone, ...rest } = s.resolvedApprovals;
+        return { resolvedApprovals: rest };
+      });
+    }, RESOLVED_EXIT_MS);
+    resolvedTimers.set(threadId, exit);
   }, RESOLVED_APPROVAL_MS);
   resolvedTimers.set(threadId, timer);
 }
