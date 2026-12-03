@@ -538,3 +538,15 @@ export const MOCK_CHECK_RUNS: Record<number, { name: string; status: string }[]>
     { name: "Desktop UI", status: "failed" },
   ],
 };
+
+/** The plan every plain prompt leaves on screen, one step of it blocked. */
+export const MOCK_PLAN: JsonObject[] = [
+  { content: "Find the code", status: "completed", priority: "medium" },
+  { content: "Make the change", status: "in_progress", priority: "medium" },
+  {
+    content: "Run the checks",
+    status: "pending",
+    priority: "low",
+    _meta: { rustcode: { blocked: true, blockedReason: "the CI runner is offline" } },
+  },
+];
