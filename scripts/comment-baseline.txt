@@ -1078,7 +1078,12 @@
 3 rustcode/engine/src/tools/context_archive.rs
 10 rustcode/engine/src/tools/dispatch.rs
 73 rustcode/engine/src/tools/exec.rs
-67 rustcode/engine/src/tools/exec/policy.rs
+5 rustcode/engine/src/tools/exec/policy/allow.rs
+11 rustcode/engine/src/tools/exec/policy/deny.rs
+9 rustcode/engine/src/tools/exec/policy/guards.rs
+24 rustcode/engine/src/tools/exec/policy/read_only.rs
+10 rustcode/engine/src/tools/exec/policy/shell.rs
+5 rustcode/engine/src/tools/exec/policy/tests.rs
 12 rustcode/engine/src/tools/exec/sandbox.rs
 41 rustcode/engine/src/tools/exec_tests.rs
 4 rustcode/engine/src/tools/git.rs
