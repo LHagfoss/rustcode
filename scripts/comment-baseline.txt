@@ -727,7 +727,13 @@
 344 harness/src/ui/tests.rs
 5 harness/src/ui/theme.rs
 25 harness/src/ui/tool_result.rs
-115 harness/src/ui/tool_transcript.rs
+1 harness/src/ui/tool_transcript/action.rs
+25 harness/src/ui/tool_transcript/cache.rs
+34 harness/src/ui/tool_transcript/entry.rs
+23 harness/src/ui/tool_transcript/layout.rs
+29 harness/src/ui/tool_transcript/render.rs
+2 harness/src/ui/tool_transcript/separators.rs
+1 harness/src/ui/tool_transcript/tests.rs
 1 harness/src/ui/transcript.rs
 25 harness/src/ui/visualization.rs
 8 harness/tests/cli_resume.rs
