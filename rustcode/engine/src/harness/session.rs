@@ -218,7 +218,7 @@ impl ExternalSession {
         sink: Arc<dyn ClientSink>,
         persist: bool,
     ) -> Arc<Self> {
-        let (out, mut outputs) = mpsc::unbounded_channel::<Output>();
+        let (out, outputs) = mpsc::unbounded_channel::<Output>();
         let transcript = Arc::new(StdMutex::new(Transcript::new(history)));
         let progress = watchdog::Progress::new();
         let idle = IdleState::share();
