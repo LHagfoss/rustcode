@@ -20,6 +20,7 @@ mod usage;
 
 pub(crate) use adapter::{Adapter, list_models, offline_config_options};
 pub(crate) use helpers::{account_config_dir, prepend_text, prompt_text, recorded_prompt_text};
+#[cfg(test)]
 pub(crate) use reaper::{Eviction, eviction, reap_once};
 
 use super::store::{self, HarnessRecord};

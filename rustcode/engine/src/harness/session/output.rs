@@ -131,7 +131,7 @@ pub(super) fn spawn_output_pump(pump: OutputPump) {
                     let (row, forward) = {
                         let mut transcript =
                             transcript.lock().unwrap_or_else(|error| error.into_inner());
-                        let row = Self::harness_compaction(
+                        let row = ExternalSession::harness_compaction(
                             &update,
                             &thread_id,
                             &harness_id,
