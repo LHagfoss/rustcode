@@ -113,15 +113,18 @@ impl Glide {
 /// at both endpoints so starts and landings feel weightless.
 pub fn ease_in_out(t: f64) -> f64 {
     let t = t.clamp(0.0, 1.0);
-    t * t * t * (t * (6.0 * t - 15.0) + 10.0)
+    (t * t * t * (t * (6.0 * t - 15.0) + 10.0)).clamp(0.0, 1.0)
 }
 
 /// How strongly the cursor floats `rested` seconds after it came to rest:
 /// still for a moment, easing in smoothly, then easing back to exact rest.
 pub fn float_amplitude(rested: f64) -> f64 {
+    if rested <= FLOAT_HOLD_SECS || rested >= FLOAT_TOTAL_SECS {
+        return 0.0;
+    }
     let rise = ease_in_out((rested - FLOAT_HOLD_SECS) / FLOAT_EASE_IN_SECS);
     let fall = ease_in_out((rested - FLOAT_FOR_SECS) / FLOAT_EASE_OUT_SECS);
-    rise * (1.0 - fall)
+    (rise * (1.0 - fall)).clamp(0.0, 1.0)
 }
 
 /// Where the idle float offsets the cursor tip, in screen points (top-left
