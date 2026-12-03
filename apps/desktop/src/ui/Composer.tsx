@@ -99,14 +99,8 @@ import { splitThreadKey } from "../state/threadKeys";
 import { doublesTokenSpace } from "../state/tokenSpace";
 import { AttachmentStrip, attachmentsFromFiles, attachmentsFromPaths } from "./Attachments";
 import { ComposerDrawer } from "./ComposerDrawer";
-import {
-  FolderMenu,
-  LimitWaitRow,
-  OrphanThreadMachineChip,
-  PermissionMenu,
-  PlusMenu,
-  WorktreeToggle,
-} from "./ComposerFooter";
+import { LimitWaitRow, PlusMenu } from "./ComposerFooter";
+import { ComposerStrip } from "./ComposerStrip";
 import { emojiMatches, emojiToken } from "./composerEmoji";
 import {
   ALL_MATCHES,
@@ -121,9 +115,8 @@ import { DeclineNotice, sendTip } from "./DeclineNotice";
 import { DictationButton, MicrophoneNotice, useDictation } from "./Dictation";
 import { draftMirror, listContinuation } from "./DraftMirror";
 import { overFolderDrop, overQuestionDrop } from "./folderDropTarget";
-import { ArrowUp, Check, GitBranch, ListEnd, Pencil, Sparkles, Square } from "./icons";
+import { ArrowUp, Check, ListEnd, Pencil, Sparkles, Square } from "./icons";
 import { LinkChip } from "./LinkChip";
-import { MachineSelector } from "./MachineSelector";
 import { ModelPicker } from "./ModelPicker";
 import { useMachineMentions } from "./machineMentions";
 import { cx, noTextHelpers, Pill, Spinner, Tooltip } from "./primitives";
@@ -131,6 +124,7 @@ import { QueuedAnnouncer } from "./QueuedMessages";
 import { ScheduledMessages } from "./ScheduledMessages";
 import { SendLaterDialog } from "./SendLaterDialog";
 import { StopConfirmHint } from "./StopConfirmHint";
+import { useFooterReveal } from "./useFooterReveal";
 import { useMentionSources } from "./useMentionSources";
 
 export { PermissionMenu } from "./ComposerFooter";
@@ -1080,6 +1074,8 @@ export const Composer = memo(function Composer({
             ? "No matching files or folders."
             : "No agents, threads or files match.";
 
+  const footer = useFooterReveal();
+
   // The drawer reaches up over the transcript, under the box's top edge. It tells the chat column how
   // far it does (`--rc-composer-float`, from the foot of the pane), so the jump-to-latest pill sits
   // above it instead of over it (ui/Transcript.tsx). Nothing floats above the pane otherwise.
@@ -1114,6 +1110,8 @@ export const Composer = memo(function Composer({
       role="region"
       aria-label="Message input"
       data-focus-area="composer"
+      data-footer-revealed={footer.revealed || undefined}
+      onPointerLeave={footer.hide}
       className={cx("rc-composer-shell relative @container/composer", className)}
     >
       {thread && <QueuedAnnouncer threadId={thread.id} />}
@@ -1338,6 +1336,7 @@ export const Composer = memo(function Composer({
               (index.css `.rc-composer-footer`). No divider: the field's own air separates them. */}
           {!offline && <MicrophoneNotice dictation={dictation} />}
           <div className="rc-composer-tray flex items-center gap-1 px-2 pt-0.5 pb-2">
+            <div aria-hidden className="rc-composer-edge" {...footer.zone} />
             <PlusMenu
               onAttach={chooseFiles}
               attachLabel={images ? "Attach Files or Images…" : "Attach Files…"}
@@ -1449,29 +1448,14 @@ export const Composer = memo(function Composer({
           {stopArmedAt !== null && <StopConfirmHint />}
         </div>
       </div>
-      {/* The line under the card: where this thread works (its machine, its folder, its worktree
-          or branch) and, at the end, what it may do without asking.
-          Labels give way with the width (the folder's first), so a narrow
-          window keeps every control and drops what it says. */}
-      <div className="rc-composer-footer relative z-0 flex items-center gap-4 px-2 pt-1 text-caption text-fg-muted">
-        <div className="flex min-w-0 items-center gap-1">
-          <MachineSelector thread={thread} />
-          {thread && <OrphanThreadMachineChip host={host} />}
-          <FolderMenu thread={thread} cwd={cwd} host={host} />
-          {!thread && <WorktreeToggle draft={draft} compact={compact} />}
-          {thread?.worktree && (
-            <Tooltip side="bottom" label={thread.worktree.path}>
-              <span className="flex h-7 max-w-[220px] shrink-0 items-center gap-1.5 rounded-full px-2 text-fg-muted @max-xl/composer:hidden">
-                <GitBranch size={14} className="shrink-0" />
-                <span className="truncate">{thread.worktree.branch}</span>
-              </span>
-            </Tooltip>
-          )}
-        </div>
-        <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          <PermissionMenu threadId={thread?.id} cwd={thread ? undefined : cwd} compact={compact} />
-        </div>
-      </div>
+      <ComposerStrip
+        thread={thread}
+        cwd={cwd}
+        host={host}
+        draft={draft}
+        compact={compact}
+        zone={footer.zone}
+      />
       {reportOpen && (
         <Suspense fallback={null}>
           <IssueReportDialog
