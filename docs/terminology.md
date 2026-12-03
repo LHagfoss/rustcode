@@ -100,7 +100,7 @@ read until the next rename writes `machine.json`.
 
 A machine's **name** is shared across the fleet: a rename on one computer
 is stamped and reaches every paired computer, and the newest rename wins
-([Machine names and the fleet](remote.md#machine-names-and-the-fleet)).
+([Machine names and the fleet](remote/machines.md#machine-names-and-the-fleet)).
 A machine this computer only *knows of* through a paired one is **known**,
 not paired: it is listed read-only until it is paired on its own. The code says
 `fleet` (`fleet.rs`, `fleet.json`, `state/fleet.ts`).
