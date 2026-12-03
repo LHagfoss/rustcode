@@ -294,6 +294,16 @@ export function splitSubagentSteps(items: TranscriptItem[]): {
   return { items: rest, steps };
 }
 
+/**
+ * Whether an open subagent row shows its whole answer: always when it has no
+ * steps, so a refused call's one-line reason does not leave the panel empty,
+ * and otherwise when the row's own line cannot hold it.
+ */
+export function subagentAnswerUnfolds(answer: string | undefined, steps: number, rowLine?: string): boolean {
+  if (!answer) return false;
+  return steps === 0 || answer.includes("\n") || rowLine !== answer.trim();
+}
+
 export type ToolItem = Extract<TranscriptItem, { kind: "tool" }>;
 const NO_STEPS: ReadonlyMap<string, ToolItem[]> = new Map();
 
