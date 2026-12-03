@@ -41,9 +41,7 @@ pub(crate) use render::{
 
 #[cfg(test)]
 pub(crate) use separators::tool_result_needs_assistant_gap;
-pub(super) use separators::{
-    fit_to_width, format_elapsed_compact, push_centered_separator, push_left_aligned_separator,
-};
+pub(super) use separators::{fit_to_width, push_centered_separator, push_left_aligned_separator};
 pub(crate) use separators::{
     is_hidden_system_notice, render_work_separator_before_assistant_snapshot,
     system_notice_for_display,

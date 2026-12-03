@@ -3,7 +3,7 @@
 use crate::ui::*;
 use unicode_width::UnicodeWidthStr;
 
-pub(in crate::ui) fn format_elapsed_compact(milliseconds: u64) -> String {
+fn format_elapsed_compact(milliseconds: u64) -> String {
     let seconds = milliseconds / 1_000;
     let minutes = seconds / 60;
     let seconds = seconds % 60;

@@ -1,7 +1,6 @@
 //! Tool action/target formatting, subagent receipt formatting, and argument summarization.
 
 use super::cache::ask_question_text;
-use super::separators::format_elapsed_compact;
 use crate::ui::*;
 
 /// snake_case / kebab-case → PascalCase, e.g. `use_skill` → `UseSkill`. Used so
