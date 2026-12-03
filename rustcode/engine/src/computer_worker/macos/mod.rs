@@ -63,7 +63,7 @@ fn dispatch(op: Op) -> Result<Value, String> {
         Op::Status => Ok(status(false)),
         Op::RequestPermissions => Ok(status(true)),
         Op::Windows => Ok(json!({
-            "windows": capture::windows().iter().map(capture::Window::json).collect::<Vec<_>>(),
+            "windows": capture::windows().iter().filter(|window| window.is_listable()).map(capture::Window::json).collect::<Vec<_>>(),
         })),
         Op::App { pid } => app(pid),
         Op::Screenshot { pid, window_id } => screenshot(pid, window_id),
@@ -123,11 +123,14 @@ fn dispatch(op: Op) -> Result<Value, String> {
             needs_accessibility()?;
             let combo = keys::parse(&key)?;
             let target = input_target(pid, foreground)?;
+            let window = ax::Element::app(pid)
+                .ok()
+                .and_then(|app| app.main_window_id());
             let session = background::Session::begin(target, pid, None);
             let pressed = input::key(target, combo);
             session.map(background::Session::end);
             pressed?;
-            Ok(json!({"pressed": key, "how": how(foreground)}))
+            Ok(json!({"pressed": key, "how": how(foreground), "window_id": window}))
         }
         Op::Scroll {
             pid,
@@ -140,13 +143,15 @@ fn dispatch(op: Op) -> Result<Value, String> {
             foreground,
         } => {
             needs_accessibility()?;
-            let (point, _) = target_point(pid, element.as_deref(), window_id, x, y)?;
+            let (point, window) = target_point(pid, element.as_deref(), window_id, x, y)?;
             let target = input_target(pid, foreground)?;
             ui::glide(point);
             let pointer = input::PointerReturn::hold(target);
             input::scroll(target, point, dx, dy)?;
             drop(pointer);
-            Ok(json!({"scrolled": {"dx": dx, "dy": dy}, "how": how(foreground)}))
+            Ok(
+                json!({"scrolled": {"dx": dx, "dy": dy}, "how": how(foreground), "window_id": window}),
+            )
         }
     }
 }
@@ -226,7 +231,7 @@ fn screenshot(pid: i32, window_id: u32) -> Result<Value, String> {
         state.borrow_mut().shots.insert(
             (pid, window_id),
             ShotGeometry {
-                bounds: listed.bounds,
+                bounds: shot.bounds,
                 width: f64::from(shot.width),
                 height: f64::from(shot.height),
             },
@@ -284,6 +289,13 @@ fn target_point(
     let shot = STATE
         .with(|state| state.borrow().shots.get(&(pid, window_id)).copied())
         .ok_or("Take a computer_screenshot of that window first; x and y are its pixels")?;
+    let current = capture::windows()
+        .into_iter()
+        .find(|window| window.pid == pid && window.window_id == window_id)
+        .ok_or_else(|| {
+            format!("Window {window_id} is no longer on screen; run computer_windows again")
+        })?;
+    check_bounds(window_id, shot.bounds, current.bounds)?;
     if !(0.0..=shot.width).contains(&x) || !(0.0..=shot.height).contains(&y) {
         return Err(format!(
             "x and y must be inside the {}x{} screenshot",
@@ -297,6 +309,17 @@ fn target_point(
         },
         Some(window_id),
     ))
+}
+
+fn check_bounds(window_id: u32, previous: CGRect, current: CGRect) -> Result<(), String> {
+    if previous != current {
+        return Err(format!(
+            "Window {window_id} moved or resized since the last screenshot (was {}, now {}). Take a fresh computer_screenshot before retrying the click or scroll.",
+            capture::rect_json(previous),
+            capture::rect_json(current),
+        ));
+    }
+    Ok(())
 }
 
 fn click(
@@ -325,9 +348,10 @@ fn click(
             }
         })?;
         if pressed {
-            return Ok(json!({"clicked": element, "how": "accessibility"}));
+            return Ok(json!({"clicked": element, "how": "accessibility", "window_id": window}));
         }
     }
+    let capture_window = window;
     let window = background::window(pid, window);
     let session = background::Session::begin(target, pid, window.map(|window| window.id));
     let pointer = input::PointerReturn::hold(target);
@@ -338,6 +362,7 @@ fn click(
     Ok(json!({
         "clicked": element.unwrap_or_else(|| format!("{:.0},{:.0}", point.x, point.y)),
         "how": how(foreground),
+        "window_id": capture_window,
     }))
 }
 
@@ -361,16 +386,20 @@ fn type_text(
         }
     }
     let app = ax::Element::app(pid)?;
+    let capture_window = app.main_window_id();
     let focused = app.focused();
     if focused.as_ref().is_some_and(ax::Element::is_secure) {
         return Err("The focused field is a password field; hand it to the user instead".into());
     }
+    let focus = focused.as_ref().map(ax::Element::focus_description);
     if let Some(focused) = &focused
         && !foreground
         && !skylight::available()
         && focused.insert_text(text)?
     {
-        return Ok(json!({"typed": text.chars().count(), "how": "accessibility"}));
+        return Ok(
+            json!({"typed": text.chars().count(), "how": "accessibility", "focus": focus, "window_id": capture_window}),
+        );
     }
     let window = focused
         .as_ref()
@@ -380,5 +409,33 @@ fn type_text(
     let typed = input::type_text(target, text);
     session.map(background::Session::end);
     typed?;
-    Ok(json!({"typed": text.chars().count(), "how": how(foreground)}))
+    Ok(
+        json!({"typed": text.chars().count(), "how": how(foreground), "focus": focus, "window_id": capture_window}),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_coordinates_from_before_a_move_or_resize() {
+        let mut bounds = CGRect::default();
+        bounds.size.width = 2257.0;
+        assert!(check_bounds(42, bounds, bounds).is_ok());
+        let mut moved = bounds;
+        moved.origin.x += 1133.0;
+        assert!(
+            check_bounds(42, bounds, moved)
+                .unwrap_err()
+                .contains("moved or resized")
+        );
+        let mut resized = bounds;
+        resized.size.width = 1700.0;
+        assert!(
+            check_bounds(42, bounds, resized)
+                .unwrap_err()
+                .contains("computer_screenshot")
+        );
+    }
 }
