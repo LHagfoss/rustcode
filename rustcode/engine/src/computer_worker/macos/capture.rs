@@ -27,6 +27,16 @@ pub struct Window {
 }
 
 impl Window {
+    pub fn is_listable(&self) -> bool {
+        self.bounds.size.width >= 2.0
+            && self.bounds.size.height >= 2.0
+            && !(self.app == "WindowManager"
+                && matches!(
+                    self.title.as_deref(),
+                    Some("App Icon Window" | "Gesture Blocking Overlay")
+                ))
+    }
+
     pub fn json(&self) -> Value {
         json!({
             "window_id": self.window_id,

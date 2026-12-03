@@ -233,6 +233,8 @@ machine asks for are not kept on the computer that took them.
 ### How an agent works
 
 1. `computer_windows` lists on-screen windows with their `window_id` and `pid`.
+   On macOS it omits WindowManager icon and gesture overlays and windows
+   smaller than two points on either side.
 2. `computer_snapshot` reads one window's accessibility tree. Each element gets
    a ref such as `e12`. Password fields are marked and their values never
    listed; everything read is wrapped as untrusted screen content.
@@ -254,16 +256,20 @@ machine asks for are not kept on the computer that took them.
    where it was). Foreground input is approved separately
    from background control of the same app.
 4. The answer to `computer_click`, `computer_type`, `computer_key` and
-   `computer_scroll` carries `after`: a screenshot of the window taken
-   0.4 s after the action (the window the action named, else the app's first
-   window), sent as an image next to the text. The agent checks it instead
-   of taking another screenshot, and the thread shows what each action did.
-   Its pixels are the x and y of the next action. When the window cannot be
-   captured the answer comes without it.
+   `computer_scroll` carries `after` when the window can be captured. It uses
+   the action's window when available, the app's main window for macOS
+   keyboard actions when Accessibility identifies it, or the largest listed
+   window for that app. Capture samples the window until two frames agree
+   at least 400 ms apart or the three-second deadline is reached. The latest
+   successful frame supplies the pixels for the next action. On macOS,
+   `computer_type` also reports the role and label Accessibility exposed
+   for the element focused just before typing.
 5. `computer_screenshot` captures one window (ScreenCaptureKit, longest side
    1600 px). Pixel coordinates for `computer_click` and `computer_scroll`
    (`x`, `y` with `window_id`) are pixels of the latest screenshot of that
-   window, for canvases and custom views without a usable tree.
+   window, for canvases and custom views without a usable tree. If macOS
+   reports that the window moved or resized, take a fresh screenshot and
+   retry the click or scroll before sending input that depends on it.
 
 Before each action the **agent's cursor**, a rounded arrow in RustCode's
 colour, glides to where it is about to act and stays there afterwards. It is
