@@ -1,5 +1,6 @@
 import { type AcpConnection, type Inbound, type JsonObject, str } from "../acp/jsonrpc";
 import { activityWaitingCommands, type HarnessSnapshot, Method } from "../acp/types";
+import { syncAccess } from "./accessSync";
 import type { AppState } from "./appState";
 import { resumeLostTurns } from "./lostTurns";
 import { saveTranscript } from "./machineCache";
@@ -246,6 +247,7 @@ export function watchMachineConnection(id: string, next: AcpConnection | null): 
   if (useApp.getState().remoteHarnesses[id]) void loadMachineHarnesses(id, { refresh: true });
   // Back: a turn whose request died with this machine's channel is asked about again now.
   resumeLostTurns(id);
+  syncAccess();
   // Back: the copy on screen is from before it went away, so the thread it shows is read again.
   // Requests of the old connection did not survive the drop (they died with it), so there is
   // nothing to keep here: the reload is the machine's whole answer about the thread.

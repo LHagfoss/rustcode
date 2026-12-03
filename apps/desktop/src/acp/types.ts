@@ -41,6 +41,8 @@ export const Method = {
   requestPermission: "session/request_permission",
   warm: "_rustcode/warm",
   steer: "_rustcode/steer",
+  /** What a thread may do without asking changed; applies to the turn already running. */
+  sessionAccess: "_rustcode/session/access",
   /** Read or call through the MCP App of a tool call (built-in harness). */
   mcpApp: "_rustcode/mcp/app",
   agents: "_rustcode/agents",

@@ -133,6 +133,7 @@ const EXACT_METHODS: &[&str] = &[
     // Stop with an answer: `session/cancel` that says it reached this engine
     // and where it went (`acp/stop.rs`), so a paired app can tell a lost Stop.
     "_rustcode/session/stop",
+    "_rustcode/session/access",
     "_rustcode/steer",
     "_rustcode/harnesses",
     // A harness's models, listed by starting it briefly when it never ran
@@ -552,6 +553,7 @@ mod tests {
                 "_rustcode/session/repair",
                 "_rustcode/session/replay",
                 "_rustcode/session/stop",
+                "_rustcode/session/access",
                 "_rustcode/steer",
                 "_rustcode/harnesses",
                 "_rustcode/harnesses/models",

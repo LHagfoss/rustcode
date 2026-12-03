@@ -71,6 +71,15 @@ Terminal statuses reflect the real outcome: completed, failed, or cancelled.
 The generated RustCode task ID remains an internal task-management identifier
 and is not substituted for the provider call ID in ACP updates.
 
+## Thread access
+
+A prompt's `_meta.rustcode.access` (`ask`, `edits` or `full`) says what the
+thread may do without asking. With `accessUpdates: true` beside it, the client
+promises to send `_rustcode/session/access` `{ "sessionId", "access" }` when
+the user changes it during a turn, and the engine answers the approvals the
+access covers without sending `session/request_permission`. Without it every
+approval goes to the client. Questions, secrets and plan reviews always do.
+
 ## Questions
 
 ACP v1 has no method for asking the user a question, so a pending

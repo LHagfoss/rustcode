@@ -45,6 +45,9 @@ mod approval;
 #[path = "clients_activity.rs"]
 mod activity;
 
+#[path = "clients_access.rs"]
+pub(crate) mod access;
+
 #[cfg(test)]
 #[path = "clients_approval_tests.rs"]
 mod approval_tests;
@@ -383,6 +386,7 @@ struct Registry {
     /// changed, would otherwise show a working thread as finished.
     activities: HashMap<String, Activity>,
     approval_cancels: HashMap<String, approval::CancelSlot>,
+    live_access: HashMap<String, access::LiveAccess>,
     shutting_down: bool,
 }
 
@@ -660,6 +664,7 @@ impl Clients {
         registry.logs.remove(session_id);
         registry.activities.remove(session_id);
         registry.timings.remove(session_id);
+        registry.live_access.remove(session_id);
         if let Some(slot) = registry.approval_cancels.remove(session_id) {
             slot.cancel();
         }

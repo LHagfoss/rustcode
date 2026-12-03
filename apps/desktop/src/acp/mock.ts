@@ -810,6 +810,8 @@ export class MockEngine {
           notify: (msg) => this.notify(msg),
           ask: (reqMethod, reqParams) => this.ask(reqMethod, reqParams),
         });
+      case "_rustcode/session/access":
+        return {};
       case "_rustcode/steer": {
         const run = this.running.get(str(params.sessionId) ?? "");
         if (!run) return { accepted: false };

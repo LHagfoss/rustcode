@@ -320,6 +320,12 @@ fn every_dispatched_method_matches_its_request_type() {
         "method mismatch for mcp_app::McpAppRequest"
     );
     assert!(
+        <clients::access::SessionAccessRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/session/access"
+        ),
+        "method mismatch for clients::access::SessionAccessRequest"
+    );
+    assert!(
         <steer::SteerRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
             "_rustcode/steer"
         ),
