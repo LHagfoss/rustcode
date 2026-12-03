@@ -44,18 +44,7 @@ thread_local! {
 
 /// Answer one request. Runs on the worker's request thread.
 pub fn handle(op: Op) -> Result<Value, String> {
-    let input = matches!(
-        op,
-        Op::Click { .. } | Op::Type { .. } | Op::Key { .. } | Op::Scroll { .. }
-    );
-    if input {
-        ui::acting();
-    }
-    let answer = autoreleasepool(|_| dispatch(op));
-    if input {
-        ui::acting();
-    }
-    answer
+    autoreleasepool(|_| dispatch(op))
 }
 
 fn dispatch(op: Op) -> Result<Value, String> {
@@ -71,10 +60,11 @@ fn dispatch(op: Op) -> Result<Value, String> {
             pid,
             window_id,
             max_elements,
+            query,
         } => {
             needs_accessibility()?;
             let limit = max_elements.unwrap_or(300).clamp(1, MAX_ELEMENTS);
-            let (answer, refs) = ax::snapshot(pid, window_id, limit)?;
+            let (answer, refs) = ax::snapshot(pid, window_id, limit, query.as_deref())?;
             STATE.with(|state| state.borrow_mut().refs.insert(pid, refs));
             Ok(answer)
         }
@@ -108,25 +98,29 @@ fn dispatch(op: Op) -> Result<Value, String> {
         Op::Type {
             pid,
             element,
+            window_id,
             text,
             foreground,
         } => {
             needs_accessibility()?;
             let target = input_target(pid, foreground)?;
-            type_text(target, pid, element, &text)
+            type_text(target, pid, element, window_id, &text)
         }
         Op::Key {
             pid,
             key,
+            window_id,
             foreground,
         } => {
             needs_accessibility()?;
             let combo = keys::parse(&key)?;
             let target = input_target(pid, foreground)?;
-            let window = ax::Element::app(pid)
-                .ok()
-                .and_then(|app| app.main_window_id());
-            let session = background::Session::begin(target, pid, None);
+            let window = window_id.or_else(|| {
+                ax::Element::app(pid)
+                    .ok()
+                    .and_then(|app| app.main_window_id())
+            });
+            let session = background::Session::begin(target, pid, window);
             let pressed = input::key(target, combo);
             session.map(background::Session::end);
             pressed?;
@@ -322,6 +316,12 @@ fn check_bounds(window_id: u32, previous: CGRect, current: CGRect) -> Result<(),
     Ok(())
 }
 
+enum PressOutcome {
+    Pressed,
+    Closed,
+    Fallback,
+}
+
 fn click(
     target: input::Target,
     pid: i32,
@@ -340,15 +340,31 @@ fn click(
         && !right
         && count == 1
     {
-        let pressed = with_ref(pid, element, |found| {
-            if found.actions().iter().any(|action| action == "AXPress") {
-                found.perform("AXPress").map(|()| true)
-            } else {
-                Ok(false)
+        let outcome = with_ref(pid, element, |found| {
+            if !found.actions().iter().any(|action| action == "AXPress") {
+                return Ok(PressOutcome::Fallback);
+            }
+            match found.perform("AXPress") {
+                Ok(()) => Ok(PressOutcome::Pressed),
+                Err(_) if found.role().is_err() => Ok(PressOutcome::Closed),
+                Err(_) => Ok(PressOutcome::Fallback),
             }
         })?;
-        if pressed {
-            return Ok(json!({"clicked": element, "how": "accessibility", "window_id": window}));
+        match outcome {
+            PressOutcome::Pressed => {
+                return Ok(
+                    json!({"clicked": element, "how": "accessibility", "window_id": window}),
+                );
+            }
+            PressOutcome::Closed => {
+                return Ok(json!({
+                    "clicked": element,
+                    "how": "accessibility",
+                    "note": "element closed during press; check the after screenshot before retrying",
+                    "window_id": window,
+                }));
+            }
+            PressOutcome::Fallback => {}
         }
     }
     let capture_window = window;
@@ -370,23 +386,42 @@ fn type_text(
     target: input::Target,
     pid: i32,
     element: Option<String>,
+    window_id: Option<u32>,
     text: &str,
 ) -> Result<Value, String> {
     let foreground = target == input::Target::Foreground;
+    let mut element_window = None;
     if let Some(element) = &element {
-        let point = with_ref(pid, element, |found| {
+        let (point, found_window, focused_ok) = with_ref(pid, element, |found| {
             if found.is_secure() {
                 return Err("That is a password field; hand it to the user instead".to_owned());
             }
-            found.focus()?;
-            Ok(found.frame().map(|frame| frame.center()))
+            let focused_ok = found.focus().is_ok() && found.flag("AXFocused") == Some(true);
+            let found_window = found.window().and_then(|window| window.window_id());
+            Ok((
+                found.frame().map(|frame| frame.center()),
+                found_window,
+                focused_ok,
+            ))
         })?;
+        element_window = found_window;
         if let Some(point) = point {
             ui::glide(point);
+            if !focused_ok {
+                let click_window = background::window(pid, window_id.or(element_window));
+                let session =
+                    background::Session::begin(target, pid, click_window.map(|window| window.id));
+                let pointer = input::PointerReturn::hold(target);
+                let _ = input::click(target, point, click_window, false, 1);
+                drop(pointer);
+                session.map(background::Session::end);
+            }
         }
     }
     let app = ax::Element::app(pid)?;
-    let capture_window = app.main_window_id();
+    let capture_window = window_id
+        .or(element_window)
+        .or_else(|| app.main_window_id());
     let focused = app.focused();
     if focused.as_ref().is_some_and(ax::Element::is_secure) {
         return Err("The focused field is a password field; hand it to the user instead".into());
@@ -401,10 +436,14 @@ fn type_text(
             json!({"typed": text.chars().count(), "how": "accessibility", "focus": focus, "window_id": capture_window}),
         );
     }
-    let window = focused
-        .as_ref()
-        .and_then(ax::Element::window)
-        .and_then(|window| window.window_id());
+    let window = window_id
+        .or_else(|| {
+            focused
+                .as_ref()
+                .and_then(ax::Element::window)
+                .and_then(|window| window.window_id())
+        })
+        .or(capture_window);
     let session = background::Session::begin(target, pid, window);
     let typed = input::type_text(target, text);
     session.map(background::Session::end);

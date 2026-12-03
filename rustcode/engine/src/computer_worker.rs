@@ -31,6 +31,27 @@ pub const WORKER_ARG: &str = "computer-worker";
 /// The most elements one snapshot lists.
 pub const MAX_ELEMENTS: usize = 1000;
 
+/// Whether an accessibility node matches an optional case-insensitive
+/// substring `query` against its role, label or value.
+#[cfg_attr(
+    not(any(target_os = "macos", windows, target_os = "linux")),
+    allow(dead_code)
+)]
+pub(crate) fn matches_query(
+    query: Option<&str>,
+    role: &str,
+    label: Option<&str>,
+    value: Option<&str>,
+) -> bool {
+    let Some(needle) = query.map(str::trim).filter(|q| !q.is_empty()) else {
+        return true;
+    };
+    let needle = needle.to_lowercase();
+    role.to_lowercase().contains(&needle)
+        || label.is_some_and(|text| text.to_lowercase().contains(&needle))
+        || value.is_some_and(|text| text.to_lowercase().contains(&needle))
+}
+
 /// What the engine asks the worker to do. Coordinates are pixels of the
 /// latest screenshot of the same window; refs come from the latest snapshot
 /// of the same app.
@@ -53,6 +74,8 @@ pub enum Op {
         window_id: Option<u32>,
         #[serde(default)]
         max_elements: Option<usize>,
+        #[serde(default)]
+        query: Option<String>,
     },
     Click {
         pid: i32,
@@ -75,6 +98,8 @@ pub enum Op {
         pid: i32,
         #[serde(default, rename = "ref")]
         element: Option<String>,
+        #[serde(default)]
+        window_id: Option<u32>,
         text: String,
         #[serde(default)]
         foreground: bool,
@@ -82,6 +107,8 @@ pub enum Op {
     Key {
         pid: i32,
         key: String,
+        #[serde(default)]
+        window_id: Option<u32>,
         #[serde(default)]
         foreground: bool,
     },
@@ -338,6 +365,67 @@ mod tests {
         );
         let status: Request = serde_json::from_str(r#"{"id":1,"op":"status"}"#).unwrap();
         assert_eq!(status.op, Op::Status);
+        let snap: Request =
+            serde_json::from_str(r#"{"id":8,"op":"snapshot","pid":42,"query":"Accept"}"#).unwrap();
+        assert_eq!(
+            snap.op,
+            Op::Snapshot {
+                pid: 42,
+                window_id: None,
+                max_elements: None,
+                query: Some("Accept".into()),
+            }
+        );
+        let typed: Request =
+            serde_json::from_str(r#"{"id":9,"op":"type","pid":42,"window_id":100,"text":"hello"}"#)
+                .unwrap();
+        assert_eq!(
+            typed.op,
+            Op::Type {
+                pid: 42,
+                element: None,
+                window_id: Some(100),
+                text: "hello".into(),
+                foreground: false,
+            }
+        );
+        let key: Request =
+            serde_json::from_str(r#"{"id":10,"op":"key","pid":42,"window_id":100,"key":"cmd+l"}"#)
+                .unwrap();
+        assert_eq!(
+            key.op,
+            Op::Key {
+                pid: 42,
+                key: "cmd+l".into(),
+                window_id: Some(100),
+                foreground: false,
+            }
+        );
+    }
+
+    #[test]
+    fn snapshot_query_matches_role_label_or_value_case_insensitively() {
+        assert!(matches_query(None, "AXButton", Some("Accept"), None));
+        assert!(matches_query(Some("   "), "AXButton", Some("Accept"), None));
+        assert!(matches_query(
+            Some("accept"),
+            "AXButton",
+            Some("Accept permissions"),
+            None
+        ));
+        assert!(matches_query(Some("button"), "AXButton", None, None));
+        assert!(matches_query(
+            Some("example.com"),
+            "AXTextField",
+            Some("Address"),
+            Some("https://example.com")
+        ));
+        assert!(!matches_query(
+            Some("cancel"),
+            "AXButton",
+            Some("Accept"),
+            None
+        ));
     }
 
     #[test]

@@ -61,7 +61,7 @@ impl Element {
         (!text.is_empty()).then(|| truncate(&text, MAX_TEXT))
     }
 
-    fn flag(&self, name: &str) -> Option<bool> {
+    pub fn flag(&self, name: &str) -> Option<bool> {
         let value = self.copy(name).ok()?;
         ffi::boolean(value.get())
     }
@@ -209,7 +209,15 @@ impl Element {
     }
 }
 
-/// The app's window with `window_id`, else its focused or first window.
+fn window_area(element: &Element) -> f64 {
+    element
+        .frame()
+        .map(|rect| rect.size.width.max(0.0) * rect.size.height.max(0.0))
+        .unwrap_or(0.0)
+}
+
+/// The app's window with `window_id`, else its main, focused or largest window
+/// (skipping tiny helper overlays when a much larger window is open).
 fn root(app: &Element, window_id: Option<u32>) -> Result<Element, String> {
     let windows = app.elements("AXWindows");
     if windows.is_empty() {
@@ -224,17 +232,30 @@ fn root(app: &Element, window_id: Option<u32>) -> Result<Element, String> {
             .find(|window| window.window_id() == Some(wanted))
             .ok_or_else(|| format!("Window {wanted} does not belong to that app"));
     }
-    if let Some(focused) = app.element("AXFocusedWindow") {
+    let (largest, largest_area) = windows
+        .into_iter()
+        .map(|window| {
+            let area = window_area(&window);
+            (window, area)
+        })
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .ok_or_else(|| "That app has no windows".to_owned())?;
+    if let Some(main) = app.element("AXMainWindow")
+        && window_area(&main) * 2.0 >= largest_area
+    {
+        return Ok(main);
+    }
+    if let Some(focused) = app.element("AXFocusedWindow")
+        && window_area(&focused) * 2.0 >= largest_area
+    {
         return Ok(focused);
     }
-    windows
-        .into_iter()
-        .next()
-        .ok_or_else(|| "That app has no windows".into())
+    Ok(largest)
 }
 
-const QUIET_ROLES: [&str; 8] = [
+const QUIET_ROLES: [&str; 9] = [
     "AXGroup",
+    "AXGenericElement",
     "AXScrollArea",
     "AXSplitGroup",
     "AXLayoutArea",
@@ -249,6 +270,7 @@ pub fn snapshot(
     pid: i32,
     window_id: Option<u32>,
     max_elements: usize,
+    query: Option<&str>,
 ) -> Result<(Value, Vec<Element>), String> {
     let app = Element::app(pid)?;
     let window = root(&app, window_id)?;
@@ -269,7 +291,8 @@ pub fn snapshot(
         let label = element
             .text("AXTitle")
             .or_else(|| element.text("AXDescription"))
-            .or_else(|| element.text("AXPlaceholderValue"));
+            .or_else(|| element.text("AXPlaceholderValue"))
+            .or_else(|| element.text("AXHelp"));
         let value = if secure {
             None
         } else {
@@ -282,7 +305,14 @@ pub fn snapshot(
             Vec::new()
         };
         let child_depth = if quiet { depth } else { depth + 1 };
-        if !quiet {
+        if !quiet
+            && crate::computer_worker::matches_query(
+                query,
+                &role,
+                label.as_deref(),
+                value.as_deref(),
+            )
+        {
             let mut line = format!("{}[e{}] {}", "  ".repeat(depth), refs.len() + 1, role);
             if let Some(label) = &label {
                 line.push_str(&format!(" \"{label}\""));
