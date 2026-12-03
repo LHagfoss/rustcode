@@ -906,7 +906,14 @@
 25 rustcode/engine/src/harness/reap_tests.rs
 2 rustcode/engine/src/harness/rpc.rs
 19 rustcode/engine/src/harness/rpc_capture.rs
-102 rustcode/engine/src/harness/session.rs
+18 rustcode/engine/src/harness/session.rs
+13 rustcode/engine/src/harness/session/adapter.rs
+3 rustcode/engine/src/harness/session/helpers.rs
+20 rustcode/engine/src/harness/session/output.rs
+12 rustcode/engine/src/harness/session/reaper.rs
+11 rustcode/engine/src/harness/session/tests.rs
+17 rustcode/engine/src/harness/session/turn.rs
+8 rustcode/engine/src/harness/session/usage.rs
 2 rustcode/engine/src/harness/store.rs
 1 rustcode/engine/src/harness/switch.rs
 19 rustcode/engine/src/harness/transcript.rs

@@ -12,7 +12,6 @@
 3200 rustcode/engine/src/app/state.rs
 3100 rustcode/engine/src/config.rs
 2100 rustcode/engine/src/harness/mod.rs
-3200 rustcode/engine/src/harness/session.rs
 2400 rustcode/engine/src/logger.rs
 2900 rustcode/engine/src/mcp.rs
 2600 rustcode/engine/src/network.rs
