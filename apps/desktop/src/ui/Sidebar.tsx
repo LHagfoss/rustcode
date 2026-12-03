@@ -1251,7 +1251,7 @@ export function Sidebar() {
           </div>
         )}
         {/* macOS groups the controls after its lights; other platforms leave a drag gap. */}
-        <TitlebarRow className={cx("pr-3", mac && "mt-2")}>
+        <TitlebarRow className="mt-2 pr-3">
           <TitlebarControls className={mac ? "ml-auto shrink-0" : "contents"}>
             <ClusterButton
               label={hidden ? "Pin sidebar open" : "Hide sidebar"}
