@@ -22,8 +22,8 @@ describe("the window's own controls", () => {
     expect(windowControlsInset("linux")).toBe(0);
   });
 
-  test("three 46 px buttons are as wide as the room they are given", () => {
-    expect(WINDOW_CONTROLS_WIDTH).toBe(3 * 46);
+  test("three 36 px buttons, their 12 px from the edge and an 8 px gap are the room they are given", () => {
+    expect(WINDOW_CONTROLS_WIDTH).toBe(3 * 36 + 12 + 8);
   });
 
   test("outside the shell a window action does nothing rather than throw", async () => {
