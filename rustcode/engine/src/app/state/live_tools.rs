@@ -230,7 +230,7 @@ impl AppState {
         let calls = Arc::make_mut(&mut self.live_tool_calls);
         if self.retain_finished_live_tool_calls {
             let call = &mut calls[position];
-            call.finished = Some(models::LiveToolFinish {
+            call.finished = Some(LiveToolFinish {
                 success,
                 elapsed: call.started_at.elapsed(),
             });
