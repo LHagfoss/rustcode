@@ -47,6 +47,7 @@ jobs:
                   targets: ${{ matrix.target }}
 
             - name: Rust Cache
+              id: cache
               uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
               with:
                   # A key per binary when split: `rc` alone compiles a smaller
@@ -54,17 +55,28 @@ jobs:
                   shared-key: ${{ matrix.target }}${{ matrix.bin && format('-{0}', matrix.bin) || '' }}
                   save-if: ${{ github.ref == 'refs/heads/main' }}
 
+            # Only main's push is a cache warm-up, and an exact match is never
+            # saved again, so compiling would produce nothing.
+            - name: Decide whether to compile
+              id: plan
+              shell: bash
+              env:
+                  SKIP: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit == 'true' }}
+              run: |
+                  if [ "$SKIP" = true ]; then echo "::notice::The Rust cache is already warm; nothing to compile."; fi
+                  echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
+
             - name: Set up mold linker (Linux)
               if: runner.os == 'Linux'
               uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
 
             - name: Build rc release
-              if: matrix.bin != 'rustcode'
+              if: matrix.bin != 'rustcode' && steps.plan.outputs.skip != 'true'
               shell: bash
               run: cargo build --locked --release --target ${{ matrix.target }} -p rustcode-cli --bin rc
 
             - name: Smoke-test rc release binary
-              if: matrix.bin != 'rustcode'
+              if: matrix.bin != 'rustcode' && steps.plan.outputs.skip != 'true'
               shell: bash
               run: |
                   expected="$(cargo pkgid -p rustcode-cli)"
@@ -173,12 +185,12 @@ jobs:
                       rc-*.zip
 
             - name: Build rustcode harness release
-              if: matrix.bin != 'rc'
+              if: matrix.bin != 'rc' && steps.plan.outputs.skip != 'true'
               shell: bash
               run: cargo build --locked --release --target ${{ matrix.target }} -p rustcode-harness --bin rustcode
 
             - name: Smoke-test rustcode harness binary
-              if: matrix.bin != 'rc'
+              if: matrix.bin != 'rc' && steps.plan.outputs.skip != 'true'
               shell: bash
               run: |
                   expected="$(cargo pkgid -p rustcode-cli)"
