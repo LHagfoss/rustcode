@@ -1,7 +1,3 @@
-// The engine answers what a thread's access covers, so a turn goes on while this computer sleeps
-// (`rustcode/engine/src/acp/clients_access.rs`). It therefore has to hear of a change made while a
-// turn runs: now, or once its machine is back.
-
 import { Method } from "../acp/types";
 import { permissionModeOf } from "./approvals";
 import type { PermissionMode } from "./permissions";
@@ -19,7 +15,12 @@ export function promptAccess(id: string): { access: PermissionMode; accessUpdate
   return { access, accessUpdates: true };
 }
 
-/** Tell the engines about threads whose access is no longer what they were told. */
+/**
+ * Tell the engines about threads whose access is no longer what they were told. The engine answers
+ * what the access covers, so a turn goes on while this computer sleeps
+ * (`rustcode/engine/src/acp/clients_access.rs`): it has to hear of a change made while a turn runs,
+ * now or once its machine is back.
+ */
 export function syncAccess() {
   const state = useApp.getState();
   const running = Object.keys(state.threads).filter((id) => isRunning(state.threads[id]!));
