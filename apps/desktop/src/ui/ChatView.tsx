@@ -45,7 +45,15 @@ import { OriginChip } from "./Branches";
 import { NewThreadLight, ThreadLight } from "./ChatLight";
 import { Composer } from "./Composer";
 import { DelegateStatusPanel } from "./DelegateStatus";
-import { CircleCheck, CircleDashed, CircleDot, ListChecks, type LucideIcon, PanelRight } from "./icons";
+import {
+  CircleAlert,
+  CircleCheck,
+  CircleDashed,
+  CircleDot,
+  ListChecks,
+  type LucideIcon,
+  PanelRight,
+} from "./icons";
 import { JobRunBar, useJobRun } from "./JobRunBar";
 import { LinkedThreads } from "./Links";
 import { HEADER_HEIGHT, MainHeader } from "./MainHeader";
@@ -104,11 +112,18 @@ function PlanButton({ thread }: { thread: ThreadState }) {
                   <CircleCheck size={14} className="mt-px shrink-0 text-success" />
                 ) : entry.status === "in_progress" ? (
                   <CircleDot size={14} className="mt-px shrink-0 text-accent" />
+                ) : entry.status === "blocked" ? (
+                  <CircleAlert size={14} className="mt-px shrink-0 text-warning" />
                 ) : (
                   <CircleDashed size={14} className="mt-px shrink-0 text-fg-faint" />
                 )}
-                <span className={cx("text-body", entry.status === "completed" && "text-fg-muted")}>
-                  {entry.content}
+                <span className="min-w-0">
+                  <span className={cx("block text-body", entry.status === "completed" && "text-fg-muted")}>
+                    {entry.content}
+                  </span>
+                  {entry.status === "blocked" && entry.blockedReason && (
+                    <span className="block text-caption text-fg-muted">{entry.blockedReason}</span>
+                  )}
                 </span>
               </li>
             ))}

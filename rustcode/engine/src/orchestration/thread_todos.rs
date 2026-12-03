@@ -2,7 +2,7 @@ use std::io;
 use std::path::Path;
 
 use agent_client_protocol::schema::v1::{
-    Plan, PlanEntry, PlanEntryPriority, PlanEntryStatus, SessionUpdate,
+    Meta, Plan, PlanEntry, PlanEntryPriority, PlanEntryStatus, SessionUpdate,
 };
 use serde_json::{Value, json};
 
@@ -128,24 +128,40 @@ fn write(directory: &Path, fallback: &[TodoItem], args: &Value) -> io::Result<Ve
 }
 
 pub(crate) fn update(todos: &[TodoItem]) -> SessionUpdate {
-    SessionUpdate::Plan(Plan::new(
-        todos
-            .iter()
-            .map(|todo| {
-                let priority = match todo.priority.as_str() {
-                    "high" => PlanEntryPriority::High,
-                    "low" => PlanEntryPriority::Low,
-                    _ => PlanEntryPriority::Medium,
-                };
-                let status = match todo.status.as_str() {
-                    "completed" => PlanEntryStatus::Completed,
-                    "in_progress" => PlanEntryStatus::InProgress,
-                    _ => PlanEntryStatus::Pending,
-                };
-                PlanEntry::new(todo.content.clone(), priority, status)
-            })
-            .collect(),
-    ))
+    SessionUpdate::Plan(Plan::new(todos.iter().map(plan_entry).collect()))
+}
+
+/// A step as ACP carries it. The protocol has no `blocked` status, so a step
+/// the agent marked blocked goes out as pending with `_meta.rustcode.blocked`,
+/// which is where a client reads it and why it stopped.
+fn plan_entry(todo: &TodoItem) -> PlanEntry {
+    let priority = match todo.priority.as_str() {
+        "high" => PlanEntryPriority::High,
+        "low" => PlanEntryPriority::Low,
+        _ => PlanEntryPriority::Medium,
+    };
+    let status = match todo.status.as_str() {
+        "completed" => PlanEntryStatus::Completed,
+        "in_progress" => PlanEntryStatus::InProgress,
+        _ => PlanEntryStatus::Pending,
+    };
+    let entry = PlanEntry::new(todo.content.clone(), priority, status);
+    if todo.status != "blocked" {
+        return entry;
+    }
+    let mut blocked = serde_json::Map::new();
+    blocked.insert("blocked".into(), Value::Bool(true));
+    if let Some(reason) = todo
+        .blocked_reason
+        .as_deref()
+        .filter(|reason| !reason.is_empty())
+    {
+        blocked.insert("blockedReason".into(), Value::String(reason.to_owned()));
+    }
+    entry.meta(Meta::from_iter([(
+        "rustcode".to_owned(),
+        Value::Object(blocked),
+    )]))
 }
 
 #[cfg(test)]
@@ -185,5 +201,33 @@ mod tests {
         assert_eq!(plan.entries[0].priority, PlanEntryPriority::High);
         write(path, &[], &json!({"todos": []})).unwrap();
         assert_eq!(read(path).unwrap(), Some(vec![]));
+    }
+
+    #[test]
+    fn a_blocked_step_keeps_its_reason_for_the_client() {
+        let todos = vec![
+            TodoItem {
+                id: "t1".into(),
+                content: "Publish".into(),
+                status: "blocked".into(),
+                priority: "high".into(),
+                blocked_reason: Some("needs a fixture".into()),
+            },
+            TodoItem {
+                id: "t2".into(),
+                content: "Run the checks".into(),
+                status: "pending".into(),
+                priority: "medium".into(),
+                blocked_reason: None,
+            },
+        ];
+        let SessionUpdate::Plan(plan) = update(&todos) else {
+            panic!("expected ACP plan")
+        };
+        assert_eq!(plan.entries[0].status, PlanEntryStatus::Pending);
+        let rustcode = &plan.entries[0].meta.as_ref().expect("meta")["rustcode"];
+        assert_eq!(rustcode["blocked"], true);
+        assert_eq!(rustcode["blockedReason"], "needs a fixture");
+        assert_eq!(plan.entries[1].meta, None);
     }
 }

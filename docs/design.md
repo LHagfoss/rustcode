@@ -1517,8 +1517,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   Copy button and Implement (a prominent 24px pill that sends `Implement the
   plan.` as an ordinary message; it is only there while the plan waits on
   you). Its steps are one line each, `text-body` with a 6px status dot
-  (`success` done, `accent` now, `fill-strong` next) and done steps in
-  `text-fg-muted`. A step carries its clock at the right in `text-caption
+  (`success` done, `accent` now, `warning` blocked, `fill-strong` next) and
+  done steps in `text-fg-muted`. A step the agent marked blocked says
+  `Blocked · <reason>` under it in `text-caption`, the word in `warning`, and
+  a blocked step counts as left rather than done. A step carries its clock at the right in `text-caption
   text-fg-faint tabular`: the time it has run while the turn is on it, its
   whole time once it is done, and nothing when the app did not see it start
   (`state/steer.ts`). Under the step the turn was on sits each steering note
