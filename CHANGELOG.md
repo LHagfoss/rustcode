@@ -1,3 +1,23 @@
+## [v1.61.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.61.0) - 2026-12-03
+
+### Features
+- Keep the macOS agent cursor visible with smoother subpixel idle animation, add snapshot query filtering and window targeting for keyboard actions, and improve macOS window selection and Chromium/sheet ref reliability. (#4820)
+- Keep desktop action screenshots on the target window, allow time for changes to appear, and improve macOS focus, stale-coordinate errors and window discovery. (#4813)
+- Thread info shows how fast the model wrote, what a turn read and how much of it was cached. (#4776)
+- Escape now asks for a second press, with a hint over the composer, before it stops a running turn (⌘. stops at once). (#4778)
+- The Changes, Pull requests and Issues tabs now work for threads running on another machine, and remote turns stay running across sleep and reconnect. (#4765, #4800)
+- A plan step the agent marks blocked now shows as blocked, with the reason it stopped, in the plan card, the header's plan popover and Thread info. (#4809)
+- Picking a skill from the composer's `/` drawer now stages it as a chip marked as a skill, on every harness. (#4810)
+- Statistics › Cost by harness and model folds each harness's long tail behind one line, lets a model be hidden and restored, and estimates a model the price list lacks at the closest version of its own tier. (#4805)
+- Smart UI forms give each question its own Other option with a linked text field, sent as that question's answer. (#4791)
+- At the default Ask access, threads read and search files without asking; edits and commands still ask. (#4789)
+- Long threads open several times faster, and the thread switcher responds faster while typing. (#4784)
+- See when a thread is waiting on background work directly in the desktop sidebar, and keep the active highlight and row weight steady while a thread starts. (#4772, #4773, #4807)
+- Give MCP Servers and Skills separate pages in Settings, keep Settings switches responsive while saving, and fix Settings navigation clipping. (#4769, #4780, #4787)
+- Restore the searchable model and effort picker with Codex Fast mode, shorten model pills by dropping repeated provider tags, and restore the composer footer tray, hover controls and click-anywhere focus. (#4762, #4763, #4766, #4767, #4815)
+- Improved contrast and saturation across built-in themes to meet WCAG AA, raised chat text contrast, strengthened keyboard focus rings, and polished desktop spacing, alignment, tooltips and fade transitions. (#4761, #4768, #4774, #4775, #4786, #4788, #4808, #4816)
+- Pi threads load MCP server tools on demand, record each tool call's own name and one model id across turns, treat an empty `/compact` as a no-op, and share a unified compaction notice with Claude Code, Codex and RustCode. (#4770, #4779, #4783)
+- The command guard refuses CI sleep-polling, covers Pi threads, and no longer triggers hints when a command only prints a file quoting the error text. (#4781, #4785)
 ## [v1.60.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.60.0) - 2026-12-02
 
 ### Features
