@@ -8,7 +8,6 @@
 3200 harness/src/ui/tool_transcript.rs
 2500 rustcode/client/src/machine.rs
 2400 rustcode/client/src/registry.rs
-3700 rustcode/core/rustcode-session/src/lib.rs
 2300 rustcode/core/rustcode-tasks/src/lib.rs
 2100 rustcode/engine/src/acp/clients.rs
 3300 rustcode/engine/src/acp/remote.rs

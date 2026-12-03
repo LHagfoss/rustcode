@@ -1,4 +1,7 @@
 use super::*;
+use crate::history_io::{lock, write_history_file_unguarded};
+use rustcode_core::ChatMessage;
+use std::sync::{Mutex, OnceLock};
 
 fn reported() -> &'static Mutex<Vec<PathBuf>> {
     static REPORTED: OnceLock<Mutex<Vec<PathBuf>>> = OnceLock::new();
