@@ -966,11 +966,23 @@ composer's keys stay outside the table.
   reported and estimated parts beneath it, with `≈` marking anything partly
   estimated and `unknown` (never `$0`) where neither number exists. A reported
   row still counts the turns that reported no cost as unknown. Estimates are
-  list prices, not necessarily what a subscription bills. **Cost by model**
+  list prices, not necessarily what a subscription bills. A model id the
+  prices do not list exactly is estimated at the price of the closest version
+  of its own tier (`gpt-6.2-sol` at Sol's price, `claude-opus-5-6` at Opus
+  5.5's) and the row says which price it used; a tier no listed model belongs
+  to, or a `-free` one, stays `unknown`. A model id a router prefixes
+  (`openrouter/openai/…`) is priced as the model it names. The page draws the
+  harness rows with each harness's four costliest models under it and one line
+  standing for the rest, which opens on a click or for every harness at once
+  (`Show all models`); a model row hides with the eye beside it, and every
+  hidden model is listed under the table to restore, kept in app storage
+  (`rustcode.usage.hiddenModels`, `state/usagePrefs.ts`). Hiding shortens the
+  table and leaves the harness row, the share bar and the totals untouched. A
+  hidden model stays hidden across periods, machines and windows.
+  **Cost by model**
   draws the same numbers as bars, and **Last 30 days** charts turns per day.
   The new thread page's *Usage* and *This month* spend use the same rule,
-  read by model. A model id a router prefixes (`openrouter/openai/…`) is
-  priced as the model it names; a `-free` tier never is.
+  read by model.
   The CLI's `rc usage` stays reported-only.
 - **Settings › Diagnostics.** Built in for debugging the RustCode server
   (the `rustcode --acp` process; "server" is its user-facing name,

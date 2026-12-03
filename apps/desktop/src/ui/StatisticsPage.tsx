@@ -15,7 +15,7 @@
 // read covers both so a sparkline and the daily chart have their days, and the
 // breakdown's bar and table share the model rows.
 
-import { Fragment, type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import {
   parseUsageReport,
   type UsageReport,
@@ -24,7 +24,6 @@ import {
   windowTitle,
 } from "../acp/rustcode";
 import { type Harness, Method } from "../acp/types";
-import { modelTitle } from "../lib/modelNames";
 import { count } from "../lib/plural";
 import { useClock } from "../lib/useNow";
 import { type MachineScope, mergeUsageReports, scopeHosts } from "../state/fleetUsage";
@@ -50,10 +49,12 @@ import {
 } from "../state/statistics";
 import { openSettings, useApp } from "../state/store";
 import { formatTokens as compactTokens, relativeAge } from "../state/thread";
+import { useHiddenModels } from "../state/usagePrefs";
 import { ActivityProfile } from "./ActivityProfile";
+import { costExact, costNote, costValue, exact, tokensLabel } from "./costText";
 import { HarnessIcon } from "./HarnessIcon";
 import { ChevronRight } from "./icons";
-import { cx, Skeleton, Spinner, Tooltip } from "./primitives";
+import { Skeleton, Spinner, Tooltip } from "./primitives";
 import {
   ChartSkeleton,
   CostShare,
@@ -61,16 +62,13 @@ import {
   type DailyMetric,
   type HarnessShare,
   Tile,
-  useGlide,
 } from "./StatisticsCharts";
 import { Action, Chip, Choice, Group, Loading, Row, SectionTitle, useEngineData } from "./settingsKit";
 import { PlanWindow } from "./ThreadUsage";
+import { UsageTable } from "./UsageTable";
 
 /** How many top-level threads the page draws before Show all. */
 const THREAD_LIMIT = 10;
-
-/** The cost table's token columns that step out when its card is narrow. */
-const NARROW_COLUMN = "@max-[36rem]/usage:hidden";
 
 const DEFAULT_PERIOD: StatsPeriod = "30d";
 
@@ -125,6 +123,7 @@ export function StatisticsPage() {
   const [period, setPeriod] = useState<StatsPeriod>(DEFAULT_PERIOD);
   const [metric, setMetric] = useState<DailyMetric>("turns");
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+  const [hiddenModels, setHiddenModels] = useHiddenModels();
   const [hovered, setHovered] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -400,8 +399,14 @@ export function StatisticsPage() {
       {usage.groups.length > 0 && (
         <Group
           title="Cost by harness and model"
-          footer={`≈ marks an estimate at API list prices on ${PRICE_DATE}.`}
-          hint="Select a harness in the legend to toggle its share of spend. Rows with a confirmed zero cost are hidden."
+          footer={
+            <span className="block">
+              ≈ marks an estimate at API list prices on {PRICE_DATE}; a model the prices do not list is
+              estimated at the nearest version of its tier and says which. A hidden model still counts here
+              and in the totals.
+            </span>
+          }
+          hint="Select a harness in the legend to toggle its share of spend. A harness shows its four costliest models; the rest wait behind one line. Hide a model with the eye beside it."
         >
           {usage.ranked.some((group) => rankOf(usage.costs.get(group.harness)) > 0) ? (
             <CostShare
@@ -426,8 +431,9 @@ export function StatisticsPage() {
               names={names}
               costs={usage.costs}
               hovered={hovered}
-              hidden={hidden}
               onHover={setHovered}
+              hidden={hiddenModels}
+              onHidden={setHiddenModels}
             />
           ) : (
             <Row title="No spend in this period" />
@@ -484,283 +490,9 @@ function sharesOf(
   });
 }
 
-function tokensLabel(count: number | undefined): string {
-  return count === undefined ? "—" : compactTokens(count);
-}
-
-const exactUsd = (usd: number): string => `$${usd.toFixed(4)}`;
-
-/** A total's headline: ≈ when any part is estimated, `unknown` when nothing is. */
-function costValue(cost: CostTotals): string {
-  if (cost.usd === undefined) return "unknown";
-  return `${cost.estimatedUsd !== undefined ? "≈" : ""}${formatCost(cost.usd)}`;
-}
-
-/** The reported and estimated parts, and what the total leaves out. */
-function costNote(cost: CostTotals): string {
-  const parts: string[] = [];
-  if (cost.reportedUsd !== undefined) parts.push(`${formatCost(cost.reportedUsd)} reported`);
-  if (cost.estimatedUsd !== undefined) parts.push(`${formatCost(cost.estimatedUsd)} est.`);
-  if (cost.unknownTurns > 0) parts.push(`${count(cost.unknownTurns, "turn")} unknown`);
-  return parts.length ? parts.join(" · ") : "nothing reported or priced";
-}
-
-/** The exact breakdown, and the caveat that a list price is not a bill. */
-function costExact(cost: CostTotals): string {
-  if (cost.usd === undefined) {
-    return "No turn reported a cost and no row could be priced at list prices";
-  }
-  const parts = [
-    cost.reportedUsd !== undefined ? `${exactUsd(cost.reportedUsd)} reported` : "",
-    cost.estimatedUsd !== undefined ? `${exactUsd(cost.estimatedUsd)} estimated` : "",
-  ].filter(Boolean);
-  const left = cost.unknownTurns > 0 ? `; ${cost.unknownTurns} turns reported no cost of their own` : "";
-  return `${exactUsd(cost.usd)} USD: ${parts.join(" + ")}${left}. Estimates use API list prices on ${PRICE_DATE}, which is not necessarily what a subscription bills`;
-}
-
-/** A single row's value: ≈ for an estimate, `unknown` when neither number exists. */
-
-/** The exact count of a token, for a cell's tooltip. */
-const exact = (count: number | undefined) =>
-  count === undefined ? "None reported" : count.toLocaleString("en-US");
-
 /** A thread's input + output, or absent when neither was reported. */
 function used(totals: UsageTotals): number | undefined {
   return totals.input === undefined && totals.output === undefined ? undefined : usedTokens(totals);
-}
-
-function UsageTable({
-  groups,
-  names,
-  costs,
-  hovered,
-  hidden,
-  onHover,
-}: {
-  groups: HarnessTotal[];
-  names: Map<string, string>;
-  costs: Map<string, CostTotals>;
-  hovered: string | null;
-  hidden: ReadonlySet<string>;
-  onHover: (harness: string | null) => void;
-}) {
-  // Rows glide when the period changes the ranking: the order is the key.
-  const order = groups
-    .map((group) => `${group.harness}(${group.models.map((model) => model.model).join(",")})`)
-    .join("|");
-  const body = useGlide<HTMLTableSectionElement>(order);
-  // On a touch pointer there is no hover to link a row to its segment.
-  const [touch, setTouch] = useState(false);
-  useEffect(() => {
-    if (typeof window.matchMedia !== "function") return;
-    const media = window.matchMedia("(pointer: coarse)");
-    setTouch(media.matches);
-    const listen = () => setTouch(media.matches);
-    media.addEventListener("change", listen);
-    return () => media.removeEventListener("change", listen);
-  }, []);
-  const lit = (harness: string) => !touch && hovered === harness;
-  return (
-    <div className="@container/usage overflow-x-auto">
-      <table className="w-full border-collapse text-callout">
-        <thead>
-          <tr className="border-border border-b text-caption text-fg-faint">
-            <th scope="col" className="px-4 py-2 text-left font-normal">
-              Harness / model
-            </th>
-            <th scope="col" className="px-2 py-2 text-right font-normal">
-              Cost
-            </th>
-            <th scope="col" className="px-2 py-2 text-right font-normal">
-              Input
-            </th>
-            <th scope="col" className="px-2 py-2 text-right font-normal">
-              Output
-            </th>
-            <th scope="col" className={`px-2 py-2 text-right font-normal ${NARROW_COLUMN}`}>
-              Cached
-            </th>
-            <th scope="col" className={`px-2 py-2 text-right font-normal ${NARROW_COLUMN}`}>
-              Cache write
-            </th>
-            <th scope="col" className="px-4 py-2 text-right font-normal">
-              Turns
-            </th>
-          </tr>
-        </thead>
-        <tbody ref={body}>
-          {groups.map((group) => {
-            const groupCost = costs.get(group.harness) ?? { unknownTurns: 0 };
-            const off = hidden.has(group.harness);
-            return (
-              <Fragment key={group.harness}>
-                <tr
-                  data-glide={`h:${group.harness}`}
-                  onPointerEnter={() => onHover(group.harness)}
-                  onPointerLeave={() => onHover(null)}
-                  className={cx(
-                    "border-border border-b",
-                    lit(group.harness) ? "bg-fill" : "bg-surface-2/50",
-                    off && "opacity-50",
-                  )}
-                >
-                  <th scope="row" className="min-w-0 px-4 py-2 text-left font-medium">
-                    <span className="flex min-w-0 items-center gap-2">
-                      <HarnessIcon id={group.harness} name={names.get(group.harness)} size={13} />
-                      <Tooltip
-                        label={`${count(group.models.length, "model")} · ${count(group.totals.turns, "turn")}`}
-                      >
-                        <span className="truncate">{names.get(group.harness) ?? group.harness}</span>
-                      </Tooltip>
-                    </span>
-                  </th>
-                  <Tooltip label={costTotalsTitle(groupCost)}>
-                    <td className="px-2 py-2 text-right tabular">{costValue(groupCost)}</td>
-                  </Tooltip>
-                  <NumberCell
-                    count={group.totals.input}
-                    missing={group.totals.turnsWithoutInputTokens}
-                    label="input"
-                  />
-                  <NumberCell
-                    count={group.totals.output}
-                    missing={group.totals.turnsWithoutOutputTokens}
-                    label="output"
-                  />
-                  <NumberCell
-                    narrow
-                    count={group.totals.cached}
-                    missing={group.totals.turnsWithoutCachedTokens}
-                    label="cached"
-                  />
-                  <NumberCell
-                    narrow
-                    count={group.totals.cacheWrite}
-                    missing={group.totals.turnsWithoutCacheWriteTokens}
-                    label="cache write"
-                  />
-                  <td className="px-4 py-2 text-right text-fg-muted tabular">{group.totals.turns}</td>
-                </tr>
-                {group.models.map((model) => {
-                  return (
-                    <tr
-                      key={model.model || "unknown"}
-                      data-glide={`m:${group.harness}/${model.model}`}
-                      onPointerEnter={() => onHover(group.harness)}
-                      onPointerLeave={() => onHover(null)}
-                      className={cx(
-                        "border-border border-b last:border-b-0",
-                        lit(group.harness) && "bg-fill-subtle",
-                        off && "opacity-50",
-                      )}
-                    >
-                      <td className="min-w-0 px-4 py-2 pl-9 text-fg-muted">
-                        <span className="flex min-w-0 items-center gap-2">
-                          <Tooltip label={model.model || "The harness did not record a model"}>
-                            <span className="truncate">
-                              {model.model ? modelTitle(model.model) : "Unknown model"}
-                            </span>
-                          </Tooltip>
-                        </span>
-                      </td>
-                      <CostCell cost={model.cost} />
-                      <NumberCell
-                        count={model.totals.input}
-                        missing={model.totals.turnsWithoutInputTokens}
-                        label="input"
-                      />
-                      <NumberCell
-                        count={model.totals.output}
-                        missing={model.totals.turnsWithoutOutputTokens}
-                        label="output"
-                      />
-                      <NumberCell
-                        narrow
-                        count={model.totals.cached}
-                        missing={model.totals.turnsWithoutCachedTokens}
-                        label="cached"
-                      />
-                      <NumberCell
-                        narrow
-                        count={model.totals.cacheWrite}
-                        missing={model.totals.turnsWithoutCacheWriteTokens}
-                        label="cache write"
-                      />
-                      <td className="px-4 py-2 text-right text-fg-muted tabular">{model.totals.turns}</td>
-                    </tr>
-                  );
-                })}
-              </Fragment>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function NumberCell({
-  count,
-  missing,
-  label,
-  narrow,
-}: {
-  count: number | undefined;
-  missing: number;
-  label: string;
-  /** Steps out when the table's card is narrow (cached and cache write). */
-  narrow?: boolean;
-}) {
-  const partial = count !== undefined && missing > 0;
-  return (
-    <Tooltip label={countTitle(count, missing, label)}>
-      <td
-        className={narrow ? `px-2 py-2 text-right tabular ${NARROW_COLUMN}` : "px-2 py-2 text-right tabular"}
-      >
-        {tokensLabel(count)}
-        {partial && <MissingMark label={`${missing} turns reported no ${label} tokens`} />}
-      </td>
-    </Tooltip>
-  );
-}
-
-const countTitle = (count: number | undefined, missing: number, label: string) =>
-  count === undefined
-    ? `No turn in this row reported ${label} tokens`
-    : `${exact(count)}${missing ? `; ${missing} turns reported no ${label} tokens` : ""}`;
-
-/** A model row can combine reported cost and estimates when its aliases are merged. */
-function CostCell({ cost }: { cost: CostTotals }) {
-  return (
-    <Tooltip label={costTotalsTitle(cost)}>
-      <td className="px-2 py-2 text-right tabular">
-        {costValue(cost)}
-        {cost.usd !== undefined && cost.unknownTurns > 0 && <span className="text-fg-faint">†</span>}
-      </td>
-    </Tooltip>
-  );
-}
-
-/** A harness row's cost: the sum of its model rows, ≈ when any part is estimated. */
-function costTotalsTitle(cost: CostTotals): string {
-  if (cost.usd === undefined) {
-    return "No reported cost or applicable list price";
-  }
-  const parts = [
-    cost.reportedUsd !== undefined ? `${exactUsd(cost.reportedUsd)} reported` : "",
-    cost.estimatedUsd !== undefined ? `${exactUsd(cost.estimatedUsd)} estimated` : "",
-  ].filter(Boolean);
-  const left = cost.unknownTurns > 0 ? `; ${cost.unknownTurns} turns reported no cost` : "";
-  return `${exactUsd(cost.usd)} USD: ${parts.join(" + ")}${left}`;
-}
-
-/** A small mark after a number that covers only the turns that reported it; its cell's tip says why. */
-function MissingMark({ label }: { label: string }) {
-  return (
-    <span role="img" aria-label={label} className="shrink-0 text-fg-faint">
-      *
-    </span>
-  );
 }
 
 /**

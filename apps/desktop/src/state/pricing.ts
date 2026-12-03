@@ -22,7 +22,7 @@
 // This is an estimate, not a bill, and prices are public list prices per
 // million tokens, written by hand below on PRICE_DATE; there is no fetch at
 // runtime, so a price change is a one-line edit here (and a new PRICE_DATE). A
-// model the table does not know yields no estimate.
+// model the table lacks is priced as its own tier's closest version.
 //
 // Pure (no React, no store), so the page and its tests share one answer.
 
@@ -81,17 +81,89 @@ const PRICES: Record<string, Price> = {
 
 const known = (id: string): Price | undefined => PRICES[MODEL_ALIASES[id] ?? id];
 
+/** A list price, and the model id whose published price it is. */
+export interface Priced {
+  price: Price;
+  /** The id in the table the price came from; the row's own id when the table knows it exactly. */
+  pricedAs: string;
+}
+
 /**
- * The price of a model the table knows, or undefined (never zero) for one it does not. An id a
- * router writes with its provider in front (`openrouter/openai/gpt-6.1-sol`, `opencode/…`) is
- * priced as the model it names, at that model's list price; a free tier (`…-free`) never is.
+ * A model id split into the family and tier it belongs to (`gpt-sol`, `claude-opus`, `gemini-flash`,
+ * `deepseek-flash`) and its version, so a version the table has not seen is priced as the closest
+ * version of the same tier rather than as nothing. Undefined for an id with no such shape.
  */
-export function priceOf(model: string | undefined): Price | undefined {
+function tierOf(id: string): { tier: string; version?: number } | undefined {
+  const name = id.toLowerCase();
+  const claude = /^(?:claude-)?(opus|sonnet|haiku|fable)(?:-|$)/.exec(name);
+  if (claude?.[1]) return { tier: `claude-${claude[1]}`, version: versionAfter(name, claude[0]) };
+  const gpt = /^gpt[- ]?(\d+(?:\.\d+)?)(?:[- ]([a-z][a-z-]*))?/.exec(name);
+  if (gpt?.[1]) return { tier: `gpt-${gpt[2] ?? ""}`, version: Number(gpt[1]) };
+  const gemini = /^gemini[- ](\d+(?:\.\d+)?)[- ]([a-z][a-z-]*)/.exec(name);
+  if (gemini?.[2]) return { tier: `gemini-${gemini[2]}`, version: Number(gemini[1]) };
+  const deepseek = /^deepseek-(?:v(\d+(?:\.\d+)?)[- ])?([a-z][a-z.\d]*)$/.exec(name);
+  if (deepseek?.[2]) return { tier: `deepseek-${deepseek[2]}`, version: Number(deepseek[1]) };
+  return undefined;
+}
+
+/** The version written after a matched prefix, as `5.5` in `claude-opus-5-5`. */
+function versionAfter(id: string, prefix: string): number | undefined {
+  const match = /^(\d+)(?:[-.](\d{1,2}))?/.exec(id.slice(prefix.length));
+  if (!match?.[1]) return undefined;
+  return Number(match[2] ? `${match[1]}.${match[2]}` : match[1]);
+}
+
+/** Every priced id by the tier it belongs to, so a new version can borrow its tier's price. */
+const BY_TIER = new Map<string, { id: string; version?: number }[]>();
+for (const id of Object.keys(PRICES)) {
+  const shape = tierOf(id.slice(id.lastIndexOf("/") + 1));
+  if (!shape) continue;
+  const bucket = BY_TIER.get(shape.tier) ?? [];
+  bucket.push({ id, version: shape.version });
+  BY_TIER.set(shape.tier, bucket);
+}
+
+/**
+ * The priced id a version of a tier is closest to: the newest of that tier at or below it, else the
+ * oldest above it. A tier no listed model belongs to has no answer.
+ */
+function nearestInTier(tier: string, version: number | undefined): string | undefined {
+  const listed = BY_TIER.get(tier);
+  if (!listed?.length) return undefined;
+  const ranked = listed
+    .map((entry) => ({ ...entry, at: entry.version ?? 0 }))
+    .sort((one, other) => one.at - other.at);
+  const wanted = version ?? Number.POSITIVE_INFINITY;
+  const below = ranked.filter((entry) => entry.at <= wanted).pop();
+  return (below ?? ranked[0])?.id;
+}
+
+/**
+ * The price of a model, and which model's price it is. The table's own entry when it has one; else
+ * the closest version of the same tier (`gpt-6.2-sol` at the Sol price, `claude-opus-5-6` at
+ * Opus 5.5's), which the row says out loud. An id a router writes with its provider in front
+ * (`openrouter/openai/gpt-6.1-sol`, `opencode/…`) is priced as the model it names; a free tier
+ * (`…-free`) is never priced, and neither is a tier no listed model belongs to.
+ */
+export function pricedModel(model: string | undefined): Priced | undefined {
   if (!model) return undefined;
   const exact = known(model);
-  if (exact || model.endsWith("-free")) return exact;
-  const name = model.slice(model.lastIndexOf("/") + 1);
-  return name === model ? undefined : known(name);
+  if (exact) return { price: exact, pricedAs: model };
+  if (model.endsWith("-free")) return undefined;
+  const bare = model.slice(model.lastIndexOf("/") + 1);
+  const name = bare || model;
+  const own = known(name);
+  if (own) return { price: own, pricedAs: name };
+  const tier = tierOf(name) ?? tierOf(model);
+  if (!tier) return undefined;
+  const pricedAs = nearestInTier(tier.tier, tier.version);
+  if (!pricedAs) return undefined;
+  return { price: PRICES[pricedAs]!, pricedAs };
+}
+
+/** The price of a model, or undefined (never zero) for one neither the table nor its tier prices. */
+export function priceOf(model: string | undefined): Price | undefined {
+  return pricedModel(model)?.price;
 }
 
 /**
@@ -176,17 +248,36 @@ export function estimateUsd(
   model: string | undefined,
   counts: UsageCounts,
 ): number | undefined {
-  const price = priceOf(usageModelId(harness, model));
-  if (!price) return undefined;
+  return estimate(harness, model, counts)?.usd;
+}
+
+/** A row's estimate and the model whose list price it used. */
+export interface Estimate {
+  usd: number;
+  /** The priced id the rate came from, so a row can say when it is not the row's own model. */
+  pricedAs: string;
+}
+
+/** What a row's tokens would cost at list prices, with the model that price is for. */
+export function estimate(
+  harness: string,
+  model: string | undefined,
+  counts: UsageCounts,
+): Estimate | undefined {
+  const priced = pricedModel(usageModelId(harness, model));
+  if (!priced) return undefined;
   const tokens = normalize(harness, counts);
   if (!tokens) return undefined;
-  return (
-    (tokens.uncachedInput * price.input +
-      tokens.cacheRead * price.cacheRead +
-      tokens.cacheWrite * price.cacheWrite +
-      tokens.output * price.output) /
-    1_000_000
-  );
+  const { price } = priced;
+  return {
+    pricedAs: priced.pricedAs,
+    usd:
+      (tokens.uncachedInput * price.input +
+        tokens.cacheRead * price.cacheRead +
+        tokens.cacheWrite * price.cacheWrite +
+        tokens.output * price.output) /
+      1_000_000,
+  };
 }
 
 /** Where a row's cost came from: the harness's own number, a list price, or neither. */
@@ -219,9 +310,9 @@ export interface CostInput {
  */
 export function bestCost(row: CostInput): BestCost {
   if (row.totals.cost !== undefined) return { usd: row.totals.cost, source: "reported" };
-  const usd = estimateUsd(row.harness, row.model, row.totals);
-  if (usd === undefined) return { source: "unknown" };
-  return { usd, source: "estimated" };
+  const priced = estimate(row.harness, row.model, row.totals);
+  if (!priced) return { source: "unknown" };
+  return { usd: priced.usd, source: "estimated" };
 }
 
 /** What a set of rows costs: each row's best known number, split by where it came from. */

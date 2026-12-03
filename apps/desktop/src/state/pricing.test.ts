@@ -13,11 +13,13 @@ import {
   costOf,
   costOfRows,
   emptyCost,
+  estimate,
   estimateUsd,
   formatBestCost,
   formatCost,
   normalize,
   PRICE_DATE,
+  pricedModel,
   priceOf,
   rollUpCosts,
 } from "./pricing";
@@ -326,5 +328,35 @@ describe("a report's spend by model", () => {
     expect(cost.estimatedUsd).toBeCloseTo(0.1);
     expect(formatBestCost(cost)).toBe("≈$1.10");
     expect(formatBestCost(costOfRows([row("claude-code", "opus", { cost: 2 })]))).toBe("$2.00");
+  });
+});
+
+describe("a version the table has not listed is priced as its tier", () => {
+  test("the newest model of a tier borrows that tier's nearest price, and says so", () => {
+    expect(pricedModel("gpt-6.2-sol")?.pricedAs).toBe("gpt-6.1-sol");
+    expect(priceOf("gpt-6.2-sol")).toEqual(priceOf("gpt-6.1-sol"));
+    expect(pricedModel("gpt-5.6-sol")?.pricedAs).toBe("gpt-6.1-sol");
+    expect(pricedModel("claude-opus-5-6")?.pricedAs).toBe("claude-opus-5-5");
+    expect(priceOf("claude-opus-5-6")).toEqual(priceOf("claude-opus-5-5"));
+  });
+
+  test("an exact id keeps its own name, and a router prefix is priced as the model it names", () => {
+    expect(pricedModel("gpt-6.1-sol")?.pricedAs).toBe("gpt-6.1-sol");
+    expect(pricedModel("openrouter/openai/gpt-6.2-sol")?.pricedAs).toBe("gpt-6.1-sol");
+    expect(pricedModel("deepseek-ai/DeepSeek-V4.1-Flash")?.pricedAs).toBe("deepseek/deepseek-v4.1-flash");
+    expect(pricedModel("deepseek-ai/DeepSeek-V4.1-Flash-ultra")).toBeUndefined();
+  });
+
+  test("a tier no listed model belongs to is still unknown, never zero", () => {
+    expect(pricedModel("gemini-4-hydrogen")).toBeUndefined();
+    expect(pricedModel("thinkingmachines/Inkling")).toBeUndefined();
+    expect(pricedModel("muse-spark-1.3")).toBeUndefined();
+    expect(pricedModel("gpt-6.2-sol-free")).toBeUndefined();
+  });
+
+  test("an estimate reports the model whose price it used", () => {
+    const word = estimate("codex", "gpt-6.2-sol", codex());
+    expect(word?.pricedAs).toBe("gpt-6.1-sol");
+    expect(word?.usd).toBeCloseTo(estimateUsd("codex", "gpt-6.1-sol", codex())!, 12);
   });
 });
