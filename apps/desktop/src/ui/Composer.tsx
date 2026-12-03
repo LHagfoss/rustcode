@@ -1446,6 +1446,7 @@ export const Composer = memo(function Composer({
               )}
             </div>
           </div>
+          <div aria-hidden className="rc-composer-edge" />
           {stopArmedAt !== null && <StopConfirmHint />}
         </div>
       </div>
@@ -1453,23 +1454,25 @@ export const Composer = memo(function Composer({
           or branch) and, at the end, what it may do without asking.
           Labels give way with the width (the folder's first), so a narrow
           window keeps every control and drops what it says. */}
-      <div className="rc-composer-footer relative z-0 flex items-center gap-4 px-2 pt-1 text-caption text-fg-muted">
-        <div className="flex min-w-0 items-center gap-1">
-          <MachineSelector thread={thread} />
-          {thread && <OrphanThreadMachineChip host={host} />}
-          <FolderMenu thread={thread} cwd={cwd} host={host} />
-          {!thread && <WorktreeToggle draft={draft} compact={compact} />}
-          {thread?.worktree && (
-            <Tooltip side="bottom" label={thread.worktree.path}>
-              <span className="flex h-7 max-w-[220px] shrink-0 items-center gap-1.5 rounded-full px-2 text-fg-muted @max-xl/composer:hidden">
-                <GitBranch size={14} className="shrink-0" />
-                <span className="truncate">{thread.worktree.branch}</span>
-              </span>
-            </Tooltip>
-          )}
-        </div>
-        <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          <PermissionMenu threadId={thread?.id} cwd={thread ? undefined : cwd} compact={compact} />
+      <div className="rc-composer-dock">
+        <div className="rc-composer-footer flex items-center gap-4 text-caption text-fg-muted">
+          <div className="flex min-w-0 items-center gap-1">
+            <MachineSelector thread={thread} />
+            {thread && <OrphanThreadMachineChip host={host} />}
+            <FolderMenu thread={thread} cwd={cwd} host={host} />
+            {!thread && <WorktreeToggle draft={draft} compact={compact} />}
+            {thread?.worktree && (
+              <Tooltip side="bottom" label={thread.worktree.path}>
+                <span className="flex h-7 max-w-[220px] shrink-0 items-center gap-1.5 rounded-full px-2 text-fg-muted @max-xl/composer:hidden">
+                  <GitBranch size={14} className="shrink-0" />
+                  <span className="truncate">{thread.worktree.branch}</span>
+                </span>
+              </Tooltip>
+            )}
+          </div>
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            <PermissionMenu threadId={thread?.id} cwd={thread ? undefined : cwd} compact={compact} />
+          </div>
         </div>
       </div>
       {reportOpen && (

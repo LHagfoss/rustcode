@@ -8,9 +8,7 @@ test("chooses how much a new thread may do without asking", async ({ page }) => 
   const main = page.getByRole("main");
   const permissions = main.getByRole("button", { name: /^Permissions/ });
   const footer = main.locator(".rc-composer-footer");
-  await expect(footer).toHaveCSS("opacity", "0");
-  await main.getByRole("textbox", { name: "Message" }).hover();
-  await expect(footer).toHaveCSS("opacity", "1");
+  await expect(footer).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await permissions.click();
   await expect(page.getByRole("menuitemradio", { name: /^Ask/ })).toHaveAttribute("aria-checked", "true");
   await page.getByRole("menuitemradio", { name: /^Auto-edit/ }).click();
@@ -20,7 +18,6 @@ test("chooses how much a new thread may do without asking", async ({ page }) => 
 
 test("starts a new thread in another project folder", async ({ page }) => {
   const main = page.getByRole("main");
-  await main.getByRole("textbox", { name: "Message" }).hover();
   await main.getByRole("button", { name: /^Project folder/ }).click();
   await page.getByRole("menuitem", { name: /^website/ }).click();
 
@@ -30,7 +27,6 @@ test("starts a new thread in another project folder", async ({ page }) => {
 
 test("runs a new thread in a worktree of its own", async ({ page }) => {
   const main = page.getByRole("main");
-  await main.getByRole("textbox", { name: "Message" }).hover();
   const worktree = main.getByRole("button", { name: "Run in a new worktree" });
   await expect(worktree).toHaveAttribute("aria-pressed", "false");
   await worktree.click();
@@ -50,4 +46,25 @@ test("opens a new thread from an open one with the shortcut", async ({ page }) =
 
   await expect(main.getByRole("heading", { name: "New thread", level: 1 })).toBeVisible();
   await expect(main.getByRole("textbox", { name: "Message" })).toBeFocused();
+});
+
+test("keeps an open thread's footer behind the composer until its bottom edge is hovered", async ({
+  page,
+}) => {
+  await page
+    .getByRole("complementary", { name: "Threads" })
+    .getByRole("button", { name: /^Give the settings panel a search field/ })
+    .click();
+  const main = page.getByRole("main");
+  const footer = main.locator(".rc-composer-footer");
+  const card = main.locator("[data-rc-composer]");
+  await expect(footer).toHaveCSS("translate", "0px -36px");
+
+  await card.hover();
+  await expect(footer).toHaveCSS("translate", "0px -36px");
+
+  await main.locator(".rc-composer-edge").hover();
+  await expect(footer).toHaveCSS("translate", "0px");
+  await main.getByRole("button", { name: /^Permissions/ }).click();
+  await expect(page.getByRole("menuitemradio", { name: /^Ask/ })).toBeVisible();
 });

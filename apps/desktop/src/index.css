@@ -126,11 +126,6 @@
      lighter (`--rc-composer-hue`), and the alpha and the blur are `--rc-glass-alpha` and the shared
      `glass-filter` (Glass, below), so one edit tunes it with every other translucent surface. */
   --rc-composer-bg: color-mix(in srgb, var(--rc-composer-hue) var(--rc-glass-alpha), transparent);
-  --rc-composer-bg-focus: color-mix(
-    in srgb,
-    var(--rc-composer-hue) min(100%, calc(var(--rc-glass-alpha) + 8%)),
-    transparent
-  );
   /* Over a new thread's picture (`.rc-composer-over`): a panel, not another window on it. */
   --rc-composer-bg-over: color-mix(
     in srgb,
@@ -165,11 +160,6 @@
     --rc-surface-3: #29292e;
     /* The composer shares the sidebar surface, in the shared glass (see the light theme above). */
     --rc-composer-bg: color-mix(in srgb, var(--rc-composer-hue) var(--rc-glass-alpha), transparent);
-    --rc-composer-bg-focus: color-mix(
-      in srgb,
-      var(--rc-composer-hue) min(100%, calc(var(--rc-glass-alpha) + 8%)),
-      transparent
-    );
     --rc-composer-bg-over: color-mix(
       in srgb,
       var(--rc-composer-hue) min(100%, calc(var(--rc-glass-alpha) + 12%)),
@@ -204,11 +194,6 @@
   --rc-surface-2: #212125;
   --rc-surface-3: #29292e;
   --rc-composer-bg: color-mix(in srgb, var(--rc-composer-hue) var(--rc-glass-alpha), transparent);
-  --rc-composer-bg-focus: color-mix(
-    in srgb,
-    var(--rc-composer-hue) min(100%, calc(var(--rc-glass-alpha) + 8%)),
-    transparent
-  );
   --rc-composer-bg-over: color-mix(
     in srgb,
     var(--rc-composer-hue) min(100%, calc(var(--rc-glass-alpha) + 12%)),
@@ -257,9 +242,9 @@
      either mode, and follows whatever neutrals a theme brings. */
   --rc-message: color-mix(in srgb, var(--rc-text) 8.5%, var(--rc-bg));
   --rc-code-inline: color-mix(in srgb, var(--rc-warning) 72%, var(--rc-text));
-  /* The composer's strip: the card's own glass with a 4% lift of the text colour, so it reads as
+  /* The composer's strip: the card's own solid fill with a 4% lift of the text colour, so it reads as
      attached to the floating card rather than as a slab beside it, in either mode. */
-  --rc-composer-footer-bg: color-mix(in srgb, var(--rc-text) 4%, var(--rc-composer-bg));
+  --rc-composer-footer-bg: color-mix(in srgb, var(--rc-text) 4%, var(--rc-composer-hue, var(--rc-sidebar)));
   --rc-diff-add: color-mix(in srgb, var(--rc-success) 14%, transparent);
   --rc-diff-del: color-mix(in srgb, var(--rc-danger) 14%, transparent);
   /* Word marks inside a changed line: the line tints mixed stronger, so the edited
@@ -1558,26 +1543,59 @@
    and + buttons one step up on both ends of the row), so no rule here reaches into another
    file's control. */
 /*
- * The tray under the card shows where the thread works and what it can do.
+ * The line under the card: plain on a new thread, a tray that slides out on hover in an open one.
  */
 .rc-composer-footer {
-  margin: -8px 8px 0;
-  padding-top: 12px;
-  border-radius: 0 0 var(--rc-composer-radius) var(--rc-composer-radius);
-  background: var(--rc-composer-footer-bg);
-  @apply glass-filter;
+  padding: 4px 8px 0;
+}
+.rc-composer-over-image .rc-composer-footer button {
+  color: var(--rc-text);
+  text-shadow:
+    0 0 2px var(--rc-bg),
+    0 0 8px var(--rc-bg);
+}
+.rc-composer-edge {
+  position: absolute;
+  inset: auto 0 0;
+  height: 24px;
+}
+.rc-composer-tray > * {
+  position: relative;
+  z-index: 1;
 }
 @media (hover: hover) {
-  .rc-composer-reveal-footer:not(
-      :has(
-        .rc-composer:hover,
-        .rc-composer-footer:is(:hover, :focus-within),
-        .rc-composer-footer [aria-expanded="true"]
-      )
-    )
-    .rc-composer-footer {
-    opacity: 0;
-    pointer-events: none;
+  .rc-chat-column {
+    --rc-composer-lift: 0px;
+    --rc-composer-wait: 140ms;
+  }
+  .rc-chat-column:has(
+    .rc-composer-docked .rc-composer-edge:hover,
+    .rc-composer-docked .rc-composer-dock:hover,
+    .rc-composer-docked .rc-composer-footer [aria-expanded="true"]
+  ),
+  :root[data-keyboard-nav] .rc-chat-column:has(.rc-composer-docked .rc-composer-footer :focus-visible) {
+    --rc-composer-lift: 28px;
+    --rc-composer-wait: 60ms;
+  }
+  .rc-chat-column > .rc-lane-stack {
+    margin-bottom: var(--rc-composer-lift);
+    transition:
+      bottom 500ms var(--ease-snappy),
+      margin-bottom 220ms var(--ease-snappy) var(--rc-composer-wait);
+  }
+  .rc-composer-docked .rc-composer-dock {
+    position: absolute;
+    inset: 100% -24px auto;
+    height: calc(16px + var(--rc-composer-lift));
+  }
+  .rc-composer-docked .rc-composer-footer {
+    position: absolute;
+    inset: calc(-1 * var(--rc-composer-radius)) 32px auto;
+    padding: calc(var(--rc-composer-radius) + 4px) 4px 4px;
+    border-radius: 0 0 var(--rc-composer-radius) var(--rc-composer-radius);
+    background: var(--rc-composer-footer-bg);
+    translate: 0 calc(var(--rc-composer-lift) * 36 / 28 - 36px);
+    transition: translate 220ms var(--ease-snappy) var(--rc-composer-wait);
   }
 }
 /* A drawer is read, not looked through: the sidebar's own solid hue rather than the card's glass,
@@ -1621,13 +1639,9 @@
     transparent 100%
   );
 }
-/* Focus inside the card changes its fill only. Its ring is the keyboard's, and it is the card's
+/* Focus inside the card never changes its fill. Its ring is the keyboard's, and it is the card's
    only rim: clicking into the field never draws one, tabbing into the card does
    (lib/focusModality.ts). */
-.rc-composer-card:focus-within,
-.rc-composer:focus-within {
-  background: color-mix(in srgb, var(--rc-text) 3%, var(--rc-composer-hue, var(--rc-sidebar)));
-}
 
 [data-prominent] kbd {
   background: color-mix(in srgb, var(--rc-bg) 18%, transparent);
@@ -1647,8 +1661,7 @@
  */
 .rc-composer-over {
   --rc-composer-bg: var(--rc-composer-bg-over);
-  --rc-composer-bg-focus: var(--rc-composer-bg-over);
-  --rc-composer-footer-bg: color-mix(in srgb, var(--rc-text) 4%, var(--rc-composer-bg-over));
+  --rc-composer-footer-bg: transparent;
 }
 /* The chat's bottom edge: a short fade to the pane, pinned behind the composer (ui/ChatView.tsx).
    The card floats over it, so text shows through its glass higher up and fades at the very bottom
@@ -1691,7 +1704,11 @@
 }
 .rc-composer-fade {
   height: 176px;
-  background: linear-gradient(to bottom, transparent, var(--rc-bg) calc(100% - 24px));
+  background: linear-gradient(to bottom, transparent, var(--rc-bg) calc(100% - 60px));
+}
+.rc-chat-top-fade {
+  height: 120px;
+  background: linear-gradient(to bottom, var(--rc-bg) 24px, transparent);
 }
 /* A toast rises into its corner and drops away. */
 @media (prefers-reduced-motion: reduce) {
@@ -1848,15 +1865,11 @@
     --rc-scrim-bg: var(--rc-bg);
     --rc-lightbox-scrim-bg: var(--rc-bg);
     --rc-composer-bg: var(--rc-composer-hue);
-    --rc-composer-bg-focus: var(--rc-composer-hue);
     --rc-composer-bg-over: var(--rc-composer-hue);
   }
   :root,
   .rc-header-glass.rc-frost::before {
     --rc-glass-pane: var(--rc-bg);
-  }
-  .rc-composer-card:focus-within {
-    background: var(--rc-composer-bg-focus);
   }
   /* The filter goes with the translucency: a blur behind an opaque fill is a compositing layer for
      nothing, and this query is the fallback for the first frame, before lib/transparency.ts runs. */
@@ -1887,11 +1900,7 @@
   --rc-scrim-bg: var(--rc-bg);
   --rc-lightbox-scrim-bg: var(--rc-bg);
   --rc-composer-bg: var(--rc-composer-hue);
-  --rc-composer-bg-focus: var(--rc-composer-hue);
   --rc-composer-bg-over: var(--rc-composer-hue);
-}
-:root.reduce-transparency .rc-composer-card:focus-within {
-  background: var(--rc-composer-bg-focus);
 }
 /* No filter behind an opaque fill (see the query above): the surfaces keep their solid tokens and
    drop the layer the blur would cost. */
