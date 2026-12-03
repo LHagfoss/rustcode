@@ -569,7 +569,7 @@ export function promptBlocks(text: string, extras: ComposeExtras, options: Block
     extras.command?.action === "skill" &&
     !harnessAdvertises(options.advertised, extras.command.name)
   ) {
-    const name = extras.command.name.replace(/^\/+/, "");
+    const name = extras.command.name.replace(/^\/+/, "").replace(/^skill:/i, "");
     const rest = composedText(text, { ...extras, command: undefined });
     body = rest ? `Use the ${name} skill. ${rest}` : `Use the ${name} skill.`;
   }

@@ -97,6 +97,38 @@ describe("the slash-command menu of a thread without a session", () => {
     expect(withSkills(own, [])).toBe(withSkills(own, []));
   });
 
+  test("a skill a harness advertises itself is still a skill here", () => {
+    const base = [command("/release-automation", "skill", "Cut a release in one pass")];
+    const advertised: SlashCommand[] = [
+      {
+        name: "/release-automation",
+        description: "",
+        takesArguments: false,
+        report: false,
+        action: "execute",
+      },
+      {
+        name: "/skill:release-automation",
+        description: "",
+        takesArguments: false,
+        report: false,
+        action: "execute",
+      },
+    ];
+    for (const own of advertised) {
+      const menu = withSkills([own], base);
+      expect(menu[0]?.action).toBe("skill");
+      expect(menu[0]?.takesArguments).toBe(true);
+      expect(menu[0]?.description).toBe("Cut a release in one pass");
+      expect(names(menu)).toEqual([own.name, "/rename"]);
+    }
+    const seen = menuCommands({ base, seen: advertised, builtin: false });
+    expect(seen.map((c) => c.action)).toEqual(["skill", "skill", "execute"]);
+    expect(names(seen)).toEqual(["/release-automation", "/skill:release-automation", "/rename"]);
+    expect(menuCommands({ base, seen: advertised, builtin: false })[0]).toBe(seen[0]);
+    expect(withSkills([advertised[0]!], base)[0]).toBe(withSkills([advertised[0]!], base)[0]);
+  });
+
   test("/rename is the app's, over a harness's own", () => {
     const own = [command("/rename", "execute", "Claude's rename"), command("/compact")];
     const menu = withSkills(own, []);

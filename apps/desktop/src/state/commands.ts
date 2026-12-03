@@ -16,9 +16,52 @@ export const COMMANDS_PER_HARNESS_MAX = 200;
 /** Each harness's last advertised commands, by harness id. */
 export type HarnessCommands = Record<string, SlashCommand[]>;
 
+/** A command's name without the slash a client writes and the `skill:` a harness prefixes. */
+function bareName(name: string): string {
+  return name
+    .replace(/^\/+/, "")
+    .replace(/^skill:/i, "")
+    .toLowerCase();
+}
+
+const skillMarks = new WeakMap<SlashCommand[], WeakMap<SlashCommand, SlashCommand>>();
+
+/**
+ * `command` as the skill it names, when the engine's catalog lists one of that name.
+ *
+ * A harness advertises its own skills as plain commands (Claude Code's own roots, Pi's
+ * `skill:<name>`), so picking one would send it at once with no chip and no sign that a
+ * skill was invoked; marked as a skill it is staged in the composer like every other one,
+ * and `promptBlocks` sends it as the harness's own command.
+ *
+ * The same command under the same catalog gives the same object back: a menu is rebuilt on
+ * every render, and the lists are compared by their rows.
+ */
+export function asSkill(command: SlashCommand, base: SlashCommand[]): SlashCommand {
+  if (command.action === "skill") return command;
+  const marks = skillMarks.get(base) ?? new WeakMap<SlashCommand, SlashCommand>();
+  skillMarks.set(base, marks);
+  const known = marks.get(command);
+  if (known) return known;
+  const skill = base.find(
+    (entry) => entry.action === "skill" && bareName(entry.name) === bareName(command.name),
+  );
+  const asSkillRow = skill
+    ? {
+        ...command,
+        action: "skill",
+        takesArguments: true,
+        description: command.description || skill.description,
+      }
+    : command;
+  marks.set(command, asSkillRow);
+  return asSkillRow;
+}
+
 /**
  * The list a menu shows: `seen` over `base`, merged by name and in base order,
- * with a command the harness re-describes replacing the catalog's.
+ * with a command the harness re-describes replacing the catalog's, and marked as the skill
+ * it names when the catalog has one (see `asSkill`).
  *
  * `base` is the engine's catalog, which only answers for the built-in harness:
  * a prompt on another harness goes to that harness, so only the commands the
@@ -35,7 +78,7 @@ export function menuCommands({
 }): SlashCommand[] {
   const merged = new Map<string, SlashCommand>();
   for (const command of base) if (builtin || command.action !== "execute") merged.set(command.name, command);
-  for (const command of seen ?? []) merged.set(command.name, command);
+  for (const command of seen ?? []) merged.set(command.name, asSkill(command, base));
   // `/rename` is the app's on every harness (state/renameCommand.ts).
   return withRename([...merged.values()]);
 }
@@ -44,14 +87,17 @@ export function menuCommands({
  * `commands`, then the skills the engine lists (`action: "skill"`) that the
  * harness's own list does not already have. Skills are RustCode's catalog, not
  * a harness's: Claude Code only advertises the ones under `.claude/skills`, so
- * a skill in `~/.agents/skills` would otherwise never reach the drawer.
+ * a skill in `~/.agents/skills` would otherwise never reach the drawer. One the
+ * harness does list keeps its own description and stays a skill here.
  */
 export function withSkills(commands: SlashCommand[], base: SlashCommand[]): SlashCommand[] {
-  const present = new Set(commands.map((command) => command.name.toLowerCase()));
-  const skills = base.filter(
-    (command) => command.action === "skill" && !present.has(command.name.toLowerCase()),
+  const skills = base.filter((command) => command.action === "skill");
+  const marked = commands.map((command) => asSkill(command, base));
+  const missing = skills.filter(
+    (skill) => !commands.some((command) => bareName(command.name) === bareName(skill.name)),
   );
-  return withRename(skills.length ? [...commands, ...skills] : commands);
+  const changed = missing.length > 0 || marked.some((command, at) => command !== commands[at]);
+  return withRename(changed ? [...marked, ...missing] : commands);
 }
 
 /**

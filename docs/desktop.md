@@ -656,7 +656,11 @@ composer's keys stay outside the table.
   mid-message writes `/name ` into the message instead. The engine's skills
   (`_meta.rustcode.action: "skill"`, one per enabled skill it discovers) are
   offered beside the harness's own commands, which on Claude Code only cover
-  `.claude/skills`. Commands the engine marks for the client
+  `.claude/skills`. A skill a harness advertises itself under a name the
+  catalog uses for one (`worklog`, or Pi's `skill:worklog`) is that same row:
+  the popup badges it *Skill*, a pick stages it as a chip with a sparkle rather
+  than running it at once, and the field stays open for its arguments.
+  Commands the engine marks for the client
   (`_meta.rustcode.action`) never go out as a prompt: `new_session`
   (`/clear`) opens a new thread on the same project, harness, model and
   effort; `model_picker` (`/model`) opens the model picker;
