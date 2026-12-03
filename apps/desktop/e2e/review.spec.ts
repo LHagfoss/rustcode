@@ -67,6 +67,7 @@ test("declines a destructive command and moves to the next approval", async ({ p
 });
 
 test("offers a paired remote machine when moving a thread", async ({ page }) => {
+  await page.locator(".rc-composer-edge").hover();
   await chat(page).getByRole("button", { name: "Machine: This Mac" }).click();
 
   const menu = page.getByRole("menu", { name: "Move this thread to" }).first();

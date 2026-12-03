@@ -217,7 +217,7 @@ Knobs answer the press, not just the release:
   press never draws a ring or a border. Tab itself is never taken over. A component's own focus
   mark uses the `keyboard:` variant (`keyboard:focus-visible:ring-2`); fills and reveals on
   `focus-visible` (a menu row's `bg-fill`, a row's hidden button) need no gate.
-- Clicking into the composer changes its fill only (`--rc-composer-bg-focus`); tabbing into it
+- Clicking into the composer leaves its fill as it is; tabbing into it
   draws the ring on its card. Its text field has no separate outline.
 - `outline-none` is allowed only on a text field whose container already
   shows focus (the composer, a search capsule).
@@ -323,13 +323,13 @@ inside the window stops the turn; a slower one only arms the hint again. The was
 not a dialog's: it takes no press, keeps the field's caret and closes itself when the turn ends.
 
 The composer takes the shared glass in the sidebar's own hue: `--rc-glass-alpha` of
-`--rc-sidebar` behind the shared filter, a step denser while focused or over a
+`--rc-sidebar` behind the shared filter, a step denser over a
 new thread's picture, so what it floats over shows through instead of stopping
 at a slab. It has no edge of its own: the lift under it
 (`0 3px 12px -4px` of `--rc-shadow-soft`) says it floats, and the only rim it
 ever draws is the keyboard's focus-within ring, `focus` at 40%. The strip under
-it uses the same fill with a 4% lift of the text colour
-(`--rc-composer-footer-bg`), and no ring either. The new thread's picture cards
+it has no fill on a new thread; in an open thread it uses the card's solid fill with a 4% lift of
+the text colour (`--rc-composer-footer-bg`), and no ring either. The new thread's picture cards
 stay the see-through step (`.rc-glass-faint`) and everything becomes solid under
 Reduce transparency.
 
@@ -1133,11 +1133,14 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   is inside it, and never touches the surface or its blur, which would drop for the length of the
   animation and snap back at the end.
 - **Composer strip:** what the thread works in and what it is allowed to do
-  hang off the card's bottom edge instead of sitting in its glass: a 36px strip
-  (`.rc-composer-footer`) inset 12px each side, its top edge tucked 8px behind
-  the card so the two read as one stack, its own corners round only at the
-  bottom, no ring (the step in fill separates it) and `--rc-composer-footer-bg`
-  (the card's fill with a 4% lift of the text colour); `text-callout` in `fg-muted`, 14px icons, `gap-4`
+  sit under the card instead of in its glass (`.rc-composer-footer`). On a new thread it is always
+  shown, as plain controls with no fill. In an open thread it is a 36px tray (28px controls, 4px
+  above and below) inset 8px each side and hidden behind the card. Resting 120ms on the card's bottom 24px
+  (its buttons aside) or the gap under it, tabbing to a control or opening one of its menus lifts
+  the composer 28px over the transcript and slides the tray out over 220ms; it slides back once the
+  pointer leaves the whole composer, so a button never drops from under it.
+  The transcript keeps 28px more room at its end, so it never moves and no line is covered.
+  Without a hover pointer it is always shown; `text-callout` in `fg-muted`, 14px icons, `gap-4`
   between the groups. The thread's folder, its worktree toggle and its branch chip are on
   the left, the permissions mode and the usage meter on the right; every one of
   them is a pill whose panel opens off the pill itself, 8px away from it,

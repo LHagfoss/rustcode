@@ -526,6 +526,9 @@ function LaneItem({ over = false, children }: { over?: boolean; children: ReactN
   );
 }
 
+/** How far the composer rises over the transcript to show its footer (index.css `--rc-composer-lift`). */
+const COMPOSER_LIFT = 28;
+
 function NewThreadHeading({
   project,
   banner,
@@ -730,7 +733,7 @@ export function ChatView() {
         column keeps its card's whole width. The header floats above it, over the row.
       */}
       <div className="relative flex min-h-0 min-w-0 flex-1">
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="rc-chat-column relative flex min-h-0 min-w-0 flex-1 flex-col">
           {/* The part of the column that is the lane's, for its width and centre. */}
           <div
             ref={laneRef}
@@ -749,7 +752,7 @@ export function ChatView() {
             <Transcript
               key={thread.id}
               thread={thread}
-              bottomInset={stackHeight + 32}
+              bottomInset={stackHeight + 32 + COMPOSER_LIFT}
               topInset={HEADER_HEIGHT}
             />
           ) : isLoading(thread) ? (
@@ -757,7 +760,8 @@ export function ChatView() {
           ) : (
             <div className="flex-1" />
           )}
-          {/* Fade the transcript behind the pinned composer and along the bottom of the pane. */}
+          {/* Fade the transcript under the header and behind the floating composer. */}
+          {!isNew && <div className="rc-chat-top-fade pointer-events-none absolute inset-x-0 top-0" />}
           {!isNew && <div className="rc-composer-fade pointer-events-none absolute inset-x-0 bottom-0" />}
           <div
             ref={stackRef}
@@ -856,7 +860,11 @@ export function ChatView() {
                 <Composer
                   thread={thread}
                   compact={width < 600}
-                  className={isNew ? "rc-composer-over rc-composer-reveal-footer" : undefined}
+                  className={
+                    isNew
+                      ? cx("rc-composer-over", showsBanner && "rc-composer-over-image")
+                      : "rc-composer-docked"
+                  }
                 />
               </LaneItem>
             </div>
