@@ -36,7 +36,8 @@
 4 apps/desktop/src/acp/mock.notices.test.ts
 8 apps/desktop/src/acp/mock.remote.test.ts
 3 apps/desktop/src/acp/mock.tools.test.ts
-114 apps/desktop/src/acp/mock.ts
+39 apps/desktop/src/acp/mock.ts
+19 apps/desktop/src/acp/mockData.ts
 3 apps/desktop/src/acp/mockFixtures.ts
 3 apps/desktop/src/acp/mockFolders.ts
 4 apps/desktop/src/acp/mockGit.ts
@@ -46,11 +47,15 @@
 9 apps/desktop/src/acp/mockMachineFixtures.ts
 4 apps/desktop/src/acp/mockMachineRoutes.ts
 10 apps/desktop/src/acp/mockOutside.ts
+30 apps/desktop/src/acp/mockPrompt.ts
+7 apps/desktop/src/acp/mockPulls.ts
+15 apps/desktop/src/acp/mockRemote.ts
 15 apps/desktop/src/acp/mockSeeds.ts
 2 apps/desktop/src/acp/mockSmartUi.ts
 2 apps/desktop/src/acp/mockTransfer.ts
 18 apps/desktop/src/acp/mockTransport.ts
 6 apps/desktop/src/acp/mockUsage.ts
+4 apps/desktop/src/acp/mockWorktrees.ts
 1 apps/desktop/src/acp/outside.test.ts
 4 apps/desktop/src/acp/outside.ts
 5 apps/desktop/src/acp/perf.ts
@@ -270,6 +275,7 @@
 17 apps/desktop/src/state/hostSchedule.ts
 43 apps/desktop/src/state/hostStart.ts
 3 apps/desktop/src/state/hub.ts
+28 apps/desktop/src/state/inbound.ts
 3 apps/desktop/src/state/inbox.test.ts
 16 apps/desktop/src/state/inbox.ts
 8 apps/desktop/src/state/inboxDismissed.test.ts
@@ -376,6 +382,7 @@
 8 apps/desktop/src/state/schedule.ts
 12 apps/desktop/src/state/scheduledSends.ts
 40 apps/desktop/src/state/sendActions.ts
+19 apps/desktop/src/state/sessionSync.ts
 3 apps/desktop/src/state/settingsActions.ts
 10 apps/desktop/src/state/settingsAttention.ts
 2 apps/desktop/src/state/settingsFollow.test.ts
@@ -409,7 +416,7 @@
 35 apps/desktop/src/state/store.restart.test.ts
 162 apps/desktop/src/state/store.test.ts
 1 apps/desktop/src/state/store.testkit.ts
-97 apps/desktop/src/state/store.ts
+48 apps/desktop/src/state/store.ts
 19 apps/desktop/src/state/store.wake.test.ts
 13 apps/desktop/src/state/streamRenders.test.ts
 4 apps/desktop/src/state/themeActions.ts
