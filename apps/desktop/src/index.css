@@ -685,7 +685,9 @@
 /*
  * An answered approval settles where its card was (ui/AttentionCards.tsx
  * ResolvedApprovalBar): the same 34px row, so the card becomes one line
- * instead of vanishing under the pointer. Off under reduced motion.
+ * instead of vanishing under the pointer. When its hold is over the same line
+ * drops away over `RESOLVED_EXIT_MS` (state/approvals.ts) rather than
+ * vanishing. Off under reduced motion.
  */
 @keyframes rc-resolve {
   from {
@@ -695,6 +697,15 @@
 }
 .rc-resolve {
   animation: rc-resolve 180ms var(--ease-snappy);
+}
+@keyframes rc-resolve-out {
+  to {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.rc-resolve-out {
+  animation: rc-resolve-out 140ms ease-in forwards;
 }
 
 /* Something runs in the background: a slow breath, not a spinner. */

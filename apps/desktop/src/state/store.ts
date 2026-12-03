@@ -147,6 +147,7 @@ export {
   inheritedModeOf,
   permissionModeOf,
   RESOLVED_APPROVAL_MS,
+  RESOLVED_EXIT_MS,
   type ResolvedApproval,
   refreshGrants,
   revokeGrant,
