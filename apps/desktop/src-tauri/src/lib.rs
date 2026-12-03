@@ -26,6 +26,7 @@ mod smartui;
 mod system_setup;
 mod threads;
 mod update_log;
+mod update_windows;
 mod updater;
 mod url_scheme;
 mod webview;
