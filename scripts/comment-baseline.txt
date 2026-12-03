@@ -752,7 +752,11 @@
 41 rustcode/core/rustcode-loop-detect/src/lib.rs
 28 rustcode/core/rustcode-loop-detect/src/reasoning.rs
 49 rustcode/core/rustcode-loop-detect/src/tests.rs
-88 rustcode/core/rustcode-session/src/lib.rs
+2 rustcode/core/rustcode-session/src/history_io.rs
+23 rustcode/core/rustcode-session/src/picker_bench.rs
+15 rustcode/core/rustcode-session/src/store.rs
+39 rustcode/core/rustcode-session/src/tests.rs
+9 rustcode/core/rustcode-session/src/types.rs
 11 rustcode/core/rustcode-session/src/workspace.rs
 31 rustcode/core/rustcode-tasks/src/lib.rs
 34 rustcode/core/rustcode-tool-protocol/src/lib.rs
