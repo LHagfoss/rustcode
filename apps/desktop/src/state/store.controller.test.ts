@@ -54,6 +54,7 @@ import {
   pollPlans,
   prunePanels,
   RESOLVED_APPROVAL_MS,
+  RESOLVED_EXIT_MS,
   refreshAgents,
   refreshReadPlanLogins,
   refreshSessions,
@@ -1099,7 +1100,12 @@ describe("engine controller with the mock engine", () => {
       allowed: true,
     });
     await done;
-    await until(() => !useApp.getState().resolvedApprovals[thread.id], RESOLVED_APPROVAL_MS + 1000);
+    await until(
+      () => useApp.getState().resolvedApprovals[thread.id]?.leaving === true,
+      RESOLVED_APPROVAL_MS + 1000,
+    );
+    expect(useApp.getState().resolvedApprovals[thread.id]?.text).toBe("Approved edit src/app.ts · once");
+    await until(() => !useApp.getState().resolvedApprovals[thread.id], RESOLVED_EXIT_MS + 1000);
   });
 
   test("opening the inbox dismisses the attention toasts it lists", async () => {
