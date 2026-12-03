@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { catalogModelTitle, modelTitle } from "./modelNames";
+import { catalogModelTitle, modelTitle, withoutProviderTag } from "./modelNames";
 
 describe("modelTitle", () => {
   test("reads Claude ids and aliases as their family and version", () => {
@@ -44,5 +44,21 @@ describe("modelTitle", () => {
   test("keeps other names and meaningful hyphens", () => {
     expect(modelTitle("gpt-oss-120b")).toBe("gpt-oss-120b");
     expect(modelTitle("default")).toBe("default");
+  });
+
+  test("drops a provider tag the id already names", () => {
+    const id = "lithosai/deepseek-ai/DeepSeek-V4.1-Flash-ultra";
+    const harness = { id: "pi", models: [{ id, name: "DeepSeek V4.1 Flash Ultra (Lithos)" }] };
+    expect(withoutProviderTag("DeepSeek V4.1 Flash Ultra (Lithos)", id)).toBe("DeepSeek V4.1 Flash Ultra");
+    expect(catalogModelTitle(id, harness)).toBe("DeepSeek V4.1 Flash Ultra");
+  });
+
+  test("keeps a parenthetical the id does not name", () => {
+    const id = "colab-a100/inkling-2-mini-abliterated";
+    expect(withoutProviderTag("Inkling 2 Mini abliterated (Colab G4)", id)).toBe(
+      "Inkling 2 Mini abliterated (Colab G4)",
+    );
+    expect(withoutProviderTag("Something (Local)", "gpt-6")).toBe("Something (Local)");
+    expect(withoutProviderTag("Something (Recommended)", undefined)).toBe("Something (Recommended)");
   });
 });

@@ -287,6 +287,18 @@ describe("one row per model", () => {
     expect(modelDisplayName({ value: "luna", name: " GPT  6 Luna " })).toBe("GPT 6 Luna");
   });
 
+  test("a name does not repeat its provider", () => {
+    expect(
+      modelDisplayName({
+        value: "lithosai/deepseek-ai/DeepSeek-V4.1-Flash-ultra",
+        name: "DeepSeek V4.1 Flash Ultra (Lithos)",
+      }),
+    ).toBe("DeepSeek V4.1 Flash Ultra");
+    expect(modelDisplayName({ value: "colab-a100/inkling-2-mini", name: "Inkling 2 Mini (Colab G4)" })).toBe(
+      "Inkling 2 Mini (Colab G4)",
+    );
+  });
+
   test("one name under two providers is two models, both listed", () => {
     // Pi and OpenCode list `provider/model`: the same model through two providers is two picks.
     const rows = dedupeModels([

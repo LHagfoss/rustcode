@@ -60,6 +60,25 @@ export function modelTitle(model: string): string {
 }
 
 /**
+ * A model name without the provider the catalog writes into it: `DeepSeek V4.1 Flash Ultra (Lithos)`
+ * is `lithosai/deepseek-ai/DeepSeek-V4.1-Flash-ultra`, and the id already says which provider the
+ * model comes through, so the tag only spends room in a pill. A parenthetical the id does not name
+ * (`(Colab G4)`, `(recommended)`) stays: it is the catalog's own word about the model.
+ */
+export function withoutProviderTag(name: string, id: string | undefined): string {
+  const tagged = /^(.*\S)\s+\(([^()]+)\)$/.exec(name);
+  const providers = (id ?? "").toLowerCase().split("/").slice(0, -1);
+  if (!tagged?.[2] || !providers.length) return name;
+  const words = tagged[2]
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  const named = providers.map((part) => part.replace(/[^a-z0-9]/g, ""));
+  const fromProvider = words.length > 0 && words.every((word) => named.some((part) => part.includes(word)));
+  return fromProvider ? tagged[1]! : name;
+}
+
+/**
  * A model id formatted for display using its harness catalog entry when available, else `modelTitle`
  * on the bare id (without any `provider/` prefix). Legacy `"default"` catalog entries are ignored so
  * `"Default (recommended)"` never replaces a concrete model name.
@@ -77,7 +96,8 @@ export function catalogModelTitle(
         (harness.id === "claude-code" && usageModelId(harness.id, item.id) === normalized)),
   );
   const catalogName = entry?.name?.trim().replace(/\s+/g, " ");
-  if (catalogName && catalogName !== entry?.id) return modelTitle(catalogName);
+  if (catalogName && entry && catalogName !== entry.id)
+    return modelTitle(withoutProviderTag(catalogName, entry.id));
   const bare = normalized.split("/").pop();
   return bare ? modelTitle(bare) : bare;
 }
