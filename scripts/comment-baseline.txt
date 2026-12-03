@@ -717,7 +717,11 @@
 69 harness/src/ui/render.rs
 8 harness/src/ui/render_snapshot.rs
 16 harness/src/ui/scrollback.rs
-99 harness/src/ui/selection.rs
+28 harness/src/ui/selection/capture.rs
+13 harness/src/ui/selection/input.rs
+41 harness/src/ui/selection/tests.rs
+7 harness/src/ui/selection/tests/benchmarks.rs
+10 harness/src/ui/selection/text.rs
 27 harness/src/ui/status_render.rs
 64 harness/src/ui/terminal_runtime.rs
 344 harness/src/ui/tests.rs
