@@ -14,6 +14,7 @@ import {
   newMachine,
   recoveryLabel,
   sshProgress,
+  updatingStatus,
 } from "./machineLabels";
 
 const LAN = { kind: "lan", address: "192.168.1.31:17879", encrypted: false };
@@ -55,6 +56,26 @@ describe("machine status", () => {
       label: "Reconnecting",
       tone: "idle",
     });
+  });
+
+  test("one away for long reads Offline, quietly, while the app keeps retrying", () => {
+    const now = Date.parse("2026-12-04T12:00:00Z");
+    const away = (lastConnectedAt: string) => machine({ state: "offline", retryInSecs: 30, lastConnectedAt });
+    expect(machineStatus(away("2026-12-04T11:55:00Z"), now).label).toBe("Reconnecting");
+    expect(machineStatus(away("2026-12-03T22:00:00Z"), now)).toEqual({
+      kind: "offline",
+      label: "Offline",
+      tone: "idle",
+    });
+    expect(machineStatus(away("2026-12-03T22:00:00Z")).label).toBe("Reconnecting");
+  });
+
+  test("one an update from here is restarting says so", () => {
+    expect(updatingStatus({ phase: "restarting" }, "offline")?.label).toBe("Restarting");
+    expect(updatingStatus({ phase: "installing" }, "connecting")?.label).toBe("Updating");
+    expect(updatingStatus({ phase: "restarting" }, "connected")).toBeNull();
+    expect(updatingStatus({ phase: "app" }, "offline")).toBeNull();
+    expect(updatingStatus(undefined, "offline")).toBeNull();
   });
 
   test("one that refused says why", () => {

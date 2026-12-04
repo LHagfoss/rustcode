@@ -284,6 +284,7 @@ export class MockTransport implements Transport {
       return mockServerService(true);
     }
     if (command === "server_link_path") return mockServerService(this.serverInstalled);
+    if (command === "server_service_restart") return mockServerService(this.serverInstalled);
     if (command === "hub_status") return this.hubStatus();
     if (command === "hub_set") {
       if (args.action === "on" || args.action === "off") this.hub.hub = args.action === "on";

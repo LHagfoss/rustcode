@@ -14,6 +14,7 @@ import {
   routeLabel,
   type SshStep,
 } from "../state/machines";
+import type { RemoteUpdate } from "../state/machineUpdate";
 import { compareVersions } from "../state/updates";
 
 /** What a row's dot and chip say at a glance: the four states people tell apart. */
@@ -25,23 +26,70 @@ export interface MachineStatus {
   tone: "ok" | "warn" | "bad" | "idle";
 }
 
-/** Online, connecting, offline, or a state the user has to act on. */
-export function machineStatus(machine: Pick<Machine, "state" | "retryInSecs" | "reason">): MachineStatus {
+/**
+ * How long a machine may stay away while the app keeps retrying before its row calls it Offline
+ * rather than Reconnecting: a computer that is asleep or switched off for hours is not about to
+ * come back, and a chip that says Reconnecting all night reads as a connection that is stuck.
+ */
+export const AWAY_OFFLINE_MS = 10 * 60_000;
+
+/** Whether a machine the app keeps retrying has been away long enough to read as plainly offline. */
+export function longAway(
+  machine: Pick<Machine, "state"> & Partial<Pick<Machine, "lastConnectedAt" | "addedAt">>,
+  now: number,
+): boolean {
+  const seen = machine.lastConnectedAt ?? machine.addedAt;
+  if (machine.state !== "offline" || !seen) return false;
+  const since = Date.parse(seen);
+  return Number.isFinite(since) && now - since > AWAY_OFFLINE_MS;
+}
+
+/**
+ * Online, connecting, offline, or a state the user has to act on. With `now`, a machine away for
+ * longer than `AWAY_OFFLINE_MS` is Offline in a quiet tone even while the app keeps retrying it.
+ */
+export function machineStatus(
+  machine: Pick<Machine, "state" | "retryInSecs" | "reason"> &
+    Partial<Pick<Machine, "lastConnectedAt" | "addedAt">>,
+  now?: number,
+): MachineStatus {
   switch (machine.state) {
     case "connected":
       return { kind: "online", label: "Online", tone: "ok" };
     case "connecting":
       return { kind: "connecting", label: "Connecting", tone: "idle" };
     case "offline":
-      return machineReconnecting(machine)
-        ? { kind: "connecting", label: "Reconnecting", tone: "idle" }
-        : { kind: "offline", label: "Offline", tone: "warn" };
+      if (!machineReconnecting(machine)) return { kind: "offline", label: "Offline", tone: "warn" };
+      return now !== undefined && longAway(machine, now)
+        ? { kind: "offline", label: "Offline", tone: "idle" }
+        : { kind: "connecting", label: "Reconnecting", tone: "idle" };
     case "unavailable":
       return { kind: "attention", label: reasonLabel(machine.reason), tone: "warn" };
     case "needsPairing":
       return { kind: "attention", label: "Needs pairing", tone: "bad" };
     case "stopped":
       return { kind: "offline", label: "Not connected", tone: "idle" };
+  }
+}
+
+/**
+ * The chip of a machine that went away because an update started from here is installing or
+ * restarting it: the drop is the update working, so the row says so instead of Reconnecting or
+ * Offline. Null while it is connected, or when no such update runs.
+ */
+export function updatingStatus(
+  update: RemoteUpdate | undefined,
+  state: Machine["state"],
+): MachineStatus | null {
+  if (state === "connected" || state === "needsPairing") return null;
+  switch (update?.phase) {
+    case "checking":
+    case "installing":
+      return { kind: "connecting", label: "Updating", tone: "idle" };
+    case "restarting":
+      return { kind: "connecting", label: "Restarting", tone: "idle" };
+    default:
+      return null;
   }
 }
 
