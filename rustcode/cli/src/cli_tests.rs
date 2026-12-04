@@ -619,6 +619,73 @@ fn parses_machine_commands() {
         machines(&["hosts", "--json"]).unwrap(),
         MachineCommands::Hosts { json: true }
     ));
+    match machines(&[
+        "route",
+        "add",
+        "studio",
+        "--ssh",
+        "dev-vps",
+        "--gateway-port",
+        "17890",
+    ])
+    .unwrap()
+    {
+        MachineCommands::Route {
+            command:
+                RouteCommands::Add {
+                    machine,
+                    ssh,
+                    address,
+                    gateway_port,
+                    json,
+                    ..
+                },
+        } => {
+            assert_eq!(machine, "studio");
+            assert_eq!(ssh.as_deref(), Some("dev-vps"));
+            assert_eq!(address, None);
+            assert_eq!(gateway_port, Some(17890));
+            assert!(!json);
+        }
+        other => panic!("expected route add, got {other:?}"),
+    }
+    assert!(
+        machines(&[
+            "route",
+            "add",
+            "studio",
+            "--ssh",
+            "box",
+            "--address",
+            "10.0.0.2"
+        ])
+        .is_err(),
+        "one route is either an SSH host or an address"
+    );
+    assert!(matches!(
+        machines(&["route", "off", "studio", "ssh://dev-vps"]).unwrap(),
+        MachineCommands::Route {
+            command: RouteCommands::Off { .. }
+        }
+    ));
+    assert!(matches!(
+        machines(&["route", "on", "studio", "ssh://dev-vps"]).unwrap(),
+        MachineCommands::Route {
+            command: RouteCommands::On { .. }
+        }
+    ));
+    assert!(matches!(
+        machines(&["route", "remove", "studio", "ssh://dev-vps", "--json"]).unwrap(),
+        MachineCommands::Route {
+            command: RouteCommands::Remove { json: true, .. }
+        }
+    ));
+    assert!(matches!(
+        machines(&["route", "list", "studio"]).unwrap(),
+        MachineCommands::Route {
+            command: RouteCommands::List { json: false, .. }
+        }
+    ));
     assert!(matches!(
         machines(&["list", "--threads", "--json"]).unwrap(),
         MachineCommands::List {

@@ -2151,14 +2151,7 @@ fn ssh_route(
         .map(PathBuf::from);
     let target =
         rustcode_client::ssh::SshTarget::parse(destination, ssh_port, identity).map_err(chain)?;
-    Ok(Route::ssh(rustcode_client::SshRoute {
-        destination: target.destination,
-        port: target.port,
-        identity: target.identity,
-        gateway_port: gateway_port
-            .filter(|port| *port != 0)
-            .unwrap_or(rustcode_client::DEFAULT_PORT),
-    }))
+    Ok(target.route(gateway_port))
 }
 
 /// Let RustCode manage the tunnel behind a forwarded port (`address`): test

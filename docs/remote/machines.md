@@ -20,6 +20,10 @@ fills in the same saved machines.
 | `rc machines remove <name-or-id> [--local]` | Forget a machine and delete its token, after asking the machine to end this computer's pairing there (`unpair`, within ten seconds), and revoke the machine's own pairings with this computer (its device records here, matched by host id), so access ends both ways. When the machine cannot be reached or runs a RustCode without `unpair`, it is forgotten here anyway and the command says the machine still lists this computer, to revoke there. `--local` does not ask the machine. |
 | `rc machines revoke-everywhere <name-or-id>` | For a lost or stolen computer: revoke its device records on this computer and on every saved machine that answers (`_rustcode/remote/revoke_machine`, matched by the computer's host id), print one line per machine (*revoked*, *was not paired there*, or why not), then forget it here. A machine that does not answer keeps the pairing: revoke it there. |
 | `rc machines discover [--secs <n>] [--json]` | Machines on this network whose record lists `caps=desktops`: name, address and machine id. |
+| `rc machines route list <machine> [--json]` | That machine's routes: the address (`ssh://<host>` for an SSH one), the kind and whether it is on, off, or added here by hand. `--json` prints the saved `Route` records. |
+| `rc machines route add <machine> (--ssh <host> [--port <n>] [--identity <key>] [--gateway-port <n>] \| --address <address>) [--json]` | Add a way to reach it: an SSH route through this computer's own `ssh` (`user@host` or a `~/.ssh/config` alias, and RustCode's port there, 17879 by default), or a network address. A public address is refused, as the app refuses it: RustCode never sends a sign-in over one unencrypted. The app tests the new route; `rc machines list` tests routes from the terminal. |
+| `rc machines route off <machine> <route>`, `route on <machine> <route>` | Stop using a route, or use it again. The last route on stays on: a machine needs a way in. |
+| `rc machines route remove <machine> <route>` | Remove a route. One the machine reports itself comes back on its next connection, so turn that one off instead. |
 | `rc machines hosts [--json]` | The concrete `Host` aliases this computer's `~/.ssh/config` and its `Include`s define (wildcards and `Match` blocks skipped): the alias, where it signs in (`user@address:port`, the port left out when it is 22) and whether a saved machine already reaches it by that name. With `--json` for a script. |
 
 The desktop app writes every connect and drop of a paired machine to
@@ -399,7 +403,9 @@ process, which ends with it, so no tunnel is left running.
   **SSH · Encrypted**.
 - Settings › Machines › *machine* › **Routes** › **Add route** adds an SSH
   route (`user@host` or a `~/.ssh/config` alias, and RustCode's port there) or
-  an address, and tests it. Each route has a switch (an off route is never
+  an address, and tests it; `rc machines route add <machine> --ssh <host>` does
+  the same from a terminal, and `rc machines route list|off|on|remove` manages
+  what is saved there. Each route has a switch (an off route is never
   dialled, and stays off when the machine reports it again; the last route on
   stays on) and Remove (a route the machine reports comes back on its next
   connection). The shell's `machines_route_add`, `machines_route_remove` and
