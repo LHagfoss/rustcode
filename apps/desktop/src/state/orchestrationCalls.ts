@@ -191,7 +191,7 @@ export type Call =
   /** Move a thread's work between the user's checkout and a worktree of its own. */
   | { tool: "handoff_worktree"; target: string; to: HandoffTarget }
   /** The computers this RustCode is paired with (orchestration version 12). */
-  | { tool: "list_machines"; probe: boolean }
+  | { tool: "list_machines"; probe: boolean; stats: boolean }
   /** Run a shell command on any machine in the fleet (orchestration version 22). */
   | { tool: "run_machine_command"; command: string; cwd?: string; timeoutSecs?: number; machine?: string }
   /** Another machine's tokens and reported cost from its own store (orchestration version 24). */
@@ -466,7 +466,7 @@ export function parseCall(params: JsonObject): Call | Failure {
       };
     }
     case "list_machines":
-      return { tool: "list_machines", probe: args.probe === true };
+      return { tool: "list_machines", probe: args.probe === true, stats: args.stats === true };
     case "thread_usage": {
       const since = s(args.since)?.trim() || undefined;
       const groupBy = s(args.group_by)?.trim() || undefined;

@@ -254,7 +254,7 @@ pub fn validate(name: &str, args: &Value) -> Result<(), String> {
             optional_name(args, "harness")?;
             optional_name(args, "model")
         }
-        LIST_MACHINES => optional_flag(args, "probe"),
+        LIST_MACHINES => optional_flag(args, "probe").and_then(|()| optional_flag(args, "stats")),
         RUN_MACHINE_COMMAND => {
             bounded_text(args, "command")?;
             match args.get("cwd") {

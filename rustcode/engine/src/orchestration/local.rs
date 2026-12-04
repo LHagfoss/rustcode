@@ -1035,7 +1035,8 @@ fn unknown_platform() -> String {
 /// (no token is sent): a machine with a route that answers is `reachable`,
 /// else `offline`. Reachable is not connected: pairing is only checked by the
 /// app.
-async fn list_machines(_args: &Value) -> Value {
+async fn list_machines(args: &Value) -> Value {
+    let with_stats = args.get("stats").and_then(Value::as_bool).unwrap_or(false);
     let mut local_row = json!({
         "id": LOCAL_MACHINE_ID,
         "name": local_name(),
@@ -1052,6 +1053,9 @@ async fn list_machines(_args: &Value) -> Value {
     }
     let now = chrono::Utc::now();
     local_row["capacity"] = crate::fleet::capacity::Capacity::measure(now).row(now);
+    if with_stats {
+        local_row["stats"] = machines::local_stats();
+    }
     let fleet = crate::config::get_config_dir()
         .map(|dir| crate::fleet::Fleet::load(&dir))
         .unwrap_or_default();
@@ -1088,6 +1092,19 @@ async fn list_machines(_args: &Value) -> Value {
             } else {
                 "no saved route answered a TCP connect"
             });
+        }
+        if with_stats {
+            row["stats"] = if reachable {
+                machines::stats(
+                    "unauthenticated",
+                    "it answered a TCP connect and this engine sent no token, so its store was not read",
+                )
+            } else {
+                machines::stats(
+                    "unreachable",
+                    "it is not reachable, so its numbers are unknown",
+                )
+            };
         }
         let capacity = reported(&machine.host_id);
         let route_facts: Vec<machines::RouteFacts> = machine
@@ -1193,8 +1210,17 @@ async fn list_machines(_args: &Value) -> Value {
             if let Some(capacity) = peer.capacity {
                 row["capacity"] = capacity.row(now);
             }
+            if with_stats {
+                row["stats"] = machines::stats(
+                    "unauthorized",
+                    "this computer has no pairing for it, so its store is not readable here",
+                );
+            }
             rows.push(row);
         }
+    }
+    if with_stats && let Some(rows) = answer["machines"].as_array() {
+        answer["fleet"] = machines::fleet(rows);
     }
     answer
 }
