@@ -25,6 +25,7 @@ export const Method = {
   sessionRemove: "_rustcode/session/remove",
   sessionTurnPhase: "_rustcode/session/turnPhase",
   sessionActivity: "_rustcode/session/activity",
+  queuedPromptReceipt: "_rustcode/session/queuedPromptReceipt",
   /** What the processes a harness started do while its turn runs (CPU), sampled by the engine. */
   sessionChildActivity: "_rustcode/session/childActivity",
   /** A thread the engine started because a paired device asked for one. */

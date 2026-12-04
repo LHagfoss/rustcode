@@ -418,7 +418,7 @@ async fn start_one(
         let checkpoint = failed(format!(
             "thread {session_id} was created; open it or use read_session to check whether its first prompt arrived"
         ));
-        crate::data_store::advance_start_receipt(receipt, &checkpoint).map_err(|error| {
+        crate::data_store::advance_receipt(receipt, &checkpoint).map_err(|error| {
             failed(format!("thread {session_id} was created, but its start receipt could not be updated: {error}; open the thread to continue"))
         })?;
     }
@@ -493,7 +493,7 @@ fn finish_start(
     session_id: &str,
 ) -> Result<Value, Value> {
     if let Some(receipt) = receipt {
-        crate::data_store::advance_start_receipt(receipt, &answer).map_err(|error| {
+        crate::data_store::advance_receipt(receipt, &answer).map_err(|error| {
             failed(format!("thread {session_id} was started, but its final receipt could not be saved: {error}; open the thread to check its first prompt"))
         })?;
     }

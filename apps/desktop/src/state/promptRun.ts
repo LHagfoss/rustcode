@@ -49,6 +49,7 @@ import {
   threadTurnEnded,
   wakeDelivered,
 } from "./host";
+import { savedQueueCanSend } from "./hostQueue";
 import { type FallbackRule, movedNotice, pickFallback, switchText } from "./limitFallback";
 import type { LimitWait } from "./limitResume";
 import { newThreadAccountOn } from "./logins";
@@ -56,7 +57,8 @@ import { lostTurn, reloadThread } from "./lostTurns";
 import { notifyThread } from "./notify";
 import { parseDelivered } from "./orchestration";
 import { refreshPlanCache, refreshPlanUsage } from "./planUsage";
-import { nextQueued } from "./queue";
+import { isOwnQueued, nextQueued } from "./queue";
+import { queuedPromptReceipt, supportsQueuedPromptReceipts } from "./queuedPromptReceipt";
 import { engineBusy, FORCE_STOP_MS } from "./runState";
 import { acceptsImages, removeQueued, threadHarness } from "./sendActions";
 import {
@@ -81,7 +83,8 @@ import {
   isLoaded,
   isRunning,
   isWakeMessage,
-  localId,
+  newQueuedPromptId,
+  type QueuedPrompt,
   requeueSteers,
   settleCompaction,
   settleEveryWait,
@@ -111,13 +114,77 @@ import { broadcastTurnFinished, broadcastTurnStarted } from "./windowSync";
 
 // ---------------------------------------------------------------- running a turn
 
+const checkingQueuedPrompt = new Set<string>();
+
+export async function reconcileQueuedPrompt(id: string, item: QueuedPrompt): Promise<void> {
+  const conn = connectionForThread(id);
+  if (!item.dispatchPending || !conn || conn.isClosed || !supportsQueuedPromptReceipts(conn)) return;
+  const status = await queuedPromptReceipt(conn, id, item.id).catch(() => undefined);
+  if (
+    status === "finished" &&
+    useApp.getState().threads[id]?.queue.some((entry) => entry.id === item.id && entry.dispatchPending)
+  )
+    removeQueued(id, item.id);
+}
+
 export async function startQueuedPrompt(id: string, resumeHeld = false): Promise<boolean> {
   const thread = useApp.getState().threads[id];
-  if (!thread) return false;
+  if (!thread || thread.queueDispatch) return false;
   const next = nextQueued(thread.queue, { turn: thread.turn, queueHeld: !resumeHeld && thread.queueHeld });
-  if (!next) return false;
+  if (!next || checkingQueuedPrompt.has(id)) return false;
+  const conn = connectionForThread(id);
+  let dispatch: QueuedPrompt | undefined;
+  if (conn && !conn.isClosed && next.dispatchPending && !supportsQueuedPromptReceipts(conn)) {
+    toast(
+      "This server cannot check delivery. Check the transcript before sending this message again.",
+      "info",
+    );
+    return false;
+  }
+  if (
+    conn &&
+    !conn.isClosed &&
+    supportsQueuedPromptReceipts(conn) &&
+    isOwnQueued(next) &&
+    !next.from &&
+    next.resume === undefined
+  ) {
+    checkingQueuedPrompt.add(id);
+    try {
+      const status = await queuedPromptReceipt(conn, id, next.id, !next.dispatchPending);
+      const current = useApp.getState().threads[id];
+      if (!current || connectionForThread(id) !== conn) return false;
+      const head = nextQueued(current.queue, {
+        turn: current.turn,
+        queueHeld: !resumeHeld && current.queueHeld,
+      });
+      if (head !== next) {
+        if (head) updateThread(id, (t) => ({ ...t, queueHeld: true }));
+        return false;
+      }
+      if (status === "finished") {
+        removeQueued(id, next.id);
+        queueMicrotask(() => void startQueuedPrompt(id, resumeHeld));
+        return true;
+      }
+      if (status === "ready") {
+        dispatch = { ...next, dispatchPending: true };
+      } else if (status !== "unsupported" || next.dispatchPending) {
+        updateThread(id, (t) => ({ ...t, queueHeld: true }));
+        toast("Delivery is unconfirmed. Check the transcript before sending this message again.", "info");
+        return false;
+      }
+    } catch (error) {
+      updateThread(id, (t) => ({ ...t, queueHeld: true }));
+      toast(errorText(error), "error");
+      return false;
+    } finally {
+      checkingQueuedPrompt.delete(id);
+    }
+  }
   const outcome = await runPrompt(id, next.text, next.extras, {
     queueId: next.id,
+    queueDelivery: dispatch,
     fromView: next.fromView,
     link: next.link,
     sender: next.from,
@@ -174,6 +241,7 @@ export async function runPrompt(
      */
     queued?: boolean;
     queueId?: string;
+    queueDelivery?: QueuedPrompt;
     /**
      * The thread was made for this message, and the new-thread screen already shows its row
      * (`state/setup.ts`): it does not fly in when the thread takes the screen over.
@@ -228,7 +296,7 @@ export async function runPrompt(
       queue: [
         ...t.queue,
         {
-          id: localId("queued"),
+          id: newQueuedPromptId(),
           text,
           extras: carriesExtras(extras) ? extras : undefined,
           fromView: options.fromView,
@@ -256,7 +324,7 @@ export async function runPrompt(
   if (userTypedPrompt(options, text) && !options.queued) wakeOnWrite(id);
   const startIndex = thread?.items.length ?? 0;
   if (options.link) linkStarted(options.link);
-  if (options.queueId) removeQueued(id, options.queueId);
+  if (options.queueId && !options.queueDelivery) removeQueued(id, options.queueId);
   // The turn a restart resumes this thread with answers the links the quit severed: they work again
   // from here, so the parent reads this turn's answer and its time, never the time before the quit.
   if (options.resumeLinks?.length) {
@@ -278,16 +346,24 @@ export async function runPrompt(
   // frame of its own, so the bubble's row (and the flight it starts) is drawn before the work that
   // follows it, which on a fast harness is the whole rest of the turn's first frame.
   const startedAt = Date.now();
-  updateThread(id, (t) =>
-    options.autoCompact
+  const dispatch = options.queueDelivery;
+  updateThread(id, (t) => {
+    const ordered = dispatch
+      ? {
+          ...t,
+          queue: t.queue.filter((row) => row.id !== dispatch.id),
+          queueDispatch: dispatch,
+        }
+      : t;
+    return options.autoCompact
       ? // The turn writes no rows, so "Compacting context…" is the one sign the thread is busy.
         startCompaction(
-          beginQuietTurn(t),
+          beginQuietTurn(ordered),
           options.autoCompactText,
           options.requestedCompaction ? undefined : "auto-compact",
         )
       : beginTurn(
-          t,
+          ordered,
           shown,
           Date.now(),
           sentAttachments(extras),
@@ -295,8 +371,9 @@ export async function runPrompt(
           options.wake,
           sent,
           options.continued,
-        ),
-  );
+        );
+  });
+  const optimisticId = dispatch ? useApp.getState().threads[id]?.items.at(-1)?.id : undefined;
   await afterPaint();
   const harness = threadHarness(thread);
   const prompt = promptBlocks(text, extras, {
@@ -321,7 +398,10 @@ export async function runPrompt(
   let outcome: "completed" | "cancelled" | "failed" = "completed";
   let failure: string | undefined;
   let unused: string[] = [];
+  let dispatchUnconfirmed = false;
   try {
+    if (dispatch && !savedQueueCanSend(id, dispatch))
+      throw new Error("The queued message could not be saved for recovery.");
     const sent = threadIsRemote(id) ? await remotePromptImages(conn, id, prompt) : prompt;
     const request: JsonObject = { sessionId: splitThreadKey(id).id, prompt: sent };
     // The access level rides on every prompt: a harness that sandboxes its own shell (Codex) leaves
@@ -344,16 +424,25 @@ export async function runPrompt(
             }
           : {}),
         ...(options.autoCompact ? { autoCompact: true } : {}),
+        ...(dispatch ? { queuedPromptDeliveryId: dispatch.id } : {}),
       },
     };
     if (!options.autoCompact) broadcastTurnStarted(id, shown, startedAt);
     const result = (await conn.request(Method.sessionPrompt, request)) as JsonObject | null;
+    if (dispatch) settleQueuedDelivery(id, dispatch, true);
     if (str(result?.stopReason) === "cancelled") outcome = "cancelled";
     const meta = (result?._meta as JsonObject | undefined)?.rustcode as JsonObject | undefined;
     unused = Array.isArray(meta?.unusedSteers)
       ? meta.unusedSteers.filter((x): x is string => typeof x === "string")
       : [];
   } catch (error) {
+    if (dispatch) {
+      const status = conn.isClosed
+        ? undefined
+        : await queuedPromptReceipt(conn, id, dispatch.id).catch(() => undefined);
+      dispatchUnconfirmed = status !== "finished";
+      settleQueuedDelivery(id, dispatch, !dispatchUnconfirmed, optimisticId);
+    }
     // A turn on another machine outlives the request that asked for it: the request dies with the
     // machine's connection, and the turn there goes on. Nothing is settled from the rows that had
     // arrived — a half-written answer is not an answer — so the links are handed to `lostTurn`: it
@@ -397,14 +486,16 @@ export async function runPrompt(
   // An automatic compaction must leave a pending wait alone, not settle it.
   const waiting = options.autoCompact
     ? (useApp.getState().limitWaits[id] ?? null)
-    : // The stop is read from what the harness said, not the words the thread shows.
-      settleStopWait(id, outcome, rawFailure, startIndex, [options.link, ...(options.resumeLinks ?? [])]);
+    : dispatchUnconfirmed
+      ? null
+      : // The stop is read from what the harness said, not the words the thread shows.
+        settleStopWait(id, outcome, rawFailure, startIndex, [options.link, ...(options.resumeLinks ?? [])]);
   // A thread waiting for the internet is held, not dead: it says so in the composer's row.
   const offline =
     options.autoCompact && !options.requestedCompaction ? undefined : useApp.getState().internetWaits[id];
   // An automatic compaction is not a turn the user waits for: it is not "Done"
   // news, and it must not wake the thread's parent as if its work finished.
-  if (!options.autoCompact) {
+  if (!options.autoCompact && !dispatchUnconfirmed) {
     if (outcome === "completed") markFinished(id);
     else if (outcome === "failed") markFinished(id, Date.now(), true);
   }
@@ -434,7 +525,7 @@ export async function runPrompt(
     );
   // Every finished turn of a thread matters to a parent waiting on it: a middle thread's real
   // answer is the one after the work it started (state/host.ts threadTurnEnded).
-  if (!options.autoCompact) {
+  if (!options.autoCompact && !dispatchUnconfirmed) {
     threadTurnEnded(
       id,
       !!options.wake,
@@ -463,6 +554,7 @@ export async function runPrompt(
   }
   if (
     !moved &&
+    !dispatchUnconfirmed &&
     !options.autoCompact &&
     !options.continued &&
     (outcome === "completed" || outcome === "failed")
@@ -486,6 +578,28 @@ export async function runPrompt(
   if (next && !compacted) await startQueuedPrompt(id);
   if (outcome === "completed" && !options.continued) scheduleAutoCompact(id);
   return outcome;
+}
+
+function settleQueuedDelivery(
+  id: string,
+  dispatch: QueuedPrompt,
+  done: boolean,
+  optimisticId?: string,
+): void {
+  updateThread(id, (thread) => {
+    if (thread.queueDispatch?.id !== dispatch.id) return thread;
+    return {
+      ...thread,
+      queueDispatch: undefined,
+      ...(done
+        ? {}
+        : {
+            items: optimisticId ? thread.items.filter((item) => item.id !== optimisticId) : thread.items,
+            queue: [dispatch, ...thread.queue],
+            queueHeld: true,
+          }),
+    };
+  });
 }
 
 /** How a turn ended, and `skipped` for a prompt that never became one (a queued one, a compaction that found a turn running). */

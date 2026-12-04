@@ -412,7 +412,7 @@ export const RESUME_TEXT = `${RESUME_NOTICE}.\nThe app restarted while you were 
 
 const runningIds = (s: AppState) =>
   Object.values(s.threads)
-    .filter((t) => isRunning(t))
+    .filter((t) => isRunning(t) && !t.queueDispatch)
     .map((t) => t.id)
     .sort();
 
