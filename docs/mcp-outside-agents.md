@@ -60,7 +60,7 @@ for its own threads, and each one takes the thread's `thread_id` (there is no
 | `thread_todos` | Read the named thread’s to-dos. With Manage access, pass the whole `todos` array to replace it on the built-in harness. |
 | `fan_out` | The same task on two to four harnesses, as standalone threads of yours. Nothing is linked or delivered back; use `wait_thread` or `read_thread` |
 | `interrupt_thread` | Stops the turn running on a thread, as its stop button does. `{ thread_id, interrupted, status }`; `interrupted` is false when no turn was running |
-| `merge_when_green` | Waits for the checks of the pull request on the thread's worktree branch and squash-merges it, as `scripts/pr-merge.sh` does. Takes `thread_id`, not a bare PR `number` |
+| `merge_when_green` | Waits for the checks of the pull request on the thread's worktree branch and squash-merges it, as `scripts/pr-merge.sh` does. Requires `thread_id`; `number` is optional and checked against the thread's branch. The schema has no top-level `oneOf`, which OpenAI refuses in a tool's parameters |
 | `cleanup_worktree` | Removes a merged thread's worktree and branch with the same checks the app makes (clean, merged, nothing unique), and settles the thread unless `settle` is false |
 | `update_thread` | `title`, `pinned` and `status` (`active`, `review`, `settled`). `unread` and `snoozed_until` need the app and are refused |
 | `configure_thread` | Reports the thread's harness, access, model and effort, and changes `model` or `effort` on the thread's own harness; a value the thread does not list is refused with its choices |
