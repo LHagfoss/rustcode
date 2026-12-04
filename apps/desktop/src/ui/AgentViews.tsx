@@ -32,6 +32,7 @@ import {
   relativeAge,
   stepLabel,
   stripHarnessMarkup,
+  subagentAnswerUnfolds,
   subagentOf,
   subagentTitle,
   type TranscriptItem,
@@ -582,9 +583,15 @@ export function SubagentRow({
           {!loadingSteps && steps.length === 0 && !output && (
             <span className="text-caption text-fg-faint">No steps recorded.</span>
           )}
-          {output && !running && output.includes("\n") && (
-            <div className="mt-1.5 max-h-64 overflow-y-auto rounded-lg bg-fill-subtle p-2">
-              <Markdown text={output} className="text-callout" />
+          {!running && subagentAnswerUnfolds(output, steps.length, firstLine(output)) && (
+            <div
+              className={cx(
+                "max-h-64 overflow-y-auto rounded-lg bg-fill-subtle p-2",
+                steps.length > 0 && "mt-1.5",
+                failed && "text-danger",
+              )}
+            >
+              <Markdown text={output ?? ""} className="text-callout" />
             </div>
           )}
         </div>

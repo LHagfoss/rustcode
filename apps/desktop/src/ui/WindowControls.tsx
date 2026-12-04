@@ -11,8 +11,16 @@ import { appPlatform, type Platform } from "../lib/platform";
 import { cx } from "./primitives";
 import { TITLEBAR_HEIGHT } from "./Titlebar";
 
-/** The width the three buttons take; a header that reaches the window's edge leaves it clear. */
-export const WINDOW_CONTROLS_WIDTH = 138;
+const CONTROL_WIDTH = 36;
+const CONTROL_HEIGHT = 28;
+/** The main column's card sits this far in from the window's edges (`.rc-main-panel`). */
+const MAIN_PANEL_MARGIN = 8;
+const CONTROLS_RIGHT = MAIN_PANEL_MARGIN + 4;
+const CONTROLS_TOP = MAIN_PANEL_MARGIN + (TITLEBAR_HEIGHT - CONTROL_HEIGHT) / 2;
+const GAP_BEFORE_CONTROLS = 8;
+
+/** The room the three buttons take from the window's edge; a header that reaches it leaves it clear. */
+export const WINDOW_CONTROLS_WIDTH = 3 * CONTROL_WIDTH + CONTROLS_RIGHT + GAP_BEFORE_CONTROLS;
 
 /** Whether the page draws the window's controls, which only Windows does (no decorations there). */
 export function drawsWindowControls(platform: Platform): boolean {
@@ -121,8 +129,9 @@ function Control({
       type="button"
       aria-label={label}
       onClick={onClick}
+      style={{ width: CONTROL_WIDTH }}
       className={cx(
-        "inline-flex h-full w-[46px] items-center justify-center text-fg-muted active:bg-fill-strong",
+        "inline-flex h-full items-center justify-center rounded-md text-fg-muted active:bg-fill-strong",
         close ? "hover:bg-danger hover:text-accent-fg" : "hover:bg-fill hover:text-fg",
       )}
     >
@@ -131,13 +140,19 @@ function Control({
   );
 }
 
-/** The window's three controls, at its top right; nothing at all on macOS and Linux. */
+/**
+ * The window's three controls, on the main column's header line at the window's top right, centred
+ * with the header's own buttons; nothing at all on macOS and Linux.
+ */
 export function WindowControls({ className }: { className?: string }) {
   const platform = appPlatform();
   const maximized = useMaximized();
   if (!drawsWindowControls(platform)) return null;
   return (
-    <div className={cx("flex shrink-0 items-stretch", className)} style={{ height: TITLEBAR_HEIGHT }}>
+    <div
+      className={cx("absolute z-40 flex shrink-0 items-stretch", className)}
+      style={{ top: CONTROLS_TOP, right: CONTROLS_RIGHT, height: CONTROL_HEIGHT }}
+    >
       <Control label="Minimize" glyph="minimize" onClick={() => void windowAction("minimize")} />
       <Control
         label={maximized ? "Restore" : "Maximize"}

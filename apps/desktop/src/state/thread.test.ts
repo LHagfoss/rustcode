@@ -43,6 +43,7 @@ import {
   splitSubagentSteps,
   startedLinks,
   stripHarnessMarkup,
+  subagentAnswerUnfolds,
   subagentOf,
   subagentTitle,
   type ThreadState,
@@ -1234,6 +1235,15 @@ describe("a subagent row's text", () => {
     expect(stripHarnessMarkup(answer)).toBe(answer);
     const xml = "<answer>\nA real reply about <system-reminder> tags.\n</answer>";
     expect(stripHarnessMarkup(xml)).toBe(xml);
+  });
+
+  test("an open row with no steps shows a refused call's one-line reason", () => {
+    const denied = "Permission for this action was denied by the Claude Code auto mode classifier.";
+    expect(subagentAnswerUnfolds(denied, 0, denied)).toBe(true);
+    expect(subagentAnswerUnfolds("Found it.", 3, "Found it.")).toBe(false);
+    expect(subagentAnswerUnfolds("Found it.\nIn src/app.ts.", 3, "Found it.")).toBe(true);
+    expect(subagentAnswerUnfolds("A".repeat(200), 3, `${"A".repeat(119)}…`)).toBe(true);
+    expect(subagentAnswerUnfolds(undefined, 0, undefined)).toBe(false);
   });
 
   test("a generic agent name gives way to the task; a specific one stays", () => {
