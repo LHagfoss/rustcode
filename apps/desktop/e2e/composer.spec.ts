@@ -130,11 +130,18 @@ test("keeps a queued screenshot and its edit across reloads", async ({ page }) =
   expect((await image.getAttribute("src")) === preview).toBe(true);
   await page.getByRole("button", { name: /^Resume/ }).click();
   await expect(queued).toHaveCount(0);
-  await expect(page.getByRole("img", { name: "screenshot.png" })).toBeVisible();
+  await expect(
+    page.getByRole("log", { name: title }).getByRole("img", { name: "screenshot.png" }),
+  ).toBeVisible();
+  const composerImage = page
+    .getByRole("region", { name: "Message input" })
+    .getByRole("img", { name: "screenshot.png" });
+  await expect.poll(() => composerImage.count()).toBe(0);
 });
 
 test("migrates a held queue saved by an older app", async ({ page }) => {
   const title = "Bump the bun lockfile";
+  await expect(composer(page)).toBeVisible();
   await page.evaluate(() => {
     localStorage.setItem(
       "rustcode.queues",

@@ -43,6 +43,7 @@ import {
   createThread,
   engine,
   errorText,
+  flushDrafts,
   harnessesOn,
   isReportCommand,
   newThreadChoice,
@@ -728,6 +729,7 @@ export function cancelQueuedEdit(id: string): boolean {
   if (!edit) return false;
   set({ queuedEdits });
   saveDrafts();
+  flushDrafts();
   return true;
 }
 
