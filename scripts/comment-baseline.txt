@@ -902,7 +902,7 @@
 5 rustcode/engine/src/daemon/scheduler.rs
 15 rustcode/engine/src/daemon/server.rs
 10 rustcode/engine/src/daemon/store.rs
-32 rustcode/engine/src/data_store.rs
+24 rustcode/engine/src/data_store.rs
 1 rustcode/engine/src/data_store/activity.rs
 22 rustcode/engine/src/data_store/links.rs
 12 rustcode/engine/src/data_store/migrations.rs
@@ -910,6 +910,7 @@
 6 rustcode/engine/src/data_store/receipts.rs
 24 rustcode/engine/src/data_store/redact.rs
 13 rustcode/engine/src/data_store/telemetry.rs
+2 rustcode/engine/src/data_store/turn_stats.rs
 143 rustcode/engine/src/data_store_tests.rs
 15 rustcode/engine/src/doctor.rs
 1 rustcode/engine/src/evidence.rs

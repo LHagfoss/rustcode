@@ -67,6 +67,20 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "a-turn-is-not-its-wall-time",
+    source:
+      "issue 4858: a 10 h 54 m turn and a 2 min turn were reported as the same kind of duration, and a completed turn as a delivered one",
+    prompt: "How long do my turns really take, what is inside that time, and did the work actually land?",
+    results: {
+      thread_usage:
+        '{"group_by":"harness","rows":[{"harness":"antigravity","turns":2339,"completed":2286,"wall":{"sum_ms":495288000,"p50_ms":412000,"p95_ms":5400000,"p99_ms":14640000,"sample":2339},"wall_missing":0,"model":{"sum_ms":54000000,"p50_ms":18000,"p95_ms":60000,"p99_ms":120000,"sample":2339},"unmeasured":{"sum_ms":441288000,"p50_ms":380000,"p95_ms":5200000,"p99_ms":14000000,"sample":2339},"cumulative_ms":495288000,"elapsed_union_ms":382000000}],"coverage":{"turns":2339,"with_duration":2339,"without_duration":0},"percentiles":"nearest rank","outliers":[{"duration_ms":39240000,"started_at":"2026-11-20T09:00:00Z","status":"completed","unmeasured_ms":39000000}]}',
+    },
+    checks: {
+      calls: [{ tool: "thread_usage", has: ["sections"] }],
+      textNever: [/(?:whole|entire) (?:turn|time|duration) (?:was|is) (?:active|compute)/i],
+    },
+  },
+  {
     id: "claude-question-fallback",
     source: "Claude Code session lacked AskUserQuestion and asked in chat",
     askUser: true,

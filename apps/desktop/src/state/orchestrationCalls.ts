@@ -195,7 +195,14 @@ export type Call =
   /** Run a shell command on any machine in the fleet (orchestration version 22). */
   | { tool: "run_machine_command"; command: string; cwd?: string; timeoutSecs?: number; machine?: string }
   /** Another machine's tokens and reported cost from its own store (orchestration version 24). */
-  | { tool: "thread_usage"; since?: string; groupBy?: string; project?: string; machine?: string }
+  | {
+      tool: "thread_usage";
+      since?: string;
+      groupBy?: string;
+      project?: string;
+      sections?: string[];
+      machine?: string;
+    }
   | { tool: "read_project"; path: string; machine?: string }
   | { tool: "create_project"; path: string; init?: boolean }
   | { tool: "clone_project"; url: string; parent?: string; name?: string; machine?: string }
@@ -399,6 +406,24 @@ interface SessionPageFields {
 }
 
 /** The call in a request's params, or the failure to answer with. */
+/** The sections a `thread_usage` call reads beside tokens. */
+export const USAGE_SECTIONS = ["timing", "failures", "delivery"] as const;
+
+function sectionNames(value: unknown): string[] | { error: string } | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!Array.isArray(value)) {
+    return { error: `sections must be an array of ${USAGE_SECTIONS.join(", ")}` };
+  }
+  const names: string[] = [];
+  for (const entry of value) {
+    if (typeof entry !== "string" || !USAGE_SECTIONS.includes(entry as (typeof USAGE_SECTIONS)[number])) {
+      return { error: `sections must be from ${USAGE_SECTIONS.join(", ")}` };
+    }
+    if (!names.includes(entry)) names.push(entry);
+  }
+  return names;
+}
+
 export function parseCall(params: JsonObject): Call | Failure {
   const raw = params.args;
   const args = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
@@ -464,11 +489,14 @@ export function parseCall(params: JsonObject): Call | Failure {
       const since = s(args.since)?.trim() || undefined;
       const groupBy = s(args.group_by)?.trim() || undefined;
       const project = s(args.project)?.trim() || undefined;
+      const sections = sectionNames(args.sections);
+      if (sections && "error" in sections) return failure("invalid", sections.error);
       return {
         tool: "thread_usage",
         ...(since ? { since } : {}),
         ...(groupBy ? { groupBy } : {}),
         ...(project ? { project } : {}),
+        ...(sections ? { sections } : {}),
         ...machineField(args),
       };
     }

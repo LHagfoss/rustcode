@@ -3685,3 +3685,219 @@ fn tool_failure_rates_ranks_harness_tools_separately_from_other() {
         ]
     );
 }
+
+/// A store whose two turns ran at the same time on one thread, one with its
+/// phases recorded and one without, plus a legacy turn and a second thread
+/// naming the same pull request.
+fn analytics_store(dir: &Path) -> PathBuf {
+    let path = dir.join(DATA_FILE);
+    let connection = open(&path).unwrap();
+    for (id, project) in [("a", "/repo/a"), ("b", "/repo/a")] {
+        upsert_thread(
+            &connection,
+            &ThreadRow {
+                id: id.to_owned(),
+                title: Some(format!("Thread {id}")),
+                project: Some(project.to_owned()),
+                cwd: Some(project.to_owned()),
+                harness: Some("codex".to_owned()),
+                model: Some("gpt-6-luna".to_owned()),
+                parent_id: (id == "b").then(|| "a".to_owned()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    }
+    let call =
+        |name: &str, success: Option<bool>, exit: Option<i64>, kind: Option<&str>| ToolCallRow {
+            tool_name: name.to_owned(),
+            success,
+            exit_code: exit,
+            error_kind: kind.map(str::to_owned),
+            command_name: (name == "execute").then(|| "cargo".to_owned()),
+            ..Default::default()
+        };
+    write_turn(
+        &connection,
+        &TurnRow {
+            thread_id: "a".to_owned(),
+            started_at: "2026-11-01T10:00:00Z".to_owned(),
+            finished_at: Some("2026-11-01T11:00:00Z".to_owned()),
+            harness: Some("codex".to_owned()),
+            model: Some("gpt-6-luna".to_owned()),
+            status: "completed".to_owned(),
+            duration_ms: Some(3_600_000),
+            time_to_first_token_ms: Some(2_000),
+            model_time_ms: Some(60_000),
+            tool_time_ms: Some(30_000),
+            tool_calls: vec![
+                call("execute", Some(true), Some(0), None),
+                call("execute", Some(true), Some(1), None),
+                call("read", Some(false), None, Some("PermissionDenied")),
+                call("other", Some(false), None, Some("Cancelled")),
+                call("execute", Some(false), Some(124), Some("CommandFailed")),
+                call("other", Some(false), None, Some("CommandFailed")),
+                call("other", None, None, None),
+            ],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    write_turn(
+        &connection,
+        &TurnRow {
+            thread_id: "a".to_owned(),
+            started_at: "2026-11-01T10:30:00Z".to_owned(),
+            finished_at: Some("2026-11-01T11:30:00Z".to_owned()),
+            harness: Some("codex".to_owned()),
+            model: Some("gpt-6-luna".to_owned()),
+            status: "failed".to_owned(),
+            duration_ms: Some(3_600_000),
+            model_time_ms: Some(120_000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    write_turn(
+        &connection,
+        &TurnRow {
+            thread_id: "a".to_owned(),
+            started_at: "2026-11-02T10:00:00Z".to_owned(),
+            harness: Some("codex".to_owned()),
+            status: "completed".to_owned(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    for thread in ["a", "b"] {
+        connection
+            .execute(
+                "INSERT INTO thread_outcomes (thread_id, repo, pr_number, state, first_seen_at, updated_at)
+                 VALUES (?1, 'x/y', 12, 'merged', '2026-11-01T10:00:00Z', '2026-11-01T10:00:00Z')",
+                [thread],
+            )
+            .unwrap();
+    }
+    path
+}
+
+fn sections(path: &Path, wanted: &[&str]) -> Value {
+    let wanted: Vec<String> = wanted.iter().map(|name| (*name).to_owned()).collect();
+    let answer = turn_stats::sections(path, None, GroupBy::Harness, None, 0, &wanted).unwrap();
+    serde_json::to_value(answer).unwrap()
+}
+
+#[test]
+fn parallel_turns_report_the_span_they_cover_beside_their_sum() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = analytics_store(dir.path());
+    let answer = sections(&path, &["timing"]);
+    let row = &answer["timing"]["rows"][0];
+    assert_eq!(row["cumulative_ms"], json!(7_200_000));
+    assert_eq!(row["elapsed_union_ms"], json!(5_400_000));
+    assert!(
+        answer["timing"]["elapsed"]
+            .as_str()
+            .unwrap()
+            .contains("cumulative")
+    );
+}
+
+#[test]
+fn a_phase_nobody_measured_is_counted_and_never_a_vanishing_zero() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = analytics_store(dir.path());
+    let timing = &sections(&path, &["timing"])["timing"];
+    let row = &timing["rows"][0];
+    assert_eq!(row["turns"], json!(3));
+    assert_eq!(row["wall"]["sample"], json!(2));
+    assert_eq!(row["wall_missing"], json!(1));
+    assert_eq!(row["wall"]["p50_ms"], json!(3_600_000));
+    assert_eq!(row["tools"]["sample"], json!(1));
+    assert_eq!(timing["coverage"]["without_duration"], json!(1));
+    assert_eq!(timing["coverage"]["with_duration"], json!(2));
+}
+
+#[test]
+fn a_turn_that_mostly_waited_says_how_much_of_it_was_unmeasured() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = analytics_store(dir.path());
+    let timing = &sections(&path, &["timing"])["timing"];
+    let row = &timing["rows"][0];
+    assert_eq!(row["unmeasured"]["sample"], json!(1));
+    assert_eq!(row["unmeasured"]["p50_ms"], json!(3_510_000));
+    assert_eq!(row["completed"], json!(2));
+    assert_eq!(row["failed"], json!(1));
+    assert!(
+        timing["phases"]
+            .as_str()
+            .unwrap()
+            .contains("never assumed idle")
+    );
+}
+
+#[test]
+fn tool_failures_are_split_by_class_and_keep_their_own_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = analytics_store(dir.path());
+    let failures = &sections(&path, &["failures"])["failures"];
+    let row = &failures["rows"][0];
+    assert_eq!(row["calls"], json!(7));
+    assert_eq!(row["failed"], json!(6));
+    assert_eq!(row["classes"]["ok"], json!(1));
+    assert_eq!(row["classes"]["nonzero_exit"], json!(1));
+    assert_eq!(row["classes"]["rejected"], json!(1));
+    assert_eq!(row["classes"]["cancelled"], json!(1));
+    assert_eq!(row["classes"]["timeout"], json!(1));
+    assert_eq!(row["classes"]["error"], json!(1));
+    assert_eq!(row["classes"]["unknown"], json!(1));
+    let tools = row["tools"].as_array().unwrap();
+    assert!(
+        tools
+            .iter()
+            .any(|tool| tool["tool"].as_str().unwrap_or_default() == "execute command:cargo"),
+        "{tools:?}"
+    );
+    assert_eq!(failures["totals"]["failed"], json!(6));
+}
+
+#[test]
+fn one_pull_request_named_by_two_threads_counts_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = analytics_store(dir.path());
+    let delivery = &sections(&path, &["delivery"])["delivery"];
+    let row = &delivery["rows"][0];
+    assert_eq!(row["merged_prs"], json!(1));
+    assert_eq!(row["pull_requests"], json!(1));
+    assert_eq!(row["unmerged_pull_requests"], json!(0));
+    assert_eq!(delivery["delegation"]["orchestrated_children"], json!(1));
+    assert_eq!(
+        delivery["delegation"]["harness_native_subagents"],
+        json!("unknown")
+    );
+    assert_eq!(delivery["delivery"]["pushed"], json!("unknown"));
+}
+
+#[test]
+fn a_section_the_store_cannot_answer_says_which_ones_it_can() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = analytics_store(dir.path());
+    let refused = turn_stats::sections(
+        &path,
+        None,
+        GroupBy::Harness,
+        None,
+        0,
+        &["latency".to_owned()],
+    );
+    assert!(refused.unwrap_err().contains("timing"));
+    let by_day =
+        turn_stats::sections(&path, None, GroupBy::Day, None, 0, &["delivery".to_owned()]).unwrap();
+    let by_day = serde_json::to_value(by_day).unwrap();
+    assert!(
+        by_day["delivery"]["note"]
+            .as_str()
+            .unwrap()
+            .contains("no day")
+    );
+}

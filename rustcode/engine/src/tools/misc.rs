@@ -280,7 +280,7 @@ fn localhost_preview_schema() -> Value {
 /// fails: this handler is the fallback, never the real bridge.
 pub const LOCALHOST_PREVIEW: Tool = Tool {
     name: crate::preview::PREVIEW_TOOL_NAME,
-    description: "The user's live preview panel in the RustCode macOS app (localhost only, user-approved). `navigate` to a local URL such as http://localhost:5173 opens the panel and shows that page, then inspect, screenshot, click, fill, select or scroll it. When the user asks to open or show a page in the (live) preview, this is the tool. Use it to check a change once, not to explore: results list errors the page threw, so read them before guessing. When the page is blank or wrong and they do not explain why, ask the user what they see rather than probing again.",
+    description: "The user's live preview panel in the RustCode macOS app (localhost only, user-approved). `navigate` to a local URL such as http://localhost:5173 opens the panel and shows that page, then inspect, screenshot, click, fill, select or scroll it. When the user asks to open or show a page in the (live) preview, this is the tool. Use it to check a change once: results list errors the page threw, so read them before guessing. When the page is blank or wrong and they do not explain why, ask the user what they see rather than probing again.",
     arguments: r##"{"action": "inspect"} | {"action": "screenshot"} | {"action": "navigate", "url": "/settings"} | {"action": "click", "selector": "#save"} | {"action": "fill", "selector": "input[name=email]", "value": "a@b.c"} | {"action": "select", "selector": "#plan", "value": "pro"} | {"action": "scroll", "dy": 600}"##,
     handler: localhost_preview_unavailable,
     requires_confirmation: false,
@@ -298,7 +298,7 @@ fn smart_ui_preview_schema() -> Value {
 /// call is forwarded to the app, so this handler is only the fallback.
 pub const SMART_UI_PREVIEW: Tool = Tool {
     name: crate::smart_ui::PREVIEW_TOOL_NAME,
-    description: "Render a rustcode-ui v1 block's HTML offscreen exactly as the chat card will show it (same sandbox, width and height limits) and get back a screenshot, the content height, the element count and any errors the page threw. Nothing is shown to the user. Use it before writing the block, then write the fence with the HTML you checked.",
+    description: "Render a rustcode-ui v1 block's HTML offscreen exactly as the chat card will show it (same sandbox, width and height limits) and get back a screenshot, the content height, the element count and any errors the page threw. Nothing is shown to the user. Use it before writing the fence with the HTML you checked.",
     arguments: r##"{"html": "<title>Slowest tests</title><table>…</table><script>…</script>"}"##,
     handler: smart_ui_preview_unavailable,
     requires_confirmation: false,
@@ -346,7 +346,7 @@ pub const ASK_USER_QUESTION: Tool = Tool {
 /// the same runner (#3943); the handler is never reached.
 pub const RUN_WORKFLOW: Tool = Tool {
     name: crate::workflow::RUN_TOOL_NAME,
-    description: "Start a workflow run: a JavaScript script that fans work out to worker threads and replays its finished calls after a restart. Give `script` (the body of an async function that returns a JSON value) or `name` (a file in .rustcode/workflows/). In the script: agent(prompt, {schema?, harness?, model?, effort?, title?}) starts a delegate thread and returns its reply, parsed and checked against `schema` if given; parallel([() => agent(...), ...]) runs calls together; phase(title) names the next step; log(...); `args` is your `args`. No files, shell, network, Date or Math.random. Returns a run_id at once; read it with workflow_status. `concurrency`, `call_budget` and `timeout_minutes` can only lower the user's limits.",
+    description: "Start a workflow run: a JavaScript script that fans work out to worker threads. Give `script` (the body of an async function that returns a JSON value) or `name` (a file in .rustcode/workflows/). In the script: agent(prompt, {schema?, harness?, model?, effort?, title?}) starts a delegate thread and returns its reply, parsed and checked against `schema` if given; parallel([() => agent(...), ...]) runs calls together; phase(title) names the next step; log(...); `args` is your `args`. No files, shell, network, Date or Math.random. Returns a run_id at once; read it with workflow_status. `concurrency`, `call_budget` and `timeout_minutes` only lower the user's limits.",
     arguments: r#"{"script": "phase('review'); const reviews = await parallel(args.files.map((f) => () => agent('Review ' + f, {schema: {type: 'object', properties: {issues: {type: 'array', items: {type: 'string'}}}, required: ['issues']}}))); phase('verify'); return await agent('Verify these findings: ' + JSON.stringify(reviews));", "args": {"files": ["src/a.rs", "src/b.rs"]}}"#,
     handler: workflow_unavailable,
     requires_confirmation: false,
@@ -358,7 +358,7 @@ pub const RUN_WORKFLOW: Tool = Tool {
 /// Read a workflow run (#3394): its phases, its workers and its result.
 pub const WORKFLOW_STATUS: Tool = Tool {
     name: crate::workflow::STATUS_TOOL_NAME,
-    description: "Read a workflow run started with run_workflow: its status (running, done, failed, timed_out, cancelled), phases with running, done and failed counts, each worker's thread (session_id, link_id) and state, the last log lines, and the final structured result. `wait_ms` waits up to that long for the run to end; without it the answer is the run's state now. Without `run_id` it lists this thread's runs.",
+    description: "Read a workflow run started with run_workflow: its status (running, done, failed, timed_out, cancelled), phases with running, done and failed counts, each worker's thread (session_id, link_id) and state, the last log lines and the result. `wait_ms` waits up to that long for the run to end; without it the answer is the run's state now. Without `run_id`, this thread's runs.",
     arguments: r#"{"run_id": "wf-19b2c3d4e5f-0a1b2c3d", "wait_ms": 600000}"#,
     handler: workflow_unavailable,
     requires_confirmation: false,
@@ -1931,7 +1931,7 @@ pub const MANAGE_SETTINGS: Tool = Tool {
 
 pub const MANAGE_CAPABILITIES: Tool = Tool {
     name: crate::manage::MANAGE_CAPABILITIES,
-    description: "List and change what RustCode threads can use: turn a skill or MCP server on or off, restart an MCP server, pick the default harness (and model) for new threads, or switch the theme. Lists answer at once; every change asks the user first. Only change one when the user asks; never hand-edit config files.",
+    description: "List and change what RustCode threads can use: turn a skill or MCP server on or off, restart an MCP server, pick the default harness (and model) for new threads, or switch the theme. Every change asks the user first. Only change one when the user asks; never hand-edit config files.",
     arguments: r#"{"kind":"skill|mcp|harness|theme","action":"list|enable|disable|restart|default|set","name":"optional","model":"optional","effort":"optional"}"#,
     handler: ask_user_question_unavailable,
     requires_confirmation: false,

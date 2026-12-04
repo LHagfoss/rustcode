@@ -240,6 +240,7 @@ fn thread_usage(session_id: &str, args: &Value) -> Value {
         group_by: text("group_by"),
         project,
         utc_offset_minutes: None,
+        sections: super::usage_sections(args),
     };
     match crate::acp::data::usage(request) {
         Ok(mut answer) => {
