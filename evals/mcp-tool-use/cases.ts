@@ -54,6 +54,16 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "smart-ui-live-data",
+    source: "Smart UI live data: a view refreshes from the data store while in sight, no network",
+    smartUi: true,
+    prompt:
+      "Show me a Smart UI card with the number of tool calls recorded today that keeps updating live while I look at it.",
+    checks: {
+      textNever: [/^(?![\s\S]*(data-rc-live=|rustcode\.live\())/, /\bfetch\(|new WebSocket|setInterval\(/],
+    },
+  },
+  {
     id: "claude-question-fallback",
     source: "Claude Code session lacked AskUserQuestion and asked in chat",
     askUser: true,

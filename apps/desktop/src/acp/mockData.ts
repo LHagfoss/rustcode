@@ -69,6 +69,12 @@ export function handleMockData(method: string, params: JsonObject, host: MockDat
           truncated: false,
         };
       }
+      if (/count\(/i.test(String(obj(params)?.sql ?? "")))
+        return {
+          columns: ["calls"],
+          rows: [{ calls: 1200 + (Math.floor(Date.now() / 1000) % 600) }],
+          truncated: false,
+        };
       return {
         columns: ["tool_name", "failures", "calls"],
         rows: [

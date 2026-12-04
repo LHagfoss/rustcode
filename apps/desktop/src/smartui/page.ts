@@ -6,6 +6,7 @@
 
 import { GITHUB_REF_URL } from "../lib/links";
 import { KIT_SCRIPT } from "./kit";
+import { LIVE_RUNTIME } from "./live";
 import { stripEmptyTags } from "./parse";
 import { expandShorthand } from "./shorthand";
 
@@ -565,8 +566,9 @@ export function runtimeScript(token: string, theme: PageTheme): string {
       }
     }
     return text.slice(0, 2000);
-  };
+  };${LIVE_RUNTIME}
   const rustcode = {
+    ...live,
     send(text, context) {
       if (!(navigator.userActivation ? navigator.userActivation.isActive : true)) return false;
       text = compose(text, context);
