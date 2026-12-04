@@ -203,6 +203,7 @@ import { type EngineEvent, type EngineState, initialEngine, startingText, transi
 import { selectOption } from "./harness";
 import { sanitizeHeaderButtons } from "./headerButtons";
 import { loadBook, resetLinkBook, resetWaits, restoreQueuedThreads, syncLinkBook, wakeTick } from "./host";
+import { loadQueueBook } from "./hostQueue";
 import { handleInbound } from "./inbound";
 import type { InboxDismissals } from "./inboxDismissed";
 import type { InternetWait } from "./internetWait";
@@ -216,7 +217,12 @@ import { clearPageCache } from "./pageCache";
 import { type PermissionMode, parsePermissionMode } from "./permissions";
 import { projectKey } from "./projectBook";
 import { subscribePullWatches } from "./pullWatch";
-import { parseQueuedEdits, persistableQueuedEdits, QUEUED_EDITS_KEY } from "./queuedEditDrafts";
+import {
+  keepQueuedEditDrafts,
+  loadQueuedEditDrafts,
+  parseQueuedEdits,
+  QUEUED_EDITS_KEY,
+} from "./queuedEditDrafts";
 import { configureQueuedPromptReceipts } from "./queuedPromptReceipt";
 import { parseRecapMinutes } from "./recap";
 import { resetRemoteStatusReads } from "./remoteAccess";
@@ -694,6 +700,7 @@ async function handshake(): Promise<void> {
   });
   engineEvent({ type: "handshake" });
   forgetAskedModels();
+  const savedQueues = Promise.all([loadQueueBook(), loadQueuedEdits()]);
   try {
     const result = await conn.request(
       Method.initialize,
@@ -712,6 +719,8 @@ async function handshake(): Promise<void> {
     );
     const agent = parseAgentInfo(result);
     configureQueuedPromptReceipts(conn, result);
+    await savedQueues;
+    if (connection !== conn) return;
     // This machine's server settings, put back into the app (state/settingsScope.ts).
     void import("./settingsScope").then((scope) => scope.hydrateLocalServerSettings());
     // Read before the reset below marks every thread idle.
@@ -756,6 +765,15 @@ async function handshake(): Promise<void> {
   } catch (error) {
     engineEvent({ type: "closed", detail: errorText(error) });
   }
+}
+
+let queuedEditsLoaded: Promise<void> | undefined;
+
+function loadQueuedEdits(): Promise<void> {
+  queuedEditsLoaded ??= loadQueuedEditDrafts().then((queuedEdits) => {
+    if (queuedEdits) set({ queuedEdits });
+  });
+  return queuedEditsLoaded;
 }
 
 function runPrimaryStartup(conn: AcpConnection, interrupted: string[]): void {
@@ -855,7 +873,7 @@ let draftsSave: ReturnType<typeof setTimeout> | undefined;
 function writeDrafts() {
   store(DRAFTS_KEY, JSON.stringify(persistable(get().drafts)));
   writeStorage(DRAFT_EXTRAS_KEY, persistableExtras(get().extras));
-  writeStorage(QUEUED_EDITS_KEY, persistableQueuedEdits(get().queuedEdits));
+  keepQueuedEditDrafts(get().queuedEdits);
 }
 
 export function saveDrafts() {

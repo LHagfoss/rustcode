@@ -1,10 +1,11 @@
-import { expect, test } from "./fixtures";
+import type { Page } from "@playwright/test";
+import { expect, openThread, send, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
 });
 
-function composer(page: import("@playwright/test").Page) {
+function composer(page: Page) {
   return page.getByRole("textbox", { name: "Message" });
 }
 
@@ -47,6 +48,122 @@ test("queues a message while the turn runs and stops the turn", async ({ page })
 
   await stop.click();
   await expect(page.getByRole("button", { name: "Stop turn" })).toHaveCount(0);
+});
+
+async function queueScreenshot(page: Page) {
+  const png = await page.evaluate(async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 512;
+    const context = canvas.getContext("2d")!;
+    const image = context.createImageData(512, 512);
+    for (let offset = 0; offset < image.data.length; offset += 16384) {
+      crypto.getRandomValues(image.data.subarray(offset, offset + 16384));
+    }
+    context.putImageData(image, 0, 0);
+    return canvas.toDataURL("image/png").split(",")[1]!;
+  });
+  expect(png.length).toBeGreaterThan(1024 * 1024);
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "screenshot.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(png, "base64"),
+  });
+  await expect(page.getByRole("img", { name: "screenshot.png" })).toBeVisible();
+  await page.getByRole("button", { name: "Queue message" }).click();
+}
+
+test("keeps a queued screenshot and its edit across reloads", async ({ page }) => {
+  const title = "Bump the bun lockfile";
+  const text = "Inspect the screenshot";
+  const edited = "Inspect the error in the screenshot";
+  await openThread(page, title);
+  await send(page, "Keep working while I queue a screenshot");
+  await composer(page).fill(text);
+  await queueScreenshot(page);
+  const queued = page.getByRole("group", { name: /^Held message/ });
+  const image = queued.getByRole("img", { name: "screenshot.png" });
+  await page.getByRole("button", { name: "Stop turn" }).click();
+  await expect(image).toBeVisible();
+  const preview = await image.getAttribute("src");
+
+  await page.reload();
+  await openThread(page, title);
+  await expect(image).toBeVisible();
+  expect((await image.getAttribute("src")) === preview).toBe(true);
+  await queued.hover();
+  await queued.getByRole("button", { name: "Edit in the composer" }).click();
+  await expect(composer(page)).toHaveValue(text);
+  await composer(page).fill(edited);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          new Promise<string | undefined>((resolve, reject) => {
+            const open = indexedDB.open("rustcode-queue");
+            open.onerror = () => reject(open.error);
+            open.onsuccess = () => {
+              const request = open.result
+                .transaction("contents")
+                .objectStore("contents")
+                .get("rustcode.queuedEdits");
+              request.onerror = () => reject(request.error);
+              request.onsuccess = () => {
+                resolve(request.result?.[0]?.[1]?.text);
+                open.result.close();
+              };
+            };
+          }),
+      ),
+    )
+    .toBe(edited);
+  await page.reload();
+  await openThread(page, title);
+  await expect(composer(page)).toHaveValue(edited);
+  await expect(page.getByRole("button", { name: "Remove screenshot.png" })).toBeVisible();
+  await page.getByRole("button", { name: "Save the queued message" }).click();
+  await expect(queued.getByText(edited)).toBeVisible();
+
+  await page.reload();
+  await openThread(page, title);
+  await expect(queued.getByText(edited)).toBeVisible();
+  await expect(image).toBeVisible();
+  expect((await image.getAttribute("src")) === preview).toBe(true);
+  await page.getByRole("button", { name: /^Resume/ }).click();
+  await expect(queued).toHaveCount(0);
+  await expect(
+    page.getByRole("log", { name: title }).getByRole("img", { name: "screenshot.png" }),
+  ).toBeVisible();
+  const composerImage = page
+    .getByRole("region", { name: "Message input" })
+    .getByRole("img", { name: "screenshot.png" });
+  await expect.poll(() => composerImage.count()).toBe(0);
+});
+
+test("migrates a held queue saved by an older app", async ({ page }) => {
+  const title = "Bump the bun lockfile";
+  await expect(composer(page)).toBeVisible();
+  await page.evaluate(() => {
+    localStorage.setItem(
+      "rustcode.queues",
+      JSON.stringify({
+        threads: { "mock-quiet-1": [{ id: "legacy", text: "A saved message", kind: "user", created_at: 1 }] },
+        heldThreads: ["mock-quiet-1"],
+        acked: [],
+      }),
+    );
+  });
+  await page.reload();
+  await openThread(page, title);
+  const queued = page.getByRole("group", { name: /^Held message/ });
+  await expect(queued.getByText("A saved message")).toBeVisible();
+  await queued.hover();
+  await queued.getByRole("button", { name: "Edit in the composer" }).click();
+  await composer(page).fill("An edited saved message");
+  await page.getByRole("button", { name: "Save the queued message" }).click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("rustcode.queues"))).toBeNull();
+  await page.reload();
+  await openThread(page, title);
+  await expect(queued.getByText("An edited saved message")).toBeVisible();
 });
 
 test("always allows an edit from the Grant menu", async ({ page }) => {
