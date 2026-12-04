@@ -149,8 +149,8 @@ WindowServer processes. Scrolling is scripted (`scrollTop` per frame): a
 proxy, since WebKit scrolls wheel and trackpad input off the main thread
 and that input cannot be synthesized here. `sample` cannot attach to the
 system WebContent process (SIP), so causes come from this split, a
-CDP profile of the same build in Chrome, and A/B runs. In the dev app,
-⌘⌥F toggles an overlay (`src/lib/perfOverlay.ts`) with the rAF rate,
+CDP profile of the same build in Chrome, and A/B runs. "Toggle frame
+rate overlay" in the command palette (any build; ⌘⌥F in the dev app) toggles an overlay (`src/lib/perfOverlay.ts`) with the rAF rate,
 frame p95, late frames, long tasks, the display's refresh rate, Low Power
 Mode and WebKit's 60 fps preference, and logs them to the console every
 5 s.
