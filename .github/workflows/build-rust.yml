@@ -67,7 +67,7 @@ jobs:
                   echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
 
             - name: Set up mold linker (Linux)
-              if: runner.os == 'Linux'
+              if: runner.os == 'Linux' && steps.plan.outputs.skip != 'true'
               uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
 
             - name: Build rc release
@@ -155,13 +155,7 @@ jobs:
                   rc_name="rc-${rc_name#rc-rustcode-}"
                   cp target/${{ matrix.target }}/release/rc "$rc_name"
                   chmod +x "$rc_name"
-                  # rc 1.45.0 and older take the first `rustcode*` entry of
-                  # its own archive, so `rc --update` failed with "could not
-                  # find rustcode executable inside archive". This copy keeps
-                  # them updating; newer updaters only take `rc`/`rc-*`. Drop
-                  # it once no machine runs 1.45.0 or older.
-                  cp "$rc_name" rustcode_rc
-                  tar czf "${rc_name}.tar.gz" -C . "$rc_name" rustcode_rc
+                  tar czf "${rc_name}.tar.gz" -C . "$rc_name"
 
             - name: Package rc binary (Windows)
               if: (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && runner.os == 'Windows' && matrix.bin != 'rustcode'
@@ -169,9 +163,7 @@ jobs:
               run: |
                   $rcName = "rc-" + ("${{ matrix.name }}" -replace '^rustcode-', '')
                   Copy-Item "target/${{ matrix.target }}/release/rc.exe" "$rcName.exe"
-                  # Older updaters look for `rustcode*.exe`; see the Linux / macOS step.
-                  Copy-Item "$rcName.exe" "rustcode_rc.exe"
-                  Compress-Archive -Path "$rcName.exe", "rustcode_rc.exe" -DestinationPath "$rcName.zip"
+                  Compress-Archive -Path "$rcName.exe" -DestinationPath "$rcName.zip"
 
             - name: Upload rc artifact
               if: (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && matrix.bin != 'rustcode'

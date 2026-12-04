@@ -16,6 +16,7 @@ on:
         branches: [main]
         paths:
             - .github/workflows/build.yml
+            - .github/workflows/build-rust.yml
             - Cargo.toml
             - Cargo.lock
             - rustcode/**
@@ -47,6 +48,7 @@ jobs:
             actions: write
         outputs:
             release-running: ${{ steps.release.outputs.running }}
+            desktop-changed: ${{ steps.desktop.outputs.changed }}
         steps:
             # A release and main's warm-up compete for the account's macOS
             # runners: during v1.46.0 a main build ran for 9.5 min beside the
@@ -101,6 +103,28 @@ jobs:
                       exit 1
                   fi
 
+            - name: Check whether desktop shell inputs changed
+              id: desktop
+              if: github.ref == 'refs/heads/main'
+              shell: bash
+              env:
+                  BEFORE: ${{ github.event.before }}
+              run: |
+                  if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] && git rev-parse --verify "${BEFORE}^{commit}" >/dev/null 2>&1; then
+                      range="${BEFORE}..HEAD"
+                  elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+                      range="HEAD~1..HEAD"
+                  else
+                      echo "changed=true" >> "$GITHUB_OUTPUT"
+                      exit 0
+                  fi
+                  if git diff --name-only "$range" | grep -Eq '^(apps/desktop/src-tauri/|apps/desktop/bun\.lock$|apps/desktop/package\.json$|rustcode/client/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain|\.github/workflows/build\.yml$)'; then
+                      echo "changed=true" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "::notice::Desktop shell inputs did not change; skipping desktop-cache warm-up."
+                      echo "changed=false" >> "$GITHUB_OUTPUT"
+                  fi
+
     # macOS on its own, so desktop-macos and the release wait only for it,
     # and one runner per binary. Built together on one 3-core runner, `rc`
     # and `rustcode` shared it through their thin-LTO codegen for 10.8 of the
@@ -127,7 +151,8 @@ jobs:
             matrix: >-
                 [{"os": "ubuntu-24.04", "target": "x86_64-unknown-linux-gnu", "name": "rustcode-linux-x86_64"},
                  {"os": "ubuntu-24.04-arm", "target": "aarch64-unknown-linux-gnu", "name": "rustcode-linux-aarch64"},
-                 {"os": "windows-latest", "target": "x86_64-pc-windows-msvc", "name": "rustcode-windows-x86_64"}]
+                 {"os": "windows-latest", "target": "x86_64-pc-windows-msvc", "name": "rustcode-windows-x86_64", "bin": "rc"},
+                 {"os": "windows-latest", "target": "x86_64-pc-windows-msvc", "name": "rustcode-windows-x86_64", "bin": "rustcode"}]
 
     # The desktop app (apps/desktop, Tauri) as RustCode.app, on macOS only so
     # the release waits for nothing else. It reuses the arm64 engine artifact
@@ -150,7 +175,7 @@ jobs:
                   bun-version: 1.4.4
 
             - name: Restore Bun's install cache
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.bun/install/cache
                   key: bun-${{ runner.os }}-${{ hashFiles('apps/desktop/bun.lock') }}
@@ -348,7 +373,7 @@ jobs:
                   bun-version: 1.4.4
 
             - name: Restore Bun's install cache
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.bun/install/cache
                   key: bun-${{ runner.os }}-${{ hashFiles('apps/desktop/bun.lock') }}
@@ -476,7 +501,7 @@ jobs:
     # spent 9.5 of its 15.7 min there in v1.58.0).
     desktop-cache:
         needs: verify-tag
-        if: github.ref == 'refs/heads/main' && needs.verify-tag.outputs.release-running != 'true'
+        if: github.ref == 'refs/heads/main' && needs.verify-tag.outputs.release-running != 'true' && needs.verify-tag.outputs.desktop-changed != 'false'
         runs-on: ${{ matrix.os }}
         strategy:
             fail-fast: false
@@ -497,6 +522,7 @@ jobs:
                   bun-version: 1.4.4
 
             - name: Restore Bun's install cache
+              id: bun_cache
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.bun/install/cache
@@ -530,7 +556,7 @@ jobs:
                   ) > "$RUNNER_TEMP/cache-apt.log" 2>&1 < /dev/null &
 
             - name: Set up mold linker (Linux)
-              if: runner.os == 'Linux'
+              if: runner.os == 'Linux' && steps.cache.outputs.cache-hit != 'true'
               uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
 
             - name: Finish installing Linux build dependencies
@@ -543,6 +569,7 @@ jobs:
                   exit "$(cat "$RUNNER_TEMP/cache-apt-status")"
 
             - name: Fill Bun's install cache
+              if: steps.cache.outputs.cache-hit != 'true' || steps.bun_cache.outputs.cache-hit != 'true'
               working-directory: apps/desktop
               run: bun install --frozen-lockfile
 
@@ -574,7 +601,7 @@ jobs:
                   bun-version: 1.4.4
 
             - name: Restore Bun's install cache
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.bun/install/cache
                   key: bun-${{ runner.os }}-${{ hashFiles('apps/desktop/bun.lock') }}
