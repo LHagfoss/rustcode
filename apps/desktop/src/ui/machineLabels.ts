@@ -213,12 +213,18 @@ export function machineChoices(
     const status = machineStatus(machine);
     const paused = machine.paused === true;
     const available = machine.state === "connected" && !paused;
+    const latency =
+      available && machine.route?.probe?.latencyMs != null ? ` · ${machine.route.probe.latencyMs} ms` : "";
     return {
       id: machine.id,
       name: nameOf(machine),
       status,
       available,
-      detail: paused ? "Paused for new threads" : available ? machineRoute(machine) : status.label,
+      detail: paused
+        ? "Paused for new threads"
+        : available
+          ? `${machineRoute(machine)}${latency}`
+          : status.label,
     };
   });
   return [here, ...others];
