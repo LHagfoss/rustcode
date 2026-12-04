@@ -71,6 +71,7 @@ import { ArrowLeft, Pencil, Settings, Trash2 } from "./icons";
 import { DeviceGlyphIcon } from "./MachineGlyph";
 import { MachineIdentityEditor } from "./MachineProfile";
 import { ChromeButton, cx, noTextHelpers, Segments, Spinner, Switch } from "./primitives";
+import { SshHostRows } from "./SshHostRows";
 import {
   Action,
   Chip,
@@ -445,14 +446,17 @@ function AddRoute({ machine, onDone }: { machine: Machine; onDone: () => void })
   const busy = opRunning(adding);
   const error = opError(adding);
   const portNumber = Number.parseInt(port, 10);
-  const add = async () => {
-    if (busy || !value.trim()) return;
+  const taken = machine.routes.flatMap((route) => (route.sshDestination ? [route.sshDestination] : []));
+  const add = async (destination = value) => {
+    const target = destination.trim();
+    if (busy || !target) return;
+    setValue(target);
     const added = await runAdd(async () => {
       const failed = await addMachineRoute(
         machine,
         method === "ssh"
-          ? { kind: "ssh", destination: value, gatewayPort: Number.isFinite(portNumber) ? portNumber : null }
-          : { kind: "address", address: value },
+          ? { kind: "ssh", destination: target, gatewayPort: Number.isFinite(portNumber) ? portNumber : null }
+          : { kind: "address", address: target },
       );
       if (failed) throw new Error(failed);
     });
@@ -513,6 +517,16 @@ function AddRoute({ machine, onDone }: { machine: Machine; onDone: () => void })
           Cancel
         </Action>
       </div>
+      {method === "ssh" && (
+        <SshHostRows
+          value={value}
+          taken={taken}
+          action="Add"
+          disabled={busy}
+          onPick={setValue}
+          onChoose={add}
+        />
+      )}
       {error && (
         <p role="alert" className="m-0 text-callout text-danger leading-normal">
           {error}
