@@ -207,7 +207,7 @@ function MachineLine({
 }
 
 function PeerLine({ machine, now }: { machine: Machine; now: number }) {
-  const status = machineStatus(machine);
+  const status = machineStatus(machine, now);
   const online = machine.state === "connected";
   return (
     <MachineLine

@@ -191,7 +191,7 @@ export function MachinesMap({
               const box = layout.machines.get(node.id);
               if (!box) return null;
               const name = machineName(node.machine);
-              const status = machineStatus(node.machine);
+              const status = machineStatus(node.machine, Date.now());
               return (
                 <Node
                   key={node.id}

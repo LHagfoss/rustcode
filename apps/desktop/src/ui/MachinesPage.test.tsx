@@ -59,10 +59,18 @@ describe("a machine row", () => {
   });
 
   test("one that reconnects by itself still offers a manual retry", () => {
-    const html = render({ ...MACHINE, state: "offline", retryInSecs: 4, hint: null });
+    const lastConnectedAt = new Date(Date.now() - 60_000).toISOString();
+    const html = render({ ...MACHINE, state: "offline", retryInSecs: 4, hint: null, lastConnectedAt });
     expect(html).toContain("Reconnecting");
     expect(html).toContain("Retry now</button>");
     expect(html).not.toContain("Reconnect</button>");
+  });
+
+  test("one away for hours reads Offline, says it keeps retrying, and offers Reconnect", () => {
+    const html = render({ ...MACHINE, state: "offline", retryInSecs: 30, hint: null });
+    expect(html).toContain('data-status="offline"');
+    expect(html).toContain("Retrying on its own");
+    expect(html).toContain("Reconnect</button>");
   });
 
   test("an outdated one says how to update it there", () => {
