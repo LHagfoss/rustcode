@@ -35,6 +35,7 @@ import {
   openThread,
   refreshSessions,
   STORAGE,
+  saveDrafts,
   selectThread,
   store,
   toast,
@@ -450,6 +451,11 @@ export async function moveThreadToMachine(id: string, toHost: string): Promise<s
       extras[newKey] = extras[id]!;
       delete extras[id];
     }
+    const queuedEdits = { ...before.queuedEdits };
+    if (id in queuedEdits) {
+      queuedEdits[newKey] = queuedEdits[id]!;
+      delete queuedEdits[id];
+    }
     const pinned = before.pinned.includes(id)
       ? [newKey, ...before.pinned.filter((x) => x !== id && x !== newKey)]
       : before.pinned;
@@ -468,6 +474,7 @@ export async function moveThreadToMachine(id: string, toHost: string): Promise<s
       threads: remainingThreads,
       drafts,
       extras,
+      queuedEdits,
       pinned,
       autoCompactOff,
       permissionModes,
@@ -475,6 +482,7 @@ export async function moveThreadToMachine(id: string, toHost: string): Promise<s
       ...(wasSelected ? { selectedId: newKey } : {}),
       ...(wasPeeking ? { peekId: newKey } : {}),
     }));
+    saveDrafts();
     store(STORAGE.pinned, JSON.stringify(pinned));
     store(STORAGE.autoCompactOff, JSON.stringify(autoCompactOff));
 

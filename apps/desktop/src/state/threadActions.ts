@@ -195,6 +195,10 @@ export function editMessage(id: string, itemId: string) {
   const thread = get().threads[id];
   const item = thread?.items.find((i) => i.id === itemId);
   if (!thread || item?.kind !== "user") return;
+  if (get().queuedEdits[id]) {
+    toast("Save or cancel the current edit first");
+    return;
+  }
   const text = splitImageMarkers(item.text).text;
   // What the message held past the text comes back with it, as the chips it was written as. The
   // composer's own paste chips go: the draft is this message now, not the one edited before it.

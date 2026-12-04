@@ -5,6 +5,7 @@
 import { type JsonObject, obj, str } from "../acp/jsonrpc";
 import { Method } from "../acp/types";
 import { inheritedModeOf, permissionModeOf, setPermissionMode } from "./approvals";
+import { noteTyping } from "./autoCompactRun";
 import {
   type ComposeExtras,
   carriesExtras,
@@ -30,6 +31,7 @@ import {
   sendDecision,
   type TurnState,
 } from "./queue";
+import type { QueuedEdit } from "./queuedEditDrafts";
 import { allowAgentRename, parseRename, RENAME_PROMPT } from "./renameCommand";
 import {
   type AppState,
@@ -48,9 +50,9 @@ import {
   projectThreadChoice,
   refreshSessions,
   runPrompt,
+  saveDrafts,
   selectThread,
   setDraft,
-  setExtras,
   setSwitcher,
   startNewThread,
   threadOffline,
@@ -64,6 +66,7 @@ import {
   confirmSteer,
   departQueued,
   dropDeparted,
+  isLoaded,
   isRunning,
   localId,
   messagesAfter,
@@ -658,58 +661,70 @@ export function resumeQueue(id: string): Promise<boolean> {
  * edit ends. A message another thread sent cannot be edited: sending it again would lose its link.
  */
 export function startQueuedEdit(id: string, queuedId: string): boolean {
-  const item = get().threads[id]?.queue.find((q) => q.id === queuedId);
+  const state = get();
+  const item = state.threads[id]?.queue.find((q) => q.id === queuedId);
   if (!item || item.link || item.wake) return false;
-  const before = { text: get().drafts[id] ?? "", extras: get().extras[id] ?? emptyExtras };
-  set({ queuedEdit: { threadId: id, queuedId, ...before } });
-  setDraft(id, item.text);
-  setExtras(id, () => item.extras ?? emptyExtras);
+  const open = state.queuedEdits[id];
+  if (state.editing[id] || (open && open.queuedId !== queuedId)) {
+    toast("Save or cancel the current edit first");
+    return false;
+  }
+  if (!open) writeQueuedEdit(id, { queuedId, text: item.text, extras: item.extras ?? emptyExtras });
   return true;
 }
 
-/** ⏎ or the check button on a queued message being edited: saved where it waits, never sent. */
-export function saveQueuedEdit(): boolean {
-  const edit = get().queuedEdit;
-  if (!edit) return false;
-  updateQueued(edit.threadId, edit.queuedId, get().drafts[edit.threadId] ?? "", get().extras[edit.threadId]);
-  restoreComposer(edit);
-  return true;
+function writeQueuedEdit(id: string, edit: QueuedEdit) {
+  const { [id]: _previous, ...other } = get().queuedEdits;
+  set({ queuedEdits: { ...other, [id]: edit } });
+  noteTyping(id);
+  saveDrafts();
+}
+
+export function setQueuedEditText(id: string, queuedId: string, text: string) {
+  const edit = get().queuedEdits[id];
+  if (edit?.queuedId === queuedId && edit.text !== text) writeQueuedEdit(id, { ...edit, text });
+}
+
+export function setQueuedEditExtras(
+  id: string,
+  queuedId: string,
+  change: (extras: ComposeExtras) => ComposeExtras,
+) {
+  const edit = get().queuedEdits[id];
+  if (edit?.queuedId === queuedId) writeQueuedEdit(id, { ...edit, extras: change(edit.extras) });
+}
+
+export function saveQueuedEdit(id: string, asNew = false): boolean {
+  const state = get();
+  const edit = state.queuedEdits[id];
+  const thread = state.threads[id];
+  if (!edit || !isLoaded(thread)) return false;
+  if (thread.queue.some((item) => item.id === edit.queuedId)) {
+    updateQueued(id, edit.queuedId, edit.text, edit.extras);
+  } else {
+    if (!asNew || (!edit.text.trim() && !hasExtras(edit.extras))) return false;
+    updateThread(id, (t) => ({
+      ...t,
+      queueHeld: t.queueHeld || !isRunning(t),
+      queue: [...t.queue, { id: localId("queued"), text: edit.text, extras: edit.extras }],
+    }));
+  }
+  return cancelQueuedEdit(id);
 }
 
 /** Esc or Cancel: the queued message stays as it was, and the composer gets its own message back. */
-export function cancelQueuedEdit(): boolean {
-  const edit = get().queuedEdit;
+export function cancelQueuedEdit(id: string): boolean {
+  const { [id]: edit, ...queuedEdits } = get().queuedEdits;
   if (!edit) return false;
-  restoreComposer(edit);
+  set({ queuedEdits });
+  saveDrafts();
   return true;
-}
-
-/**
- * The item left the queue while it was being edited (it started, or was removed): the edit ends. What
- * was typed stays in the composer when it was empty before the edit, and is dropped when it was not.
- */
-export function endQueuedEdit(): void {
-  const edit = get().queuedEdit;
-  if (!edit) return;
-  if (!edit.text.trim() && !hasExtras(edit.extras)) {
-    set({ queuedEdit: null });
-    return;
-  }
-  restoreComposer(edit);
-}
-
-function restoreComposer(edit: NonNullable<AppState["queuedEdit"]>): void {
-  set({ queuedEdit: null });
-  setDraft(edit.threadId, edit.text);
-  setExtras(edit.threadId, () => edit.extras);
 }
 
 export function removeQueued(id: string, queuedId: string) {
   const link = get().threads[id]?.queue.find((q) => q.id === queuedId)?.link;
   updateThread(id, (t) => ({ ...t, queue: t.queue.filter((q) => q.id !== queuedId) }));
   if (link) queuedLinkDropped(link);
-  // Editing a message that just left the queue (it started, or it was removed): the edit ends.
-  if (get().queuedEdit?.queuedId === queuedId) endQueuedEdit();
 }
 
 /** A queued message edited where it waits; its attachments are replaced with the composer's. */
