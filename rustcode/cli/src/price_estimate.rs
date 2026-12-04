@@ -1,95 +1,65 @@
-//! An opt-in cost estimate for `rc usage --pull-requests --prices`
-//! (#3934). RustCode ships no prices: the user's file names its source and
-//! date, and the estimate is printed apart from the cost the harness
-//! reported, which it never replaces.
+//! An opt-in cost estimate for `rc usage --pull-requests --prices` (#3934).
+//! RustCode ships no prices: the user's file names its source and date, and
+//! the estimate is printed apart from the cost a harness reported, which it
+//! never replaces. The catalog itself lives in the engine
+//! (`data_store::pricing`), so one price file means the same thing to this
+//! command, to the app and to `thread_usage`.
 
-use serde::Deserialize;
-use std::collections::BTreeMap;
 use std::path::Path;
 
-/// A price file: where the prices come from, when they were read, and USD
-/// per million tokens per model.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct PriceTable {
-    pub source: String,
-    pub as_of: String,
-    pub models: BTreeMap<String, ModelPrice>,
-}
+use rustcode::data_store::pricing::{Catalog, Counters};
+use rustcode::data_store::usage_norm::{RawCounters, uncached_input_of};
 
-/// USD per million tokens. `cached_input` defaults to `input`, and
-/// `cache_write` to `input`.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct ModelPrice {
-    pub input: f64,
-    pub output: f64,
-    pub cached_input: Option<f64>,
-    pub cache_write: Option<f64>,
+/// The user's price file, read as an engine [`Catalog`].
+pub(crate) struct PriceTable {
+    catalog: Catalog,
 }
 
 impl PriceTable {
     pub(crate) fn load(path: &Path) -> Result<Self, String> {
-        let text = std::fs::read_to_string(path)
-            .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-        Self::parse(&text).map_err(|error| format!("{}: {error}", path.display()))
+        Ok(Self {
+            catalog: Catalog::load(path)?,
+        })
     }
 
     pub(crate) fn parse(text: &str) -> Result<Self, String> {
-        let table: Self = toml::from_str(text).map_err(|error| error.to_string())?;
-        if table.source.trim().is_empty() {
-            return Err("the price file must name its `source`".to_owned());
-        }
-        if chrono::NaiveDate::parse_from_str(table.as_of.trim(), "%Y-%m-%d").is_err() {
-            return Err("`as_of` must be the day the prices were read, YYYY-MM-DD".to_owned());
-        }
-        for (model, price) in &table.models {
-            let rates = [
-                Some(price.input),
-                Some(price.output),
-                price.cached_input,
-                price.cache_write,
-            ];
-            if rates
-                .into_iter()
-                .flatten()
-                .any(|rate| !rate.is_finite() || rate < 0.0)
-            {
-                return Err(format!("`{model}` has a negative or invalid price"));
-            }
-        }
-        Ok(table)
+        Ok(Self {
+            catalog: Catalog::parse(text)?,
+        })
     }
 
-    /// The estimated USD for one `pr_outcomes_by_model` row's summed tokens,
-    /// or `None` when its model has no price or it has no token counts.
-    /// Codex's `input_tokens` include the cached ones; the other harnesses
-    /// count cache reads and writes apart from input.
+    pub(crate) fn source(&self) -> &str {
+        &self.catalog.source
+    }
+
+    pub(crate) fn as_of(&self) -> &str {
+        &self.catalog.as_of
+    }
+
+    /// The estimated USD for one `pr_outcomes_by_model` row's summed tokens, or
+    /// `None` when its model has no price or its counters cannot be
+    /// normalized. Which harness's `input` already counts the cache reads is
+    /// the normalizer's answer, so no adapter gets a special case here.
     pub(crate) fn estimate(&self, row: &serde_json::Value) -> Option<f64> {
         let model = row.get("model")?.as_str()?;
-        let price = self.models.get(model)?;
-        let tokens = |key: &str| row.get(key).and_then(serde_json::Value::as_f64);
-        let input = tokens("input_tokens");
-        let output = tokens("output_tokens");
-        if input.is_none() && output.is_none() {
-            return None;
-        }
-        let input = input.unwrap_or(0.0);
-        let cached = tokens("cached_tokens").unwrap_or(0.0);
-        let written = tokens("cache_write_tokens").unwrap_or(0.0);
-        let codex = row.get("harness").and_then(serde_json::Value::as_str) == Some("codex");
-        let (uncached, written) = if codex {
-            ((input - cached).max(0.0), 0.0)
-        } else {
-            (input, written)
+        let harness = row.get("harness").and_then(serde_json::Value::as_str);
+        let tokens = |key: &str| row.get(key).and_then(serde_json::Value::as_i64);
+        let raw = RawCounters {
+            input: tokens("input_tokens"),
+            output: tokens("output_tokens"),
+            cached_read: tokens("cached_tokens"),
+            cache_write: tokens("cache_write_tokens"),
+            reasoning: None,
         };
-        let per_token = |rate: f64| rate / 1_000_000.0;
-        Some(
-            uncached * per_token(price.input)
-                + cached * per_token(price.cached_input.unwrap_or(price.input))
-                + written * per_token(price.cache_write.unwrap_or(price.input))
-                + output.unwrap_or(0.0) * per_token(price.output),
-        )
+        let counters = Counters {
+            uncached_input: uncached_input_of(harness, &raw),
+            cached_read: raw.cached_read,
+            cache_write: raw.cache_write,
+            output: raw.output,
+        };
+        self.catalog
+            .estimate(model, &self.catalog.as_of, counters)
+            .ok()
     }
 
     /// Adds `estimated_cost_usd` and `estimated_cost_per_merged_pr` to each

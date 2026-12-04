@@ -44,7 +44,7 @@ const FAILURE_VALUES: [&str; 8] = [
     "calls",
 ];
 const DELIVERY_VALUES: [&str; 3] = ["repo", "pr_number", "state"];
-const TOKEN_VALUES: [&str; 8] = [
+const TOKEN_VALUES: [&str; 10] = [
     "per_harness",
     "input_tokens",
     "output_tokens",
@@ -53,6 +53,8 @@ const TOKEN_VALUES: [&str; 8] = [
     "reasoning_tokens",
     "cost_usd",
     "requested_model",
+    "turn_model",
+    "started_day",
 ];
 
 /// The key columns of a statement, as `(name, value)` pairs, skipping the ones
@@ -592,13 +594,15 @@ fn tokens_section(
     let sql = format!(
         "{}SELECT {key}, COALESCE(t.harness, 'unknown') AS per_harness, t.input_tokens, \
          t.output_tokens, t.cached_tokens, t.cache_write_tokens, t.reasoning_tokens, \
-         t.cost_usd, COALESCE(t.requested_model, t.model) AS requested_model \
+         t.cost_usd, COALESCE(t.requested_model, t.model) AS requested_model, \
+         t.model AS turn_model, substr(t.started_at, 1, 10) AS started_day \
          FROM turns t LEFT JOIN threads th ON th.id = t.thread_id{}{}",
         super::model_names_cte(group_by),
         where_clause(filters),
         super::model_join(group_by),
     );
     let (columns, rows) = read(path, &sql)?;
+    let catalog = super::pricing::load_beside(path);
     let mut groups: BTreeMap<String, (Vec<(String, String)>, super::usage_norm::Group)> =
         BTreeMap::new();
     for row in &rows {
@@ -618,10 +622,27 @@ fn tokens_section(
         let group = groups
             .entry(name)
             .or_insert_with(|| (key, super::usage_norm::Group::default()));
+        let model = text(row, "turn_model").unwrap_or_default();
+        let priced = catalog.as_ref().map(|catalog| {
+            let day = text(row, "started_day").unwrap_or_default();
+            let counters = super::pricing::Counters {
+                uncached_input: super::usage_norm::uncached_input_of(
+                    text(row, "per_harness").as_deref(),
+                    &raw,
+                ),
+                cached_read: raw.cached_read,
+                cache_write: raw.cache_write,
+                output: raw.output,
+            };
+            catalog
+                .estimate(&model, &day, counters)
+                .map_err(|reason| (model.as_str(), reason))
+        });
         group.1.add_turn(
             text(row, "per_harness").as_deref(),
             &raw,
             row.get("cost_usd").and_then(Value::as_f64),
+            priced,
         );
     }
     let mut answer = Vec::new();
@@ -643,6 +664,15 @@ fn tokens_section(
         "rows": answer,
         "totals": Value::Object(summary),
         "semantics": super::usage_norm::semantics_table(),
+        "pricing": match &catalog {
+            Some(catalog) => super::pricing::describe(catalog),
+            None => json!({
+                "source": Value::Null,
+                "kind": "unknown",
+                "reason": "RustCode ships no prices: add prices.toml to the configuration directory to get an API-equivalent estimate",
+            }),
+        },
+        "costs": "three numbers that are never merged: cost_usd is what the harnesses themselves reported, estimated_api_equivalent_usd is a file's rates applied to the normalized counters, and billed_usd is unknown because the store records no charge",
         "note": "raw counters are kept exactly as each harness reported them; the normalized ones subtract what the harness's own input counter already holds, so they can be added up across harnesses. A counter the adapter does not describe is unknown, not zero.",
     }))
 }
