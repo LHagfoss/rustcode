@@ -137,7 +137,8 @@ jobs:
                   bun-version: 1.4.4
 
             - name: Restore Bun's install cache
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              id: bun_cache
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.bun/install/cache
                   key: bun-${{ runner.os }}-${{ hashFiles('apps/desktop/bun.lock') }}
@@ -145,6 +146,13 @@ jobs:
 
             - name: Install dependencies
               run: bun install --frozen-lockfile
+
+            - name: Save Bun's install cache
+              if: github.ref == 'refs/heads/main' && steps.bun_cache.outputs.cache-hit != 'true'
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.bun/install/cache
+                  key: bun-${{ runner.os }}-${{ hashFiles('apps/desktop/bun.lock') }}
 
             - name: Typecheck, lint, test and build in parallel
               shell: bash
@@ -205,7 +213,8 @@ jobs:
                   bun-version: 1.4.4
 
             - name: Restore Bun's install cache
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              id: bun_cache
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.bun/install/cache
                   key: bun-${{ runner.os }}-${{ hashFiles('apps/desktop/bun.lock') }}
@@ -247,7 +256,8 @@ jobs:
                   bun-version: 1.4.4
 
             - name: Restore Bun's install cache
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              id: bun_cache
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.bun/install/cache
                   key: bun-${{ runner.os }}-${{ hashFiles('apps/desktop/bun.lock') }}
@@ -264,7 +274,7 @@ jobs:
 
             - name: Restore Playwright WebKit cache
               id: webkit_cache
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.cache/ms-playwright
                   key: playwright-webkit-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright_version.outputs.version }}
@@ -273,12 +283,19 @@ jobs:
               if: steps.webkit_cache.outputs.cache-hit != 'true'
               run: bunx playwright install webkit
 
+            - name: Save Playwright WebKit cache
+              if: github.ref == 'refs/heads/main' && matrix.shard == 1 && steps.webkit_cache.outputs.cache-hit != 'true'
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.cache/ms-playwright
+                  key: playwright-webkit-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright_version.outputs.version }}
+
             # The libraries `playwright install-deps` fetches are kept between
             # runs: a slow apt mirror once took 14 minutes and cancelled every
             # shard at the job's cap.
             - name: Restore WebKit system packages
               id: webkit_debs
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/webkit-debs
                   key: webkit-debs-${{ runner.arch }}-${{ steps.playwright_version.outputs.image }}-${{ steps.playwright_version.outputs.version }}
@@ -314,6 +331,13 @@ jobs:
                   sudo chown -R "$(id -u):$(id -g)" "$debs"
                   exit "$status"
 
+            - name: Save WebKit system packages
+              if: github.ref == 'refs/heads/main' && matrix.shard == 1 && steps.webkit_debs.outputs.cache-hit != 'true'
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/webkit-debs
+                  key: webkit-debs-${{ runner.arch }}-${{ steps.playwright_version.outputs.image }}-${{ steps.playwright_version.outputs.version }}
+
             - name: Run the end-to-end flows in WebKit
               run: bun run e2e:webkit -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
@@ -344,7 +368,8 @@ jobs:
                   bun-version: 1.4.4
 
             - name: Restore Bun's install cache
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              id: bun_cache
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.bun/install/cache
                   key: bun-${{ runner.os }}-${{ hashFiles('apps/desktop/bun.lock') }}
