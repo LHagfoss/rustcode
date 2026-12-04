@@ -291,6 +291,17 @@ theme active and answers the same; `_rustcode/themes/changed` carries the
 same snapshot when a theme file or the active theme changes (debounced
 200 ms). See [themes.md](themes.md).
 
+## Machine stats
+
+`_rustcode/machine/stats` (`{}`) returns a point-in-time sample of the host's
+live load: `hostName`, `uptimeSecs`, `load` (`[1m, 5m, 15m]`), `cores`,
+`cpuPercent`, `memoryUsedBytes`, `memoryTotalBytes`, `diskUsedBytes`,
+`diskTotalBytes`, `networkReceivedBytes`, `networkSentBytes`,
+`engineMemoryBytes`, `engineLagMs`, `sampledAtMs`, plus `pressure`
+(`"ok" | "warn" | "high"`) and `warnings` (`[{ kind, severity, summary,
+detail }]` for `memory`, `disk`, `cpu` and `engine_lag`). Read-only, so a
+paired device at `read` access may query it.
+
 ## Failure behavior
 
 Per-session completion delivery is bounded so a disconnected or stalled client

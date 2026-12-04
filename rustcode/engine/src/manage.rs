@@ -23,6 +23,7 @@ use serde_json::{Map, Value, json};
 
 pub mod accounts;
 pub mod capabilities;
+pub mod machine;
 pub mod threads;
 pub mod usage;
 
