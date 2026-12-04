@@ -1,6 +1,7 @@
 //! The thread and project listings, which count thread folders and page by
 //! cursor (issue 4856). Split out of `local.rs`, which keeps the dispatch.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use serde_json::{Value, json};
@@ -17,7 +18,7 @@ use crate::threads::inventory;
 /// `matching`, `has_more` and `next` say what the scope holds and how to see
 /// the rest. A whole-store read follows the cross-project setting even with no
 /// app attached, so a closed app never widens it (#3422).
-fn list_sessions(session_id: &str, args: &Value) -> Value {
+pub(super) fn list_sessions(session_id: &str, args: &Value) -> Value {
     if let Err(remote) = local_machine(args) {
         return remote;
     }
@@ -193,9 +194,6 @@ fn entry_of(
     }
 }
 
-/// The most threads `search_sessions` returns, as the app's.
-const MAX_SEARCH_HITS: usize = 30;
-
 /// `search_sessions`: threads whose title or text matches, newest first, with
 /// a snippet of what was said. Like `list_sessions`, it covers the caller's
 /// project unless `all_projects` is set, and a whole-store search follows the
@@ -206,7 +204,7 @@ const MAX_SEARCH_HITS: usize = 30;
 /// no app, only a project with a thread shows. One page at a time, with the
 /// counts behind it, so a fleet of projects is never cut at fifty silently
 /// (issue 4856).
-fn list_projects(args: &Value) -> Value {
+pub(super) fn list_projects(args: &Value) -> Value {
     if let Err(remote) = local_machine(args) {
         return remote;
     }

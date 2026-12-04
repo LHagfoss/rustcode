@@ -35,6 +35,8 @@ const LISTED_MODELS: usize = 12;
 const FILTERED_MODELS: usize = 50;
 /// The most delegates one `thread_status` reports.
 const MAX_DELEGATES: usize = 12;
+/// The most threads `search_sessions` returns, as the app's.
+const MAX_SEARCH_HITS: usize = 30;
 /// How often a local `wait_session` re-reads the link book.
 const WAIT_CHECK: Duration = Duration::from_millis(250);
 /// What `list_machines` calls this computer, as the app does.
@@ -2261,7 +2263,7 @@ mod tests {
         let target = crate::sessions::create_detached_session();
         crate::sessions::save_session_history(
             &target,
-            &[
+            &vec![
                 ChatMessage::new("user", "settled work"),
                 ChatMessage::new("assistant", "done"),
             ],
