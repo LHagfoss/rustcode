@@ -630,13 +630,13 @@ export function Switch({
       onPointerCancel={() => end(false)}
       onLostPointerCapture={() => gesture.current && end(false)}
       className={cx(
-        "relative inline-flex h-5 w-11 shrink-0 touch-none items-center rounded-full transition-[background-color] duration-200 ease-snappy disabled:opacity-40",
+        "relative inline-flex h-5 w-11 shrink-0 touch-none items-center rounded-full transition-[background-color] duration-200 ease-spring disabled:opacity-40",
         (dragOffset === null ? checked : dragOffset > SWITCH_TRAVEL / 2) ? "bg-accent" : "bg-fill-strong",
       )}
     >
       <span
         className={cx(
-          "absolute top-0.5 left-0.5 h-4 rounded-full bg-knob shadow-knob ease-snappy",
+          "absolute top-0.5 left-0.5 h-4 rounded-full bg-knob shadow-knob ease-spring",
           pressed ? "w-7" : "w-6",
           dragOffset === null
             ? "transition-[transform,width] duration-200"
@@ -765,7 +765,7 @@ export function Segments<T extends string>({
         <span
           aria-hidden
           className={cx(
-            "absolute top-0 left-0 transition-[translate,width,scale] duration-200 ease-snappy",
+            "absolute top-0 left-0 transition-[translate,width,scale] duration-250 ease-spring",
             tabs ? "h-7 rounded-lg bg-fill" : cx(height, "rounded-full bg-knob shadow-knob"),
             held !== null && "scale-[1.04]",
           )}

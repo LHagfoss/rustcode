@@ -670,7 +670,19 @@
 }
 
 .rc-in {
-  animation: rc-in 0.2s var(--ease-snappy);
+  animation: rc-in 220ms var(--ease-spring);
+}
+
+@keyframes rc-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+}
+
+.rc-drawer-in {
+  transform-origin: bottom center;
+  animation: rc-drawer-in 220ms var(--ease-spring);
 }
 
 @keyframes rc-wave {
@@ -2175,7 +2187,7 @@
 }
 
 .rc-tab-in {
-  animation: rc-tab-in 220ms var(--ease-snappy);
+  animation: rc-tab-in 240ms var(--ease-spring);
 }
 
 .rc-edge-peek {

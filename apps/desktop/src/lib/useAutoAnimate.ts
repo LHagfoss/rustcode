@@ -13,8 +13,10 @@ const DEFAULT_OPTIONS: Partial<AutoAnimateOptions> = {
  */
 export function useAutoAnimate<T extends HTMLElement>(
   options?: Partial<AutoAnimateOptions> | AutoAnimationPlugin,
+  targetRef?: RefObject<T | null>,
 ): RefObject<T | null> {
-  const ref = useRef<T | null>(null);
+  const internalRef = useRef<T | null>(null);
+  const ref = targetRef ?? internalRef;
   const configRef = useRef(options);
   configRef.current = options;
 
@@ -38,7 +40,7 @@ export function useAutoAnimate<T extends HTMLElement>(
       cancelled = true;
       controller?.disable();
     };
-  }, []);
+  }, [ref]);
 
   return ref;
 }

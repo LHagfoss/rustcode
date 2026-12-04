@@ -11,6 +11,7 @@ import { useUpdates } from "../state/updates";
 import { DashboardLayoutDialog } from "./DashboardLayoutDialog";
 import { DashboardBody } from "./DashboardWidgets";
 import { ViewHeader } from "./MainHeader";
+import { LayoutGroup, MotionRoot } from "./motion";
 import { CustomizeOverview, setWidgetsEditing, useWidgetsEditing } from "./WidgetGrid";
 
 export function Dashboard() {
@@ -33,7 +34,11 @@ export function Dashboard() {
               <CustomizeOverview />
             </div>
           </div>
-          <DashboardBody project={projectCwd} />
+          <MotionRoot>
+            <LayoutGroup id="dashboard-cards">
+              <DashboardBody project={projectCwd} />
+            </LayoutGroup>
+          </MotionRoot>
         </div>
       </div>
     </main>
