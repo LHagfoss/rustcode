@@ -730,7 +730,7 @@ for an agent in a thread, forwarded through the app like `list_sessions`:
 
 | Tool | Args | Answer |
 | --- | --- | --- |
-| `thread_usage` | `{ since?, group_by?, project?, sections? }` — `group_by` is `harness` (default), `model`, `day`, `project` or `thread`; `since` is `YYYY-MM-DD` or `YYYY-MM`; `project` is an absolute path; `sections` names `timing`, `failures` and/or `delivery` (below) | `{ group_by, since, project, scope, rows, totals, truncated, note }`, each row with input, output, cached and cache-write tokens, `cost_usd`, `turns`, `turns_without_tokens`, `turns_without_any_tokens`, `turns_without_input_tokens`, `turns_without_output_tokens`, `turns_without_cached_tokens`, `turns_without_cache_write_tokens`, and `turns_without_cost`; a group that reported nothing keeps `NULL`, never a `0`, and a thread row also carries its `model` and `model_harness` (only when every turn ran the same harness and model, else `NULL`), `parent_id` and `parent_title` |
+| `thread_usage` | `{ since?, group_by?, project?, sections? }` — `group_by` is `harness` (default), `model`, `day`, `project`, `thread`, `account` or `machine`; `since` is `YYYY-MM-DD` or `YYYY-MM`; `project` is an absolute path; `sections` names `timing`, `failures`, `delivery` and/or `tokens` (below) | `{ group_by, since, project, scope, rows, totals, truncated, note }`, each row with input, output, cached and cache-write tokens, `cost_usd`, `turns`, `turns_without_tokens`, `turns_without_any_tokens`, `turns_without_input_tokens`, `turns_without_output_tokens`, `turns_without_cached_tokens`, `turns_without_cache_write_tokens`, and `turns_without_cost`; a group that reported nothing keeps `NULL`, never a `0`, and a thread row also carries its `model` and `model_harness` (only when every turn ran the same harness and model, else `NULL`), `parent_id` and `parent_title` |
 | `query_data` | `{ sql, limit? }`, one read-only statement, at most 1000 rows | `{ columns, rows, truncated }` through the guards above; its description lists the tables and their key columns, including `thread_links`, `provider_requests`, `harness_rpc_messages` and `operational_events`, so an agent needs no extra call |
 | `read_activity` | `{ session_id, after?, limit?, order? }` — `limit` 1..200 (default 50); `order` is `oldest` (default) or `newest`; pass `next` as `after` with the same order | `{ session_id, items, next, has_more, last_provider_error }`, one merged time-ordered list: `{ source: "event", at, type, fields }`, `{ source: "provider_request", at, provider, model, status_code, latency_ms, error_kind, input_tokens, output_tokens, cached_tokens, attempt }` and `{ source: "rpc_message", at, direction, kind, method, latency_ms, byte_size }`. Items are ordered by `(at, source, row id)`; `next` encodes the last one, so pages join with no gap and no repeat. Payload columns (`request_payload_json`, `response_summary_json`, `payload_json`) are never selected |
 
@@ -767,9 +767,28 @@ an average over both means nothing.
   request hangs off a thread, not a day, so `group_by: "day"` answers the
   note instead of a row.
 
+- **`tokens`** keeps each harness's raw counters exactly as it reported them
+  and answers the normalized ones beside them (issue 4855, and
+  `docs/harness-usage.md` for the per-adapter audit): `uncached_input`,
+  `cached_read`, `cache_write`, `output` and `reasoning`, each a number,
+  `"unknown"` or `"not_applicable"`, with `counted`, `unknown` and
+  `not_applicable` counting the turns behind each one and `reasons` saying why
+  a counter had no value. The point is comparability: Codex's `input` already
+  holds its cache reads and Claude Code's does not, so adding the raw columns
+  from both counts those reads twice. `semantics` carries the per-harness
+  table, and an adapter the table does not name is unverified on every field,
+  so its uncached input is `unknown` rather than a guess.
+
+`group_by: "account"` and `group_by: "machine"` answer where the tokens were
+spent rather than who ran them: a turn's own `account` and `machine`, with an
+empty string for a turn recorded before either. They exist so coverage — how
+many turns have no cost, no input count, no cache-write count — can be read
+per account and per machine as well as per harness, model, project and day.
+
 Every section states its coverage: `timing.coverage` counts the turns read,
 the ones with a duration and the ones without, so a turn recorded before phase
-timing is refused a percentile rather than defaulted to `0`.
+timing is refused a percentile rather than defaulted to `0`; `tokens` counts
+the turns behind every counter the same way.
 
 They are reads, so none asks the user. They follow **Let agents read threads
 in other projects** (Settings › Delegation, on by default), because the store
@@ -794,7 +813,7 @@ anyway.
 
 A shell has the same data without an app: `rc usage` and
 `rc data query`. The engine answers the app through
-`_rustcode/data/usage` (whose `sections` carry the three above),
+`_rustcode/data/usage` (whose `sections` carry the four above),
 `_rustcode/data/query` and `_rustcode/data/activity`
 (`engine/src/acp/data.rs`).
 

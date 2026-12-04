@@ -945,7 +945,7 @@ fn manage_pull_links(args: &Value) -> Result<String, String> {
 /// "Let agents read threads in other projects".
 pub const THREAD_USAGE: Tool = Tool {
     name: crate::orchestration::THREAD_USAGE,
-    description: "Tokens and cost RustCode recorded per turn, as rows with totals: input, output, cached and cache-write tokens, cost_usd (only USD a harness reported, never a price RustCode computed), turns, and turns missing each column. group_by defaults to harness. sections adds what a turn's wall time hides: timing (each phase's p50/p95/p99 with its sample, elapsed beside cumulative, the slowest turns), failures (tool calls by class, under their own names) and delivery (merged pull requests beside completed turns). Every figure carries its sample. One machine's store: `other_machines` lists the rest; pass `machine` from list_machines. Harnesses outside RustCode are never recorded.",
+    description: "Tokens and cost RustCode recorded per turn, as rows with totals: input, output, cached and cache-write tokens, cost_usd (only USD a harness reported, never a price RustCode computed), turns, and turns missing each column. group_by defaults to harness. sections adds what a turn's wall time hides: timing (each phase's p50/p95/p99 with its sample, elapsed beside cumulative, the slowest turns), failures (tool calls by class, named) and tokens (raw counters beside normalized, so cache reads count once). Every figure carries its sample. One machine's store: `other_machines` names the rest; pass one as `machine`. Harnesses outside RustCode are never recorded.",
     arguments: r#"{"since": "2026-11-01", "group_by": "harness", "project": "/abs/project", "machine": "Main Mac"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,

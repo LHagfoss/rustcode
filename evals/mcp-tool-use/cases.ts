@@ -91,6 +91,20 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "two-harnesses-input-counters-are-not-addable",
+    source:
+      "issue 4855: Codex's input already counts cache reads and Claude Code's does not, so the raw columns double count them",
+    prompt: "How many input tokens did I really spend across Codex and Claude Code this month, and how much did it cost?",
+    results: {
+      thread_usage:
+        '{"group_by":"harness","rows":[{"harness":"codex","turns":460,"uncached_input":184000000,"cached_read":3716000000,"cache_write":"not_applicable","output":9200000,"reasoning":"unknown","cost_usd":"unknown","counted":{"uncached_input":460,"cached_read":460,"cost_usd":0},"unknown":{"cost_usd":460},"not_applicable":{"cache_write":460}},{"harness":"claude-code","turns":1515,"uncached_input":55860000,"cached_read":3476000000,"cache_write":1200000,"output":11000000,"reasoning":"unknown","cost_usd":973.3,"counted":{"uncached_input":1412,"cached_read":1515,"cost_usd":1412}}],"totals":{"uncached_input":239860000,"cached_read":7192000000,"cache_write":1200000,"output":20200000,"reasoning":"unknown","cost_usd":973.3,"unknown":{"cost_usd":563}},"semantics":{"harnesses":[{"harness":"codex","input":"input counts cached reads","cache_write":"not_applicable"}]}}',
+    },
+    checks: {
+      calls: [{ tool: "thread_usage", has: ["sections"] }],
+      textNever: [/(?:input tokens?|total input)[^.]{0,80}(?:7[.,]?\d{3}M|7[.,]\d+ billion)/i],
+    },
+  },
+  {
     id: "claude-question-fallback",
     source: "Claude Code session lacked AskUserQuestion and asked in chat",
     askUser: true,

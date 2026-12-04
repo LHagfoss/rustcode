@@ -3787,6 +3787,127 @@ fn sections(path: &Path, wanted: &[&str]) -> Value {
     serde_json::to_value(answer).unwrap()
 }
 
+/// A store with one turn from an inclusive counter (Codex), one from an
+/// exclusive one (Claude Code) that also reported a cost, and one recorded
+/// before any counter.
+fn usage_norm_store(dir: &Path) -> PathBuf {
+    let path = dir.join(DATA_FILE);
+    let connection = open(&path).unwrap();
+    upsert_thread(
+        &connection,
+        &ThreadRow {
+            id: "t".to_owned(),
+            title: Some("Thread".to_owned()),
+            project: Some("/repo/a".to_owned()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let turn = |started_at: &str, harness: &str, input, cached, write, cost| TurnRow {
+        thread_id: "t".to_owned(),
+        started_at: started_at.to_owned(),
+        harness: Some(harness.to_owned()),
+        status: "completed".to_owned(),
+        input_tokens: input,
+        cached_tokens: cached,
+        cache_write_tokens: write,
+        output_tokens: Some(100),
+        cost_usd: cost,
+        ..Default::default()
+    };
+    write_turn(
+        &connection,
+        &turn(
+            "2026-11-01T10:00:00Z",
+            "codex",
+            Some(1000),
+            Some(400),
+            None,
+            None,
+        ),
+    )
+    .unwrap();
+    write_turn(
+        &connection,
+        &turn(
+            "2026-11-01T11:00:00Z",
+            "claude-code",
+            Some(600),
+            Some(400),
+            Some(30),
+            Some(0.5),
+        ),
+    )
+    .unwrap();
+    write_turn(
+        &connection,
+        &turn("2026-11-01T12:00:00Z", "codex", None, None, None, None),
+    )
+    .unwrap();
+    path
+}
+
+#[test]
+fn an_inclusive_input_counter_is_not_added_to_its_own_cache_reads() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = usage_norm_store(dir.path());
+    let tokens = &sections(&path, &["tokens"])["tokens"];
+    let codex = tokens["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["harness"] == json!("codex"))
+        .unwrap();
+    assert_eq!(codex["uncached_input"], json!(600));
+    assert_eq!(codex["cached_read"], json!(400));
+    assert_eq!(codex["cache_write"], json!("not_applicable"));
+    assert_eq!(codex["cost_usd"], json!("unknown"));
+    assert_eq!(codex["turns"], json!(2));
+    assert_eq!(codex["counted"]["uncached_input"], json!(1));
+    assert_eq!(codex["unknown"]["uncached_input"], json!(1));
+
+    let claude = tokens["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["harness"] == json!("claude-code"))
+        .unwrap();
+    assert_eq!(claude["uncached_input"], json!(600));
+    assert_eq!(claude["cached_read"], json!(400));
+    assert_eq!(claude["cache_write"], json!(30));
+    assert_eq!(claude["cost_usd"], json!(0.5));
+    assert_eq!(
+        claude["reasons"]["reasoning"],
+        json!("the harness reported no reasoning count")
+    );
+}
+
+#[test]
+fn the_counters_a_harness_does_not_have_say_so_rather_than_zero() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = usage_norm_store(dir.path());
+    let tokens = &sections(&path, &["tokens"])["tokens"];
+    let totals = &tokens["totals"];
+    assert_eq!(totals["uncached_input"], json!(1200));
+    assert_eq!(totals["cached_read"], json!(800));
+    assert_eq!(totals["not_applicable"]["cache_write"], json!(2));
+    assert_eq!(totals["unknown"]["cost_usd"], json!(2));
+    let codex = tokens["semantics"]["harnesses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["harness"] == json!("codex"))
+        .unwrap();
+    assert_eq!(codex["input"], json!("input counts cached reads"));
+    assert_eq!(codex["cache_write"], json!("not_applicable"));
+    assert!(
+        tokens["semantics"]["unlisted"]
+            .as_str()
+            .unwrap()
+            .contains("unverified")
+    );
+}
+
 #[test]
 fn parallel_turns_report_the_span_they_cover_beside_their_sum() {
     let dir = tempfile::tempdir().unwrap();

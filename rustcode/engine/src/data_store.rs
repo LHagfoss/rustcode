@@ -281,10 +281,14 @@ pub enum GroupBy {
     Day,
     Project,
     Thread,
+    Account,
+    Machine,
 }
 
 impl GroupBy {
-    pub const ALL: [&'static str; 5] = ["harness", "model", "day", "project", "thread"];
+    pub const ALL: [&'static str; 7] = [
+        "harness", "model", "day", "project", "thread", "account", "machine",
+    ];
 
     pub fn parse(name: &str) -> Option<Self> {
         match name.trim().to_ascii_lowercase().as_str() {
@@ -293,6 +297,8 @@ impl GroupBy {
             "day" => Some(Self::Day),
             "project" => Some(Self::Project),
             "thread" => Some(Self::Thread),
+            "account" => Some(Self::Account),
+            "machine" => Some(Self::Machine),
             _ => None,
         }
     }
@@ -304,6 +310,8 @@ impl GroupBy {
             Self::Day => "day",
             Self::Project => "project",
             Self::Thread => "thread",
+            Self::Account => "account",
+            Self::Machine => "machine",
         }
     }
 }
@@ -466,6 +474,8 @@ fn key_columns(offset: i32, group_by: GroupBy) -> (String, &'static str) {
         ),
         GroupBy::Day => (crate::usage_days::day_key(offset), "1"),
         GroupBy::Project => ("COALESCE(th.project, th.cwd, '') AS project".to_owned(), "1"),
+        GroupBy::Account => ("COALESCE(t.account, '') AS account".to_owned(), "1"),
+        GroupBy::Machine => ("COALESCE(t.machine, '') AS machine".to_owned(), "1"),
         GroupBy::Thread => (
             "t.thread_id AS thread, th.title AS title, \
              COALESCE(th.project, th.cwd, '') AS project, COALESCE(th.harness, t.harness) AS harness, \
@@ -866,8 +876,6 @@ fn move_cursor(
                 output_tokens = excluded.output_tokens,
                 cached_tokens = excluded.cached_tokens,
                 cache_write_tokens = excluded.cache_write_tokens,
-                reasoning_tokens = COALESCE(excluded.reasoning_tokens, turns.reasoning_tokens),
-                requested_model = COALESCE(excluded.requested_model, turns.requested_model),
                 cost_usd = excluded.cost_usd,
                 updated_at = excluded.updated_at",
             params![
@@ -966,6 +974,8 @@ fn write_turn_in(transaction: &Connection, turn: &TurnRow) -> Result<(), String>
                 output_tokens = excluded.output_tokens,
                 cached_tokens = excluded.cached_tokens,
                 cache_write_tokens = excluded.cache_write_tokens,
+                reasoning_tokens = COALESCE(excluded.reasoning_tokens, turns.reasoning_tokens),
+                requested_model = COALESCE(excluded.requested_model, turns.requested_model),
                 cost_usd = excluded.cost_usd,
                 tool_calls = excluded.tool_calls,
                 status = excluded.status,
