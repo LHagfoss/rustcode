@@ -1,13 +1,12 @@
-// design-lint: allow-file (a dev-only overlay, readable over any theme)
+// design-lint: allow-file (a diagnostic overlay, readable over any theme)
 import { primaryModifier } from "./platform";
-// Dev builds only (main.tsx): a frame-rate overlay, toggled with ⌘⌥F. It shows
+
+// A frame-rate overlay: the palette's "Toggle frame rate overlay" in every build, ⌘⌥F in dev (main.tsx). It shows
 // the requestAnimationFrame rate, frame-time p95, late frames and long tasks,
 // plus what the native side reports (display refresh rate, Low Power Mode,
 // WebKit's 60 fps preference), and logs a line to the console every 5 s while
 // shown. Plain DOM, outside React, and it runs nothing while hidden.
 // docs/desktop.md › Native frame rate.
-
-import { isTauri } from "../acp/transport";
 
 interface DisplayInfo {
   maxFps: number;
@@ -24,7 +23,16 @@ const quantile = (xs: number[], f: number) => {
   return s[Math.min(s.length - 1, Math.floor(f * s.length))]!;
 };
 
+let toggle: (() => void) | null = null;
+
+/** Shows or hides the overlay (the palette's "Toggle frame rate overlay"). */
+export function toggleFrameRateOverlay() {
+  if (!toggle) installPerfOverlay();
+  toggle?.();
+}
+
 export function installPerfOverlay() {
+  if (toggle) return;
   let box: HTMLDivElement | null = null;
   let raf = 0;
   let beat = 0;
@@ -33,7 +41,7 @@ export function installPerfOverlay() {
   let display: DisplayInfo | null = null;
 
   const readDisplay = async () => {
-    if (!isTauri()) return;
+    if (!("__TAURI_INTERNALS__" in window)) return;
     try {
       const { invoke } = await import("@tauri-apps/api/core");
       display = await invoke<DisplayInfo>("display_info");
@@ -69,6 +77,7 @@ export function installPerfOverlay() {
     const parts = [`display ${display.maxFps || "?"} Hz`];
     if (display.lowPowerMode) parts.push("Low Power Mode: WebKit caps at 30 fps");
     if (display.near60fps) parts.push("WebKit near-60 fps preference ON");
+    else if (display.near60fps === null && display.maxFps) parts.push("WebKit 60 fps preference unknown");
     return parts.join(" · ");
   };
 
@@ -129,14 +138,14 @@ export function installPerfOverlay() {
     box = null;
   };
 
+  toggle = () => (box ? hide() : show());
   window.addEventListener(
     "keydown",
     (e) => {
       if (primaryModifier(e) && e.altKey && e.code === "KeyF") {
         e.preventDefault();
         e.stopPropagation();
-        if (box) hide();
-        else show();
+        toggle?.();
       }
     },
     true,

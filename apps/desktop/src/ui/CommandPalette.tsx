@@ -10,6 +10,7 @@ import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
 import { modelName, projectName } from "../acp/types";
 import { dismissAllTips } from "../lib/hover";
 import { openNewWindow } from "../lib/native";
+import { toggleFrameRateOverlay } from "../lib/perfOverlay";
 import { copyPromptLink, copyThreadLink } from "../state/deepLinks";
 import { PREF, usePref, useSidebarSort } from "../state/sidebarPrefs";
 import {
@@ -45,6 +46,7 @@ import {
   ExternalLink,
   Eye,
   FileDiff,
+  Gauge,
   Settings as Gear,
   GitBranch,
   Hand,
@@ -280,6 +282,13 @@ export function baseActions(): PaletteAction[] {
       icon: PanelLeft,
       keys: shortcutHint("toggle-sidebar"),
       run: toggleSidebar,
+    },
+    {
+      id: "frame-rate",
+      label: "Toggle frame rate overlay",
+      icon: Gauge,
+      words: "fps 120hz promotion refresh performance smooth",
+      run: toggleFrameRateOverlay,
     },
     ...(Object.entries(SETTINGS) as [SettingsSection, [string, string?]][])
       .filter(([id]) => !PAGES_WITH_ACTIONS.has(id))

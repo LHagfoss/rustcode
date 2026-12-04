@@ -759,6 +759,7 @@ mod tests {
             cached_tokens: Some(80),
             cache_write_tokens: Some(4),
             cache_discount: Some(0.5),
+            reasoning_tokens: Some(10),
         };
         let second = TokenUsage {
             prompt_tokens: 60,
@@ -767,6 +768,7 @@ mod tests {
             cached_tokens: None,
             cache_write_tokens: None,
             cache_discount: None,
+            reasoning_tokens: None,
         };
 
         context.record_token_usage(Some(&first));

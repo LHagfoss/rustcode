@@ -270,6 +270,7 @@ impl ExternalSession {
                         .as_deref()
                         .map(|model| crate::harness_usage::selected_model(&self.harness.id, model))
                 }),
+                requested_model: record.model.clone(),
                 input_tokens: None,
                 output_tokens: None,
                 cached_tokens: None,

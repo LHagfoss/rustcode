@@ -523,4 +523,10 @@ pub(super) const MIGRATIONS: &[(i64, &str, &str)] = &[
              ON provider_requests(started_at)
              WHERE request_payload_json IS NOT NULL OR response_summary_json IS NOT NULL;",
     ),
+    (
+        19,
+        "usage_counter_semantics",
+        "ALTER TABLE turns ADD COLUMN reasoning_tokens INTEGER;
+         ALTER TABLE turns ADD COLUMN requested_model TEXT;",
+    ),
 ];
