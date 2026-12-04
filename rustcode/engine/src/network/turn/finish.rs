@@ -408,7 +408,12 @@ fn record_data_store_turn(
         input_tokens: usage.map(|tokens| i64::from(tokens.prompt_tokens)),
         output_tokens: usage.map(|tokens| i64::from(tokens.completion_tokens)),
         cached_tokens: usage.and_then(|tokens| tokens.cached_tokens).map(i64::from),
-        cache_write_tokens: None,
+        cache_write_tokens: usage
+            .and_then(|tokens| tokens.cache_write_tokens)
+            .map(i64::from),
+        reasoning_tokens: usage
+            .and_then(|tokens| tokens.reasoning_tokens)
+            .map(i64::from),
         cost_usd: None,
         status: match outcome {
             crate::app::TurnOutcome::Completed => "completed",

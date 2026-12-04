@@ -217,6 +217,7 @@ fn add_estimated_usage(
         cached_tokens: usage.cached_tokens,
         cache_write_tokens: usage.cache_write_tokens,
         cache_discount: usage.cache_discount,
+        reasoning_tokens: usage.reasoning_tokens,
     })
 }
 

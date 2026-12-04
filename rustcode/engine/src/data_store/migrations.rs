@@ -523,4 +523,14 @@ pub(super) const MIGRATIONS: &[(i64, &str, &str)] = &[
              ON provider_requests(started_at)
              WHERE request_payload_json IS NOT NULL OR response_summary_json IS NOT NULL;",
     ),
+    // The counters an adapter's own convention hides (#4855): the reasoning
+    // share of an output count, and the model the caller asked for beside the
+    // one the harness says it ran. NULL where the adapter knows neither,
+    // never 0.
+    (
+        19,
+        "usage_counter_semantics",
+        "ALTER TABLE turns ADD COLUMN reasoning_tokens INTEGER;
+         ALTER TABLE turns ADD COLUMN requested_model TEXT;",
+    ),
 ];
