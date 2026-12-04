@@ -16,6 +16,7 @@ import {
   readAutoInstall,
   readChannel,
   shouldShowWhatsNew,
+  showWhatsNew,
   transitionInstall,
   type UpdateInstall,
   updateHint,
@@ -333,5 +334,15 @@ describe("cachedNotesFor", () => {
     expect(cachedNotesFor(null, "1.54.0")).toBeNull();
     expect(cachedNotesFor(JSON.stringify({ version: "1.54.0", notes: "" }), "1.54.0")).toBeNull();
     expect(cachedNotesFor("{not json", "1.54.0")).toBeNull();
+  });
+});
+
+describe("showWhatsNew", () => {
+  test("the card after an update is not marked requested, so it keeps its countdown", async () => {
+    await showWhatsNew("9.9.9", false);
+    expect(useUpdates.getState().whatsNew?.requested).toBe(false);
+    await showWhatsNew("9.9.9");
+    expect(useUpdates.getState().whatsNew?.requested).toBe(true);
+    useUpdates.setState({ whatsNew: null });
   });
 });
