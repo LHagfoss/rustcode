@@ -6,7 +6,7 @@
 //! The token that comes back goes in the operating system credential store
 //! and the machine goes into `machines.json`; see the `rustcode-client` crate.
 
-use crate::cli::MachineCommands;
+use crate::cli::{MachineCommands, RouteCommands};
 use anyhow::{Context, Result, bail, ensure};
 use rustcode::remote_gateway::address::{
     ConnectionPath, ConnectionRoute, OverlayProvider as GatewayProvider,
@@ -144,6 +144,7 @@ pub async fn run(command: &MachineCommands) -> Result<()> {
             discover(Duration::from_secs(*secs), *json).await
         }
         MachineCommands::Hosts { json } => hosts(&config_dir, *json),
+        MachineCommands::Route { command } => routes(&config_dir, command),
         MachineCommands::Hub { command } => crate::hub_command::run(&config_dir, command).await,
         MachineCommands::Relay { command } => crate::relay_command::run(&config_dir, command),
     }
@@ -1033,6 +1034,121 @@ async fn discover(duration: Duration, json: bool) -> Result<()> {
         ),
         false => println!("{}", discovered_table(&found)),
     }
+    Ok(())
+}
+
+/// `rc machines route`: the ways to reach a saved machine, edited by hand.
+fn routes(config_dir: &std::path::Path, command: &RouteCommands) -> Result<()> {
+    match command {
+        RouteCommands::List { machine, json } => {
+            let registry = MachineRegistry::load(config_dir)?;
+            print_routes(registry.select(machine)?, *json)
+        }
+        RouteCommands::Add {
+            machine,
+            ssh,
+            address,
+            port,
+            identity,
+            gateway_port,
+            json,
+        } => {
+            let route = match (ssh, address) {
+                (Some(destination), _) => {
+                    rustcode_client::ssh::SshTarget::parse(destination, *port, identity.clone())?
+                        .route(*gateway_port)
+                }
+                (None, Some(address)) => address_route(address)?,
+                _ => bail!("give --ssh <user@host> or --address <address>"),
+            };
+            let mut registry = MachineRegistry::load(config_dir)?;
+            let host_id = registry.select(machine)?.host_id.clone();
+            registry.add_manual_route(&host_id, route.clone())?;
+            let saved = MachineRegistry::load(config_dir)?;
+            println!(
+                "Added {} to {}. `rc machines list` tests it.",
+                route.address,
+                saved
+                    .get(&host_id)
+                    .map(|found| found.name.as_str())
+                    .unwrap_or(&host_id)
+            );
+            match saved.get(&host_id) {
+                Some(found) => print_routes(found, *json),
+                None => Ok(()),
+            }
+        }
+        RouteCommands::Off { machine, route } => set_route(config_dir, machine, route, true),
+        RouteCommands::On { machine, route } => set_route(config_dir, machine, route, false),
+        RouteCommands::Remove {
+            machine,
+            route,
+            json,
+        } => {
+            let mut registry = MachineRegistry::load(config_dir)?;
+            let host_id = registry.select(machine)?.host_id.clone();
+            registry.remove_route(&host_id, route)?;
+            println!("Removed {route}.");
+            match MachineRegistry::load(config_dir)?.get(&host_id) {
+                Some(found) => print_routes(found, *json),
+                None => Ok(()),
+            }
+        }
+    }
+}
+
+fn set_route(config_dir: &std::path::Path, machine: &str, route: &str, off: bool) -> Result<()> {
+    let mut registry = MachineRegistry::load(config_dir)?;
+    let host_id = registry.select(machine)?.host_id.clone();
+    registry.set_route_off(&host_id, route, off)?;
+    println!("{route} is {}.", if off { "off" } else { "on" });
+    Ok(())
+}
+
+/// A route to an address the machine is reached at without SSH, refused when
+/// RustCode would have to send a sign-in over it in the clear.
+fn address_route(address: &str) -> Result<Route> {
+    let address = address.trim().to_owned();
+    rustcode_client::transport::dial_target(&address)?;
+    ensure!(
+        rustcode_client::may_send_secrets(&address),
+        "{address} is a public address: RustCode never sends a sign-in over one unencrypted. \
+         Use a LAN, VPN (NetBird, Tailscale) or SSH route instead."
+    );
+    Ok(Route::new(address))
+}
+
+fn print_routes(machine: &Machine, json: bool) -> Result<()> {
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&machine.routes).unwrap_or_default()
+        );
+        return Ok(());
+    }
+    let name = machine.display_name.as_deref().unwrap_or(&machine.name);
+    if machine.routes.is_empty() {
+        println!("{name} has no routes saved.");
+        return Ok(());
+    }
+    let mut table = vec![vec![
+        "ADDRESS".to_owned(),
+        "KIND".to_owned(),
+        "STATE".to_owned(),
+    ]];
+    for route in &machine.routes {
+        let state = match (route.off, route.manual) {
+            (true, _) => "off",
+            (false, true) => "on, added here",
+            (false, false) => "on",
+        };
+        table.push(vec![
+            route.address.clone(),
+            route.kind.as_str().to_owned(),
+            state.to_owned(),
+        ]);
+    }
+    println!("{}", columns(&table));
     Ok(())
 }
 
