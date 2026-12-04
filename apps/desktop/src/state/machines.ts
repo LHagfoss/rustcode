@@ -95,6 +95,7 @@ import { fetchHubMachines, isTauri, MachineTransport } from "../acp/transport";
 import { Method, parseSessionList, type SessionSummary } from "../acp/types";
 import type { Op } from "../lib/op";
 import { hasMachines, hasShell, isHubTransport, shellCall, shellCallWithin } from "../lib/shell";
+import { startHubLinkRetry } from "./hubLinkRetry";
 import { forgetMachineCache, forgetTranscript, loadThreadList, saveThreadList } from "./machineCache";
 import { type LinkState, LinkTable, linkConnection, linkMachineState } from "./machineLink";
 import { loadMirroredList, mirrorThreadList, withMirroredRows } from "./machineMirror";
@@ -254,6 +255,8 @@ const links = new LinkTable();
 
 /** Hear when a machine's connection opens or drops, so the store can route its threads there. */
 const linkListeners = new Set<(id: string, connection: AcpConnection | null) => void>();
+/** A hub-served app's own attempts at a dropped link, one per machine. */
+const hubRetries = new Map<string, () => void>();
 /** Hear when a machine connection completes its initial thread-list read. */
 const threadsReadyListeners = new Set<(id: string, connection: AcpConnection) => void>();
 const threadsReadConnections = new WeakSet<AcpConnection>();
@@ -532,6 +535,29 @@ export function patchMachineSession(host: string, sessionId: string, patch: Part
 }
 
 /**
+ * Keep a hub-served app's dropped link to a member trying on its own: no supervisor in a page
+ * restarts it, and the Machines page's poll is not open on a phone (`state/hubLinkRetry.ts`).
+ */
+function keepHubLinkUp(id: string): void {
+  if (!isHubTransport() || hubRetries.has(id)) return;
+  hubRetries.set(
+    id,
+    startHubLinkRetry({
+      restart: async () => {
+        const link = links.get(id);
+        if (link && link.phase !== "removed") await link.transport.restart();
+      },
+      stillWanted: () => links.get(id)?.phase === "closed",
+    }),
+  );
+}
+
+function stopHubLinkRetry(id: string): void {
+  hubRetries.get(id)?.();
+  hubRetries.delete(id);
+}
+
+/**
  * Give one machine a channel of its own. The supervisor inside the shell keeps
  * retrying on that channel, so it is made once and kept while the machine is
  * saved, whatever state it is in.
@@ -544,6 +570,7 @@ async function attach(machine: Machine): Promise<void> {
   try {
     await transport.start((event) => {
       if (event.type === "open") {
+        stopHubLinkRetry(machine.id);
         const connection = new AcpConnection((line) => transport.send(line));
         // Keep the list cache current too: another machine's list refresh must not
         // overwrite a status/deadline just broadcast by this owner, and a thread
@@ -611,6 +638,7 @@ async function attach(machine: Machine): Promise<void> {
           delete counts[machine.id];
           return { counts };
         });
+        keepHubLinkUp(machine.id);
       }
     });
     links.step(machine.id, { type: "started", transport });
@@ -666,6 +694,8 @@ export function resetMachinesForTests(): void {
     announce(id, null);
   }
   links.clear();
+  for (const stop of hubRetries.values()) stop();
+  hubRetries.clear();
   for (const timer of copyHolds.values()) clearTimeout(timer);
   copyHolds.clear();
   linkListeners.clear();
@@ -693,6 +723,7 @@ export function resetMachinesForTests(): void {
 
 /** Stop a machine's channel: the shell stops its supervisor with it. */
 function detach(id: string): void {
+  stopHubLinkRetry(id);
   // A machine that is removed leaves nothing of its threads on this computer, and nothing waits
   // to be sent to it.
   forgetMachineCache(id);

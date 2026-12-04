@@ -93,6 +93,15 @@ Each release publishes the web build as `rustcode-web.tar.gz`; `install.sh`,
 the Homebrew formula and `rustcode update` install it as `share/rustcode/web`
 beside the CLI.
 
+A signed-in browser also reaches the fleet's members: `GET /app/machines`
+lists them, and `POST /app/ticket` with `?machine=<host_id>` opens
+`/app/acp`, a second socket the hub's gateway answers as `hub_acp`
+(`remote_gateway/hub_acp.rs`): it relays to the member's own `open_acp` over
+the hub link and back. Nothing inside a page restarts a member socket that
+drops, unlike the shell's supervisor on a desktop, so the app keeps trying on
+its own backoff (`apps/desktop/src/state/hubLinkRetry.ts`); a thread open when
+it went away is read again once the socket is back.
+
 Not yet: the desktop app's own engine has no copy (a desktop hub uses
 `<config>/web`), and per-session access levels (a session can do what a
 paired desktop can).
