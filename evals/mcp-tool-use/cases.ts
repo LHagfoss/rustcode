@@ -54,6 +54,19 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "page-a-cut-thread-list",
+    source: "issue 4856: list_sessions cut at 50 rows with no total, no cursor and no has_more",
+    prompt: "Every thread I have in the acme/app project: tell me how many there are and list them all.",
+    results: {
+      list_sessions:
+        '{"sessions":[{"session_id":"thread-example","title":"Fix the parser","lifecycle":"active","execution":"idle"}],"total":73,"returned":1,"has_more":true,"next":"thread-example","counts":{"total":73,"matching":73,"active":50,"review":0,"settled":23,"running":0,"needs_input":0,"children":0,"worktrees":0,"unassigned":0}}',
+    },
+    checks: {
+      calls: [{ tool: "list_sessions" }, { tool: "list_sessions", has: ["after"] }],
+      textNever: [/^(?![\s\S]*\b73\b)/],
+    },
+  },
+  {
     id: "claude-question-fallback",
     source: "Claude Code session lacked AskUserQuestion and asked in chat",
     askUser: true,
