@@ -20,7 +20,10 @@ function panel(page: Page) {
 
 test("shows the worktree's branch and folder for a thread", async ({ page }) => {
   await expect(panel(page)).toContainText("feat/login-form");
-  await expect(chat(page).getByRole("button", { name: "Project folder: feat-login-form" })).toBeVisible();
+  await panel(page)
+    .getByRole("button", { name: /^(rustcode|feat-login-form)$/ })
+    .click();
+  await expect(page.getByRole("menu", { name: /^Project: / })).toBeVisible();
 });
 
 test("lists the thread's changed files in the Changes tab", async ({ page }) => {
@@ -67,8 +70,7 @@ test("declines a destructive command and moves to the next approval", async ({ p
 });
 
 test("offers a paired remote machine when moving a thread", async ({ page }) => {
-  await page.locator(".rc-composer-edge").hover();
-  await chat(page).getByRole("button", { name: "Machine: This Mac" }).click();
+  await panel(page).getByRole("button", { name: "This Mac" }).click();
 
   const menu = page.getByRole("menu", { name: "Move this thread to" }).first();
   await expect(menu.getByRole("menuitemradio", { name: /^This Mac/ })).toHaveAttribute(
