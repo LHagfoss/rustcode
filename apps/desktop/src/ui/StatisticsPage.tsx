@@ -542,7 +542,7 @@ function PlanLimits({ names }: { names: Map<string, string> }) {
     <Group
       title="Usage limits"
       action={
-        <Action quiet size="sm" onClick={() => openSettings("usage")}>
+        <Action size="sm" onClick={() => openSettings("usage")}>
           Open Usage
         </Action>
       }

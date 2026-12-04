@@ -89,7 +89,7 @@ function DefaultAccessGroup() {
         ) : undefined
       }
     >
-      <div role="radiogroup" aria-label="Default access" className="flex flex-col">
+      <div role="radiogroup" aria-label="Default access" className="rule-rows flex flex-col">
         {PERMISSION_MODES.map((mode) => {
           const Icon = ICON[mode.id];
           const checked = !setting.mixed && mode.id === value;
@@ -100,17 +100,17 @@ function DefaultAccessGroup() {
               role="radio"
               aria-checked={checked}
               onClick={() => void setting.set(mode.id)}
-              className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-fill-subtle"
+              className="flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left hover:bg-fill-subtle"
             >
               <Icon
                 size={16}
-                className={cx("mt-0.5 shrink-0", mode.id === "full" ? "text-warning" : "text-fg-muted")}
+                className={cx("shrink-0", mode.id === "full" ? "text-warning" : "text-fg-muted")}
               />
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="font-medium text-body text-fg">{mode.label}</span>
-                <span className="text-callout text-fg-muted">{mode.explain}</span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="flex min-h-6 items-center font-medium text-body text-fg">{mode.label}</span>
+                <span className="pt-1 text-callout text-fg-muted leading-normal">{mode.explain}</span>
               </span>
-              <Check size={16} className={cx("mt-0.5 shrink-0 text-accent", !checked && "invisible")} />
+              <Check size={16} className={cx("shrink-0 text-accent", !checked && "invisible")} />
             </button>
           );
         })}

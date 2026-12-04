@@ -185,7 +185,6 @@ function MachineSettings({ machine }: { machine: Machine }) {
           </>
         ) : (
           <Action
-            prominent
             disabled={machine.state === "connecting" || machine.state === "needsPairing"}
             onClick={() => reconnectMachine(machine)}
           >
@@ -364,7 +363,7 @@ function Routes({ machine }: { machine: Machine }) {
       title="Routes"
       action={
         <div className="flex items-center gap-2">
-          <Action quiet size="sm" disabled={probing} onClick={() => void probeMachineRoutes(machine)}>
+          <Action size="sm" disabled={probing} onClick={() => void probeMachineRoutes(machine)}>
             {probing ? "Testing…" : "Test routes"}
           </Action>
           {!adding && (
@@ -560,7 +559,7 @@ function Harnesses({ machine }: { machine: Machine }) {
     <Group
       title="Harnesses"
       action={
-        <Action quiet size="sm" disabled={!online || busy} onClick={() => void check()}>
+        <Action size="sm" disabled={!online || busy} onClick={() => void check()}>
           {busy ? "Checking…" : "Check"}
         </Action>
       }

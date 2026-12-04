@@ -12,7 +12,6 @@ export function RestartToApply({ plural, onRestart }: { plural?: boolean; onRest
       subtitle={`The server reads ${plural ? "these" : "this setting"} when it starts.`}
     >
       <Action
-        prominent
         disabled={anyRunning}
         onClick={() => {
           onRestart?.();

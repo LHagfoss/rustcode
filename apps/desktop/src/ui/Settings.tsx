@@ -378,7 +378,6 @@ function GeneralPage() {
         </Row>
         <Row
           title="Auto-compact"
-          stacked
           reset={
             autoCompactMode.mixed || autoCompactValue !== SETTINGS_DEFAULTS.autoCompact.mode
               ? () => void autoCompactMode.set(SETTINGS_DEFAULTS.autoCompact.mode)
