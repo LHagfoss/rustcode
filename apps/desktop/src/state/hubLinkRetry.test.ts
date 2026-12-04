@@ -59,6 +59,24 @@ describe("startHubLinkRetry", () => {
     expect(waits).toEqual(repeating);
   });
 
+  test("an ended loop says so, so the caller keeps nothing for it", async () => {
+    let attempts = 0;
+    let done = 0;
+    startHubLinkRetry({
+      restart: async () => {
+        attempts += 1;
+      },
+      stillWanted: () => attempts < 2,
+      wait: async () => undefined,
+      onDone: () => {
+        done += 1;
+      },
+    });
+    await turns(10);
+    expect(attempts).toBe(2);
+    expect(done).toBe(1);
+  });
+
   test("stopping ends it before the next attempt", async () => {
     let attempts = 0;
     let release = () => {};

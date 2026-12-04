@@ -398,8 +398,9 @@ export async function refreshMachines(): Promise<void> {
       if (!isHubTransport()) void attach(machine);
       else if (machine.state === "connected") {
         const link = links.get(machine.id);
-        if (link?.phase === "closed") void link.transport.restart();
-        else void attach(machine);
+        if (link?.phase === "closed") {
+          if (!hubRetries.has(machine.id)) void link.transport.restart();
+        } else void attach(machine);
       }
     }
     for (const [id, link] of links.entries()) {
@@ -540,16 +541,17 @@ export function patchMachineSession(host: string, sessionId: string, patch: Part
  */
 function keepHubLinkUp(id: string): void {
   if (!isHubTransport() || hubRetries.has(id)) return;
-  hubRetries.set(
-    id,
-    startHubLinkRetry({
-      restart: async () => {
-        const link = links.get(id);
-        if (link && link.phase !== "removed") await link.transport.restart();
-      },
-      stillWanted: () => links.get(id)?.phase === "closed",
-    }),
-  );
+  const retry = startHubLinkRetry({
+    restart: async () => {
+      const link = links.get(id);
+      if (link && link.phase !== "removed") await link.transport.restart();
+    },
+    stillWanted: () => links.get(id)?.phase === "closed",
+    onDone: () => {
+      if (hubRetries.get(id) === retry) hubRetries.delete(id);
+    },
+  });
+  hubRetries.set(id, retry);
 }
 
 function stopHubLinkRetry(id: string): void {
