@@ -20,7 +20,7 @@ import { HarnessIcon } from "./HarnessIcon";
 import { ExternalLink, Github, LogOut, RefreshCw } from "./icons";
 import { CopyButton } from "./Markdown";
 import { cx, Spinner, Tooltip } from "./primitives";
-import { SettingsScopeBar } from "./SettingsScope";
+import { SettingsScopePill } from "./SettingsScope";
 import { Action, Chip, Group, Literal, Loading, Row, useEngineData, withCode } from "./settingsKit";
 
 /** How long the page waits for someone to approve the GitHub code before it gives up. */
@@ -47,7 +47,7 @@ export function ConnectionsPage() {
   if (remote)
     return (
       <>
-        <SettingsScopeBar machineOnly />
+        <SettingsScopePill machineOnly />
         <Group title="Credentials and accounts">
           <Row
             title={`Sign in on ${remote.name} itself`}
@@ -59,13 +59,13 @@ export function ConnectionsPage() {
   if (!data)
     return (
       <>
-        <SettingsScopeBar machineOnly />
+        <SettingsScopePill machineOnly />
         <Loading error={error} />
       </>
     );
   return (
     <>
-      <SettingsScopeBar machineOnly />
+      <SettingsScopePill machineOnly />
       <GitHubGroup data={data} onChange={setData} />
       <ModelAccountsGroup accounts={data.accounts} onChange={setData} />
       <ConnectorGallery />

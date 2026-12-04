@@ -52,8 +52,7 @@ export function LimitFallbackGroup() {
       <Row
         title="Continue a limited delegate on another provider"
         reset={enabled.mixed || on ? () => void enabled.set(false) : undefined}
-        subtitle="Instead of waiting for the reset."
-        hint="Only when the table below has a model for it. A delegate carries on within a minute. Off, it waits for the reset as it does today."
+        subtitle="Instead of waiting for the reset, where the table below has a model."
       >
         <ScopedValue mixed={enabled.mixed} breakdown={enabled.breakdown} project={enabled.project}>
           <Switch

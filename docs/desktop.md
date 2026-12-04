@@ -146,6 +146,10 @@ a thread row's machine tag, a thread's `Runs on ‹name›` header, the composer
 **Run on** control and its menu, and `list_machines`, which keeps the reported
 `name` and adds `display_name`, `icon` and `icon_tint`.
 
+Settings › Machines lists the computers as rows; the network map sits behind
+that group's Map / List toggle, which is kept per user and starts on List, and
+the optional hub is a section that opens from its title.
+
 A machine's own **Machine settings** page (`src/ui/MachineSettingsPage.tsx`) is
 one screen per computer, reached from a Machines row in Settings. Its header
 says the local name and glyph, the platform, the RustCode version it runs (with
@@ -165,9 +169,9 @@ computer's own loopback is a port something else forwards and reads
 **Forwarded port**. Then that machine's harnesses with their install and
 sign-in state and one **Check** (re-detect there, read its snapshot again), and
 **What syncs**: one row per Settings row, generated from the same registry the
-**Applying to** bar reads, in three columns — Shared, This machine only, This
+scope pill reads, in three columns — Shared, This machine only, This
 app only — with **Differs** where that machine's value differs from this Mac's.
-Choosing a row opens its page with **Applying to** set to the machine, and the
+Choosing a row opens its page with the scope pill set to the machine, and the
 footer says a value set remotely takes effect there on its next launch. An
 offline machine shows what was last read, read-only.
 
@@ -218,9 +222,12 @@ machine's skills, themes and commands here once without following, like
 `rc config sync from <machine>` (docs/configuration.md). Beyond those, only
 the Shared rows move; credentials, accounts, local paths and app preferences
 stay put. A server-setting page — General's server rows,
-Harnesses, MCP Servers and Skills — starts with **Applying to**: This machine (the
-default), one paired machine, or All machines, and the choice persists across
-pages (`src/state/settingsScope.ts`). A row whose connected machines disagree
+Harnesses, MCP Servers and Skills — carries a scope pill beside its title
+(`src/ui/SettingsScope.tsx`): This machine (the default), one paired machine, or
+All machines, and the choice persists across pages
+(`src/state/settingsScope.ts`). The pill reads the current choice and opens one
+menu with both dimensions, and it shows only when there is a choice to make —
+a second project or machine, or a scope other than the default. A row whose connected machines disagree
 shows **Mixed** with a layers mark; its hover card lists each machine's value.
 Picking a value under All machines writes it to every connected machine, and
 an offline machine is listed as keeping its value rather than being changed.
@@ -230,7 +237,7 @@ selector; credentials, accounts, the default project folder, Remote access and
 the machines list are machine-only and shown for one machine at a time —
 credentials are never editable over a remote connection.
 
-**Settings a project overrides.** **Applying to** has a second choice: All
+**Settings a project overrides.** The scope pill has a second choice: All
 projects (the default) or one project (`useProjectScope` in
 `src/state/settingsScope.ts`). With a project chosen, the rows a project may
 set show the project's value and where it comes from (Built-in default,

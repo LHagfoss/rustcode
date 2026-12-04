@@ -28,7 +28,6 @@ import {
 } from "../lib/crashReport";
 import { HAPTICS_DEFAULT, haptic, hapticsEnabled, setHaptics } from "../lib/haptics";
 import { LINK_PREVIEWS_DEFAULT, linkPreviewsEnabled, setLinkPreviews } from "../lib/links";
-import { catalogModelTitle } from "../lib/modelNames";
 import { pickFolder } from "../lib/native";
 import { NEXT_PROMPT_DEFAULT, nextPromptEnabled, setNextPrompt } from "../lib/nextPrompt";
 import { NOTIFY_SOUND_TONES, type NotifySoundTone, playNotificationSound } from "../lib/notifySound";
@@ -39,10 +38,8 @@ import {
 } from "../state/autoCompact";
 import { validateDefault } from "../state/harness";
 import { runAllHarnessChecks, useHarnessChecks } from "../state/harnessChecks";
-import { PERMISSION_MODES } from "../state/permissions";
 import { RECAP_MINUTE_OPTIONS, recapMinutesLabel } from "../state/recap";
 import {
-  type ScopedDefaultHarness,
   useLoadScopeSettings,
   useProjectScope,
   useScope,
@@ -135,7 +132,7 @@ import {
 import { RemoteAccessPage } from "./RemoteAccessPage";
 import { SchemeWarning } from "./SchemeWarning";
 import { ScopedHarnessList } from "./ScopedHarnesses";
-import { MixedChip, ScopedValue, SettingsScopeBar, SourceChip } from "./SettingsScope";
+import { MixedChip, ScopedValue, SettingsScopePill, SourceChip } from "./SettingsScope";
 import { ShortcutsPage } from "./ShortcutSettings";
 
 const StatisticsPage = lazy(() => import("./StatisticsPage").then((m) => ({ default: m.StatisticsPage })));
@@ -204,15 +201,10 @@ const NAV: { heading?: string; pages: Page[] }[] = [
     ],
   },
   {
-    heading: "Activity",
+    heading: "System",
     pages: [
       { id: "usage", label: "Usage", icon: Gauge },
       { id: "statistics", label: "Statistics", icon: ChartColumn },
-    ],
-  },
-  {
-    heading: "System",
-    pages: [
       { id: "diagnostics", label: "Diagnostics", icon: Stethoscope },
       { id: "about", label: "About", icon: Info },
     ],
@@ -286,29 +278,14 @@ function PresenceRow() {
   );
 }
 
-const permissionLabel = (value: Json | undefined) =>
-  PERMISSION_MODES.find((mode) => mode.id === value)?.label ?? String(value ?? "Ask");
 const compactLabel = (value: Json | undefined) =>
   AUTO_COMPACT_MODES.find((mode) => mode.value === parseAutoCompactMode(value))?.label ?? "Off";
 const thresholdLabel = (value: Json | undefined) =>
   typeof value === "number" ? `${Math.round(value / 1_000)}k tokens` : "150k tokens";
 
-/** "Claude Code · Opus 5.5": the default a new thread starts on, named as the Agents page shows it. */
-function newThreadLabel({ snapshot, value, mixed }: ScopedDefaultHarness): string | undefined {
-  if (!snapshot || snapshot.unsupported) return undefined;
-  if (mixed) return "Differs by machine";
-  const choice = value ?? snapshot.default;
-  const harness = snapshot.harnesses.find((h) => h.id === choice.harness);
-  if (!harness) return choice.harness;
-  const model = choice.model ? (catalogModelTitle(choice.model, harness) ?? choice.model) : null;
-  return model ? `${harness.name} · ${model}` : harness.name;
-}
-
 function GeneralPage() {
   const defaultCwd = useApp((s) => s.defaultCwd);
   useLoadScopeSettings();
-  const newThreadDefault = useScopedDefaultHarness();
-  const defaultAccess = useScopedSetting("default-permission-mode", permissionLabel);
   const resume = useScopedSetting("resume-after-restart", boolLabel);
   const afterLimit = useScopedSetting("continue-after-limit", boolLabel);
   const mergeWhenGreen = useScopedSetting("merge-when-green", boolLabel);
@@ -332,7 +309,7 @@ function GeneralPage() {
   useEffect(() => subscribeCrashReports(() => setCrashReportsState(crashReportsEnabled())), []);
   return (
     <>
-      <SettingsScopeBar />
+      <SettingsScopePill />
       <SchemeWarning />
       <Group title="New threads">
         <Row
@@ -344,20 +321,6 @@ function GeneralPage() {
             {defaultCwd ? "Change folder" : "Choose folder"}
           </Action>
         </Row>
-        <Row
-          title="Access"
-          subtitle="What threads may do without asking, by default and per project."
-          status={permissionLabel(defaultAccess.value ?? SETTINGS_DEFAULTS.defaultPermissionMode)}
-        >
-          <Action onClick={() => openSettings("permissions")}>Permissions</Action>
-        </Row>
-        <Row
-          title="Harness and model"
-          subtitle="What a new thread runs on. A thread can still switch from the composer."
-          status={newThreadLabel(newThreadDefault)}
-        >
-          <Action onClick={() => openSettings("agents")}>Harnesses</Action>
-        </Row>
       </Group>
       <Group title="Threads">
         <Row
@@ -367,8 +330,7 @@ function GeneralPage() {
               ? () => void resume.set(SETTINGS_DEFAULTS.resumeAfterRestart)
               : undefined
           }
-          subtitle="Pick up a turn that quitting or an update cut short."
-          hint="The thread is sent “Continue where you left off” when the app is back."
+          subtitle="Pick up a turn that quitting or an update cut short, with “Continue where you left off”."
         >
           <ScopedValue mixed={resume.mixed} breakdown={resume.breakdown} project={resume.project}>
             <Switch
@@ -385,8 +347,7 @@ function GeneralPage() {
               ? () => void afterLimit.set(SETTINGS_DEFAULTS.continueAfterLimit)
               : undefined
           }
-          subtitle="Carry on after a usage limit, an overloaded provider or a dropped network."
-          hint="Once it can go on again. Not if you moved the thread to another harness or account, or sent it something else."
+          subtitle="Carry on after a limit, an overload or a dropped network, unless you moved the thread."
         >
           <ScopedValue mixed={afterLimit.mixed} breakdown={afterLimit.breakdown} project={afterLimit.project}>
             <Switch
@@ -401,8 +362,7 @@ function GeneralPage() {
           reset={
             mergeWhenGreen.mixed || mergeWhenGreenValue ? () => void mergeWhenGreen.set(false) : undefined
           }
-          subtitle="A worktree thread's pull request squash-merges once every check passes."
-          hint="Then RustCode removes the worktree and settles the thread. After a failing check it waits for the thread's fix, three times at most."
+          subtitle="Squash-merge once checks pass, then settle. A failing check waits for the fix, three times."
         >
           <ScopedValue
             mixed={mergeWhenGreen.mixed}
@@ -424,8 +384,7 @@ function GeneralPage() {
               ? () => void autoCompactMode.set(SETTINGS_DEFAULTS.autoCompact.mode)
               : undefined
           }
-          subtitle="Compact a thread's context when a turn ends above the threshold."
-          hint="Only in the few minutes after a turn ends, while the prompt cache is warm: never while a turn runs, nor when you open or come back to a thread later. When a queued message or a delegate's wake follows the turn, it compacts first and the work carries on. Turn it off for one thread in its menu."
+          subtitle="Compact a thread's context after a turn, while its prompt cache is still warm."
         >
           <ScopedValue
             mixed={autoCompactMode.mixed}
@@ -448,8 +407,7 @@ function GeneralPage() {
                 ? () => void autoCompactThreshold.set(AUTO_COMPACT_DEFAULT_THRESHOLD)
                 : undefined
             }
-            subtitle="Compact once the context passes this many tokens."
-            hint="The second mode's idle, pre-cache rule uses a smaller 60k threshold."
+            subtitle="Context size that triggers it. The second mode's idle rule uses 60k."
           >
             <ScopedValue
               mixed={autoCompactThreshold.mixed}
@@ -476,8 +434,7 @@ function GeneralPage() {
           reset={
             notifications ? undefined : () => setSystemNotifications(SETTINGS_DEFAULTS.systemNotifications)
           }
-          subtitle="When a thread needs approval, asks a question, hits a limit or finishes."
-          hint="The app asks the system for permission the first time one is due."
+          subtitle="When a thread needs approval, asks a question, hits a limit or finishes. macOS asks once."
         >
           <Switch label="System notifications" checked={notifications} onChange={setSystemNotifications} />
         </Row>
@@ -488,8 +445,7 @@ function GeneralPage() {
               ? undefined
               : () => setNotificationsBackgroundOnly(SETTINGS_DEFAULTS.notificationsBackgroundOnly)
           }
-          subtitle="With the window in front, a toast says it instead."
-          hint="The thread's row keeps it. A thread on screen is never announced either way."
+          subtitle="With the window in front, a toast says it instead. The thread's row still marks it."
         >
           <Switch
             label="Only when RustCode is in the background"
@@ -504,8 +460,7 @@ function GeneralPage() {
               ? () => setNotificationSound(SETTINGS_DEFAULTS.notificationSound)
               : undefined
           }
-          subtitle="Play a quiet tone when a background thread needs you or finishes."
-          hint="Follows the same focus and snooze rules as system notifications. An active thread on screen never chimes."
+          subtitle="A quiet tone when a background thread needs you or finishes, by the same rules."
         >
           <Switch label="Notification sound" checked={notificationSound} onChange={setNotificationSound} />
         </Row>
@@ -564,8 +519,7 @@ function GeneralPage() {
         <Row
           title="Chat recaps"
           reset={recap ? undefined : () => setChatRecaps(SETTINGS_DEFAULTS.chatRecaps)}
-          subtitle="Back in a chat after a while, a card says what you asked and where it stands."
-          hint="Per chat, built from its transcript: no model turn. Dismissed, it waits for the next return."
+          subtitle="Back in a chat after a while, a card recaps it from the transcript, with no model turn."
         >
           <Switch label="Chat recaps" checked={recap} onChange={setChatRecaps} />
         </Row>
@@ -681,16 +635,14 @@ function ChatPage() {
       <Row
         title="Smart UI"
         reset={smartUi ? undefined : () => setSmartUi(SETTINGS_DEFAULTS.smartUi)}
-        subtitle="Let replies include a small interactive view, such as a table or chart."
-        hint="It runs in the chat, sandboxed, with no network. Its buttons send a message only when you click them."
+        subtitle="Let replies include a small interactive view, sandboxed in the chat with no network."
       >
         <Switch label="Smart UI" checked={smartUi} onChange={setSmartUi} />
       </Row>
       <Row
         title="Show tool calls"
         reset={showToolCalls ? undefined : () => setShowToolCalls(SETTINGS_DEFAULTS.showToolCalls)}
-        subtitle="Show the commands, reads and edits a turn makes."
-        hint="Off, a turn shows its “Worked for” line and the reply. Approvals, questions, errors, plans and changed files still show."
+        subtitle="Show the commands, reads and edits a turn makes. Approvals and errors always show."
       >
         <Switch label="Show tool calls" checked={showToolCalls} onChange={setShowToolCalls} />
       </Row>
@@ -705,8 +657,7 @@ function ChatPage() {
                 setLinkPreviewsState(LINK_PREVIEWS_DEFAULT);
               }
         }
-        subtitle="Show links as chips with the page's title and icon."
-        hint="The app fetches them itself, with no cookies, from public hosts only."
+        subtitle="Show links as chips with the page's title and icon, fetched without cookies."
       >
         <Switch
           label="Link previews"
@@ -727,8 +678,7 @@ function ChatPage() {
                 setNextPromptState(NEXT_PROMPT_DEFAULT);
               }
         }
-        subtitle="The empty composer suggests an answer to what a reply offers."
-        hint="Tab puts it in the field to edit, Esc dismisses it. It is never sent on its own, and needs no extra model requests."
+        subtitle="The empty composer suggests a next step. Tab edits it, Esc dismisses it, and it never sends."
       >
         <Switch
           label="Suggested next prompt"
@@ -809,7 +759,7 @@ function AgentsPage() {
           </Action>
         </SettingsHeaderActions>
       )}
-      <SettingsScopeBar />
+      <SettingsScopePill />
       {snapshot.unsupported && (
         <p className="mb-4 rounded-lg bg-warning/10 px-3 py-2 text-callout">
           This server does not run other harnesses yet. Threads use the built-in harness; update RustCode to
@@ -888,7 +838,7 @@ function VoicePage() {
       : undefined;
   return (
     <>
-      <SettingsScopeBar machineOnly />
+      <SettingsScopePill machineOnly />
       {remote ? (
         <Group title="Voice and computer use">
           <Row
@@ -1095,6 +1045,7 @@ export function SettingsPage() {
   const [pageMeta, setPageMeta] = useState<SettingsPageMeta | null>(null);
   const [titleSlot, setTitleSlot] = useState<HTMLDivElement | null>(null);
   const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null);
+  const [metaSlot, setMetaSlot] = useState<HTMLDivElement | null>(null);
   const mainRef = useRef<HTMLElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
@@ -1155,7 +1106,12 @@ export function SettingsPage() {
   return (
     <section aria-label="Settings" data-tab-free className="relative flex min-w-0 flex-1 flex-col bg-bg">
       <RowResets>
-        <SettingsHeaderProvider titleSlot={titleSlot} headerSlot={headerSlot} setMeta={setPageMeta}>
+        <SettingsHeaderProvider
+          titleSlot={titleSlot}
+          headerSlot={headerSlot}
+          metaSlot={metaSlot}
+          setMeta={setPageMeta}
+        >
           <PanelHeader
             title={displayTitle}
             back={pageMeta?.back}
@@ -1196,6 +1152,7 @@ export function SettingsPage() {
                       {displayTitle}
                     </h1>
                     {pageMeta?.badge}
+                    <div ref={setMetaSlot} className="flex shrink-0 items-center gap-2 empty:hidden" />
                   </div>
                   <PageActions slotRef={setTitleSlot} active={!scrolled} />
                 </div>

@@ -3,7 +3,7 @@
 // an outbound link to it, so outside agents reach them through it with no open
 // port. The shell runs `rc machines hub …` (`state/hub.ts`).
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { SCOPE_LABEL } from "../acp/outside";
 import { hasShell } from "../lib/shell";
 import { type HubMember, hubChanging, hubError, hubStatus, refreshHub, setHub, useHub } from "../state/hub";
@@ -18,6 +18,7 @@ const POLL_MS = 10_000;
 const NO_HUB = "";
 
 export function HubGroup() {
+  const [open, setOpen] = useState(false);
   const status = useHub(hubStatus);
   const error = useHub(hubError);
   const busy = useHub(hubChanging);
@@ -49,6 +50,8 @@ export function HubGroup() {
   return (
     <Group
       title="Hub (optional)"
+      open={open}
+      onOpenChange={setOpen}
       hint="Most setups need no hub: paired machines talk to each other directly. A hub is a machine that is always on, such as a VPS, that your other machines keep a link open to. Agents on the hub then reach a laptop behind a router with no open port, and work sent to a sleeping machine waits on the hub until it wakes. Threads still run where they started."
     >
       {error && (
@@ -74,8 +77,7 @@ export function HubGroup() {
       {status?.hub && (
         <Row
           title="Relay for machines on other networks"
-          subtitle="This hub relays for its members, so your devices reach them from anywhere. Let TCP port 17880 through to it."
-          hint="Each member registers with the relay on its own. The relay sees which device reaches which machine and how many bytes; what they say stays encrypted end to end."
+          subtitle="Relays for its members from anywhere: let TCP port 17880 through. What they say stays encrypted."
         >
           <Switch
             label="Relay for machines on other networks"

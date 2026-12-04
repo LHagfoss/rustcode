@@ -23,16 +23,6 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     title: "Default project folder",
     keywords: "directory cwd project path choose",
   },
-  {
-    section: "general",
-    title: "Access",
-    keywords: "permission mode approval full access default",
-  },
-  {
-    section: "general",
-    title: "Harness and model",
-    keywords: "new thread default harness model effort claude codex agents start on",
-  },
   // ------------------------------------------------------------ Permissions
   {
     section: "permissions",
