@@ -1329,7 +1329,8 @@ async fn serve_app_file(stream: &mut TcpStream, server: &Server, req: &Request, 
         .next()
         .is_none_or(|last| !last.contains('.'))
         || path.ends_with(".html");
-    if web_session(server, req).is_none() {
+    let public_pwa = super::outside_web::is_public_pwa_asset(path);
+    if !public_pwa && web_session(server, req).is_none() {
         if page {
             see_other(stream, LOGIN_PATH).await;
         } else {
@@ -1338,6 +1339,10 @@ async fn serve_app_file(stream: &mut TcpStream, server: &Server, req: &Request, 
         return;
     }
     let Some(dir) = server.web.as_deref() else {
+        if public_pwa {
+            respond(stream, 404, json!({"error":"not_found"}), "").await;
+            return;
+        }
         html(
             stream,
             404,
@@ -1351,14 +1356,12 @@ async fn serve_app_file(stream: &mut TcpStream, server: &Server, req: &Request, 
     };
     match super::outside_web::asset(dir, path) {
         Some((bytes, kind, immutable)) => {
-            write_response(
-                stream,
-                200,
-                kind,
-                bytes,
-                &super::outside_web::app_headers(immutable),
-            )
-            .await
+            let headers = if path == "/sw.js" {
+                super::outside_web::service_worker_headers()
+            } else {
+                super::outside_web::app_headers(immutable)
+            };
+            write_response(stream, 200, kind, bytes, &headers).await
         }
         None => respond(stream, 404, json!({"error":"not_found"}), "").await,
     }

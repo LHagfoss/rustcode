@@ -1,5 +1,6 @@
 import { useApp } from "../state/store";
 import { matchWindowTheme } from "./material";
+import { syncThemeColor } from "./pwa";
 import { applyTheme, cachedTheme, resolveTheme } from "./themes";
 import { paintTransparency, setUserReduceTransparency } from "./transparency";
 
@@ -16,6 +17,7 @@ export function paintAppearance(): void {
   const mode = s.theme === "system" ? (systemDark ? "dark" : "light") : s.theme;
   applyTheme(resolveTheme(s.themes, s.themeActive, mode, s.themes ? undefined : cachedTheme()));
   root.dataset.theme = mode;
+  syncThemeColor();
   matchWindowTheme(s.theme === "system" ? null : mode);
   root.dataset.font = s.font;
   root.dataset.textSize = s.textSize;
