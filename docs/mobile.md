@@ -27,7 +27,10 @@ client: sign in once, pick a machine, and its threads open like local ones.
 - `public/manifest.webmanifest`, the icons and `public/sw.js` make it installable:
   the worker answers navigations network-first and falls back to a cached app
   shell, so an installed copy opens with no network and shows the thread lists
-  and transcripts it last read. Settings › App offers Add to Home Screen, or the
+  and transcripts it last read. The server's own paths (`/login`, `/logout`,
+  `/authorize`, `/owner/`, `/app/`, `/mcp`, `/hooks/`, `/ws`, `/.well-known/`)
+  are left to the server, so its redirects reach the browser instead of ending
+  at the cached shell. Settings › App offers Add to Home Screen, or the
   Share menu hint on iOS (`apps/desktop/src/lib/installApp.ts`).
 - A page cannot wake the phone: nothing sends a push yet, so an approval in a
   thread is seen when the app comes back.

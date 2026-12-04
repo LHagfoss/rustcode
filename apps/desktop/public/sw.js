@@ -10,16 +10,45 @@ const STATIC_PATHS = new Set([
   "/icon.png",
 ]);
 
+const PRECACHE_PATHS = ["/", SHELL_KEY, "/manifest.webmanifest"];
+
+const SERVER_OWNED = [
+  "/.well-known/",
+  "/app/",
+  "/authorize",
+  "/authorize/wait",
+  "/hooks/",
+  "/login",
+  "/logo.png",
+  "/logout",
+  "/mcp",
+  "/owner/",
+  "/register",
+  "/token",
+  "/ws",
+];
+
 function isStatic(url) {
   if (STATIC_PATHS.has(url.pathname)) return true;
   return STATIC_PREFIXES.some((prefix) => url.pathname.startsWith(prefix));
+}
+
+function isServerOwned(url) {
+  return SERVER_OWNED.some((path) =>
+    path.endsWith("/") ? url.pathname.startsWith(path) : url.pathname === path,
+  );
+}
+
+function isHtml(response) {
+  const type = response.headers.get("content-type") ?? "";
+  return type.toLowerCase().includes("text/html");
 }
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(["/", SHELL_KEY, "/manifest.webmanifest"]))
+      .then((cache) => precache(cache))
       .catch(() => undefined)
       .then(() => self.skipWaiting()),
   );
@@ -36,6 +65,13 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+async function precache(cache) {
+  for (const path of PRECACHE_PATHS) {
+    const response = await fetch(path, { redirect: "error" }).catch(() => undefined);
+    if (response?.ok) await cache.put(path, response);
+  }
+}
+
 async function cacheFirst(request) {
   const cache = await caches.open(CACHE_NAME);
   const cached = await cache.match(request);
@@ -49,10 +85,12 @@ async function networkFirstShell(request) {
   const cache = await caches.open(CACHE_NAME);
   try {
     const response = await fetch(request);
+    if (response.type === "opaqueredirect") return response;
     if (response.ok) {
-      void cache.put(SHELL_KEY, response.clone());
+      if (isHtml(response)) void cache.put(SHELL_KEY, response.clone());
       return response;
     }
+    if (response.status < 500) return response;
     throw new Error(`the server answered ${response.status}`);
   } catch (error) {
     const cached = await cache.match(SHELL_KEY);
@@ -66,6 +104,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  if (isServerOwned(url)) return;
   if (request.mode !== "navigate" && !isStatic(url)) return;
   event.respondWith(
     request.mode === "navigate" ? networkFirstShell(request) : cacheFirst(request),

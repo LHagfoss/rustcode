@@ -8,29 +8,30 @@ function keyOf(request: Request | string): string {
   return new URL(typeof request === "string" ? request : request.url, "https://hub.test").pathname;
 }
 
+interface Page {
+  body: string;
+  contentType: string;
+}
+
 interface Harness {
   dispatch: (event: Record<string, unknown>) => Promise<unknown>;
-  files: Map<string, string>;
-  network: { up: boolean };
+  network: {
+    up: boolean;
+    redirects: Set<string>;
+    pages: Map<string, Page>;
+  };
 }
+
+const HTML: Page = { body: SHELL, contentType: "text/html; charset=utf-8" };
 
 function loadWorker(): Harness {
   const store = new Map<string, Response>();
-  const files = new Map<string, string>([
-    ["/", SHELL],
-    ["/index.html", SHELL],
-    ["/manifest.webmanifest", "{}"],
-  ]);
-  const network = { up: true };
+  const network = { up: true, redirects: new Set<string>(), pages: new Map<string, Page>() };
   const listeners: Record<string, ((event: Record<string, unknown>) => void)[]> = {};
 
   const cache = {
     async addAll(urls: string[]) {
-      for (const url of urls) {
-        const body = files.get(url);
-        if (body === undefined) throw new Error(`no ${url}`);
-        store.set(url, new Response(body));
-      }
+      for (const url of urls) store.set(url, await fakeFetch(url));
     },
     async match(request: Request | string) {
       return store.get(keyOf(request))?.clone();
@@ -56,11 +57,26 @@ function loadWorker(): Harness {
     delete: async () => true,
   };
 
-  const fakeFetch = async (input: Request | string) => {
+  const fakeFetch = async (input: Request | string, init?: RequestInit) => {
     if (!network.up) throw new TypeError("Failed to fetch");
     const path = keyOf(input);
-    if (path === "/index.html" || path === "/") return new Response(SHELL);
-    if (path.startsWith("/assets/")) return new Response("asset");
+    if (network.redirects.has(path)) {
+      if (init?.redirect === "error") throw new TypeError("Failed to fetch");
+      return { type: "opaqueredirect", status: 0, ok: false } as unknown as Response;
+    }
+    const page = network.pages.get(path);
+    if (page) {
+      return new Response(page.body, { headers: { "content-type": page.contentType } });
+    }
+    if (path === "/index.html" || path === "/") {
+      return new Response(SHELL, { headers: { "content-type": HTML.contentType } });
+    }
+    if (path === "/manifest.webmanifest") {
+      return new Response("{}", { headers: { "content-type": "application/manifest+json" } });
+    }
+    if (path.startsWith("/assets/")) {
+      return new Response("asset", { headers: { "content-type": "text/javascript" } });
+    }
     return new Response("not found", { status: 404 });
   };
 
@@ -86,7 +102,7 @@ function loadWorker(): Harness {
     return answered instanceof Promise ? await answered : answered;
   };
 
-  return { dispatch, files, network };
+  return { dispatch, network };
 }
 
 describe("the PWA service worker", () => {
@@ -120,5 +136,89 @@ describe("the PWA service worker", () => {
       request: new Request("https://hub.test/app/machines"),
     });
     expect(answer).toBeUndefined();
+  });
+
+  test("leaves the server's sign-in pages and endpoints to the server", async () => {
+    const worker = loadWorker();
+    await worker.dispatch({ type: "install" });
+    for (const path of [
+      "/login",
+      "/logout",
+      "/authorize",
+      "/authorize/wait",
+      "/owner/passkey",
+      "/app/machines",
+      "/app/acp",
+      "/mcp",
+      "/hooks/loop-1/secret",
+      "/ws",
+      "/.well-known/oauth-authorization-server",
+    ]) {
+      const answer = await worker.dispatch({
+        type: "fetch",
+        request: new Request(`https://hub.test${path}`, { mode: "navigate" }),
+      });
+      expect({ path, answer }).toEqual({ path, answer: undefined });
+    }
+  });
+
+  test("hands a signed-out redirect back instead of the cached app", async () => {
+    const worker = loadWorker();
+    await worker.dispatch({ type: "install" });
+    worker.network.redirects.add("/");
+    const answer = (await worker.dispatch({
+      type: "fetch",
+      request: new Request("https://hub.test/", { mode: "navigate" }),
+    })) as Response;
+    expect(answer.type).toBe("opaqueredirect");
+  });
+
+  test("keeps the real app shell when the server answers with something else", async () => {
+    const worker = loadWorker();
+    await worker.dispatch({ type: "install" });
+    worker.network.pages.set("/m", { body: "{}", contentType: "application/json" });
+    const answer = (await worker.dispatch({
+      type: "fetch",
+      request: new Request("https://hub.test/m", { mode: "navigate" }),
+    })) as Response;
+    expect(await answer.text()).toBe("{}");
+    worker.network.up = false;
+    const offline = (await worker.dispatch({
+      type: "fetch",
+      request: new Request("https://hub.test/m", { mode: "navigate" }),
+    })) as Response;
+    expect(await offline.text()).toBe(SHELL);
+  });
+
+  test("never caches the sign-in page as the offline app", async () => {
+    const worker = loadWorker();
+    await worker.dispatch({ type: "install" });
+    worker.network.pages.set("/login", {
+      body: '<!doctype html><form method="post"></form>',
+      contentType: HTML.contentType,
+    });
+    await worker.dispatch({
+      type: "fetch",
+      request: new Request("https://hub.test/login", { mode: "navigate" }),
+    });
+    worker.network.up = false;
+    const offline = (await worker.dispatch({
+      type: "fetch",
+      request: new Request("https://hub.test/m", { mode: "navigate" }),
+    })) as Response;
+    expect(await offline.text()).toBe(SHELL);
+  });
+
+  test("installs no shell at all rather than the sign-in page", async () => {
+    const worker = loadWorker();
+    worker.network.redirects.add("/");
+    worker.network.redirects.add("/index.html");
+    await worker.dispatch({ type: "install" });
+    worker.network.up = false;
+    const offline = worker.dispatch({
+      type: "fetch",
+      request: new Request("https://hub.test/m", { mode: "navigate" }),
+    });
+    await expect(offline).rejects.toThrow();
   });
 });
