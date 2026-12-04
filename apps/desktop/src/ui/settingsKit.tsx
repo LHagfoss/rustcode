@@ -423,8 +423,7 @@ export function Row({
 /** A switch setting's value as a row reads it. */
 export const boolLabel = (value: Json | undefined) => (value ? "On" : "Off");
 
-const fieldSurface =
-  "h-7 bg-fill px-3 text-callout text-fg shadow-control hover:bg-fill-strong focus:bg-fill-strong";
+const fieldSurface = "h-7 bg-fill px-3 text-callout text-fg hover:bg-fill-strong focus:bg-fill-strong";
 
 export const fieldClass = cx(fieldSurface, "rounded-lg placeholder:text-fg-faint");
 
@@ -555,7 +554,7 @@ export function Chip({
               ? "bg-warning/12 text-warning"
               : tone === "bad"
                 ? "bg-danger/12 text-danger"
-                : "bg-fill text-fg-muted shadow-control",
+                : "bg-fill text-fg-muted",
         )}
       >
         {children}

@@ -47,7 +47,7 @@ export function Fold({
     <div
       data-fold={shown ? "open" : "closed"}
       className={cx(
-        "grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows,opacity] duration-250 ease-spring",
+        "grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows,opacity] duration-250 ease-snappy",
         clipped && "overflow-hidden",
       )}
       style={{ gridTemplateRows: shown ? "1fr" : "0fr", opacity: shown ? 1 : 0 }}
@@ -59,7 +59,7 @@ export function Fold({
     >
       <div
         className={cx(
-          "min-h-0 min-w-0 transition-transform duration-250 ease-spring motion-reduce:transform-none",
+          "min-h-0 min-w-0 transition-transform duration-250 ease-snappy motion-reduce:transform-none",
           !shown && "-translate-y-1.5",
           clipped && "overflow-hidden",
           className,

@@ -47,8 +47,8 @@ files and the engine snapshot the names use underscores (`surface_2`,
 | `surface` | Resting cards: composer, settings groups, error cards | `#18181b` | `#f4f4f6` |
 | `surface-2` | Raised: popovers, menus, dialogs, tooltips, toasts | `#202024` | `#ffffff` |
 | `surface-3` | Raised over raised: kbd, a hover label or a tooltip drawn on a popover | `#2a2a30` | `#eaeaee` |
-| `border` | Hairlines and the edge ring of raised surfaces | `#ffffff0f` | `#0000000d` |
-| `border-strong` | A line that must read: a chart marker, a dashed outline, the knob's ring | `#ffffff1f` | `#0000001f` |
+| `border` | Hairlines and the edge ring of raised surfaces | `#ffffff0a` | `#00000008` |
+| `border-strong` | A line that must read: a chart marker, a dashed outline, the knob's ring | `#ffffff17` | `#0000001a` |
 | `text` | Primary text and icons | `#f2f1ee` | `#171717` |
 | `text-muted` | Secondary text, idle icons | `#b6b5b0` | `#525256` |
 | `text-faint` | Metadata, placeholders, disabled | `#8e8d89` | `#67676c` |
