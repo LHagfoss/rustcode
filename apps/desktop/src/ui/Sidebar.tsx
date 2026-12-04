@@ -18,7 +18,7 @@ import { appPlatform, primaryModifier } from "../lib/platform";
 import { readStorage, writeStorage } from "../lib/storage";
 import { useClock } from "../lib/useNow";
 import type { StackAgent } from "../state/agentStack";
-import { type BranchRow, branchRows } from "../state/branches";
+import { branchRows } from "../state/branches";
 import { type ChildInfo, childInfo } from "../state/children";
 import { type DelegateOrigin, detachedDelegates, originFrom } from "../state/delegateOrigin";
 import { sessionsListed } from "../state/engine";
@@ -113,11 +113,11 @@ import { CustomSnooze } from "./CustomSnooze";
 import { Fold } from "./Fold";
 import { FOLDER_DROP_ATTR, overFolderDrop } from "./folderDropTarget";
 import { NeedsYouRow } from "./Inbox";
-import { ChevronDown, ChevronRight, CornerDownRight, FolderPlus, PanelLeft, Search } from "./icons";
+import { CornerDownRight, FolderPlus, PanelLeft, Search } from "./icons";
 import { SettingsButton } from "./MainHeader";
-import { HiddenDot, ProjectHeader } from "./ProjectHeader";
+import { ProjectHeader } from "./ProjectHeader";
 import { Cluster, ClusterButton, cx, Pill, Skeleton, Tooltip } from "./primitives";
-import { RollingNumber } from "./RollingNumber";
+import { BranchRows, MAX_BRANCH_ROWS, SHELF_FIRST, SHELF_STEP, ShelfHeader, ShelfMore } from "./SidebarFolds";
 import { SidebarRowMotion } from "./SidebarRowMotion";
 import { SidebarSelection } from "./SidebarSelection";
 import { PendingRow, ROW_HEIGHT, ThreadRow } from "./SidebarThreadRow";
@@ -196,93 +196,6 @@ function OpenChild({ row, deeper }: { row: React.ReactNode | null; deeper: React
         </div>
       )}
     </Fold>
-  );
-}
-
-/** The most forks and side chats drawn under one thread's row. */
-const MAX_BRANCH_ROWS = 6;
-
-/** The forks and side chats under a row, each indented by how deep it is, then "+N more". */
-function BranchRows({
-  under,
-  render,
-  onMore,
-}: {
-  under: { rows: BranchRow[]; more: number };
-  render: (session: SessionSummary) => React.ReactNode;
-  onMore: () => void;
-}) {
-  return (
-    <>
-      {under.rows.map(({ session, depth }) => (
-        <div key={session.id} className="relative" style={{ paddingLeft: depth * 16 }}>
-          <span
-            aria-hidden
-            className="pointer-events-none absolute inset-y-1 w-px bg-border"
-            style={{ left: (depth - 1) * 16 + 6 }}
-          />
-          {render(session)}
-        </div>
-      ))}
-      {under.more > 0 && (
-        <button
-          type="button"
-          onClick={onMore}
-          className="ml-4 rounded-sm px-2 py-1 text-left text-caption text-fg-muted hover:text-fg"
-        >
-          +{under.more} more
-        </button>
-      )}
-    </>
-  );
-}
-
-function SectionHeader({
-  section,
-  open,
-  onToggle,
-}: {
-  section: Section;
-  open: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-expanded={open}
-      className={cx(
-        "group/h flex h-8 w-full items-center gap-2 rounded-lg px-3 text-left font-medium text-fg-muted text-callout hover:bg-fill-subtle",
-      )}
-    >
-      <span className="min-w-0 flex-1 truncate">{section.label}</span>
-      {!open && <HiddenDot kind={section.hidden} />}
-      {/* One slot: an open section shows its count, and the chevron in its place on hover (macOS). */}
-      <span className="grid shrink-0 items-center justify-items-end">
-        <span
-          className={cx(
-            "font-normal text-fg-faint [grid-area:1/1]",
-            open && "group-hover/h:opacity-0 group-focus-visible/h:opacity-0",
-            !open && "hidden",
-          )}
-        >
-          <RollingNumber value={section.items.length} />
-        </span>
-        {!open && (
-          <span className="flex items-center gap-1.5 [grid-area:1/1]">
-            <RollingNumber value={section.items.length} className="font-normal text-fg-faint" />
-            <ChevronRight size={12} strokeWidth={2.5} className="shrink-0 text-fg-faint" />
-          </span>
-        )}
-        {open && (
-          <ChevronRight
-            size={12}
-            strokeWidth={2.5}
-            className="shrink-0 rotate-90 text-fg-faint opacity-0 [grid-area:1/1] group-hover/h:opacity-100 group-focus-visible/h:opacity-100"
-          />
-        )}
-      </span>
-    </button>
   );
 }
 
@@ -459,8 +372,7 @@ export function Sidebar() {
   }, [hidden, width]);
   const dragging = useRef(false);
   const now = useClock();
-  // Settled lists 5 threads, then 25 more at a time.
-  const [settledShown, setSettledShown] = useState(5);
+  const [settledShown, setSettledShown] = useState(SHELF_FIRST);
   // design-lint: allow (mask alpha, not a colour)
   const fade = "linear-gradient(to bottom, #000 calc(100% - 12px), transparent)";
 
@@ -1216,6 +1128,13 @@ export function Sidebar() {
             under={branchesUnder(s.id)}
             render={(kid) => rowFor(kid, false)}
             onMore={() => setAllBranches((prev) => new Set(prev).add(s.id))}
+            onLess={() =>
+              setAllBranches((prev) => {
+                const next = new Set(prev);
+                next.delete(s.id);
+                return next;
+              })
+            }
           />
         </Fragment>
       ))}
@@ -1316,7 +1235,13 @@ export function Sidebar() {
                       >
                         {/* Shelves fold. The Threads label also holds the list controls. */}
                         {shelf ? (
-                          <SectionHeader section={section} open={open} onToggle={() => toggle(section.id)} />
+                          <ShelfHeader
+                            label={section.label}
+                            count={section.items.length}
+                            hidden={section.hidden}
+                            open={open}
+                            onToggle={() => toggle(section.id)}
+                          />
                         ) : (
                           labelled(section.id) && (
                             <ThreadSectionLabel
@@ -1331,7 +1256,7 @@ export function Sidebar() {
                             {onlyProject ? "No threads in this project yet." : "No threads yet."}
                           </div>
                         )}
-                        <Fold open={open}>
+                        <Fold open={open} className={cx(shelf && "pt-0.5 pb-1.5")}>
                           {section.projects
                             ? section.projects.map((p) => {
                                 const projectOpen = isOpen(`project:${p.key}`);
@@ -1371,15 +1296,14 @@ export function Sidebar() {
                                   ? section.items.slice(0, settledLimit)
                                   : section.items,
                               )}
-                          {section.id === "settled" && section.items.length > settledLimit && (
-                            <button
-                              type="button"
-                              onClick={() => setSettledShown((n) => n + 25)}
-                              className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-callout text-fg-muted hover:bg-fill-subtle hover:text-fg"
-                            >
-                              <ChevronDown size={14} className="shrink-0" />
-                              Show {Math.min(25, section.items.length - settledShown)} more
-                            </button>
+                          {section.id === "settled" && (
+                            <ShelfMore
+                              total={section.items.length}
+                              shown={settledLimit}
+                              expanded={settledShown > SHELF_FIRST}
+                              onMore={() => setSettledShown(settledLimit + SHELF_STEP)}
+                              onLess={() => setSettledShown(SHELF_FIRST)}
+                            />
                           )}
                         </Fold>
                       </section>
