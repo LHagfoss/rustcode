@@ -824,6 +824,11 @@ fn previous_builtin(filename: &str, content: &str) -> bool {
             "tokyo-night.toml",
             include_str!("builtin/previous/v2-tokyo-night.toml"),
         ),
+        (
+            "rustcode.toml",
+            include_str!("builtin/previous/v3-rustcode.toml"),
+        ),
+        ("light.toml", include_str!("builtin/previous/v3-light.toml")),
     ];
     PREVIOUS_BUILTINS
         .iter()

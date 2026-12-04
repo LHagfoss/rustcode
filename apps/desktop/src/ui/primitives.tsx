@@ -138,7 +138,12 @@ export const ChromeButton = forwardRef<HTMLButtonElement, ButtonProps>(function 
 /** A capsule that groups icon buttons, as the toolbar does. */
 export function Cluster({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cx("inline-flex h-7 items-center rounded-full bg-fill-subtle px-[3px]", className)}>
+    <div
+      className={cx(
+        "inline-flex h-7 items-center rounded-full bg-fill-subtle px-[3px] shadow-control",
+        className,
+      )}
+    >
       {children}
     </div>
   );
@@ -190,12 +195,12 @@ export const Pill = forwardRef<
         "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full font-medium text-callout whitespace-nowrap disabled:opacity-40",
         size === "lg" ? "h-[30px] px-4" : size === "sm" ? "h-6 px-3" : "h-7 px-3",
         prominent
-          ? "bg-fg text-bg enabled:hover:bg-fg/90 enabled:active:bg-fg/80"
+          ? "bg-fg text-bg enabled:hover:bg-fg/90 enabled:active:bg-fg/80 disabled:bg-fill disabled:text-fg-faint disabled:opacity-100 disabled:shadow-control"
           : danger
             ? "bg-danger/12 text-danger enabled:hover:bg-danger/18 enabled:active:bg-danger/24"
             : quiet
               ? "text-fg-muted enabled:hover:bg-fill enabled:hover:text-fg enabled:active:bg-fill-strong"
-              : "bg-fill text-fg enabled:hover:bg-fill-strong enabled:active:bg-fill-strong",
+              : "bg-fill text-fg shadow-control enabled:hover:bg-fill-strong enabled:active:bg-fill-strong",
         className,
       )}
       {...rest}
@@ -420,7 +425,7 @@ export function MenuSearchField({
   return (
     <div
       className={cx(
-        "flex min-w-0 items-center gap-1.5 rounded-md bg-fill-subtle px-2 focus-within:bg-fill",
+        "flex min-w-0 items-center gap-1.5 rounded-md bg-fill-subtle px-2 shadow-control focus-within:bg-fill",
         size === "sm" ? "h-7" : "h-8",
         className,
       )}
@@ -475,7 +480,7 @@ export const noTextHelpers = {
 
 /** A small text field, per the Input recipe. */
 export const inputClass =
-  "h-8 rounded-md bg-fill-subtle px-3 text-callout text-fg placeholder:text-fg-faint hover:bg-fill focus:bg-fill";
+  "h-8 rounded-md bg-fill-subtle px-3 text-callout text-fg shadow-control placeholder:text-fg-faint hover:bg-fill focus:bg-fill";
 
 export interface SelectOption {
   value: string;
@@ -513,7 +518,7 @@ export function Select({
       <RadixSelect.Trigger
         aria-label={label}
         className={cx(
-          "inline-flex max-w-[260px] min-w-0 items-center gap-1.5 rounded-full bg-fill font-medium text-callout text-fg outline-none enabled:hover:bg-fill-strong disabled:opacity-40 data-[state=open]:bg-fill-strong",
+          "inline-flex max-w-[260px] min-w-0 items-center gap-1.5 rounded-full bg-fill font-medium text-callout text-fg shadow-control outline-none enabled:hover:bg-fill-strong disabled:opacity-40 data-[state=open]:bg-fill-strong",
           size === "sm" ? "h-6 pr-2 pl-2" : "h-[26px] pr-2 pl-3",
           className,
         )}
@@ -556,7 +561,7 @@ export function Select({
 
 export function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="rounded-xs bg-surface-3 px-[5px] py-px font-mono font-semibold text-caption text-fg-muted">
+    <kbd className="rounded-xs bg-surface-3 px-[5px] py-px font-mono font-semibold text-caption text-fg-muted shadow-control">
       {children}
     </kbd>
   );
