@@ -2,9 +2,10 @@ import { Tooltip } from "radix-ui";
 import { useEffect, useMemo, useState } from "react";
 import type { SessionSummary } from "../acp/types";
 import { paintAppearance } from "../lib/appearance";
+import { useOnline } from "../lib/connectivity";
 import { useInboxItems } from "../state/inboxRead";
 import { closeConfirm, selectThread, useApp } from "../state/store";
-import { ChevronRight, Hand, X } from "../ui/icons";
+import { ChevronRight, Hand, WifiOff, X } from "../ui/icons";
 import { Lightbox } from "../ui/Lightbox";
 import { Pill } from "../ui/primitives";
 import { Toaster } from "../ui/Toaster";
@@ -114,6 +115,20 @@ function MobileConfirmDialog() {
   );
 }
 
+/** Tells the person why nothing new arrives: the page itself still opens from the service worker. */
+function MobileOfflineBar() {
+  const online = useOnline();
+  if (online) return null;
+  return (
+    <div className="shrink-0 bg-bg px-3 pt-2">
+      <div className="flex items-center gap-2 rounded-xl bg-warning/15 px-3 py-2 text-callout text-fg">
+        <WifiOff size={14} className="shrink-0 text-warning" />
+        <span className="min-w-0 flex-1 truncate">Offline — showing the threads this phone last read.</span>
+      </div>
+    </div>
+  );
+}
+
 /** Dedicated touch-first Mobile PWA interface over RustCode's shared ACP store. */
 export function MobileApp() {
   useMobileTheme();
@@ -167,6 +182,7 @@ export function MobileApp() {
   return (
     <Tooltip.Provider>
       <div className="rc-mobile-root">
+        <MobileOfflineBar />
         {shownAttention && (
           <div className="shrink-0 bg-bg px-3 pt-2">
             <div className="flex items-center gap-2 rounded-xl bg-warning/15 px-3 py-2">
