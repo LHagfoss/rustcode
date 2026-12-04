@@ -124,7 +124,6 @@ import { QueuedAnnouncer } from "./QueuedMessages";
 import { ScheduledMessages } from "./ScheduledMessages";
 import { SendLaterDialog } from "./SendLaterDialog";
 import { StopConfirmHint } from "./StopConfirmHint";
-import { useFooterReveal } from "./useFooterReveal";
 import { useMentionSources } from "./useMentionSources";
 
 export { PermissionMenu } from "./ComposerFooter";
@@ -1074,8 +1073,6 @@ export const Composer = memo(function Composer({
             ? "No matching files or folders."
             : "No agents, threads or files match.";
 
-  const footer = useFooterReveal();
-
   // The drawer reaches up over the transcript, under the box's top edge. It tells the chat column how
   // far it does (`--rc-composer-float`, from the foot of the pane), so the jump-to-latest pill sits
   // above it instead of over it (ui/Transcript.tsx). Nothing floats above the pane otherwise.
@@ -1110,8 +1107,6 @@ export const Composer = memo(function Composer({
       role="region"
       aria-label="Message input"
       data-focus-area="composer"
-      data-footer-revealed={footer.revealed || undefined}
-      onPointerLeave={footer.hide}
       className={cx("rc-composer-shell relative @container/composer", className)}
     >
       {thread && <QueuedAnnouncer threadId={thread.id} />}
@@ -1336,7 +1331,6 @@ export const Composer = memo(function Composer({
               (index.css `.rc-composer-footer`). No divider: the field's own air separates them. */}
           {!offline && <MicrophoneNotice dictation={dictation} />}
           <div className="rc-composer-tray flex items-center gap-1 px-2 pt-0.5 pb-2">
-            <div aria-hidden className="rc-composer-edge" {...footer.zone} />
             <PlusMenu
               onAttach={chooseFiles}
               attachLabel={images ? "Attach Files or Images…" : "Attach Files…"}
@@ -1448,14 +1442,7 @@ export const Composer = memo(function Composer({
           </div>
         </div>
       </div>
-      <ComposerStrip
-        thread={thread}
-        cwd={cwd}
-        host={host}
-        draft={draft}
-        compact={compact}
-        zone={footer.zone}
-      />
+      {!thread && <ComposerStrip cwd={cwd} host={host} draft={draft} compact={compact} />}
       {reportOpen && (
         <Suspense fallback={null}>
           <IssueReportDialog

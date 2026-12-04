@@ -48,29 +48,19 @@ test("opens a new thread from an open one with the shortcut", async ({ page }) =
   await expect(main.getByRole("textbox", { name: "Message" })).toBeFocused();
 });
 
-test("keeps an open thread's footer behind the composer until its bottom edge is hovered", async ({
-  page,
-}) => {
+test("keeps an open thread's composer to its card and its details in Thread info", async ({ page }) => {
   await page
     .getByRole("complementary", { name: "Threads" })
     .getByRole("button", { name: /^Give the settings panel a search field/ })
     .click();
   const main = page.getByRole("main");
-  const footer = main.locator(".rc-composer-footer");
-  const card = main.locator("[data-rc-composer]");
-  await expect(footer).toHaveCSS("translate", "0px -36px");
+  await expect(main.getByRole("heading", { name: "Give the settings panel a search field" })).toBeVisible();
+  await expect(main.locator(".rc-composer-footer")).toHaveCount(0);
 
-  await card.hover();
-  await expect(footer).toHaveCSS("translate", "0px -36px");
-
-  await main.locator(".rc-composer-edge").hover();
-  await expect(footer).toHaveCSS("translate", "0px");
-  await main.getByRole("button", { name: "Attach and more" }).hover();
-  await expect(footer).toHaveCSS("translate", "0px");
-  await main.getByRole("button", { name: /^Permissions/ }).click();
+  const info = page.getByRole("complementary", { name: "Side panel" });
+  await info.getByRole("button", { name: /^Permissions/ }).click();
   await expect(page.getByRole("menuitemradio", { name: /^Ask/ })).toBeVisible();
   await page.keyboard.press("Escape");
-
-  await main.getByRole("heading", { name: "Give the settings panel a search field" }).hover();
-  await expect(footer).toHaveCSS("translate", "0px -36px");
+  await info.getByRole("button", { name: /rustcode$/ }).click();
+  await expect(page.getByRole("menu", { name: "Project: rustcode" })).toBeVisible();
 });

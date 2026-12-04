@@ -1,6 +1,6 @@
-// What the composer's strip says about where a thread runs (docs/design.md › Composer strip): the
-// machine of a thread that is not on this computer, as one quiet chip beside the project's folder.
-// A thread on this computer carries none, as in the sidebar (docs/desktop.md › Several machines).
+// How a thread's machine reads where it is named (Thread info's Machine row): the machine of a
+// thread that is not on this computer, with its glyph and whether it is reachable. A thread on
+// this computer has none, as in the sidebar (docs/desktop.md › Several machines).
 
 import {
   type Machine,
@@ -13,7 +13,7 @@ import {
 } from "../state/machines";
 import { LOCAL_HOST } from "../state/threadKeys";
 
-/** The chip the strip draws for a thread's machine. */
+/** What the Machine row draws for a thread's machine. */
 export interface ThreadMachine {
   name: string;
   glyph: MachineIcon;
