@@ -61,10 +61,10 @@ import { LOCAL_HOST } from "../state/threadKeys";
 import { HarnessCommandFields } from "./AddHarness";
 import { Fold } from "./Fold";
 import { HarnessIcon } from "./HarnessIcon";
-import { Check, ChevronRight, Minus, Plus, RefreshCw, X } from "./icons";
+import { Check, Minus, Plus, RefreshCw, X } from "./icons";
 import { CopyButton } from "./Markdown";
 import { cx, noTextHelpers, Skeleton, Spinner, Switch, Tooltip } from "./primitives";
-import { Action, Chip, Choice, ErrorDetails, PathText, Select, type SelectOption } from "./settingsKit";
+import { Action, Chip, Choice, ErrorDetails, PathText, Row, Select, type SelectOption } from "./settingsKit";
 
 function StatusDot({ tone }: { tone: "ok" | "warn" | "off" }) {
   return (
@@ -502,45 +502,35 @@ export function HarnessCard({ harness }: { harness: Harness }) {
     .filter(Boolean)
     .join(" · ");
   return (
-    <div className="flex flex-col gap-3 px-4 py-3">
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => setOpen(!open)}
-          aria-expanded={open}
-          aria-label={`${open ? "Hide" : "Show"} ${harness.name} settings`}
-          className="group -my-1 -ml-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg py-1 pl-1 text-left"
-        >
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-fill">
-            <HarnessIcon id={harness.id} name={harness.name} size={16} />
+    <div className="flex flex-col">
+      <Row
+        title={harness.name}
+        leading={
+          <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-fill">
+            <HarnessIcon id={harness.id} name={harness.name} size={14} />
           </span>
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="flex items-center gap-1.5">
-              <span className="font-semibold text-body">{harness.name}</span>
-              <ChevronRight
-                size={13}
-                className={cx(
-                  "text-fg-faint transition-transform group-hover:text-fg-muted",
-                  open && "rotate-90",
-                )}
-              />
-            </span>
-            <span className="flex items-center gap-1.5 text-caption text-fg-muted">
-              <StatusDot tone={status.tone} />
-              <span className="truncate">{statusLine}</span>
-            </span>
+        }
+        toggle={{
+          label: `${open ? "Hide" : "Show"} ${harness.name} settings`,
+          open,
+          onToggle: () => setOpen(!open),
+        }}
+        subtitle={
+          <span className="flex items-center gap-1.5">
+            <StatusDot tone={status.tone} />
+            <span className="truncate">{statusLine}</span>
           </span>
-        </button>
+        }
+      >
         {signIn && <SignIn harness={harness} />}
         {!local && (
-          // Check is routine and every row has one, so it is an icon; the status line says the step.
           <Tooltip label={checking ? "Checking…" : "Check: runs it and lists its models"}>
             <button
               type="button"
               aria-label={`Check ${harness.name}`}
               onClick={check}
               disabled={checking}
-              className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted enabled:hover:bg-fill enabled:hover:text-fg disabled:opacity-60"
+              className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 enabled:hover:bg-fill enabled:hover:text-fg disabled:opacity-40 focus-visible:opacity-100"
             >
               {checking ? <Spinner size={12} /> : <RefreshCw size={14} />}
             </button>
@@ -561,7 +551,6 @@ export function HarnessCard({ harness }: { harness: Harness }) {
               checked={enabled}
               disabled={!harness.installed || pinned}
               onChange={(v) =>
-                // Turning a harness on checks it at once, so its models are ready to pick.
                 void setHarnessEnabled(harness.id, v).then((snap) => {
                   if (v && snap && !useHarnessToggles.getState().pending[key]) check();
                 })
@@ -569,9 +558,9 @@ export function HarnessCard({ harness }: { harness: Harness }) {
             />
           </span>
         </Tooltip>
-      </div>
+      </Row>
       {!harness.installed && harness.install_hint && (
-        <div className="ml-11 flex items-center gap-2">
+        <div className="mt-3 ml-11 flex items-center gap-2 px-4">
           <span className="shrink-0 text-caption text-fg-muted">Install</span>
           <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md bg-fill-subtle py-1 pr-1 pl-2">
             <code className="selectable flex-1 truncate font-mono text-callout" title={harness.install_hint}>
@@ -581,16 +570,15 @@ export function HarnessCard({ harness }: { harness: Harness }) {
           </div>
         </div>
       )}
-      {/* A failure's own words; every other end is already the status line. */}
       {(result ? result.state === "error" : harness.error) && !checking && (
         <ErrorDetails
-          className="ml-11 text-warning"
+          className="mt-3 ml-11 px-4 text-warning"
           summary={`${harness.name} could not be checked.`}
           detail={result ? result.text : harness.error}
         />
       )}
       <Fold open={open}>
-        <div className="ml-11 flex flex-col gap-4 pb-1">
+        <div className="mt-3 ml-11 flex flex-col gap-4 px-4 pb-3">
           {hasAccounts && <AccountsList harness={harness} />}
           <section className="flex flex-col gap-2">
             <SectionLabel>Details</SectionLabel>

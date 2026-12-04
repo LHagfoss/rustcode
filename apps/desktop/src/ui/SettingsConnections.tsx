@@ -78,7 +78,7 @@ function Avatar({ children, dim }: { children: React.ReactNode; dim?: boolean })
     <span
       aria-hidden
       className={cx(
-        "flex size-8 shrink-0 items-center justify-center rounded-full bg-fill text-fg",
+        "flex size-6 shrink-0 items-center justify-center rounded-full bg-fill text-fg",
         dim && "text-fg-faint",
       )}
     >
@@ -200,7 +200,7 @@ function GitHubGroup({ data, onChange }: { data: Connections; onChange: (next: C
                     name={a.login}
                   />
                 }
-                subtitle={<span className="pl-11">{githubDetail(a)}</span>}
+                subtitle={<span className="pl-9">{githubDetail(a)}</span>}
                 badge={
                   a.valid ? (
                     <Chip tone="ok">{a.active ? "Signed in" : "Usable"}</Chip>
@@ -240,7 +240,7 @@ function GitHubGroup({ data, onChange }: { data: Connections; onChange: (next: C
                   name="Not signed in"
                 />
               }
-              subtitle={<span className="pl-11">Sign in so threads can open and merge pull requests.</span>}
+              subtitle={<span className="pl-9">Sign in so threads can open and merge pull requests.</span>}
             >
               <Action prominent disabled={signIn.phase === "starting"} onClick={() => void start()}>
                 {signIn.phase === "starting" ? <Spinner size={12} /> : <Github size={13} />}
@@ -364,7 +364,7 @@ function ModelAccountsGroup({
                 name={a.display || providerLabel(a.provider)}
               />
             }
-            subtitle={<span className="pl-11">{accountDetail(a)}</span>}
+            subtitle={<span className="pl-9">{accountDetail(a)}</span>}
             badge={
               a.needsSignIn ? (
                 <Chip tone="warn">Sign in again</Chip>

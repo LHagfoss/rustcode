@@ -996,25 +996,42 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   font-semibold text-fg`, `px-4`, `mb-2` above one group card,
   `mb-6` below it before the next section. The card is `rounded-xl
   bg-surface`, one step over the page and no border, its rows divided by a
-  `border` hairline. A row is `rowInset` (`px-4 py-3`): its title `text-sm font-medium`,
-  its description `text-callout leading-normal text-fg-muted`, its control at
-  the right, and the control stacks under the text when the row's own
-  container is narrow; wide controls can be stacked below the description at any width.
+  `border` hairline. A row is `rowInset` (`px-4 py-3`, `min-h-12`): its title
+  `text-sm font-medium`, its description `text-callout leading-normal
+  text-fg-muted` at the row's full width, its control at the right. The same
+  `Row` draws every two-line row (General, Connections, Harnesses, MCP
+  servers), so the title-to-description rhythm and the row height do not
+  change from card to card. The control stays on the right at the page's
+  width and stacks under the text only when the row's own container is
+  narrow; a card whose controls are wide (a column of switches) may stack
+  them at any width.
   Buttons and segmented tracks and items are pill-rounded; controls use `h-7` (28px)
   and `bg-fill` over the card (hover and focus
   `bg-fill-strong`), with no edge, so the same control reads at every nesting
   depth; switches keep their own shape.
+- **Settings footnotes:** the one line under a card is `Group`'s `footer`
+  (`text-caption text-fg-muted`, `mt-2 px-4`, `max-w-[70ch]`), the same size
+  and inset everywhere. A longer tip belongs in the group's `hint`, not under
+  the card.
 - **Settings titles, two levels:** a section that holds several named cards (an
   account under its harness in Usage, a source under Skills) names each card
   with `minor` on `Group` or `SectionTitle`: `text-body font-medium
   text-fg-muted`, an `h3`. Two `text-title3` titles never stack.
-- **Settings buttons, by place:** a section header's actions are `size="sm"`:
-  the one that adds to the section ("Add server", "New skill", "Add machine")
-  takes the default fill, its companions ("Edit config", "Check all") are
-  `quiet`, and none is `prominent`. In a row, `prominent` is for the one thing
-  the page waits on (a restart to apply, the pairing code); a repeated row's
-  action ("Sign in", "Revoke", "Check") is the default fill, so a list never
-  shows a column of white pills. Labels are sentence case ("Restart server").
+- **Settings buttons, by place:** a page has at most one primary action
+  (`prominent`, `bg-fg text-bg`), and only when it creates or pairs
+  something: "Add machine", "Pair device". Every other page-header action is
+  the secondary pill ("Add harness", "Add account", "Refresh", "Copy
+  report", "Restore defaults"), so a page never shows two white pills. A
+  section header's actions are `size="sm"` pills, the one that adds to the
+  section ("Add server", "New skill") and its companions ("Edit config",
+  "Create with agent", "Manage servers") alike: a pill is never a `quiet`
+  text button beside another pill. The same action reads the same
+  everywhere: "Restart server" is the secondary pill in `RestartToApply` and
+  in Diagnostics, not a primary. A page has one refresh, in its header; a row
+  that can fail by itself (a harness check, an MCP reconnect) keeps its own
+  icon action, revealed on hover or in the row's menu. A repeated row's
+  action ("Sign in", "Revoke") is the default fill, so a list never shows a
+  column of white pills. Labels are sentence case ("Restart server").
 - **Settings choice tiles:** a pick between a few large options (the hosted
   agent to connect) is told by fill, never by an outline: `bg-fill-subtle` at
   rest, `bg-fill` on hover, `bg-fill-strong` for the picked one.

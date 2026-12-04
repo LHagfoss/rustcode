@@ -61,7 +61,7 @@ export function TextGeneration() {
         title="Text generation"
         action={
           !adding && (
-            <Action quiet size="sm" onClick={() => setAdding(true)}>
+            <Action size="sm" onClick={() => setAdding(true)}>
               Add model
             </Action>
           )

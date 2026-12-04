@@ -355,6 +355,8 @@ export function HintTip({ label, children }: { label: string; children: ReactNod
 
 export function Row({
   title,
+  leading,
+  toggle,
   subtitle,
   hint,
   status,
@@ -365,6 +367,10 @@ export function Row({
   stacked = false,
 }: {
   title: ReactNode;
+  /** A 24px mark before the title: an account avatar, a harness icon, a state dot. */
+  leading?: ReactNode;
+  /** Opens the row's own details below it: the title block is the button. */
+  toggle?: { label: string; open: boolean; onToggle: () => void };
   /** One short line (about 90 characters): what the row does that its title does not say. */
   subtitle?: ReactNode;
   /** Anything longer a person may need: a tip behind an info mark after the title. */
@@ -393,6 +399,29 @@ export function Row({
     if (!register || !resettable) return;
     return register(() => latest.current?.());
   }, [register, resettable]);
+  const text = (
+    <>
+      <div className="flex min-h-6 min-w-0 items-center gap-1.5 font-medium text-body text-fg">
+        {toggle && (
+          <ChevronRight
+            size={13}
+            aria-hidden
+            className={cx(
+              "shrink-0 text-fg-faint motion-safe:transition-transform",
+              toggle.open && "rotate-90",
+            )}
+          />
+        )}
+        {leading}
+        {title}
+        {hint && <HintTip label={typeof title === "string" ? title : "this setting"}>{hint}</HintTip>}
+      </div>
+      {subtitle && (
+        <div className="max-w-[90ch] pt-1 text-callout text-fg-muted leading-normal">{subtitle}</div>
+      )}
+      {status && <div className="pt-0.5 text-caption text-fg-muted">{status}</div>}
+    </>
+  );
   return (
     <div
       className={cx("@container group/row relative", className)}
@@ -413,16 +442,19 @@ export function Row({
             reset && (stacked ? "pr-7" : "@max-[34rem]:pr-7"),
           )}
         >
-          <div className="flex min-h-5 items-center gap-1.5 font-medium text-body text-fg">
-            {title}
-            {hint && <HintTip label={typeof title === "string" ? title : "this setting"}>{hint}</HintTip>}
-          </div>
-          {subtitle && (
-            <div className="max-w-[90ch] pt-1 text-balance text-callout text-fg-muted leading-normal">
-              {subtitle}
-            </div>
+          {toggle ? (
+            <button
+              type="button"
+              aria-expanded={toggle.open}
+              aria-label={toggle.label}
+              onClick={toggle.onToggle}
+              className="block w-full text-left"
+            >
+              {text}
+            </button>
+          ) : (
+            text
           )}
-          {status && <div className="pt-0.5 text-caption text-fg-muted">{status}</div>}
         </div>
         {(children || reset || (badge && !stacked)) && (
           <div className="flex shrink-0 flex-wrap items-center gap-2">

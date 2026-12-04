@@ -306,7 +306,7 @@ export function AppearancePage() {
         action={
           <div className="flex items-center gap-2">
             {hasShell() && (
-              <Action quiet size="sm" onClick={() => revealPath(userDir)}>
+              <Action size="sm" onClick={() => revealPath(userDir)}>
                 Open folder
               </Action>
             )}
@@ -382,7 +382,7 @@ function TokenList() {
       <SectionTitle
         title="Tokens"
         action={
-          <Action quiet size="sm" onClick={() => setOpen(!open)} aria-expanded={open}>
+          <Action size="sm" onClick={() => setOpen(!open)} aria-expanded={open}>
             {open ? "Hide" : "Show"}
           </Action>
         }

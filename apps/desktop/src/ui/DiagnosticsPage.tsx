@@ -251,14 +251,10 @@ export function DiagnosticsPage() {
     <>
       <SettingsHeaderActions>
         <Tooltip label={reportTip}>
-          <Action quiet onClick={() => void saveReport()}>
-            Save
-          </Action>
+          <Action onClick={() => void saveReport()}>Save</Action>
         </Tooltip>
         <Tooltip label={reportTip}>
-          <Action prominent onClick={() => void copyReport()}>
-            Copy report
-          </Action>
+          <Action onClick={() => void copyReport()}>Copy report</Action>
         </Tooltip>
       </SettingsHeaderActions>
 
