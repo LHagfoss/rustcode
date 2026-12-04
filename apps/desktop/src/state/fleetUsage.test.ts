@@ -492,6 +492,19 @@ describe("a merged report keeps the machines it added up", () => {
       missing: [{ host: "mac", reason: "its store refused the read" }],
     });
   });
+
+  test("this computer's numbers alone still say which machine is missing", () => {
+    const one = report("model", [row({ model: "gpt", turns: 2 })]);
+    const merged = mergeUsageReports(
+      [{ host: "", report: one }],
+      [{ host: "mac", reason: "that machine is not connected" }],
+    );
+    expect(merged.totals.turns).toBe(2);
+    expect(merged.coverage).toEqual({
+      covered: [""],
+      missing: [{ host: "mac", reason: "that machine is not connected" }],
+    });
+  });
 });
 
 describe("what a fleet figure covers", () => {
