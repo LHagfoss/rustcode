@@ -39,6 +39,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
 use tokio_tungstenite::tungstenite::{Error as WsError, Message};
+use tokio_util::sync::CancellationToken;
 
 /// The role file, next to `machines.json`.
 pub const HUB_FILE: &str = "hub.json";
@@ -357,6 +358,9 @@ enum LinkCommand {
 struct Link {
     epoch: u64,
     commands: mpsc::Sender<LinkCommand>,
+    /// Cancelled when a newer link from the same machine replaces this one,
+    /// so a task holding open ACP streams still ends.
+    superseded: CancellationToken,
 }
 
 #[derive(Default)]
@@ -707,21 +711,30 @@ impl Members {
         name: &str,
         access: Scope,
         ask: bool,
-    ) -> (u64, mpsc::Sender<LinkCommand>, mpsc::Receiver<LinkCommand>) {
+    ) -> (
+        u64,
+        mpsc::Sender<LinkCommand>,
+        mpsc::Receiver<LinkCommand>,
+        CancellationToken,
+    ) {
         self.remember(host_id, name, access, ask);
         let (commands, receiver) = mpsc::channel(256);
+        let superseded = CancellationToken::new();
         let mut inner = self.inner();
         inner.next_epoch += 1;
         let epoch = inner.next_epoch;
         inner.live.insert(epoch);
-        inner.links.insert(
+        if let Some(old) = inner.links.insert(
             host_id.to_owned(),
             Link {
                 epoch,
                 commands: commands.clone(),
+                superseded: superseded.clone(),
             },
-        );
-        (epoch, commands, receiver)
+        ) {
+            old.superseded.cancel();
+        }
+        (epoch, commands, receiver, superseded)
     }
 
     fn leave(&self, host_id: &str, epoch: u64) {
@@ -832,7 +845,7 @@ pub(super) async fn serve<W, R>(
     W: Sink<Message, Error = WsError> + Unpin,
     R: Stream<Item = Result<Message, WsError>> + Unpin,
 {
-    let (epoch, link_commands, mut commands) =
+    let (epoch, link_commands, mut commands, superseded) =
         members.join(&joined.host_id, &joined.name, joined.access, joined.ask);
     crate::dbg_log!(
         "hub: {} joined at {} access",
@@ -884,6 +897,7 @@ pub(super) async fn serve<W, R>(
         let mut last_heard = tokio::time::Instant::now();
         loop {
             tokio::select! {
+                _ = superseded.cancelled() => break 'link,
                 command = commands.recv() => {
                     // A newer link from the same machine took over.
                     let Some(command) = command else { break 'link };
@@ -1358,16 +1372,18 @@ mod tests {
             answer,
             HubCallAnswer::Answered { success: true, .. }
         ));
-        let (old, _, _old_calls) = members.join("h", "laptop", Scope::Delegate, false);
+        let (old, _, _old_calls, _superseded) = members.join("h", "laptop", Scope::Delegate, false);
         let sent = members.take_mail("h", old);
         assert_eq!(sent.len(), 1);
-        let (new, _, _new_calls) = members.join("h", "laptop", Scope::Delegate, false);
+        let (new, _, _new_calls, _superseded_by_new) =
+            members.join("h", "laptop", Scope::Delegate, false);
         assert!(
             members.take_mail("h", new).is_empty(),
             "the old link still delivers it"
         );
         members.leave("h", old);
-        let (newer, _, _newer_calls) = members.join("h", "laptop", Scope::Delegate, false);
+        let (newer, _, _newer_calls, _superseded_last) =
+            members.join("h", "laptop", Scope::Delegate, false);
         assert_eq!(
             members.take_mail("h", newer).len(),
             1,
