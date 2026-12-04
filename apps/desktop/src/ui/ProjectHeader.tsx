@@ -3,7 +3,7 @@ import type { HiddenKind } from "../state/sidebarRows";
 import { ChevronDown, Folder, FolderOpen, SquarePen } from "./icons";
 import { cx, Tooltip } from "./primitives";
 import { RollingNumber } from "./RollingNumber";
-import { SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
+import { SIDEBAR_MARK_COLUMN, SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 
 /** A small icon button in a row's hover slot: 24px, so three of them take the 80px slot. */
 export function RowAction({
@@ -91,16 +91,18 @@ export function ProjectHeader({
         data-project-handle
         aria-expanded={open}
         className={cx(
-          "flex h-full min-w-0 flex-1 items-center gap-2 px-3 text-left font-medium text-callout text-fg/90",
+          "flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left font-medium text-callout text-fg/90",
           SIDEBAR_ROW_RADIUS,
           "active:bg-fill-strong active:glass-filter",
         )}
       >
-        {open ? (
-          <FolderOpen size={14} className="shrink-0 text-fg-muted" />
-        ) : (
-          <Folder size={14} className="shrink-0 text-fg-muted" />
-        )}
+        <span className={SIDEBAR_MARK_COLUMN}>
+          {open ? (
+            <FolderOpen size={14} className="shrink-0 text-fg-muted" />
+          ) : (
+            <Folder size={14} className="shrink-0 text-fg-muted" />
+          )}
+        </span>
         <span className="min-w-0 flex-1 truncate">{label}</span>
         {!open && (
           <span

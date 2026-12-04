@@ -590,15 +590,15 @@ export const ROW_HEIGHT = 54;
 
 const NO_CALLS: TranscriptItem[] = [];
 /** Two lines: the title with its state and time; where it runs, its marks and its model. */
-const ROW_GRID = "grid h-[54px] grid-rows-[22px_18px] content-center px-3";
-/** Line 2 starts where the title does, past the project mark (14px and its 6px gap). */
-const ROW_INDENT = "pl-5";
+const ROW_GRID = "grid h-[54px] grid-rows-[22px_18px] content-center px-2";
+/** Line 2 starts where the title does, past the 20px project mark and its 8px gap. */
+const ROW_INDENT = "pl-7";
 /** `MouseEvent.button` of the middle button (a pressed scroll wheel): it settles the row. */
 const MIDDLE_BUTTON = 1;
 /** One line of the row: its left part and its right part. */
 const ROW_LINE = "flex min-w-0 items-center gap-2";
 /** A line's left part: truncated. */
-const ROW_LEFT = "relative flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden whitespace-nowrap";
+const ROW_LEFT = "relative flex min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap";
 /** A line's right part: against the row's right edge. */
 const ROW_RIGHT =
   "relative flex flex-none items-center justify-end gap-1 overflow-hidden whitespace-nowrap tabular";

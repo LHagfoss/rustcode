@@ -15,14 +15,20 @@ import { setView, toast, useApp } from "../state/store";
 import { startNewThreadFromContext } from "../state/threadOpen";
 import { ArrowDownUp, Check, LayoutGrid, ListFilter, RefreshDot, Server, SquarePen, X } from "./icons";
 import { cx, MenuContent, menuItem, menuLabel, menuSeparator, Tooltip } from "./primitives";
-import { SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
+import {
+  SIDEBAR_MARK_COLUMN,
+  SIDEBAR_ROW_RADIUS,
+  SIDEBAR_RULE,
+  SIDEBAR_SECTION_LABEL,
+  SIDEBAR_TEXT_COLUMN,
+} from "./sidebarRowStyle";
 
 const TOOL_BUTTON =
   "relative inline-flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill data-[state=open]:text-fg";
 
 /** A row in the nav block over the search: New thread and the destinations beside the threads. */
 const NAV_ROW = cx(
-  "relative flex h-[34px] w-full shrink-0 items-center gap-2 px-3 text-callout text-fg-muted hover:text-fg",
+  "relative flex h-[34px] w-full shrink-0 items-center gap-2 px-2 text-callout text-fg-muted hover:text-fg",
   SIDEBAR_ROW_RADIUS,
 );
 
@@ -48,7 +54,7 @@ function NavRow({
       className={cx(NAV_ROW, current ? "text-fg" : "active:bg-fill-strong")}
       onClick={onClick}
     >
-      {children}
+      <span className={SIDEBAR_MARK_COLUMN}>{children}</span>
       <span className="flex-1 text-left">{label}</span>
       {trailing}
     </button>
@@ -104,7 +110,7 @@ export function SidebarToolbar() {
         </NavRow>
       </nav>
       {/* A hairline sets the actions apart from the list under them. */}
-      <div aria-hidden className="mx-1 border-border border-b" />
+      <div aria-hidden className={SIDEBAR_RULE} />
       {filtering && (
         <div className="flex min-w-0 items-center">
           <span className="inline-flex h-6 min-w-0 items-center gap-1 rounded-full bg-accent/12 pr-1 pl-3 text-caption text-accent">
@@ -138,10 +144,7 @@ export function ThreadSectionLabel({
 }) {
   return (
     <div
-      className={cx(
-        "flex w-full px-3 font-medium text-[10.5px] text-fg-faint uppercase tracking-[0.08em]",
-        threads ? "h-7 items-center gap-1" : "h-5 items-start",
-      )}
+      className={cx("flex h-8 w-full items-center gap-2 pr-2", SIDEBAR_TEXT_COLUMN, SIDEBAR_SECTION_LABEL)}
     >
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {threads && (

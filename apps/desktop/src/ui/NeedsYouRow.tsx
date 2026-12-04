@@ -3,7 +3,7 @@ import { filteredNeedsCount } from "../state/sidebarGroups";
 import { setView, useApp } from "../state/store";
 import { Hand } from "./icons";
 import { cx, Tooltip } from "./primitives";
-import { SIDEBAR_ROW_CURRENT, SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
+import { SIDEBAR_MARK_COLUMN, SIDEBAR_ROW_CURRENT, SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 
 /**
  * The sidebar's destination row: "Needs you", with the count, near the top of the list.
@@ -22,12 +22,14 @@ export function NeedsYouRow({ threadIds }: { threadIds: ReadonlySet<string> }) {
           onClick={() => setView({ kind: "inbox" })}
           aria-current={here ? "page" : undefined}
           className={cx(
-            "flex h-[34px] w-full items-center gap-2 px-3 text-left text-callout hover:bg-fill hover:text-fg",
+            "flex h-[34px] w-full items-center gap-2 px-2 text-left text-callout hover:bg-fill hover:text-fg",
             SIDEBAR_ROW_RADIUS,
             here ? cx(SIDEBAR_ROW_CURRENT, "text-fg") : "text-fg-muted",
           )}
         >
-          <Hand size={14} className="shrink-0 text-warning" fill="currentColor" fillOpacity={0.2} />
+          <span className={SIDEBAR_MARK_COLUMN}>
+            <Hand size={14} className="shrink-0 text-warning" fill="currentColor" fillOpacity={0.2} />
+          </span>
           <span className="min-w-0 flex-1 truncate font-medium">Needs you</span>
           <span
             key={count}
