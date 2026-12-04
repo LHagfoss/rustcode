@@ -49,6 +49,7 @@ mod activity;
 mod outcomes;
 mod telemetry;
 pub(crate) mod turn_stats;
+mod usage_norm;
 pub use activity::*;
 pub use outcomes::*;
 pub use telemetry::*;
@@ -214,10 +215,16 @@ pub struct TurnRow {
     pub finished_at: Option<String>,
     pub harness: Option<String>,
     pub model: Option<String>,
+    /// The model the caller asked for, when it differs from the one the
+    /// harness reports it ran (`model`).
+    pub requested_model: Option<String>,
     pub input_tokens: Option<i64>,
     pub output_tokens: Option<i64>,
     pub cached_tokens: Option<i64>,
     pub cache_write_tokens: Option<i64>,
+    /// The reasoning share of `output_tokens`, when the provider splits one
+    /// out. NULL where it does not say, which is not the same as none.
+    pub reasoning_tokens: Option<i64>,
     pub cost_usd: Option<f64>,
     pub status: String,
     /// Wall time of the whole turn, when the caller measured it.
@@ -274,10 +281,14 @@ pub enum GroupBy {
     Day,
     Project,
     Thread,
+    Account,
+    Machine,
 }
 
 impl GroupBy {
-    pub const ALL: [&'static str; 5] = ["harness", "model", "day", "project", "thread"];
+    pub const ALL: [&'static str; 7] = [
+        "harness", "model", "day", "project", "thread", "account", "machine",
+    ];
 
     pub fn parse(name: &str) -> Option<Self> {
         match name.trim().to_ascii_lowercase().as_str() {
@@ -286,6 +297,8 @@ impl GroupBy {
             "day" => Some(Self::Day),
             "project" => Some(Self::Project),
             "thread" => Some(Self::Thread),
+            "account" => Some(Self::Account),
+            "machine" => Some(Self::Machine),
             _ => None,
         }
     }
@@ -297,6 +310,8 @@ impl GroupBy {
             Self::Day => "day",
             Self::Project => "project",
             Self::Thread => "thread",
+            Self::Account => "account",
+            Self::Machine => "machine",
         }
     }
 }
@@ -459,6 +474,8 @@ fn key_columns(offset: i32, group_by: GroupBy) -> (String, &'static str) {
         ),
         GroupBy::Day => (crate::usage_days::day_key(offset), "1"),
         GroupBy::Project => ("COALESCE(th.project, th.cwd, '') AS project".to_owned(), "1"),
+        GroupBy::Account => ("COALESCE(t.account, '') AS account".to_owned(), "1"),
+        GroupBy::Machine => ("COALESCE(t.machine, '') AS machine".to_owned(), "1"),
         GroupBy::Thread => (
             "t.thread_id AS thread, th.title AS title, \
              COALESCE(th.project, th.cwd, '') AS project, COALESCE(th.harness, t.harness) AS harness, \
@@ -945,9 +962,10 @@ fn write_turn_in(transaction: &Connection, turn: &TurnRow) -> Result<(), String>
                     cost_usd, tool_calls, status, duration_ms, time_to_first_token_ms,
                     model_time_ms, tool_time_ms, context_tokens, context_window, stop_reason,
                     effort, account, machine, rustcode_version, diff_files, diff_added,
-                    diff_removed, error_kind)
+                    diff_removed, error_kind, reasoning_tokens, requested_model)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,
-                     ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27)
+                     ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27,
+                     ?28, ?29)
              ON CONFLICT(thread_id, started_at) DO UPDATE SET
                 finished_at = excluded.finished_at,
                 harness = COALESCE(excluded.harness, turns.harness),
@@ -956,6 +974,8 @@ fn write_turn_in(transaction: &Connection, turn: &TurnRow) -> Result<(), String>
                 output_tokens = excluded.output_tokens,
                 cached_tokens = excluded.cached_tokens,
                 cache_write_tokens = excluded.cache_write_tokens,
+                reasoning_tokens = COALESCE(excluded.reasoning_tokens, turns.reasoning_tokens),
+                requested_model = COALESCE(excluded.requested_model, turns.requested_model),
                 cost_usd = excluded.cost_usd,
                 tool_calls = excluded.tool_calls,
                 status = excluded.status,
@@ -1003,6 +1023,8 @@ fn write_turn_in(transaction: &Connection, turn: &TurnRow) -> Result<(), String>
                 turn.diff_added,
                 turn.diff_removed,
                 turn.error_kind,
+                turn.reasoning_tokens,
+                turn.requested_model,
             ],
         )
         .map_err(|error| error.to_string())?;

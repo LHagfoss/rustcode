@@ -21,7 +21,7 @@ const OUTLIERS: usize = 5;
 /// Tools one group names before it counts the rest.
 const TOOLS_PER_GROUP: usize = 12;
 
-pub(crate) const SECTIONS: [&str; 3] = ["timing", "failures", "delivery"];
+pub(crate) const SECTIONS: [&str; 4] = ["timing", "failures", "delivery", "tokens"];
 
 /// The columns a section reads as values; every other column of its statement
 /// is part of the group's key.
@@ -44,6 +44,16 @@ const FAILURE_VALUES: [&str; 8] = [
     "calls",
 ];
 const DELIVERY_VALUES: [&str; 3] = ["repo", "pr_number", "state"];
+const TOKEN_VALUES: [&str; 8] = [
+    "per_harness",
+    "input_tokens",
+    "output_tokens",
+    "cached_tokens",
+    "cache_write_tokens",
+    "reasoning_tokens",
+    "cost_usd",
+    "requested_model",
+];
 
 /// The key columns of a statement, as `(name, value)` pairs, skipping the ones
 /// it reads as values and the ones the answer does not group by.
@@ -487,6 +497,8 @@ fn delivery_section(
             "COALESCE(th.project, th.cwd, '') AS project".to_owned(),
             "1",
         ),
+        GroupBy::Account => ("COALESCE(t.account, '') AS account".to_owned(), "1"),
+        GroupBy::Machine => ("COALESCE(t.machine, '') AS machine".to_owned(), "1"),
         _ => (
             "th.id AS thread, COALESCE(th.project, th.cwd, '') AS project, \
              COALESCE(th.harness, 'unknown') AS harness"
@@ -497,7 +509,9 @@ fn delivery_section(
     let sql = format!(
         "SELECT {key}, oc.repo AS repo, oc.pr_number AS pr_number, oc.state AS state \
          FROM thread_outcomes oc \
-         LEFT JOIN threads th ON th.id = oc.thread_id{} GROUP BY {group}, oc.repo, oc.pr_number, oc.state",
+         LEFT JOIN threads th ON th.id = oc.thread_id \
+         LEFT JOIN turns t ON t.id = (SELECT MIN(id) FROM turns WHERE thread_id = oc.thread_id){} \
+         GROUP BY {group}, oc.repo, oc.pr_number, oc.state",
         where_clause(filters),
     );
     let (columns, rows) = read(path, &sql)?;
@@ -565,6 +579,74 @@ fn delivery_section(
     }))
 }
 
+/// The five normalized counters per group, each with the turns it rested on,
+/// beside the raw columns untouched (issue 4855). A harness whose counters
+/// mean something else is not summed into the same input total.
+fn tokens_section(
+    path: &Path,
+    group_by: GroupBy,
+    offset: i32,
+    filters: &[String],
+) -> Result<Value, String> {
+    let (key, _) = super::key_columns(offset, group_by);
+    let sql = format!(
+        "{}SELECT {key}, COALESCE(t.harness, 'unknown') AS per_harness, t.input_tokens, \
+         t.output_tokens, t.cached_tokens, t.cache_write_tokens, t.reasoning_tokens, \
+         t.cost_usd, COALESCE(t.requested_model, t.model) AS requested_model \
+         FROM turns t LEFT JOIN threads th ON th.id = t.thread_id{}{}",
+        super::model_names_cte(group_by),
+        where_clause(filters),
+        super::model_join(group_by),
+    );
+    let (columns, rows) = read(path, &sql)?;
+    let mut groups: BTreeMap<String, (Vec<(String, String)>, super::usage_norm::Group)> =
+        BTreeMap::new();
+    for row in &rows {
+        let raw = super::usage_norm::RawCounters {
+            input: number(row, "input_tokens"),
+            output: number(row, "output_tokens"),
+            cached_read: number(row, "cached_tokens"),
+            cache_write: number(row, "cache_write_tokens"),
+            reasoning: number(row, "reasoning_tokens"),
+        };
+        let key = key_of(&columns, row, &TOKEN_VALUES);
+        let name = key
+            .iter()
+            .map(|(column, value)| format!("{column}={value}"))
+            .collect::<Vec<_>>()
+            .join("\u{1f}");
+        let group = groups
+            .entry(name)
+            .or_insert_with(|| (key, super::usage_norm::Group::default()));
+        group.1.add_turn(
+            text(row, "per_harness").as_deref(),
+            &raw,
+            row.get("cost_usd").and_then(Value::as_f64),
+        );
+    }
+    let mut answer = Vec::new();
+    let mut total = super::usage_norm::Group::default();
+    for (_, (key, group)) in groups {
+        let mut row = Map::new();
+        insert_key(&mut row, &key);
+        if let Value::Object(fields) = group.value() {
+            row.extend(fields);
+        }
+        answer.push(Value::Object(row));
+        total.merge(&group);
+    }
+    let mut summary = Map::new();
+    if let Value::Object(fields) = total.value() {
+        summary.extend(fields);
+    }
+    Ok(json!({
+        "rows": answer,
+        "totals": Value::Object(summary),
+        "semantics": super::usage_norm::semantics_table(),
+        "note": "raw counters are kept exactly as each harness reported them; the normalized ones subtract what the harness's own input counter already holds, so they can be added up across harnesses. A counter the adapter does not describe is unknown, not zero.",
+    }))
+}
+
 /// The sections the usage answer adds, as the caller named them.
 pub(crate) fn sections(
     path: &Path,
@@ -593,6 +675,7 @@ pub(crate) fn sections(
         let value = match section {
             "timing" => timing_section(path, group_by, offset, &filters)?,
             "failures" => failures_section(path, group_by, offset, &filters)?,
+            "tokens" => tokens_section(path, group_by, offset, &filters)?,
             _ => delivery_section(path, group_by, offset, &filters)?,
         };
         answer.insert(section.to_owned(), value);
