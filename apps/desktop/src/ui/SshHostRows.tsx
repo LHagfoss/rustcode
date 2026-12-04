@@ -1,7 +1,3 @@
-// The `~/.ssh/config` hosts, offered where a target is typed: Add machine › SSH and
-// Machines › ‹machine› › Routes › Add route. Both hide what is already saved and narrow the
-// list to what is typed, so nobody memorises an alias the file already defines.
-
 import { useEffect, useState } from "react";
 import { listSshConfigHosts, type SshConfigHost } from "../state/machines";
 import { Terminal } from "./icons";
