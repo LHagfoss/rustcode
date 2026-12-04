@@ -27,6 +27,7 @@ import {
   keptUnlistedThreads,
   machineOfThread,
   openThread,
+  resumeQueue,
   runPrompt,
   STORAGE,
   selectThread,
@@ -164,6 +165,10 @@ export async function retryThread(id: string): Promise<void> {
   if (!isLoaded(get().threads[id])) await openThread(id);
   const thread = get().threads[id];
   if (!thread) return;
+  if (thread.queue[0]?.dispatchPending) {
+    await resumeQueue(id);
+    return;
+  }
   for (let i = thread.items.length - 1; i >= 0; i--) {
     const item = thread.items[i]!;
     if (item.kind !== "user") continue;

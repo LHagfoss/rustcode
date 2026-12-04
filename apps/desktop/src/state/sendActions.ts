@@ -70,6 +70,7 @@ import {
   isRunning,
   localId,
   messagesAfter,
+  newQueuedPromptId,
   type QueuedPrompt,
   type ThreadState,
   withdrawSteer,
@@ -243,7 +244,7 @@ export async function submit(text: string, extras: ComposeExtras = emptyExtras):
         ...t.queue,
         // The text as it was written: a paste's offset is an offset in it, and the row composes the
         // two when it draws and when the turn runs (`composedText`).
-        { id: localId("queued"), text, extras: carriesExtras(extras) ? extras : undefined },
+        { id: newQueuedPromptId(), text, extras: carriesExtras(extras) ? extras : undefined },
       ],
     }));
     return true;
@@ -259,7 +260,7 @@ export async function submit(text: string, extras: ComposeExtras = emptyExtras):
       ...t,
       queue: [
         ...t.queue,
-        { id: localId("queued"), text, extras: carriesExtras(extras) ? extras : undefined },
+        { id: newQueuedPromptId(), text, extras: carriesExtras(extras) ? extras : undefined },
       ],
     }));
     void resumeQueue(id);
@@ -452,7 +453,7 @@ async function queueMessage(
   }
   updateThread(id, (t) => ({
     ...t,
-    queue: [...t.queue, { id: localId("queued"), text }],
+    queue: [...t.queue, { id: newQueuedPromptId(), text }],
   }));
   toast(QUEUE_REASON[reason]);
   return true;
@@ -469,7 +470,7 @@ async function restartWith(id: string, text: string, extras: ComposeExtras): Pro
     ...t,
     queue: [
       {
-        id: localId("queued"),
+        id: newQueuedPromptId(),
         text,
         extras: carriesExtras(extras) ? extras : undefined,
         restart: true,
@@ -614,6 +615,10 @@ export async function sendQueuedNow(id: string, queuedId: string): Promise<boole
   const thread = get().threads[id];
   const item = thread?.queue.find((q) => q.id === queuedId);
   if (!item || !thread) return false;
+  if (item.dispatchPending) {
+    toast("Resume checks if this message was delivered.");
+    return false;
+  }
   const verdict = sendDecisionFor(thread, item.extras);
   if (verdict.action === "queue") {
     toast(QUEUE_REASON[verdict.reason]);
@@ -663,7 +668,7 @@ export function resumeQueue(id: string): Promise<boolean> {
 export function startQueuedEdit(id: string, queuedId: string): boolean {
   const state = get();
   const item = state.threads[id]?.queue.find((q) => q.id === queuedId);
-  if (!item || item.link || item.wake) return false;
+  if (!item || item.link || item.wake || item.dispatchPending) return false;
   const open = state.queuedEdits[id];
   if (state.editing[id] || (open && open.queuedId !== queuedId)) {
     toast("Save or cancel the current edit first");
@@ -699,14 +704,19 @@ export function saveQueuedEdit(id: string, asNew = false): boolean {
   const edit = state.queuedEdits[id];
   const thread = state.threads[id];
   if (!edit || !isLoaded(thread)) return false;
-  if (thread.queue.some((item) => item.id === edit.queuedId)) {
+  const original = thread.queue.find((item) => item.id === edit.queuedId);
+  if (original?.dispatchPending) {
+    toast("Check delivery before changing this queued message.");
+    return false;
+  }
+  if (original) {
     updateQueued(id, edit.queuedId, edit.text, edit.extras);
   } else {
     if (!asNew || (!edit.text.trim() && !hasExtras(edit.extras))) return false;
     updateThread(id, (t) => ({
       ...t,
       queueHeld: t.queueHeld || !isRunning(t),
-      queue: [...t.queue, { id: localId("queued"), text: edit.text, extras: edit.extras }],
+      queue: [...t.queue, { id: newQueuedPromptId(), text: edit.text, extras: edit.extras }],
     }));
   }
   return cancelQueuedEdit(id);
@@ -732,7 +742,7 @@ export function updateQueued(id: string, queuedId: string, text: string, extras?
   const trimmed = text.trim();
   updateThread(id, (t) => {
     const item = t.queue.find((q) => q.id === queuedId);
-    if (!item) return t;
+    if (!item || item.dispatchPending) return t;
     const next = extras ?? item.extras;
     // Its attachments stay; one with attachments survives an emptied text. The text is kept as it
     // was written, since a paste is spliced at its offset when the message is composed.
@@ -749,7 +759,14 @@ export function moveQueued(id: string, queuedId: string, by: -1 | 1) {
   updateThread(id, (t) => {
     const at = t.queue.findIndex((q) => q.id === queuedId);
     const to = at + by;
-    if (at < 0 || to < 0 || to >= t.queue.length) return t;
+    if (
+      at < 0 ||
+      to < 0 ||
+      to >= t.queue.length ||
+      t.queue[at]?.dispatchPending ||
+      t.queue[to]?.dispatchPending
+    )
+      return t;
     const queue = t.queue.slice();
     [queue[at], queue[to]] = [queue[to]!, queue[at]!];
     return { ...t, queue };

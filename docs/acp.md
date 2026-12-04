@@ -263,6 +263,32 @@ prompt shown to the session's other clients is logged too, but not sent to the
 connection that sent it, so that connection's cursors skip it; if it drops
 before the next update it gets its own prompt again on resume.
 
+## Queued prompt delivery
+
+`_rustcode/session/queuedPromptReceipt` takes
+`{"sessionId", "deliveryId", "prepare"?: bool}` and returns
+`{"status": "missing" | "ready" | "claimed" | "finished"}`. The client uses a
+stable ID for the queued row. Preparing it on an open session creates a
+durable receipt with status `ready`. Repeated preparation leaves the
+receipt unchanged. The receipt belongs to the engine on this computer.
+
+Send the prepared ID in `session/prompt` at
+`_meta.rustcode.queuedPromptDeliveryId`. Only one request can claim a ready
+receipt, even across connections. After the prompt returns, including on an
+error, the engine records `finished` before answering. The client can clear its
+copy after a response or after reading a finished receipt. A receipt records
+the delivery state and does not store prompt text or attachments.
+
+The engine advertises `queuedPromptReceipts: 1` in
+`initialize.agentCapabilities._meta.rustcode`.
+
+After an interrupted connection, a lookup with `prepare` omitted can confirm
+that a prompt finished or is still ready for submission. `claimed` can mean
+the prompt is running or that the engine stopped before recording its result.
+A previously prepared `missing` receipt can have expired or been pruned.
+Keep the row for review in either case. Older engines respond with method
+not found, and a client can use the original prompt flow for new deliveries.
+
 ## Slash commands
 
 A session's commands arrive as `session/update` `available_commands_update`

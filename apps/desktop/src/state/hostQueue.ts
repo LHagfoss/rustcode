@@ -2,6 +2,7 @@ import { readStorage, writeStorage } from "../lib/storage";
 import { book, steeredLinks, wakeContext } from "./host";
 import { steeredIntoTurn } from "./hostLinkTurns";
 import { wakeStillOwed } from "./orchestration";
+import { reconcileQueuedPrompt } from "./promptRun";
 import {
   parseQueueBook,
   pendingRows,
@@ -85,7 +86,12 @@ export function resetQueues(): void {
 /** The threads whose saved queue this window has already put back. */
 const restoredQueues = new Set<string>();
 /** The queue and hold each thread had when it was last restored or written. */
-const watchedQueues = new Map<string, Pick<ThreadState, "queue" | "queueHeld">>();
+const watchedQueues = new Map<string, Pick<ThreadState, "queue" | "queueHeld" | "queueDispatch">>();
+
+export function savedQueueCanSend(id: string, dispatch: QueuedPrompt): boolean {
+  const saved = parseQueueBook(storedQueues()).threads[id]?.find((row) => row.id === dispatch.id);
+  return !saved || saved.dispatch_pending === true;
+}
 
 /**
  * One state change: a thread that has just finished loading gets its queue back, and a queue that
@@ -113,13 +119,15 @@ function queuesChanged(state: AppState): void {
     if (!restoredQueues.has(id)) {
       // First sight of it since it loaded: what it kept is put back beside anything queued meanwhile.
       restoredQueues.add(id);
-      const rows = restorable(id, thread.queue);
-      if (rows.length) {
+      const currentQueue = thread.queueDispatch ? [thread.queueDispatch, ...thread.queue] : thread.queue;
+      const rows = restorable(id, currentQueue);
+      const dispatch = [...thread.queue, ...rows].find((row) => row.dispatchPending);
+      if (rows.length || dispatch) {
         // A row whose pictures were too big to keep came back as its text alone: the queue waits
         // for the user rather than sending a message without what it was about.
         const back = new Set(rows.map((item) => item.id));
         const lost = pendingRows(loaded, id).some((row) => row.extrasLost && back.has(row.id));
-        const held = thread.queueHeld || lost || loaded.heldThreads?.includes(id);
+        const held = thread.queueHeld || lost || !!dispatch || loaded.heldThreads?.includes(id);
         restoring = true;
         try {
           updateThread(id, (t) => ({
@@ -137,14 +145,25 @@ function queuesChanged(state: AppState): void {
           );
         }
         if (!held) drain.push(id);
+        if (dispatch) queueMicrotask(() => void reconcileQueuedPrompt(id, dispatch));
         current = useApp.getState().threads[id] ?? thread;
       }
     } else {
       const previous = watchedQueues.get(id);
-      if (previous?.queue === thread.queue && previous.queueHeld === thread.queueHeld) continue;
-      next = withQueue(next, id, thread.queue, now, thread.queueHeld);
+      if (
+        previous?.queue === thread.queue &&
+        previous.queueHeld === thread.queueHeld &&
+        previous.queueDispatch === thread.queueDispatch
+      )
+        continue;
+      const queue = thread.queueDispatch ? [thread.queueDispatch, ...thread.queue] : thread.queue;
+      next = withQueue(next, id, queue, now, thread.queueHeld);
     }
-    watchedQueues.set(id, { queue: current.queue, queueHeld: current.queueHeld });
+    watchedQueues.set(id, {
+      queue: current.queue,
+      queueHeld: current.queueHeld,
+      queueDispatch: current.queueDispatch,
+    });
   }
   if (next !== loaded) {
     queueBook = next;

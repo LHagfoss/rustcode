@@ -29,7 +29,7 @@ import {
   useApp,
   wakeOnWrite,
 } from "./store";
-import { isRunning, localId } from "./thread";
+import { isRunning, localId, newQueuedPromptId } from "./thread";
 import { unsettleThreads } from "./threadStatus";
 import { isPrimaryWindow } from "./windowRole";
 
@@ -139,7 +139,7 @@ async function deliverScheduled(threadId: string, item: ScheduledMessage): Promi
       queue: [
         ...t.queue,
         {
-          id: localId("queued"),
+          id: newQueuedPromptId(),
           text: item.text,
           ...(extras && carriesExtras(extras) ? { extras } : {}),
         },

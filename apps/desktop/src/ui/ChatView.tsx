@@ -305,7 +305,7 @@ function signedOutText(thread: ThreadState): string | undefined {
  * while a turn runs.
  */
 function ErrorFixes({ thread }: { thread: ThreadState }) {
-  if (isRunning(thread)) return null;
+  if (isRunning(thread) || thread.queue[0]?.dispatchPending) return null;
   const { fixes } = turnErrorAdvice(
     thread.errorDetail ?? openError(thread) ?? thread.error,
     contextPercent(thread.usage),

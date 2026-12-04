@@ -94,17 +94,13 @@ pub(crate) fn claim_start_receipt(receipt: &ReceiptRow) -> Result<bool, String> 
     write_receipt(&connection, receipt)
 }
 
-/// Advance a claimed start from unknown outcome to known thread, then to an
-/// accepted start. Match the original result as well as the key and hash.
-pub(crate) fn advance_start_receipt(
-    receipt: &mut ReceiptRow,
-    result: &Value,
-) -> Result<(), String> {
+/// Advance a receipt only if its key, hash and previous result still match.
+pub(crate) fn advance_receipt(receipt: &mut ReceiptRow, result: &Value) -> Result<(), String> {
     let path = data_path().ok_or_else(|| "no config directory".to_owned())?;
-    advance_start_receipt_at(&path, receipt, result)
+    advance_receipt_at(&path, receipt, result)
 }
 
-pub(super) fn advance_start_receipt_at(
+pub(crate) fn advance_receipt_at(
     path: &Path,
     receipt: &mut ReceiptRow,
     result: &Value,
@@ -126,7 +122,7 @@ pub(super) fn advance_start_receipt_at(
         )
         .map_err(|error| error.to_string())?;
     if updated != 1 {
-        return Err("the start receipt changed or expired".to_owned());
+        return Err("the receipt changed or expired".to_owned());
     }
     receipt.result_json = result_json;
     Ok(())

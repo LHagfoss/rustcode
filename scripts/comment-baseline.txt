@@ -794,7 +794,7 @@
 102 rustcode/core/rustcode-tools/src/filesystem.rs
 145 rustcode/core/rustcode-tools/src/filesystem_tests.rs
 12 rustcode/core/rustcode-tools/src/lib.rs
-98 rustcode/engine/src/acp.rs
+93 rustcode/engine/src/acp.rs
 5 rustcode/engine/src/acp/agents.rs
 8 rustcode/engine/src/acp/builtin_open.rs
 35 rustcode/engine/src/acp/clients.rs

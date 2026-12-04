@@ -27,6 +27,7 @@ export const MAX_ACKED = 200;
 /** One message waiting on a thread, as it is kept. */
 export interface QueueRow {
   id: string;
+  dispatch_pending?: boolean;
   text: string;
   /** `wake` is the app's own turn for its children; `user` is everything else, a link message too. */
   kind: "user" | "wake";
@@ -107,6 +108,7 @@ export function parseQueueBook(raw: string | null): QueueBook {
         created_at: typeof row.created_at === "number" ? row.created_at : 0,
         // A row an older build wrote has no owner, so no caller may touch it.
         from: typeof row.from === "string" && row.from ? row.from : undefined,
+        dispatch_pending: row.dispatch_pending === true ? true : undefined,
         wakeLinks: strings(row.wakeLinks),
         wakeAsking: strings(row.wakeAsking),
         resume: strings(row.resume),
@@ -128,6 +130,7 @@ export function rowOf(item: QueuedPrompt, now: number, created?: number): QueueR
     kind: item.wake ? "wake" : "user",
     created_at: created ?? item.queuedAt ?? now,
   };
+  if (item.dispatchPending) row.dispatch_pending = true;
   if (item.extras) {
     if (JSON.stringify(item.extras).length <= MAX_ROW_EXTRAS) row.extras = item.extras;
     else row.extrasLost = true;
@@ -164,6 +167,7 @@ export function queueOf(rows: readonly QueueRow[], acked: readonly string[] = []
   for (const row of rows) {
     if (sent.has(row.id)) continue;
     const item: QueuedPrompt = { id: row.id, text: row.text };
+    if (row.dispatch_pending) item.dispatchPending = true;
     if (row.extras) item.extras = row.extras;
     if (row.fromView) item.fromView = true;
     if (row.link) item.link = row.link;
