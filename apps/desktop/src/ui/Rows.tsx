@@ -775,7 +775,7 @@ export const ToolRow = memo(function ToolRow({
                 : row.titleMono
                   ? "max-w-full shrink font-mono text-callout"
                   : row.summary || row.detail
-                    ? "max-w-[55%] shrink-0 text-body"
+                    ? "max-w-[40ch] shrink-0 text-body"
                     : "max-w-full shrink text-body",
             )}
             title={item.title}
@@ -815,7 +815,7 @@ export const ToolRow = memo(function ToolRow({
           )}
           {failed && exitCode === undefined && (
             <span
-              className="min-w-0 max-w-[45%] shrink truncate text-callout leading-chat-sub text-danger"
+              className="min-w-0 max-w-[48ch] shrink truncate text-callout leading-chat-sub text-danger"
               title={reason || undefined}
             >
               {reason || "Failed"}
