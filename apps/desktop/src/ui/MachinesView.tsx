@@ -159,9 +159,7 @@ function MachineLine({
   settingsId: string;
 }) {
   return (
-    <li
-      className={`${GRID} relative grid border-border-strong border-b px-4 py-4 last:border-b-0 hover:bg-fill-subtle focus-within:bg-fill-subtle`}
-    >
+    <li className={`${GRID} relative grid px-4 py-4 hover:bg-fill-subtle focus-within:bg-fill-subtle`}>
       <div className="col-span-full flex min-w-0 flex-col items-start gap-1 pe-10 @min-[56rem]:col-span-1 @min-[56rem]:pe-0">
         {online ? (
           <MachineStatsPopover
@@ -197,7 +195,7 @@ function MachineLine({
       <ChromeButton
         label={`Settings for ${name}`}
         tooltip="Machine settings"
-        className="absolute end-3 top-3 border border-border-strong bg-fill-subtle @min-[56rem]:static"
+        className="absolute end-3 top-3 bg-fill-subtle shadow-control @min-[56rem]:static"
         onClick={() => openMachineSettings(settingsId)}
       >
         <Settings size={14} />
@@ -274,9 +272,9 @@ export function MachinesView() {
               </Action>
             </div>
           </div>
-          <div className="@container overflow-hidden rounded-xl border border-border-strong bg-surface">
+          <div className="@container overflow-hidden rounded-xl border border-border bg-surface">
             <div
-              className={`${GRID} hidden border-border-strong border-b bg-fill-subtle px-4 py-3 font-medium text-caption text-fg-muted @min-[56rem]:grid`}
+              className={`${GRID} rule-b hidden px-4 py-3 font-medium text-caption text-fg-muted @min-[56rem]:grid`}
             >
               <span>Machine</span>
               <span>CPU</span>
@@ -286,7 +284,7 @@ export function MachinesView() {
               <span>Uptime</span>
               <span className="w-[30px]" />
             </div>
-            <ul>
+            <ul className="rule-rows">
               <MachineLine
                 host=""
                 name={selfName()}

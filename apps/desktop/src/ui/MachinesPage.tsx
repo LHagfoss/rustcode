@@ -527,7 +527,7 @@ function MachineStatsButton({ host, name }: { host: string; name: string }) {
         <ChromeButton
           label={`Live stats for ${name}`}
           tooltip="Live stats"
-          className="border border-border-strong bg-fill-subtle"
+          className="bg-fill-subtle shadow-control"
         >
           <Activity size={14} />
         </ChromeButton>
@@ -545,7 +545,7 @@ function MachineSettingsButton({ name, onClick }: { name: string; onClick: () =>
     <ChromeButton
       label={`Settings for ${name}`}
       tooltip="Machine settings"
-      className="border border-border-strong bg-fill-subtle"
+      className="bg-fill-subtle shadow-control"
       onClick={onClick}
     >
       <Settings size={14} />

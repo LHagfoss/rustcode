@@ -324,9 +324,9 @@ function Node({
       aria-pressed={selected}
       onClick={onClick}
       className={cx(
-        "absolute flex items-center gap-2 rounded-lg border bg-surface-2 px-3 text-left transition-opacity hover:bg-fill",
-        dashed ? "border-dashed border-border" : "border-border",
-        selected && "border-accent ring-2 ring-accent/20",
+        "absolute flex items-center gap-2 rounded-xl bg-surface-2 px-3 text-left transition-opacity hover:bg-fill",
+        dashed ? "border border-dashed border-border-strong" : "shadow-1",
+        selected && "ring-2 ring-accent/40",
         dimmed && "opacity-30",
       )}
       style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
