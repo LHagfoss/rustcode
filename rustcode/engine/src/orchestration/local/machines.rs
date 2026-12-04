@@ -51,6 +51,67 @@ impl Listed {
     }
 }
 
+/// A machine's figures as this engine can answer them: counted from its own
+/// store, or `unknown` with the reason it could not be (issue 4857). An
+/// unreachable machine is uncovered; nothing here counts it as zero.
+pub(super) fn stats(coverage: &'static str, reason: &'static str) -> Value {
+    json!({
+        "coverage": coverage,
+        "reason": reason,
+        "as_of": Value::Null,
+        "threads": "unknown",
+        "projects": "unknown",
+        "turns": "unknown",
+        "cost_usd": "unknown",
+    })
+}
+
+/// What a fleet-wide figure covers, machine by machine.
+pub(super) fn fleet(rows: &[Value]) -> Value {
+    let count = |wanted: &str| {
+        rows.iter()
+            .filter(|row| row["stats"]["coverage"].as_str() == Some(wanted))
+            .count()
+    };
+    json!({
+        "machines": rows.len(),
+        "included": count("included"),
+        "unreachable": count("unreachable"),
+        "unauthenticated": count("unauthenticated"),
+        "unauthorized": count("unauthorized"),
+        "note": "a figure covers the included machines only: an unreachable, unauthenticated or unauthorized machine is uncovered, and its usage is unknown rather than 0",
+    })
+}
+
+/// This computer's own figures, from its own store.
+pub(super) fn local_stats() -> Value {
+    let days = crate::data_store::usage(None, crate::data_store::GroupBy::Day, None, 0);
+    let Ok(days) = days else {
+        return stats("unknown", "its own store could not be read");
+    };
+    let rows = days["rows"].as_array().cloned().unwrap_or_default();
+    let as_of = rows
+        .iter()
+        .filter_map(|row| row["day"].as_str())
+        .max()
+        .map(str::to_owned);
+    let totals = days.get("totals").cloned().unwrap_or(Value::Null);
+    json!({
+        "coverage": "included",
+        "reason": "this engine read its own store",
+        "as_of": as_of,
+        "threads": crate::sessions::list_sessions().len(),
+        "projects": crate::data_store::usage(None, crate::data_store::GroupBy::Project, None, 0)
+            .map(|answer| answer["rows"].as_array().map(|rows| rows.len()).unwrap_or(0))
+            .unwrap_or(0),
+        "turns": totals["turns"].clone(),
+        "cost_usd": match totals["cost_usd"].as_f64() {
+            Some(cost) => json!(cost),
+            None => json!("unknown"),
+        },
+    })
+}
+
 /// One route, as saved, with what testing it found.
 #[derive(Debug, Clone)]
 pub(super) struct RouteFacts<'a> {
@@ -234,6 +295,40 @@ mod tests {
             last_connected_at: None,
             capacity: None,
         }
+    }
+
+    #[test]
+    fn a_fleet_figure_says_what_it_covers_rather_than_adding_an_unknown() {
+        let rows = vec![
+            json!({"stats": {"coverage": "included"}}),
+            json!({"stats": {"coverage": "included"}}),
+            json!({"stats": {"coverage": "unreachable"}}),
+            json!({"stats": {"coverage": "unauthorized"}}),
+        ];
+        let fleet = fleet(&rows);
+        assert_eq!(fleet["machines"], json!(4));
+        assert_eq!(fleet["included"], json!(2));
+        assert_eq!(fleet["unreachable"], json!(1));
+        assert_eq!(fleet["unauthorized"], json!(1));
+        assert!(
+            fleet["note"]
+                .as_str()
+                .unwrap()
+                .contains("unknown rather than 0")
+        );
+    }
+
+    #[test]
+    fn an_uncovered_machine_reports_no_zero_for_anything_it_could_not_read() {
+        let row = stats(
+            "unreachable",
+            "it is not reachable, so its numbers are unknown",
+        );
+        for figure in ["threads", "projects", "turns", "cost_usd"] {
+            assert_eq!(row[figure], json!("unknown"), "{figure}");
+        }
+        assert_eq!(row["as_of"], Value::Null);
+        assert_eq!(row["coverage"], json!("unreachable"));
     }
 
     #[test]

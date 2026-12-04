@@ -389,6 +389,45 @@ describe("list_machines routes", () => {
     }
   });
 
+  test("with stats, each machine says what it covers and an unreadable one is not a zero", async () => {
+    watchMachineConnection(LINUX, null);
+    const saved = useMachines.getState().machines;
+    useMachines.setState({
+      machines: saved.map((m) => (m.id === LINUX ? { ...m, state: "offline", routes: [] } : m)),
+    });
+    try {
+      const answer = await answerOrchestration({
+        sessionId: CALLER,
+        tool: "list_machines",
+        args: { stats: true },
+      });
+      const machines = answer.machines as JsonObject[];
+      expect(machines[0]!.stats).toMatchObject({
+        coverage: "unauthorized",
+        turns: "unknown",
+        cost_usd: "unknown",
+      });
+      expect(machines[1]!.stats).toMatchObject({
+        coverage: "unreachable",
+        threads: "unknown",
+        turns: "unknown",
+        cost_usd: "unknown",
+      });
+      expect(answer.fleet).toMatchObject({ machines: 2, included: 0, unreachable: 1, unauthorized: 1 });
+      expect(String((answer.fleet as JsonObject).note)).toContain("unknown rather than 0");
+    } finally {
+      useMachines.setState({ machines: saved });
+    }
+  });
+
+  test("stats are not read unless asked for", async () => {
+    const { conn } = recordingConnection();
+    watchMachineConnection(LINUX, conn);
+    const answer = await answerOrchestration({ sessionId: CALLER, tool: "list_machines", args: {} });
+    expect((answer.machines as JsonObject[])[1]!.stats).toBeUndefined();
+    expect(answer.fleet).toBeUndefined();
+  });
+
   test("a machine that refused its pairing is unauthenticated and cannot be acted on", async () => {
     watchMachineConnection(LINUX, null);
     const saved = useMachines.getState().machines;
