@@ -273,8 +273,7 @@ export function AppearancePage() {
               ? () => setReduceTransparency(SETTINGS_DEFAULTS.reduceTransparency)
               : undefined
           }
-          subtitle="Menus, dialogs and the sidebar turn solid instead of frosted."
-          hint="Also on when your system asks for it. Off, a slider sets how much the sidebar shows through."
+          subtitle="Menus, dialogs and the sidebar turn solid instead of frosted. The system can ask too."
         >
           <Switch label="Reduce transparency" checked={reduceTransparency} onChange={setReduceTransparency} />
         </Row>

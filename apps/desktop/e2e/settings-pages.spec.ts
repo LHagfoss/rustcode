@@ -46,6 +46,41 @@ test("opens every Settings section without a page error", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("the scope pill opens both choices beside the page title", async ({ page }) => {
+  await openSection(page, "General");
+  const pill = page.getByRole("main", { name: "General" }).getByRole("button", { name: /^Applying to/ });
+  await expect(pill).toBeVisible();
+  await pill.click();
+  await expect(page.getByRole("menuitem", { name: "All projects" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "All machines" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menuitem", { name: "All machines" })).toHaveCount(0);
+});
+
+test("a removed home row's setting is still found and edited on its page", async ({ page }) => {
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const search = page.getByRole("textbox", { name: "Search settings" });
+  await search.fill("default access");
+  await page
+    .getByRole("listbox", { name: "Settings results" })
+    .getByRole("option", { name: /^Default access/ })
+    .click();
+  const main = page.getByRole("main", { name: "Permissions" });
+  await expect(main.getByRole("radio", { name: /^Ask/ })).toBeVisible();
+});
+
+test("Machines lists the computers and keeps the map behind its toggle", async ({ page }) => {
+  await openSection(page, "Machines");
+  const main = page.getByRole("main", { name: "Machines" });
+  await expect(main.getByRole("button", { name: "Settings for This Mac" })).toBeVisible();
+  await main.getByRole("radio", { name: "Map", exact: true }).check();
+  await expect(
+    main
+      .getByRole("button", { name: "Zoom in" })
+      .or(main.getByRole("button", { name: "Settings for This Mac" })),
+  ).toBeVisible();
+});
+
 test("a new thread starts with the default access chosen in Settings", async ({ page }) => {
   await openSection(page, "Permissions");
   await page.getByRole("radio", { name: /^Auto-edit/ }).check();

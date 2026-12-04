@@ -218,8 +218,8 @@ which RustCode shows as *server not running*.
 - `uninstall` stops the server the service runs and removes the service.
   Threads, settings, pairings and logs stay. It asks first when turns are
   running (`--yes` skips the question).
-- **The app installs it** when Settings › Remote access › *Network access* is
-  turned on and the server is not installed, after one confirmation that says
+- **The app installs it** when the remote access switch in Settings › Remote access
+  is turned on and the server is not installed, after one confirmation that says
   what it is for: it stays up when the app closes and starts when you log
   in, so the threads that live in it keep running. Threads the app starts itself are still its own
   engine's and end with it, until the app is switched to the server (a later

@@ -33,7 +33,7 @@ import {
 } from "../state/store";
 import { Check, Shield, ShieldCheck, ShieldOff } from "./icons";
 import { cx } from "./primitives";
-import { ScopedValue, SettingsScopeBar } from "./SettingsScope";
+import { ScopedValue, SettingsScopePill } from "./SettingsScope";
 import { Action, Group, Row, Select } from "./settingsKit";
 
 const ICON: Record<PermissionMode, typeof Shield> = { ask: Shield, edits: ShieldCheck, full: ShieldOff };
@@ -48,7 +48,7 @@ export function PermissionsPage() {
   useLoadScopeSettings();
   return (
     <>
-      <SettingsScopeBar />
+      <SettingsScopePill />
       <DefaultAccessGroup />
       <ProjectAccessGroup />
       <ThreadAccessGroup />

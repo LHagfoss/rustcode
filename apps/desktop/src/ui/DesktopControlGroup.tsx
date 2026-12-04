@@ -113,8 +113,11 @@ export function DesktopControlGroup() {
           {watching && (
             <Row
               title="Turn RustCode on in each list"
-              subtitle="This page notices the change by itself; no restart needed."
-              hint={listedAs ? `macOS lists it as ${listedAs}` : undefined}
+              subtitle={
+                listedAs
+                  ? `This page notices the change by itself. macOS lists it as ${listedAs}.`
+                  : "This page notices the change by itself; no restart needed."
+              }
             >
               <Action disabled={pending} onClick={() => void save(true, { request_permissions: true })}>
                 Ask macOS
@@ -201,8 +204,11 @@ function Limits({
       </Row>
       <Row
         title="Always ask in these apps"
-        subtitle="Every action in a listed app asks you, even when the thread allowed it."
-        hint={builtIn.length > 0 ? `Always asked, built in: ${builtIn.join(", ")}` : undefined}
+        subtitle={
+          builtIn.length > 0
+            ? `Every action asks you. Always asked, built in: ${builtIn.join(", ")}.`
+            : "Every action in a listed app asks you, even when the thread allowed it."
+        }
         stacked
       >
         <div className="flex w-full flex-col gap-2">
@@ -272,7 +278,7 @@ function PermissionRow({
   onOpen: () => void;
 }) {
   return (
-    <Row title={title} subtitle={subtitle} hint={permissionText(granted)}>
+    <Row title={title} subtitle={`${subtitle} ${permissionText(granted)}.`}>
       {enabled && granted !== true && <Action onClick={onOpen}>Open System Settings</Action>}
     </Row>
   );

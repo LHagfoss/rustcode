@@ -1,11 +1,11 @@
-// **Applying to** at the top of a Settings page with server settings, and
-// **Showing** on a machine-only page (docs/desktop.md › Settings on one
+// The scope pill in a Settings page title (docs/desktop.md › Settings on one
 // machine or all). The choice is one for the whole panel; All machines offers
 // every connected machine and leaves the offline ones alone.
 //
 // A row whose connected machines disagree draws `MixedChip` instead of one
 // value, with each machine's value in its hover card.
 
+import { DropdownMenu } from "radix-ui";
 import type { ReactNode } from "react";
 import { type ScopeBreakdownEntry, SOURCE_LABEL } from "../state/settingsRegistry";
 import {
@@ -16,106 +16,133 @@ import {
   useScope,
   useScopeProjects,
 } from "../state/settingsScope";
-import { Layers } from "./icons";
-import { Tooltip } from "./primitives";
-import { Action, HintTip, Select } from "./settingsKit";
+import { Check, ChevronDown, Layers } from "./icons";
+import { MenuContent, menuItem, menuLabel, menuSeparator, Pill, Tooltip } from "./primitives";
+import { Action, SettingsTitleMeta } from "./settingsKit";
 
 const THIS = "this";
 const ALL = "all";
 const ALL_PROJECTS = "";
 
-/** The scope picker; `machineOnly` drops All machines and says Showing. */
-export function SettingsScopeBar({ machineOnly = false }: { machineOnly?: boolean }) {
+/**
+ * The scope choice as one pill beside the page title: `All projects · This machine` or
+ * `Showing · <machine>`, opening a menu with both choices. It shows only when there is a
+ * choice to make (a second project or machine) or a scope other than the default is set.
+ */
+export function SettingsScopePill({ machineOnly = false }: { machineOnly?: boolean }) {
   const { scope, setScope, machines, targets } = useScope();
   const project = useProjectScope((state) => state.project);
   const setProject = useProjectScope((state) => state.setProject);
   const projects = useScopeProjects();
-  const projectOptions = [
-    { value: ALL_PROJECTS, label: "All projects" },
-    ...(project && !projects.some((entry) => entry.path === project.path) ? [project] : [])
-      .concat(projects)
-      .map((entry) => ({ value: entry.path, label: entry.name })),
-  ];
-  const skipped =
-    project && !machineOnly ? targets.filter((machine) => !projectPathOn(project, machine.host)) : [];
-  const value = machineOnly
-    ? scope.mode === "machine"
-      ? `machine:${scope.host}`
-      : THIS
-    : scope.mode === "all"
-      ? ALL
-      : scope.mode === "machine"
-        ? `machine:${scope.host}`
-        : THIS;
-  const offline = scope.mode === "all" ? machines.filter((machine) => !machine.online) : [];
+  const remote = machines.filter((machine) => !machine.local);
   const shown =
     scope.mode === "machine" ? machines.find((machine) => machine.host === scope.host) : undefined;
-  const options = [
+  const offline = scope.mode === "all" ? machines.filter((machine) => !machine.online) : [];
+  const skipped =
+    project && !machineOnly ? targets.filter((machine) => !projectPathOn(project, machine.host)) : [];
+  const choice = projects.length > 0 || remote.length > 0 || scope.mode !== "this" || Boolean(project);
+  if (!choice) return null;
+  const scopeName = scopeLabel(scope, machines);
+  const label = machineOnly ? scopeName : `${project?.name ?? "All projects"} · ${scopeName}`;
+  const pickMachine = (value: string) => {
+    if (value === ALL) setScope({ mode: "all" });
+    else if (value === THIS) setScope({ mode: "this" });
+    else setScope({ mode: "machine", host: value.slice("machine:".length) });
+  };
+  const machineValue = scope.mode === "machine" ? `machine:${scope.host}` : scope.mode === "all" ? ALL : THIS;
+  const rows = [
     { value: THIS, label: "This machine" },
-    ...machines
-      .filter((machine) => !machine.local)
-      .map((machine) => ({
-        value: `machine:${machine.host}`,
-        label: machine.online ? machine.name : `${machine.name} · offline`,
-      })),
+    ...remote.map((machine) => ({
+      value: `machine:${machine.host}`,
+      label: machine.online ? machine.name : `${machine.name} · offline`,
+    })),
     ...(machineOnly ? [] : [{ value: ALL, label: "All machines" }]),
   ];
   return (
-    <div className="mb-6 flex flex-col gap-2 rounded-xl border border-border bg-surface px-4 py-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 font-medium text-body text-fg">
-            {machineOnly ? "Showing" : "Applying to"}
-            <HintTip label={machineOnly ? "Showing" : "Applying to"}>
-              {machineOnly
-                ? "These settings belong to the machine you pick."
-                : "Server settings change on the machine you pick. App preferences stay on this computer. A project changes only the rows a project can set; the rest apply to every project."}
-            </HintTip>
-          </div>
-          {/* Only a picked project changes what a row means, so only then is there a line to read. */}
-          {!machineOnly && project && (
-            <div className="max-w-[70ch] text-callout text-fg-muted">
-              Project rows change for {project.name} only.
-            </div>
+    <SettingsTitleMeta>
+      <DropdownMenu.Root modal={false}>
+        <Tooltip
+          side="bottom"
+          label={
+            machineOnly
+              ? "These settings belong to the machine you pick."
+              : "Server settings change on the machine you pick. App preferences stay on this computer."
+          }
+        >
+          <DropdownMenu.Trigger asChild>
+            <Pill
+              size="sm"
+              className="max-w-56"
+              aria-label={machineOnly ? `Showing ${label}` : `Applying to ${label}`}
+            >
+              {shown && !shown.online && <span aria-hidden className="size-1.5 rounded-full bg-warning" />}
+              <span className="min-w-0 truncate">{label}</span>
+              <ChevronDown size={12} />
+            </Pill>
+          </DropdownMenu.Trigger>
+        </Tooltip>
+        <MenuContent align="end" className="w-64">
+          {!machineOnly && projects.length > 0 && (
+            <>
+              <DropdownMenu.Label className={menuLabel}>Project</DropdownMenu.Label>
+              {[
+                { value: ALL_PROJECTS, label: "All projects" },
+                ...projects.map((entry) => ({ value: entry.path, label: entry.name })),
+              ].map((entry) => {
+                const picked = (project?.path ?? ALL_PROJECTS) === entry.value;
+                return (
+                  <DropdownMenu.Item
+                    key={entry.value || "all"}
+                    className={menuItem}
+                    onSelect={() => setProject(projects.find((item) => item.path === entry.value) ?? null)}
+                  >
+                    <Check size={12} className={picked ? "shrink-0" : "shrink-0 opacity-0"} />
+                    <span className="min-w-0 truncate">{entry.label}</span>
+                  </DropdownMenu.Item>
+                );
+              })}
+              <DropdownMenu.Separator className={menuSeparator} />
+            </>
           )}
-        </div>
-        {!machineOnly && (
-          <Select
-            label="Project"
-            value={project?.path ?? ALL_PROJECTS}
-            options={projectOptions}
-            onChange={(next) => setProject(projects.find((entry) => entry.path === next) ?? null)}
-          />
-        )}
-        <Select
-          label={machineOnly ? "Showing machine" : "Applying to"}
-          value={value}
-          options={options}
-          onChange={(next) => {
-            if (next === ALL) setScope({ mode: "all" });
-            else if (next === THIS) setScope({ mode: "this" });
-            else setScope({ mode: "machine", host: next.slice("machine:".length) });
-          }}
-        />
-      </div>
-      {offline.length > 0 && (
-        <p className="m-0 text-caption text-fg-muted">
-          {offline.map((machine) => `${machine.name} is offline`).join(", ")} —{" "}
-          {offline.length === 1 ? "it keeps its value." : "they keep their values."}
-        </p>
-      )}
-      {skipped.length > 0 && (
-        <p className="m-0 text-caption text-fg-muted">
-          {skipped.map((machine) => machine.name).join(", ")}{" "}
-          {skipped.length === 1 ? "does not have" : "do not have"} {project?.name}: skipped.
-        </p>
-      )}
-      {shown && !shown.online && (
-        <p className="m-0 text-caption text-warning">
-          {shown.name} is offline. Its last values are shown, and a change here is not sent.
-        </p>
-      )}
-    </div>
+          <DropdownMenu.Label className={menuLabel}>{machineOnly ? "Showing" : "Machine"}</DropdownMenu.Label>
+          {rows.map((row) => {
+            const picked = row.value === machineValue;
+            return (
+              <DropdownMenu.Item key={row.value} className={menuItem} onSelect={() => pickMachine(row.value)}>
+                <Check size={12} className={picked ? "shrink-0" : "shrink-0 opacity-0"} />
+                <span className="min-w-0 truncate">{row.label}</span>
+              </DropdownMenu.Item>
+            );
+          })}
+          {(offline.length > 0 || skipped.length > 0 || (shown && !shown.online)) && (
+            <>
+              <DropdownMenu.Separator className={menuSeparator} />
+              <div className="max-w-[46ch] px-2 py-1 text-caption text-fg-muted leading-normal">
+                {shown && !shown.online && (
+                  <p className="m-0">
+                    {shown.name} is offline: its last values are shown, and a change is not sent.
+                  </p>
+                )}
+                {offline.length > 0 && (
+                  <p className="m-0">
+                    {offline.map((machine) => machine.name).join(", ")}{" "}
+                    {offline.length === 1
+                      ? "is offline and keeps its value."
+                      : "are offline and keep their values."}
+                  </p>
+                )}
+                {skipped.length > 0 && (
+                  <p className="m-0">
+                    {skipped.map((machine) => machine.name).join(", ")}{" "}
+                    {skipped.length === 1 ? "does not have" : "do not have"} {project?.name}: skipped.
+                  </p>
+                )}
+              </div>
+            </>
+          )}
+        </MenuContent>
+      </DropdownMenu.Root>
+    </SettingsTitleMeta>
   );
 }
 

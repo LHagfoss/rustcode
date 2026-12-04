@@ -49,7 +49,7 @@ import {
 } from "../state/pageCache";
 import { connectionFor, request, useApp } from "../state/store";
 import { Fold } from "./Fold";
-import { Check, ChevronDown, Info, RotateCcw } from "./icons";
+import { Check, ChevronDown, ChevronRight, Info, RotateCcw } from "./icons";
 import { cx, menuItem, Pill, rowInset, Segments, Skeleton, Switch, Tooltip } from "./primitives";
 
 /**
@@ -99,6 +99,8 @@ export function Group({
   enabled,
   onEnabledChange,
   switchLabel,
+  open,
+  onOpenChange,
 }: {
   title?: ReactNode;
   /** A card inside a section that has its own title: its name reads a step quieter. */
@@ -111,6 +113,9 @@ export function Group({
   action?: ReactNode;
   /** The group has no effect right now: its controls are disabled and it reads as off. */
   disabled?: boolean;
+  /** A section that opens from its title: the card folds away until the title is pressed. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   /**
    * A feature the group turns on: a switch in the title row. Off, the group is that one row
    * and its card and footer fold away; on, its rows show.
@@ -138,14 +143,30 @@ export function Group({
       <SectionTitle
         minor={minor}
         title={
-          hint && title ? (
-            <>
-              {title}
+          <>
+            {onOpenChange ? (
+              <button
+                type="button"
+                aria-expanded={open ?? false}
+                onClick={() => onOpenChange(!(open ?? false))}
+                className="flex min-w-0 items-center gap-1 text-left hover:text-fg-muted"
+              >
+                <ChevronRight
+                  size={14}
+                  className={cx(
+                    "shrink-0 text-fg-faint motion-safe:transition-transform",
+                    open && "rotate-90",
+                  )}
+                />
+                <span className="min-w-0 truncate">{title}</span>
+              </button>
+            ) : (
+              title
+            )}
+            {hint && title && (
               <HintTip label={typeof title === "string" ? title : "this section"}>{hint}</HintTip>
-            </>
-          ) : (
-            title
-          )
+            )}
+          </>
         }
         action={
           toggle ? (
@@ -158,7 +179,7 @@ export function Group({
           )
         }
       />
-      <Fold open={!folded}>
+      <Fold open={!folded && (open ?? true)}>
         <fieldset
           disabled={disabled}
           className={cx(
@@ -256,28 +277,35 @@ export interface SettingsPageMeta {
 interface SettingsHeaderContextValue {
   titleSlot: HTMLDivElement | null;
   headerSlot: HTMLDivElement | null;
+  metaSlot: HTMLDivElement | null;
   setMeta: (meta: SettingsPageMeta | null) => void;
 }
 
 const SettingsHeaderContext = createContext<SettingsHeaderContextValue>({
   titleSlot: null,
   headerSlot: null,
+  metaSlot: null,
   setMeta: () => undefined,
 });
 
-/** Connects a Settings page to its title-row and floating-header action slots and page title. */
+/** Connects a Settings page to its title-row and floating-header slots and page title. */
 export function SettingsHeaderProvider({
   titleSlot,
   headerSlot,
+  metaSlot,
   setMeta,
   children,
 }: {
   titleSlot: HTMLDivElement | null;
   headerSlot: HTMLDivElement | null;
+  metaSlot: HTMLDivElement | null;
   setMeta: (meta: SettingsPageMeta | null) => void;
   children: ReactNode;
 }) {
-  const value = useMemo(() => ({ titleSlot, headerSlot, setMeta }), [titleSlot, headerSlot, setMeta]);
+  const value = useMemo(
+    () => ({ titleSlot, headerSlot, metaSlot, setMeta }),
+    [titleSlot, headerSlot, metaSlot, setMeta],
+  );
   return <SettingsHeaderContext value={value}>{children}</SettingsHeaderContext>;
 }
 
@@ -290,6 +318,12 @@ export function SettingsHeaderActions({ children }: { children: ReactNode }) {
       {headerSlot ? createPortal(children, headerSlot) : null}
     </>
   );
+}
+
+/** A page's small title-row control (the scope pill), beside the title and left of its actions. */
+export function SettingsTitleMeta({ children }: { children: ReactNode }) {
+  const { metaSlot } = useContext(SettingsHeaderContext);
+  return metaSlot ? createPortal(children, metaSlot) : null;
 }
 
 /** Lets a sub-page override the Settings large title and header title (cleared on unmount). */

@@ -36,7 +36,6 @@ import {
 import {
   askInstallServer,
   askMachine,
-  gatewayLine,
   LOCAL_MACHINE_ID,
   lastSeen,
   localAppVersion,
@@ -113,7 +112,7 @@ export function MachinesPage() {
   );
   const [now, setNow] = useState(() => Date.now());
   const [local, setLocal] = useState<string | null>(null);
-  const [view, setView] = useState<MachinesView>(() => (readStorage(VIEW_KEY) === "list" ? "list" : "map"));
+  const [view, setView] = useState<MachinesView>(() => (readStorage(VIEW_KEY) === "map" ? "map" : "list"));
   const [selected, setSelected] = useState<string | null>(null);
   const entries = useFleet((s) => s.entries);
   const hidden = useHiddenKnown((s) => s.ids);
@@ -281,11 +280,6 @@ function ThisComputer() {
           </>
         }
         subtitle={`Local server · ${open === 1 ? "1 thread" : `${open} threads`}`}
-        hint={
-          server?.gateway.remoteEnabled || server?.gateway.running
-            ? `Gateway: ${gatewayLine(server.gateway, server.installed)}`
-            : undefined
-        }
         status={
           <>
             <span className="tabular">Server: {serverLine(server)}</span>
@@ -425,6 +419,7 @@ export function MachineRow({
   const connected = machine.state === "connected";
   const direction = connectionDirection(connected, peerInbound(machine.id, devices ?? []), name);
   const facts = [
+    direction,
     platformName(machine.platform),
     machine.version ? `RustCode ${machine.version}` : undefined,
     machine.lastConnectedAt ? `Last seen ${lastSeen(machine.lastConnectedAt, now)}` : "Not reached yet",
@@ -451,17 +446,6 @@ export function MachineRow({
             </span>
             {outdated && <Chip tone="warn">Outdated</Chip>}
           </>
-        }
-        hint={
-          machine.hint ? (
-            <>
-              {direction}
-              <br />
-              {machine.hint}
-            </>
-          ) : (
-            direction
-          )
         }
         subtitle={<span className="selectable break-words">{machineRoute(machine)}</span>}
         status={

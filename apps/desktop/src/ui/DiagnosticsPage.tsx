@@ -270,8 +270,9 @@ export function DiagnosticsPage() {
               {SERVER_STATE_LABEL[state]}
             </>
           }
-          hint="Runs every thread. The app starts it again when it crashes."
-          subtitle={detail ?? TRANSPORT_LABEL[transport ?? ""]}
+          subtitle={
+            detail ?? `${TRANSPORT_LABEL[transport ?? ""]} · runs every thread, restarted when it crashes.`
+          }
         >
           {shell && (
             <Action
@@ -501,8 +502,7 @@ function ThreadLogGroup() {
     <Group title="Thread log">
       <Row
         title="Open thread log"
-        subtitle="The open thread's logs/debug.log: rounds, tool calls, retries and errors."
-        hint="Every thread's menu in the sidebar has it too."
+        subtitle="The open thread's logs/debug.log. Every thread's menu in the sidebar has it too."
         status={selected ? `${title || "New thread"} · ${selected}` : "Open a thread first."}
       >
         <Action

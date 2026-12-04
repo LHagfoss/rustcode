@@ -27,7 +27,7 @@ import {
 import { Fold } from "./Fold";
 import { ChevronRight, Copy, Ellipsis, FolderOpen, Pencil, RefreshCw, Search } from "./icons";
 import { cardInset, cx, MenuContent, menuItem, noTextHelpers, Spinner, Switch, Tooltip } from "./primitives";
-import { SettingsScopeBar } from "./SettingsScope";
+import { SettingsScopePill } from "./SettingsScope";
 import {
   Action,
   ErrorDetails,
@@ -168,7 +168,7 @@ export function CapabilitiesPage({ section }: { section: CapabilitySection }) {
           Refresh
         </Action>
       </SettingsHeaderActions>
-      <SettingsScopeBar />
+      <SettingsScopePill />
       <div className="mb-6 flex items-center gap-2">
         <label className={cx(fieldClass, "flex flex-1 items-center gap-2 focus-within:bg-fill-strong")}>
           <Search size={14} className="shrink-0 text-fg-faint" />
