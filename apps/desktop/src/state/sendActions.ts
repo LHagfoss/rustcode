@@ -20,9 +20,9 @@ import { answerStatusLocally, linkSteered, queuedLinkDropped } from "./host";
 import { newThreadAccountOn } from "./logins";
 import { parseDelivered } from "./orchestration";
 import { effectiveMode } from "./permissions";
+import { startQueuedPrompt } from "./promptRun";
 import { type PreparedPullBranch, parsePullBranch } from "./pullThread";
 import {
-  nextQueued,
   QUEUE_REASON,
   type QueueReason,
   type SendDecision,
@@ -648,25 +648,8 @@ function glideAway(id: string, item: QueuedPrompt) {
  * Resume: the first message a stopped or failed turn held starts a turn of its own. The rest follow
  * it, each when the turn before completes; a new message sent meanwhile waits behind them.
  */
-export async function resumeQueue(id: string): Promise<boolean> {
-  const thread = get().threads[id];
-  if (!thread || isRunning(thread)) return false;
-  const next = nextQueued(thread.queue, {});
-  updateThread(id, (t) => ({ ...t, queueHeld: undefined }));
-  if (!next) return false;
-  removeQueued(id, next.id);
-  await runPrompt(id, next.text, next.extras, {
-    fromView: next.fromView,
-    link: next.link,
-    sender: next.from,
-    resumeLinks: next.resume,
-    wake: next.wake,
-    wakeLinks: next.wakeLinks,
-    wakeAsking: next.wakeAsking,
-    // A resumed row is the app's, not the user's: the thread stays where it was in the sidebar.
-    automatic: next.resume !== undefined,
-  });
-  return true;
+export function resumeQueue(id: string): Promise<boolean> {
+  return startQueuedPrompt(id, true);
 }
 
 /**
