@@ -106,9 +106,7 @@ export function SidebarSelection({ hover = false }: { hover?: boolean }) {
       ref={highlight}
       hidden
       aria-hidden
-      className={`pointer-events-none absolute top-0 left-0 ${SIDEBAR_ROW_RADIUS} ${hover ? "bg-fill glass-filter" : SIDEBAR_ROW_CURRENT} motion-safe:data-[sliding=true]:transition-[transform,width,height] duration-250 ease-spring`}
-    >
-      {!hover && <span className="absolute top-2 bottom-2 left-0 w-0.5 rounded-full bg-accent" />}
-    </span>
+      className={`pointer-events-none absolute top-0 left-0 ${SIDEBAR_ROW_RADIUS} ${hover ? "bg-fill glass-filter" : SIDEBAR_ROW_CURRENT} motion-safe:data-[sliding=true]:transition-[transform,width,height] duration-200 ease-snappy`}
+    />
   );
 }

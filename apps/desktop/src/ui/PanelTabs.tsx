@@ -38,7 +38,7 @@ function PanelTabButton({ tab, active, onSelect }: { tab: PanelTab; active: bool
       >
         <Icon size={14} className="shrink-0" />
         <span
-          className="grid transition-[grid-template-columns,opacity] ease-spring"
+          className="grid transition-[grid-template-columns,opacity] ease-snappy"
           style={{
             gridTemplateColumns: active ? "1fr" : "0fr",
             opacity: active ? 1 : 0,
@@ -112,7 +112,7 @@ export function PanelTabs({
             aria-hidden
             className={cx(
               "pointer-events-none absolute top-0 left-0 h-7 rounded-full bg-fill",
-              mark.ready && "transition-[transform,width] duration-200 ease-spring",
+              mark.ready && "transition-[transform,width] duration-200 ease-snappy",
             )}
             style={{ transform: `translateX(${mark.x}px)`, width: mark.w }}
           />
