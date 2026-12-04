@@ -123,6 +123,7 @@ import { SidebarSelection } from "./SidebarSelection";
 import { PendingRow, ROW_HEIGHT, ThreadRow } from "./SidebarThreadRow";
 import { SidebarToolbar, ThreadSectionLabel } from "./SidebarToolbar";
 import { useThreadDrag } from "./sidebarDrag";
+import { SIDEBAR_RULE } from "./sidebarRowStyle";
 import { LIGHTS_INSET, TitlebarRow } from "./Titlebar";
 import { UpdateRow } from "./Updates";
 
@@ -1110,7 +1111,7 @@ export function Sidebar() {
     );
   };
   const rows = (items: SessionSummary[]) => (
-    <div className={cx("flex flex-col", compact ? "gap-px" : "gap-0.5")}>
+    <div className="flex flex-col gap-0.5">
       {items.map((s) => (
         <Fragment key={s.id}>
           {pendingById[s.id] ? (
@@ -1226,10 +1227,10 @@ export function Sidebar() {
                     <Fragment key={section.id}>
                       {/* The shelves sit at the foot, under one hairline, apart from Pinned and Threads. */}
                       {section.id === firstShelf && (
-                        <div aria-hidden className="mt-2 min-h-2 flex-1 border-border border-b" />
+                        <div aria-hidden className={cx("mt-2 mb-2 min-h-2 flex-1", SIDEBAR_RULE)} />
                       )}
                       <section
-                        className={cx("mt-2 first:mt-0", section.id === firstShelf && "mt-0")}
+                        className="mt-2 first:mt-0"
                         aria-label={section.label}
                         data-shelf={shelf ? section.id : undefined}
                       >
@@ -1256,7 +1257,7 @@ export function Sidebar() {
                             {onlyProject ? "No threads in this project yet." : "No threads yet."}
                           </div>
                         )}
-                        <Fold open={open} className={cx(shelf && "pt-0.5 pb-1.5")}>
+                        <Fold open={open}>
                           {section.projects
                             ? section.projects.map((p) => {
                                 const projectOpen = isOpen(`project:${p.key}`);
