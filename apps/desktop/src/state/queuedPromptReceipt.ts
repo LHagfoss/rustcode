@@ -1,4 +1,4 @@
-import { type AcpConnection, obj, RpcError, rustcodeMeta } from "../acp/jsonrpc";
+import { type AcpConnection, obj, RpcError, rustcodeMeta, str } from "../acp/jsonrpc";
 import { Method } from "../acp/types";
 import { splitThreadKey } from "./threadKeys";
 
@@ -31,7 +31,12 @@ export async function queuedPromptReceipt(
       return status;
     throw new Error("The server returned an invalid queued message receipt.");
   } catch (error) {
-    if (error instanceof RpcError && error.isMethodNotFound) return "unsupported";
+    if (error instanceof RpcError && error.isMethodNotFound && !refusedForAccess(error)) return "unsupported";
     throw error;
   }
+}
+
+/** A paired computer whose relay does not carry the method answers it with this code. */
+function refusedForAccess(error: RpcError): boolean {
+  return str(obj(error.data)?.code) === "unauthorized_access";
 }
