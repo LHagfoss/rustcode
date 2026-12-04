@@ -100,7 +100,7 @@ export function mergeUsageReports(
   missing: readonly UncoveredMachine[] = [],
 ): UsageReport {
   const [only] = parts;
-  if (parts.length === 1 && only && !only.host) return only.report;
+  if (parts.length === 1 && only && !only.host && missing.length === 0) return only.report;
   const groupBy = parts.find((part) => part.report.groupBy)?.report.groupBy ?? "";
   const rows = new Map<string, UsageRow>();
   let totals = emptyTotals();
