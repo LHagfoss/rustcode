@@ -1197,7 +1197,8 @@ fn parses_usage_and_data_commands() {
             since: None,
             json: false,
             pull_requests: false,
-            prices: None
+            prices: None,
+            limits: false,
         })
     ));
     assert!(matches!(
@@ -1208,7 +1209,8 @@ fn parses_usage_and_data_commands() {
             since: None,
             json: false,
             pull_requests: true,
-            prices: None
+            prices: None,
+            limits: false,
         })
     ));
     assert!(matches!(
@@ -1222,7 +1224,7 @@ fn parses_usage_and_data_commands() {
         Cli::try_parse_from(["rustcode", "usage", "--prices", "p.toml"]).is_err(),
         "an estimate is only offered per merged pull request"
     );
-    assert!(
+    assert!(matches!(
         Cli::try_parse_from([
             "rustcode",
             "usage",
@@ -1230,8 +1232,34 @@ fn parses_usage_and_data_commands() {
             "--since",
             "2026-11-01"
         ])
-        .is_err(),
-        "the report covers every recorded pull request"
+        .unwrap()
+        .command,
+        Some(Commands::Usage {
+            pull_requests: true,
+            since: Some(day),
+            limits: false,
+            ..
+        }) if day == "2026-11-01"
+    ));
+    assert!(matches!(
+        Cli::try_parse_from(["rustcode", "usage", "--limits", "--json"])
+            .unwrap()
+            .command,
+        Some(Commands::Usage {
+            limits: true,
+            json: true,
+            pull_requests: false,
+            since: None,
+            prices: None,
+        })
+    ));
+    assert!(
+        Cli::try_parse_from(["rustcode", "usage", "--limits", "--since", "2026-11-01"]).is_err(),
+        "live plan limits are current and cannot take --since"
+    );
+    assert!(
+        Cli::try_parse_from(["rustcode", "usage", "--limits", "--pull-requests"]).is_err(),
+        "live plan limits conflict with --pull-requests"
     );
     assert!(matches!(
         Cli::try_parse_from(["rustcode", "usage", "--since", "2026-11-01", "--json"])
