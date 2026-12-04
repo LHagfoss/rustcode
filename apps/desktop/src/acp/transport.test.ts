@@ -29,6 +29,13 @@ describe("a line the shell would not send", () => {
 describe("the hub's web app transport", () => {
   class FakeSocket {
     static last: FakeSocket | null = null;
+    /** Hands the next socket to a test, so it can act on it as soon as it exists. */
+    private static made: ((socket: FakeSocket) => void) | null = null;
+    static next(): Promise<FakeSocket> {
+      return new Promise((resolve) => {
+        FakeSocket.made = resolve;
+      });
+    }
     static OPEN = 1;
     readyState = 1;
     sent: string[] = [];
@@ -36,6 +43,8 @@ describe("the hub's web app transport", () => {
     onclose: ((event: { reason: string }) => void) | null = null;
     constructor(readonly url: URL) {
       FakeSocket.last = this;
+      FakeSocket.made?.(this);
+      FakeSocket.made = null;
     }
     send(line: string) {
       this.sent.push(line);
@@ -156,6 +165,37 @@ describe("the hub's web app transport", () => {
         "GET https://rc.example.com/app/machines same-origin",
         "POST https://rc.example.com/app/ticket same-origin",
       ]);
+    } finally {
+      setShellTransport(null);
+      globalThis.fetch = realFetch;
+      globalThis.WebSocket = realSocket;
+    }
+  });
+
+  test("a restart that takes over a connecting start lets that start settle", async () => {
+    const realFetch = globalThis.fetch;
+    const realSocket = globalThis.WebSocket;
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ ticket: "m/1", session: "w1" }), {
+        status: 200,
+      })) as unknown as typeof fetch;
+    globalThis.WebSocket = FakeSocket as unknown as typeof WebSocket;
+    setShellTransport(new HubTransport("https://rc.example.com"));
+    try {
+      const events: TransportEvent[] = [];
+      const remote = new MachineTransport("mac-studio", "Mac Studio");
+      const opening = FakeSocket.next();
+      const first = remote.start((event) => events.push(event));
+      const connecting = await opening;
+      expect(connecting.onmessage).not.toBeNull();
+      const second = FakeSocket.next();
+      const restarted = remote.restart();
+      await first;
+      const next = await second;
+      expect(next).not.toBe(connecting);
+      next.onmessage?.({ data: '{"type":"acp_opened"}' });
+      await restarted;
+      expect(events).toEqual([{ type: "open", engine: "Mac Studio" }]);
     } finally {
       setShellTransport(null);
       globalThis.fetch = realFetch;

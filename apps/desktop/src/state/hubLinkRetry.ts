@@ -8,23 +8,29 @@ async function waitMs(ms: number): Promise<void> {
 /**
  * Keep restarting a dropped hub link until `stillWanted` turns false (the socket opened again, the
  * machine was removed) or the returned function is called. `restart` settles when the socket opened
- * or closed again, so this loop never polls: it waits out a backoff between attempts.
+ * or closed again, so this loop never polls: it waits out a backoff between attempts. `onDone` runs
+ * once the loop is over, however it ended, so the caller can drop what it kept for it.
  */
 export function startHubLinkRetry(options: {
   restart: () => Promise<void>;
   stillWanted: () => boolean;
   wait?: (ms: number) => Promise<void>;
+  onDone?: () => void;
 }): () => void {
   const wait = options.wait ?? waitMs;
   let stopped = false;
   const wanted = () => !stopped && options.stillWanted();
   void (async () => {
     let attempt = 0;
-    while (wanted()) {
-      await options.restart().catch(() => undefined);
-      if (!wanted()) return;
-      await wait(HUB_LINK_WAITS_MS[Math.min(attempt, HUB_LINK_WAITS_MS.length - 1)] ?? 15_000);
-      attempt += 1;
+    try {
+      while (wanted()) {
+        await options.restart().catch(() => undefined);
+        if (!wanted()) return;
+        await wait(HUB_LINK_WAITS_MS[Math.min(attempt, HUB_LINK_WAITS_MS.length - 1)] ?? 15_000);
+        attempt += 1;
+      }
+    } finally {
+      options.onDone?.();
     }
   })();
   return () => {

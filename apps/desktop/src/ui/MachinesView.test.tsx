@@ -1,6 +1,9 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Tooltip } from "radix-ui";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { HubTransport, type Transport } from "../acp/transport";
+import { setShellTransport } from "../lib/shell";
 import type { Machine } from "../state/machines";
 import { MachinesView, PeerLine } from "./MachinesView";
 
@@ -20,13 +23,23 @@ const ONLINE_STUDIO: Machine = {
   lastConnectedAt: "2026-12-04T10:00:00Z",
 };
 
+/** The app's own shell: the commands machine pairing needs are here. */
+const APP = { call: async () => ({}) } as unknown as Transport;
+/** The hub's web app: no native helper, so pairing cannot run there. */
+const hub = () => new HubTransport("https://rc.example.com");
+
+beforeEach(() => setShellTransport(APP));
+afterEach(() => setShellTransport(null));
+
+function render(node: ReactNode): string {
+  return renderToStaticMarkup(<Tooltip.Provider>{node}</Tooltip.Provider>);
+}
+
 function renderPeer(machine: Machine, count = 3, local = "1.62.0"): string {
-  return renderToStaticMarkup(
-    <Tooltip.Provider>
-      <ul>
-        <PeerLine machine={machine} count={count} now={Date.parse("2026-12-04T10:05:00Z")} local={local} />
-      </ul>
-    </Tooltip.Provider>,
+  return render(
+    <ul>
+      <PeerLine machine={machine} count={count} now={Date.parse("2026-12-04T10:05:00Z")} local={local} />
+    </ul>,
   );
 }
 
@@ -73,12 +86,15 @@ describe("MachinesView", () => {
   });
 
   test("renders Add machine button and empty-fleet onboarding row", () => {
-    const html = renderToStaticMarkup(
-      <Tooltip.Provider>
-        <MachinesView />
-      </Tooltip.Provider>,
-    );
+    const html = render(<MachinesView />);
     expect(html).toContain("Add machine");
     expect(html).toContain("Connect another machine");
+  });
+
+  test("the hub's web app offers no action that only the app's shell can do", () => {
+    setShellTransport(hub());
+    expect(render(<MachinesView />)).not.toContain("Add machine");
+    expect(renderPeer({ ...ONLINE_STUDIO, state: "needsPairing" })).not.toContain("Pair again");
+    expect(renderPeer({ ...ONLINE_STUDIO, state: "needsPairing" })).toContain("Needs pairing");
   });
 });

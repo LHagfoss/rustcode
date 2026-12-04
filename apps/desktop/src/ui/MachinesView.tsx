@@ -6,7 +6,7 @@
 
 import { type ReactNode, useEffect, useState } from "react";
 import { currentPlatform } from "../lib/platform";
-import { hasMachines } from "../lib/shell";
+import { hasMachines, hasShell } from "../lib/shell";
 import { formatBytes, formatUptime, useMachineStats } from "../state/machineStats";
 import {
   askMachine,
@@ -275,6 +275,7 @@ export function PeerLine({
   const online = machine.state === "connected";
   const outdated = machineOutdated(machine.version, local);
   const recovery = updating ? null : machineRecovery(machine);
+  const canPair = hasShell();
   const name = machineName(machine);
   const address = machine.route?.address ?? machine.routes[0]?.address;
   const offlineFacts = [
@@ -315,18 +316,20 @@ export function PeerLine({
             </Action>
           )}
           {recovery === "pair" ? (
-            <Action
-              size="sm"
-              prominent
-              disabled={!address}
-              onClick={() => {
-                if (!address) return;
-                void askMachine(address, name);
-                setAddMachineOpen(true);
-              }}
-            >
-              Pair again
-            </Action>
+            canPair && (
+              <Action
+                size="sm"
+                prominent
+                disabled={!address}
+                onClick={() => {
+                  if (!address) return;
+                  void askMachine(address, name);
+                  setAddMachineOpen(true);
+                }}
+              >
+                Pair again
+              </Action>
+            )
           ) : recovery ? (
             <Action
               size="sm"
@@ -407,9 +410,11 @@ export function MachinesView() {
               <Action size="sm" quiet onClick={() => openSettings("machines")}>
                 Manage
               </Action>
-              <Action size="sm" prominent onClick={() => setAddMachineOpen(true)}>
-                Add machine
-              </Action>
+              {hasShell() && (
+                <Action size="sm" prominent onClick={() => setAddMachineOpen(true)}>
+                  Add machine
+                </Action>
+              )}
             </div>
           </div>
           <div className="@container overflow-hidden rounded-xl border border-border bg-surface">
@@ -458,16 +463,18 @@ export function MachinesView() {
                       Pair a Mac, Linux box, or VPS over connect code, SSH, or LAN to run threads there.
                     </div>
                   </div>
-                  <Action size="sm" onClick={() => setAddMachineOpen(true)}>
-                    Add machine
-                  </Action>
+                  {hasShell() && (
+                    <Action size="sm" onClick={() => setAddMachineOpen(true)}>
+                      Add machine
+                    </Action>
+                  )}
                 </li>
               )}
             </ul>
           </div>
         </div>
       </div>
-      {!settingsOpen && (
+      {!settingsOpen && hasShell() && (
         <AddMachineDialog open={addOpen} onOpenChange={setAddMachineOpen} local={localVersion} />
       )}
     </main>
