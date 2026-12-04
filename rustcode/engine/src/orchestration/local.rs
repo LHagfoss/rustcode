@@ -26,6 +26,7 @@ use tokio_util::sync::CancellationToken;
 
 use rustcode_core::ChatMessage;
 
+mod machines;
 mod thread_reads;
 
 /// One `read_session` page, as the app pages it.
@@ -1088,6 +1089,43 @@ async fn list_machines(_args: &Value) -> Value {
                 "no saved route answered a TCP connect"
             });
         }
+        let capacity = reported(&machine.host_id);
+        let route_facts: Vec<machines::RouteFacts> = machine
+            .routes
+            .iter()
+            .zip(routes.iter())
+            .map(|(saved_route, row)| machines::RouteFacts {
+                kind: saved_route.kind.as_str(),
+                address: saved_route.address.as_str(),
+                outcome: row["probe"]["result"].as_str(),
+                latency_ms: row["probe"]["latency_ms"].as_u64(),
+                tested_at: row["probe"]["tested_at"].as_str(),
+                last_connected_at: machine.last_connected_at.as_deref(),
+            })
+            .collect();
+        let facts = machines::MachineFacts {
+            listed: machines::Listed::Paired,
+            paused: machine.paused,
+            routes: route_facts,
+            probed: true,
+            last_connected_at: machine.last_connected_at.as_deref(),
+            capacity: None,
+        };
+        if let Value::Object(dimensions) = machines::dimensions(&facts, now) {
+            for (name, value) in dimensions {
+                row[name] = value;
+            }
+        }
+        if let Some(capacity) = capacity {
+            row["analytics"] = json!({
+                "state": if capacity["stale"] == json!(true) { "stale" } else { "fresh" },
+                "as_of": capacity["at"],
+                "age_secs": capacity["age_secs"],
+                "reason": "its own capacity report, which an unreachable machine cannot refresh",
+            });
+            row["capacity"] = capacity;
+        }
+        let _ = &machine.host_id;
         if machine.paused {
             row["paused"] = json!(true);
         }
@@ -1127,6 +1165,22 @@ async fn list_machines(_args: &Value) -> Value {
                 "platform": peer.platform,
                 "state": "known",
             });
+            let last_seen = peer
+                .last_seen_at
+                .map(|seen| seen.to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
+            let facts = machines::MachineFacts {
+                listed: machines::Listed::FleetOnly,
+                paused: false,
+                routes: Vec::new(),
+                probed: false,
+                last_connected_at: last_seen.as_deref(),
+                capacity: None,
+            };
+            if let Value::Object(dimensions) = machines::dimensions(&facts, now) {
+                for (name, value) in dimensions {
+                    row[name] = value;
+                }
+            }
             if let Some(version) = peer.version {
                 row["version"] = json!(version);
             }
