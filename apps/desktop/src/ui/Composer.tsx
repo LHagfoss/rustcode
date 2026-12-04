@@ -1405,6 +1405,7 @@ export const Composer = memo(function Composer({
                   </Tooltip>
                 )
               )}
+              {running && stopArmedAt !== null && <StopConfirmHint />}
               {running ? (
                 <Tooltip
                   {...tooltipBelowCard}
@@ -1445,7 +1446,6 @@ export const Composer = memo(function Composer({
               )}
             </div>
           </div>
-          {stopArmedAt !== null && <StopConfirmHint />}
         </div>
       </div>
       <ComposerStrip
