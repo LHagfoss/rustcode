@@ -1,0 +1,262 @@
+//! The thread and project listings, which count thread folders and page by
+//! cursor (issue 4856). Split out of `local.rs`, which keeps the dispatch.
+
+use std::path::Path;
+
+use serde_json::{Value, json};
+
+use super::{
+    LOCAL_MACHINE_ID, error, local_machine, local_name, project_of, reach_of, reach_refused,
+    read_across_projects, same_project, updated_at,
+};
+use crate::threads::inventory;
+
+/// `list_sessions`: the caller's project's threads, or every project's, newest
+/// first and without transcripts, one page at a time with the counts behind it
+/// (issue 4856). The page never cuts at fifty without saying so: `total`,
+/// `matching`, `has_more` and `next` say what the scope holds and how to see
+/// the rest. A whole-store read follows the cross-project setting even with no
+/// app attached, so a closed app never widens it (#3422).
+fn list_sessions(session_id: &str, args: &Value) -> Value {
+    if let Err(remote) = local_machine(args) {
+        return remote;
+    }
+    let all_projects = args
+        .get("all_projects")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    if all_projects && !read_across_projects() {
+        return error("not_allowed", reach_refused());
+    }
+    let (filter, limit) = match read_filters(args) {
+        Ok(read) => read,
+        Err(why) => return error("invalid", why),
+    };
+    let caller = crate::sessions::session_meta_by_id(session_id);
+    let caller_reach = caller.as_ref().map(|meta| reach_of(session_id, meta));
+    let mut scope: Vec<inventory::Entry> = Vec::new();
+    let mut worktrees: HashMap<String, Value> = HashMap::new();
+    for meta in crate::sessions::list_sessions() {
+        let Some(id) = crate::sessions::session_id_from_path(&meta.path) else {
+            continue;
+        };
+        if id == session_id {
+            continue;
+        }
+        let parent = crate::sessions::load_session_parent(&id)
+            .and_then(|parent| parent.id)
+            .is_some_and(|parent| parent == session_id);
+        if !all_projects {
+            let reach = reach_of(&id, &meta);
+            if !same_project(caller_reach.as_deref(), &reach) && !parent {
+                continue;
+            }
+        }
+        if let Some(worktree) = crate::worktrees::list_meta(&id) {
+            worktrees.insert(id.clone(), worktree);
+        }
+        scope.push(entry_of(&id, &meta, worktrees.contains_key(&id)));
+    }
+    inventory::newest_first(&mut scope);
+    let counts = inventory::Counts::of(&scope, &filter);
+    let matching: Vec<inventory::Entry> = scope
+        .into_iter()
+        .filter(|entry| filter.matches(entry))
+        .collect();
+    let paged = match inventory::page_by(
+        &matching,
+        |entry| entry.id.as_str(),
+        args.get("after").and_then(Value::as_str),
+        limit,
+    ) {
+        Ok(paged) => paged,
+        Err(why) => return error("invalid", why),
+    };
+    let sessions: Vec<Value> = matching[paged.start..paged.end]
+        .iter()
+        .map(|entry| {
+            let mut row = json!({
+                "session_id": entry.id,
+                "title": entry.title,
+                "working": entry.execution == inventory::Execution::Running
+                    || entry.execution == inventory::Execution::NeedsInput,
+                "lifecycle": entry.lifecycle.as_str(),
+                "execution": entry.execution.as_str(),
+                "harness": entry.harness,
+            });
+            row["status"] = json!(merged_status(entry));
+            if all_projects {
+                row["project"] = json!(entry.project);
+            }
+            if !entry.updated_at.is_empty() {
+                row["updated_at"] = json!(entry.updated_at);
+            }
+            if let Some(worktree) = worktrees.get(&entry.id) {
+                row["worktree"] = worktree.clone();
+            }
+            row
+        })
+        .collect();
+    json!({
+        "machine": local_name(),
+        "machine_id": LOCAL_MACHINE_ID,
+        "sessions": sessions,
+        "total": counts.matching,
+        "returned": sessions.len(),
+        "has_more": paged.has_more,
+        "next": paged.next,
+        "counts": counts.to_json(),
+    })
+}
+
+/// `status` as the tools stated it before lifecycle and execution were told
+/// apart: settling wins over what the turn does, as the app shows it.
+fn merged_status(entry: &inventory::Entry) -> &'static str {
+    match entry.lifecycle {
+        inventory::Lifecycle::Settled => "done",
+        inventory::Lifecycle::Review => "review",
+        inventory::Lifecycle::Active => entry.execution.as_str(),
+    }
+}
+
+/// What a read narrows the inventory to, and how many rows it may return.
+fn read_filters(args: &Value) -> Result<(inventory::Filter, usize), String> {
+    let words: Vec<String> = args
+        .get("query")
+        .and_then(Value::as_str)
+        .map(|query| {
+            query
+                .to_lowercase()
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+    let named = |key: &str| {
+        args.get(key)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+    };
+    let lifecycle = match named("lifecycle") {
+        None => None,
+        Some(name) => Some(inventory::Lifecycle::parse(name).ok_or_else(|| {
+            format!(
+                "lifecycle must be one of {:?}",
+                inventory::Lifecycle::VALUES
+            )
+        })?),
+    };
+    let execution = match named("execution") {
+        None => None,
+        Some(name) => Some(inventory::Execution::parse(name).ok_or_else(|| {
+            format!(
+                "execution must be one of {:?}",
+                inventory::Execution::VALUES
+            )
+        })?),
+    };
+    let flag = |key: &str| args.get(key).and_then(Value::as_bool).unwrap_or(true);
+    Ok((
+        inventory::Filter::named(
+            words,
+            lifecycle,
+            execution,
+            flag("include_children"),
+            flag("include_worktrees"),
+            flag("include_unassigned"),
+        ),
+        inventory::limit(args.get("limit").and_then(Value::as_u64))?,
+    ))
+}
+
+/// One thread as the inventory states it, read from its folder and status.
+fn entry_of(
+    session_id: &str,
+    meta: &crate::sessions::SessionMeta,
+    worktree: bool,
+) -> inventory::Entry {
+    inventory::Entry {
+        id: session_id.to_owned(),
+        title: meta.title.clone(),
+        project: project_of(session_id, meta),
+        lifecycle: crate::threads::status::lifecycle(session_id),
+        execution: crate::threads::status::execution(session_id),
+        child: crate::sessions::load_session_parent(session_id)
+            .and_then(|parent| parent.id)
+            .is_some(),
+        worktree,
+        harness: crate::harness::store::load(session_id)
+            .map(|record| record.harness)
+            .unwrap_or_else(|| crate::harness::BUILTIN_ID.to_owned()),
+        updated_at: updated_at(meta).unwrap_or_default(),
+    }
+}
+
+/// The most threads `search_sessions` returns, as the app's.
+const MAX_SEARCH_HITS: usize = 30;
+
+/// `search_sessions`: threads whose title or text matches, newest first, with
+/// a snippet of what was said. Like `list_sessions`, it covers the caller's
+/// project unless `all_projects` is set, and a whole-store search follows the
+
+/// `list_projects`: the projects this computer has threads in, most recently
+/// updated first, with how many threads each has and whether one is running.
+/// The app also lists folders it registered before their first thread; with
+/// no app, only a project with a thread shows. One page at a time, with the
+/// counts behind it, so a fleet of projects is never cut at fifty silently
+/// (issue 4856).
+fn list_projects(args: &Value) -> Value {
+    if let Err(remote) = local_machine(args) {
+        return remote;
+    }
+    let limit = match inventory::limit(args.get("limit").and_then(Value::as_u64)) {
+        Ok(limit) => limit,
+        Err(why) => return error("invalid", why),
+    };
+    let mut entries: Vec<inventory::Entry> = Vec::new();
+    for meta in crate::sessions::list_sessions() {
+        let Some(id) = crate::sessions::session_id_from_path(&meta.path) else {
+            continue;
+        };
+        let worktree = crate::worktrees::list_meta(&id).is_some();
+        let mut entry = entry_of(&id, &meta, worktree);
+        if entry.project == "/" {
+            entry.project.clear();
+        }
+        entries.push(entry);
+    }
+    let projects = inventory::projects_of(&entries);
+    let paged = match inventory::page_by(
+        &projects.rows,
+        |row| row.path.as_str(),
+        args.get("after").and_then(Value::as_str),
+        limit,
+    ) {
+        Ok(paged) => paged,
+        Err(why) => return error("invalid", why),
+    };
+    let listed: Vec<Value> = projects.rows[paged.start..paged.end]
+        .iter()
+        .map(|row| {
+            let name = Path::new(&row.path)
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_else(|| row.path.clone());
+            json!({
+                "path": row.path,
+                "name": name,
+                "threads": row.threads,
+                "working": row.working,
+            })
+        })
+        .collect();
+    json!({
+        "projects": listed,
+        "total": projects.rows.len(),
+        "returned": listed.len(),
+        "has_more": paged.has_more,
+        "next": paged.next,
+        "counts": projects.to_counts(listed.len()),
+    })
+}

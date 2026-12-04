@@ -9,8 +9,8 @@ fn orchestration_unavailable(_args: &Value) -> Result<String, String> {
 /// message goes, and runs it as an attributed turn of the target thread.
 pub const LIST_SESSIONS: Tool = Tool {
     name: crate::orchestration::LIST_SESSIONS,
-    description: "List the user's threads, newest first: id, title, project, last update, the machine it runs on and whether one is working. Pass `machine` for one paired computer's threads. Reads no transcripts. This project's threads by default, every project's with all_projects. It answers what the user has been working on and which threads exist, so ask it instead of looking for RustCode's data elsewhere.",
-    arguments: r#"{"query": "optional words in the title", "all_projects": false}"#,
+    description: "List the user's threads: id, title, project, last update, lifecycle, execution, the machine each runs on and whether one is working. Pass `machine` for one paired computer's threads. Reads no transcripts. This project's threads by default, every project's with all_projects. One page at a time: the answer carries total, returned, has_more, next and counts, so never assume the rows are all of them. Narrow with lifecycle (active, review, settled) and execution (idle, running, needs_input, stalled), which are different questions: a settled thread can still be running. It answers what the user has been working on and which threads exist, so ask it instead of looking for RustCode's data elsewhere.",
+    arguments: r#"{"query": "optional words in the title", "all_projects": false, "lifecycle": "settled", "limit": 50}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
     schema: || {
@@ -19,6 +19,13 @@ pub const LIST_SESSIONS: Tool = Tool {
             "properties": {
                 "query": {"type": "string"},
                 "all_projects": {"type": "boolean", "description": "Every project's threads, with each thread's project path"},
+                "lifecycle": {"type": "string", "enum": crate::threads::inventory::Lifecycle::VALUES, "description": "What the user decided about the thread: active, review or settled"},
+                "execution": {"type": "string", "enum": crate::threads::inventory::Execution::VALUES, "description": "What its turn does now: idle, running, needs_input or stalled"},
+                "include_children": {"type": "boolean", "description": "Include threads another thread started (default true)"},
+                "include_worktrees": {"type": "boolean", "description": "Include threads working in a worktree (default true)"},
+                "include_unassigned": {"type": "boolean", "description": "Include threads with no project folder (default true)"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": crate::threads::inventory::MAX_PAGE, "description": "Rows in this page; 50 when omitted"},
+                "after": {"type": "string", "minLength": 1, "description": "The next token an earlier page returned"},
                 "machine": {"type": "string"}
             },
             "additionalProperties": false
@@ -437,14 +444,16 @@ pub const ORGANIZE_THREADS: Tool = Tool {
 
 pub const LIST_PROJECTS: Tool = Tool {
     name: crate::orchestration::LIST_PROJECTS,
-    description: "List the projects the user has threads in, newest first, at most 50: path, name, how many threads each has and whether any is working. Ask it when the user asks what they have been working on or where a thread lives. Use a path as start_session's project and all_projects on list_sessions and search_sessions. Pass `machine` for another paired computer's projects, each with its git remote.",
-    arguments: r#"{}"#,
+    description: "List the projects the user has threads in, newest first: path, name, how many threads each has and whether any is working. One page at a time: the answer carries total, returned, has_more, next and counts, so never assume the rows are all of them. counts also reports the threads no project row holds (unassigned_threads, for a thread with no project folder). Ask it when the user asks what they have been working on or where a thread lives. Use a path as start_session's project and all_projects on list_sessions and search_sessions. Pass `machine` for another paired computer's projects, each with its git remote.",
+    arguments: r#"{"limit": 50}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
     schema: || {
         serde_json::json!({
             "type": "object",
             "properties": {
+                "limit": {"type": "integer", "minimum": 1, "maximum": crate::threads::inventory::MAX_PAGE, "description": "Rows in this page; 50 when omitted"},
+                "after": {"type": "string", "minLength": 1, "description": "The next token an earlier page returned"},
                 "machine": {"type": "string"}
             },
             "required": [],
@@ -966,7 +975,7 @@ pub const QUERY_DATA: Tool = Tool {
     name: crate::orchestration::QUERY_DATA,
     description: concat!(
         "Run one read-only SQL statement (SQLite) over what RustCode recorded, for questions thread_usage cannot answer: which tools fail, an exit code, a day's turns. At most 1000 rows. ",
-        "Tables: threads(id, title, project, harness, model, created_at); turns(thread_id, started_at, finished_at, harness, model, input_tokens, output_tokens, cached_tokens, cache_write_tokens, cost_usd, tool_calls, status, duration_ms, context_tokens, context_window, stop_reason, error_kind), Codex input includes cached; approvals(thread_id, tool_name, decision); tool_calls(thread_id, turn_id, tool_name, harness_tool, success, exit_code, at, duration_ms, output_bytes, truncated, mcp_server, command_name, error_kind), harness_tool is the harness's own name; compactions(thread_id, harness, model, at, duration_ms, trigger, mode, tokens_before, tokens_after, count, success, source), trigger is auto_context, manual, cache_expiry or harness_auto; thread_links; thread_outcomes (linked PR per thread); daily_usage, daily_compactions, tool_failure_rates, turn_latency_daily, pr_outcomes_by_model views; provider_requests(thread_id, started_at, status_code, error_kind, request_payload_json); harness_rpc_messages(thread_id, direction, method, at, latency_ms, payload_json); operational_events(thread_id, sequence, event_type, at, fields_json). Raw payloads are NULL unless captured. Unreported tokens/cost are NULL, never guessed. Needs \"Let agents read threads in other projects\" on. ",
+        "Tables: threads(id, title, project, harness, model, parent_id, machine, account, created_at, updated_at, settled_at, branch, pull_request, pull_request_state), where settled_at is set when the user settled it and project is the folder recorded at turn time (a worktree's own folder, not its repository), so this table can count more threads than list_sessions and group them differently: docs/data-store.md explains both; turns(thread_id, started_at, finished_at, harness, model, input_tokens, output_tokens, cached_tokens, cache_write_tokens, cost_usd, tool_calls, status, duration_ms, context_tokens, context_window, stop_reason, error_kind), Codex input includes cached; approvals(thread_id, tool_name, decision); tool_calls(thread_id, turn_id, tool_name, harness_tool, success, exit_code, at, duration_ms, output_bytes, truncated, mcp_server, command_name, error_kind), harness_tool is the harness's own name; compactions(thread_id, harness, model, at, duration_ms, trigger, mode, tokens_before, tokens_after, count, success, source), trigger is auto_context, manual, cache_expiry or harness_auto; thread_links; thread_outcomes (linked PR per thread); daily_usage, daily_compactions, tool_failure_rates, turn_latency_daily, pr_outcomes_by_model views; provider_requests(thread_id, started_at, status_code, error_kind, request_payload_json); harness_rpc_messages(thread_id, direction, method, at, latency_ms, payload_json); operational_events(thread_id, sequence, event_type, at, fields_json). Raw payloads are NULL unless captured. Unreported tokens/cost are NULL, never guessed. Needs \"Let agents read threads in other projects\" on. ",
         "This computer's store only (`machine`; `other_machines` lists the rest): for one, run `rc data query \"<sql>\"` there with run_machine_command. Harnesses run outside RustCode are never recorded."
     ),
     arguments: r#"{"sql": "SELECT tool_name, COUNT(*) FROM tool_calls WHERE success = 0 GROUP BY 1 ORDER BY 2 DESC", "limit": 50}"#,

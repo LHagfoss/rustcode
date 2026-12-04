@@ -802,7 +802,7 @@ async function perform(
       if (machine.host) {
         const down = machineUnavailable(machine);
         if (down) return failureJson(down);
-        return sessionsOnMachine(machine, caller, call.query, call.allProjects);
+        return sessionsOnMachine(machine, caller, call.query, call.allProjects, call);
       }
       if (call.allProjects && !acrossProjects()) return reachRefused();
       const listed = listSessions(
@@ -810,9 +810,12 @@ async function perform(
         caller,
         call.query,
         call.allProjects || callerHost !== LOCAL_HOST,
+        call,
       );
+      if (listed.error) return listed;
       return {
         ...machineFields(machine),
+        ...listed,
         sessions: (Array.isArray(listed.sessions) ? listed.sessions : []).map((entry) => ({
           ...(obj(entry) ?? {}),
           ...machineFields(machine),
@@ -916,7 +919,7 @@ async function perform(
     case "list_projects": {
       const machine = checkedMachine(call.machine, callerHost);
       if (isFailure(machine)) return failureJson(machine);
-      return await projectsOnMachine(machine);
+      return await projectsOnMachine(machine, call);
     }
     case "read_project": {
       const machine = checkedMachine(call.machine, callerHost);

@@ -3,6 +3,8 @@ import { threadReference } from "../lib/deepLinks";
 import { MAX_ATTACHMENT_FILES } from "./attachments";
 import type { PermissionMode } from "./permissions";
 import { snoozeAt } from "./snooze";
+import type { Execution as InventoryExecution, Lifecycle as InventoryLifecycle } from "./threadInventory";
+import { DEFAULT_PAGE, EXECUTIONS, LIFECYCLES, limitOf } from "./threadInventory";
 
 // The orchestration tool calls a thread can make (`Call`), checked and parsed from the MCP
 // arguments (`parseCall`, `parseSchedule`). Split out of orchestration.ts, which re-exports it.
@@ -54,7 +56,19 @@ export interface HarnessChoice {
 }
 
 export type Call =
-  | { tool: "list_sessions"; query: string; allProjects: boolean; machine?: string }
+  | {
+      tool: "list_sessions";
+      query: string;
+      allProjects: boolean;
+      limit?: number;
+      after?: string;
+      lifecycle?: InventoryLifecycle;
+      execution?: InventoryExecution;
+      includeChildren?: boolean;
+      includeWorktrees?: boolean;
+      includeUnassigned?: boolean;
+      machine?: string;
+    }
   | { tool: "read_session"; target: string; lastTurns: number; offset: number; machine?: string }
   /** `attachments` are absolute paths, under the caller's project or worktree. */
   | {
@@ -148,7 +162,7 @@ export type Call =
       /** `true` settles the threads, `false` brings them back. */
       archived?: boolean;
     }
-  | { tool: "list_projects"; machine?: string }
+  | { tool: "list_projects"; limit?: number; after?: string; machine?: string }
   | { tool: "list_pull_requests"; state: PullStateChoice; machine?: string }
   | {
       tool: "read_activity";
@@ -333,19 +347,74 @@ function sessionReference(value: unknown): string | undefined {
   return typeof value === "string" ? threadReference(value) : undefined;
 }
 
+/** The paging and filter fields of `list_sessions`, or the refusal they earn. */
+function sessionPage(args: JsonObject): SessionPageFields | { error: Failure } {
+  const limit = limitOf(args.limit);
+  if (typeof limit !== "number") {
+    return { error: failure("invalid", limit.error) };
+  }
+  const one = <T extends string>(key: string, allowed: T[]): T | undefined | Failure => {
+    const value = s(args[key])?.trim();
+    if (!value) return undefined;
+    return allowed.includes(value as T)
+      ? (value as T)
+      : failure("invalid", `${key} must be one of ${allowed.join(", ")}`);
+  };
+  const lifecycle = one("lifecycle", LIFECYCLES);
+  if (lifecycle && typeof lifecycle === "object") return { error: lifecycle };
+  const execution = one("execution", EXECUTIONS);
+  if (execution && typeof execution === "object") return { error: execution };
+  const field = (key: string) => {
+    const value = args[key];
+    if (value === undefined || value === null) return undefined;
+    return typeof value === "boolean" ? value : null;
+  };
+  const page: SessionPageFields = {
+    ...(limit === DEFAULT_PAGE ? {} : { limit }),
+    ...(s(args.after)?.trim() ? { after: s(args.after)?.trim() } : {}),
+    ...(lifecycle ? { lifecycle } : {}),
+    ...(execution ? { execution } : {}),
+  };
+  for (const [key, into] of [
+    ["include_children", "includeChildren"],
+    ["include_worktrees", "includeWorktrees"],
+    ["include_unassigned", "includeUnassigned"],
+  ] as const) {
+    const value = field(key);
+    if (value === null) return { error: failure("invalid", `${key} must be true or false`) };
+    if (value !== undefined) page[into] = value;
+  }
+  return page;
+}
+
+/** What a `list_sessions` call narrows and pages by. */
+interface SessionPageFields {
+  limit?: number;
+  after?: string;
+  lifecycle?: InventoryLifecycle;
+  execution?: InventoryExecution;
+  includeChildren?: boolean;
+  includeWorktrees?: boolean;
+  includeUnassigned?: boolean;
+}
+
 /** The call in a request's params, or the failure to answer with. */
 export function parseCall(params: JsonObject): Call | Failure {
   const raw = params.args;
   const args = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const tool = s(params.tool) ?? "";
   switch (tool) {
-    case "list_sessions":
+    case "list_sessions": {
+      const page = sessionPage(args);
+      if ("error" in page) return page.error;
       return {
         tool: "list_sessions",
         query: s(args.query) ?? "",
         allProjects: allProjects(args),
+        ...page,
         ...machineField(args),
       };
+    }
     case "list_harnesses": {
       const harness = s(args.harness)?.trim() || undefined;
       const model = s(args.model)?.trim() || undefined;
@@ -378,8 +447,17 @@ export function parseCall(params: JsonObject): Call | Failure {
       }
       return { tool: "handoff_worktree", target, to: to as HandoffTarget };
     }
-    case "list_projects":
-      return { tool: "list_projects", ...machineField(args) };
+    case "list_projects": {
+      const limit = limitOf(args.limit);
+      if (typeof limit !== "number") return failure("invalid", limit.error);
+      const after = s(args.after)?.trim();
+      return {
+        tool: "list_projects",
+        ...(limit === DEFAULT_PAGE ? {} : { limit }),
+        ...(after ? { after } : {}),
+        ...machineField(args),
+      };
+    }
     case "list_machines":
       return { tool: "list_machines", probe: args.probe === true };
     case "thread_usage": {
