@@ -21,8 +21,6 @@ on:
             - Cargo.lock
             - rustcode/**
             - "!rustcode/**/*.md"
-            - harness/**
-            - "!harness/**/*.md"
             - apps/desktop/src-tauri/**
     workflow_dispatch:
 

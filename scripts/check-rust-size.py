@@ -20,7 +20,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 BASELINE = ROOT / "scripts" / "rust-size-baseline.txt"
 BUDGET = 2000
 SLACK = 100
-ROOTS = ["rustcode", "harness", "src", "apps/desktop/src-tauri/src"]
+ROOTS = ["rustcode", "apps/desktop/src-tauri/src"]
 SKIP_DIRS = {"target", "node_modules", "tests", ".git"}
 
 

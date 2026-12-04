@@ -37,7 +37,7 @@ check() {
     fi
 }
 
-for manifest in Cargo.toml harness/Cargo.toml rustcode/*/Cargo.toml rustcode/core/*/Cargo.toml; do
+for manifest in Cargo.toml rustcode/*/Cargo.toml rustcode/core/*/Cargo.toml; do
     [[ -f "$manifest" ]] || continue
     name="$(sed -n 's/^name = "\(.*\)"$/\1/p' "$manifest" | head -n 1)"
     check "$manifest" "$(manifest_version "$manifest")"

@@ -5,7 +5,7 @@
 RustCode is an agentic development environment (ADE): the app and the `rc`
 CLI that own threads, projects, settings and usage data, and run each thread
 on a harness (Codex, Claude Code, Gemini CLI, OpenCode, Pi, or the optional
-standalone `rustcode` TUI/harness in `harness/`). Query it from an agent with the
+standalone `rustcode` TUI/harness in `rustcode/tui/`). Query it from an agent with the
 `mcp__rustcode__*` tools, `rc threads list --all`, `rc threads path <id>`,
 `rc usage` (tokens and the cost each harness reported) and
 `rc data query "<sql>"` (the local data store, `docs/data-store.md`).
@@ -71,7 +71,7 @@ in the PR which entries applied:
   Settings, the command palette, a keybinding, the sidebar's menus and the
   `rc` CLI.
 - **Clients.** The desktop app (macOS, Linux, Windows shells), the TUI in
-  `harness/`, the `rc` CLI and the phone app (`rustcode-mobile`, over the
+  `rustcode/tui/`, the `rc` CLI and the phone app (`rustcode-mobile`, over the
   remote protocol in `docs/remote-protocol/`).
 - **Harnesses.** Codex, Claude Code, Gemini CLI, OpenCode, Pi and `rustcode`
   each have an adapter. A harness-shaped feature needs a decision per
@@ -121,7 +121,7 @@ Tests run in CI, not locally: building the engine's tests on a laptop took
 about 6. Locally, run only what catches typos in seconds, push, then read
 `gh pr checks <n>` and `gh run view <run> --log-failed`.
 
-- Rust (`rustcode/`, `harness/`, `Cargo.*`): `cargo check --workspace --tests`
+- Rust (`rustcode/`, `Cargo.*`): `cargo check --workspace --tests`
   and `cargo fmt --all -- --check`. Without `--workspace` CLI and harness
   changes pass unchecked. `cargo test` and `cargo nextest` are refused; to
   reproduce a CI failure the log cannot explain, set

@@ -21,7 +21,7 @@ members = [
     # The orchestrator CLI (`rc`) and desktop app sidecar: zero TUI deps.
     "rustcode/cli",
     # The standalone terminal harness (`rustcode`): interactive TUI and built-in agent.
-    "harness",
+    "rustcode/tui",
 ]
 resolver = "3"
 # The Tauri desktop app is its own Cargo workspace (own lockfile and target).

@@ -3,7 +3,7 @@
 RustCode ships two separate binaries:
 
 - **`rc`** (`rustcode/cli`) — the orchestrator CLI and desktop app sidecar (threads, config, harnesses, machines, remote access, background server, usage/data queries, MCP bridges).
-- **`rustcode`** (`harness/`) — the standalone terminal coding agent harness (interactive TUI, `--resume`, `--continue`, `-p`, `--loop`, `--fullscreen`).
+- **`rustcode`** (`rustcode/tui/`) — the standalone terminal coding agent harness (interactive TUI, `--resume`, `--continue`, `-p`, `--loop`, `--fullscreen`).
 
 Every `rc` command, what it does, and what it changes is listed below. Each command takes
 `--help`. Commands that manage RustCode itself (#3821) go through the running

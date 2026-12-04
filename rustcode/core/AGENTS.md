@@ -4,7 +4,7 @@ Follow the [repository instructions](../../AGENTS.md) when working in `rustcode/
 
 ## What this is
 
-Small, focused domain crates extracted from the engine so core edits do not rebuild heavyweight engine or frontend dependencies. None of these crates may depend on `rustcode` (the engine), `rustcode-cli`, `harness`, or any terminal/UI stack.
+Small, focused domain crates extracted from the engine so core edits do not rebuild heavyweight engine or frontend dependencies. None of these crates may depend on `rustcode` (the engine), `rustcode-cli`, `rustcode-harness`, or any terminal/UI stack.
 
 See `docs/architecture.md` for the workspace dependency graph.
 
