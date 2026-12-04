@@ -6,6 +6,7 @@ import { ChevronDown, ChevronRight, ChevronUp } from "./icons";
 import { HiddenDot } from "./ProjectHeader";
 import { cx } from "./primitives";
 import { RollingNumber } from "./RollingNumber";
+import { SIDEBAR_MARK_COLUMN, SIDEBAR_SECTION_LABEL } from "./sidebarRowStyle";
 
 /** The most forks and side chats drawn under one thread's row. */
 export const MAX_BRANCH_ROWS = 6;
@@ -41,28 +42,24 @@ export function ShelfHeader({
       type="button"
       onClick={onToggle}
       aria-expanded={open}
-      className="group/h flex h-8 w-full items-center gap-2 rounded-lg px-3 text-left font-medium text-callout text-fg-muted hover:bg-fill-subtle hover:text-fg"
+      className={cx(
+        "group/h flex h-8 w-full items-center gap-2 px-2 rounded-lg text-left hover:bg-fill-subtle hover:text-fg",
+        SIDEBAR_SECTION_LABEL,
+      )}
     >
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      <span
-        className={cx(
-          "flex shrink-0 transition-opacity duration-200 ease-snappy",
-          open ? "opacity-0" : "opacity-100",
-        )}
-      >
-        <HiddenDot kind={hidden} />
-      </span>
-      <span className="flex shrink-0 items-center gap-1.5">
-        <RollingNumber value={count} className="font-normal text-fg-faint" />
+      <span className={cx(SIDEBAR_MARK_COLUMN, "text-fg-faint")}>
         <ChevronRight
           size={12}
           strokeWidth={2.5}
           className={cx(
-            "shrink-0 text-fg-faint transition-[transform,opacity] duration-200 ease-snappy",
+            "transition-[transform,opacity] duration-200 ease-snappy",
             open && "rotate-90 opacity-0 group-hover/h:opacity-100 group-focus-visible/h:opacity-100",
           )}
         />
       </span>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <HiddenDot kind={open ? undefined : hidden} />
+      <RollingNumber value={count} className="shrink-0 font-normal text-fg-faint" />
     </button>
   );
 }
@@ -107,7 +104,7 @@ function useRevealNewRows(anchor: React.RefObject<HTMLElement | null>, shown: nu
 }
 
 const footButton =
-  "flex h-7 items-center gap-1.5 rounded-md px-2 text-caption text-fg-muted hover:bg-fill-subtle hover:text-fg";
+  "flex h-7 items-center gap-2 rounded-md px-2 text-sub text-fg-muted hover:bg-fill-subtle hover:text-fg";
 
 /**
  * The foot of a long shelf: "Show N more" while rows are left, and "Show less" once it lists
@@ -132,7 +129,7 @@ export function ShelfMore({
   const canLess = expanded;
   if (left <= 0 && !canLess) return null;
   return (
-    <div ref={foot} className="mt-1 flex items-center gap-1 pl-1">
+    <div ref={foot} className="mt-1 flex items-center gap-1 pb-1">
       {left > 0 && (
         <button
           type="button"
@@ -142,7 +139,9 @@ export function ShelfMore({
           }}
           className={footButton}
         >
-          <ChevronDown size={12} strokeWidth={2.5} className="shrink-0" />
+          <span className="flex size-5 shrink-0 items-center justify-center">
+            <ChevronDown size={12} strokeWidth={2.5} />
+          </span>
           Show {Math.min(SHELF_STEP, left)} more
           <span className="text-fg-faint tabular">· {left} left</span>
         </button>
@@ -158,7 +157,9 @@ export function ShelfMore({
           }}
           className={cx(footButton, left > 0 && "ml-auto")}
         >
-          <ChevronUp size={12} strokeWidth={2.5} className="shrink-0" />
+          <span className="flex size-5 shrink-0 items-center justify-center">
+            <ChevronUp size={12} strokeWidth={2.5} />
+          </span>
           Show less
         </button>
       )}
