@@ -1,3 +1,20 @@
+## [v1.62.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.62.0) - 2026-12-04
+
+### Features
+- The composer keeps its colour when focused, floats over the chat, and slides its footer out on hover in a thread. (#4822)
+- Threads on another machine keep working at their access level while the computer showing them sleeps or is offline. (#4823)
+- Windows: the minimize, maximize and close buttons and the sidebar's top buttons now line up with the header's buttons. (#4824)
+- Fix the Windows app freezing and closing like a crash while it installs an update. (#4825)
+- Windows: app updates now also update the bundled engine, so Settings › Machines and other newer features work after updating. (#4826)
+- Opening a subagent the permission check refused now shows why, instead of an empty panel. (#4827)
+- Tool rows in the chat have even padding when hovered, and a failed call's reason is the same size as the rest of the row. (#4828)
+- Fixed: a failed tool row with a long error no longer leaves a wide gap before its chevron. (#4830)
+- A server a terminal started is handed to the background service by itself, machines away for long read Offline instead of Reconnecting, a machine being updated reads Restarting and reconnects as soon as it is back, and server warnings get a Restart server button. (#4831)
+- Fixed `rc worktrees prune` to remove orphaned worktree metadata files and reattach any threads left pointing at deleted worktrees. (#4832)
+- ChatGPT and other hosted agents can merge a thread's pull request with `merge_when_green` again: it now asks for `thread_id` and no longer offers a bare PR number they were refused for. (#4833)
+- Added `rc usage --limits` to show live subscription rate-limit windows across accounts, and allowed combining `--since` with `rc usage --pull-requests`. (#4834)
+- Added machine load pressure warnings across `_rustcode/machine/stats`, the desktop stats card, and a new `rc machines stats [machine]` CLI command. (#4835)
+- The sidebar's Working, Snoozed and Settled shelves open more smoothly, and a long Settled list can be folded back with Show less. (#4836)
 ## [v1.61.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.61.0) - 2026-12-03
 
 ### Features
