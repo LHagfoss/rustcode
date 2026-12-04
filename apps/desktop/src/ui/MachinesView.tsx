@@ -226,7 +226,7 @@ function MachineLine({
           <ChromeButton
             label={`New thread on ${name}`}
             tooltip={`New thread on ${name}`}
-            className="bg-fill-subtle shadow-control"
+            className="bg-fill-subtle"
             onClick={() => startNewThread(undefined, host)}
           >
             <SquarePen size={14} />
@@ -235,7 +235,7 @@ function MachineLine({
         <ChromeButton
           label={`Settings for ${name}`}
           tooltip="Machine settings"
-          className="bg-fill-subtle shadow-control"
+          className="bg-fill-subtle"
           onClick={() => openMachineSettings(settingsId)}
         >
           <Settings size={14} />
