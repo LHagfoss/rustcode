@@ -1563,6 +1563,8 @@ pub(super) async fn stream_request_with_timeouts(
                                                 cached_tokens: cached,
                                                 cache_write_tokens,
                                                 cache_discount,
+                                                reasoning_tokens: observed_reasoning_tokens
+                                                    .map(|r| r as u32),
                                             });
                                         }
 
