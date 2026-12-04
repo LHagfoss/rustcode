@@ -7,6 +7,7 @@
 
 import { memo, useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { useAutoAnimate } from "../lib/useAutoAnimate";
 import { type Attachment, splicePastes } from "../state/compose";
 import {
   isOwnQueued,
@@ -65,11 +66,12 @@ function RowAction({
 
 /** The pictures and files that go with a queued message, above its text. A long paste is in the text. */
 const QueuedAttachments = memo(function QueuedAttachments({ list }: { list: Attachment[] }) {
+  const listRef = useAutoAnimate<HTMLDivElement>();
   const pictures = list.flatMap((a) =>
     a.kind === "image" ? [{ src: `data:${a.mimeType};base64,${a.data}`, alt: a.name }] : [],
   );
   return (
-    <div className="mb-1.5 flex max-w-[80%] flex-wrap justify-end gap-1.5">
+    <div ref={listRef} className="mb-1.5 flex max-w-[80%] flex-wrap justify-end gap-1.5">
       {list.map((a) =>
         a.kind === "image" ? (
           <button

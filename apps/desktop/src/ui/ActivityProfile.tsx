@@ -19,8 +19,9 @@ import {
   shortTokens,
 } from "../state/activityProfile";
 import { formatDuration } from "../state/threadFormat";
-import { Flame } from "./icons";
-import { cx, Skeleton, Tooltip } from "./primitives";
+import { ChevronDown, Flame } from "./icons";
+import { MorphDisclosure, MotionRoot } from "./motion";
+import { cx, Pill, Skeleton, Tooltip } from "./primitives";
 import { Chip, Choice, Group } from "./settingsKit";
 
 const SHADE: Record<ProfileCell["level"], string> = {
@@ -67,12 +68,21 @@ function cellTip(cell: ProfileCell, mode: ProfileMode): string {
 
 export function ActivityProfile({ report, error }: { report: UsageReport | null; error?: string | null }) {
   const [mode, setMode] = useState<ProfileMode>("daily");
+  const [expanded, setExpanded] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ left: false, right: false });
   const rows = report?.rows;
   const summary = useMemo(() => (rows ? profileSummary(rows) : undefined), [rows]);
   const columns = useMemo(() => (rows ? profileWeeks(rows, mode) : []), [rows, mode]);
   const months = useMemo(() => monthLabels(columns), [columns]);
+  const topDays = useMemo(() => {
+    if (!columns.length) return [];
+    return columns
+      .flatMap((week) => week.filter((cell): cell is ProfileCell => Boolean(cell && cell.tokens > 0)))
+      .sort((a, b) => b.tokens - a.tokens)
+      .slice(0, 5);
+  }, [columns]);
+  const topMax = topDays[0]?.tokens ?? 1;
   const loaded = Boolean(rows);
   const syncEdges = useCallback(() => {
     const el = scroller.current;
@@ -221,6 +231,43 @@ export function ActivityProfile({ report, error }: { report: UsageReport | null;
             </div>
           )}
         </div>
+        {topDays.length > 0 && (
+          <div className="border-border border-t px-4 py-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-caption text-fg-muted">Top activity days</span>
+              <Pill size="sm" quiet aria-expanded={expanded} onClick={() => setExpanded((open) => !open)}>
+                {expanded ? "Hide" : "Top days"}
+                <ChevronDown
+                  size={12}
+                  className={cx("transition-transform duration-200 ease-snappy", expanded && "rotate-180")}
+                />
+              </Pill>
+            </div>
+            <MotionRoot>
+              <MorphDisclosure open={expanded}>
+                <div className="flex flex-col gap-1.5 pt-2 pb-1">
+                  {topDays.map((day) => (
+                    <div key={day.day} className="flex items-center gap-3 text-callout">
+                      <span className="w-[104px] shrink-0 text-fg-muted">{longDay(day.day)}</span>
+                      <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-fill-subtle">
+                        <div
+                          className="h-full rounded-full bg-accent transition-[width] duration-300 ease-snappy"
+                          style={{ width: `${Math.max(6, Math.round((day.tokens / topMax) * 100))}%` }}
+                        />
+                      </div>
+                      <span className="w-[72px] shrink-0 text-right font-medium text-fg tabular">
+                        {shortTokens(day.tokens)}
+                      </span>
+                      <span className="w-[64px] shrink-0 text-right text-caption text-fg-faint tabular">
+                        {count(day.turns, "turn")}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </MorphDisclosure>
+            </MotionRoot>
+          </div>
+        )}
       </div>
     </Group>
   );

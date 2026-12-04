@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode, useLayoutEffect, useRef } from "react";
+import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { AppState } from "../state/store";
 import type { LucideIcon } from "./icons";
 import { cx, Tooltip } from "./primitives";
@@ -12,56 +12,12 @@ export interface PanelTab {
   icon: LucideIcon;
 }
 
-/** How long the selection takes to slide to another tab, and the tab's name to unfold. */
 const SLIDE_MS = 220;
 
-const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
-
-interface Span {
+interface MarkBox {
   x: number;
   w: number;
-}
-
-/**
- * Slides the selection's fill from the tab it was on to the one picked, following that tab while
- * its name unfolds, so the fill and the tab land together.
- */
-function useSlidingMark(
-  list: React.RefObject<HTMLDivElement | null>,
-  mark: React.RefObject<HTMLSpanElement | null>,
-  key: string,
-) {
-  const last = useRef<Span | null>(null);
-  useLayoutEffect(() => {
-    const host = list.current;
-    const fill = mark.current;
-    if (!host || !fill || !key) return;
-    const target = (): Span | null => {
-      const tab = host.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-      return tab ? { x: tab.offsetLeft, w: tab.offsetWidth } : null;
-    };
-    const from = last.current;
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const start = performance.now();
-    let frame = 0;
-    const step = (now: number) => {
-      const to = target();
-      if (!to) {
-        fill.style.opacity = "0";
-        return;
-      }
-      const t = from && !still ? Math.min(1, (now - start) / SLIDE_MS) : 1;
-      const e = easeOutCubic(t);
-      const at = from ? { x: from.x + (to.x - from.x) * e, w: from.w + (to.w - from.w) * e } : to;
-      fill.style.opacity = "1";
-      fill.style.transform = `translateX(${at.x}px)`;
-      fill.style.width = `${at.w}px`;
-      last.current = at;
-      if (t < 1) frame = requestAnimationFrame(step);
-    };
-    step(start);
-    return () => cancelAnimationFrame(frame);
-  }, [list, mark, key]);
+  ready: boolean;
 }
 
 /** One view's tab: its icon alone, and its name unfolding beside it while it is the one showing. */
@@ -82,7 +38,7 @@ function PanelTabButton({ tab, active, onSelect }: { tab: PanelTab; active: bool
       >
         <Icon size={14} className="shrink-0" />
         <span
-          className="grid transition-[grid-template-columns,opacity] ease-snappy"
+          className="grid transition-[grid-template-columns,opacity] ease-spring"
           style={{
             gridTemplateColumns: active ? "1fr" : "0fr",
             opacity: active ? 1 : 0,
@@ -99,8 +55,8 @@ function PanelTabButton({ tab, active, onSelect }: { tab: PanelTab; active: bool
 }
 
 /**
- * The panel's tab row: a fill slides between the tabs as the view changes, and the picked tab's
- * name unfolds while the one left folds away. `end` stands at the row's far end (the toggle).
+ * The panel's tab row: a GPU-composited spring pill glides between tabs as the view changes,
+ * and the picked tab's name unfolds while the previous one folds away.
  */
 export function PanelTabs({
   tabs,
@@ -119,9 +75,29 @@ export function PanelTabs({
   endInset?: number;
 }) {
   const list = useRef<HTMLDivElement>(null);
-  const mark = useRef<HTMLSpanElement>(null);
+  const [mark, setMark] = useState<MarkBox | null>(null);
   const activeLabel = tabs.find((t) => t.kind === active)?.label ?? "";
-  useSlidingMark(list, mark, `${active}:${activeLabel}:${tabs.length}`);
+  const sig = `${active}:${activeLabel}:${tabs.length}`;
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure active tab geometry on tab change
+  useLayoutEffect(() => {
+    const host = list.current;
+    if (!host) return;
+    const sync = () => {
+      const tab = host.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      if (!tab) return setMark(null);
+      setMark((prev) => ({ x: tab.offsetLeft, w: tab.offsetWidth, ready: prev !== null }));
+    };
+    sync();
+    const observer = new ResizeObserver(sync);
+    for (const child of host.children) {
+      if (child instanceof HTMLElement && child.getAttribute("role") === "tab") {
+        observer.observe(child);
+      }
+    }
+    return () => observer.disconnect();
+  }, [sig]);
+
   return (
     <div
       data-tauri-drag-region
@@ -131,11 +107,16 @@ export function PanelTabs({
       style={{ height, ...(endInset ? { paddingRight: endInset } : null) } as CSSProperties}
     >
       <div ref={list} className="relative flex min-w-0 items-center gap-0.5">
-        <span
-          ref={mark}
-          aria-hidden
-          className="pointer-events-none absolute top-0 left-0 h-7 rounded-full bg-fill opacity-0"
-        />
+        {mark && (
+          <span
+            aria-hidden
+            className={cx(
+              "pointer-events-none absolute top-0 left-0 h-7 rounded-full bg-fill",
+              mark.ready && "transition-[transform,width] duration-200 ease-spring",
+            )}
+            style={{ transform: `translateX(${mark.x}px)`, width: mark.w }}
+          />
+        )}
         {tabs.map((tab) => (
           <PanelTabButton
             key={tab.kind}

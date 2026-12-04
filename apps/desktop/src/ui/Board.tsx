@@ -16,7 +16,9 @@ import { RiskBadge } from "./AttentionCards";
 import { DelegateTree, useDelegateCosts } from "./DelegateTree";
 import { CircleCheck, Eye, GitBranch, Undo2 } from "./icons";
 import { ViewHeader } from "./MainHeader";
+import { AnimatePresence, LayoutGroup, MotionRoot, m, SPRING_MORPH } from "./motion";
 import { cx, Pill, Tooltip } from "./primitives";
+import { RollingNumber } from "./RollingNumber";
 import { StatusIcon } from "./Status";
 
 export { ViewHeader };
@@ -47,13 +49,21 @@ function Card({
   const risk = request && !request.question ? assessApproval(request, session.cwd ?? "") : null;
   const wt = session.worktree;
   return (
-    <div
+    <m.div
+      layout
+      layoutId={`board-card-${session.id}`}
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.96 }}
+      transition={SPRING_MORPH}
       draggable
       onDragStart={(e) => {
-        e.dataTransfer.setData("text/rustcode-thread", session.id);
-        e.dataTransfer.effectAllowed = "move";
+        const dt = (e as unknown as React.DragEvent<HTMLDivElement>).dataTransfer;
+        if (!dt) return;
+        dt.setData("text/rustcode-thread", session.id);
+        dt.effectAllowed = "move";
       }}
-      className="group relative rounded-lg bg-surface-2 p-3 transition-[background-color,box-shadow] duration-150 ease-out hover:bg-surface-3 hover:shadow-1 rc-in"
+      className="group relative rounded-lg bg-surface-2 p-3 transition-[background-color,box-shadow] duration-150 ease-out hover:bg-surface-3 hover:shadow-1"
     >
       <button type="button" onClick={() => selectThread(session.id)} className="block w-full text-left">
         <span className="line-clamp-2 text-body">{session.title || "New thread"}</span>
@@ -110,7 +120,7 @@ function Card({
           </Tooltip>
         </div>
       )}
-    </div>
+    </m.div>
   );
 }
 
@@ -139,52 +149,58 @@ export function Board() {
       <ViewHeader title="Board">
         <span className="text-caption text-fg-muted">{idle} idle in the list</span>
       </ViewHeader>
-      <div className="grid min-h-0 flex-1 grid-cols-4 gap-3 overflow-x-auto px-4 pb-4">
-        {columns.map((c) => {
-          const droppable = c.status === "review" || c.status === "done";
-          return (
-            <section
-              key={c.status}
-              aria-label={STATUS_LABEL[c.status]}
-              onDragOver={(e) => {
-                if (!droppable || !e.dataTransfer.types.includes("text/rustcode-thread")) return;
-                e.preventDefault();
-                setOver(c.status);
-              }}
-              onDragLeave={() => setOver(null)}
-              onDrop={(e) => {
-                setOver(null);
-                const id = e.dataTransfer.getData("text/rustcode-thread");
-                if (!id || !droppable) return;
-                if (c.status === "done") settleThread(id);
-                else void setThreadStatus(id, c.status as "review" | "idle");
-              }}
-              className={cx(
-                "flex min-h-0 min-w-[200px] flex-col rounded-xl bg-fill-subtle transition-[background-color,box-shadow] duration-150",
-                over === c.status && "bg-accent/10 shadow-[inset_0_0_0_1.5px_var(--rc-accent)]",
-              )}
-            >
-              <Tooltip label={c.hint}>
-                <div className="flex items-center gap-1.5 px-3 pt-3 pb-2 font-semibold text-callout">
-                  <StatusIcon status={c.status} size={12} />
-                  {STATUS_LABEL[c.status]}
-                  <span className="font-normal text-fg-faint tabular">{c.items.length}</span>
-                </div>
-              </Tooltip>
-              <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
-                {c.items.map((x) => (
-                  <Card key={x.id} session={x} status={c.status} costs={costs} />
-                ))}
-                {!c.items.length && (
-                  <div className="px-2 py-6 text-center text-caption text-fg-faint">
-                    {droppable ? "Drop a thread here" : "Nothing here"}
+      <MotionRoot>
+        <LayoutGroup id="board-cards">
+          <div className="grid min-h-0 flex-1 grid-cols-4 gap-3 overflow-x-auto px-4 pb-4">
+            {columns.map((c) => {
+              const droppable = c.status === "review" || c.status === "done";
+              return (
+                <section
+                  key={c.status}
+                  aria-label={STATUS_LABEL[c.status]}
+                  onDragOver={(e) => {
+                    if (!droppable || !e.dataTransfer.types.includes("text/rustcode-thread")) return;
+                    e.preventDefault();
+                    setOver(c.status);
+                  }}
+                  onDragLeave={() => setOver(null)}
+                  onDrop={(e) => {
+                    setOver(null);
+                    const id = e.dataTransfer.getData("text/rustcode-thread");
+                    if (!id || !droppable) return;
+                    if (c.status === "done") settleThread(id);
+                    else void setThreadStatus(id, c.status as "review" | "idle");
+                  }}
+                  className={cx(
+                    "flex min-h-0 min-w-[200px] flex-col rounded-xl bg-fill-subtle transition-[background-color,box-shadow] duration-150",
+                    over === c.status && "bg-accent/10 shadow-[inset_0_0_0_1.5px_var(--rc-accent)]",
+                  )}
+                >
+                  <Tooltip label={c.hint}>
+                    <div className="flex items-center gap-1.5 px-3 pt-3 pb-2 font-semibold text-callout">
+                      <StatusIcon status={c.status} size={12} />
+                      {STATUS_LABEL[c.status]}
+                      <RollingNumber value={c.items.length} className="font-normal text-fg-faint" />
+                    </div>
+                  </Tooltip>
+                  <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
+                    <AnimatePresence initial={false} mode="popLayout">
+                      {c.items.map((x) => (
+                        <Card key={x.id} session={x} status={c.status} costs={costs} />
+                      ))}
+                    </AnimatePresence>
+                    {!c.items.length && (
+                      <div className="px-2 py-6 text-center text-caption text-fg-faint">
+                        {droppable ? "Drop a thread here" : "Nothing here"}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            </section>
-          );
-        })}
-      </div>
+                </section>
+              );
+            })}
+          </div>
+        </LayoutGroup>
+      </MotionRoot>
     </main>
   );
 }

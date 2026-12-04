@@ -30,6 +30,7 @@ import { HarnessIcon } from "./HarnessIcon";
 import { Bot, CalendarDays, Layers, Sun } from "./icons";
 import { ModelIcon } from "./ModelIcon";
 import { cx, Tooltip } from "./primitives";
+import { RollingNumber } from "./RollingNumber";
 import { shareShade, Tile, TrendPill } from "./StatisticsCharts";
 import { useCardHeight, useWidgetColumns } from "./WidgetGrid";
 
@@ -82,6 +83,7 @@ export function DashboardFigures({
     const weekFrom = Date.now() - 7 * DAY_MS;
     const dayOf = (at?: number) => (at ? localDay(at) : "");
     return {
+      days,
       week,
       weekBefore,
       recent,
@@ -123,6 +125,8 @@ export function DashboardFigures({
         trend={trend(spend.now.usd, spend.before.usd)}
         compare={spend.before.usd === undefined ? "" : "against the month before"}
         series={figures.cost}
+        days={figures.days}
+        formatPoint={(v) => (v === undefined ? "—" : `$${v.toFixed(2)}`)}
         seriesLabel={`Cost per day over ${RECENT_DAYS} days`}
       />
       <Tile
@@ -133,6 +137,8 @@ export function DashboardFigures({
         trend={trend(figures.week.turns, figures.weekBefore.turns)}
         compare="against the week before"
         series={figures.turns}
+        days={figures.days}
+        formatPoint={(v) => count(v ?? 0, "turn")}
         seriesLabel={`Turns per day over ${RECENT_DAYS} days`}
       />
       <Tile
@@ -143,6 +149,8 @@ export function DashboardFigures({
         trend={trend(figures.recent.tokens, figures.recentBefore.tokens)}
         compare={`against the ${RECENT_DAYS} days before`}
         series={figures.tokens}
+        days={figures.days}
+        formatPoint={(v) => `${formatTokens(v ?? 0)} tokens`}
         seriesLabel={`Tokens per day over ${RECENT_DAYS} days`}
       />
       <Tile
@@ -152,6 +160,8 @@ export function DashboardFigures({
         note={`${running} running · ${waiting} waiting on you`}
         compare="last active in 7 days"
         series={figures.active}
+        days={figures.days}
+        formatPoint={(v) => count(v ?? 0, "thread")}
         seriesLabel={`Threads by the day they last ran, over ${RECENT_DAYS} days`}
       />
     </div>
@@ -201,7 +211,7 @@ function Columns({
 }
 
 /** Today's turns against yesterday's, and the last seven days as columns, today's lit. */
-export function TodayCard({ rows }: { rows?: UsageRow[] }) {
+export function TodayCard({ rows, onExpand }: { rows?: UsageRow[]; onExpand?: () => void }) {
   const wide = useWidgetColumns() > 1;
   const data = useMemo(() => {
     const days = lastDays(7);
@@ -223,6 +233,8 @@ export function TodayCard({ rows }: { rows?: UsageRow[] }) {
     <Card
       label="Today"
       icon={Sun}
+      expandId="dash-card-today"
+      onExpand={rows ? onExpand : undefined}
       aside={rows && change ? <TrendPill trend={change} compare="against yesterday" /> : undefined}
     >
       {rows === undefined ? (
@@ -231,9 +243,7 @@ export function TodayCard({ rows }: { rows?: UsageRow[] }) {
         <div className={cx("flex min-h-0 flex-1 gap-4", wide ? "items-stretch" : "flex-col gap-2")}>
           <div className="flex shrink-0 flex-col justify-end">
             <span className="flex items-baseline gap-1.5">
-              <span className="font-semibold text-title2 text-fg tabular">
-                {data.now.turns.toLocaleString()}
-              </span>
+              <RollingNumber value={data.now.turns} className="font-semibold text-title2 text-fg tabular" />
               <span className="text-caption text-fg-muted">{data.now.turns === 1 ? "turn" : "turns"}</span>
             </span>
             <span className="text-caption text-fg-muted tabular">
@@ -288,7 +298,7 @@ function ShareRow({
 const SHARE_ROW = 40;
 
 /** This month's turns by model, each with its cost when one is known. */
-export function ModelsCard({ month }: { month?: UsageRow[] }) {
+export function ModelsCard({ month, onExpand }: { month?: UsageRow[]; onExpand?: () => void }) {
   const columns = useWidgetColumns() > 1 ? 2 : 1;
   const fit = useShownRows(SHARE_ROW) * columns;
   const shares = useMemo(() => sharesBy(month ?? [], "model"), [month]);
@@ -306,6 +316,8 @@ export function ModelsCard({ month }: { month?: UsageRow[] }) {
     <Card
       label="Models this month"
       icon={Bot}
+      expandId="dash-card-models"
+      onExpand={shown.length > 0 ? onExpand : undefined}
       aside={rest > 0 ? <span className="text-caption text-fg-muted tabular">+{rest}</span> : undefined}
     >
       {month === undefined ? (
@@ -343,7 +355,7 @@ export function ModelsCard({ month }: { month?: UsageRow[] }) {
 }
 
 /** This month's turns by harness: one bar split between them, and a legend under it. */
-export function HarnessesCard({ month }: { month?: UsageRow[] }) {
+export function HarnessesCard({ month, onExpand }: { month?: UsageRow[]; onExpand?: () => void }) {
   const names = useHarnessNames();
   const shares: Share[] = useMemo(() => sharesBy(month ?? [], "harness"), [month]);
   const legend = Math.max(1, Math.floor((useCardHeight() - 52 - 18) / 22)) * (useWidgetColumns() > 1 ? 2 : 1);
@@ -352,6 +364,8 @@ export function HarnessesCard({ month }: { month?: UsageRow[] }) {
     <Card
       label="Harnesses"
       icon={Layers}
+      expandId="dash-card-harnesses"
+      onExpand={shares.length > 0 ? onExpand : undefined}
       aside={<span className="text-caption text-fg-muted">This month</span>}
     >
       {month === undefined ? (
@@ -392,7 +406,7 @@ export function HarnessesCard({ month }: { month?: UsageRow[] }) {
 }
 
 /** Turns per weekday over the activity window, the busiest day lit and named. */
-export function RhythmCard({ rows }: { rows?: UsageRow[] }) {
+export function RhythmCard({ rows, onExpand }: { rows?: UsageRow[]; onExpand?: () => void }) {
   const values = useMemo(() => weekdayTurns(turnsPerDay(rows ?? [])), [rows]);
   const busiest = values.indexOf(Math.max(...values));
   const any = values.some((value) => value > 0);
@@ -401,6 +415,8 @@ export function RhythmCard({ rows }: { rows?: UsageRow[] }) {
     <Card
       label="Weekly rhythm"
       icon={CalendarDays}
+      expandId="dash-card-rhythm"
+      onExpand={any ? onExpand : undefined}
       aside={
         any ? (
           <span className="truncate text-caption text-fg-muted">Most on {WEEKDAY_NAMES[busiest]}</span>

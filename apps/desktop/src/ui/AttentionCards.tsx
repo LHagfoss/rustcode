@@ -25,6 +25,7 @@ import {
 } from "../lib/approval";
 import { onFileDrop, pickFiles } from "../lib/native";
 import { answerOptions, takesFiles } from "../lib/questionAnswer";
+import { useAutoAnimate } from "../lib/useAutoAnimate";
 import type { Attachment } from "../state/compose";
 import { type QuestionDraft, questionDraft, saveQuestionDraft } from "../state/questionDrafts";
 import {
@@ -518,9 +519,13 @@ export function ResolvedApprovalBar({ approval }: { approval: ResolvedApproval }
     >
       <span className="ml-1 flex w-[14px] shrink-0 justify-center">
         {approval.allowed ? (
-          <CircleCheck size={14} className="text-success" />
+          <span key="allowed" className="rc-icon-pop">
+            <CircleCheck size={14} className="text-success" />
+          </span>
         ) : (
-          <Hand size={14} className="text-fg-muted" />
+          <span key="declined" className="rc-icon-pop">
+            <Hand size={14} className="text-fg-muted" />
+          </span>
         )}
       </span>
       <span className="min-w-0 flex-1 truncate text-callout text-fg-muted">{approval.text}</span>
@@ -599,6 +604,7 @@ export function QuestionCard({
   };
   const fileInput = useRef<HTMLInputElement>(null);
   const card = useRef<HTMLElement>(null);
+  const answersListRef = useAutoAnimate<HTMLDivElement>({ duration: 180 });
   const textId = useId();
   const headId = useId();
   const [dropping, setDropping] = useState(false);
@@ -715,6 +721,7 @@ export function QuestionCard({
         {q.text}
       </div>
       <div
+        ref={answersListRef}
         role="group"
         aria-label="Answers"
         className={cx("flex flex-col", q.multiple ? "gap-1.5" : "gap-1")}

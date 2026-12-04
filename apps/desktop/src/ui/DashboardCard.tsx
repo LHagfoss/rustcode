@@ -5,7 +5,9 @@
  */
 
 import type { ReactNode } from "react";
-import type { LucideIcon } from "./icons";
+import { useAutoAnimate } from "../lib/useAutoAnimate";
+import { type LucideIcon, Maximize2 } from "./icons";
+import { m, SPRING_MORPH } from "./motion";
 import { cx, Tooltip } from "./primitives";
 import {
   useCardHeight,
@@ -42,39 +44,85 @@ export function Card({
   label,
   icon: Icon,
   aside,
+  expandId,
+  onExpand,
   children,
 }: {
   label: string;
   icon: LucideIcon;
   /** Something small at the end of the card's label row. */
   aside?: ReactNode;
+  /** Shared layout identifier for spring expansion into the dashboard inspector. */
+  expandId?: string;
+  /** Opens this card in the expanded dashboard inspector. */
+  onExpand?: () => void;
   children: ReactNode;
 }) {
   const placement = useWidgetPlacement();
   const editClass = useWidgetEditClass();
   const stack = useWidgetStack();
-  return (
-    <section
-      aria-label={label}
-      data-widget={useWidgetId()}
-      style={{ height: useCardHeight(), ...placement }}
-      className={cx(
-        "rc-overview-card relative flex min-w-0 flex-col overflow-hidden rounded-xl bg-surface p-3 ring-inset",
-        editClass ?? "ring-1 ring-border",
-        stack?.turned && "rc-stack-turn",
+  const widgetId = useWidgetId();
+  const cardHeight = useCardHeight();
+  const headerRight = (
+    <span className="flex shrink-0 items-center gap-1.5">
+      {aside}
+      {onExpand && (
+        <Tooltip label={`Expand ${label.toLowerCase()}`}>
+          <button
+            type="button"
+            aria-label={`Expand ${label}`}
+            data-testid={expandId ? `expand-${expandId}` : undefined}
+            onClick={onExpand}
+            className="inline-flex size-5 shrink-0 items-center justify-center rounded-sm text-fg-faint hover:bg-fill hover:text-fg"
+          >
+            <Maximize2 size={12} />
+          </button>
+        </Tooltip>
       )}
-    >
+    </span>
+  );
+  const className = cx(
+    "rc-overview-card relative flex min-w-0 flex-col overflow-hidden rounded-xl bg-surface p-3 ring-inset",
+    editClass ?? cx("ring-1 ring-border", onExpand && "hover:ring-border-strong"),
+    stack?.turned && "rc-stack-turn",
+  );
+  const body = (
+    <>
       <div className="rc-overview-body flex min-h-0 flex-1 flex-col gap-2">
         <div className="flex h-5 shrink-0 items-center justify-between gap-2">
           <h3 className="flex min-w-0 items-center gap-1.5 text-caption font-medium text-fg-muted">
             <Icon size={12} className="shrink-0" />
             <span className="truncate">{label}</span>
           </h3>
-          <WidgetChrome fallback={aside} />
+          <WidgetChrome fallback={aside || onExpand ? headerRight : undefined} />
         </div>
         {children}
       </div>
       <StackDots />
+    </>
+  );
+  if (expandId && !editClass) {
+    return (
+      <m.section
+        layoutId={expandId}
+        transition={SPRING_MORPH}
+        aria-label={label}
+        data-widget={widgetId}
+        style={{ height: cardHeight, ...placement }}
+        className={className}
+      >
+        {body}
+      </m.section>
+    );
+  }
+  return (
+    <section
+      aria-label={label}
+      data-widget={widgetId}
+      style={{ height: cardHeight, ...placement }}
+      className={className}
+    >
+      {body}
     </section>
   );
 }
@@ -174,7 +222,12 @@ export function CardRow({
 }
 
 export function CardList({ children }: { children: ReactNode }) {
-  return <div className="-mt-1 flex min-h-0 flex-1 flex-col">{children}</div>;
+  const listRef = useAutoAnimate<HTMLDivElement>();
+  return (
+    <div ref={listRef} className="-mt-1 flex min-h-0 flex-1 flex-col">
+      {children}
+    </div>
+  );
 }
 
 /** A small floating pill for what is happening now: a dot that pings, and how many. */

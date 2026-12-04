@@ -56,6 +56,7 @@ import { formatToolRow } from "../state/toolRowFormat";
 import { type Waiting, waitingLabel, waitingNext, waitingTitle } from "../state/waiting";
 import { harnessId, wakeNotice } from "../state/wakeNotice";
 import { DiffView } from "./DiffView";
+import { Fold } from "./Fold";
 import { HarnessIcon } from "./HarnessIcon";
 import {
   ArrowRight,
@@ -503,11 +504,11 @@ export const ThoughtRow = memo(function ThoughtRow({ item, live }: { item: Item<
         </button>
         {open && item.text.trim() && <CopyButton text={item.text} iconOnly label="Copy thinking" />}
       </div>
-      {open && (
+      <Fold open={open}>
         <div className="ml-[26px] pt-1.5 text-fg-muted">
           <Markdown text={item.text} streaming={live} className="gap-1.5 text-callout" />
         </div>
-      )}
+      </Fold>
     </div>
   );
 });
@@ -867,11 +868,11 @@ export const ToolRow = memo(function ToolRow({
       {failed && item.denial && <HarnessDenialLine denial={item.denial} />}
       <McpAppSlot item={item} threadId={threadId} />
       {startedRun && threadId && <WorkflowCard threadId={threadId} runId={startedRun} />}
-      {open && (
-        <div className="rc-expand mt-1.5 mb-1 ml-[26px]">
+      <Fold open={open}>
+        <div className="mt-1.5 mb-1 ml-[26px]">
           <ToolDetail item={item} />
         </div>
-      )}
+      </Fold>
     </div>
   );
 });
@@ -1097,7 +1098,7 @@ export function CompletionCard({ completion }: { completion: TurnCompletion }) {
           </Tooltip>
         ) : null}
       </div>
-      {open && (
+      <Fold open={open}>
         <div className="mt-1 rounded-lg bg-fill-subtle px-3 py-1.5">
           {completion.files.map((f) => (
             <div key={f.path} className="flex h-[22px] items-center gap-2 text-caption">
@@ -1109,7 +1110,7 @@ export function CompletionCard({ completion }: { completion: TurnCompletion }) {
             </div>
           ))}
         </div>
-      )}
+      </Fold>
     </div>
   );
 }

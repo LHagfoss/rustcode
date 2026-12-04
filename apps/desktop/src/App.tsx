@@ -1,4 +1,4 @@
-import { Tooltip } from "radix-ui";
+import { Dialog, Tooltip } from "radix-ui";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { paintAppearance } from "./lib/appearance";
 import {
@@ -15,6 +15,9 @@ import { rememberFocus } from "./lib/focusAreas";
 import { restoreZoom } from "./lib/zoom";
 import { startDeepLinks } from "./state/deepLinks";
 import { sessionsListed } from "./state/engine";
+import { useNewProjectDialog } from "./state/newProject";
+import { forgetOutside, OUTSIDE_POLL_MS, refreshOutside, useOutside } from "./state/outside";
+import { useScopeMachines } from "./state/settingsScope";
 import { runShortcut } from "./state/shortcuts";
 import {
   closeConfirm,
@@ -26,22 +29,18 @@ import {
   toast,
   useApp,
 } from "./state/store";
-import { startUpdateChecks } from "./state/updates";
+import { startUpdateChecks, useUpdates } from "./state/updates";
 import { whenPrimaryWindow } from "./state/windowRole";
 import { useChatRecapWatch } from "./ui/ChatRecap";
 import { ChatView } from "./ui/ChatView";
 import { ConnectRequests } from "./ui/ConnectRequests";
-import { Inbox } from "./ui/Inbox";
 import { Lightbox } from "./ui/Lightbox";
 import { GrantDialog } from "./ui/Links";
 import { useLoopBadges } from "./ui/LoopBadge";
-import { NewProjectDialogHost } from "./ui/NewProjectDialog";
-import { OutsideApprovals } from "./ui/OutsideApprovals";
 import { cx, Pill } from "./ui/primitives";
 import { PANEL_SLOT_ID } from "./ui/RightPanel";
 import { Sidebar } from "./ui/Sidebar";
 import { Toaster } from "./ui/Toaster";
-import { WhatsNewCard } from "./ui/WhatsNewCard";
 import { WindowControls } from "./ui/WindowControls";
 
 const loadSettings = () => import("./ui/Settings");
@@ -50,12 +49,20 @@ const loadCommandPalette = () => import("./ui/CommandPalette");
 const SettingsPage = lazy(() => loadSettings().then((m) => ({ default: m.SettingsPage })));
 const CommandPalette = lazy(() => loadCommandPalette().then((m) => ({ default: m.CommandPalette })));
 const Onboarding = lazy(() => import("./ui/Onboarding").then((m) => ({ default: m.Onboarding })));
+const Inbox = lazy(() => import("./ui/Inbox").then((m) => ({ default: m.Inbox })));
 const Board = lazy(() => import("./ui/Board").then((m) => ({ default: m.Board })));
 const Dashboard = lazy(() => import("./ui/Dashboard").then((m) => ({ default: m.Dashboard })));
 const Loops = lazy(() => import("./ui/Loops").then((m) => ({ default: m.Loops })));
 const MachinesView = lazy(() => import("./ui/MachinesView").then((m) => ({ default: m.MachinesView })));
 const Review = lazy(() => import("./ui/Review").then((m) => ({ default: m.Review })));
 const Compare = lazy(() => import("./ui/Compare").then((m) => ({ default: m.Compare })));
+const NewProjectDialogHost = lazy(() =>
+  import("./ui/NewProjectDialog").then((m) => ({ default: m.NewProjectDialogHost })),
+);
+const WhatsNewCard = lazy(() => import("./ui/WhatsNewCard").then((m) => ({ default: m.WhatsNewCard })));
+const OutsideApprovals = lazy(() =>
+  import("./ui/OutsideApprovals").then((m) => ({ default: m.OutsideApprovals })),
+);
 
 /**
  * Paints the appearance on :root (lib/themes.ts) whenever the mode, the picked
@@ -132,50 +139,52 @@ function useShortcuts() {
 
 function ConfirmDialog() {
   const confirm = useApp((s) => s.confirm);
-  if (!confirm) return null;
   return (
-    <div
-      className="rc-overlay fixed inset-0 z-50 flex items-center justify-center bg-bg/60"
-      onMouseDown={(e) => e.target === e.currentTarget && closeConfirm()}
-    >
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="rc-confirm-title"
-        className="elevated w-[min(420px,calc(100vw-48px))] p-5 rc-in"
-        onKeyDown={(e) => e.key === "Escape" && closeConfirm()}
-      >
-        <h2 id="rc-confirm-title" className="font-semibold text-body">
-          {confirm.title}
-        </h2>
-        <p className="mt-1.5 text-callout text-fg-muted">{confirm.message}</p>
-        <div className="mt-4 flex justify-end gap-2">
-          <Pill onClick={closeConfirm}>Cancel</Pill>
-          {confirm.alt && (
-            <Pill
-              danger
-              onClick={() => {
-                closeConfirm();
-                confirm.alt?.run();
-              }}
-            >
-              {confirm.alt.action}
-            </Pill>
+    <Dialog.Root open={!!confirm} onOpenChange={(open) => !open && closeConfirm()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="rc-overlay fixed inset-0 z-50 bg-bg/60" />
+        <Dialog.Content
+          role="alertdialog"
+          className="elevated fixed top-1/2 left-1/2 z-50 w-[min(420px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 p-5 outline-none"
+        >
+          {confirm && (
+            <>
+              <Dialog.Title className="font-semibold text-body">{confirm.title}</Dialog.Title>
+              <Dialog.Description className="mt-1.5 text-callout text-fg-muted">
+                {confirm.message}
+              </Dialog.Description>
+              <div className="mt-4 flex justify-end gap-2">
+                <Dialog.Close asChild>
+                  <Pill>Cancel</Pill>
+                </Dialog.Close>
+                {confirm.alt && (
+                  <Pill
+                    danger
+                    onClick={() => {
+                      closeConfirm();
+                      confirm.alt?.run();
+                    }}
+                  >
+                    {confirm.alt.action}
+                  </Pill>
+                )}
+                <Pill
+                  prominent
+                  autoFocus
+                  className={confirm.destructive ? "!bg-danger" : undefined}
+                  onClick={() => {
+                    closeConfirm();
+                    confirm.run();
+                  }}
+                >
+                  {confirm.action}
+                </Pill>
+              </div>
+            </>
           )}
-          <Pill
-            prominent
-            autoFocus
-            className={confirm.destructive ? "!bg-danger" : undefined}
-            onClick={() => {
-              closeConfirm();
-              confirm.run();
-            }}
-          >
-            {confirm.action}
-          </Pill>
-        </div>
-      </div>
-    </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 
@@ -221,6 +230,38 @@ function useCrashReportNotice() {
   }, [ready, configured, onboarding]);
 }
 
+function OutsideApprovalsHost() {
+  const engine = useApp((s) => s.engine.phase);
+  const machines = useScopeMachines();
+  const byHost = useOutside((s) => s.byHost);
+  const hosts = machines
+    .filter((m) => m.online)
+    .map((m) => m.host)
+    .join("\u0000");
+  const waiting = Object.values(byHost).some((s) => s.pending.length > 0 || s.signIns.length > 0);
+
+  useEffect(() => {
+    if (engine !== "ready") return;
+    const list = hosts.split("\u0000");
+    for (const host of Object.keys(useOutside.getState().byHost)) {
+      if (!list.includes(host)) forgetOutside(host);
+    }
+    const ask = () => {
+      for (const host of list) void refreshOutside(host);
+    };
+    ask();
+    const timer = setInterval(ask, waiting ? OUTSIDE_POLL_MS : 30_000);
+    return () => clearInterval(timer);
+  }, [engine, hosts, waiting]);
+
+  if (!waiting) return null;
+  return (
+    <Suspense fallback={null}>
+      <OutsideApprovals />
+    </Suspense>
+  );
+}
+
 export function App() {
   useEffect(() => startDeepLinks(), []);
   useTheme();
@@ -246,6 +287,8 @@ export function App() {
   const settings = useApp((s) => s.settings !== null);
   const switcherOpen = useApp((s) => s.switcherOpen);
   const onboarding = useApp((s) => s.onboardingOpen);
+  const newProjectOpen = useNewProjectDialog((s) => s.request !== null);
+  const whatsNewOpen = useUpdates((s) => s.whatsNew !== null);
   const view = useApp((s) => s.view);
   return (
     // Every tip times itself and shares one open/close behaviour (lib/hover.ts); the provider is
@@ -277,10 +320,9 @@ export function App() {
               <div key={view.kind} className="rc-in flex min-h-0 min-w-0 flex-1 flex-col">
                 {view.kind === "chat" ? (
                   <ChatView />
-                ) : view.kind === "inbox" ? (
-                  <Inbox />
                 ) : (
                   <Suspense fallback={<div className="flex-1 bg-bg" />}>
+                    {view.kind === "inbox" && <Inbox />}
                     {view.kind === "board" && <Board />}
                     {view.kind === "loops" && <Loops />}
                     {view.kind === "machines" && <MachinesView />}
@@ -310,11 +352,19 @@ export function App() {
       <Suspense fallback={null}>{onboarding && <Onboarding onClose={() => setOnboarding(false)} />}</Suspense>
       <ConfirmDialog />
       <GrantDialog />
-      <NewProjectDialogHost />
+      {newProjectOpen && (
+        <Suspense fallback={null}>
+          <NewProjectDialogHost />
+        </Suspense>
+      )}
       <Toaster />
       <ConnectRequests />
-      <OutsideApprovals />
-      <WhatsNewCard />
+      <OutsideApprovalsHost />
+      {whatsNewOpen && (
+        <Suspense fallback={null}>
+          <WhatsNewCard />
+        </Suspense>
+      )}
       <Lightbox />
     </Tooltip.Provider>
   );
