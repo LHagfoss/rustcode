@@ -20,7 +20,9 @@ function panel(page: Page) {
 
 test("shows the worktree's branch and folder for a thread", async ({ page }) => {
   await expect(panel(page)).toContainText("feat/login-form");
-  await panel(page).getByRole("button", { name: /^(rustcode|feat-login-form)$/ }).click();
+  await panel(page)
+    .getByRole("button", { name: /^(rustcode|feat-login-form)$/ })
+    .click();
   await expect(page.getByRole("menu", { name: /^Project: / })).toBeVisible();
 });
 
