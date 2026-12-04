@@ -1,18 +1,17 @@
 /**
- * What's New as a floating card at the configured toast position: the version, the release's
- * first few notes, and a bar that runs down for 12 s before the card leaves on its own. The
- * pointer or focus on the card, the window in the background, or "See all" stops the clock;
- * "See all" opens every note in the card. Opened from Settings › About, the card starts open and
- * stays until it is closed.
+ * What's New as a floating card at the configured toast position, toast-sized: the version, how
+ * many changes the release has, and a bar that runs down for 12 s before the card leaves on its
+ * own. "Show" opens every note in the card. The pointer or focus on the card, the window in the
+ * background, or an open card stops the clock. Opened from Settings › About, the card stays until
+ * it is closed.
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { openExternal } from "../lib/native";
-import { parseReleaseNotes, splitPullRefs } from "../lib/releaseNotes";
+import { parseReleaseNotes } from "../lib/releaseNotes";
 import { toastFromTop, useToastPosition } from "../state/toastPosition";
 import { closeWhatsNew, useUpdates, type WhatsNew } from "../state/updates";
-import { Sparkles, X } from "./icons";
-import { Markdown } from "./Markdown";
+import { ChevronDown, Sparkles, X } from "./icons";
 import { cx, Pill } from "./primitives";
 import { toastAnchorStyle } from "./Toaster";
 import { Notes, REPO, ReleaseBanner } from "./Updates";
@@ -21,13 +20,14 @@ import { Notes, REPO, ReleaseBanner } from "./Updates";
 export const WHATS_NEW_MS = 12_000;
 /** How long the card takes to leave. */
 const WHATS_NEW_EXIT_MS = 140;
-/** How many notes the closed card shows. */
-const PREVIEW_COUNT = 3;
+/** How many notes the release has, across categories. */
+export function changeCount(raw: string | null): number {
+  return raw ? parseReleaseNotes(raw, REPO).groups.reduce((sum, group) => sum + group.items.length, 0) : 0;
+}
 
-/** The release's first notes in order, across categories, and how many more there are. */
-export function previewNotes(raw: string | null, count = PREVIEW_COUNT): { items: string[]; more: number } {
-  const all = raw ? parseReleaseNotes(raw, REPO).groups.flatMap((group) => group.items) : [];
-  return { items: all.slice(0, count), more: Math.max(0, all.length - count) };
+export function changeSummary(count: number): string {
+  if (!count) return "RustCode updated.";
+  return `RustCode updated · ${count} ${count === 1 ? "change" : "changes"}`;
 }
 
 export function WhatsNewCard() {
@@ -54,15 +54,16 @@ export function WhatsNewCard() {
 function Card({ whatsNew, leaving }: { whatsNew: WhatsNew; leaving: boolean }) {
   const [position] = useToastPosition();
   const edge = toastFromTop(position) ? "-top" : "";
-  const [expanded, setExpanded] = useState(!!whatsNew.requested);
+  const [expanded, setExpanded] = useState(false);
   const [held, setHeld] = useState(false);
   const [focused, setFocused] = useState(false);
   const away = useWindowAway();
-  const paused = expanded || held || focused || away || leaving;
+  const paused = !!whatsNew.requested || expanded || held || focused || away || leaving;
   useCountdown(paused);
   const page = `https://github.com/${REPO}/releases/tag/v${whatsNew.version}`;
-  const preview = useMemo(() => previewNotes(whatsNew.notes), [whatsNew.notes]);
+  const count = useMemo(() => changeCount(whatsNew.notes), [whatsNew.notes]);
   const titleId = `rc-whatsnew-${whatsNew.version}`;
+  const notesId = `${titleId}-notes`;
 
   return (
     <section
@@ -80,7 +81,7 @@ function Card({ whatsNew, leaving }: { whatsNew: WhatsNew; leaving: boolean }) {
         expanded && "max-h-[min(560px,calc(100vh-104px))]",
       )}
     >
-      <header className="relative flex shrink-0 items-start gap-3 overflow-hidden px-4 pt-4 pb-3">
+      <header className="relative flex shrink-0 items-center gap-3 overflow-hidden px-3 py-2">
         <ReleaseBanner />
         <span className="relative flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent/20 text-accent shadow-1">
           <Sparkles size={16} />
@@ -89,42 +90,45 @@ function Card({ whatsNew, leaving }: { whatsNew: WhatsNew; leaving: boolean }) {
           <h2 id={titleId} className="font-semibold text-body">
             What's new in {whatsNew.version}
           </h2>
-          <p className="text-caption text-fg-muted">RustCode updated.</p>
+          <p className="text-caption text-fg-muted">{changeSummary(count)}</p>
         </span>
+        <Pill
+          size="sm"
+          quiet={expanded}
+          prominent={!expanded}
+          aria-expanded={expanded}
+          aria-controls={expanded ? notesId : undefined}
+          onClick={() => setExpanded((open) => !open)}
+          className="relative"
+        >
+          {expanded ? "Hide" : "Show"}
+          <ChevronDown size={12} className={cx("transition-transform", expanded && "rotate-180")} />
+        </Pill>
         <button
           type="button"
           aria-label="Close What's New"
           onClick={closeWhatsNew}
-          className="relative -mt-1 -mr-1 flex size-6 cursor-pointer items-center justify-center rounded-chip text-fg-muted hover:bg-fill hover:text-fg"
+          className="relative -mr-1 flex size-6 cursor-pointer items-center justify-center rounded-chip text-fg-muted hover:bg-fill hover:text-fg"
         >
           <X size={12} />
         </button>
       </header>
-      <div
-        aria-busy={whatsNew.state === "loading"}
-        className={cx("selectable min-h-0 px-4 pb-3", expanded && "flex-1 overflow-y-auto")}
-      >
-        {expanded || !preview.items.length ? (
-          <Notes whatsNew={whatsNew} page={page} />
-        ) : (
-          <ul className="rc-in flex flex-col gap-2">
-            {preview.items.map((item, i) => (
-              <PreviewNote key={i} item={item} />
-            ))}
-          </ul>
-        )}
-      </div>
-      <div className="rule-t [--rc-rule-inset:1rem] flex items-center gap-2 px-4 py-3">
-        <Pill size="sm" quiet onClick={() => openExternal(page)}>
-          Release page
-        </Pill>
-        <span className="flex-1" />
-        {!expanded && preview.items.length > 0 && (
-          <Pill size="sm" prominent onClick={() => setExpanded(true)}>
-            {preview.more ? `See all ${preview.items.length + preview.more}` : "See all"}
-          </Pill>
-        )}
-      </div>
+      {expanded && (
+        <>
+          <div
+            id={notesId}
+            aria-busy={whatsNew.state === "loading"}
+            className="selectable rc-in min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-3"
+          >
+            <Notes whatsNew={whatsNew} page={page} />
+          </div>
+          <div className="rule-t [--rc-rule-inset:1rem] flex items-center gap-2 px-4 py-3">
+            <Pill size="sm" quiet onClick={() => openExternal(page)}>
+              Release page
+            </Pill>
+          </div>
+        </>
+      )}
       {!expanded && (
         <span aria-hidden className="absolute inset-x-0 bottom-0 h-[2px] bg-fill">
           <span
@@ -137,17 +141,6 @@ function Card({ whatsNew, leaving }: { whatsNew: WhatsNew; leaving: boolean }) {
         </span>
       )}
     </section>
-  );
-}
-
-/** A note in the closed card: two lines at most, its pull request numbers left for "See all". */
-function PreviewNote({ item }: { item: string }) {
-  const text = useMemo(() => splitPullRefs(item, REPO).text, [item]);
-  return (
-    <li className="flex gap-2 text-sub leading-snug">
-      <span aria-hidden className="mt-[0.5em] size-1 shrink-0 rounded-full bg-fg-faint" />
-      <Markdown text={text} className="line-clamp-2 min-w-0 text-sub! leading-snug! [&_p]:inline" />
-    </li>
   );
 }
 
