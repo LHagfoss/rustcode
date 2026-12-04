@@ -42,6 +42,7 @@ const TOUCH_SECS: i64 = 300;
 pub const LOGIN_PATH: &str = "/login";
 pub const LOGOUT_PATH: &str = "/logout";
 pub const TICKET_PATH: &str = "/app/ticket";
+pub const MACHINES_PATH: &str = "/app/machines";
 pub const SOCKET_PATH: &str = "/app/acp";
 
 // ---------------------------------------------------------------- storage
@@ -502,6 +503,73 @@ pub(super) fn accept_key(key: &str) -> String {
     tokio_tungstenite::tungstenite::handshake::derive_accept_key(key.as_bytes())
 }
 
+/// Fleet members reachable through this hub, formatted in the desktop web
+/// app's `Machine` shape for `GET /app/machines`.
+pub(super) async fn fleet_machines(config_dir: &Path) -> Value {
+    use crate::remote_gateway::hub_link::{HubConfig, Members};
+    use crate::remote_gateway::lifecycle::RemoteLifecycle;
+    if !HubConfig::load(config_dir).hub {
+        return json!([]);
+    }
+    let lifecycle = RemoteLifecycle::new(config_dir);
+    let members = match lifecycle.hub_members().await {
+        Ok(Some(members)) => members,
+        _ => Members::new(config_dir).list(),
+    };
+    let mut platforms = HashMap::new();
+    if let Ok(devices) = lifecycle.devices() {
+        for device in devices {
+            if let Some(host_id) = device.host_id {
+                platforms.entry(host_id).or_insert(device.platform);
+            }
+        }
+    }
+    fleet_machines_json(&members, &platforms)
+}
+
+/// Pure JSON projection of hub members for the web app's machine list.
+pub(super) fn fleet_machines_json(
+    members: &[crate::remote_gateway::hub_link::HubMember],
+    platforms: &HashMap<String, String>,
+) -> Value {
+    let rows: Vec<Value> = members
+        .iter()
+        .map(|member| {
+            let platform = platforms
+                .get(&member.host_id)
+                .map(String::as_str)
+                .unwrap_or("unknown");
+            let route = json!({
+                "kind": "public",
+                "address": "via hub",
+                "provider": "hub",
+                "encrypted": true,
+            });
+            let seen = member.last_seen_at.to_rfc3339();
+            json!({
+                "id": member.host_id,
+                "name": member.name,
+                "platform": platform,
+                "version": Value::Null,
+                "routes": [route.clone()],
+                "route": route,
+                "state": if member.online { "connected" } else { "offline" },
+                "reason": if member.online { Value::Null } else { json!("unreachable") },
+                "detail": if member.online {
+                    Value::Null
+                } else {
+                    json!("Not connected to the hub")
+                },
+                "hint": Value::Null,
+                "retryInSecs": Value::Null,
+                "addedAt": seen,
+                "lastConnectedAt": seen,
+            })
+        })
+        .collect();
+    Value::Array(rows)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -649,5 +717,46 @@ mod tests {
             "Edge on Windows"
         );
         assert_eq!(browser_name(""), "A browser");
+    }
+
+    #[test]
+    fn fleet_machines_json_maps_online_and_offline_members() {
+        use crate::remote_gateway::hub_link::{HubMember, Scope};
+        let now = chrono::Utc::now();
+        let members = vec![
+            HubMember {
+                host_id: "mac-1".into(),
+                name: "Mac Studio".into(),
+                access: Scope::Delegate,
+                ask: false,
+                online: true,
+                last_seen_at: now,
+                queued: 0,
+                deliveries: Vec::new(),
+            },
+            HubMember {
+                host_id: "linux-2".into(),
+                name: "Build Box".into(),
+                access: Scope::ReadOnly,
+                ask: true,
+                online: false,
+                last_seen_at: now,
+                queued: 1,
+                deliveries: Vec::new(),
+            },
+        ];
+        let mut platforms = HashMap::new();
+        platforms.insert("mac-1".into(), "macos".into());
+        let rows = fleet_machines_json(&members, &platforms);
+        let list = rows.as_array().unwrap();
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0]["id"], "mac-1");
+        assert_eq!(list[0]["platform"], "macos");
+        assert_eq!(list[0]["state"], "connected");
+        assert!(list[0]["reason"].is_null());
+        assert_eq!(list[1]["id"], "linux-2");
+        assert_eq!(list[1]["platform"], "unknown");
+        assert_eq!(list[1]["state"], "offline");
+        assert_eq!(list[1]["reason"], "unreachable");
     }
 }

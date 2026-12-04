@@ -6,7 +6,7 @@
 
 import { type ReactNode, useEffect, useState } from "react";
 import { currentPlatform } from "../lib/platform";
-import { hasShell } from "../lib/shell";
+import { hasMachines } from "../lib/shell";
 import { formatBytes, formatUptime, useMachineStats } from "../state/machineStats";
 import {
   askMachine,
@@ -362,7 +362,7 @@ export function MachinesView() {
   }, []);
 
   useEffect(() => {
-    if (!hasShell()) return;
+    if (!hasMachines()) return;
     void refreshMachines();
     const timer = setInterval(() => {
       void refreshMachines();

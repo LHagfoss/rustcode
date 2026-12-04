@@ -2110,15 +2110,20 @@ async fn apply_plan(
 
 async fn serve_control(shared: Arc<Shared>, started: Instant, stream: LocalStream) {
     let (reader, mut writer) = stream.into_split();
+    let mut reader = BufReader::new(reader);
     let request = match tokio::time::timeout(
         CONTROL_TIMEOUT,
-        read_async_frame::<_, ControlRequest>(&mut BufReader::new(reader)),
+        read_async_frame::<_, ControlRequest>(&mut reader),
     )
     .await
     {
         Ok(Ok(request)) => request,
         _ => return,
     };
+    if let ControlRequest::HubAcp { machine } = request {
+        super::hub_acp::serve_control_acp(shared, &machine, reader, writer).await;
+        return;
+    }
     let deadline = super::control::timeout_for(&request);
     let exchange = async {
         let mut stop = false;
@@ -2166,21 +2171,12 @@ async fn serve_control(shared: Arc<Shared>, started: Instant, stream: LocalStrea
                     Err(message) => ControlResponse::Error { message },
                 }
             }
-            ControlRequest::HubCall {
-                machine,
-                tool,
-                arguments,
-                caller,
-            } => ControlResponse::HubAnswer {
-                answer: shared
-                    .members
-                    .call(&machine, &tool, arguments, &caller)
-                    .await,
-            },
-            ControlRequest::HubMembers => ControlResponse::HubMembers {
-                is_hub: shared.members.is_hub(),
-                members: shared.members.list(),
-            },
+            request @ (ControlRequest::HubCall { .. } | ControlRequest::HubMembers) => {
+                super::hub_acp::handle_hub_control(&shared, request)
+                    .await
+                    .unwrap_or(ControlResponse::Ack)
+            }
+            ControlRequest::HubAcp { .. } => unreachable!(),
             ControlRequest::Shutdown { instance_id } => {
                 if instance_id == shared.instance_id {
                     stop = true;
