@@ -3,6 +3,7 @@ mod cli;
 mod feedback_command;
 mod hub_command;
 mod hub_member;
+mod machine_stats_command;
 mod machines;
 mod machines_revoke;
 mod manage_command;

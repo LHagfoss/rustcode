@@ -1767,6 +1767,23 @@ pub async fn thread_titles(channel: &mut AcpChannel) -> Result<Vec<String>> {
         .collect())
 }
 
+/// Live load, memory, disk and pressure warnings for a paired machine.
+/// One ACP round trip: `initialize`, then `_rustcode/machine/stats`.
+pub async fn machine_stats(channel: &mut AcpChannel) -> Result<serde_json::Value> {
+    channel
+        .request(1, "initialize", serde_json::json!({"protocolVersion": 1}))
+        .await
+        .context("the machine refused the ACP handshake")?;
+    let answer = channel
+        .request(2, "_rustcode/machine/stats", serde_json::json!({}))
+        .await
+        .context("the machine refused _rustcode/machine/stats")?;
+    answer
+        .get("result")
+        .cloned()
+        .context("_rustcode/machine/stats answered without a result")
+}
+
 /// Turn a failure frame into an error a person can act on.
 pub(crate) fn handshake_failure(step: &str, answer: HandshakeResponse) -> anyhow::Error {
     match answer {

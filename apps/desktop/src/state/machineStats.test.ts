@@ -83,3 +83,59 @@ test("an engine without machine stats says it is too old, not the method's name"
   );
   expect(statsErrorText(new Error("the engine is not connected"))).toBe("the engine is not connected");
 });
+
+test("engine-supplied pressure and warnings are preserved verbatim", () => {
+  const sample = parseMachineSample({
+    ...answer(1000, 0, 0),
+    pressure: "high",
+    warnings: [
+      {
+        kind: "memory",
+        severity: "high",
+        summary: "Memory nearly full",
+        detail: "96% used (320.0 MiB free)",
+      },
+    ],
+  })!;
+  expect(sample.pressure).toBe("high");
+  expect(sample.warnings).toEqual([
+    {
+      kind: "memory",
+      severity: "high",
+      summary: "Memory nearly full",
+      detail: "96% used (320.0 MiB free)",
+    },
+  ]);
+});
+
+test("older engines without pressure fields fall back to client-side assessment", () => {
+  const quiet = parseMachineSample(answer(1000, 0, 0))!;
+  expect(quiet.pressure).toBe("ok");
+  expect(quiet.warnings).toEqual([]);
+
+  const elevated = parseMachineSample({
+    ...answer(2000, 0, 0),
+    cpuPercent: 92,
+    load: [3.2, 2.5, 1.8],
+    memoryUsedBytes: 7 * 1024 ** 3,
+    memoryTotalBytes: 8 * 1024 ** 3,
+    diskUsedBytes: 90 * 1024 ** 3,
+    diskTotalBytes: 100 * 1024 ** 3,
+    engineLagMs: 180,
+  })!;
+  expect(elevated.pressure).toBe("warn");
+  expect(elevated.warnings.map((w) => w.kind)).toEqual(["memory", "disk", "cpu", "engine_lag"]);
+
+  const severe = parseMachineSample({
+    ...answer(3000, 0, 0),
+    cpuPercent: 98,
+    load: [5.5, 4.0, 3.0],
+    memoryUsedBytes: 7.7 * 1024 ** 3,
+    memoryTotalBytes: 8 * 1024 ** 3,
+    diskUsedBytes: 97 * 1024 ** 3,
+    diskTotalBytes: 100 * 1024 ** 3,
+    engineLagMs: 620,
+  })!;
+  expect(severe.pressure).toBe("high");
+  expect(severe.warnings.every((w) => w.severity === "high")).toBe(true);
+});

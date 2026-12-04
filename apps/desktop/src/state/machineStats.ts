@@ -19,6 +19,16 @@ export const STATS_HISTORY = 30;
 const STATS_TIMEOUT_MS = 8000;
 const METHOD_NOT_FOUND = -32601;
 
+export type MachinePressure = "ok" | "warn" | "high";
+export type MachineWarningKind = "memory" | "disk" | "cpu" | "engine_lag";
+
+export interface MachineWarning {
+  kind: MachineWarningKind;
+  severity: "warn" | "high";
+  summary: string;
+  detail: string;
+}
+
 export interface MachineSample {
   hostName: string;
   uptimeSecs: number;
@@ -36,6 +46,8 @@ export interface MachineSample {
   /** How long the request waited for the engine's async runtime; null from an older engine. */
   engineLagMs: number | null;
   sampledAtMs: number;
+  pressure: MachinePressure;
+  warnings: MachineWarning[];
 }
 
 export interface MachineStats {
@@ -59,12 +71,136 @@ const count = (value: Json | undefined) => {
   return n !== undefined && Number.isFinite(n) && n > 0 ? n : 0;
 };
 
+const MIB = 1024 ** 2;
+const GIB = 1024 ** 3;
+
+const VALID_KINDS = new Set<MachineWarningKind>(["memory", "disk", "cpu", "engine_lag"]);
+
+function parsePressure(value: Json | undefined): MachinePressure | null {
+  const s = str(value);
+  return s === "ok" || s === "warn" || s === "high" ? s : null;
+}
+
+function parseWarnings(value: Json | undefined): MachineWarning[] | null {
+  if (!Array.isArray(value)) return null;
+  const warnings: MachineWarning[] = [];
+  for (const item of value) {
+    const o = obj(item);
+    if (!o) continue;
+    const kind = str(o.kind) as MachineWarningKind | undefined;
+    const severity = str(o.severity);
+    const summary = str(o.summary);
+    const detail = str(o.detail) ?? "";
+    if (!kind || !VALID_KINDS.has(kind)) continue;
+    if (severity !== "warn" && severity !== "high") continue;
+    if (!summary) continue;
+    warnings.push({ kind, severity, summary, detail });
+  }
+  return warnings;
+}
+
+/** Fallback pressure classification for older engines that do not send `pressure` and `warnings`. */
+export function assessMachinePressure(sample: Omit<MachineSample, "pressure" | "warnings">): {
+  pressure: MachinePressure;
+  warnings: MachineWarning[];
+} {
+  const warnings: MachineWarning[] = [];
+
+  if (sample.memoryTotalBytes > 0) {
+    const usedPct = (100 * sample.memoryUsedBytes) / sample.memoryTotalBytes;
+    const free = Math.max(0, sample.memoryTotalBytes - sample.memoryUsedBytes);
+    const severe = usedPct >= 93 || (sample.memoryTotalBytes >= 4 * GIB && free < 512 * MIB);
+    const elevated = usedPct >= 85 || (sample.memoryTotalBytes >= 4 * GIB && free < 1536 * MIB);
+    if (severe) {
+      warnings.push({
+        kind: "memory",
+        severity: "high",
+        summary: "Memory nearly full",
+        detail: `${Math.round(usedPct)}% used (${formatBytes(free)} free)`,
+      });
+    } else if (elevated) {
+      warnings.push({
+        kind: "memory",
+        severity: "warn",
+        summary: "Memory pressure",
+        detail: `${Math.round(usedPct)}% used (${formatBytes(free)} free)`,
+      });
+    }
+  }
+
+  if (sample.diskTotalBytes > 0) {
+    const usedPct = (100 * sample.diskUsedBytes) / sample.diskTotalBytes;
+    const free = Math.max(0, sample.diskTotalBytes - sample.diskUsedBytes);
+    const severe = usedPct >= 95 || (sample.diskTotalBytes >= 20 * GIB && free < 3 * GIB);
+    const elevated = usedPct >= 88 || (sample.diskTotalBytes >= 20 * GIB && free < 10 * GIB);
+    if (severe) {
+      warnings.push({
+        kind: "disk",
+        severity: "high",
+        summary: "Disk nearly full",
+        detail: `${Math.round(usedPct)}% used (${formatBytes(free)} free)`,
+      });
+    } else if (elevated) {
+      warnings.push({
+        kind: "disk",
+        severity: "warn",
+        summary: "Low disk space",
+        detail: `${Math.round(usedPct)}% used (${formatBytes(free)} free)`,
+      });
+    }
+  }
+
+  const cores = Math.max(1, sample.cores);
+  const loadPerCore = sample.load[0] / cores;
+  const coreLabel = cores === 1 ? "core" : "cores";
+  if (loadPerCore >= 2.5 || (loadPerCore >= 1.8 && sample.cpuPercent >= 95)) {
+    warnings.push({
+      kind: "cpu",
+      severity: "high",
+      summary: "Heavy CPU load",
+      detail: `load ${sample.load[0].toFixed(2)} on ${cores} ${coreLabel} · ${Math.round(sample.cpuPercent)}% CPU`,
+    });
+  } else if (loadPerCore >= 1.5 || sample.cpuPercent >= 90) {
+    warnings.push({
+      kind: "cpu",
+      severity: "warn",
+      summary: "High CPU load",
+      detail: `load ${sample.load[0].toFixed(2)} on ${cores} ${coreLabel} · ${Math.round(sample.cpuPercent)}% CPU`,
+    });
+  }
+
+  if (sample.engineLagMs !== null) {
+    if (sample.engineLagMs >= 500) {
+      warnings.push({
+        kind: "engine_lag",
+        severity: "high",
+        summary: "Engine runtime stalled",
+        detail: `${formatLag(sample.engineLagMs)} event-loop lag`,
+      });
+    } else if (sample.engineLagMs >= 150) {
+      warnings.push({
+        kind: "engine_lag",
+        severity: "warn",
+        summary: "Engine runtime lagging",
+        detail: `${formatLag(sample.engineLagMs)} event-loop lag`,
+      });
+    }
+  }
+
+  const pressure: MachinePressure = warnings.some((w) => w.severity === "high")
+    ? "high"
+    : warnings.length > 0
+      ? "warn"
+      : "ok";
+  return { pressure, warnings };
+}
+
 /** One engine answer, or null when it is not one. */
 export function parseMachineSample(value: Json | undefined): MachineSample | null {
   const o = obj(value);
   if (!o || num(o.sampledAtMs) === undefined) return null;
   const load = Array.isArray(o.load) ? o.load : [];
-  return {
+  const base: Omit<MachineSample, "pressure" | "warnings"> = {
     hostName: str(o.hostName) ?? "",
     uptimeSecs: count(o.uptimeSecs),
     load: [count(load[0]), count(load[1]), count(load[2])],
@@ -80,6 +216,13 @@ export function parseMachineSample(value: Json | undefined): MachineSample | nul
     engineLagMs: num(o.engineLagMs) === undefined ? null : count(o.engineLagMs),
     sampledAtMs: count(o.sampledAtMs),
   };
+  const parsedPressure = parsePressure(o.pressure);
+  const parsedWarnings = parseWarnings(o.warnings);
+  if (parsedPressure !== null && parsedWarnings !== null) {
+    return { ...base, pressure: parsedPressure, warnings: parsedWarnings };
+  }
+  const assessed = assessMachinePressure(base);
+  return { ...base, ...assessed };
 }
 
 const keep = (series: number[], value: number, limit: number) => [...series, value].slice(-limit);
