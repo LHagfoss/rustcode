@@ -43,15 +43,15 @@ files and the engine snapshot the names use underscores (`surface_2`,
 | Token | Use | Default dark | Default light |
 |---|---|---|---|
 | `bg` | The main panel: an inset, rounded card over the window (`.rc-main-panel`) | `#111113` | `#ffffff` |
-| `sidebar` | The window and the sidebar on it, a step darker than `bg` in dark | `#0a0a0b` | `#f7f7f8` |
-| `surface` | Resting cards: composer, settings groups, error cards | `#1a1a1d` | `#eaeaea` |
-| `surface-2` | Raised: popovers, menus, dialogs, tooltips, toasts | `#212125` | `#ffffff` |
-| `surface-3` | Raised over raised: kbd, a hover label or a tooltip drawn on a popover | `#29292e` | `#e4e4e6` |
-| `border` | Hairlines and the edge ring of raised surfaces | `#ffffff0a` | `#0000000a` |
-| `border-strong` | A line that must read: a chart marker, a dashed outline, the knob's ring | `#ffffff1c` | `#0000001f` |
+| `sidebar` | The window and the sidebar on it, a step darker than `bg` in dark | `#09090b` | `#f6f6f8` |
+| `surface` | Resting cards: composer, settings groups, error cards | `#18181b` | `#f4f4f6` |
+| `surface-2` | Raised: popovers, menus, dialogs, tooltips, toasts | `#202024` | `#ffffff` |
+| `surface-3` | Raised over raised: kbd, a hover label or a tooltip drawn on a popover | `#2a2a30` | `#eaeaee` |
+| `border` | Hairlines and the edge ring of raised surfaces | `#ffffff0f` | `#0000000d` |
+| `border-strong` | A line that must read: a chart marker, a dashed outline, the knob's ring | `#ffffff1f` | `#0000001f` |
 | `text` | Primary text and icons | `#f2f1ee` | `#171717` |
-| `text-muted` | Secondary text, idle icons | `#aeada9` | `#5c5c5c` |
-| `text-faint` | Metadata, placeholders, disabled | `#7a7975` | `#9a9a9a` |
+| `text-muted` | Secondary text, idle icons | `#b6b5b0` | `#525256` |
+| `text-faint` | Metadata, placeholders, disabled | `#8e8d89` | `#717176` |
 | `accent` | Links, toggles on, progress, selection marks | `#93a3e8` | `#2f6fe4` |
 | `accent-text` | Text and icons drawn on `accent` | `#0b0b0c` | `#ffffff` |
 | `danger` | Errors, destructive actions | `#f26d6d` | `#d93d3d` |
