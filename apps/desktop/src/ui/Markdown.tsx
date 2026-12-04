@@ -53,7 +53,11 @@ export function CopyButton({
   const said = copied ? "Copied" : label;
   const copy = () => void copyText(text).then(() => setCopied(true));
   const iconSize = iconOnly && size === "md" ? 14 : 12;
-  const icon = copied ? <Check size={iconSize} className="text-success" /> : <Copy size={iconSize} />;
+  const icon = (
+    <span key={copied ? "copied" : "copy"} className="rc-icon-pop">
+      {copied ? <Check size={iconSize} className="text-success" /> : <Copy size={iconSize} />}
+    </span>
+  );
   if (iconOnly)
     return (
       <Tooltip label={label}>

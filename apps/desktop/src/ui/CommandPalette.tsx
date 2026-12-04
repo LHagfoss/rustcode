@@ -5,8 +5,9 @@
 // (paletteSearch.ts). ">" shows actions only; ⇥ switches threads between all
 // projects and this one.
 
+import { Command } from "cmdk";
 import { Dialog } from "radix-ui";
-import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
 import { modelName, projectName } from "../acp/types";
 import { dismissAllTips } from "../lib/hover";
 import { openNewWindow } from "../lib/native";
@@ -63,6 +64,7 @@ import {
   SunMoon,
   Zap,
 } from "./icons";
+import { LayoutGroup, MotionRoot, SpringHighlight } from "./motion";
 import {
   matches,
   type PaletteAction,
@@ -355,9 +357,13 @@ type Result =
   | { kind: "thread"; id: string; title: string; detail: string; open: boolean }
   | { kind: "action"; action: PaletteAction; lead?: boolean };
 
-/** The heading an action is listed under: the best matches above the threads, then Actions and each search group. */
-function groupOf(result: Result | undefined): string | undefined {
-  if (result?.kind !== "action") return undefined;
+function resultKey(result: Result): string {
+  return result.kind === "thread" ? `thread:${result.id}` : `action:${result.action.id}`;
+}
+
+function groupOf(result: Result | undefined, q: string, sort: string): string {
+  if (!result) return "";
+  if (result.kind === "thread") return q || sort !== "recent" ? "Threads" : "Recent threads";
   return result.lead ? "Best matches" : (result.action.group ?? "Actions");
 }
 
@@ -371,19 +377,10 @@ export function CommandPalette() {
   const [onlyProject, setOnlyProject] = usePref(PREF.onlyProject, false);
   const [sort] = useSidebarSort();
   const scope = onlyProject && projectCwd ? "project" : "all";
-  const [index, setIndex] = useState(0);
-  const listRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    listRef.current?.querySelectorAll('[role="option"]')[index]?.scrollIntoView({ block: "nearest" });
-  }, [index]);
+  const [activeValue, setActiveValue] = useState("");
   useEffect(() => {
     if (open) dismissAllTips();
   }, [open]);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a changed result order resets keyboard selection
-  useEffect(() => {
-    setIndex(0);
-  }, [sort, scope]);
 
   const actionsOnly = query.startsWith(">");
   const q = (actionsOnly ? query.slice(1) : query).trim();
@@ -467,19 +464,33 @@ export function CommandPalette() {
     ];
   }, [sessions, q, scope, projectCwd, selectedId, actionsOnly, open, contentHits, sort, liveThreads]);
 
-  const choose = (i: number) => {
-    const r = results[i];
-    if (!r) return;
+  const firstValue = results[0] ? resultKey(results[0]) : "";
+  useEffect(() => {
+    setActiveValue((current) => (results.some((r) => resultKey(r) === current) ? current : firstValue));
+  }, [results, firstValue]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset active highlight when query, sort or scope changes
+  useEffect(() => {
+    setActiveValue(firstValue);
+  }, [q, sort, scope, firstValue]);
+
+  const grouped = useMemo(() => {
+    const sections: { heading: string; items: Result[] }[] = [];
+    for (const r of results) {
+      const heading = groupOf(r, q, sort);
+      const last = sections.at(-1);
+      if (last && last.heading === heading) last.items.push(r);
+      else sections.push({ heading, items: [r] });
+    }
+    return sections;
+  }, [results, q, sort]);
+
+  const choose = (r: Result) => {
     if (r.kind === "thread") selectThread(r.id);
     else if (!r.action.disabled) {
       setSwitcher(false);
       r.action.run();
     }
-  };
-
-  const heading = (i: number): string | undefined => {
-    const group = groupOf(results[i]);
-    return group === groupOf(results[i - 1]) ? undefined : group;
   };
 
   return (
@@ -490,7 +501,7 @@ export function CommandPalette() {
         setSwitcher(o);
         if (!o) {
           setQuery("");
-          setIndex(0);
+          setActiveValue("");
         }
       }}
     >
@@ -500,7 +511,7 @@ export function CommandPalette() {
           aria-describedby={undefined}
           aria-modal
           onKeyDownCapture={keepTabInside}
-          className="elevated fixed top-[max(72px,14vh)] left-1/2 z-50 flex w-[min(620px,calc(100vw-56px))] -translate-x-1/2 flex-col overflow-hidden rc-in"
+          className="elevated fixed top-[max(72px,14vh)] left-1/2 z-50 flex w-[min(620px,calc(100vw-56px))] -translate-x-1/2 flex-col overflow-hidden"
           onKeyDown={(e) => {
             if (
               !(e.target instanceof HTMLElement) ||
@@ -508,123 +519,141 @@ export function CommandPalette() {
               (e.target.tagName !== "INPUT" && e.target.getAttribute("role") !== "option")
             )
               return;
-            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-              e.preventDefault();
-              setIndex((i) =>
-                Math.max(0, Math.min(results.length - 1, i + (e.key === "ArrowDown" ? 1 : -1))),
-              );
-            } else if (e.key === "Enter") {
-              e.preventDefault();
-              choose(index);
-            } else if (e.key === "Tab" && !e.shiftKey) {
+            if (e.key === "Tab" && !e.shiftKey) {
               e.preventDefault();
               setOnlyProject(!onlyProject);
             }
           }}
         >
           <Dialog.Title className="sr-only">Command palette</Dialog.Title>
-          <div className="flex h-[52px] items-center gap-3 px-4">
-            <Search size={16} className="text-fg-muted" />
-            <input
-              autoFocus
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setIndex(0);
-              }}
-              placeholder="Search threads, settings, projects, or > for actions…"
-              aria-label="Search threads and actions"
-              {...noTextHelpers}
-              className="min-w-0 flex-1 bg-transparent text-title3 outline-none placeholder:text-fg-faint"
-            />
-            <div className="-mr-1 flex shrink-0 items-center gap-1">
-              <SortMenu />
-              <FilterMenu filtering={scope === "project"} />
-            </div>
-          </div>
-          <div
-            ref={listRef}
-            className="fade-bottom [--rc-fade:28px] max-h-[440px] overflow-y-auto p-2 pb-5"
-            role="listbox"
-            aria-label="Results"
+          <Command
+            shouldFilter={false}
+            loop
+            value={activeValue}
+            onValueChange={setActiveValue}
+            className="flex min-h-0 flex-col"
           >
-            {!results.length && (
-              <div className="px-3 py-4 text-center text-callout text-fg-muted">Nothing matches “{q}”.</div>
-            )}
-            {results.map((r, i) => (
-              <div key={r.kind === "thread" ? r.id : r.action.id}>
-                {heading(i) && (
-                  <div className="px-3 pt-2 pb-1 font-semibold text-caption text-fg-muted">{heading(i)}</div>
-                )}
-                {r.kind === "thread" && results[i - 1]?.kind !== "thread" && (
-                  <div className="px-3 pt-1 pb-1 font-semibold text-caption text-fg-muted">
-                    {q || sort !== "recent" ? "Threads" : "Recent threads"}
-                  </div>
-                )}
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={i === index}
-                  aria-disabled={r.kind === "action" && !!r.action.disabled}
-                  onMouseMove={() => setIndex(i)}
-                  onClick={() => choose(i)}
-                  className={cx(
-                    "flex w-full items-center gap-3 rounded-lg px-3 text-left",
-                    r.kind === "thread" ? "min-h-[48px] py-2" : "min-h-[36px] py-1.5",
-                    i === index && "bg-fill",
-                    r.kind === "action" && r.action.disabled && "opacity-45",
-                  )}
-                >
-                  {r.kind === "thread" ? (
-                    <>
-                      <MessageSquare size={13} className={i === index ? "text-fg" : "text-fg-muted"} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-body">{highlight(r.title, q)}</span>
-                        <span className="block truncate text-caption text-fg-muted">{r.detail}</span>
-                      </span>
-                      {r.open && (
-                        <span className="rounded-full bg-fg/7 px-[7px] py-0.5 font-medium text-caption text-fg-muted">
-                          Open
-                        </span>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <r.action.icon size={13} className={i === index ? "text-fg" : "text-fg-muted"} />
-                      <span className="min-w-0 flex-1 truncate text-body">
-                        {highlight(r.action.label, q)}
-                        {r.action.group && r.action.detail && (
-                          <span className="ml-2 text-caption text-fg-muted">{r.action.detail}</span>
-                        )}
-                      </span>
-                      {r.action.disabled ? (
-                        <span className="truncate text-caption text-fg-faint">{r.action.disabled}</span>
-                      ) : (
-                        r.action.keys && <Kbd>{r.action.keys}</Kbd>
-                      )}
-                    </>
-                  )}
-                  {i === index && <CornerDownLeft size={12} className="shrink-0 text-fg-faint" />}
-                </button>
+            <div className="flex h-[52px] items-center gap-3 px-4">
+              <Search size={16} className="text-fg-muted" />
+              <Command.Input
+                autoFocus
+                value={query}
+                onValueChange={setQuery}
+                placeholder="Search threads, settings, projects, or > for actions…"
+                aria-label="Search threads and actions"
+                {...noTextHelpers}
+                className="min-w-0 flex-1 bg-transparent text-title3 outline-none placeholder:text-fg-faint"
+              />
+              <div className="-mr-1 flex shrink-0 items-center gap-1">
+                <SortMenu />
+                <FilterMenu filtering={scope === "project"} />
               </div>
-            ))}
-          </div>
-          <div className="flex h-[34px] items-center gap-3 bg-fill-subtle px-[18px] text-caption text-fg-muted">
-            <span className="flex items-center gap-1">
-              <Kbd>↑↓</Kbd> move
-            </span>
-            <span className="flex items-center gap-1">
-              <Kbd>⏎</Kbd> open
-            </span>
-            <span className="flex items-center gap-1">
-              <Kbd>&gt;</Kbd> actions
-            </span>
-            <span className="flex items-center gap-1">
-              <Kbd>⇥</Kbd> all / project
-            </span>
-            <span className="flex-1" />
-            <span>{scope === "all" ? "All projects" : projectName(projectCwd)}</span>
-          </div>
+            </div>
+            <Command.List
+              aria-label="Results"
+              className="fade-bottom [--rc-fade:28px] max-h-[440px] overflow-y-auto p-2 pb-5"
+            >
+              <Command.Empty className="px-3 py-4 text-center text-callout text-fg-muted">
+                Nothing matches “{q}”.
+              </Command.Empty>
+              <MotionRoot>
+                <LayoutGroup id="command-palette-list">
+                  {grouped.map((section) => (
+                    <Command.Group
+                      key={section.heading}
+                      heading={section.heading}
+                      className="[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-caption [&_[cmdk-group-heading]]:text-fg-muted"
+                    >
+                      {section.items.map((r) => {
+                        const itemValue = resultKey(r);
+                        const selected = activeValue === itemValue;
+                        const disabled = r.kind === "action" && !!r.action.disabled;
+                        return (
+                          <Command.Item
+                            key={itemValue}
+                            value={itemValue}
+                            disabled={disabled}
+                            onSelect={() => choose(r)}
+                            className={cx(
+                              "relative flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left outline-none",
+                              r.kind === "thread" ? "min-h-[48px] py-2" : "min-h-[36px] py-1.5",
+                              disabled && "cursor-default opacity-45",
+                            )}
+                          >
+                            {selected && (
+                              <SpringHighlight layoutId="palette-active-row" className="rounded-lg bg-fill" />
+                            )}
+                            {r.kind === "thread" ? (
+                              <>
+                                <MessageSquare
+                                  size={13}
+                                  className={cx("relative z-10", selected ? "text-fg" : "text-fg-muted")}
+                                />
+                                <span className="relative z-10 min-w-0 flex-1">
+                                  <span className="block truncate text-body">{highlight(r.title, q)}</span>
+                                  <span className="block truncate text-caption text-fg-muted">
+                                    {r.detail}
+                                  </span>
+                                </span>
+                                {r.open && (
+                                  <span className="relative z-10 rounded-full bg-fg/7 px-[7px] py-0.5 font-medium text-caption text-fg-muted">
+                                    Open
+                                  </span>
+                                )}
+                              </>
+                            ) : (
+                              <>
+                                <r.action.icon
+                                  size={13}
+                                  className={cx("relative z-10", selected ? "text-fg" : "text-fg-muted")}
+                                />
+                                <span className="relative z-10 min-w-0 flex-1 truncate text-body">
+                                  {highlight(r.action.label, q)}
+                                  {r.action.group && r.action.detail && (
+                                    <span className="ml-2 text-caption text-fg-muted">{r.action.detail}</span>
+                                  )}
+                                </span>
+                                {r.action.disabled ? (
+                                  <span className="relative z-10 truncate text-caption text-fg-faint">
+                                    {r.action.disabled}
+                                  </span>
+                                ) : (
+                                  r.action.keys && (
+                                    <span className="relative z-10">
+                                      <Kbd>{r.action.keys}</Kbd>
+                                    </span>
+                                  )
+                                )}
+                              </>
+                            )}
+                            {selected && (
+                              <CornerDownLeft size={12} className="relative z-10 shrink-0 text-fg-faint" />
+                            )}
+                          </Command.Item>
+                        );
+                      })}
+                    </Command.Group>
+                  ))}
+                </LayoutGroup>
+              </MotionRoot>
+            </Command.List>
+            <div className="flex h-[34px] items-center gap-3 bg-fill-subtle px-[18px] text-caption text-fg-muted">
+              <span className="flex items-center gap-1">
+                <Kbd>↑↓</Kbd> move
+              </span>
+              <span className="flex items-center gap-1">
+                <Kbd>⏎</Kbd> open
+              </span>
+              <span className="flex items-center gap-1">
+                <Kbd>&gt;</Kbd> actions
+              </span>
+              <span className="flex items-center gap-1">
+                <Kbd>⇥</Kbd> all / project
+              </span>
+              <span className="flex-1" />
+              <span>{scope === "all" ? "All projects" : projectName(projectCwd)}</span>
+            </div>
+          </Command>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

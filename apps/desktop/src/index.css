@@ -111,6 +111,7 @@
   --shadow-knob: var(--rc-knob-shadow);
 
   --ease-snappy: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* The built-in light theme. */
@@ -628,6 +629,20 @@
   to {
     background-position: -50% 0;
   }
+}
+
+@keyframes rc-icon-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.76);
+  }
+}
+.rc-icon-pop {
+  display: inline-flex;
+  animation: rc-icon-pop 160ms var(--ease-spring) both;
+}
+:root[data-platform="linux"] .rc-icon-pop {
+  animation-name: rc-fade;
 }
 
 @keyframes rc-in {
@@ -1705,7 +1720,7 @@
  * fan up over each other when the pointer or the keyboard is on the stack.
  */
 .rc-toast-slot {
-  transition: transform 220ms var(--ease-snappy);
+  transition: transform 240ms var(--ease-spring);
 }
 
 /*

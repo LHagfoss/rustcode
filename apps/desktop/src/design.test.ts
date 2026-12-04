@@ -49,7 +49,6 @@ const SHAPED = /(?<![\w-])rounded-(?:md|lg|full)(?![\w-])/;
  */
 const PILL_ALLOWED: [file: string, part: string, why: string][] = [
   ["ui/AttentionCards.tsx", "send([o])", "the answers are choice rows"],
-  ["ui/CommandPalette.tsx", 'role="option"', "the palette's result rows: the fill marks the selected one"],
   ["ui/Board.tsx", "Unsettle", "a 24px icon button"],
   ["ui/ChatView.tsx", "px-2 font-medium", "the plan pill is a popover trigger"],
   ["ui/ComposerFooter.tsx", "aria-pressed={wt.on}", "a worktree toggle; its fill is its state"],
@@ -75,7 +74,6 @@ const PILL_ALLOWED: [file: string, part: string, why: string][] = [
     "a glyph in the machine icon picker; its fill marks the one chosen",
   ],
   ["ui/ShortcutSettings.tsx", "recording ?", "the keycap button; its fill marks recording"],
-  ["ui/SettingsSectionList.tsx", "aria-current={current", "a settings section row"],
 ];
 
 /**

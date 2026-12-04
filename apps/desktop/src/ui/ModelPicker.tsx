@@ -694,7 +694,10 @@ function ModelPanel({
                 >
                   <HarnessIcon id={g.harness.id} name={g.harness.name} size={18} />
                   {selected && (
-                    <span aria-hidden className="absolute inset-y-2 -right-1 w-0.5 rounded-full bg-accent" />
+                    <span
+                      aria-hidden
+                      className="rc-icon-pop absolute inset-y-2 -right-1 w-0.5 rounded-full bg-accent"
+                    />
                   )}
                 </button>
               </Tooltip>
@@ -834,7 +837,9 @@ function ModelPanel({
                               starred || i === active ? "opacity-100" : "opacity-0",
                             )}
                           >
-                            <Star size={12} fill={starred ? "currentColor" : "none"} />
+                            <span key={starred ? "on" : "off"} className="rc-icon-pop">
+                              <Star size={12} fill={starred ? "currentColor" : "none"} />
+                            </span>
                           </button>
                         </Tooltip>
                         <Check
