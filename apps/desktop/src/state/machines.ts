@@ -80,9 +80,11 @@ export {
   createConnectCode,
   dismissSsh,
   followConnectCode,
+  listSshConfigHosts,
   pairBackNotice,
   parseConnectOffer,
   SSH_DEADLINE_MS,
+  type SshConfigHost,
   type SshRun,
   type SshStep,
 } from "./machineConnect";
