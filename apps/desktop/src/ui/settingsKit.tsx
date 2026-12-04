@@ -773,7 +773,7 @@ async function readFleet<T>(
   method: string,
   params: JsonObject,
   parse: (v: Json) => T,
-  combine: (parts: { host: string; data: T }[]) => T,
+  combine: (parts: { host: string; data: T }[], missing: FleetGap[]) => T,
 ): Promise<T> {
   const reads = await Promise.allSettled(
     hosts.map(async (host) => {
@@ -788,8 +788,19 @@ async function readFleet<T>(
   if (failed?.status === "rejected") throw failed.reason;
   const parts = reads.flatMap((read) => (read.status === "fulfilled" ? [read.value] : []));
   if (!parts.length) throw new Error("no machine answered");
-  return combine(parts);
+  const missing = reads.flatMap((read, index) =>
+    read.status === "rejected" ? [{ host: hosts[index] ?? "", reason: reasonOf(read.reason) }] : [],
+  );
+  return combine(parts, missing);
 }
+
+/** A machine the read left out, and why: the figures beside it cover fewer machines. */
+export interface FleetGap {
+  host: string;
+  reason: string;
+}
+
+const reasonOf = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
 
 /**
  * A page's engine data: the last answer for this ask (`state/pageCache.ts`)
@@ -814,7 +825,7 @@ export function useEngineData<T>(
      * not answer is left out; only this computer's failure is the page's.
      */
     hosts?: readonly string[];
-    combine?: (parts: { host: string; data: T }[]) => T;
+    combine?: (parts: { host: string; data: T }[], missing: FleetGap[]) => T;
   } = {},
 ) {
   const status = useApp((s) => s.engine.phase);
