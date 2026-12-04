@@ -3,7 +3,7 @@ import { heldBackReason } from "../acp/remote";
 import { refreshRemote } from "../state/remoteAccess";
 import { useApp } from "../state/store";
 import { Smartphone, WifiOff } from "./icons";
-import { cx } from "./primitives";
+import { cx, Tooltip } from "./primitives";
 
 const POLL_MS = 2500;
 
@@ -17,19 +17,20 @@ function StatusChip({
   children: React.ReactNode;
 }) {
   return (
-    <span
-      title={title}
-      className={cx(
-        "inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 font-medium text-caption",
-        tone === "ok"
-          ? "bg-success/12 text-success"
-          : tone === "warn"
-            ? "bg-warning/12 text-warning"
-            : "bg-fill text-fg-muted",
-      )}
-    >
-      {children}
-    </span>
+    <Tooltip label={title}>
+      <span
+        className={cx(
+          "inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 font-medium text-caption",
+          tone === "ok"
+            ? "bg-success/12 text-success"
+            : tone === "warn"
+              ? "bg-warning/12 text-warning"
+              : "bg-fill text-fg-muted shadow-control",
+        )}
+      >
+        {children}
+      </span>
+    </Tooltip>
   );
 }
 

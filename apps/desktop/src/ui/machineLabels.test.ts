@@ -137,6 +137,17 @@ describe("the new-thread selector's choices", () => {
     const [, named] = machineChoices([machine({ displayName: "Office Mac" })], { name: "My Mac" }, nameOf);
     expect(named?.name).toBe("Office Mac");
   });
+
+  test("appends live route latency when available", () => {
+    const probed = machine({
+      route: {
+        ...LAN,
+        probe: { outcome: "reachable", latencyMs: 7, detail: null, at: "2026-12-04T10:00:00Z" },
+      },
+    });
+    const [, studio] = machineChoices([probed], { name: "My Mac" }, nameOf);
+    expect(studio?.detail).toBe("192.168.1.31:17879 · LAN · Unencrypted · 7 ms");
+  });
 });
 
 describe("add machine progress", () => {
