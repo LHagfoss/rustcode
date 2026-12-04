@@ -449,6 +449,7 @@ pub(super) fn asset(dir: &Path, path: &str) -> Option<(Vec<u8>, &'static str, bo
         "js" | "mjs" => "text/javascript; charset=utf-8",
         "css" => "text/css; charset=utf-8",
         "json" | "map" => "application/json",
+        "webmanifest" => "application/manifest+json; charset=utf-8",
         "svg" => "image/svg+xml",
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
@@ -465,6 +466,19 @@ pub(super) fn asset(dir: &Path, path: &str) -> Option<(Vec<u8>, &'static str, bo
     Some((bytes, kind, relative.starts_with("assets/")))
 }
 
+/// Static PWA metadata and icons that browsers fetch before sign-in so
+/// phones can install the home-screen app directly from the login page.
+pub(super) fn is_public_pwa_asset(path: &str) -> bool {
+    matches!(
+        path,
+        "/manifest.webmanifest"
+            | "/apple-touch-icon.png"
+            | "/icon-192.png"
+            | "/icon-512.png"
+            | "/icon.png"
+    )
+}
+
 /// The headers the app's own files go out with.
 pub(super) fn app_headers(immutable: bool) -> String {
     let cache = if immutable {
@@ -475,6 +489,12 @@ pub(super) fn app_headers(immutable: bool) -> String {
     format!(
         "{cache}X-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: same-origin\r\nContent-Security-Policy: frame-ancestors 'none'; base-uri 'none'; object-src 'none'\r\n"
     )
+}
+
+/// The headers `/sw.js` goes out with so browsers always check for updates.
+pub(super) fn service_worker_headers() -> String {
+    "Cache-Control: no-cache\r\nService-Worker-Allowed: /\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: same-origin\r\n"
+        .to_owned()
 }
 
 /// The `Sec-WebSocket-Accept` answer to a socket's key.
@@ -589,6 +609,18 @@ mod tests {
             asset(dir.path(), "/settings").unwrap().0,
             b"<html>app</html>"
         );
+        std::fs::write(dir.path().join("manifest.webmanifest"), "{}").unwrap();
+        let (_, kind, immutable) = asset(dir.path(), "/manifest.webmanifest").unwrap();
+        assert_eq!(kind, "application/manifest+json; charset=utf-8");
+        assert!(!immutable);
+        assert!(is_public_pwa_asset("/manifest.webmanifest"));
+        assert!(is_public_pwa_asset("/apple-touch-icon.png"));
+        assert!(!is_public_pwa_asset("/"));
+        assert!(!is_public_pwa_asset("/index.html"));
+        assert!(!is_public_pwa_asset("/sw.js"));
+        assert!(service_worker_headers().contains("Service-Worker-Allowed: /"));
+        assert!(service_worker_headers().contains("Cache-Control: no-cache"));
+
         for refused in [
             "/.env",
             "/../outside.txt",
