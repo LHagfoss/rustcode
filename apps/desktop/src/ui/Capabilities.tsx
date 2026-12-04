@@ -25,7 +25,7 @@ import {
   type Skill,
 } from "./capabilitiesData";
 import { Fold } from "./Fold";
-import { ChevronRight, Copy, Ellipsis, FolderOpen, Pencil, RefreshCw, Search } from "./icons";
+import { Copy, Ellipsis, FolderOpen, Pencil, RefreshCw, Search } from "./icons";
 import { cardInset, cx, MenuContent, menuItem, noTextHelpers, Spinner, Switch, Tooltip } from "./primitives";
 import { SettingsScopePill } from "./SettingsScope";
 import {
@@ -383,12 +383,7 @@ function McpSection({
         <div className="flex items-center gap-2">
           {data.configPath && hasShell() && (
             <Tooltip label={`Edit ${data.configPath}`}>
-              <Action
-                quiet
-                size="sm"
-                aria-label="Edit the config file"
-                onClick={() => openPath(data.configPath!)}
-              >
+              <Action size="sm" aria-label="Edit the config file" onClick={() => openPath(data.configPath!)}>
                 Edit config
               </Action>
             </Tooltip>
@@ -526,88 +521,77 @@ function McpRow({
   };
   return (
     <div>
-      <div className="group/row relative flex min-h-11 items-center gap-3 px-4 py-2">
-        <button
-          type="button"
-          onClick={onToggleOpen}
-          aria-expanded={open}
-          className="flex min-w-0 flex-1 items-center gap-2 py-1 text-left outline-none before:absolute before:inset-x-1 before:inset-y-0.5 before:rounded-row before:transition-[background-color] before:duration-(--rc-hover-out) before:ease-out group-hover/row:before:bg-fill-subtle group-hover/row:before:duration-(--rc-hover-in) focus-visible:before:bg-fill active:before:bg-fill-strong"
-        >
-          <ChevronRight
-            size={12}
-            strokeWidth={2.5}
-            className={cx(
-              "relative shrink-0 text-fg-faint transition-transform duration-150",
-              open && "rotate-90",
-            )}
-          />
-          <StatusDot connection={s.connection} />
-          <span className="relative min-w-0 flex-1">
-            <span className="block truncate font-medium text-body">{s.name}</span>
-            <span className={cx("block truncate text-caption", s.error ? "text-danger" : "text-fg-muted")}>
-              {signingIn
-                ? "Waiting for the browser sign-in…"
+      <Row
+        title={<span className="min-w-0 truncate">{s.name}</span>}
+        leading={<StatusDot connection={s.connection} />}
+        toggle={{
+          label: `${open ? "Hide" : "Show"} ${s.name} settings`,
+          open,
+          onToggle: onToggleOpen,
+        }}
+        subtitle={
+          <span className={cx("block truncate", s.error && "text-danger")}>
+            {signingIn
+              ? "Waiting for the browser sign-in…"
+              : retrying
+                ? "Reconnecting…"
+                : needsSignIn
+                  ? `Sign in required · ${s.transport}`
+                  : (s.error ??
+                    `${CONNECTION[s.connection] ?? s.connection} · ${s.transport}${
+                      s.connection === "connected"
+                        ? ` · ${s.toolCount} tool${s.toolCount === 1 ? "" : "s"}`
+                        : ""
+                    }${s.auth === "signed_in" ? " · Signed in" : ""}`)}
+          </span>
+        }
+      >
+        {needsSignIn && (
+          <Action size="sm" disabled={signingIn} aria-busy={signingIn} onClick={() => void signIn()}>
+            {signingIn ? <Spinner size={12} /> : null} Sign in
+          </Action>
+        )}
+        <Tooltip
+          label={
+            !s.enabled
+              ? "Turn the server on to reconnect"
+              : s.scope === "session"
+                ? "This server is no longer in a config file"
                 : retrying
                   ? "Reconnecting…"
-                  : needsSignIn
-                    ? `Sign in required · ${s.transport}`
-                    : (s.error ??
-                      `${CONNECTION[s.connection] ?? s.connection} · ${s.transport}${
-                        s.connection === "connected"
-                          ? ` · ${s.toolCount} tool${s.toolCount === 1 ? "" : "s"}`
-                          : ""
-                      }${s.auth === "signed_in" ? " · Signed in" : ""}`)}
-            </span>
-          </span>
-        </button>
-        <div className="relative flex shrink-0 items-center gap-1.5">
-          {needsSignIn && (
-            <Action size="sm" disabled={signingIn} aria-busy={signingIn} onClick={() => void signIn()}>
-              {signingIn ? <Spinner size={12} /> : null} Sign in
-            </Action>
-          )}
-          <Tooltip
-            label={
-              !s.enabled
-                ? "Turn the server on to reconnect"
-                : s.scope === "session"
-                  ? "This server is no longer in a config file"
-                  : retrying
-                    ? "Reconnecting…"
-                    : "Reconnect"
-            }
+                  : "Reconnect"
+          }
+        >
+          <button
+            type="button"
+            aria-label={`Reconnect ${s.name}`}
+            aria-busy={retrying}
+            disabled={!canRetry || retrying}
+            onClick={() => void retry()}
+            className="flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:bg-fill hover:text-fg active:bg-fill-strong disabled:opacity-40 focus-visible:opacity-100"
           >
-            <button
-              type="button"
-              aria-label={`Reconnect ${s.name}`}
-              aria-busy={retrying}
-              disabled={!canRetry || retrying}
-              onClick={() => void retry()}
-              className="flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong disabled:opacity-40"
-            >
-              {retrying ? <Spinner size={13} /> : <RefreshCw size={13} />}
-            </button>
-          </Tooltip>
-          <Tooltip label={toggleable ? undefined : `Set in a ${s.scope} config; edit it there`}>
-            <span>
-              <Switch
-                label={`Use ${s.name}`}
-                checked={s.enabled}
-                disabled={!toggleable}
-                onChange={(v) => void run(Method.capabilitiesSet, { kind: "mcp", name: s.name, enabled: v })}
-              />
-            </span>
-          </Tooltip>
-          {others.length > 0 && s.copyTarget?.length ? (
-            <CopyMenu
-              label={`Copy ${s.name}`}
-              busy={copying}
-              others={others}
-              onCopy={(target) => void copyTo(target)}
+            {retrying ? <Spinner size={13} /> : <RefreshCw size={13} />}
+          </button>
+        </Tooltip>
+        <Tooltip label={toggleable ? undefined : `Set in a ${s.scope} config; edit it there`}>
+          <span>
+            <Switch
+              label={`Use ${s.name}`}
+              checked={s.enabled}
+              disabled={!toggleable}
+              onChange={(v) => void run(Method.capabilitiesSet, { kind: "mcp", name: s.name, enabled: v })}
             />
-          ) : null}
-        </div>
-      </div>
+          </span>
+        </Tooltip>
+        {others.length > 0 && s.copyTarget?.length ? (
+          <CopyMenu
+            label={`Copy ${s.name}`}
+            busy={copying}
+            others={others}
+            onCopy={(target) => void copyTo(target)}
+          />
+        ) : null}
+      </Row>
       <Fold open={open}>
         <div className="flex flex-col gap-3 px-4 pb-3 pl-10">
           <dl className="grid grid-cols-[88px_1fr] gap-x-3 gap-y-1 text-callout">
@@ -776,7 +760,7 @@ function SkillsSection({
         action={
           <div className="flex items-center gap-2">
             <Tooltip label="Start a thread that asks an agent to write the skill with you">
-              <Action quiet size="sm" onClick={() => createSkillWithAgent(host)}>
+              <Action size="sm" onClick={() => createSkillWithAgent(host)}>
                 Create with agent
               </Action>
             </Tooltip>
