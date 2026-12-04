@@ -349,21 +349,27 @@ export function formatSshConfigDetail(host: SshConfigHost): string {
   return host.port && host.port !== 22 ? `${withUser}:${host.port}` : withUser;
 }
 
+/** The SSH destinations of the saved machines' routes, lowercased. */
+export function sshDestinations(machines: readonly Pick<Machine, "routes" | "route">[]): string[] {
+  const saved: string[] = [];
+  for (const machine of machines) {
+    for (const route of [...machine.routes, ...(machine.route ? [machine.route] : [])]) {
+      if (route.sshDestination) saved.push(route.sshDestination.toLowerCase());
+    }
+  }
+  return saved;
+}
+
 /**
- * Filter `~/.ssh/config` hosts against already-paired machines and the current search query,
- * ranking prefix matches ahead of substring matches (adapted from t3code, MIT).
+ * Filter `~/.ssh/config` hosts against the destinations already saved and the current search
+ * query, ranking prefix matches ahead of substring matches (adapted from t3code, MIT).
  */
 export function filterSshConfigHosts(
   hosts: readonly SshConfigHost[],
-  machines: readonly Pick<Machine, "routes" | "route">[],
+  taken: readonly string[],
   query: string,
 ): SshConfigHost[] {
-  const saved = new Set<string>();
-  for (const machine of machines) {
-    for (const route of [...machine.routes, ...(machine.route ? [machine.route] : [])]) {
-      if (route.sshDestination) saved.add(route.sshDestination.toLowerCase());
-    }
-  }
+  const saved = new Set(taken.map((destination) => destination.toLowerCase()));
   const needle = query.trim().toLowerCase();
   const prefix: SshConfigHost[] = [];
   const contains: SshConfigHost[] = [];
