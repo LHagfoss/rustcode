@@ -1017,9 +1017,18 @@ export function NoticeRow({
   if (item.tone === "info")
     return (
       <NoticeShell flat={flat} strong={event === "failed"}>
-        {item.progress ? <Spinner size={12} /> : <NoticeIcon event={event} />}
-        <span className="min-w-0 flex-1 basis-32 [overflow-wrap:anywhere]">{item.text}</span>
-        {times}
+        <span
+          className={cx(
+            "flex flex-1 items-baseline gap-2",
+            item.setting ? "min-w-[min(100%,12rem)]" : "min-w-min",
+          )}
+        >
+          <span className="flex h-5 shrink-0 items-center self-start">
+            {item.progress ? <Spinner size={12} /> : <NoticeIcon event={event} />}
+          </span>
+          <span className="min-w-0 [overflow-wrap:anywhere]">{item.text}</span>
+          {times}
+        </span>
         {item.setting === "auto-compact" && (
           <button
             type="button"
