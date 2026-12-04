@@ -24,7 +24,7 @@ pub(crate) use git::{git, git_timed, git_with, main_checkout, repo_of, toplevel}
 pub(crate) use handoff::{Handoff, handoff};
 pub(crate) use lifecycle::{
     CreateRequest, HandoffRequest, ListRequest, RemoveRequest, StateRequest, checkout_of_branch,
-    create, list, remove, state, states,
+    create, list, prune_orphan_records, remove, state, states,
 };
 pub(crate) use threads::{
     finish_load, finish_new, list_meta, merge_rustcode_meta, of_session, prepare_new,

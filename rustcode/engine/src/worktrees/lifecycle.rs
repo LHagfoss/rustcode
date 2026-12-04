@@ -701,3 +701,53 @@ pub(crate) fn remove(path: &Path, force: bool) -> Result<Value, WorktreeError> {
     }
     Ok(json!({ "removed": true, "branch_removed": branch_removed }))
 }
+
+/// Remove orphan sidecar records (`worktrees/<repo>/.<slug>.json`) for `repo`
+/// whose worktree directories no longer exist, moving any attached threads
+/// back to `repo` first. Unrelated dotfiles and records belonging to another
+/// repository are left untouched.
+pub(crate) fn prune_orphan_records(repo: &Path) -> Vec<String> {
+    let Some(repo) = std::fs::canonicalize(repo)
+        .ok()
+        .and_then(|canonical| main_checkout(&canonical))
+    else {
+        return Vec::new();
+    };
+    let Some(parent) = root().map(|root| root.join(repo_name(&repo))) else {
+        return Vec::new();
+    };
+    let Ok(entries) = std::fs::read_dir(&parent) else {
+        return Vec::new();
+    };
+    let mut removed = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        let Some(slug) = name.strip_prefix('.').and_then(|s| s.strip_suffix(".json")) else {
+            continue;
+        };
+        if slug.is_empty() || parent.join(slug).exists() {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let Ok(record) = serde_json::from_str::<Record>(&text) else {
+            continue;
+        };
+        if !same_path(&record.worktree.repo, &repo) || record.worktree.path.exists() {
+            continue;
+        }
+        move_threads_to_repo(&record.session_ids, &repo);
+        if std::fs::remove_file(&path).is_ok() {
+            removed.push(name);
+        }
+    }
+    removed.sort();
+    removed
+}
