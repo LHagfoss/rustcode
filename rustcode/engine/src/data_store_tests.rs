@@ -3803,26 +3803,32 @@ fn usage_norm_store(dir: &Path) -> PathBuf {
         },
     )
     .unwrap();
-    let turn = |started_at: &str, harness: &str, input, cached, write, cost| TurnRow {
-        thread_id: "t".to_owned(),
-        started_at: started_at.to_owned(),
-        harness: Some(harness.to_owned()),
-        status: "completed".to_owned(),
-        input_tokens: input,
-        cached_tokens: cached,
-        cache_write_tokens: write,
-        output_tokens: Some(100),
-        cost_usd: cost,
-        ..Default::default()
-    };
+    let turn =
+        |started_at: &str, harness: &str, model: &str, input, cached, write, output, cost| {
+            TurnRow {
+                thread_id: "t".to_owned(),
+                started_at: started_at.to_owned(),
+                harness: Some(harness.to_owned()),
+                model: Some(model.to_owned()),
+                status: "completed".to_owned(),
+                input_tokens: input,
+                cached_tokens: cached,
+                cache_write_tokens: write,
+                output_tokens: output,
+                cost_usd: cost,
+                ..Default::default()
+            }
+        };
     write_turn(
         &connection,
         &turn(
             "2026-11-01T10:00:00Z",
             "codex",
+            "gpt-6.2-sol",
             Some(1000),
             Some(400),
             None,
+            Some(100),
             None,
         ),
     )
@@ -3832,16 +3838,27 @@ fn usage_norm_store(dir: &Path) -> PathBuf {
         &turn(
             "2026-11-01T11:00:00Z",
             "claude-code",
+            "opus",
             Some(600),
             Some(400),
             Some(30),
+            Some(100),
             Some(0.5),
         ),
     )
     .unwrap();
     write_turn(
         &connection,
-        &turn("2026-11-01T12:00:00Z", "codex", None, None, None, None),
+        &turn(
+            "2026-11-01T12:00:00Z",
+            "codex",
+            "gpt-6.2-sol",
+            None,
+            None,
+            None,
+            None,
+            None,
+        ),
     )
     .unwrap();
     path
@@ -3905,6 +3922,104 @@ fn the_counters_a_harness_does_not_have_say_so_rather_than_zero() {
             .as_str()
             .unwrap()
             .contains("unverified")
+    );
+}
+
+const PRICES: &str = r#"
+source = "https://platform.openai.com/docs/pricing"
+as_of = "2026-12-01"
+
+[models."gpt-6.2-sol"]
+input = 1.25
+cached_input = 0.125
+output = 10.0
+
+[[models."claude-opus-5.5".versions]]
+effective_from = "2026-11-01"
+input = 5.0
+output = 25.0
+
+[aliases]
+opus = "claude-opus-5.5"
+"#;
+
+#[test]
+fn a_price_file_beside_the_store_estimates_and_never_claims_a_charge() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = usage_norm_store(dir.path());
+    std::fs::write(dir.path().join("prices.toml"), PRICES).unwrap();
+    let tokens = &sections(&path, &["tokens"])["tokens"];
+    let row = |harness: &str| {
+        tokens["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["harness"] == json!(harness))
+            .unwrap()
+            .clone()
+    };
+    let codex = row("codex");
+    let expected_codex = (600.0 * 1.25 + 400.0 * 0.125 + 100.0 * 10.0) / 1_000_000.0;
+    assert!(
+        (codex["estimated_api_equivalent_usd"].as_f64().unwrap() - expected_codex).abs() < 1e-12
+    );
+    assert_eq!(codex["priced_turns"], json!(1));
+    assert_eq!(codex["unpriced_turns"], json!(1));
+    assert_eq!(codex["unpriced_no_counters"], json!(1));
+    assert_eq!(codex["billed_usd"], json!("unknown"));
+    assert_eq!(codex["cost_usd"], json!("unknown"));
+
+    let claude = row("claude-code");
+    let expected_claude = (600.0 * 5.0 + 400.0 * 5.0 + 30.0 * 5.0 + 100.0 * 25.0) / 1_000_000.0;
+    assert!(
+        (claude["estimated_api_equivalent_usd"].as_f64().unwrap() - expected_claude).abs() < 1e-12
+    );
+    assert_eq!(
+        claude["cost_usd"],
+        json!(0.5),
+        "what the harness reported stands apart"
+    );
+
+    assert_eq!(tokens["pricing"]["as_of"], json!("2026-12-01"));
+    assert!(tokens["costs"].as_str().unwrap().contains("never merged"));
+}
+
+#[test]
+fn a_model_the_price_file_does_not_name_stays_unpriced() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = usage_norm_store(dir.path());
+    std::fs::write(
+        dir.path().join("prices.toml"),
+        PRICES.replace("[aliases]\nopus = \"claude-opus-5.5\"", ""),
+    )
+    .unwrap();
+    let tokens = &sections(&path, &["tokens"])["tokens"];
+    let claude = tokens["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["harness"] == json!("claude-code"))
+        .unwrap();
+    assert_eq!(claude["estimated_api_equivalent_usd"], json!("unknown"));
+    assert_eq!(claude["unpriced_models"]["opus"], json!(1));
+    assert_eq!(claude["cost_usd"], json!(0.5));
+}
+
+#[test]
+fn no_price_file_prices_nothing_and_says_where_one_goes() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = usage_norm_store(dir.path());
+    let tokens = &sections(&path, &["tokens"])["tokens"];
+    assert_eq!(
+        tokens["rows"][0]["estimated_api_equivalent_usd"],
+        json!("unknown")
+    );
+    assert_eq!(tokens["pricing"]["kind"], json!("unknown"));
+    assert!(
+        tokens["pricing"]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("prices.toml")
     );
 }
 

@@ -777,7 +777,13 @@ an average over both means nothing.
   holds its cache reads and Claude Code's does not, so adding the raw columns
   from both counts those reads twice. `semantics` carries the per-harness
   table, and an adapter the table does not name is unverified on every field,
-  so its uncached input is `unknown` rather than a guess.
+  so its uncached input is `unknown` rather than a guess. Three costs sit
+  apart and are never merged: `cost_usd` is what a harness reported,
+  `estimated_api_equivalent_usd` is `prices.toml`'s rates applied to the
+  normalized counters (`"unknown"` with `unpriced_models` when the file does
+  not price a model, or `unpriced_no_counters` when the counters are missing),
+  and `billed_usd` is `"unknown"` because the store records no charge.
+  `pricing` says where the rates came from and when they were read.
 
 `group_by: "account"` and `group_by: "machine"` answer where the tokens were
 spent rather than who ran them: a turn's own `account` and `machine`, with an
