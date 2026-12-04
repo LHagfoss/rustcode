@@ -22,6 +22,7 @@ mod notify;
 mod process;
 mod service;
 mod shell_hardening;
+mod sidecar_swap;
 mod smartui;
 mod system_setup;
 mod threads;
@@ -268,6 +269,7 @@ pub fn run() {
             }
             shell_hardening::harden_webview_data_dir(app.handle());
             // The engine starts with the app, in parallel with the webview loading the UI.
+            sidecar_swap::settle_after_update();
             app.state::<EngineState>().prestart();
             computer_worker_host::start();
             webview_watch::spawn(app.handle().clone());

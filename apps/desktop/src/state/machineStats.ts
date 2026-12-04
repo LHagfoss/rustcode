@@ -7,7 +7,7 @@
  */
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import { type Json, num, obj, str } from "../acp/jsonrpc";
+import { type Json, num, obj, RpcError, str } from "../acp/jsonrpc";
 import { Method } from "../acp/types";
 import { requestOn } from "./hostMachines";
 import { errorText } from "./store";
@@ -17,6 +17,7 @@ export const STATS_POLL_MS = 2000;
 /** How many samples each chart keeps: a minute at the poll rate. */
 export const STATS_HISTORY = 30;
 const STATS_TIMEOUT_MS = 8000;
+const METHOD_NOT_FOUND = -32601;
 
 export interface MachineSample {
   hostName: string;
@@ -123,7 +124,8 @@ function publish(host: string, next: MachineStatsState) {
 /** Why a machine has no stats to show, in the card's words. */
 export function statsErrorText(error: unknown): string {
   const text = errorText(error);
-  if (/method not found|not permitted|-32601/i.test(text)) {
+  const unknownMethod = error instanceof RpcError && error.code === METHOD_NOT_FOUND;
+  if (unknownMethod || /method not found|not permitted|-32601/i.test(text)) {
     return "This machine's RustCode is too old for live stats. Update it to see them.";
   }
   return text;

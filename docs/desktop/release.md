@@ -171,7 +171,12 @@ mismatch, so nothing unverified is written or run:
   keep the install and skip its pages, start the app again), the path passed as
   one argument and never through a shell. The app quits so the installer can
   replace its files; it needs no administrator rights (`installMode:
-  currentUser`).
+  currentUser`). The background server and remote gateway keep running the
+  bundled `rc.exe`, which Windows locks, so the app first renames it to
+  `rc.updating-<n>.exe` (a running program may be renamed) and the setup
+  writes the new one; the next start deletes the renamed copies, or renames
+  one back if the setup wrote no `rc.exe`, and restarts the server onto the
+  new engine once it is idle (`sidecar_swap.rs`).
 
 Any other copy (a tarball or AUR/manual install, Flatpak, an AppImage or
 bundle in a folder RustCode cannot write, Linux or Windows on arm) cannot

@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { engineHealth, formatBytes, formatUptime, nextStats, parseMachineSample } from "./machineStats";
+import { RpcError } from "../acp/jsonrpc";
+import {
+  engineHealth,
+  formatBytes,
+  formatUptime,
+  nextStats,
+  parseMachineSample,
+  statsErrorText,
+} from "./machineStats";
 
 const answer = (at: number, rx: number, tx: number) => ({
   hostName: "my-env",
@@ -66,4 +74,12 @@ test("bytes and uptime read as the card shows them", () => {
   expect(formatUptime(2 * 86_400 + 10 * 3600 + 59)).toBe("2d 10h");
   expect(formatUptime(3 * 3600 + 12 * 60)).toBe("3h 12m");
   expect(formatUptime(300)).toBe("5m");
+});
+
+test("an engine without machine stats says it is too old, not the method's name", () => {
+  const notFound = new RpcError(-32601, "Method not found", "_rustcode/machine/stats");
+  expect(statsErrorText(notFound)).toBe(
+    "This machine's RustCode is too old for live stats. Update it to see them.",
+  );
+  expect(statsErrorText(new Error("the engine is not connected"))).toBe("the engine is not connected");
 });
