@@ -23,7 +23,7 @@ while IFS= read -r path; do
             engine=true ;;
         rustcode/cli/Cargo.toml|rustcode/cli/build.rs|rustcode/cli/src/*|rustcode/cli/tests/*|rustcode/cli/benches/*|rustcode/cli/examples/*)
             cli=true ;;
-        harness/Cargo.toml|harness/build.rs|harness/src/*|harness/tests/*|harness/benches/*|harness/examples/*)
+        rustcode/tui/Cargo.toml|rustcode/tui/build.rs|rustcode/tui/src/*|rustcode/tui/tests/*|rustcode/tui/benches/*|rustcode/tui/examples/*)
             harness=true ;;
         rustcode/client/Cargo.toml|rustcode/client/build.rs|rustcode/client/src/*|rustcode/client/tests/*|rustcode/client/benches/*|rustcode/client/examples/*)
             client=true ;;
