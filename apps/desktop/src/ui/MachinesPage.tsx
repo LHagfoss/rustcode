@@ -43,6 +43,7 @@ import {
   type Machine,
   machineGlyph,
   machineName,
+  machineReconnecting,
   machineTint,
   platformIcon,
   platformName,
@@ -82,6 +83,7 @@ import {
   machineRoute,
   machineStatus,
   recoveryLabel,
+  updatingStatus,
 } from "./machineLabels";
 import { ChromeButton, Segments, Spinner } from "./primitives";
 import { SameSettingsGroup } from "./SameSettingsGroup";
@@ -413,8 +415,10 @@ export function MachineRow({
   const threads = threadLabel(count);
   const outdated = machineOutdated(machine.version, local);
   const name = machineName(machine);
-  const status = machineStatus(machine);
-  const recovery = machineRecovery(machine);
+  const update = useMachineUpdates((s) => s.byMachine[machine.id]?.update);
+  const updating = updateRunning(update);
+  const status = updatingStatus(update, machine.state) ?? machineStatus(machine, now);
+  const recovery = updating ? null : machineRecovery(machine);
   const devices = useApp((s) => s.remote?.devices);
   const connected = machine.state === "connected";
   const direction = connectionDirection(connected, peerInbound(machine.id, devices ?? []), name);
@@ -422,6 +426,7 @@ export function MachineRow({
     platformName(machine.platform),
     machine.version ? `RustCode ${machine.version}` : undefined,
     machine.lastConnectedAt ? `Last seen ${lastSeen(machine.lastConnectedAt, now)}` : "Not reached yet",
+    status.kind === "offline" && machineReconnecting(machine) ? "Retrying on its own" : undefined,
     threads,
     // A probe from before the link dropped says nothing about the route now.
     connected && machine.route?.probe?.latencyMs != null
@@ -431,8 +436,6 @@ export function MachineRow({
   // What to do about another version, in the row itself rather than behind the chip.
   const skew = versionSkew(machine.version, local, machine.platform);
   // An update started from here (Update): where it stands, in place of the advice.
-  const update = useMachineUpdates((s) => s.byMachine[machine.id]?.update);
-  const updating = updateRunning(update);
   const updateLine = update ? remoteUpdateLine(update, name) : null;
   return (
     <OpensSettings onOpen={() => openMachineSettings(machine.id)}>

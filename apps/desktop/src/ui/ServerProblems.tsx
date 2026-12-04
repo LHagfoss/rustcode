@@ -1,10 +1,11 @@
 // The RustCode server's warnings (`rc server status`), as a callout under
 // its row in Settings › Remote access and › Machines: each one in readable
 // text with what fixes it, when the app can (point a terminal's `rustcode` at
-// this app, install the server from this app), else the command to run, and a
+// this app, install or restart the server from this app), else the command to run, and a
 // Dismiss that hides it until its words change (state/settingsAttention.ts).
 
 import { installServer, linkCliToApp, useMachines } from "../state/machines";
+import { restartFixes, restartServer, useServerRestart } from "../state/serverRestart";
 import {
   dismissProblem,
   problemCommand,
@@ -36,10 +37,21 @@ function Fix({ problem }: { problem: ServerProblem }) {
     );
   }
   const command = problemCommand(problem.message);
+  if (restartFixes(command)) return <RestartServer />;
   if (!command) return null;
   return (
     <Action size="sm" aria-label={`Copy ${command}`} onClick={() => void copyText(command)}>
       Copy command
+    </Action>
+  );
+}
+
+function RestartServer() {
+  const restarting = useServerRestart((s) => s.running);
+  return (
+    <Action size="sm" disabled={restarting} onClick={() => void restartServer()}>
+      {restarting ? <Spinner /> : null}
+      {restarting ? "Restarting…" : "Restart server"}
     </Action>
   );
 }

@@ -182,6 +182,7 @@ pub fn run() {
             service::server_service_status,
             service::server_service_install,
             service::server_link_path,
+            service::server_service_restart,
             hub::hub_status,
             hub::hub_set,
             system_setup::system_setup_status,

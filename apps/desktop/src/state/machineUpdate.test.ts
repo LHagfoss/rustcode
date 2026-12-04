@@ -6,6 +6,7 @@ import {
   remoteUpdateLine,
   updateLanded,
   updateRunning,
+  wakeForUpdate,
 } from "./machineUpdate";
 
 const entry = (update: MachineUpdateEntry["update"], from: string | null = "1.45.0"): MachineUpdateEntry => ({
@@ -83,5 +84,14 @@ describe("updating a paired machine", () => {
       "Update failed: HTTP 404",
     );
     expect(lastLine("")).toBe("the command failed");
+  });
+
+  test("a machine the update is restarting is tried again at once, not after its backoff", () => {
+    expect(wakeForUpdate({ phase: "restarting" }, "offline")).toBe(true);
+    expect(wakeForUpdate({ phase: "installing", target: "1.47.0" }, "unavailable")).toBe(true);
+    expect(wakeForUpdate({ phase: "restarting" }, "connected")).toBe(false);
+    expect(wakeForUpdate({ phase: "restarting" }, "connecting")).toBe(false);
+    expect(wakeForUpdate({ phase: "app" }, "offline")).toBe(false);
+    expect(wakeForUpdate({ phase: "failed", error: "x" }, "offline")).toBe(false);
   });
 });

@@ -165,6 +165,30 @@ pub async fn server_service_install() -> Result<ServiceStatus, String> {
     Ok(status)
 }
 
+/// Restart the RustCode server from the app, as `rc server restart --when-idle`
+/// would from a terminal: the service takes over a server it did not start, or
+/// brings one on an older version up to date, once no turn is running. Answers
+/// the state after it.
+#[tauri::command]
+pub async fn server_service_restart() -> Result<ServiceStatus, String> {
+    let output = tauri::async_runtime::spawn_blocking(|| {
+        run_sync(&["server", "restart", "--when-idle"], RESTART_IDLE_TIMEOUT)
+    })
+    .await
+    .map_err(|error| format!("The restart stopped: {error}"))??;
+    if !output.status.success() {
+        let said = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        let why = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        let message = if why.is_empty() { said } else { why };
+        return Err(if message.is_empty() {
+            "The RustCode server did not restart.".to_owned()
+        } else {
+            message
+        });
+    }
+    read_status().await
+}
+
 /// Point the `rustcode` a shell runs at this app's engine (issue #3411): the
 /// CLI's own `server link-path`, run by the bundled engine so the shell then
 /// finds the app's version. Homebrew's copy and a development build are refused
