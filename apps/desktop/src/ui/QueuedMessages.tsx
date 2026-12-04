@@ -199,7 +199,7 @@ export const QueuedMessageRow = memo(function QueuedMessageRow({
   from?: string;
 }) {
   // Only this one row listens for "this is the message the composer has open".
-  const editing = useApp((s) => s.queuedEdit?.queuedId === item.id);
+  const editing = useApp((s) => s.queuedEdits[threadId]?.queuedId === item.id);
   const own = isOwnQueued(item);
   const state = held ? "Held" : "Queued";
   const label = `${state} message ${index + 1} of ${count}, not sent`;
@@ -230,7 +230,7 @@ export const QueuedMessageRow = memo(function QueuedMessageRow({
             <button
               type="button"
               aria-label="Cancel editing the queued message"
-              onClick={() => cancelQueuedEdit()}
+              onClick={() => cancelQueuedEdit(threadId)}
               className="ml-0.5 rounded-sm px-1 text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong"
             >
               Cancel
@@ -319,7 +319,8 @@ export const ResumeQueueRow = memo(function ResumeQueueRow({
 export function QueuedAnnouncer({ threadId }: { threadId: string }) {
   const queue = useApp(useShallow((s) => s.threads[threadId]?.queue ?? EMPTY_QUEUE));
   const held = useApp((s) => !!s.threads[threadId]?.queueHeld);
-  const editing = useApp((s) => s.queuedEdit?.threadId === threadId);
+  const editId = useApp((s) => s.queuedEdits[threadId]?.queuedId);
+  const editing = !!editId && queue.some((item) => item.id === editId);
   const [line, setLine] = useState("");
   const last = useRef<string | null>(null);
   useEffect(() => {

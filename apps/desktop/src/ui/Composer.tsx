@@ -77,7 +77,6 @@ import {
   cancelEdit,
   cancelQueuedEdit,
   commandsFor,
-  endQueuedEdit,
   harnessesOn,
   newThreadChoice,
   saveQueuedEdit,
@@ -85,6 +84,8 @@ import {
   sendDecisionFor,
   setDraft,
   setExtras,
+  setQueuedEditExtras,
+  setQueuedEditText,
   startQueuedEdit,
   steerOrSubmit,
   submit,
@@ -94,7 +95,7 @@ import {
   useMachineOfThread,
   useThreadOffline,
 } from "../state/store";
-import { isRunning, localId, type ThreadState } from "../state/thread";
+import { isLoaded, isRunning, localId, type ThreadState } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
 import { doublesTokenSpace } from "../state/tokenSpace";
 import { AttachmentStrip, attachmentsFromFiles, attachmentsFromPaths } from "./Attachments";
@@ -188,8 +189,10 @@ export const Composer = memo(function Composer({
   className?: string;
 }) {
   const key = thread?.id ?? "new";
-  const draft = useApp((s) => s.drafts[key] ?? "");
-  const extras = useApp((s) => s.extras[key] ?? emptyExtras);
+  const queuedEdit = useApp((s) => s.queuedEdits[key]?.queuedId);
+  const draft = useApp((s) => s.queuedEdits[key]?.text ?? s.drafts[key] ?? "");
+  const extras = useApp((s) => s.queuedEdits[key]?.extras ?? s.extras[key] ?? emptyExtras);
+  const queueEditMissing = !!queuedEdit && isLoaded(thread) && !thread.queue.some((q) => q.id === queuedEdit);
   const editing = useApp((s) => s.editing[key]);
   // This thread's own session list, or else the menu of its harness (the engine's catalog for a new thread).
   const commands = useApp(useShallow((s) => commandsFor(s, thread?.id ?? null)));
@@ -243,9 +246,9 @@ export const Composer = memo(function Composer({
   // What ⌘⏎ would do with what is in the field now, by the same rule the queued row uses: the
   // placeholder says it, so a message that will wait does not read as one that steers.
   const decision = thread ? sendDecisionFor(thread, extras) : undefined;
-  // The queued message the composer is editing (its pencil, or ↑): ⏎ saves it where it waits, and
-  // never sends it. What the composer held before comes back when the edit ends.
-  const queuedEdit = useApp((s) => (s.queuedEdit?.threadId === key ? s.queuedEdit : null));
+  useEffect(() => {
+    if (queuedEdit && !offline) field.current?.focus();
+  }, [offline, queuedEdit]);
   const standaloneCommand = extras.command?.action !== "skill" && extras.command?.takesArguments === false;
   // `/`: the commands, at the start or anywhere after whitespace, filtered by the
   // token the caret is in. `/usr/bin` is a path, not a command (state/compose.ts).
@@ -523,10 +526,13 @@ export const Composer = memo(function Composer({
     // A paste is a chip above the field, not text in it: its offset moves with every edit before it,
     // so the message can put it back where it was pasted (`state/compose.ts` `trackPastes`).
     const state = useApp.getState();
-    const before = state.drafts[key] ?? "";
-    const attachments = state.extras[key]?.attachments ?? [];
+    const edit = state.queuedEdits[key];
+    if (edit?.queuedId !== queuedEdit) return;
+    const before = edit?.text ?? state.drafts[key] ?? "";
+    const currentExtras = edit?.extras ?? state.extras[key] ?? emptyExtras;
+    const attachments = currentExtras.attachments;
     const tracked = trackPastes(attachments, before, text);
-    const mentions = state.extras[key]?.mentions;
+    const mentions = currentExtras.mentions;
     // A mention whose `#Title` was deleted has nothing left to say in the message.
     const kept = pruneMentions(text, mentions);
     const stale = kept.length !== (mentions?.length ?? 0);
@@ -536,13 +542,15 @@ export const Composer = memo(function Composer({
         attachments: tracked === attachments ? e.attachments : [...tracked],
         mentions: kept,
       }));
-    setDraft(key, text);
+    if (queuedEdit) setQueuedEditText(key, queuedEdit, text);
+    else setDraft(key, text);
   };
   // A transcript lands at the caret (replacing a selection) and never sends on its own.
   const dictation = useDictation(
     (text) => {
       const el = field.current;
-      const current = useApp.getState().drafts[key] ?? "";
+      const state = useApp.getState();
+      const current = state.queuedEdits[key]?.text ?? state.drafts[key] ?? "";
       const { value, caret } = insertTranscript(
         current,
         text,
@@ -568,15 +576,10 @@ export const Composer = memo(function Composer({
       if (el) el.selectionStart = el.selectionEnd = el.value.length;
     });
   };
-  const change = (fn: (e: ComposeExtras) => ComposeExtras) => setExtras(key, fn);
-
-  // A queued message that leaves the queue while it is open here (it started, or it was removed)
-  // ends its edit; the store keeps what the user typed only when the composer was empty before it.
-  const queue = thread?.queue;
-  useEffect(() => {
-    if (!queuedEdit) return;
-    if (queuedEdit.threadId !== key || !queue?.some((q) => q.id === queuedEdit.queuedId)) endQueuedEdit();
-  }, [key, queue, queuedEdit]);
+  const change = (fn: (e: ComposeExtras) => ComposeExtras) => {
+    if (queuedEdit) setQueuedEditExtras(key, queuedEdit, fn);
+    else setExtras(key, fn);
+  };
   const attach = (more: Attachment[]) => {
     if (more.length) change((e) => ({ ...e, attachments: [...e.attachments, ...more] }));
   };
@@ -663,7 +666,7 @@ export const Composer = memo(function Composer({
     haptic("generic");
     // ⏎ on a queued message being edited saves it in the queue: nothing is sent.
     if (queuedEdit) {
-      saveQueuedEdit();
+      saveQueuedEdit(key, queueEditMissing);
       field.current?.focus();
       return;
     }
@@ -962,7 +965,7 @@ export const Composer = memo(function Composer({
       // A queued message open here goes back as it was, and the composer gets its own message back.
       if (queuedEdit) {
         e.preventDefault();
-        cancelQueuedEdit();
+        cancelQueuedEdit(key);
         return;
       }
       if (draft || hasExtras(extras)) {
@@ -1038,12 +1041,13 @@ export const Composer = memo(function Composer({
     !queuedEdit &&
     (!!draft.trim() || hasExtras(extras)) &&
     !!approval?.options.some((o) => o.kind === "reject_once" || o.kind === "reject_always");
+  const queueEditAction = queueEditMissing ? "Add as a new queued message" : "Save the queued message";
   const placeholder = offline
     ? offReconnecting
       ? `Reconnecting${offMachine ? ` to ${offMachine}` : ""}… Messages can be sent once it is back…`
       : `Not connected${offMachine ? ` to ${offMachine}` : ""}. Messages can be sent once it is back…`
     : queuedEdit
-      ? "Edit the queued message: ⏎ saves it in the queue, esc leaves it…"
+      ? queueEditAction
       : extras.command
         ? extras.command.description || "Arguments…"
         : approval
@@ -1170,11 +1174,15 @@ export const Composer = memo(function Composer({
             // A queued message is edited here, not in an input of its own: its text, command, links
             // and attachments are the composer's while it is open, and ⏎ saves them where it waits.
             <div className="flex items-center gap-1.5 px-5 pt-2 text-caption text-accent">
-              <Pencil size={12} />
-              <b>Editing a queued message</b>
-              <span className="text-fg-muted">· ⏎ saves it in the queue, esc leaves it</span>
-              <Pill quiet size="sm" className="ml-auto" onClick={() => cancelQueuedEdit()}>
-                Cancel
+              <Pencil size={12} className="shrink-0" />
+              <div role="status" className="min-w-0">
+                <b>{queueEditMissing ? "Original left the queue" : "Editing a queued message"}</b>
+                <span className="text-fg-muted">
+                  {queueEditMissing ? " · Enter adds this edit to the queue" : " · Enter saves the edit"}
+                </span>
+              </div>
+              <Pill quiet size="sm" className="ml-auto shrink-0" onClick={() => cancelQueuedEdit(key)}>
+                {queueEditMissing ? "Discard edit" : "Cancel"}
               </Pill>
             </div>
           )}
@@ -1371,17 +1379,19 @@ export const Composer = memo(function Composer({
               {!offline && <DictationButton dictation={dictation} />}
               <ModelPicker thread={thread} />
               {queuedEdit ? (
-                <Tooltip {...tooltipBelowCard} label="Save in the queue (⏎)">
+                <Tooltip {...tooltipBelowCard} label={`${queueEditAction} (⏎)`}>
                   <button
                     type="button"
-                    aria-label="Save the queued message"
-                    onClick={() => {
-                      saveQueuedEdit();
-                      field.current?.focus();
-                    }}
-                    className="ml-1 flex size-8 items-center justify-center rounded-full bg-send text-send-fg hover:bg-send/85"
+                    aria-label={queueEditAction}
+                    disabled={offline || !isLoaded(thread) || (queueEditMissing && !canSend)}
+                    onClick={() => send(false)}
+                    className="ml-1 flex size-8 items-center justify-center rounded-full bg-send text-send-fg hover:bg-send/85 disabled:opacity-40"
                   >
-                    <Check size={14} strokeWidth={2.75} />
+                    {queueEditMissing ? (
+                      <ListEnd size={13} strokeWidth={2.5} />
+                    ) : (
+                      <Check size={14} strokeWidth={2.75} />
+                    )}
                   </button>
                 </Tooltip>
               ) : (

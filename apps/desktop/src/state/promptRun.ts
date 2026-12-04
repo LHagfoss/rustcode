@@ -111,6 +111,26 @@ import { broadcastTurnFinished, broadcastTurnStarted } from "./windowSync";
 
 // ---------------------------------------------------------------- running a turn
 
+export async function startQueuedPrompt(id: string, resumeHeld = false): Promise<boolean> {
+  const thread = useApp.getState().threads[id];
+  if (!thread) return false;
+  const next = nextQueued(thread.queue, { turn: thread.turn, queueHeld: !resumeHeld && thread.queueHeld });
+  if (!next) return false;
+  const outcome = await runPrompt(id, next.text, next.extras, {
+    queueId: next.id,
+    fromView: next.fromView,
+    link: next.link,
+    sender: next.from,
+    resumeLinks: next.resume,
+    wake: next.wake,
+    wakeLinks: next.wakeLinks,
+    wakeAsking: next.wakeAsking,
+    automatic: next.resume !== undefined,
+    queued: !resumeHeld,
+  });
+  return outcome !== "skipped";
+}
+
 export async function runPrompt(
   id: string,
   text: string,
@@ -153,6 +173,7 @@ export async function runPrompt(
      * (`state/store.ts` `wakeOnWrite`). Unlike `continued`, it is the user's turn in every other way.
      */
     queued?: boolean;
+    queueId?: string;
     /**
      * The thread was made for this message, and the new-thread screen already shows its row
      * (`state/setup.ts`): it does not fly in when the thread takes the screen over.
@@ -171,11 +192,14 @@ export async function runPrompt(
       isContinueMessage(text) ||
       isWakeMessage(text)) &&
     (useApp.getState().statusMarks[id] ?? sessionById(useApp.getState(), id)?.status) === "done"
-  )
+  ) {
+    if (options.queueId) removeQueued(id, options.queueId);
     return "skipped";
+  }
   // The turn runs on the thread's own computer, which may have gone away since it was opened.
   const conn = connectionForThread(id);
-  if (!conn) {
+  if (!conn || conn.isClosed) {
+    if (options.queueId) updateThread(id, (t) => ({ ...t, queueHeld: true }));
     toast(threadIsRemote(id) ? "That computer is not connected." : "The server is not connected.", "error");
     return "skipped";
   }
@@ -232,6 +256,7 @@ export async function runPrompt(
   if (userTypedPrompt(options, text) && !options.queued) wakeOnWrite(id);
   const startIndex = thread?.items.length ?? 0;
   if (options.link) linkStarted(options.link);
+  if (options.queueId) removeQueued(id, options.queueId);
   // The turn a restart resumes this thread with answers the links the quit severed: they work again
   // from here, so the parent reads this turn's answer and its time, never the time before the quit.
   if (options.resumeLinks?.length) {
@@ -458,20 +483,7 @@ export async function runPrompt(
     after && !isRunning(after) && !waiting && !moved && !offline ? nextQueued(after.queue, after) : undefined;
   const compacted =
     next && outcome === "completed" && !options.autoCompact && (await compactBeforeQueued(id));
-  if (next && !compacted) {
-    removeQueued(id, next.id);
-    await runPrompt(id, next.text, next.extras, {
-      fromView: next.fromView,
-      link: next.link,
-      resumeLinks: next.resume,
-      wake: next.wake,
-      wakeLinks: next.wakeLinks,
-      wakeAsking: next.wakeAsking,
-      automatic: next.resume !== undefined,
-      // The row was typed before this turn: starting it is not a new send (`runPrompt` above).
-      queued: true,
-    });
-  }
+  if (next && !compacted) await startQueuedPrompt(id);
   if (outcome === "completed" && !options.continued) scheduleAutoCompact(id);
   return outcome;
 }

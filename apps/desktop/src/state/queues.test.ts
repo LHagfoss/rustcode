@@ -21,7 +21,7 @@ import {
   queueOf,
   withQueue,
 } from "./queues";
-import { connect, openThread, resetForTests, resumeQueue, updateThread, useApp } from "./store";
+import { connect, engine, openThread, resetForTests, resumeQueue, updateThread, useApp } from "./store";
 import type { QueuedPrompt } from "./thread";
 
 const item = (id: string, extra: Partial<QueuedPrompt> = {}): QueuedPrompt => ({
@@ -274,6 +274,35 @@ describe("a restart puts a thread's queue back", () => {
       });
     },
   );
+
+  test("Resume keeps an unsent message held when the connection is closed", async () => {
+    const id = "mock-thread-1";
+    const pending = item("q1", { text: "yolo follow-up" });
+    await withStorage(undefined, async () => {
+      await connectWithQueues();
+      expect(await openThread(id)).toBeNull();
+      updateThread(id, (thread) => ({ ...thread, queue: [pending], queueHeld: true }));
+      engine().close("The server disconnected.");
+
+      expect(await resumeQueue(id)).toBe(false);
+      expect(useApp.getState().threads[id]).toMatchObject({ queue: [pending], queueHeld: true });
+      const saved = parseQueueBook(data.get(QUEUES_KEY) ?? null);
+      expect(saved.heldThreads).toEqual([id]);
+      expect(queueOf(pendingRows(saved, id))).toEqual([pending]);
+
+      resetForTests();
+      resetQueues();
+      await connectWithQueues();
+      expect(await openThread(id)).toBeNull();
+      expect(useApp.getState().threads[id]).toMatchObject({ queue: [pending], queueHeld: true });
+
+      expect(await resumeQueue(id)).toBe(true);
+      const thread = useApp.getState().threads[id]!;
+      expect(thread.items.filter((row) => row.kind === "user" && row.text === pending.text)).toHaveLength(1);
+      expect(thread.queue).toEqual([]);
+      expect(parseQueueBook(data.get(QUEUES_KEY) ?? null).acked).toContain(pending.id);
+    });
+  });
 
   test("a message that lost its attachments in the restart holds its queue instead of sending", async () => {
     const big = {

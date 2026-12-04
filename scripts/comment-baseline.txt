@@ -344,7 +344,7 @@
 10 apps/desktop/src/state/projects.test.ts
 12 apps/desktop/src/state/projects.ts
 4 apps/desktop/src/state/promptAccess.test.ts
-100 apps/desktop/src/state/promptRun.ts
+99 apps/desktop/src/state/promptRun.ts
 3 apps/desktop/src/state/pullCompletion.ts
 4 apps/desktop/src/state/pullConversations.ts
 1 apps/desktop/src/state/pullMerge.test.ts
@@ -381,7 +381,7 @@
 7 apps/desktop/src/state/schedule.test.ts
 8 apps/desktop/src/state/schedule.ts
 12 apps/desktop/src/state/scheduledSends.ts
-40 apps/desktop/src/state/sendActions.ts
+38 apps/desktop/src/state/sendActions.ts
 19 apps/desktop/src/state/sessionSync.ts
 3 apps/desktop/src/state/settingsActions.ts
 10 apps/desktop/src/state/settingsAttention.ts
@@ -411,7 +411,7 @@
 16 apps/desktop/src/state/steerLinks.test.ts
 8 apps/desktop/src/state/stopTrace.store.test.ts
 7 apps/desktop/src/state/stopTrace.ts
-150 apps/desktop/src/state/store.controller.test.ts
+147 apps/desktop/src/state/store.controller.test.ts
 20 apps/desktop/src/state/store.merge.test.ts
 35 apps/desktop/src/state/store.restart.test.ts
 162 apps/desktop/src/state/store.test.ts
@@ -470,7 +470,7 @@
 89 apps/desktop/src/ui/ChatView.tsx
 11 apps/desktop/src/ui/CommandPalette.tsx
 5 apps/desktop/src/ui/Compare.tsx
-198 apps/desktop/src/ui/Composer.tsx
+194 apps/desktop/src/ui/Composer.tsx
 30 apps/desktop/src/ui/ComposerDrawer.tsx
 30 apps/desktop/src/ui/ComposerFooter.tsx
 1 apps/desktop/src/ui/ComputerUseGroup.tsx
