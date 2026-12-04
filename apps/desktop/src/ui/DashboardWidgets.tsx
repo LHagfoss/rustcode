@@ -68,6 +68,7 @@ import {
   useTwoLines,
 } from "./DashboardCard";
 import { DashboardFigures, HarnessesCard, ModelsCard, RhythmCard, TodayCard } from "./DashboardCards";
+import { DashboardInspector, type InspectableCard } from "./DashboardInspector";
 import { ActivitySkeleton, RowsSkeleton, SpendSkeleton, useThreadsListing } from "./DashboardSkeletons";
 import {
   Activity,
@@ -85,6 +86,7 @@ import {
   Play,
 } from "./icons";
 import { cx, Pill, Tooltip } from "./primitives";
+import { RollingNumber } from "./RollingNumber";
 import { TrendPill } from "./StatisticsCharts";
 import { useEngineData } from "./settingsKit";
 import { useCardHeight, useWidgetRows, WidgetGrid } from "./WidgetGrid";
@@ -226,7 +228,15 @@ function ActivityFigure({ label, value, detail }: { label: string; value: string
   );
 }
 
-function ActivityCard({ rows, since }: { rows?: UsageRow[]; since: string }) {
+function ActivityCard({
+  rows,
+  since,
+  onExpand,
+}: {
+  rows?: UsageRow[];
+  since: string;
+  onExpand?: () => void;
+}) {
   const sessions = useApp((s) => s.sessions);
   const turns = useMemo(() => turnsPerDay(rows ?? []), [rows]);
   const history = useMemo(() => weeksOfHistory(turns), [turns]);
@@ -255,6 +265,8 @@ function ActivityCard({ rows, since }: { rows?: UsageRow[]; since: string }) {
     <Card
       label="Activity"
       icon={Activity}
+      expandId="dash-card-activity"
+      onExpand={turns.size > 0 ? onExpand : undefined}
       aside={rows === undefined ? undefined : <StreakBadge streak={streak} />}
     >
       {rows === undefined ? (
@@ -275,9 +287,7 @@ function ActivityCard({ rows, since }: { rows?: UsageRow[]; since: string }) {
           {layout !== "compact" ? (
             <div className={cx("flex flex-col gap-3", layout === "side" && "w-[38%] max-w-64 shrink-0")}>
               <div className={cx("flex items-baseline gap-x-2", layout === "side" && "flex-wrap")}>
-                <span className="font-semibold text-title2 text-fg tabular">
-                  {shownTurns.toLocaleString()}
-                </span>
+                <RollingNumber value={shownTurns} className="font-semibold text-title2 text-fg tabular" />
                 <span className={cx("text-caption text-fg-muted", stacked && "truncate")}>
                   turns in {weeks} weeks · {count(activeThreads, "thread")} active
                 </span>
@@ -294,7 +304,7 @@ function ActivityCard({ rows, since }: { rows?: UsageRow[]; since: string }) {
             </div>
           ) : (
             <div className="flex shrink-0 flex-col">
-              <span className="font-semibold text-title3 text-fg tabular">{shownTurns.toLocaleString()}</span>
+              <RollingNumber value={shownTurns} className="font-semibold text-title3 text-fg tabular" />
               <span className="text-caption text-fg-muted">turns in {weeks} weeks</span>
               <span className="text-caption text-fg-muted">{count(activeThreads, "thread")} active</span>
             </div>
@@ -406,12 +416,14 @@ function SpendCard({
   month,
   twoMonths,
   usageSince,
+  onExpand,
 }: {
   rows?: UsageRow[];
   /** By model since the month began, and since the month before began. */
   month?: UsageRow[];
   twoMonths?: UsageRow[];
   usageSince: string;
+  onExpand?: () => void;
 }) {
   const spend = useMemo(
     () =>
@@ -444,6 +456,8 @@ function SpendCard({
     <Card
       label="Spend"
       icon={Gauge}
+      expandId="dash-card-spend"
+      onExpand={rows && spend && (turns > 0 || spend.now.usd !== undefined) ? onExpand : undefined}
       aside={change ? <TrendPill trend={change} compare="against the month before" /> : undefined}
     >
       {rows === undefined || !spend ? (
@@ -773,6 +787,7 @@ function useDashboardEntrance(): string {
 
 export function DashboardBody({ project }: { project: string }) {
   const entrance = useDashboardEntrance();
+  const [expanded, setExpanded] = useState<InspectableCard | null>(null);
   const since = useMemo(() => daysAgo(new Date(), HEATMAP_WEEKS * 7 - 1), []);
   const usageSince = useMemo(() => daysAgo(new Date(), USAGE_DAYS - 1), []);
   const { since: monthSince, previousSince } = useMemo(() => monthBounds(new Date()), []);
@@ -806,7 +821,7 @@ export function DashboardBody({ project }: { project: string }) {
     }
     switch (id) {
       case "activity":
-        return <ActivityCard rows={rows} since={since} />;
+        return <ActivityCard rows={rows} since={since} onExpand={() => setExpanded("activity")} />;
       case "threads":
         return <RecentThreadsCard project={project} />;
       case "spend":
@@ -816,6 +831,7 @@ export function DashboardBody({ project }: { project: string }) {
             month={month.data?.rows}
             twoMonths={twoMonths.data?.rows}
             usageSince={usageSince}
+            onExpand={() => setExpanded("spend")}
           />
         );
       case "needs":
@@ -825,13 +841,13 @@ export function DashboardBody({ project }: { project: string }) {
       case "running":
         return <RunningCard />;
       case "today":
-        return <TodayCard rows={rows} />;
+        return <TodayCard rows={rows} onExpand={() => setExpanded("today")} />;
       case "models":
-        return <ModelsCard month={month.data?.rows} />;
+        return <ModelsCard month={month.data?.rows} onExpand={() => setExpanded("models")} />;
       case "harnesses":
-        return <HarnessesCard month={month.data?.rows} />;
+        return <HarnessesCard month={month.data?.rows} onExpand={() => setExpanded("harnesses")} />;
       case "rhythm":
-        return <RhythmCard rows={rows} />;
+        return <RhythmCard rows={rows} onExpand={() => setExpanded("rhythm")} />;
     }
   };
   return (
@@ -845,6 +861,13 @@ export function DashboardBody({ project }: { project: string }) {
       <div className={cx(entrance, "min-h-0 w-full flex-1 overflow-y-auto")}>
         <WidgetGrid render={render} fill />
       </div>
+      <DashboardInspector
+        card={expanded}
+        onClose={() => setExpanded(null)}
+        rows={rows}
+        month={month.data?.rows}
+        twoMonths={twoMonths.data?.rows}
+      />
     </>
   );
 }

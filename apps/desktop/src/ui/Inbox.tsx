@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isAllow, type PermissionOption, type PermissionRequest, projectName } from "../acp/types";
 import { assessApproval, grantAllowed, optionScope } from "../lib/approval";
+import { useAutoAnimate } from "../lib/useAutoAnimate";
 import { useClock } from "../lib/useNow";
 import {
   type DecidedItem,
@@ -20,23 +21,21 @@ import {
   readOnlyApprovals,
 } from "../state/inbox";
 import { useInboxItems } from "../state/inboxRead";
-import { filteredNeedsCount } from "../state/sidebarGroups";
 import {
   answerPermission,
   answerQuestionOptions,
   dismissInbox,
   retryThread,
   selectThread,
-  setView,
   useApp,
 } from "../state/store";
 import { relativeAge } from "../state/thread";
 import { orderedOptions, QuestionCard, RiskBadge } from "./AttentionCards";
 import { ChevronDown, CircleAlert, CircleCheck, CornerDownRight, Hand, MessageCircleQuestion } from "./icons";
 import { ViewHeader } from "./MainHeader";
+import { MorphDisclosure, MotionRoot } from "./motion";
 import { ProjectMark } from "./ProjectMark";
 import { cx, Kbd, Pill, Tooltip } from "./primitives";
-import { SIDEBAR_ROW_CURRENT, SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 
 /** One thing a row offers, in the order the digit keys pick it. */
 interface RowAction {
@@ -275,12 +274,14 @@ function InboxRow({
             </Pill>
           )}
         </div>
-        {active && !opensCard && (
+        <MorphDisclosure open={active && !opensCard}>
           <div className="flex min-w-0 flex-wrap items-center gap-1.5 pt-1">
             <RowActions item={item} onRun={onRun} />
           </div>
-        )}
-        {opensCard && item.request && <QuestionCard request={item.request} keys={false} />}
+        </MorphDisclosure>
+        <MorphDisclosure open={opensCard && !!item.request}>
+          {item.request && <QuestionCard request={item.request} keys={false} />}
+        </MorphDisclosure>
       </div>
       <button
         type="button"
@@ -289,7 +290,10 @@ function InboxRow({
         onClick={onSelect}
         className="flex size-6 shrink-0 items-center justify-center rounded-sm text-fg-muted hover:bg-fill hover:text-fg"
       >
-        <ChevronDown size={14} className={active ? "rotate-180" : undefined} />
+        <ChevronDown
+          size={14}
+          className={cx("transition-transform duration-200 ease-snappy", active && "rotate-180")}
+        />
       </button>
     </li>
   );
@@ -312,44 +316,36 @@ function DecidedRow({ item }: { item: DecidedItem }) {
   );
 }
 
-/**
- * The sidebar's destination row: "Needs you", with the count, near the top of
- * the list. Its badge rolls when the number changes (`rc-count-roll`). Drawn only
- * while something waits on the user (`showsNeedsYou`), so an empty row never
- * stands over the threads as if it headed them.
- *
- * It counts distinct threads in the sidebar's active filter; the destination still
- * opens the full inbox. The 6px under it closes the top block rather than heading the list.
- */
-export function NeedsYouRow({ threadIds }: { threadIds: ReadonlySet<string> }) {
-  const items = useInboxItems();
-  const here = useApp((s) => s.view.kind === "inbox");
-  const count = filteredNeedsCount(items, threadIds);
-  if (!count) return null;
+function InboxGroupRows({
+  group,
+  start,
+  active,
+  now,
+  onSelect,
+  onRun,
+}: {
+  group: InboxGroup;
+  start: number;
+  active: number;
+  now: number;
+  onSelect: (index: number) => void;
+  onRun: (item: InboxItem, action: RowAction) => void;
+}) {
+  const rowsRef = useAutoAnimate<HTMLUListElement>();
   return (
-    <div className="shrink-0 px-3 pb-1.5">
-      <Tooltip label="Threads in the current filter that need you. Open the inbox for all projects.">
-        <button
-          type="button"
-          onClick={() => setView({ kind: "inbox" })}
-          aria-current={here ? "page" : undefined}
-          className={cx(
-            "flex h-[34px] w-full items-center gap-2 px-3 text-left text-callout hover:bg-fill hover:text-fg",
-            SIDEBAR_ROW_RADIUS,
-            here ? cx(SIDEBAR_ROW_CURRENT, "text-fg") : "text-fg-muted",
-          )}
-        >
-          <Hand size={14} className="shrink-0 text-warning" fill="currentColor" fillOpacity={0.2} />
-          <span className="min-w-0 flex-1 truncate font-medium">Needs you</span>
-          <span
-            key={count}
-            className="rc-count-roll shrink-0 rounded-full bg-warning/14 px-1.5 font-medium text-caption text-warning tabular"
-          >
-            {count > 99 ? "99+" : count}
-          </span>
-        </button>
-      </Tooltip>
-    </div>
+    <ul ref={rowsRef} className="flex flex-col gap-1">
+      {group.items.map((item, i) => (
+        <InboxRow
+          key={item.key}
+          item={item}
+          active={start + i === active}
+          now={now}
+          onSelect={() => onSelect(start + i)}
+          onOpen={() => selectThread(item.threadId)}
+          onRun={(action) => onRun(item, action)}
+        />
+      ))}
+    </ul>
   );
 }
 
@@ -375,7 +371,8 @@ export function Inbox() {
   const [decided, setDecided] = useState<DecidedItem[]>([]);
   const previous = useRef<InboxItem[]>([]);
   const labels = useRef<Record<string, string>>({});
-  const list = useRef<HTMLUListElement>(null);
+  const list = useAutoAnimate<HTMLUListElement>();
+  const decidedList = useAutoAnimate<HTMLUListElement>();
 
   // What the inbox had and no longer has was answered, retried or opened. The
   // previous list is read before it is replaced: the state updater runs later,
@@ -396,7 +393,7 @@ export function Inbox() {
     list.current
       ?.querySelector<HTMLElement>(`[data-inbox-key="${CSS.escape(item.key)}"]`)
       ?.scrollIntoView({ block: "nearest" });
-  }, [active, items]);
+  }, [active, items, list]);
 
   const run = useCallback((item: InboxItem, action: RowAction) => {
     labels.current[item.key] = action.decided;
@@ -460,96 +457,93 @@ export function Inbox() {
   }, [items, active, run]);
 
   return (
-    <main
-      className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg"
-      aria-label="Needs you"
-      data-focus-area="main"
-    >
-      <ViewHeader
-        title={
-          <span className="flex items-center gap-2">
-            Needs you
-            {threadCount > 0 && (
-              <span
-                key={threadCount}
-                className="rc-count-roll rounded-full bg-warning/14 px-1.5 font-medium text-caption text-warning tabular"
-              >
-                {threadCount > 99 ? "99+" : threadCount}
-              </span>
-            )}
-          </span>
-        }
+    <MotionRoot>
+      <main
+        className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg"
+        aria-label="Needs you"
+        data-focus-area="main"
       >
-        {readOnly.length > 1 && (
-          <Tooltip label="Approve once every waiting call that only reads: listing, searching, viewing files">
-            <Pill size="sm" onClick={allowReadOnly}>
-              Allow {readOnly.length} read-only
-            </Pill>
-          </Tooltip>
-        )}
-        {items.length > 0 && (
-          <Pill size="sm" quiet onClick={dismissAll}>
-            Dismiss all
-          </Pill>
-        )}
-      </ViewHeader>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-10 sm:px-6">
-        <div className="mx-auto flex w-full max-w-[var(--rc-chat-content-max-width)] flex-col gap-4 pt-1">
-          {items.length > 0 ? (
-            <section aria-label="Waiting on you" className="flex flex-col">
-              <span className="px-2 pb-1 font-medium text-caption text-fg-faint">Waiting on you</span>
-              <ul ref={list} className="flex flex-col gap-3">
-                {groups.map((group, g) => (
-                  <li key={`${group.threadId}:${group.items[0]!.key}`} className="flex flex-col">
-                    <InboxGroupHeader group={group} onOpen={() => selectThread(group.threadId)} />
-                    <ul className="flex flex-col gap-1">
-                      {group.items.map((item, i) => (
-                        <InboxRow
-                          key={item.key}
-                          item={item}
-                          active={starts[g]! + i === active}
-                          now={now}
-                          onSelect={() => setActive((at) => (at === starts[g]! + i ? -1 : starts[g]! + i))}
-                          onOpen={() => selectThread(item.threadId)}
-                          onRun={(action) => run(item, action)}
-                        />
-                      ))}
-                    </ul>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : (
-            <div className="flex flex-col items-center gap-1.5 py-16 text-center">
-              <CircleCheck size={18} className="text-fg-faint" />
-              <p className="font-medium text-body text-fg-muted">Nothing needs you</p>
-              <p className="text-caption text-fg-faint">
-                Approvals, questions, failed turns and delegates land here.
-              </p>
-            </div>
-          )}
-
-          {decided.length > 0 && (
-            <section aria-label="Decided" className="flex flex-col border-separator border-t pt-3">
-              <div className="flex items-center gap-2 px-2 pb-1">
-                <span className="font-medium text-caption text-fg-faint">Decided</span>
-                <button
-                  type="button"
-                  onClick={() => setDecided([])}
-                  className="ml-auto rounded-xs px-1 text-caption text-fg-faint hover:text-fg"
+        <ViewHeader
+          title={
+            <span className="flex items-center gap-2">
+              Needs you
+              {threadCount > 0 && (
+                <span
+                  key={threadCount}
+                  className="rc-count-roll rounded-full bg-warning/14 px-1.5 font-medium text-caption text-warning tabular"
                 >
-                  Clear
-                </button>
-              </div>
-              <ul className="flex flex-col">
-                {decided.map((item) => (
-                  <DecidedRow key={`${item.key}:${item.decidedAt}`} item={item} />
-                ))}
-              </ul>
-            </section>
+                  {threadCount > 99 ? "99+" : threadCount}
+                </span>
+              )}
+            </span>
+          }
+        >
+          {readOnly.length > 1 && (
+            <Tooltip label="Approve once every waiting call that only reads: listing, searching, viewing files">
+              <Pill size="sm" onClick={allowReadOnly}>
+                Allow {readOnly.length} read-only
+              </Pill>
+            </Tooltip>
           )}
+          {items.length > 0 && (
+            <Pill size="sm" quiet onClick={dismissAll}>
+              Dismiss all
+            </Pill>
+          )}
+        </ViewHeader>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-10 sm:px-6">
+          <div className="mx-auto flex w-full max-w-[var(--rc-chat-content-max-width)] flex-col gap-4 pt-1">
+            {items.length > 0 ? (
+              <section aria-label="Waiting on you" className="flex flex-col">
+                <span className="px-2 pb-1 font-medium text-caption text-fg-faint">Waiting on you</span>
+                <ul ref={list} className="flex flex-col gap-3">
+                  {groups.map((group, g) => (
+                    <li key={`${group.threadId}:${group.items[0]!.key}`} className="flex flex-col">
+                      <InboxGroupHeader group={group} onOpen={() => selectThread(group.threadId)} />
+                      <InboxGroupRows
+                        group={group}
+                        start={starts[g]!}
+                        active={active}
+                        now={now}
+                        onSelect={(idx) => setActive((at) => (at === idx ? -1 : idx))}
+                        onRun={run}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : (
+              <div className="flex flex-col items-center gap-1.5 py-16 text-center">
+                <CircleCheck size={18} className="text-fg-faint" />
+                <p className="font-medium text-body text-fg-muted">Nothing needs you</p>
+                <p className="text-caption text-fg-faint">
+                  Approvals, questions, failed turns and delegates land here.
+                </p>
+              </div>
+            )}
+
+            {decided.length > 0 && (
+              <section aria-label="Decided" className="flex flex-col border-separator border-t pt-3">
+                <div className="flex items-center gap-2 px-2 pb-1">
+                  <span className="font-medium text-caption text-fg-faint">Decided</span>
+                  <button
+                    type="button"
+                    onClick={() => setDecided([])}
+                    className="ml-auto rounded-xs px-1 text-caption text-fg-faint hover:text-fg"
+                  >
+                    Clear
+                  </button>
+                </div>
+                <ul ref={decidedList} className="flex flex-col">
+                  {decided.map((item) => (
+                    <DecidedRow key={`${item.key}:${item.decidedAt}`} item={item} />
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
         </div>
-      </div>
-    </main>
+      </main>
+    </MotionRoot>
   );
 }

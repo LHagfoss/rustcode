@@ -111,6 +111,7 @@
   --shadow-knob: var(--rc-knob-shadow);
 
   --ease-snappy: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* The built-in light theme. */
@@ -630,6 +631,20 @@
   }
 }
 
+@keyframes rc-icon-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.76);
+  }
+}
+.rc-icon-pop {
+  display: inline-flex;
+  animation: rc-icon-pop 160ms var(--ease-spring) both;
+}
+:root[data-platform="linux"] .rc-icon-pop {
+  animation-name: rc-fade;
+}
+
 @keyframes rc-in {
   from {
     opacity: 0;
@@ -655,7 +670,19 @@
 }
 
 .rc-in {
-  animation: rc-in 0.2s var(--ease-snappy);
+  animation: rc-in 220ms var(--ease-spring);
+}
+
+@keyframes rc-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+}
+
+.rc-drawer-in {
+  transform-origin: bottom center;
+  animation: rc-drawer-in 220ms var(--ease-spring);
 }
 
 @keyframes rc-wave {
@@ -1705,7 +1732,7 @@
  * fan up over each other when the pointer or the keyboard is on the stack.
  */
 .rc-toast-slot {
-  transition: transform 220ms var(--ease-snappy);
+  transition: transform 240ms var(--ease-spring);
 }
 
 /*
@@ -2160,7 +2187,7 @@
 }
 
 .rc-tab-in {
-  animation: rc-tab-in 220ms var(--ease-snappy);
+  animation: rc-tab-in 240ms var(--ease-spring);
 }
 
 .rc-edge-peek {
