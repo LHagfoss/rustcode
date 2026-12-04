@@ -379,6 +379,107 @@ function withCapacity(machine: MachineRef): JsonObject {
   return row ? { capacity: row } : {};
 }
 
+/** One route's last test, as `list_machines` reports it. */
+function routeRows(saved: Machine | undefined): JsonObject[] {
+  return (saved?.routes ?? []).map((route) => ({
+    kind: route.kind,
+    address: route.address,
+    encrypted: route.encrypted,
+    state: route.probe ? (route.probe.outcome === "reachable" ? "reachable" : "unreachable") : "unknown",
+    outcome: route.probe?.outcome ?? null,
+    ...(route.probe?.latencyMs == null ? {} : { latency_ms: route.probe.latencyMs }),
+    last_probe: route.probe?.at ?? null,
+    last_connected: saved?.lastConnectedAt ?? null,
+  }));
+}
+
+/**
+ * Registration, reachability, authentication, actionability and analytics
+ * freshness as five answers rather than one state (issue 4857): an agent that
+ * reads only `state` cannot tell a machine that is reachable and current from
+ * one that is listed in a file and whose numbers are weeks old. Nothing that
+ * was not checked is reported as `false` or `0`.
+ */
+function machineDimensions(input: {
+  machine: MachineRef;
+  saved: Machine | undefined;
+  connected: boolean;
+}): JsonObject {
+  const { machine, saved, connected } = input;
+  const here = !machine.host;
+  const revoked = saved?.state === "needsPairing";
+  const routes = routeRows(saved);
+  const reachable = routes.some((route) => route.state === "reachable");
+  const checked = routes.filter((route) => route.state !== "unknown");
+  const reachability = here
+    ? { state: "reachable", reason: "this app runs on this computer" }
+    : connected
+      ? { state: "reachable", reason: "its connection to this app is open" }
+      : routes.length === 0
+        ? {
+            state: "unknown",
+            reason: "it has no saved route, so nothing was tested: this is not evidence that it is down",
+          }
+        : reachable
+          ? { state: "reachable", reason: "a saved route answered on its last test" }
+          : checked.length === routes.length
+            ? { state: "unreachable", reason: "every saved route was tested and none answered" }
+            : {
+                state: "unknown",
+                reason: "not every saved route has been tested since it was added",
+              };
+  const capacity = capacityRow(
+    machine.host
+      ? useFleet.getState().entries.find((entry) => entry.hostId === machine.id)?.capacity
+      : useFleet.getState().host?.capacity,
+  );
+  return {
+    registration: {
+      state: here ? "this_computer" : "paired",
+      source: here ? "this app" : "machines.json",
+      reason: here ? "this app runs on this computer" : "the user paired it on this computer",
+      ...(saved?.paused ? { paused: true } : {}),
+    },
+    reachability: { ...reachability, probed: false, routes },
+    authentication: here
+      ? { state: "authenticated", reason: "this app runs on this computer" }
+      : connected
+        ? { state: "authenticated", reason: "its connection to this app is open" }
+        : revoked
+          ? {
+              state: "unauthenticated",
+              reason: "it no longer accepts this computer's token: pair it again",
+            }
+          : {
+              state: "unknown",
+              reason: "it is not connected, so no token was accepted or refused in this answer",
+            },
+    actionable: here
+      ? { state: true, reason: "this app acts on this computer" }
+      : connected && !revoked
+        ? { state: true, reason: "its connection to this app is open" }
+        : revoked
+          ? { state: false, reason: "it refused the pairing", needs: "pairing it again" }
+          : {
+              state: null,
+              reason: "it is not connected, so an action cannot be sent to it in this answer",
+              needs: "the machine reachable and its connection open",
+            },
+    analytics: capacity
+      ? {
+          state: capacity.stale ? "stale" : "fresh",
+          as_of: capacity.at ?? null,
+          age_secs: typeof capacity.age_secs === "number" ? capacity.age_secs : 0,
+          reason: "its own capacity report, which an unreachable machine cannot refresh",
+        }
+      : {
+          state: "unknown",
+          as_of: saved?.lastConnectedAt ?? null,
+          reason: "it has published no capacity report, so its numbers are unknown rather than zero",
+        },
+  };
+}
+
 /**
  * A machine as `list_machines` describes it: what it is, where it stands and
  * why, how busy it is, and what it has to run a thread with and in. An agent
@@ -391,6 +492,7 @@ async function machineEntry(machine: MachineRef, callerHost: string = LOCAL_HOST
   const state = machineState(saved, connected);
   const version = machine.host ? (saved?.version ?? null) : await localAppVersion();
   const st = useApp.getState();
+  const dimensions = machineDimensions({ machine, saved, connected });
   const threads = st.sessions.filter((x) => (x.host ?? LOCAL_HOST) === machine.host);
   const running = threads.filter((x) => isRunning(st.threads[x.id]) || x.status === "running").length;
   const waiting = threads.reduce((n, x) => n + (st.threads[x.id]?.permissions.length ?? 0), 0);
@@ -409,6 +511,7 @@ async function machineEntry(machine: MachineRef, callerHost: string = LOCAL_HOST
     ...withCapacity(machine),
     ...(machine.host === callerHost ? { current: true } : {}),
     state,
+    ...dimensions,
     // Why it is not connected, in the words Settings › Machines shows, as a word to branch on
     // (`cause`), and when it tries again.
     ...(!connected && machine.host
