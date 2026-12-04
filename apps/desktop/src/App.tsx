@@ -16,6 +16,8 @@ import { restoreZoom } from "./lib/zoom";
 import { startDeepLinks } from "./state/deepLinks";
 import { sessionsListed } from "./state/engine";
 import { useNewProjectDialog } from "./state/newProject";
+import { forgetOutside, OUTSIDE_POLL_MS, refreshOutside, useOutside } from "./state/outside";
+import { useScopeMachines } from "./state/settingsScope";
 import { runShortcut } from "./state/shortcuts";
 import {
   closeConfirm,
@@ -228,6 +230,38 @@ function useCrashReportNotice() {
   }, [ready, configured, onboarding]);
 }
 
+function OutsideApprovalsHost() {
+  const engine = useApp((s) => s.engine.phase);
+  const machines = useScopeMachines();
+  const byHost = useOutside((s) => s.byHost);
+  const hosts = machines
+    .filter((m) => m.online)
+    .map((m) => m.host)
+    .join("\u0000");
+  const waiting = Object.values(byHost).some((s) => s.pending.length > 0 || s.signIns.length > 0);
+
+  useEffect(() => {
+    if (engine !== "ready") return;
+    const list = hosts.split("\u0000");
+    for (const host of Object.keys(useOutside.getState().byHost)) {
+      if (!list.includes(host)) forgetOutside(host);
+    }
+    const ask = () => {
+      for (const host of list) void refreshOutside(host);
+    };
+    ask();
+    const timer = setInterval(ask, waiting ? OUTSIDE_POLL_MS : 30_000);
+    return () => clearInterval(timer);
+  }, [engine, hosts, waiting]);
+
+  if (!waiting) return null;
+  return (
+    <Suspense fallback={null}>
+      <OutsideApprovals />
+    </Suspense>
+  );
+}
+
 export function App() {
   useEffect(() => startDeepLinks(), []);
   useTheme();
@@ -255,7 +289,6 @@ export function App() {
   const onboarding = useApp((s) => s.onboardingOpen);
   const newProjectOpen = useNewProjectDialog((s) => s.request !== null);
   const whatsNewOpen = useUpdates((s) => s.whatsNew !== null);
-  const engineReady = useApp((s) => s.engine.phase === "ready");
   const view = useApp((s) => s.view);
   return (
     // Every tip times itself and shares one open/close behaviour (lib/hover.ts); the provider is
@@ -326,11 +359,7 @@ export function App() {
       )}
       <Toaster />
       <ConnectRequests />
-      {engineReady && (
-        <Suspense fallback={null}>
-          <OutsideApprovals />
-        </Suspense>
-      )}
+      <OutsideApprovalsHost />
       {whatsNewOpen && (
         <Suspense fallback={null}>
           <WhatsNewCard />

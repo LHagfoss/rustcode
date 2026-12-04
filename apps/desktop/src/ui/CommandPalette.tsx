@@ -536,6 +536,7 @@ export function CommandPalette() {
         >
           <Dialog.Title className="sr-only">Command palette</Dialog.Title>
           <Command
+            label="Search threads and actions"
             shouldFilter={false}
             loop
             value={activeValue}
@@ -581,7 +582,7 @@ export function CommandPalette() {
                           <Command.Item
                             key={itemValue}
                             value={itemValue}
-                            disabled={disabled}
+                            data-disabled={disabled ? "true" : undefined}
                             onSelect={() => choose(r)}
                             className={cx(
                               "relative flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left outline-none",
