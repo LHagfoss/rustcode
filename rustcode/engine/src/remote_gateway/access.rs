@@ -80,6 +80,8 @@ pub(super) const THREADS: &[&str] = &[
     "_rustcode/session/harness",
     "_rustcode/session/move",
     "_rustcode/session/access",
+    "_rustcode/session/pin",
+    "_rustcode/session/queuedPromptReceipt",
     "_rustcode/steer",
     "_rustcode/attachments/upload",
     "_rustcode/project/browse",
