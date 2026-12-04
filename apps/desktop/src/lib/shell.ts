@@ -21,6 +21,16 @@ export function hasShell(): boolean {
   return isTauri() || !!current?.call;
 }
 
+/** Whether the app is served from a RustCode hub over `/app/acp`. */
+export function isHubTransport(): boolean {
+  return current?.name === "hub";
+}
+
+/** Whether this session can list and connect to paired or hub-linked machines. */
+export function hasMachines(): boolean {
+  return hasShell() || isHubTransport();
+}
+
 export async function shellCall<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
   if (isTauri()) {
     const { invoke } = await import("@tauri-apps/api/core");

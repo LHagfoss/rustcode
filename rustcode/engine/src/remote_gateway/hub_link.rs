@@ -58,6 +58,10 @@ pub const MAILBOX_DAYS: i64 = 7;
 /// How long the hub waits for a member to answer one call. `wait_thread`
 /// waits for a turn, so this is long; the call may still finish there.
 pub const HUB_CALL_TIMEOUT: Duration = Duration::from_secs(300);
+/// How long the hub waits for a member to open a multiplexed ACP stream.
+pub const HUB_ACP_OPEN_TIMEOUT: Duration = Duration::from_secs(15);
+/// Maximum concurrent proxied ACP streams carried over one member link.
+pub const MAX_ACP_STREAMS: usize = 16;
 /// The tools that may wait for an offline member: each one only hands the
 /// member work, and the agent is told the work is queued, not done.
 pub const QUEUEABLE: [&str; 2] = [
@@ -153,6 +157,18 @@ pub enum MemberFrame {
         success: bool,
         content: String,
     },
+    AcpOpened {
+        stream_id: u64,
+    },
+    AcpFrame {
+        stream_id: u64,
+        payload: Value,
+    },
+    AcpClosed {
+        stream_id: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
+    },
 }
 
 /// What the hub sends on a member's link.
@@ -173,6 +189,16 @@ pub enum HubFrame {
         /// Who asked on the hub, for the member's audit log and approval card.
         caller: String,
     },
+    AcpOpen {
+        stream_id: u64,
+    },
+    AcpFrame {
+        stream_id: u64,
+        payload: Value,
+    },
+    AcpClose {
+        stream_id: u64,
+    },
 }
 
 impl MemberFrame {
@@ -180,7 +206,10 @@ impl MemberFrame {
     pub fn parse_join(text: &str) -> Option<(Scope, bool)> {
         match serde_json::from_str(text).ok()? {
             Self::HubJoin { access, ask } => Some((access, ask)),
-            Self::HubResult { .. } => None,
+            Self::HubResult { .. }
+            | Self::AcpOpened { .. }
+            | Self::AcpFrame { .. }
+            | Self::AcpClosed { .. } => None,
         }
     }
 }
@@ -265,6 +294,44 @@ struct Mail {
     delivered: Option<Delivery>,
 }
 
+/// One event arriving from a member on a multiplexed ACP stream.
+#[derive(Debug, Clone, PartialEq)]
+pub enum HubAcpEvent {
+    Frame(Value),
+    Closed(Option<String>),
+}
+
+/// A live proxied ACP stream multiplexed over a member's hub link.
+pub struct HubAcpStream {
+    stream_id: u64,
+    commands: mpsc::Sender<LinkCommand>,
+    incoming: mpsc::Receiver<HubAcpEvent>,
+}
+
+impl HubAcpStream {
+    pub async fn send(&self, payload: Value) -> Result<(), ()> {
+        self.commands
+            .send(LinkCommand::SendAcp {
+                stream_id: self.stream_id,
+                payload,
+            })
+            .await
+            .map_err(|_| ())
+    }
+
+    pub async fn recv(&mut self) -> Option<HubAcpEvent> {
+        self.incoming.recv().await
+    }
+}
+
+impl Drop for HubAcpStream {
+    fn drop(&mut self) {
+        let _ = self.commands.try_send(LinkCommand::CloseAcp {
+            stream_id: self.stream_id,
+        });
+    }
+}
+
 /// A call on its way to a connected member.
 struct Outgoing {
     tool: String,
@@ -273,9 +340,23 @@ struct Outgoing {
     reply: oneshot::Sender<CallAnswer>,
 }
 
+enum LinkCommand {
+    Call(Outgoing),
+    OpenAcp {
+        reply: oneshot::Sender<Result<HubAcpStream, String>>,
+    },
+    SendAcp {
+        stream_id: u64,
+        payload: Value,
+    },
+    CloseAcp {
+        stream_id: u64,
+    },
+}
+
 struct Link {
     epoch: u64,
-    calls: mpsc::Sender<Outgoing>,
+    commands: mpsc::Sender<LinkCommand>,
 }
 
 #[derive(Default)]
@@ -483,16 +564,16 @@ impl Members {
             .inner()
             .links
             .get(&member.host_id)
-            .map(|link| link.calls.clone());
-        if let Some(calls) = link {
+            .map(|link| link.commands.clone());
+        if let Some(commands) = link {
             let (reply, answer) = oneshot::channel();
-            let sent = calls
-                .send(Outgoing {
+            let sent = commands
+                .send(LinkCommand::Call(Outgoing {
                     tool: tool.to_owned(),
                     arguments: arguments.clone(),
                     caller: caller.to_owned(),
                     reply,
-                })
+                }))
                 .await;
             if sent.is_ok() {
                 return match tokio::time::timeout(HUB_CALL_TIMEOUT, answer).await {
@@ -513,6 +594,38 @@ impl Members {
             }
         }
         self.offline(&member, tool, arguments, caller)
+    }
+
+    /// Open a multiplexed ACP stream to the connected member `selector` names.
+    pub async fn open_acp(&self, selector: &str) -> Result<HubAcpStream, String> {
+        if !self.is_hub() {
+            return Err("this machine is not the fleet's hub".to_owned());
+        }
+        let member = match self.resolve(selector) {
+            Ok(Some(member)) => member,
+            Ok(None) => return Err(format!("{selector} is not a member of this hub")),
+            Err(message) => return Err(message),
+        };
+        let commands = self
+            .inner()
+            .links
+            .get(&member.host_id)
+            .map(|link| link.commands.clone())
+            .ok_or_else(|| format!("{} is offline", member.name))?;
+        let (reply, opened) = oneshot::channel();
+        commands
+            .send(LinkCommand::OpenAcp { reply })
+            .await
+            .map_err(|_| format!("{} went offline", member.name))?;
+        match tokio::time::timeout(HUB_ACP_OPEN_TIMEOUT, opened).await {
+            Ok(Ok(result)) => result,
+            Ok(Err(_)) => Err(format!("{} went offline before opening ACP", member.name)),
+            Err(_) => Err(format!(
+                "{} did not open ACP within {} seconds",
+                member.name,
+                HUB_ACP_OPEN_TIMEOUT.as_secs()
+            )),
+        }
     }
 
     fn offline(
@@ -587,24 +700,28 @@ impl Members {
     }
 
     /// Register a member's link, replacing an older one from the same
-    /// machine. Its calls arrive on the receiver until [`Self::leave`].
+    /// machine. Its commands arrive on the receiver until [`Self::leave`].
     fn join(
         &self,
         host_id: &str,
         name: &str,
         access: Scope,
         ask: bool,
-    ) -> (u64, mpsc::Receiver<Outgoing>) {
+    ) -> (u64, mpsc::Sender<LinkCommand>, mpsc::Receiver<LinkCommand>) {
         self.remember(host_id, name, access, ask);
-        let (calls, receiver) = mpsc::channel(32);
+        let (commands, receiver) = mpsc::channel(256);
         let mut inner = self.inner();
         inner.next_epoch += 1;
         let epoch = inner.next_epoch;
         inner.live.insert(epoch);
-        inner
-            .links
-            .insert(host_id.to_owned(), Link { epoch, calls });
-        (epoch, receiver)
+        inner.links.insert(
+            host_id.to_owned(),
+            Link {
+                epoch,
+                commands: commands.clone(),
+            },
+        );
+        (epoch, commands, receiver)
     }
 
     fn leave(&self, host_id: &str, epoch: u64) {
@@ -715,7 +832,8 @@ pub(super) async fn serve<W, R>(
     W: Sink<Message, Error = WsError> + Unpin,
     R: Stream<Item = Result<Message, WsError>> + Unpin,
 {
-    let (epoch, mut calls) = members.join(&joined.host_id, &joined.name, joined.access, joined.ask);
+    let (epoch, link_commands, mut commands) =
+        members.join(&joined.host_id, &joined.name, joined.access, joined.ask);
     crate::dbg_log!(
         "hub: {} joined at {} access",
         joined.name,
@@ -723,6 +841,10 @@ pub(super) async fn serve<W, R>(
     );
     let mut waiting: HashMap<u64, Waiting> = HashMap::new();
     let mut next_call: u64 = 0;
+    let mut acp_opening: HashMap<u64, oneshot::Sender<Result<HubAcpStream, String>>> =
+        HashMap::new();
+    let mut acp_streams: HashMap<u64, mpsc::Sender<HubAcpEvent>> = HashMap::new();
+    let mut next_stream: u64 = 0;
     let send = |frame: &HubFrame| Message::text(serde_json::to_string(frame).unwrap_or_default());
     'link: {
         if write(writer, send(&HubFrame::HubJoined), times.write_timeout)
@@ -762,19 +884,77 @@ pub(super) async fn serve<W, R>(
         let mut last_heard = tokio::time::Instant::now();
         loop {
             tokio::select! {
-                call = calls.recv() => {
+                command = commands.recv() => {
                     // A newer link from the same machine took over.
-                    let Some(call) = call else { break 'link };
-                    next_call += 1;
-                    let frame = HubFrame::HubCall {
-                        call_id: next_call,
-                        tool: call.tool,
-                        arguments: call.arguments,
-                        caller: call.caller,
-                    };
-                    waiting.insert(next_call, Waiting::Caller(call.reply));
-                    if write(writer, send(&frame), times.write_timeout).await.is_none() {
-                        break 'link;
+                    let Some(command) = command else { break 'link };
+                    match command {
+                        LinkCommand::Call(call) => {
+                            next_call += 1;
+                            let frame = HubFrame::HubCall {
+                                call_id: next_call,
+                                tool: call.tool,
+                                arguments: call.arguments,
+                                caller: call.caller,
+                            };
+                            waiting.insert(next_call, Waiting::Caller(call.reply));
+                            if write(writer, send(&frame), times.write_timeout).await.is_none() {
+                                break 'link;
+                            }
+                        }
+                        LinkCommand::OpenAcp { reply } => {
+                            if acp_opening.len() + acp_streams.len() >= MAX_ACP_STREAMS {
+                                let _ = reply.send(Err(format!(
+                                    "too many open ACP streams to {}",
+                                    joined.name
+                                )));
+                                continue;
+                            }
+                            next_stream += 1;
+                            acp_opening.insert(next_stream, reply);
+                            let frame = HubFrame::AcpOpen {
+                                stream_id: next_stream,
+                            };
+                            if write(writer, send(&frame), times.write_timeout).await.is_none() {
+                                break 'link;
+                            }
+                        }
+                        LinkCommand::SendAcp { stream_id, payload } => {
+                            if !acp_streams.contains_key(&stream_id) {
+                                continue;
+                            }
+                            let frame = HubFrame::AcpFrame { stream_id, payload };
+                            let Ok(encoded) = serde_json::to_string(&frame) else {
+                                continue;
+                            };
+                            if encoded.len() > MAX_FRAME_BYTES {
+                                if let Some(tx) = acp_streams.remove(&stream_id) {
+                                    let _ = tx.try_send(HubAcpEvent::Closed(Some(
+                                        "frame exceeded the hub link size limit".to_owned(),
+                                    )));
+                                }
+                                let close = HubFrame::AcpClose { stream_id };
+                                if write(writer, send(&close), times.write_timeout).await.is_none() {
+                                    break 'link;
+                                }
+                                continue;
+                            }
+                            if write(writer, Message::text(encoded), times.write_timeout)
+                                .await
+                                .is_none()
+                            {
+                                break 'link;
+                            }
+                        }
+                        LinkCommand::CloseAcp { stream_id } => {
+                            let removed = acp_streams.remove(&stream_id).is_some()
+                                || acp_opening.remove(&stream_id).is_some();
+                            if removed {
+                                let frame = HubFrame::AcpClose { stream_id };
+                                if write(writer, send(&frame), times.write_timeout).await.is_none() {
+                                    break 'link;
+                                }
+                            }
+                        }
                     }
                 }
                 _ = ping.tick() => {
@@ -795,24 +975,82 @@ pub(super) async fn serve<W, R>(
                 inbound = reader.next() => match inbound {
                     Some(Ok(Message::Text(text))) => {
                         last_heard = tokio::time::Instant::now();
-                        let Ok(MemberFrame::HubResult { call_id, success, content }) =
-                            serde_json::from_str::<MemberFrame>(text.as_str())
-                        else {
+                        let Ok(frame) = serde_json::from_str::<MemberFrame>(text.as_str()) else {
                             continue;
                         };
-                        match waiting.remove(&call_id) {
-                            Some(Waiting::Caller(reply)) => {
-                                let _ = reply.send(CallAnswer { success, content });
+                        match frame {
+                            MemberFrame::HubJoin { .. } => {}
+                            MemberFrame::HubResult { call_id, success, content } => {
+                                match waiting.remove(&call_id) {
+                                    Some(Waiting::Caller(reply)) => {
+                                        let _ = reply.send(CallAnswer { success, content });
+                                    }
+                                    Some(Waiting::Mail(id)) => {
+                                        crate::dbg_log!(
+                                            "hub: delivered a queued call to {} ({})",
+                                            joined.name,
+                                            if success { "ok" } else { "refused" }
+                                        );
+                                        members.delivered(&id, success, &content);
+                                    }
+                                    None => {}
+                                }
                             }
-                            Some(Waiting::Mail(id)) => {
-                                crate::dbg_log!(
-                                    "hub: delivered a queued call to {} ({})",
-                                    joined.name,
-                                    if success { "ok" } else { "refused" }
-                                );
-                                members.delivered(&id, success, &content);
+                            MemberFrame::AcpOpened { stream_id } => {
+                                let Some(reply) = acp_opening.remove(&stream_id) else {
+                                    let close = HubFrame::AcpClose { stream_id };
+                                    if write(writer, send(&close), times.write_timeout)
+                                        .await
+                                        .is_none()
+                                    {
+                                        break 'link;
+                                    }
+                                    continue;
+                                };
+                                let (tx, rx) = mpsc::channel(256);
+                                let stream = HubAcpStream {
+                                    stream_id,
+                                    commands: link_commands.clone(),
+                                    incoming: rx,
+                                };
+                                acp_streams.insert(stream_id, tx);
+                                if reply.send(Ok(stream)).is_err() {
+                                    acp_streams.remove(&stream_id);
+                                    let close = HubFrame::AcpClose { stream_id };
+                                    if write(writer, send(&close), times.write_timeout)
+                                        .await
+                                        .is_none()
+                                    {
+                                        break 'link;
+                                    }
+                                }
                             }
-                            None => {}
+                            MemberFrame::AcpFrame { stream_id, payload } => {
+                                let closed = match acp_streams.get(&stream_id) {
+                                    Some(tx) => tx.try_send(HubAcpEvent::Frame(payload)).is_err(),
+                                    None => false,
+                                };
+                                if closed {
+                                    acp_streams.remove(&stream_id);
+                                    let close = HubFrame::AcpClose { stream_id };
+                                    if write(writer, send(&close), times.write_timeout)
+                                        .await
+                                        .is_none()
+                                    {
+                                        break 'link;
+                                    }
+                                }
+                            }
+                            MemberFrame::AcpClosed { stream_id, reason } => {
+                                if let Some(reply) = acp_opening.remove(&stream_id) {
+                                    let why = reason.unwrap_or_else(|| {
+                                        format!("{} closed the ACP stream", joined.name)
+                                    });
+                                    let _ = reply.send(Err(why));
+                                } else if let Some(tx) = acp_streams.remove(&stream_id) {
+                                    let _ = tx.try_send(HubAcpEvent::Closed(reason));
+                                }
+                            }
                         }
                     }
                     Some(Ok(Message::Ping(_) | Message::Pong(_) | Message::Frame(_))) => {
@@ -1120,16 +1358,16 @@ mod tests {
             answer,
             HubCallAnswer::Answered { success: true, .. }
         ));
-        let (old, _old_calls) = members.join("h", "laptop", Scope::Delegate, false);
+        let (old, _, _old_calls) = members.join("h", "laptop", Scope::Delegate, false);
         let sent = members.take_mail("h", old);
         assert_eq!(sent.len(), 1);
-        let (new, _new_calls) = members.join("h", "laptop", Scope::Delegate, false);
+        let (new, _, _new_calls) = members.join("h", "laptop", Scope::Delegate, false);
         assert!(
             members.take_mail("h", new).is_empty(),
             "the old link still delivers it"
         );
         members.leave("h", old);
-        let (newer, _newer_calls) = members.join("h", "laptop", Scope::Delegate, false);
+        let (newer, _, _newer_calls) = members.join("h", "laptop", Scope::Delegate, false);
         assert_eq!(
             members.take_mail("h", newer).len(),
             1,
@@ -1268,5 +1506,78 @@ mod tests {
         assert!(config.hub && !config.relay && config.relay_host.is_none());
         let saved = serde_json::to_string(&config).unwrap();
         assert!(!saved.contains("relay"), "{saved}");
+    }
+
+    #[tokio::test]
+    async fn acp_streams_multiplex_over_a_member_link_and_close_on_drop() {
+        let dir = hub_dir();
+        let members = std::sync::Arc::new(Members::new(dir.path()));
+        let (mut wire, _task) = link(members.clone(), joined("studio", Scope::Delegate));
+        assert_eq!(wire.frame().await, HubFrame::HubJoined);
+        assert_eq!(wire.frame().await, HubFrame::HubRelay { link: None });
+
+        let opener = {
+            let members = members.clone();
+            tokio::spawn(async move { members.open_acp("studio").await })
+        };
+        let HubFrame::AcpOpen { stream_id } = wire.frame().await else {
+            panic!("expected acp_open")
+        };
+        wire.to_hub
+            .send(Ok(Message::text(
+                serde_json::to_string(&MemberFrame::AcpOpened { stream_id }).unwrap(),
+            )))
+            .unwrap();
+        let mut stream = opener.await.unwrap().expect("acp stream opened");
+
+        let request = json!({"jsonrpc": "2.0", "id": 1, "method": "session/list"});
+        stream.send(request.clone()).await.unwrap();
+        assert_eq!(
+            wire.frame().await,
+            HubFrame::AcpFrame {
+                stream_id,
+                payload: request,
+            }
+        );
+
+        let reply = json!({"jsonrpc": "2.0", "id": 1, "result": {"sessions": []}});
+        wire.to_hub
+            .send(Ok(Message::text(
+                serde_json::to_string(&MemberFrame::AcpFrame {
+                    stream_id,
+                    payload: reply.clone(),
+                })
+                .unwrap(),
+            )))
+            .unwrap();
+        assert_eq!(stream.recv().await, Some(HubAcpEvent::Frame(reply)));
+
+        drop(stream);
+        assert_eq!(wire.frame().await, HubFrame::AcpClose { stream_id });
+    }
+
+    #[tokio::test]
+    async fn open_acp_fails_for_unknown_or_offline_members() {
+        let dir = hub_dir();
+        let members = std::sync::Arc::new(Members::new(dir.path()));
+        assert!(
+            members
+                .open_acp("missing")
+                .await
+                .err()
+                .unwrap()
+                .contains("not a member")
+        );
+        let (wire, task) = link(members.clone(), joined("studio", Scope::Delegate));
+        drop(wire);
+        task.await.unwrap();
+        assert!(
+            members
+                .open_acp("studio")
+                .await
+                .err()
+                .unwrap()
+                .contains("offline")
+        );
     }
 }

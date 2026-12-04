@@ -77,10 +77,10 @@ const MAX_PENDING_REQUESTS: usize = 1024;
 /// closed: a desktop that stays connected for days would otherwise be dropped
 /// for requests nobody is waiting on.
 #[derive(Default)]
-struct PendingRequests(Mutex<VecDeque<String>>);
+pub(super) struct PendingRequests(Mutex<VecDeque<String>>);
 
 impl PendingRequests {
-    fn remember(&self, frame: &str) {
+    pub(super) fn remember(&self, frame: &str) {
         // Every frame the server sends passes here, most of them transcript
         // chunks: read the two fields that decide and skip the rest unbuilt.
         #[derive(serde::Deserialize)]
@@ -111,7 +111,7 @@ impl PendingRequests {
         pending.push_back(id);
     }
 
-    fn answer(&self, id: &Value) -> bool {
+    pub(super) fn answer(&self, id: &Value) -> bool {
         let id = id.to_string();
         let mut pending = self.0.lock().unwrap();
         match pending.iter().position(|known| *known == id) {
@@ -265,6 +265,90 @@ fn remote_frame_refusal(
     None
 }
 
+/// Outcome of checking one remote JSON-RPC frame against the allowlist,
+/// access ceiling and pending server-request table.
+pub(super) enum InboundDecision {
+    Forward(Value),
+    Reply(Value),
+    Ignore,
+    Invalid,
+}
+
+/// Validate and authorize one parsed JSON-RPC frame arriving from a remote
+/// device or proxied hub browser.
+pub(super) fn evaluate_inbound_value(
+    access: super::access::Access,
+    pending: &PendingRequests,
+    value: Value,
+) -> InboundDecision {
+    if !value.is_object() || value["jsonrpc"] != "2.0" {
+        return InboundDecision::Invalid;
+    }
+    if let Some(method) = value.get("method") {
+        let refused = match method.as_str() {
+            Some(method) => remote_frame_refusal(access, &value, method),
+            None => Some("method is not permitted over remote ACP".to_owned()),
+        };
+        if let Some(message) = refused {
+            return match value.get("id") {
+                Some(id) => InboundDecision::Reply(json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "error": {
+                        "code": -32601,
+                        "message": message,
+                        "data": {
+                            "code": "unauthorized_access",
+                            "access": access.name(),
+                        }
+                    }
+                })),
+                None => InboundDecision::Ignore,
+            };
+        }
+    } else if access < super::access::Access::Threads {
+        return InboundDecision::Ignore;
+    } else if value.get("id").is_none()
+        || (value.get("result").is_none() && value.get("error").is_none())
+    {
+        return InboundDecision::Invalid;
+    }
+    if value.get("method").is_none() && !pending.answer(&value["id"]) {
+        return InboundDecision::Ignore;
+    }
+    InboundDecision::Forward(value)
+}
+
+/// Connect to the first running local engine for `config_directory`, reviving
+/// the supervised server if none answered.
+pub(super) async fn connect_engine(
+    config_directory: &Path,
+    write_timeout: Duration,
+) -> Option<crate::server::listen::ClientStream> {
+    let endpoints = crate::server::relay_endpoints(config_directory);
+    match connect_first(&endpoints, write_timeout).await {
+        Some(stream) => {
+            crate::server::supervise::answered();
+            Some(stream)
+        }
+        None => {
+            match crate::server::supervise::revive(crate::server::supervise::RELAY_WAIT).await {
+                Ok(stream) => Some(stream),
+                Err(why) => {
+                    let tried = if endpoints.is_empty() {
+                        "no engine described itself in run/".to_owned()
+                    } else {
+                        format!("tried {}", endpoints.join(", "))
+                    };
+                    eprintln!("remote ACP: server_not_running: {why} ({tried})");
+                    crate::dbg_log!("remote ACP: server_not_running: {why} ({tried})");
+                    None
+                }
+            }
+        }
+    }
+}
+
 /// Connect to the first engine of `config_directory` that answers, and relay
 /// between it and the device. An app-spawned engine publishes its own
 /// endpoint and a shared server `run/server.json`; either description can be
@@ -282,27 +366,8 @@ pub(super) async fn relay(
     ping_interval: Duration,
     idle_timeout: Duration,
 ) -> Option<ErrorCode> {
-    let endpoints = crate::server::relay_endpoints(config_directory);
-    let stream = match connect_first(&endpoints, write_timeout).await {
-        Some(stream) => {
-            crate::server::supervise::answered();
-            stream
-        }
-        None => {
-            match crate::server::supervise::revive(crate::server::supervise::RELAY_WAIT).await {
-                Ok(stream) => stream,
-                Err(why) => {
-                    let tried = if endpoints.is_empty() {
-                        "no engine described itself in run/".to_owned()
-                    } else {
-                        format!("tried {}", endpoints.join(", "))
-                    };
-                    eprintln!("remote ACP: server_not_running: {why} ({tried})");
-                    crate::dbg_log!("remote ACP: server_not_running: {why} ({tried})");
-                    return Some(ErrorCode::Internal);
-                }
-            }
-        }
+    let Some(stream) = connect_engine(config_directory, write_timeout).await else {
+        return Some(ErrorCode::Internal);
     };
     if !matches!(
         tokio::time::timeout(
@@ -369,35 +434,19 @@ pub(super) async fn relay(
                     match message {
                     Some(Ok(Message::Text(text))) => {
                         let Ok(value) = serde_json::from_str::<Value>(&text) else { return Some(ErrorCode::InvalidFrame); };
-                        if !value.is_object() || value["jsonrpc"] != "2.0" { return Some(ErrorCode::InvalidFrame); }
-                        if let Some(method) = value.get("method") {
-                            let refused = match method.as_str() {
-                                Some(method) => {
-                                    remote_frame_refusal(control.access(), &value, method)
-                                }
-                                None => Some("method is not permitted over remote ACP".to_owned()),
-                            };
-                            if let Some(message) = refused {
-                                if let Some(id) = value.get("id") {
-                                    let error = json!({"jsonrpc":"2.0", "id":id, "error":{
-                                        "code":-32601,"message":message,
-                                        "data":{"code":"unauthorized_access","access":control.access().name()}}});
-                                    if !matches!(tokio::time::timeout(write_timeout, writer.send(Message::text(error.to_string()))).await, Ok(Ok(()))) { return None; }
-                                }
-                                continue;
+                        match evaluate_inbound_value(control.access(), &pending, value) {
+                            InboundDecision::Forward(value) => {
+                                // Forward the same parsed object that was authorized, avoiding
+                                // duplicate-key parser differences. Resume metadata is opaque.
+                                let line = value.to_string() + "\n";
+                                if !matches!(tokio::time::timeout(write_timeout, server_write.write_all(line.as_bytes())).await, Ok(Ok(()))) { return None; }
                             }
-                        } else if control.access() < super::access::Access::Threads {
-                            continue;
-                        } else if value.get("id").is_none() || (value.get("result").is_none() && value.get("error").is_none()) {
-                            return Some(ErrorCode::InvalidFrame);
+                            InboundDecision::Reply(error) => {
+                                if !matches!(tokio::time::timeout(write_timeout, writer.send(Message::text(error.to_string()))).await, Ok(Ok(()))) { return None; }
+                            }
+                            InboundDecision::Ignore => continue,
+                            InboundDecision::Invalid => return Some(ErrorCode::InvalidFrame),
                         }
-                        if value.get("method").is_none() && !pending.answer(&value["id"]) {
-                            continue;
-                        }
-                        // Forward the same parsed object that was authorized, avoiding
-                        // duplicate-key parser differences. Resume metadata is opaque.
-                        let line = value.to_string() + "\n";
-                        if !matches!(tokio::time::timeout(write_timeout, server_write.write_all(line.as_bytes())).await, Ok(Ok(()))) { return None; }
                     }
                     Some(Ok(Message::Ping(payload))) => {
                         if !matches!(tokio::time::timeout(write_timeout, writer.send(Message::Pong(payload))).await, Ok(Ok(()))) { return None; }

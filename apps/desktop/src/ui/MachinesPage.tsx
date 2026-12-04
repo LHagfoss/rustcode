@@ -22,7 +22,7 @@ import { isLoaded } from "../state/thread";
 
 import { type ReactNode, useEffect, useState } from "react";
 import { currentPlatform } from "../lib/platform";
-import { hasShell } from "../lib/shell";
+import { hasMachines, hasShell } from "../lib/shell";
 import { readStorage, writeStorage } from "../lib/storage";
 import {
   type FleetEntry,
@@ -134,12 +134,12 @@ export function MachinesPage() {
   // The shell learns about a machine on its own (a retry that worked, a pairing ended
   // there), so the page keeps asking while it is open.
   useEffect(() => {
-    if (!hasShell()) return;
+    if (!hasMachines()) return;
     void refreshMachines();
-    void refreshRemote();
+    if (hasShell()) void refreshRemote();
     const timer = setInterval(() => {
       void refreshMachines();
-      void refreshRemote();
+      if (hasShell()) void refreshRemote();
     }, POLL_MS);
     return () => clearInterval(timer);
   }, []);
@@ -162,9 +162,11 @@ export function MachinesPage() {
         {outdated.length > 1 && (
           <Action onClick={() => updateMachines(outdated)}>Update all ({outdated.length})</Action>
         )}
-        <Action prominent onClick={() => setAddMachineOpen(true)}>
-          Add machine
-        </Action>
+        {hasShell() && (
+          <Action prominent onClick={() => setAddMachineOpen(true)}>
+            Add machine
+          </Action>
+        )}
       </SettingsHeaderActions>
       {!ready && (
         <p role="status" className="mb-4 text-callout text-fg-muted">
