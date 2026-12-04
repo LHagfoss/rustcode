@@ -406,24 +406,6 @@ interface SessionPageFields {
 }
 
 /** The call in a request's params, or the failure to answer with. */
-/** The sections a `thread_usage` call reads beside tokens. */
-export const USAGE_SECTIONS = ["timing", "failures", "delivery"] as const;
-
-function sectionNames(value: unknown): string[] | { error: string } | undefined {
-  if (value === undefined || value === null) return undefined;
-  if (!Array.isArray(value)) {
-    return { error: `sections must be an array of ${USAGE_SECTIONS.join(", ")}` };
-  }
-  const names: string[] = [];
-  for (const entry of value) {
-    if (typeof entry !== "string" || !USAGE_SECTIONS.includes(entry as (typeof USAGE_SECTIONS)[number])) {
-      return { error: `sections must be from ${USAGE_SECTIONS.join(", ")}` };
-    }
-    if (!names.includes(entry)) names.push(entry);
-  }
-  return names;
-}
-
 export function parseCall(params: JsonObject): Call | Failure {
   const raw = params.args;
   const args = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
@@ -489,8 +471,9 @@ export function parseCall(params: JsonObject): Call | Failure {
       const since = s(args.since)?.trim() || undefined;
       const groupBy = s(args.group_by)?.trim() || undefined;
       const project = s(args.project)?.trim() || undefined;
-      const sections = sectionNames(args.sections);
-      if (sections && "error" in sections) return failure("invalid", sections.error);
+      const sections = Array.isArray(args.sections)
+        ? args.sections.filter((name): name is string => typeof name === "string")
+        : undefined;
       return {
         tool: "thread_usage",
         ...(since ? { since } : {}),
