@@ -60,6 +60,7 @@ export interface QueueRow {
 export interface QueueBook {
   threads: Record<string, QueueRow[]>;
   acked: string[];
+  heldThreads?: string[];
 }
 
 export const emptyQueues = (): QueueBook => ({ threads: {}, acked: [] });
@@ -92,7 +93,11 @@ export function parseQueueBook(raw: string | null): QueueBook {
     return emptyQueues();
   }
   if (!value || typeof value !== "object" || Array.isArray(value)) return emptyQueues();
-  const { threads, acked } = value as { threads?: unknown; acked?: unknown };
+  const { threads, acked, heldThreads } = value as {
+    threads?: unknown;
+    acked?: unknown;
+    heldThreads?: unknown;
+  };
   const rows: Record<string, QueueRow[]> = {};
   if (threads && typeof threads === "object" && !Array.isArray(threads)) {
     for (const [id, list] of Object.entries(threads as Record<string, unknown>)) {
@@ -110,7 +115,7 @@ export function parseQueueBook(raw: string | null): QueueBook {
       if (kept.length) rows[id] = kept;
     }
   }
-  return persistable({ threads: rows, acked: strings(acked) ?? [] });
+  return persistable({ threads: rows, acked: strings(acked) ?? [], heldThreads: strings(heldThreads) });
 }
 
 /** A queued item as the row that keeps it, or null when it is too big to keep and read back. */
@@ -193,6 +198,7 @@ export function withQueue(
   id: string,
   queue: readonly QueuedPrompt[],
   now: number,
+  held?: boolean,
 ): QueueBook {
   const previous = book.threads[id] ?? [];
   const rows = rowsOf(queue, now, previous);
@@ -201,7 +207,9 @@ export function withQueue(
   const { [id]: _was, ...rest } = book.threads;
   const acked = [...book.acked.filter((x) => !gone.includes(x)), ...gone].slice(-MAX_ACKED);
   const threads = rows.length ? { ...rest, [id]: rows } : rest;
-  return { threads, acked };
+  const heldThreads = (book.heldThreads ?? []).filter((threadId) => threadId !== id);
+  if (held && rows.length) heldThreads.push(id);
+  return { threads, acked, ...(heldThreads.length ? { heldThreads } : {}) };
 }
 
 /** The book as it goes to storage: bounded rows, threads and sent ids, and nothing unreadable. */
@@ -210,5 +218,12 @@ export function persistable(book: QueueBook): QueueBook {
     .map(([id, rows]) => [id, rows.slice(0, MAX_ROWS)] as const)
     .filter(([, rows]) => rows.length)
     .slice(-MAX_THREADS);
-  return { threads: Object.fromEntries(entries), acked: book.acked.slice(-MAX_ACKED) };
+  const threads = Object.fromEntries(entries);
+  const savedHolds = new Set(book.heldThreads);
+  const heldThreads = Object.keys(threads).filter((id) => savedHolds.has(id));
+  return {
+    threads,
+    acked: book.acked.slice(-MAX_ACKED),
+    ...(heldThreads.length ? { heldThreads } : {}),
+  };
 }
