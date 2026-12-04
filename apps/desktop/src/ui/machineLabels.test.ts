@@ -4,6 +4,8 @@ import {
   addFailure,
   addressSteps,
   codeSteps,
+  filterSshConfigHosts,
+  formatSshConfigDetail,
   knownMachine,
   machineChoices,
   machineIds,
@@ -207,6 +209,32 @@ describe("failures", () => {
     expect(code.detail).toBe("The code was refused. Ask for a new one.");
     expect(addFailure("ssh", "x").hint).toContain("ssh-add");
     expect(addFailure("address", "x").title).toBe("Could not reach that address");
+  });
+});
+
+describe("SSH config discovery helpers", () => {
+  const HOSTS = [
+    { alias: "prod-vps", hostname: "100.64.0.10", user: "lucas", port: null },
+    { alias: "gpu-box", hostname: "gpu.ts.net", user: "root", port: 2222 },
+    { alias: "staging-vps", hostname: "10.0.1.40", user: "deploy", port: 22 },
+  ];
+
+  test("formats user, host, and non-default port", () => {
+    expect(formatSshConfigDetail(HOSTS[0]!)).toBe("lucas@100.64.0.10");
+    expect(formatSshConfigDetail(HOSTS[1]!)).toBe("root@gpu.ts.net:2222");
+    expect(formatSshConfigDetail(HOSTS[2]!)).toBe("deploy@10.0.1.40");
+  });
+
+  test("filters already-saved SSH destinations and ranks prefix matches before substrings", () => {
+    const saved = [
+      machine({
+        routes: [{ kind: "ssh", address: "prod-vps", encrypted: true, sshDestination: "prod-vps" }],
+        route: null,
+      }),
+    ];
+    expect(filterSshConfigHosts(HOSTS, saved, "").map((h) => h.alias)).toEqual(["gpu-box", "staging-vps"]);
+    expect(filterSshConfigHosts(HOSTS, [], "vps").map((h) => h.alias)).toEqual(["prod-vps", "staging-vps"]);
+    expect(filterSshConfigHosts(HOSTS, [], "st").map((h) => h.alias)).toEqual(["staging-vps"]);
   });
 });
 

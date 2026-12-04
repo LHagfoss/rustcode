@@ -24,6 +24,7 @@ mod service;
 mod shell_hardening;
 mod sidecar_swap;
 mod smartui;
+mod ssh_hosts;
 mod system_setup;
 mod threads;
 mod update_log;
@@ -121,6 +122,7 @@ pub fn run() {
             machines::machines_connect_ssh,
             machines::machines_pair_back,
             machines::machines_ssh_progress,
+            ssh_hosts::machines_ssh_hosts,
             machines::machines_cancel,
             machines::machines_remove,
             machines::machines_probe,

@@ -175,6 +175,13 @@ export class MockTransport implements Transport {
       return { ...paired, state: "connecting" };
     }
     if (command === "machines_ssh_progress") return { running: this.sshRunning, steps: this.sshSteps };
+    if (command === "machines_ssh_hosts") {
+      return [
+        { alias: "dev-vps", hostname: "100.64.0.18", user: "lucas", port: null },
+        { alias: "gpu-box", hostname: "gpu.tailnet.ts.net", user: "root", port: 2222 },
+        { alias: "staging", hostname: "10.0.1.40", user: "deploy", port: null },
+      ];
+    }
     if (command === "machines_connect_ssh") {
       // Steps tick off over a few seconds. A host with "denied" in it fails to sign in, one with
       // "novpn" is reached over SSH but not on RustCode's port.

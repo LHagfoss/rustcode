@@ -44,6 +44,7 @@ pub mod registry;
 pub mod relay;
 pub mod routes;
 pub mod ssh;
+pub mod ssh_config;
 pub mod tokens;
 pub mod transport;
 pub mod tunnel;
@@ -73,6 +74,7 @@ pub use routes::{
     AddressSpace, DialFailure, LAN_GRACE, RACE_DEADLINE, Race, RaceSettings, RouteFailure,
     RouteReport, address_space, local_addresses, on_local_overlay, ordered_for_this_computer,
 };
+pub use ssh_config::{SshConfigHost, discover_ssh_hosts, discover_ssh_hosts_in, parse_ssh_config};
 pub use tokens::{Access, TokenStore};
 pub use transport::{AcpChannel, DEFAULT_PORT, MAX_FRAME_BYTES};
 pub use unpair::{UNPAIR_TIMEOUT, Unpaired, removal_message, unpair_machine};
