@@ -182,7 +182,7 @@ function autoCompactInput(s: AppState, id: string, now: number) {
     waiting: (thread?.waiting ?? 0) > 0,
     limitWaiting: s.limitWaits[id] !== undefined || s.internetWaits[id] !== undefined,
     snoozed: id in s.snoozed,
-    typing: !!(s.drafts[id] ?? "").trim() || hasExtras(s.extras[id]),
+    typing: !!s.queuedEdits[id] || !!s.drafts[id]?.trim() || hasExtras(s.extras[id]),
     compactedThisIdle: autoCompactedIdle.has(id),
     delegated,
     orchestratorTalking,
@@ -271,6 +271,7 @@ export async function runRequestedCompaction(id: string): Promise<void> {
     !thread?.queueHeld &&
     !after.limitWaits[id] &&
     !after.internetWaits[id] &&
+    !after.queuedEdits[id] &&
     !after.drafts[id]?.trim() &&
     !hasExtras(after.extras[id]) &&
     !(id in after.snoozed) &&
@@ -349,7 +350,7 @@ function runAutoCompact(id: string, betweenTurns = false): Promise<void> | undef
             running: isRunning(thread),
             queued: thread?.queue.length ?? 0,
             // What the user is composing counts as having the thread back, text or attachments.
-            typing: !!(after.drafts[id] ?? "").trim() || hasExtras(after.extras[id]),
+            typing: !!after.queuedEdits[id] || !!after.drafts[id]?.trim() || hasExtras(after.extras[id]),
             interrupted: userStopped,
             carriedOn,
             putAway: id in after.snoozed || statusOf(after, id) === "done",

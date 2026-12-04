@@ -40,6 +40,7 @@ import {
   MIN_DELEGATES_TOTAL,
 } from "./orchestration";
 import { type PermissionMode, parsePermissionMode } from "./permissions";
+import type { QueuedEdits } from "./queuedEditDrafts";
 import { type OpenRecap, RECAP_MINUTES_DEFAULT } from "./recap";
 import type { PhonePairing } from "./remotePairing";
 import type { ScheduleBook } from "./schedule";
@@ -229,16 +230,8 @@ export interface AppState {
   messaged: Record<string, number>;
   /** A sent message being edited in the composer: sending rewinds the thread to it first. */
   editing: Record<string, { itemId: string; userIndex: number; original: string }>;
-  /**
-   * A queued message opened in the composer (⏎ saves it in the queue, never sends it). It carries
-   * what the composer held before, which comes back when the edit ends either way.
-   */
-  queuedEdit: {
-    threadId: string;
-    queuedId: string;
-    text: string;
-    extras: ComposeExtras;
-  } | null;
+  /** An independently saved edit per thread, separate from the normal composer draft. */
+  queuedEdits: QueuedEdits;
   /** Smart UI blocks run in the transcript (Settings › Chat). */
   smartUi: boolean;
   /** The engine learned a different Smart UI setting at initialize: a restart applies the new one. */

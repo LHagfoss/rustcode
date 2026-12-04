@@ -250,6 +250,11 @@ Part of [docs/desktop.md](../desktop.md).
   it stays **Held** across restarts. Press **Resume** to send the next message.
   If the thread's computer is disconnected, the message stays held so you can
   resume it once the connection is back.
+  The pencil opens a queued message in the composer. That edit is saved on
+  this device separately from the normal draft. If the original leaves the
+  queue while you edit, press **Enter** to add your changes as a new message or
+  choose **Discard edit** to return to your original draft. A new copy in an
+  idle thread waits for **Resume**.
   An id that was already sent is never run twice. That is
   also what makes a busy parent's wake durable: a child that needs the user is
   steered into the parent's running turn where its harness takes a live steer

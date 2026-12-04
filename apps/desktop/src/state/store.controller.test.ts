@@ -16,6 +16,7 @@ import {
 } from "./orchestration";
 import { pendingRequestsOn } from "./pending";
 import { QUEUE_REASON } from "./queue";
+import { parseQueuedEdits, QUEUED_EDITS_KEY } from "./queuedEditDrafts";
 import {
   answerConnectRequest,
   dismissRemoteChallenge,
@@ -41,6 +42,7 @@ import {
   DEFAULT_PANEL,
   editMessage,
   fetchHarnessModels,
+  flushDrafts,
   handleInbound,
   leaveSettledThreads,
   loadTotalLimit,
@@ -83,6 +85,8 @@ import {
   setPanel,
   setPermissionMode,
   setProjectCwd,
+  setQueuedEditExtras,
+  setQueuedEditText,
   setReduceTransparency,
   setSnoozed,
   setThreadLimit,
@@ -694,30 +698,74 @@ describe("engine controller with the mock engine", () => {
     const id = selected()!.id;
     await submit("second message");
     const item = selected()!.queue[0]!;
-    // What the user had typed comes back after the edit, whichever way it ends.
     setDraft(id, "my own draft");
     expect(startQueuedEdit(id, item.id)).toBe(true);
-    expect(useApp.getState().drafts[id]).toBe("second message");
-    setDraft(id, "second message, edited");
-    expect(saveQueuedEdit()).toBe(true);
+    expect(useApp.getState().queuedEdits[id]?.text).toBe("second message");
+    setQueuedEditText(id, item.id, "second message, edited");
+    expect(saveQueuedEdit(id)).toBe(true);
     expect(selected()!.queue[0]!.text).toBe("second message, edited");
     expect(useApp.getState().drafts[id]).toBe("my own draft");
-    expect(useApp.getState().queuedEdit).toBeNull();
-    // Esc leaves it as it was, and the item stays in the queue.
+    expect(useApp.getState().queuedEdits[id]).toBeUndefined();
     expect(startQueuedEdit(id, item.id)).toBe(true);
-    setDraft(id, "thrown away");
-    expect(cancelQueuedEdit()).toBe(true);
+    setQueuedEditText(id, item.id, "thrown away");
+    expect(cancelQueuedEdit(id)).toBe(true);
     expect(selected()!.queue[0]!.text).toBe("second message, edited");
     expect(useApp.getState().drafts[id]).toBe("my own draft");
-    // Removed while it is open: the edit ends, and what was typed stays when the composer was empty.
-    setDraft(id, "");
-    expect(startQueuedEdit(id, item.id)).toBe(true);
-    setDraft(id, "kept in the composer");
-    removeQueued(id, item.id);
-    expect(useApp.getState().queuedEdit).toBeNull();
-    expect(useApp.getState().drafts[id]).toBe("kept in the composer");
     await cancel();
     await done;
+  });
+
+  test("unfinished queued edits survive another thread's edit, reload, and the original leaving", () => {
+    const storage = testStorage();
+    const first = emptyThread("first", "/project");
+    const second = emptyThread("second", "/project");
+    first.load = { phase: "loaded" };
+    second.load = { phase: "loaded" };
+    first.queue = [
+      { id: "original", text: "original" },
+      { id: "next", text: "next" },
+    ];
+    second.queue = [{ id: "other", text: "other" }];
+    useApp.setState({ threads: { first, second } });
+
+    try {
+      setDraft(first.id, "my own draft");
+      expect(startQueuedEdit(first.id, "original")).toBe(true);
+      setQueuedEditText(first.id, "original", "keep this edit");
+      const extras: ComposeExtras = {
+        ...emptyExtras,
+        attachments: [{ id: "paste", kind: "text", text: "log", at: 4 }],
+      };
+      setQueuedEditExtras(first.id, "original", () => extras);
+      expect(startQueuedEdit(first.id, "next")).toBe(false);
+      expect(startQueuedEdit(second.id, "other")).toBe(true);
+      setQueuedEditText(second.id, "other", "second thread edit");
+      expect(saveQueuedEdit(second.id)).toBe(true);
+
+      removeQueued(first.id, "original");
+      flushDrafts();
+      const edits = parseQueuedEdits(storage.data.get(QUEUED_EDITS_KEY) ?? null);
+      expect(edits[first.id]).toEqual({ queuedId: "original", text: "keep this edit", extras });
+      expect(edits[second.id]).toBeUndefined();
+      useApp.setState({ queuedEdits: edits });
+
+      updateThread(first.id, (thread) => ({ ...thread, load: { phase: "loading" } }));
+      expect(saveQueuedEdit(first.id, true)).toBe(false);
+      updateThread(first.id, (thread) => ({ ...thread, load: { phase: "loaded" } }));
+      expect(saveQueuedEdit(first.id)).toBe(false);
+      expect(useApp.getState().threads[first.id]?.queue.map((item) => item.text)).toEqual(["next"]);
+      expect(saveQueuedEdit(first.id, true)).toBe(true);
+      expect(useApp.getState().threads[first.id]?.queue).toEqual([
+        { id: "next", text: "next" },
+        { id: expect.any(String), text: "keep this edit", extras },
+      ]);
+      expect(useApp.getState().threads[first.id]?.queueHeld).toBe(true);
+      expect(useApp.getState().drafts[first.id]).toBe("my own draft");
+      expect(useApp.getState().queuedEdits[first.id]).toBeUndefined();
+    } finally {
+      flushDrafts();
+      storage.done();
+    }
   });
 
   test("a report command answers in the panel and leaves the transcript as it was", async () => {
