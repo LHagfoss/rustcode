@@ -926,6 +926,7 @@ fn data_tool(tool: &str, args: &Value) -> rustcode_tools::ToolExecutionOutput {
                 group_by: text("group_by"),
                 project: text("project"),
                 utc_offset_minutes: None,
+                sections: super::usage_sections(args),
             }),
             super::QUERY_DATA => data::query(data::DataQueryRequest {
                 sql: text("sql").unwrap_or_default(),

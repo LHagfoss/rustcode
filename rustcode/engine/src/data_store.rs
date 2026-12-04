@@ -48,6 +48,7 @@ pub use shared::Store;
 mod activity;
 mod outcomes;
 mod telemetry;
+pub(crate) mod turn_stats;
 mod usage_norm;
 pub use activity::*;
 pub use outcomes::*;
@@ -358,46 +359,9 @@ pub fn usage_in(
     utc_offset_minutes: i32,
 ) -> Result<Value, String> {
     let offset = crate::usage_days::clamp(utc_offset_minutes);
-    // The key column is the one grouped on, so a row says what it is.
-    let (key, group): (std::borrow::Cow<str>, &str) = match group_by {
-        GroupBy::Harness => ("COALESCE(t.harness, 'unknown') AS harness".into(), "1"),
-        GroupBy::Model => (
-            "COALESCE(t.harness, 'unknown') AS harness, names.model AS model, \
-             json_group_array(DISTINCT t.model) AS raw_models"
-                .into(),
-            "1, 2",
-        ),
-        GroupBy::Day => (crate::usage_days::day_key(offset).into(), "1"),
-        GroupBy::Project => ("COALESCE(th.project, th.cwd, '') AS project".into(), "1"),
-        // A thread's display harness may be its latest one, but pricing needs
-        // the pair its turns actually ran. `model`/`model_harness` are present
-        // only when every turn shared one harness and model; otherwise a row
-        // with no reported cost stays unpriced rather than applying one rate
-        // to another model's turns.
-        GroupBy::Thread => (
-            "t.thread_id AS thread, th.title AS title, \
-             COALESCE(th.project, th.cwd, '') AS project, COALESCE(th.harness, t.harness) AS harness, \
-             CASE WHEN COUNT(DISTINCT COALESCE(t.harness, '') || '/' || COALESCE(t.model, '')) = 1 \
-                  THEN MAX(t.model) END AS model, \
-             CASE WHEN COUNT(DISTINCT COALESCE(t.harness, '') || '/' || COALESCE(t.model, '')) = 1 \
-                  THEN MAX(t.harness) END AS model_harness, \
-             th.parent_id AS parent_id, th.parent_title AS parent_title"
-                .into(),
-            "1",
-        ),
-    };
-    // Resolve provider namespaces only for grouping; turns keep the harness's
-    // exact reported model. Never guess what an old `default` alias meant.
-    let model_names = if group_by == GroupBy::Model {
-        "WITH RECURSIVE names(raw, model) AS (
-         SELECT DISTINCT COALESCE(model, ''), COALESCE(model, '') FROM turns
-         UNION ALL SELECT raw, substr(model, instr(model, '/') + 1) FROM names
-         WHERE instr(model, '/') > 0) "
-    } else {
-        ""
-    };
+    let (key, group) = key_columns(offset, group_by);
     let mut sql = format!(
-        "{model_names}SELECT {key}, \
+        "SELECT {key}, \
                 SUM(t.input_tokens) AS input_tokens, SUM(t.output_tokens) AS output_tokens, \
                 SUM(t.cached_tokens) AS cached_tokens, \
                 SUM(t.cache_write_tokens) AS cache_write_tokens, SUM(t.cost_usd) AS cost_usd, \
@@ -419,11 +383,8 @@ pub fn usage_in(
                 MAX(t.duration_ms) AS longest_turn_ms \
          FROM turns t LEFT JOIN threads th ON th.id = t.thread_id"
     );
-    if group_by == GroupBy::Model {
-        sql.push_str(
-            " JOIN names ON names.raw = COALESCE(t.model, '') AND instr(names.model, '/') = 0",
-        );
-    }
+    sql = format!("{}{sql}", model_names_cte(group_by));
+    sql.push_str(model_join(group_by));
     let mut filters: Vec<String> = Vec::new();
     if let Some(since) = since.filter(|since| !since.trim().is_empty()) {
         filters.push(crate::usage_days::since_filter(since, offset));
@@ -490,6 +451,55 @@ pub fn usage_in(
         "truncated": result.truncated,
         "note": "tokens are what each harness reported; cost is the USD a harness reported, never a price RustCode computed",
     }))
+}
+
+/// The key columns `thread_usage` groups on, so a row says what it is, and the
+/// `GROUP BY` numbers that make them one row.
+fn key_columns(offset: i32, group_by: GroupBy) -> (String, &'static str) {
+    match group_by {
+        GroupBy::Harness => ("COALESCE(t.harness, 'unknown') AS harness".to_owned(), "1"),
+        GroupBy::Model => (
+            "COALESCE(t.harness, 'unknown') AS harness, names.model AS model, \
+             json_group_array(DISTINCT t.model) AS raw_models"
+                .to_owned(),
+            "1, 2",
+        ),
+        GroupBy::Day => (crate::usage_days::day_key(offset), "1"),
+        GroupBy::Project => ("COALESCE(th.project, th.cwd, '') AS project".to_owned(), "1"),
+        GroupBy::Thread => (
+            "t.thread_id AS thread, th.title AS title, \
+             COALESCE(th.project, th.cwd, '') AS project, COALESCE(th.harness, t.harness) AS harness, \
+             CASE WHEN COUNT(DISTINCT COALESCE(t.harness, '') || '/' || COALESCE(t.model, '')) = 1 \
+                  THEN MAX(t.model) END AS model, \
+             CASE WHEN COUNT(DISTINCT COALESCE(t.harness, '') || '/' || COALESCE(t.model, '')) = 1 \
+                  THEN MAX(t.harness) END AS model_harness, \
+             th.parent_id AS parent_id, th.parent_title AS parent_title"
+                .to_owned(),
+            "1",
+        ),
+    }
+}
+
+/// Provider namespaces, resolved only for grouping: turns keep the harness's
+/// exact reported model, and an old `default` alias is never guessed at.
+fn model_names_cte(group_by: GroupBy) -> &'static str {
+    if group_by == GroupBy::Model {
+        "WITH RECURSIVE names(raw, model) AS (
+         SELECT DISTINCT COALESCE(model, ''), COALESCE(model, '') FROM turns
+         UNION ALL SELECT raw, substr(model, instr(model, '/') + 1) FROM names
+         WHERE instr(model, '/') > 0) "
+    } else {
+        ""
+    }
+}
+
+/// The join [`model_names_cte`] needs, empty for every other grouping.
+fn model_join(group_by: GroupBy) -> &'static str {
+    if group_by == GroupBy::Model {
+        " JOIN names ON names.raw = COALESCE(t.model, '') AND instr(names.model, '/') = 0"
+    } else {
+        ""
+    }
 }
 
 pub fn data_path() -> Option<PathBuf> {
