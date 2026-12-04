@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { leftPercent, shownWindow } from "../acp/rustcode";
 import { signOutOfHub } from "../acp/transport";
 import { displayPath, type SessionSummary } from "../acp/types";
+import { currentInstallOffer, promptInstall, subscribeInstallOffer } from "../lib/installApp";
 import { writeWebSurfacePreference } from "../lib/pwa";
 import type { InboxItem } from "../state/inbox";
 import { reconnectMachine, useMachines } from "../state/machines";
@@ -34,6 +35,7 @@ import {
   Pin,
   PinOff,
   RefreshCw,
+  Smartphone,
 } from "../ui/icons";
 import { ProjectMark } from "../ui/ProjectMark";
 import { cx, Pill, Switch } from "../ui/primitives";
@@ -420,6 +422,7 @@ export function MobileSettingsSheet({ open, onClose }: { open: boolean; onClose:
   const enginePhase = useApp((s) => s.engine.phase);
   const connectedHosts = useApp((s) => s.connectedHosts);
   const planCache = useApp((s) => s.planCache);
+  const offer = useSyncExternalStore(subscribeInstallOffer, currentInstallOffer, () => "none" as const);
 
   const usageEntries = useMemo(() => {
     const rows: { key: string; label: string; left: number; reset?: string }[] = [];
@@ -535,6 +538,30 @@ export function MobileSettingsSheet({ open, onClose }: { open: boolean; onClose:
                   </div>
                 </div>
               ))}
+            </div>
+          </section>
+        )}
+
+        {offer !== "none" && (
+          <section className="flex flex-col gap-2">
+            <h3 className="font-medium text-sub text-fg-muted">App</h3>
+            <div className="flex flex-col gap-2 rounded-xl bg-surface-2 p-4">
+              <div className="flex items-center gap-2">
+                <Smartphone size={16} className="shrink-0 text-fg-muted" />
+                <span className="min-w-0 flex-1 text-callout text-fg">
+                  {offer === "installed" ? "Installed as an app" : "Install RustCode"}
+                </span>
+              </div>
+              {offer === "prompt" && (
+                <Pill size="lg" onClick={() => void promptInstall()} className="h-11 w-full justify-center">
+                  Add to Home Screen
+                </Pill>
+              )}
+              {offer === "ios-hint" && (
+                <p className="text-caption text-fg-muted">
+                  Tap Share, then “Add to Home Screen”, to open RustCode without the browser.
+                </p>
+              )}
             </div>
           </section>
         )}

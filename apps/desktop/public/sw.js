@@ -1,6 +1,8 @@
-const CACHE_NAME = "rustcode-pwa-v1";
+const CACHE_NAME = "rustcode-pwa-v2";
+const SHELL_KEY = "/index.html";
 const STATIC_PREFIXES = ["/assets/"];
 const STATIC_PATHS = new Set([
+  SHELL_KEY,
   "/manifest.webmanifest",
   "/apple-touch-icon.png",
   "/icon-192.png",
@@ -8,14 +10,19 @@ const STATIC_PATHS = new Set([
   "/icon.png",
 ]);
 
-function isCacheable(url) {
-  if (url.origin !== self.location.origin) return false;
+function isStatic(url) {
   if (STATIC_PATHS.has(url.pathname)) return true;
   return STATIC_PREFIXES.some((prefix) => url.pathname.startsWith(prefix));
 }
 
-self.addEventListener("install", () => {
-  self.skipWaiting();
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(["/", SHELL_KEY, "/manifest.webmanifest"]))
+      .catch(() => undefined)
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener("activate", (event) => {
@@ -29,21 +36,39 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+async function cacheFirst(request) {
+  const cache = await caches.open(CACHE_NAME);
+  const cached = await cache.match(request);
+  if (cached) return cached;
+  const response = await fetch(request);
+  if (response.ok) void cache.put(request, response.clone());
+  return response;
+}
+
+async function networkFirstShell(request) {
+  const cache = await caches.open(CACHE_NAME);
+  try {
+    const response = await fetch(request);
+    if (response.ok) {
+      void cache.put(SHELL_KEY, response.clone());
+      return response;
+    }
+    throw new Error(`the server answered ${response.status}`);
+  } catch (error) {
+    const cached = await cache.match(SHELL_KEY);
+    if (cached) return cached;
+    throw error;
+  }
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
-  if (!isCacheable(url)) return;
+  if (url.origin !== self.location.origin) return;
+  if (request.mode !== "navigate" && !isStatic(url)) return;
   event.respondWith(
-    caches.open(CACHE_NAME).then(async (cache) => {
-      const cached = await cache.match(request);
-      if (cached) return cached;
-      const response = await fetch(request);
-      if (response.ok) {
-        void cache.put(request, response.clone());
-      }
-      return response;
-    }),
+    request.mode === "navigate" ? networkFirstShell(request) : cacheFirst(request),
   );
 });
 
