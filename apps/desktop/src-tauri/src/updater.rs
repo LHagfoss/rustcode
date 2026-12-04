@@ -982,7 +982,11 @@ fn install_package(
             // OS clears its temp directory) unless it could not start.
             let started = std::fs::write(&setup, bytes)
                 .map_err(|e| e.to_string())
-                .and_then(|()| crate::update_windows::start_setup_after_exit(&setup, &NSIS_ARGS));
+                .and_then(|()| {
+                    crate::sidecar_swap::install_with_sidecar_aside(|| {
+                        crate::update_windows::start_setup_after_exit(&setup, &NSIS_ARGS)
+                    })
+                });
             if started.is_err() {
                 let _ = std::fs::remove_dir_all(&work);
             }
