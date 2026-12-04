@@ -1313,3 +1313,27 @@ fn mcp_list_summary_hides_header_and_environment_values() {
         "files  stdio  npx -y m  (env: API_KEY)"
     );
 }
+
+#[test]
+fn parses_machines_stats_local_and_remote() {
+    let local = Cli::try_parse_from(["rc", "machines", "stats"]).unwrap();
+    assert!(matches!(
+        local.command,
+        Some(Commands::Machines {
+            command: MachineCommands::Stats {
+                machine: None,
+                json: false,
+            }
+        })
+    ));
+    let remote = Cli::try_parse_from(["rc", "machine", "stats", "studio", "--json"]).unwrap();
+    assert!(matches!(
+        remote.command,
+        Some(Commands::Machines {
+            command: MachineCommands::Stats {
+                machine: Some(name),
+                json: true,
+            }
+        }) if name == "studio"
+    ));
+}

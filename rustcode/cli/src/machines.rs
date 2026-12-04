@@ -70,6 +70,9 @@ pub async fn run(command: &MachineCommands) -> Result<()> {
     let config_dir = rustcode_client::config::config_dir()?;
     match command {
         MachineCommands::List { threads, json } => list(&config_dir, *threads, *json).await,
+        MachineCommands::Stats { machine, json } => {
+            crate::machine_stats_command::run(&config_dir, machine.as_deref(), *json).await
+        }
         MachineCommands::Add {
             address,
             name,

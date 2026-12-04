@@ -836,6 +836,15 @@ pub enum MachineCommands {
         #[arg(long)]
         json: bool,
     },
+    /// Show live CPU, memory, disk, load and pressure warnings for this
+    /// computer or a paired machine
+    Stats {
+        /// Name, host id or a prefix of a paired machine (omit for this computer)
+        machine: Option<String>,
+        /// Print the stats as JSON
+        #[arg(long)]
+        json: bool,
+    },
     /// Ask a machine to let this one in, pair with it and save it
     Add {
         /// Address to dial: host, host:port, [v6]:port or ws://host:port

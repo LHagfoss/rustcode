@@ -27,5 +27,7 @@ export function mockMachineStats(): JsonObject {
     engineMemoryBytes: Math.round(84 * 1024 ** 2 + Math.random() * 2 * 1024 ** 2),
     engineLagMs: Math.round((burst ? 2 + Math.random() * 6 : Math.random() * 0.6) * 10) / 10,
     sampledAtMs: Date.now(),
+    pressure: "ok",
+    warnings: [],
   };
 }
