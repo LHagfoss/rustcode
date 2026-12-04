@@ -1,3 +1,10 @@
+## [v1.63.1](https://github.com/LHagfoss/rustcode/releases/tag/v1.63.1) - 2026-12-05
+
+### Fixes
+- The desktop app no longer draws a ring around every control and card, and the open sidebar row is marked by its fill alone, not an accent bar; switches and tabs move at their snappier speed again. (#4888)
+- Line the sidebar's labels, rows and separators up, and even out the gaps around the Snoozed and Settled shelves. (#4887)
+- Settings: one scope pill beside the page title, one line per row, list-first Machines and three Remote access sections. (#4889)
+- Settings: one pill hierarchy, one two-line row and one footnote style across every page. (#4890)
 ## [v1.63.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.63.0) - 2026-12-04
 
 ### Features
