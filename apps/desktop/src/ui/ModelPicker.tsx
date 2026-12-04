@@ -25,7 +25,13 @@ import {
   toggleFavourite,
   writeModelHistory,
 } from "../lib/modelHistory";
-import { modelIconHarness, modelTitle, usageModelId, withoutProviderTag } from "../lib/modelNames";
+import {
+  bareModelId,
+  modelIconHarness,
+  modelTitle,
+  usageModelId,
+  withoutProviderTag,
+} from "../lib/modelNames";
 import { matchModels } from "../lib/modelSearch";
 import {
   concreteModels,
@@ -898,7 +904,7 @@ export function filterModelRows(groups: ModelGroup[], provider: string, filter: 
 
 export function pillLabel(model?: string | null): string {
   if (!model || model === "default") return "Model";
-  return model.replace(/^(?:[\w.-]+\/)+(?=\S)/, "");
+  return bareModelId(model);
 }
 
 const NO_CONFIG: ConfigOption[] = [];

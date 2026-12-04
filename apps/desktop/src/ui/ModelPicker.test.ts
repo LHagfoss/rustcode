@@ -297,6 +297,24 @@ describe("one row per model", () => {
     expect(modelDisplayName({ value: "colab-a100/inkling-2-mini", name: "Inkling 2 Mini (Colab G4)" })).toBe(
       "Inkling 2 Mini (Colab G4)",
     );
+    expect(
+      modelDisplayName({
+        value: "colab-qwen/inkling-2-mini-abliterated",
+        name: "colab-qwen/Inkling 2 Mini abliterated (Colab G4)",
+      }),
+    ).toBe("Inkling 2 Mini abliterated (Colab G4)");
+  });
+
+  test("the same model through two providers is told apart by the provider beside it", () => {
+    const models = dedupeModels([
+      model("colab-qwen/inkling-2-mini-abliterated", "colab-qwen/Inkling 2 Mini abliterated (Colab G4)"),
+      model("colab-a100/inkling-2-mini-abliterated", "colab-a100/Inkling 2 Mini abliterated (Colab G4)"),
+    ]);
+    expect(models.map((row) => modelDisplayName(row))).toEqual([
+      "Inkling 2 Mini abliterated (Colab G4)",
+      "Inkling 2 Mini abliterated (Colab G4)",
+    ]);
+    expect([...repeatedModelNames(models)]).toEqual(["inkling 2 mini abliterated (colab g4)"]);
   });
 
   test("one name under two providers is two models, both listed", () => {

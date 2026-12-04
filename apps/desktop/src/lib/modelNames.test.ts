@@ -53,6 +53,28 @@ describe("modelTitle", () => {
     expect(catalogModelTitle(id, harness)).toBe("DeepSeek V4.1 Flash Ultra");
   });
 
+  test("drops a provider path the id repeats", () => {
+    expect(
+      withoutProviderTag("colab-a100/Inkling 2 Mini abliterated", "colab-a100/inkling-2-mini-abliterated"),
+    ).toBe("Inkling 2 Mini abliterated");
+    expect(
+      withoutProviderTag(
+        "lithosai/deepseek-ai/DeepSeek V4.1 Flash Ultra",
+        "lithosai/deepseek-ai/DeepSeek-V4.1-Flash",
+      ),
+    ).toBe("DeepSeek V4.1 Flash Ultra");
+    expect(withoutProviderTag("deepseek/DeepSeek V4 Pro", "deepseek/deepseek-v4-pro")).toBe(
+      "DeepSeek V4 Pro",
+    );
+  });
+
+  test("keeps a path the id does not name", () => {
+    expect(withoutProviderTag("Qwen/Inkling 2 Mini", "colab-a100/inkling-2-mini")).toBe(
+      "Qwen/Inkling 2 Mini",
+    );
+    expect(withoutProviderTag("Inkling 2 Mini", undefined)).toBe("Inkling 2 Mini");
+  });
+
   test("keeps a parenthetical the id does not name", () => {
     const id = "colab-a100/inkling-2-mini-abliterated";
     expect(withoutProviderTag("Inkling 2 Mini abliterated (Colab G4)", id)).toBe(

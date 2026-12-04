@@ -62,20 +62,47 @@ export function modelTitle(model: string): string {
 /**
  * A model name without the provider the catalog writes into it: `DeepSeek V4.1 Flash Ultra (Lithos)`
  * is `lithosai/deepseek-ai/DeepSeek-V4.1-Flash-ultra`, and the id already says which provider the
- * model comes through, so the tag only spends room in a pill. A parenthetical the id does not name
- * (`(Colab G4)`, `(recommended)`) stays: it is the catalog's own word about the model.
+ * model comes through, so the tag only spends room in a pill. Pi also writes the provider in front
+ * (`colab-a100/Inkling 2 Mini`), which `withoutProviderPath` drops. A parenthetical the id does not
+ * name (`(Colab G4)`, `(recommended)`) stays: it is the catalog's own word about the model.
  */
 export function withoutProviderTag(name: string, id: string | undefined): string {
-  const tagged = /^(.*\S)\s+\(([^()]+)\)$/.exec(name);
   const providers = (id ?? "").toLowerCase().split("/").slice(0, -1);
-  if (!tagged?.[2] || !providers.length) return name;
+  if (!providers.length) return name;
+  const bare = withoutProviderPath(name, providers);
+  const tagged = /^(.*\S)\s+\(([^()]+)\)$/.exec(bare);
+  if (!tagged?.[2]) return bare;
   const words = tagged[2]
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
   const named = providers.map((part) => part.replace(/[^a-z0-9]/g, ""));
   const fromProvider = words.length > 0 && words.every((word) => named.some((part) => part.includes(word)));
-  return fromProvider ? tagged[1]! : name;
+  return fromProvider ? tagged[1]! : bare;
+}
+
+/**
+ * The name without the `provider/` path the id repeats: `colab-a100/Inkling 2 Mini abliterated` is
+ * `colab-a100/inkling-2-mini-abliterated`. Only a leading path naming the id's own provider comes
+ * off, so a name that merely holds a slash keeps it.
+ */
+function withoutProviderPath(name: string, providers: string[]): string {
+  const named = new Set(providers.map((part) => part.replace(/[^a-z0-9]/g, "")));
+  let rest = name;
+  for (let at = rest.indexOf("/"); at > 0; at = rest.indexOf("/")) {
+    const segment = rest
+      .slice(0, at)
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "");
+    if (!named.has(segment)) return rest;
+    rest = rest.slice(at + 1);
+  }
+  return rest;
+}
+
+/** An id without the `provider/` path in front of it: `colab-a100/inkling-2-mini` is `inkling-2-mini`. */
+export function bareModelId(id: string): string {
+  return id.replace(/^(?:[\w.-]+\/)+(?=\S)/, "");
 }
 
 /**
