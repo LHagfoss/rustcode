@@ -1,9 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-// `public/sw.js` is what makes the installed app open with no network. It runs in a worker, so it is
-// loaded here into a stand-in scope: the events it answers are the ones a phone's browser sends.
-
 const SOURCE = readFileSync(new URL("../../public/sw.js", import.meta.url), "utf8");
 const SHELL = '<!doctype html><div id="root"></div>';
 
