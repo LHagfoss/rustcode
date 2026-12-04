@@ -7,7 +7,7 @@ import { capacityRow, useFleet } from "./fleet";
 import { unavailableReason } from "./harness";
 import { book, delegateLimits, permitted, ruleThread, setBook } from "./host";
 import { addLink, deliver, type FanOutCall, type StartCall } from "./hostManage";
-import { FILTERED_MODELS, LISTED_MODELS, listProjects, MODEL_MISS_HINT } from "./hostReads";
+import { FILTERED_MODELS, LISTED_MODELS, listProjects, MODEL_MISS_HINT, type ProjectPage } from "./hostReads";
 import {
   accessOf,
   childMode,
@@ -47,6 +47,7 @@ import {
   MAX_PROJECTS,
   projectOf,
   type RuleThread,
+  type SessionPage,
   sameProject,
 } from "./orchestration";
 import {
@@ -718,8 +719,11 @@ function harnessOn(
  * checkout of (`remote`, `host/owner/repo`), which is how `start_session`
  * finds the caller's project there.
  */
-export async function projectsOnMachine(machine: MachineRef): Promise<JsonObject> {
-  if (!machine.host) return { ...machineFields(machine), ...listProjects(useApp.getState()) };
+export async function projectsOnMachine(machine: MachineRef, page: ProjectPage = {}): Promise<JsonObject> {
+  if (!machine.host) {
+    const listed = listProjects(useApp.getState(), page);
+    return listed.error ? listed : { ...machineFields(machine), ...listed };
+  }
   const rows = new Map<
     string,
     { path: string; name: string; threads: number; working: boolean; updatedAt: number }
@@ -825,11 +829,13 @@ export function sessionsOnMachine(
   caller: RuleThread,
   query: string,
   allProjects: boolean,
+  page: SessionPage = {},
 ): JsonObject {
   const s = useApp.getState();
   const among = { ...s, sessions: s.sessions.filter((x) => (x.host ?? LOCAL_HOST) === machine.host) };
   const threads = among.sessions.flatMap((x) => ruleThread(among, x.id) ?? []);
-  const listed = listSessions(threads, caller, query, true);
+  const listed = listSessions(threads, caller, query, true, page);
+  if (listed.error) return listed;
   const sessions = (Array.isArray(listed.sessions) ? listed.sessions : []).map((entry) => {
     const item = obj(entry) ?? {};
     return {
@@ -838,7 +844,7 @@ export function sessionsOnMachine(
       ...(allProjects || machine.host ? { project: item.project ?? "" } : {}),
     };
   });
-  return { ...machineFields(machine), sessions };
+  return { ...machineFields(machine), ...listed, sessions };
 }
 
 /**

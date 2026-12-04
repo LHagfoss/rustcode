@@ -787,6 +787,45 @@ describe("orchestration rules", () => {
     expect(checkMessage(a, undefined, emptyBook(), true, true)?.code).toBe("not_found");
   });
 
+  test("parseCall reads the paging and filter fields of a listing, refusing what cannot run", () => {
+    expect(
+      parseCall({
+        tool: "list_sessions",
+        args: {
+          lifecycle: "settled",
+          execution: "running",
+          limit: 10,
+          after: " t9 ",
+          include_children: false,
+        },
+      }),
+    ).toEqual({
+      tool: "list_sessions",
+      query: "",
+      allProjects: false,
+      lifecycle: "settled",
+      execution: "running",
+      limit: 10,
+      after: "t9",
+      includeChildren: false,
+    });
+    expect(parseCall({ tool: "list_sessions", args: { lifecycle: "archived" } })).toMatchObject({
+      code: "invalid",
+    });
+    expect(parseCall({ tool: "list_sessions", args: { execution: "done" } })).toMatchObject({
+      code: "invalid",
+    });
+    expect(parseCall({ tool: "list_sessions", args: { limit: 0 } })).toMatchObject({ code: "invalid" });
+    expect(parseCall({ tool: "list_sessions", args: { include_worktrees: "no" } })).toMatchObject({
+      code: "invalid",
+    });
+    expect(parseCall({ tool: "list_projects", args: { limit: 2, after: "/a" } })).toEqual({
+      tool: "list_projects",
+      limit: 2,
+      after: "/a",
+    });
+  });
+
   test("parseCall reads all_projects as a flag, never a string", () => {
     expect(parseCall({ tool: "list_sessions", args: { all_projects: true } })).toEqual({
       tool: "list_sessions",
@@ -1065,6 +1104,64 @@ describe("projects", () => {
     expect(checkManage(one, two)).toBeNull();
     expect(checkMessage(one, main, emptyBook())).toBeNull();
     expect(checkMessage(one, two, emptyBook())).toBeNull();
+  });
+
+  test("a long thread list is paged with the counts behind it, never cut at fifty", () => {
+    const many = Array.from({ length: 73 }, (_, at) =>
+      thread(`t${String(at).padStart(2, "0")}`, repo, {
+        repo,
+        updatedAt: 1_700_000_000_000 - at,
+        status: at < 23 ? "done" : "idle",
+      }),
+    );
+    const first = listSessions(many, main, "", true);
+    expect(first.total).toBe(73);
+    expect(first.returned).toBe(50);
+    expect(first.has_more).toBe(true);
+    expect((first.counts as { settled: number }).settled).toBe(23);
+    expect((first.counts as { active: number }).active).toBe(50);
+    const second = listSessions(many, main, "", true, { after: first.next as string });
+    expect(second.returned).toBe(23);
+    expect(second.has_more).toBe(false);
+    expect(second.next).toBeUndefined();
+    const ids = [
+      ...(first.sessions as { session_id: string }[]),
+      ...(second.sessions as { session_id: string }[]),
+    ].map((row) => row.session_id);
+    expect(new Set(ids).size).toBe(73);
+  });
+
+  test("lifecycle and execution are separate answers, and a settled thread can still be running", () => {
+    const settledRunning = thread("settled-running", repo, { repo, status: "done", running: true });
+    const reviewed = thread("reviewed", repo, { repo, status: "review" });
+    const all = listSessions([settledRunning, reviewed, main], main, "", true);
+    const rows = all.sessions as { session_id: string; lifecycle: string; execution: string }[];
+    const settled = rows.find((row) => row.session_id === "settled-running");
+    expect([settled?.lifecycle, settled?.execution]).toEqual(["settled", "running"]);
+    expect(
+      listSessions([settledRunning, reviewed, main], main, "", true, { lifecycle: "review" }).total,
+    ).toBe(1);
+    expect(
+      listSessions([settledRunning, reviewed, main], main, "", true, { execution: "running" }).total,
+    ).toBe(1);
+  });
+
+  test("the filters say what they hide instead of dropping it silently", () => {
+    const child = thread("child", "/elsewhere", { repo: "/elsewhere", parent: "main" });
+    const homeless = thread("homeless", "", {});
+    const all = listSessions([main, child, homeless], main, "", true);
+    expect(all.counts).toMatchObject({ total: 2, matching: 2, children: 1, unassigned: 1 });
+    const noChildren = listSessions([main, child, homeless], main, "", true, { includeChildren: false });
+    expect(noChildren.counts).toMatchObject({ total: 2, matching: 1 });
+  });
+
+  test("a bad limit or a cursor from another list is refused, not answered from the start", () => {
+    expect(listSessions([main, one], main, "", true, { limit: 0 }).error).toMatchObject({ code: "invalid" });
+    expect(listSessions([main, one], main, "", true, { limit: 500 }).error).toMatchObject({
+      code: "invalid",
+    });
+    const stale = listSessions([main, one], main, "", true, { after: "gone" });
+    expect(String((stale.error as { message: string }).message)).toContain("not in this list");
   });
 
   test("a worktree lists the threads of its repository, not the worktree's own folder", () => {

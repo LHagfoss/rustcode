@@ -280,7 +280,7 @@ fn localhost_preview_schema() -> Value {
 /// fails: this handler is the fallback, never the real bridge.
 pub const LOCALHOST_PREVIEW: Tool = Tool {
     name: crate::preview::PREVIEW_TOOL_NAME,
-    description: "The user's live preview panel in the RustCode macOS app (localhost only, user-approved). `navigate` to a local URL such as http://localhost:5173 opens the panel and shows that page, even when nothing is open yet; then inspect, screenshot, click, fill, select or scroll it. When the user asks to open or show a page in the (live) preview, this is the tool. Use it to check a change once, not to explore: results list errors the page threw, so read them before guessing. When the page is blank or wrong and they do not explain why, ask the user what they see rather than probing again.",
+    description: "The user's live preview panel in the RustCode macOS app (localhost only, user-approved). `navigate` to a local URL such as http://localhost:5173 opens the panel and shows that page, then inspect, screenshot, click, fill, select or scroll it. When the user asks to open or show a page in the (live) preview, this is the tool. Use it to check a change once, not to explore: results list errors the page threw, so read them before guessing. When the page is blank or wrong and they do not explain why, ask the user what they see rather than probing again.",
     arguments: r##"{"action": "inspect"} | {"action": "screenshot"} | {"action": "navigate", "url": "/settings"} | {"action": "click", "selector": "#save"} | {"action": "fill", "selector": "input[name=email]", "value": "a@b.c"} | {"action": "select", "selector": "#plan", "value": "pro"} | {"action": "scroll", "dy": 600}"##,
     handler: localhost_preview_unavailable,
     requires_confirmation: false,
@@ -331,7 +331,7 @@ pub const SMART_UI_CHECK: Tool = Tool {
 /// RustCode thread asks with `ask_question` instead.
 pub const ASK_USER_QUESTION: Tool = Tool {
     name: crate::orchestration::ask_user::TOOL_NAME,
-    description: "Stop and ask the user 1 to 4 multiple-choice questions when a decision is theirs to make, instead of guessing or asking in prose. Each question has 2 to 4 options with a label and a description; set multi_select to let them pick several. Do not add an 'Other' option: the app offers a free-text answer itself. Blocks until they answer and returns {\"answers\": [{\"question\", \"selected\": [labels], \"text\"?}]}; if they dismiss it, continue on your own judgement.",
+    description: "Stop and ask the user 1 to 4 multiple-choice questions when a decision is theirs to make, instead of guessing or asking in prose. Each question has 2 to 4 labelled options; set multi_select to let them pick several. Do not add an 'Other' option: the app offers a free-text answer itself. Blocks until they answer and returns {\"answers\": [{\"question\", \"selected\": [labels], \"text\"?}]}; if they dismiss it, continue on your own judgement.",
     arguments: r#"{"questions": [{"header": "Data source", "question": "Where should the version data come from?", "options": [{"label": "CHANGELOG.md", "description": "Curated release notes"}, {"label": "Releases API", "description": "Live GitHub data"}], "multi_select": false}]}"#,
     handler: ask_user_question_unavailable,
     requires_confirmation: false,
@@ -358,7 +358,7 @@ pub const RUN_WORKFLOW: Tool = Tool {
 /// Read a workflow run (#3394): its phases, its workers and its result.
 pub const WORKFLOW_STATUS: Tool = Tool {
     name: crate::workflow::STATUS_TOOL_NAME,
-    description: "Read a workflow run started with run_workflow: its status (running, done, failed, timed_out, cancelled), phases with how many workers each has running, done and failed, each worker's thread (session_id, link_id) and state, the last log lines, and the final structured result. `wait_ms` waits up to that long for the run to end and answers sooner when it does; without it the answer is the run's state now. Without `run_id` it lists this thread's runs.",
+    description: "Read a workflow run started with run_workflow: its status (running, done, failed, timed_out, cancelled), phases with running, done and failed counts, each worker's thread (session_id, link_id) and state, the last log lines, and the final structured result. `wait_ms` waits up to that long for the run to end; without it the answer is the run's state now. Without `run_id` it lists this thread's runs.",
     arguments: r#"{"run_id": "wf-19b2c3d4e5f-0a1b2c3d", "wait_ms": 600000}"#,
     handler: workflow_unavailable,
     requires_confirmation: false,
@@ -1920,7 +1920,7 @@ fn browser_unavailable(_: &Value) -> Result<String, String> {
 
 pub const MANAGE_SETTINGS: Tool = Tool {
     name: crate::manage::MANAGE_SETTINGS,
-    description: "Read and change RustCode's own settings (settings.json): list them with values, defaults, types and accepted values; get one; set or reset one for this machine or a project. Reads answer at once; set and reset show the user the value before and after, and change nothing unless they allow it. Only change a setting when the user asks; never hand-edit it.",
+    description: "Read and change RustCode's own settings (settings.json): list them with values, defaults, types and accepted values; get one; set or reset one for this machine or a project. Set and reset show the user the value before and after, and change nothing unless they allow it. Only change a setting when the user asks; never hand-edit it.",
     arguments: r#"{"action":"list|get|set|reset","key":"optional auto-compact-threshold","value":"optional 200000","project":"optional absolute folder"}"#,
     handler: ask_user_question_unavailable,
     requires_confirmation: false,

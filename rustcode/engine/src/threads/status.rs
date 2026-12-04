@@ -178,6 +178,40 @@ pub(crate) fn snapshot(session_id: &str) -> (Status, bool) {
 
 pub(crate) const FIRST_RESPONSE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
 
+/// What the user decided about the thread — `active`, `review` or `settled` —
+/// apart from what its turn does now, which [`snapshot`] merges into one
+/// status (issue 4856).
+pub(crate) fn lifecycle(session_id: &str) -> crate::threads::inventory::Lifecycle {
+    use crate::threads::inventory::Lifecycle;
+    match stored(session_id) {
+        Some(Status::Done) => Lifecycle::Settled,
+        Some(Status::Review) => Lifecycle::Review,
+        _ => Lifecycle::Active,
+    }
+}
+
+/// What the thread's turn does right now: runs, waits on the user, is neither,
+/// or never answered its first prompt. Read from memory and the thread's own
+/// files, never changed here.
+pub(crate) fn execution(session_id: &str) -> crate::threads::inventory::Execution {
+    use crate::threads::inventory::Execution;
+    let live = live()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .get(session_id)
+        .copied()
+        .unwrap_or_default();
+    if live.waits > 0 {
+        Execution::NeedsInput
+    } else if live.turns > 0 {
+        Execution::Running
+    } else if stored(session_id).is_none() && unanswered_first_prompt(session_id) {
+        Execution::Stalled
+    } else {
+        Execution::Idle
+    }
+}
+
 /// Older engines left only the user message if an external harness never answered.
 fn unanswered_first_prompt(session_id: &str) -> bool {
     let Some(dir) = crate::sessions::get_active_session_dir(session_id) else {

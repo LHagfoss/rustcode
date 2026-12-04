@@ -12,7 +12,6 @@ import { accountSignedOut } from "./logins";
 import {
   failure,
   failureJson,
-  MAX_PROJECTS,
   projectOf,
   type RuleThread,
   reachesThread,
@@ -32,6 +31,15 @@ import {
   useApp,
 } from "./store";
 import { isRunning } from "./thread";
+import {
+  isPageError,
+  limitOf,
+  type ProjectInput,
+  pageBy,
+  projectCounts,
+  projectsOf,
+  sortProjects,
+} from "./threadInventory";
 import { splitThreadKey, threadKey } from "./threadKeys";
 /** Models listed per harness: an agent's context pays for each one. */
 export const LISTED_MODELS = 12;
@@ -290,34 +298,59 @@ export function listWorktrees(
 
 /**
  * `list_projects`: every project the user has a thread in or registered,
- * most recently updated first. A registered folder with no thread yet shows
- * with 0, so a project created or cloned before its first thread is there.
+ * most recently updated first, one page at a time with the counts behind it
+ * (issue 4856). A registered folder with no thread yet shows with 0, so a
+ * project created or cloned before its first thread is there.
  */
-export function listProjects(s: AppState): JsonObject {
-  const byPath = new Map<string, { path: string; threads: number; working: boolean; updatedAt: number }>();
+export function listProjects(s: AppState, page: ProjectPage = {}): JsonObject {
+  const limit = limitOf(page.limit);
+  if (typeof limit !== "number") return failureJson(failure("invalid", limit.error));
+  const inputs: ProjectInput[] = [];
   for (const x of s.sessions) {
     // A thread whose machine never recorded its folder has no project to count (issue 3425).
     if (x.workspaceUnknown) continue;
-    const path = projectOf({ folder: x.cwd, worktree: x.worktree });
-    if (!path || isRootFolder(path) || isDataFolder(path)) continue;
-    const entry = byPath.get(path) ?? { path, threads: 0, working: false, updatedAt: 0 };
-    entry.threads += 1;
-    entry.working ||= isRunning(s.threads[x.id]) || x.status === "running";
-    entry.updatedAt = Math.max(entry.updatedAt, x.updatedAt ?? 0);
-    byPath.set(path, entry);
+    const project = projectOf({ folder: x.cwd, worktree: x.worktree });
+    if (isRootFolder(project) || isDataFolder(project)) continue;
+    inputs.push({
+      project,
+      worktree: !!x.worktree,
+      child: !!x.parent,
+      running: isRunning(s.threads[x.id]) || x.status === "running",
+      updatedAt: x.updatedAt ? new Date(x.updatedAt).toISOString() : "",
+    });
   }
+  const counted = projectsOf(inputs);
+  const listed = new Set(counted.rows.map((row) => row.path));
   for (const { path, entry } of registeredProjects()) {
-    if (byPath.has(path)) continue;
-    byPath.set(path, {
+    if (listed.has(path)) continue;
+    counted.rows.push({
       path,
       threads: 0,
       working: false,
-      updatedAt: entry.registeredAt ?? 0,
+      updatedAt: entry.registeredAt ? new Date(entry.registeredAt).toISOString() : "",
     });
   }
-  const projects = [...byPath.values()]
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .slice(0, MAX_PROJECTS)
-    .map((p) => ({ path: p.path, name: projectLabel(p.path), threads: p.threads, working: p.working }));
-  return { projects };
+  sortProjects(counted);
+  const paged = pageBy(counted.rows, (row) => row.path, page.after, limit);
+  if (isPageError(paged)) return failureJson(failure("invalid", paged.error));
+  const projects = counted.rows.slice(paged.start, paged.end).map((p) => ({
+    path: p.path,
+    name: projectLabel(p.path),
+    threads: p.threads,
+    working: p.working,
+  }));
+  return {
+    projects,
+    total: counted.rows.length,
+    returned: projects.length,
+    has_more: paged.hasMore,
+    ...(paged.next ? { next: paged.next } : {}),
+    counts: projectCounts(counted, projects.length),
+  };
+}
+
+/** What a `list_projects` call pages by. */
+export interface ProjectPage {
+  limit?: number;
+  after?: string;
 }

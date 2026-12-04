@@ -320,7 +320,7 @@
 7 apps/desktop/src/state/notify.test.ts
 17 apps/desktop/src/state/notify.ts
 188 apps/desktop/src/state/orchestration.test.ts
-37 apps/desktop/src/state/orchestration.ts
+36 apps/desktop/src/state/orchestration.ts
 11 apps/desktop/src/state/orchestrationCalls.ts
 26 apps/desktop/src/state/orchestrationWake.ts
 5 apps/desktop/src/state/outside.ts
@@ -1013,7 +1013,7 @@
 22 rustcode/engine/src/network/verification.rs
 32 rustcode/engine/src/orchestration.rs
 2 rustcode/engine/src/orchestration/ask_user.rs
-33 rustcode/engine/src/orchestration/local.rs
+31 rustcode/engine/src/orchestration/local.rs
 2 rustcode/engine/src/orchestration/local_merge.rs
 33 rustcode/engine/src/orchestration/local_threads.rs
 1 rustcode/engine/src/orchestration/local_threads/configure.rs
