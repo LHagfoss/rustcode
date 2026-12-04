@@ -20,6 +20,7 @@ fills in the same saved machines.
 | `rc machines remove <name-or-id> [--local]` | Forget a machine and delete its token, after asking the machine to end this computer's pairing there (`unpair`, within ten seconds), and revoke the machine's own pairings with this computer (its device records here, matched by host id), so access ends both ways. When the machine cannot be reached or runs a RustCode without `unpair`, it is forgotten here anyway and the command says the machine still lists this computer, to revoke there. `--local` does not ask the machine. |
 | `rc machines revoke-everywhere <name-or-id>` | For a lost or stolen computer: revoke its device records on this computer and on every saved machine that answers (`_rustcode/remote/revoke_machine`, matched by the computer's host id), print one line per machine (*revoked*, *was not paired there*, or why not), then forget it here. A machine that does not answer keeps the pairing: revoke it there. |
 | `rc machines discover [--secs <n>] [--json]` | Machines on this network whose record lists `caps=desktops`: name, address and machine id. |
+| `rc machines hosts [--json]` | The concrete `Host` aliases this computer's `~/.ssh/config` and its `Include`s define (wildcards and `Match` blocks skipped): the alias, where it signs in (`user@address:port`, the port left out when it is 22) and whether a saved machine already reaches it by that name. With `--json` for a script. |
 
 The desktop app writes every connect and drop of a paired machine to
 `connections.log` in its config folder (next to `updates.log`), one line each:
@@ -326,8 +327,12 @@ Machines › **Add machine** › **SSH**, type `lars@box` or an alias from
 `~/.ssh/config`, **Connect**; or
 
 ```bash
-rc machines add-ssh lars@box [--port 2222] [--identity ~/.ssh/key] [--yes | --no-install] [--mutual | --one-way] [--json]
+rc machines add-ssh [lars@box] [--port 2222] [--identity ~/.ssh/key] [--yes | --no-install] [--mutual | --one-way] [--json]
 ```
+
+With no target in a terminal, `add-ssh` offers the aliases of `~/.ssh/config`
+that no saved machine reaches yet and pairs with the one picked; without a
+terminal it says so, and `rc machines hosts` lists them for a script.
 
 The pane lists the concrete `Host` aliases of this computer's `~/.ssh/config`
 and the files it `Include`s (wildcards and `Match` blocks are skipped), each
