@@ -106,6 +106,11 @@ Not yet: the desktop app's own engine has no copy (a desktop hub uses
 `<config>/web`), and per-session access levels (a session can do what a
 paired desktop can).
 
+The page a phone installs and what it can and cannot do is
+[ADR 0014](../adr/0014-phone-surface-is-a-web-app-on-the-hub.md) and
+[mobile.md](../mobile.md); the member routes above are the whole remote
+protocol it uses.
+
 ## Phase 5 in practice
 
 `rc machines hub on` writes `"hub": true` to `<config>/hub.json`;
