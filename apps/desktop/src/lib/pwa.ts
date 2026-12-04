@@ -4,6 +4,11 @@ export type WebSurface = "mobile" | "desktop";
 
 const SURFACE_STORAGE_KEY = "rustcode.webSurface";
 const MOBILE_MAX_WIDTH = 767;
+const surfaceListeners = new Set<() => void>();
+
+function notifySurfaceListeners(): void {
+  for (const listener of surfaceListeners) listener();
+}
 
 export interface WebSurfaceInput {
   tauri: boolean;
@@ -42,6 +47,27 @@ export function writeWebSurfacePreference(surface: WebSurface | null): void {
   } catch {
     return;
   }
+  notifySurfaceListeners();
+}
+
+/** Subscribe to surface preference or viewport breakpoint changes in browser builds. */
+export function subscribeWebSurface(listener: () => void): () => void {
+  surfaceListeners.add(listener);
+  if (typeof window === "undefined") {
+    return () => {
+      surfaceListeners.delete(listener);
+    };
+  }
+  const onChange = () => listener();
+  window.addEventListener("resize", onChange);
+  window.addEventListener("popstate", onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    surfaceListeners.delete(listener);
+    window.removeEventListener("resize", onChange);
+    window.removeEventListener("popstate", onChange);
+    window.removeEventListener("storage", onChange);
+  };
 }
 
 /** Resolve the active surface for the current window. */

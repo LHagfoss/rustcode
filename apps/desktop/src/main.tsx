@@ -1,4 +1,4 @@
-import { StrictMode } from "react";
+import { lazy, StrictMode, Suspense, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { defaultTransport, isTauri } from "./acp/transport";
@@ -8,7 +8,7 @@ import { installCrashReporting } from "./lib/crashReport";
 import { installFocusModality } from "./lib/focusModality";
 import { applyMaterial } from "./lib/material";
 import { applyPlatform } from "./lib/platform";
-import { registerPwaServiceWorker } from "./lib/pwa";
+import { currentWebSurface, registerPwaServiceWorker, subscribeWebSurface } from "./lib/pwa";
 import { quietNativeChrome } from "./lib/quietNative";
 import { shellCall } from "./lib/shell";
 import { installReduceTransparency, setSystemReduceTransparency } from "./lib/transparency";
@@ -55,13 +55,27 @@ if (!root) throw new Error("No #root element");
 // `?catalog` in a dev build: the shared controls on one page, without an engine (ui/Catalog.tsx).
 const catalog = import.meta.env.DEV && new URLSearchParams(window.location.search).has("catalog");
 
+const MobileApp = lazy(() => import("./mobile/MobileApp").then((m) => ({ default: m.MobileApp })));
+
+function RootShell() {
+  const surface = useSyncExternalStore(subscribeWebSurface, currentWebSurface, () => "desktop");
+  if (surface === "mobile") {
+    return (
+      <Suspense fallback={<div className="h-full w-full bg-bg" />}>
+        <MobileApp />
+      </Suspense>
+    );
+  }
+  return <App />;
+}
+
 if (catalog) {
   void import("./ui/Catalog").then(({ Catalog }) => createRoot(root).render(<Catalog />));
 } else {
   createRoot(root).render(
     <StrictMode>
       <Recoverable>
-        <App />
+        <RootShell />
       </Recoverable>
     </StrictMode>,
   );
