@@ -115,7 +115,16 @@ a `.rc-card`.
 
 From a script: `window.rustcode?.send(text, context?)` only in a click or key
 press (`context`, an object, follows as a JSON fence), `copy(text)`, `theme`,
-`onThemeChange(callback)`. Older apps have no runtime, so fall back:
+`onThemeChange(callback)`.
+
+Live data, no network: the app reads RustCode's data store for the view and
+refreshes it only while the reader can see it (at most once a second).
+`<span class="rc-num" data-rc-live="SELECT count(*) FROM turns" data-rc-every="2">`
+shows the first value; `<table class="rc-table" data-rc-live="SQL">` fills
+in columns and rows. From a script, `rustcode.live("query", { sql, limit },
+(data, error) => …, ms)` returns a stop function, `rustcode.read(source,
+params)` a promise; `"usage"` takes `{ groupBy, since }` like `thread_usage`.
+`data` is `{ columns, rows, truncated }` for a query. Older apps have no runtime, so fall back:
 `window.rustcode?.send(...)`, `var(--rc-muted, GrayText)`.
 
 ## Dashboard (numbers, trends)
