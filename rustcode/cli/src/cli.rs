@@ -156,13 +156,17 @@ pub enum Commands {
         json: bool,
         /// Report linked pull requests per harness and model instead: merged
         /// share, CI failures, and cost and tokens per merged pull request
-        #[arg(long, conflicts_with = "since")]
+        #[arg(long)]
         pull_requests: bool,
         /// With --pull-requests: add a cost estimate from this TOML price
         /// file (`source`, `as_of`, USD per 1M tokens per model), printed
         /// apart from the cost the harness reported
         #[arg(long, value_name = "FILE", requires = "pull_requests")]
         prices: Option<std::path::PathBuf>,
+        /// Show live subscription rate-limit windows per signed-in harness and
+        /// account instead of token totals
+        #[arg(long, conflicts_with_all = ["pull_requests", "since", "prices"])]
+        limits: bool,
     },
 
     /// Inspect the local data store: threads, turns and tool calls, metadata only

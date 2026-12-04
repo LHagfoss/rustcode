@@ -458,14 +458,19 @@ fn run_storage_command(
 /// With `prices`, an opt-in estimate (#3934) is added next to, never into,
 /// the reported cost.
 fn run_pull_request_usage_command(
+    since: Option<&str>,
     json: bool,
     prices: Option<&std::path::Path>,
 ) -> Result<(), String> {
+    let since = match since {
+        Some(value) => Some(rustcode::data_store::parse_since(value)?),
+        None => None,
+    };
     let prices = prices
         .map(crate::price_estimate::PriceTable::load)
         .transpose()?;
     rustcode::data_store::ensure_ready()?;
-    let mut answer = rustcode::data_store::pull_request_outcomes()?;
+    let mut answer = rustcode::data_store::pull_request_outcomes_since(since.as_deref())?;
     let priced = prices
         .as_ref()
         .map(|table| table.annotate(&mut answer.rows));
@@ -532,7 +537,11 @@ fn run_pull_request_usage_command(
             cells
         })
         .collect();
-    println!("RustCode usage · linked pull requests per harness and model");
+    if let Some(day) = since.as_deref() {
+        println!("RustCode usage · linked pull requests per harness and model · since {day}");
+    } else {
+        println!("RustCode usage · linked pull requests per harness and model");
+    }
     println!("Cost is reported by the harness, blank when it reports none.");
     match &prices {
         Some(table) => println!(
@@ -1014,10 +1023,13 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         json,
         pull_requests,
         prices,
+        limits,
     }) = cli_args.command.as_ref()
     {
-        let result = if *pull_requests {
-            run_pull_request_usage_command(*json, prices.as_deref())
+        let result = if *limits {
+            crate::usage_limits::run_limits_command(*json).await
+        } else if *pull_requests {
+            run_pull_request_usage_command(since.as_deref(), *json, prices.as_deref())
         } else {
             run_usage_command(since.as_deref(), *json)
         };
