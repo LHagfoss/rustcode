@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use agent_client_protocol::Error;
 use serde::{Deserialize, Serialize};
