@@ -17,6 +17,8 @@
 pub mod access;
 mod acp_relay;
 pub(crate) use acp_relay::serve_browser;
+pub mod hub_acp;
+pub(crate) use hub_acp::serve_browser_member;
 pub mod address;
 pub mod command;
 pub mod connect;

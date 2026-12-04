@@ -761,8 +761,20 @@ async fn handle(
     };
     match upgrade {
         Some(Upgrade::Gateway(stream, head)) => relay_to_gateway(stream, head, &config).await,
-        Some(Upgrade::App { stream, session }) => {
-            crate::remote_gateway::serve_browser(stream, &config, &sessions, &session).await
+        Some(Upgrade::App {
+            stream,
+            session,
+            machine: None,
+        }) => crate::remote_gateway::serve_browser(stream, &config, &sessions, &session).await,
+        Some(Upgrade::App {
+            stream,
+            session,
+            machine: Some(machine),
+        }) => {
+            crate::remote_gateway::serve_browser_member(
+                stream, &config, &sessions, &session, &machine,
+            )
+            .await
         }
         None => {}
     }
@@ -772,7 +784,11 @@ async fn handle(
 /// gateway as is, or the web app's ACP socket, already answered with `101`.
 enum Upgrade {
     Gateway(TcpStream, Vec<u8>),
-    App { stream: TcpStream, session: String },
+    App {
+        stream: TcpStream,
+        session: String,
+        machine: Option<String>,
+    },
 }
 
 fn websocket_upgrade(req: &Request) -> bool {
@@ -877,7 +893,11 @@ async fn serve(mut stream: TcpStream, server: Arc<Server>) -> Option<Upgrade> {
     }
     let (path, query) = req.target.split_once('?').unwrap_or((&req.target, ""));
     if public
-        && (path == SOCKET_PATH || path == TICKET_PATH || path == LOGIN_PATH || path == LOGOUT_PATH)
+        && (path == SOCKET_PATH
+            || path == TICKET_PATH
+            || path == MACHINES_PATH
+            || path == LOGIN_PATH
+            || path == LOGOUT_PATH)
     {
         return serve_app(stream, &server, &req, base, path, query).await;
     }
@@ -1313,7 +1333,7 @@ async fn serve(mut stream: TcpStream, server: Arc<Server>) -> Option<Upgrade> {
     None
 }
 
-use super::outside_web::{LOGIN_PATH, LOGOUT_PATH, SOCKET_PATH, TICKET_PATH};
+use super::outside_web::{LOGIN_PATH, LOGOUT_PATH, MACHINES_PATH, SOCKET_PATH, TICKET_PATH};
 
 /// The signed-in browser's session id, from its cookie.
 fn web_session(server: &Server, req: &Request) -> Option<String> {
@@ -1494,12 +1514,22 @@ async fn serve_app(
             }
             None => respond(&mut stream, 401, json!({"error":"login_required"}), "").await,
         },
+        ("GET", MACHINES_PATH) => match web_session(server, req) {
+            Some(_) => {
+                let machines = super::outside_web::fleet_machines(&server.config).await;
+                respond(&mut stream, 200, machines, "").await;
+            }
+            None => respond(&mut stream, 401, json!({"error":"login_required"}), "").await,
+        },
         // The ticket, not the cookie, opens the socket: it is the page's
         // own `fetch` that made it, moments ago.
         ("GET", SOCKET_PATH) if same_origin && websocket_upgrade(req) => {
-            let ticket = fields(query.as_bytes())
-                .remove("ticket")
-                .unwrap_or_default();
+            let mut params = fields(query.as_bytes());
+            let ticket = params.remove("ticket").unwrap_or_default();
+            let machine = params
+                .remove("machine")
+                .map(|value| value.trim().to_owned())
+                .filter(|value| !value.is_empty());
             let key = req
                 .headers
                 .get("sec-websocket-key")
@@ -1518,7 +1548,11 @@ async fn serve_app(
             if stream.write_all(head.as_bytes()).await.is_err() {
                 return None;
             }
-            return Some(Upgrade::App { stream, session });
+            return Some(Upgrade::App {
+                stream,
+                session,
+                machine,
+            });
         }
         _ => respond(&mut stream, 403, json!({"error":"forbidden"}), "").await,
     }

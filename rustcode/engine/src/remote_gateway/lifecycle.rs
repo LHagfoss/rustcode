@@ -672,6 +672,25 @@ impl RemoteLifecycle {
         }
     }
 
+    /// Open a streaming ACP channel to a connected hub member over the running
+    /// gateway's control socket.
+    pub async fn open_hub_acp(
+        &self,
+        machine: &str,
+    ) -> Result<
+        (
+            tokio::io::BufReader<super::local_socket::LocalReadHalf>,
+            super::local_socket::LocalWriteHalf,
+        ),
+        String,
+    > {
+        match self.status().await {
+            Ok(Some(_)) => control::open_hub_acp(&self.socket_path(), machine).await,
+            Ok(None) => Err("Remote gateway is not running on this hub".to_owned()),
+            Err(error) => Err(format!("Could not reach the remote gateway: {error:#}")),
+        }
+    }
+
     /// Paired devices as stored on disk. Never includes a token.
     pub fn devices(&self) -> Result<Vec<DeviceRecord>> {
         Ok(self.device_store().load()?.list().to_vec())
