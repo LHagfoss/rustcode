@@ -5,8 +5,22 @@
 // request; the app checks these rules, asks the user, and carries it out
 // (state/host.ts). Pure: no store, no engine.
 
-import { bytes, type Failure, failure } from "./orchestrationCalls";
+import { bytes, type Failure, failure, failureJson } from "./orchestrationCalls";
 import { type LinkActivity, mergeEvents } from "./orchestrationWake";
+import {
+  countsJson,
+  countsOf,
+  type Execution,
+  entryOf,
+  type InventoryEntry,
+  type InventoryFilter,
+  isPageError,
+  type Lifecycle,
+  limitOf,
+  matches,
+  newestFirst,
+  pageBy,
+} from "./threadInventory";
 
 export {
   type ActivityItem,
@@ -558,38 +572,76 @@ export function checkManage(caller: RuleThread, target: RuleThread | undefined):
 
 /**
  * `list_sessions`: the other threads, newest first, metadata only. The caller's
- * project unless `allProjects`, where every entry names its project.
+ * project unless `allProjects`, where every entry names its project. One page at
+ * a time with the counts behind it, so nothing is cut at fifty without saying so
+ * (issue 4856); lifecycle and execution are separate fields, never one status.
  */
 export function listSessions(
   threads: RuleThread[],
   caller: RuleThread,
   query: string,
   allProjects = false,
+  page: SessionPage = {},
 ): JsonObject {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = threads
-    .filter((t) => t.id !== caller.id)
-    .filter((t) => allProjects || reachesThread(caller, t))
-    .filter((t) => words.every((w) => t.title.toLowerCase().includes(w)))
-    .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
-    .slice(0, 50);
-  return {
-    sessions: shown.map((t) => {
-      const entry: JsonObject = {
-        session_id: t.id,
-        title: t.title,
-        working: t.running,
-        status: t.status ?? (t.running ? "running" : "idle"),
-        harness: t.harness ?? "rustcode",
-      };
-      // Across projects, which project a thread is in is what tells them apart.
-      if (allProjects) entry.project = projectOf(t);
-      if (t.updatedAt) entry.updated_at = new Date(t.updatedAt).toISOString();
-      if (t.worktree)
-        entry.worktree = { path: t.worktree.path, branch: t.worktree.branch, repo: t.worktree.repo };
-      return entry;
-    }),
+  const limit = limitOf(page.limit);
+  if (typeof limit !== "number") return failureJson(failure("invalid", limit.error));
+  const filter: InventoryFilter = {
+    words: query.toLowerCase().split(/\s+/).filter(Boolean),
+    lifecycle: page.lifecycle,
+    execution: page.execution,
+    children: page.includeChildren !== false,
+    worktrees: page.includeWorktrees !== false,
+    unassigned: page.includeUnassigned !== false,
   };
+  const scope = threads
+    .filter((t) => t.id !== caller.id && (allProjects || reachesThread(caller, t)))
+    .map((t) => entryOf(t, projectOf(t)));
+  newestFirst(scope);
+  const counts = countsOf(scope, filter);
+  const matching = scope.filter((entry) => matches(filter, entry));
+  const paged = pageBy(matching, (entry) => entry.id, page.after, limit);
+  if (isPageError(paged)) return failureJson(failure("invalid", paged.error));
+  const sessions = matching.slice(paged.start, paged.end).map((entry) => {
+    const row: JsonObject = {
+      session_id: entry.id,
+      title: entry.title,
+      working: entry.execution === "running" || entry.execution === "needs_input",
+      lifecycle: entry.lifecycle,
+      execution: entry.execution,
+      status: mergedStatus(entry),
+      harness: entry.harness,
+    };
+    if (allProjects) row.project = entry.project;
+    if (entry.updatedAt) row.updated_at = entry.updatedAt;
+    if (entry.thread.worktree) {
+      const { path, branch, repo } = entry.thread.worktree;
+      row.worktree = { path, branch, repo };
+    }
+    return row;
+  });
+  return {
+    sessions,
+    total: counts.matching,
+    returned: sessions.length,
+    has_more: paged.hasMore,
+    ...(paged.next ? { next: paged.next } : {}),
+    counts: countsJson(counts),
+  };
+}
+
+/** `status` as the tools stated it before lifecycle and execution were told apart. */
+const mergedStatus = (entry: InventoryEntry) =>
+  entry.lifecycle === "settled" ? "done" : entry.lifecycle === "review" ? "review" : entry.execution;
+
+/** What a `list_sessions` call narrows and pages by. */
+export interface SessionPage {
+  limit?: number;
+  after?: string;
+  lifecycle?: Lifecycle;
+  execution?: Execution;
+  includeChildren?: boolean;
+  includeWorktrees?: boolean;
+  includeUnassigned?: boolean;
 }
 
 /**

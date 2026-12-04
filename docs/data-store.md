@@ -63,6 +63,38 @@ currency is not converted. Timestamps are RFC 3339 in UTC. Migrations are number
 names, like the thread index: a recorded name that does not match refuses to
 open instead of skipping a step.
 
+## Counting threads: the folder listing and this store
+
+`list_sessions` and `list_projects` count thread folders; `query_data` reads
+this store's `threads` table. The two answers differ, and every difference is
+a rule rather than a bug (issue 4856):
+
+| The folder listing | This store |
+| --- | --- |
+| Counts a thread only when its folder holds `history.json`, so a thread that never saved a transcript is not in it | Has a row for every thread that recorded a turn or a pull request outcome, transcript or not |
+| Groups a worktree thread under the **repository** its checkout belongs to | Keeps the `project` recorded at turn time, which for a worktree thread is the worktree's own folder |
+| Leaves out the thread doing the asking | Counts it like any other |
+| Counts only this computer's folders | Rows from another paired machine are told apart by `machine` |
+
+Both reads now say what they counted instead of stopping at fifty:
+`{ total, returned, has_more, next?, counts }`. `total` is what the filters
+matched, `returned` how many rows this page holds, and `next` the token to
+pass as `after` for the rest. `counts` splits the same set by every axis, so a
+narrowed read says how much it hid:
+
+| Filter | Means |
+| --- | --- |
+| `lifecycle` `active` \| `review` \| `settled` | What the user decided: `settled` is a stored `done` (`settled_at` in `threads`), `review` a stored `review`, `active` everything else |
+| `execution` `idle` \| `running` \| `needs_input` \| `stalled` | What its turn does now, which is never stored: a settled thread can still be running |
+| `include_children` | Threads another thread started (`parent_id`) |
+| `include_worktrees` | Threads working in a worktree |
+| `include_unassigned` | Threads with no project folder, counted in `counts.unassigned` instead of vanishing because the path is empty |
+
+There is no separate state for a hidden, archived, imported or orphan thread,
+and the reads invent none: archiving a thread is settling it (bring it back
+with `update_session` `status: "active"`), a thread imported from another
+machine is an ordinary thread, and an orphan is `unassigned`.
+
 ## Nothing is deleted by default
 
 The store is a record of what happened, and so are the thread folders.

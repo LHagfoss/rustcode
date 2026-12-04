@@ -26,8 +26,8 @@ use tokio_util::sync::CancellationToken;
 
 use rustcode_core::ChatMessage;
 
-/// The most threads one read returns: what the app's `list_sessions` lists.
-const MAX_SESSIONS: usize = 50;
+mod thread_reads;
+
 /// One `read_session` page, as the app pages it.
 const READ_BYTES: usize = 16 * 1024;
 /// Models listed per harness, and the most a `model` filter returns.
@@ -35,6 +35,8 @@ const LISTED_MODELS: usize = 12;
 const FILTERED_MODELS: usize = 50;
 /// The most delegates one `thread_status` reports.
 const MAX_DELEGATES: usize = 12;
+/// The most threads `search_sessions` returns, as the app's.
+const MAX_SEARCH_HITS: usize = 30;
 /// How often a local `wait_session` re-reads the link book.
 const WAIT_CHECK: Duration = Duration::from_millis(250);
 /// What `list_machines` calls this computer, as the app does.
@@ -126,11 +128,11 @@ pub(crate) async fn answer_json_with_asker(
         }
     }
     let answer = match name {
-        super::LIST_SESSIONS => list_sessions(session_id, args),
+        super::LIST_SESSIONS => thread_reads::list_sessions(session_id, args),
         super::THREAD_TODOS => super::thread_todos::answer(Some(session_id), args),
         super::READ_SESSION => read_session(session_id, args),
         super::SEARCH_SESSIONS => search_sessions(session_id, args).await,
-        super::LIST_PROJECTS => list_projects(args),
+        super::LIST_PROJECTS => thread_reads::list_projects(args),
         super::LIST_HARNESSES => list_harnesses(args).await,
         super::LIST_MACHINES => list_machines(args).await,
         super::RUN_MACHINE_COMMAND => run_machine_command(session_id, cancel, args).await,
@@ -509,100 +511,6 @@ fn read_needs_approval(session_id: &str) -> bool {
     super::local_threads::read_needs_approval(session_id)
 }
 
-/// `list_sessions`: the caller's project's threads, or every project's, newest
-/// first and without transcripts.
-fn list_sessions(session_id: &str, args: &Value) -> Value {
-    if let Err(remote) = local_machine(args) {
-        return remote;
-    }
-    let all_projects = args
-        .get("all_projects")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    // The app refuses a whole-store read while its cross-project setting is
-    // off; a closed app must not widen that (#3422).
-    if all_projects && !read_across_projects() {
-        return error("not_allowed", reach_refused());
-    }
-    let words: Vec<String> = args
-        .get("query")
-        .and_then(Value::as_str)
-        .map(|query| {
-            query
-                .to_lowercase()
-                .split_whitespace()
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default();
-    let caller = crate::sessions::session_meta_by_id(session_id);
-    let caller_reach = caller.as_ref().map(|meta| reach_of(session_id, meta));
-    let mut rows: Vec<(String, Value)> = Vec::new();
-    for meta in crate::sessions::list_sessions() {
-        let Some(id) = crate::sessions::session_id_from_path(&meta.path) else {
-            continue;
-        };
-        if id == session_id {
-            continue;
-        }
-        if !all_projects {
-            let reach = reach_of(&id, &meta);
-            let started_by_caller = crate::sessions::load_session_parent(&id)
-                .and_then(|parent| parent.id)
-                .is_some_and(|parent| parent == session_id);
-            if !same_project(caller_reach.as_deref(), &reach) && !started_by_caller {
-                continue;
-            }
-        }
-        if !words
-            .iter()
-            .all(|word| meta.title.to_lowercase().contains(word))
-        {
-            continue;
-        }
-        let updated = updated_at(&meta);
-        let (status, working) = crate::threads::status::snapshot(&id);
-        let mut row = json!({
-            "session_id": id,
-            "title": meta.title.clone(),
-            "working": working,
-            "status": status.as_str(),
-            "harness": crate::harness::store::load(&id)
-                .map(|record| record.harness)
-                .unwrap_or_else(|| crate::harness::BUILTIN_ID.to_owned()),
-        });
-        if all_projects {
-            row["project"] = json!(project_of(&id, &meta));
-        }
-        if let Some(updated) = updated.as_ref() {
-            row["updated_at"] = json!(updated);
-        }
-        if let Some(worktree) = crate::worktrees::list_meta(&id) {
-            row["worktree"] = worktree;
-        }
-        rows.push((updated.unwrap_or_default(), row));
-    }
-    rows.sort_by(|left, right| right.0.cmp(&left.0));
-    let sessions: Vec<Value> = rows
-        .into_iter()
-        .take(MAX_SESSIONS)
-        .map(|(_, row)| row)
-        .collect();
-    json!({
-        "machine": local_name(),
-        "machine_id": LOCAL_MACHINE_ID,
-        "sessions": sessions,
-    })
-}
-
-/// The most projects `list_projects` returns, as the app's.
-const MAX_PROJECTS: usize = 50;
-/// The most threads `search_sessions` returns, as the app's.
-const MAX_SEARCH_HITS: usize = 30;
-
-/// `search_sessions`: threads whose title or text matches, newest first, with
-/// a snippet of what was said. Like `list_sessions`, it covers the caller's
-/// project unless `all_projects` is set, and a whole-store search follows the
 /// cross-project setting.
 async fn search_sessions(session_id: &str, args: &Value) -> Value {
     if let Err(remote) = local_machine(args) {
@@ -697,48 +605,6 @@ async fn search_sessions(session_id: &str, args: &Value) -> Value {
     })
 }
 
-/// `list_projects`: the projects this computer has threads in, most recently
-/// updated first, with how many threads each has and whether one is running.
-/// The app also lists folders it registered before their first thread; with
-/// no app, only a project with a thread shows.
-fn list_projects(args: &Value) -> Value {
-    if let Err(remote) = local_machine(args) {
-        return remote;
-    }
-    let mut by_path: HashMap<String, (usize, bool, String)> = HashMap::new();
-    for meta in crate::sessions::list_sessions() {
-        let Some(id) = crate::sessions::session_id_from_path(&meta.path) else {
-            continue;
-        };
-        let path = project_of(&id, &meta);
-        if path.is_empty() || path == "/" {
-            continue;
-        }
-        let entry = by_path.entry(path).or_default();
-        entry.0 += 1;
-        entry.1 |= crate::threads::status::current(&id).as_str() == "running";
-        entry.2 = entry.2.clone().max(updated_at(&meta).unwrap_or_default());
-    }
-    let mut rows: Vec<(String, usize, bool, String)> = by_path
-        .into_iter()
-        .map(|(path, (threads, working, updated))| (path, threads, working, updated))
-        .collect();
-    rows.sort_by(|left, right| right.3.cmp(&left.3).then_with(|| left.0.cmp(&right.0)));
-    let projects: Vec<Value> = rows
-        .into_iter()
-        .take(MAX_PROJECTS)
-        .map(|(path, threads, working, _)| {
-            let name = Path::new(&path)
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_else(|| path.clone());
-            json!({ "path": path, "name": name, "threads": threads, "working": working })
-        })
-        .collect();
-    json!({ "projects": projects })
-}
-
-/// `read_session`: the last turns of one thread as text, paged by byte offset.
 fn read_session(caller: &str, args: &Value) -> Value {
     if let Err(remote) = local_machine(args) {
         return remote;
@@ -2389,6 +2255,64 @@ mod tests {
         )
         .await;
         assert_eq!(remote["error"]["code"], json!("unavailable"), "{remote}");
+    }
+
+    #[tokio::test]
+    async fn a_thread_list_counts_what_it_matched_and_pages_by_cursor() {
+        let caller = full_access_caller();
+        let target = crate::sessions::create_detached_session();
+        crate::sessions::save_session_history(
+            &target,
+            &vec![
+                ChatMessage::new("user", "settled work"),
+                ChatMessage::new("assistant", "done"),
+            ],
+        );
+        crate::sessions::flush_history();
+        crate::sessions::set_session_status(&target, "done").unwrap();
+        set_setting("read-across-projects", json!(true));
+
+        let listed = answer_json(
+            &caller,
+            &CancellationToken::new(),
+            super::super::LIST_SESSIONS,
+            &json!({"all_projects": true, "lifecycle": "settled", "limit": 1}),
+        )
+        .await;
+        assert_eq!(listed["returned"], json!(1), "{listed}");
+        assert_eq!(listed["counts"]["matching"], listed["total"], "{listed}");
+        assert!(
+            listed["counts"]["settled"].as_u64().unwrap_or(0) >= 1,
+            "{listed}"
+        );
+        assert_eq!(
+            listed["sessions"][0]["lifecycle"],
+            json!("settled"),
+            "{listed}"
+        );
+        assert!(listed["sessions"][0]["execution"].is_string(), "{listed}");
+
+        let outside = answer_json(
+            &caller,
+            &CancellationToken::new(),
+            super::super::LIST_SESSIONS,
+            &json!({"all_projects": true, "limit": 0}),
+        )
+        .await;
+        assert_eq!(outside["error"]["code"], json!("invalid"), "{outside}");
+        let stale = answer_json(
+            &caller,
+            &CancellationToken::new(),
+            super::super::LIST_SESSIONS,
+            &json!({"all_projects": true, "after": "no-such-thread"}),
+        )
+        .await;
+        assert_eq!(stale["error"]["code"], json!("invalid"), "{stale}");
+
+        for id in [caller, target] {
+            let _ = crate::sessions::get_active_session_dir(&id)
+                .map(|dir| std::fs::remove_dir_all(dir));
+        }
     }
 
     #[test]
