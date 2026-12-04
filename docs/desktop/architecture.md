@@ -186,7 +186,7 @@ Keys: ⌘N new thread, ⌘O the folder of the thread in front (a new thread star
 in thread, ⌘+ / ⌘- / ⌘0 text zoom, ⏎ send (or queue while a turn runs), ⌘⏎ steer the
 running turn, ⇧⏎ newline, ⌫ at the start of the field takes back the
 command token, Esc clears the draft, and with nothing left to clear it arms the stop: the
-card covers itself and says "Press esc again to stop" while the two seconds count down, and a
+composer shows "Esc again to stop" beside the Stop button while the two seconds count down, and a
 second Esc inside them stops the turn (a slower one only arms it again; ⌘. stops it at once),
 1–9 answer the visible approval or question.
 An agent's question is a panel over the composer that leaves its draft alone:

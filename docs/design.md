@@ -316,11 +316,10 @@ and Esc closes the drawer. Everything in the card starts on one left edge: the f
 the thumbnails and the hint rows at 20px (`px-5`); the tray at 12px (`px-3`), because its round
 controls carry 8px of their own, which puts their icons on that same edge.
 
-Escape stops a running turn only on its second press: the first covers the card in a faint
-`danger` wash and a pill of the card's own solid fill reading "Press esc again to stop", with a
-line under it counting the two-second window down (hidden under reduced motion). A second Escape
-inside the window stops the turn; a slower one only arms the hint again. The wash is the card's,
-not a dialog's: it takes no press, keeps the field's caret and closes itself when the turn ends.
+The first Escape shows "Esc again to stop" beside the Stop button and keeps focus in the message
+field. A line under the hint counts down the two-second window (hidden under reduced motion).
+A second Escape within that window stops the turn. The hint clears when its window expires or the
+turn ends.
 
 The composer takes the shared glass in the sidebar's own hue: `--rc-glass-alpha` of
 `--rc-sidebar` behind the shared filter, a step denser over a
