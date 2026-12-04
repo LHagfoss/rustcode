@@ -481,7 +481,7 @@ export const ThoughtRow = memo(function ThoughtRow({ item, live }: { item: Item<
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className="-mx-0.5 flex min-h-6 min-w-0 max-w-[calc(100%+4px)] items-center gap-1.5 rounded-chip px-0.5 text-left leading-chat text-fg-faint hover:bg-fill-subtle hover:text-fg-muted"
+          className="-mx-1 flex min-h-6 min-w-0 max-w-[calc(100%+8px)] items-center gap-1.5 rounded-chip px-1 text-left leading-chat text-fg-faint hover:bg-fill-subtle hover:text-fg-muted"
         >
           <span className="flex w-[18px] shrink-0 justify-center">
             <Brain size={14} className="text-fg-faint" />
@@ -756,7 +756,7 @@ export const ToolRow = memo(function ToolRow({
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className="-mx-0.5 flex min-h-6 w-fit max-w-[calc(100%+4px)] items-center gap-1.5 rounded-chip px-0.5 text-left leading-chat hover:bg-fill-subtle"
+          className="-mx-1 flex min-h-6 w-fit max-w-[calc(100%+8px)] items-center gap-1.5 rounded-chip px-1 text-left leading-chat hover:bg-fill-subtle"
         >
           <span className="flex w-[18px] shrink-0 justify-center">
             {running ? (
@@ -815,7 +815,7 @@ export const ToolRow = memo(function ToolRow({
           )}
           {failed && exitCode === undefined && (
             <span
-              className="min-w-0 max-w-[45%] shrink truncate text-caption text-danger"
+              className="min-w-0 max-w-[45%] shrink truncate text-callout leading-chat-sub text-danger"
               title={reason || undefined}
             >
               {reason || "Failed"}
@@ -1189,7 +1189,7 @@ export const ToolGroupRow = memo(function ToolGroupRow({
         aria-expanded={group.open}
         onClick={() => onToggle(group.key)}
         data-kind={group.kind}
-        className="group -mx-0.5 flex min-h-6 w-fit max-w-[calc(100%+4px)] items-center gap-1.5 rounded-chip px-0.5 text-left leading-chat hover:bg-fill-subtle"
+        className="group -mx-1 flex min-h-6 w-fit max-w-[calc(100%+8px)] items-center gap-1.5 rounded-chip px-1 text-left leading-chat hover:bg-fill-subtle"
       >
         <span className="flex w-[18px] shrink-0 justify-center">
           {(() => {
