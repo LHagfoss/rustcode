@@ -344,7 +344,7 @@
 10 apps/desktop/src/state/projects.test.ts
 12 apps/desktop/src/state/projects.ts
 4 apps/desktop/src/state/promptAccess.test.ts
-100 apps/desktop/src/state/promptRun.ts
+99 apps/desktop/src/state/promptRun.ts
 3 apps/desktop/src/state/pullCompletion.ts
 4 apps/desktop/src/state/pullConversations.ts
 1 apps/desktop/src/state/pullMerge.test.ts
@@ -381,7 +381,7 @@
 7 apps/desktop/src/state/schedule.test.ts
 8 apps/desktop/src/state/schedule.ts
 12 apps/desktop/src/state/scheduledSends.ts
-40 apps/desktop/src/state/sendActions.ts
+39 apps/desktop/src/state/sendActions.ts
 19 apps/desktop/src/state/sessionSync.ts
 3 apps/desktop/src/state/settingsActions.ts
 10 apps/desktop/src/state/settingsAttention.ts
