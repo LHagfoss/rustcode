@@ -15,7 +15,6 @@ import { composedText, emptyExtras, sentAttachments } from "../state/compose";
 import { contextPercent } from "../state/details";
 import { chooseFolder } from "../state/folders";
 import type { HeaderButtonId } from "../state/headerButtons";
-import { offlineNotice } from "../state/machineCache";
 import { hasPendingChange, useOutbox } from "../state/machineOutbox";
 import { offlineSinceLabel, useMachineReconnecting, useMachines } from "../state/machines";
 import { heldSetup, type PendingSetup, pendingStatus } from "../state/setup";
@@ -56,6 +55,7 @@ import {
 } from "./icons";
 import { JobRunBar, useJobRun } from "./JobRunBar";
 import { LinkedThreads } from "./Links";
+import { MachineConnectionNotice } from "./MachineConnectionNotice";
 import { HEADER_HEIGHT, MainHeader } from "./MainHeader";
 import { NewThreadBanner } from "./NewThreadBanner";
 import { boundTips } from "./newThreadTips";
@@ -659,11 +659,13 @@ export function ChatView() {
   // message and the composer sits at the foot, where the thread's own will be.
   const showsPending = !!setup && (!selectedId || !!held);
   const isNew = !selectedId && !showsPending;
-  // A thread whose computer is away: read-only, and the lane says so before the field does.
   const offline = useThreadOffline(thread?.id);
+  const offHost = thread ? splitThreadKey(thread.id).host : "";
+  const offMachineRecord = useMachines((s) =>
+    offHost ? s.machines.find((entry) => entry.id === offHost) : undefined,
+  );
   const offMachine = useMachineOfThread(thread?.id);
-  // Away but already on its supervisor's retry clock: read-only still, and coming back by itself.
-  const offReconnecting = useMachineReconnecting(thread ? splitThreadKey(thread.id).host : undefined);
+  const offReconnecting = useMachineReconnecting(offHost || undefined);
   // When it went away, and whether this computer holds a copy of the thread to read meanwhile.
   // A settle or pin made here meanwhile, waiting for the machine (state/machineOutbox.ts).
   const offUnsynced = useOutbox((o) => !!thread && hasPendingChange(o.byHost, thread.id));
@@ -779,22 +781,15 @@ export function ChatView() {
               {stalled && thread && !offline && <StalledFirstMessage thread={thread} />}
               {thread && offline && (
                 <LaneItem over>
-                  <Callout floating>
-                    {/* The shell retries a machine that went away on its own, so a reconnecting
-                        machine reads as coming back, not as a failure the user has to fix. */}
-                    {offlineNotice({
-                      machine: offMachine,
-                      since: offSince,
-                      reconnecting: offReconnecting,
-                      hasCopy: !!thread.items.length,
-                      unsynced: offUnsynced,
-                    })}
-                    {ownRequest
-                      ? ownRequest.question
-                        ? " It is waiting for your answer there."
-                        : " It is waiting for your approval there."
-                      : ""}
-                  </Callout>
+                  <MachineConnectionNotice
+                    machine={offMachineRecord}
+                    machineLabel={offMachine}
+                    since={offSince}
+                    reconnecting={offReconnecting}
+                    hasCopy={!!thread.items.length}
+                    unsynced={offUnsynced}
+                    waitingFor={ownRequest ? (ownRequest.question ? "question" : "approval") : undefined}
+                  />
                 </LaneItem>
               )}
               {error && (

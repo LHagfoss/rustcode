@@ -1,6 +1,7 @@
 import { DropdownMenu } from "radix-ui";
 import type { ReactNode } from "react";
 import { projectName } from "../acp/types";
+import { useMachines } from "../state/machines";
 import {
   applySidebarSort,
   DEFAULT_SIDEBAR_SORT,
@@ -29,11 +30,13 @@ function NavRow({
   label,
   current,
   onClick,
+  trailing,
   children,
 }: {
   label: string;
   current?: boolean;
   onClick: () => void;
+  trailing?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -47,7 +50,25 @@ function NavRow({
     >
       {children}
       <span className="flex-1 text-left">{label}</span>
+      {trailing}
     </button>
+  );
+}
+
+function MachinesNavStatus() {
+  const machines = useMachines((s) => s.machines);
+  const engineReady = useApp((s) => s.engine.phase === "ready");
+  if (machines.length === 0) return null;
+  const online = machines.filter((machine) => machine.state === "connected").length + (engineReady ? 1 : 0);
+  const total = machines.length + 1;
+  const attention = machines.some((machine) => machine.state !== "connected" && machine.state !== "stopped");
+  return (
+    <span className="flex shrink-0 items-center gap-1.5 text-caption text-fg-faint tabular">
+      {attention && <span aria-hidden className="size-1.5 rounded-full bg-warning" />}
+      <span>
+        {online}/{total}
+      </span>
+    </span>
   );
 }
 
@@ -73,7 +94,12 @@ export function SidebarToolbar() {
         <NavRow label="Loops" current={view === "loops"} onClick={() => setView({ kind: "loops" })}>
           <RefreshDot size={14} />
         </NavRow>
-        <NavRow label="Machines" current={view === "machines"} onClick={() => setView({ kind: "machines" })}>
+        <NavRow
+          label="Machines"
+          current={view === "machines"}
+          trailing={<MachinesNavStatus />}
+          onClick={() => setView({ kind: "machines" })}
+        >
           <Server size={14} />
         </NavRow>
       </nav>
