@@ -478,8 +478,8 @@ fn run_pull_request_usage_command(
         let mut body = serde_json::json!({ "rows": answer.rows });
         if let (Some(table), Some(priced)) = (&prices, priced) {
             body["estimate"] = serde_json::json!({
-                "source": table.source,
-                "as_of": table.as_of,
+                "source": table.source(),
+                "as_of": table.as_of(),
                 "models_priced": priced,
                 "note": "RustCode's estimate from this price file, not a cost the harness reported",
             });
@@ -546,8 +546,8 @@ fn run_pull_request_usage_command(
     match &prices {
         Some(table) => println!(
             "Estimated cost (~$) is RustCode's estimate from {}, prices as of {}; it is not what the harness reported. A model the file does not price shows —.\n",
-            table.source.trim(),
-            table.as_of.trim()
+            table.source().trim(),
+            table.as_of().trim()
         ),
         None => println!(
             "RustCode does not price requests; pass --prices <file> for a labelled estimate.\n"

@@ -18,7 +18,7 @@ use serde_json::{Map, Value, json};
 
 /// Whether a harness's `input` counter contains the cache reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum InputCounts {
+pub enum InputCounts {
     /// `input` = uncached input + cache reads + cache writes (RustCode's own
     /// network harness, which folds Anthropic's `input_tokens`,
     /// `cache_read_input_tokens` and `cache_creation_input_tokens` into one
@@ -49,7 +49,7 @@ impl InputCounts {
 
 /// Whether a harness has a counter at all.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Counter {
+pub enum Counter {
     /// The harness reports it, so a turn without a value is `unknown`.
     Reported,
     /// The harness has no such counter, so the value is `not_applicable`.
@@ -60,7 +60,7 @@ pub(crate) enum Counter {
 /// the audit the issue asks for, in the one place a reader can check it; the
 /// prose lives in `docs/harness-usage.md`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Semantics {
+pub struct Semantics {
     pub input: InputCounts,
     pub cached_read: Counter,
     pub cache_write: Counter,
@@ -84,7 +84,7 @@ const fn semantics_of(
 /// [`Semantics`] for a harness id. A harness nobody checked — a new adapter —
 /// is `Unverified`, so its normalized counters are `unknown` rather than a
 /// quiet zero.
-pub(crate) fn semantics(harness: &str) -> Semantics {
+pub fn semantics(harness: &str) -> Semantics {
     match harness {
         "rustcode" => semantics_of(
             InputCounts::CachedAndWrites,
@@ -122,7 +122,7 @@ pub(crate) fn semantics(harness: &str) -> Semantics {
 /// One turn's counters, exactly as the harness reported them: `None` is a
 /// counter the harness did not send, which is not the same as a zero.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct RawCounters {
+pub struct RawCounters {
     pub input: Option<i64>,
     pub output: Option<i64>,
     pub cached_read: Option<i64>,
@@ -132,7 +132,7 @@ pub(crate) struct RawCounters {
 
 /// One normalized counter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Norm {
+pub enum Norm {
     Count(i64),
     Unknown(&'static str),
     NotApplicable(&'static str),
@@ -149,7 +149,7 @@ impl Norm {
 
 /// The five normalized counters of one turn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Normalized {
+pub struct Normalized {
     pub uncached_input: Norm,
     pub cached_read: Norm,
     pub cache_write: Norm,
@@ -160,7 +160,7 @@ pub(crate) struct Normalized {
 const NO_INPUT: &str = "the harness reported no input count";
 
 /// [`RawCounters`] read through `harness`'s [`Semantics`].
-pub(crate) fn normalize(harness: Option<&str>, raw: &RawCounters) -> Normalized {
+pub fn normalize(harness: Option<&str>, raw: &RawCounters) -> Normalized {
     let harness = harness.unwrap_or_default();
     let semantics = semantics(harness);
     let reported = |value: Option<i64>, counter: Counter, why: &'static str| match (value, counter)
@@ -216,9 +216,17 @@ fn uncached_input(semantics: Semantics, raw: &RawCounters) -> Norm {
     }
 }
 
+/// The uncached input of one turn, when its harness's convention is known.
+pub fn uncached_input_of(harness: Option<&str>, raw: &RawCounters) -> Option<i64> {
+    match normalize(harness, raw).uncached_input {
+        Norm::Count(count) => Some(count),
+        Norm::Unknown(_) | Norm::NotApplicable(_) => None,
+    }
+}
+
 /// A counter summed over a group of turns, with what it rested on.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct Total {
+pub struct Total {
     /// The sum of the turns that had a value, or `None` when none did.
     pub sum: Option<i64>,
     /// Turns that had a value.
@@ -271,22 +279,45 @@ pub(crate) struct Group {
     pub reasoning: Total,
     cost_usd: Option<f64>,
     cost_counted: usize,
+    estimated_usd: Option<f64>,
+    priced_turns: usize,
+    estimated_unknown: usize,
+    /// Turns left unpriced, by the model the catalog has no rate for.
+    unpriced: std::collections::BTreeMap<String, usize>,
+    unpriced_no_counters: usize,
     /// The first reason each counter gave for having no value, so a reader is
     /// told rather than left to guess.
     reasons: std::collections::BTreeMap<&'static str, &'static str>,
 }
 
 impl Group {
-    /// One turn's counters as the harness reported them, and the USD it
-    /// reported if it reported any.
+    /// One turn's counters as the harness reported them, the USD it reported
+    /// if it reported any, and what a price catalog makes of them.
     pub(crate) fn add_turn(
         &mut self,
         harness: Option<&str>,
         raw: &RawCounters,
         cost_usd: Option<f64>,
+        priced: Option<Result<f64, (&str, super::pricing::Unpriced)>>,
     ) {
         let normalized = normalize(harness, raw);
         self.turns += 1;
+        match priced {
+            Some(Ok(estimate)) => {
+                self.estimated_usd = Some(self.estimated_usd.unwrap_or(0.0) + estimate);
+                self.priced_turns += 1;
+            }
+            Some(Err((model, reason))) => {
+                self.estimated_unknown += 1;
+                match reason {
+                    super::pricing::Unpriced::NoRate => {
+                        *self.unpriced.entry(model.to_owned()).or_insert(0) += 1;
+                    }
+                    super::pricing::Unpriced::NoCounters => self.unpriced_no_counters += 1,
+                }
+            }
+            None => {}
+        }
         for (name, norm) in [
             ("uncached_input", normalized.uncached_input),
             ("cached_read", normalized.cached_read),
@@ -320,6 +351,15 @@ impl Group {
             self.cost_usd = Some(self.cost_usd.unwrap_or(0.0) + cost);
         }
         self.cost_counted += other.cost_counted;
+        if let Some(estimate) = other.estimated_usd {
+            self.estimated_usd = Some(self.estimated_usd.unwrap_or(0.0) + estimate);
+        }
+        self.priced_turns += other.priced_turns;
+        self.estimated_unknown += other.estimated_unknown;
+        self.unpriced_no_counters += other.unpriced_no_counters;
+        for (model, turns) in &other.unpriced {
+            *self.unpriced.entry(model.clone()).or_insert(0) += turns;
+        }
         for (name, reason) in &other.reasons {
             self.reasons.entry(name).or_insert(reason);
         }
@@ -344,6 +384,23 @@ impl Group {
                 None => json!("unknown"),
             },
         );
+        row.insert(
+            "estimated_api_equivalent_usd".to_owned(),
+            match self.estimated_usd {
+                Some(sum) => json!(sum),
+                None => json!("unknown"),
+            },
+        );
+        row.insert("billed_usd".to_owned(), json!("unknown"));
+        row.insert("priced_turns".to_owned(), json!(self.priced_turns));
+        row.insert("unpriced_turns".to_owned(), json!(self.estimated_unknown));
+        row.insert(
+            "unpriced_no_counters".to_owned(),
+            json!(self.unpriced_no_counters),
+        );
+        if !self.unpriced.is_empty() {
+            row.insert("unpriced_models".to_owned(), json!(self.unpriced));
+        }
         row.insert(
             "counted".to_owned(),
             json!({
@@ -385,7 +442,7 @@ impl Group {
 
 /// The per-harness table as the tool prints it, so a reader can see which
 /// adapter's counters are comparable before adding them up.
-pub(crate) fn semantics_table() -> Value {
+pub fn semantics_table() -> Value {
     let harnesses = [
         "rustcode",
         "codex",
@@ -489,8 +546,8 @@ mod tests {
             reasoning: Norm::Count(0),
         };
         let mut total = Group::default();
-        total.add_turn(Some("codex"), &raw(None, None, None), None);
-        total.add_turn(Some("claude-code"), &raw(None, None, None), None);
+        total.add_turn(Some("codex"), &raw(None, None, None), None, None);
+        total.add_turn(Some("claude-code"), &raw(None, None, None), None, None);
         assert_eq!(silent.uncached_input, Norm::Count(0));
         assert_eq!(total.value()["uncached_input"], json!("unknown"));
         assert_eq!(total.value()["counted"]["uncached_input"], json!(0));
@@ -499,7 +556,7 @@ mod tests {
     #[test]
     fn a_group_of_only_absent_counters_says_not_applicable() {
         let mut total = Group::default();
-        total.add_turn(Some("codex"), &raw(Some(10), Some(4), None), None);
+        total.add_turn(Some("codex"), &raw(Some(10), Some(4), None), None, None);
         assert_eq!(total.value()["cache_write"], json!("not_applicable"));
     }
 }

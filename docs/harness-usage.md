@@ -46,6 +46,37 @@ RustCode — a `cost_usd` is only ever an amount a harness reported.
   the number it reports is not a per-turn charge. Nothing merges a reported
   cost with an estimate.
 
+## Pricing
+
+RustCode ships no prices, and an estimate is never presented as a charge.
+`prices.toml` in the configuration directory (beside `index.sqlite`) is the
+catalog: it names its `source`, the day its prices were read (`as_of`), the
+models and their USD per million tokens, and nothing else is priced. A model
+may give one flat set of rates or several effective-dated `versions`, may add
+context `tiers` above a prompt size, and may be reached through
+`[aliases]` — so `opus` resolves to `claude-opus-5.5` for reporting but an old
+`default` alias stays unresolved rather than being guessed at. A rate a model
+leaves out falls back to its `input` rate. `rustcode/engine/src/data_store/pricing.rs`
+reads it; `rc usage --prices <file>`, the app and `thread_usage` all read the
+same file through it, so a price means one thing everywhere.
+
+`thread_usage` with `sections: ["tokens"]` then reports three numbers per
+group that are never merged:
+
+- `cost_usd` — what the harnesses themselves reported, blank (`"unknown"`)
+  when they reported none. This is the only figure that is a fact about a bill.
+- `estimated_api_equivalent_usd` — the catalog's rates applied to the
+  normalized counters, per turn, so a tier is chosen on that turn's prompt
+  rather than on a group's total. `"unknown"` with `unpriced_models` naming
+  what the file does not price, or with `unpriced_no_counters` counting turns
+  whose counters the harness did not report.
+- `billed_usd` — always `"unknown"`: the store records no charge, and a
+  subscription turn has an API-equivalent value and no per-turn charge at all.
+
+Without a catalog the estimate is `"unknown"` and `pricing.kind` says
+`"unknown"` with the reason, so an install with no file prices nothing rather
+than assuming a number.
+
 ## Adding a harness
 
 Add its row to the table above and to `semantics()` in `usage_norm.rs` in the
