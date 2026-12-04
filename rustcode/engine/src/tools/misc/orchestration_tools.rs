@@ -90,7 +90,7 @@ pub const WAIT_SESSION: Tool = Tool {
 /// clients that advertise `_meta.rustcode.orchestration >= 2`.
 pub const READ_SESSION: Tool = Tool {
     name: crate::orchestration::READ_SESSION,
-    description: "Read the last turns of one thread by id as text: title, status, project, and each turn's request, answer and changed files. Any thread of any project. Given a thread id, read it before answering about it. Long answers are paged: the answer carries text, offset and next_offset; pass next_offset as offset to continue. Pages join with nothing lost or repeated.",
+    description: "Read the last turns of one thread by id as text: title, status, project, and each turn's request, answer and changed files. Given a thread id, read it before answering about it. Long answers are paged: the answer carries text, offset and next_offset; pass next_offset as offset to continue. Pages join with nothing lost or repeated.",
     arguments: r#"{"session_id": "id from list_sessions", "last_turns": 3, "offset": 0}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -412,7 +412,7 @@ pub const ANSWER_REQUEST: Tool = Tool {
 
 pub const ORGANIZE_THREADS: Tool = Tool {
     name: crate::orchestration::ORGANIZE_THREADS,
-    description: "Set the title, pin, unread or archived (settled) state of several threads at once. The same changes reach every listed thread, the user approves once, and a thread outside this project is skipped with the reason. changed counts the threads a change actually reached; one that already had the value is not counted.",
+    description: "Set the title, pin, unread or archived (settled) state of several threads at once. The same changes reach every listed thread, the user approves once, and a thread outside this project is skipped with the reason. changed counts the threads a change reached.",
     arguments: r#"{"session_ids": ["id from list_sessions"], "pinned": true, "archived": false}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -528,7 +528,7 @@ pub const THREAD_STATUS: Tool = Tool {
 
 pub const MERGE_WHEN_GREEN: Tool = Tool {
     name: crate::orchestration::MERGE_WHEN_GREEN,
-    description: "Squash-merge a PR and delete its branch after checks pass, with user approval. Pass number for a PR in this thread's repository (any branch): returns after approval and wakes this thread with the outcome; end the turn, do not poll. Or pass session_id for a delegate: waits up to timeout_ms (default/max 25 minutes). Advisory portability jobs and cancelled/superseded runs do not block. Failing checks stop the merge and report their names. Returns merged, failing, closed, no_checks or pending; no checks stops immediately.",
+    description: "Squash-merge a PR and delete its branch after checks pass, with user approval. Pass number for a PR in this thread's repository (any branch): returns after approval and wakes this thread with the outcome; end the turn, do not poll. Or pass session_id for a delegate: waits up to timeout_ms (default/max 25 minutes). Advisory jobs do not block. Failing checks stop the merge and report their names. Returns merged, failing, closed, no_checks or pending; no checks stops immediately.",
     arguments: r#"{"session_id": "the delegate whose PR should merge", "timeout_ms": 1500000}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -945,7 +945,7 @@ fn manage_pull_links(args: &Value) -> Result<String, String> {
 /// "Let agents read threads in other projects".
 pub const THREAD_USAGE: Tool = Tool {
     name: crate::orchestration::THREAD_USAGE,
-    description: "Tokens and cost RustCode recorded per turn, as rows with totals: input, output, cached and cache-write tokens, cost_usd (only USD a harness reported, never a price RustCode computed), turns, and turns missing each column. group_by: harness (default), model, day, project or thread; since: YYYY-MM-DD or YYYY-MM; project: one project's threads. One machine's store: `other_machines` lists the rest, not included; pass `machine` from list_machines. Harnesses outside RustCode are never recorded.",
+    description: "Tokens and cost RustCode recorded per turn, as rows with totals: input, output, cached and cache-write tokens, cost_usd (only USD a harness reported, never a price RustCode computed), turns, and turns missing each column. group_by defaults to harness. sections adds what a turn's wall time hides: timing (each phase's p50/p95/p99 with its sample, elapsed beside cumulative, the slowest turns), failures (tool calls by class, under their own names) and delivery (merged pull requests beside completed turns). Every figure carries its sample. One machine's store: `other_machines` lists the rest; pass `machine` from list_machines. Harnesses outside RustCode are never recorded.",
     arguments: r#"{"since": "2026-11-01", "group_by": "harness", "project": "/abs/project", "machine": "Main Mac"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -956,6 +956,7 @@ pub const THREAD_USAGE: Tool = Tool {
                 "since": {"type": "string", "description": "YYYY-MM-DD or YYYY-MM; every turn from that day or month on"},
                 "group_by": {"type": "string", "enum": crate::data_store::GroupBy::ALL},
                 "project": {"type": "string", "description": "absolute path of one project, as list_projects prints it"},
+                "sections": {"type": "array"},
                 "machine": {"type": "string", "minLength": 1, "description": "A paired machine's id or name; omit for this computer"}
             },
             "required": [],
@@ -970,7 +971,7 @@ pub const THREAD_USAGE: Tool = Tool {
 pub const QUERY_DATA: Tool = Tool {
     name: crate::orchestration::QUERY_DATA,
     description: concat!(
-        "Run one read-only SQL statement (SQLite) over what RustCode recorded, for questions thread_usage cannot answer: which tools fail, an exit code, a day's turns. At most 1000 rows. ",
+        "Run one read-only SQL statement (SQLite) over what RustCode recorded, for what thread_usage cannot answer: a join, a column it does not group by. At most 1000 rows. ",
         "Tables: threads(id, title, project, harness, model, settled_at, created_at, updated_at, branch, pull_request), project is the folder a turn recorded and settled_at when the user settled it, so this table counts and groups differently from list_sessions (docs/data-store.md); turns(thread_id, started_at, finished_at, harness, model, input_tokens, output_tokens, cached_tokens, cache_write_tokens, cost_usd, tool_calls, status, duration_ms, context_tokens, context_window, stop_reason, error_kind), Codex input includes cached; approvals(thread_id, tool_name, decision); tool_calls(thread_id, turn_id, tool_name, harness_tool, success, exit_code, at, duration_ms, output_bytes, truncated, mcp_server, command_name, error_kind), harness_tool is the harness's own name; compactions(thread_id, harness, model, at, duration_ms, trigger, mode, tokens_before, tokens_after, count, success, source), trigger is auto_context, manual, cache_expiry or harness_auto; thread_links; thread_outcomes (linked PR per thread); daily_usage, daily_compactions, tool_failure_rates, turn_latency_daily, pr_outcomes_by_model views; provider_requests(thread_id, started_at, status_code, error_kind, request_payload_json); harness_rpc_messages(thread_id, direction, method, at, latency_ms, payload_json); operational_events(thread_id, sequence, event_type, at, fields_json). Raw payloads are NULL unless captured. Unreported tokens/cost are NULL, never guessed. Needs \"Let agents read threads in other projects\" on. ",
         "This computer's store only (`machine`; `other_machines` lists the rest): for one, run `rc data query \"<sql>\"` there with run_machine_command. Harnesses run outside RustCode are never recorded."
     ),
