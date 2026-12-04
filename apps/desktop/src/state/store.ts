@@ -217,6 +217,7 @@ import { type PermissionMode, parsePermissionMode } from "./permissions";
 import { projectKey } from "./projectBook";
 import { subscribePullWatches } from "./pullWatch";
 import { parseQueuedEdits, persistableQueuedEdits, QUEUED_EDITS_KEY } from "./queuedEditDrafts";
+import { configureQueuedPromptReceipts } from "./queuedPromptReceipt";
 import { parseRecapMinutes } from "./recap";
 import { resetRemoteStatusReads } from "./remoteAccess";
 import { forgetRunDrift, resetRunStatePoll, startRunStatePoll } from "./runStatePoll";
@@ -710,6 +711,7 @@ async function handshake(): Promise<void> {
       20_000,
     );
     const agent = parseAgentInfo(result);
+    configureQueuedPromptReceipts(conn, result);
     // This machine's server settings, put back into the app (state/settingsScope.ts).
     void import("./settingsScope").then((scope) => scope.hydrateLocalServerSettings());
     // Read before the reset below marks every thread idle.

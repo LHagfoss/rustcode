@@ -276,6 +276,10 @@ export async function moveThreadToMachine(id: string, toHost: string): Promise<s
     toast("Stop the running turn before moving this thread to another machine.");
     return null;
   }
+  if (thread?.queueDispatch || thread?.queue.some((row) => row.dispatchPending)) {
+    toast("Check the queued message's delivery before moving this thread to another machine.");
+    return null;
+  }
 
   const machines = useMachines.getState().machines;
   const fromName = hostDisplayName(fromHost, machines);

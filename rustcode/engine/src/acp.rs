@@ -36,6 +36,7 @@ mod project_relocate;
 pub(crate) mod projects;
 mod prompt;
 pub(crate) mod questions;
+mod queued_prompt;
 mod remote;
 mod remote_access;
 mod revoke_machine;
@@ -162,6 +163,7 @@ fn server_capabilities() -> AgentCapabilities {
                 "visualizations": VISUALIZATIONS_CAPABILITY_VERSION,
                 "smartUi": SMART_UI_CAPABILITY_VERSION,
                 "preview": crate::preview::PREVIEW_CAPABILITY_VERSION,
+                "queuedPromptReceipts": 1,
                 "remote": remote::REMOTE_CAPABILITY_VERSION,
                 "steer": steer::STEER_CAPABILITY_VERSION,
                 "agents": agents::AGENTS_CAPABILITY_VERSION,
@@ -1084,6 +1086,24 @@ fn echo_prompt(
     );
 }
 
+fn apply_prompt_metadata(server: &AcpServer, request: &PromptRequest, session_id: &str) {
+    crate::message_origin::record_wake(
+        session_id,
+        &request
+            .prompt
+            .iter()
+            .filter_map(|block| match block {
+                ContentBlock::Text(text) => Some(text.text.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+    );
+    server
+        .clients
+        .prompt_access(session_id, request.meta.as_ref());
+}
+
 /// Newline-delimited JSON-RPC over a byte stream, as over stdio.
 pub(crate) fn lines_transport<R, W>(
     read: R,
@@ -1442,11 +1462,25 @@ async fn dispatch_request(
             server.clients.change_access(&request);
             responder.respond(serde_json::json!({}))
         }
+        "_rustcode/session/queuedPromptReceipt" => {
+            let request: queued_prompt::ReceiptRequest = parse_params(params)?;
+            if !valid_acp_session_id(&request.session_id)
+                || (request.prepare
+                    && server.builtin_agent(&request.session_id).await.is_none()
+                    && harnesses::get(&server.external, &request.session_id)
+                        .await
+                        .is_none())
+            {
+                return responder.respond_with_error(unknown_session(&request.session_id));
+            }
+            responder.respond(queued_prompt::receipt(request)?)
+        }
         "session/prompt" => {
             let server = server.clone();
             let mut request: PromptRequest = parse_params(params)?;
 
             let session_id = request.session_id.to_string();
+            let mut delivery = queued_prompt::from_meta(&session_id, request.meta.as_ref())?;
             // Every image is a stored one from here on: one sent by reference gets
             // its bytes back, one sent inline is kept, so the thread shows it again
             // later, here or on a paired computer.
@@ -1462,27 +1496,11 @@ async fn dispatch_request(
                 .and_then(|v| v.get("origin"))
                 .cloned()
                 .filter(|v| crate::message_origin::from_meta(v).is_some());
-            // A wake turn (the app telling an orchestrator what its delegates did) is
-            // recorded with how many delegates it carried; its tokens and cost are on
-            // the turn's own row (issue 3649).
-            crate::message_origin::record_wake(
-                &session_id,
-                &request
-                    .prompt
-                    .iter()
-                    .filter_map(|block| match block {
-                        ContentBlock::Text(text) => Some(text.text.as_str()),
-                        _ => None,
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-            );
-            // The access the client runs this thread at, kept where the
-            // engine reads it with no app attached (orchestration/local_threads.rs).
-            server
-                .clients
-                .prompt_access(&session_id, request.meta.as_ref());
             if let Some(external) = harnesses::get(&server.external, &session_id).await {
+                if let Some(delivery) = delivery.as_mut() {
+                    delivery.claim()?;
+                }
+                apply_prompt_metadata(&server, &request, &session_id);
                 // The access level the client runs the thread at: a harness that
                 // sandboxes its own shell leaves the sandbox for Full access.
                 if let Some(full) = crate::harness::requested_full_access(request.meta.as_ref()) {
@@ -1571,6 +1589,9 @@ async fn dispatch_request(
                 spawn_turn(async move {
                     let result = external.prompt(request.prompt).await;
                     remote.note_turn_returned(&turn_session);
+                    if let Some(delivery) = delivery {
+                        delivery.finish();
+                    }
                     match result {
                         Ok(stop_reason) => {
                             respond_typed(responder, PromptResponse::new(stop_reason))?
@@ -1624,6 +1645,10 @@ async fn dispatch_request(
             let text = prompt_input(&request.prompt)
                 .map_err(|message| agent_client_protocol::Error::invalid_params().data(message))?
                 .text;
+            if let Some(delivery) = delivery.as_mut() {
+                delivery.claim()?;
+            }
+            apply_prompt_metadata(&server, &request, &session_id);
             echo_prompt(
                 &server.clients.session(&session_id),
                 client_id,
@@ -1635,15 +1660,25 @@ async fn dispatch_request(
             // a running turn, instead of queueing at the turn gate.
             if !has_images && commands::is_report(&text) {
                 let session_clients = server.clients.session(&session_id);
-                connection.spawn(async move {
-                    match agent.report(&session_id, &text, &session_clients).await {
+                let queued = delivery.is_some();
+                let report = async move {
+                    let result = agent.report(&session_id, &text, &session_clients).await;
+                    if let Some(delivery) = delivery {
+                        delivery.finish();
+                    }
+                    match result {
                         Ok(stop_reason) => {
                             respond_typed(responder, PromptResponse::new(stop_reason))?
                         }
                         Err(error) => responder.respond_with_error(error)?,
                     }
                     Ok(())
-                })?;
+                };
+                if queued {
+                    spawn_turn(report);
+                } else {
+                    connection.spawn(report)?;
+                }
                 return Ok(());
             }
 
@@ -1684,6 +1719,9 @@ async fn dispatch_request(
                 // Steers the turn ended before reading go back to the
                 // client, which sends them next.
                 let unused = agent.end_steers(&session_id).await;
+                if let Some(delivery) = delivery {
+                    delivery.finish();
+                }
                 match result {
                     Ok(stop_reason) => {
                         respond_typed(

@@ -250,6 +250,10 @@ Part of [docs/desktop.md](../desktop.md).
   it stays **Held** across restarts. Press **Resume** to send the next message.
   If the thread's computer is disconnected, the message stays held so you can
   resume it once the connection is back.
+  If a queued send loses its reply, a supported engine can confirm the
+  outcome when the thread reconnects. A message with **Delivery unconfirmed**
+  stays in the queue. Press **Resume** to check its receipt again. This sends
+  the message only if the engine still has it marked ready to submit.
   The pencil opens a queued message in the composer. That edit is saved on
   this device separately from the normal draft. If the original leaves the
   queue while you edit, press **Enter** to add your changes as a new message or

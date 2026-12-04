@@ -281,6 +281,7 @@ export function questionItem(
 
 export interface QueuedPrompt {
   id: string;
+  dispatchPending?: boolean;
   text: string;
   extras?: ComposeExtras;
   fromView?: boolean;
@@ -418,6 +419,7 @@ export interface ThreadState {
   configOptions: ConfigOption[];
   permissions: PermissionRequest[];
   queue: QueuedPrompt[];
+  queueDispatch?: QueuedPrompt;
   /** A stopped or failed turn left the queue waiting: it keeps its order until Resume starts it. */
   queueHeld?: boolean;
   /**
@@ -473,6 +475,12 @@ export const openError = (thread: ThreadState | undefined): string | undefined =
 
 let counter = 0;
 export const localId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${(++counter).toString(36)}`;
+
+export function newQueuedPromptId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  const suffix = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `queued-${suffix}`;
+}
 
 export function emptyThread(id: string, cwd: string, title?: string): ThreadState {
   return {
@@ -1269,7 +1277,7 @@ export function requeueSteers(state: ThreadState, unused: string[]): ThreadState
     items,
     // A note whose message went back to the queue took effect nowhere: it goes with it.
     steers: state.steers.filter((note) => !dropped.includes(note.id)),
-    queue: [...unused.map((text) => ({ id: localId("queued"), text })), ...state.queue],
+    queue: [...unused.map((text) => ({ id: newQueuedPromptId(), text })), ...state.queue],
   };
 }
 
