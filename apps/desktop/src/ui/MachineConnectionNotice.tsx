@@ -109,7 +109,7 @@ export function MachineConnectionNotice({
           <ChromeButton
             label={`Settings for ${machineName(machine)}`}
             tooltip="Machine settings"
-            className="bg-fill-subtle shadow-control"
+            className="bg-fill-subtle"
             onClick={() => openMachineSettings(machine.id)}
           >
             <Settings size={14} />

@@ -25,7 +25,7 @@ function StatusChip({
             ? "bg-success/12 text-success"
             : tone === "warn"
               ? "bg-warning/12 text-warning"
-              : "bg-fill text-fg-muted shadow-control",
+              : "bg-fill text-fg-muted",
         )}
       >
         {children}
