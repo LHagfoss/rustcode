@@ -94,7 +94,7 @@ const LIGHT: Record<Token, string> = {
   border_strong: "#0000001f",
   text: "#171717",
   text_muted: "#525256",
-  text_faint: "#717176",
+  text_faint: "#67676c",
   accent: "#1850bf",
   accent_text: "#ffffff",
   danger: "#ac1e1e",

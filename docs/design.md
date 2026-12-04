@@ -51,7 +51,7 @@ files and the engine snapshot the names use underscores (`surface_2`,
 | `border-strong` | A line that must read: a chart marker, a dashed outline, the knob's ring | `#ffffff1f` | `#0000001f` |
 | `text` | Primary text and icons | `#f2f1ee` | `#171717` |
 | `text-muted` | Secondary text, idle icons | `#b6b5b0` | `#525256` |
-| `text-faint` | Metadata, placeholders, disabled | `#8e8d89` | `#717176` |
+| `text-faint` | Metadata, placeholders, disabled | `#8e8d89` | `#67676c` |
 | `accent` | Links, toggles on, progress, selection marks | `#93a3e8` | `#2f6fe4` |
 | `accent-text` | Text and icons drawn on `accent` | `#0b0b0c` | `#ffffff` |
 | `danger` | Errors, destructive actions | `#f26d6d` | `#d93d3d` |
