@@ -17,7 +17,7 @@ import { DelegatePresetsGroup } from "./DelegatePresets";
 import { LimitFallbackGroup } from "./LimitFallback";
 import { Switch } from "./primitives";
 import { RestartToApply } from "./RestartToApply";
-import { ScopedValue, SettingsScopeBar } from "./SettingsScope";
+import { ScopedValue, SettingsScopePill } from "./SettingsScope";
 import { boolLabel, Group, Row, Slider } from "./settingsKit";
 import { WorkflowBudgetRows } from "./WorkflowBudgets";
 
@@ -33,7 +33,7 @@ export function OrchestrationPage() {
   useLoadScopeSettings();
   return (
     <>
-      <SettingsScopeBar />
+      <SettingsScopePill />
       <OrchestrationGroup />
       <WorkflowsGroup />
       <DelegatePresetsGroup />
@@ -47,13 +47,11 @@ function WorkflowLimitRow({
   setting,
   title,
   subtitle,
-  hint,
   unit,
 }: {
   setting: keyof typeof WORKFLOW_LIMITS;
   title: string;
-  subtitle?: string;
-  hint: string;
+  subtitle: string;
   unit: string;
 }) {
   const range = WORKFLOW_LIMITS[setting];
@@ -67,7 +65,6 @@ function WorkflowLimitRow({
       title={title}
       reset={scoped.mixed || value !== fallback ? () => void scoped.set(fallback) : undefined}
       subtitle={subtitle}
-      hint={hint}
     >
       <ScopedValue mixed={scoped.mixed} breakdown={scoped.breakdown} project={scoped.project}>
         <Slider
@@ -90,28 +87,26 @@ function WorkflowsGroup() {
       <WorkflowLimitRow
         setting="workflow-concurrency"
         title="Workflow workers at once"
-        hint="Workers are delegates of the thread that started the run, so the delegate limits above apply too. A run can ask for fewer, never more."
+        subtitle="Workers are delegates of the thread that starts the run, so the limits above apply too."
         unit="workers"
       />
       <WorkflowLimitRow
         setting="workflow-call-budget"
         title="Workflow agent calls per run"
-        subtitle="Worker threads one run may start in all."
-        hint="A call a restarted run replays from disk is not counted again. The call that goes over fails inside the script."
+        subtitle="Worker threads one run may start in all; a replayed call does not count again."
         unit="calls"
       />
       <WorkflowLimitRow
         setting="workflow-timeout-minutes"
         title="Workflow run time limit"
-        hint="Counted from each start. When it passes, the run ends as timed out and its running workers are stopped."
+        subtitle="Counted from each start; then the run times out and its running workers stop."
         unit="minutes"
       />
       <WorkflowBudgetRows />
       <WorkflowLimitRow
         setting="workflow-kept-runs"
         title="Finished workflow runs kept"
-        subtitle="Per thread. Running runs are always kept."
-        hint="When a new run starts, older finished runs past this count are deleted with their logs and results. The run list shows the newest 20."
+        subtitle="Per thread, so older finished runs and their logs are deleted; running ones stay."
         unit="runs"
       />
     </Group>
@@ -154,8 +149,7 @@ function OrchestrationGroup() {
               ? () => void trustAccounts.set(SETTINGS_DEFAULTS.trustDelegateAccounts)
               : undefined
           }
-          subtitle="Named logins across your machines."
-          hint="Turn off to approve each named account once per thread."
+          subtitle="Named logins across your machines, approved once per thread unless this is on."
         >
           <ScopedValue
             mixed={trustAccounts.mixed}
@@ -176,8 +170,7 @@ function OrchestrationGroup() {
               ? () => void orchestration.set(SETTINGS_DEFAULTS.orchestration)
               : undefined
           }
-          subtitle="Read, message and start threads, and compare a task across harnesses."
-          hint="Full access does this without asking; Auto-edit may list, read and wait; otherwise you approve each. A thread it starts gets the lower of this thread's access and Default access."
+          subtitle="Read, message and start threads. Full access does it unasked; otherwise you approve each."
         >
           <ScopedValue
             mixed={orchestration.mixed}
@@ -198,7 +191,7 @@ function OrchestrationGroup() {
               ? () => void readAcrossProjects.set(SETTINGS_DEFAULTS.readAcrossProjects)
               : undefined
           }
-          hint="An agent can list, search and read any thread, in any project. Reading still follows the approval rules above. Messaging and starting threads stay in the project."
+          subtitle="List, search and read any thread, in any project. Reading follows the rules above."
         >
           <ScopedValue
             mixed={readAcrossProjects.mixed}
@@ -215,8 +208,7 @@ function OrchestrationGroup() {
         <Row
           title="Use rc CLI instead of MCP in threads"
           reset={cliOnly.mixed || cliOnlyValue ? () => void cliOnly.set(false) : undefined}
-          subtitle="Skip injecting the rustcode MCP server and its tool schemas into new threads."
-          hint="Threads keep the rc shell bridge (rc status, rc thread, rc pr, rc secret, rc terminal) with the same approval cards and zero MCP context cost. Outside agents via rc mcp-connect are unaffected."
+          subtitle="Skip the rustcode MCP server and its tool schemas in new threads; the rc bridge stays."
         >
           <ScopedValue mixed={cliOnly.mixed} breakdown={cliOnly.breakdown} project={cliOnly.project}>
             <Switch
@@ -275,7 +267,7 @@ function OrchestrationGroup() {
               ? () => void threadLimitSetting.set(SETTINGS_DEFAULTS.threadLimit)
               : undefined
           }
-          hint="The total above can make this lower."
+          subtitle="The total above can make this lower."
           status={
             threadLimit > totalLimit
               ? `${threadLimit} set, ${possible} possible while the total is ${totalLimit}`
@@ -306,8 +298,7 @@ function OrchestrationGroup() {
               ? () => void wakeBatchSetting.set(WAKE_BATCH_DEFAULT_S)
               : undefined
           }
-          subtitle="Delegates that finish or stall in this window wake the thread once."
-          hint="Each wake is a model turn that resends the thread's whole context. A question for you is never held back. Off sends each as it comes."
+          subtitle="Delegates that finish or stall in this window wake the thread once, not per delegate."
         >
           <ScopedValue
             mixed={wakeBatchSetting.mixed}

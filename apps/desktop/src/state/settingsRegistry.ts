@@ -15,7 +15,7 @@ export type SettingKind = "app" | "server" | "machine";
 
 /**
  * What a page is mostly about. A page with any server row shows the
- * **Applying to** selector; a page whose rows are all app preferences shows
+ * scope pill; a page whose rows are all app preferences shows
  * none; a machine-only page shows one machine at a time.
  */
 export const SECTION_KIND: Record<SettingsSection, SettingKind> = {
@@ -43,7 +43,6 @@ export const SECTION_KIND: Record<SettingsSection, SettingKind> = {
 const ROW_KINDS: { section: SettingsSection; title: string; kind: SettingKind }[] = [
   // General keeps app preferences and this computer's own rows beside the server settings.
   { section: "general", title: "Default project folder", kind: "machine" },
-  { section: "general", title: "Access", kind: "server" },
   { section: "general", title: "Continue threads after a restart", kind: "server" },
   { section: "general", title: "Continue threads on their own", kind: "server" },
   { section: "general", title: "Auto-compact", kind: "server" },

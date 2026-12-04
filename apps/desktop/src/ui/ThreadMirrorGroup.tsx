@@ -67,8 +67,8 @@ export function ThreadMirrorGroup() {
     >
       <Row
         title="Keep a copy of other machines' threads"
-        subtitle={loaded ? mirrorLine(status) : "Reading…"}
-        hint="Their threads stay readable here when they are offline, wiped or removed."
+        subtitle="Their threads stay readable here when they are offline, wiped or removed."
+        status={loaded ? mirrorLine(status) : "Reading…"}
       >
         <Switch
           label="Keep a copy of other machines' threads"

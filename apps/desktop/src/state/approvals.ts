@@ -289,7 +289,7 @@ export function setProjectPermissionMode(
   set({ projectPermissionModes: modes });
   store(STORAGE.projectPermissionModes, JSON.stringify(modes));
   answerAllowedWaiting();
-  // The same project override Settings › Applying to › a project edits, on this machine's server,
+  // The same project override the Settings scope pill's project edits, on this machine's server,
   // so the engine resolves a thread's access through it too. Not echoed back when it came from there.
   if (!options.fromServer)
     void import("./settingsScope")

@@ -1120,7 +1120,7 @@ test("a project's own default sits between the default and a thread's choice", (
 test("a project's access from its server override resolves like the app's own", () => {
   resetForTests();
   useApp.setState({ sessions: [{ id: "a", title: "A", cwd: "/work/app" }] as never });
-  // What Settings › Applying to › a project mirrors from this machine's server.
+  // What the Settings scope pill's project choice mirrors from this machine's server.
   setProjectPermissionMode("/work/app", "edits", { fromServer: true });
   expect(permissionModeOf(useApp.getState(), "a")).toBe("edits");
   expect(permissionModeOf(useApp.getState(), undefined, "/work/app")).toBe("edits");

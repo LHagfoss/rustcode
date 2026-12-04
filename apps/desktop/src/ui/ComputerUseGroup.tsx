@@ -81,14 +81,12 @@ export function ComputerUseGroup() {
         {settings.browser_available !== true && !localhost && (
           <Row
             title="Chrome/Chromium not found"
-            subtitle="Install Google Chrome or Chromium on this computer."
-            hint="For a custom location, set computer_use.executable in config.toml."
+            subtitle="Install Google Chrome or Chromium, or set computer_use.executable in config.toml."
           />
         )}
         <Row
           title="Allowed domains"
-          subtitle="Exact hosts only; an empty list blocks all sites."
-          hint="*.example.org allows subdomains but not example.org."
+          subtitle="Exact hosts only: *.example.org allows subdomains, an empty list blocks all."
           stacked
         >
           <div className="flex w-full flex-col gap-2">

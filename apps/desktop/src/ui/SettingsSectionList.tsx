@@ -32,11 +32,11 @@ export function SettingsSectionList({
   return (
     <MotionRoot>
       <LayoutGroup id="settings-nav">
-        <div className="relative flex flex-col gap-3">
+        <div className="relative flex flex-col gap-2">
           {groups.map((group) => (
             <div key={group.heading ?? group.pages[0]?.id} className="flex flex-col gap-1">
               {group.heading && (
-                <div className="px-2 pb-0.5 font-medium text-callout text-fg-muted">{group.heading}</div>
+                <div className="px-2 font-medium text-callout text-fg-muted">{group.heading}</div>
               )}
               {group.pages.map((s) => {
                 const current = s.id === section;

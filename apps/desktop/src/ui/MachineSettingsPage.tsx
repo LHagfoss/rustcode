@@ -5,7 +5,7 @@
 // and from Settings › Machines.
 //
 // The page never writes another machine's values in place: a row opens the
-// setting it belongs to with **Applying to** set to this machine, so the write
+// setting it belongs to with the scope pill set to this machine, so the write
 // goes through the same scope bar as every other server setting. A row set from
 // here waits for that machine's next launch, which the footer says.
 
@@ -615,7 +615,7 @@ function harnessStatus(harness: Harness): string {
 /**
  * What syncs, from the one registry: every Settings row in its column, with a
  * mark where this machine's value differs from this Mac's. A row opens its own
- * page with Applying to set to this machine.
+ * page with the scope pill set to this machine.
  */
 /** One switch: this machine takes this computer's shared settings and keeps them (state/settingsFollow.ts). */
 function FollowSettings({ machine, online }: { machine: Machine; online: boolean }) {

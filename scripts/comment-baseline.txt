@@ -490,7 +490,7 @@
 1 apps/desktop/src/ui/HandoffRow.tsx
 17 apps/desktop/src/ui/HarnessIcon.tsx
 32 apps/desktop/src/ui/Harnesses.tsx
-15 apps/desktop/src/ui/HeaderButtonsSetting.tsx
+14 apps/desktop/src/ui/HeaderButtonsSetting.tsx
 4 apps/desktop/src/ui/HubGroup.tsx
 3 apps/desktop/src/ui/Inbox.test.ts
 25 apps/desktop/src/ui/Inbox.tsx
@@ -554,7 +554,7 @@
 12 apps/desktop/src/ui/SettingsAbout.tsx
 7 apps/desktop/src/ui/SettingsAppearance.tsx
 6 apps/desktop/src/ui/SettingsOrchestration.tsx
-7 apps/desktop/src/ui/SettingsScope.tsx
+5 apps/desktop/src/ui/SettingsScope.tsx
 13 apps/desktop/src/ui/ShortcutSettings.tsx
 176 apps/desktop/src/ui/Sidebar.tsx
 2 apps/desktop/src/ui/SidebarDensitySetting.tsx

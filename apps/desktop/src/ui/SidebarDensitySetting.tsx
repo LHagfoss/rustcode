@@ -19,8 +19,7 @@ export function SidebarDensitySetting() {
     <Row
       title="Sidebar rows"
       reset={density !== "detailed" ? () => setDensity("detailed") : undefined}
-      subtitle="Compact shows one line per thread."
-      hint="Hover a compact row for its project, branch and model."
+      subtitle="Compact shows one line per thread; hover a row for its project, branch and model."
     >
       <Choice
         label="Sidebar rows"
@@ -39,8 +38,7 @@ export function SidebarToolbarSetting() {
     <Row
       title="Sidebar toolbar"
       reset={on ? undefined : () => setOn(true)}
-      subtitle="New thread and Loops above the thread list."
-      hint="⌘K has every action too."
+      subtitle="New thread and Loops above the thread list. ⌘K has every action too."
     >
       <Switch label="Sidebar toolbar" checked={on} onChange={setOn} />
     </Row>
@@ -55,8 +53,7 @@ export function SettleAfterSetting() {
     <Row
       title="Settle idle threads"
       reset={days !== SETTLE_AFTER_DEFAULT_DAYS ? () => setDays(SETTLE_AFTER_DEFAULT_DAYS) : undefined}
-      subtitle="An untouched thread moves to the Settled shelf after this long."
-      hint="A thread waiting for review stays. Settle or unsettle one by hand from its menu."
+      subtitle="An untouched thread moves to Settled after this long. A thread waiting for review stays."
     >
       <Choice
         label="Settle idle threads"

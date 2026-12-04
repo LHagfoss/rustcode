@@ -70,8 +70,7 @@ export function VoiceGroup() {
         <>
           <Row
             title="Transcribe with"
-            subtitle="A generator from Text generation."
-            hint="An OpenAI or OpenAI-compatible endpoint, with its key."
+            subtitle="A generator from Text generation: an OpenAI or compatible endpoint with its key."
           >
             <Select
               label="Transcribe with"
@@ -101,8 +100,7 @@ export function VoiceGroup() {
           </Row>
           <Row
             title="Clean up dictated text"
-            subtitle="Fix punctuation and drop filler words."
-            hint="The text generator does it before the text is inserted: the one selected under Text generation, or the project's. Without one, or if it fails, the text goes in as dictated."
+            subtitle="Fix punctuation and filler with the text generator before the text is inserted."
           >
             <Switch
               label="Clean up dictated text"

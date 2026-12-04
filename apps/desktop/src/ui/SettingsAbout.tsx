@@ -208,8 +208,7 @@ function RecordRequestBodiesGroup() {
       <Row
         title="Provider requests (built-in harness)"
         reset={capture.providerPayloads ? () => save({ ...capture, providerPayloads: false }) : undefined}
-        subtitle="Save each request the built-in harness sends a provider."
-        hint="With a summary of the response, so a slow or failed turn can be read back. Agents query it with query_data (docs/data-store.md)."
+        subtitle="Every request to a provider, with the response summary. Agents read it with query_data."
       >
         <Switch
           label="Provider requests (built-in harness)"
@@ -220,8 +219,7 @@ function RecordRequestBodiesGroup() {
       <Row
         title="Harness messages"
         reset={capture.harnessRpcPayloads ? () => save({ ...capture, harnessRpcPayloads: false }) : undefined}
-        subtitle="Save each message exchanged with a harness."
-        hint="ACP or Codex JSON-RPC, so a failed handshake or tool call can be read back."
+        subtitle="Every message exchanged with a harness, so a failed handshake can be read back."
       >
         <Switch
           label="Harness messages"
@@ -312,7 +310,7 @@ function SystemSetupGroup() {
               key={step.id}
               title={withCode(step.title)}
               subtitle={withCode(step.message)}
-              hint={step.about ? withCode(step.about) : undefined}
+              status={step.about ? withCode(step.about) : undefined}
               badge={<Chip tone={chip.tone}>{chip.label}</Chip>}
             >
               {command && (
@@ -382,8 +380,7 @@ function AutoInstallRow() {
   return (
     <Row
       title="Install updates automatically"
-      subtitle="Install a newer release once no thread is working."
-      hint="RustCode reopens by itself. A running turn is never interrupted."
+      subtitle="Install a newer release once no thread is working, then reopen by itself."
     >
       <Switch label="Install updates automatically" checked={enabled} onChange={setAutoInstall} />
     </Row>
