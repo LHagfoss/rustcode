@@ -248,6 +248,8 @@ Part of [docs/desktop.md](../desktop.md).
   again. At start-up the app opens threads with saved queues and starts the next
   message when the thread is idle. If a stopped or failed turn held the queue,
   it stays **Held** across restarts. Press **Resume** to send the next message.
+  If the thread's computer is disconnected, the message stays held so you can
+  resume it once the connection is back.
   An id that was already sent is never run twice. That is
   also what makes a busy parent's wake durable: a child that needs the user is
   steered into the parent's running turn where its harness takes a live steer
