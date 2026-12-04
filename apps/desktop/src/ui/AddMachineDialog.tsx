@@ -27,6 +27,7 @@ import {
   discoverMachines,
   dismissSsh,
   followConnectCode,
+  listSshConfigHosts,
   type Machine,
   machineName,
   type Pairing,
@@ -34,12 +35,13 @@ import {
   platformIcon,
   platformName,
   routeName,
+  type SshConfigHost,
   type SshVia,
   useMachines,
   versionSkew,
 } from "../state/machines";
 import { toast } from "../state/store";
-import { Check, Minus, X } from "./icons";
+import { Check, Minus, Terminal, X } from "./icons";
 import { DeviceGlyphIcon } from "./MachineGlyph";
 import {
   ADD_METHODS,
@@ -47,13 +49,15 @@ import {
   addFailure,
   addressSteps,
   codeSteps,
+  filterSshConfigHosts,
+  formatSshConfigDetail,
   machineIds,
   newMachine,
   type ProgressStep,
   sshProgress,
 } from "./machineLabels";
 import { Callout, copyText, cx, noTextHelpers, Segments, Spinner } from "./primitives";
-import { Action, Chip, fieldClass } from "./settingsKit";
+import { Action, Chip, fieldClass, withCode } from "./settingsKit";
 
 /** How often an open connect code asks the gateway whether a computer used it. */
 const POLL_MS = 3000;
@@ -237,7 +241,7 @@ function Failure({
     >
       <span className="block font-medium text-fg">{failure.title}</span>
       <span className="block pt-0.5">{failure.detail}</span>
-      <span className="block pt-0.5">{failure.hint}</span>
+      <span className="block pt-0.5">{withCode(failure.hint)}</span>
     </Callout>
   );
 }
@@ -440,17 +444,34 @@ function OfferView({ offer, now }: { offer: ConnectOffer; now: number }) {
  * `rc up` there and pairs with the code it printed, which never leaves SSH.
  */
 function SshPane() {
+  const machines = useMachines((s) => s.machines);
   const run = useMachines((s) => s.ssh.data);
   const error = useMachines((s) => (s.ssh.status === "failed" ? s.ssh.error : null));
   const notice = useMachines((s) => s.ssh.data?.notice);
   const [target, setTarget] = useState("");
+  const [sshHosts, setSshHosts] = useState<SshConfigHost[]>([]);
   const [allowInstall, setAllowInstall] = useState(true);
   const mutual = useMachineAccess((s) => s.bothWays);
   const [via, setVia] = useState<SshVia>("auto");
   const running = useMachines((s) => s.ssh.status === "running");
-  const connect = () => {
-    if (running || !target.trim()) return;
-    void connectOverSsh(target, allowInstall, mutual, via).then((paired) => {
+
+  useEffect(() => {
+    let active = true;
+    void listSshConfigHosts().then((hosts) => {
+      if (active) setSshHosts(hosts);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const suggestions = filterSshConfigHosts(sshHosts, machines, target).slice(0, 6);
+
+  const connect = (destination = target) => {
+    const trimmed = destination.trim();
+    if (running || !trimmed) return;
+    setTarget(trimmed);
+    void connectOverSsh(trimmed, allowInstall, mutual, via).then((paired) => {
       if (paired) setTarget("");
     });
   };
@@ -473,12 +494,49 @@ function SshPane() {
             {...noTextHelpers}
             className={cx(fieldClass, "min-w-0 flex-[2] font-mono")}
           />
-          <Action prominent disabled={running || !target.trim()} onClick={connect}>
+          <Action prominent disabled={running || !target.trim()} onClick={() => connect()}>
             {running ? <Spinner /> : null}
             Connect
           </Action>
         </div>
-        <label className="flex items-center gap-2 text-callout text-fg-muted">
+        {suggestions.length > 0 && !running && (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-caption text-fg-faint">From ~/.ssh/config</span>
+            <div className="rule-rows overflow-hidden rounded-xl border border-border bg-surface">
+              {suggestions.map((host) => {
+                const detail = formatSshConfigDetail(host);
+                const selected = target.trim() === host.alias;
+                return (
+                  <div
+                    key={host.alias}
+                    className={cx(
+                      "flex items-center gap-2 px-3 py-2",
+                      selected ? "bg-fill-subtle" : "hover:bg-fill-subtle",
+                    )}
+                  >
+                    <button
+                      type="button"
+                      className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                      onClick={() => setTarget(host.alias)}
+                    >
+                      <Terminal size={13} className="shrink-0 text-fg-muted" />
+                      <span className="truncate font-mono text-callout text-fg">{host.alias}</span>
+                      {detail !== host.alias && (
+                        <span className="min-w-0 truncate font-mono text-caption text-fg-faint">
+                          {detail}
+                        </span>
+                      )}
+                    </button>
+                    <Action size="sm" quiet={!selected} onClick={() => connect(host.alias)}>
+                      Connect
+                    </Action>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        <label className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-callout text-fg-muted">
           <input
             type="checkbox"
             checked={allowInstall}
@@ -507,6 +565,42 @@ function SshPane() {
   );
 }
 
+/** One selectable radio card inside Add machine. */
+function RadioCard({
+  name,
+  checked,
+  onChange,
+  children,
+}: {
+  name: string;
+  checked: boolean;
+  onChange: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <label
+      className={cx(
+        "flex items-start gap-2 rounded-xl border px-3 py-2 text-callout text-fg-muted",
+        checked
+          ? "border-border-strong bg-fill-subtle text-fg"
+          : "border-border bg-surface hover:bg-fill-subtle",
+      )}
+    >
+      <input type="radio" name={name} checked={checked} onChange={onChange} className="sr-only" />
+      <span
+        aria-hidden
+        className={cx(
+          "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border",
+          checked ? "border-accent bg-accent" : "border-border-strong bg-bg",
+        )}
+      >
+        {checked && <span className="size-1.5 rounded-full bg-accent-fg" />}
+      </span>
+      <span className="min-w-0 flex-1 text-fg-muted leading-normal">{children}</span>
+    </label>
+  );
+}
+
 /** How the machine is reached once paired: its network address with SSH kept as the fallback, or SSH only. */
 function ViaChoice({
   via,
@@ -520,22 +614,16 @@ function ViaChoice({
   onChange: (via: SshVia) => void;
 }) {
   return (
-    <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0" disabled={disabled}>
+    <fieldset className="m-0 flex flex-col gap-2 border-0 p-0" disabled={disabled}>
       <legend className="p-0 pb-1 text-callout font-medium text-fg">Connect through</legend>
-      <label className="flex items-start gap-2 text-callout text-fg-muted">
-        <input type="radio" name="ssh-via" checked={via === "auto"} onChange={() => onChange("auto")} />
-        <span>
-          <b className="font-medium text-fg">Automatic:</b> {host}'s network address when it answers (the same
-          LAN, NetBird or Tailscale), with SSH kept as the fallback.
-        </span>
-      </label>
-      <label className="flex items-start gap-2 text-callout text-fg-muted">
-        <input type="radio" name="ssh-via" checked={via === "ssh"} onChange={() => onChange("ssh")} />
-        <span>
-          <b className="font-medium text-fg">SSH only:</b> always through SSH. Works with any server you can
-          sign in to, nothing else to install. Best for a VPS.
-        </span>
-      </label>
+      <RadioCard name="ssh-via" checked={via === "auto"} onChange={() => onChange("auto")}>
+        <b className="font-medium text-fg">Automatic:</b> {host}'s network address when it answers (the same
+        LAN, NetBird or Tailscale), with SSH kept as the fallback.
+      </RadioCard>
+      <RadioCard name="ssh-via" checked={via === "ssh"} onChange={() => onChange("ssh")}>
+        <b className="font-medium text-fg">SSH only:</b> always through SSH. Works with any server you can
+        sign in to, nothing else to install. Best for a VPS.
+      </RadioCard>
     </fieldset>
   );
 }
@@ -562,22 +650,16 @@ export function AccessChoice({
   onChange: (mutual: boolean) => void;
 }) {
   return (
-    <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0" disabled={disabled}>
+    <fieldset className="m-0 flex flex-col gap-2 border-0 p-0" disabled={disabled}>
       <legend className="p-0 pb-1 text-callout font-medium text-fg">Who can reach whom</legend>
-      <label className="flex items-start gap-2 text-callout text-fg-muted">
-        <input type="radio" name="machine-access" checked={mutual} onChange={() => onChange(true)} />
-        <span>
-          <b className="font-medium text-fg">Both ways</b> (recommended): each computer can see and run
-          threads on the other. Either side can be turned off later in the machine's settings.
-        </span>
-      </label>
-      <label className="flex items-start gap-2 text-callout text-fg-muted">
-        <input type="radio" name="machine-access" checked={!mutual} onChange={() => onChange(false)} />
-        <span>
-          <b className="font-medium text-fg">One way:</b> this computer reaches {host}; {host} cannot reach
-          this computer.
-        </span>
-      </label>
+      <RadioCard name="machine-access" checked={mutual} onChange={() => onChange(true)}>
+        <b className="font-medium text-fg">Both ways</b> (recommended): each computer can see and run threads
+        on the other. Either side can be turned off later in the machine's settings.
+      </RadioCard>
+      <RadioCard name="machine-access" checked={!mutual} onChange={() => onChange(false)}>
+        <b className="font-medium text-fg">One way:</b> this computer reaches {host}; {host} cannot reach this
+        computer.
+      </RadioCard>
     </fieldset>
   );
 }

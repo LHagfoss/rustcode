@@ -576,7 +576,7 @@ fn parses_machine_commands() {
             name,
         } => {
             assert!(!mutual && !one_way);
-            assert_eq!(target, "lars@box");
+            assert_eq!(target.as_deref(), Some("lars@box"));
             assert_eq!(port, Some(2222));
             assert_eq!(identity, Some(std::path::PathBuf::from("/k/id")));
             assert!(yes && !no_install && !json);
@@ -608,6 +608,17 @@ fn parses_machine_commands() {
         machines(&["add-ssh", "box", "--mutual", "--one-way"]).is_err(),
         "both ways and one way conflict"
     );
+    assert!(
+        matches!(
+            machines(&["add-ssh"]).unwrap(),
+            MachineCommands::AddSsh { target: None, .. }
+        ),
+        "no target offers the hosts in ~/.ssh/config"
+    );
+    assert!(matches!(
+        machines(&["hosts", "--json"]).unwrap(),
+        MachineCommands::Hosts { json: true }
+    ));
     assert!(matches!(
         machines(&["list", "--threads", "--json"]).unwrap(),
         MachineCommands::List {

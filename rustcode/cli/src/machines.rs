@@ -14,7 +14,7 @@ use rustcode::remote_gateway::address::{
 use rustcode_client::machine::{APPROVAL_TIMEOUT, normalize_code, platform};
 use rustcode_client::{
     ClientKind, Connector, DiscoveredMachine, Machine, MachineRegistry, PAIRING_CODE_DIGITS, Route,
-    RouteFailure, RouteKind, Session, TokenStore, browse_async,
+    RouteFailure, RouteKind, Session, SshConfigHost, TokenStore, browse_async,
 };
 use std::io::{BufRead, Read, Write};
 use std::time::Duration;
@@ -109,7 +109,17 @@ pub async fn run(command: &MachineCommands) -> Result<()> {
             one_way,
             json,
         } => {
-            let target = rustcode_client::ssh::SshTarget::parse(target, *port, identity.clone())?;
+            let chosen = match target {
+                Some(target) => target.clone(),
+                None => match pick_ssh_config_host(&config_dir)? {
+                    Some(chosen) => chosen,
+                    None => bail!(
+                        "give a target: `rc machines add-ssh user@host` or an alias from \
+                         ~/.ssh/config (`rc machines hosts` lists them)"
+                    ),
+                },
+            };
+            let target = rustcode_client::ssh::SshTarget::parse(&chosen, *port, identity.clone())?;
             add_ssh(
                 &config_dir,
                 &target,
@@ -133,6 +143,7 @@ pub async fn run(command: &MachineCommands) -> Result<()> {
         MachineCommands::Discover { secs, json } => {
             discover(Duration::from_secs(*secs), *json).await
         }
+        MachineCommands::Hosts { json } => hosts(&config_dir, *json),
         MachineCommands::Hub { command } => crate::hub_command::run(&config_dir, command).await,
         MachineCommands::Relay { command } => crate::relay_command::run(&config_dir, command),
     }
@@ -1025,6 +1036,135 @@ async fn discover(duration: Duration, json: bool) -> Result<()> {
     Ok(())
 }
 
+/// `rc machines hosts`: the `Host` aliases this computer's SSH config offers,
+/// each with whether a saved machine already reaches it by that name.
+fn hosts(config_dir: &std::path::Path, json: bool) -> Result<()> {
+    let saved = saved_ssh_destinations(config_dir)?;
+    let offered = ssh_config_hosts(&saved);
+    if json {
+        let rows: Vec<serde_json::Value> = offered
+            .iter()
+            .map(|(host, saved)| {
+                serde_json::json!({
+                    "alias": host.alias,
+                    "hostname": host.hostname,
+                    "user": host.user,
+                    "port": host.port,
+                    "sign_in": sign_in(host),
+                    "saved": saved,
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&rows).unwrap_or_default()
+        );
+        return Ok(());
+    }
+    if offered.is_empty() {
+        println!(
+            "No hosts in ~/.ssh/config. Add one there, or pair with an address: \
+             `rc machines add-ssh user@host`."
+        );
+        return Ok(());
+    }
+    let mut table = vec![vec![
+        "ALIAS".to_owned(),
+        "SIGN IN".to_owned(),
+        "STATE".to_owned(),
+    ]];
+    for (host, saved) in &offered {
+        table.push(vec![
+            host.alias.clone(),
+            sign_in(host),
+            if *saved { "paired" } else { "" }.to_owned(),
+        ]);
+    }
+    println!("{}", columns(&table));
+    Ok(())
+}
+
+/// The SSH config aliases, each with whether a saved machine already reaches
+/// it by that name.
+fn ssh_config_hosts(saved: &std::collections::HashSet<String>) -> Vec<(SshConfigHost, bool)> {
+    rustcode_client::discover_ssh_hosts()
+        .into_iter()
+        .map(|host| {
+            let known = saved.contains(&host.alias.to_lowercase());
+            (host, known)
+        })
+        .collect()
+}
+
+/// Where a config alias signs in, as `user@address:port` with the port left
+/// out when it is the default.
+fn sign_in(host: &SshConfigHost) -> String {
+    let address = host.hostname.as_deref().unwrap_or(&host.alias);
+    let user = host.user.as_deref().map(|user| format!("{user}@"));
+    let port = host
+        .port
+        .filter(|port| *port != 22)
+        .map(|port| format!(":{port}"))
+        .unwrap_or_default();
+    format!("{}{address}{port}", user.unwrap_or_default())
+}
+
+/// The `ssh://` destinations of the saved machines' SSH routes.
+fn saved_ssh_destinations(
+    config_dir: &std::path::Path,
+) -> Result<std::collections::HashSet<String>> {
+    let registry = MachineRegistry::load(config_dir)?;
+    let mut saved = std::collections::HashSet::new();
+    for machine in registry.ordered() {
+        for route in &machine.routes {
+            if let Some(ssh) = &route.ssh {
+                saved.insert(ssh.destination.to_lowercase());
+            }
+        }
+    }
+    Ok(saved)
+}
+
+/// Which computer an `add-ssh` with no target pairs with, asked at the
+/// terminal, or `None` when there is no terminal or nothing to offer.
+fn pick_ssh_config_host(config_dir: &std::path::Path) -> Result<Option<String>> {
+    use std::io::IsTerminal;
+    if !std::io::stdin().is_terminal() {
+        return Ok(None);
+    }
+    let saved = saved_ssh_destinations(config_dir)?;
+    let offered: Vec<SshConfigHost> = ssh_config_hosts(&saved)
+        .into_iter()
+        .filter(|(_, paired)| !paired)
+        .map(|(host, _)| host)
+        .collect();
+    if offered.is_empty() {
+        return Ok(None);
+    }
+    eprintln!("Pair with which computer?");
+    for (index, host) in offered.iter().enumerate() {
+        eprintln!("  {}. {}  {}", index + 1, host.alias, sign_in(host));
+    }
+    eprint!("Number [1-{}]: ", offered.len());
+    let _ = std::io::stderr().flush();
+    let mut answer = String::new();
+    if std::io::stdin()
+        .lock()
+        .take(16)
+        .read_line(&mut answer)
+        .is_err()
+    {
+        return Ok(None);
+    }
+    let Ok(number) = answer.trim().parse::<usize>() else {
+        return Ok(None);
+    };
+    Ok(number
+        .checked_sub(1)
+        .and_then(|index| offered.get(index))
+        .map(|host| host.alias.clone()))
+}
+
 fn discovered_table(found: &[DiscoveredMachine]) -> String {
     let mut table = vec![vec![
         "NAME".to_owned(),
@@ -1128,6 +1268,30 @@ mod tests {
             .await
             .unwrap();
         assert_eq!((connector, *store), ("connector", 7));
+    }
+
+    #[test]
+    fn a_config_host_names_what_it_signs_in_as() {
+        let host = |user: Option<&str>, hostname: Option<&str>, port: Option<u16>| SshConfigHost {
+            alias: "studio".to_owned(),
+            hostname: hostname.map(str::to_owned),
+            user: user.map(str::to_owned),
+            port,
+        };
+        assert_eq!(
+            sign_in(&host(Some("lars"), Some("10.0.0.2"), None)),
+            "lars@10.0.0.2"
+        );
+        assert_eq!(
+            sign_in(&host(Some("root"), Some("box.ts.net"), Some(2222))),
+            "root@box.ts.net:2222"
+        );
+        assert_eq!(sign_in(&host(None, Some("10.0.0.2"), Some(22))), "10.0.0.2");
+        assert_eq!(
+            sign_in(&host(None, None, None)),
+            "studio",
+            "an alias without a HostName is its own address"
+        );
     }
 
     #[test]

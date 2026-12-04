@@ -80,9 +80,11 @@ export {
   createConnectCode,
   dismissSsh,
   followConnectCode,
+  listSshConfigHosts,
   pairBackNotice,
   parseConnectOffer,
   SSH_DEADLINE_MS,
+  type SshConfigHost,
   type SshRun,
   type SshStep,
 } from "./machineConnect";
@@ -113,6 +115,7 @@ import type {
   RouteProbe,
   ServerService,
 } from "./machineTypes";
+import { configureQueuedPromptReceipts } from "./queuedPromptReceipt";
 import {
   askConfirm,
   deferAnnouncement,
@@ -723,7 +726,8 @@ async function readThreads(id: string, connection: AcpConnection): Promise<void>
     if (!(link?.phase === "ready" && link.connection === connection)) {
       // A machine's server announces its threads to the clients that list them
       // (`_rustcode/threads/created`, docs/desktop.md › Several machines).
-      await connection.request("initialize", machineInitializeParams(), 10_000);
+      const initialization = await connection.request("initialize", machineInitializeParams(), 10_000);
+      configureQueuedPromptReceipts(connection, initialization);
       // Only this connection is marked: an answer from one a reconnect replaced is dropped.
       links.step(id, { type: "initialized", connection });
     }

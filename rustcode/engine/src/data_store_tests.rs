@@ -3463,13 +3463,13 @@ fn a_start_claim_survives_reopen_and_advances_without_allowing_a_second_start() 
     assert!(matches!(read("h1"), Receipt::Replay { result, .. } if result == pending));
 
     let checkpoint = json!({"error": {"message": "check thread child for its first prompt"}});
-    receipts::advance_start_receipt_at(&path, &mut claim, &checkpoint).unwrap();
+    receipts::advance_receipt_at(&path, &mut claim, &checkpoint).unwrap();
     assert!(matches!(read("h1"), Receipt::Replay { result, .. } if result == checkpoint));
     assert!(!receipts::write_receipt(&open(&path).unwrap(), &retry).unwrap());
 
     let completed = json!({"session_id": "child", "receipt": "started"});
-    assert!(receipts::advance_start_receipt_at(&path, &mut retry, &completed).is_err());
-    receipts::advance_start_receipt_at(&path, &mut claim, &completed).unwrap();
+    assert!(receipts::advance_receipt_at(&path, &mut retry, &completed).is_err());
+    receipts::advance_receipt_at(&path, &mut claim, &completed).unwrap();
     assert!(matches!(read("h1"), Receipt::Replay { result, .. } if result == completed));
 }
 

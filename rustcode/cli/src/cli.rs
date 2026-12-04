@@ -918,13 +918,15 @@ pub enum MachineCommands {
   rc machines add-ssh studio --yes          # an alias from ~/.ssh/config; install without asking
   rc machines add-ssh admin@vps -p 2222 -i ~/.ssh/vps_ed25519
   rc machines add-ssh lars@box --mutual     # that computer can reach this one too
+  rc machines add-ssh                        # pick one from ~/.ssh/config
 
 SSH runs non-interactively (BatchMode): a key that needs a passphrase must be in
 the agent (`ssh-add`), and an unknown host key must be accepted once in a terminal."
     )]
     AddSsh {
-        /// `user@host`, or a `Host` alias from `~/.ssh/config`
-        target: String,
+        /// `user@host`, or a `Host` alias from `~/.ssh/config`; with none
+        /// given and a terminal, the ones in that file are offered
+        target: Option<String>,
         /// SSH port, when not the one the SSH config gives
         #[arg(short, long)]
         port: Option<u16>,
@@ -959,6 +961,18 @@ the agent (`ssh-add`), and an unknown host key must be accepted once in a termin
         #[arg(long, default_value_t = 4, value_name = "SECONDS")]
         secs: u64,
         /// Print what was found as JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// List the `Host` aliases in `~/.ssh/config` and the files it includes:
+    /// what `rc machines add-ssh` can pair with by name, and which of them
+    /// this computer already reaches
+    #[command(after_help = "Examples:
+  rc machines hosts                 # the aliases, and the ones already paired
+  rc machines hosts --json          # for a script
+  rc machines add-ssh studio        # pair with one of them")]
+    Hosts {
+        /// Print the hosts as JSON
         #[arg(long)]
         json: bool,
     },

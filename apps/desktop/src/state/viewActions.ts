@@ -22,7 +22,7 @@ import {
   updateThread,
   useApp,
 } from "./store";
-import { isRunning, localId } from "./thread";
+import { isRunning, newQueuedPromptId } from "./thread";
 import { askConfirm } from "./threadActions";
 import { splitThreadKey } from "./threadKeys";
 import { openThread } from "./threadOpen";
@@ -148,7 +148,10 @@ export function sendFromView(id: string, text: string) {
   const thread = get().threads[id];
   if (!thread || !connection) return;
   if (isRunning(thread)) {
-    updateThread(id, (t) => ({ ...t, queue: [...t.queue, { id: localId("queued"), text, fromView: true }] }));
+    updateThread(id, (t) => ({
+      ...t,
+      queue: [...t.queue, { id: newQueuedPromptId(), text, fromView: true }],
+    }));
     toast("Queued: the view's message goes when this turn ends");
     return;
   }
