@@ -4,10 +4,6 @@ import { setShellTransport } from "../lib/shell";
 import { type Machine, refreshMachines, resetMachinesForTests, useMachines } from "./machines";
 import { resetForTests } from "./store";
 
-// A hub-served app has no supervisor in the page, so a member socket that drops must be reopened by
-// the app itself: `state/hubLinkRetry.ts`, started from `state/machines.ts`. The hub's HTTP answers
-// and its socket are stand-ins for `orchestration/outside_http.rs`.
-
 const STUDIO = "gw-8e1f4b7a5c2d4e6f";
 
 function machine(id: string, name: string): Machine {
@@ -110,7 +106,6 @@ describe("a hub member's dropped socket", () => {
     await turns(8);
     expect(useMachines.getState().machines[0]?.state).toBe("offline");
 
-    // The first attempt is immediate; the backoff only starts after it fails.
     await turns(24);
     expect(sockets.length).toBe(2);
     sockets[1]?.opens();
