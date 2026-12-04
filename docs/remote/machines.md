@@ -322,12 +322,18 @@ as it is, a running gateway is reused, and a new code replaces the open one.
 
 For a computer this one already reaches with `ssh` (a Linux box, a VPS, a Mac,
 a Windows PC with OpenSSH), one step makes it a paired machine: Settings ›
-Machines › **Connect over SSH**, type `lars@box` or an alias from
+Machines › **Add machine** › **SSH**, type `lars@box` or an alias from
 `~/.ssh/config`, **Connect**; or
 
 ```bash
 rc machines add-ssh lars@box [--port 2222] [--identity ~/.ssh/key] [--yes | --no-install] [--mutual | --one-way] [--json]
 ```
+
+The pane lists the concrete `Host` aliases of this computer's `~/.ssh/config`
+and the files it `Include`s (wildcards and `Match` blocks are skipped), each
+with the user, address and non-default port it sets, and **Connect** on the
+row pairs with it in one press. Aliases this app already paired are left out,
+and what is typed in the field narrows the list, with prefix matches first.
 
 **Connect through** chooses how the machine is reached afterwards:
 **Automatic** (the default) pairs over its network address when one answers

@@ -12,6 +12,7 @@ import {
   platformName,
   reasonLabel,
   routeLabel,
+  type SshConfigHost,
   type SshStep,
 } from "../state/machines";
 import type { RemoteUpdate } from "../state/machineUpdate";
@@ -339,6 +340,52 @@ export function addFailure(method: AddMethod, raw: string): AddFailure {
         hint: "Check the address and that RustCode is running there with remote access on. Away from home, use its Tailscale or VPN address.",
       };
   }
+}
+
+/** Format user, hostname, and non-default port for a discovered `~/.ssh/config` host. */
+export function formatSshConfigDetail(host: SshConfigHost): string {
+  const addr = host.hostname ?? host.alias;
+  const withUser = host.user ? `${host.user}@${addr}` : addr;
+  return host.port && host.port !== 22 ? `${withUser}:${host.port}` : withUser;
+}
+
+/**
+ * Filter `~/.ssh/config` hosts against already-paired machines and the current search query,
+ * ranking prefix matches ahead of substring matches (adapted from t3code, MIT).
+ */
+export function filterSshConfigHosts(
+  hosts: readonly SshConfigHost[],
+  machines: readonly Pick<Machine, "routes" | "route">[],
+  query: string,
+): SshConfigHost[] {
+  const saved = new Set<string>();
+  for (const machine of machines) {
+    for (const route of [...machine.routes, ...(machine.route ? [machine.route] : [])]) {
+      if (route.sshDestination) saved.add(route.sshDestination.toLowerCase());
+    }
+  }
+  const needle = query.trim().toLowerCase();
+  const prefix: SshConfigHost[] = [];
+  const contains: SshConfigHost[] = [];
+  for (const host of hosts) {
+    const aliasLower = host.alias.toLowerCase();
+    const userAtHost = host.user && host.hostname ? `${host.user}@${host.hostname}`.toLowerCase() : "";
+    if (saved.has(aliasLower) || (userAtHost && saved.has(userAtHost))) continue;
+    if (!needle) {
+      prefix.push(host);
+      continue;
+    }
+    if (aliasLower.startsWith(needle)) {
+      prefix.push(host);
+    } else if (
+      aliasLower.includes(needle) ||
+      (host.hostname?.toLowerCase().includes(needle) ?? false) ||
+      (host.user?.toLowerCase().includes(needle) ?? false)
+    ) {
+      contains.push(host);
+    }
+  }
+  return [...prefix, ...contains];
 }
 
 /** The ids of the saved machines, for telling a new one from the ones already there. */
