@@ -101,6 +101,8 @@ export class MachineTransport implements Transport {
   private mock: { receive(line: string): string[] } | null = null;
   /** Hub web app: direct proxied ACP socket to `/app/acp?ticket=…&machine=…`. */
   private socket: WebSocket | null = null;
+  /** Settles the start waiting on that socket, when a stop or a newer start takes it over. */
+  private settleStart: (() => void) | null = null;
   private queue: string[] = [];
   private ready = false;
 
@@ -145,6 +147,7 @@ export class MachineTransport implements Transport {
     );
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     await new Promise<void>((resolve) => {
+      this.settleStart?.();
       const socket = new WebSocket(url);
       this.socket = socket;
       this.ready = false;
@@ -152,8 +155,10 @@ export class MachineTransport implements Transport {
       const finish = () => {
         if (settled) return;
         settled = true;
+        if (this.settleStart === finish) this.settleStart = null;
         resolve();
       };
+      this.settleStart = finish;
       socket.onmessage = (message) => {
         if (this.socket !== socket) return;
         const line = String(message.data);
@@ -214,6 +219,7 @@ export class MachineTransport implements Transport {
 
   async stop(): Promise<void> {
     this.mock = null;
+    this.settleStart?.();
     const socket = this.socket;
     this.socket = null;
     this.ready = false;
