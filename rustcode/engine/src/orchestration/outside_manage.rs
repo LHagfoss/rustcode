@@ -385,6 +385,28 @@ fn worktree_of(target: &str) -> Result<(std::path::PathBuf, String), Value> {
     }
 }
 
+/// What `merge_when_green` tells an outside agent, which merges a named
+/// thread's pull request: the thread's own wording (a bare `number`, "wakes
+/// this thread") had every call ChatGPT made refused.
+const MERGE_DESCRIPTION: &str = "Squash-merge the pull request of the thread named by thread_id (the branch of its worktree) once its checks pass, and delete the branch. Waits up to timeout_ms (default and most 25 minutes). Returns merged, failing (with the failing checks), closed, no_checks or pending.";
+
+/// Rewrites a thread's `merge_when_green` entry for an outside agent: the
+/// thread is required, and the schema has no top-level `oneOf`, which OpenAI
+/// refuses in a tool's parameters.
+pub(super) fn outside_merge_entry(entry: &mut Value) {
+    entry["description"] = json!(MERGE_DESCRIPTION);
+    entry["inputSchema"] = json!({
+        "type": "object",
+        "properties": {
+            "session_id": {"type": "string", "minLength": 1, "description": "The thread whose pull request to merge"},
+            "number": {"type": "integer", "minimum": 1, "description": "Optional: the pull request number, checked against the thread's branch"},
+            "timeout_ms": {"type": "integer", "minimum": 1, "maximum": super::MAX_MERGE_WAIT_MS, "description": "How long to wait for checks; at most and by default 25 minutes"}
+        },
+        "required": ["session_id"],
+        "additionalProperties": false
+    });
+}
+
 async fn merge_when_green(caller: &str, cancel: &CancellationToken, args: &Value) -> Value {
     let number = args.get("number").and_then(Value::as_u64);
     if number.is_some() && args.get("session_id").is_none() {
@@ -539,6 +561,51 @@ mod tests {
                 .expect("a management tool");
             assert_eq!(failure(&answer), Some("invalid"), "{tool}");
         }
+    }
+
+    #[test]
+    fn hosted_clients_accept_every_listed_schema() {
+        for scope in [
+            super::super::outside::Scope::ReadOnly,
+            super::super::outside::Scope::Delegate,
+            super::super::outside::Scope::Manage,
+            super::super::outside::Scope::Admin,
+        ] {
+            for tool in super::super::outside::tools_for(scope) {
+                let schema = &tool["inputSchema"];
+                assert_eq!(schema["type"], "object", "{}", tool["name"]);
+                for keyword in ["oneOf", "anyOf", "allOf", "not", "enum"] {
+                    assert!(
+                        schema.get(keyword).is_none(),
+                        "{} has a top-level {keyword}",
+                        tool["name"]
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_outside_merge_names_its_thread() {
+        let tools = super::super::outside::tools_for(super::super::outside::Scope::Manage);
+        let merge = tools
+            .iter()
+            .find(|tool| tool["name"] == "merge_when_green")
+            .unwrap();
+        assert_eq!(merge["inputSchema"]["required"], json!(["thread_id"]));
+        assert!(
+            merge["inputSchema"]["properties"]
+                .get("thread_id")
+                .is_some()
+        );
+        assert!(
+            merge["inputSchema"]["properties"]
+                .get("session_id")
+                .is_none()
+        );
+        let description = merge["description"].as_str().unwrap();
+        assert!(description.contains("thread_id"), "{description}");
+        assert!(!description.contains("wakes this thread"), "{description}");
     }
 
     #[tokio::test]
