@@ -165,7 +165,6 @@ fn authentication(facts: &MachineFacts<'_>) -> Value {
             "state": "unknown",
             "reason": "this computer holds no pairing for it, so no credential was offered",
         }),
-        // A TCP connect sends no token: reachable is not authenticated.
         Listed::Paired => json!({
             "state": "unknown",
             "reason": "the probe is a TCP connect with no token, so a pairing was neither accepted nor refused; pair or connect from the RustCode app to learn it",
