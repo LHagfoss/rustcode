@@ -700,6 +700,7 @@ async function handshake(): Promise<void> {
   });
   engineEvent({ type: "handshake" });
   forgetAskedModels();
+  const savedQueues = Promise.all([loadQueueBook(), loadQueuedEdits()]);
   try {
     const result = await conn.request(
       Method.initialize,
@@ -718,7 +719,7 @@ async function handshake(): Promise<void> {
     );
     const agent = parseAgentInfo(result);
     configureQueuedPromptReceipts(conn, result);
-    await Promise.all([loadQueueBook(), loadQueuedEdits()]);
+    await savedQueues;
     if (connection !== conn) return;
     // This machine's server settings, put back into the app (state/settingsScope.ts).
     void import("./settingsScope").then((scope) => scope.hydrateLocalServerSettings());
