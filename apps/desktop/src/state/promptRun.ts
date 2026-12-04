@@ -400,7 +400,7 @@ export async function runPrompt(
   let unused: string[] = [];
   let dispatchUnconfirmed = false;
   try {
-    if (dispatch && !savedQueueCanSend(id, dispatch))
+    if (dispatch && !(await savedQueueCanSend(id, dispatch)))
       throw new Error("The queued message could not be saved for recovery.");
     const sent = threadIsRemote(id) ? await remotePromptImages(conn, id, prompt) : prompt;
     const request: JsonObject = { sessionId: splitThreadKey(id).id, prompt: sent };

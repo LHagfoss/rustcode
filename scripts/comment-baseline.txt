@@ -270,7 +270,7 @@
 21 apps/desktop/src/state/hostMachines.ts
 65 apps/desktop/src/state/hostManage.ts
 4 apps/desktop/src/state/hostProjects.ts
-10 apps/desktop/src/state/hostQueue.ts
+8 apps/desktop/src/state/hostQueue.ts
 27 apps/desktop/src/state/hostReads.ts
 17 apps/desktop/src/state/hostSchedule.ts
 43 apps/desktop/src/state/hostStart.ts

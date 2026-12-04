@@ -243,9 +243,9 @@ Part of [docs/desktop.md](../desktop.md).
   (its steer is text) and anything sent while an approval or question waits
   there. The row shows a paperclip count, its text stays editable (the images
   stay), and its send-now arrow is greyed with the reason on hover. The queue
-  outlives the window: each thread's rows are kept in app storage as they change
-  (`state/queues.ts`, `state/host.ts`) and read back when the thread is opened
-  again. At start-up the app opens threads with saved queues and starts the next
+  outlives the window. The desktop app and web client keep queued messages and
+  their attachments on this device, including screenshots and long pastes.
+  At start-up the app opens threads with saved queues and starts the next
   message when the thread is idle. If a stopped or failed turn held the queue,
   it stays **Held** across restarts. Press **Resume** to send the next message.
   If the thread's computer is disconnected, the message stays held so you can

@@ -89,6 +89,14 @@ const VIEWS: View[] = [
   },
 ];
 
+/**
+ * Moves the pointer off the row a view last clicked: a hover card waits there, and whether the
+ * clock reaches its delay decides if the picture shows the view or the card.
+ */
+async function restPointer(page: Page): Promise<void> {
+  await page.mouse.move(1, 1);
+}
+
 const SCHEMES = ["dark", "light"] as const;
 /** One instant and one random sequence for every run, so only a UI change moves a pixel. */
 const FIXED_TIME = new Date("2026-01-15T12:00:00Z");
@@ -121,6 +129,8 @@ async function capture(url: string, dir: string) {
           await page.getByRole("textbox", { name: "Message" }).waitFor({ timeout: 20_000 });
           await view.open(page);
           await page.clock.runFor(5_000);
+          await restPointer(page);
+          await page.clock.runFor(1_000);
           await page.screenshot({
             path: join(dir, `${view.name}-${colorScheme}.png`),
             animations: "disabled",
