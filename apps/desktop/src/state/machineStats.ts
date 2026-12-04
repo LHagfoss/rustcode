@@ -315,7 +315,11 @@ function subscribe(host: string, listener: () => void): () => void {
 /** The live stats of `host` (`""` is this computer), asked for every few seconds while the caller is mounted. */
 export function useMachineStats(host: string): MachineStatsState {
   const listen = useCallback((listener: () => void) => subscribe(host, listener), [host]);
-  const state = useSyncExternalStore(listen, () => states.get(host) ?? EMPTY);
+  const state = useSyncExternalStore(
+    listen,
+    () => states.get(host) ?? EMPTY,
+    () => EMPTY,
+  );
   useEffect(() => {
     if (!pollers.has(host)) void poll(host);
   }, [host]);
