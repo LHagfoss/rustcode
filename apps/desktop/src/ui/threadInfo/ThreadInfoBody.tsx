@@ -1,13 +1,11 @@
 import { useEffect, useState } from "react";
-import { openPath } from "../../lib/native";
-import { appPlatform, fileManagerName } from "../../lib/platform";
 import { autoCompactThresholdFor } from "../../state/autoCompactRun";
 import { openSettings, showPanel, submit, useApp } from "../../state/store";
 import { relativeAge } from "../../state/threadFormat";
+import { PermissionMenu } from "../ComposerFooter";
 import { DelegatePreview } from "../DelegateTree";
 import { HarnessIcon } from "../HarnessIcon";
-import { Check, ChevronRight, CircleAlert, GitBranch, Laptop } from "../icons";
-import { MachineStatsPopover } from "../MachineStatsCard";
+import { Check, ChevronRight, CircleAlert, GitBranch } from "../icons";
 import {
   FOLDED_EVENT,
   isFolded as isFoldedOf,
@@ -25,6 +23,7 @@ import { ThreadPortsSection } from "../ThreadPorts";
 import { PlanWindow } from "../ThreadUsage";
 import { rateValue } from "../threadRates";
 import { WorktreeScriptsSection } from "../WorktreeScriptsSection";
+import { MachineProperty, ProjectProperty } from "./PlaceRows";
 import { contextOf, costOf, fmt, Meter, percent, Ring, TextAction, usePlan } from "./parts";
 import type { ThreadInfo } from "./useThreadInfo";
 import { useThreadRates } from "./useThreadRates";
@@ -106,22 +105,10 @@ export function ThreadInfoBody({ info }: { info: ThreadInfo }) {
             <span className="truncate">{info.account}</span>
           </Property>
         )}
-        <Property
-          label="Machine"
-          wrap={(body) => (
-            <MachineStatsPopover host={info.host} name={info.machineLabel} tip="Live stats" trigger={body} />
-          )}
-        >
-          <Laptop size={14} className="shrink-0 text-fg-muted" />
-          <span className="truncate">{info.machineLabel}</span>
-        </Property>
-        <Property
-          label="Project"
-          onClick={local ? () => openPath(info.cwd) : undefined}
-          tip={local ? `Open in ${fileManagerName(appPlatform())}` : undefined}
-        >
-          <ProjectMark name={info.project} />
-          <span className="truncate">{info.project}</span>
+        <MachineProperty info={info} />
+        <ProjectProperty info={info} />
+        <Property label="Access">
+          <PermissionMenu threadId={info.id} className="-mx-2" />
         </Property>
         {info.branch && (
           <Property label="Branch" tip={info.branch}>

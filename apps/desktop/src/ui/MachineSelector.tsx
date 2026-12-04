@@ -3,7 +3,7 @@
 // return (docs/desktop.md › Several machines).
 //
 // Hidden until a second computer is paired: a selector with one choice is noise. For an open thread
-// on an unpaired host (machine removed), `ThreadMachineChip` in ComposerFooter still labels it.
+// on an unpaired host (machine removed), Thread info's Machine row still labels it.
 
 import { type ReactElement, useMemo } from "react";
 import { appPlatform } from "../lib/platform";
@@ -54,12 +54,15 @@ export function MachineSelector({
   trigger,
   side = "top",
   align,
+  noTooltip,
 }: {
   thread?: ThreadState;
   /** Optional custom trigger (used by the chat header's machine pill). */
   trigger?: ReactElement<CardTriggerProps & Record<string, unknown>>;
   side?: "top" | "bottom";
   align?: "start" | "center" | "end";
+  /** The trigger already shows a hover card of its own (Thread info's Machine row). */
+  noTooltip?: boolean;
 }) {
   const machines = useMachines((s) => s.machines);
   const local = useLocalIdentity();
@@ -74,6 +77,7 @@ export function MachineSelector({
       trigger={trigger}
       side={side}
       align={align}
+      noTooltip={noTooltip}
     />
   );
 }
@@ -87,6 +91,7 @@ export function MachineSelectorView({
   trigger,
   side = "top",
   align,
+  noTooltip,
 }: {
   machines: Machine[];
   local: MachineIdentity;
@@ -97,6 +102,7 @@ export function MachineSelectorView({
   trigger?: ReactElement<CardTriggerProps & Record<string, unknown>>;
   side?: "top" | "bottom";
   align?: "start" | "center" | "end";
+  noTooltip?: boolean;
 }) {
   const platform = appPlatform();
   const sessions = useApp((s) => s.sessions);
@@ -165,7 +171,7 @@ export function MachineSelectorView({
     <CardPopover
       role="menu"
       label={menuHeading}
-      tooltip={triggerTooltip}
+      tooltip={noTooltip ? undefined : triggerTooltip}
       onKeyDown={menuKeys}
       side={side}
       align={align}

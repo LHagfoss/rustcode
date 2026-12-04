@@ -526,9 +526,6 @@ function LaneItem({ over = false, children }: { over?: boolean; children: ReactN
   );
 }
 
-/** How far the composer rises over the transcript to show its footer (index.css `--rc-composer-lift`). */
-const COMPOSER_LIFT = 28;
-
 function NewThreadHeading({
   project,
   banner,
@@ -752,7 +749,7 @@ export function ChatView() {
             <Transcript
               key={thread.id}
               thread={thread}
-              bottomInset={stackHeight + 32 + COMPOSER_LIFT}
+              bottomInset={stackHeight + 32}
               topInset={HEADER_HEIGHT}
             />
           ) : isLoading(thread) ? (
@@ -861,9 +858,7 @@ export function ChatView() {
                   thread={thread}
                   compact={width < 600}
                   className={
-                    isNew
-                      ? cx("rc-composer-over", showsBanner && "rc-composer-over-image")
-                      : "rc-composer-docked"
+                    isNew ? cx("rc-composer-over", showsBanner && "rc-composer-over-image") : undefined
                   }
                 />
               </LaneItem>

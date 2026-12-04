@@ -328,8 +328,7 @@ new thread's picture, so what it floats over shows through instead of stopping
 at a slab. It has no edge of its own: the lift under it
 (`0 3px 12px -4px` of `--rc-shadow-soft`) says it floats, and the only rim it
 ever draws is the keyboard's focus-within ring, `focus` at 40%. The strip under
-it has no fill on a new thread; in an open thread it uses the card's solid fill with a 4% lift of
-the text colour (`--rc-composer-footer-bg`), and no ring either. The new thread's picture cards
+a new thread's card has no fill and no ring. The new thread's picture cards
 stay the see-through step (`.rc-glass-faint`) and everything becomes solid under
 Reduce transparency.
 
@@ -1132,15 +1131,11 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   that happens on top of the glass: opening and closing fades each card's own fill and moves what
   is inside it, and never touches the surface or its blur, which would drop for the length of the
   animation and snap back at the end.
-- **Composer strip:** what the thread works in and what it is allowed to do
-  sit under the card instead of in its glass (`.rc-composer-footer`). On a new thread it is always
-  shown, as plain controls with no fill. In an open thread it is a 36px tray (28px controls, 4px
-  above and below) inset 8px each side and hidden behind the card. Resting 120ms on the card's bottom 24px
-  (its buttons aside) or the gap under it, tabbing to a control or opening one of its menus lifts
-  the composer 28px over the transcript and slides the tray out over 220ms; it slides back once the
-  pointer leaves the whole composer, so a button never drops from under it.
-  The transcript keeps 28px more room at its end, so it never moves and no line is covered.
-  Without a hover pointer it is always shown; `text-callout` in `fg-muted`, 14px icons, `gap-4`
+- **Composer strip:** where a new thread will work and what it is allowed to do
+  sit under the card instead of in its glass (`.rc-composer-footer`), as plain controls with no
+  fill. An open thread has no strip: the composer is only its card, and Thread info holds the
+  thread's Machine (hover for live stats, press to move it to another paired machine), Project
+  (the project picker), Access and Branch rows. `text-callout` in `fg-muted`, 14px icons, `gap-4`
   between the groups. The thread's folder, its worktree toggle and its branch chip are on
   the left, the permissions mode and the usage meter on the right; every one of
   them is a pill whose panel opens off the pill itself, 8px away from it,

@@ -1542,9 +1542,8 @@
    controls come from four files and each sets its own height (`h-7` on the pills, the round send
    and + buttons one step up on both ends of the row), so no rule here reaches into another
    file's control. */
-/*
- * The line under the card: plain on a new thread, a tray that slides out on hover in an open one.
- */
+/* The line under a new thread's card: plain controls on the pane. An open thread has none; its
+   machine, project, worktree and access are in Thread info. */
 .rc-composer-footer {
   padding: 4px 8px 0;
 }
@@ -1553,49 +1552,6 @@
   text-shadow:
     0 0 2px var(--rc-bg),
     0 0 8px var(--rc-bg);
-}
-.rc-composer-edge {
-  position: absolute;
-  inset: auto 0 0;
-  height: 24px;
-}
-.rc-composer-tray > :not(.rc-composer-edge) {
-  position: relative;
-  z-index: 1;
-}
-@media (hover: hover) {
-  .rc-chat-column {
-    --rc-composer-lift: 0px;
-    --rc-composer-wait: 140ms;
-  }
-  .rc-chat-column:has(
-    .rc-composer-docked[data-footer-revealed],
-    .rc-composer-docked .rc-composer-footer [aria-expanded="true"]
-  ),
-  :root[data-keyboard-nav] .rc-chat-column:has(.rc-composer-docked .rc-composer-footer :focus-visible) {
-    --rc-composer-lift: 28px;
-    --rc-composer-wait: 0ms;
-  }
-  .rc-chat-column > .rc-lane-stack {
-    margin-bottom: var(--rc-composer-lift);
-    transition:
-      bottom 500ms var(--ease-snappy),
-      margin-bottom 220ms var(--ease-snappy) var(--rc-composer-wait);
-  }
-  .rc-composer-docked .rc-composer-dock {
-    position: absolute;
-    inset: 100% -24px auto;
-    height: calc(16px + var(--rc-composer-lift));
-  }
-  .rc-composer-docked .rc-composer-footer {
-    position: absolute;
-    inset: calc(-1 * var(--rc-composer-radius)) 32px auto;
-    padding: calc(var(--rc-composer-radius) + 4px) 4px 4px;
-    border-radius: 0 0 var(--rc-composer-radius) var(--rc-composer-radius);
-    background: var(--rc-composer-footer-bg);
-    translate: 0 calc(var(--rc-composer-lift) * 36 / 28 - 36px);
-    transition: translate 220ms var(--ease-snappy) var(--rc-composer-wait);
-  }
 }
 /* A drawer is read, not looked through: the sidebar's own solid hue rather than the card's glass,
    its foot cut where the box begins. Its top corners are the box's own radius, one inset inside
