@@ -1,8 +1,15 @@
 import { useState, useSyncExternalStore } from "react";
+import { isTauri } from "../acp/transport";
 import { hasMaterial } from "../lib/material";
 import { revealPath } from "../lib/native";
 import { dirname } from "../lib/paths";
 import { appPlatform, paintsBlur } from "../lib/platform";
+import {
+  readWebSurfacePreference,
+  subscribeWebSurface,
+  type WebSurface,
+  writeWebSurfacePreference,
+} from "../lib/pwa";
 import { hasShell } from "../lib/shell";
 import { BUILTIN_THEMES, cssName, type Theme, TOKENS } from "../lib/themes";
 import { TRANSPARENCY_MAX, TRANSPARENCY_MIN } from "../lib/transparency";
@@ -293,6 +300,7 @@ export function AppearancePage() {
         )}
         <SidebarDensitySetting />
         <SidebarToolbarSetting />
+        {!isTauri() && <WebLayoutSetting />}
       </Group>
       <Group
         title="Theme"
@@ -334,6 +342,36 @@ export function AppearancePage() {
       <ChatBackgroundGroup />
       <TokenList />
     </>
+  );
+}
+
+/** Lets browser users switch between automatic viewport detection, the mobile PWA, and the desktop web layout. */
+function WebLayoutSetting() {
+  const pref = useSyncExternalStore<"auto" | WebSurface>(
+    subscribeWebSurface,
+    () => readWebSurfacePreference() ?? "auto",
+    () => "auto",
+  );
+  const pick = (value: "auto" | WebSurface) => {
+    writeWebSurfacePreference(value === "auto" ? null : value);
+  };
+  return (
+    <Row
+      title="Web layout"
+      reset={pref !== "auto" ? () => writeWebSurfacePreference(null) : undefined}
+      subtitle="Automatic uses the touch-first mobile view on phones and the full workspace on wider screens."
+    >
+      <Choice
+        label="Web layout"
+        value={pref}
+        onChange={pick}
+        options={[
+          { value: "auto", label: "Auto" },
+          { value: "mobile", label: "Mobile" },
+          { value: "desktop", label: "Desktop" },
+        ]}
+      />
+    </Row>
   );
 }
 
