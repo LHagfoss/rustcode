@@ -237,8 +237,8 @@ export function modelProviderOf(value: string): string | null {
  *
  * A name only holds within one provider: two providers can each list a `Claude Sonnet`
  * (`anthropic/…` and `openrouter/anthropic/…`), and hiding either would lose a model the user came
- * to pick. Such a pair stays two rows, which `repeatedModelNames` marks so the row can say which
- * provider it comes from.
+ * to pick. Such a pair stays two rows, which `repeatedModelNames` marks so the row's tip names the
+ * provider it comes through.
  */
 export function dedupeModels(models: Choice[], recommended?: string | null): Choice[] {
   const seen = new Set<string>();
@@ -261,8 +261,8 @@ export function dedupeModels(models: Choice[], recommended?: string | null): Cho
 }
 
 /**
- * The names one harness's list holds more than once, so a row among them can name its provider
- * instead of reading as its neighbour.
+ * The names one harness's list holds more than once, so a row among them can name its provider in
+ * its tip instead of reading as an unlabelled twin of its neighbour.
  */
 export function repeatedModelNames(models: Choice[]): Set<string> {
   const counts = new Map<string, number>();
@@ -611,7 +611,7 @@ function ModelPanel({
         })),
     ];
   }, [groups, provider, filter, searching, favourites, recents]);
-  // A name two providers share: its rows say which provider they come from.
+  // A name two providers share: its rows say which provider they come from in their tip.
   const shared = useMemo(
     () => new Map(groups.map((group) => [group.harness.id, repeatedModelNames(group.models)])),
     [groups],
@@ -776,7 +776,7 @@ function ModelPanel({
             {rows.map((item, i) => {
               const name = modelDisplayName(item.model);
               const iconHarness = modelIconHarness(item.model.value);
-              // A name the list holds twice is only told apart by the provider behind it.
+              // A name the list holds twice is told apart by its provider, which the tip says.
               const providerName = shared.get(item.group.harness.id)?.has(name.toLowerCase())
                 ? modelProviderOf(item.model.value)
                 : null;
@@ -793,60 +793,59 @@ function ModelPanel({
                       {item.section}
                     </div>
                   )}
-                  <div
-                    id={`model-row-${i}`}
-                    role="option"
-                    tabIndex={-1}
-                    aria-selected={selected}
-                    aria-disabled={!!item.group.blocked}
-                    onMouseEnter={() => highlight(i)}
-                    onClick={() => !item.group.blocked && choose(item.group, item.model.value)}
-                    className={cx(
-                      "group/model flex min-h-7 cursor-pointer items-center gap-2 rounded-xl px-2 py-1",
-                      i === active && "bg-fill",
-                      item.group.blocked && "opacity-45",
-                    )}
-                  >
-                    <HarnessIcon
-                      id={iconHarness ?? item.group.harness.id}
-                      name={iconHarness ? undefined : item.group.harness.name}
-                      size={14}
-                    />
-                    <span className="min-w-0 flex-1 truncate text-body">{name}</span>
-                    {providerName && (
-                      <span className="shrink-0 text-caption text-fg-faint">{providerName}</span>
-                    )}
-                    <div className="flex shrink-0 items-center gap-1">
-                      <Tooltip label={`${starred ? "Unstar" : "Star"} model (⌘D / Ctrl+D)`}>
-                        <button
-                          type="button"
-                          aria-label={`${starred ? "Remove" : "Add"} ${name} ${starred ? "from" : "to"} favourites`}
-                          aria-pressed={starred}
-                          onFocus={() => highlight(i)}
-                          onKeyDown={(event) => {
-                            if (event.key === "Enter" || event.key === " ") event.stopPropagation();
-                          }}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            toggleStar(item.group.harness.id, item.model.value);
-                            field.current?.focus();
-                          }}
-                          className={cx(
-                            "flex size-5 shrink-0 items-center justify-center rounded-inline text-fg-muted hover:text-fg focus-visible:opacity-100 group-hover/model:opacity-100 group-focus-within/model:opacity-100",
-                            starred || i === active ? "opacity-100" : "opacity-0",
-                          )}
-                        >
-                          <Star size={12} fill={starred ? "currentColor" : "none"} />
-                        </button>
-                      </Tooltip>
-                      <Check
-                        size={13}
-                        strokeWidth={2.5}
-                        aria-hidden
-                        className={cx("shrink-0 text-accent", !selected && "invisible")}
+                  <Tooltip label={providerName ? `${name} · ${providerName}` : name}>
+                    <div
+                      id={`model-row-${i}`}
+                      role="option"
+                      tabIndex={-1}
+                      aria-selected={selected}
+                      aria-disabled={!!item.group.blocked}
+                      onMouseEnter={() => highlight(i)}
+                      onClick={() => !item.group.blocked && choose(item.group, item.model.value)}
+                      className={cx(
+                        "group/model flex min-h-7 cursor-pointer items-center gap-2 rounded-xl px-2 py-1",
+                        i === active && "bg-fill",
+                        item.group.blocked && "opacity-45",
+                      )}
+                    >
+                      <HarnessIcon
+                        id={iconHarness ?? item.group.harness.id}
+                        name={iconHarness ? undefined : item.group.harness.name}
+                        size={14}
                       />
+                      <span className="min-w-0 flex-1 truncate text-body">{name}</span>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <Tooltip label={`${starred ? "Unstar" : "Star"} model (⌘D / Ctrl+D)`}>
+                          <button
+                            type="button"
+                            aria-label={`${starred ? "Remove" : "Add"} ${name} ${starred ? "from" : "to"} favourites`}
+                            aria-pressed={starred}
+                            onFocus={() => highlight(i)}
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+                            }}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              toggleStar(item.group.harness.id, item.model.value);
+                              field.current?.focus();
+                            }}
+                            className={cx(
+                              "flex size-5 shrink-0 items-center justify-center rounded-inline text-fg-muted hover:text-fg focus-visible:opacity-100 group-hover/model:opacity-100 group-focus-within/model:opacity-100",
+                              starred || i === active ? "opacity-100" : "opacity-0",
+                            )}
+                          >
+                            <Star size={12} fill={starred ? "currentColor" : "none"} />
+                          </button>
+                        </Tooltip>
+                        <Check
+                          size={13}
+                          strokeWidth={2.5}
+                          aria-hidden
+                          className={cx("shrink-0 text-accent", !selected && "invisible")}
+                        />
+                      </div>
                     </div>
-                  </div>
+                  </Tooltip>
                 </div>
               );
             })}
