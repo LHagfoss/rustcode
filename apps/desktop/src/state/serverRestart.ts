@@ -1,7 +1,3 @@
-// Restarting this computer's RustCode server from the app, the warning's own
-// `rc server restart` run for the user instead of copied to a terminal. It
-// waits for running turns (`--when-idle`), so pressing it never cuts one off.
-
 import { create } from "zustand";
 import { shellCall } from "../lib/shell";
 import { type ServerService, useMachines } from "./machines";
@@ -14,7 +10,10 @@ export function restartFixes(command: string | null): boolean {
   return !!command && /^(rc|rustcode) server restart\b/.test(command);
 }
 
-/** Restart the server once no turn runs; answers whether a server answers after it. */
+/**
+ * Restart this computer's server once no turn runs (`rc server restart --when-idle`), the warning's
+ * own command run for the user; answers whether a server answers after it.
+ */
 export async function restartServer(): Promise<boolean> {
   if (useServerRestart.getState().running) return false;
   useServerRestart.setState({ running: true });

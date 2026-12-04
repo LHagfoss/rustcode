@@ -548,6 +548,42 @@ pub fn catch_up_after_update() {
     }
     let managed = refresh_installed_cli();
     restart_outdated_server(&managed);
+    adopt_unmanaged_server();
+}
+
+/// Hand a server the service did not start (one a terminal ran) over to the
+/// service once no turn is running, so the warning fixes itself instead of
+/// asking for `rc server restart`. Once per such server: its warning names its
+/// pid, so a later stray server gets an attempt of its own, and a restart that
+/// still waited for turns is tried again at the next start.
+fn adopt_unmanaged_server() {
+    let Some(report) = read_report() else {
+        return;
+    };
+    let Some(problem) = unmanaged_problem(&report.problems) else {
+        return;
+    };
+    let tried = service_state("adopted.txt").and_then(|path| std::fs::read_to_string(path).ok());
+    if !should_adopt(tried.as_deref(), &problem.message) {
+        return;
+    }
+    write_service_state("adopted.txt", &problem.message);
+    eprintln!(
+        "[service] handing the server a terminal started over to the service once no turn runs."
+    );
+    if restart_when_idle() {
+        if let Some(path) = service_state("adopted.txt") {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+fn unmanaged_problem(problems: &[ServiceProblem]) -> Option<&ServiceProblem> {
+    problems.iter().find(|problem| problem.code == "unmanaged")
+}
+
+fn should_adopt(tried: Option<&str>, message: &str) -> bool {
+    tried != Some(message)
 }
 
 /// Bring the `rustcode` copies the app manages up to this app's version, and
@@ -935,6 +971,32 @@ fn kill(child: &mut Child) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_server_the_service_did_not_start_is_handed_over_once() {
+        let problems = vec![
+            ServiceProblem {
+                code: "linger-disabled".to_owned(),
+                message: "x".to_owned(),
+            },
+            ServiceProblem {
+                code: "unmanaged".to_owned(),
+                message: "The server answering (pid 790) was not started by the service."
+                    .to_owned(),
+            },
+        ];
+        let problem = unmanaged_problem(&problems).expect("the unmanaged warning");
+        assert!(should_adopt(None, &problem.message));
+        assert!(!should_adopt(
+            Some(problem.message.as_str()),
+            &problem.message
+        ));
+        assert!(should_adopt(
+            Some("The server answering (pid 12) was not started by the service."),
+            &problem.message
+        ));
+        assert!(unmanaged_problem(&problems[..1]).is_none());
+    }
 
     #[test]
     fn a_status_report_is_what_the_page_reads() {
