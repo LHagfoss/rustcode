@@ -15,6 +15,7 @@ import {
   MAX_ROW_TEXT,
   MAX_ROWS,
   MAX_THREADS,
+  mergeQueueChanges,
   parseQueueBook,
   pendingRows,
   persistable,
@@ -175,6 +176,20 @@ describe("a row that was sent is never sent again", () => {
     expect(emptied.heldThreads).toBeUndefined();
     expect(pendingRows(emptied, "t1")).toEqual([]);
     expect(roundTrip(emptied).acked).toEqual(["a"]);
+  });
+
+  test("saving from a second window keeps other threads and does not restore an acknowledged row", () => {
+    const queued = withQueue({ threads: {}, acked: [] }, "t1", [item("a"), item("b")], now, true);
+    const sent = withQueue(queued, "t1", [item("b")], now);
+    const saved = withQueue(sent, "t2", [item("c")], now, true);
+    const stale = withQueue(queued, "t1", [item("a"), item("b"), item("d")], now);
+
+    const merged = mergeQueueChanges(saved, queued, stale);
+
+    expect(merged.acked).toEqual(["a"]);
+    expect(merged.heldThreads).toEqual(["t2"]);
+    expect(ids(queueOf(pendingRows(merged, "t1")))).toEqual(["b", "d"]);
+    expect(ids(queueOf(pendingRows(merged, "t2")))).toEqual(["c"]);
   });
 });
 
