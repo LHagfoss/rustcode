@@ -208,6 +208,15 @@ Part of [docs/desktop.md](../desktop.md).
   hidden model stays hidden across periods, machines and windows.
   **Cost by model**
   draws the same numbers as bars, and **Last 30 days** charts turns per day.
+  The period's figures cover the machines named under **Machines** (All
+  machines, this computer, or one paired machine,
+  `apps/desktop/src/state/fleetUsage.ts`): under All machines the totals add
+  up each store that answered, and a line beneath them says so — `Covers this
+  computer and Lagos VPS. Not in these figures: Mac (it is not connected).` —
+  naming every paired machine the figure leaves out and the reason, so a
+  total is never read as the whole fleet when a machine was away or refused
+  the read. A machine in scope that never answered is uncovered, not idle, and
+  its turns are not counted as zero.
   The new thread page's *Usage* and *This month* spend use the same rule,
   read by model.
   The CLI's `rc usage` stays reported-only.

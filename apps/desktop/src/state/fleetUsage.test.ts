@@ -4,6 +4,7 @@
 import { describe, expect, test } from "bun:test";
 import type { UsagePlan, UsageReport, UsageRow } from "../acp/rustcode";
 import {
+  coverageLine,
   groupMergedPlans,
   mergeUsagePlans,
   mergeUsageReports,
@@ -466,5 +467,58 @@ describe("mergeUsagePlans", () => {
       expect(merged[0]!.winnerHost).toBe("");
       expect(merged[0]!.plan.windows[0]?.usedPercent).toBe(97);
     }
+  });
+});
+
+describe("a merged report keeps the machines it added up", () => {
+  test("it carries each store that answered and each that did not, by host", () => {
+    const report = (turns: number): UsageReport => ({
+      groupBy: "model",
+      rows: [row({ harness: "codex", turns, model: "gpt" })],
+      totals: { ...emptyTotals(), turns },
+      truncated: false,
+      parentsReported: false,
+    });
+    const merged = mergeUsageReports(
+      [
+        { host: "", report: report(2) },
+        { host: "vps", report: report(3) },
+      ],
+      [{ host: "mac", reason: "its store refused the read" }],
+    );
+    expect(merged.totals.turns).toBe(5);
+    expect(merged.coverage).toEqual({
+      covered: ["", "vps"],
+      missing: [{ host: "mac", reason: "its store refused the read" }],
+    });
+  });
+});
+
+describe("what a fleet figure covers", () => {
+  const name = (host: string) => ({ "": "this computer", vps: "Lagos VPS", mac: "Mac" })[host] ?? host;
+
+  test("a figure that read every machine says nothing, because nothing is missing", () => {
+    expect(coverageLine({ covered: ["", "vps"], missing: [], paired: ["vps"], name })).toBeNull();
+  });
+
+  test("a paired machine that did not answer is named, with the reason its numbers are absent", () => {
+    expect(
+      coverageLine({
+        covered: ["", "vps"],
+        missing: [{ host: "mac", reason: "that machine is not connected" }],
+        paired: ["vps", "mac"],
+        name,
+      }),
+    ).toBe("Covers this computer and Lagos VPS. Not in these figures: Mac (that machine is not connected).");
+  });
+
+  test("a machine in scope that never answered is uncovered rather than counted as idle", () => {
+    expect(coverageLine({ covered: ["vps"], missing: [], paired: ["vps", "mac"], name })).toBe(
+      "Covers Lagos VPS. Not in these figures: Mac (it is not connected).",
+    );
+  });
+
+  test("one machine in scope leaves the rest of the fleet out of the sentence", () => {
+    expect(coverageLine({ covered: ["vps"], missing: [], paired: ["vps"], name })).toBeNull();
   });
 });

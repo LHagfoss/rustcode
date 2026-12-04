@@ -704,6 +704,17 @@ export interface UsageReport {
    * them to a session list that may be capped or newer.
    */
   parentsReported: boolean;
+  /**
+   * Which machines a fleet read added up, and each one it did not, with the
+   * reason (`state/fleetUsage.ts`). Absent for one store's own answer.
+   */
+  coverage?: FleetCoverage;
+}
+
+/** The machines a figure covers, and each machine it could not read. */
+export interface FleetCoverage {
+  covered: string[];
+  missing: { host: string; reason: string }[];
 }
 
 function parseCounts(o: { [key: string]: Json } | undefined): UsageCounts {

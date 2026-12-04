@@ -26,7 +26,8 @@ import {
 import { type Harness, Method } from "../acp/types";
 import { count } from "../lib/plural";
 import { useClock } from "../lib/useNow";
-import { type MachineScope, mergeUsageReports, scopeHosts } from "../state/fleetUsage";
+import { coverageLine, type MachineScope, mergeUsageReports, scopeHosts } from "../state/fleetUsage";
+import { useMachines } from "../state/machines";
 import {
   dailySeries,
   previousRows,
@@ -104,8 +105,14 @@ function rankGroups(groups: HarnessTotal[], costs: Map<string, CostTotals>): Har
 }
 
 /** Each machine's report as one, for "All machines" (`state/fleetUsage.ts`). */
-const combineReports = (parts: { host: string; data: UsageReport }[]): UsageReport =>
-  mergeUsageReports(parts.map(({ host, data }) => ({ host, report: data })));
+const combineReports = (
+  parts: { host: string; data: UsageReport }[],
+  missing: { host: string; reason: string }[],
+): UsageReport =>
+  mergeUsageReports(
+    parts.map(({ host, data }) => ({ host, report: data })),
+    missing,
+  );
 
 /** The period's models by harness, the cost of each harness, and its models ordered by cost. */
 function useUsage(rows: UsageRow[] | undefined) {
@@ -133,6 +140,7 @@ export function StatisticsPage() {
   const [scope, setScope] = useState<MachineScope>("all");
   const connected = useApp((s) => s.connectedHosts);
   const machineNames = useApp((s) => s.machineNames);
+  const paired = useMachines((s) => s.machines);
   const hosts = useMemo(() => scopeHosts(scope, connected), [scope, connected]);
   const fleet = { hosts, combine: combineReports };
   const offset = utcOffsetMinutes();
@@ -175,6 +183,20 @@ export function StatisticsPage() {
     { groupBy: "day", utcOffsetMinutes: offset },
     fleet,
   );
+
+  const scopeMachines = useMemo(
+    () =>
+      (scope === "all" ? paired.map((machine) => machine.id) : [scope]).filter(
+        (host): host is string => !!host,
+      ),
+    [scope, paired],
+  );
+  const coverage = coverageLine({
+    covered: current.data?.coverage?.covered ?? hosts,
+    missing: current.data?.coverage?.missing ?? [],
+    paired: scopeMachines,
+    name: (host) => machineNames[host] ?? host,
+  });
 
   const sessions = useApp((s) => s.sessions);
   const sessionsCapped = useApp((s) => s.sessionsCapped);
@@ -272,7 +294,7 @@ export function StatisticsPage() {
             options={STATS_PERIODS.map((one) => ({ value: one.value, label: one.label }))}
             onChange={setPeriod}
           />
-          {connected.length > 0 && (
+          {(connected.length > 0 || paired.length > 0) && (
             <Choice<MachineScope>
               label="Machines"
               value={connected.includes(scope) || scope === "" ? scope : "all"}
@@ -285,6 +307,7 @@ export function StatisticsPage() {
             />
           )}
         </div>
+        {coverage && <p className="mb-3 px-1 text-caption text-fg-muted">{coverage}</p>}
         <div className="grid grid-cols-2 gap-3 @min-[44rem]:grid-cols-4">
           <Tile
             label="Cost"
