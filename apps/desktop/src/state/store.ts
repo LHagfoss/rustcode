@@ -216,6 +216,7 @@ import { clearPageCache } from "./pageCache";
 import { type PermissionMode, parsePermissionMode } from "./permissions";
 import { projectKey } from "./projectBook";
 import { subscribePullWatches } from "./pullWatch";
+import { parseQueuedEdits, persistableQueuedEdits, QUEUED_EDITS_KEY } from "./queuedEditDrafts";
 import { parseRecapMinutes } from "./recap";
 import { resetRemoteStatusReads } from "./remoteAccess";
 import { forgetRunDrift, resetRunStatePoll, startRunStatePoll } from "./runStatePoll";
@@ -257,7 +258,6 @@ export {
 export {
   acceptsImages,
   cancelQueuedEdit,
-  endQueuedEdit,
   forkThread,
   moveQueued,
   openSideChat,
@@ -269,6 +269,8 @@ export {
   sendDecisionFor,
   sendQueuedNow,
   sendSideChatToParent,
+  setQueuedEditExtras,
+  setQueuedEditText,
   startPullThread,
   startQueuedEdit,
   steer,
@@ -383,7 +385,7 @@ export const useApp = create<AppState>((_set, _get, api) => ({
   messaged: storedJson<Record<string, number>>(STORAGE.messaged, {}),
   inboxDismissed: storedJson<InboxDismissals>(STORAGE.inboxDismissed, {}),
   editing: {},
-  queuedEdit: null,
+  queuedEdits: parseQueuedEdits(stored(QUEUED_EDITS_KEY)),
   confirm: null,
   // On unless turned off: an agent asks before it starts or messages a thread (Ask), so
   // delegating is there to use without first finding the setting.
@@ -851,9 +853,10 @@ let draftsSave: ReturnType<typeof setTimeout> | undefined;
 function writeDrafts() {
   store(DRAFTS_KEY, JSON.stringify(persistable(get().drafts)));
   writeStorage(DRAFT_EXTRAS_KEY, persistableExtras(get().extras));
+  writeStorage(QUEUED_EDITS_KEY, persistableQueuedEdits(get().queuedEdits));
 }
 
-function saveDrafts() {
+export function saveDrafts() {
   if (draftsSave) clearTimeout(draftsSave);
   draftsSave = setTimeout(() => {
     draftsSave = undefined;
@@ -964,6 +967,7 @@ export function resetForTests() {
     sessionCommands: {},
     drafts: {},
     extras: {},
+    queuedEdits: {},
     scheduled: {},
     settings: null,
     switcherOpen: false,
