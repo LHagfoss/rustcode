@@ -245,8 +245,10 @@ Part of [docs/desktop.md](../desktop.md).
   stay), and its send-now arrow is greyed with the reason on hover. The queue
   outlives the window: each thread's rows are kept in app storage as they change
   (`state/queues.ts`, `state/host.ts`) and read back when the thread is opened
-  again, a thread that kept one is opened at start-up and its head starts a turn
-  once it is idle, and an id that was already sent is never run twice. That is
+  again. At start-up the app opens threads with saved queues and starts the next
+  message when the thread is idle. If a stopped or failed turn held the queue,
+  it stays **Held** across restarts. Press **Resume** to send the next message.
+  An id that was already sent is never run twice. That is
   also what makes a busy parent's wake durable: a child that needs the user is
   steered into the parent's running turn where its harness takes a live steer
   that keeps its tools running, and queued — never a stopped turn — everywhere

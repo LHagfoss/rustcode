@@ -1,4 +1,4 @@
-import { isLoaded } from "./thread";
+import { beginTurn, finishTurn, isLoaded } from "./thread";
 // The queue a thread keeps across a restart (state/queues.ts, wired in state/host.ts): the round trip
 // through storage, the bounds, the ids that were sent so nothing is delivered twice, and a restart
 // that puts a thread's queue back and runs it.
@@ -6,6 +6,7 @@ import { isLoaded } from "./thread";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { MockTransport } from "../acp/mock";
 import { resetQueues } from "./host";
+import { PULL_WATCHES } from "./pullWatch";
 import {
   MAX_ACKED,
   MAX_ROW_EXTRAS,
@@ -20,7 +21,7 @@ import {
   queueOf,
   withQueue,
 } from "./queues";
-import { connect, openThread, resetForTests, updateThread, useApp } from "./store";
+import { connect, openThread, resetForTests, resumeQueue, updateThread, useApp } from "./store";
 import type { QueuedPrompt } from "./thread";
 
 const item = (id: string, extra: Partial<QueuedPrompt> = {}): QueuedPrompt => ({
@@ -157,9 +158,10 @@ describe("a row that was sent is never sent again", () => {
   });
 
   test("a thread with nothing left keeps no rows, and its saved queue is gone", () => {
-    const book = withQueue({ threads: {}, acked: [] }, "t1", [item("a")], now);
+    const book = withQueue({ threads: {}, acked: [] }, "t1", [item("a")], now, true);
     const emptied = withQueue(book, "t1", [], now);
     expect(emptied.threads.t1).toBeUndefined();
+    expect(emptied.heldThreads).toBeUndefined();
     expect(pendingRows(emptied, "t1")).toEqual([]);
     expect(roundTrip(emptied).acked).toEqual(["a"]);
   });
@@ -194,6 +196,18 @@ const withStorage = async (book: unknown, run: () => Promise<void>) => {
   }
 };
 
+async function connectWithQueues() {
+  const queuesRestored = Promise.withResolvers<void>();
+  const transport = new (class extends MockTransport {
+    override send(line: string): void {
+      super.send(line);
+      if (JSON.parse(line).method === PULL_WATCHES) queuesRestored.resolve();
+    }
+  })({ delayMs: 0 });
+  await connect(transport);
+  await queuesRestored.promise;
+}
+
 describe("a restart puts a thread's queue back", () => {
   beforeEach(() => {
     resetForTests();
@@ -227,6 +241,39 @@ describe("a restart puts a thread's queue back", () => {
       expect(written.acked).toContain("q1");
     });
   });
+
+  test.each(["cancelled", "failed"] as const)(
+    "a %s turn keeps its queue held after restart",
+    async (outcome) => {
+      const id = "mock-thread-1";
+      const pending = item("q1", { text: "yolo follow-up" });
+      await withStorage(undefined, async () => {
+        await connectWithQueues();
+        expect(await openThread(id)).toBeNull();
+        updateThread(id, (thread) => ({ ...beginTurn(thread, "initial message"), queue: [pending] }));
+        updateThread(id, (thread) => finishTurn(thread, outcome));
+        expect(useApp.getState().threads[id]?.queueHeld).toBe(true);
+        expect(parseQueueBook(data.get(QUEUES_KEY) ?? null).heldThreads).toEqual([id]);
+
+        resetForTests();
+        resetQueues();
+        await connectWithQueues();
+        expect(await openThread(id)).toBeNull();
+        const restored = useApp.getState().threads[id]!;
+        expect(restored.queueHeld).toBe(true);
+        expect(restored.queue).toEqual([pending]);
+        expect(restored.items).not.toContainEqual(
+          expect.objectContaining({ kind: "user", text: pending.text }),
+        );
+
+        expect(await resumeQueue(id)).toBe(true);
+        const resumed = useApp.getState().threads[id]!;
+        expect(resumed.queueHeld).toBeUndefined();
+        expect(resumed.queue).toEqual([]);
+        expect(resumed.items).toContainEqual(expect.objectContaining({ kind: "user", text: pending.text }));
+      });
+    },
+  );
 
   test("a message that lost its attachments in the restart holds its queue instead of sending", async () => {
     const big = {

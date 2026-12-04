@@ -12,7 +12,7 @@ import {
   withQueue,
 } from "./queues";
 import { type AppState, openThread, resumeQueue, toast, updateThread, useApp } from "./store";
-import { isLoaded, isLoading, isRunning, type QueuedPrompt } from "./thread";
+import { isLoaded, isLoading, isRunning, type QueuedPrompt, type ThreadState } from "./thread";
 
 // Keeping each thread's queue across restarts. Split out of host.ts, which re-exports it.
 
@@ -22,8 +22,8 @@ import { isLoaded, isLoading, isRunning, type QueuedPrompt } from "./thread";
  * A thread's queue is the app's memory, so a restart used to lose it: the messages a stopped turn
  * held, the follow-ups behind a running one, and a child's wake waiting for the parent's turn to
  * end. It is kept in app storage per thread id while the app runs and read back when a thread is
- * opened again (state/queues.ts), so a quit, a crash or an update does not take an instruction or a
- * child's result with it.
+ * opened again with any hold still in place (state/queues.ts), so a quit, a crash or an update does
+ * not take an instruction or a child's result with it.
  *
  * Nothing is written for a thread the app has not finished loading: opening a thread starts it
  * empty, and those empty frames are not the user deleting their queue.
@@ -53,8 +53,7 @@ function keepQueues(text: string): void {
 /**
  * Takes the queues the last run left, and watches this one: called once at start-up, after the
  * thread list is in (state/store.ts `connect`). A thread that kept a queue is opened, so its rows
- * are put back as it loads and, when the thread is idle, start running again — an instruction the
- * user queued before the restart is not left sitting in storage until they think to look.
+ * are put back as it loads and resume when the thread is idle and the queue is not held.
  */
 export function restoreQueuedThreads(): void {
   if (!queueBook) queueBook = parseQueueBook(storedQueues());
@@ -85,8 +84,8 @@ export function resetQueues(): void {
 
 /** The threads whose saved queue this window has already put back. */
 const restoredQueues = new Set<string>();
-/** The queue array each thread had when it was last written, to notice a change without a diff. */
-const watchedQueues = new Map<string, readonly QueuedPrompt[]>();
+/** The queue and hold each thread had when it was last restored or written. */
+const watchedQueues = new Map<string, Pick<ThreadState, "queue" | "queueHeld">>();
 
 /**
  * One state change: a thread that has just finished loading gets its queue back, and a queue that
@@ -110,6 +109,7 @@ function queuesChanged(state: AppState): void {
       watchedQueues.delete(id);
       continue;
     }
+    let current: ThreadState = thread;
     if (!restoredQueues.has(id)) {
       // First sight of it since it loaded: what it kept is put back beside anything queued meanwhile.
       restoredQueues.add(id);
@@ -119,12 +119,13 @@ function queuesChanged(state: AppState): void {
         // for the user rather than sending a message without what it was about.
         const back = new Set(rows.map((item) => item.id));
         const lost = pendingRows(loaded, id).some((row) => row.extrasLost && back.has(row.id));
+        const held = thread.queueHeld || lost || loaded.heldThreads?.includes(id);
         restoring = true;
         try {
           updateThread(id, (t) => ({
             ...t,
             queue: [...t.queue, ...rows],
-            ...(lost ? { queueHeld: true } : {}),
+            queueHeld: held ? true : undefined,
           }));
         } finally {
           restoring = false;
@@ -134,14 +135,16 @@ function queuesChanged(state: AppState): void {
             "A queued message lost its attachments in the restart, so its queue is held: check it, then Resume.",
             "error",
           );
-        } else drain.push(id);
+        }
+        if (!held) drain.push(id);
+        current = useApp.getState().threads[id] ?? thread;
       }
-      watchedQueues.set(id, useApp.getState().threads[id]?.queue ?? thread.queue);
-      continue;
+    } else {
+      const previous = watchedQueues.get(id);
+      if (previous?.queue === thread.queue && previous.queueHeld === thread.queueHeld) continue;
+      next = withQueue(next, id, thread.queue, now, thread.queueHeld);
     }
-    if (watchedQueues.get(id) === thread.queue) continue;
-    watchedQueues.set(id, thread.queue);
-    next = withQueue(next, id, thread.queue, now);
+    watchedQueues.set(id, { queue: current.queue, queueHeld: current.queueHeld });
   }
   if (next !== loaded) {
     queueBook = next;
