@@ -140,7 +140,7 @@ export interface WhatsNew {
   version: string;
   notes: string | null;
   state: "loading" | "ready" | "error";
-  /** Opened from Settings › About: the card opens with every note and stays until closed. */
+  /** Opened from Settings › About: the card stays until closed. Either way it opens collapsed. */
   requested?: boolean;
 }
 
@@ -207,7 +207,7 @@ async function whatsNewOnLaunch() {
   write(SEEN_KEY, current);
   write(UPDATED_FROM_KEY, null);
   if (!shouldShowWhatsNew(current, seen, isDevBuild(), updatedFrom)) return;
-  await showWhatsNew(current);
+  await showWhatsNew(current, false);
 }
 
 /** The stored notes when they belong to `version`, else null: anything unreadable counts as none. */
@@ -708,13 +708,13 @@ export function closeWhatsNew() {
   useUpdates.setState({ whatsNew: null });
 }
 
-/** What's New for the running version on demand (Settings › About). */
-export async function showWhatsNew(version: string) {
+/** What's New for `version`: `requested` from Settings › About, not after an update. */
+export async function showWhatsNew(version: string, requested = true) {
   const notes = cachedNotes(version);
   if (notes) {
-    useUpdates.setState({ whatsNew: { version, notes, state: "ready", requested: true } });
+    useUpdates.setState({ whatsNew: { version, notes, state: "ready", requested } });
     return;
   }
-  useUpdates.setState({ whatsNew: { version, notes: null, state: "loading", requested: true } });
+  useUpdates.setState({ whatsNew: { version, notes: null, state: "loading", requested } });
   await loadNotes(version);
 }
