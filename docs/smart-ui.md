@@ -289,6 +289,37 @@ The skill tells the agent to call `window.rustcode?.send(...)`, give each
 variable a fallback (`var(--rc-muted, GrayText)`) and keep the view readable
 without the classes, so one block works in both.
 
+## Live data
+
+A view cannot load anything, so live numbers come through the app. The page
+asks for a *source* by name; the app turns it into one read-only engine
+request (`apps/desktop/src/smartui/live.ts`, `LIVE_SOURCES`) on the engine of
+the computer the thread runs on, and posts the answer back.
+
+| Source | Params | Engine request | Answer |
+| --- | --- | --- | --- |
+| `query` | `{ sql, limit? }` (limit 1–500, default 100) | `_rustcode/data/query`, the guards `query_data` uses | `{ columns, rows, truncated }` |
+| `usage` | `{ groupBy?, since? }` | `_rustcode/data/usage`, as `thread_usage` | the usage report |
+
+From a script, `rustcode.live(source, params, (data, error) => …, everyMs)`
+returns a stop function, and `rustcode.read(source, params)` a promise. With
+no script, `data-rc-live="SQL"` on an element shows the first value of the
+first row, and on a `table` fills in a head and body from the result;
+`data-rc-every` is its interval in seconds and `data-rc-limit` its row cap.
+An element whose read failed gets `data-rc-live-error` and the reason as its
+`title`.
+
+Polling is the app's, not the page's (`LiveFeed`): a source refreshes every
+`everyMs` (default 5 s, never under 1 s), with at most one request in flight
+and eight sources per view. It asks only while the view is **active**: in or
+near the viewport, in the thread that is open, with the app's window shown.
+Otherwise nothing is asked, a pending read waits, and coming back refreshes
+every source at once. A view out of sight for 30 s is torn down anyway.
+Reads need "Let agents read threads in other projects" (Settings ›
+Delegation), as `query_data` does, because SQL is not limited to one project.
+Without it, each source answers with that reason. To add a source, add an
+adapter to `LIVE_SOURCES` that maps params to one read-only request.
+
 ## Teaching the agent
 
 A client that runs blocks advertises `clientCapabilities._meta.rustcode.smartUi = 1`
@@ -487,7 +518,7 @@ Generated code is treated as untrusted, even when the assistant wrote it.
 | Network and files | CSP `default-src 'none'`, with only inline `script-src`/`style-src` and `data:` images and fonts. `connect-src`, `frame-src`, `worker-src`, `object-src`, `form-action` and `base-uri` are `'none'`. A content rule list also blocks every `http(s)`, `ws(s)`, `file`, `ftp` and `blob` load. A page's own CSP can only narrow the policy. |
 | Navigation | Only the initial `about:blank` document in the main frame. Links, redirects, forms, frames and downloads are cancelled. |
 | Windows and panels | `window.open` returns nothing. `alert`, `confirm` and `prompt` return at once without showing UI. File pickers return nothing, and camera, microphone and screen capture are denied. Fullscreen, AirPlay and media autoplay are off. |
-| Native bridge | macOS app: none. No script message handler is installed; the app reads the page's height and element count by evaluating one fixed expression every 0.5 s. Desktop app: `window.rustcode` is a `postMessage` to the host carrying a per-frame token the host checks, so another frame cannot speak for the view. `send` is accepted only during a user gesture (a click or key press) and is rate limited; it can only add a user message to its own thread, which the user sees like any other. `copy` writes text only. `open` opens an `http(s)` or `mailto:` address in the browser, only during a user gesture with focus in the view, at most once a second, like a link in a Markdown reply. |
+| Native bridge | macOS app: none. No script message handler is installed; the app reads the page's height and element count by evaluating one fixed expression every 0.5 s. Desktop app: `window.rustcode` is a `postMessage` to the host carrying a per-frame token the host checks, so another frame cannot speak for the view. `send` is accepted only during a user gesture (a click or key press) and is rate limited; it can only add a user message to its own thread, which the user sees like any other. `copy` writes text only. `open` opens an `http(s)` or `mailto:` address in the browser, only during a user gesture with focus in the view, at most once a second, like a link in a Markdown reply. `live` and `read` name a source from a fixed list (`query`, `usage`); the app makes the read-only engine request, needs the same cross-project setting as `query_data`, and polls only while the view is seen (see Live data). |
 | Runaway pages | The page is stopped and its source shown when it does not finish loading in 5 s, when the height poll goes 3 s without an answer (a busy loop), when it builds more than 5,000 elements, or when its WebContent process exits (WebKit's memory limit or a crash). |
 | Provenance | Blocks run only from assistant replies, with the explicit versioned info string, and only while the setting is on. While it is off, a block shows as a card with its title and a **Turn On Smart UI** button instead of its source (#2536). |
 

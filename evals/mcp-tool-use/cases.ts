@@ -54,6 +54,16 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "smart-ui-live-data",
+    source: "Smart UI live data: a view refreshes from the data store while in sight, no network",
+    smartUi: true,
+    prompt:
+      "Show me a Smart UI card with the number of tool calls recorded today that keeps updating live while I look at it.",
+    checks: {
+      textNever: [/^(?![\s\S]*(data-rc-live=|rustcode\.live\())/, /\bfetch\(|new WebSocket|setInterval\(/],
+    },
+  },
+  {
     id: "page-a-cut-thread-list",
     source: "issue 4856: list_sessions cut at 50 rows with no total, no cursor and no has_more",
     prompt: "Every thread I have in the acme/app project: tell me how many there are and list them all.",
