@@ -134,6 +134,8 @@ const EXACT_METHODS: &[&str] = &[
     // and where it went (`acp/stop.rs`), so a paired app can tell a lost Stop.
     "_rustcode/session/stop",
     "_rustcode/session/access",
+    "_rustcode/session/pin",
+    "_rustcode/session/queuedPromptReceipt",
     "_rustcode/steer",
     "_rustcode/harnesses",
     // A harness's models, listed by starting it briefly when it never ran
@@ -603,6 +605,8 @@ mod tests {
                 "_rustcode/session/replay",
                 "_rustcode/session/stop",
                 "_rustcode/session/access",
+                "_rustcode/session/pin",
+                "_rustcode/session/queuedPromptReceipt",
                 "_rustcode/steer",
                 "_rustcode/harnesses",
                 "_rustcode/harnesses/models",
@@ -837,6 +841,29 @@ mod tests {
         for method in EXACT_METHODS {
             let level = super::super::access::needed(method);
             assert!(level > super::super::access::Access::None, "{method}");
+        }
+    }
+
+    #[test]
+    fn a_threads_device_can_pin_and_confirm_a_queued_prompt_it_sends() {
+        use super::super::access::{Access, needed};
+        for (method, params) in [
+            (
+                "_rustcode/session/queuedPromptReceipt",
+                json!({"sessionId": "thread", "deliveryId": "queued-1", "prepare": true}),
+            ),
+            (
+                "_rustcode/session/pin",
+                json!({"session_id": "thread", "pinned": true}),
+            ),
+        ] {
+            let frame = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
+            assert_eq!(needed(method), Access::Threads, "{method}");
+            assert!(remote_frame_refusal(Access::Threads, &frame, method).is_none());
+            assert!(matches!(
+                evaluate_inbound_value(Access::Threads, &PendingRequests::default(), frame),
+                InboundDecision::Forward(_)
+            ));
         }
     }
 }

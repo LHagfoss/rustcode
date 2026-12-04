@@ -270,7 +270,9 @@ before the next update it gets its own prompt again on resume.
 `{"status": "missing" | "ready" | "claimed" | "finished"}`. The client uses a
 stable ID for the queued row. Preparing it on an open session creates a
 durable receipt with status `ready`. Repeated preparation leaves the
-receipt unchanged. The receipt belongs to the engine on this computer.
+receipt unchanged. The receipt belongs to the engine on this computer, and
+a paired app prepares and reads it over the relay as it does
+`_rustcode/session/pin` (threads access).
 
 Send the prepared ID in `session/prompt` at
 `_meta.rustcode.queuedPromptDeliveryId`. Only one request can claim a ready

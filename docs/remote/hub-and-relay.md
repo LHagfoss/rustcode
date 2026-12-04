@@ -223,7 +223,8 @@ same words as the [outside-agent levels](../mcp-outside-agents.md#access-levels)
   harness listings, the fleet exchange and attachment reads. Its answers to
   the engine's own requests (permission prompts) are dropped.
 - `threads`: `read` plus every other `session/*` method, steer, stop, title,
-  snooze, repair, harness switch, moving a thread's folder, attachment
+  snooze, repair, pin, a queued prompt's delivery receipt, harness switch,
+  moving a thread's folder, attachment
   uploads, project browse/create/clone, pull request links and reading
   settings and skills.
 - `full`: every method below, including settings, skills, harness accounts,
@@ -249,7 +250,10 @@ Client requests and notifications are restricted to these exact methods:
 
 - `initialize`
 - `_rustcode/session/status`, `_rustcode/session/snooze`, `_rustcode/session/title`,
-  `_rustcode/session/repair`
+  `_rustcode/session/repair`, `_rustcode/session/pin` and
+  `_rustcode/session/queuedPromptReceipt` (Threads access: what the paired
+  app prepares before a queued send and reads back after a dropped
+  connection, [`docs/acp.md`](../acp.md) › Queued prompt delivery)
 - `_rustcode/session/replay`: a thread's transcript as `session/load` would
   replay it, without opening it (complete thread copies, `docs/data-store.md` ›
   Thread mirror)
