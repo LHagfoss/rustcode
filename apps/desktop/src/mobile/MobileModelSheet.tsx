@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { effortLabel, modelName } from "../acp/types";
+import { bareModelId } from "../lib/modelNames";
 import { concreteModels, defaultEffort, selectOption, unavailableReason } from "../state/harness";
 import {
   ensureHarnessModels,
@@ -17,7 +18,7 @@ import { isRunning, type ThreadState } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
 import { HarnessIcon } from "../ui/HarnessIcon";
 import { Check, Search, X } from "../ui/icons";
-import { clampEffort, orderEfforts } from "../ui/ModelPicker";
+import { clampEffort, modelDisplayName, orderEfforts } from "../ui/ModelPicker";
 import { cx, Pill } from "../ui/primitives";
 import { MobileSheet } from "./MobileSheet";
 
@@ -140,6 +141,9 @@ export function MobileModelSheet({
     await setConfigOption(thread.id, "reasoning_effort", effort, { remember: true });
   };
 
+  const activeModelTitle = activeModelId
+    ? (shownModelName(activeHarness, activeModelId) ?? modelName(activeModelId))
+    : undefined;
   const blockedReason = browsedHarness ? unavailableReason(browsedHarness) : null;
   const switchDisabled = Boolean(thread && running && browsedHarness?.id !== currentHarnessId);
 
@@ -147,11 +151,7 @@ export function MobileModelSheet({
     <MobileSheet
       open={open}
       title="Model & Harness"
-      subtitle={
-        activeModelId
-          ? (activeHarness?.models.find((m) => m.id === activeModelId)?.name ?? modelName(activeModelId))
-          : activeHarness?.name
-      }
+      subtitle={activeModelTitle ?? activeHarness?.name}
       tall
       onClose={onClose}
     >
@@ -234,6 +234,7 @@ export function MobileModelSheet({
           ) : (
             browsedModels.map((model) => {
               const current = browsedHarness?.id === currentHarnessId && activeModelId === model.id;
+              const name = shownModelName(browsedHarness, model.id) ?? model.name;
               return (
                 <button
                   key={model.id}
@@ -246,9 +247,11 @@ export function MobileModelSheet({
                   )}
                 >
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate font-medium text-body text-fg">{model.name}</span>
-                    {model.name !== model.id && (
-                      <span className="truncate font-mono text-caption text-fg-faint">{model.id}</span>
+                    <span className="truncate font-medium text-body text-fg">{name}</span>
+                    {name !== model.id && (
+                      <span className="truncate font-mono text-caption text-fg-faint">
+                        {bareModelId(model.id)}
+                      </span>
                     )}
                   </span>
                   {current && <Check size={16} className="shrink-0 text-accent" />}
@@ -260,4 +263,13 @@ export function MobileModelSheet({
       </div>
     </MobileSheet>
   );
+}
+
+/** A listed model as people read it, without the provider the catalog writes into its name. */
+function shownModelName(
+  harness: { models: { id: string; name: string }[] } | undefined,
+  id: string,
+): string | undefined {
+  const listed = harness?.models.find((m) => m.id === id);
+  return listed ? modelDisplayName({ value: listed.id, name: listed.name }) : undefined;
 }
