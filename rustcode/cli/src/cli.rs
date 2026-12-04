@@ -976,6 +976,18 @@ the agent (`ssh-add`), and an unknown host key must be accepted once in a termin
         #[arg(long)]
         json: bool,
     },
+    /// Show, add, turn off or remove the ways a saved machine is reached:
+    /// its network addresses and its SSH routes (`docs/remote.md` › SSH routes)
+    #[command(after_help = "Examples:
+  rc machines route list studio
+  rc machines route add studio --ssh dev-vps
+  rc machines route add studio --address 100.64.0.18
+  rc machines route off studio ssh://dev-vps
+  rc machines route remove studio ssh://dev-vps")]
+    Route {
+        #[command(subcommand)]
+        command: RouteCommands,
+    },
     /// Make this machine the fleet's hub, or join or leave one. A hub is an
     /// always-on machine (a VPS, a desktop that stays on) that outside agents
     /// reach the other machines through; they keep an outbound connection
@@ -1007,6 +1019,67 @@ pub enum RelayCommands {
     /// Show the relay this machine registers with
     Status {
         /// Print the status as JSON
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(clap::Subcommand, Debug)]
+pub enum RouteCommands {
+    /// The routes of one machine, the one in use and whether each answered
+    /// the last time it was tested
+    List {
+        /// The machine: name, host id or a prefix of one, from `rc machines list`
+        machine: String,
+        /// Print the routes as JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Add a way to reach a machine: an SSH host (RustCode's port there
+    /// defaults to 17879) or a network address
+    Add {
+        /// The machine: name, host id or a prefix of one
+        machine: String,
+        /// `user@host` or a `Host` alias from ~/.ssh/config
+        #[arg(long, conflicts_with = "address")]
+        ssh: Option<String>,
+        /// A LAN, NetBird or Tailscale address
+        #[arg(long, conflicts_with = "ssh")]
+        address: Option<String>,
+        /// SSH port, when not the one the SSH config gives
+        #[arg(short, long)]
+        port: Option<u16>,
+        /// Private key to sign in with, when not the agent's or the config's
+        #[arg(short, long)]
+        identity: Option<std::path::PathBuf>,
+        /// RustCode's port on that machine (default 17879)
+        #[arg(long, value_name = "PORT")]
+        gateway_port: Option<u16>,
+        /// Print the routes as JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Stop using one route, or start using it again
+    Off {
+        /// The machine: name, host id or a prefix of one
+        machine: String,
+        /// The route's address, as `rc machines route list` prints it
+        route: String,
+    },
+    On {
+        /// The machine: name, host id or a prefix of one
+        machine: String,
+        /// The route's address, as `rc machines route list` prints it
+        route: String,
+    },
+    /// Remove a route; one the machine reports itself comes back on its next
+    /// connection, so turn that one off instead
+    Remove {
+        /// The machine: name, host id or a prefix of one
+        machine: String,
+        /// The route's address, as `rc machines route list` prints it
+        route: String,
+        /// Print the routes as JSON
         #[arg(long)]
         json: bool,
     },
