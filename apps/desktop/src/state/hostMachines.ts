@@ -589,7 +589,7 @@ export async function runMachineCommand(
  */
 export async function threadUsageOn(
   machine: MachineRef,
-  call: { since?: string; groupBy?: string; project?: string },
+  call: { since?: string; groupBy?: string; project?: string; sections?: string[] },
 ): Promise<JsonObject> {
   if (!machine.host) {
     return failureJson(failure("invalid", "this computer's usage is read without `machine`"));
@@ -602,6 +602,7 @@ export async function threadUsageOn(
         ...(call.since ? { since: call.since } : {}),
         ...(call.groupBy ? { groupBy: call.groupBy } : {}),
         ...(call.project ? { project: call.project } : {}),
+        ...(call.sections ? { sections: call.sections } : {}),
       },
       30_000,
     );

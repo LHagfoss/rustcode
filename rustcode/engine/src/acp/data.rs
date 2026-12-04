@@ -38,6 +38,9 @@ pub(crate) struct DataUsageRequest {
     /// Minutes east of UTC the caller's days start at; absent keeps UTC days.
     #[serde(default)]
     pub utc_offset_minutes: Option<i32>,
+    /// `timing`, `failures` or `delivery`: the extra sections to read beside tokens.
+    #[serde(default)]
+    pub sections: Option<Vec<String>>,
 }
 
 /// `_rustcode/data/query`: one read-only statement through the same guards
@@ -228,12 +231,29 @@ pub(crate) fn usage(request: DataUsageRequest) -> Result<Value, String> {
             )
         })?,
     };
+    let offset = request.utc_offset_minutes.unwrap_or(0);
     let mut answer = crate::data_store::usage(
         since.as_deref(),
         group_by,
         request.project.as_deref(),
-        request.utc_offset_minutes.unwrap_or(0),
+        offset,
     )?;
+    let wanted = request.sections.unwrap_or_default();
+    if !wanted.is_empty() {
+        let path =
+            crate::data_store::data_path().ok_or_else(|| "no config directory".to_owned())?;
+        let sections = crate::data_store::turn_stats::sections(
+            &path,
+            since.as_deref(),
+            group_by,
+            request.project.as_deref(),
+            offset,
+            &wanted,
+        )?;
+        if let Some(object) = answer.as_object_mut() {
+            object.extend(sections);
+        }
+    }
     if let Some(object) = answer.as_object_mut() {
         object.insert("version".to_owned(), serde_json::json!(DATA_METHOD_VERSION));
     }

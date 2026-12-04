@@ -787,6 +787,15 @@ describe("orchestration rules", () => {
     expect(checkMessage(a, undefined, emptyBook(), true, true)?.code).toBe("not_found");
   });
 
+  test("parseCall carries the sections of a usage read and leaves the names to the engine", () => {
+    expect(
+      parseCall({ tool: "thread_usage", args: { group_by: "harness", sections: ["timing"] } }),
+    ).toMatchObject({ tool: "thread_usage", groupBy: "harness", sections: ["timing"] });
+    expect(parseCall({ tool: "thread_usage", args: { sections: "timing" } })).toEqual({
+      tool: "thread_usage",
+    });
+  });
+
   test("parseCall reads the paging and filter fields of a listing, refusing what cannot run", () => {
     expect(
       parseCall({

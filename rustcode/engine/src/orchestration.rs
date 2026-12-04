@@ -740,6 +740,19 @@ pub fn schema_for(name: &str, version: u8, mut schema: Value) -> Value {
 }
 
 /// Whether a message asks for its reply to return to the caller.
+/// The `sections` a `thread_usage` call asked for, in the order it named them.
+pub(crate) fn usage_sections(args: &serde_json::Value) -> Option<Vec<String>> {
+    args.get("sections")
+        .and_then(serde_json::Value::as_array)
+        .map(|sections| {
+            sections
+                .iter()
+                .filter_map(serde_json::Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+}
+
 pub(crate) fn waits_for_reply(args: &Value) -> bool {
     args.get("return_to").and_then(Value::as_str) == Some("me")
 }
