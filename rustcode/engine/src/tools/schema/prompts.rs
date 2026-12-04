@@ -208,7 +208,7 @@ Catalog: `::` opens a block, `- ` items split at |, a blank line ends it; items 
 :: list / - Title | detail | value · :: kv / - Key | value · :: cards / - Title | body | badge · :: steps / - [x] [>] [!] [ ] · :: timeline / - 10:02 | event | detail
 :: findings / - high | file:line | finding | note · :: files / - path | +12 -3 · :: tags · :: term · :: code lang · :: actions / - Label | message · :: sources / - Title | url
 :: form Message | Button / - select|choice|multi name | Label | a, *b (multi allows several answers; Other text is built in) · - text|number|date name | Label · - check name | Label · - range name | Label | 0-100 = 40
-Card and item text: one short line. HTML otherwise: kit classes (.rc-*), no colours, fonts or heights of your own; data-rc-send=\"text\" sends a follow-up. Live numbers: <span data-rc-live=\"SELECT count(*) FROM threads\" data-rc-every=\"2\">, a <table class=\"rc-table\" data-rc-live=\"SQL\">, or rustcode.live(\"query\"|\"usage\", params, (data, error) => …, ms) refresh while the view is in sight. No outer border, background or repeated title; no vh. If `smart_ui_check` is listed, run it first.
+Card and item text: one short line. HTML otherwise: kit classes (.rc-*), no colours, fonts or heights of your own; data-rc-send=\"text\" sends a follow-up. Live: data-rc-live=\"SQL\" on a value or table. No outer border, background or repeated title; no vh. If `smart_ui_check` is listed, run it first.
 
 ";
 
