@@ -64,8 +64,10 @@ pub fn remove_worktree(path: &Path, force: bool) -> Result<Value, String> {
     crate::worktrees::remove(path, force).map_err(|error| error.message)
 }
 
-/// `git worktree prune` in the repository: drop the records of worktrees whose
-/// folders are gone. Files are never touched.
+/// Prune stale git worktree registrations (`git worktree prune --verbose`) and
+/// any orphan RustCode sidecar records (`worktrees/<repo>/.<slug>.json`) whose
+/// worktree folders are gone. Existing worktrees and unrelated files are never
+/// touched.
 pub fn prune_worktrees(repo: &Path) -> Result<String, String> {
     let output = std::process::Command::new("git")
         .arg("-C")
@@ -76,10 +78,18 @@ pub fn prune_worktrees(repo: &Path) -> Result<String, String> {
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
     }
-    let said = format!(
+    let mut lines: Vec<String> = Vec::new();
+    let git_said = format!(
         "{}{}",
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
-    Ok(said.trim().to_owned())
+    let git_said = git_said.trim();
+    if !git_said.is_empty() {
+        lines.push(git_said.to_owned());
+    }
+    for name in crate::worktrees::prune_orphan_records(repo) {
+        lines.push(format!("Removing orphan worktree record: {name}"));
+    }
+    Ok(lines.join("\n"))
 }

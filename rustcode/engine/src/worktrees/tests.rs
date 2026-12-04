@@ -1360,3 +1360,39 @@ fn session_new_meta_and_merge() {
     assert_eq!(merged["rustcode"]["harness"], "codex");
     assert_eq!(merged["rustcode"]["status"], "idle");
 }
+
+#[test]
+fn prune_worktrees_drops_orphan_records_and_keeps_live_ones() {
+    let (_dir, repo) = repo();
+    let (keep_id, keep) = worktree_thread(&repo, "feat/keep-prune");
+    let (gone_id, gone) = worktree_thread(&repo, "feat/gone-prune");
+    let keep_record = record_path(&keep.path).unwrap();
+    let gone_record = record_path(&gone.path).unwrap();
+    let unrelated = gone_record.parent().unwrap().join(".unrelated.json");
+    std::fs::write(&unrelated, r#"{"not":"a worktree record"}"#).unwrap();
+
+    std::fs::remove_dir_all(&gone.path).unwrap();
+    assert!(gone_record.is_file());
+
+    let said = crate::manage::threads::prune_worktrees(&repo).unwrap();
+    let gone_name = gone_record.file_name().unwrap().to_string_lossy();
+    assert!(
+        said.contains(gone_name.as_ref()),
+        "expected pruned record name in output: {said}"
+    );
+    assert!(!gone_record.exists());
+    assert!(keep.path.is_dir());
+    assert!(keep_record.is_file());
+    assert!(unrelated.is_file());
+    assert!(of_session(&gone_id).is_none());
+    assert_eq!(
+        crate::sessions::load_session_workspace(&gone_id)
+            .unwrap()
+            .cwd,
+        repo
+    );
+    assert!(of_session(&keep_id).is_some());
+
+    let _ = std::fs::remove_file(&unrelated);
+    let _ = remove(&keep.path, true);
+}
