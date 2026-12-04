@@ -22,6 +22,7 @@ impl PriceTable {
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn parse(text: &str) -> Result<Self, String> {
         Ok(Self {
             catalog: Catalog::parse(text)?,
