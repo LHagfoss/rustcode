@@ -888,7 +888,7 @@ async function perform(
       return answer.error ? answer : { ...answer, ...machineFields(machine) };
     }
     case "list_machines":
-      return listMachines(call.probe, callerHost);
+      return listMachines(call.probe, callerHost, call.stats);
     case "run_machine_command": {
       const machine = checkedMachine(call.machine, callerHost);
       if (isFailure(machine)) return failureJson(machine);
