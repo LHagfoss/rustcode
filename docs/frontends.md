@@ -12,7 +12,8 @@ frontend carries only its own rendering and input code.
 | Desktop (Tauri, React) | `apps/desktop` | spawns `rc --acp` (ACP over stdio) |
 | ACP | in-tree (`engine/src/acp.rs`, driven by the CLI) | same crate |
 | Daemon / headless | in-tree (`engine/src/daemon/`, `rc daemon`) | same crate |
-| Mobile | remote only — see `docs/mobile.md` | JSON protocol, never links Rust |
+| Mobile (web app) | `apps/desktop/src/mobile/` served by a hub | ACP over the hub's WebSocket (`/app/acp`), same code as the desktop's |
+| Mobile (Expo) | `apps/mobile` | remote only — see `docs/mobile.md` | JSON protocol, never links Rust |
 
 The experimental `rc serve` command is the TCP transport for remote
 frontends. It drives `rustcode::controller` and is documented in
