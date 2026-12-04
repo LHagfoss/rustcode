@@ -26,6 +26,7 @@ use tokio_util::sync::CancellationToken;
 
 use rustcode_core::ChatMessage;
 
+mod machines;
 mod thread_reads;
 
 /// One `read_session` page, as the app pages it.
@@ -240,6 +241,7 @@ fn thread_usage(session_id: &str, args: &Value) -> Value {
         group_by: text("group_by"),
         project,
         utc_offset_minutes: None,
+        sections: super::usage_sections(args),
     };
     match crate::acp::data::usage(request) {
         Ok(mut answer) => {
@@ -1033,7 +1035,8 @@ fn unknown_platform() -> String {
 /// (no token is sent): a machine with a route that answers is `reachable`,
 /// else `offline`. Reachable is not connected: pairing is only checked by the
 /// app.
-async fn list_machines(_args: &Value) -> Value {
+async fn list_machines(args: &Value) -> Value {
+    let with_stats = args.get("stats").and_then(Value::as_bool).unwrap_or(false);
     let mut local_row = json!({
         "id": LOCAL_MACHINE_ID,
         "name": local_name(),
@@ -1050,6 +1053,9 @@ async fn list_machines(_args: &Value) -> Value {
     }
     let now = chrono::Utc::now();
     local_row["capacity"] = crate::fleet::capacity::Capacity::measure(now).row(now);
+    if with_stats {
+        local_row["stats"] = machines::local_stats();
+    }
     let fleet = crate::config::get_config_dir()
         .map(|dir| crate::fleet::Fleet::load(&dir))
         .unwrap_or_default();
@@ -1087,6 +1093,56 @@ async fn list_machines(_args: &Value) -> Value {
                 "no saved route answered a TCP connect"
             });
         }
+        if with_stats {
+            row["stats"] = if reachable {
+                machines::stats(
+                    "unauthenticated",
+                    "it answered a TCP connect and this engine sent no token, so its store was not read",
+                )
+            } else {
+                machines::stats(
+                    "unreachable",
+                    "it is not reachable, so its numbers are unknown",
+                )
+            };
+        }
+        let capacity = reported(&machine.host_id);
+        let route_facts: Vec<machines::RouteFacts> = machine
+            .routes
+            .iter()
+            .zip(routes.iter())
+            .map(|(saved_route, row)| machines::RouteFacts {
+                kind: saved_route.kind.as_str(),
+                address: saved_route.address.as_str(),
+                outcome: row["probe"]["result"].as_str(),
+                latency_ms: row["probe"]["latency_ms"].as_u64(),
+                tested_at: row["probe"]["tested_at"].as_str(),
+                last_connected_at: machine.last_connected_at.as_deref(),
+            })
+            .collect();
+        let facts = machines::MachineFacts {
+            listed: machines::Listed::Paired,
+            paused: machine.paused,
+            routes: route_facts,
+            probed: true,
+            last_connected_at: machine.last_connected_at.as_deref(),
+            capacity: None,
+        };
+        if let Value::Object(dimensions) = machines::dimensions(&facts, now) {
+            for (name, value) in dimensions {
+                row[name] = value;
+            }
+        }
+        if let Some(capacity) = capacity {
+            row["analytics"] = json!({
+                "state": if capacity["stale"] == json!(true) { "stale" } else { "fresh" },
+                "as_of": capacity["at"],
+                "age_secs": capacity["age_secs"],
+                "reason": "its own capacity report, which an unreachable machine cannot refresh",
+            });
+            row["capacity"] = capacity;
+        }
+        let _ = &machine.host_id;
         if machine.paused {
             row["paused"] = json!(true);
         }
@@ -1126,6 +1182,22 @@ async fn list_machines(_args: &Value) -> Value {
                 "platform": peer.platform,
                 "state": "known",
             });
+            let last_seen = peer
+                .last_seen_at
+                .map(|seen| seen.to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
+            let facts = machines::MachineFacts {
+                listed: machines::Listed::FleetOnly,
+                paused: false,
+                routes: Vec::new(),
+                probed: false,
+                last_connected_at: last_seen.as_deref(),
+                capacity: None,
+            };
+            if let Value::Object(dimensions) = machines::dimensions(&facts, now) {
+                for (name, value) in dimensions {
+                    row[name] = value;
+                }
+            }
             if let Some(version) = peer.version {
                 row["version"] = json!(version);
             }
@@ -1138,8 +1210,17 @@ async fn list_machines(_args: &Value) -> Value {
             if let Some(capacity) = peer.capacity {
                 row["capacity"] = capacity.row(now);
             }
+            if with_stats {
+                row["stats"] = machines::stats(
+                    "unauthorized",
+                    "this computer has no pairing for it, so its store is not readable here",
+                );
+            }
             rows.push(row);
         }
+    }
+    if with_stats && let Some(rows) = answer["machines"].as_array() {
+        answer["fleet"] = machines::fleet(rows);
     }
     answer
 }

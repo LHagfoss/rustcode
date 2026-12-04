@@ -3685,3 +3685,455 @@ fn tool_failure_rates_ranks_harness_tools_separately_from_other() {
         ]
     );
 }
+
+/// A store whose two turns ran at the same time on one thread, one with its
+/// phases recorded and one without, plus a legacy turn and a second thread
+/// naming the same pull request.
+fn analytics_store(dir: &Path) -> PathBuf {
+    let path = dir.join(DATA_FILE);
+    let connection = open(&path).unwrap();
+    for (id, project) in [("a", "/repo/a"), ("b", "/repo/a")] {
+        upsert_thread(
+            &connection,
+            &ThreadRow {
+                id: id.to_owned(),
+                title: Some(format!("Thread {id}")),
+                project: Some(project.to_owned()),
+                cwd: Some(project.to_owned()),
+                harness: Some("codex".to_owned()),
+                model: Some("gpt-6-luna".to_owned()),
+                parent_id: (id == "b").then(|| "a".to_owned()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    }
+    let call =
+        |name: &str, success: Option<bool>, exit: Option<i64>, kind: Option<&str>| ToolCallRow {
+            tool_name: name.to_owned(),
+            success,
+            exit_code: exit,
+            error_kind: kind.map(str::to_owned),
+            command_name: (name == "execute").then(|| "cargo".to_owned()),
+            ..Default::default()
+        };
+    write_turn(
+        &connection,
+        &TurnRow {
+            thread_id: "a".to_owned(),
+            started_at: "2026-11-01T10:00:00Z".to_owned(),
+            finished_at: Some("2026-11-01T11:00:00Z".to_owned()),
+            harness: Some("codex".to_owned()),
+            model: Some("gpt-6-luna".to_owned()),
+            status: "completed".to_owned(),
+            duration_ms: Some(3_600_000),
+            time_to_first_token_ms: Some(2_000),
+            model_time_ms: Some(60_000),
+            tool_time_ms: Some(30_000),
+            tool_calls: vec![
+                call("execute", Some(true), Some(0), None),
+                call("execute", Some(true), Some(1), None),
+                call("read", Some(false), None, Some("PermissionDenied")),
+                call("other", Some(false), None, Some("Cancelled")),
+                call("execute", Some(false), Some(124), Some("CommandFailed")),
+                call("other", Some(false), None, Some("CommandFailed")),
+                call("other", None, None, None),
+            ],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    write_turn(
+        &connection,
+        &TurnRow {
+            thread_id: "a".to_owned(),
+            started_at: "2026-11-01T10:30:00Z".to_owned(),
+            finished_at: Some("2026-11-01T11:30:00Z".to_owned()),
+            harness: Some("codex".to_owned()),
+            model: Some("gpt-6-luna".to_owned()),
+            status: "failed".to_owned(),
+            duration_ms: Some(3_600_000),
+            model_time_ms: Some(120_000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    write_turn(
+        &connection,
+        &TurnRow {
+            thread_id: "a".to_owned(),
+            started_at: "2026-11-02T10:00:00Z".to_owned(),
+            harness: Some("codex".to_owned()),
+            status: "completed".to_owned(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    for thread in ["a", "b"] {
+        connection
+            .execute(
+                "INSERT INTO thread_outcomes (thread_id, repo, pr_number, state, first_seen_at, updated_at)
+                 VALUES (?1, 'x/y', 12, 'merged', '2026-11-01T10:00:00Z', '2026-11-01T10:00:00Z')",
+                [thread],
+            )
+            .unwrap();
+    }
+    path
+}
+
+fn sections(path: &Path, wanted: &[&str]) -> Value {
+    let wanted: Vec<String> = wanted.iter().map(|name| (*name).to_owned()).collect();
+    let answer = turn_stats::sections(path, None, GroupBy::Harness, None, 0, &wanted).unwrap();
+    serde_json::to_value(answer).unwrap()
+}
+
+/// A store with one turn from an inclusive counter (Codex), one from an
+/// exclusive one (Claude Code) that also reported a cost, and one recorded
+/// before any counter.
+fn usage_norm_store(dir: &Path) -> PathBuf {
+    let path = dir.join(DATA_FILE);
+    let connection = open(&path).unwrap();
+    upsert_thread(
+        &connection,
+        &ThreadRow {
+            id: "t".to_owned(),
+            title: Some("Thread".to_owned()),
+            project: Some("/repo/a".to_owned()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let turn =
+        |started_at: &str, harness: &str, model: &str, input, cached, write, output, cost| {
+            TurnRow {
+                thread_id: "t".to_owned(),
+                started_at: started_at.to_owned(),
+                harness: Some(harness.to_owned()),
+                model: Some(model.to_owned()),
+                status: "completed".to_owned(),
+                input_tokens: input,
+                cached_tokens: cached,
+                cache_write_tokens: write,
+                output_tokens: output,
+                cost_usd: cost,
+                ..Default::default()
+            }
+        };
+    write_turn(
+        &connection,
+        &turn(
+            "2026-11-01T10:00:00Z",
+            "codex",
+            "gpt-6.2-sol",
+            Some(1000),
+            Some(400),
+            None,
+            Some(100),
+            None,
+        ),
+    )
+    .unwrap();
+    write_turn(
+        &connection,
+        &turn(
+            "2026-11-01T11:00:00Z",
+            "claude-code",
+            "opus",
+            Some(600),
+            Some(400),
+            Some(30),
+            Some(100),
+            Some(0.5),
+        ),
+    )
+    .unwrap();
+    write_turn(
+        &connection,
+        &turn(
+            "2026-11-01T12:00:00Z",
+            "codex",
+            "gpt-6.2-sol",
+            None,
+            None,
+            None,
+            None,
+            None,
+        ),
+    )
+    .unwrap();
+    path
+}
+
+#[test]
+fn an_inclusive_input_counter_is_not_added_to_its_own_cache_reads() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = usage_norm_store(dir.path());
+    let tokens = &sections(&path, &["tokens"])["tokens"];
+    let codex = tokens["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["harness"] == json!("codex"))
+        .unwrap();
+    assert_eq!(codex["uncached_input"], json!(600));
+    assert_eq!(codex["cached_read"], json!(400));
+    assert_eq!(codex["cache_write"], json!("not_applicable"));
+    assert_eq!(codex["cost_usd"], json!("unknown"));
+    assert_eq!(codex["turns"], json!(2));
+    assert_eq!(codex["counted"]["uncached_input"], json!(1));
+    assert_eq!(codex["unknown"]["uncached_input"], json!(1));
+
+    let claude = tokens["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["harness"] == json!("claude-code"))
+        .unwrap();
+    assert_eq!(claude["uncached_input"], json!(600));
+    assert_eq!(claude["cached_read"], json!(400));
+    assert_eq!(claude["cache_write"], json!(30));
+    assert_eq!(claude["cost_usd"], json!(0.5));
+    assert_eq!(
+        claude["reasons"]["reasoning"],
+        json!("the harness reported no reasoning count")
+    );
+}
+
+#[test]
+fn the_counters_a_harness_does_not_have_say_so_rather_than_zero() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = usage_norm_store(dir.path());
+    let tokens = &sections(&path, &["tokens"])["tokens"];
+    let totals = &tokens["totals"];
+    assert_eq!(totals["uncached_input"], json!(1200));
+    assert_eq!(totals["cached_read"], json!(800));
+    assert_eq!(totals["not_applicable"]["cache_write"], json!(2));
+    assert_eq!(totals["unknown"]["cost_usd"], json!(2));
+    let codex = tokens["semantics"]["harnesses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["harness"] == json!("codex"))
+        .unwrap();
+    assert_eq!(codex["input"], json!("input counts cached reads"));
+    assert_eq!(codex["cache_write"], json!("not_applicable"));
+    assert!(
+        tokens["semantics"]["unlisted"]
+            .as_str()
+            .unwrap()
+            .contains("unverified")
+    );
+}
+
+const PRICES: &str = r#"
+source = "https://platform.openai.com/docs/pricing"
+as_of = "2026-12-01"
+
+[models."gpt-6.2-sol"]
+input = 1.25
+cached_input = 0.125
+output = 10.0
+
+[[models."claude-opus-5.5".versions]]
+effective_from = "2026-11-01"
+input = 5.0
+output = 25.0
+
+[aliases]
+opus = "claude-opus-5.5"
+"#;
+
+#[test]
+fn a_price_file_beside_the_store_estimates_and_never_claims_a_charge() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = usage_norm_store(dir.path());
+    std::fs::write(dir.path().join("prices.toml"), PRICES).unwrap();
+    let tokens = &sections(&path, &["tokens"])["tokens"];
+    let row = |harness: &str| {
+        tokens["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["harness"] == json!(harness))
+            .unwrap()
+            .clone()
+    };
+    let codex = row("codex");
+    let expected_codex = (600.0 * 1.25 + 400.0 * 0.125 + 100.0 * 10.0) / 1_000_000.0;
+    assert!(
+        (codex["estimated_api_equivalent_usd"].as_f64().unwrap() - expected_codex).abs() < 1e-12
+    );
+    assert_eq!(codex["priced_turns"], json!(1));
+    assert_eq!(codex["unpriced_turns"], json!(1));
+    assert_eq!(codex["unpriced_no_counters"], json!(1));
+    assert_eq!(codex["billed_usd"], json!("unknown"));
+    assert_eq!(codex["cost_usd"], json!("unknown"));
+
+    let claude = row("claude-code");
+    let expected_claude = (600.0 * 5.0 + 400.0 * 5.0 + 30.0 * 5.0 + 100.0 * 25.0) / 1_000_000.0;
+    assert!(
+        (claude["estimated_api_equivalent_usd"].as_f64().unwrap() - expected_claude).abs() < 1e-12
+    );
+    assert_eq!(
+        claude["cost_usd"],
+        json!(0.5),
+        "what the harness reported stands apart"
+    );
+
+    assert_eq!(tokens["pricing"]["as_of"], json!("2026-12-01"));
+    assert!(tokens["costs"].as_str().unwrap().contains("never merged"));
+}
+
+#[test]
+fn a_model_the_price_file_does_not_name_stays_unpriced() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = usage_norm_store(dir.path());
+    std::fs::write(
+        dir.path().join("prices.toml"),
+        PRICES.replace("[aliases]\nopus = \"claude-opus-5.5\"", ""),
+    )
+    .unwrap();
+    let tokens = &sections(&path, &["tokens"])["tokens"];
+    let claude = tokens["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["harness"] == json!("claude-code"))
+        .unwrap();
+    assert_eq!(claude["estimated_api_equivalent_usd"], json!("unknown"));
+    assert_eq!(claude["unpriced_models"]["opus"], json!(1));
+    assert_eq!(claude["cost_usd"], json!(0.5));
+}
+
+#[test]
+fn no_price_file_prices_nothing_and_says_where_one_goes() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = usage_norm_store(dir.path());
+    let tokens = &sections(&path, &["tokens"])["tokens"];
+    assert_eq!(
+        tokens["rows"][0]["estimated_api_equivalent_usd"],
+        json!("unknown")
+    );
+    assert_eq!(tokens["pricing"]["kind"], json!("unknown"));
+    assert!(
+        tokens["pricing"]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("prices.toml")
+    );
+}
+
+#[test]
+fn parallel_turns_report_the_span_they_cover_beside_their_sum() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = analytics_store(dir.path());
+    let answer = sections(&path, &["timing"]);
+    let row = &answer["timing"]["rows"][0];
+    assert_eq!(row["cumulative_ms"], json!(7_200_000));
+    assert_eq!(row["elapsed_union_ms"], json!(5_400_000));
+    assert!(
+        answer["timing"]["elapsed"]
+            .as_str()
+            .unwrap()
+            .contains("cumulative")
+    );
+}
+
+#[test]
+fn a_phase_nobody_measured_is_counted_and_never_a_vanishing_zero() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = analytics_store(dir.path());
+    let timing = &sections(&path, &["timing"])["timing"];
+    let row = &timing["rows"][0];
+    assert_eq!(row["turns"], json!(3));
+    assert_eq!(row["wall"]["sample"], json!(2));
+    assert_eq!(row["wall_missing"], json!(1));
+    assert_eq!(row["wall"]["p50_ms"], json!(3_600_000));
+    assert_eq!(row["tools"]["sample"], json!(1));
+    assert_eq!(timing["coverage"]["without_duration"], json!(1));
+    assert_eq!(timing["coverage"]["with_duration"], json!(2));
+}
+
+#[test]
+fn a_turn_that_mostly_waited_says_how_much_of_it_was_unmeasured() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = analytics_store(dir.path());
+    let timing = &sections(&path, &["timing"])["timing"];
+    let row = &timing["rows"][0];
+    assert_eq!(row["unmeasured"]["sample"], json!(1));
+    assert_eq!(row["unmeasured"]["p50_ms"], json!(3_510_000));
+    assert_eq!(row["completed"], json!(2));
+    assert_eq!(row["failed"], json!(1));
+    assert!(
+        timing["phases"]
+            .as_str()
+            .unwrap()
+            .contains("never assumed idle")
+    );
+}
+
+#[test]
+fn tool_failures_are_split_by_class_and_keep_their_own_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = analytics_store(dir.path());
+    let failures = &sections(&path, &["failures"])["failures"];
+    let row = &failures["rows"][0];
+    assert_eq!(row["calls"], json!(7));
+    assert_eq!(row["failed"], json!(6));
+    assert_eq!(row["classes"]["ok"], json!(1));
+    assert_eq!(row["classes"]["nonzero_exit"], json!(1));
+    assert_eq!(row["classes"]["rejected"], json!(1));
+    assert_eq!(row["classes"]["cancelled"], json!(1));
+    assert_eq!(row["classes"]["timeout"], json!(1));
+    assert_eq!(row["classes"]["error"], json!(1));
+    assert_eq!(row["classes"]["unknown"], json!(1));
+    let tools = row["tools"].as_array().unwrap();
+    assert!(
+        tools
+            .iter()
+            .any(|tool| tool["tool"].as_str().unwrap_or_default() == "execute command:cargo"),
+        "{tools:?}"
+    );
+    assert_eq!(failures["totals"]["failed"], json!(6));
+}
+
+#[test]
+fn one_pull_request_named_by_two_threads_counts_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = analytics_store(dir.path());
+    let delivery = &sections(&path, &["delivery"])["delivery"];
+    let row = &delivery["rows"][0];
+    assert_eq!(row["merged_prs"], json!(1));
+    assert_eq!(row["pull_requests"], json!(1));
+    assert_eq!(row["unmerged_pull_requests"], json!(0));
+    assert_eq!(delivery["delegation"]["orchestrated_children"], json!(1));
+    assert_eq!(
+        delivery["delegation"]["harness_native_subagents"],
+        json!("unknown")
+    );
+    assert_eq!(delivery["delivery"]["pushed"], json!("unknown"));
+}
+
+#[test]
+fn a_section_the_store_cannot_answer_says_which_ones_it_can() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = analytics_store(dir.path());
+    let refused = turn_stats::sections(
+        &path,
+        None,
+        GroupBy::Harness,
+        None,
+        0,
+        &["latency".to_owned()],
+    );
+    assert!(refused.unwrap_err().contains("timing"));
+    let by_day =
+        turn_stats::sections(&path, None, GroupBy::Day, None, 0, &["delivery".to_owned()]).unwrap();
+    let by_day = serde_json::to_value(by_day).unwrap();
+    assert!(
+        by_day["delivery"]["note"]
+            .as_str()
+            .unwrap()
+            .contains("no day")
+    );
+}

@@ -217,6 +217,23 @@ pub fn validate(name: &str, args: &Value) -> Result<(), String> {
                     ));
                 }
             }
+            match args.get("sections") {
+                None | Some(Value::Null) => {}
+                Some(Value::Array(sections)) => {
+                    for section in sections {
+                        let Some(name) = section.as_str() else {
+                            return Err("sections must be names".to_owned());
+                        };
+                        if !crate::data_store::turn_stats::SECTIONS.contains(&name) {
+                            return Err(format!(
+                                "sections must be from {:?}",
+                                crate::data_store::turn_stats::SECTIONS
+                            ));
+                        }
+                    }
+                }
+                Some(_) => return Err("sections must be an array of names".to_owned()),
+            }
             optional_name(args, "project")
         }
         QUERY_DATA => {
@@ -237,7 +254,7 @@ pub fn validate(name: &str, args: &Value) -> Result<(), String> {
             optional_name(args, "harness")?;
             optional_name(args, "model")
         }
-        LIST_MACHINES => optional_flag(args, "probe"),
+        LIST_MACHINES => optional_flag(args, "probe").and_then(|()| optional_flag(args, "stats")),
         RUN_MACHINE_COMMAND => {
             bounded_text(args, "command")?;
             match args.get("cwd") {

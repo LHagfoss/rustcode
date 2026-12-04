@@ -92,7 +92,7 @@ run_step "Rust file size caps" python3 scripts/check-rust-size.py
 run_step "Frontend seam" bash scripts/check-frontend-seam.sh
 run_step "Version consistency" bash scripts/ci-version-consistency.sh
 
-if has_match '^(Cargo\.(toml|lock)|rustcode/|harness/)'; then
+if has_match '^(Cargo\.(toml|lock)|rustcode/)'; then
   run_step "Rust formatting" cargo fmt --all -- --check
   if [ "$CARGO_CHECK_MODE" = "run" ] || { [ "$CARGO_CHECK_MODE" = "auto" ] && ! is_vps; }; then
     run_step "Rust workspace check" cargo check --workspace --tests

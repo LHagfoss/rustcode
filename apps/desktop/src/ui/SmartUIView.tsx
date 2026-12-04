@@ -5,6 +5,7 @@
 
 import { Dialog } from "radix-ui";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import type { JsonObject } from "../acp/jsonrpc";
 import { isTauri } from "../acp/transport";
 import { KEYBOARD_NAV, TAB_FOCUS_EVENT, tabMovesFocus } from "../lib/focusModality";
 import { openExternal, saveText } from "../lib/native";
@@ -27,6 +28,7 @@ import {
   StreamPump,
   Watchdog,
 } from "../smartui/host";
+import { LiveFeed, type LiveRequest } from "../smartui/live";
 import {
   buildPage,
   buildStreamPage,
@@ -49,6 +51,7 @@ import { joinSelection } from "../smartui/selection";
 import { expandShorthand } from "../smartui/shorthand";
 import { appendToComposer } from "../state/composerInsert";
 import { sendFromView, setSmartUi, toast, useApp } from "../state/store";
+import { connectionForThread } from "../state/threadMachines";
 import { Check, Code, Copy, Download, Maximize2, Play, Square, X } from "./icons";
 import { CodeBlock } from "./Markdown";
 import { copyText, cx, Pill, Tooltip } from "./primitives";
@@ -67,6 +70,29 @@ function currentTheme() {
     sans: cssVar("--font-sans"),
     mono: cssVar("--font-mono"),
   });
+}
+
+const LIVE_TICK = 250;
+const LIVE_TIMEOUT = 10_000;
+const LIVE_REFUSED =
+  "Live data reads every project, so it needs “Let agents read threads in other projects” in Settings › Delegation";
+
+/** A live source's read, on the engine of the computer the view's thread runs on. */
+function fetchLive(threadId: string, request: LiveRequest) {
+  const conn = connectionForThread(threadId);
+  if (!conn) return Promise.reject(new Error("the thread's computer is not connected"));
+  return conn.request(request.method, request.params as JsonObject, LIVE_TIMEOUT);
+}
+
+/** Whether the app's window is shown, so a view polls only while someone can look at it. */
+function useWindowShown() {
+  const [shown, setShown] = useState(() => document.visibilityState === "visible");
+  useEffect(() => {
+    const update = () => setShown(document.visibilityState === "visible");
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, []);
+  return shown;
 }
 
 /** The scroller around a view: an observer's margin only applies to its own root. */
@@ -173,6 +199,12 @@ export function SmartUIView({
     };
   }, [page, syncFrameFocusModality]);
   const autoRun = useRef(new AutoRun());
+  const liveFeed = useRef<LiveFeed | null>(null);
+  const threadOpen = useApp((s) => s.selectedId === threadId);
+  const windowShown = useWindowShown();
+  const liveActive = inView && threadOpen && windowShown;
+  const liveActiveNow = useRef(liveActive);
+  liveActiveNow.current = liveActive;
   // Each start or stop outdates a start still waiting on Chart.js or the shell.
   const attempt = useRef(0);
   const starting = useRef(false);
@@ -373,11 +405,26 @@ export function SmartUIView({
           target.contentWindow?.postMessage({ rc: page.token, type: "selection", ...part }, "*"),
         )
       : null;
+    const feed =
+      page.stream || !threadId
+        ? null
+        : new LiveFeed(
+            (request) => fetchLive(threadId, request),
+            (answer) => frame.current?.contentWindow?.postMessage({ rc: page.token, ...answer }, "*"),
+            () => (useApp.getState().readAcrossProjects ? null : LIVE_REFUSED),
+          );
+    liveFeed.current = feed;
+    feed?.setActive(liveActiveNow.current, Date.now());
     const onMessage = (event: MessageEvent) => {
       const data = event.data as { rc?: string; type?: string; [k: string]: unknown } | null;
       if (!frame.current || event.source !== frame.current.contentWindow || data?.rc !== page.token) return;
       watchdog.sign(Date.now());
       switch (data.type) {
+        case "live-watch":
+        case "live-stop":
+        case "live-read":
+          feed?.receive(data, Date.now());
+          break;
         case "stream-ready":
           // The preview frame can take the fragment now, including the part it was built after.
           pump.current?.push(closeOpenTags(expandShorthand(latest.current)));
@@ -481,6 +528,7 @@ export function SmartUIView({
       }
     };
     window.addEventListener("message", onMessage);
+    const liveTick = feed ? setInterval(() => feed.tick(Date.now()), LIVE_TICK) : undefined;
     // Watchdogs: a page that never starts, or stops answering (a busy loop), is stopped.
     const watch = setInterval(() => {
       const verdict = watchdog.check(Date.now(), !document.hidden && autoRun.current.inView);
@@ -501,9 +549,16 @@ export function SmartUIView({
       window.removeEventListener("message", onMessage);
       selection?.leave();
       clearInterval(watch);
+      clearInterval(liveTick);
+      feed?.close();
+      if (liveFeed.current === feed) liveFeed.current = null;
       unTheme();
     };
   }, [page, threadId, heightKey, haltWith, sizeGate]);
+
+  useEffect(() => {
+    liveFeed.current?.setActive(liveActive, Date.now());
+  }, [liveActive]);
 
   // Out of sight for 30 s: torn down; it runs again when it comes back.
   useEffect(() => {

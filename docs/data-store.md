@@ -730,9 +730,71 @@ for an agent in a thread, forwarded through the app like `list_sessions`:
 
 | Tool | Args | Answer |
 | --- | --- | --- |
-| `thread_usage` | `{ since?, group_by?, project? }` — `group_by` is `harness` (default), `model`, `day`, `project` or `thread`; `since` is `YYYY-MM-DD` or `YYYY-MM`; `project` is an absolute path | `{ group_by, since, project, scope, rows, totals, truncated, note }`, each row with input, output, cached and cache-write tokens, `cost_usd`, `turns`, `turns_without_tokens`, `turns_without_any_tokens`, `turns_without_input_tokens`, `turns_without_output_tokens`, `turns_without_cached_tokens`, `turns_without_cache_write_tokens`, and `turns_without_cost`; a group that reported nothing keeps `NULL`, never a `0`, and a thread row also carries its `model` and `model_harness` (only when every turn ran the same harness and model, else `NULL`), `parent_id` and `parent_title` |
+| `thread_usage` | `{ since?, group_by?, project?, sections? }` — `group_by` is `harness` (default), `model`, `day`, `project`, `thread`, `account` or `machine`; `since` is `YYYY-MM-DD` or `YYYY-MM`; `project` is an absolute path; `sections` names `timing`, `failures`, `delivery` and/or `tokens` (below) | `{ group_by, since, project, scope, rows, totals, truncated, note }`, each row with input, output, cached and cache-write tokens, `cost_usd`, `turns`, `turns_without_tokens`, `turns_without_any_tokens`, `turns_without_input_tokens`, `turns_without_output_tokens`, `turns_without_cached_tokens`, `turns_without_cache_write_tokens`, and `turns_without_cost`; a group that reported nothing keeps `NULL`, never a `0`, and a thread row also carries its `model` and `model_harness` (only when every turn ran the same harness and model, else `NULL`), `parent_id` and `parent_title` |
 | `query_data` | `{ sql, limit? }`, one read-only statement, at most 1000 rows | `{ columns, rows, truncated }` through the guards above; its description lists the tables and their key columns, including `thread_links`, `provider_requests`, `harness_rpc_messages` and `operational_events`, so an agent needs no extra call |
 | `read_activity` | `{ session_id, after?, limit?, order? }` — `limit` 1..200 (default 50); `order` is `oldest` (default) or `newest`; pass `next` as `after` with the same order | `{ session_id, items, next, has_more, last_provider_error }`, one merged time-ordered list: `{ source: "event", at, type, fields }`, `{ source: "provider_request", at, provider, model, status_code, latency_ms, error_kind, input_tokens, output_tokens, cached_tokens, attempt }` and `{ source: "rpc_message", at, direction, kind, method, latency_ms, byte_size }`. Items are ordered by `(at, source, row id)`; `next` encodes the last one, so pages join with no gap and no repeat. Payload columns (`request_payload_json`, `response_summary_json`, `payload_json`) are never selected |
+
+## Timing, failures and delivery
+
+`thread_usage` with `sections` answers what a turn's wall time hides (issue
+4858). A turn's `duration_ms` is elapsed time, not compute: queueing, waiting
+for a person, retries, backoff, a sleep and a reconnect all sit inside it, so
+one 10 h 54 m turn and one 2 min turn are not the same kind of "duration" and
+an average over both means nothing.
+
+- **`timing`** reports `wall` and the work measured inside it (`model`,
+  `tools`, `to_first_token`) as `{ sum_ms, p50_ms, p95_ms, p99_ms, sample }`,
+  with `wall_missing` beside it. Percentiles are nearest rank. `unmeasured` is
+  `wall - model - tools`: the queueing, waiting, backoff, sleep or reconnect
+  that no phase recorded — reported as the rest of the wall time, never as
+  idle time. `cumulative_ms` adds every turn's wall time; `elapsed_union_ms`
+  is the span the turns really cover, with `elapsed_turns` saying how many
+  spans that came from, so turns that ran at the same time count once there
+  and twice in the sum. `outliers` keeps the slowest turns as traces.
+- **`failures`** splits tool calls by class — `ok`, `nonzero_exit` (the
+  command exited non-zero, which a caller often expects), `timeout` (exit 124
+  or 137), `rejected` (a person or the command policy refused it), `cancelled`
+  (the turn was interrupted), `error` and `unknown` — and keeps each call's own
+  identity beside its class: `tool`, plus `server:`, `command:` and
+  `harness_tool:` when the store recorded them. A call whose turn was not
+  recorded is left out rather than guessed at.
+- **`delivery`** counts linked pull requests against completed turns, deduped
+  by repository and number, so a thread that names the same pull request twice
+  counts once. `delivery.pushed` and `delivery.answered` are `unknown`: the
+  store keeps an answer as text and does not record a push. `delegation`
+  counts the child threads RustCode started; `harness_native_subagents` is
+  `unknown`, because no harness reports how many subagents it started. A pull
+  request hangs off a thread, not a day, so `group_by: "day"` answers the
+  note instead of a row.
+
+- **`tokens`** keeps each harness's raw counters exactly as it reported them
+  and answers the normalized ones beside them (issue 4855, and
+  `docs/harness-usage.md` for the per-adapter audit): `uncached_input`,
+  `cached_read`, `cache_write`, `output` and `reasoning`, each a number,
+  `"unknown"` or `"not_applicable"`, with `counted`, `unknown` and
+  `not_applicable` counting the turns behind each one and `reasons` saying why
+  a counter had no value. The point is comparability: Codex's `input` already
+  holds its cache reads and Claude Code's does not, so adding the raw columns
+  from both counts those reads twice. `semantics` carries the per-harness
+  table, and an adapter the table does not name is unverified on every field,
+  so its uncached input is `unknown` rather than a guess. Three costs sit
+  apart and are never merged: `cost_usd` is what a harness reported,
+  `estimated_api_equivalent_usd` is `prices.toml`'s rates applied to the
+  normalized counters (`"unknown"` with `unpriced_models` when the file does
+  not price a model, or `unpriced_no_counters` when the counters are missing),
+  and `billed_usd` is `"unknown"` because the store records no charge.
+  `pricing` says where the rates came from and when they were read.
+
+`group_by: "account"` and `group_by: "machine"` answer where the tokens were
+spent rather than who ran them: a turn's own `account` and `machine`, with an
+empty string for a turn recorded before either. They exist so coverage — how
+many turns have no cost, no input count, no cache-write count — can be read
+per account and per machine as well as per harness, model, project and day.
+
+Every section states its coverage: `timing.coverage` counts the turns read,
+the ones with a duration and the ones without, so a turn recorded before phase
+timing is refused a percentile rather than defaulted to `0`; `tokens` counts
+the turns behind every counter the same way.
 
 They are reads, so none asks the user. They follow **Let agents read threads
 in other projects** (Settings › Delegation, on by default), because the store
@@ -757,7 +819,8 @@ anyway.
 
 A shell has the same data without an app: `rc usage` and
 `rc data query`. The engine answers the app through
-`_rustcode/data/usage`, `_rustcode/data/query` and `_rustcode/data/activity`
+`_rustcode/data/usage` (whose `sections` carry the four above),
+`_rustcode/data/query` and `_rustcode/data/activity`
 (`engine/src/acp/data.rs`).
 
 ## Not in this store

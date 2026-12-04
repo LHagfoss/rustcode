@@ -513,10 +513,20 @@ describe("orchestration rules", () => {
       query: "",
       allProjects: false,
     });
-    expect(parseCall({ tool: "list_machines", args: {} })).toEqual({ tool: "list_machines", probe: false });
-    expect(parseCall({ tool: "list_machines", args: { probe: true } })).toEqual({
+    expect(parseCall({ tool: "list_machines", args: {} })).toEqual({
+      tool: "list_machines",
+      probe: false,
+      stats: false,
+    });
+    expect(parseCall({ tool: "list_machines", args: { probe: true, stats: "yes" } })).toEqual({
       tool: "list_machines",
       probe: true,
+      stats: false,
+    });
+    expect(parseCall({ tool: "list_machines", args: { stats: true } })).toEqual({
+      tool: "list_machines",
+      probe: false,
+      stats: true,
     });
     expect(parseCall({ tool: "list_projects", args: { machine: "gw-1" } })).toMatchObject({
       machine: "gw-1",
@@ -785,6 +795,15 @@ describe("orchestration rules", () => {
     expect(checkMessage(a, other, emptyBook(), false, true)).toBeNull();
     expect(checkMessage(a, a, emptyBook(), true, true)?.code).toBe("not_allowed");
     expect(checkMessage(a, undefined, emptyBook(), true, true)?.code).toBe("not_found");
+  });
+
+  test("parseCall carries the sections of a usage read and leaves the names to the engine", () => {
+    expect(
+      parseCall({ tool: "thread_usage", args: { group_by: "harness", sections: ["timing"] } }),
+    ).toMatchObject({ tool: "thread_usage", groupBy: "harness", sections: ["timing"] });
+    expect(parseCall({ tool: "thread_usage", args: { sections: "timing" } })).toEqual({
+      tool: "thread_usage",
+    });
   });
 
   test("parseCall reads the paging and filter fields of a listing, refusing what cannot run", () => {

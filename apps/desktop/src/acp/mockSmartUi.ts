@@ -479,16 +479,27 @@ export const MOCK_FINDINGS_SHORTHAND = [
   "```\n",
 ];
 
+/** A view with live numbers: a stat and a table the app refreshes while the view is seen. */
+export const MOCK_LIVE = [
+  "Tool calls, refreshed every second while this view is on screen.\n\n",
+  "```rustcode-ui v1\n<title>Live tool calls</title>\n",
+  '<div class="rc-stats"><div class="rc-stat"><div class="rc-stat-value rc-num" data-rc-live="SELECT count(*) AS calls FROM tool_calls" data-rc-every="1">…</div><div class="rc-stat-label">Tool calls</div></div></div>\n',
+  '<table class="rc-table" data-rc-live="SELECT tool_name, failures, calls FROM tool_calls GROUP BY tool_name" data-rc-every="5"></table>\n',
+  "```\n",
+];
+
 /** The catalog replies by prompt: "catalog review", "catalog dashboard", "catalog trend", "catalog form", or any other "catalog". */
 export const catalogReply = (prompt: string): string[] | undefined =>
-  /\bcatalog review\b/i.test(prompt)
-    ? MOCK_FINDINGS_SHORTHAND
-    : /\bcatalog dashboard\b/i.test(prompt)
-      ? MOCK_DASH_SHORTHAND
-      : /\bcatalog form\b/i.test(prompt)
-        ? MOCK_FORM
-        : /\bcatalog trend\b/i.test(prompt)
-          ? MOCK_CHARTS_SHORTHAND
-          : /\bcatalog\b/i.test(prompt)
-            ? MOCK_CATALOG
-            : undefined;
+  /\blive data\b/i.test(prompt)
+    ? MOCK_LIVE
+    : /\bcatalog review\b/i.test(prompt)
+      ? MOCK_FINDINGS_SHORTHAND
+      : /\bcatalog dashboard\b/i.test(prompt)
+        ? MOCK_DASH_SHORTHAND
+        : /\bcatalog form\b/i.test(prompt)
+          ? MOCK_FORM
+          : /\bcatalog trend\b/i.test(prompt)
+            ? MOCK_CHARTS_SHORTHAND
+            : /\bcatalog\b/i.test(prompt)
+              ? MOCK_CATALOG
+              : undefined;

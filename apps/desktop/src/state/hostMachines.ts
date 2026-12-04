@@ -379,21 +379,197 @@ function withCapacity(machine: MachineRef): JsonObject {
   return row ? { capacity: row } : {};
 }
 
+/** One route's last test, as `list_machines` reports it. */
+function routeRows(saved: Machine | undefined): JsonObject[] {
+  return (saved?.routes ?? []).map((route) => ({
+    kind: route.kind,
+    address: route.address,
+    encrypted: route.encrypted,
+    state: route.probe ? (route.probe.outcome === "reachable" ? "reachable" : "unreachable") : "unknown",
+    outcome: route.probe?.outcome ?? null,
+    ...(route.probe?.latencyMs == null ? {} : { latency_ms: route.probe.latencyMs }),
+    last_probe: route.probe?.at ?? null,
+    last_connected: saved?.lastConnectedAt ?? null,
+  }));
+}
+
+/**
+ * Registration, reachability, authentication, actionability and analytics
+ * freshness as five answers rather than one state (issue 4857): an agent that
+ * reads only `state` cannot tell a machine that is reachable and current from
+ * one that is listed in a file and whose numbers are weeks old. Nothing that
+ * was not checked is reported as `false` or `0`.
+ */
+function machineDimensions(input: {
+  machine: MachineRef;
+  saved: Machine | undefined;
+  connected: boolean;
+}): JsonObject {
+  const { machine, saved, connected } = input;
+  const here = !machine.host;
+  const revoked = saved?.state === "needsPairing";
+  const routes = routeRows(saved);
+  const reachable = routes.some((route) => route.state === "reachable");
+  const checked = routes.filter((route) => route.state !== "unknown");
+  const reachability = here
+    ? { state: "reachable", reason: "this app runs on this computer" }
+    : connected
+      ? { state: "reachable", reason: "its connection to this app is open" }
+      : routes.length === 0
+        ? {
+            state: "unknown",
+            reason: "it has no saved route, so nothing was tested: this is not evidence that it is down",
+          }
+        : reachable
+          ? { state: "reachable", reason: "a saved route answered on its last test" }
+          : checked.length === routes.length
+            ? { state: "unreachable", reason: "every saved route was tested and none answered" }
+            : {
+                state: "unknown",
+                reason: "not every saved route has been tested since it was added",
+              };
+  const capacity = capacityRow(
+    machine.host
+      ? useFleet.getState().entries.find((entry) => entry.hostId === machine.id)?.capacity
+      : useFleet.getState().host?.capacity,
+  );
+  return {
+    registration: {
+      state: here ? "this_computer" : "paired",
+      source: here ? "this app" : "machines.json",
+      reason: here ? "this app runs on this computer" : "the user paired it on this computer",
+      ...(saved?.paused ? { paused: true } : {}),
+    },
+    reachability: { ...reachability, probed: false, routes },
+    authentication: here
+      ? { state: "authenticated", reason: "this app runs on this computer" }
+      : connected
+        ? { state: "authenticated", reason: "its connection to this app is open" }
+        : revoked
+          ? {
+              state: "unauthenticated",
+              reason: "it no longer accepts this computer's token: pair it again",
+            }
+          : {
+              state: "unknown",
+              reason: "it is not connected, so no token was accepted or refused in this answer",
+            },
+    actionable: here
+      ? { state: true, reason: "this app acts on this computer" }
+      : connected && !revoked
+        ? { state: true, reason: "its connection to this app is open" }
+        : revoked
+          ? { state: false, reason: "it refused the pairing", needs: "pairing it again" }
+          : {
+              state: null,
+              reason: "it is not connected, so an action cannot be sent to it in this answer",
+              needs: "the machine reachable and its connection open",
+            },
+    analytics: capacity
+      ? {
+          state: capacity.stale ? "stale" : "fresh",
+          as_of: capacity.at ?? null,
+          age_secs: typeof capacity.age_secs === "number" ? capacity.age_secs : 0,
+          reason: "its own capacity report, which an unreachable machine cannot refresh",
+        }
+      : {
+          state: "unknown",
+          as_of: saved?.lastConnectedAt ?? null,
+          reason: "it has published no capacity report, so its numbers are unknown rather than zero",
+        },
+  };
+}
+
+/**
+ * What one machine holds, and whether this app could read it at all: a thread,
+ * project, turn and cost count with the day each was read, or `unknown` with
+ * the reason it was not (issue 4857). An unreachable machine is uncovered, and
+ * no total here ever treats that as zero.
+ */
+async function machineStats(
+  machine: MachineRef,
+  seen: { reachable: boolean; authenticated: boolean; threads: number; projects: number },
+): Promise<JsonObject> {
+  const unknown = (coverage: string, reason: string): JsonObject => ({
+    stats: {
+      coverage,
+      reason,
+      as_of: null,
+      threads: "unknown",
+      projects: "unknown",
+      turns: "unknown",
+      cost_usd: "unknown",
+    },
+  });
+  if (!seen.reachable) {
+    return unknown("unreachable", "it is not connected, so this app read none of its numbers");
+  }
+  if (!seen.authenticated) {
+    return unknown("unauthenticated", "it has not accepted this computer's token");
+  }
+  if (!useApp.getState().readAcrossProjects) {
+    return unknown(
+      "unauthorized",
+      "Settings › Delegation › read threads in other projects is off, so its usage is not readable here",
+    );
+  }
+  const answer = await threadUsageOn(machine, { groupBy: "day" });
+  if (answer.error) {
+    return unknown("unauthorized", String(answer.error));
+  }
+  const rows = Array.isArray(answer.rows) ? (answer.rows as JsonObject[]) : [];
+  const days = rows
+    .map((row) => str(row.day))
+    .filter((day): day is string => !!day)
+    .sort();
+  const turns = rows.reduce((sum, row) => sum + (typeof row.turns === "number" ? row.turns : 0), 0);
+  const costs = rows.map((row) => (typeof row.cost_usd === "number" ? row.cost_usd : null));
+  const cost = costs.some((value) => value !== null)
+    ? costs.reduce<number>((sum, value) => sum + (value ?? 0), 0)
+    : "unknown";
+  return {
+    stats: {
+      coverage: "included",
+      reason: "its store answered this app, by day",
+      as_of: days[days.length - 1] ?? null,
+      threads: seen.threads,
+      projects: seen.projects,
+      turns,
+      cost_usd: cost,
+    },
+  };
+}
+
 /**
  * A machine as `list_machines` describes it: what it is, where it stands and
  * why, how busy it is, and what it has to run a thread with and in. An agent
  * choosing where to delegate reads this once instead of calling
  * `list_harnesses` and `list_projects` on every machine.
  */
-async function machineEntry(machine: MachineRef, callerHost: string = LOCAL_HOST): Promise<JsonObject> {
+async function machineEntry(
+  machine: MachineRef,
+  callerHost: string = LOCAL_HOST,
+  stats = false,
+): Promise<JsonObject> {
   const saved = useMachines.getState().machines.find((m) => m.id === machine.id);
   const connected = !!connectionFor(machine.host);
   const state = machineState(saved, connected);
   const version = machine.host ? (saved?.version ?? null) : await localAppVersion();
   const st = useApp.getState();
+  const dimensions = machineDimensions({ machine, saved, connected });
   const threads = st.sessions.filter((x) => (x.host ?? LOCAL_HOST) === machine.host);
   const running = threads.filter((x) => isRunning(st.threads[x.id]) || x.status === "running").length;
   const waiting = threads.reduce((n, x) => n + (st.threads[x.id]?.permissions.length ?? 0), 0);
+  const projects = await machineProjectRows(machine, connected);
+  const authenticated = (dimensions.authentication as JsonObject | undefined)?.state === "authenticated";
+  const statsRow = stats
+    ? await machineStats(machine, {
+        reachable: machine.host === "" || connected,
+        authenticated,
+        threads: threads.length,
+        projects: projects.length,
+      })
+    : {};
   return {
     id: machine.id,
     // The reported name stays here, so a client that never heard of the local
@@ -409,6 +585,7 @@ async function machineEntry(machine: MachineRef, callerHost: string = LOCAL_HOST
     ...withCapacity(machine),
     ...(machine.host === callerHost ? { current: true } : {}),
     state,
+    ...dimensions,
     // Why it is not connected, in the words Settings › Machines shows, as a word to branch on
     // (`cause`), and when it tries again.
     ...(!connected && machine.host
@@ -444,7 +621,8 @@ async function machineEntry(machine: MachineRef, callerHost: string = LOCAL_HOST
     running_threads: running,
     pending_requests: waiting,
     harnesses: await machineHarnesses(machine),
-    projects: await machineProjectRows(machine, connected),
+    projects,
+    ...statsRow,
   };
 }
 
@@ -522,15 +700,40 @@ async function machineProjectRows(machine: MachineRef, connected: boolean): Prom
  * connected is tried again at once; the answer then says whether it came up,
  * or why not.
  */
-export async function listMachines(probe = false, callerHost: string = LOCAL_HOST): Promise<JsonObject> {
+export async function listMachines(
+  probe = false,
+  callerHost: string = LOCAL_HOST,
+  stats = false,
+): Promise<JsonObject> {
   const probed = probe ? await probeMachineRoutes() : undefined;
   if (probe) await reconnectMachines();
   const local = localMachine();
-  const machines = [local, ...useMachines.getState().machines.map(machineRef)];
+  const saved = useMachines.getState().machines;
+  const seen = new Set([local.id]);
+  const machines = [
+    local,
+    ...saved.map(machineRef).filter((machine) => !seen.has(machine.id) && seen.add(machine.id)),
+  ];
+  const rows = await Promise.all(machines.map((entry) => machineEntry(entry, callerHost, stats)));
   return {
     current: callerHost || local.id,
-    machines: await Promise.all(machines.map((entry) => machineEntry(entry, callerHost))),
+    machines: rows,
     ...(probed === undefined ? {} : { probed }),
+    ...(stats ? { fleet: fleetCoverage(rows) } : {}),
+  };
+}
+
+/** What a fleet-wide figure covers, machine by machine, so nobody adds an unknown as 0. */
+function fleetCoverage(rows: JsonObject[]): JsonObject {
+  const count = (coverage: string) =>
+    rows.filter((row) => (row.stats as JsonObject | undefined)?.coverage === coverage).length;
+  return {
+    machines: rows.length,
+    included: count("included"),
+    unreachable: count("unreachable"),
+    unauthenticated: count("unauthenticated"),
+    unauthorized: count("unauthorized"),
+    note: "a figure covers the included machines only: an unreachable, unauthenticated or unauthorized machine is uncovered, and its usage is unknown rather than 0",
   };
 }
 
@@ -589,7 +792,7 @@ export async function runMachineCommand(
  */
 export async function threadUsageOn(
   machine: MachineRef,
-  call: { since?: string; groupBy?: string; project?: string },
+  call: { since?: string; groupBy?: string; project?: string; sections?: string[] },
 ): Promise<JsonObject> {
   if (!machine.host) {
     return failureJson(failure("invalid", "this computer's usage is read without `machine`"));
@@ -602,6 +805,7 @@ export async function threadUsageOn(
         ...(call.since ? { since: call.since } : {}),
         ...(call.groupBy ? { groupBy: call.groupBy } : {}),
         ...(call.project ? { project: call.project } : {}),
+        ...(call.sections ? { sections: call.sections } : {}),
       },
       30_000,
     );

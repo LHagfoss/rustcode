@@ -4,7 +4,7 @@ Follow the [repository instructions](../../AGENTS.md) when working in the engine
 
 ## What this is
 
-The root `rustcode` library crate (`Cargo.toml` declares `[lib] path = "rustcode/engine/src/lib.rs"`). It owns ACP, harness adapters, orchestration, storage, remote access, tools, and the opt-in built-in agent loop. It must never depend on terminal UI crates (`ratatui`, `crossterm`, `syntect`, `pulldown-cmark`): those belong exclusively in `harness/`.
+The root `rustcode` library crate (`Cargo.toml` declares `[lib] path = "rustcode/engine/src/lib.rs"`). It owns ACP, harness adapters, orchestration, storage, remote access, tools, and the opt-in built-in agent loop. It must never depend on terminal UI crates (`ratatui`, `crossterm`, `syntect`, `pulldown-cmark`): those belong exclusively in `rustcode/tui/`.
 
 ## Checks
 

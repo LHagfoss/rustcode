@@ -8,10 +8,10 @@ cd "$scratch"
 git init -q
 git config user.name CI
 git config user.email ci@example.test
-mkdir -p rustcode/cli harness apps/desktop/src-tauri
+mkdir -p rustcode/cli rustcode/tui apps/desktop/src-tauri
 printf 'version = "1.0.0"\n' > Cargo.toml
 printf 'version = "1.0.0"\n' > rustcode/cli/Cargo.toml
-printf 'version = "1.0.0"\n' > harness/Cargo.toml
+printf 'version = "1.0.0"\n' > rustcode/tui/Cargo.toml
 printf 'version = "1.0.0"\n' > Cargo.lock
 printf 'version = "1.0.0"\n' > apps/desktop/src-tauri/Cargo.lock
 printf '# Changelog\n' > CHANGELOG.md
@@ -21,7 +21,7 @@ base="$(git rev-parse HEAD)"
 
 printf 'version = "1.0.1"\n' > Cargo.toml
 printf 'version = "1.0.1"\n' > rustcode/cli/Cargo.toml
-printf 'version = "1.0.1"\n' > harness/Cargo.toml
+printf 'version = "1.0.1"\n' > rustcode/tui/Cargo.toml
 printf 'version = "1.0.1"\n' > Cargo.lock
 printf 'version = "1.0.1"\n' > apps/desktop/src-tauri/Cargo.lock
 printf '# Changelog\n1.0.1\n' > CHANGELOG.md
@@ -44,8 +44,8 @@ if bash "$script_dir/ci-version-only.sh" "$base"; then exit 1; fi
 echo 'ok - desktop lockfile dependency edits require compiled checks'
 
 git checkout -q HEAD~1
-mkdir -p harness/src
-printf 'fn main() {}\n' > harness/src/main.rs
+mkdir -p rustcode/tui/src
+printf 'fn main() {}\n' > rustcode/tui/src/main.rs
 git add .
 git commit -qm source
 if bash "$script_dir/ci-version-only.sh" "$base"; then exit 1; fi
@@ -53,10 +53,10 @@ echo 'ok - source edits require compiled checks'
 
 # The path-only mode the CI filter job uses before it has a diff.
 prefilter() { bash "$script_dir/ci-version-only.sh" --prefilter; }
-printf 'CHANGELOG.md\nCargo.toml\nCargo.lock\nrustcode/cli/Cargo.toml\nharness/Cargo.toml\napps/desktop/src-tauri/Cargo.lock\n' | prefilter
+printf 'CHANGELOG.md\nCargo.toml\nCargo.lock\nrustcode/cli/Cargo.toml\nrustcode/tui/Cargo.toml\napps/desktop/src-tauri/Cargo.lock\n' | prefilter
 echo 'ok - release metadata paths pass the prefilter'
 
-if printf 'CHANGELOG.md\nharness/src/main.rs\n' | prefilter; then exit 1; fi
+if printf 'CHANGELOG.md\nrustcode/tui/src/main.rs\n' | prefilter; then exit 1; fi
 echo 'ok - a source path fails the prefilter'
 
 if printf 'docs/readme.md\n' | prefilter; then exit 1; fi
@@ -68,9 +68,9 @@ echo 'ok - an empty path list fails the prefilter'
 # The version-consistency check a release PR runs instead of the test suite.
 consistency="$(mktemp -d)"
 trap 'rm -rf "$scratch" "$consistency"' EXIT
-mkdir -p "$consistency/harness" "$consistency/rustcode/cli" "$consistency/apps/desktop/src-tauri"
+mkdir -p "$consistency/rustcode/tui" "$consistency/rustcode/cli" "$consistency/apps/desktop/src-tauri"
 printf '[package]\nname = "rustcode"\nversion = "2.0.0"\n' > "$consistency/Cargo.toml"
-printf '[package]\nname = "rustcode-harness"\nversion = "2.0.0"\n' > "$consistency/harness/Cargo.toml"
+printf '[package]\nname = "rustcode-harness"\nversion = "2.0.0"\n' > "$consistency/rustcode/tui/Cargo.toml"
 printf '[package]\nname = "rustcode-cli"\nversion = "2.0.0"\n' > "$consistency/rustcode/cli/Cargo.toml"
 cat > "$consistency/Cargo.lock" <<'LOCK'
 [[package]]

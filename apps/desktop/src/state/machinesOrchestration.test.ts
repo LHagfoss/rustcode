@@ -351,6 +351,99 @@ describe("list_machines routes", () => {
     });
     expect(routes[1]).toMatchObject({ address: "100.90.16.237:17879", probe: null });
   });
+
+  test("registration, reachability, authentication, actionability and freshness stay apart", async () => {
+    const { conn } = recordingConnection();
+    watchMachineConnection(LINUX, conn);
+    const answer = await answerOrchestration({ sessionId: CALLER, tool: "list_machines", args: {} });
+    const machine = (answer.machines as JsonObject[])[1]!;
+    expect(machine).toMatchObject({
+      registration: { state: "paired", source: "machines.json" },
+      reachability: { state: "reachable", reason: "its connection to this app is open" },
+      authentication: { state: "authenticated" },
+      actionable: { state: true },
+      analytics: { state: "unknown", as_of: expect.any(String) },
+    });
+    expect((answer.machines as JsonObject[])[0]).toMatchObject({
+      registration: { state: "this_computer" },
+      actionable: { state: true },
+    });
+  });
+
+  test("a machine with no saved route is unknown rather than down, and not actionable", async () => {
+    watchMachineConnection(LINUX, null);
+    const saved = useMachines.getState().machines;
+    useMachines.setState({
+      machines: saved.map((m) => (m.id === LINUX ? { ...m, state: "offline", routes: [] } : m)),
+    });
+    try {
+      const answer = await answerOrchestration({ sessionId: CALLER, tool: "list_machines", args: {} });
+      const machine = (answer.machines as JsonObject[])[1]!;
+      expect(machine.reachability).toMatchObject({ state: "unknown" });
+      expect(String((machine.reachability as JsonObject).reason)).toContain("not evidence");
+      expect(machine.authentication).toMatchObject({ state: "unknown" });
+      expect((machine.actionable as JsonObject).state).toBeNull();
+      expect(String((machine.actionable as JsonObject).needs)).toContain("connection open");
+    } finally {
+      useMachines.setState({ machines: saved });
+    }
+  });
+
+  test("with stats, each machine says what it covers and an unreadable one is not a zero", async () => {
+    watchMachineConnection(LINUX, null);
+    const saved = useMachines.getState().machines;
+    useMachines.setState({
+      machines: saved.map((m) => (m.id === LINUX ? { ...m, state: "offline", routes: [] } : m)),
+    });
+    try {
+      const answer = await answerOrchestration({
+        sessionId: CALLER,
+        tool: "list_machines",
+        args: { stats: true },
+      });
+      const machines = answer.machines as JsonObject[];
+      expect(machines[0]!.stats).toMatchObject({
+        coverage: "unauthorized",
+        turns: "unknown",
+        cost_usd: "unknown",
+      });
+      expect(machines[1]!.stats).toMatchObject({
+        coverage: "unreachable",
+        threads: "unknown",
+        turns: "unknown",
+        cost_usd: "unknown",
+      });
+      expect(answer.fleet).toMatchObject({ machines: 2, included: 0, unreachable: 1, unauthorized: 1 });
+      expect(String((answer.fleet as JsonObject).note)).toContain("unknown rather than 0");
+    } finally {
+      useMachines.setState({ machines: saved });
+    }
+  });
+
+  test("stats are not read unless asked for", async () => {
+    const { conn } = recordingConnection();
+    watchMachineConnection(LINUX, conn);
+    const answer = await answerOrchestration({ sessionId: CALLER, tool: "list_machines", args: {} });
+    expect((answer.machines as JsonObject[])[1]!.stats).toBeUndefined();
+    expect(answer.fleet).toBeUndefined();
+  });
+
+  test("a machine that refused its pairing is unauthenticated and cannot be acted on", async () => {
+    watchMachineConnection(LINUX, null);
+    const saved = useMachines.getState().machines;
+    useMachines.setState({
+      machines: saved.map((m) => (m.id === LINUX ? { ...m, state: "needsPairing" } : m)),
+    });
+    try {
+      const answer = await answerOrchestration({ sessionId: CALLER, tool: "list_machines", args: {} });
+      const machine = (answer.machines as JsonObject[])[1]!;
+      expect(machine.authentication).toMatchObject({ state: "unauthenticated" });
+      expect(machine.actionable).toMatchObject({ state: false, needs: "pairing it again" });
+      expect(machine.state).toBe("revoked");
+    } finally {
+      useMachines.setState({ machines: saved });
+    }
+  });
 });
 
 describe("list_machines says why a machine is not connected", () => {
