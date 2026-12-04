@@ -318,3 +318,165 @@ pub fn record_approval_at(path: &Path, row: &ApprovalRow) -> Result<(), String> 
         .map(|_| ())
         .map_err(|error| error.to_string())
 }
+
+const PULL_REQUEST_OUTCOMES_SINCE_SQL: &str = "
+WITH filtered_outcomes AS (
+    SELECT * FROM thread_outcomes
+    WHERE COALESCE(merged_at, closed_at, updated_at, first_seen_at) >= ?1
+), spend AS (
+    SELECT thread_id, COALESCE(harness, 'unknown') AS harness,
+           COALESCE(model, '') AS model,
+           SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens,
+           SUM(cached_tokens) AS cached_tokens,
+           SUM(cache_write_tokens) AS cache_write_tokens,
+           SUM(cost_usd) AS cost_usd, COUNT(*) AS turns,
+           SUM(CASE WHEN cost_usd IS NULL THEN 1 ELSE 0 END) AS turns_without_cost
+    FROM turns
+    WHERE thread_id IN (SELECT thread_id FROM filtered_outcomes)
+    GROUP BY 1, 2, 3
+), pulls AS (
+    SELECT s.harness, s.model, o.repo, o.pr_number,
+           MAX(o.state = 'merged') AS merged, MAX(o.state = 'closed') AS closed,
+           MAX(o.state = 'open') AS open, MAX(o.ci_failures) AS ci_failures,
+           MAX(o.fix_rounds) AS fix_rounds, MAX(o.reverted) AS reverted
+    FROM spend s JOIN filtered_outcomes o ON o.thread_id = s.thread_id
+    GROUP BY 1, 2, 3, 4
+), outcome AS (
+    SELECT harness, model, COUNT(*) AS pull_requests, SUM(merged) AS merged,
+           SUM(closed) - SUM(merged AND closed) AS closed_unmerged,
+           SUM(open AND NOT merged AND NOT closed) AS still_open,
+           SUM(reverted) AS reverted,
+           AVG(ci_failures) AS avg_ci_failures, AVG(fix_rounds) AS avg_fix_rounds,
+           COUNT(ci_failures) AS counted_pull_requests
+    FROM pulls GROUP BY 1, 2
+), cost AS (
+    SELECT harness, model, COUNT(DISTINCT thread_id) AS threads,
+           SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens,
+           SUM(cached_tokens) AS cached_tokens,
+           SUM(cache_write_tokens) AS cache_write_tokens,
+           SUM(cost_usd) AS cost_usd, SUM(turns) AS turns,
+           SUM(turns_without_cost) AS turns_without_cost
+    FROM spend GROUP BY 1, 2
+)
+SELECT c.harness, c.model, c.threads, o.pull_requests, o.merged, o.closed_unmerged,
+       o.still_open,
+       CASE WHEN o.merged + o.closed_unmerged > 0
+            THEN CAST(o.merged AS REAL) / (o.merged + o.closed_unmerged) END
+           AS merge_share,
+       o.avg_ci_failures, o.avg_fix_rounds, o.counted_pull_requests, o.reverted,
+       c.input_tokens, c.output_tokens, c.cached_tokens, c.cache_write_tokens,
+       c.cost_usd, c.turns, c.turns_without_cost,
+       CASE WHEN o.merged > 0 THEN c.cost_usd / o.merged END AS cost_per_merged_pr,
+       CASE WHEN o.merged > 0 THEN c.input_tokens / o.merged END
+           AS input_tokens_per_merged_pr,
+       CASE WHEN o.merged > 0 THEN c.output_tokens / o.merged END
+           AS output_tokens_per_merged_pr,
+       CASE WHEN o.merged > 0 AND (c.input_tokens IS NOT NULL OR c.output_tokens IS NOT NULL)
+            THEN (COALESCE(c.input_tokens, 0) + COALESCE(c.output_tokens, 0)
+                  + CASE WHEN c.harness = 'codex' THEN 0
+                         ELSE COALESCE(c.cached_tokens, 0)
+                              + COALESCE(c.cache_write_tokens, 0) END)
+                 / o.merged END AS tokens_per_merged_pr
+FROM cost c JOIN outcome o ON o.harness = c.harness AND o.model = c.model
+ORDER BY o.merged DESC, o.pull_requests DESC, c.harness, c.model";
+
+/// Like [`pull_request_outcomes`], optionally restricted to pull requests whose
+/// recorded outcome timestamp is on or after `since` (`YYYY-MM-DD`).
+pub fn pull_request_outcomes_since(since: Option<&str>) -> Result<QueryResult, String> {
+    let Some(since) = since else {
+        return pull_request_outcomes();
+    };
+    let path = data_path().ok_or_else(|| "no config directory".to_owned())?;
+    pull_request_outcomes_since_at(&path, Some(since))
+}
+
+/// [`pull_request_outcomes_since`] against one store file, for tests.
+pub fn pull_request_outcomes_since_at(
+    path: &Path,
+    since: Option<&str>,
+) -> Result<QueryResult, String> {
+    let Some(since) = since else {
+        return query_path(path, PULL_REQUEST_OUTCOMES_SQL, 1000);
+    };
+    let day = parse_since(since)?;
+    if !path.is_file() {
+        return Err(format!(
+            "no data store yet at {}; open the app once or run a turn so it is created",
+            path.display()
+        ));
+    }
+    let connection = open_readonly(path)?;
+    let mut statement = connection
+        .prepare(PULL_REQUEST_OUTCOMES_SINCE_SQL)
+        .map_err(|error| format!("SQL: {error}"))?;
+    let columns: Vec<String> = statement
+        .column_names()
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    let mut result = QueryResult {
+        columns: columns.clone(),
+        rows: Vec::new(),
+        truncated: false,
+    };
+    let mut rows = statement.query(params![day]).map_err(query_error)?;
+    while let Some(row) = rows.next().map_err(query_error)? {
+        if result.rows.len() >= MAX_ROWS {
+            result.truncated = true;
+            break;
+        }
+        let mut object = serde_json::Map::with_capacity(columns.len());
+        for (index, name) in columns.iter().enumerate() {
+            let value = row.get_ref(index).map_err(query_error)?;
+            object.insert(name.clone(), value_json(value));
+        }
+        result.rows.push(Value::Object(object));
+    }
+    Ok(result)
+}
+
+#[cfg(test)]
+mod outcome_since_tests {
+    use super::*;
+
+    #[test]
+    fn pull_request_outcomes_since_filters_by_day() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("data.sqlite");
+        let connection = open(&path).unwrap();
+        connection
+            .execute(
+                "INSERT INTO threads (id, harness, project, created_at, updated_at)
+                 VALUES ('t-old', 'claude-code', '/p', '2026-11-01T10:00:00Z', '2026-11-01T10:00:00Z'),
+                        ('t-new', 'codex', '/p', '2026-12-01T10:00:00Z', '2026-12-01T10:00:00Z')",
+                [],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO turns (thread_id, harness, model, started_at, status, input_tokens, output_tokens, cost_usd)
+                 VALUES ('t-old', 'claude-code', 'opus', '2026-11-01T10:00:00Z', 'ok', 1000, 200, 1.5),
+                        ('t-new', 'codex', 'gpt-6', '2026-12-01T10:00:00Z', 'ok', 500, 100, 0.5)",
+                [],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO thread_outcomes (thread_id, repo, pr_number, state, first_seen_at, updated_at, merged_at)
+                 VALUES ('t-old', 'o/r', 1, 'merged', '2026-11-01T10:00:00Z', '2026-11-01T10:10:00Z', '2026-11-01T10:10:00Z'),
+                        ('t-new', 'o/r', 2, 'merged', '2026-12-01T10:00:00Z', '2026-12-01T10:10:00Z', '2026-12-01T10:10:00Z')",
+                [],
+            )
+            .unwrap();
+        drop(connection);
+
+        let all = pull_request_outcomes_since_at(&path, None).unwrap();
+        assert_eq!(all.rows.len(), 2);
+
+        let recent = pull_request_outcomes_since_at(&path, Some("2026-11-15")).unwrap();
+        assert_eq!(recent.rows.len(), 1);
+        assert_eq!(recent.rows[0]["harness"], "codex");
+        assert_eq!(recent.rows[0]["merged"], 1);
+        assert!(pull_request_outcomes_since_at(&path, Some("not-a-day")).is_err());
+    }
+}

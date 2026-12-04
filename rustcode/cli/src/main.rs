@@ -17,6 +17,7 @@ mod terminal_command;
 mod thread_agent_command;
 mod thread_todos_command;
 mod up;
+mod usage_limits;
 
 #[cfg(test)]
 mod test_isolation;
