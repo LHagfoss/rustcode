@@ -6,6 +6,7 @@ import "./index.css";
 import { paintAppearance } from "./lib/appearance";
 import { installCrashReporting } from "./lib/crashReport";
 import { installFocusModality } from "./lib/focusModality";
+import { captureInstallPrompt } from "./lib/installApp";
 import { applyMaterial } from "./lib/material";
 import { applyPlatform } from "./lib/platform";
 import { currentWebSurface, registerPwaServiceWorker, subscribeWebSurface } from "./lib/pwa";
@@ -48,6 +49,7 @@ installCrashReporting();
 quietNativeChrome();
 
 registerPwaServiceWorker();
+captureInstallPrompt();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("No #root element");
