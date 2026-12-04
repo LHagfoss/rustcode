@@ -15,6 +15,7 @@ import {
   machineStatus,
   newMachine,
   recoveryLabel,
+  sshDestinations,
   sshProgress,
   updatingStatus,
 } from "./machineLabels";
@@ -232,9 +233,13 @@ describe("SSH config discovery helpers", () => {
         route: null,
       }),
     ];
-    expect(filterSshConfigHosts(HOSTS, saved, "").map((h) => h.alias)).toEqual(["gpu-box", "staging-vps"]);
+    const taken = sshDestinations(saved);
+    expect(taken).toEqual(["prod-vps"]);
+    expect(filterSshConfigHosts(HOSTS, taken, "").map((h) => h.alias)).toEqual(["gpu-box", "staging-vps"]);
     expect(filterSshConfigHosts(HOSTS, [], "vps").map((h) => h.alias)).toEqual(["prod-vps", "staging-vps"]);
     expect(filterSshConfigHosts(HOSTS, [], "st").map((h) => h.alias)).toEqual(["staging-vps"]);
+    expect(filterSshConfigHosts(HOSTS, [], "root@gpu").map((h) => h.alias)).toEqual([]);
+    expect(filterSshConfigHosts(HOSTS, [], "root").map((h) => h.alias)).toEqual(["gpu-box"]);
   });
 });
 

@@ -27,7 +27,6 @@ import {
   discoverMachines,
   dismissSsh,
   followConnectCode,
-  listSshConfigHosts,
   type Machine,
   machineName,
   type Pairing,
@@ -35,13 +34,12 @@ import {
   platformIcon,
   platformName,
   routeName,
-  type SshConfigHost,
   type SshVia,
   useMachines,
   versionSkew,
 } from "../state/machines";
 import { toast } from "../state/store";
-import { Check, Minus, Terminal, X } from "./icons";
+import { Check, Minus, X } from "./icons";
 import { DeviceGlyphIcon } from "./MachineGlyph";
 import {
   ADD_METHODS,
@@ -49,14 +47,14 @@ import {
   addFailure,
   addressSteps,
   codeSteps,
-  filterSshConfigHosts,
-  formatSshConfigDetail,
   machineIds,
   newMachine,
   type ProgressStep,
+  sshDestinations,
   sshProgress,
 } from "./machineLabels";
 import { Callout, copyText, cx, noTextHelpers, Segments, Spinner } from "./primitives";
+import { SshHostRows } from "./SshHostRows";
 import { Action, Chip, fieldClass, withCode } from "./settingsKit";
 
 /** How often an open connect code asks the gateway whether a computer used it. */
@@ -449,23 +447,12 @@ function SshPane() {
   const error = useMachines((s) => (s.ssh.status === "failed" ? s.ssh.error : null));
   const notice = useMachines((s) => s.ssh.data?.notice);
   const [target, setTarget] = useState("");
-  const [sshHosts, setSshHosts] = useState<SshConfigHost[]>([]);
   const [allowInstall, setAllowInstall] = useState(true);
   const mutual = useMachineAccess((s) => s.bothWays);
   const [via, setVia] = useState<SshVia>("auto");
   const running = useMachines((s) => s.ssh.status === "running");
 
-  useEffect(() => {
-    let active = true;
-    void listSshConfigHosts().then((hosts) => {
-      if (active) setSshHosts(hosts);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const suggestions = filterSshConfigHosts(sshHosts, machines, target).slice(0, 6);
+  const taken = sshDestinations(machines);
 
   const connect = (destination = target) => {
     const trimmed = destination.trim();
@@ -499,42 +486,8 @@ function SshPane() {
             Connect
           </Action>
         </div>
-        {suggestions.length > 0 && !running && (
-          <div className="flex flex-col gap-1.5">
-            <span className="text-caption text-fg-faint">From ~/.ssh/config</span>
-            <div className="rule-rows overflow-hidden rounded-xl border border-border bg-surface">
-              {suggestions.map((host) => {
-                const detail = formatSshConfigDetail(host);
-                const selected = target.trim() === host.alias;
-                return (
-                  <div
-                    key={host.alias}
-                    className={cx(
-                      "flex items-center gap-2 px-3 py-2",
-                      selected ? "bg-fill-subtle" : "hover:bg-fill-subtle",
-                    )}
-                  >
-                    <button
-                      type="button"
-                      className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                      onClick={() => setTarget(host.alias)}
-                    >
-                      <Terminal size={13} className="shrink-0 text-fg-muted" />
-                      <span className="truncate font-mono text-callout text-fg">{host.alias}</span>
-                      {detail !== host.alias && (
-                        <span className="min-w-0 truncate font-mono text-caption text-fg-faint">
-                          {detail}
-                        </span>
-                      )}
-                    </button>
-                    <Action size="sm" quiet={!selected} onClick={() => connect(host.alias)}>
-                      Connect
-                    </Action>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+        {!running && (
+          <SshHostRows value={target} taken={taken} action="Connect" onPick={setTarget} onChoose={connect} />
         )}
         <label className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-callout text-fg-muted">
           <input
