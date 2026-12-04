@@ -8,6 +8,7 @@ import { installCrashReporting } from "./lib/crashReport";
 import { installFocusModality } from "./lib/focusModality";
 import { applyMaterial } from "./lib/material";
 import { applyPlatform } from "./lib/platform";
+import { registerPwaServiceWorker } from "./lib/pwa";
 import { quietNativeChrome } from "./lib/quietNative";
 import { shellCall } from "./lib/shell";
 import { installReduceTransparency, setSystemReduceTransparency } from "./lib/transparency";
@@ -45,6 +46,8 @@ installCrashReporting();
 
 // No native title tooltips or Writing Tools: the app has its own tooltips (lib/quietNative.ts).
 quietNativeChrome();
+
+registerPwaServiceWorker();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("No #root element");
