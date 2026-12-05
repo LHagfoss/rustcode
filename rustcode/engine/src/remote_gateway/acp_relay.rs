@@ -224,6 +224,7 @@ const METHOD_PREFIXES: &[&str] = &[
     "_rustcode/loops/",
     "_rustcode/browser/",
     "_rustcode/ports/",
+    "_rustcode/simulator/",
 ];
 
 fn allowed(method: &str) -> bool {
@@ -659,6 +660,7 @@ mod tests {
                 "_rustcode/loops/",
                 "_rustcode/browser/",
                 "_rustcode/ports/",
+                "_rustcode/simulator/",
             ]
         );
         for method in [
@@ -732,6 +734,8 @@ mod tests {
             "_rustcode/browser/open",
             "_rustcode/browser/pick",
             "_rustcode/ports/list",
+            "_rustcode/simulator/devices",
+            "_rustcode/simulator/input",
         ] {
             assert!(allowed(method), "{method}");
         }

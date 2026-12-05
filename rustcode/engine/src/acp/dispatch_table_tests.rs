@@ -661,6 +661,42 @@ fn every_dispatched_method_matches_its_request_type() {
         "method mismatch for browser_panel::StreamRequest"
     );
     assert!(
+        <simulator_panel::DevicesRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/simulator/devices"
+        ),
+        "method mismatch for simulator_panel::DevicesRequest"
+    );
+    assert!(
+        <simulator_panel::BootRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/simulator/boot"
+        ),
+        "method mismatch for simulator_panel::BootRequest"
+    );
+    assert!(
+        <simulator_panel::ShutdownRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/simulator/shutdown"
+        ),
+        "method mismatch for simulator_panel::ShutdownRequest"
+    );
+    assert!(
+        <simulator_panel::StreamRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/simulator/stream"
+        ),
+        "method mismatch for simulator_panel::StreamRequest"
+    );
+    assert!(
+        <simulator_panel::InputRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/simulator/input"
+        ),
+        "method mismatch for simulator_panel::InputRequest"
+    );
+    assert!(
+        <simulator_panel::ScreenshotRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/simulator/screenshot"
+        ),
+        "method mismatch for simulator_panel::ScreenshotRequest"
+    );
+    assert!(
         <PullViewRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
             "_rustcode/pulls/view"
         ),
