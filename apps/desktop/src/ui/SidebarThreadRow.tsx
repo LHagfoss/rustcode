@@ -96,6 +96,7 @@ import {
   GitPullRequestArrow,
   GitPullRequestClosed,
   GitPullRequestDraft,
+  Hourglass,
   Laptop,
   MessageCircleQuestion,
   MessageSquareQuote,
@@ -519,19 +520,19 @@ const STATUS_TINT: Record<RowStatusKind, string> = {
 };
 
 /**
- * What a row's first line says before its time, as T3 Code's sidebar does: an icon and a word in
- * the state's tone, medium weight. `Working` turns slowly (respecting reduced motion); `Approval`,
- * `Question`, `Waiting`, `Failed`, `Done` until you open it and `Review` hold still. The long form is the
+ * What a row's first line says before its time: an icon in the state's tone, its word on hover and
+ * to a screen reader, so the title keeps the room. `Approval`, `Question`, `Failed`, `Done` until
+ * you open it and `Review` hold still; `Working` and `Waiting` say it with the row's leading mark. The long form is the
  * tooltip. An idle row has none (state/sidebarRows.ts `rowStatus`).
  */
 function RowStatusLabel({ status }: { status: RowStatus }) {
   const kind = status.kind;
-  if (kind === "working") return null;
+  if (kind === "working" || kind === "waiting") return null;
   const word = kind === "needs" ? (status.approval ? "Approval" : "Question") : status.label;
   return (
     <span
-      title={status.title ?? status.label}
-      className={cx("inline-flex shrink-0 items-center gap-1 font-medium", STATUS_TINT[kind])}
+      title={status.title ? `${word}: ${status.title}` : word}
+      className={cx("inline-flex shrink-0 items-center", STATUS_TINT[kind])}
     >
       {kind === "needs" ? (
         status.approval ? (
@@ -539,8 +540,6 @@ function RowStatusLabel({ status }: { status: RowStatus }) {
         ) : (
           <MessageCircleQuestion size={12} className="shrink-0" />
         )
-      ) : kind === "waiting" ? (
-        <Clock size={12} className="shrink-0" />
       ) : kind === "failed" ? (
         <CircleAlert size={12} className="shrink-0" />
       ) : kind === "completed" ? (
@@ -550,7 +549,7 @@ function RowStatusLabel({ status }: { status: RowStatus }) {
       ) : (
         <Eye size={12} className="shrink-0" />
       )}
-      {word}
+      <span className="sr-only">{word}</span>
     </span>
   );
 }
@@ -605,30 +604,70 @@ const ROW_RIGHT =
 
 /**
  * The compact row: one line at 32px, so about two rows sit where one detailed row
- * did. It keeps the project's mark with the status dot on it, the title and the trailing state;
- * the computer, branch, agent and model move to the hover card and Thread info.
+ * did. It leads with its state (or the project's mark when the list spans projects), then the
+ * title and its age; the computer, branch, agent and model move to the hover card and Thread info.
  */
 // A grid, not a flex row: the sections fold inside an `auto` grid column (`Fold`), which grows to
 // its rows' min-content. A flex row's min-content is its whole title, so every row widened to the
 // longest one and pushed the age out of view; the title's `minmax(0,1fr)` track asks for nothing.
 const COMPACT_ROW = "grid h-[34px] grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-2 px-2";
+/** The age's column, wide enough for `21h`, so every title ends at the same place. */
+const AGE_COLUMN = "min-w-7";
 
 /** How long after its snooze ends a row that mounts still plays its return. */
 const JUST_BACK_MS = 30_000;
 
-/** The compact row's leading dot, in the tone the detailed row's chip takes for the same state. */
-const COMPACT_DOT: Record<Exclude<CompactMark, "working">, string> = {
+/** The leading dot, in the tone the detailed row's chip takes for the same state. */
+const COMPACT_DOT: Record<Exclude<CompactMark, "working" | "waiting">, string> = {
   needs: "bg-warning motion-safe:animate-pulse",
   failed: "bg-danger",
   unread: "bg-success",
   back: "bg-accent rc-dot-in",
 };
 
-function RowIcon({ mark, project, className }: { mark?: CompactMark; project: string; className?: string }) {
+/**
+ * A row's leading slot: what it is doing when that is something, else the project's mark. A
+ * running turn turns there and a thread waiting on its delegates shows an hourglass, in place of
+ * the mark; what asks for you, failed or finished unseen puts a dot on it. Under a project's
+ * header, or when every row is one project, the mark says nothing and the slot holds the state alone.
+ */
+function RowIcon({
+  mark,
+  project,
+  bare,
+  className,
+}: {
+  mark?: CompactMark;
+  project: string;
+  /** The list already names the project: no mark of its own. */
+  bare?: boolean;
+  className?: string;
+}) {
+  if (mark === "working") {
+    return (
+      <span aria-hidden className="flex size-5 items-center justify-center">
+        <Spinner size={12} />
+      </span>
+    );
+  }
+  if (mark === "waiting") {
+    return (
+      <span aria-hidden className="flex size-5 items-center justify-center text-fg-faint">
+        <Hourglass size={12} />
+      </span>
+    );
+  }
+  if (bare) {
+    return (
+      <span aria-hidden className="flex size-5 items-center justify-center">
+        {mark && <span className={cx("size-2 rounded-full", COMPACT_DOT[mark])} />}
+      </span>
+    );
+  }
   return (
     <span aria-hidden className="relative flex size-5 items-center justify-center">
       <ProjectMark name={project} size={16} radius="rounded-inline" className={className} />
-      {mark && mark !== "working" && (
+      {mark && (
         <span
           className={cx(
             "-right-0.5 -top-0.5 absolute size-2 rounded-full ring-2 ring-[var(--rc-sidebar-bg)]",
@@ -775,6 +814,8 @@ export const ThreadRow = memo(function ThreadRow({
   settleKey,
   onClearSelection,
   compact,
+  oneProject,
+  oneMachine,
 }: {
   session: SessionSummary;
   selected: boolean;
@@ -804,6 +845,10 @@ export const ThreadRow = memo(function ThreadRow({
   onClearSelection?: () => void;
   /** The sidebar's compact density: one line, the rest on the hover card. */
   compact?: boolean;
+  /** The list names the project (a header above, or one project in it): no project mark. */
+  oneProject?: boolean;
+  /** Every listed thread runs on one machine: the detailed row does not name it. */
+  oneMachine?: boolean;
 }) {
   const host = useMachines((s) => s.machines.find((m) => m.id === session.host));
   const machine = host ? machineName(host) : undefined;
@@ -934,24 +979,26 @@ export const ThreadRow = memo(function ThreadRow({
       {pull && <PullMark pull={pull} />}
     </span>
   );
-  // The end of the first line always has a time: a running turn's clock, else the hour a snoozed
-  // one wakes, else its age, with a settled thread's check before it.
+  // The end of the first line is always one kind of time: the hour a snoozed one wakes, else its
+  // age, with a settled thread's check before it. A running turn's clock is on the hover card.
   const time = (
     <span className="flex min-w-0 items-center gap-1">
-      {chip?.kind === "working" && <Spinner size={10} />}
       {chip?.kind === "working" && <span className="sr-only">Working</span>}
+      {chip?.kind === "waiting" && <span className="sr-only">{chip.title ?? chip.label}</span>}
       {done && !chip && <Check size={12} className="shrink-0" />}
       <span className="min-w-0 truncate tabular">
-        {chip?.kind === "working" && startedAt !== undefined ? (
-          <Elapsed since={startedAt} />
-        ) : wake ? (
-          wakeLabel(wake, now)
-        ) : (
-          shortAge(session.updatedAt, now)
-        )}
+        {wake ? wakeLabel(wake, now) : shortAge(session.updatedAt, now)}
       </span>
     </span>
   );
+  const hoverStatus =
+    chip?.kind === "working" && startedAt !== undefined ? (
+      <>
+        Working <Elapsed since={startedAt} />
+      </>
+    ) : (
+      (chip?.label ?? (done ? "Settled" : "Idle"))
+    );
   // The roomy row says what the thread is doing in words before its time.
   const state = (
     <span className="flex shrink-0 items-center gap-1.5">
@@ -987,7 +1034,7 @@ export const ThreadRow = memo(function ThreadRow({
             harness={harnessName}
             model={model}
             branch={gitBranch}
-            status={chip?.label ?? (done ? "Settled" : "Idle")}
+            status={hoverStatus}
             now={now}
             disabled={dragging || renaming}
           >
@@ -1036,7 +1083,12 @@ export const ThreadRow = memo(function ThreadRow({
               )}
               {compact ? (
                 <>
-                  <RowIcon mark={compactMark(chip)} project={project} className={markTint} />
+                  <RowIcon
+                    mark={compactMark(chip)}
+                    project={project}
+                    bare={oneProject}
+                    className={markTint}
+                  />
                   <span className={ROW_LEFT}>
                     {pinned && <Pin size={12} className="shrink-0 rotate-45 text-fg-faint" />}
                     {branch && (
@@ -1058,7 +1110,15 @@ export const ThreadRow = memo(function ThreadRow({
                       {session.title || "New thread"}
                     </span>
                   </span>
-                  <span className={cx(ROW_RIGHT, "text-sub text-fg-faint", ACTIONS_ROOM, SWAPPED_ON_HOVER)}>
+                  <span
+                    className={cx(
+                      ROW_RIGHT,
+                      AGE_COLUMN,
+                      "text-sub text-fg-faint",
+                      ACTIONS_ROOM,
+                      SWAPPED_ON_HOVER,
+                    )}
+                  >
                     {delegates && (
                       <span className="flex shrink-0 items-center gap-0.5 tabular">
                         <Bot size={12} aria-hidden />
@@ -1066,9 +1126,7 @@ export const ThreadRow = memo(function ThreadRow({
                         <span aria-hidden>{delegates.count}</span>
                       </span>
                     )}
-                    <span className="flex min-w-0 items-center justify-end">
-                      {chip?.kind === "waiting" ? <RowStatusLabel status={chip} /> : time}
-                    </span>
+                    <span className="flex min-w-0 items-center justify-end">{time}</span>
                   </span>
                 </>
               ) : (
@@ -1076,7 +1134,12 @@ export const ThreadRow = memo(function ThreadRow({
                   {/* Line 1: the title, then its state and time (hover actions take their place). */}
                   <span className={ROW_LINE}>
                     <span className={ROW_LEFT}>
-                      <RowIcon mark={compactMark(chip)} project={project} className={markTint} />
+                      <RowIcon
+                        mark={compactMark(chip)}
+                        project={project}
+                        bare={oneProject}
+                        className={markTint}
+                      />
                       {pinned && <Pin size={12} className="shrink-0 rotate-45 text-fg-faint" />}
                       {branch && (
                         <span
@@ -1093,17 +1156,34 @@ export const ThreadRow = memo(function ThreadRow({
                       </span>
                     </span>
                     {/* What it is doing and since when; the hover actions take its place. */}
-                    <span className={cx(ROW_RIGHT, "text-sub text-fg-muted", ACTIONS_ROOM, SWAPPED_ON_HOVER)}>
+                    <span
+                      className={cx(
+                        ROW_RIGHT,
+                        AGE_COLUMN,
+                        "text-sub text-fg-muted",
+                        ACTIONS_ROOM,
+                        SWAPPED_ON_HOVER,
+                      )}
+                    >
                       <span className="flex min-w-0 items-center justify-end">{state}</span>
                     </span>
                   </span>
-                  {/* Line 2: the computer it runs on, from the first frame (a branch read later would
-                      swap it out), then its marks and its model against the edge. Its branch and
-                      folder are on the hover card. */}
+                  {/* Line 2: the computer it runs on (the model leads when every row shares one),
+                      from the first frame (a branch read later would swap it out), then its marks and
+                      its model against the edge. Its branch and folder are on the hover card. */}
                   <span className={cx(ROW_LINE, ROW_INDENT, "gap-1.5 text-sub text-fg-muted")}>
-                    <RowMachine hostId={session.host} unsynced={unsynced} />
-                    {details}
-                    {modelMark && <span className="flex shrink-0">{modelMark}</span>}
+                    {oneMachine && !unsynced ? (
+                      <>
+                        {modelMark && <span className="flex min-w-0">{modelMark}</span>}
+                        {details}
+                      </>
+                    ) : (
+                      <>
+                        <RowMachine hostId={session.host} unsynced={unsynced} />
+                        {details}
+                        {modelMark && <span className="flex shrink-0">{modelMark}</span>}
+                      </>
+                    )}
                   </span>
                 </>
               )}

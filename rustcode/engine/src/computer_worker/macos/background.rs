@@ -81,7 +81,7 @@ fn key_window(pid: i32) -> Option<u32> {
         .or_else(|| capture::largest_window_id(&listed, pid))
 }
 
-fn frontmost_pid() -> Option<i32> {
+pub(super) fn frontmost_pid() -> Option<i32> {
     let class = AnyClass::get(c"NSWorkspace")?;
     // SAFETY: NSWorkspace's selectors; a nil application is handled.
     unsafe {

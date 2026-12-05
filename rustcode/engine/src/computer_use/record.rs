@@ -19,6 +19,10 @@ pub(super) struct Action<'a> {
     pub app: &'a str,
     pub succeeded: bool,
     pub remote_machine: Option<&'a str>,
+    /// How long the worker took to carry the action out.
+    pub action_ms: u128,
+    /// How long capturing the window afterwards took, when it was captured.
+    pub after_ms: Option<u128>,
 }
 
 /// Record `action`; `result` is the worker's answer, kept as a screenshot
@@ -29,7 +33,11 @@ pub(super) fn action(action: Action<'_>, result: Option<&Value>, keep_screenshot
         "tool": action.tool,
         "app": action.app,
         "outcome": if action.succeeded { "ok" } else { "failed" },
+        "action_ms": action.action_ms,
     });
+    if let Some(after_ms) = action.after_ms {
+        fields["after_ms"] = json!(after_ms);
+    }
     if let Some(from) = action.remote_machine {
         fields["remote_machine"] = json!(from);
     }

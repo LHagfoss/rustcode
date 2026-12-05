@@ -34,8 +34,16 @@ export function cx(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(" ");
 }
 
-/** The running indicator: a 12px arc trimmed to 70%, one turn per second. */
+/** One turn of {@link Spinner}, in milliseconds. */
+const SPIN_MS = 1000;
+
+/**
+ * The running indicator: a 12px arc trimmed to 70%, one turn per second. Every spinner is at the
+ * same angle, whenever it mounted: its turn starts from the wall clock's place in the second, so
+ * a column of running rows turns as one.
+ */
 export function Spinner({ size = 12, className }: { size?: number; className?: string }) {
+  const [phase] = useState(() => Date.now() % SPIN_MS);
   const strokeWidth = size >= 12 ? 2.25 : 1.75;
   const r = (size - strokeWidth) / 2;
   const c = 2 * Math.PI * r;
@@ -45,7 +53,7 @@ export function Spinner({ size = 12, className }: { size?: number; className?: s
       height={size}
       viewBox={`0 0 ${size} ${size}`}
       className={cx("shrink-0 text-fg-muted", className)}
-      style={{ animation: "rc-spin 1s linear infinite" }}
+      style={{ animation: `rc-spin ${SPIN_MS}ms linear -${phase}ms infinite` }}
       aria-hidden
     >
       <circle

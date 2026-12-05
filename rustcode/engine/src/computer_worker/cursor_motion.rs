@@ -22,7 +22,7 @@ pub const FLOAT_PADDING: f64 = 12.0;
 
 pub const FLOAT_HOLD_SECS: f64 = 0.35;
 pub const FLOAT_EASE_IN_SECS: f64 = 1.0;
-pub const FLOAT_FOR_SECS: f64 = 45.0;
+pub const FLOAT_FOR_SECS: f64 = 12.0;
 pub const FLOAT_EASE_OUT_SECS: f64 = 1.8;
 pub const FLOAT_TOTAL_SECS: f64 = FLOAT_FOR_SECS + FLOAT_EASE_OUT_SECS;
 
@@ -31,10 +31,10 @@ pub const PRESS_UP_MS: f64 = 95.0;
 pub const PRESS_TOTAL_MS: f64 = PRESS_DOWN_MS + PRESS_UP_MS;
 pub const PRESSED_SCALE: f64 = 0.84;
 
-const SHORTEST_MS: f64 = 220.0;
-const LONGEST_MS: f64 = 720.0;
-const BASE_MS: f64 = 150.0;
-const MS_PER_BIT: f64 = 110.0;
+const SHORTEST_MS: f64 = 140.0;
+const LONGEST_MS: f64 = 420.0;
+const BASE_MS: f64 = 100.0;
+const MS_PER_BIT: f64 = 80.0;
 const TARGET_WIDTH: f64 = 24.0;
 const BEND: f64 = 0.16;
 const MAX_BEND: f64 = 110.0;
