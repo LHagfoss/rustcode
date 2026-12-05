@@ -34,7 +34,15 @@ import { readStorage, writeStorage } from "../lib/storage";
 import { setBrowserPreviewWide, useBrowserPreview } from "../state/browserPreview";
 import { setPanel, showPanel, useApp } from "../state/store";
 import { PANEL_SHEET_AT } from "../state/viewActions";
-import { CircleDot, GitCompareArrows, GitPullRequest, Globe, Info, MessagesSquare } from "./icons";
+import {
+  CircleDot,
+  GitCompareArrows,
+  GitPullRequest,
+  Globe,
+  Info,
+  MessagesSquare,
+  Smartphone,
+} from "./icons";
 import { HEADER_HEIGHT } from "./MainHeader";
 import { type PanelKind, type PanelTab, PanelTabs } from "./PanelTabs";
 import { PanelToggle, useCardOverHeader } from "./PanelToggle";
@@ -49,6 +57,7 @@ const IssuesPanel = lazy(() => import("./IssuesPanel").then((m) => ({ default: m
 const BrowserPreviewPanel = lazy(() =>
   import("./BrowserPreviewPanel").then((m) => ({ default: m.BrowserPreviewPanel })),
 );
+const SimulatorPanel = lazy(() => import("./SimulatorPanel").then((m) => ({ default: m.SimulatorPanel })));
 
 type Kind = PanelKind;
 
@@ -358,6 +367,7 @@ export const RightPanel = memo(function RightPanel() {
     { kind: "pulls", label: "Pull requests", icon: GitPullRequest },
     { kind: "issues", label: "Issues", icon: CircleDot },
     { kind: "preview", label: "Preview", icon: Globe },
+    { kind: "simulator", label: "Simulator", icon: Smartphone },
     ...(kind === "peek"
       ? [{ kind: "peek" as const, label: peekIsSideChat ? "Side chat" : "Thread", icon: MessagesSquare }]
       : []),
@@ -391,6 +401,7 @@ export const RightPanel = memo(function RightPanel() {
           {kind === "pulls" && <PullsPanel />}
           {kind === "issues" && <IssuesPanel />}
           {kind === "preview" && <BrowserPreviewPanel />}
+          {kind === "simulator" && <SimulatorPanel />}
           {kind === "peek" && <ThreadPeek />}
         </Suspense>
       </div>

@@ -191,6 +191,8 @@ export async function handleInbound(
         void import("./outside").then((outside) => outside.refreshOutside(host));
       else if (message.method === "_rustcode/browser/frame")
         void import("./browserPreview").then((bp) => bp.onBrowserFrameNotification(message.params, host));
+      else if (message.method === "_rustcode/simulator/frame")
+        void import("./simulators").then((sim) => sim.onSimulatorFrame(message.params, host));
       return;
     case "request":
       if (message.method === Method.requestPermission) {

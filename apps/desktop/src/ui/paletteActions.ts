@@ -54,6 +54,7 @@ import {
   PinOff,
   Rows3,
   Search,
+  Smartphone,
 } from "./icons";
 
 export interface PaletteAction {
@@ -211,6 +212,14 @@ export function sidebarActions(now = Date.now()): PaletteAction[] {
       words: "open browser preview chrome screencast inspect element picker",
       disabled: s.selectedId ? undefined : "Select a thread",
       run: () => setPanel("preview"),
+    },
+    {
+      id: "simulator",
+      label: "Open Simulator",
+      detail: "iOS Simulators and Android emulators on this or a paired machine",
+      icon: Smartphone,
+      words: "open simulator emulator ios iphone ipad android phone device xcode",
+      run: () => setPanel("simulator"),
     },
     {
       id: "usage",
