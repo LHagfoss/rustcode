@@ -166,6 +166,7 @@ const EXACT_METHODS: &[&str] = &[
     "_rustcode/project/browse",
     "_rustcode/project/create",
     "_rustcode/worktrees/state",
+    "_rustcode/worktrees/cleanup",
     "_rustcode/git/state",
     "_rustcode/git/changes",
     "_rustcode/issues",
@@ -627,6 +628,7 @@ mod tests {
                 "_rustcode/project/browse",
                 "_rustcode/project/create",
                 "_rustcode/worktrees/state",
+                "_rustcode/worktrees/cleanup",
                 "_rustcode/git/state",
                 "_rustcode/git/changes",
                 "_rustcode/issues",
@@ -700,6 +702,7 @@ mod tests {
             "_rustcode/project/browse",
             "_rustcode/project/create",
             "_rustcode/worktrees/state",
+            "_rustcode/worktrees/cleanup",
             "_rustcode/git/state",
             "_rustcode/git/changes",
             "_rustcode/issues",
@@ -842,6 +845,27 @@ mod tests {
             let level = super::super::access::needed(method);
             assert!(level > super::super::access::Access::None, "{method}");
         }
+    }
+
+    #[test]
+    fn a_threads_device_can_clean_up_a_merged_delegate_worktree_but_a_read_device_cannot() {
+        use super::super::access::{Access, needed};
+        let method = "_rustcode/worktrees/cleanup";
+        let frame = json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": method,
+            "params": {"path": "/work/delegate", "branch": "fix/x", "headSha": "", "merged": true},
+        });
+        assert_eq!(needed(method), Access::Threads);
+        assert!(matches!(
+            evaluate_inbound_value(Access::Threads, &PendingRequests::default(), frame.clone()),
+            InboundDecision::Forward(_)
+        ));
+        assert!(matches!(
+            evaluate_inbound_value(Access::Read, &PendingRequests::default(), frame),
+            InboundDecision::Reply(_)
+        ));
     }
 
     #[test]
