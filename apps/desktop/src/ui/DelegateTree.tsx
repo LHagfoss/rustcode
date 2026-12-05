@@ -274,6 +274,8 @@ function DelegateRow({
   );
 }
 
+const DELEGATE_TIP_LIMIT = 6;
+
 /** Every delegate of a branch, indented, for a hover tip. */
 function DelegateTip({ views }: { views: readonly DelegateView[] }) {
   const rows: { view: DelegateView; depth: number }[] = [];
@@ -284,9 +286,11 @@ function DelegateTip({ views }: { views: readonly DelegateView[] }) {
     }
   };
   walk(views, 0);
+  const shown = rows.slice(0, DELEGATE_TIP_LIMIT);
+  const hidden = rows.length - shown.length;
   return (
     <div className="flex flex-col gap-0.5">
-      {rows.map(({ view, depth }) => (
+      {shown.map(({ view, depth }) => (
         <span key={view.id} className="flex min-w-0 items-center gap-1.5" style={{ paddingLeft: depth * 10 }}>
           <span className={cx("shrink-0", STATE_TINT[view.state] ?? "text-fg-muted")}>
             {AGENT_WORD[view.state]}
@@ -298,6 +302,7 @@ function DelegateTip({ views }: { views: readonly DelegateView[] }) {
           </span>
         </span>
       ))}
+      {hidden > 0 && <span className="text-caption text-fg-faint">+{hidden} more</span>}
     </div>
   );
 }

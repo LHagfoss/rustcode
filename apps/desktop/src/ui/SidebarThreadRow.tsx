@@ -1058,10 +1058,7 @@ export const ThreadRow = memo(function ThreadRow({
                       {session.title || "New thread"}
                     </span>
                   </span>
-                  <span
-                    title={chip?.title}
-                    className={cx(ROW_RIGHT, "text-sub text-fg-faint", ACTIONS_ROOM, SWAPPED_ON_HOVER)}
-                  >
+                  <span className={cx(ROW_RIGHT, "text-sub text-fg-faint", ACTIONS_ROOM, SWAPPED_ON_HOVER)}>
                     {delegates && (
                       <span className="flex shrink-0 items-center gap-0.5 tabular">
                         <Bot size={12} aria-hidden />
@@ -1083,7 +1080,8 @@ export const ThreadRow = memo(function ThreadRow({
                       {pinned && <Pin size={12} className="shrink-0 rotate-45 text-fg-faint" />}
                       {branch && (
                         <span
-                          title={branch === "fork" ? "A fork" : "A side chat"}
+                          role="img"
+                          aria-label={branch === "fork" ? "A fork" : "A side chat"}
                           className="shrink-0 text-fg-faint"
                         >
                           {branch === "fork" ? <GitFork size={12} /> : <MessageSquareQuote size={12} />}
@@ -1095,10 +1093,7 @@ export const ThreadRow = memo(function ThreadRow({
                       </span>
                     </span>
                     {/* What it is doing and since when; the hover actions take its place. */}
-                    <span
-                      title={chip?.title}
-                      className={cx(ROW_RIGHT, "text-sub text-fg-muted", ACTIONS_ROOM, SWAPPED_ON_HOVER)}
-                    >
+                    <span className={cx(ROW_RIGHT, "text-sub text-fg-muted", ACTIONS_ROOM, SWAPPED_ON_HOVER)}>
                       <span className="flex min-w-0 items-center justify-end">{state}</span>
                     </span>
                   </span>

@@ -238,15 +238,13 @@ export function DailyChart({
   const [tipWidth, setTipWidth] = useState(96);
   const [plotWidth, setPlotWidth] = useState(0);
 
-  const pick = (index: number, x?: number) => {
-    const width = plot.current?.getBoundingClientRect().width ?? 0;
-    const centre = width ? ((index + 0.5) / points.length) * width : 0;
-    // The line stays on the pointer (or the day's centre) all the way to the edges.
-    setPlotWidth(width);
-    setActive({ index, x: Math.min(Math.max(x ?? centre, 0), width) });
+  const pick = (index: number, width?: number) => {
+    const measured = width ?? plot.current?.getBoundingClientRect().width ?? 0;
+    const centre = measured ? ((index + 0.5) / points.length) * measured : 0;
+    setPlotWidth((prev) => (prev === measured ? prev : measured));
+    setActive((prev) => (prev?.index === index && prev.x === centre ? prev : { index, x: centre }));
   };
 
-  // Measure the tip after it renders, so the clamp below uses its real width.
   useLayoutEffect(() => {
     const width = tip.current?.offsetWidth;
     if (width && width !== tipWidth) setTipWidth(width);
@@ -313,7 +311,7 @@ export function DailyChart({
           const box = event.currentTarget.getBoundingClientRect();
           const share = (event.clientX - box.left) / box.width;
           const index = Math.min(Math.max(Math.floor(share * points.length), 0), points.length - 1);
-          pick(index, event.clientX - box.left);
+          pick(index, box.width);
         }}
         onPointerLeave={() => setActive(null)}
         onBlur={() => setActive(null)}

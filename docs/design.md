@@ -618,31 +618,40 @@ painted there either: the effects worker bakes it into the picture once
 
 One `Tooltip` (`ui/primitives.tsx`) and one `HoverCard` recipe, both timed by
 `lib/hover.ts`: the pointer rests **300 ms** before a tip appears, a tip the
-pointer has left keeps its place **80 ms** (a slip off and back changes
-nothing), and a target entered while a tip is open — or within **400 ms** of
-one closing — takes the tip over **at once**, so reading along a row of
-buttons never waits. A press, Escape, a scroll, a resize, the window losing
-focus or the target going away puts the tip out, and nothing brings it back
-on its own: a click's own focus is not a reason for a tip, and the next one
-waits for a fresh pointer enter. The keyboard opens tips too, under
+pointer has left keeps its place **80 ms** for tooltips (**140 ms** for hover
+cards, so crossing the gap onto an interactive card never drops it), and a
+target entered while a tip is open — or within **400 ms** of one closing —
+takes the tip over **at once**, so reading along a row of buttons never waits.
+A press, Escape, a scroll, a resize, the window losing focus or the target
+going away puts the tip out (whether open or still waiting), and nothing brings
+it back on its own: a click's own focus is not a reason for a tip, and the next
+one waits for a fresh pointer enter. The keyboard opens tips too, under
 `data-keyboard-nav` like every focus ring.
 
-A tooltip and a hover card never close each other: they are one behaviour
-on two tracks, so a tooltip on a control inside the usage card (its context
-tiles) shows over the card instead of taking the card out from under the
-pointer. Only one tip of a track is ever on screen.
+Tooltips and hover cards mount lazily (`TipAnchor` in `ui/primitives.tsx`) and
+subscribe per tip ID (`lib/hover.ts`), so unhovered views carry zero Radix
+tooltip/popper roots and hover transitions notify only the tips whose state
+changed without remounting any control.
 
-Both sit on `tipSurface` (`elevated rounded-xl text-callout text-fg`, the
-`xl` radius) and share `surfaceCollisionPadding` (8px from the window's
-edges). A tooltip adds `pointer-events-none px-2 py-1 max-w-80
-wrap-anywhere`, opens on top by default, 8px from its trigger, and flips
-when there is no room; a hover card adds `p-3` and its own width, and takes
-the pointer only when it has controls in it. Controls in the composer open
-theirs below, clear of the box. Inside a popover, hints are secondary text,
-not tooltips. A tooltip's line stops at 320px and a word wider than that
-breaks inside itself (`wrap-anywhere`) rather than running out of the
-panel: the labels here are paths, branch names and `folder · reason` pairs,
-and a path has no space to break at.
+A tooltip and a hover card never close each other: they are one behaviour
+on two tracks, so a tooltip on a control inside a hover card shows over the
+card instead of taking the card out from under the pointer. Only one tip of a
+track is ever on screen.
+
+Both share `elevated` glass and `surfaceCollisionPadding` (8px from the
+window's edges). A tooltip sits on `rounded-lg text-sub leading-snug text-fg`,
+adds `pointer-events-none px-3 py-1.5 max-w-72 max-h-60 overflow-hidden
+wrap-anywhere`, opens on top by default, 8px from its trigger, and flips when
+there is no room; plain-string labels preserve newlines (`whitespace-pre-line`)
+and clamp at five lines (`line-clamp-5`) so no tooltip can grow into an
+unreadable wall of text. A hover card sits on `tipSurface` (`elevated
+rounded-xl text-callout text-fg`), adds `p-3` and its own width, and takes the
+pointer only when it has controls in it. Controls in the composer open theirs
+below, clear of the box. Inside a popover, hints are secondary text, not
+tooltips. A tooltip's line stops at 288px and a word wider than that breaks
+inside itself (`wrap-anywhere`) rather than running out of the panel: the
+labels here are paths, branch names and `folder · reason` pairs, and a path has
+no space to break at.
 
 The enter and exit are the popper rule in `index.css` (160 ms
 `--ease-snappy` in, 120 ms `ease-in` out), one motion for every tip: no tip

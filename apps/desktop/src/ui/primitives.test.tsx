@@ -9,7 +9,7 @@ import type {
 import { renderToStaticMarkup } from "react-dom/server";
 import { CardMenuItem } from "./cardPopover";
 import { Copy, Pin } from "./icons";
-import { MenuQuickActions } from "./primitives";
+import { composeTipTrigger, MenuQuickActions, Tooltip as UiTooltip } from "./primitives";
 
 function render(actions: ComponentProps<typeof MenuQuickActions>["actions"]) {
   return renderToStaticMarkup(
@@ -98,5 +98,43 @@ describe("a menu row a tooltip wraps", () => {
     const row = rowButton({ onSelect: () => (selected += 1), children: "Attach" });
     row.props.onClick?.({} as ReactMouseEvent<HTMLButtonElement>);
     expect(selected).toBe(1);
+  });
+});
+
+describe("lazy tooltip", () => {
+  test("renders the trigger directly with no eager Radix state attribute when closed", () => {
+    const html = renderToStaticMarkup(
+      <UiTooltip label="Save changes">
+        <button type="button">Save</button>
+      </UiTooltip>,
+    );
+    expect(html).toBe('<button type="button">Save</button>');
+  });
+
+  test("composes child and tip trigger handlers in order", () => {
+    const order: string[] = [];
+    const composed = composeTipTrigger(
+      <button
+        type="button"
+        onClick={() => order.push("child")}
+        onPointerLeave={() => order.push("leave-child")}
+      >
+        Save
+      </button>,
+      {
+        onPointerEnter: () => order.push("tip-enter"),
+        onPointerLeave: () => order.push("tip-leave"),
+        onPointerDown: () => order.push("tip-down"),
+        onPointerUp: () => order.push("tip-up"),
+        onClick: () => order.push("tip-click"),
+        onFocus: () => order.push("tip-focus"),
+        onBlur: () => order.push("tip-blur"),
+      },
+    ) as ReactElement<ButtonHTMLAttributes<HTMLButtonElement>>;
+    composed.props.onClick?.({} as ReactMouseEvent<HTMLButtonElement>);
+    composed.props.onPointerLeave?.(
+      {} as Parameters<NonNullable<ButtonHTMLAttributes<HTMLButtonElement>["onPointerLeave"]>>[0],
+    );
+    expect(order).toEqual(["child", "tip-click", "leave-child", "tip-leave"]);
   });
 });
