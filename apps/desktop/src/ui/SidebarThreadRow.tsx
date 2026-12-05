@@ -1,5 +1,5 @@
 import { ContextMenu, DropdownMenu } from "radix-ui";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, memo, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { PullRequest, SubagentInfo } from "../acp/rustcode";
 import { projectName, type SessionSummary } from "../acp/types";
@@ -96,7 +96,6 @@ import {
   GitPullRequestArrow,
   GitPullRequestClosed,
   GitPullRequestDraft,
-  Hourglass,
   Laptop,
   MessageCircleQuestion,
   MessageSquareQuote,
@@ -610,26 +609,140 @@ const ROW_RIGHT =
 // A grid, not a flex row: the sections fold inside an `auto` grid column (`Fold`), which grows to
 // its rows' min-content. A flex row's min-content is its whole title, so every row widened to the
 // longest one and pushed the age out of view; the title's `minmax(0,1fr)` track asks for nothing.
-const COMPACT_ROW = "grid h-[34px] grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-2 px-2";
+const COMPACT_ROW = "grid h-[34px] grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-2 pl-2 pr-2.75";
 /** The age's column, wide enough for `21h`, so every title ends at the same place. */
 const AGE_COLUMN = "min-w-7";
 
 /** How long after its snooze ends a row that mounts still plays its return. */
 const JUST_BACK_MS = 30_000;
 
-/** The leading dot, in the tone the detailed row's chip takes for the same state. */
-const COMPACT_DOT: Record<Exclude<CompactMark, "working" | "waiting">, string> = {
-  needs: "bg-warning motion-safe:animate-pulse",
-  failed: "bg-danger",
-  unread: "bg-success",
-  back: "bg-accent rc-dot-in",
+/** The corner dot on a project's mark, in the tone the detailed row's chip takes for the same state. */
+const MARK_DOT: Record<Exclude<CompactMark, "working" | "waiting">, string> = {
+  approval: "bg-status-needs",
+  question: "bg-status-needs",
+  failed: "bg-status-failed",
+  unread: "bg-status-done",
+  back: "bg-status-working rc-dot-in",
+};
+
+/** The ring every bare row leads with: 14px, the size of the icons that take its place. */
+const RING = { size: 14, r: 6, stroke: 1.5 } as const;
+const RING_LENGTH = 2 * Math.PI * RING.r;
+/** One turn of the working arc, in step on every row: each starts from the wall clock. */
+const RING_TURN_MS = 1600;
+/** One turn of the dashed ring of a thread waiting on its delegates: slower, as it is not working itself. */
+const WAITING_TURN_MS = 6000;
+
+function RingCircle({
+  className,
+  style,
+  dash,
+  stroke = RING.stroke,
+}: {
+  className?: string;
+  style?: CSSProperties;
+  dash?: string;
+  stroke?: number;
+}) {
+  return (
+    <circle
+      cx={RING.size / 2}
+      cy={RING.size / 2}
+      r={RING.r}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={stroke}
+      strokeLinecap="round"
+      strokeDasharray={dash}
+      className={className}
+      style={style}
+    />
+  );
+}
+
+/** A ring turning from the wall clock, so every row's turns in step. */
+function turning(ms: number, phase: number): CSSProperties {
+  return {
+    animation: `rc-spin ${ms}ms linear -${phase % ms}ms infinite`,
+    transformBox: "fill-box",
+    transformOrigin: "center",
+  };
+}
+
+/** The glyph inside a coloured ring, on its 14px grid: what the state asks of you. */
+const MARK_GLYPH: Record<"approval" | "question" | "failed" | "unread" | "back", string> = {
+  approval: "M7 4.1v3.4",
+  question: "M5.4 5.5a1.6 1.6 0 1 1 2.3 1.45c-.45.22-.7.55-.7 1.05",
+  failed: "M5.2 5.2l3.6 3.6M8.8 5.2l-3.6 3.6",
+  unread: "M4.7 7.2l1.6 1.6 3-3.3",
+  back: "M7 4.5V7l1.6 1",
+};
+/** Approval and question end on a dot under their stroke, as `!` and `?` do. */
+const GLYPH_DOT = new Set(["approval", "question"]);
+const MARK_TONE: Record<keyof typeof MARK_GLYPH, string> = {
+  approval: "text-status-needs",
+  question: "text-status-needs",
+  failed: "text-status-failed",
+  unread: "text-status-done",
+  back: "text-status-working",
 };
 
 /**
- * A row's leading slot: what it is doing when that is something, else the project's mark. A
- * running turn turns there and a thread waiting on its delegates shows an hourglass, in place of
- * the mark; what asks for you, failed or finished unseen puts a dot on it. Under a project's
- * header, or when every row is one project, the mark says nothing and the slot holds the state alone.
+ * The leading mark of a row under a project's header, one family of 14px circles. A neutral ring says
+ * the thread wants nothing: faint while idle, dashed and turning in `status-working` while it works,
+ * muted and turning slowly while it waits on delegates. A ring in a state's colour, with a glyph
+ * inside, says it has something for you: `!` an approval, `?` a question, `×` a failure, `✓` a finish you have
+ * not seen, a clock a thread back from a snooze.
+ */
+function StatusRing({ mark }: { mark?: CompactMark }) {
+  const [phase] = useState(() => Date.now());
+  const c = RING.size / 2;
+  if (mark && mark !== "working" && mark !== "waiting") {
+    return (
+      <svg
+        width={RING.size}
+        height={RING.size}
+        viewBox={`0 0 ${RING.size} ${RING.size}`}
+        aria-hidden
+        className={MARK_TONE[mark]}
+      >
+        <circle cx={c} cy={c} r={c - 0.75} fill="none" stroke="currentColor" strokeWidth={1.5} />
+        <path
+          d={MARK_GLYPH[mark]}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {GLYPH_DOT.has(mark) && <circle cx={c} cy={9.9} r={0.95} className="fill-current" />}
+      </svg>
+    );
+  }
+  const dashes = `${(RING_LENGTH / 10) * 0.45} ${(RING_LENGTH / 10) * 0.55}`;
+  return (
+    <svg width={RING.size} height={RING.size} viewBox={`0 0 ${RING.size} ${RING.size}`} aria-hidden>
+      {mark === "working" ? (
+        <RingCircle
+          dash={dashes}
+          stroke={1.75}
+          className="text-status-working"
+          style={turning(RING_TURN_MS, phase)}
+        />
+      ) : mark === "waiting" ? (
+        <RingCircle dash={dashes} className="text-fg-muted" style={turning(WAITING_TURN_MS, phase)} />
+      ) : (
+        <RingCircle className="text-fg-faint opacity-50" />
+      )}
+    </svg>
+  );
+}
+
+/**
+ * A row's leading slot. Under a project's header, or when every row is one project, the project's
+ * mark says nothing the list does not, and the slot holds the row's status ring. Otherwise it holds
+ * the project's mark, with what asks for you, failed or finished unseen as a dot on its corner, and
+ * a working or waiting thread's ring in its place.
  */
 function RowIcon({
   mark,
@@ -643,24 +756,10 @@ function RowIcon({
   bare?: boolean;
   className?: string;
 }) {
-  if (mark === "working") {
+  if (bare || mark === "working" || mark === "waiting") {
     return (
       <span aria-hidden className="flex size-5 items-center justify-center">
-        <Spinner size={12} />
-      </span>
-    );
-  }
-  if (mark === "waiting") {
-    return (
-      <span aria-hidden className="flex size-5 items-center justify-center text-fg-faint">
-        <Hourglass size={12} />
-      </span>
-    );
-  }
-  if (bare) {
-    return (
-      <span aria-hidden className="flex size-5 items-center justify-center">
-        {mark && <span className={cx("size-2 rounded-full", COMPACT_DOT[mark])} />}
+        <StatusRing mark={mark} />
       </span>
     );
   }
@@ -671,7 +770,7 @@ function RowIcon({
         <span
           className={cx(
             "-right-0.5 -top-0.5 absolute size-2 rounded-full ring-2 ring-[var(--rc-sidebar-bg)]",
-            COMPACT_DOT[mark],
+            MARK_DOT[mark],
           )}
         />
       )}

@@ -217,7 +217,7 @@ export function rowStatus(read: RowStatusRead): RowStatus | undefined {
 }
 
 /** What a row leads with: the state it has to flag before the title. */
-export type CompactMark = "needs" | "working" | "waiting" | "failed" | "unread" | "back";
+export type CompactMark = "approval" | "question" | "working" | "waiting" | "failed" | "unread" | "back";
 
 /**
  * What a row's leading slot says, from the same chip the detailed row's words come from: what asks
@@ -228,7 +228,7 @@ export type CompactMark = "needs" | "working" | "waiting" | "failed" | "unread" 
 export function compactMark(status: RowStatus | undefined): CompactMark | undefined {
   switch (status?.kind) {
     case "needs":
-      return "needs";
+      return status.approval ? "approval" : "question";
     case "working":
       return "working";
     case "waiting":

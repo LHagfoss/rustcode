@@ -891,6 +891,22 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   passes aside to open the place it would land in, and near the list's top or
   bottom edge the list scrolls (`ui/sidebarDrag.tsx`). Logic:
   `state/sidebarRows.ts` `rowStatus`.
+  A compact row is one 34px line, 8px in on the left and 11px on the right, so its
+  14px status mark and its age sit the same distance from the row's edges. Under a
+  project header, or when the list is one project, it leads with a status ring
+  (`ui/SidebarThreadRow.tsx` `StatusRing`) and never with an empty slot. A
+  neutral ring says the thread wants nothing: faint while idle, dashed and turning
+  in `status-working` while it works (every row in step), muted and turning
+  slowly while it waits on delegates. A ring in a state's colour, a glyph
+  inside it, says it has something for you: `!` an approval and `?` a
+  question in `status-needs`, `×` a failure in `status-failed`, `✓` a finish
+  you have not seen in `status-done`, a clock a thread back from a snooze.
+  In a list that spans projects the
+  project's mark leads, with the state as a steady corner dot. The `status-*`
+  colours are the theme's accent, warning, danger and success, lifted 20%
+  toward the text colour on a dark theme so a 14px mark reads at a glance;
+  a light theme takes the tokens as they are. Logic: `state/sidebarRows.ts`
+  `compactMark`.
 - **Delegated threads:** a thread an agent started has no row of its own while
   its parent exists, and it is nested from its first frame: the parent
   is recorded on the thread when it is created (`_meta.rustcode.parent`, carried
