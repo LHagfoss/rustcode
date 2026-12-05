@@ -270,6 +270,9 @@ Client requests and notifications are restricted to these exact methods:
 - `_rustcode/threads/search`, `_rustcode/data/activity`, `_rustcode/project/read`,
   `_rustcode/project/clone` and `_rustcode/worktrees/state`: what an agent on the
   paired computer reads and does here (`docs/orchestrator.md` › Machines)
+- `_rustcode/worktrees/cleanup` (Threads access): an agent's `cleanup_worktree`
+  for a delegate on this computer, with the same refusals as a local cleanup
+  (a dirty worktree, or commits that are on no merged branch)
 - `_rustcode/git/state`, `_rustcode/git/changes` and `_rustcode/issues`
   (Threads access): a thread's branch, its uncommitted changes (the diff
   capped at 400 KB to fit a frame) and its repository's GitHub issues, read by
