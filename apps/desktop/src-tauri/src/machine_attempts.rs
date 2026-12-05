@@ -73,7 +73,6 @@ mod tests {
                 Some(dropped)
             );
         }
-        // A drop between two identical unreachable runs starts the count again.
         assert!(repeats.line(Cause::Unreachable, AWAY).is_some());
         assert!(repeats.line(Cause::Dropped, dropped).is_some());
         assert_eq!(
