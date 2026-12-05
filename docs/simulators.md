@@ -4,9 +4,12 @@ The **Simulator** tab in the right panel shows an iOS Simulator or Android
 emulator live, on this computer or on any paired machine. Open it from the
 panel's tabs or the command palette (**Open Simulator**).
 
+- The tab lists the machine's devices, grouped by platform. **Open** shows a
+  running one; **Start** boots one that is off and shows it once it runs.
 - **Click** taps, **click and hold** long-presses, **drag** swipes, the
   **wheel** scrolls, and keys pressed over the screen type into the focused
-  field. Home and Lock sit under the screen; Android adds Back and Recent apps.
+  field. The rail beside the phone has Home and Lock (Android adds Back and
+  Recent apps), **Save screenshot**, **All devices** and **Shut down**.
 - **Machine** (shown when paired machines are online) picks whose devices to
   show: a thread on a Linux server can show the iPhone simulator of a paired
   Mac. The panel starts on the machine the selected thread runs on.

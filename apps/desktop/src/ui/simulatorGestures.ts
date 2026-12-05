@@ -1,4 +1,4 @@
-import type { SimulatorInput } from "../state/simulators";
+import type { SimulatorInput, SimulatorPlatform } from "../state/simulators";
 
 /** A pointer that moves less than this share of the screen is a press, not a swipe. */
 const SWIPE_MIN = 0.02;
@@ -63,4 +63,38 @@ export function keyInputFor(event: {
   if (event.key === " ") return { action: "key", key: "space" };
   if ([...event.key].length === 1) return { action: "type", text: event.key };
   return null;
+}
+
+/** The drawn phone: its outer size, the bezel around the screen and the corner radii, in CSS pixels. */
+export interface PhoneFit {
+  width: number;
+  height: number;
+  bezel: number;
+  radius: number;
+  screenRadius: number;
+}
+
+/** Share of the phone's width taken by the bezel on each side. */
+const BEZEL = 0.035;
+/** Share of the phone's width its corner radius takes. */
+const RADIUS: Record<SimulatorPlatform, number> = { ios: 0.15, android: 0.1 };
+
+/**
+ * The largest phone that fits a `boxWidth`×`boxHeight` area for a screen of
+ * `screenWidth`×`screenHeight`, bezel included, or null before either size is known.
+ */
+export function fitPhone(
+  boxWidth: number,
+  boxHeight: number,
+  screenWidth: number,
+  screenHeight: number,
+  platform: SimulatorPlatform,
+): PhoneFit | null {
+  if (boxWidth <= 0 || boxHeight <= 0 || screenWidth <= 0 || screenHeight <= 0) return null;
+  const tall = screenHeight / screenWidth;
+  const width = Math.floor(Math.min(boxWidth, boxHeight / ((1 - 2 * BEZEL) * tall + 2 * BEZEL)));
+  const bezel = Math.max(4, Math.round(width * BEZEL));
+  const height = Math.floor((width - 2 * bezel) * tall) + 2 * bezel;
+  const radius = Math.round(width * RADIUS[platform]);
+  return { width, height, bezel, radius, screenRadius: Math.max(0, radius - bezel) };
 }

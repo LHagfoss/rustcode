@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { parseDevice, parseFrame, parseStatus } from "../state/simulators";
-import { gestureFor, keyInputFor, screenFraction } from "./simulatorGestures";
+import { fitPhone, gestureFor, keyInputFor, screenFraction } from "./simulatorGestures";
 
 describe("simulator gestures", () => {
   const rect = { left: 100, top: 50, width: 200, height: 400 };
@@ -33,6 +33,17 @@ describe("simulator gestures", () => {
     expect(keyInputFor({ key: " " })).toEqual({ action: "key", key: "space" });
     expect(keyInputFor({ key: "c", metaKey: true })).toBeNull();
     expect(keyInputFor({ key: "Shift" })).toBeNull();
+  });
+
+  it("fits the whole phone in the panel, by height in a tall panel and by width in a narrow one", () => {
+    const tall = fitPhone(400, 600, 540, 1174, "ios");
+    expect(tall?.height).toBeLessThanOrEqual(600);
+    expect(tall?.width).toBeLessThan(400);
+    const narrow = fitPhone(200, 2000, 540, 1174, "android");
+    expect(narrow?.width).toBe(200);
+    expect(narrow?.height).toBeLessThanOrEqual(2000);
+    expect(narrow && narrow.radius < (tall?.radius ?? 0)).toBe(true);
+    expect(fitPhone(0, 600, 540, 1174, "ios")).toBeNull();
   });
 });
 

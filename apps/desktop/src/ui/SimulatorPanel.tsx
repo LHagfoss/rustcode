@@ -1,11 +1,4 @@
-import {
-  type KeyboardEvent,
-  type PointerEvent,
-  type ReactNode,
-  useEffect,
-  useRef,
-  type WheelEvent,
-} from "react";
+import { type ReactNode, useEffect } from "react";
 import { useScopeMachines } from "../state/settingsScope";
 import {
   bootSimulator,
@@ -13,27 +6,16 @@ import {
   type MachineSimulators,
   refreshSimulators,
   type SimulatorDevice,
-  type SimulatorInput,
+  type SimulatorPlatform,
   screenKey,
-  sendSimulatorInput,
-  setSimulatorStream,
   shutdownSimulator,
   useSimulators,
 } from "../state/simulators";
 import { useApp } from "../state/store";
 import { LOCAL_HOST, splitThreadKey } from "../state/threadKeys";
-import { ArrowLeft, Copy, House, Layers, Lock, Play, RotateCw, Smartphone, SquareStop } from "./icons";
-import { Callout, copyText, cx, Pill, Select, Spinner, Tooltip } from "./primitives";
-import { gestureFor, keyInputFor, type ScreenPoint, screenFraction } from "./simulatorGestures";
-
-/** Wheel scrolling turns into one swipe at most this often. */
-const WHEEL_SWIPE_MS = 350;
-
-function deviceLabel(device: SimulatorDevice): string {
-  const runtime = device.runtime ? ` · ${device.runtime}` : "";
-  const state = device.booted ? "" : " (off)";
-  return `${device.name}${runtime}${state}`;
-}
+import { Copy, Play, RotateCw, Smartphone, SquareStop } from "./icons";
+import { ChromeButton, copyText, Pill, Select, Spinner } from "./primitives";
+import { SimulatorScreen } from "./SimulatorScreen";
 
 /** Why this machine shows no devices, in the user's terms. */
 function unavailableText(machine: MachineSimulators): string | null {
@@ -42,10 +24,16 @@ function unavailableText(machine: MachineSimulators): string | null {
   return [status.iosReason, status.androidReason].filter(Boolean).join(". ");
 }
 
+function groupTitle(platform: SimulatorPlatform, devices: SimulatorDevice[]): string {
+  const physical = devices.some((d) => d.physical);
+  if (platform === "ios") return physical ? "iOS devices" : "iOS Simulators";
+  return physical ? "Android devices" : "Android emulators";
+}
+
 /**
- * The Simulator panel: an iOS Simulator or Android emulator on this computer
- * or a paired one, streamed live. A click taps, a held click long-presses, a
- * drag swipes, the wheel scrolls and keys type into the focused field.
+ * The Simulator panel: the iOS Simulators and Android emulators on this
+ * computer or a paired one. It lists them until one is opened, then shows
+ * that device's live screen.
  */
 export function SimulatorPanel() {
   const selectedId = useApp((s) => s.selectedId);
@@ -54,240 +42,180 @@ export function SimulatorPanel() {
   const chosenDevice = useSimulators((s) => s.deviceId);
   const threadHost = selectedId ? splitThreadKey(selectedId).host : LOCAL_HOST;
   const host = machines.some((m) => m.host === chosenHost) ? (chosenHost ?? LOCAL_HOST) : threadHost;
+  const machineName = machines.find((m) => m.host === host)?.name ?? "This computer";
   const machine = useSimulators((s) => s.byHost[host]);
+  const busyByKey = useSimulators((s) => s.busy);
   const devices = machine?.devices ?? [];
-  const device = devices.find((d) => d.id === chosenDevice) ?? devices.find((d) => d.booted) ?? null;
+  const device = devices.find((d) => d.id === chosenDevice) ?? null;
   const key = device ? screenKey(host, device.id) : "";
   const screen = useSimulators((s) => (key ? s.screens[key] : undefined));
-  const busy = useSimulators((s) => (key ? s.busy[key] : undefined));
-  const imgRef = useRef<HTMLImageElement>(null);
-  const press = useRef<{ at: ScreenPoint; time: number } | null>(null);
-  const lastWheel = useRef(0);
+  const busy = key ? busyByKey[key] : undefined;
 
   useEffect(() => {
     void refreshSimulators(host);
   }, [host]);
 
-  const streamId = device?.booted ? device.id : null;
-  useEffect(() => {
-    if (!streamId) return;
-    void setSimulatorStream(host, streamId, true);
-    return () => {
-      void setSimulatorStream(host, streamId, false);
-    };
-  }, [host, streamId]);
-
-  const send = (input: SimulatorInput) => {
-    if (device?.booted) void sendSimulatorInput(host, device.id, input);
+  const open = (target: SimulatorDevice) => {
+    chooseSimulator(host, target.id);
+    if (!target.booted) void bootSimulator(host, target.id);
   };
+  const showDevices = () => chooseSimulator(host, null);
+  const axeInstall = machine?.status?.ios && !machine.status.axe ? machine.status.axeInstall : null;
+  const error = screen?.error ?? (device ? null : machine?.error);
 
-  const pointAt = (e: { clientX: number; clientY: number }) => {
-    const rect = imgRef.current?.getBoundingClientRect();
-    return rect ? screenFraction(e.clientX, e.clientY, rect) : null;
-  };
+  if (device?.booted) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        {error && <ErrorLine text={error} />}
+        {device.platform === "ios" && axeInstall && <AxeNotice install={axeInstall} />}
+        <SimulatorScreen
+          host={host}
+          device={device}
+          frame={screen?.frame ?? null}
+          busy={busy}
+          onShowDevices={showDevices}
+        />
+      </div>
+    );
+  }
 
-  const onPointerDown = (e: PointerEvent<HTMLImageElement>) => {
-    if (e.button !== 0) return;
-    const at = pointAt(e);
-    if (!at) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    e.currentTarget.parentElement?.focus();
-    press.current = { at, time: performance.now() };
-  };
+  if (device && busy === "booting") {
+    return (
+      <Centered title={device.name} detail={[machineName, device.runtime].filter(Boolean).join(" · ")}>
+        <span className="flex items-center gap-2 text-caption text-fg-muted">
+          <Spinner size={12} />
+          Starting… This can take a minute.
+        </span>
+      </Centered>
+    );
+  }
 
-  const onPointerUp = (e: PointerEvent<HTMLImageElement>) => {
-    const started = press.current;
-    press.current = null;
-    const to = pointAt(e);
-    if (!started || !to) return;
-    send(gestureFor(started.at, to, performance.now() - started.time));
-  };
-
-  const onWheel = (e: WheelEvent<HTMLImageElement>) => {
-    const now = performance.now();
-    if (now - lastWheel.current < WHEEL_SWIPE_MS || Math.abs(e.deltaY) < 4) return;
-    lastWheel.current = now;
-    const at = pointAt(e);
-    if (!at) return;
-    const reach = e.deltaY > 0 ? -0.3 : 0.3;
-    send({ action: "swipe", x: at.x, y: 0.5, endX: at.x, endY: 0.5 + reach, durationMs: 200 });
-  };
-
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const input = keyInputFor(e);
-    if (!input) return;
-    e.preventDefault();
-    send(input);
-  };
-
-  const machineOptions = machines.map((m) => ({ value: m.host || "local", label: m.name }));
-  const deviceOptions = devices.map((d) => ({ value: d.id, label: deviceLabel(d) }));
   const unavailable = machine ? unavailableText(machine) : null;
-  const needsAxe = device?.platform === "ios" && machine?.status && !machine.status.axe;
-  const android = device?.platform === "android";
+  const groups = (["ios", "android"] as const)
+    .map((platform) => ({ platform, devices: devices.filter((d) => d.platform === platform) }))
+    .filter((group) => group.devices.length > 0);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
-      <div className="flex items-center gap-1.5">
-        {machineOptions.length > 1 && (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex items-center gap-2 px-4 pt-3 pb-2">
+        {machines.length > 1 ? (
           <Select
             label="Machine"
             size="sm"
             value={host || "local"}
-            options={machineOptions}
+            options={machines.map((m) => ({ value: m.host || "local", label: m.name }))}
             onChange={(value) => chooseSimulator(value === "local" ? LOCAL_HOST : value, null)}
-            className="max-w-[40%]"
+            className="min-w-0 max-w-[60%]"
           />
+        ) : (
+          <span className="min-w-0 truncate text-caption text-fg-muted">{machineName}</span>
         )}
-        <Select
-          label="Device"
-          size="sm"
-          value={device?.id ?? ""}
-          options={deviceOptions}
-          disabled={deviceOptions.length === 0}
-          onChange={(value) => chooseSimulator(host, value)}
-          className="min-w-0 flex-1"
-        />
-        <Tooltip label="List devices again">
-          <button
-            type="button"
-            aria-label="List devices again"
-            onClick={() => void refreshSimulators(host)}
-            className="flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg"
-          >
-            {machine?.loading ? <Spinner size={12} /> : <RotateCw size={13} />}
-          </button>
-        </Tooltip>
+        <span className="flex-1" />
+        <ChromeButton label="List devices again" onClick={() => void refreshSimulators(host)}>
+          {machine?.loading ? <Spinner size={12} /> : <RotateCw size={14} />}
+        </ChromeButton>
       </div>
-
-      {machine?.error && !unavailable && <Callout>{machine.error}</Callout>}
-      {screen?.error && <Callout>{screen.error}</Callout>}
-      {needsAxe && (
-        <Callout
-          tone="warning"
-          action={
-            <Pill size="sm" onClick={() => void copyText(machine.status?.axeInstall ?? "")}>
-              <Copy size={12} />
-              <span>Copy</span>
-            </Pill>
-          }
-        >
-          Taps and typing on iOS need AXe on this machine: {machine.status?.axeInstall}
-        </Callout>
-      )}
-
+      {error && <ErrorLine text={error} />}
+      {axeInstall && <AxeNotice install={axeInstall} />}
       {unavailable ? (
-        <Empty title="No simulators here" text={unavailable} />
-      ) : !device ? (
-        <Empty
+        <Centered title="No simulators on this machine" detail={unavailable} />
+      ) : groups.length === 0 ? (
+        <Centered
           title={machine?.loading ? "Looking for devices…" : "No devices"}
-          text="Create an iOS Simulator in Xcode or an Android virtual device in Android Studio, then list devices again."
+          detail="Create an iOS Simulator in Xcode or an Android virtual device in Android Studio, then list devices again."
         />
-      ) : !device.booted ? (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-lg bg-fill-subtle p-4 text-center">
-          <Smartphone size={18} className="text-fg-muted" />
-          <p className="font-medium text-callout text-fg">{device.name} is off</p>
-          <Pill size="sm" prominent disabled={!!busy} onClick={() => void bootSimulator(host, device.id)}>
-            {busy ? <Spinner size={12} /> : <Play size={12} />}
-            <span>{busy === "booting" ? "Starting…" : "Start"}</span>
-          </Pill>
-        </div>
       ) : (
-        <>
-          <div
-            tabIndex={-1}
-            role="application"
-            aria-label={`${device.name} screen`}
-            onKeyDown={onKeyDown}
-            className="flex min-h-0 flex-1 items-center justify-center outline-none"
-          >
-            {screen?.frame ? (
-              <img
-                ref={imgRef}
-                src={`data:${screen.frame.mimeType};base64,${screen.frame.data}`}
-                alt={`${device.name} screen`}
-                draggable={false}
-                onPointerDown={onPointerDown}
-                onPointerUp={onPointerUp}
-                onPointerCancel={() => {
-                  press.current = null;
-                }}
-                onWheel={onWheel}
-                style={{ aspectRatio: `${screen.frame.width} / ${screen.frame.height}` }}
-                className={cx(
-                  "max-h-full max-w-full cursor-pointer object-contain shadow-1 select-none",
-                  android ? "rounded-2xl" : "rounded-3xl",
-                )}
-              />
-            ) : (
-              <Spinner size={16} />
-            )}
-          </div>
-          <div className="flex items-center justify-center gap-1">
-            {android && (
-              <DeviceButton label="Back" onClick={() => send({ action: "button", button: "back" })}>
-                <ArrowLeft size={14} />
-              </DeviceButton>
-            )}
-            <DeviceButton label="Home" onClick={() => send({ action: "button", button: "home" })}>
-              <House size={14} />
-            </DeviceButton>
-            {android && (
-              <DeviceButton label="Recent apps" onClick={() => send({ action: "button", button: "recents" })}>
-                <Layers size={14} />
-              </DeviceButton>
-            )}
-            <DeviceButton label="Lock" onClick={() => send({ action: "button", button: "lock" })}>
-              <Lock size={14} />
-            </DeviceButton>
-            {!device.physical && (
-              <DeviceButton
-                label={busy === "stopping" ? "Shutting down…" : "Shut down"}
-                disabled={!!busy}
-                onClick={() => void shutdownSimulator(host, device.id)}
-              >
-                {busy === "stopping" ? <Spinner size={12} /> : <SquareStop size={14} />}
-              </DeviceButton>
-            )}
-          </div>
-        </>
+        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-2 pb-4">
+          {groups.map((group) => (
+            <section key={group.platform} className="flex flex-col gap-2">
+              <h3 className="px-1 font-medium text-caption text-fg-muted">
+                {groupTitle(group.platform, group.devices)}
+              </h3>
+              <div className="flex flex-col overflow-hidden rounded-xl bg-fill-subtle">
+                {group.devices.map((d) => (
+                  <DeviceRow
+                    key={d.id}
+                    device={d}
+                    busy={busyByKey[screenKey(host, d.id)]}
+                    onOpen={() => open(d)}
+                    onShutdown={() => void shutdownSimulator(host, d.id)}
+                  />
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
       )}
     </div>
   );
 }
 
-function DeviceButton({
-  label,
-  onClick,
-  disabled,
-  children,
+function DeviceRow({
+  device,
+  busy,
+  onOpen,
+  onShutdown,
 }: {
-  label: string;
-  onClick: () => void;
-  disabled?: boolean;
-  children: ReactNode;
+  device: SimulatorDevice;
+  busy: "booting" | "stopping" | undefined;
+  onOpen: () => void;
+  onShutdown: () => void;
 }) {
+  const detail = [device.runtime, device.physical ? "Physical" : null, device.booted ? "Running" : "Off"];
   return (
-    <Tooltip label={label}>
-      <button
-        type="button"
-        aria-label={label}
-        disabled={disabled}
-        onClick={onClick}
-        className="flex size-8 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
-      >
-        {children}
-      </button>
-    </Tooltip>
+    <div className="flex items-center gap-3 px-3 py-2">
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-fill text-fg-muted">
+        <Smartphone size={16} />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate font-medium text-callout text-fg">{device.name}</span>
+        <span className="truncate text-caption text-fg-muted">{detail.filter(Boolean).join(" · ")}</span>
+      </div>
+      {device.booted && !device.physical && (
+        <ChromeButton label="Shut down" disabled={!!busy} onClick={onShutdown}>
+          {busy === "stopping" ? <Spinner size={12} /> : <SquareStop size={14} />}
+        </ChromeButton>
+      )}
+      <Pill size="sm" prominent={device.booted} disabled={!!busy} onClick={onOpen}>
+        {!device.booted && <Play size={12} />}
+        <span>{device.booted ? "Open" : "Start"}</span>
+      </Pill>
+    </div>
   );
 }
 
-function Empty({ title, text }: { title: string; text: string }) {
+function AxeNotice({ install }: { install: string }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 rounded-lg bg-fill-subtle p-4 text-center">
-      <Smartphone size={18} className="text-fg-muted" />
-      <p className="font-medium text-callout text-fg">{title}</p>
-      <p className="max-w-xs text-caption text-fg-muted">{text}</p>
+    <div className="mx-4 mb-2 flex items-center gap-2 text-caption text-fg-muted">
+      <span className="min-w-0 flex-1 truncate">
+        Taps and typing on iOS need AXe: <code className="font-mono">{install}</code>
+      </span>
+      <ChromeButton label="Copy install command" onClick={() => void copyText(install)}>
+        <Copy size={12} />
+      </ChromeButton>
+    </div>
+  );
+}
+
+function ErrorLine({ text }: { text: string }) {
+  return (
+    <p role="alert" className="mx-4 my-2 text-caption text-danger">
+      {text}
+    </p>
+  );
+}
+
+function Centered({ title, detail, children }: { title: string; detail: string; children?: ReactNode }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+      <span className="flex size-12 items-center justify-center rounded-xl bg-fill-subtle text-fg-muted">
+        <Smartphone size={24} />
+      </span>
+      <div className="flex flex-col gap-1">
+        <p className="font-medium text-callout text-fg">{title}</p>
+        <p className="max-w-xs text-caption text-fg-muted">{detail}</p>
+      </div>
+      {children}
     </div>
   );
 }
