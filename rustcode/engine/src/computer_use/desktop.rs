@@ -720,7 +720,20 @@ pub async fn bridge(call: BridgeCall, cancel: &CancellationToken) -> Result<Valu
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty());
+    let started = Instant::now();
     let outcome = super::desktop_worker::call(op.clone(), ACTION_LIMIT, cancel).await;
+    let action_ms = started.elapsed().as_millis();
+    let mut after_ms = None;
+    let outcome = match outcome {
+        Ok(mut result) => {
+            wrap_snapshot_result(&call.tool, &app.name, &mut result);
+            let capturing = Instant::now();
+            super::after::attach(&op, &mut result, cancel).await;
+            after_ms = result.get("after").map(|_| capturing.elapsed().as_millis());
+            Ok(result)
+        }
+        Err(error) => Err(error),
+    };
     super::record::action(
         super::record::Action {
             session_id: &call.session_id,
@@ -728,16 +741,16 @@ pub async fn bridge(call: BridgeCall, cancel: &CancellationToken) -> Result<Valu
             app: &app.key,
             succeeded: outcome.is_ok(),
             remote_machine: remote,
+            action_ms,
+            after_ms,
         },
         outcome.as_ref().ok(),
         settings.keep_screenshots && remote.is_none(),
     );
     let mut result = outcome?;
-    wrap_snapshot_result(&call.tool, &app.name, &mut result);
     if call.tool == "computer_screenshot" && remote.is_some() {
         fit_remote_screenshot(&mut result)?;
     }
-    super::after::attach(&op, &mut result, cancel).await;
     let after_too_big = remote.is_some()
         && result
             .get_mut("after")
@@ -791,7 +804,20 @@ async fn run(
     }
     claim(&request.session_id, &app.key, &app.name)?;
     count_action(&request.session_id, settings.max_actions_per_turn)?;
+    let started = Instant::now();
     let outcome = super::desktop_worker::call(op.clone(), ACTION_LIMIT, cancel).await;
+    let action_ms = started.elapsed().as_millis();
+    let mut after_ms = None;
+    let outcome = match outcome {
+        Ok(mut result) => {
+            wrap_snapshot_result(&request.tool, &app.name, &mut result);
+            let capturing = Instant::now();
+            super::after::attach(&op, &mut result, cancel).await;
+            after_ms = result.get("after").map(|_| capturing.elapsed().as_millis());
+            Ok(result)
+        }
+        Err(error) => Err(error),
+    };
     super::record::action(
         super::record::Action {
             session_id: &request.session_id,
@@ -799,13 +825,13 @@ async fn run(
             app: &app.key,
             succeeded: outcome.is_ok(),
             remote_machine: None,
+            action_ms,
+            after_ms,
         },
         outcome.as_ref().ok(),
         settings.keep_screenshots,
     );
-    let mut result = outcome?;
-    wrap_snapshot_result(&request.tool, &app.name, &mut result);
-    super::after::attach(&op, &mut result, cancel).await;
+    let result = outcome?;
     Ok(result.to_string())
 }
 
