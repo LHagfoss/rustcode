@@ -88,6 +88,7 @@ pub mod server;
 pub mod service;
 pub mod sessions;
 pub mod shell_env;
+mod simulator;
 pub mod skills;
 mod smart_ui;
 pub mod storage;

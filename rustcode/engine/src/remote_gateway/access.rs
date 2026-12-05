@@ -96,7 +96,10 @@ pub(super) const THREADS: &[&str] = &[
     "_rustcode/config/files/list",
     "_rustcode/config/files/get",
 ];
-const THREADS_PREFIXES: &[&str] = &["session/", "_rustcode/pulls"];
+/// The simulators and emulators on this machine are a device's to see and
+/// drive at `threads` access: they hold what threads build, not the
+/// machine's settings or files.
+const THREADS_PREFIXES: &[&str] = &["session/", "_rustcode/pulls", "_rustcode/simulator/"];
 
 /// The least level `method` needs. Every method the relay allows has one
 /// (`acp_relay` contract test); anything else is `Full`, which the relay's
@@ -153,6 +156,7 @@ mod tests {
             "session/prompt",
             "_rustcode/settings/set",
             "_rustcode/machine/exec",
+            "_rustcode/simulator/input",
         ] {
             assert!(refusal(Access::Read, method).is_some(), "{method}");
         }
@@ -165,6 +169,8 @@ mod tests {
             "_rustcode/git/state",
             "_rustcode/git/changes",
             "_rustcode/issues",
+            "_rustcode/simulator/devices",
+            "_rustcode/simulator/input",
         ] {
             assert!(refusal(Access::Threads, method).is_none(), "{method}");
         }
