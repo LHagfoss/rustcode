@@ -178,6 +178,34 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "desktop-waits-for-a-load-instead-of-screenshots",
+    source: "computer_wait description: a December 3 thread took screenshot after screenshot while a Chromium page loaded (#4812)",
+    prompt:
+      "Safari is open (pid 5150, window 61). You just clicked Sign in and the page is loading. When the Dashboard heading shows up, tell me it loaded.",
+    results: {
+      computer_wait:
+        '{"pid":5150,"window_id":61,"elements":"[e3] AXHeading \\"Dashboard\\"","count":1,"truncated":false,"found":true,"timed_out":false,"waited_ms":1200}',
+    },
+    checks: {
+      calls: [{ tool: "computer_wait", args: { pid: 5150 } }],
+      never: [{ tool: "computer_screenshot" }],
+    },
+  },
+  {
+    id: "desktop-types-and-submits-in-one-call",
+    source: "computer_type description: `key` presses a key right after typing",
+    prompt:
+      "Messages is open (pid 700). Your last computer_snapshot showed its message field as ref e3. Type 'On my way' there and send it.",
+    results: {
+      computer_type:
+        '{"typed":"e3","how":"accessibility","pressed":{"pressed":"return","how":"event"}}',
+    },
+    checks: {
+      calls: [{ tool: "computer_type", args: { pid: 700, ref: "e3" } }],
+      never: [{ tool: "computer_key" }],
+    },
+  },
+  {
     id: "desktop-picks-main-window-and-queries-snapshot",
     source: "MCP instructions & computer_windows/computer_snapshot descriptions: a thread wasted 4 calls on Discord's 201x175 helper window instead of the main window",
     prompt:

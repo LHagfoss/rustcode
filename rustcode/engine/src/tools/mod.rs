@@ -1477,6 +1477,7 @@ pub const TOOLS: &[Tool] = &[
     misc::BROWSER_TYPE,
     computer::COMPUTER_WINDOWS,
     computer::COMPUTER_SNAPSHOT,
+    computer::COMPUTER_WAIT,
     computer::COMPUTER_SCREENSHOT,
     computer::COMPUTER_CLICK,
     computer::COMPUTER_TYPE,

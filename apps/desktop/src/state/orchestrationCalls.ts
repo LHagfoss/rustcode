@@ -265,6 +265,7 @@ export type Call =
 export type ComputerTool =
   | "computer_windows"
   | "computer_snapshot"
+  | "computer_wait"
   | "computer_screenshot"
   | "computer_click"
   | "computer_type"
@@ -992,6 +993,7 @@ export function parseCall(params: JsonObject): Call | Failure {
     }
     case "computer_windows":
     case "computer_snapshot":
+    case "computer_wait":
     case "computer_screenshot":
     case "computer_click":
     case "computer_type":
