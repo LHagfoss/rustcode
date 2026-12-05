@@ -1,7 +1,3 @@
-// The chips a sent message's mentions read as (`state/compose.ts` `mentionText`): a thread (`#`),
-// and a model or machine (`@`). One shape for all three, sized to sit in a line of text without
-// pushing the lines around it apart.
-
 import type { ReactNode } from "react";
 import { isMentionLink, type MentionLink, parseMentionLink } from "../state/mentionLinks";
 import { selectThread, useApp } from "../state/store";
