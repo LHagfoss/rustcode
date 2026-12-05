@@ -49,8 +49,10 @@ import { hasShell } from "../lib/shell";
 import { useClock } from "../lib/useNow";
 import { engineDetail } from "../state/engine";
 import { errorText, request, restartEngine, SERVER_LOG_LINES, toast, useApp } from "../state/store";
+import { Cpu, Terminal, Wrench } from "./icons";
 import { cx, noTextHelpers, rowInset, Tooltip } from "./primitives";
 import { CaptureAndSetupGroups } from "./SettingsAbout";
+import { SettingsSubpages } from "./SettingsSubpages";
 import {
   Action,
   ErrorDetails,
@@ -258,133 +260,182 @@ export function DiagnosticsPage() {
         </Tooltip>
       </SettingsHeaderActions>
 
-      <Group title="Server">
-        <Row
-          title={
-            <>
-              <span aria-hidden className={cx("size-2 shrink-0 rounded-full", STATE_DOT[state])} />
-              {SERVER_STATE_LABEL[state]}
-            </>
-          }
-          subtitle={
-            detail ?? `${TRANSPORT_LABEL[transport ?? ""]} · runs every thread, restarted when it crashes.`
-          }
-        >
-          {shell && (
-            <Action
-              onClick={() =>
-                void openLogsFolder().catch((error) =>
-                  toast(`Could not open the logs folder: ${errorText(error)}`, "error"),
-                )
-              }
-            >
-              Open folder
-            </Action>
-          )}
-          <Action onClick={() => void restartEngine()}>Restart server</Action>
-        </Row>
-        {server ? (
-          <Facts
-            rows={[
-              ["Version", server.version],
-              ["Process ID", server.pid],
-              ["Uptime", server.startedAtMs ? <Uptime key="uptime" since={server.startedAtMs} /> : null],
-              ["Binary", server.path ? <PathText key="binary" path={server.path} /> : null],
-              ["Config folder", server.configDir ? <PathText key="config" path={server.configDir} /> : null],
-              ["Log file", server.logFile ? <PathText key="log" path={server.logFile} /> : null],
-              ["Restarts after a crash", String(server.crashRestarts)],
-              [
-                "Last exit",
-                lastExit
-                  ? `${describeExit(lastExit)} at ${new Date(lastExit.atMs).toLocaleString()}: ${lastExit.reason}`
-                  : "None since the app started",
-              ],
-            ]}
-          />
-        ) : (
+      <SettingsSubpages
+        title="Diagnostics"
+        pages={[
+          {
+            title: "Server log",
+            description: "Live engine log with level filter, search and export.",
+            icon: Terminal,
+            content: <ServerLog />,
+          },
+          {
+            title: "System & harnesses",
+            description: "OS, web view, GPU details and detected harness binaries.",
+            icon: Cpu,
+            summary: harnesses.length ? `${harnesses.length} harnesses` : undefined,
+            content: (
+              <>
+                <Group title="System">
+                  <Facts
+                    rows={[
+                      [
+                        "OS",
+                        system
+                          ? [system.os, system.osVersion, system.kernel && `(kernel ${system.kernel})`]
+                              .filter(Boolean)
+                              .join(" ")
+                          : null,
+                      ],
+                      ["Architecture", system?.arch],
+                      ["App version", system?.appVersion],
+                      ["Tauri", system?.tauriVersion],
+                      [
+                        "Web view",
+                        system
+                          ? [system.webview, system.webviewVersion].filter(Boolean).join(" ")
+                          : page.userAgent,
+                      ],
+                      ["GPU", page.gpu],
+                      ["Display scale", `${page.devicePixelRatio}x`],
+                      ["Window", page.viewport],
+                      ["data-platform", page.platform],
+                      [
+                        "Graphics environment",
+                        system?.graphicsEnv.length ? system.graphicsEnv.join("\n") : null,
+                      ],
+                    ]}
+                  />
+                </Group>
+
+                <Group
+                  title="Harnesses"
+                  hint="What Settings › Harnesses last detected, found on this app's PATH."
+                >
+                  {harnesses.length ? (
+                    harnesses.map((h) => (
+                      <div key={h.id}>
+                        <div
+                          className={cx(
+                            "flex items-center gap-2 pb-0 font-medium text-body text-fg",
+                            rowInset,
+                          )}
+                        >
+                          {h.name}
+                          <span className="font-normal text-caption text-fg-faint">
+                            {[!h.enabled && "off", !h.installed && "not installed"]
+                              .filter(Boolean)
+                              .join(", ")}
+                          </span>
+                        </div>
+                        <Facts
+                          rows={[
+                            [
+                              "Binary",
+                              h.path ? (
+                                <PathText key="binary" path={h.path} />
+                              ) : h.command[0] ? (
+                                <Literal key="command">{h.command[0]}</Literal>
+                              ) : null,
+                            ],
+                            ["Version", h.version],
+                            [
+                              "Sign-in",
+                              h.auth === "ok"
+                                ? "Signed in"
+                                : h.auth === "needs_login"
+                                  ? "Needs sign-in"
+                                  : "Unknown",
+                            ],
+                            [
+                              "Last error",
+                              h.error ? (
+                                <ErrorDetails
+                                  key="error"
+                                  className="text-danger"
+                                  summary={`${h.name} could not be checked.`}
+                                  detail={h.error}
+                                />
+                              ) : null,
+                            ],
+                          ]}
+                        />
+                      </div>
+                    ))
+                  ) : (
+                    <Row title="No harnesses listed yet" subtitle="They show once the server has answered." />
+                  )}
+                </Group>
+              </>
+            ),
+          },
+          {
+            title: "Logs, capture & setup",
+            description: "Thread logs, request payload capture and agent setup.",
+            icon: Wrench,
+            content: (
+              <>
+                <ThreadLogGroup />
+                <CaptureAndSetupGroups />
+              </>
+            ),
+          },
+        ]}
+      >
+        <Group title="Server">
           <Row
-            title="Only the app sees the server's process"
-            subtitle="Process ID, binary and exits show only in the desktop app."
-          />
-        )}
-      </Group>
-
-      <ServerLog />
-
-      <Group title="System">
-        <Facts
-          rows={[
-            [
-              "OS",
-              system
-                ? [system.os, system.osVersion, system.kernel && `(kernel ${system.kernel})`]
-                    .filter(Boolean)
-                    .join(" ")
-                : null,
-            ],
-            ["Architecture", system?.arch],
-            ["App version", system?.appVersion],
-            ["Tauri", system?.tauriVersion],
-            [
-              "Web view",
-              system ? [system.webview, system.webviewVersion].filter(Boolean).join(" ") : page.userAgent,
-            ],
-            ["GPU", page.gpu],
-            ["Display scale", `${page.devicePixelRatio}x`],
-            ["Window", page.viewport],
-            ["data-platform", page.platform],
-            ["Graphics environment", system?.graphicsEnv.length ? system.graphicsEnv.join("\n") : null],
-          ]}
-        />
-      </Group>
-
-      <Group title="Harnesses" hint="What Settings › Harnesses last detected, found on this app's PATH.">
-        {harnesses.length ? (
-          harnesses.map((h) => (
-            <div key={h.id}>
-              <div className={cx("flex items-center gap-2 pb-0 font-medium text-body text-fg", rowInset)}>
-                {h.name}
-                <span className="font-normal text-caption text-fg-faint">
-                  {[!h.enabled && "off", !h.installed && "not installed"].filter(Boolean).join(", ")}
-                </span>
-              </div>
-              <Facts
-                rows={[
-                  [
-                    "Binary",
-                    h.path ? (
-                      <PathText key="binary" path={h.path} />
-                    ) : h.command[0] ? (
-                      <Literal key="command">{h.command[0]}</Literal>
-                    ) : null,
-                  ],
-                  ["Version", h.version],
-                  [
-                    "Sign-in",
-                    h.auth === "ok" ? "Signed in" : h.auth === "needs_login" ? "Needs sign-in" : "Unknown",
-                  ],
-                  [
-                    "Last error",
-                    h.error ? (
-                      <ErrorDetails
-                        key="error"
-                        className="text-danger"
-                        summary={`${h.name} could not be checked.`}
-                        detail={h.error}
-                      />
-                    ) : null,
-                  ],
-                ]}
-              />
-            </div>
-          ))
-        ) : (
-          <Row title="No harnesses listed yet" subtitle="They show once the server has answered." />
-        )}
-      </Group>
-
-      <ThreadLogGroup />
-      <CaptureAndSetupGroups />
+            title={
+              <>
+                <span aria-hidden className={cx("size-2 shrink-0 rounded-full", STATE_DOT[state])} />
+                {SERVER_STATE_LABEL[state]}
+              </>
+            }
+            subtitle={
+              detail ?? `${TRANSPORT_LABEL[transport ?? ""]} · runs every thread, restarted when it crashes.`
+            }
+          >
+            {shell && (
+              <Action
+                onClick={() =>
+                  void openLogsFolder().catch((error) =>
+                    toast(`Could not open the logs folder: ${errorText(error)}`, "error"),
+                  )
+                }
+              >
+                Open folder
+              </Action>
+            )}
+            <Action onClick={() => void restartEngine()}>Restart server</Action>
+          </Row>
+          {server ? (
+            <Facts
+              rows={[
+                ["Version", server.version],
+                ["Process ID", server.pid],
+                ["Uptime", server.startedAtMs ? <Uptime key="uptime" since={server.startedAtMs} /> : null],
+                ["Binary", server.path ? <PathText key="binary" path={server.path} /> : null],
+                [
+                  "Config folder",
+                  server.configDir ? <PathText key="config" path={server.configDir} /> : null,
+                ],
+                ["Log file", server.logFile ? <PathText key="log" path={server.logFile} /> : null],
+                ["Restarts after a crash", String(server.crashRestarts)],
+                [
+                  "Last exit",
+                  lastExit
+                    ? `${describeExit(lastExit)} at ${new Date(lastExit.atMs).toLocaleString()}: ${lastExit.reason}`
+                    : "None since the app started",
+                ],
+              ]}
+            />
+          ) : (
+            <Row
+              title="Only the app sees the server's process"
+              subtitle="Process ID, binary and exits show only in the desktop app."
+            />
+          )}
+        </Group>
+      </SettingsSubpages>
     </>
   );
 }

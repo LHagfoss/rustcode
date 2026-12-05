@@ -47,7 +47,7 @@ test("finds a setting with the settings search", async ({ page }) => {
 
   await results.getByRole("option", { name: "Theme Appearance" }).click();
   await expect(
-    page.getByRole("region", { name: "Settings" }).getByRole("heading", { name: "Appearance", level: 1 }),
+    page.getByRole("region", { name: "Settings" }).getByRole("heading", { name: "Themes", level: 1 }),
   ).toBeVisible();
 });
 

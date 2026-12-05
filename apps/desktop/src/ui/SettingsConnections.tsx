@@ -17,10 +17,11 @@ import { useScope } from "../state/settingsScope";
 import { askConfirm, errorText, request, toast } from "../state/store";
 import { ConnectorGallery } from "./Connectors";
 import { HarnessIcon } from "./HarnessIcon";
-import { ExternalLink, Github, LogOut, RefreshCw } from "./icons";
+import { Blocks, ExternalLink, Github, LogOut, RefreshCw } from "./icons";
 import { CopyButton } from "./Markdown";
 import { cx, Spinner, Tooltip } from "./primitives";
 import { SettingsScopePill } from "./SettingsScope";
+import { SettingsSubpages } from "./SettingsSubpages";
 import { Action, Chip, Group, Literal, Loading, Row, useEngineData, withCode } from "./settingsKit";
 
 /** How long the page waits for someone to approve the GitHub code before it gives up. */
@@ -66,9 +67,25 @@ export function ConnectionsPage() {
   return (
     <>
       <SettingsScopePill machineOnly />
-      <GitHubGroup data={data} onChange={setData} />
-      <ModelAccountsGroup accounts={data.accounts} onChange={setData} />
-      <ConnectorGallery />
+      <SettingsSubpages
+        title="Connections"
+        pages={[
+          {
+            title: "Apps",
+            description: "Connect Linear, Notion, Sentry and other tools so every thread can use them.",
+            icon: Blocks,
+            summary: "Browse apps",
+            content: (
+              <div data-setting="Apps">
+                <ConnectorGallery />
+              </div>
+            ),
+          },
+        ]}
+      >
+        <GitHubGroup data={data} onChange={setData} />
+        <ModelAccountsGroup accounts={data.accounts} onChange={setData} />
+      </SettingsSubpages>
     </>
   );
 }

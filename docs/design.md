@@ -364,7 +364,7 @@ all start on the same 16px line, so the surfaces agree at their edges:
   16px line as a settings row's.
 - **Settings:** the nav column keeps `px-2` rows; the page column is `px-4`, so
   the breadcrumb, the first section title and the rows under it start on one
-  line. A section is `mb-6` from the next, a title `mb-2` above its card, and a
+  line. A section is `mb-8` from the next, a title `mb-2` above its card, and a
   row is `rowInset` (`min-h-12`, the control stacks under the text when the row
   is narrow). The page column is `pt-4` under its 48px header and `pb-24`.
 - **Popovers and menus:** the surface is `menuInset` with rows at `px-2 py-1`;
@@ -995,33 +995,28 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   that has a header uses this one (the chat, new or open); the Settings
   panel brings its own. On Windows it keeps the window's own controls
   (`ui/WindowControls.tsx`) their room at the window's right edge.
-- **Settings:** a floating panel over the app, not a page of it: a centred
-  `max-w-[80rem] max-h-[60rem]` panel inside `p-1 sm:p-6 lg:p-10` (about a
-  hundred px in from the sides at 1512×945, a small inset in a narrow
-  window), `rounded-2xl bg-bg` over our raised shadow, which draws its edge,
-  on a `bg-bg/60` scrim; the shell stays mounted and inert behind it. A press
-  on the scrim, Esc, ⌘, or the header's close button puts you back where you
-  were. The panel takes focus when it opens, never its first control. A
-  240px nav column in `bg-sidebar` — its own step over the page, no divider
-  at its end edge — holds a 32px search field, then the pages under short
-  `text-callout` headings (`Setup`, `App`, `System`), or the results while
-  there is a query. Nav rows are `h-8 rounded-md px-2` with a `size-4` icon,
-  `text-body`; the open one is `bg-fill` in `fg`, the others muted and filled
-  on hover. The nav is flat: one row per page, in every state, with no list
-  of that page's sections under it (a page's sections are its headings, in
-  the content), so a page switch never moves the rows around it. The content
-  has its own 48px header — the breadcrumb `Settings / General` (the first
-  part muted) at its start, "Restore defaults" and the close button at its
-  end — with a hairline under it, and the page scrolls beneath. One page
-  shows at a time in a centred `max-w-[760px]` column, `pt-4`, its rows
-  keeping the `px-4` inset the section titles share.
-  "Restore defaults" shows only while a row on that page differs from its
-  default, and puts back every changed row at once with one toast. Picking a
-  result opens its page and lights the row it found (`rc-setting-hit`, a
-  `fill` fading out over 1.2s).
+- **Settings:** the sidebar keeps its window controls and swaps the thread
+  list for Settings navigation. The main pane shows the selected page. The
+  sidebar holds a 32px search field, then a flat list of pages under
+  `text-callout` group labels. Each group has 12px above it. Nav rows
+  share the sidebar's 34px height, 20px centered icon column, 8px gap and
+  `text-callout` labels. The open page uses `bg-fill` and foreground text.
+  Hover uses `bg-fill-subtle`. The page scrolls in a centered 760px column.
+  Its large title holds scope and page actions. When it scrolls out of view,
+  the floating header takes over. Restore defaults is available when the page
+  has changed settings and resets them together.
+- **Settings subpages:** a busy page keeps its everyday controls on the
+  overview and groups related settings behind rows with an icon, title,
+  description, live summary and chevron. Picking a row slides its detail into
+  the same pane and moves focus to its title. A tactile `< Parent` back pill
+  (in the title row, and in the floating header on scroll), `Esc`, `⌘[` /
+  `Alt+←`, or clicking the active sidebar section returns to the overview and
+  restores its scroll and focus. The sidebar selection stays on the parent
+  page. Search opens the matching subpage and highlights the setting with
+  `rc-setting-hit`.
 - **Settings section and row:** a section is its name in `text-base
   font-semibold text-fg`, `px-4`, `mb-2` above one group card,
-  `mb-6` below it before the next section. The card is `rounded-xl
+  `mb-8` below it before the next section. The card is `rounded-xl
   bg-surface`, one step over the page and no border, its rows divided by a
   `border` hairline. A row is `rowInset` (`px-4 py-3`, `min-h-12`): its title
   `text-sm font-medium`, its description `text-callout leading-normal

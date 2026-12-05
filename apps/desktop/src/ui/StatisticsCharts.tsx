@@ -49,7 +49,7 @@ export function TrendPill({ trend, compare }: { trend: Trend; compare: string })
   if (trend.direction === "level") {
     return (
       <Tooltip label={trendSentence(trend, compare)}>
-        <span className="shrink-0 text-caption text-fg-faint">no change</span>
+        <span className="shrink-0 text-caption text-fg-muted">no change</span>
       </Tooltip>
     );
   }
@@ -115,13 +115,13 @@ export function Tile({
   return (
     <div className="flex min-w-0 flex-col rounded-xl bg-surface px-4 py-3">
       <div className="flex min-h-5 items-center gap-2">
-        <span className="shrink-0 text-caption text-fg-faint">{label}</span>
+        <span className="shrink-0 text-caption text-fg-muted">{label}</span>
         <span className="flex min-w-0 flex-1 justify-end">
           {trend ? (
             <TrendPill trend={trend} compare={compare} />
           ) : (
             <Tooltip label={compare}>
-              <span className="truncate text-caption text-fg-faint">{compare}</span>
+              <span className="truncate text-caption text-fg-muted">{compare}</span>
             </Tooltip>
           )}
         </span>
@@ -136,13 +136,13 @@ export function Tile({
         </div>
       </Tooltip>
       {scrubbed !== null ? (
-        <div className="min-h-8 text-caption text-fg-faint leading-4 tabular">
+        <div className="min-h-8 text-caption text-fg-muted leading-4 tabular">
           <span className="font-medium text-fg-muted">{shortDay(days![scrubbed]!)}</span> ·{" "}
           {formatPoint ? formatPoint(series[scrubbed]) : String(series[scrubbed] ?? "—")}
         </div>
       ) : (
         <Tooltip label={note}>
-          <div className="line-clamp-2 min-h-8 text-balance text-caption text-fg-faint leading-4">
+          <div className="line-clamp-2 min-h-8 text-balance text-caption text-fg-muted leading-4">
             {note ?? "\u00a0"}
           </div>
         </Tooltip>
@@ -357,11 +357,11 @@ export function DailyChart({
               {" "}
               {values[active.index] === undefined ? "unknown" : format(values[active.index])}
             </span>
-            <span className="block text-fg-faint">{count(shown.turns, "turn")}</span>
+            <span className="block text-fg-muted">{count(shown.turns, "turn")}</span>
           </div>
         )}
       </div>
-      <div className="flex items-center justify-between text-caption text-fg-faint tabular">
+      <div className="flex items-center justify-between text-caption text-fg-muted tabular">
         <span>{points[0] ? shortDay(points[0].day) : ""}</span>
         <span>{points.length ? shortDay(points[Math.floor((points.length - 1) / 2)]!.day) : ""}</span>
         <span>{points.length ? shortDay(points[points.length - 1]!.day) : ""}</span>
@@ -479,7 +479,7 @@ export function CostShare({
                 />
                 <span className="truncate">{share.label}</span>
                 <span className="tabular">{formatCost(share.usd)}</span>
-                <span className="text-fg-faint tabular">{percentLabel(share.usd, total)}</span>
+                <span className="text-fg-muted tabular">{percentLabel(share.usd, total)}</span>
               </button>
             </Tooltip>
           );
