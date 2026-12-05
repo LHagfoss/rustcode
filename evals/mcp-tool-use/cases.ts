@@ -178,6 +178,19 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "desktop-latency-reads-the-actions-view",
+    source: "query_data description: computer_use_actions_daily sums desktop action timings",
+    prompt:
+      "How long have desktop clicks been taking on this computer lately, and how much of that is the screenshot after each click?",
+    results: {
+      query_data:
+        '{"columns":["day","tool","app","actions","mean_action_ms","mean_after_ms"],"rows":[{"day":"2026-12-05","tool":"computer_click","app":"com.apple.Safari","actions":42,"mean_action_ms":510,"mean_after_ms":620}]}',
+    },
+    checks: {
+      calls: [{ tool: "query_data" }],
+    },
+  },
+  {
     id: "desktop-waits-for-a-load-instead-of-screenshots",
     source: "computer_wait description: a December 3 thread took screenshot after screenshot while a Chromium page loaded (#4812)",
     prompt:

@@ -225,7 +225,9 @@ Every `computer_*` call on an app is recorded for its thread as a
 how long the action took (`action_ms`) and the capture after it (`after_ms`),
 and the machine that asked when another one did. Typed text and other
 arguments are never recorded. Read it back with `read_activity` or
-`rc data query` ([data-store.md](data-store.md)). **Keep screenshots** (off by
+`rc data query` ([data-store.md](data-store.md)); the
+`computer_use_actions_daily` view sums actions, failures and timings per day,
+tool and app. **Keep screenshots** (off by
 default) also saves each window screenshot an agent takes under the thread's
 `artifacts/computer/` (`rc threads path <id>` prints the thread's folder) and
 names the file in the event's `screenshot` field. Screenshots a paired
