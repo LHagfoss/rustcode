@@ -1156,6 +1156,15 @@ async fn relay_once(
                 let (started, wall) = clocks;
                 clocks = (Instant::now(), SystemTime::now());
                 let walled = clocks.1.duration_since(wall).unwrap_or_default();
+                if rustcode_client::slept_past_gateway_idle(started.elapsed(), walled) {
+                    return End::Failed(
+                        anyhow::anyhow!(
+                            "this computer slept for {} s, longer than the machine keeps a quiet connection",
+                            walled.as_secs()
+                        ),
+                        Some(route.clone()),
+                    );
+                }
                 let woke = rustcode_client::slept(started.elapsed(), walled);
                 let moved = network_moved(&mut network);
                 if (woke || moved || idle >= rustcode_client::IDLE_PROBE_AFTER) && pinged.is_none()

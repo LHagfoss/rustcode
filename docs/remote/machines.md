@@ -533,7 +533,13 @@ the app listens for the machine: after 10 seconds without a frame, a wake
 from sleep or a network change it pings the machine and reconnects if no
 answer comes within 3 seconds on the LAN or 10 on an overlay, so a link that
 died without a close is noticed in about 20 seconds; nothing at all for 75
-seconds is a dead link in any case. The first read of the machine list at app start is tried
+seconds is a dead link in any case. After a sleep longer than the 90 seconds
+the machine keeps a quiet connection, the machine has already closed it, so the
+app reconnects at once instead of pinging it first. The machine closing a link
+for idling (`idle_timeout`) counts as a dropped connection, not a refusal. A
+route that does not answer at all says so (*could not connect*, a timeout);
+only one that answered without the saved certificate is reported as a
+certificate problem with the advice to pair again. The first read of the machine list at app start is tried
 again on a doubling wait too (`state/machines.ts` `startMachines`, 1 s to
 30 s), so a shell that was still starting up does not leave every machine
 without a connection until a page is opened. A pairing that was refused is not retried:
