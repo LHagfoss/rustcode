@@ -87,6 +87,7 @@ pub(super) const THREADS: &[&str] = &[
     "_rustcode/project/browse",
     "_rustcode/project/create",
     "_rustcode/project/clone",
+    "_rustcode/worktrees/cleanup",
     "_rustcode/git/state",
     "_rustcode/git/changes",
     "_rustcode/issues",
