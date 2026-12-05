@@ -191,8 +191,10 @@ export function SourceChip({ project }: { project: ProjectRowState }) {
     <span className="flex shrink-0 items-center gap-2">
       <Tooltip side="top" label={<ScopeBreakdownTip heading={project.name} breakdown={project.breakdown} />}>
         <span
-          className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 font-medium text-caption ${
-            project.source === "project" ? "bg-accent/12 text-accent" : "bg-fill-subtle text-fg-muted"
+          className={`inline-flex h-6 shrink-0 items-center gap-1 text-caption ${
+            project.source === "project"
+              ? "rounded-full bg-accent/12 px-2 font-medium text-accent"
+              : "text-fg-muted"
           }`}
         >
           <Layers size={12} />
