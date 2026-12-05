@@ -529,4 +529,22 @@ pub(super) const MIGRATIONS: &[(i64, &str, &str)] = &[
         "ALTER TABLE turns ADD COLUMN reasoning_tokens INTEGER;
          ALTER TABLE turns ADD COLUMN requested_model TEXT;",
     ),
+    (
+        20,
+        "computer_use_actions_daily",
+        "CREATE VIEW computer_use_actions_daily AS
+         SELECT date(at) AS day,
+                json_extract(fields_json, '$.tool') AS tool,
+                json_extract(fields_json, '$.app') AS app,
+                COUNT(*) AS actions,
+                SUM(CASE WHEN json_extract(fields_json, '$.outcome') = 'failed'
+                         THEN 1 ELSE 0 END) AS failures,
+                AVG(json_extract(fields_json, '$.action_ms')) AS mean_action_ms,
+                MAX(json_extract(fields_json, '$.action_ms')) AS max_action_ms,
+                AVG(json_extract(fields_json, '$.after_ms')) AS mean_after_ms,
+                MAX(json_extract(fields_json, '$.after_ms')) AS max_after_ms
+         FROM operational_events
+         WHERE event_type = 'computer_use.action' AND fields_json IS NOT NULL
+         GROUP BY 1, 2, 3;",
+    ),
 ];
