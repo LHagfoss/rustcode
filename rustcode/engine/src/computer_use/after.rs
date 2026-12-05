@@ -33,6 +33,12 @@ pub const ACTIONS: [&str; 4] = [
     "computer_scroll",
 ];
 
+/// Whether `tool`'s answer may carry a screenshot under `after`: a desktop
+/// action's, or any simulator tool's.
+pub fn carries_image(tool: &str) -> bool {
+    ACTIONS.contains(&tool) || crate::simulator::agent::is_tool(tool)
+}
+
 /// Add `after`, a screenshot of the window the action went to, to its
 /// result. Nothing is added when the window cannot be captured.
 pub(super) async fn attach(op: &Op, result: &mut Value, cancel: &CancellationToken) {

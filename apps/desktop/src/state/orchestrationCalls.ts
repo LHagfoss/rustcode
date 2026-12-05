@@ -259,7 +259,15 @@ export type Call =
       args: JsonObject;
       machine?: string;
       callId?: string;
-    };
+    }
+  | { tool: "simulator"; simulatorTool: SimulatorTool; args: JsonObject; machine?: string };
+
+/** The simulator tools whose call may name another machine (version 25). */
+export type SimulatorTool =
+  | "simulator_devices"
+  | "simulator_screenshot"
+  | "simulator_describe"
+  | "simulator_control";
 
 /** The desktop-control tools that may route to another machine's desktop (version 23). */
 export type ComputerTool =
@@ -1008,6 +1016,11 @@ export function parseCall(params: JsonObject): Call | Failure {
         ...machineField(args),
       };
     }
+    case "simulator_devices":
+    case "simulator_screenshot":
+    case "simulator_describe":
+    case "simulator_control":
+      return { tool: "simulator", simulatorTool: tool, args: args as JsonObject, ...machineField(args) };
     default:
       return failure("invalid", "unknown tool");
   }

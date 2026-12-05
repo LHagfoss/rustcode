@@ -199,3 +199,102 @@ fn frames_fit_the_wire_and_keep_the_device_size() {
     assert_eq!(frame.mime_type, "image/jpeg");
     assert!(frames::encode(b"not a png").is_err());
 }
+
+#[test]
+fn agent_coordinates_are_pixels_of_the_screenshot_it_was_shown() {
+    let shown = (540, 1200);
+    let tap = agent::input_for("tap", &json!({"x": 270, "y": 600}), shown).unwrap();
+    assert_eq!(tap, Input::Tap { x: 0.5, y: 0.5 });
+    let swipe = agent::input_for(
+        "swipe",
+        &json!({"x": 0, "y": 1200, "end_x": 540, "end_y": 0, "duration_ms": 300}),
+        shown,
+    )
+    .unwrap();
+    assert_eq!(
+        swipe,
+        Input::Swipe {
+            x: 0.0,
+            y: 1.0,
+            end_x: 1.0,
+            end_y: 0.0,
+            duration_ms: Some(300)
+        }
+    );
+    let outside = agent::input_for("tap", &json!({"x": 541, "y": 10}), shown).unwrap_err();
+    assert!(outside.contains("0 to 540"), "{outside}");
+    assert!(agent::input_for("tap", &json!({"x": 10}), shown).is_err());
+    assert!(agent::input_for("type", &json!({"text": ""}), shown).is_err());
+    assert!(agent::input_for("key", &json!({"key": "f13"}), shown).is_err());
+    assert!(agent::input_for("wiggle", &json!({}), shown).is_err());
+}
+
+#[test]
+fn only_an_app_id_reaches_the_device_shell() {
+    assert!(agent::is_app_id("com.example.app"));
+    assert!(agent::is_app_id("com.example.my-app_2"));
+    assert!(!agent::is_app_id("com.example; reboot"));
+    assert!(!agent::is_app_id(""));
+    assert_eq!(android::shell_quote("a'b c"), r"'a'\''b c'");
+}
+
+#[test]
+fn android_screens_list_labelled_and_tappable_nodes_at_their_centres() {
+    let xml = r#"<?xml version='1.0' ?><hierarchy rotation="0"><node index="0" text="" resource-id="" class="android.widget.FrameLayout" content-desc="" clickable="false" bounds="[0,0][1080,2400]"><node index="1" text="Sign in &amp; go" resource-id="com.example:id/login" class="android.widget.Button" content-desc="" clickable="true" bounds="[100,200][500,300]" /><node index="2" text="" resource-id="" class="android.view.View" content-desc="" clickable="true" bounds="[0,0][0,0]" /></node></hierarchy>"#;
+    let elements = describe::android_elements(xml);
+    assert_eq!(elements.len(), 1, "{elements:?}");
+    assert_eq!(elements[0].role, "Button");
+    assert_eq!(elements[0].value, "Sign in & go");
+    let text = describe::render(&elements, 0.5);
+    assert_eq!(
+        text,
+        r#"Button value="Sign in & go" id=com.example:id/login at 150,125 size 200x50"#
+    );
+}
+
+#[test]
+fn ios_screens_scale_points_to_pixels() {
+    let tree = json!([{
+        "type": "Application", "AXLabel": "Settings",
+        "frame": {"x": 0, "y": 0, "width": 402, "height": 874},
+        "children": [
+            {"type": "Button", "AXLabel": "General", "frame": {"x": 20, "y": 100, "width": 100, "height": 44}, "children": []},
+            {"type": "StaticText", "AXLabel": "", "frame": {"x": 0, "y": 0, "width": 10, "height": 10}, "children": []}
+        ]
+    }]);
+    let elements = describe::ios_elements(&tree, 3.0);
+    assert_eq!(elements.len(), 2, "{elements:?}");
+    let button = &elements[1];
+    assert_eq!((button.x, button.y, button.width), (60.0, 300.0, 300.0));
+    let text = describe::render(std::slice::from_ref(button), 540.0 / 1206.0);
+    assert!(
+        text == r#"Button "General" at 94,164 size 134x59"#,
+        "{text}"
+    );
+    assert!(describe::render(&[], 1.0).contains("simulator_screenshot"));
+}
+
+#[test]
+fn every_agent_tool_takes_a_machine_and_names_its_device() {
+    let tools = agent::all_tools();
+    assert_eq!(tools.len(), agent::NAMES.len());
+    for tool in &tools {
+        let schema = &tool["inputSchema"];
+        assert!(schema["properties"]["machine"].is_object(), "{tool}");
+        if tool["name"] != agent::DEVICES {
+            assert!(
+                schema["required"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&json!("device")),
+                "{tool}"
+            );
+        }
+    }
+    let control = agent::schema(agent::CONTROL);
+    assert_eq!(
+        control["properties"]["action"]["enum"],
+        json!(agent::ACTIONS)
+    );
+    assert!(agent::listed(crate::orchestration::SIMULATOR_VERSION).len() == agent::NAMES.len());
+}

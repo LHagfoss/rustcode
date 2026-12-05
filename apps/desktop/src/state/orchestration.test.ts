@@ -396,9 +396,9 @@ describe("orchestration rules", () => {
     // The engine strips `account` below 5, `attachments` below 10, `machine` below 12,
     // `steer` below 14, `standalone` below 15, `wait` below 17, transfer `account`/`model`
     // below 18, `create_loop` below 19, `compact_session` below 20, `update_loop` below 21,
-    // `run_machine_command` below 22, and `thread_usage`'s `machine` below 24, and refuses a
-    // call that carries one: the app speaks the newest, so it is offered all of them.
-    expect(CAPABILITY_VERSION).toBe(24);
+    // `run_machine_command` below 22, and `machine` on `thread_usage` (24) and `simulator_*` (25),
+    // and refuses a call that carries one: the app speaks the newest, so it is offered all of them.
+    expect(CAPABILITY_VERSION).toBe(25);
   });
 
   test("thread_usage parses its filters and the machine to read", () => {

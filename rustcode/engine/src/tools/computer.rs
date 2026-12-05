@@ -12,7 +12,9 @@ pub(crate) const MENU_SERVER: &str = "rustcode";
 
 /// Whether `name` is a built-in a turn loads on demand instead of listing.
 pub(crate) fn is_on_demand(name: &str) -> bool {
-    crate::computer_use::is_tool(name) || crate::computer_use::desktop::is_tool(name)
+    crate::computer_use::is_tool(name)
+        || crate::computer_use::desktop::is_tool(name)
+        || crate::simulator::agent::is_tool(name)
 }
 
 /// The on-demand tools this computer offers now, as MCP menu entries
@@ -30,6 +32,9 @@ pub(crate) fn menu_entries() -> Vec<(String, String, String, String, Value)> {
     listed.extend(crate::computer_use::desktop::tools(
         &crate::computer_use::desktop::DesktopSettings::load(),
     ));
+    if crate::simulator::maybe_available() {
+        listed.extend(crate::simulator::agent::all_tools());
+    }
     listed
         .into_iter()
         .filter_map(|tool| {

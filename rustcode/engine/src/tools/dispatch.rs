@@ -281,6 +281,13 @@ pub(crate) fn execute_with_metadata_cancellable_for_call(
             Err(error) => ToolExecutionOutput::failure(as_error_message(&error)),
         };
     }
+    if crate::simulator::agent::is_tool(name) {
+        let cancel = cancel_token.clone().unwrap_or_default();
+        return match super::simulator::run(name, args, &cancel) {
+            Ok(content) => ToolExecutionOutput::success(content),
+            Err(error) => ToolExecutionOutput::failure(as_error_message(&error)),
+        };
+    }
     if crate::computer_use::desktop::is_tool(name) {
         let session = super::get_active_session_id().unwrap_or_default();
         let cancel = cancel_token.clone().unwrap_or_default();
