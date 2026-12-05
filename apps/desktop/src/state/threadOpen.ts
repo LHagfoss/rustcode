@@ -1,4 +1,4 @@
-import { isLoaded, isLoading } from "./thread";
+import { isLoaded, isLoading, shownWhileLoading } from "./thread";
 // Selecting, opening and creating threads: the thread on screen, a new thread's folder, machine and
 // harness, opening a thread's history and repairing one that will not open, creating its session,
 // and the setup a new worktree runs. Split out of state/store.ts; the state these write still lives
@@ -548,7 +548,10 @@ export function openThread(id: string): Promise<string | null> {
       return null;
     } catch (error) {
       const message = `Could not open this thread: ${errorText(error)}`;
-      updateThread(id, (t) => ({ ...finishLoad(t), load: { phase: "failed", error: message } }));
+      updateThread(id, (t) => ({
+        ...finishLoad(shownWhileLoading(t) ?? t),
+        load: { phase: "failed", error: message },
+      }));
       return message;
     } finally {
       loading.delete(id);
@@ -561,8 +564,15 @@ export function openThread(id: string): Promise<string | null> {
   });
   opening.set(id, pending);
   loading.add(id);
+  const shown = existing?.items.length ? existing : undefined;
   set((s) => ({
-    threads: { ...s.threads, [id]: { ...emptyThread(id, cwd, summary?.title), load: { phase: "loading" } } },
+    threads: {
+      ...s.threads,
+      [id]: {
+        ...emptyThread(id, cwd, summary?.title),
+        load: { phase: "loading", ...(shown ? { shown } : {}) },
+      },
+    },
   }));
   return pending;
 }

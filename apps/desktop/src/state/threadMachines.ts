@@ -261,14 +261,30 @@ export function watchMachineConnection(id: string, next: AcpConnection | null): 
       ),
     ),
   }));
-  // Reload background transcripts too: they may have finished while disconnected.
-  for (const key of Object.keys(useApp.getState().threads)) {
-    if (splitThreadKey(key).host === id) void openThread(key);
-  }
-  for (const row of useApp.getState().sessions) {
-    if (row.host === id && (row.status === "running" || row.status === "needs_input"))
-      void openThread(row.id);
-  }
+  for (const key of threadsToReadOnReconnect(useApp.getState(), id)) void openThread(key);
+}
+
+/**
+ * The threads of machine `host` to read again as soon as it reconnects: the one open in the chat,
+ * the one beside it, one with messages queued, and one the machine lists as running or waiting
+ * on the user (its replay is how this window rejoins the turn). Every other thread is read again
+ * when it is opened (`selectThread`): each read restarts the thread's harness there, so reading
+ * every thread this window ever opened woke idle agents on each reconnect.
+ */
+export function threadsToReadOnReconnect(
+  s: Pick<AppState, "threads" | "sessions" | "selectedId" | "peekId">,
+  host: string,
+): string[] {
+  const keys = new Set<string>();
+  const onHost = (key: string | null | undefined): key is string =>
+    !!key && splitThreadKey(key).host === host;
+  if (onHost(s.selectedId)) keys.add(s.selectedId);
+  if (onHost(s.peekId)) keys.add(s.peekId);
+  for (const [key, thread] of Object.entries(s.threads))
+    if (onHost(key) && thread.queue.length) keys.add(key);
+  for (const row of s.sessions)
+    if (row.host === host && (row.status === "running" || row.status === "needs_input")) keys.add(row.id);
+  return [...keys];
 }
 
 /** A machine's ids reach the store as keys: `‹host›/‹sessionId›`. */

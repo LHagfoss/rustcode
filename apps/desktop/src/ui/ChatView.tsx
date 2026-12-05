@@ -1,4 +1,4 @@
-import { isLoading, openError } from "../state/thread";
+import { isLoading, openError, shownWhileLoading } from "../state/thread";
 import { BrowserGrantChip } from "./BrowserGrantChip";
 // The chat view: the header (project / title, plan, usage, panels), then one row
 // holding the chat column — transcript and composer stack with error and
@@ -746,11 +746,11 @@ export function ChatView() {
             // Preferred over the thread: while its message is still arriving, the screen that has it
             // is this one, and the row it draws is the row the transcript draws (`FIRST_ROW_PAD`).
             <PendingSetupView pending={setup} />
-          ) : thread && !isLoading(thread) ? (
+          ) : thread && (!isLoading(thread) || shownWhileLoading(thread)) ? (
             // Keyed: each thread gets a fresh virtualizer that starts at its end (Transcript.tsx).
             <Transcript
               key={thread.id}
-              thread={thread}
+              thread={shownWhileLoading(thread) ?? thread}
               bottomInset={stackHeight + 32}
               topInset={HEADER_HEIGHT}
             />

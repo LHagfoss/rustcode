@@ -37,8 +37,11 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::ipc::Channel;
 use tokio::sync::Notify;
 
+#[path = "machine_attempts.rs"]
+mod attempts;
 #[path = "machine_lifecycle.rs"]
 mod lifecycle;
+use attempts::{lasted, Repeats};
 
 /// How long Bonjour listens when Settings › Machines asks for the machines on
 /// this network.
@@ -682,6 +685,7 @@ async fn supervise(
     // runs, so it does not flicker away every few seconds.
     let mut stalled: Option<Stalled> = None;
     let mut took_over_forward_once = false;
+    let mut repeats = Repeats::default();
     loop {
         set_state(
             &machines,
@@ -690,7 +694,7 @@ async fn supervise(
             stalled.as_ref().map(|stalled| stalled.advice.clone()),
             None,
         );
-        let started = Instant::now();
+        let started = (Instant::now(), SystemTime::now());
         // Why this attempt did not stay up, in the words the row shows. The
         // countdown is the chip (`retryInSecs`), never the detail, so a reason
         // is not replaced by "Retrying in N s" (#3341).
@@ -766,17 +770,20 @@ async fn supervise(
                     (cause, answered, message)
                 }
             };
-        crate::update_log::record_connection(
-            "machine.disconnected",
-            &format!(
-                "{} after {} s ({}): {reason}",
-                machine.name,
-                started.elapsed().as_secs(),
-                cause.as_str()
-            ),
-        );
+        let lasted = lasted(started);
+        if let Some(line) = repeats.line(cause, &reason) {
+            crate::update_log::record_connection(
+                "machine.disconnected",
+                &format!(
+                    "{} after {} s ({}): {line}",
+                    machine.name,
+                    lasted.as_secs(),
+                    cause.as_str()
+                ),
+            );
+        }
         // A connection that worked for a while deserves a fresh schedule.
-        if started.elapsed() >= STABLE_AFTER {
+        if lasted >= STABLE_AFTER {
             attempt = 0;
         }
         let delay = backoff_delay_for(attempt, jitter(), machines.foreground());
