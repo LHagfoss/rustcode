@@ -913,6 +913,7 @@ impl Drop for LiveTurn {
             if registry.turns.remove(&self.session_id).is_some() {
                 registry.bump(&self.session_id);
             }
+            crate::computer_use::desktop::turn_ended(&self.session_id);
             let timing = registry.timings.remove(&self.session_id);
             let _ = send_all(
                 audience_of(&registry, &self.session_id),
