@@ -10,7 +10,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { SessionSummary } from "../acp/types";
+import { projectName, type SessionSummary } from "../acp/types";
 import type { ThreadStatus } from "../acp/v2";
 import { listCommandFor } from "../lib/keys";
 import { onFileDrop } from "../lib/native";
@@ -63,6 +63,7 @@ import {
   isShelf,
   keepListed,
   listedPicks,
+  listSpread,
   nextRow,
   type OrderKey,
   type OrderRow,
@@ -383,6 +384,13 @@ export function Sidebar() {
         (s) => !onlyProject || !projectCwd || s.cwd === projectCwd || s.worktree?.repo === projectCwd,
       ),
     [sessions, onlyProject, projectCwd],
+  );
+  const spread = useMemo(
+    () =>
+      listSpread(
+        filtered.map((s) => ({ project: projectName(s.worktree?.repo || s.cwd || ""), host: s.host })),
+      ),
+    [filtered],
   );
   // The threads waiting on work they handed out, though no turn of theirs runs: the Threads list
   // holds them beside the ones running (state/waiting.ts).
@@ -1075,7 +1083,7 @@ export function Sidebar() {
     window.addEventListener("pointerup", up);
   };
 
-  const rowFor = (s: SessionSummary, hint = true, nested = false) => (
+  const rowFor = (s: SessionSummary, hint = true, nested = false, inProject = false) => (
     <ThreadRow
       session={s}
       selected={!pageOpen && s.id === selectedId}
@@ -1093,6 +1101,8 @@ export function Sidebar() {
       settleKey={settleKey}
       onClearSelection={clearSelection}
       compact={compact || nested}
+      oneProject={inProject || spread.oneProject}
+      oneMachine={spread.oneMachine}
     />
   );
   // The open delegate and its descendants, each an indented row under the one above it. The last
@@ -1110,7 +1120,7 @@ export function Sidebar() {
       />
     );
   };
-  const rows = (items: SessionSummary[]) => (
+  const rows = (items: SessionSummary[], inProject = false) => (
     <div className="flex flex-col gap-0.5">
       {items.map((s) => (
         <Fragment key={s.id}>
@@ -1122,12 +1132,12 @@ export function Sidebar() {
               compact={compact}
             />
           ) : (
-            rowFor(s)
+            rowFor(s, true, false, inProject)
           )}
           {openBelow(s.id)}
           <BranchRows
             under={branchesUnder(s.id)}
-            render={(kid) => rowFor(kid, false)}
+            render={(kid) => rowFor(kid, false, false, inProject)}
             onMore={() => setAllBranches((prev) => new Set(prev).add(s.id))}
             onLess={() =>
               setAllBranches((prev) => {
@@ -1293,7 +1303,7 @@ export function Sidebar() {
                                     />
                                     {/* Only delegates are indented; project threads keep the full row width. */}
                                     <Fold open={projectOpen}>
-                                      <div className="pt-0.5">{rows(p.items)}</div>
+                                      <div className="pt-0.5">{rows(p.items, true)}</div>
                                     </Fold>
                                   </div>
                                 );

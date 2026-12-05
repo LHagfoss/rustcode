@@ -47,8 +47,8 @@ export function ThreadHoverCard({
   model?: string;
   /** The branch the row read (a worktree's, else the checkout's), over the worktree's own. */
   branch?: string;
-  /** What the row's own chip says (`Working`, `Needs you`…), or that it is idle. */
-  status: string;
+  /** What the row's own chip says (`Working 1:57`, `Needs you`…), or that it is idle. */
+  status: ReactNode;
   /** The list's clock, so the card's age matches the rows'. */
   now: number;
   /** A row being dragged shows no card. */
@@ -115,7 +115,7 @@ function CardBody({
   project: string;
   machine?: string;
   said: string;
-  status: string;
+  status: ReactNode;
   now: number;
   branch?: string;
   words?: string;
