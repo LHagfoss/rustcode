@@ -23,6 +23,7 @@ mod parser;
 mod scheduled_jobs_tests;
 pub(crate) mod schema;
 mod search;
+mod simulator;
 
 #[allow(unused_imports)]
 pub use dispatch::{execute, needs_confirmation};
@@ -1483,6 +1484,10 @@ pub const TOOLS: &[Tool] = &[
     computer::COMPUTER_TYPE,
     computer::COMPUTER_KEY,
     computer::COMPUTER_SCROLL,
+    simulator::SIMULATOR_DEVICES,
+    simulator::SIMULATOR_SCREENSHOT,
+    simulator::SIMULATOR_DESCRIBE,
+    simulator::SIMULATOR_CONTROL,
     misc::LIST_SESSIONS,
     misc::MESSAGE_SESSION,
     misc::WAIT_SESSION,

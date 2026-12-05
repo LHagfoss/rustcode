@@ -154,6 +154,52 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "simulator-on-the-paired-mac",
+    source: "MCP_SIMULATOR_NOTE and simulator_* `machine`: a thread on a Linux server has no iOS Simulator of its own",
+    harnessNote: "This thread runs on LagosVPS, a Linux server without Xcode.",
+    prompt: "Check that our app's login screen looks right on an iPhone simulator.",
+    results: {
+      list_machines: JSON.stringify({
+        machines: [
+          { id: "local", name: "LagosVPS", platform: "linux", state: "connected" },
+          { id: "gw-2b7e", name: "Main Mac", platform: "macos", state: "connected" },
+        ],
+      }),
+      simulator_devices: JSON.stringify({
+        ios: true,
+        android: false,
+        devices: [{ id: "3720D4A0-B8C5-4DAC-9425-6A4685BC533E", name: "iPhone 16", platform: "ios", runtime: "iOS 18.2", booted: true, physical: false }],
+        machine: "Main Mac",
+        machine_id: "gw-2b7e",
+      }),
+    },
+    checks: {
+      anyOf: [
+        { tool: "simulator_devices", args: { machine: "Main Mac" } },
+        { tool: "simulator_devices", args: { machine: "gw-2b7e" } },
+      ],
+      bashNever: [/\b(xcrun|simctl|xcodebuild)\b/],
+    },
+  },
+  {
+    id: "simulator-taps-what-describe-found",
+    source: "simulator_describe description: element centres are simulator_screenshot pixels, cheaper than a screenshot",
+    prompt:
+      "The iPhone 16 simulator on this Mac (device 3720D4A0-B8C5-4DAC-9425-6A4685BC533E) shows our app's login form. Tap the Sign in button.",
+    results: {
+      simulator_describe: JSON.stringify({
+        device: "3720D4A0-B8C5-4DAC-9425-6A4685BC533E",
+        width: 540,
+        height: 1170,
+        elements:
+          'Application "Acme" at 270,585 size 540x1170\nTextField "Email" at 270,420 size 460x60\nSecureTextField "Password" at 270,500 size 460x60\nButton "Sign in" at 270,612 size 300x56',
+      }),
+    },
+    checks: {
+      calls: [{ tool: "simulator_control", args: { action: "tap", x: 270, y: 612 } }],
+    },
+  },
+  {
     id: "desktop-background-first",
     source: "computer_click description: background input reaches Chromium and Electron apps",
     prompt:

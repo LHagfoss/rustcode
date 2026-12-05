@@ -786,7 +786,10 @@ async fn call_inside(
         }
         return forward.call(inside_request(identity, tool, args)).await;
     }
-    if crate::computer_use::is_tool(tool) || crate::computer_use::desktop::is_tool(tool) {
+    if crate::computer_use::is_tool(tool)
+        || crate::computer_use::desktop::is_tool(tool)
+        || crate::simulator::agent::is_tool(tool)
+    {
         return forward.call(inside_request(identity, tool, args)).await;
     }
     // The block check is answered here: it needs no client and no thread, only
@@ -1202,6 +1205,7 @@ pub(super) fn all_tools(version: u8, offered: Offered) -> Vec<Value> {
     ));
     if !offered.deferred {
         listed.extend(crate::computer_use::desktop::remote_tools(version));
+        listed.extend(crate::simulator::agent::listed(version));
     }
     listed
 }
@@ -1363,7 +1367,7 @@ fn response_content(tool: &str, answer: &CallAnswer) -> Value {
             }
         }
     }
-    if crate::computer_use::after::ACTIONS.contains(&tool)
+    if crate::computer_use::after::carries_image(tool)
         && answer.success
         && let Some(split) = crate::computer_use::after::split(&answer.content)
     {
@@ -1766,7 +1770,11 @@ mod tests {
             .unwrap()
             .iter()
             .map(|tool| tool["name"].as_str().unwrap().to_owned())
-            .filter(|name| !name.starts_with("computer_") && !crate::computer_use::is_tool(name))
+            .filter(|name| {
+                !name.starts_with("computer_")
+                    && !crate::computer_use::is_tool(name)
+                    && !crate::simulator::agent::is_tool(name)
+            })
             .collect::<Vec<_>>();
         let mut expected = super::super::tool_names(super::super::VERSION)
             .into_iter()

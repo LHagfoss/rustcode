@@ -161,7 +161,12 @@ pub const V12_TOOL_NAMES: [&str; 1] = [LIST_MACHINES];
 /// Added by version 13: where a thread's work stands, and handing it over.
 pub const V13_TOOL_NAMES: [&str; 2] = [WORKTREE_STATUS, HANDOFF_WORKTREE];
 /// The newest version this engine speaks.
-pub const VERSION: u8 = FLEET_USAGE_VERSION;
+pub const VERSION: u8 = SIMULATOR_VERSION;
+/// Version 25 adds `simulator_*` with `machine`: the app forwards a call
+/// naming another paired machine to that machine's engine
+/// (`_rustcode/simulator/call`), so a thread on a Linux server can use the
+/// iOS Simulators on a Mac. An older app has such a call refused.
+pub const SIMULATOR_VERSION: u8 = 25;
 /// Version 24 adds `machine` to `thread_usage`: another paired machine's
 /// usage, which the app reads there over `_rustcode/data/usage`. An older app
 /// never sees the field and has a call with one refused, so it cannot answer
@@ -477,6 +482,10 @@ const MCP_JOBS_NOTE: &str = "Jobs: `list_scheduled_tasks` lists jobs, and `creat
 /// and a thread on a server then refused to use the user's Mac.
 pub const MCP_COMPUTER_USE_NOTE: &str = "Computer use: to see or use apps on the user's computer (Notes, Finder, any desktop app), use RustCode's `computer_*` tools, even when a harness has no computer-use tools of its own rather than scripting the apps through a shell. Start with `computer_windows` and pick the app's main window (not small untitled overlays). Prefer `computer_snapshot` (with `query` in large web or Electron windows) and act by ref in the background, checking each action's `after` screenshot before the next step. When the user's computer is another paired machine than this one, such as a Mac reaching a thread on a server, pass its id or name from `list_machines` as `machine`. It needs the RustCode app open there with Desktop control on, and the user approves each app there.";
 
+/// Where an app under test runs, from [`SIMULATOR_VERSION`]: a thread on a
+/// server has no simulator of its own and would otherwise stop at that.
+pub const MCP_SIMULATOR_NOTE: &str = "Simulators: to run or test an app on an iOS Simulator or Android emulator, use the `simulator_*` tools. iOS needs a Mac with Xcode: from a Linux machine, pass the paired Mac from `list_machines` as `machine`.";
+
 pub fn mcp_instructions(version: u8) -> &'static str {
     match version {
         0..=15 => prompt_hint(version).trim(),
@@ -485,10 +494,18 @@ pub fn mcp_instructions(version: u8) -> &'static str {
             static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
             TEXT.get_or_init(|| format!("{MCP_INSTRUCTIONS_V16}\n\n{MCP_JOBS_NOTE}"))
         }
-        _ => {
+        DESKTOP_REMOTE_VERSION..SIMULATOR_VERSION => {
             static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
             TEXT.get_or_init(|| {
                 format!("{MCP_INSTRUCTIONS_V16}\n\n{MCP_JOBS_NOTE}\n\n{MCP_COMPUTER_USE_NOTE}")
+            })
+        }
+        _ => {
+            static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+            TEXT.get_or_init(|| {
+                format!(
+                    "{MCP_INSTRUCTIONS_V16}\n\n{MCP_JOBS_NOTE}\n\n{MCP_COMPUTER_USE_NOTE}\n\n{MCP_SIMULATOR_NOTE}"
+                )
             })
         }
     }
