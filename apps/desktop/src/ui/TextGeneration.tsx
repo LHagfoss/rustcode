@@ -21,6 +21,13 @@ const PROVIDERS = [
 ];
 const providerName = (id: string) => PROVIDERS.find((p) => p.value === id)?.label ?? id;
 
+/** What writes a new thread's title: only RustCode's own harness asks its model when none is picked. */
+export function titleSubtitle(selected: string | null): string {
+  return selected
+    ? "Written by this model for every harness."
+    : "RustCode threads use their own model. Codex, Claude Code, Gemini, OpenCode and Pi threads keep their first prompt as the title until you add a model.";
+}
+
 export function TextGeneration() {
   const [listed, runList] = useOp<Config>();
   const [configured, runConfigure] = useOp<Config>();
@@ -68,7 +75,7 @@ export function TextGeneration() {
         }
         footer={error || "Optional. Keys stay on this computer."}
       >
-        <Row title="Titles and git drafts" subtitle="Written by the thread's own model unless you pick one.">
+        <Row title="Titles and git drafts" subtitle={titleSubtitle(config.selected)}>
           <Select
             label="Model for titles and git drafts"
             value={config.selected ?? ""}
