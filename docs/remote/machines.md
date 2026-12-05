@@ -512,10 +512,15 @@ are all visible at once.
 | **Pair again** | On a machine whose pairing it ended (*Needs pairing*): asks it again, so a new code can be typed. |
 
 The app keeps one connection per machine, retried with jittered backoff from a
-second up to a minute (reset after half a minute connected), so a machine that
-is asleep or away comes back on its own. While the app's window has focus the
-wait is never longer than 5 seconds: someone looking at the window is waiting
-on the machine, and the full minute applies only in the background. Each attempt tries every known route —
+second up to a minute (reset after half a minute connected, counted by the
+wall clock so time this computer slept counts), so a machine that is asleep or
+away comes back on its own. While the app's window has focus the wait is never
+longer than 5 seconds for the first twelve failures in a row (about two
+minutes): someone looking at the window is waiting on the machine. After that
+it is at most 30 seconds, so a computer that is off is not dialled every ten
+seconds for hours; the full minute applies only in the background.
+`connections.log` writes a machine that keeps failing the same way once, and
+the next line says how many attempts it left out. Each attempt tries every known route —
 the LAN, the `.local` name Bonjour gave it, every overlay address — starting
 with the route the machine answered on last time, so a dropped connection comes
 back the way it came. A change to this computer's own network (a VPN coming up
@@ -548,7 +553,12 @@ A turn on a machine does not need this computer. When the connection drops (this
 computer slept, the network went), the open thread says it is disconnected, not
 that the turn failed. On reconnecting the app reads the thread again and takes
 up a turn still running there (`state/thread.ts` `rejoinTurn`): its clock, Stop
-and the queue work as before. A message queued in this app waits for the app to
+and the queue work as before. The copy on screen stays drawn, where it was
+scrolled, until the machine's replay is in, instead of a loading skeleton. Only
+the threads open in the chat or beside it, with messages queued, or running or
+waiting on the user there are read at once; every other thread of that machine
+is read when it is opened, since each read restarts the thread's harness on the
+machine. A message queued in this app waits for the app to
 be back, and so does an approval. Time this computer slept does not count
 against the two minutes a delegate's machine has to come back.
 

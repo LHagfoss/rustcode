@@ -460,7 +460,12 @@ export interface ThreadState {
 
 export type ThreadLoad =
   | { phase: "idle" }
-  | { phase: "loading" }
+  /**
+   * `shown` is the copy the chat keeps drawing while the replay arrives: a thread read again after
+   * its machine reconnected stays on screen, where it was scrolled, instead of turning into a
+   * skeleton until the machine has sent all of it.
+   */
+  | { phase: "loading"; shown?: ThreadState }
   | { phase: "loaded" }
   | { phase: "failed"; error: string };
 
@@ -470,6 +475,10 @@ export const isLoaded = (
 export const isLoading = (
   thread: ThreadState | undefined,
 ): thread is ThreadState & { load: { phase: "loading" } } => thread?.load.phase === "loading";
+/** The copy to draw while a thread that was on screen is read again, if it is being read again. */
+export const shownWhileLoading = (thread: ThreadState | undefined): ThreadState | undefined =>
+  thread?.load.phase === "loading" ? thread.load.shown : undefined;
+
 export const openError = (thread: ThreadState | undefined): string | undefined =>
   thread?.load.phase === "failed" ? thread.load.error : undefined;
 

@@ -62,9 +62,10 @@ pub use protocol::{
     HandshakeResponse, PAIRING_CODE_DIGITS, Secret,
 };
 pub use reconnect::{
-    Cause, FOREGROUND_BACKOFF_MAX, FORWARD_CHECK_TIMEOUT, IDLE_PROBE_AFTER, SILENCE_LIMIT,
-    answer_deadline, backoff_cap, backoff_delay, backoff_delay_for, forward_advice,
-    network_changed, prefer_last_working, slept, slept_past_gateway_idle,
+    Cause, FOREGROUND_BACKOFF_LONG, FOREGROUND_BACKOFF_MAX, FOREGROUND_FAST_ATTEMPTS,
+    FORWARD_CHECK_TIMEOUT, IDLE_PROBE_AFTER, SILENCE_LIMIT, answer_deadline, backoff_cap,
+    backoff_delay, backoff_delay_for, forward_advice, network_changed, prefer_last_working, slept,
+    slept_past_gateway_idle,
 };
 pub use registry::{
     Machine, MachineRegistry, OverlayProvider, ProbeOutcome, Route, RouteChange, RouteKind,

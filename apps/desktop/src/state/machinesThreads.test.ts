@@ -42,8 +42,9 @@ import {
   useApp,
   watchMachineConnection,
 } from "./store";
-import { emptyThread, isRunning } from "./thread";
+import { appendNotice, emptyThread, isLoading, isRunning, shownWhileLoading } from "./thread";
 import { LOCAL_HOST, splitThreadKey, threadKey } from "./threadKeys";
+import { threadsToReadOnReconnect } from "./threadMachines";
 
 const LINUX = "gw-7c1d9e4f2a8b6d30";
 const STUDIO = "gw-8e1f4b7a5c2d4e6f";
@@ -740,6 +741,90 @@ test("remote announcements subscribe without selecting the thread and reconnect 
   ).toBe(true);
   expect(useApp.getState().selectedId).toBeNull();
   watchMachineConnection(LINUX, null);
+});
+
+/** A connection that holds `session/load` until the test lets it answer, and answers the rest. */
+function heldLoadConnection(): { conn: AcpConnection; loads: () => number; release: () => void } {
+  const held: number[] = [];
+  let conn!: AcpConnection;
+  const answer = (id: number) =>
+    queueMicrotask(() => {
+      if (!conn.isClosed)
+        conn.receive(JSON.stringify({ jsonrpc: "2.0", id, result: { configOptions: [], sessions: [] } }));
+    });
+  conn = new AcpConnection((line) => {
+    const frame = JSON.parse(line) as JsonObject;
+    if (typeof frame.id !== "number" || typeof frame.method !== "string") return;
+    if (frame.method === "session/load") held.push(frame.id);
+    else answer(frame.id);
+  });
+  return { conn, loads: () => held.length, release: () => held.splice(0).forEach(answer) };
+}
+
+test("a reconnect reads the open thread again in place and leaves an idle one until it is opened", async () => {
+  asListed();
+  const first = recordingConnection();
+  watchMachineConnection(LINUX, first.conn);
+  await openThread(LINUX_THREAD);
+  useApp.setState((s) => ({
+    threads: { ...s.threads, [LINUX_THREAD]: appendNotice(s.threads[LINUX_THREAD]!, "Tests passed.") },
+  }));
+  const copy = useApp.getState().threads[LINUX_THREAD]!;
+
+  watchMachineConnection(LINUX, null);
+  const background = heldLoadConnection();
+  watchMachineConnection(LINUX, background.conn);
+  await sleep(10);
+  expect(background.loads()).toBe(0);
+  expect(useApp.getState().threads[LINUX_THREAD]?.items).toEqual(copy.items);
+
+  useApp.setState({ selectedId: LINUX_THREAD });
+  watchMachineConnection(LINUX, null);
+  const open = heldLoadConnection();
+  watchMachineConnection(LINUX, open.conn);
+  await sleep(10);
+  expect(open.loads()).toBe(1);
+  const reading = useApp.getState().threads[LINUX_THREAD];
+  expect(isLoading(reading)).toBe(true);
+  expect(shownWhileLoading(reading)?.items).toEqual(copy.items);
+  open.release();
+  await sleep(10);
+  const read = useApp.getState().threads[LINUX_THREAD];
+  expect(isLoaded(read)).toBe(true);
+  expect(shownWhileLoading(read)).toBeUndefined();
+  useApp.setState({ selectedId: null });
+  watchMachineConnection(LINUX, null);
+});
+
+test("a reconnect reads again what is open, beside it, queued or running there, and nothing else", () => {
+  const key = (id: string) => threadKey(LINUX, id);
+  const thread = (id: string, queued = false) => ({
+    ...emptyThread(key(id), LINUX_CWD),
+    ...(queued ? { queue: [{ id: "q1", text: "next" }] as never } : {}),
+  });
+  const keys = threadsToReadOnReconnect(
+    {
+      selectedId: key("open"),
+      peekId: key("beside"),
+      threads: {
+        [key("open")]: thread("open"),
+        [key("beside")]: thread("beside"),
+        [key("queued")]: thread("queued", true),
+        [key("idle")]: thread("idle"),
+        "local-thread": emptyThread("local-thread", "/Users/lars"),
+      },
+      sessions: [
+        { id: key("running"), host: LINUX, cwd: LINUX_CWD, status: "running" },
+        { id: key("asking"), host: LINUX, cwd: LINUX_CWD, status: "needs_input" },
+        { id: key("idle"), host: LINUX, cwd: LINUX_CWD, status: "idle" },
+        { id: threadKey(STUDIO, "running"), host: STUDIO, cwd: LINUX_CWD, status: "running" },
+      ] as never,
+    },
+    LINUX,
+  );
+  expect(keys.sort()).toEqual(
+    [key("open"), key("beside"), key("queued"), key("running"), key("asking")].sort(),
+  );
 });
 
 test("an unopened remote thread reports its owner's running and needs-input states", () => {

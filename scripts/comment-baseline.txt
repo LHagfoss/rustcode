@@ -425,7 +425,7 @@
 18 apps/desktop/src/state/threadFormat.ts
 8 apps/desktop/src/state/threadKeys.ts
 5 apps/desktop/src/state/threadListGuards.ts
-25 apps/desktop/src/state/threadMachines.ts
+24 apps/desktop/src/state/threadMachines.ts
 6 apps/desktop/src/state/threadMoveMachine.test.ts
 29 apps/desktop/src/state/threadMoveMachine.ts
 11 apps/desktop/src/state/threadNotices.ts

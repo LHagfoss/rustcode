@@ -52,15 +52,30 @@ pub fn backoff_delay(attempt: u32, jitter: f64) -> Duration {
 /// every few seconds while someone watches costs nothing worth saving.
 pub const FOREGROUND_BACKOFF_MAX: Duration = Duration::from_secs(5);
 
+/// How many failures in a row the app in front retries within
+/// [`FOREGROUND_BACKOFF_MAX`]: about two minutes of dialling, which covers a
+/// VPS restarting or a laptop rejoining Wi-Fi.
+pub const FOREGROUND_FAST_ATTEMPTS: u32 = 12;
+
+/// The longest wait while the app is in front for a machine that has failed
+/// more than [`FOREGROUND_FAST_ATTEMPTS`] times in a row: a computer that is
+/// off was dialled every ten seconds for hours, and its failures filled the
+/// connection log. Focusing the window, waking from sleep and a network
+/// change still try it at once.
+pub const FOREGROUND_BACKOFF_LONG: Duration = Duration::from_secs(30);
+
 /// [`backoff_delay`], held to [`FOREGROUND_BACKOFF_MAX`] while the app is in
-/// front. In the background the full schedule applies, so a machine that is
-/// off is not dialled in a loop for hours.
+/// front, and to [`FOREGROUND_BACKOFF_LONG`] once the machine has stayed away
+/// past [`FOREGROUND_FAST_ATTEMPTS`]. In the background the full schedule
+/// applies, so a machine that is off is not dialled in a loop for hours.
 pub fn backoff_delay_for(attempt: u32, jitter: f64, foreground: bool) -> Duration {
     let delay = backoff_delay(attempt, jitter);
-    if foreground {
+    if !foreground {
+        delay
+    } else if attempt < FOREGROUND_FAST_ATTEMPTS {
         delay.min(FOREGROUND_BACKOFF_MAX)
     } else {
-        delay
+        delay.min(FOREGROUND_BACKOFF_LONG)
     }
 }
 
@@ -383,7 +398,7 @@ mod tests {
 
     #[test]
     fn the_app_in_front_waits_at_most_five_seconds() {
-        for attempt in 0..20 {
+        for attempt in 0..FOREGROUND_FAST_ATTEMPTS {
             for jitter in [0.0, 0.5, 1.0] {
                 let front = backoff_delay_for(attempt, jitter, true);
                 let back = backoff_delay_for(attempt, jitter, false);
@@ -395,6 +410,24 @@ mod tests {
         // Early attempts are already short and keep their schedule.
         assert_eq!(backoff_delay_for(1, 1.0, true), Duration::from_secs(2));
         assert_eq!(backoff_delay_for(6, 1.0, false), Duration::from_secs(60));
+    }
+
+    #[test]
+    fn a_machine_away_for_minutes_is_dialled_less_often_even_in_front() {
+        for attempt in FOREGROUND_FAST_ATTEMPTS..40 {
+            for jitter in [0.0, 0.5, 1.0] {
+                let front = backoff_delay_for(attempt, jitter, true);
+                assert!(
+                    front > FOREGROUND_BACKOFF_MAX,
+                    "attempt {attempt}: {front:?}"
+                );
+                assert!(
+                    front <= FOREGROUND_BACKOFF_LONG,
+                    "attempt {attempt}: {front:?}"
+                );
+                assert!(front <= backoff_delay_for(attempt, jitter, false));
+            }
+        }
     }
 
     #[test]
