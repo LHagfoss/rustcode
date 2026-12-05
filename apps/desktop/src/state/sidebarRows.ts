@@ -216,13 +216,14 @@ export function rowStatus(read: RowStatusRead): RowStatus | undefined {
   return undefined;
 }
 
-/** The dot a compact row leads with: the state its one line has to flag before the title. */
-export type CompactMark = "needs" | "working" | "failed" | "unread" | "back";
+/** What a row leads with: the state it has to flag before the title. */
+export type CompactMark = "needs" | "working" | "waiting" | "failed" | "unread" | "back";
 
 /**
- * What a compact row's leading dot says, from the same chip the detailed row ends with: what asks
- * for you, what works, what failed and a completion you have not seen. Waiting, review, idle and
- * settled rows lead with no dot; their trailing icon or age says enough.
+ * What a row's leading slot says, from the same chip the detailed row's words come from: what asks
+ * for you, what works, what waits on work it handed out, what failed and a completion you have not
+ * seen. Review, idle and settled rows lead with nothing; the right edge keeps only their age, so one
+ * column of times reads the same on every row.
  */
 export function compactMark(status: RowStatus | undefined): CompactMark | undefined {
   switch (status?.kind) {
@@ -230,6 +231,8 @@ export function compactMark(status: RowStatus | undefined): CompactMark | undefi
       return "needs";
     case "working":
       return "working";
+    case "waiting":
+      return "waiting";
     case "failed":
       return "failed";
     case "completed":
@@ -239,6 +242,21 @@ export function compactMark(status: RowStatus | undefined): CompactMark | undefi
     default:
       return undefined;
   }
+}
+
+/** What every listed thread shares, so a row need not repeat it. */
+export interface ListSpread {
+  /** One project: a row's project mark says nothing the list does not. */
+  oneProject: boolean;
+  /** One machine: a detailed row's machine says nothing the list does not. */
+  oneMachine: boolean;
+}
+
+/** Whether the listed threads share one project and one machine (`ui/Sidebar.tsx`). */
+export function listSpread(rows: readonly { project: string; host?: string }[]): ListSpread {
+  const projects = new Set(rows.map((r) => r.project));
+  const hosts = new Set(rows.map((r) => r.host ?? ""));
+  return { oneProject: projects.size <= 1, oneMachine: hosts.size <= 1 };
 }
 
 /**
