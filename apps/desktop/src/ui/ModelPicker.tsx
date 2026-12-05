@@ -796,61 +796,61 @@ function ModelPanel({
                       {item.section}
                     </div>
                   )}
-                  <Tooltip label={providerName ? `${name} · ${providerName}` : name}>
-                    <div
-                      id={`model-row-${i}`}
-                      role="option"
-                      tabIndex={-1}
-                      aria-selected={selected}
-                      aria-disabled={!!item.group.blocked}
-                      onMouseEnter={() => highlight(i)}
-                      onClick={() => !item.group.blocked && choose(item.group, item.model.value)}
-                      className={cx(
-                        "group/model flex min-h-7 cursor-pointer items-center gap-2 rounded-xl px-2 py-1",
-                        i === active && "bg-fill",
-                        item.group.blocked && "opacity-45",
-                      )}
-                    >
-                      <HarnessIcon
-                        id={iconHarness ?? item.group.harness.id}
-                        name={iconHarness ? undefined : item.group.harness.name}
-                        size={14}
-                      />
+                  <div
+                    id={`model-row-${i}`}
+                    role="option"
+                    tabIndex={-1}
+                    aria-selected={selected}
+                    aria-disabled={!!item.group.blocked}
+                    onMouseEnter={() => highlight(i)}
+                    onClick={() => !item.group.blocked && choose(item.group, item.model.value)}
+                    className={cx(
+                      "group/model flex min-h-7 cursor-pointer items-center gap-2 rounded-xl px-2 py-1",
+                      i === active && "bg-fill",
+                      item.group.blocked && "opacity-45",
+                    )}
+                  >
+                    <HarnessIcon
+                      id={iconHarness ?? item.group.harness.id}
+                      name={iconHarness ? undefined : item.group.harness.name}
+                      size={14}
+                    />
+                    <Tooltip label={providerName ? `${name} · ${providerName}` : undefined}>
                       <span className="min-w-0 flex-1 truncate text-body">{name}</span>
-                      <div className="flex shrink-0 items-center gap-1">
-                        <Tooltip label={`${starred ? "Unstar" : "Star"} model (⌘D / Ctrl+D)`}>
-                          <button
-                            type="button"
-                            aria-label={`${starred ? "Remove" : "Add"} ${name} ${starred ? "from" : "to"} favourites`}
-                            aria-pressed={starred}
-                            onFocus={() => highlight(i)}
-                            onKeyDown={(event) => {
-                              if (event.key === "Enter" || event.key === " ") event.stopPropagation();
-                            }}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              toggleStar(item.group.harness.id, item.model.value);
-                              field.current?.focus();
-                            }}
-                            className={cx(
-                              "flex size-5 shrink-0 items-center justify-center rounded-inline text-fg-muted hover:text-fg focus-visible:opacity-100 group-hover/model:opacity-100 group-focus-within/model:opacity-100",
-                              starred || i === active ? "opacity-100" : "opacity-0",
-                            )}
-                          >
-                            <span key={starred ? "on" : "off"} className="rc-icon-pop">
-                              <Star size={12} fill={starred ? "currentColor" : "none"} />
-                            </span>
-                          </button>
-                        </Tooltip>
-                        <Check
-                          size={13}
-                          strokeWidth={2.5}
-                          aria-hidden
-                          className={cx("shrink-0 text-accent", !selected && "invisible")}
-                        />
-                      </div>
+                    </Tooltip>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Tooltip label={`${starred ? "Unstar" : "Star"} model (⌘D / Ctrl+D)`}>
+                        <button
+                          type="button"
+                          aria-label={`${starred ? "Remove" : "Add"} ${name} ${starred ? "from" : "to"} favourites`}
+                          aria-pressed={starred}
+                          onFocus={() => highlight(i)}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+                          }}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            toggleStar(item.group.harness.id, item.model.value);
+                            field.current?.focus();
+                          }}
+                          className={cx(
+                            "flex size-5 shrink-0 items-center justify-center rounded-inline text-fg-muted hover:text-fg focus-visible:opacity-100 group-hover/model:opacity-100 group-focus-within/model:opacity-100",
+                            starred || i === active ? "opacity-100" : "opacity-0",
+                          )}
+                        >
+                          <span key={starred ? "on" : "off"} className="rc-icon-pop">
+                            <Star size={12} fill={starred ? "currentColor" : "none"} />
+                          </span>
+                        </button>
+                      </Tooltip>
+                      <Check
+                        size={13}
+                        strokeWidth={2.5}
+                        aria-hidden
+                        className={cx("shrink-0 text-accent", !selected && "invisible")}
+                      />
                     </div>
-                  </Tooltip>
+                  </div>
                 </div>
               );
             })}

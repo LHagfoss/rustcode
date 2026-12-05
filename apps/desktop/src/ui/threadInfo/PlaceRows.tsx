@@ -1,5 +1,6 @@
-import { HoverCard } from "radix-ui";
-import { type ReactElement, useEffect, useRef, useState } from "react";
+import { Tooltip } from "radix-ui";
+import type { ReactElement } from "react";
+import { useHoverTip } from "../../lib/hover";
 import { openPath } from "../../lib/native";
 import { appPlatform, fileManagerName } from "../../lib/platform";
 import { useMachines } from "../../state/machines";
@@ -12,15 +13,12 @@ import { MachineSelector } from "../MachineSelector";
 import { MachineStatsCard, MachineStatsPopover } from "../MachineStatsCard";
 import { ProjectMark } from "../ProjectMark";
 import { ProjectPicker } from "../ProjectPicker";
-import { surfaceCollisionPadding } from "../primitives";
+import { surfaceCollisionPadding, TipAnchor } from "../primitives";
 import { Property } from "../ThreadDetails";
 import type { ThreadInfo } from "./useThreadInfo";
 
 /** `Property` hands its value over as a plain element; the card popovers ask for their trigger type. */
 const asTrigger = (body: ReactElement) => body as ReactElement<CardTriggerProps & Record<string, unknown>>;
-
-/** Only a resting pointer opens the stats: focus coming back from the machine menu does not. */
-const STATS_DWELL_MS = 450;
 
 /**
  * Where the thread runs. Hovering shows the machine's live stats; pressing moves the thread to
@@ -31,10 +29,7 @@ export function MachineProperty({ info }: { info: ThreadInfo }) {
   const machines = useMachines((s) => s.machines);
   const paired = machines.length > 0;
   const there = threadMachine(info.host, machines);
-  const [hovered, setHovered] = useState(false);
-  const [pressed, setPressed] = useState(false);
-  const dwell = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(dwell.current), []);
+  const tip = useHoverTip("card");
   const row = (
     <Property
       label="Machine"
@@ -60,37 +55,31 @@ export function MachineProperty({ info }: { info: ThreadInfo }) {
     </Property>
   );
   if (!paired) return row;
+  const anchor = tip.open ? tip.triggerRef.current : null;
   return (
-    <HoverCard.Root open={hovered && !pressed}>
-      <HoverCard.Trigger asChild>
-        <div
-          onPointerEnter={() => {
-            clearTimeout(dwell.current);
-            dwell.current = setTimeout(() => setHovered(true), STATS_DWELL_MS);
-          }}
-          onPointerLeave={() => {
-            clearTimeout(dwell.current);
-            setHovered(false);
-            setPressed(false);
-          }}
-          onPointerDown={() => setPressed(true)}
-        >
-          {row}
-        </div>
-      </HoverCard.Trigger>
-      <HoverCard.Portal>
-        <HoverCard.Content
-          side="left"
-          align="start"
-          sideOffset={8}
-          collisionPadding={surfaceCollisionPadding}
-          aria-label={`${info.machineLabel} live stats`}
-          className="elevated z-[60] w-[300px] p-4 rc-in"
-        >
-          <MachineStatsCard host={info.host} name={info.machineLabel} />
-        </HoverCard.Content>
-      </HoverCard.Portal>
-    </HoverCard.Root>
+    <>
+      <div {...tip.triggerProps}>{row}</div>
+      {anchor?.isConnected && (
+        <Tooltip.Root open>
+          <Tooltip.Trigger asChild>
+            <TipAnchor el={anchor} />
+          </Tooltip.Trigger>
+          <Tooltip.Portal>
+            <Tooltip.Content
+              side="left"
+              align="start"
+              sideOffset={8}
+              collisionPadding={surfaceCollisionPadding}
+              aria-label={`${info.machineLabel} live stats`}
+              className="elevated z-[60] w-[300px] p-4"
+              {...tip.contentProps}
+            >
+              <MachineStatsCard host={info.host} name={info.machineLabel} />
+            </Tooltip.Content>
+          </Tooltip.Portal>
+        </Tooltip.Root>
+      )}
+    </>
   );
 }
 

@@ -151,7 +151,16 @@ export function RunTimelineStrip({
                   : status.tone === "ok"
                     ? "bg-success"
                     : "bg-fill-strong";
-          const label = `${status.label} · ${runTimestampText(at, now)}${duration ? ` (${duration})` : ""} · ${runText(run)}`;
+          const detail = runText(run);
+          const label = (
+            <span className="flex flex-col gap-0.5">
+              <span className="font-medium tabular">
+                {status.label} · {runTimestampText(at, now)}
+                {duration ? ` (${duration})` : ""}
+              </span>
+              <span className="line-clamp-2 text-fg-muted">{detail}</span>
+            </span>
+          );
           return (
             <Tooltip key={run.id} label={label}>
               {onSelectRun ? (

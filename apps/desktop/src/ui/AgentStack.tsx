@@ -30,6 +30,8 @@ function useTipNow(active: boolean) {
   return now;
 }
 
+const STACK_TIP_LIMIT = 6;
+
 /**
  * What a stack's hover says: how many threads and subagents it holds, and for
  * each mark its state, its name, which of the two it is, and how long it has
@@ -37,13 +39,15 @@ function useTipNow(active: boolean) {
  */
 function StackTip({ view }: { view: AgentStackView }) {
   const now = useTipNow(view.running);
+  const shown = view.order.slice(0, STACK_TIP_LIMIT);
+  const hidden = view.order.length - shown.length;
   return (
     <div className="flex flex-col gap-1">
       <span className="flex items-baseline gap-1.5">
         <span className="font-medium">{view.label}</span>
         {view.summary && <span className="text-fg-muted">· {view.summary}</span>}
       </span>
-      {view.order.map((agent) => {
+      {shown.map((agent) => {
         const active = agent.state === "working" || agent.state === "needs";
         const elapsed =
           active && agent.since !== undefined
@@ -63,17 +67,14 @@ function StackTip({ view }: { view: AgentStackView }) {
             >
               {STACK_STATE_WORD[agent.state]}
             </span>
-            <span className="line-clamp-2 min-w-0 break-words text-fg-muted">{agent.label ?? "Thread"}</span>
+            <span className="min-w-0 flex-1 truncate text-fg-muted">{agent.label ?? "Thread"}</span>
             {agent.kind && <span className="shrink-0 text-fg-faint">{agent.kind}</span>}
-            {agent.machine && (
-              <Tooltip label={`Runs on ${agent.machine}`}>
-                <span className="shrink-0 text-fg-faint">{agent.machine}</span>
-              </Tooltip>
-            )}
+            {agent.machine && <span className="shrink-0 text-fg-faint">{agent.machine}</span>}
             {elapsed && <span className="ml-auto shrink-0 text-fg-faint tabular">{elapsed}</span>}
           </span>
         );
       })}
+      {hidden > 0 && <span className="text-caption text-fg-faint">+{hidden} more</span>}
     </div>
   );
 }

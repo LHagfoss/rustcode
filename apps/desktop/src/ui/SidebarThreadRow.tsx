@@ -1109,9 +1109,9 @@ export const ThreadRow = memo(function ThreadRow({
                     <span className={cx(titleTint, renaming && "invisible")}>
                       {session.title || "New thread"}
                     </span>
+                    {chip?.title && <span className="sr-only">{chip.title}</span>}
                   </span>
                   <span
-                    title={chip?.title}
                     className={cx(
                       ROW_RIGHT,
                       AGE_COLUMN,
@@ -1144,7 +1144,8 @@ export const ThreadRow = memo(function ThreadRow({
                       {pinned && <Pin size={12} className="shrink-0 rotate-45 text-fg-faint" />}
                       {branch && (
                         <span
-                          title={branch === "fork" ? "A fork" : "A side chat"}
+                          role="img"
+                          aria-label={branch === "fork" ? "A fork" : "A side chat"}
                           className="shrink-0 text-fg-faint"
                         >
                           {branch === "fork" ? <GitFork size={12} /> : <MessageSquareQuote size={12} />}
@@ -1154,10 +1155,10 @@ export const ThreadRow = memo(function ThreadRow({
                       <span className={cx(titleTint, renaming && "invisible")}>
                         {session.title || "New thread"}
                       </span>
+                      {chip?.title && <span className="sr-only">{chip.title}</span>}
                     </span>
                     {/* What it is doing and since when; the hover actions take its place. */}
                     <span
-                      title={chip?.title}
                       className={cx(
                         ROW_RIGHT,
                         AGE_COLUMN,

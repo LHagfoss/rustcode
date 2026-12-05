@@ -118,7 +118,6 @@
 4 apps/desktop/src/lib/highlightLangs.ts
 4 apps/desktop/src/lib/highlightThemes.ts
 6 apps/desktop/src/lib/hover.test.ts
-24 apps/desktop/src/lib/hover.ts
 5 apps/desktop/src/lib/intent.ts
 17 apps/desktop/src/lib/keys.test.ts
 20 apps/desktop/src/lib/keys.ts
@@ -561,13 +560,13 @@
 54 apps/desktop/src/ui/SidebarThreadRow.tsx
 2 apps/desktop/src/ui/SidebarToolbar.tsx
 42 apps/desktop/src/ui/SmartUIView.tsx
-18 apps/desktop/src/ui/StatisticsCharts.tsx
+16 apps/desktop/src/ui/StatisticsCharts.tsx
 27 apps/desktop/src/ui/StatisticsPage.tsx
 2 apps/desktop/src/ui/Status.tsx
 7 apps/desktop/src/ui/SteerMark.tsx
 5 apps/desktop/src/ui/TextGeneration.tsx
 4 apps/desktop/src/ui/ThreadDetails.tsx
-11 apps/desktop/src/ui/ThreadHoverCard.tsx
+9 apps/desktop/src/ui/ThreadHoverCard.tsx
 5 apps/desktop/src/ui/ThreadMirrorGroup.tsx
 7 apps/desktop/src/ui/ThreadPeek.tsx
 4 apps/desktop/src/ui/TimelineRail.test.ts
@@ -601,7 +600,7 @@
 8 apps/desktop/src/ui/paletteActions.ts
 6 apps/desktop/src/ui/paletteSearch.ts
 4 apps/desktop/src/ui/primitives.test.tsx
-11 apps/desktop/src/ui/primitives.tsx
+9 apps/desktop/src/ui/primitives.tsx
 1 apps/desktop/src/ui/replyActions.test.ts
 9 apps/desktop/src/ui/replyActions.ts
 5 apps/desktop/src/ui/settingsIndex.test.ts

@@ -146,21 +146,34 @@ export function SettingsScopePill({ machineOnly = false }: { machineOnly?: boole
   );
 }
 
+const SCOPE_TIP_LIMIT = 6;
+
+function ScopeBreakdownTip({
+  heading,
+  breakdown,
+}: {
+  heading?: string;
+  breakdown: readonly ScopeBreakdownEntry[];
+}) {
+  const shown = breakdown.slice(0, SCOPE_TIP_LIMIT);
+  const hidden = breakdown.length - shown.length;
+  return (
+    <span className="flex flex-col gap-0.5">
+      {heading && <span className="block font-medium">{heading}</span>}
+      {shown.map((entry) => (
+        <span key={entry.host || "local"} className="block truncate">
+          <span className="font-medium">{entry.name}:</span> {entry.label}
+        </span>
+      ))}
+      {hidden > 0 && <span className="text-caption text-fg-faint">+{hidden} more</span>}
+    </span>
+  );
+}
+
 /** `Mixed` with the layers mark: the connected machines disagree, and the hover card says how. */
 export function MixedChip({ breakdown }: { breakdown: ScopeBreakdownEntry[] }) {
   return (
-    <Tooltip
-      side="top"
-      label={
-        <span className="flex flex-col gap-0.5">
-          {breakdown.map((entry) => (
-            <span key={entry.host || "local"} className="block">
-              <span className="font-medium">{entry.name}:</span> {entry.label}
-            </span>
-          ))}
-        </span>
-      }
-    >
+    <Tooltip side="top" label={<ScopeBreakdownTip breakdown={breakdown} />}>
       <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full bg-warning/12 px-2 font-medium text-caption text-warning">
         <Layers size={12} />
         Mixed
@@ -176,19 +189,7 @@ export function MixedChip({ breakdown }: { breakdown: ScopeBreakdownEntry[] }) {
 export function SourceChip({ project }: { project: ProjectRowState }) {
   return (
     <span className="flex shrink-0 items-center gap-2">
-      <Tooltip
-        side="top"
-        label={
-          <span className="flex flex-col gap-0.5">
-            <span className="block font-medium">{project.name}</span>
-            {project.breakdown.map((entry) => (
-              <span key={entry.host || "local"} className="block">
-                <span className="font-medium">{entry.name}:</span> {entry.label}
-              </span>
-            ))}
-          </span>
-        }
-      >
+      <Tooltip side="top" label={<ScopeBreakdownTip heading={project.name} breakdown={project.breakdown} />}>
         <span
           className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 font-medium text-caption ${
             project.source === "project" ? "bg-accent/12 text-accent" : "bg-fill-subtle text-fg-muted"

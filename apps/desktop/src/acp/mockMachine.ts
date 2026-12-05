@@ -34,6 +34,7 @@ export class MockMachine {
   }[] = [];
   private readonly removedIds = new Set<string>();
   private readonly movedCwds = new Map<string, string>();
+  private readonly statuses = new Map<string, string>();
   private createdCount = 0;
   /** The server settings of this machine, differing from this app's own. */
   private settings: JsonObject;
@@ -414,6 +415,21 @@ export class MockMachine {
             response,
           ]
         : [response];
+    }
+    if (frame.method === "_rustcode/session/status") {
+      const sessionId = str(obj(frame.params)?.session_id) ?? "";
+      const status = str(obj(frame.params)?.status) ?? "";
+      if (!["review", "done", "idle"].includes(status)) {
+        return [
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id,
+            error: { code: -32602, message: "status must be review, done or idle" },
+          }),
+        ];
+      }
+      if (sessionId) this.statuses.set(sessionId, status);
+      return [JSON.stringify({ jsonrpc: "2.0", id, result: { status } })];
     }
     if (frame.method === "_rustcode/session/remove") {
       const sessionId = str(obj(frame.params)?.sessionId) ?? "";
@@ -847,6 +863,7 @@ export class MockMachine {
         model: studio ? "sonnet-5.5" : "gpt-5.5-codex",
         rustcode: {
           harness: session.harness,
+          ...(this.statuses.get(session.sessionId) ? { status: this.statuses.get(session.sessionId) } : {}),
           ...(mockRemote(session.cwd) ? { remote: mockRemote(session.cwd) } : {}),
         },
       },
