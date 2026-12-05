@@ -102,6 +102,13 @@ desktop_tool!(
     ToolSafety::ReadOnly
 );
 desktop_tool!(
+    COMPUTER_WAIT,
+    wait_schema,
+    "computer_wait",
+    READS,
+    ToolSafety::ReadOnly
+);
+desktop_tool!(
     COMPUTER_SCREENSHOT,
     screenshot_schema,
     "computer_screenshot",

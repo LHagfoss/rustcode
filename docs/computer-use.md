@@ -118,8 +118,8 @@ uploads or downloads UI is provided.
 ## Desktop control
 
 Desktop control lets any harness see and use this computer's own apps with
-seven tools from the same `rustcode` MCP server: `computer_windows`,
-`computer_snapshot`, `computer_screenshot`, `computer_click`, `computer_type`,
+eight tools from the same `rustcode` MCP server: `computer_windows`,
+`computer_snapshot`, `computer_wait`, `computer_screenshot`, `computer_click`, `computer_type`,
 `computer_key` and `computer_scroll`. It runs on **macOS 14 or later**,
 **Windows 10 or later** and **Linux on an X11 session**; Wayland follows
 ([ADR 0011](adr/0011-os-computer-use.md)).
@@ -277,12 +277,22 @@ machine asks for are not kept on the computer that took them.
    successful frame supplies the pixels for the next action. On macOS,
    `computer_type` also reports the role and label Accessibility exposed
    for the element focused just before typing.
+   Pass `after: false` to skip that capture when the next step does not
+   depend on what the window shows, and `key` on `computer_type` (such as
+   `return`) to press it right after the text is in, in the same call.
 5. `computer_screenshot` captures one window (ScreenCaptureKit, longest side
    1600 px). Pixel coordinates for `computer_click` and `computer_scroll`
    (`x`, `y` with `window_id`) are pixels of the latest screenshot of that
    window, for canvases and custom views without a usable tree. If macOS
    reports that the window moved or resized, take a fresh screenshot and
    retry the click or scroll before sending input that depends on it.
+6. `computer_wait` waits for an element matching `query` to appear (or, with
+   `gone: true`, to disappear) in a window, checking its accessibility tree
+   every 300 ms for up to `timeout_ms` (default 5 s, at most 20 s). It
+   answers like `computer_snapshot`, with refs, plus `found`, `timed_out`
+   and `waited_ms`, so a page load or an opening sheet takes one call
+   instead of a screenshot after every guess. It is approved like a
+   snapshot.
 
 Before each action the **agent's cursor**, a rounded arrow in RustCode's
 colour, glides to where it is about to act and stays there afterwards. It is
@@ -331,7 +341,7 @@ example a headless Linux server—can control your Mac's desktop while the
 RustCode desktop app is open on the Mac and Desktop control is switched on
 there:
 
-- On machines where desktop control is off or unsupported locally, the seven
+- On machines where desktop control is off or unsupported locally, the eight
   `computer_*` tools are still listed to every harness (Claude Code, Codex
   and the others) whenever an app supporting orchestration version 23 or
   newer is attached; a harness given the short deferred list finds them with
