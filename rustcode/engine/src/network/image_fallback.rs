@@ -536,6 +536,7 @@ mod tests {
         let all: std::collections::HashSet<usize> = (0..history.len()).collect();
         assert!(stale_tool_screenshots(&history, &all).is_empty());
         history.push(shot(7));
+        let all: std::collections::HashSet<usize> = (0..history.len()).collect();
         let stale = stale_tool_screenshots(&history, &all);
         assert_eq!(stale, (1..=5).collect());
         let kept = without_tool_screenshots(&history[1]);
