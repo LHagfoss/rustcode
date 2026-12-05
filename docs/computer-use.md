@@ -156,6 +156,8 @@ Start a new thread after changing `enabled`. With desktop control on, the
 section also sets **Actions per turn**: once a turn has made that many
 `computer_*` calls on apps (listing windows does not count), the next one is
 refused with `action_limit` and nothing runs until you send another message.
+Once a turn has used four fifths of the cap, each answer carries an
+`action_limit` field with what is left, so the agent can wrap up first.
 **Always ask in these apps** adds bundle ids to the fixed list of password
 managers and system settings that ask on every action, whatever the thread
 was allowed.
@@ -307,8 +309,9 @@ drawn by RustCode in a click-through window that screen captures leave out.
 - Password managers (1Password, Bitwarden, LastPass, Dashlane, Passwords,
   Keychain Access) and System Settings ask on every action.
 - `computer_type` refuses password fields: hand those to the user.
-- One thread drives an app at a time; another thread gets `app_busy` for two
-  minutes after the last action.
+- One thread drives an app at a time; another thread gets `app_busy` until
+  the controlling thread's turn ends, or for two minutes after its last
+  action when no turn of it is running (a call from a paired machine).
 - Typed text is redacted on the card. Each action is logged as the
   `computer_use.action` operational event (thread, tool, app, outcome).
 
