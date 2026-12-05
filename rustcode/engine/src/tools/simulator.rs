@@ -90,7 +90,6 @@ pub(super) fn run(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
 
     #[test]
     fn every_simulator_tool_is_registered_and_loaded_on_demand() {
