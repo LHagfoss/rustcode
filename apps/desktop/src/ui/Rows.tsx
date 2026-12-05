@@ -937,6 +937,34 @@ export { HandoffRow } from "./HandoffRow";
  * Its words come from the text alone (`state/wakeNotice.ts`), so a thread
  * reloaded from history shows the row it showed live.
  */
+const WAKE_TIP_LIMIT = 5;
+const CHECK_TIP_LIMIT = 5;
+
+function WakeTip({ notice }: { notice: NonNullable<ReturnType<typeof wakeNotice>> }) {
+  const entries = [...notice.finished, ...notice.asking];
+  const shown = entries.slice(0, WAKE_TIP_LIMIT);
+  const hidden = entries.length - shown.length;
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="font-medium">{notice.label}</span>
+      {shown.length > 0 ? (
+        shown.map((d, i) => (
+          <span key={d.linkId ?? i} className="flex min-w-0 items-center gap-1.5 text-fg-muted">
+            <span className={cx("shrink-0", d.state === "failed" && "text-danger")}>
+              {d.state === "needs_user" ? "Needs you" : d.state === "failed" ? "Failed" : "Done"}
+            </span>
+            {d.title && <span className="min-w-0 flex-1 truncate">{d.title}</span>}
+            {d.worked && <span className="ml-auto shrink-0 text-fg-faint tabular">{d.worked}</span>}
+          </span>
+        ))
+      ) : notice.titles ? (
+        <span className="line-clamp-3 text-fg-muted">{notice.titles}</span>
+      ) : null}
+      {hidden > 0 && <span className="text-caption text-fg-faint">+{hidden} more</span>}
+    </div>
+  );
+}
+
 export function WakeRow({ text, flat }: { text: string; flat?: boolean }) {
   const notice = useMemo(() => wakeNotice(text), [text]);
   if (!notice) {
@@ -953,8 +981,8 @@ export function WakeRow({ text, flat }: { text: string; flat?: boolean }) {
   const askingMarks = notice.asking.filter((d) => d.harness).slice(0, 3);
   const icons = marks.length ? marks : askingMarks;
   return (
-    <Tooltip label={text}>
-      <NoticeShell label={text} flat={flat}>
+    <Tooltip label={<WakeTip notice={notice} />}>
+      <NoticeShell label={notice.label} flat={flat}>
         <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0">
           {icons.length ? (
             icons.map((d, i) => (
@@ -1090,7 +1118,21 @@ export function CompletionCard({ completion }: { completion: TurnCompletion }) {
           </span>
         )}
         {failed.length > 0 ? (
-          <Tooltip label={`Failed on its last run:\n${failed.map((c) => c.command).join("\n")}`}>
+          <Tooltip
+            label={
+              <span className="flex flex-col gap-0.5">
+                <span className="font-medium">Failed on its last run</span>
+                {failed.slice(0, CHECK_TIP_LIMIT).map((c) => (
+                  <span key={c.command} className="truncate font-mono text-caption text-fg-muted">
+                    {c.command}
+                  </span>
+                ))}
+                {failed.length > CHECK_TIP_LIMIT && (
+                  <span className="text-caption text-fg-faint">+{failed.length - CHECK_TIP_LIMIT} more</span>
+                )}
+              </span>
+            }
+          >
             <span className="flex items-center gap-1 font-medium text-caption text-danger">
               <CircleX size={12} />
               {failed.length === 1 ? "1 check failed" : `${failed.length} checks failed`}

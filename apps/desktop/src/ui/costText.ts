@@ -41,7 +41,7 @@ export function costExact(cost: CostTotals): string {
     cost.estimatedUsd !== undefined ? `${exactUsd(cost.estimatedUsd)} estimated` : "",
   ].filter(Boolean);
   const left = cost.unknownTurns > 0 ? `; ${cost.unknownTurns} turns reported no cost of their own` : "";
-  return `${exactUsd(cost.usd)} USD: ${parts.join(" + ")}${left}. Estimates use API list prices on ${PRICE_DATE}, which is not necessarily what a subscription bills`;
+  return `${exactUsd(cost.usd)} USD: ${parts.join(" + ")}${left}\nEstimates use API list prices (${PRICE_DATE}), not subscription billing`;
 }
 
 /** A harness or model row's cost: the sum of its rows, ≈ when any part is estimated. */

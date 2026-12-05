@@ -342,13 +342,31 @@ function turnChecks(items: readonly TranscriptItem[]): Map<string, Checks> {
   return map;
 }
 
+const TURN_CHECKS_TIP_LIMIT = 5;
+
 /** A turn's checks in one mark: green when they all passed, red with the count when some failed. */
 function TurnChecks({ checks }: { checks: Checks }) {
   const failed = checks.filter((c) => c.outcome === "failed").length;
   const passed = !failed && checks.every((c) => c.outcome === "passed");
   if (!failed && !passed) return null;
+  const shown = checks.slice(0, TURN_CHECKS_TIP_LIMIT);
+  const hidden = checks.length - shown.length;
   return (
-    <Tooltip label={checks.map((c) => `${c.outcome === "failed" ? "✕" : "✓"} ${c.command}`).join("\n")}>
+    <Tooltip
+      label={
+        <span className="flex flex-col gap-0.5">
+          {shown.map((c) => (
+            <span key={c.command} className="flex min-w-0 items-center gap-1.5">
+              <span className={cx("shrink-0", c.outcome === "failed" ? "text-danger" : "text-success")}>
+                {c.outcome === "failed" ? "✕" : "✓"}
+              </span>
+              <span className="truncate font-mono text-caption text-fg-muted">{c.command}</span>
+            </span>
+          ))}
+          {hidden > 0 && <span className="text-caption text-fg-faint">+{hidden} more</span>}
+        </span>
+      }
+    >
       <span
         role="img"
         aria-label={failed ? `${failed} checks failed` : "Checks passed"}

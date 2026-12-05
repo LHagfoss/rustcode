@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef } from "react";
-import { SIDEBAR_ROW_CURRENT, SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
+import { SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 
 /**
- * The fill of the open row: one layer over the nav rows and the thread list that slides between
- * them, follows the list as it scrolls and is clipped to it.
+ * The fill of the open or hovered row: one layer over the nav rows and the thread list that
+ * slides between them, follows the list as it scrolls and is clipped to it.
  */
 export function SidebarSelection({ hover = false }: { hover?: boolean }) {
   const highlight = useRef<HTMLSpanElement>(null);
@@ -13,7 +13,10 @@ export function SidebarSelection({ hover = false }: { hover?: boolean }) {
     if (!pill || !list) return;
     let hovered: HTMLElement | null = null;
     let previous: HTMLElement | null = null;
+    let frame = 0;
+
     const measure = (scrolling = false) => {
+      if (hover && !hovered && pill.hidden) return;
       const row = hover
         ? hovered?.closest<HTMLElement>("[data-sidebar-hover]")
         : list.querySelector<HTMLElement>("[data-sidebar-current]");
@@ -40,6 +43,15 @@ export function SidebarSelection({ hover = false }: { hover?: boolean }) {
       pill.style.transform = `translate(${bounds.left - origin.left}px, ${bounds.top - origin.top}px)`;
       previous = target;
     };
+
+    const scheduleMeasure = () => {
+      if (frame || (hover && !hovered && pill.hidden)) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        measure();
+      });
+    };
+
     const onPointer = (event: PointerEvent) => {
       if (event.pointerType === "touch") return;
       const next = event.type === "pointerout" ? event.relatedTarget : event.target;
@@ -55,7 +67,7 @@ export function SidebarSelection({ hover = false }: { hover?: boolean }) {
       hovered = row && list.contains(row) ? row : null;
       measure();
     };
-    const resize = new ResizeObserver(() => measure());
+    const resize = new ResizeObserver(scheduleMeasure);
     const onScroll = () => measure(true);
     const observe = () => {
       resize.disconnect();
@@ -76,7 +88,7 @@ export function SidebarSelection({ hover = false }: { hover?: boolean }) {
         )
       )
         observe();
-      else measure();
+      else scheduleMeasure();
     });
     mutations.observe(list, {
       subtree: true,
@@ -91,6 +103,7 @@ export function SidebarSelection({ hover = false }: { hover?: boolean }) {
     }
     observe();
     return () => {
+      if (frame) cancelAnimationFrame(frame);
       list.removeEventListener("scroll", onScroll, { capture: true });
       if (hover) {
         list.removeEventListener("pointerover", onPointer);
@@ -106,7 +119,7 @@ export function SidebarSelection({ hover = false }: { hover?: boolean }) {
       ref={highlight}
       hidden
       aria-hidden
-      className={`pointer-events-none absolute top-0 left-0 ${SIDEBAR_ROW_RADIUS} ${hover ? "bg-fill glass-filter" : SIDEBAR_ROW_CURRENT} motion-safe:data-[sliding=true]:transition-[transform,width,height] duration-200 ease-snappy`}
+      className={`pointer-events-none absolute top-0 left-0 ${SIDEBAR_ROW_RADIUS} ${hover ? "bg-fill duration-100" : "bg-fill-strong duration-150"} motion-safe:data-[sliding=true]:transition-[transform,width,height] ease-snappy`}
     />
   );
 }

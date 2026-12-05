@@ -132,9 +132,11 @@ function firstLine(text: string | null | undefined): string | undefined {
   return answerPreview(text);
 }
 
-/** What a hover on an agent row says: what it was asked, in full, what it is to
+const AGENT_TIP_EVENTS = 4;
+
+/** What a hover on an agent row says: what it was asked, what it is to
  * this thread, how it goes and for how long, and what runs it. A delegate's tip
- * also lists what happened to the link, oldest first, each with its age. */
+ * also lists its most recent link events, each with its age. */
 export function AgentTip({
   title,
   meta,
@@ -161,10 +163,12 @@ export function AgentTip({
 }) {
   const asked = task?.trim();
   const now = Date.now();
+  const recentEvents = events && events.length > AGENT_TIP_EVENTS ? events.slice(-AGENT_TIP_EVENTS) : events;
+  const earlierEvents = events ? events.length - (recentEvents?.length ?? 0) : 0;
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="font-medium">{title}</span>
-      {meta && <span className="text-fg-muted">{meta}</span>}
+      <span className="truncate font-medium">{title}</span>
+      {meta && <span className="truncate text-fg-muted">{meta}</span>}
       {(relationship || state || status || elapsed) && (
         <span className="flex items-center gap-1.5 text-fg-faint">
           {relationship && <span>{relationship}</span>}
@@ -187,11 +191,12 @@ export function AgentTip({
           {elapsed && <span className="ml-auto tabular">{elapsed}</span>}
         </span>
       )}
-      {events && events.length > 0 && (
+      {recentEvents && recentEvents.length > 0 && (
         <div className="mt-1 flex flex-col gap-[3px] border-border/60 border-t pt-1">
-          {events.map((event, i) => (
+          {earlierEvents > 0 && <span className="text-caption text-fg-faint">+{earlierEvents} earlier</span>}
+          {recentEvents.map((event, i) => (
             <span key={`${event.kind}-${event.at}`} className="flex items-baseline gap-3">
-              <span className={i === events.length - 1 ? "font-medium text-fg-muted" : undefined}>
+              <span className={cx("truncate", i === recentEvents.length - 1 && "font-medium text-fg-muted")}>
                 {linkEventText(event)}
               </span>
               <span className="ml-auto shrink-0 text-fg-faint tabular">{relativeAge(event.at, now)}</span>
@@ -200,18 +205,17 @@ export function AgentTip({
         </div>
       )}
       {asked && asked !== title.trim() && (
-        <span className="mt-0.5 line-clamp-6 break-words whitespace-pre-wrap text-fg-muted">{asked}</span>
+        <span className="mt-0.5 line-clamp-3 break-words whitespace-pre-wrap text-fg-muted">{asked}</span>
       )}
     </div>
   );
 }
 
 /**
- * A row control that takes no room until the row is hovered or focused, then widens in, so the
- * row's own text keeps the whole width and slides aside for it.
+ * A row control that rests invisible and fades in on hover or keyboard focus without shifting layout.
  */
 const HOVER_REVEAL =
-  "flex h-[22px] w-0 shrink-0 items-center justify-center overflow-hidden rounded-sm text-fg-faint opacity-0 transition-[width,margin,opacity] duration-200 ease-snappy hover:bg-fill hover:text-fg group-hover:mr-1 group-hover:w-[22px] group-hover:opacity-100 group-focus-within:mr-1 group-focus-within:w-[22px] group-focus-within:opacity-100";
+  "mr-1 flex size-[22px] shrink-0 items-center justify-center rounded-sm text-fg-faint opacity-0 transition-opacity duration-100 hover:bg-fill hover:text-fg group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100";
 
 /**
  * Every agent row, one shape: subagents, the threads this one delegated to, and

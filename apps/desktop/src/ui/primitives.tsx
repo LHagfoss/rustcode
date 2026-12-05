@@ -11,8 +11,11 @@ import {
   type ButtonHTMLAttributes,
   type ComponentProps,
   type ComponentType,
+  cloneElement,
   forwardRef,
+  isValidElement,
   type KeyboardEvent,
+  type ReactElement,
   type ReactNode,
   type Ref,
   useEffect,
@@ -20,7 +23,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useHoverTip } from "../lib/hover";
+import { type HoverTip, useHoverTip } from "../lib/hover";
 import { useIntentRest } from "../lib/intent";
 import { quickActionTarget } from "../lib/menuNavigation";
 import { observeSize } from "../lib/resize";
@@ -79,10 +82,105 @@ export function Skeleton({ className, style }: { className?: string; style?: Rea
 /**
  * The surface a tip sits on, tooltip or hover card alike (docs/design.md › Tooltips and hover
  * cards): the `elevated` glass and its hairline, the `xl` radius every popover and menu takes, and
- * the tooltip's own text size. A tip adds its inset and width — `px-2 py-1` for one line,
+ * the tooltip's own text size. A tip adds its inset and width — `px-3 py-1.5` for a tooltip,
  * `p-3` for a hover card — and `pointer-events-none` unless it has controls in it.
  */
 export const tipSurface = "elevated rounded-xl text-callout text-fg";
+
+type TipTriggerHandlers = Partial<Record<keyof HoverTip["triggerProps"], (event: unknown) => void>>;
+
+/**
+ * Merges `useHoverTip().triggerProps` onto a child element without adding a wrapper node or
+ * remounting the child when the tip opens.
+ */
+export function composeTipTrigger(children: ReactNode, triggerProps: HoverTip["triggerProps"]): ReactNode {
+  if (!isValidElement<TipTriggerHandlers>(children)) return children;
+  const own = children.props;
+  const merged: TipTriggerHandlers = {};
+  for (const [key, fn] of Object.entries(triggerProps) as [
+    keyof TipTriggerHandlers,
+    (event: unknown) => void,
+  ][]) {
+    const prev = own[key];
+    merged[key] = prev
+      ? (event: unknown) => {
+          prev(event);
+          fn(event);
+        }
+      : fn;
+  }
+  return cloneElement(children as ReactElement<TipTriggerHandlers>, merged);
+}
+
+/**
+ * Virtual trigger bridge for lazily mounted Radix Tooltip / HoverCard portals: hands an existing
+ * DOM element to Radix's popper ref and mirrors `aria-describedby` without remounting the control.
+ */
+export const TipAnchor = forwardRef<HTMLElement, { el: HTMLElement; "aria-describedby"?: string }>(
+  function TipAnchor({ el, "aria-describedby": describedBy }, ref) {
+    useLayoutEffect(() => {
+      if (typeof ref === "function") {
+        const cleanup: unknown = ref(el);
+        return () => {
+          if (typeof cleanup === "function") (cleanup as () => void)();
+          else ref(null);
+        };
+      }
+      if (ref) {
+        ref.current = el;
+        return () => {
+          ref.current = null;
+        };
+      }
+    }, [el, ref]);
+
+    useLayoutEffect(() => {
+      if (!describedBy) return;
+      const prev = el.getAttribute("aria-describedby");
+      el.setAttribute("aria-describedby", prev ? `${prev} ${describedBy}` : describedBy);
+      return () => {
+        if (prev === null) el.removeAttribute("aria-describedby");
+        else el.setAttribute("aria-describedby", prev);
+      };
+    }, [el, describedBy]);
+
+    return null;
+  },
+);
+
+function TooltipPopup({
+  anchor,
+  label,
+  side,
+  sideOffset,
+}: {
+  anchor: HTMLElement;
+  label: ReactNode;
+  side: "top" | "bottom" | "left" | "right";
+  sideOffset: number;
+}) {
+  return (
+    <RadixTooltip.Root open disableHoverableContent>
+      <RadixTooltip.Trigger asChild>
+        <TipAnchor el={anchor} />
+      </RadixTooltip.Trigger>
+      <RadixTooltip.Portal>
+        <RadixTooltip.Content
+          side={side}
+          sideOffset={sideOffset}
+          collisionPadding={surfaceCollisionPadding}
+          className="elevated pointer-events-none z-50 max-h-60 max-w-72 overflow-hidden rounded-lg px-3 py-1.5 text-fg text-sub leading-snug wrap-anywhere"
+        >
+          {typeof label === "string" ? (
+            <span className="line-clamp-5 block whitespace-pre-line">{label}</span>
+          ) : (
+            label
+          )}
+        </RadixTooltip.Content>
+      </RadixTooltip.Portal>
+    </RadixTooltip.Root>
+  );
+}
 
 export function Tooltip({
   label,
@@ -95,26 +193,20 @@ export function Tooltip({
   side?: "top" | "bottom" | "left" | "right";
   sideOffset?: number;
 }) {
-  // The app's own timing (lib/hover.ts) rather than the provider's: it is the same rest for every
-  // tip, hands the place to a neighbour at once, and a press or a scroll puts the tip away.
   const tip = useHoverTip();
-  if (!label) return <>{children}</>;
+  const { dismiss } = tip;
+  useEffect(() => {
+    if (!label && tip.open) dismiss();
+  }, [label, tip.open, dismiss]);
+  const trigger = label ? composeTipTrigger(children, tip.triggerProps) : children;
+  const anchor = tip.open && label ? tip.triggerRef.current : null;
   return (
-    <RadixTooltip.Root open={tip.open} disableHoverableContent>
-      <RadixTooltip.Trigger asChild {...tip.triggerProps}>
-        {children}
-      </RadixTooltip.Trigger>
-      <RadixTooltip.Portal>
-        <RadixTooltip.Content
-          side={side}
-          sideOffset={sideOffset}
-          collisionPadding={surfaceCollisionPadding}
-          className={cx(tipSurface, "pointer-events-none z-50 max-w-80 px-2 py-1 wrap-anywhere")}
-        >
-          {label}
-        </RadixTooltip.Content>
-      </RadixTooltip.Portal>
-    </RadixTooltip.Root>
+    <>
+      {trigger}
+      {anchor?.isConnected && (
+        <TooltipPopup anchor={anchor} label={label} side={side} sideOffset={sideOffset} />
+      )}
+    </>
   );
 }
 
