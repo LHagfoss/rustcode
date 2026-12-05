@@ -919,7 +919,7 @@ async fn launch_with(
                 return None;
             }
         };
-        let command = std::env::current_exe().ok()?;
+        let command = crate::platform::running_executable().ok()?;
         let token = match client {
             Some(client) => hub.register(session_id, client, version),
             None => hub.register_local(session_id, version),

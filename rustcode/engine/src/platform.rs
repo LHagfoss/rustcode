@@ -95,6 +95,27 @@ fn find_executable(dirs: &[PathBuf], name: &str) -> Option<PathBuf> {
         .find(|candidate| is_executable(candidate))
 }
 
+/// This running binary, by a path a child process can start. After an update
+/// replaces the binary of a running server, Linux reports
+/// `<path> (deleted)`, which nothing can spawn; `/proc/<pid>/exe` still
+/// starts the binary this process runs, so a child speaks its protocol.
+pub(crate) fn running_executable() -> std::io::Result<PathBuf> {
+    Ok(spawnable_executable(
+        std::env::current_exe()?,
+        std::process::id(),
+    ))
+}
+
+fn spawnable_executable(exe: PathBuf, pid: u32) -> PathBuf {
+    let replaced =
+        cfg!(target_os = "linux") && exe.to_string_lossy().ends_with(" (deleted)") && !exe.exists();
+    if replaced {
+        PathBuf::from(format!("/proc/{pid}/exe"))
+    } else {
+        exe
+    }
+}
+
 #[cfg(unix)]
 fn is_executable(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
@@ -109,7 +130,21 @@ fn is_executable(path: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{augmented_path, augmented_path_from, find_executable};
+    use super::{augmented_path, augmented_path_from, find_executable, spawnable_executable};
+    use std::path::PathBuf;
+
+    #[test]
+    fn a_replaced_binary_is_started_through_proc() {
+        let deleted = PathBuf::from("/nonexistent/bin/rc (deleted)");
+        let expected = if cfg!(target_os = "linux") {
+            PathBuf::from("/proc/42/exe")
+        } else {
+            deleted.clone()
+        };
+        assert_eq!(spawnable_executable(deleted, 42), expected);
+        let present = std::env::current_exe().unwrap();
+        assert_eq!(spawnable_executable(present.clone(), 42), present);
+    }
 
     #[test]
     fn augmented_path_keeps_standard_tool_directories() {
