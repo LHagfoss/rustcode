@@ -82,6 +82,7 @@ import {
   threadStatus,
   updateLoop,
 } from "./hostSchedule";
+import { runSimulatorTool } from "./hostSimulator";
 import { activityFrom, fanOut, start, wait } from "./hostStart";
 import {
   accountsNeedApproval,
@@ -902,6 +903,8 @@ async function perform(
     }
     case "computer_desktop":
       return runDesktopControl(caller, call, callerHost);
+    case "simulator":
+      return runSimulatorTool(call, callerHost);
     case "search_sessions": {
       const machine = checkedMachine(call.machine, callerHost);
       if (isFailure(machine)) return failureJson(machine);

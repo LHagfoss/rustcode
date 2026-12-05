@@ -37,6 +37,10 @@ pub(super) async fn available() -> Result<(), String> {
 
 /// AXe from the PATH or a Homebrew prefix; an app started from the Dock
 /// does not inherit the shell's PATH.
+pub(super) fn xcrun_present() -> bool {
+    cfg!(target_os = "macos") && Path::new(XCRUN).exists()
+}
+
 pub(super) fn axe_path() -> Option<PathBuf> {
     let found = crate::platform::resolve_bin("axe");
     found.is_absolute().then_some(found)
@@ -224,4 +228,25 @@ pub(super) async fn input(udid: &str, size: (u32, u32), input: &Input) -> Result
     let args = axe_args(udid, size, input)?;
     let borrowed: Vec<&str> = args.iter().map(String::as_str).collect();
     axe(&borrowed).await
+}
+
+/// The simulator's accessibility tree as AXe's `describe-ui` JSON, its
+/// frames in points.
+pub(super) async fn describe(udid: &str) -> Result<Value, String> {
+    let path = axe_path().ok_or_else(|| {
+        format!("Reading an iOS Simulator's screen needs AXe. Install it with `{AXE_INSTALL}`.")
+    })?;
+    let output = run(&path, &["describe-ui", "--udid", udid], QUICK).await?;
+    serde_json::from_slice(&output)
+        .map_err(|error| format!("AXe described the screen in something other than JSON: {error}"))
+}
+
+/// Open `url` on the simulator, in Safari or the app that claims it.
+pub(super) async fn open_url(udid: &str, url: &str) -> Result<(), String> {
+    simctl(&["openurl", udid, url], QUICK).await.map(|_| ())
+}
+
+/// Launch the installed app with bundle id `app`.
+pub(super) async fn launch(udid: &str, app: &str) -> Result<(), String> {
+    simctl(&["launch", udid, app], QUICK).await.map(|_| ())
 }

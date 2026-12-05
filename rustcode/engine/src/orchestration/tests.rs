@@ -448,6 +448,7 @@ fn the_mcp_instructions_fit_what_a_client_keeps() {
         CREATE_LOOP,
         "`computer_windows`",
         "as `machine`",
+        "`simulator_*`",
     ] {
         assert!(text.contains(said), "{said}");
     }
@@ -464,6 +465,18 @@ fn a_full_tool_list_holds_the_desktop_tools_once_with_machine() {
         .collect();
     assert_eq!(windows.len(), 1, "{windows:?}");
     assert!(windows[0]["inputSchema"]["properties"]["machine"].is_object());
+}
+
+/// A thread on a Linux server uses the paired Mac's iOS Simulators, so an
+/// app that forwards `machine` gets the simulator tools listed once.
+#[test]
+fn a_full_tool_list_holds_the_simulator_tools_once_with_machine() {
+    let listed = mcp_server::all_tools(SIMULATOR_VERSION, mcp_server::Offered::default());
+    for name in crate::simulator::agent::NAMES {
+        let found: Vec<_> = listed.iter().filter(|tool| tool["name"] == name).collect();
+        assert_eq!(found.len(), 1, "{name}");
+        assert!(found[0]["inputSchema"]["properties"]["machine"].is_object());
+    }
 }
 
 #[test]
@@ -1912,10 +1925,8 @@ fn the_core_list_leaves_out_the_tools_few_threads_call() {
         let others: Vec<_> = tools
             .iter()
             .filter(|tool| {
-                !tool["name"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .starts_with("computer_")
+                let name = tool["name"].as_str().unwrap_or_default();
+                !name.starts_with("computer_") && !crate::simulator::agent::is_tool(name)
             })
             .collect();
         serde_json::to_vec(&others).unwrap().len()

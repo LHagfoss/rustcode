@@ -1582,7 +1582,7 @@ async fn execute_tool_batch_validated(
                     state_clone.lock().await.pending_preview_images.push(path);
                 }
                 output
-            } else if crate::computer_use::after::ACTIONS.contains(&name_clone.as_str())
+            } else if crate::computer_use::after::carries_image(&name_clone)
                 && execution.success
                 && let Some((text, image)) = crate::computer_use::after::split_and_save(
                     &execution.content,

@@ -497,6 +497,9 @@ impl Hub {
             )
             .await;
         }
+        if crate::simulator::agent::is_tool(&request.tool) {
+            return crate::simulator::agent::answer(&request, client, version, cancel).await;
+        }
         if request.tool == super::secret::TOOL_NAME {
             let workspace = self
                 .lock()

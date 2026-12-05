@@ -271,7 +271,8 @@ pub(crate) fn requested_machine(args: &Value) -> Option<&str> {
         .filter(|value| !value.is_empty())
 }
 
-fn targets_this_machine(machine: &str) -> bool {
+/// Whether `machine` names the computer this engine runs on.
+pub(crate) fn targets_this_machine(machine: &str) -> bool {
     if machine.eq_ignore_ascii_case("local") {
         return true;
     }

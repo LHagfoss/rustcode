@@ -63,6 +63,11 @@ simulator_request!(
     /// The device's screen now, as one frame.
     ScreenshotRequest, "_rustcode/simulator/screenshot" { device_id: String }
 );
+simulator_request!(
+    /// One `simulator_*` agent tool call another machine's thread sent here
+    /// through the app, run on this machine's devices.
+    CallRequest, "_rustcode/simulator/call" { tool: String, args: Value }
+);
 
 type StreamKey = (String, ClientId);
 
@@ -250,6 +255,18 @@ pub(super) fn dispatch(
                 let outcome = crate::simulator::capture(&request.device_id)
                     .await
                     .map(|frame| json!({ "frame": frame }));
+                responder.respond(answer(outcome))?;
+                Ok(())
+            })
+        }
+        "_rustcode/simulator/call" => {
+            let request: CallRequest = super::parse_params(params)?;
+            connection.spawn(async move {
+                let outcome = if crate::simulator::agent::is_tool(&request.tool) {
+                    crate::simulator::agent::run(&request.tool, &request.args).await
+                } else {
+                    Err(format!("{} is not a simulator tool", request.tool))
+                };
                 responder.respond(answer(outcome))?;
                 Ok(())
             })

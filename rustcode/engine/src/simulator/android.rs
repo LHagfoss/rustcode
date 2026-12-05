@@ -48,6 +48,10 @@ fn adb_path() -> Option<PathBuf> {
     sdk_tool("platform-tools", "adb")
 }
 
+pub(super) fn adb_present() -> bool {
+    adb_path().is_some()
+}
+
 fn emulator_path() -> Option<PathBuf> {
     sdk_tool("emulator", "emulator")
 }
@@ -347,4 +351,58 @@ pub(super) async fn input(id: &str, size: (u32, u32), input: &Input) -> Result<(
     args.extend(input_args(size, input)?);
     let borrowed: Vec<&str> = args.iter().map(String::as_str).collect();
     adb(&borrowed, QUICK).await.map(|_| ())
+}
+
+const UI_DUMP: &str = "/sdcard/rustcode-ui.xml";
+
+/// The device's view hierarchy as `uiautomator dump` XML, bounds in pixels.
+pub(super) async fn describe(id: &str) -> Result<String, String> {
+    let serial = running_serial(id)?;
+    adb(
+        &["-s", serial, "shell", "uiautomator", "dump", UI_DUMP],
+        QUICK,
+    )
+    .await?;
+    let xml = adb(&["-s", serial, "exec-out", "cat", UI_DUMP], QUICK).await?;
+    Ok(String::from_utf8_lossy(&xml).into_owned())
+}
+
+/// `text` single-quoted for the device's shell.
+pub(super) fn shell_quote(text: &str) -> String {
+    format!("'{}'", text.replace('\'', r"'\''"))
+}
+
+/// Open `url` in the app that claims it.
+pub(super) async fn open_url(id: &str, url: &str) -> Result<(), String> {
+    let serial = running_serial(id)?;
+    let quoted = shell_quote(url);
+    let args = [
+        "-s",
+        serial,
+        "shell",
+        "am",
+        "start",
+        "-a",
+        "android.intent.action.VIEW",
+        "-d",
+        quoted.as_str(),
+    ];
+    adb(&args, QUICK).await.map(|_| ())
+}
+
+/// Launch the installed app with package name `app`.
+pub(super) async fn launch(id: &str, app: &str) -> Result<(), String> {
+    let serial = running_serial(id)?;
+    let args = [
+        "-s",
+        serial,
+        "shell",
+        "monkey",
+        "-p",
+        app,
+        "-c",
+        "android.intent.category.LAUNCHER",
+        "1",
+    ];
+    adb(&args, QUICK).await.map(|_| ())
 }

@@ -10,7 +10,9 @@
 //! Input coordinates are fractions of the screen (0 to 1 from the top left),
 //! so the panel and the agent tools need not know a device's resolution.
 
+pub(crate) mod agent;
 mod android;
+mod describe;
 mod frames;
 mod ios;
 
@@ -306,16 +308,28 @@ pub(crate) fn encode_png(id: &str, png: &[u8]) -> Result<Frame, String> {
 /// Deliver one input to `id`.
 pub(crate) async fn input(id: &str, input: &Input) -> Result<(), String> {
     input.check()?;
-    let size = match known_size(id) {
-        Some(size) => size,
-        None => capture(id)
-            .await
-            .map(|frame| (frame.pixel_width, frame.pixel_height))?,
-    };
+    let size = pixel_size(id).await?;
     match platform_of(id) {
         Platform::Ios => ios::input(id, size, input).await,
         Platform::Android => android::input(id, size, input).await,
     }
+}
+
+/// The screen's size in the device's own pixels, captured once if no frame
+/// has said it yet.
+pub(crate) async fn pixel_size(id: &str) -> Result<(u32, u32), String> {
+    match known_size(id) {
+        Some(size) => Ok(size),
+        None => capture(id)
+            .await
+            .map(|frame| (frame.pixel_width, frame.pixel_height)),
+    }
+}
+
+/// Whether this machine may have simulator tools, without running any:
+/// Xcode's `xcrun` on a Mac, or the Android SDK's `adb`.
+pub(crate) fn maybe_available() -> bool {
+    ios::xcrun_present() || android::adb_present()
 }
 
 fn geometry() -> std::sync::MutexGuard<'static, HashMap<String, (u32, u32)>> {
