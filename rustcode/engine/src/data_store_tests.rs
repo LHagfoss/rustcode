@@ -2141,6 +2141,7 @@ fn migration_adds_turn_metrics_and_the_compactions_table() {
         "daily_compactions",
         "tool_failure_rates",
         "turn_latency_daily",
+        "computer_use_actions_daily",
     ] {
         assert!(views.iter().any(|name| name == view), "{view}");
     }
@@ -2973,6 +2974,38 @@ fn every_telemetry_payload_is_held_to_its_own_cap() {
     assert_eq!(stored["payload_truncated"], 1);
     assert_eq!(stored["captured_bytes"], kept.len() as i64);
     assert!(serde_json::from_str::<Value>(kept).is_ok(), "{kept}");
+}
+
+#[test]
+fn desktop_actions_roll_up_per_day_tool_and_app() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(DATA_FILE);
+    let at = "2026-12-05T10:00:00Z";
+    for fields in [
+        r#"{"tool":"computer_click","app":"com.apple.Notes","outcome":"ok","action_ms":400,"after_ms":500}"#,
+        r#"{"tool":"computer_click","app":"com.apple.Notes","outcome":"failed","action_ms":200}"#,
+        r#"{"tool":"computer_type","app":"com.apple.Notes","outcome":"ok","action_ms":90,"after_ms":360}"#,
+    ] {
+        let mut row = event_row("a", at, Some(fields));
+        row.event_type = "computer_use.action".to_owned();
+        record_operational_event_at(&path, &row).unwrap();
+    }
+    record_operational_event_at(&path, &event_row("a", at, Some("{\"tool\":\"x\"}"))).unwrap();
+    let rows = query_path(
+        &path,
+        "SELECT tool, actions, failures, mean_action_ms, mean_after_ms, max_after_ms
+         FROM computer_use_actions_daily ORDER BY tool",
+        10,
+    )
+    .unwrap()
+    .rows;
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert_eq!(rows[0]["tool"], "computer_click");
+    assert_eq!(rows[0]["actions"], 2);
+    assert_eq!(rows[0]["failures"], 1);
+    assert_eq!(rows[0]["mean_action_ms"], 300.0);
+    assert_eq!(rows[0]["mean_after_ms"], 500.0);
+    assert_eq!(rows[1]["max_after_ms"], 360);
 }
 
 #[test]
