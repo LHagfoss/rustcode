@@ -40,7 +40,7 @@ export function MachineProperty({ info }: { info: ThreadInfo }) {
       label="Machine"
       wrap={(body) =>
         paired && thread ? (
-          <MachineSelector thread={thread} trigger={asTrigger(body)} side="bottom" align="start" noTooltip />
+          <MachineSelector thread={thread} trigger={asTrigger(body)} side="bottom" noTooltip />
         ) : (
           <MachineStatsPopover host={info.host} name={info.machineLabel} trigger={body} />
         )
@@ -128,7 +128,6 @@ export function ProjectProperty({ info }: { info: ThreadInfo }) {
           host={info.host}
           trigger={asTrigger(trigger)}
           side="bottom"
-          align="start"
         />
       )}
     >
