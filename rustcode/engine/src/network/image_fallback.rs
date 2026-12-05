@@ -38,6 +38,45 @@ pub(crate) fn omit_images(history: &mut [ChatMessage], placeholder: &str) {
     }
 }
 
+/// Screenshots a tool attached that every request still carries in full.
+const RECENT_TOOL_SCREENSHOTS: usize = 3;
+/// Older tool screenshots are left out this many at a time, so the request
+/// prefix, and the provider's prompt cache with it, changes only once every
+/// few screenshots rather than on each one.
+const TOOL_SCREENSHOT_BATCH: usize = 5;
+const OMITTED_TOOL_SCREENSHOT: &str =
+    "[earlier screenshot left out to save context; take a new one if you need it]";
+
+/// The history indices, among `included`, of tool-attached screenshot
+/// messages old enough to be sent without their images: all but the latest
+/// few, rounded down to whole batches.
+pub(crate) fn stale_tool_screenshots(
+    history: &[ChatMessage],
+    included: &std::collections::HashSet<usize>,
+) -> std::collections::HashSet<usize> {
+    let screenshots: Vec<usize> = history
+        .iter()
+        .enumerate()
+        .filter(|(index, message)| {
+            included.contains(index)
+                && message.role == "user"
+                && rustcode_core::is_tool_attachment(&message.content)
+                && message.content.contains(IMAGE_MARKER)
+        })
+        .map(|(index, _)| index)
+        .collect();
+    let stale = screenshots.len().saturating_sub(RECENT_TOOL_SCREENSHOTS);
+    let stale = stale - stale % TOOL_SCREENSHOT_BATCH;
+    screenshots.into_iter().take(stale).collect()
+}
+
+/// `message` with its images replaced by a note that they were left out.
+pub(crate) fn without_tool_screenshots(message: &ChatMessage) -> ChatMessage {
+    let mut message = message.clone();
+    omit_images(std::slice::from_mut(&mut message), OMITTED_TOOL_SCREENSHOT);
+    message
+}
+
 /// Whether a provider error says the model takes no image input, as
 /// `deepseek-v4.1-flash does not take image, audio, video or file input`.
 pub(crate) fn rejects_image_input(error: &str) -> bool {
@@ -477,6 +516,33 @@ fn vision_response_text(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_tool_screenshots_are_left_out_in_whole_batches() {
+        let shot = |n: usize| {
+            ChatMessage::new(
+                "user",
+                format!(
+                    "{}preview tool, not typed by the user: the screenshot(s) it just took]\n![image](file:///tmp/{n}.png)",
+                    rustcode_core::TOOL_ATTACHMENT_PREFIX
+                ),
+            )
+        };
+        let mut history = vec![ChatMessage::new(
+            "user",
+            "![image](file:///tmp/mine.png) look",
+        )];
+        history.extend((0..7).map(shot));
+        let all: std::collections::HashSet<usize> = (0..history.len()).collect();
+        assert!(stale_tool_screenshots(&history, &all).is_empty());
+        history.push(shot(7));
+        let stale = stale_tool_screenshots(&history, &all);
+        assert_eq!(stale, (1..=5).collect());
+        let kept = without_tool_screenshots(&history[1]);
+        assert!(!kept.content.contains("file://"));
+        assert!(kept.content.contains(OMITTED_TOOL_SCREENSHOT));
+        assert!(rustcode_core::is_tool_attachment(&kept.content));
+    }
 
     #[test]
     fn earlier_images_are_left_out_and_the_latest_message_is_checked() {

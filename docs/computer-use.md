@@ -92,7 +92,9 @@ crashed or was killed is removed the next time any thread starts a browser. Exte
 built-in harness the tool result is a short note, and the image is saved with
 the thread's attachments and shown to the model after the tool batch, like a
 pasted image (a model without image input gets it described by the configured
-`vision_model`). Typed values are redacted from the engine's approval preview;
+`vision_model`). Each request carries the latest three tool screenshots in
+full; older ones are sent as a one-line note, left out five at a time so the
+provider's prompt cache is not invalidated on every screenshot. Typed values are redacted from the engine's approval preview;
 the harness may retain its own tool arguments in its transcript.
 
 `browser_read` returns the URL, the title, the visible text (capped at 32000
