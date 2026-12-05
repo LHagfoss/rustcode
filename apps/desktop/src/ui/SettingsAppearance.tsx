@@ -31,6 +31,7 @@ import { ChatBackgroundGroup } from "./ChatBackgroundGroup";
 import { Check, Minus, Plus } from "./icons";
 import { LiveBackgroundGroup } from "./LiveBackgroundGroup";
 import { cx, noTextHelpers, Switch } from "./primitives";
+import { SettingsSubpages } from "./SettingsSubpages";
 import { SidebarDensitySetting, SidebarToolbarSetting } from "./SidebarDensitySetting";
 import { Action, Choice, fieldClass, Group, Row, SectionTitle, Slider } from "./settingsKit";
 
@@ -204,7 +205,178 @@ export function AppearancePage() {
       ? "%APPDATA%\\rustcode\\themes"
       : "~/.config/rustcode/themes";
   return (
-    <>
+    <SettingsSubpages
+      title="Appearance"
+      pages={[
+        {
+          title: "Themes",
+          description: "Choose a theme, create one or inspect its colors.",
+          content: (
+            <>
+              <Group
+                title="Theme"
+                action={
+                  <div className="flex items-center gap-2">
+                    {hasShell() && (
+                      <Action size="sm" onClick={() => revealPath(userDir)}>
+                        Open folder
+                      </Action>
+                    )}
+                    <Action size="sm" onClick={() => setCreating(!creating)} aria-expanded={creating}>
+                      New theme
+                    </Action>
+                  </div>
+                }
+                footer={
+                  supported === false
+                    ? "This server has no theme files yet. Update RustCode to add your own."
+                    : `Theme files live in ${userDir}; edits apply live. See docs/themes.md.`
+                }
+              >
+                <div
+                  role="radiogroup"
+                  aria-label="Theme"
+                  className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4 p-4"
+                >
+                  {themes.map((t) => (
+                    <ThemeCard
+                      key={`${t.source}/${t.name}`}
+                      theme={t}
+                      active={t.name === active && (mode === "system" ? true : t.mode === mode)}
+                      onPick={() => void setActiveTheme(t.name)}
+                    />
+                  ))}
+                </div>
+                {creating && <NewTheme base={active} onDone={() => setCreating(false)} />}
+              </Group>
+              <TokenList />
+            </>
+          ),
+        },
+        {
+          title: "Text & scale",
+          description: "Font, interface scale and text size.",
+          content: (
+            <>
+              <Group title="Typography">
+                {" "}
+                <Row
+                  title="Font"
+                  reset={font !== SETTINGS_DEFAULTS.font ? () => setFont(SETTINGS_DEFAULTS.font) : undefined}
+                  subtitle="For the interface and chat. Code stays monospaced."
+                >
+                  <Choice
+                    label="Font"
+                    value={font}
+                    onChange={setFont}
+                    options={[
+                      { value: "inter", label: "Inter" },
+                      { value: "system", label: "System" },
+                      { value: "rounded", label: "Rounded" },
+                    ]}
+                  />
+                </Row>
+                <UIScaleSetting />
+                <Row
+                  title="Text size"
+                  reset={
+                    textSize !== SETTINGS_DEFAULTS.textSize
+                      ? () => setTextSize(SETTINGS_DEFAULTS.textSize)
+                      : undefined
+                  }
+                  subtitle="Applies to chat and the sidebar."
+                >
+                  <Choice
+                    label="Text size"
+                    value={textSize}
+                    onChange={setTextSize}
+                    options={[
+                      { value: "small", label: "Default" },
+                      { value: "medium", label: "Large" },
+                      { value: "large", label: "Larger" },
+                    ]}
+                  />
+                </Row>
+              </Group>
+            </>
+          ),
+        },
+        {
+          title: "Effects & layout",
+          description: "Transparency, streaming text and sidebar layout.",
+          content: (
+            <>
+              <Group title="Interface">
+                {" "}
+                <Row
+                  title="Animate streaming text"
+                  reset={
+                    animateStreaming
+                      ? undefined
+                      : () => setAnimateStreaming(SETTINGS_DEFAULTS.animateStreaming)
+                  }
+                  subtitle="New words fade in as the model writes them."
+                >
+                  <Switch
+                    label="Animate streaming text"
+                    checked={animateStreaming}
+                    onChange={setAnimateStreaming}
+                  />
+                </Row>
+                <Row
+                  title="Reduce transparency"
+                  reset={
+                    reduceTransparency !== SETTINGS_DEFAULTS.reduceTransparency
+                      ? () => setReduceTransparency(SETTINGS_DEFAULTS.reduceTransparency)
+                      : undefined
+                  }
+                  subtitle="Menus, dialogs and the sidebar turn solid instead of frosted. The system can ask too."
+                >
+                  <Switch
+                    label="Reduce transparency"
+                    checked={reduceTransparency}
+                    onChange={setReduceTransparency}
+                  />
+                </Row>
+                {(paintsBlur() || hasMaterial()) && !reduceTransparency && (
+                  <Row
+                    title="Transparency"
+                    reset={
+                      transparency !== SETTINGS_DEFAULTS.transparency
+                        ? () => setTransparency(SETTINGS_DEFAULTS.transparency)
+                        : undefined
+                    }
+                  >
+                    <Slider
+                      label="Transparency"
+                      value={transparency}
+                      min={TRANSPARENCY_MIN}
+                      max={TRANSPARENCY_MAX}
+                      step={2}
+                      unit="%"
+                      onChange={setTransparency}
+                    />
+                  </Row>
+                )}
+                <SidebarDensitySetting />
+                <SidebarToolbarSetting />
+                {!isTauri() && <WebLayoutSetting />}
+              </Group>
+            </>
+          ),
+        },
+        {
+          title: "Backgrounds",
+          description: "Live background and chat background.",
+          content: (
+            <>
+              <LiveBackgroundGroup />
+              <ChatBackgroundGroup />
+            </>
+          ),
+        },
+      ]}
+    >
       <Group title="Mode">
         <Row
           title="Light or dark"
@@ -222,125 +394,8 @@ export function AppearancePage() {
             ]}
           />
         </Row>
-        <Row
-          title="Font"
-          reset={font !== SETTINGS_DEFAULTS.font ? () => setFont(SETTINGS_DEFAULTS.font) : undefined}
-          subtitle="For the interface and chat. Code stays monospaced."
-        >
-          <Choice
-            label="Font"
-            value={font}
-            onChange={setFont}
-            options={[
-              { value: "inter", label: "Inter" },
-              { value: "system", label: "System" },
-              { value: "rounded", label: "Rounded" },
-            ]}
-          />
-        </Row>
-        <UIScaleSetting />
-        <Row
-          title="Text size"
-          reset={
-            textSize !== SETTINGS_DEFAULTS.textSize
-              ? () => setTextSize(SETTINGS_DEFAULTS.textSize)
-              : undefined
-          }
-          subtitle="Applies to chat and the sidebar."
-        >
-          <Choice
-            label="Text size"
-            value={textSize}
-            onChange={setTextSize}
-            options={[
-              { value: "small", label: "Default" },
-              { value: "medium", label: "Large" },
-              { value: "large", label: "Larger" },
-            ]}
-          />
-        </Row>
-        <Row
-          title="Animate streaming text"
-          reset={animateStreaming ? undefined : () => setAnimateStreaming(SETTINGS_DEFAULTS.animateStreaming)}
-          subtitle="New words fade in as the model writes them."
-        >
-          <Switch label="Animate streaming text" checked={animateStreaming} onChange={setAnimateStreaming} />
-        </Row>
-        <Row
-          title="Reduce transparency"
-          reset={
-            reduceTransparency !== SETTINGS_DEFAULTS.reduceTransparency
-              ? () => setReduceTransparency(SETTINGS_DEFAULTS.reduceTransparency)
-              : undefined
-          }
-          subtitle="Menus, dialogs and the sidebar turn solid instead of frosted. The system can ask too."
-        >
-          <Switch label="Reduce transparency" checked={reduceTransparency} onChange={setReduceTransparency} />
-        </Row>
-        {(paintsBlur() || hasMaterial()) && !reduceTransparency && (
-          <Row
-            title="Transparency"
-            reset={
-              transparency !== SETTINGS_DEFAULTS.transparency
-                ? () => setTransparency(SETTINGS_DEFAULTS.transparency)
-                : undefined
-            }
-          >
-            <Slider
-              label="Transparency"
-              value={transparency}
-              min={TRANSPARENCY_MIN}
-              max={TRANSPARENCY_MAX}
-              step={2}
-              unit="%"
-              onChange={setTransparency}
-            />
-          </Row>
-        )}
-        <SidebarDensitySetting />
-        <SidebarToolbarSetting />
-        {!isTauri() && <WebLayoutSetting />}
       </Group>
-      <Group
-        title="Theme"
-        action={
-          <div className="flex items-center gap-2">
-            {hasShell() && (
-              <Action size="sm" onClick={() => revealPath(userDir)}>
-                Open folder
-              </Action>
-            )}
-            <Action size="sm" onClick={() => setCreating(!creating)} aria-expanded={creating}>
-              New theme
-            </Action>
-          </div>
-        }
-        footer={
-          supported === false
-            ? "This server has no theme files yet. Update RustCode to add your own."
-            : `Theme files live in ${userDir}; edits apply live. See docs/themes.md.`
-        }
-      >
-        <div
-          role="radiogroup"
-          aria-label="Theme"
-          className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4 p-4"
-        >
-          {themes.map((t) => (
-            <ThemeCard
-              key={`${t.source}/${t.name}`}
-              theme={t}
-              active={t.name === active && (mode === "system" ? true : t.mode === mode)}
-              onPick={() => void setActiveTheme(t.name)}
-            />
-          ))}
-        </div>
-        {creating && <NewTheme base={active} onDone={() => setCreating(false)} />}
-      </Group>
-      <LiveBackgroundGroup />
-      <ChatBackgroundGroup />
-      <TokenList />
-    </>
+    </SettingsSubpages>
   );
 }
 

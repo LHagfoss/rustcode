@@ -5,6 +5,7 @@ import { ComputerUseGroup } from "./ComputerUseGroup";
 import { DesktopControlGroup } from "./DesktopControlGroup";
 import { ProjectGenerators } from "./ProjectGenerators";
 import { ProjectMemory } from "./ProjectMemory";
+import { findSetting, SettingsSubpages } from "./SettingsSubpages";
 import { TextGeneration } from "./TextGeneration";
 import { VoiceGroup } from "./VoiceGroup";
 
@@ -311,293 +312,368 @@ function GeneralPage() {
     <>
       <SettingsScopePill />
       <SchemeWarning />
-      <Group title="New threads">
-        <Row
-          title="Default project folder"
-          subtitle="A folder you pick for an individual thread takes precedence."
-          status={defaultCwd || "None chosen"}
-        >
-          <Action onClick={() => void pickFolder(defaultCwd).then((p) => p && setDefaultCwd(p))}>
-            {defaultCwd ? "Change folder" : "Choose folder"}
-          </Action>
-        </Row>
-      </Group>
-      <Group title="Threads">
-        <Row
-          title="Continue threads after a restart"
-          reset={
-            resume.mixed || !resumeValue
-              ? () => void resume.set(SETTINGS_DEFAULTS.resumeAfterRestart)
-              : undefined
-          }
-          subtitle="Pick up a turn that quitting or an update cut short, with “Continue where you left off”."
-        >
-          <ScopedValue mixed={resume.mixed} breakdown={resume.breakdown} project={resume.project}>
-            <Switch
-              label="Continue threads after a restart"
-              checked={resumeValue}
-              onChange={(value) => void resume.set(value)}
-            />
-          </ScopedValue>
-        </Row>
-        <Row
-          title="Continue threads on their own"
-          reset={
-            afterLimit.mixed || !afterLimitValue
-              ? () => void afterLimit.set(SETTINGS_DEFAULTS.continueAfterLimit)
-              : undefined
-          }
-          subtitle="Carry on after a limit, an overload or a dropped network, unless you moved the thread."
-        >
-          <ScopedValue mixed={afterLimit.mixed} breakdown={afterLimit.breakdown} project={afterLimit.project}>
-            <Switch
-              label="Continue threads on their own"
-              checked={afterLimitValue}
-              onChange={(value) => void afterLimit.set(value)}
-            />
-          </ScopedValue>
-        </Row>
-        <Row
-          title="Merge pull requests when checks pass"
-          reset={
-            mergeWhenGreen.mixed || mergeWhenGreenValue ? () => void mergeWhenGreen.set(false) : undefined
-          }
-          subtitle="Squash-merge once checks pass, then settle. A failing check waits for the fix, three times."
-        >
-          <ScopedValue
-            mixed={mergeWhenGreen.mixed}
-            breakdown={mergeWhenGreen.breakdown}
-            project={mergeWhenGreen.project}
-          >
-            <Switch
-              label="Merge pull requests when checks pass"
-              checked={mergeWhenGreenValue}
-              onChange={(value) => void mergeWhenGreen.set(value)}
-            />
-          </ScopedValue>
-        </Row>
-        <Row
-          title="Auto-compact"
-          reset={
-            autoCompactMode.mixed || autoCompactValue !== SETTINGS_DEFAULTS.autoCompact.mode
-              ? () => void autoCompactMode.set(SETTINGS_DEFAULTS.autoCompact.mode)
-              : undefined
-          }
-          subtitle="Compact a thread's context after a turn, while its prompt cache is still warm."
-        >
-          <ScopedValue
-            mixed={autoCompactMode.mixed}
-            breakdown={autoCompactMode.breakdown}
-            project={autoCompactMode.project}
-          >
-            <Choice
-              label="Auto-compact"
-              value={autoCompactValue}
-              options={AUTO_COMPACT_MODES}
-              onChange={(value) => void autoCompactMode.set(value)}
-            />
-          </ScopedValue>
-        </Row>
-        {autoCompactValue !== "off" && (
+      <SettingsSubpages
+        title="General"
+        pages={[
+          {
+            title: "Thread recovery & automation",
+            description: "Restart recovery, automatic continuation and pull request merging.",
+            content: (
+              <>
+                <Group title="Recovery and automation">
+                  <Row
+                    title="Continue threads after a restart"
+                    reset={
+                      resume.mixed || !resumeValue
+                        ? () => void resume.set(SETTINGS_DEFAULTS.resumeAfterRestart)
+                        : undefined
+                    }
+                    subtitle="Pick up a turn that quitting or an update cut short, with “Continue where you left off”."
+                  >
+                    <ScopedValue mixed={resume.mixed} breakdown={resume.breakdown} project={resume.project}>
+                      <Switch
+                        label="Continue threads after a restart"
+                        checked={resumeValue}
+                        onChange={(value) => void resume.set(value)}
+                      />
+                    </ScopedValue>
+                  </Row>
+                  <Row
+                    title="Continue threads on their own"
+                    reset={
+                      afterLimit.mixed || !afterLimitValue
+                        ? () => void afterLimit.set(SETTINGS_DEFAULTS.continueAfterLimit)
+                        : undefined
+                    }
+                    subtitle="Carry on after a limit, an overload or a dropped network, unless you moved the thread."
+                  >
+                    <ScopedValue
+                      mixed={afterLimit.mixed}
+                      breakdown={afterLimit.breakdown}
+                      project={afterLimit.project}
+                    >
+                      <Switch
+                        label="Continue threads on their own"
+                        checked={afterLimitValue}
+                        onChange={(value) => void afterLimit.set(value)}
+                      />
+                    </ScopedValue>
+                  </Row>
+                  <Row
+                    title="Merge pull requests when checks pass"
+                    reset={
+                      mergeWhenGreen.mixed || mergeWhenGreenValue
+                        ? () => void mergeWhenGreen.set(false)
+                        : undefined
+                    }
+                    subtitle="Squash-merge once checks pass, then settle. A failing check waits for the fix, three times."
+                  >
+                    <ScopedValue
+                      mixed={mergeWhenGreen.mixed}
+                      breakdown={mergeWhenGreen.breakdown}
+                      project={mergeWhenGreen.project}
+                    >
+                      <Switch
+                        label="Merge pull requests when checks pass"
+                        checked={mergeWhenGreenValue}
+                        onChange={(value) => void mergeWhenGreen.set(value)}
+                      />
+                    </ScopedValue>
+                  </Row>
+                </Group>
+              </>
+            ),
+          },
+          {
+            title: "Context & cleanup",
+            description: "Auto-compact and settle idle threads.",
+            content: (
+              <>
+                <Group title="Compact and settle">
+                  {" "}
+                  <Row
+                    title="Auto-compact"
+                    reset={
+                      autoCompactMode.mixed || autoCompactValue !== SETTINGS_DEFAULTS.autoCompact.mode
+                        ? () => void autoCompactMode.set(SETTINGS_DEFAULTS.autoCompact.mode)
+                        : undefined
+                    }
+                    subtitle="Compact a thread's context after a turn, while its prompt cache is still warm."
+                  >
+                    <ScopedValue
+                      mixed={autoCompactMode.mixed}
+                      breakdown={autoCompactMode.breakdown}
+                      project={autoCompactMode.project}
+                    >
+                      <Choice
+                        label="Auto-compact"
+                        value={autoCompactValue}
+                        options={AUTO_COMPACT_MODES}
+                        onChange={(value) => void autoCompactMode.set(value)}
+                      />
+                    </ScopedValue>
+                  </Row>
+                  {autoCompactValue !== "off" && (
+                    <Row
+                      title="Auto-compact threshold"
+                      reset={
+                        autoCompactThreshold.mixed ||
+                        autoCompactThresholdValue !== AUTO_COMPACT_DEFAULT_THRESHOLD
+                          ? () => void autoCompactThreshold.set(AUTO_COMPACT_DEFAULT_THRESHOLD)
+                          : undefined
+                      }
+                      subtitle="Context size that triggers it. The second mode's idle rule uses 60k."
+                    >
+                      <ScopedValue
+                        mixed={autoCompactThreshold.mixed}
+                        breakdown={autoCompactThreshold.breakdown}
+                        project={autoCompactThreshold.project}
+                      >
+                        <Slider
+                          label="Auto-compact threshold"
+                          value={Math.round(autoCompactThresholdValue / 1_000)}
+                          min={20}
+                          max={500}
+                          step={10}
+                          onCommit={(value) => void autoCompactThreshold.set(value * 1_000)}
+                          unit="k tokens"
+                        />
+                      </ScopedValue>
+                    </Row>
+                  )}
+                  <SettleAfterSetting />
+                </Group>
+              </>
+            ),
+          },
+          {
+            title: "Notifications",
+            description: "System alerts, sounds and toast placement.",
+            content: (
+              <>
+                <Group title="Notifications">
+                  <Row
+                    title="System notifications"
+                    reset={
+                      notifications
+                        ? undefined
+                        : () => setSystemNotifications(SETTINGS_DEFAULTS.systemNotifications)
+                    }
+                    subtitle="When a thread needs approval, asks a question, hits a limit or finishes. macOS asks once."
+                  >
+                    <Switch
+                      label="System notifications"
+                      checked={notifications}
+                      onChange={setSystemNotifications}
+                    />
+                  </Row>
+                  <Row
+                    title="Only when RustCode is in the background"
+                    reset={
+                      backgroundOnly
+                        ? undefined
+                        : () => setNotificationsBackgroundOnly(SETTINGS_DEFAULTS.notificationsBackgroundOnly)
+                    }
+                    subtitle="With the window in front, a toast says it instead. The thread's row still marks it."
+                  >
+                    <Switch
+                      label="Only when RustCode is in the background"
+                      checked={backgroundOnly}
+                      onChange={setNotificationsBackgroundOnly}
+                    />
+                  </Row>
+                  <Row
+                    title="Notification sound"
+                    reset={
+                      notificationSound !== SETTINGS_DEFAULTS.notificationSound
+                        ? () => setNotificationSound(SETTINGS_DEFAULTS.notificationSound)
+                        : undefined
+                    }
+                    subtitle="A quiet tone when a background thread needs you or finishes, by the same rules."
+                  >
+                    <Switch
+                      label="Notification sound"
+                      checked={notificationSound}
+                      onChange={setNotificationSound}
+                    />
+                  </Row>
+                  {notificationSound && (
+                    <>
+                      <Row
+                        title="Sound tone"
+                        reset={
+                          soundTone !== SETTINGS_DEFAULTS.notificationSoundTone
+                            ? () => setNotificationSoundTone(SETTINGS_DEFAULTS.notificationSoundTone)
+                            : undefined
+                        }
+                        subtitle="A rising tone when a thread needs input, a softer cadence when a turn finishes."
+                      >
+                        <Select
+                          label="Sound tone"
+                          value={soundTone}
+                          options={NOTIFY_SOUND_TONES.map((option) => ({
+                            value: option.value,
+                            label: option.label,
+                          }))}
+                          onChange={(value) => {
+                            const next = value as NotifySoundTone;
+                            setNotificationSoundTone(next);
+                            void playNotificationSound(next, soundVolume, "attention");
+                          }}
+                        />
+                        <Action
+                          disabled={soundVolume === 0}
+                          onClick={() => void playNotificationSound(soundTone, soundVolume, "attention")}
+                        >
+                          Preview
+                        </Action>
+                      </Row>
+                      <Row
+                        title="Sound volume"
+                        reset={
+                          soundVolume !== SETTINGS_DEFAULTS.notificationSoundVolume
+                            ? () => setNotificationSoundVolume(SETTINGS_DEFAULTS.notificationSoundVolume)
+                            : undefined
+                        }
+                        subtitle="Zero mutes notification sounds without changing your tone."
+                      >
+                        <Slider
+                          label="Sound volume"
+                          value={soundVolume}
+                          min={0}
+                          max={100}
+                          step={5}
+                          onCommit={(value) => {
+                            setNotificationSoundVolume(value);
+                            void playNotificationSound(soundTone, value, "finished");
+                          }}
+                          unit="%"
+                        />
+                      </Row>
+                    </>
+                  )}
+                  <ToastPositionSetting />
+                </Group>
+              </>
+            ),
+          },
+          {
+            title: "Chat recaps",
+            description: "Choose when returning to a chat shows a recap.",
+            content: (
+              <>
+                <Group title="Recap timing">
+                  {" "}
+                  <Row
+                    title="Chat recaps"
+                    reset={recap ? undefined : () => setChatRecaps(SETTINGS_DEFAULTS.chatRecaps)}
+                    subtitle="Back in a chat after a while, a card recaps it from the transcript, with no model turn."
+                  >
+                    <Switch label="Chat recaps" checked={recap} onChange={setChatRecaps} />
+                  </Row>
+                  <Row
+                    title="Recap after"
+                    reset={
+                      recapMinutes !== SETTINGS_DEFAULTS.recapMinutes
+                        ? () => setRecapMinutes(SETTINGS_DEFAULTS.recapMinutes)
+                        : undefined
+                    }
+                    subtitle="How long a chat goes unseen before its recap."
+                  >
+                    <Choice
+                      label="Unseen before the recap"
+                      value={String(recapMinutes)}
+                      options={RECAP_MINUTE_OPTIONS.map((m) => ({
+                        value: String(m),
+                        label: recapMinutesLabel(m),
+                      }))}
+                      onChange={(value) => setRecapMinutes(Number(value))}
+                    />
+                  </Row>
+                </Group>
+              </>
+            ),
+          },
+          {
+            title: "This computer",
+            description: "Presence, keyboard focus, trackpad haptics and crash reporting.",
+            content: (
+              <>
+                <Group title="This computer">
+                  <PresenceRow />
+                  <Row title="Tab moves focus between controls" hint="Use Shift+Tab to move backward.">
+                    <Switch
+                      label="Tab moves focus between controls"
+                      checked={tabFocus}
+                      onChange={(value) => {
+                        setTabMovesFocus(value);
+                        setTabFocus(value);
+                      }}
+                    />
+                  </Row>
+                  {currentPlatform() === "mac" && (
+                    <Row
+                      title="Trackpad haptics"
+                      reset={
+                        haptics
+                          ? undefined
+                          : () => {
+                              setHaptics(HAPTICS_DEFAULT);
+                              setHapticsState(HAPTICS_DEFAULT);
+                            }
+                      }
+                      subtitle="A light tap when you send or stop a turn."
+                    >
+                      <Switch
+                        label="Trackpad haptics"
+                        checked={haptics}
+                        onChange={(v) => {
+                          setHaptics(v);
+                          setHapticsState(v);
+                          if (v) haptic("generic");
+                        }}
+                      />
+                    </Row>
+                  )}
+                  <Row
+                    title="Send crash reports"
+                    reset={
+                      crashReports !== CRASH_REPORTS_DEFAULT
+                        ? () => {
+                            setCrashReportsEnabled(CRASH_REPORTS_DEFAULT);
+                            setCrashReportsState(CRASH_REPORTS_DEFAULT);
+                          }
+                        : undefined
+                    }
+                    subtitle="Sends stack traces, app version and OS when RustCode crashes. Never prompts, code, file paths or secrets."
+                  >
+                    <Switch
+                      label="Send crash reports"
+                      checked={crashReports}
+                      onChange={(value) => {
+                        setCrashReportsEnabled(value);
+                        setCrashReportsState(value);
+                      }}
+                    />
+                  </Row>
+                </Group>
+              </>
+            ),
+          },
+        ]}
+      >
+        <Group title="New threads">
           <Row
-            title="Auto-compact threshold"
-            reset={
-              autoCompactThreshold.mixed || autoCompactThresholdValue !== AUTO_COMPACT_DEFAULT_THRESHOLD
-                ? () => void autoCompactThreshold.set(AUTO_COMPACT_DEFAULT_THRESHOLD)
-                : undefined
-            }
-            subtitle="Context size that triggers it. The second mode's idle rule uses 60k."
+            title="Default project folder"
+            subtitle="A folder you pick for an individual thread takes precedence."
+            status={defaultCwd || "None chosen"}
           >
-            <ScopedValue
-              mixed={autoCompactThreshold.mixed}
-              breakdown={autoCompactThreshold.breakdown}
-              project={autoCompactThreshold.project}
-            >
-              <Slider
-                label="Auto-compact threshold"
-                value={Math.round(autoCompactThresholdValue / 1_000)}
-                min={20}
-                max={500}
-                step={10}
-                onCommit={(value) => void autoCompactThreshold.set(value * 1_000)}
-                unit="k tokens"
-              />
-            </ScopedValue>
+            <Action onClick={() => void pickFolder(defaultCwd).then((p) => p && setDefaultCwd(p))}>
+              {defaultCwd ? "Change folder" : "Choose folder"}
+            </Action>
           </Row>
-        )}
-        <SettleAfterSetting />
-      </Group>
-      <Group title="Notifications">
-        <Row
-          title="System notifications"
-          reset={
-            notifications ? undefined : () => setSystemNotifications(SETTINGS_DEFAULTS.systemNotifications)
-          }
-          subtitle="When a thread needs approval, asks a question, hits a limit or finishes. macOS asks once."
-        >
-          <Switch label="System notifications" checked={notifications} onChange={setSystemNotifications} />
-        </Row>
-        <Row
-          title="Only when RustCode is in the background"
-          reset={
-            backgroundOnly
-              ? undefined
-              : () => setNotificationsBackgroundOnly(SETTINGS_DEFAULTS.notificationsBackgroundOnly)
-          }
-          subtitle="With the window in front, a toast says it instead. The thread's row still marks it."
-        >
-          <Switch
-            label="Only when RustCode is in the background"
-            checked={backgroundOnly}
-            onChange={setNotificationsBackgroundOnly}
-          />
-        </Row>
-        <Row
-          title="Notification sound"
-          reset={
-            notificationSound !== SETTINGS_DEFAULTS.notificationSound
-              ? () => setNotificationSound(SETTINGS_DEFAULTS.notificationSound)
-              : undefined
-          }
-          subtitle="A quiet tone when a background thread needs you or finishes, by the same rules."
-        >
-          <Switch label="Notification sound" checked={notificationSound} onChange={setNotificationSound} />
-        </Row>
-        {notificationSound && (
-          <>
-            <Row
-              title="Sound tone"
-              reset={
-                soundTone !== SETTINGS_DEFAULTS.notificationSoundTone
-                  ? () => setNotificationSoundTone(SETTINGS_DEFAULTS.notificationSoundTone)
-                  : undefined
-              }
-              subtitle="A rising tone when a thread needs input, a softer cadence when a turn finishes."
-            >
-              <Select
-                label="Sound tone"
-                value={soundTone}
-                options={NOTIFY_SOUND_TONES.map((option) => ({ value: option.value, label: option.label }))}
-                onChange={(value) => {
-                  const next = value as NotifySoundTone;
-                  setNotificationSoundTone(next);
-                  void playNotificationSound(next, soundVolume, "attention");
-                }}
-              />
-              <Action
-                disabled={soundVolume === 0}
-                onClick={() => void playNotificationSound(soundTone, soundVolume, "attention")}
-              >
-                Preview
-              </Action>
-            </Row>
-            <Row
-              title="Sound volume"
-              reset={
-                soundVolume !== SETTINGS_DEFAULTS.notificationSoundVolume
-                  ? () => setNotificationSoundVolume(SETTINGS_DEFAULTS.notificationSoundVolume)
-                  : undefined
-              }
-              subtitle="Zero mutes notification sounds without changing your tone."
-            >
-              <Slider
-                label="Sound volume"
-                value={soundVolume}
-                min={0}
-                max={100}
-                step={5}
-                onCommit={(value) => {
-                  setNotificationSoundVolume(value);
-                  void playNotificationSound(soundTone, value, "finished");
-                }}
-                unit="%"
-              />
-            </Row>
-          </>
-        )}
-        <Row
-          title="Chat recaps"
-          reset={recap ? undefined : () => setChatRecaps(SETTINGS_DEFAULTS.chatRecaps)}
-          subtitle="Back in a chat after a while, a card recaps it from the transcript, with no model turn."
-        >
-          <Switch label="Chat recaps" checked={recap} onChange={setChatRecaps} />
-        </Row>
-        <Row
-          title="Recap after"
-          reset={
-            recapMinutes !== SETTINGS_DEFAULTS.recapMinutes
-              ? () => setRecapMinutes(SETTINGS_DEFAULTS.recapMinutes)
-              : undefined
-          }
-          subtitle="How long a chat goes unseen before its recap."
-        >
-          <Choice
-            label="Unseen before the recap"
-            value={String(recapMinutes)}
-            options={RECAP_MINUTE_OPTIONS.map((m) => ({ value: String(m), label: recapMinutesLabel(m) }))}
-            onChange={(value) => setRecapMinutes(Number(value))}
-          />
-        </Row>
-        <ToastPositionSetting />
-      </Group>
-      <Group title="This computer">
-        <PresenceRow />
-        <Row title="Tab moves focus between controls" hint="Use Shift+Tab to move backward.">
-          <Switch
-            label="Tab moves focus between controls"
-            checked={tabFocus}
-            onChange={(value) => {
-              setTabMovesFocus(value);
-              setTabFocus(value);
-            }}
-          />
-        </Row>
-        {currentPlatform() === "mac" && (
-          <Row
-            title="Trackpad haptics"
-            reset={
-              haptics
-                ? undefined
-                : () => {
-                    setHaptics(HAPTICS_DEFAULT);
-                    setHapticsState(HAPTICS_DEFAULT);
-                  }
-            }
-            subtitle="A light tap when you send or stop a turn."
-          >
-            <Switch
-              label="Trackpad haptics"
-              checked={haptics}
-              onChange={(v) => {
-                setHaptics(v);
-                setHapticsState(v);
-                if (v) haptic("generic");
-              }}
-            />
-          </Row>
-        )}
-        <Row
-          title="Send crash reports"
-          reset={
-            crashReports !== CRASH_REPORTS_DEFAULT
-              ? () => {
-                  setCrashReportsEnabled(CRASH_REPORTS_DEFAULT);
-                  setCrashReportsState(CRASH_REPORTS_DEFAULT);
-                }
-              : undefined
-          }
-          subtitle="Sends stack traces, app version and OS when RustCode crashes. Never prompts, code, file paths or secrets."
-        >
-          <Switch
-            label="Send crash reports"
-            checked={crashReports}
-            onChange={(value) => {
-              setCrashReportsEnabled(value);
-              setCrashReportsState(value);
-            }}
-          />
-        </Row>
-      </Group>
+        </Group>
+      </SettingsSubpages>
     </>
   );
 }
@@ -846,11 +922,22 @@ function VoicePage() {
           />
         </Group>
       ) : (
-        <>
-          <VoiceGroup />
-          <ComputerUseGroup />
-          <DesktopControlGroup />
-        </>
+        <SettingsSubpages
+          title="Voice & computer use"
+          pages={[
+            { title: "Dictation", description: "Use your voice in the composer.", content: <VoiceGroup /> },
+            {
+              title: "Browser tools",
+              description: "Give agents access to browser tools.",
+              content: <ComputerUseGroup />,
+            },
+            {
+              title: "Desktop control",
+              description: "Manage access to the mouse, keyboard and screen.",
+              content: <DesktopControlGroup />,
+            },
+          ]}
+        />
       )}
     </>
   );
@@ -1089,7 +1176,7 @@ export function SettingsPage() {
     frame = requestAnimationFrame(() => {
       again = requestAnimationFrame(() => {
         settingLanded();
-        const target = findSetting(landing.title);
+        const target = mainRef.current && findSetting(mainRef.current, landing.title, true);
         if (!target) return;
         target.scrollIntoView({ block: "center" });
         target.classList.add("rc-setting-hit");
@@ -1147,7 +1234,10 @@ export function SettingsPage() {
                 )}
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                   <div className="flex min-w-0 items-center gap-2">
-                    <h1 className="min-w-0 truncate font-semibold text-fg text-title tracking-tight">
+                    <h1
+                      tabIndex={-1}
+                      className="min-w-0 truncate font-semibold text-fg text-title tracking-tight"
+                    >
                       {displayTitle}
                     </h1>
                     {pageMeta?.badge}
@@ -1308,11 +1398,3 @@ function PanelHeader({
  * live state after them (the engine's status, the app's version), so the index
  * names the part that stays and a prefix finds it.
  */
-function findSetting(title: string): Element | null {
-  const nodes = [...document.querySelectorAll("[data-setting]")];
-  return (
-    nodes.find((n) => n.getAttribute("data-setting") === title) ??
-    nodes.find((n) => (n.getAttribute("data-setting") ?? "").startsWith(title)) ??
-    null
-  );
-}

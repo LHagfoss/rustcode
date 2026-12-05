@@ -34,6 +34,7 @@ import {
 import { Check, Shield, ShieldCheck, ShieldOff } from "./icons";
 import { cx } from "./primitives";
 import { ScopedValue, SettingsScopePill } from "./SettingsScope";
+import { SettingsSubpages } from "./SettingsSubpages";
 import { Action, Group, Row, Select } from "./settingsKit";
 
 const ICON: Record<PermissionMode, typeof Shield> = { ask: Shield, edits: ShieldCheck, full: ShieldOff };
@@ -49,26 +50,56 @@ export function PermissionsPage() {
   return (
     <>
       <SettingsScopePill />
-      <DefaultAccessGroup />
-      <ProjectAccessGroup />
-      <ThreadAccessGroup />
-      <RememberedGroup />
-      <Group
-        title="Still asks at Full access"
-        hint="Nothing else asks a Full-access thread. The card of each of these says why it appears."
+      <SettingsSubpages
+        title="Permissions"
+        pages={[
+          {
+            title: "Access overrides",
+            description: "Set access for an individual project or thread.",
+            content: (
+              <>
+                <ProjectAccessGroup />
+                <ThreadAccessGroup />
+              </>
+            ),
+          },
+          {
+            title: "Remembered approvals",
+            description: "Review and revoke permissions you granted.",
+            content: (
+              <>
+                <RememberedGroup />
+              </>
+            ),
+          },
+          {
+            title: "Approval rules",
+            description: "See when RustCode asks or blocks an action at any access level.",
+            content: (
+              <>
+                <Group
+                  title="Still asks at Full access"
+                  hint="Nothing else asks a Full-access thread. The card of each of these says why it appears."
+                >
+                  {ALWAYS_ASKS.map((item) => (
+                    <Row key={item.title} title={item.title} subtitle={item.why} />
+                  ))}
+                </Group>
+                <Group
+                  title="Not controlled by access"
+                  hint="These can refuse at any access level, Full included. No card asks; the refusal names the place to change it."
+                >
+                  {NOT_ACCESS.map((item) => (
+                    <Row key={item.title} title={item.title} subtitle={item.why} />
+                  ))}
+                </Group>
+              </>
+            ),
+          },
+        ]}
       >
-        {ALWAYS_ASKS.map((item) => (
-          <Row key={item.title} title={item.title} subtitle={item.why} />
-        ))}
-      </Group>
-      <Group
-        title="Not controlled by access"
-        hint="These can refuse at any access level, Full included. No card asks; the refusal names the place to change it."
-      >
-        {NOT_ACCESS.map((item) => (
-          <Row key={item.title} title={item.title} subtitle={item.why} />
-        ))}
-      </Group>
+        <DefaultAccessGroup />
+      </SettingsSubpages>
     </>
   );
 }

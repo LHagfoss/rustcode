@@ -18,6 +18,7 @@ import { LimitFallbackGroup } from "./LimitFallback";
 import { Switch } from "./primitives";
 import { RestartToApply } from "./RestartToApply";
 import { ScopedValue, SettingsScopePill } from "./SettingsScope";
+import { SettingsSubpages } from "./SettingsSubpages";
 import { boolLabel, Group, Row, Slider } from "./settingsKit";
 import { WorkflowBudgetRows } from "./WorkflowBudgets";
 
@@ -34,10 +35,47 @@ export function OrchestrationPage() {
   return (
     <>
       <SettingsScopePill />
-      <OrchestrationGroup />
-      <WorkflowsGroup />
-      <DelegatePresetsGroup />
-      <LimitFallbackGroup />
+      <SettingsSubpages
+        title="Delegation"
+        pages={[
+          {
+            title: "Delegation access",
+            description: "Control how threads delegate work and which agents they can use.",
+            content: (
+              <>
+                <OrchestrationGroup />
+              </>
+            ),
+          },
+          {
+            title: "Workflows",
+            description: "Set workflow execution limits.",
+            content: (
+              <>
+                <WorkflowsGroup />
+              </>
+            ),
+          },
+          {
+            title: "Delegate presets",
+            description: "Manage the presets available for new delegates.",
+            content: (
+              <>
+                <DelegatePresetsGroup />
+              </>
+            ),
+          },
+          {
+            title: "Limit fallback",
+            description: "Choose what happens when an agent reaches a limit.",
+            content: (
+              <>
+                <LimitFallbackGroup />
+              </>
+            ),
+          },
+        ]}
+      />
     </>
   );
 }
