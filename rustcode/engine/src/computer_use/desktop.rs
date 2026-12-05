@@ -371,8 +371,9 @@ pub fn turn_started(session_id: &str) {
     action_counts().remove(session_id);
 }
 
-/// Count one action for this turn, or refuse it once the turn used `cap`.
-fn count_action(session_id: &str, cap: u32) -> Result<(), String> {
+/// Count one action for this turn and answer how many it has used, or
+/// refuse it once the turn used `cap`.
+fn count_action(session_id: &str, cap: u32) -> Result<u32, String> {
     let mut counts = action_counts();
     let used = counts.entry(session_id.to_owned()).or_default();
     if *used >= cap {
@@ -381,7 +382,16 @@ fn count_action(session_id: &str, cap: u32) -> Result<(), String> {
         ));
     }
     *used += 1;
-    Ok(())
+    Ok(*used)
+}
+
+/// A turn in `session_id` ended: the apps it was controlling are free for
+/// other threads now rather than two minutes after its last action. Its
+/// grants stay for its next turn.
+pub fn turn_ended(session_id: &str) {
+    grants()
+        .holders
+        .retain(|_, (holder, _)| holder != session_id);
 }
 
 /// The worker stopped: every thread's grants end.
@@ -909,7 +919,7 @@ async fn run(
         }
     }
     claim(&request.session_id, &app.key, &app.name)?;
-    count_action(&request.session_id, settings.max_actions_per_turn)?;
+    let used = count_action(&request.session_id, settings.max_actions_per_turn)?;
     let started = Instant::now();
     let outcome = execute(&request.tool, &op, &request.args, cancel).await;
     let action_ms = started.elapsed().as_millis();
@@ -939,8 +949,27 @@ async fn run(
         outcome.as_ref().ok(),
         settings.keep_screenshots,
     );
-    let result = outcome?;
+    let mut result = outcome?;
+    if let Some(warning) = action_limit_warning(used, settings.max_actions_per_turn)
+        && let Some(fields) = result.as_object_mut()
+    {
+        fields.insert("action_limit".into(), warning);
+    }
     Ok(result.to_string())
+}
+
+/// Once a turn has used most of its desktop actions, say so in the answer,
+/// so the agent can finish cleanly instead of being stopped mid-task.
+fn action_limit_warning(used: u32, cap: u32) -> Option<Value> {
+    let left = cap.saturating_sub(used);
+    (cap >= 10 && left <= cap / 5).then(|| {
+        json!({
+            "used": used,
+            "cap": cap,
+            "left": left,
+            "note": "This turn is close to the desktop action cap. Finish the step at hand, then stop and tell the user what is left; their next message starts a new count.",
+        })
+    })
 }
 
 /// What Settings shows for desktop control on this machine.
@@ -1115,6 +1144,32 @@ mod tests {
         );
         let off: DesktopSettings = toml::from_str("enabled = false").unwrap();
         assert!(!off.enabled);
+    }
+
+    #[test]
+    fn the_answer_warns_once_a_turn_nears_its_action_cap() {
+        assert!(action_limit_warning(159, 200).is_none());
+        let warning = action_limit_warning(160, 200).unwrap();
+        assert_eq!(warning["left"], 40);
+        assert_eq!(action_limit_warning(200, 200).unwrap()["left"], 0);
+        assert!(action_limit_warning(4, 5).is_none());
+    }
+
+    #[test]
+    fn an_ended_turn_frees_its_apps_but_keeps_its_grants() {
+        let (holder, other) = ("turn-end-holder", "turn-end-other");
+        grants()
+            .apps
+            .entry(holder.into())
+            .or_default()
+            .insert("com.example.Notes".into());
+        claim(holder, "com.example.Notes", "Notes").unwrap();
+        assert!(claim(other, "com.example.Notes", "Notes").is_err());
+        turn_ended(holder);
+        assert!(grants().apps[holder].contains("com.example.Notes"));
+        claim(other, "com.example.Notes", "Notes").unwrap();
+        unregister(holder);
+        unregister(other);
     }
 
     #[test]
