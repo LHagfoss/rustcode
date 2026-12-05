@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import type { SettingsSection } from "../state/appState";
 import { LayoutGroup, MotionRoot, SpringHighlight } from "./motion";
 import { cx, Tooltip } from "./primitives";
+import { SIDEBAR_MARK_COLUMN } from "./sidebarRowStyle";
 
 export interface SettingsNavPage {
   id: SettingsSection;
@@ -32,9 +33,9 @@ export function SettingsSectionList({
   return (
     <MotionRoot>
       <LayoutGroup id="settings-nav">
-        <div className="relative flex flex-col gap-2">
+        <div className="relative flex flex-col gap-3">
           {groups.map((group) => (
-            <div key={group.heading ?? group.pages[0]?.id} className="flex flex-col gap-1">
+            <div key={group.heading ?? group.pages[0]?.id} className="flex flex-col gap-0.5">
               {group.heading && (
                 <div className="px-2 font-medium text-callout text-fg-muted">{group.heading}</div>
               )}
@@ -49,7 +50,7 @@ export function SettingsSectionList({
                       aria-description={attention[s.id]}
                       onClick={() => onOpen(s.id)}
                       className={cx(
-                        "relative flex h-8 items-center gap-2 rounded-lg px-2 text-left font-medium text-body",
+                        "relative flex h-[34px] items-center gap-2 rounded-lg px-2 text-left text-callout",
                         current ? "text-fg" : "text-fg-muted hover:bg-fill-subtle hover:text-fg",
                       )}
                     >
@@ -60,7 +61,9 @@ export function SettingsSectionList({
                           className="rounded-lg bg-fill"
                         />
                       )}
-                      <s.icon size={16} strokeWidth={1.85} className="relative z-10 shrink-0" />
+                      <span className={cx("relative z-10", SIDEBAR_MARK_COLUMN)}>
+                        <s.icon size={16} strokeWidth={1.85} />
+                      </span>
                       <span className="relative z-10 min-w-0 flex-1 truncate">{s.label}</span>
                       {attention[s.id] && (
                         <span

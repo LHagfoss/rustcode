@@ -136,7 +136,7 @@ export function Group({
   ) : null;
   return (
     <section
-      className="mb-6 scroll-mt-5"
+      className="mb-8 scroll-mt-5"
       data-setting={typeof title === "string" ? title : undefined}
       aria-disabled={disabled || undefined}
     >
@@ -183,7 +183,7 @@ export function Group({
         <fieldset
           disabled={disabled}
           className={cx(
-            "rule-rows m-0 min-w-0 overflow-hidden rounded-xl border border-border bg-surface p-0",
+            "rule-rows m-0 min-w-0 overflow-hidden rounded-xl bg-surface p-0",
             disabled && "opacity-60",
           )}
         >
@@ -417,7 +417,7 @@ export function Row({
         {hint && <HintTip label={typeof title === "string" ? title : "this setting"}>{hint}</HintTip>}
       </div>
       {subtitle && (
-        <div className="max-w-[90ch] pt-1 text-callout text-fg-muted leading-normal">{subtitle}</div>
+        <div className="max-w-[70ch] pt-1 text-callout text-fg-muted leading-normal">{subtitle}</div>
       )}
       {status && <div className="pt-0.5 text-caption text-fg-muted">{status}</div>}
     </>
@@ -817,7 +817,7 @@ export function Loading({ error, onRetry }: { error: string | null; onRetry?: ()
     // Where the page's list will be: a group card of rows, title and subtitle each.
     <section className="mb-6" role="status" aria-label="Loading">
       <Skeleton className="mx-3 mb-3 h-3 w-24 sm:mx-4" />
-      <div className="rule-rows overflow-hidden rounded-xl border border-border bg-surface">
+      <div className="rule-rows overflow-hidden rounded-xl bg-surface">
         {[46, 62, 38, 54].map((w, i) => (
           <div key={i} className="flex min-h-12 items-center gap-4 px-4 py-3">
             <div className="flex flex-1 flex-col gap-1.5">
