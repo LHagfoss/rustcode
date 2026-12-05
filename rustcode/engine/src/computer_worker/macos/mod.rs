@@ -150,7 +150,11 @@ fn dispatch(op: Op) -> Result<Value, String> {
     }
 }
 
-const FRONT_SETTLE: std::time::Duration = std::time::Duration::from_millis(250);
+/// The longest wait for a raised app to become the frontmost one.
+const FRONT_LIMIT: std::time::Duration = std::time::Duration::from_millis(250);
+const FRONT_POLL: std::time::Duration = std::time::Duration::from_millis(15);
+/// A moment for WindowServer to route input to the app once it is in front.
+const FRONT_GRACE: std::time::Duration = std::time::Duration::from_millis(40);
 
 /// Where an action's input goes; in the foreground, the app is brought to
 /// the front first so the system's input stream reaches it.
@@ -159,7 +163,10 @@ fn input_target(pid: i32, foreground: bool) -> Result<input::Target, String> {
         return Ok(input::Target::Background(pid));
     }
     ax::Element::app(pid)?.bring_to_front()?;
-    std::thread::sleep(FRONT_SETTLE);
+    crate::computer_worker::wait_until(FRONT_LIMIT, FRONT_POLL, || {
+        background::frontmost_pid() == Some(pid)
+    });
+    std::thread::sleep(FRONT_GRACE);
     Ok(input::Target::Foreground)
 }
 

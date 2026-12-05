@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 
 const CURSOR_POINTS: f64 = 24.0;
 const FADE_IN_MS: f64 = 140.0;
-const SETTLE: Duration = Duration::from_millis(70);
+const SETTLE: Duration = Duration::from_millis(30);
 const RESTING_POLL: Duration = Duration::from_millis(250);
 const ACCESSORY_POLICY: isize = 1;
 const BORDERLESS: usize = 0;
