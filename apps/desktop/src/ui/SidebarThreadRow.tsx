@@ -1119,6 +1119,7 @@ export const ThreadRow = memo(function ThreadRow({
                       SWAPPED_ON_HOVER,
                     )}
                   >
+                    {chip?.title && <span className="sr-only">{chip.title}</span>}
                     {delegates && (
                       <span className="flex shrink-0 items-center gap-0.5 tabular">
                         <Bot size={12} aria-hidden />
@@ -1165,6 +1166,7 @@ export const ThreadRow = memo(function ThreadRow({
                         SWAPPED_ON_HOVER,
                       )}
                     >
+                      {chip?.title && <span className="sr-only">{chip.title}</span>}
                       <span className="flex min-w-0 items-center justify-end">{state}</span>
                     </span>
                   </span>
