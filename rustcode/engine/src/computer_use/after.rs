@@ -4,13 +4,26 @@
 
 use super::desktop_worker;
 use crate::computer_worker::Op;
+use base64::Engine as _;
 use serde_json::Value;
 use std::path::PathBuf;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
-const SETTLE: Duration = Duration::from_millis(400);
+/// The wait before the first capture, so the app has taken the input.
+const FIRST: Duration = Duration::from_millis(60);
+/// The gap between later captures.
+const POLL: Duration = Duration::from_millis(150);
+/// How long frames must agree before the window counts as settled.
+const SETTLE: Duration = Duration::from_millis(300);
 const LIMIT: Duration = Duration::from_secs(3);
+/// Thumbnail side used to compare frames, so a blinking caret or a small
+/// spinner does not keep the window from settling.
+const THUMB_SIDE: u32 = 64;
+/// A thumbnail pixel this much brighter or darker counts as changed.
+const PIXEL_TOLERANCE: u8 = 24;
+/// Frames that differ in at most this many thumbnail pixels are the same.
+const CHANGED_PIXELS_ALLOWED: usize = 2;
 
 /// The tools whose answer carries the window after the action.
 pub const ACTIONS: [&str; 4] = [
@@ -44,8 +57,10 @@ pub(super) async fn attach(op: &Op, result: &mut Value, cancel: &CancellationTok
             },
         };
         let mut stable_since = tokio::time::Instant::now();
+        let mut previous: Option<Frame> = None;
         loop {
-            tokio::time::sleep(SETTLE).await;
+            let wait = if latest.is_none() { FIRST } else { POLL };
+            tokio::time::sleep(wait).await;
             let Ok(shot) =
                 desktop_worker::call(Op::Screenshot { pid, window_id }, LIMIT, cancel).await
             else {
@@ -54,9 +69,11 @@ pub(super) async fn attach(op: &Op, result: &mut Value, cancel: &CancellationTok
             if shot.get("data").and_then(Value::as_str).is_none() {
                 return;
             }
-            let stable = latest
+            let frame = Frame::of(&shot);
+            let stable = previous
                 .as_ref()
-                .is_some_and(|previous: &Value| same_frame(previous, &shot));
+                .is_some_and(|previous| previous.matches(&frame));
+            previous = Some(frame);
             latest = Some(shot);
             if !stable {
                 stable_since = tokio::time::Instant::now();
@@ -74,8 +91,61 @@ pub(super) async fn attach(op: &Op, result: &mut Value, cancel: &CancellationTok
     }
 }
 
-fn same_frame(previous: &Value, current: &Value) -> bool {
-    previous["data"] == current["data"] && previous["bounds"] == current["bounds"]
+/// What two captures are compared by: the window's bounds, the encoded
+/// pixels, and a small grayscale thumbnail of them.
+struct Frame {
+    bounds: Value,
+    data: Option<String>,
+    thumb: Option<image::GrayImage>,
+}
+
+impl Frame {
+    fn of(shot: &Value) -> Frame {
+        let data = shot.get("data").and_then(Value::as_str).map(str::to_owned);
+        let thumb = data.as_deref().and_then(thumbnail);
+        Frame {
+            bounds: shot["bounds"].clone(),
+            data,
+            thumb,
+        }
+    }
+
+    fn matches(&self, other: &Frame) -> bool {
+        if self.bounds != other.bounds {
+            return false;
+        }
+        if self.data == other.data {
+            return true;
+        }
+        match (&self.thumb, &other.thumb) {
+            (Some(a), Some(b)) => thumbs_match(a, b),
+            _ => false,
+        }
+    }
+}
+
+fn thumbnail(data: &str) -> Option<image::GrayImage> {
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .ok()?;
+    let gray = image::load_from_memory(&bytes).ok()?.to_luma8();
+    let (width, height) = gray.dimensions();
+    let longest = width.max(height).max(1);
+    let scale = f64::from(THUMB_SIDE) / f64::from(longest);
+    let side = |length: u32| ((f64::from(length) * scale).round() as u32).max(1);
+    Some(image::imageops::thumbnail(&gray, side(width), side(height)))
+}
+
+fn thumbs_match(a: &image::GrayImage, b: &image::GrayImage) -> bool {
+    if a.dimensions() != b.dimensions() {
+        return false;
+    }
+    let changed = a
+        .pixels()
+        .zip(b.pixels())
+        .filter(|(x, y)| x.0[0].abs_diff(y.0[0]) > PIXEL_TOLERANCE)
+        .count();
+    changed <= CHANGED_PIXELS_ALLOWED
 }
 
 async fn main_window(pid: i32, cancel: &CancellationToken) -> Option<u32> {
@@ -159,18 +229,48 @@ mod tests {
         assert_eq!(window_of(&listed, 3), None);
     }
 
+    fn png(width: u32, height: u32, paint: impl Fn(u32, u32) -> u8) -> String {
+        let image = image::GrayImage::from_fn(width, height, |x, y| image::Luma([paint(x, y)]));
+        let mut bytes = Vec::new();
+        image
+            .write_to(
+                &mut std::io::Cursor::new(&mut bytes),
+                image::ImageFormat::Png,
+            )
+            .unwrap();
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    }
+
+    fn frame(data: &str, x: i64) -> Frame {
+        Frame::of(&json!({"data": data, "bounds": {"x": x}}))
+    }
+
     #[test]
     fn a_frame_change_includes_pixel_or_window_geometry_changes() {
-        let first = json!({"data": "first", "bounds": {"x": 1}});
-        assert!(same_frame(&first, &first));
-        assert!(!same_frame(
-            &first,
-            &json!({"data": "next", "bounds": {"x": 1}})
-        ));
-        assert!(!same_frame(
-            &first,
-            &json!({"data": "first", "bounds": {"x": 2}})
-        ));
+        let white = png(800, 500, |_, _| 255);
+        let half_dark = png(800, 500, |x, _| if x < 400 { 0 } else { 255 });
+        assert!(frame(&white, 1).matches(&frame(&white, 1)));
+        assert!(!frame(&white, 1).matches(&frame(&half_dark, 1)));
+        assert!(!frame(&white, 1).matches(&frame(&white, 2)));
+    }
+
+    #[test]
+    fn a_blinking_caret_does_not_keep_the_window_unsettled() {
+        let page = png(1600, 1000, |_, _| 255);
+        let caret = png(1600, 1000, |x, y| {
+            if (700..702).contains(&x) && (400..420).contains(&y) {
+                0
+            } else {
+                255
+            }
+        });
+        assert!(frame(&page, 1).matches(&frame(&caret, 1)));
+    }
+
+    #[test]
+    fn undecodable_frames_match_only_when_identical() {
+        assert!(frame("same", 1).matches(&frame("same", 1)));
+        assert!(!frame("first", 1).matches(&frame("next", 1)));
     }
 
     #[test]
