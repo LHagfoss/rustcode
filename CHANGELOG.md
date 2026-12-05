@@ -1,3 +1,22 @@
+## [v1.64.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.64.0) - 2026-12-05
+
+### Features
+- Sidebar: the divider under the nav rows shows again, and the Threads heading, project folders and the Snoozed/Settled shelves follow the same spacing as thread rows. (#4892)
+- Fix the thread info panel's Machine and Project menus running off the right edge of the window. (#4893)
+- Fix `cleanup_worktree` always failing for delegate threads on a paired machine. (#4895)
+- Threads started after RustCode updated itself in the background on Linux get their RustCode tools again instead of "MCP server rustcode failed to start". (#4894)
+- Desktop control answers clicks, typing, keys and scrolls faster: the screenshot after an action settles in about half the time and no longer waits out a blinking caret. (#4896)
+- Sidebar: threads lead with their state, keep one time column, and stop repeating the project and machine on every row. (#4898)
+- The agent's cursor moves faster and settles sooner, and foreground clicks and typing start as soon as the app is in front. (#4897)
+- Agents can wait for something to appear in an app with `computer_wait`, skip the screenshot after an action, and press Enter right after typing, so desktop tasks take fewer steps. (#4899)
+- Long desktop and browser tasks on the built-in harness send far fewer images per request: only the latest three tool screenshots go in full. (#4900)
+- Agents get a heads-up before the per-turn desktop action limit, and an app one thread used is free for another as soon as that thread's turn ends. (#4902)
+- `rc data query` and agents can read desktop control latency per day, tool and app from the new `computer_use_actions_daily` view. (#4903)
+- Tighten oversized tooltips and optimize hover responsiveness across the desktop app. (#4901)
+- Settings › Text generation now explains that Codex, Claude Code, Gemini, OpenCode and Pi threads keep their first prompt as the title until you add a model. (#4906)
+- New Simulator tab: see and drive iOS Simulators and Android emulators on this or a paired machine beside the chat. (#4905)
+- Model, machine and thread mentions read as tidy chips in sent messages, and mention pills in the composer get padding. (#4907)
+- Agents can see, read and tap iOS Simulators and Android emulators, including a paired Mac's from a thread on Linux. (#4908)
 ## [v1.63.1](https://github.com/LHagfoss/rustcode/releases/tag/v1.63.1) - 2026-12-05
 
 ### Fixes
