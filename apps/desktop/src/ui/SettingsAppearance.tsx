@@ -1,5 +1,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { isTauri } from "../acp/transport";
+import { useLiveBackdrop } from "../lib/backdrop/config";
+import { useBanner } from "../lib/banner";
 import { hasMaterial } from "../lib/material";
 import { revealPath } from "../lib/native";
 import { dirname } from "../lib/paths";
@@ -14,6 +16,7 @@ import { hasShell } from "../lib/shell";
 import { BUILTIN_THEMES, cssName, type Theme, TOKENS } from "../lib/themes";
 import { TRANSPARENCY_MAX, TRANSPARENCY_MIN } from "../lib/transparency";
 import { getZoom, stepZoom, subscribeZoom, ZOOM_DEFAULT, ZOOM_MAX, ZOOM_MIN, zoomLabel } from "../lib/zoom";
+import { useSidebarDensity } from "../state/sidebarPrefs";
 import {
   createTheme,
   SETTINGS_DEFAULTS,
@@ -28,7 +31,7 @@ import {
   useApp,
 } from "../state/store";
 import { ChatBackgroundGroup } from "./ChatBackgroundGroup";
-import { Check, Minus, Plus } from "./icons";
+import { Check, Image, Minus, Palette, Plus, Sparkles, TextWrap } from "./icons";
 import { LiveBackgroundGroup } from "./LiveBackgroundGroup";
 import { cx, noTextHelpers, Switch } from "./primitives";
 import { SettingsSubpages } from "./SettingsSubpages";
@@ -197,6 +200,9 @@ export function AppearancePage() {
   const snapshot = useApp((s) => s.themes);
   const supported = useApp((s) => s.features.themes);
   const [creating, setCreating] = useState(false);
+  const [sidebarDensity] = useSidebarDensity();
+  const liveBackdrop = useLiveBackdrop();
+  const banner = useBanner();
   const themes = snapshot?.themes.length ? snapshot.themes : BUILTIN_THEMES;
   const userPath = themes.find((t) => t.source === "user" && t.path)?.path;
   const userDir = userPath
@@ -204,6 +210,14 @@ export function AppearancePage() {
     : appPlatform() === "windows"
       ? "%APPDATA%\\rustcode\\themes"
       : "~/.config/rustcode/themes";
+  const fontLabel = font === "inter" ? "Inter" : font === "system" ? "System" : "Rounded";
+  const sizeLabel = textSize === "small" ? "Default" : textSize === "medium" ? "Large" : "Larger";
+  const effectsSummary = `${reduceTransparency ? "Solid" : "Frosted"} · ${sidebarDensity === "compact" ? "Compact" : "Detailed"}`;
+  const backgroundSummary = banner.name
+    ? "Custom image"
+    : liveBackdrop.amount > 0 || liveBackdrop.threadAmount > 0
+      ? "Live backdrop"
+      : "None";
   return (
     <SettingsSubpages
       title="Appearance"
@@ -211,6 +225,8 @@ export function AppearancePage() {
         {
           title: "Themes",
           description: "Choose a theme, create one or inspect its colors.",
+          icon: Palette,
+          summary: active,
           content: (
             <>
               <Group
@@ -256,118 +272,116 @@ export function AppearancePage() {
         {
           title: "Text & scale",
           description: "Font, interface scale and text size.",
+          icon: TextWrap,
+          summary: `${fontLabel} · ${sizeLabel}`,
           content: (
-            <>
-              <Group title="Typography">
-                {" "}
-                <Row
-                  title="Font"
-                  reset={font !== SETTINGS_DEFAULTS.font ? () => setFont(SETTINGS_DEFAULTS.font) : undefined}
-                  subtitle="For the interface and chat. Code stays monospaced."
-                >
-                  <Choice
-                    label="Font"
-                    value={font}
-                    onChange={setFont}
-                    options={[
-                      { value: "inter", label: "Inter" },
-                      { value: "system", label: "System" },
-                      { value: "rounded", label: "Rounded" },
-                    ]}
-                  />
-                </Row>
-                <UIScaleSetting />
-                <Row
-                  title="Text size"
-                  reset={
-                    textSize !== SETTINGS_DEFAULTS.textSize
-                      ? () => setTextSize(SETTINGS_DEFAULTS.textSize)
-                      : undefined
-                  }
-                  subtitle="Applies to chat and the sidebar."
-                >
-                  <Choice
-                    label="Text size"
-                    value={textSize}
-                    onChange={setTextSize}
-                    options={[
-                      { value: "small", label: "Default" },
-                      { value: "medium", label: "Large" },
-                      { value: "large", label: "Larger" },
-                    ]}
-                  />
-                </Row>
-              </Group>
-            </>
+            <Group>
+              <Row
+                title="Font"
+                reset={font !== SETTINGS_DEFAULTS.font ? () => setFont(SETTINGS_DEFAULTS.font) : undefined}
+                subtitle="For the interface and chat. Code stays monospaced."
+              >
+                <Choice
+                  label="Font"
+                  value={font}
+                  onChange={setFont}
+                  options={[
+                    { value: "inter", label: "Inter" },
+                    { value: "system", label: "System" },
+                    { value: "rounded", label: "Rounded" },
+                  ]}
+                />
+              </Row>
+              <UIScaleSetting />
+              <Row
+                title="Text size"
+                reset={
+                  textSize !== SETTINGS_DEFAULTS.textSize
+                    ? () => setTextSize(SETTINGS_DEFAULTS.textSize)
+                    : undefined
+                }
+                subtitle="Applies to chat and the sidebar."
+              >
+                <Choice
+                  label="Text size"
+                  value={textSize}
+                  onChange={setTextSize}
+                  options={[
+                    { value: "small", label: "Default" },
+                    { value: "medium", label: "Large" },
+                    { value: "large", label: "Larger" },
+                  ]}
+                />
+              </Row>
+            </Group>
           ),
         },
         {
           title: "Effects & layout",
           description: "Transparency, streaming text and sidebar layout.",
+          icon: Sparkles,
+          summary: effectsSummary,
           content: (
-            <>
-              <Group title="Interface">
-                {" "}
+            <Group>
+              <Row
+                title="Animate streaming text"
+                reset={
+                  animateStreaming ? undefined : () => setAnimateStreaming(SETTINGS_DEFAULTS.animateStreaming)
+                }
+                subtitle="New words fade in as the model writes them."
+              >
+                <Switch
+                  label="Animate streaming text"
+                  checked={animateStreaming}
+                  onChange={setAnimateStreaming}
+                />
+              </Row>
+              <Row
+                title="Reduce transparency"
+                reset={
+                  reduceTransparency !== SETTINGS_DEFAULTS.reduceTransparency
+                    ? () => setReduceTransparency(SETTINGS_DEFAULTS.reduceTransparency)
+                    : undefined
+                }
+                subtitle="Menus, dialogs and the sidebar turn solid instead of frosted. The system can ask too."
+              >
+                <Switch
+                  label="Reduce transparency"
+                  checked={reduceTransparency}
+                  onChange={setReduceTransparency}
+                />
+              </Row>
+              {(paintsBlur() || hasMaterial()) && !reduceTransparency && (
                 <Row
-                  title="Animate streaming text"
+                  title="Transparency"
                   reset={
-                    animateStreaming
-                      ? undefined
-                      : () => setAnimateStreaming(SETTINGS_DEFAULTS.animateStreaming)
-                  }
-                  subtitle="New words fade in as the model writes them."
-                >
-                  <Switch
-                    label="Animate streaming text"
-                    checked={animateStreaming}
-                    onChange={setAnimateStreaming}
-                  />
-                </Row>
-                <Row
-                  title="Reduce transparency"
-                  reset={
-                    reduceTransparency !== SETTINGS_DEFAULTS.reduceTransparency
-                      ? () => setReduceTransparency(SETTINGS_DEFAULTS.reduceTransparency)
+                    transparency !== SETTINGS_DEFAULTS.transparency
+                      ? () => setTransparency(SETTINGS_DEFAULTS.transparency)
                       : undefined
                   }
-                  subtitle="Menus, dialogs and the sidebar turn solid instead of frosted. The system can ask too."
                 >
-                  <Switch
-                    label="Reduce transparency"
-                    checked={reduceTransparency}
-                    onChange={setReduceTransparency}
+                  <Slider
+                    label="Transparency"
+                    value={transparency}
+                    min={TRANSPARENCY_MIN}
+                    max={TRANSPARENCY_MAX}
+                    step={2}
+                    unit="%"
+                    onChange={setTransparency}
                   />
                 </Row>
-                {(paintsBlur() || hasMaterial()) && !reduceTransparency && (
-                  <Row
-                    title="Transparency"
-                    reset={
-                      transparency !== SETTINGS_DEFAULTS.transparency
-                        ? () => setTransparency(SETTINGS_DEFAULTS.transparency)
-                        : undefined
-                    }
-                  >
-                    <Slider
-                      label="Transparency"
-                      value={transparency}
-                      min={TRANSPARENCY_MIN}
-                      max={TRANSPARENCY_MAX}
-                      step={2}
-                      unit="%"
-                      onChange={setTransparency}
-                    />
-                  </Row>
-                )}
-                <SidebarDensitySetting />
-                <SidebarToolbarSetting />
-                {!isTauri() && <WebLayoutSetting />}
-              </Group>
-            </>
+              )}
+              <SidebarDensitySetting />
+              <SidebarToolbarSetting />
+              {!isTauri() && <WebLayoutSetting />}
+            </Group>
           ),
         },
         {
           title: "Backgrounds",
           description: "Live background and chat background.",
+          icon: Image,
+          summary: backgroundSummary,
           content: (
             <>
               <LiveBackgroundGroup />

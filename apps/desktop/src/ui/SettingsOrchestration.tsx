@@ -14,6 +14,7 @@ import { serverSetting, WORKFLOW_LIMITS } from "../state/settingsRegistry";
 import { useLoadScopeSettings, useScopedSetting } from "../state/settingsScope";
 import { SETTINGS_DEFAULTS, useApp } from "../state/store";
 import { DelegatePresetsGroup } from "./DelegatePresets";
+import { Layers, Network, RefreshCw, Workflow } from "./icons";
 import { LimitFallbackGroup } from "./LimitFallback";
 import { Switch } from "./primitives";
 import { RestartToApply } from "./RestartToApply";
@@ -32,6 +33,23 @@ import { WorkflowBudgetRows } from "./WorkflowBudgets";
 /** Threads that start and message other threads, and what their delegates and workflows may use. */
 export function OrchestrationPage() {
   useLoadScopeSettings();
+  const orchestration = useScopedSetting("orchestration", boolLabel);
+  const threadLimitSetting = useScopedSetting("delegates-per-thread", (value) =>
+    typeof value === "number" ? String(value) : "4",
+  );
+  const totalLimitSetting = useScopedSetting("delegates-total", (value) =>
+    typeof value === "number" ? String(value) : "8",
+  );
+  const workersDefault = serverSetting("workflow-concurrency").default as number;
+  const workersSetting = useScopedSetting("workflow-concurrency", (value) =>
+    typeof value === "number" ? String(value) : String(workersDefault),
+  );
+  const orchestrationValue = Boolean(orchestration.value ?? true);
+  const threadLimit = Number(threadLimitSetting.value ?? SETTINGS_DEFAULTS.threadLimit);
+  const totalLimit = Number(totalLimitSetting.value ?? SETTINGS_DEFAULTS.totalLimit);
+  const workers = Number(workersSetting.value ?? workersDefault);
+  const pending = useApp((s) => s.orchestrationPending);
+
   return (
     <>
       <SettingsScopePill />
@@ -39,43 +57,58 @@ export function OrchestrationPage() {
         title="Delegation"
         pages={[
           {
-            title: "Delegation access",
-            description: "Control how threads delegate work and which agents they can use.",
-            content: (
-              <>
-                <OrchestrationGroup />
-              </>
-            ),
+            title: "Permissions & limits",
+            description: "Account trust, cross-project access, CLI bridge and delegate limits.",
+            icon: Network,
+            summary: `${totalLimit} max · ${threadLimit}/thread`,
+            content: <OrchestrationDetailsGroup />,
           },
           {
             title: "Workflows",
-            description: "Set workflow execution limits.",
-            content: (
-              <>
-                <WorkflowsGroup />
-              </>
-            ),
+            description: "Set worker concurrency, budgets, timeouts and retention.",
+            icon: Workflow,
+            summary: `${workers} workers`,
+            content: <WorkflowsGroup />,
           },
           {
             title: "Delegate presets",
             description: "Manage the presets available for new delegates.",
-            content: (
-              <>
-                <DelegatePresetsGroup />
-              </>
-            ),
+            icon: Layers,
+            content: <DelegatePresetsGroup />,
           },
           {
             title: "Limit fallback",
             description: "Choose what happens when an agent reaches a limit.",
-            content: (
-              <>
-                <LimitFallbackGroup />
-              </>
-            ),
+            icon: RefreshCw,
+            content: <LimitFallbackGroup />,
           },
         ]}
-      />
+      >
+        <Group setting="Delegation">
+          <Row
+            title="Threads can start and message other threads"
+            reset={
+              orchestration.mixed || !orchestrationValue
+                ? () => void orchestration.set(SETTINGS_DEFAULTS.orchestration)
+                : undefined
+            }
+            subtitle="Read, message and start threads. Full access does it unasked; otherwise you approve each."
+          >
+            <ScopedValue
+              mixed={orchestration.mixed}
+              breakdown={orchestration.breakdown}
+              project={orchestration.project}
+            >
+              <Switch
+                label="Threads can start and message other threads"
+                checked={orchestrationValue}
+                onChange={(value) => void orchestration.set(value)}
+              />
+            </ScopedValue>
+          </Row>
+          {pending && <RestartToApply />}
+        </Group>
+      </SettingsSubpages>
     </>
   );
 }
@@ -121,7 +154,7 @@ function WorkflowLimitRow({
 /** Durable workflow runs (docs/workflows.md): what a run may use, read when it starts. */
 function WorkflowsGroup() {
   return (
-    <Group title="Workflows">
+    <Group setting="Workflows">
       <WorkflowLimitRow
         setting="workflow-concurrency"
         title="Workflow workers at once"
@@ -151,8 +184,8 @@ function WorkflowsGroup() {
   );
 }
 
-/** Threads that start and message other threads (`state/host.ts`, docs/orchestrator.md). */
-function OrchestrationGroup() {
+/** Secondary delegation access toggles and slot limits (`state/host.ts`, docs/orchestrator.md). */
+function OrchestrationDetailsGroup() {
   const orchestration = useScopedSetting("orchestration", boolLabel);
   const threadLimitSetting = useScopedSetting("delegates-per-thread", (value) =>
     typeof value === "number" ? String(value) : "4",
@@ -172,14 +205,13 @@ function OrchestrationGroup() {
   const cliOnlyValue = Boolean(cliOnly.value ?? false);
   const threadLimit = Number(threadLimitSetting.value ?? SETTINGS_DEFAULTS.threadLimit);
   const totalLimit = Number(totalLimitSetting.value ?? SETTINGS_DEFAULTS.totalLimit);
-  const pending = useApp((s) => s.orchestrationPending);
   const links = useApp((s) => s.links);
   const running = useMemo(() => activeDelegates(links), [links]);
   const busiest = useMemo(() => busiestThreadDelegates(links), [links]);
   const possible = effectivePerThreadLimit({ perThread: threadLimit, total: totalLimit });
   return (
     <>
-      <Group title="Delegation">
+      <Group title="Permissions">
         <Row
           title="Let delegates use my named accounts without asking"
           reset={
@@ -198,27 +230,6 @@ function OrchestrationGroup() {
               label="Let delegates use my named accounts without asking"
               checked={Boolean(trustAccounts.value ?? true)}
               onChange={(value) => void trustAccounts.set(value)}
-            />
-          </ScopedValue>
-        </Row>
-        <Row
-          title="Threads can start and message other threads"
-          reset={
-            orchestration.mixed || !orchestrationValue
-              ? () => void orchestration.set(SETTINGS_DEFAULTS.orchestration)
-              : undefined
-          }
-          subtitle="Read, message and start threads. Full access does it unasked; otherwise you approve each."
-        >
-          <ScopedValue
-            mixed={orchestration.mixed}
-            breakdown={orchestration.breakdown}
-            project={orchestration.project}
-          >
-            <Switch
-              label="Threads can start and message other threads"
-              checked={orchestrationValue}
-              onChange={(value) => void orchestration.set(value)}
             />
           </ScopedValue>
         </Row>
@@ -256,7 +267,6 @@ function OrchestrationGroup() {
             />
           </ScopedValue>
         </Row>
-        {pending && <RestartToApply />}
       </Group>
       <Group
         title="Delegate limits"

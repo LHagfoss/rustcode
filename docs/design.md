@@ -1006,11 +1006,14 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   the floating header takes over. Restore defaults is available when the page
   has changed settings and resets them together.
 - **Settings subpages:** a busy page keeps its everyday controls on the
-  overview and groups related settings behind rows with a title, description
-  and chevron. Picking a row opens its detail in the same pane and moves
-  focus to its title. The back button restores the overview's scroll and
-  focus. The sidebar selection stays on the parent page. Search opens the
-  matching subpage and highlights the setting with `rc-setting-hit`.
+  overview and groups related settings behind rows with an icon, title,
+  description, live summary and chevron. Picking a row slides its detail into
+  the same pane and moves focus to its title. A tactile `< Parent` back pill
+  (in the title row, and in the floating header on scroll), `Esc`, `⌘[` /
+  `Alt+←`, or clicking the active sidebar section returns to the overview and
+  restores its scroll and focus. The sidebar selection stays on the parent
+  page. Search opens the matching subpage and highlights the setting with
+  `rc-setting-hit`.
 - **Settings section and row:** a section is its name in `text-base
   font-semibold text-fg`, `px-4`, `mb-2` above one group card,
   `mb-8` below it before the next section. The card is `rounded-xl

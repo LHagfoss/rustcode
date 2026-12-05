@@ -131,4 +131,10 @@ test("opens a settings subpage and restores focus on return", async ({ page }) =
   await detail.getByRole("button", { name: "General", exact: true }).click();
   await expect(link).toBeFocused();
   await expect(page.getByText("Auto-compact", { exact: true })).not.toBeVisible();
+
+  await link.click();
+  await expect(detail.getByRole("heading", { name: "Context & cleanup" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(link).toBeFocused();
+  await expect(page.getByRole("navigation", { name: "Settings sections" })).toBeVisible();
 });

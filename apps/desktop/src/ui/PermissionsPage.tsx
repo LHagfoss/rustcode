@@ -31,7 +31,7 @@ import {
   setProjectPermissionMode,
   useApp,
 } from "../state/store";
-import { Check, Shield, ShieldCheck, ShieldOff } from "./icons";
+import { Check, Folder, Shield, ShieldAlert, ShieldCheck, ShieldOff } from "./icons";
 import { cx } from "./primitives";
 import { ScopedValue, SettingsScopePill } from "./SettingsScope";
 import { SettingsSubpages } from "./SettingsSubpages";
@@ -47,6 +47,16 @@ const FOLLOW = "default";
 
 export function PermissionsPage() {
   useLoadScopeSettings();
+  const projectOverrides = useApp((s) => s.projectPermissionModes);
+  const threadOverrides = useApp((s) => s.permissionModes);
+  const timed = useApp((s) => s.grants);
+  const book = useApp((s) => s.links);
+  const sessions = useApp((s) => s.sessions);
+  const now = useNow(timed.length > 0);
+  const overrideCount =
+    Object.keys(projectOverrides).length +
+    sessions.filter((session) => threadOverrides[session.id] !== undefined).length;
+  const grantCount = activeGrants(timed, now).length + threadGrants(book, (id) => id).length;
   return (
     <>
       <SettingsScopePill />
@@ -56,6 +66,13 @@ export function PermissionsPage() {
           {
             title: "Access overrides",
             description: "Set access for an individual project or thread.",
+            icon: Folder,
+            summary:
+              overrideCount === 0
+                ? "Default"
+                : overrideCount === 1
+                  ? "1 override"
+                  : `${overrideCount} overrides`,
             content: (
               <>
                 <ProjectAccessGroup />
@@ -66,15 +83,15 @@ export function PermissionsPage() {
           {
             title: "Remembered approvals",
             description: "Review and revoke permissions you granted.",
-            content: (
-              <>
-                <RememberedGroup />
-              </>
-            ),
+            icon: ShieldCheck,
+            summary: grantCount === 0 ? "None" : `${grantCount} active`,
+            content: <RememberedGroup />,
           },
           {
             title: "Approval rules",
             description: "See when RustCode asks or blocks an action at any access level.",
+            icon: ShieldAlert,
+            summary: "Reference",
             content: (
               <>
                 <Group
@@ -260,7 +277,8 @@ function RememberedGroup() {
   const threads = useMemo(() => threadGrants(book, (id) => titles.get(id)), [book, titles]);
   return (
     <Group
-      title="Remembered approvals"
+      title="Active grants"
+      setting="Remembered approvals"
       hint="“Allow for 1 hour” on a command, and “Allow for This Thread” on a thread's request to start, message or change other threads."
       footer={
         <>
