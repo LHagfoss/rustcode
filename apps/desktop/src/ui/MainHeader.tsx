@@ -61,7 +61,7 @@ export const HEADER_HEIGHT = TITLEBAR_HEIGHT;
 export function SidebarCluster() {
   const toggleKey = useShortcutHint("toggle-sidebar");
   return (
-    <Cluster>
+    <Cluster className="rc-cluster-in">
       <ClusterButton label="Show sidebar" tooltip={`Show sidebar (${toggleKey})`} onClick={toggleSidebar}>
         <PanelLeft size={14} />
       </ClusterButton>
@@ -83,7 +83,7 @@ export function ViewHeader({ title, children }: { title?: ReactNode; children?: 
     <header
       data-tauri-drag-region
       onDoubleClick={maximizes ? onTitleRowDoubleClick : undefined}
-      className={cx("flex shrink-0 items-center gap-2 pr-4", !sidebarHidden && "pl-4")}
+      className={cx("rc-header-inset flex shrink-0 items-center gap-2 pr-4", !sidebarHidden && "pl-4")}
       style={{
         height: HEADER_HEIGHT,
         ...(sidebarHidden ? { paddingLeft: lightsInset } : null),
@@ -130,7 +130,7 @@ export function MainHeader({
       onDoubleClick={maximizes ? onTitleRowDoubleClick : undefined}
       className={cx(
         // Glass over the content, which scrolls under it (docs/design.md, Header).
-        "rc-header-glass absolute inset-x-0 top-0 z-10 flex items-center gap-2 pr-2",
+        "rc-header-glass rc-header-inset absolute inset-x-0 top-0 z-10 flex items-center gap-2 pr-2",
         !underLights && "pl-2",
         className,
       )}
