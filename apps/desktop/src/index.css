@@ -64,6 +64,10 @@
   --color-danger: var(--rc-danger);
   --color-success: var(--rc-success);
   --color-warning: var(--rc-warning);
+  --color-status-working: color-mix(in oklab, var(--rc-accent), var(--rc-text) var(--rc-status-lift));
+  --color-status-needs: color-mix(in oklab, var(--rc-warning), var(--rc-text) var(--rc-status-lift));
+  --color-status-failed: color-mix(in oklab, var(--rc-danger), var(--rc-text) var(--rc-status-lift));
+  --color-status-done: color-mix(in oklab, var(--rc-success), var(--rc-text) var(--rc-status-lift));
   --color-focus: var(--rc-focus);
   --color-selection: var(--rc-selection);
   --color-code-bg: var(--rc-code-bg);
@@ -116,6 +120,7 @@
 /* The built-in light theme. */
 :root {
   color-scheme: light;
+  --rc-status-lift: 0%;
   --rc-bg: #ffffff;
   --rc-sidebar: #f6f6f8;
   --rc-sidebar-bg: var(--rc-sidebar);
@@ -153,6 +158,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
+    --rc-status-lift: 20%;
     --rc-bg: #111113;
     --rc-sidebar: #09090b;
     --rc-surface: #18181b;
@@ -188,6 +194,7 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --rc-status-lift: 20%;
   --rc-bg: #111113;
   --rc-sidebar: #09090b;
   --rc-surface: #18181b;
