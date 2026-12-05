@@ -1925,10 +1925,8 @@ fn the_core_list_leaves_out_the_tools_few_threads_call() {
         let others: Vec<_> = tools
             .iter()
             .filter(|tool| {
-                !tool["name"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .starts_with("computer_")
+                let name = tool["name"].as_str().unwrap_or_default();
+                !name.starts_with("computer_") && !crate::simulator::agent::is_tool(name)
             })
             .collect();
         serde_json::to_vec(&others).unwrap().len()

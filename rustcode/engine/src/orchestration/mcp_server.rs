@@ -1770,7 +1770,11 @@ mod tests {
             .unwrap()
             .iter()
             .map(|tool| tool["name"].as_str().unwrap().to_owned())
-            .filter(|name| !name.starts_with("computer_") && !crate::computer_use::is_tool(name))
+            .filter(|name| {
+                !name.starts_with("computer_")
+                    && !crate::computer_use::is_tool(name)
+                    && !crate::simulator::agent::is_tool(name)
+            })
             .collect::<Vec<_>>();
         let mut expected = super::super::tool_names(super::super::VERSION)
             .into_iter()
