@@ -527,7 +527,7 @@ function PlansSkeleton() {
           <div className="mb-2 flex min-h-7 items-center px-4">
             <Skeleton className="h-3 w-24" />
           </div>
-          <div className="rule-rows overflow-hidden rounded-xl border border-border bg-surface">
+          <div className="rule-rows overflow-hidden rounded-xl bg-surface">
             {[0, 1].map((row) => (
               <div key={row} className="flex flex-col gap-1.5 px-4 py-3">
                 <div className="flex items-baseline justify-between gap-3">

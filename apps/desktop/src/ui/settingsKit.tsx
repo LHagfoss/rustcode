@@ -90,6 +90,7 @@ export function SectionTitle({
 /** One section: a name and the card of rows under it. */
 export function Group({
   title,
+  setting,
   children,
   footer,
   hint,
@@ -103,6 +104,8 @@ export function Group({
   onOpenChange,
 }: {
   title?: ReactNode;
+  /** Optional search-index landing key when a subpage omits a redundant visible heading. */
+  setting?: string;
   /** A card inside a section that has its own title: its name reads a step quieter. */
   minor?: boolean;
   children: ReactNode;
@@ -137,36 +140,36 @@ export function Group({
   return (
     <section
       className="mb-8 scroll-mt-5"
-      data-setting={typeof title === "string" ? title : undefined}
+      data-setting={setting ?? (typeof title === "string" ? title : undefined)}
       aria-disabled={disabled || undefined}
     >
       <SectionTitle
         minor={minor}
         title={
-          <>
-            {onOpenChange ? (
-              <button
-                type="button"
-                aria-expanded={open ?? false}
-                onClick={() => onOpenChange(!(open ?? false))}
-                className="flex min-w-0 items-center gap-1 text-left hover:text-fg-muted"
-              >
-                <ChevronRight
-                  size={14}
-                  className={cx(
-                    "shrink-0 text-fg-faint motion-safe:transition-transform",
-                    open && "rotate-90",
-                  )}
-                />
-                <span className="min-w-0 truncate">{title}</span>
-              </button>
-            ) : (
-              title
-            )}
-            {hint && title && (
-              <HintTip label={typeof title === "string" ? title : "this section"}>{hint}</HintTip>
-            )}
-          </>
+          title ? (
+            <>
+              {onOpenChange ? (
+                <button
+                  type="button"
+                  aria-expanded={open ?? false}
+                  onClick={() => onOpenChange(!(open ?? false))}
+                  className="flex min-w-0 items-center gap-1 text-left hover:text-fg-muted"
+                >
+                  <ChevronRight
+                    size={14}
+                    className={cx(
+                      "shrink-0 text-fg-faint motion-safe:transition-transform",
+                      open && "rotate-90",
+                    )}
+                  />
+                  <span className="min-w-0 truncate">{title}</span>
+                </button>
+              ) : (
+                title
+              )}
+              {hint && <HintTip label={typeof title === "string" ? title : "this section"}>{hint}</HintTip>}
+            </>
+          ) : undefined
         }
         action={
           toggle ? (

@@ -46,7 +46,7 @@ export function SshHostRows({
   return (
     <div className="flex flex-col gap-1.5">
       <span className="text-caption text-fg-faint">From ~/.ssh/config</span>
-      <div className="rule-rows overflow-hidden rounded-xl border border-border bg-surface">
+      <div className="rule-rows overflow-hidden rounded-xl bg-surface">
         {rows.map((host) => {
           const detail = formatSshConfigDetail(host);
           const selected = value.trim() === host.alias;

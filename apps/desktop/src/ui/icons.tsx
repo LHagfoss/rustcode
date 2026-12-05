@@ -112,6 +112,7 @@ import {
   Moon02Icon,
   MoreHorizontalIcon,
   MoveRightIcon,
+  Notification01Icon,
   PackageIcon,
   PaintBoardIcon,
   PaintBrush01Icon,
@@ -300,6 +301,7 @@ export const ArrowUpRight = (props: IconProps) => (
   <Rounded name="ArrowUpRight" icon={ArrowUpRight01Icon} {...props} />
 );
 export const BarChart3 = (props: IconProps) => <Rounded name="BarChart3" icon={Analytics01Icon} {...props} />;
+export const Bell = (props: IconProps) => <Rounded name="Bell" icon={Notification01Icon} {...props} />;
 export const Blocks = (props: IconProps) => <Rounded name="Blocks" icon={PuzzleIcon} {...props} />;
 export const Book = (props: IconProps) => <Rounded name="Book" icon={Book01Icon} {...props} />;
 export const BookOpen = (props: IconProps) => <Rounded name="BookOpen" icon={BookOpen01Icon} {...props} />;

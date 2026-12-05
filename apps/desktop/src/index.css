@@ -557,6 +557,25 @@
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--rc-fade, 56px)), transparent);
 }
 
+@utility fade-y {
+  /* design-lint: allow (mask alpha, not a colour) */
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--rc-fade-top, 16px),
+    #000 calc(100% - var(--rc-fade, 24px)),
+    transparent
+  );
+  /* design-lint: allow (mask alpha, not a colour) */
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--rc-fade-top, 16px),
+    #000 calc(100% - var(--rc-fade, 24px)),
+    transparent
+  );
+}
+
 @utility fade-left {
   mask-image: linear-gradient(to right, transparent, var(--rc-fg) var(--rc-fade-x, 28px));
   -webkit-mask-image: linear-gradient(to right, transparent, var(--rc-fg) var(--rc-fade-x, 28px));
@@ -707,6 +726,35 @@
 
 .rc-in {
   animation: rc-in 0.2s var(--ease-snappy);
+}
+
+@keyframes rc-subpage-in {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+}
+
+@keyframes rc-subpage-back {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+}
+
+.rc-subpage-in {
+  animation: rc-subpage-in 180ms var(--ease-snappy);
+}
+
+.rc-subpage-back {
+  animation: rc-subpage-back 180ms var(--ease-snappy);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rc-subpage-in,
+  .rc-subpage-back {
+    animation: none;
+  }
 }
 
 @keyframes rc-drawer-in {
