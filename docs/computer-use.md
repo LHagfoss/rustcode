@@ -222,6 +222,7 @@ was allowed.
 
 Every `computer_*` call on an app is recorded for its thread as a
 `computer_use.action` event: the tool, the app's bundle id, `ok` or `failed`,
+how long the action took (`action_ms`) and the capture after it (`after_ms`),
 and the machine that asked when another one did. Typed text and other
 arguments are never recorded. Read it back with `read_activity` or
 `rc data query` ([data-store.md](data-store.md)). **Keep screenshots** (off by
@@ -268,8 +269,11 @@ machine asks for are not kept on the computer that took them.
    `computer_scroll` carries `after` when the window can be captured. It uses
    the action's window when available, the app's main window for macOS
    keyboard actions when Accessibility identifies it, or the largest listed
-   window for that app. Capture samples the window until two frames agree
-   at least 400 ms apart or the three-second deadline is reached. The latest
+   window for that app. Capture starts 60 ms after the action and samples
+   the window every 150 ms until frames have agreed for 300 ms or the
+   three-second deadline is reached. Frames are compared on a 64-pixel
+   grayscale thumbnail, so a blinking caret or a small spinner does not keep
+   the window from settling. The latest
    successful frame supplies the pixels for the next action. On macOS,
    `computer_type` also reports the role and label Accessibility exposed
    for the element focused just before typing.
