@@ -26,10 +26,11 @@ import { numericColumns, readTable, toCsv, toMarkdown } from "../lib/markdownTab
 import { openExternal, openInEditor } from "../lib/native";
 import { advance, newRevealState, type RevealState, rehypeReveal } from "../lib/reveal";
 import { hasShell } from "../lib/shell";
-import { selectThread, toast, useApp } from "../state/store";
-import { Check, Copy, MessagesSquare, TextWrap } from "./icons";
+import { toast, useApp } from "../state/store";
+import { Check, Copy, TextWrap } from "./icons";
 import { LinkChip } from "./LinkChip";
 import { MarkdownImage, MermaidBlock } from "./MarkdownMedia";
+import { INLINE_PAD, isAppLink, mentionChip } from "./MentionChips";
 import { copyText, cx, Pill, Tooltip } from "./primitives";
 
 export function CopyButton({
@@ -305,38 +306,9 @@ const Formula = memo(function Formula({ tex, display }: { tex: string; display: 
   );
 });
 
-// Code and file references are inline code (`rounded-inline`), thread mentions a chip; they share
-// the padding, in em units so it scales with the text around them.
-const INLINE_PAD = "px-[0.4em] py-[0.15em]";
+// Code and file references are inline code (`rounded-inline`), mentions a chip (ui/MentionChips.tsx);
+// they share the padding, in em units so it scales with the text around them.
 const PILL = `rounded-inline ${INLINE_PAD}`;
-
-/** A thread a message points at, as the composer writes it: `#[Title](rustcode://thread/<id>)`. */
-const THREAD_LINK = /^rustcode:\/\/thread\/([^/?#\s]+)$/;
-
-/**
- * The chip a thread mention reads as in a sent message, and the way back to that thread: the name
- * says which thread it is, the press opens it. The title is read from the app, so a thread renamed
- * since the message was sent reads current; a thread that is gone keeps the name it was sent with.
- */
-function ThreadChip({ id, label }: { id: string; label?: string }) {
-  const title = useApp((s) => s.sessions.find((session) => session.id === id)?.title) ?? label ?? "A thread";
-  return (
-    <Tooltip label={`Open “${title}”`}>
-      <button
-        type="button"
-        onClick={() => selectThread(id)}
-        className={cx(
-          "rounded-chip",
-          INLINE_PAD,
-          "inline-flex max-w-full cursor-pointer items-center gap-1 bg-fill-strong align-baseline text-fg hover:bg-accent/12",
-        )}
-      >
-        <MessagesSquare size={12} className="shrink-0 text-fg-muted" />
-        <span className="truncate">{title}</span>
-      </button>
-    </Tooltip>
-  );
-}
 
 const components: Components = {
   // A heading takes more air above it than the blocks' own gap gives it, so it groups with
@@ -380,10 +352,9 @@ const components: Components = {
     );
   },
   a: ({ href, children }) => {
-    // A thread the message points at (`state/compose.ts` `mentionText`) opens that thread.
-    const thread = href ? THREAD_LINK.exec(href) : null;
-    if (thread?.[1])
-      return <ThreadChip id={thread[1]} label={typeof children === "string" ? children : undefined} />;
+    // A thread, model or machine the message points at (`state/compose.ts` `mentionText`).
+    const chip = href ? mentionChip(href, children) : null;
+    if (chip) return chip;
     // GitHub references use their chip even when Markdown gives the link a label.
     return href && (githubRefOf(href) || (/^https?:\/\//i.test(href) && children === href)) ? (
       <LinkChip url={href} />
@@ -502,7 +473,7 @@ const plugins = [remarkGfm, remarkMoneySafeMath, remarkMathAsCode];
 export function urlTransform(url: string, key: string): string {
   if (key === "src" && /^(file:\/\/|data:image\/|[a-z]:[\\/])/i.test(url)) return url;
   // A thread mention is the app's own link: it opens a thread, never a page.
-  if (THREAD_LINK.test(url)) return url;
+  if (isAppLink(url)) return url;
   return defaultUrlTransform(url);
 }
 
