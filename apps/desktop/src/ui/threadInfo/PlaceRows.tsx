@@ -1,4 +1,4 @@
-import { Popover } from "radix-ui";
+import { Tooltip } from "radix-ui";
 import type { ReactElement } from "react";
 import { useHoverTip } from "../../lib/hover";
 import { openPath } from "../../lib/native";
@@ -60,26 +60,24 @@ export function MachineProperty({ info }: { info: ThreadInfo }) {
     <>
       <div {...tip.triggerProps}>{row}</div>
       {anchor?.isConnected && (
-        <Popover.Root open modal={false}>
-          <Popover.Anchor asChild>
+        <Tooltip.Root open>
+          <Tooltip.Trigger asChild>
             <TipAnchor el={anchor} />
-          </Popover.Anchor>
-          <Popover.Portal>
-            <Popover.Content
+          </Tooltip.Trigger>
+          <Tooltip.Portal>
+            <Tooltip.Content
               side="left"
               align="start"
               sideOffset={8}
               collisionPadding={surfaceCollisionPadding}
-              onOpenAutoFocus={(e) => e.preventDefault()}
-              onCloseAutoFocus={(e) => e.preventDefault()}
               aria-label={`${info.machineLabel} live stats`}
-              className="elevated z-[60] w-[300px] p-4 outline-none"
+              className="elevated z-[60] w-[300px] p-4"
               {...tip.contentProps}
             >
               <MachineStatsCard host={info.host} name={info.machineLabel} />
-            </Popover.Content>
-          </Popover.Portal>
-        </Popover.Root>
+            </Tooltip.Content>
+          </Tooltip.Portal>
+        </Tooltip.Root>
       )}
     </>
   );

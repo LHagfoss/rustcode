@@ -6,7 +6,7 @@
 // Escape or the moment its row is dragged (ui/sidebarDrag.tsx); the timing is the
 // one every tooltip shares (lib/hover.ts).
 
-import { Popover } from "radix-ui";
+import { Tooltip } from "radix-ui";
 import { type ReactNode, useEffect, useMemo } from "react";
 import { displayPath, type SessionSummary } from "../acp/types";
 import { useHoverTip } from "../lib/hover";
@@ -72,23 +72,21 @@ export function ThreadHoverCard({
     <>
       {composeTipTrigger(children, tip.triggerProps)}
       {anchor?.isConnected && (
-        <Popover.Root open modal={false}>
-          <Popover.Anchor asChild>
+        <Tooltip.Root open disableHoverableContent>
+          <Tooltip.Trigger asChild>
             <TipAnchor el={anchor} />
-          </Popover.Anchor>
-          <Popover.Portal>
-            <Popover.Content
+          </Tooltip.Trigger>
+          <Tooltip.Portal>
+            <Tooltip.Content
               side="right"
               align="start"
               sideOffset={6}
               collisionPadding={surfaceCollisionPadding}
-              onOpenAutoFocus={(e) => e.preventDefault()}
-              onCloseAutoFocus={(e) => e.preventDefault()}
               role="group"
               aria-label={`About ${session.title || "this thread"}`}
               className={cx(
                 tipSurface,
-                "pointer-events-none z-40 flex max-h-72 w-[292px] flex-col gap-2 overflow-hidden p-3 outline-none",
+                "pointer-events-none z-40 flex max-h-72 w-[292px] flex-col gap-2 overflow-hidden p-3",
               )}
             >
               <CardBody
@@ -101,9 +99,9 @@ export function ThreadHoverCard({
                 branch={branch}
                 words={words}
               />
-            </Popover.Content>
-          </Popover.Portal>
-        </Popover.Root>
+            </Tooltip.Content>
+          </Tooltip.Portal>
+        </Tooltip.Root>
       )}
     </>
   );
