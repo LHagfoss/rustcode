@@ -1220,17 +1220,23 @@ export function Sidebar() {
             >
               {listing && <ThreadRowsSkeleton />}
               <div className="relative flex min-h-full flex-col">
-                {sections.map((section) => {
+                {sections.map((section, index) => {
                   const open = isOpen(section.id);
                   const shelf = isShelf(section.id, layoutMode);
+                  const previous = sections[index - 1];
+                  const afterShutShelf =
+                    shelf && !!previous && isShelf(previous.id, layoutMode) && !isOpen(previous.id);
                   return (
                     <Fragment key={section.id}>
                       {/* The shelves sit at the foot, under one hairline, apart from Pinned and Threads. */}
                       {section.id === firstShelf && (
-                        <div aria-hidden className={cx("mt-2 mb-2 min-h-2 flex-1", SIDEBAR_RULE)} />
+                        <div aria-hidden className={cx("mt-2 mb-1.5 min-h-2 flex-1", SIDEBAR_RULE)} />
                       )}
                       <section
-                        className="mt-2 first:mt-0"
+                        className={cx(
+                          section.id === firstShelf ? "mt-0" : afterShutShelf ? "mt-0.5" : "mt-2",
+                          "first:mt-0",
+                        )}
                         aria-label={section.label}
                         data-shelf={shelf ? section.id : undefined}
                       >
@@ -1287,7 +1293,7 @@ export function Sidebar() {
                                     />
                                     {/* Only delegates are indented; project threads keep the full row width. */}
                                     <Fold open={projectOpen}>
-                                      <div className="pt-1">{rows(p.items)}</div>
+                                      <div className="pt-0.5">{rows(p.items)}</div>
                                     </Fold>
                                   </div>
                                 );
