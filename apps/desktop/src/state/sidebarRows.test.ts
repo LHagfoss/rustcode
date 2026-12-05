@@ -586,7 +586,9 @@ describe("the order a section keeps", () => {
 describe("the compact row's leading mark", () => {
   test("flags what asks for you, works, failed or finished unseen, from the detailed row's chip", () => {
     const request = { title: "Run tests" };
-    expect(compactMark(rowStatus({ request, running: true }))).toBe("needs");
+    expect(compactMark(rowStatus({ request, running: true }))).toBe("approval");
+    const question = { title: "Which runner?", question: { text: "Which test runner?" } };
+    expect(compactMark(rowStatus({ request: question, running: false }))).toBe("question");
     expect(compactMark(rowStatus({ running: true, failed: true }))).toBe("working");
     expect(compactMark(rowStatus({ running: false, failed: true, fresh: true }))).toBe("failed");
     expect(compactMark(rowStatus({ running: false, fresh: true }))).toBe("unread");
