@@ -24,6 +24,7 @@ import { splitReply } from "../smartui/splitReply";
 import { messageCollapses, splitImageMarkers, splitSlashCommand } from "../state/compose";
 import { foldLabel, inferToolKind, type ToolGroup, type TurnFold } from "../state/fold";
 import { stateOf } from "../state/host";
+import { mentionLinks } from "../state/mentionLinks";
 import { LINK_LABEL, parseDelivered } from "../state/orchestration";
 import { harnessDenialText } from "../state/permissions";
 import { type PullRequestEvent, pullRequestEvent } from "../state/pullRequestEvent";
@@ -111,7 +112,7 @@ type Item<K extends TranscriptItem["kind"]> = Extract<TranscriptItem, { kind: K 
 /** What a sent message reads as in Markdown: a leading command becomes the chip Markdown draws for it. */
 function messageMarkdown(text: string): string {
   const slash = splitSlashCommand(text);
-  return slash ? `\`${COMMAND_MARK}${slash.command}\` ${slash.rest}` : text;
+  return slash ? `\`${COMMAND_MARK}${slash.command}\` ${mentionLinks(slash.rest)}` : mentionLinks(text);
 }
 
 /** An image a message recorded whose file is not on the thread's computer (any more). */

@@ -148,3 +148,12 @@ test("a blocked image shows its path, reason and file actions", async () => {
   expect(remote).toContain("/tmp/shot.png");
   expect(remote).not.toContain(">Open</button>");
 });
+
+describe("mention chips", () => {
+  test("a model and a machine mention read as chips, not as their spelled-out arguments", () => {
+    const out = drawn("[@codex](rustcode://delegate?harness=codex) on [@Studio](rustcode://machine/abc)");
+    expect(out).not.toContain("href=");
+    expect(out).toContain(">codex</span>");
+    expect(out).toContain(">Studio</span>");
+  });
+});

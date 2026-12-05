@@ -11,6 +11,12 @@ const styles = {
   code: "rounded-xs bg-fill-strong [box-decoration-break:clone]",
 } as const;
 
+/**
+ * A token's pill. The padding is paid back by an equal negative margin, so the pill gets air
+ * around its text while every character stays where the field's own transparent text puts it.
+ */
+const PILL = "-mx-[0.25em] rounded-sm px-[0.25em] py-[0.1em] [box-decoration-break:clone]";
+
 /** A whole fence, one block behind its lines: its line break after is the block's own edge. */
 const codeBlock = "block rounded-sm bg-fill-strong";
 
@@ -116,11 +122,7 @@ export function draftMirror(
       return (
         <span
           key={start}
-          className={
-            part.url
-              ? "rounded-xs bg-accent/15 text-accent [box-decoration-break:clone]"
-              : "rounded-xs bg-fill-strong [box-decoration-break:clone]"
-          }
+          className={part.url ? `${PILL} bg-accent/15 text-accent` : `${PILL} bg-fill-strong`}
         >
           {value}
         </span>
