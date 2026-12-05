@@ -1109,6 +1109,7 @@ export const ThreadRow = memo(function ThreadRow({
                     <span className={cx(titleTint, renaming && "invisible")}>
                       {session.title || "New thread"}
                     </span>
+                    {chip?.title && <span className="sr-only">{chip.title}</span>}
                   </span>
                   <span
                     className={cx(
@@ -1119,7 +1120,6 @@ export const ThreadRow = memo(function ThreadRow({
                       SWAPPED_ON_HOVER,
                     )}
                   >
-                    {chip?.title && <span className="sr-only">{chip.title}</span>}
                     {delegates && (
                       <span className="flex shrink-0 items-center gap-0.5 tabular">
                         <Bot size={12} aria-hidden />
@@ -1155,6 +1155,7 @@ export const ThreadRow = memo(function ThreadRow({
                       <span className={cx(titleTint, renaming && "invisible")}>
                         {session.title || "New thread"}
                       </span>
+                      {chip?.title && <span className="sr-only">{chip.title}</span>}
                     </span>
                     {/* What it is doing and since when; the hover actions take its place. */}
                     <span
@@ -1166,7 +1167,6 @@ export const ThreadRow = memo(function ThreadRow({
                         SWAPPED_ON_HOVER,
                       )}
                     >
-                      {chip?.title && <span className="sr-only">{chip.title}</span>}
                       <span className="flex min-w-0 items-center justify-end">{state}</span>
                     </span>
                   </span>
