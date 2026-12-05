@@ -85,8 +85,8 @@ export function SidebarToolbar() {
   const [onlyProject, setOnlyProject] = usePref(PREF.onlyProject, false);
   const filtering = onlyProject && !!projectCwd;
   return (
-    <div className="relative flex shrink-0 flex-col gap-1.5 px-3 pb-2">
-      <nav aria-label="Sidebar" data-sidebar-hover-group className="flex flex-col gap-0.5 pb-1">
+    <div className="relative flex shrink-0 flex-col gap-1.5 px-3 pb-1.5">
+      <nav aria-label="Sidebar" data-sidebar-hover-group className="flex flex-col gap-0.5">
         <NavRow label="New thread" current={composing} onClick={() => startNewThreadFromContext()}>
           <SquarePen size={14} />
         </NavRow>
@@ -110,7 +110,7 @@ export function SidebarToolbar() {
         </NavRow>
       </nav>
       {/* A hairline sets the actions apart from the list under them. */}
-      <div aria-hidden className={SIDEBAR_RULE} />
+      <div aria-hidden className={cx("h-px shrink-0", SIDEBAR_RULE)} />
       {filtering && (
         <div className="flex min-w-0 items-center">
           <span className="inline-flex h-6 min-w-0 items-center gap-1 rounded-full bg-accent/12 pr-1 pl-3 text-caption text-accent">
@@ -144,7 +144,7 @@ export function ThreadSectionLabel({
 }) {
   return (
     <div
-      className={cx("flex h-8 w-full items-center gap-2 pr-2", SIDEBAR_TEXT_COLUMN, SIDEBAR_SECTION_LABEL)}
+      className={cx("flex h-7 w-full items-center gap-2 pr-2", SIDEBAR_TEXT_COLUMN, SIDEBAR_SECTION_LABEL)}
     >
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {threads && (

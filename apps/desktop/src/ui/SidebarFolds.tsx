@@ -43,7 +43,7 @@ export function ShelfHeader({
       onClick={onToggle}
       aria-expanded={open}
       className={cx(
-        "group/h flex h-8 w-full items-center gap-2 px-2 rounded-lg text-left hover:bg-fill-subtle hover:text-fg",
+        "group/h flex h-[34px] w-full items-center gap-2 px-2 rounded-lg text-left hover:bg-fill-subtle hover:text-fg",
         SIDEBAR_SECTION_LABEL,
       )}
     >
