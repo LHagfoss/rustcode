@@ -469,7 +469,9 @@ that change use `tabular`.
   matter of course: every frame of it reflows the transcript, so a slot's
   `width`, `height`, `top` or grid rows only change on the one animation that
   is about the slot opening or closing — the right panel docking in and out,
-  which runs 200ms `--ease-snappy` (`ui/RightPanel.tsx`), and the composer's
+  which runs 200ms `--ease-snappy` (`ui/RightPanel.tsx`), the sidebar hiding
+  and showing (220ms, `.rc-sidebar-slot`, in step with its surface's slide and
+  the header's inset, so the chat glides with it), and the composer's
   field gaining or losing a line, which the pinned transcript follows. Every
   other width a panel takes — a tab switching it, the window resizing it down,
   the end of a drag — is committed with the transition off in the same frame,

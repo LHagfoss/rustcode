@@ -35,11 +35,12 @@ export const SIDEBAR_ROW_LIFTED = "shadow-1";
  * of the reader. Both take the title from `rowTitleTint` and the mark from `rowMarkTint`.
  *
  * One weight for every title, whatever the thread is doing: its status word says that. The open
- * row reads strong; a compact row recedes until it is opened, and a detailed row keeps its weight.
+ * row reads strong; a compact row recedes until it is hovered or opened, at the 13px of the project
+ * header above it, and a detailed row keeps its weight.
  */
 export function rowTitleTint(compact: boolean, lit: boolean): string {
   return compact
-    ? cx("min-w-0 flex-1 truncate text-body", lit ? "text-fg" : "text-fg-muted")
+    ? cx("min-w-0 flex-1 truncate text-callout", lit ? "text-fg" : "text-fg-muted group-hover:text-fg")
     : "min-w-0 flex-1 truncate text-body font-medium text-fg";
 }
 
