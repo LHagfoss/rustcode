@@ -298,6 +298,42 @@
   margin-left: 8px;
 }
 
+/* Hiding or showing the sidebar: its slot, the card beside it and the header's left edge move
+   together over the surface's own slide, so the chat glides instead of jumping a column. */
+.rc-sidebar-slot {
+  transition: width 220ms var(--ease-snappy);
+}
+
+.rc-sidebar-slot + .rc-main-panel,
+.rc-header-inset {
+  transition:
+    margin-left 220ms var(--ease-snappy),
+    padding-left 220ms var(--ease-snappy);
+}
+
+.rc-cluster-in {
+  animation: rc-cluster-in 220ms var(--ease-snappy);
+}
+
+@keyframes rc-cluster-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rc-sidebar-slot,
+  .rc-sidebar-slot + .rc-main-panel,
+  .rc-header-inset {
+    transition: none;
+  }
+
+  .rc-cluster-in {
+    animation: none;
+  }
+}
+
 :root[data-chat-width="wide"] {
   --rc-chat-content-max-width: 72rem;
 }
@@ -2197,9 +2233,9 @@
   translate: var(--rc-peek-offset) 0;
   opacity: 0;
   transition:
-    translate 200ms var(--ease-snappy),
-    opacity 200ms var(--ease-snappy),
-    visibility 200ms;
+    translate 220ms var(--ease-snappy),
+    opacity 220ms var(--ease-snappy),
+    visibility 220ms;
 }
 
 .rc-edge-peek-left > .rc-edge-peek-surface {

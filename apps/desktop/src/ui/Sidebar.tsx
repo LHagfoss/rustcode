@@ -4,7 +4,6 @@ import {
   Suspense,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -336,9 +335,10 @@ export function Sidebar() {
     writeStorage("rustcode.sidebar.childrenOpen", null);
   }, []);
   const [width, setWidth] = useSidebarWidth();
-  // The slot takes its new width at once, so the transcript reflows once per toggle, not every
-  // frame (docs/design.md › Motion). The column beside it then slides from where it was with a
-  // transform, in step with the sidebar's own slide, so the sidebar pushes the content along.
+  const [resizing, setResizing] = useState(false);
+  // Hiding or showing the sidebar glides its slot's width (`.rc-sidebar-slot`), like the right
+  // panel docking: the card beside it narrows with it, so the centred chat moves half as far and
+  // never re-centres in one frame (docs/design.md › Motion). A drag commits its width unanimated.
   const slot = useRef<HTMLElement>(null);
   // Folders dragged from the file manager onto the sidebar become projects (issue 3608). The drag
   // is the window's, not the list's: a thread row being reordered is a pointer drag inside the
@@ -360,18 +360,6 @@ export function Sidebar() {
       stop?.();
     };
   }, []);
-  const shown = useRef(!hidden);
-  useLayoutEffect(() => {
-    if (shown.current === !hidden) return;
-    shown.current = !hidden;
-    const column = slot.current?.nextElementSibling;
-    if (!column || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const from = hidden ? width : -width;
-    column.animate([{ transform: `translateX(${from}px)` }, { transform: "translateX(0)" }], {
-      duration: 200,
-      easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
-    });
-  }, [hidden, width]);
   const dragging = useRef(false);
   const now = useClock();
   const [settledShown, setSettledShown] = useState(SHELF_FIRST);
@@ -1071,11 +1059,13 @@ export function Sidebar() {
   // (`useSidebarWidth`); a double-click on that edge puts the default back.
   const onResize = (e: React.PointerEvent) => {
     dragging.current = true;
+    setResizing(true);
     const startX = e.clientX;
     const start = width;
     const move = (ev: PointerEvent) => setWidth(Math.min(MAX, Math.max(MIN, start + ev.clientX - startX)));
     const up = () => {
       dragging.current = false;
+      setResizing(false);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
     };
@@ -1158,7 +1148,11 @@ export function Sidebar() {
       aria-label="Threads"
       data-focus-area="threads"
       // Not clipped: while it slides out of a slot already 0 wide, the column beside it covers it.
-      className={cx("relative flex shrink-0 flex-col", hidden && "rc-edge-peek rc-edge-peek-left")}
+      className={cx(
+        "relative flex shrink-0 flex-col",
+        !resizing && "rc-sidebar-slot",
+        hidden && "rc-edge-peek rc-edge-peek-left",
+      )}
       style={{ width: hidden ? 0 : width }}
     >
       {hidden && <span aria-hidden className="rc-edge-peek-handle" />}

@@ -3,7 +3,8 @@ import { SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 
 /**
  * The fill of the open or hovered row: one layer over the nav rows and the thread list that
- * slides between them, follows the list as it scrolls and is clipped to it.
+ * follows the list as it scrolls and is clipped to it. The open row's fill slides between rows;
+ * the hover fill lands under the pointer at once, since one that trails it reads as lag.
  */
 export function SidebarSelection({ hover = false }: { hover?: boolean }) {
   const highlight = useRef<HTMLSpanElement>(null);
@@ -119,7 +120,7 @@ export function SidebarSelection({ hover = false }: { hover?: boolean }) {
       ref={highlight}
       hidden
       aria-hidden
-      className={`pointer-events-none absolute top-0 left-0 ${SIDEBAR_ROW_RADIUS} ${hover ? "bg-fill duration-100" : "bg-fill-strong duration-150"} motion-safe:data-[sliding=true]:transition-[transform,width,height] ease-snappy`}
+      className={`pointer-events-none absolute top-0 left-0 ${SIDEBAR_ROW_RADIUS} ${hover ? "bg-fill" : "bg-fill-strong duration-150 motion-safe:data-[sliding=true]:transition-[transform,width,height] ease-snappy"}`}
     />
   );
 }
