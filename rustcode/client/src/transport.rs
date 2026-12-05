@@ -200,6 +200,19 @@ pub fn is_tls(address: &str) -> bool {
         .is_some_and(|(scheme, _)| matches!(scheme.to_ascii_lowercase().as_str(), "wss" | "https"))
 }
 
+/// A TLS handshake the other end answered and failed: it spoke plain, or
+/// showed another certificate than the pin. A dial that never reached it
+/// (refused, no route, a timeout) is a network failure instead, and says so
+/// rather than sending the owner to pair again.
+#[derive(Debug)]
+struct HandshakeRefused(String);
+
+impl std::fmt::Display for HandshakeRefused {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "the TLS handshake with {} failed", self.0)
+    }
+}
+
 /// An open WebSocket to a machine's gateway, before or after authentication.
 pub struct Connection {
     socket: Socket,
@@ -267,8 +280,14 @@ impl Connection {
         }
         Self::open_secured(address, timeout, Security::Pinned(fingerprint))
             .await
-            .with_context(|| {
-                format!("{address} did not answer with {expected}, so nothing was sent{hint}")
+            .map_err(|error| {
+                if error.downcast_ref::<HandshakeRefused>().is_some() {
+                    error.context(format!(
+                        "{address} did not answer with {expected}, so nothing was sent{hint}"
+                    ))
+                } else {
+                    error
+                }
             })
     }
 
@@ -309,7 +328,9 @@ impl Connection {
                 let tls = tokio::time::timeout(timeout, connector.connect(name, socket))
                     .await
                     .with_context(|| format!("{address} did not finish the TLS handshake in time"))?
-                    .with_context(|| format!("the TLS handshake with {address} failed"))?;
+                    .map_err(|error| {
+                        anyhow::Error::new(error).context(HandshakeRefused(address.to_owned()))
+                    })?;
                 Box::new(tls)
             }
             None => Box::new(socket),
@@ -885,6 +906,60 @@ mod tests {
         .err()
         .expect("an unverifiable server is refused");
         assert!(format!("{error:#}").contains("TLS handshake"), "{error:#}");
+        server.abort();
+    }
+
+    /// A pinned dial that reaches nothing is a network failure, not a
+    /// certificate one: the owner is not sent to pair again for a machine
+    /// that is only off or on another network.
+    #[tokio::test]
+    async fn a_pinned_dial_that_reaches_nothing_does_not_blame_the_certificate() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        drop(listener);
+        let error = Connection::open_pinned(
+            &address,
+            &"00".repeat(32),
+            "the certificate saved for this machine",
+            "; if RustCode there was reinstalled, pair again",
+            Duration::from_secs(5),
+        )
+        .await
+        .err()
+        .expect("nothing listens there");
+        let message = format!("{error:#}");
+        assert!(message.contains("could not connect"), "{message}");
+        assert!(!message.contains("certificate"), "{message}");
+        assert!(!message.contains("pair again"), "{message}");
+    }
+
+    /// A pinned dial the other end answers in the clear is the certificate's
+    /// refusal, with what to do about it.
+    #[tokio::test]
+    async fn a_pinned_dial_answered_in_the_clear_blames_the_certificate() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            use tokio::io::AsyncWriteExt;
+            let _ = stream.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n").await;
+        });
+        let error = Connection::open_pinned(
+            &address,
+            &"00".repeat(32),
+            "the certificate saved for this machine",
+            "; if RustCode there was reinstalled, pair again",
+            Duration::from_secs(5),
+        )
+        .await
+        .err()
+        .expect("a plain answer is refused");
+        let message = format!("{error:#}");
+        assert!(
+            message.contains("certificate saved for this machine"),
+            "{message}"
+        );
+        assert!(message.contains("pair again"), "{message}");
         server.abort();
     }
 

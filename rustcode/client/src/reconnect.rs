@@ -157,6 +157,18 @@ pub fn slept(monotonic: Duration, wall: Duration) -> bool {
     wall > monotonic.saturating_add(SLEEP_GAP)
 }
 
+/// How long a gateway keeps a connection it hears nothing on before closing
+/// it with `idle_timeout` (`GatewayConfig::idle_timeout` in the engine).
+pub const GATEWAY_IDLE_TIMEOUT: Duration = Duration::from_secs(90);
+
+/// Whether this computer slept through a wait for longer than the machine
+/// keeps a quiet connection. The socket it holds was then closed at the other
+/// end while this one could not hear it, so pinging it only spends
+/// [`answer_deadline`] before reconnecting; reconnect at once instead.
+pub fn slept_past_gateway_idle(monotonic: Duration, wall: Duration) -> bool {
+    wall > monotonic.saturating_add(GATEWAY_IDLE_TIMEOUT)
+}
+
 /// How long a check of a forwarded port waits for its listener. On this
 /// computer's own loopback a listener answers at once or not at all.
 pub const FORWARD_CHECK_TIMEOUT: Duration = Duration::from_secs(1);
@@ -265,6 +277,7 @@ impl Cause {
             | ErrorCode::RateLimited
             | ErrorCode::ConnectRateLimited
             | ErrorCode::ShuttingDown => Self::Busy,
+            ErrorCode::IdleTimeout => Self::Dropped,
             _ => Self::Rejected,
         }
     }
@@ -324,6 +337,23 @@ mod tests {
         // Silence is judged against the gateway's 30 s ping, with room for two
         // lost ones.
         assert!(SILENCE_LIMIT > Duration::from_secs(60));
+    }
+
+    #[test]
+    fn a_sleep_longer_than_the_gateway_keeps_a_quiet_link_reconnects_at_once() {
+        let minute = Duration::from_secs(60);
+        assert!(!slept_past_gateway_idle(minute, minute));
+        let nap = minute + Duration::from_secs(60);
+        assert!(slept(minute, nap));
+        assert!(!slept_past_gateway_idle(minute, nap));
+        let night = minute + Duration::from_secs(8 * 3600);
+        assert!(slept_past_gateway_idle(minute, night));
+    }
+
+    #[test]
+    fn a_link_the_gateway_closed_for_idling_is_dropped_not_refused() {
+        assert_eq!(Cause::of_code(ErrorCode::IdleTimeout), Cause::Dropped);
+        assert!(!Cause::Dropped.reachable());
     }
 
     #[test]
