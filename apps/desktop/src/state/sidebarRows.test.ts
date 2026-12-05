@@ -8,6 +8,7 @@ import {
   isNestedKey,
   keepListed,
   listedPicks,
+  listSpread,
   nestedKey,
   nextRow,
   type OrderKey,
@@ -601,10 +602,24 @@ describe("the compact row's leading mark", () => {
     expect(rowStatus({ running: true, back: true })?.kind).toBe("working");
   });
 
-  test("leaves waiting, review and quiet rows without a dot", () => {
+  test("leads a waiting row with its own mark, and review and quiet rows with none", () => {
     const waiting = { label: "1 delegate", title: "" };
-    expect(compactMark(rowStatus({ running: false, waiting }))).toBeUndefined();
+    expect(compactMark(rowStatus({ running: false, waiting }))).toBe("waiting");
     expect(compactMark(rowStatus({ running: false, review: true }))).toBeUndefined();
     expect(compactMark(rowStatus({ running: false }))).toBeUndefined();
+  });
+
+  test("a list of one project and one machine lets rows drop both", () => {
+    expect(listSpread([])).toEqual({ oneProject: true, oneMachine: true });
+    expect(
+      listSpread([
+        { project: "rustcode", host: "vps" },
+        { project: "rustcode", host: "vps" },
+      ]),
+    ).toEqual({ oneProject: true, oneMachine: true });
+    expect(listSpread([{ project: "rustcode", host: "vps" }, { project: "paral-x" }])).toEqual({
+      oneProject: false,
+      oneMachine: false,
+    });
   });
 });
