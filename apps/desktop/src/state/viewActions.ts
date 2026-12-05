@@ -384,7 +384,12 @@ export function openSettings(
   dismissOverlays();
   const next = settingsSection(section);
   if (next) writeStorage("rustcode.settingsSection", next);
-  set({ settings: next, settingsMachine: null, switcherOpen: false });
+  set({
+    settings: next,
+    settingsMachine: null,
+    settingsNavTick: get().settingsNavTick + 1,
+    switcherOpen: false,
+  });
 }
 
 /** Opens Settings on a page and scrolls to one of its rows, named by its search-index title. */

@@ -45,9 +45,10 @@ import { useScopeMachines } from "../state/settingsScope";
 import { askConfirm, useApp } from "../state/store";
 import { LOCAL_HOST } from "../state/threadKeys";
 import { HarnessIcon } from "./HarnessIcon";
-import { Globe, Plug } from "./icons";
+import { Globe, History, Plug, Terminal } from "./icons";
 import { AgentTile, LevelPoints, SignInCard } from "./OutsideSignIn";
 import { copyText, cx, Switch } from "./primitives";
+import { SettingsSubpages } from "./SettingsSubpages";
 import { Action, Chip, fieldClass, Group, Loading, Row, Select } from "./settingsKit";
 
 const SCOPE_OPTIONS = OUTSIDE_SCOPES.map((scope) => ({ value: scope, label: SCOPE_LABEL[scope] }));
@@ -167,7 +168,90 @@ export function OutsideAgentsPage() {
 
   const where = remote ? (machineName ?? "that machine") : "this computer";
   return (
-    <>
+    <SettingsSubpages
+      title="Outside agents"
+      pages={[
+        {
+          title: "Hosted agents",
+          description: "Connect ChatGPT, Claude and other hosted agents over HTTPS.",
+          icon: Globe,
+          summary: status.publicUrl ? "Ready" : "Needs URL",
+          content: <HostedGroup host={host} status={status} where={where} />,
+        },
+        ...(!remote
+          ? [
+              {
+                title: "Local apps & connection details",
+                description: "Create a local token, copy the HTTP URL or stdio command.",
+                icon: Terminal,
+                content: (
+                  <>
+                    <ConnectGroup
+                      full={status.grants.length >= status.maxGrants}
+                      disabled={!status.available}
+                      created={created}
+                      onCreated={setCreated}
+                    />
+                    <Group title="Connection details" hint="For an app on this computer you set up by hand.">
+                      <Row
+                        title="HTTP connection URL"
+                        subtitle={
+                          status.httpUrl ?? "HTTP endpoint is not running. Restart RustCode to try again."
+                        }
+                        status={
+                          status.httpUrl
+                            ? "For apps using Streamable HTTP and OAuth on this computer."
+                            : undefined
+                        }
+                      >
+                        {status.httpUrl && (
+                          <Action onClick={() => void copyText(status.httpUrl ?? "")}>Copy URL</Action>
+                        )}
+                      </Row>
+                      <Row title="Stdio command" subtitle={status.command}>
+                        <Action onClick={() => void copyText(status.command)}>Copy command</Action>
+                      </Row>
+                    </Group>
+                  </>
+                ),
+              },
+            ]
+          : []),
+        {
+          title: "Recent activity",
+          description: "Audit log of recent tool calls from connected apps.",
+          icon: History,
+          summary: status.recent.length === 0 ? "None" : `${status.recent.length} recent`,
+          content: (
+            <Group
+              setting="Recent activity"
+              hint="Who called which tool and how it ended. Arguments and answers are not kept."
+            >
+              {status.recent.length === 0 ? (
+                <Row title="Nothing yet" subtitle="Calls from connected apps appear here." />
+              ) : (
+                status.recent
+                  .slice(0, 12)
+                  .map((call, index) => (
+                    <Row
+                      key={`${call.at}-${index}`}
+                      title={`${call.clientName} · ${call.tool}`}
+                      subtitle={`${new Date(call.at).toLocaleString()}${call.detail ? ` · ${call.detail}` : ""}`}
+                      badge={
+                        <Chip
+                          tone={call.outcome === "ok" ? "ok" : call.outcome === "denied" ? "bad" : "warn"}
+                        >
+                          {outcomeLabel(call.outcome)}
+                        </Chip>
+                      }
+                    />
+                  ))
+              )}
+            </Group>
+          ),
+        },
+      ]}
+    >
       {picker}
       {!status.available && (
         <Group title="Not available here">
@@ -200,67 +284,17 @@ export function OutsideAgentsPage() {
           ))}
         </Group>
       )}
-      <HostedGroup host={host} status={status} where={where} />
       <Group
         title="Connected apps"
         hint="Read-only apps never ask. Above that, each change is put to you first unless you turn that off for the app."
       >
         {status.grants.length === 0 ? (
-          <Row title="No app is connected" subtitle="Connect one above or below." />
+          <Row title="No app is connected" subtitle="Connect a hosted or local app below." />
         ) : (
           status.grants.map((grant) => <GrantRow key={grant.id} grant={grant} host={host} />)
         )}
       </Group>
-      {!remote && (
-        <>
-          <ConnectGroup
-            full={status.grants.length >= status.maxGrants}
-            disabled={!status.available}
-            created={created}
-            onCreated={setCreated}
-          />
-          <Group title="Connection details" hint="For an app on this computer you set up by hand.">
-            <Row
-              title="HTTP connection URL"
-              subtitle={status.httpUrl ?? "HTTP endpoint is not running. Restart RustCode to try again."}
-              status={
-                status.httpUrl ? "For apps using Streamable HTTP and OAuth on this computer." : undefined
-              }
-            >
-              {status.httpUrl && (
-                <Action onClick={() => void copyText(status.httpUrl ?? "")}>Copy URL</Action>
-              )}
-            </Row>
-            <Row title="Stdio command" subtitle={status.command}>
-              <Action onClick={() => void copyText(status.command)}>Copy command</Action>
-            </Row>
-          </Group>
-        </>
-      )}
-      <Group
-        title="Recent activity"
-        hint="Who called which tool and how it ended. Arguments and answers are not kept."
-      >
-        {status.recent.length === 0 ? (
-          <Row title="Nothing yet" subtitle="Calls from connected apps appear here." />
-        ) : (
-          status.recent
-            .slice(0, 12)
-            .map((call, index) => (
-              <Row
-                key={`${call.at}-${index}`}
-                title={`${call.clientName} · ${call.tool}`}
-                subtitle={`${new Date(call.at).toLocaleString()}${call.detail ? ` · ${call.detail}` : ""}`}
-                badge={
-                  <Chip tone={call.outcome === "ok" ? "ok" : call.outcome === "denied" ? "bad" : "warn"}>
-                    {outcomeLabel(call.outcome)}
-                  </Chip>
-                }
-              />
-            ))
-        )}
-      </Group>
-    </>
+    </SettingsSubpages>
   );
 }
 

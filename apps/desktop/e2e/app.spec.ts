@@ -48,7 +48,7 @@ test("finds a thread with the command palette", async ({ page }) => {
 test("opens Settings", async ({ page }) => {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Settings sections" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Notifications" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Notifications/ })).toBeVisible();
 });
 
 test("the command palette keeps Tab inside and closes on a click outside", async ({ page }) => {

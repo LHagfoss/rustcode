@@ -19,10 +19,15 @@ import {
   bindingProblem,
   commandHint,
   formatBinding,
+  type ShortcutGroup,
 } from "../lib/keys";
 import { resetShortcut, setShortcut, toast, useApp } from "../state/store";
+import { Keyboard } from "./icons";
 import { cx, Kbd } from "./primitives";
+import { SettingsSubpages } from "./SettingsSubpages";
 import { Group, Row } from "./settingsKit";
+
+const REMAPPABLE_GROUPS: readonly ShortcutGroup[] = ["Threads", "App", "View", "Text"];
 
 export function ShortcutsPage() {
   const overrides = useApp((s) => s.shortcuts);
@@ -63,43 +68,76 @@ export function ShortcutsPage() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [recording, stop]);
 
+  const remappable = APP_COMMANDS.filter((command) => command.remappable);
+  const fixed = APP_COMMANDS.filter((command) => !command.remappable);
+
   return (
-    <>
-      <Group
-        title="Shortcuts"
-        footer="Click a key to change it, then press the new combination. Esc leaves it as it was."
-        hint="A shortcut needs a modifier unless it is a function key or one of the thread list's marking keys. A key another command answers moves here, and that command is left with none."
-      >
-        {APP_COMMANDS.filter((command) => command.remappable).map((command) => (
-          <ShortcutRow
-            key={command.id}
-            command={command}
-            overrides={overrides}
-            recording={recording === command.id}
-            problem={recording === command.id ? problem : null}
-            onToggle={() => {
-              if (recording === command.id) {
-                stop();
-                return;
-              }
-              setProblem(null);
-              setRecording(command.id);
-            }}
-            onReset={() => {
-              stop();
-              tellMoved(command.binding, resetShortcut(command.id));
-            }}
-          />
-        ))}
-      </Group>
-      <Group title="While typing" hint="The message box and approvals keep these; they cannot be changed.">
-        {APP_COMMANDS.filter((command) => !command.remappable).map((command) => (
-          <Row key={command.id} title={command.label}>
-            <Kbd>{commandHint(command.binding, command)}</Kbd>
-          </Row>
-        ))}
-      </Group>
-    </>
+    <SettingsSubpages
+      title="Keyboard"
+      pages={[
+        {
+          title: "While typing",
+          description: "Fixed shortcuts used in the message box and approval cards.",
+          icon: Keyboard,
+          summary: `${fixed.length} fixed`,
+          content: (
+            <Group
+              setting="While typing"
+              footer="The message box and approvals keep these; they cannot be changed."
+            >
+              {fixed.map((command) => (
+                <Row key={command.id} title={command.label}>
+                  <Kbd>{commandHint(command.binding, command)}</Kbd>
+                </Row>
+              ))}
+            </Group>
+          ),
+        },
+      ]}
+    >
+      {REMAPPABLE_GROUPS.map((group, index) => {
+        const items = remappable.filter((command) => command.group === group);
+        if (!items.length) return null;
+        return (
+          <Group
+            key={group}
+            title={group}
+            footer={
+              index === 0
+                ? "Click a key to change it, then press the new combination. Esc leaves it as it was."
+                : undefined
+            }
+            hint={
+              index === 0
+                ? "A shortcut needs a modifier unless it is a function key or one of the thread list's marking keys. A key another command answers moves here, and that command is left with none."
+                : undefined
+            }
+          >
+            {items.map((command) => (
+              <ShortcutRow
+                key={command.id}
+                command={command}
+                overrides={overrides}
+                recording={recording === command.id}
+                problem={recording === command.id ? problem : null}
+                onToggle={() => {
+                  if (recording === command.id) {
+                    stop();
+                    return;
+                  }
+                  setProblem(null);
+                  setRecording(command.id);
+                }}
+                onReset={() => {
+                  stop();
+                  tellMoved(command.binding, resetShortcut(command.id));
+                }}
+              />
+            ))}
+          </Group>
+        );
+      })}
+    </SettingsSubpages>
   );
 }
 

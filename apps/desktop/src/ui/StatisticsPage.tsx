@@ -364,7 +364,7 @@ export function StatisticsPage() {
             formatPoint={(active) => (active ? "active" : "no turns")}
           />
         </div>
-        <div className="mt-2 max-w-[70ch] px-3 text-caption text-fg-faint sm:px-4">
+        <div className="mt-2 max-w-[70ch] px-3 text-caption text-fg-muted sm:px-4">
           <UsageFootnote
             totals={totals}
             cost={usage.total}
@@ -561,12 +561,12 @@ function PlanLimits({ names }: { names: Map<string, string> }) {
                   {plan.name ?? (plan.harness ? (names.get(plan.harness) ?? plan.harness) : plan.source)}
                 </span>
                 {plan.plan && (
-                  <span className="shrink-0 text-caption text-fg-faint capitalize">{plan.plan}</span>
+                  <span className="shrink-0 text-caption text-fg-muted capitalize">{plan.plan}</span>
                 )}
                 {plan.stale && <Chip tone="warn">stale</Chip>}
                 {old && !plan.stale && <Chip tone="warn">not read lately</Chip>}
                 {plan.fetchedAt !== undefined && (
-                  <span className="shrink-0 text-caption text-fg-faint">
+                  <span className="shrink-0 text-caption text-fg-muted">
                     read {relativeAge(plan.fetchedAt, now)}
                   </span>
                 )}
@@ -598,7 +598,7 @@ function ThreadRow({ thread, harness }: { thread: ThreadTotal; harness: string }
         <span className="flex min-w-0 items-center gap-2">
           <HarnessIcon id={thread.harness} name={harness} size={13} />
           <span className="truncate">{thread.title}</span>
-          {thread.unlinked && <span className="shrink-0 text-caption text-fg-faint">unlinked</span>}
+          {thread.unlinked && <span className="shrink-0 text-caption text-fg-muted">unlinked</span>}
         </span>
       }
       subtitle={`${harness} · own ${own} in+out${
@@ -611,7 +611,7 @@ function ThreadRow({ thread, harness }: { thread: ThreadTotal; harness: string }
           <div className="font-medium text-body tabular">{tokensLabel(total)}</div>
         </Tooltip>
         <Tooltip label={costExact(thread.cost)}>
-          <div className="text-caption text-fg-faint tabular">{costLine(thread.cost)}</div>
+          <div className="text-caption text-fg-muted tabular">{costLine(thread.cost)}</div>
         </Tooltip>
       </div>
     </Row>

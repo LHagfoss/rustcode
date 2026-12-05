@@ -34,9 +34,11 @@ import {
 import { remainingPairingSeconds } from "../state/remotePairing";
 import { remoteSummary } from "../state/remoteSummary";
 import { askConfirm, errorText, toast, useApp } from "../state/store";
+import { Globe } from "./icons";
 import { copyText, cx, Spinner, Switch } from "./primitives";
 import { ConnectRequestsGroup, RevokeDeviceAction } from "./RemoteConnect";
 import { ServerProblems } from "./ServerProblems";
+import { SettingsSubpages } from "./SettingsSubpages";
 import { Action, Chip, Group, Row, SettingsHeaderActions } from "./settingsKit";
 
 /** The page keeps itself current while it is open: pairing counts down in the engine. */
@@ -160,6 +162,14 @@ export function RemoteAccessPage() {
 
   const summary = remoteSummary(remote, server, remoteError);
 
+  const routesSummary = server?.installed
+    ? server.running
+      ? "Server running"
+      : "Server stopped"
+    : enabled
+      ? "Gateway on"
+      : "Off";
+
   return (
     <>
       <SettingsHeaderActions>
@@ -168,183 +178,201 @@ export function RemoteAccessPage() {
           Pair device
         </Action>
       </SettingsHeaderActions>
-      <Group title="This computer">
-        <Row
-          title={summary.title}
-          subtitle={summary.detail}
-          badge={<Chip tone={summary.tone}>{summary.label}</Chip>}
-        >
-          {summary.address && (
-            <Action aria-label="Copy the gateway address" onClick={() => void copyText(summary.address!)}>
-              Copy address
-            </Action>
-          )}
-          {remote !== null && (
-            <Switch
-              label="Remote access"
-              checked={enabled}
-              disabled={unavailable || busy !== null || pending}
-              onChange={toggle}
-            />
-          )}
-        </Row>
-        {(unavailable || expired) && (
-          <Row
-            title={unavailable ? "Remote access is not available here" : "The pairing code expired"}
-            subtitle={
-              unavailable
-                ? "This host does not build the remote gateway."
-                : expiredCodeCopy(pairing?.lastChallengeReached, gateway?.advertisedAddress)
-            }
-          />
-        )}
-      </Group>
-
-      {phonePairing.phase === "paired" ? (
-        <Group title="Pairing">
-          <div className="flex flex-wrap items-center gap-3 px-4 py-4">
-            <Chip tone="ok">Paired</Chip>
-            <p className="m-0 min-w-0 flex-1 text-callout text-fg">
-              <span className="font-medium">{phonePairing.name}</span> can now open the shared threads.
-            </p>
-            <Action disabled={busy !== null} onClick={pair}>
-              Pair device
-            </Action>
-          </div>
-        </Group>
-      ) : (
-        (offer || pending || pairingError) && (
-          <Group title="Pairing">
-            <PairingCard
-              offer={offer}
-              pairing={pairing}
-              // The request itself can wait for the gateway: say so from the press.
-              pending={pending}
-              error={pairingError}
-              now={now}
-              expiresAt={active?.expiresAt}
-              overdue={phonePairing.phase === "asking" && now - phonePairing.askedAt > PAIR_DEADLINE_MS}
-              busy={pending}
-              onRenew={startPair}
-              onStop={() => toggle(false)}
-              onDismiss={dismissRemoteChallenge}
-            />
-          </Group>
-        )
-      )}
-
-      <ConnectRequestsGroup />
-
-      {refused.length > 0 && <RefusedConnectionsGroup refused={refused} />}
-
-      <Group
-        title={`Paired devices · ${devices.length}`}
-        hint="A pairing stays until you revoke it here, so a device does not have to pair again. Revoke disconnects it at once."
-      >
-        {devices.length ? (
-          devices.map((device) => (
-            <Row
-              key={device.id}
-              title={
-                <>
-                  {device.name}
-                  <Chip tone={device.connected ? "ok" : "idle"}>
-                    {device.connected ? "Connected" : "Paired"}
-                  </Chip>
-                  {device.connected &&
-                    distinctConnectionRoutes(device.routes).map((route) => (
-                      <Chip
-                        key={`${route.localAddress}-${route.path}`}
-                        tone={connectionRouteTone(route)}
-                        title={`${device.name} connects inbound to this computer at ${route.localAddress}`}
-                      >
-                        {connectionRouteLabel(route)}
-                      </Chip>
-                    ))}
-                </>
-              }
-              subtitle={`${deviceLabel(device.kind, device.platform)} · ${lastSeenLabel(device, now)}`}
-            >
-              <RevokeDeviceAction device={device} />
-            </Row>
-          ))
-        ) : (
-          <Row
-            title="No devices paired yet"
-            subtitle="Scan the QR code or enter the eight-digit code on your phone to pair it."
-          />
-        )}
-      </Group>
-
-      <Group
-        title="Routes"
-        hint="Your phone tries these addresses in order and keeps using the first that answers. Plain LAN traffic is authenticated but not encrypted: prefer the VPN or host name."
-      >
-        <Row
-          title="RustCode server"
-          subtitle="Keeps this computer reachable with the app closed. Starts when you log in."
-          status={<ServerProblems problems={server?.problems} />}
-        >
-          {server === null ? null : server.installed ? (
-            <Chip tone={server.running ? "ok" : "warn"}>{server.running ? "Running" : "Not running"}</Chip>
-          ) : (
-            <Action disabled={busy !== null || pending || installing} onClick={() => void installServer()}>
-              {installing ? <Spinner /> : null}
-              Install
-            </Action>
-          )}
-        </Row>
-        <Row
-          title="Gateway address"
-          subtitle="What a phone on this network dials. The terminal's /remote status shows it too."
-          status={
-            gateway?.advertisedAddress ? (
-              <span>
-                <span className="font-mono">{gateway.advertisedAddress}</span>
-                {gateway.connected && gateway.connectedDevices.length > 0
-                  ? ` · ${gateway.connectedDevices.length} device${gateway.connectedDevices.length === 1 ? "" : "s"} connected`
-                  : ""}
-                {gateway.loopbackOnly ? " · this computer only" : ""}
-              </span>
-            ) : enabled ? (
-              "The gateway has not announced an address yet."
-            ) : (
-              "The gateway is not running."
-            )
-          }
-        />
-        {gateway?.routes && gateway.routes.length > 0 ? (
-          gateway.routes.map((route) => (
-            <Row
-              key={route.address}
-              title={
-                <>
-                  {routeLabel(route)}
-                  {route.address === gateway.advertisedAddress && <Chip tone="ok">Advertised</Chip>}
-                </>
-              }
-              subtitle={routeHint(route)}
-              status={<span className="font-mono">{route.address}</span>}
-            >
-              <Action
-                aria-label={`Copy the route ${route.address}`}
-                onClick={() => void copyText(route.address)}
+      <SettingsSubpages
+        title="Remote access"
+        pages={[
+          {
+            title: "Server & routes",
+            description: "Background server status, gateway address and network routes.",
+            icon: Globe,
+            summary: routesSummary,
+            content: (
+              <Group
+                title="Routes"
+                hint="Your phone tries these addresses in order and keeps using the first that answers. Plain LAN traffic is authenticated but not encrypted: prefer the VPN or host name."
               >
-                Copy
-              </Action>
-            </Row>
-          ))
-        ) : (
+                <Row
+                  title="RustCode server"
+                  subtitle="Keeps this computer reachable with the app closed. Starts when you log in."
+                  status={<ServerProblems problems={server?.problems} />}
+                >
+                  {server === null ? null : server.installed ? (
+                    <Chip tone={server.running ? "ok" : "warn"}>
+                      {server.running ? "Running" : "Not running"}
+                    </Chip>
+                  ) : (
+                    <Action
+                      disabled={busy !== null || pending || installing}
+                      onClick={() => void installServer()}
+                    >
+                      {installing ? <Spinner /> : null}
+                      Install
+                    </Action>
+                  )}
+                </Row>
+                <Row
+                  title="Gateway address"
+                  subtitle="What a phone on this network dials. The terminal's /remote status shows it too."
+                  status={
+                    gateway?.advertisedAddress ? (
+                      <span>
+                        <span className="font-mono">{gateway.advertisedAddress}</span>
+                        {gateway.connected && gateway.connectedDevices.length > 0
+                          ? ` · ${gateway.connectedDevices.length} device${gateway.connectedDevices.length === 1 ? "" : "s"} connected`
+                          : ""}
+                        {gateway.loopbackOnly ? " · this computer only" : ""}
+                      </span>
+                    ) : enabled ? (
+                      "The gateway has not announced an address yet."
+                    ) : (
+                      "The gateway is not running."
+                    )
+                  }
+                />
+                {gateway?.routes && gateway.routes.length > 0 ? (
+                  gateway.routes.map((route) => (
+                    <Row
+                      key={route.address}
+                      title={
+                        <>
+                          {routeLabel(route)}
+                          {route.address === gateway.advertisedAddress && <Chip tone="ok">Advertised</Chip>}
+                        </>
+                      }
+                      subtitle={routeHint(route)}
+                      status={<span className="font-mono">{route.address}</span>}
+                    >
+                      <Action
+                        aria-label={`Copy the route ${route.address}`}
+                        onClick={() => void copyText(route.address)}
+                      >
+                        Copy
+                      </Action>
+                    </Row>
+                  ))
+                ) : (
+                  <Row
+                    title="No route yet"
+                    subtitle={
+                      enabled
+                        ? "The gateway has not announced an address a phone can dial. Give it a LAN or NetBird address (docs/remote.md › Automatic address selection)."
+                        : "Pair a device to start the gateway and announce this computer's addresses."
+                    }
+                  />
+                )}
+              </Group>
+            ),
+          },
+        ]}
+      >
+        <Group title="This computer">
           <Row
-            title="No route yet"
-            subtitle={
-              enabled
-                ? "The gateway has not announced an address a phone can dial. Give it a LAN or NetBird address (docs/remote.md › Automatic address selection)."
-                : "Pair a device to start the gateway and announce this computer's addresses."
-            }
-          />
+            title={summary.title}
+            subtitle={summary.detail}
+            badge={<Chip tone={summary.tone}>{summary.label}</Chip>}
+          >
+            {summary.address && (
+              <Action aria-label="Copy the gateway address" onClick={() => void copyText(summary.address!)}>
+                Copy address
+              </Action>
+            )}
+            {remote !== null && (
+              <Switch
+                label="Remote access"
+                checked={enabled}
+                disabled={unavailable || busy !== null || pending}
+                onChange={toggle}
+              />
+            )}
+          </Row>
+          {(unavailable || expired) && (
+            <Row
+              title={unavailable ? "Remote access is not available here" : "The pairing code expired"}
+              subtitle={
+                unavailable
+                  ? "This host does not build the remote gateway."
+                  : expiredCodeCopy(pairing?.lastChallengeReached, gateway?.advertisedAddress)
+              }
+            />
+          )}
+        </Group>
+
+        {phonePairing.phase === "paired" ? (
+          <Group title="Pairing">
+            <div className="flex flex-wrap items-center gap-3 px-4 py-4">
+              <Chip tone="ok">Paired</Chip>
+              <p className="m-0 min-w-0 flex-1 text-callout text-fg">
+                <span className="font-medium">{phonePairing.name}</span> can now open the shared threads.
+              </p>
+              <Action disabled={busy !== null} onClick={pair}>
+                Pair device
+              </Action>
+            </div>
+          </Group>
+        ) : (
+          (offer || pending || pairingError) && (
+            <Group title="Pairing">
+              <PairingCard
+                offer={offer}
+                pairing={pairing}
+                // The request itself can wait for the gateway: say so from the press.
+                pending={pending}
+                error={pairingError}
+                now={now}
+                expiresAt={active?.expiresAt}
+                overdue={phonePairing.phase === "asking" && now - phonePairing.askedAt > PAIR_DEADLINE_MS}
+                busy={pending}
+                onRenew={startPair}
+                onStop={() => toggle(false)}
+                onDismiss={dismissRemoteChallenge}
+              />
+            </Group>
+          )
         )}
-      </Group>
+
+        <ConnectRequestsGroup />
+
+        {refused.length > 0 && <RefusedConnectionsGroup refused={refused} />}
+
+        <Group
+          title={`Paired devices · ${devices.length}`}
+          hint="A pairing stays until you revoke it here, so a device does not have to pair again. Revoke disconnects it at once."
+        >
+          {devices.length ? (
+            devices.map((device) => (
+              <Row
+                key={device.id}
+                title={
+                  <>
+                    {device.name}
+                    <Chip tone={device.connected ? "ok" : "idle"}>
+                      {device.connected ? "Connected" : "Paired"}
+                    </Chip>
+                    {device.connected &&
+                      distinctConnectionRoutes(device.routes).map((route) => (
+                        <Chip
+                          key={`${route.localAddress}-${route.path}`}
+                          tone={connectionRouteTone(route)}
+                          title={`${device.name} connects inbound to this computer at ${route.localAddress}`}
+                        >
+                          {connectionRouteLabel(route)}
+                        </Chip>
+                      ))}
+                  </>
+                }
+                subtitle={`${deviceLabel(device.kind, device.platform)} · ${lastSeenLabel(device, now)}`}
+              >
+                <RevokeDeviceAction device={device} />
+              </Row>
+            ))
+          ) : (
+            <Row
+              title="No devices paired yet"
+              subtitle="Scan the QR code or enter the eight-digit code on your phone to pair it."
+            />
+          )}
+        </Group>
+      </SettingsSubpages>
     </>
   );
 }

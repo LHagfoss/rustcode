@@ -9,7 +9,7 @@
 // goes through the same scope bar as every other server setting. A row set from
 // here waits for that machine's next launch, which the footer says.
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AccessLevel } from "../acp/remote";
 import type { Harness } from "../acp/types";
 import { opError, opRunning, useOp } from "../lib/op";
@@ -67,10 +67,11 @@ import { errorText, openSettings, toast, useApp } from "../state/store";
 import { LOCAL_HOST } from "../state/threadKeys";
 import { AutoSyncStatusGroup } from "./AutoSyncStatus";
 import { FollowFiles } from "./FollowFiles";
-import { ArrowLeft, Pencil, Settings, Trash2 } from "./icons";
+import { ChevronLeft, Pencil, Settings, Trash2 } from "./icons";
 import { DeviceGlyphIcon } from "./MachineGlyph";
 import { MachineIdentityEditor } from "./MachineProfile";
 import { ChromeButton, cx, noTextHelpers, Segments, Spinner, Switch } from "./primitives";
+import { useSettingsBackShortcut } from "./SettingsSubpages";
 import { SshHostRows } from "./SshHostRows";
 import {
   Action,
@@ -98,7 +99,7 @@ export function MachineSettingsPage({ id }: { id: string }) {
           subtitle="It was removed on this computer. Back to Machines lists the others."
         >
           <Action onClick={() => openSettings("machines")}>
-            <ArrowLeft size={13} />
+            <ChevronLeft size={14} strokeWidth={2.25} />
             Machines
           </Action>
         </Row>
@@ -112,12 +113,14 @@ function LocalMachineSettings() {
   const identity = useLocalIdentity();
   const platform = currentPlatform();
   const name = selfName();
+  const back = useCallback(() => openSettings("machines"), []);
+  useSettingsBackShortcut(true, back);
   const meta = useMemo(
     () => ({
       title: name,
-      back: { label: "Machines", onClick: () => openSettings("machines") },
+      back: { label: "Machines", onClick: back },
     }),
-    [name],
+    [name, back],
   );
   useSettingsPageMeta(meta);
   return (
@@ -159,13 +162,16 @@ function MachineSettings({ machine }: { machine: Machine }) {
   );
   const skew = versionLine(name, machine.version, local, selfName());
 
+  const back = useCallback(() => openSettings("machines"), []);
+  useSettingsBackShortcut(true, back);
+
   const meta = useMemo(
     () => ({
       title: name,
       badge: <Chip tone={status.tone}>{status.label}</Chip>,
-      back: { label: "Machines", onClick: () => openSettings("machines") },
+      back: { label: "Machines", onClick: back },
     }),
-    [name, status.tone, status.label],
+    [name, status.tone, status.label, back],
   );
   useSettingsPageMeta(meta);
 

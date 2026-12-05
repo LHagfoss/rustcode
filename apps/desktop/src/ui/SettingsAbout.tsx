@@ -28,9 +28,10 @@ import {
   useUpdates,
   waitingReason,
 } from "../state/updates";
-import { Info } from "./icons";
+import { Info, Wrench } from "./icons";
 import { cx, Spinner, Switch } from "./primitives";
 import { RestartToApply } from "./RestartToApply";
+import { SettingsSubpages } from "./SettingsSubpages";
 import { Action, Chip, Choice, Group, Loading, Row, withCode } from "./settingsKit";
 
 // Settings, a full panel inside the window: the shell stays mounted behind it,
@@ -249,14 +250,27 @@ export function CaptureAndSetupGroups() {
 
 export function AboutPage() {
   return (
-    <>
+    <SettingsSubpages
+      title="About"
+      pages={
+        systemSetupAvailable()
+          ? [
+              {
+                title: "System setup",
+                description: "PATH, app signature, quarantine and background server checks.",
+                icon: Wrench,
+                content: <SystemSetupGroup />,
+              },
+            ]
+          : []
+      }
+    >
       <Group title="Version" hint="RustCode is open source; its licences ship in each release.">
         <AppVersion />
         <UpdateChannelRow />
         <AutoInstallRow />
       </Group>
-      <SystemSetupGroup />
-    </>
+    </SettingsSubpages>
   );
 }
 

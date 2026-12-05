@@ -71,7 +71,7 @@ import { AddMachineDialog } from "./AddMachineDialog";
 import { connectionDirection, peerInbound } from "./connectionDirection";
 import { ForwardTakeover } from "./ForwardTakeover";
 import { HubGroup } from "./HubGroup";
-import { Activity, Settings } from "./icons";
+import { Activity, RefreshCw, Server, Settings } from "./icons";
 import { DeviceGlyphIcon } from "./MachineGlyph";
 import { MachineStatsPopover } from "./MachineStatsCard";
 import { MachinesMap, SELF_NODE } from "./MachinesMap";
@@ -87,6 +87,7 @@ import {
 import { ChromeButton, Segments, Spinner } from "./primitives";
 import { SameSettingsGroup } from "./SameSettingsGroup";
 import { ServerProblems } from "./ServerProblems";
+import { SettingsSubpages } from "./SettingsSubpages";
 import { Action, Chip, Group, Row, SettingsHeaderActions, withCode } from "./settingsKit";
 import { ThreadMirrorGroup } from "./ThreadMirrorGroup";
 
@@ -174,76 +175,97 @@ export function MachinesPage() {
       )}
       {error && <p className="mb-6 text-callout text-warning">Could not read the machines: {error}</p>}
 
-      <Group
-        title="Network"
-        action={<ViewSwitch view={view} onChange={chooseView} />}
-        hint="Choose where a thread runs under Run on when you start it. A LAN route is authenticated but not encrypted; Tailscale and VPN tunnels encrypt what they carry. Removing a machine forgets its pairing here; it keeps listing this computer until you revoke it there."
+      <SettingsSubpages
+        title="Machines"
+        pages={[
+          ...(machines.length > 0
+            ? [
+                {
+                  title: "Sync & thread copies",
+                  description: "Share settings across machines and keep offline copies of remote threads.",
+                  icon: RefreshCw,
+                  content: (
+                    <>
+                      <SameSettingsGroup />
+                      <ThreadMirrorGroup />
+                    </>
+                  ),
+                },
+              ]
+            : []),
+          {
+            title: "Hub",
+            description: "Optional relay hub for machines that cannot reach each other directly.",
+            icon: Server,
+            content: <HubGroup />,
+          },
+        ]}
       >
-        {view === "map" ? (
-          <MachinesMap
-            machines={machines}
-            known={known}
-            selected={selected}
-            onSelect={(id) => {
-              if (id === SELF_NODE) openMachineSettings(LOCAL_MACHINE_ID);
-              else if (id && machines.some((machine) => machine.id === id)) openMachineSettings(id);
-              else setSelected(id);
-            }}
-            footer={
-              <SelectedMachine
-                id={selected}
-                machines={machines}
-                known={known}
-                counts={counts}
-                now={now}
-                local={local}
-              />
-            }
-          />
-        ) : (
-          <>
-            <ThisComputer />
-            {machines.map((machine) => (
-              <MachineRow
-                key={machine.id}
-                machine={machine}
-                count={threadCount(machine, counts)}
-                now={now}
-                local={local}
-              />
-            ))}
-            {known.map((entry) => (
-              <KnownMachineRow key={entry.hostId} entry={entry} now={now} local={local} />
-            ))}
-          </>
-        )}
-        {machines.length === 0 && <NoMachines />}
-        {hiddenCount > 0 && (
-          <Row
-            title={hiddenCount === 1 ? "1 hidden machine" : `${hiddenCount} hidden machines`}
-            subtitle="Known through another machine and hidden here."
-          >
-            <Action size="sm" onClick={showHiddenKnown}>
-              Show
-            </Action>
-          </Row>
-        )}
-        {adding && !addOpen && (
-          <Row
-            title="Adding a machine…"
-            subtitle="A connection is in progress. Open the dialog to see where it stands."
-          >
-            <Spinner />
-            <Action onClick={() => setAddMachineOpen(true)}>Show progress</Action>
-          </Row>
-        )}
-      </Group>
-
-      {machines.length > 0 && <SameSettingsGroup />}
-
-      {machines.length > 0 && <ThreadMirrorGroup />}
-
-      <HubGroup />
+        <Group
+          title="Network"
+          action={<ViewSwitch view={view} onChange={chooseView} />}
+          hint="Choose where a thread runs under Run on when you start it. A LAN route is authenticated but not encrypted; Tailscale and VPN tunnels encrypt what they carry. Removing a machine forgets its pairing here; it keeps listing this computer until you revoke it there."
+        >
+          {view === "map" ? (
+            <MachinesMap
+              machines={machines}
+              known={known}
+              selected={selected}
+              onSelect={(id) => {
+                if (id === SELF_NODE) openMachineSettings(LOCAL_MACHINE_ID);
+                else if (id && machines.some((machine) => machine.id === id)) openMachineSettings(id);
+                else setSelected(id);
+              }}
+              footer={
+                <SelectedMachine
+                  id={selected}
+                  machines={machines}
+                  known={known}
+                  counts={counts}
+                  now={now}
+                  local={local}
+                />
+              }
+            />
+          ) : (
+            <>
+              <ThisComputer />
+              {machines.map((machine) => (
+                <MachineRow
+                  key={machine.id}
+                  machine={machine}
+                  count={threadCount(machine, counts)}
+                  now={now}
+                  local={local}
+                />
+              ))}
+              {known.map((entry) => (
+                <KnownMachineRow key={entry.hostId} entry={entry} now={now} local={local} />
+              ))}
+            </>
+          )}
+          {machines.length === 0 && <NoMachines />}
+          {hiddenCount > 0 && (
+            <Row
+              title={hiddenCount === 1 ? "1 hidden machine" : `${hiddenCount} hidden machines`}
+              subtitle="Known through another machine and hidden here."
+            >
+              <Action size="sm" onClick={showHiddenKnown}>
+                Show
+              </Action>
+            </Row>
+          )}
+          {adding && !addOpen && (
+            <Row
+              title="Adding a machine…"
+              subtitle="A connection is in progress. Open the dialog to see where it stands."
+            >
+              <Spinner />
+              <Action onClick={() => setAddMachineOpen(true)}>Show progress</Action>
+            </Row>
+          )}
+        </Group>
+      </SettingsSubpages>
 
       <AddMachineDialog open={addOpen} onOpenChange={setAddMachineOpen} local={local} />
     </>
