@@ -262,7 +262,7 @@ New non-interactive engine process launches must use `platform::command` or `pla
 ### Text generation
 
 Settings › Harnesses › Text generation picks the model that writes thread
-titles and git drafts: the thread's own model by default, or a separate one.
+titles and git drafts: a separate model, or else the thread's own model in RustCode threads; other harnesses keep the first prompt as the title.
 **Add model** opens a short form (provider, model ID, write-only key; an
 OpenAI-compatible server needs its base URL instead of a key). Saved models
 list under the picker, each with a remove icon. This is a machine-only
