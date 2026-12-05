@@ -15,7 +15,11 @@ const WHEEL_STEP: i32 = 120;
 /// `MK_LBUTTON` and `MK_RBUTTON`: the button held during a mouse message.
 const HELD_LEFT: usize = 0x0001;
 const HELD_RIGHT: usize = 0x0002;
-const FRONT_SETTLE: std::time::Duration = std::time::Duration::from_millis(250);
+/// The longest wait for a raised window to become the foreground one.
+const FRONT_LIMIT: std::time::Duration = std::time::Duration::from_millis(250);
+const FRONT_POLL: std::time::Duration = std::time::Duration::from_millis(15);
+/// A moment for the window's thread to take the activation before input.
+const FRONT_GRACE: std::time::Duration = std::time::Duration::from_millis(30);
 const ELEVATED: &str = "That app runs as administrator, and Windows keeps other apps from sending it input; hand it to the user instead";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -43,7 +47,12 @@ pub fn bring_to_front(hwnd: HWND) -> Result<(), String> {
         if attached {
             let _ = AttachThreadInput(own_thread, front_thread, false);
         }
-        std::thread::sleep(FRONT_SETTLE);
+        let in_front = crate::computer_worker::wait_until(FRONT_LIMIT, FRONT_POLL, || {
+            GetAncestor(GetForegroundWindow(), GA_ROOT) == hwnd
+        });
+        if in_front {
+            std::thread::sleep(FRONT_GRACE);
+        }
         let now = GetAncestor(GetForegroundWindow(), GA_ROOT);
         if !raised && now != hwnd {
             return Err(

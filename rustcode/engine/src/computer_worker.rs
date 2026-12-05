@@ -31,6 +31,26 @@ pub const WORKER_ARG: &str = "computer-worker";
 /// The most elements one snapshot lists.
 pub const MAX_ELEMENTS: usize = 1000;
 
+/// Wait until `ready` holds, checking every `step`, for at most `limit`;
+/// answer whether it held. Used instead of a fixed sleep after raising a
+/// window, so foreground input goes out as soon as the window is in front.
+pub(crate) fn wait_until(
+    limit: std::time::Duration,
+    step: std::time::Duration,
+    mut ready: impl FnMut() -> bool,
+) -> bool {
+    let started = std::time::Instant::now();
+    loop {
+        if ready() {
+            return true;
+        }
+        if started.elapsed() >= limit {
+            return false;
+        }
+        std::thread::sleep(step);
+    }
+}
+
 /// Whether an accessibility node matches an optional case-insensitive
 /// substring `query` against its role, label or value.
 #[cfg_attr(
@@ -344,6 +364,19 @@ fn unsupported(op: Op) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wait_until_answers_whether_the_condition_held() {
+        let step = std::time::Duration::ZERO;
+        assert!(wait_until(std::time::Duration::ZERO, step, || true));
+        assert!(!wait_until(std::time::Duration::ZERO, step, || false));
+        let mut checks = 0;
+        assert!(wait_until(std::time::Duration::from_secs(5), step, || {
+            checks += 1;
+            checks == 3
+        }));
+        assert_eq!(checks, 3);
+    }
 
     #[test]
     fn requests_parse_with_their_op_and_id() {
