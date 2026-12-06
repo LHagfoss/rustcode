@@ -12,7 +12,7 @@ import { isImeEvent } from "../lib/ime";
 import { setSettingsSubpage, useApp } from "../state/store";
 import { ChevronRight } from "./icons";
 import { cx } from "./primitives";
-import { Group, useSettingsPageMeta } from "./settingsKit";
+import { Group, ResetRegion, useSettingsPageMeta } from "./settingsKit";
 
 export interface SettingsSubpage {
   title: string;
@@ -131,7 +131,7 @@ export function SettingsSubpages({
   return (
     <div ref={root}>
       <div hidden={active !== null} className={cx(active === null && motion === "back" && "rc-subpage-back")}>
-        {children}
+        <ResetRegion active={active === null}>{children}</ResetRegion>
         {pages.length > 0 && (
           <Group title={groupTitle}>
             {pages.map((page) => {
@@ -187,7 +187,7 @@ export function SettingsSubpages({
             hidden={active !== page.title}
             className={cx(active === page.title && motion === "in" && "rc-subpage-in")}
           >
-            {page.content}
+            <ResetRegion active={active === page.title}>{page.content}</ResetRegion>
           </div>
         ))}
     </div>
