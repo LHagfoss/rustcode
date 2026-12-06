@@ -287,7 +287,7 @@ export function StatisticsPage() {
             </Action>
           }
         />
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <Choice<StatsPeriod>
             label="Period"
             value={period}
@@ -307,7 +307,7 @@ export function StatisticsPage() {
             />
           )}
         </div>
-        {coverage && <p className="mb-3 px-1 text-caption text-fg-muted">{coverage}</p>}
+        {coverage && <p className="mb-3 max-w-[70ch] px-4 text-caption text-fg-muted">{coverage}</p>}
         <div className="grid grid-cols-2 gap-3 @min-[44rem]:grid-cols-4">
           <Tile
             label="Cost"
