@@ -23,6 +23,7 @@ import {
   type RiskAssessment,
   showsRawInput,
 } from "../lib/approval";
+import { isImeEvent } from "../lib/ime";
 import { onFileDrop, pickFiles } from "../lib/native";
 import { answerOptions, takesFiles } from "../lib/questionAnswer";
 import { useAutoAnimate } from "../lib/useAutoAnimate";
@@ -89,6 +90,7 @@ function useDigitKeys(count: number, pick: (index: number) => void) {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target?.closest("input, textarea, [contenteditable]") || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isImeEvent(e)) return;
       const n = Number.parseInt(e.key, 10);
       if (n >= 1 && n <= count) {
         e.preventDefault();

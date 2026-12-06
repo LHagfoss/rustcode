@@ -7,6 +7,7 @@
 // horizontal flick) dismisses; a drag never selects text anywhere.
 
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { isImeEvent } from "../lib/ime";
 import { observeSize } from "../lib/resize";
 import { dragOpacity, dragState, holdSelection, isClick, startsDrag, TOAST_DRAG_MS } from "../lib/toastDrag";
 import { dismissToast, expireToasts, setToastsPaused, type Toast, useApp } from "../state/store";
@@ -346,7 +347,7 @@ export function Toaster() {
   // clears, or a turn's stop is armed) and after an open popover or dialog.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented || aboveToasts()) return;
+      if (e.key !== "Escape" || e.defaultPrevented || aboveToasts() || isImeEvent(e)) return;
       const front = useApp.getState().toasts.find((t) => !t.leaving);
       if (!front) return;
       e.preventDefault();

@@ -28,6 +28,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { relationshipOf } from "../acp/types";
+import { isImeEvent } from "../lib/ime";
 import { appPlatform } from "../lib/platform";
 import { observeSize } from "../lib/resize";
 import { readStorage, writeStorage } from "../lib/storage";
@@ -349,7 +350,7 @@ export const RightPanel = memo(function RightPanel() {
   useEffect(() => {
     if (!open || !sheet) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (e.key !== "Escape" || e.defaultPrevented || isImeEvent(e)) return;
       const target = e.target instanceof Node ? e.target : null;
       const inside = !!target && !!surface.current?.contains(target);
       if (inside && inField(target)) return;
