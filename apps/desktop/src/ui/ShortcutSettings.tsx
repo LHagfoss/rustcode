@@ -22,10 +22,11 @@ import {
   type ShortcutGroup,
 } from "../lib/keys";
 import { resetShortcut, setShortcut, toast, useApp } from "../state/store";
-import { Keyboard } from "./icons";
-import { cx, Kbd } from "./primitives";
+import { Keyboard, Search } from "./icons";
+import { cx, Kbd, noTextHelpers } from "./primitives";
 import { SettingsSubpages } from "./SettingsSubpages";
-import { Group, Row } from "./settingsKit";
+import { fieldClass, Group, HintTip, Row } from "./settingsKit";
+import { filterShortcuts } from "./shortcutFilter";
 
 const REMAPPABLE_GROUPS: readonly ShortcutGroup[] = ["Threads", "App", "View", "Text"];
 
@@ -35,6 +36,7 @@ export function ShortcutsPage() {
   const [recording, setRecording] = useState<string | null>(null);
   /** Why the last keys pressed were refused, under the row that is recording. */
   const [problem, setProblem] = useState<string | null>(null);
+  const [filter, setFilter] = useState("");
 
   // Both the recorder and the row's reset end a recording; nothing else does.
   const stop = useCallback(() => {
@@ -70,6 +72,7 @@ export function ShortcutsPage() {
 
   const remappable = APP_COMMANDS.filter((command) => command.remappable);
   const fixed = APP_COMMANDS.filter((command) => !command.remappable);
+  const shown = filterShortcuts(remappable, filter);
 
   return (
     <SettingsSubpages
@@ -95,24 +98,36 @@ export function ShortcutsPage() {
         },
       ]}
     >
-      {REMAPPABLE_GROUPS.map((group, index) => {
-        const items = remappable.filter((command) => command.group === group);
+      <div className="mb-2 flex items-center gap-2">
+        <label className={cx(fieldClass, "flex flex-1 items-center gap-2 focus-within:bg-fill-strong")}>
+          <Search size={14} className="shrink-0 text-fg-faint" />
+          <input
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder="Filter shortcuts"
+            aria-label="Filter shortcuts"
+            {...noTextHelpers}
+            className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-fg-faint"
+          />
+        </label>
+      </div>
+      <p className="mb-6 flex max-w-[70ch] items-start gap-1 px-4 text-caption text-fg-muted">
+        <span>Click a key to change it, then press the new combination. Esc leaves it as it was.</span>
+        <HintTip label="changing a key">
+          A shortcut needs a modifier unless it is a function key or one of the thread list's marking keys. A
+          key another command answers moves here, and that command is left with none.
+        </HintTip>
+      </p>
+      {shown.length === 0 && (
+        <Group>
+          <Row title={`No shortcut matches “${filter.trim()}”`} subtitle="Search by name or by key." />
+        </Group>
+      )}
+      {REMAPPABLE_GROUPS.map((group) => {
+        const items = shown.filter((command) => command.group === group);
         if (!items.length) return null;
         return (
-          <Group
-            key={group}
-            title={group}
-            footer={
-              index === 0
-                ? "Click a key to change it, then press the new combination. Esc leaves it as it was."
-                : undefined
-            }
-            hint={
-              index === 0
-                ? "A shortcut needs a modifier unless it is a function key or one of the thread list's marking keys. A key another command answers moves here, and that command is left with none."
-                : undefined
-            }
-          >
+          <Group key={group} title={group}>
             {items.map((command) => (
               <ShortcutRow
                 key={command.id}
