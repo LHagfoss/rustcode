@@ -20,6 +20,7 @@ import { VoiceGroup } from "./VoiceGroup";
 
 import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { CHAT_WIDTH_LABEL, type ChatWidth } from "../lib/chatWidth";
+import { isImeEvent } from "../lib/ime";
 import { LINK_PREVIEWS_DEFAULT, linkPreviewsEnabled, setLinkPreviews } from "../lib/links";
 import { NEXT_PROMPT_DEFAULT, nextPromptEnabled, setNextPrompt } from "../lib/nextPrompt";
 import { validateDefault } from "../state/harness";
@@ -563,6 +564,7 @@ export function SettingsNav() {
   // "/" puts the cursor in the search field, unless a field already has it.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (isImeEvent(e)) return;
       if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [contenteditable='true']")) return;

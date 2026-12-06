@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { UsageRow } from "../acp/rustcode";
+import { isImeEvent } from "../lib/ime";
 import { count } from "../lib/plural";
 import { daysAgo, localDay, previousRows, trend } from "../state/period";
 import { costOfRows, formatBestCost } from "../state/pricing";
@@ -593,7 +594,7 @@ export function DashboardInspector({
   useEffect(() => {
     if (!card) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || isImeEvent(event)) return;
       event.preventDefault();
       event.stopPropagation();
       onClose();

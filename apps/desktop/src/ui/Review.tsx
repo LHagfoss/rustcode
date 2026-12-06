@@ -17,6 +17,7 @@ import { Method } from "../acp/types";
 import { clip } from "../lib/clip";
 import { setDiffMode, useDiffLayout, useDiffWidth } from "../lib/diffMode";
 import { comparisonBase, shortRef } from "../lib/gitRef";
+import { isImeEvent } from "../lib/ime";
 import { type GitCommit, gitChanges, gitCommitChanges, gitCommits, openInEditor } from "../lib/native";
 import { opError, opRunning, useOp } from "../lib/op";
 import { hasShell } from "../lib/shell";
@@ -651,6 +652,7 @@ export function Review({ threadId }: { threadId: string }) {
   const keys = useRef<(e: KeyboardEvent) => void>(() => undefined);
   keys.current = (e) => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (isImeEvent(e)) return;
     const target = e.target as HTMLElement | null;
     if (target?.closest("input, textarea, select, [contenteditable='true'], [role='dialog'], [role='menu']"))
       return;

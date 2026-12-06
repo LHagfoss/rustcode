@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { isImeEvent } from "../lib/ime";
 import { setSettingsSubpage, useApp } from "../state/store";
 import { ChevronRight } from "./icons";
 import { cx } from "./primitives";
@@ -54,7 +55,7 @@ export function useSettingsBackShortcut(active: boolean, onBack: () => void) {
   useEffect(() => {
     if (!active) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented || isImeEvent(event)) return;
       const target = event.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
       const isEsc = event.key === "Escape" && !event.metaKey && !event.ctrlKey && !event.altKey;

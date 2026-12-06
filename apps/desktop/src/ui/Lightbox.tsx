@@ -1,3 +1,4 @@
+import { isImeEvent } from "../lib/ime";
 import { zoomGestureModifier } from "../lib/platform";
 
 // A picture opened from the composer or the transcript: over a dimmed, blurred
@@ -236,6 +237,7 @@ export function Lightbox() {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
+      if (isImeEvent(e)) return;
       if (e.key === "Escape") close();
       else if (e.key === "ArrowLeft") step(-1);
       else if (e.key === "ArrowRight") step(1);
