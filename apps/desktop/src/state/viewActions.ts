@@ -377,25 +377,52 @@ export function advertisedCommands(
 /**
  * Opens Settings on a page (null closes it). An id from an older build still
  * lands somewhere sensible, so a caller that names Harnesses or Engine works.
+ * A subpage title opens that subpage; without one, reopening Settings on the
+ * page it was closed on keeps its subpage and any other open shows the overview.
  */
 export function openSettings(
   section: SettingsSection | string | null = readStorage("rustcode.settingsSection") ?? "general",
+  subpage?: string | null,
 ) {
   dismissOverlays();
   const next = settingsSection(section);
   if (next) writeStorage("rustcode.settingsSection", next);
+  const kept = get().settingsSubpage;
+  const reopening = get().settings === null && kept?.section === next;
   set({
     settings: next,
     settingsMachine: null,
-    settingsNavTick: get().settingsNavTick + 1,
+    ...(next === null
+      ? {}
+      : {
+          settingsSubpage: subpage
+            ? { section: next, title: subpage }
+            : subpage === undefined && reopening
+              ? kept
+              : null,
+        }),
     switcherOpen: false,
   });
 }
 
-/** Opens Settings on a page and scrolls to one of its rows, named by its search-index title. */
-export function openSettingAt(section: SettingsSection, title: string) {
-  openSettings(section);
-  set({ settingsLanding: { section, title } });
+/** Opens or leaves (null) a subpage of the open Settings page. */
+export function setSettingsSubpage(title: string | null) {
+  const section = get().settings;
+  set({ settingsSubpage: section && title ? { section, title } : null });
+}
+
+/**
+ * Opens Settings on a page and scrolls to one of its rows, named by its
+ * search-index title, opening the subpage the row lives in first
+ * (`settingTarget` in ui/settingsIndex.ts says which).
+ */
+export function openSettingAt(
+  section: SettingsSection,
+  title: string,
+  { subpage, fallback }: { subpage?: string; fallback?: string } = {},
+) {
+  openSettings(section, subpage ?? null);
+  set({ settingsLanding: { section, title, ...(fallback ? { fallback } : {}) } });
 }
 
 /** The landing row was lit (or was not there): Settings forgets it. */

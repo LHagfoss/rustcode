@@ -196,9 +196,9 @@ export interface AppState {
   /** Which machine's own page Settings › Machines shows, or null for the list. */
   settingsMachine: string | null;
   /** The Settings row to scroll to and light once its page is drawn (a search result picked). */
-  settingsLanding: { section: SettingsSection; title: string } | null;
-  /** Incremented each time a Settings section is opened so clicking the active section resets subpages. */
-  settingsNavTick: number;
+  settingsLanding: { section: SettingsSection; title: string; fallback?: string } | null;
+  /** The subpage open on a Settings page; kept while Settings is closed so reopening returns to it. */
+  settingsSubpage: { section: SettingsSection; title: string } | null;
   switcherOpen: boolean;
   /** A report command's answer (`/status`, `/context`…), shown over the composer of its thread. */
   report: { threadId: string; text: string } | null;

@@ -13,6 +13,7 @@ describe("settings search", () => {
       section: "general",
       title: "Trackpad haptics",
       keywords: "haptic tap feedback force touch",
+      subpage: "This computer",
     });
     // Every word must match, in any order: the row's keywords carry the words
     // its title does not.

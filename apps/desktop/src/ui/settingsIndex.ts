@@ -14,6 +14,26 @@ export interface SettingEntry {
   title: string;
   /** Extra words it is found by. */
   keywords?: string;
+  /** The subpage of its page the row lives in, when it is not on the page itself. */
+  subpage?: string;
+  /** The always-present row to land on when this one is not drawn (it shows only in some states). */
+  landOn?: string;
+}
+
+export interface SettingTarget {
+  title: string;
+  subpage?: string;
+  fallback?: string;
+}
+
+/** Where picking a row lands: the subpage to open, the row to scroll to there and the row to use when it is not drawn. */
+export function settingTarget(section: SettingsSection, title: string): SettingTarget {
+  const entry = SETTINGS_INDEX.find((e) => e.section === section && e.title === title);
+  return {
+    title,
+    ...(entry?.subpage ? { subpage: entry.subpage } : {}),
+    ...(entry?.landOn ? { fallback: entry.landOn } : {}),
+  };
 }
 
 export const SETTINGS_INDEX: SettingEntry[] = [
@@ -33,103 +53,132 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     section: "permissions",
     title: "Projects",
     keywords: "permission access per project override folder default",
+    subpage: "Access overrides",
   },
   {
     section: "permissions",
     title: "Threads with their own access",
     keywords: "permission access thread override reset use default",
+    subpage: "Access overrides",
+    landOn: "Projects",
   },
   {
     section: "permissions",
     title: "Remembered approvals",
     keywords: "allow always hour thread grant revoke trusted approvals",
+    subpage: "Remembered approvals",
   },
   {
     section: "permissions",
     title: "Still asks at Full access",
     keywords: "why prompt approval full access account outside question plan",
+    subpage: "Approval rules",
   },
   {
     section: "permissions",
     title: "Not controlled by access",
     keywords: "refused denied command guard policy rule claude code auto mode classifier harness",
+    subpage: "Approval rules",
   },
   {
     section: "general",
     title: "Continue threads after a restart",
     keywords: "resume quit update server engine restart cut short",
+    subpage: "Thread recovery & automation",
   },
   {
     section: "general",
     title: "Continue threads on their own",
     keywords:
       "resume 5-hour weekly rate limit plan overloaded 529 503 network internet offline automatically auto start",
+    subpage: "Thread recovery & automation",
   },
   {
     section: "general",
     title: "Merge pull requests when checks pass",
     keywords: "merge auto-merge automerge green ci checks pull request pr squash settle worktree ship",
+    subpage: "Thread recovery & automation",
   },
   {
     section: "general",
     title: "Auto-compact",
     keywords: "compact compaction context tokens threshold cache prompt cache idle claude codex",
+    subpage: "Context & cleanup",
   },
   {
     section: "general",
     title: "Auto-compact threshold",
     keywords: "compact compaction context tokens size limit threshold",
+    subpage: "Context & cleanup",
+    landOn: "Auto-compact",
   },
   {
     section: "general",
     title: "System notifications",
     keywords: "notify notification alert badge dock attention approval question finished system",
+    subpage: "Notifications",
   },
   {
     section: "general",
     title: "Only when RustCode is in the background",
     keywords: "notify notification background window focused in front quiet",
+    subpage: "Notifications",
   },
   {
     section: "general",
     title: "Notification sound",
     keywords: "notify notification sound audio chime ping alert mute bell finished approval",
+    subpage: "Notifications",
   },
   {
     section: "general",
     title: "Sound tone",
     keywords: "notify notification sound tone chime glass soft double preview audio",
+    subpage: "Notifications",
+    landOn: "Notification sound",
   },
   {
     section: "general",
     title: "Sound volume",
     keywords: "notify notification sound volume loud quiet level mute audio",
+    subpage: "Notifications",
+    landOn: "Notification sound",
   },
   {
     section: "general",
     title: "Chat recaps",
     keywords: "recap summary summaries away while you were away idle returned chat thread dismissed",
+    subpage: "Chat recaps",
   },
   {
     section: "general",
     title: "Recap after",
     keywords: "recap summary away minutes hours idle unseen threshold",
+    subpage: "Chat recaps",
   },
   {
     section: "general",
     title: "Discord Rich Presence",
     keywords: "rich presence status shared project",
+    subpage: "This computer",
   },
   {
     section: "general",
     title: "Tab moves focus between controls",
     keywords: "keyboard navigation accessibility focus",
+    subpage: "This computer",
   },
-  { section: "general", title: "Trackpad haptics", keywords: "haptic tap feedback force touch" },
+  {
+    section: "general",
+    title: "Trackpad haptics",
+    keywords: "haptic tap feedback force touch",
+    subpage: "This computer",
+  },
   {
     section: "general",
     title: "Send crash reports",
     keywords: "crash error report sentry panic telemetry privacy opt out",
+    subpage: "This computer",
   },
 
   // ------------------------------------------------------------ Chat
@@ -159,6 +208,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     title: "Thread header buttons",
     keywords:
       "header buttons show hide reorder drag arrange customize toolbar status plan pull requests terminal details changes",
+    subpage: "Thread header buttons",
   },
 
   // ------------------------------------------------------------ Harnesses
@@ -175,24 +225,15 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   },
   {
     section: "agents",
-    title: "Claude accounts",
-    keywords:
-      "claude login account accounts separate second config dir claude_config_dir sign in plan limits",
-  },
-  {
-    section: "agents",
-    title: "An account's sign-in command",
-    keywords: "claude auth login copy command terminal mkdir config dir claude_config_dir",
-  },
-  {
-    section: "agents",
     title: "Text generation",
     keywords: "titles commit message git drafts generator openai anthropic custom endpoint model key",
+    subpage: "Text generation",
   },
   {
     section: "agents",
     title: "Global memory",
     keywords: "remember recall forget facts project memory global saved conventions",
+    subpage: "Memory",
   },
 
   // --------------------------------------------------------------- Delegation
@@ -200,6 +241,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     section: "orchestration",
     title: "Let delegates use my named accounts without asking",
     keywords: "trust local named login accounts approval delegates",
+    subpage: "Permissions & limits",
   },
   {
     section: "orchestration",
@@ -215,43 +257,51 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     section: "orchestration",
     title: "Delegates across all threads",
     keywords: "delegation orchestration total machine wide global slots limit concurrent running at once",
+    subpage: "Permissions & limits",
   },
   {
     section: "orchestration",
     title: "Delegates one thread can run at once",
     keywords: "delegation orchestration per thread parallel slots limit concurrent children",
+    subpage: "Permissions & limits",
   },
   {
     section: "orchestration",
     title: "Merge delegate wakes within",
     keywords: "delegation orchestration wake batch window finished stalled orchestrator turn cost seconds",
+    subpage: "Permissions & limits",
   },
   {
     section: "orchestration",
     title: "Let agents read threads in other projects",
     keywords: "delegation orchestration read search across all projects privacy agents",
+    subpage: "Permissions & limits",
   },
   {
     section: "orchestration",
     title: "Use rc CLI instead of MCP in threads",
     keywords: "cli only rc mcp tools context schemas bridge orchestration threads",
+    subpage: "Permissions & limits",
   },
   {
     section: "orchestration",
     title: "Workflows",
     keywords:
       "workflow run workers concurrency agent calls budget time limit timeout minutes durable script kept runs retention history token cost usd spend dollars",
+    subpage: "Workflows",
   },
   {
     section: "orchestration",
     title: "Delegate presets",
     keywords: "preset delegate harness model instructions start_session fan_out saved",
+    subpage: "Delegate presets",
   },
   {
     section: "orchestration",
     title: "Switch a delegate at a limit",
     keywords:
       "limit fallback usage limit rate limit another provider model claude codex switch continue reset",
+    subpage: "Limit fallback",
   },
 
   // ------------------------------------------------------------ Voice & computer use
@@ -260,17 +310,20 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     title: "Voice",
     keywords:
       "dictation dictate microphone mic speech transcribe transcription whisper talk clean up cleanup punctuation filler",
+    subpage: "Dictation",
   },
   {
     section: "voice",
     title: "Computer use",
     keywords: "browser tools chrome chromium allowlist allowed domains approval headless",
+    subpage: "Browser tools",
   },
   {
     section: "voice",
     title: "Desktop control",
     keywords:
       "computer use desktop apps cursor mouse keyboard click type screenshot accessibility screen recording permissions",
+    subpage: "Desktop control",
   },
 
   // ------------------------------------------------------------ Connections
@@ -288,14 +341,21 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     section: "connections",
     title: "GitHub CLI not installed",
     keywords: "install sign in command line auth",
+    landOn: "GitHub",
   },
-  { section: "connections", title: "Not signed in", keywords: "auth login account token" },
-  { section: "connections", title: "No accounts", keywords: "provider sign in auth login" },
+  { section: "connections", title: "Not signed in", keywords: "auth login account token", landOn: "GitHub" },
+  {
+    section: "connections",
+    title: "No accounts",
+    keywords: "provider sign in auth login",
+    landOn: "Model accounts",
+  },
   {
     section: "connections",
     title: "Apps",
     keywords:
       "connectors plugins integrations apps gallery linear notion jira confluence sentry vercel cloudflare zapier canva mcp oauth connect",
+    subpage: "Apps",
   },
 
   // ------------------------------------------------------------ MCP Servers and Skills
@@ -316,37 +376,31 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     title: "Share this computer's threads with a phone",
     keywords:
       "remote access phone device mobile share paired pair gateway on off switch every thread harness",
+    landOn: "This computer",
   },
   {
     section: "remote",
     title: "Gateway address",
     keywords: "address ip host port lan netbird remote gateway network copy connected",
+    subpage: "Server & routes",
   },
   {
     section: "remote",
     title: "RustCode server",
     keywords:
       "server background service launchd systemd login install reachable app closed closing quits installed running",
+    subpage: "Server & routes",
   },
   {
     section: "remote",
     title: "Pair a device",
     keywords: "pair pairing qr code scan phone device mobile address eight digit two minutes",
+    landOn: "This computer",
   },
   {
     section: "remote",
     title: "Paired devices",
     keywords: "devices paired attachments attached phone revoke revoke device count",
-  },
-  {
-    section: "remote",
-    title: "Open threads",
-    keywords: "threads shared open list share attached harness",
-  },
-  {
-    section: "remote",
-    title: "Held back threads",
-    keywords: "not shared held back refused limit 32 most recently used why",
   },
   // ------------------------------------------------------ Outside agents
   {
@@ -360,16 +414,19 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     title: "Connect an app",
     keywords:
       "outside agent mcp config snippet json toml token copy paste claude desktop cursor codex platform",
+    subpage: "Local apps & connection details",
   },
   {
     section: "outside",
     title: "Waiting for you",
     keywords: "approve approval allow decline ask outside agent change start message",
+    landOn: "Connected apps",
   },
   {
     section: "outside",
     title: "Recent activity",
     keywords: "audit log outside agent calls tools denied declined history",
+    subpage: "Recent activity",
   },
 
   // ------------------------------------------------------------ Machines
@@ -387,98 +444,133 @@ export const SETTINGS_INDEX: SettingEntry[] = [
 
   // ------------------------------------------------------------ Appearance
   { section: "appearance", title: "Light or dark", keywords: "mode theme system" },
-  { section: "appearance", title: "Sidebar rows", keywords: "sidebar density compact detailed one line" },
+  {
+    section: "appearance",
+    title: "Sidebar rows",
+    keywords: "sidebar density compact detailed one line",
+    subpage: "Effects & layout",
+  },
   {
     section: "appearance",
     title: "Sidebar toolbar",
     keywords: "sidebar search filter sort new thread button header",
+    subpage: "Effects & layout",
   },
   {
     section: "general",
     title: "Settle idle threads",
     keywords: "sidebar settled shelf auto archive idle days never",
+    subpage: "Context & cleanup",
   },
   {
     section: "appearance",
     title: "Font",
     keywords: "font inter system rounded sf pro typeface typography",
+    subpage: "Text & scale",
   },
-  { section: "appearance", title: "UI scale", keywords: "zoom interface size percentage 100%" },
+  {
+    section: "appearance",
+    title: "UI scale",
+    keywords: "zoom interface size percentage 100%",
+    subpage: "Text & scale",
+  },
   {
     section: "appearance",
     title: "Text size",
     keywords: "text size bigger larger smaller readability",
+    subpage: "Text & scale",
   },
   {
     section: "appearance",
     title: "Animate streaming text",
     keywords: "animation reveal fade motion streaming words",
+    subpage: "Effects & layout",
   },
   {
     section: "appearance",
     title: "Reduce transparency",
     keywords: "glass blur frosted translucent solid mica acrylic vibrancy accessibility contrast",
+    subpage: "Effects & layout",
   },
   {
     section: "general",
     title: "Toast position",
     keywords: "notification notice toast corner top bottom left right center placement",
+    subpage: "Notifications",
   },
   {
     section: "appearance",
     title: "Transparency",
     keywords: "opacity see through translucent sidebar window alpha",
+    subpage: "Effects & layout",
   },
   {
     section: "appearance",
     title: "Theme",
     keywords: "colors colours palette theme files editor tokens create",
+    subpage: "Themes",
   },
   {
     section: "appearance",
     title: "Chat background",
     keywords: "banner picture image photo wallpaper background new thread choose remove",
+    subpage: "Backgrounds",
   },
   {
     section: "appearance",
     title: "Effect",
     keywords: "background banner picture ascii text dither halftone scanlines haze retro print style",
+    subpage: "Backgrounds",
+    landOn: "Chat background",
   },
   {
     section: "appearance",
     title: "Darken",
     keywords: "banner background picture image dim overlay dark",
+    subpage: "Backgrounds",
+    landOn: "Chat background",
   },
   {
     section: "appearance",
     title: "Blur",
     keywords: "banner background picture image soften frosted",
+    subpage: "Backgrounds",
+    landOn: "Chat background",
   },
   {
     section: "appearance",
     title: "Show on",
     keywords: "banner background picture image all threads open chat behind transcript",
+    subpage: "Backgrounds",
+    landOn: "Chat background",
   },
   {
     section: "appearance",
     title: "Visibility",
     keywords: "banner background picture image opacity strength fade threads transcript",
+    subpage: "Backgrounds",
+    landOn: "Chat background",
   },
 
   // ------------------------------------------------------------ Keyboard
   // One line per command in the table (lib/keys.ts), so a renamed shortcut or a
   // new one is searchable without editing this list.
-  ...APP_COMMANDS.map((command) => ({
-    section: "keyboard" as const,
-    title: command.label,
-    keywords: `shortcut keyboard keys ${commandHint(command.binding, command)}`.toLowerCase(),
-  })),
+  ...APP_COMMANDS.map(
+    (command): SettingEntry => ({
+      section: "keyboard",
+      title: command.label,
+      keywords: `shortcut keyboard keys ${commandHint(command.binding, command)}`.toLowerCase(),
+      ...(command.remappable ? {} : { subpage: "While typing" }),
+      ...(command.group === "Composer" && command.remappable ? { landOn: "Keyboard" } : {}),
+    }),
+  ),
 
   // ------------------------------------------------------------ Usage
   {
     section: "usage",
     title: "Each account's plan",
     keywords: "claude account login plan usage windows separate limits",
+    landOn: "Usage",
   },
 
   // ------------------------------------------------------------ Statistics
@@ -513,21 +605,28 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     section: "diagnostics",
     title: "Record request bodies",
     keywords: "capture payload telemetry privacy redact clip query_data store request body response",
+    subpage: "Logs, capture & setup",
+    landOn: "Agent setup",
   },
   {
     section: "diagnostics",
     title: "Provider requests (built-in harness)",
     keywords: "capture payload provider request body response redact privacy built-in",
+    subpage: "Logs, capture & setup",
+    landOn: "Agent setup",
   },
   {
     section: "diagnostics",
     title: "Harness messages",
     keywords: "capture payload harness acp jsonrpc protocol message redact privacy",
+    subpage: "Logs, capture & setup",
+    landOn: "Agent setup",
   },
   {
     section: "diagnostics",
     title: "Agent setup",
     keywords: "setup onboarding install sign in harness start over run again",
+    subpage: "Logs, capture & setup",
   },
 
   // ------------------------------------------------------------ Diagnostics
@@ -535,6 +634,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     section: "diagnostics",
     title: "Debug report",
     keywords: "copy debug report github issue bug redact paste save",
+    landOn: "Diagnostics",
   },
   {
     section: "diagnostics",
@@ -546,22 +646,26 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     section: "diagnostics",
     title: "Server log",
     keywords: "engine log stderr debug errors warnings level filter search pause follow copy save",
+    subpage: "Server log",
   },
   {
     section: "diagnostics",
     title: "System",
     keywords:
       "os version linux windows macos arch webview webview2 webkitgtk wkwebview gpu display scale platform",
+    subpage: "System & harnesses",
   },
   {
     section: "diagnostics",
     title: "Harnesses",
     keywords: "harness binary path version sign-in error codex claude gemini",
+    subpage: "System & harnesses",
   },
   {
     section: "diagnostics",
     title: "Open thread log",
     keywords: "thread debug.log turn logs",
+    subpage: "Logs, capture & setup",
   },
 
   // ------------------------------------------------------------ About
@@ -574,17 +678,21 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     section: "about",
     title: "Update channel",
     keywords: "beta stable prerelease channel release updates early",
+    landOn: "Version",
   },
   {
     section: "about",
     title: "Install updates automatically",
     keywords: "auto update upgrade install background restart relaunch idle",
+    landOn: "Version",
   },
   {
     section: "about",
     title: "System setup",
     keywords:
       "path quarantine launcher desktop entry git long paths webview server background service run again setup post-install",
+    subpage: "System setup",
+    landOn: "Version",
   },
 ];
 

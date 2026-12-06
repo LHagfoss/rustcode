@@ -71,8 +71,6 @@ const ROW_KINDS: { section: SettingsSection; title: string; kind: SettingKind }[
   { section: "agents", title: "Text generation", kind: "machine" },
   { section: "agents", title: "New threads start on", kind: "server" },
   { section: "agents", title: "Harnesses", kind: "server" },
-  { section: "agents", title: "Claude accounts", kind: "machine" },
-  { section: "agents", title: "An account's sign-in command", kind: "machine" },
   // Voice is this app's on this machine; computer use is this machine's server setting.
   { section: "voice", title: "Voice", kind: "machine" },
   { section: "voice", title: "Computer use", kind: "machine" },
