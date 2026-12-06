@@ -70,6 +70,9 @@ const SOURCE: Record<string, { label: string; order: number; note?: string; hint
   builtin: { label: "Built-in", order: 6 },
 };
 
+/** Where a row's title starts: past the row's chevron and its status dot. */
+const ROW_TEXT_INSET = "pl-8";
+
 const sourceOf = (s: string) => SOURCE[s] ?? { label: s || "Other", order: 9 };
 
 /** One machine's skills and MCP servers, read over its own connection. */
@@ -378,7 +381,8 @@ function McpSection({
   const shown = data.mcpServers.filter((s) => `${s.name} ${s.target}`.toLowerCase().includes(filter));
   return (
     <Group
-      title={`MCP servers · ${connected} of ${data.mcpServers.length} connected`}
+      setting="MCP servers"
+      title={`${connected} of ${data.mcpServers.length} connected`}
       action={
         <div className="flex items-center gap-2">
           {data.configPath && hasShell() && (
@@ -530,20 +534,22 @@ function McpRow({
           onToggle: onToggleOpen,
         }}
         subtitle={
-          <span className={cx("block truncate", s.error && "text-danger")}>
-            {signingIn
-              ? "Waiting for the browser sign-in…"
-              : retrying
-                ? "Reconnecting…"
-                : needsSignIn
-                  ? `Sign in required · ${s.transport}`
-                  : (s.error ??
-                    `${CONNECTION[s.connection] ?? s.connection} · ${s.transport}${
-                      s.connection === "connected"
-                        ? ` · ${s.toolCount} tool${s.toolCount === 1 ? "" : "s"}`
-                        : ""
-                    }${s.auth === "signed_in" ? " · Signed in" : ""}`)}
-          </span>
+          <Tooltip label={s.error ?? undefined}>
+            <span className={cx("block min-w-0 truncate", s.error && "text-danger", ROW_TEXT_INSET)}>
+              {signingIn
+                ? "Waiting for the browser sign-in…"
+                : retrying
+                  ? "Reconnecting…"
+                  : needsSignIn
+                    ? `Sign in required · ${s.transport}`
+                    : (s.error ??
+                      `${CONNECTION[s.connection] ?? s.connection} · ${s.transport}${
+                        s.connection === "connected"
+                          ? ` · ${s.toolCount} tool${s.toolCount === 1 ? "" : "s"}`
+                          : ""
+                      }${s.auth === "signed_in" ? " · Signed in" : ""}`)}
+            </span>
+          </Tooltip>
         }
       >
         {needsSignIn && (
@@ -756,7 +762,7 @@ function SkillsSection({
   return (
     <>
       <SectionTitle
-        title={`Skills · ${on} of ${data.skills.length} on`}
+        title={`${on} of ${data.skills.length} on`}
         action={
           <div className="flex items-center gap-2">
             <Tooltip label="Start a thread that asks an agent to write the skill with you">
