@@ -5,6 +5,7 @@
 // menu over it, and never stop the running turn.
 
 import { useEffect, useMemo, useRef } from "react";
+import { isImeEvent } from "../lib/ime";
 import { readReport } from "../state/report";
 import { closeReport } from "../state/store";
 import { X } from "./icons";
@@ -22,7 +23,7 @@ export function ReportPanel({ text }: { text: string }) {
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || somethingAbove()) return;
+      if (e.key !== "Escape" || somethingAbove() || isImeEvent(e)) return;
       e.preventDefault();
       e.stopPropagation();
       closeReport();

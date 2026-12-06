@@ -12,6 +12,7 @@ import {
   syncCrashReporting,
 } from "./lib/crashReport";
 import { rememberFocus } from "./lib/focusAreas";
+import { isImeEvent } from "./lib/ime";
 import { restoreZoom } from "./lib/zoom";
 import { startDeepLinks } from "./state/deepLinks";
 import { sessionsListed } from "./state/engine";
@@ -97,6 +98,7 @@ function useTheme() {
 function useShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (isImeEvent(e)) return;
       // One table, one matcher (lib/keys.ts): Settings › Keyboard rebinds it and
       // this handler needs no change. A command the panel can change runs here;
       // the transcript matches "find in thread" itself.
