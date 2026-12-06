@@ -522,13 +522,40 @@ describe("what a fleet figure covers", () => {
         paired: ["vps", "mac"],
         name,
       }),
-    ).toBe("Covers this computer and Lagos VPS. Not in these figures: Mac (that machine is not connected).");
+    ).toBe("Covers this computer and Lagos VPS. Mac is not included: it is not connected.");
   });
 
   test("a machine in scope that never answered is uncovered rather than counted as idle", () => {
     expect(coverageLine({ covered: ["vps"], missing: [], paired: ["vps", "mac"], name })).toBe(
-      "Covers Lagos VPS. Not in these figures: Mac (it is not connected).",
+      "Covers Lagos VPS. Mac is not included: it is not connected.",
     );
+  });
+
+  test("an older RustCode that cannot report usage is named once, without the protocol method", () => {
+    expect(
+      coverageLine({
+        covered: [""],
+        missing: [{ host: "mac", reason: "Lars's Linux box does not answer _rustcode/data/usage." }],
+        paired: ["mac"],
+        name: (host) => (host === "mac" ? "Lars's Linux box" : "this computer"),
+      }),
+    ).toBe(
+      "Covers this computer. Lars's Linux box is not included: it runs a RustCode version that cannot report usage.",
+    );
+  });
+
+  test("a machine that timed out says so, and an unexplained failure stays plain", () => {
+    expect(
+      coverageLine({
+        covered: [""],
+        missing: [{ host: "mac", reason: "request timed out" }],
+        paired: ["mac"],
+        name,
+      }),
+    ).toBe("Covers this computer. Mac is not included: it did not answer in time.");
+    expect(
+      coverageLine({ covered: [""], missing: [{ host: "mac", reason: "boom" }], paired: ["mac"], name }),
+    ).toBe("Covers this computer. Mac is not included: it did not answer.");
   });
 
   test("one machine in scope leaves the rest of the fleet out of the sentence", () => {

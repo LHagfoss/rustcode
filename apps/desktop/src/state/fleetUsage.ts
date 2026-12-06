@@ -82,12 +82,27 @@ export function coverageLine(input: {
   const reason = (host: string) => input.missing.find((one) => one.host === host)?.reason;
   const uncovered = input.paired
     .filter((host) => !input.covered.includes(host))
-    .map((host) => ({ host, reason: reason(host) ?? "it is not connected" }));
+    .map((host) => ({ host, reason: whyAbsent(reason(host)) }));
   if (!uncovered.length) return null;
   const listed = input.covered.map((host) => (host ? input.name(host) : "this computer"));
-  const left = uncovered.map((one) => `${input.name(one.host)} (${one.reason})`);
-  return `Covers ${joinList(listed)}. Not in these figures: ${left.join(", ")}.`;
+  const left = uncovered.map((one) => `${input.name(one.host)} is not included: it ${one.reason}.`);
+  return `Covers ${joinList(listed)}. ${left.join(" ")}`;
 }
+
+/**
+ * Why a machine's numbers are absent, as the rest of "it …": a reader learns
+ * what to do about it, not which call or method the app tried. The reason
+ * arrives as an error's own text (`readFleet`) and may name the protocol.
+ */
+function whyAbsent(reason: string | undefined): string {
+  if (!reason) return "is not connected";
+  if (NOT_FOUND.test(reason)) return "runs a RustCode version that cannot report usage";
+  if (/not connected/i.test(reason)) return "is not connected";
+  if (/timed? ?out|timeout|took too long/i.test(reason)) return "did not answer in time";
+  return "did not answer";
+}
+
+const NOT_FOUND = /not found|not permitted|does not answer|unknown method|-32601/i;
 
 /** `a`, `a and b`, `a, b and c`. */
 function joinList(items: readonly string[]): string {
