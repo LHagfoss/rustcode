@@ -159,19 +159,23 @@ function shortcutItems(query: string, commands: AppCommand[], taken: Set<string>
 }
 
 /**
- * The search groups for a query, best first within each and capped per group. Nothing without a
- * query: the empty palette lists recent threads and actions. `taken` holds the action labels
- * already listed, so a shortcut that is an action too shows once.
+ * The search groups for a query, capped per group and ordered by how well each row answers it: a
+ * row whose title names the query comes before one only its extra words find, whichever group it
+ * is in. Nothing without a query: the empty palette lists recent threads and actions. `taken`
+ * holds the action labels already listed, so a shortcut that is an action too shows once.
  */
 export function searchGroups(query: string, taken: Iterable<string> = []): PaletteAction[] {
   const q = query.trim();
   if (!q) return [];
   const commands = runnableCommands();
   const takenLabels = new Set([...taken].map((l) => l.toLowerCase()));
-  return [
-    ...ranked(settingItems(q, new Set(commands.map((c) => c.label))), q).slice(0, GROUP_LIMIT.settings),
-    ...ranked(projectItems(q), q).slice(0, GROUP_LIMIT.projects),
-    ...ranked(pullItems(q), q).slice(0, GROUP_LIMIT.pulls),
-    ...ranked(shortcutItems(q, commands, takenLabels), q).slice(0, GROUP_LIMIT.shortcuts),
-  ];
+  return ranked(
+    [
+      ...ranked(settingItems(q, new Set(commands.map((c) => c.label))), q).slice(0, GROUP_LIMIT.settings),
+      ...ranked(projectItems(q), q).slice(0, GROUP_LIMIT.projects),
+      ...ranked(pullItems(q), q).slice(0, GROUP_LIMIT.pulls),
+      ...ranked(shortcutItems(q, commands, takenLabels), q).slice(0, GROUP_LIMIT.shortcuts),
+    ],
+    q,
+  );
 }
