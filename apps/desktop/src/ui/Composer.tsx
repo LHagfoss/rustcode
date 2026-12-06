@@ -1,4 +1,5 @@
 import { pressFocusesField } from "../lib/composerFocus";
+import { focusReturn } from "../lib/focusReturn";
 import { formatBinding } from "../lib/keys";
 import { primaryModifier } from "../lib/platform";
 
@@ -464,14 +465,16 @@ export const Composer = memo(function Composer({
     el.style.height = `${height}px`;
   };
 
-  // Ready to type on entering a thread, and again on coming back to the chat from Settings or
-  // another view (the draft is kept either way).
+  // Ready to type on entering a thread; a view that closes hands the keyboard back (lib/focusReturn.ts).
   const inChat = useApp((s) => !s.settings && s.view.kind === "chat" && !s.switcherOpen);
   // biome-ignore lint/correctness/useExhaustiveDependencies: refocus on thread change
   useEffect(() => {
     history.current = null;
     if (inChat) field.current?.focus();
-  }, [key, inChat]);
+  }, [key]);
+  useEffect(() => {
+    if (inChat) focusReturn();
+  }, [inChat]);
 
   // Grow from two lines to the field's height, then scroll.
   // biome-ignore lint/correctness/useExhaustiveDependencies: measure on every draft change

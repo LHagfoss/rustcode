@@ -12,6 +12,7 @@ import {
   syncCrashReporting,
 } from "./lib/crashReport";
 import { rememberFocus } from "./lib/focusAreas";
+import { installFocusReturn } from "./lib/focusReturn";
 import { isImeEvent } from "./lib/ime";
 import { restoreZoom } from "./lib/zoom";
 import { startDeepLinks } from "./state/deepLinks";
@@ -93,6 +94,10 @@ function useTheme() {
       unsubscribe();
     };
   }, []);
+}
+
+function useFocusReturn() {
+  useEffect(() => installFocusReturn(), []);
 }
 
 function useShortcuts() {
@@ -267,6 +272,7 @@ function OutsideApprovalsHost() {
 export function App() {
   useEffect(() => startDeepLinks(), []);
   useTheme();
+  useFocusReturn();
   useShortcuts();
   useChatRecapWatch();
   useCrashReportNotice();
