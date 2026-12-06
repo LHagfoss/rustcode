@@ -11,6 +11,7 @@ import {
 } from "react";
 import { projectName, type SessionSummary } from "../acp/types";
 import type { ThreadStatus } from "../acp/v2";
+import { isImeEvent } from "../lib/ime";
 import { listCommandFor } from "../lib/keys";
 import { onFileDrop } from "../lib/native";
 import { appPlatform, primaryModifier } from "../lib/platform";
@@ -962,6 +963,7 @@ export function Sidebar() {
   // ↑ ↓ ⏎ Esc over the rows, and P/D to mark the row the keyboard is on; a section or group
   // control keeps its own keys, and a field inside the list (the rename box) keeps every key.
   const onListKey = (e: React.KeyboardEvent) => {
+    if (isImeEvent(e)) return;
     const target = e.target as HTMLElement | null;
     const editable = !!target?.closest("input, textarea, [contenteditable]");
     // ⌥↑/↓ arranges the row the keyboard is on in the list it is drawn in — the settings list's own

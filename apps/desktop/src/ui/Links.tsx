@@ -6,6 +6,7 @@
 import { Dialog } from "radix-ui";
 import { useEffect, useMemo } from "react";
 import { agentActive, agentElapsed, type SubagentInfo, spawnedAgentId } from "../acp/rustcode";
+import { isImeEvent } from "../lib/ime";
 import { useNow } from "../lib/useNow";
 import { runningAgents, runningSubagents, typicalRun } from "../state/delegates";
 import { linksOf, resolveGrant, stateOf, stopLink, verb } from "../state/host";
@@ -209,7 +210,7 @@ export function GrantDialog() {
   useEffect(() => {
     if (!grant) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") resolveGrant("deny");
+      if (e.key === "Escape" && !isImeEvent(e)) resolveGrant("deny");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

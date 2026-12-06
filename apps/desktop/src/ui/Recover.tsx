@@ -1,3 +1,4 @@
+import { isImeEvent } from "../lib/ime";
 import { formatBinding } from "../lib/keys";
 import { primaryModifier } from "../lib/platform";
 
@@ -56,6 +57,7 @@ export function Recoverable({ children }: { children: ReactNode }) {
     const listener = () => setGeneration((g) => g + 1);
     listeners.add(listener);
     const onKey = (e: KeyboardEvent) => {
+      if (isImeEvent(e)) return;
       if (primaryModifier(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "r") {
         e.preventDefault();
         softReload();
