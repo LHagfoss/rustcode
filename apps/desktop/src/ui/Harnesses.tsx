@@ -66,6 +66,11 @@ import { CopyButton } from "./Markdown";
 import { cx, noTextHelpers, Skeleton, Spinner, Switch, Tooltip } from "./primitives";
 import { Action, Chip, Choice, ErrorDetails, PathText, Row, Select, type SelectOption } from "./settingsKit";
 
+/** Where a card's title starts: past the row's chevron and its 24px mark. */
+const ROW_TEXT_INSET = "pl-[49px]";
+/** Where a status line's text starts under that title, past its own dot and gap. */
+const STATUS_TEXT_INSET = "pl-[36px]";
+
 function StatusDot({ tone }: { tone: "ok" | "warn" | "off" }) {
   return (
     <span
@@ -516,10 +521,12 @@ export function HarnessCard({ harness }: { harness: Harness }) {
           onToggle: () => setOpen(!open),
         }}
         subtitle={
-          <span className="flex items-center gap-1.5">
-            <StatusDot tone={status.tone} />
-            <span className="truncate">{statusLine}</span>
-          </span>
+          <Tooltip label={statusLine}>
+            <span className={cx("flex min-w-0 items-center gap-1.5", STATUS_TEXT_INSET)}>
+              <StatusDot tone={status.tone} />
+              <span className="truncate">{statusLine}</span>
+            </span>
+          </Tooltip>
         }
       >
         {signIn && <SignIn harness={harness} />}
@@ -560,7 +567,7 @@ export function HarnessCard({ harness }: { harness: Harness }) {
         </Tooltip>
       </Row>
       {!harness.installed && harness.install_hint && (
-        <div className="mt-3 ml-11 flex items-center gap-2 px-4">
+        <div className={cx("mt-3 flex items-center gap-2 pr-4", ROW_TEXT_INSET)}>
           <span className="shrink-0 text-caption text-fg-muted">Install</span>
           <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md bg-fill-subtle py-1 pr-1 pl-2">
             <code className="selectable flex-1 truncate font-mono text-callout" title={harness.install_hint}>
@@ -572,13 +579,13 @@ export function HarnessCard({ harness }: { harness: Harness }) {
       )}
       {(result ? result.state === "error" : harness.error) && !checking && (
         <ErrorDetails
-          className="mt-3 ml-11 px-4 text-warning"
+          className={cx("mt-3 pr-4 text-warning", ROW_TEXT_INSET)}
           summary={`${harness.name} could not be checked.`}
           detail={result ? result.text : harness.error}
         />
       )}
       <Fold open={open}>
-        <div className="mt-3 ml-11 flex flex-col gap-4 px-4 pb-3">
+        <div className={cx("mt-3 flex flex-col gap-4 pb-3 pr-4", ROW_TEXT_INSET)}>
           {hasAccounts && <AccountsList harness={harness} />}
           <section className="flex flex-col gap-2">
             <SectionLabel>Details</SectionLabel>
