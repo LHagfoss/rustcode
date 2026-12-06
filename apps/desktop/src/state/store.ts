@@ -497,7 +497,7 @@ export const useApp = create<AppState>((_set, _get, api) => ({
   settings: null,
   settingsMachine: null,
   settingsLanding: null,
-  settingsNavTick: 0,
+  settingsSubpage: null,
   switcherOpen: false,
   modelPickerAsk: null,
   report: null,

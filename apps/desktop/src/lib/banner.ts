@@ -130,7 +130,11 @@ export function bannerSetting(): BannerSetting {
 
 /** The banner setting: the kept picture's name ("" for none), its style, darkening, blur and reach. */
 export function useBanner(): BannerSetting {
-  return useSyncExternalStore(subscribe, () => snapshot);
+  return useSyncExternalStore(
+    subscribe,
+    () => snapshot,
+    () => snapshot,
+  );
 }
 
 export function setBannerStyle(style: BannerStyle) {

@@ -21,7 +21,7 @@ import {
 } from "../state/store";
 import { FolderOpen, Settings as Gear, GitMerge, GitPullRequest, Keyboard } from "./icons";
 import { matches, type PaletteAction, ranked } from "./paletteActions";
-import { SETTINGS_INDEX } from "./settingsIndex";
+import { SETTINGS_INDEX, settingTarget } from "./settingsIndex";
 
 /** How many of each group a query shows, so one kind cannot push the others out of view. */
 export const GROUP_LIMIT = { settings: 6, projects: 4, pulls: 6, shortcuts: 5 } as const;
@@ -72,11 +72,11 @@ function settingItems(query: string, runnable: Set<string>): PaletteAction[] {
       (e): PaletteAction => ({
         id: `setting-${e.section}-${e.title}`,
         label: e.title,
-        detail: `Settings › ${PAGE_NAMES[e.section]}`,
+        detail: `Settings › ${PAGE_NAMES[e.section]}${e.subpage ? ` › ${e.subpage}` : ""}`,
         icon: Gear,
         words: e.keywords,
         group: "Settings",
-        run: () => openSettingAt(e.section, e.title),
+        run: () => openSettingAt(e.section, e.title, settingTarget(e.section, e.title)),
       }),
     );
 }
@@ -151,7 +151,7 @@ function shortcutItems(query: string, commands: AppCommand[], taken: Set<string>
         words: `shortcut keyboard key ${c.group}`,
         group: "Shortcuts",
         run: () => {
-          if (!runShortcut(c.id)) openSettingAt("keyboard", c.label);
+          if (!runShortcut(c.id)) openSettingAt("keyboard", c.label, settingTarget("keyboard", c.label));
         },
       }),
     )

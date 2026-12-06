@@ -184,5 +184,9 @@ function subscribe(listener: () => void) {
 }
 
 export function useLiveBackdrop(): LiveBackdrop {
-  return useSyncExternalStore(subscribe, () => snapshot);
+  return useSyncExternalStore(
+    subscribe,
+    () => snapshot,
+    () => snapshot,
+  );
 }

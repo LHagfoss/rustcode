@@ -164,7 +164,7 @@ function NewTheme({ base, onDone }: { base: string; onDone: () => void }) {
 }
 
 function UIScaleSetting() {
-  const scale = useSyncExternalStore(subscribeZoom, getZoom);
+  const scale = useSyncExternalStore(subscribeZoom, getZoom, getZoom);
   const change = (direction: -1 | 0 | 1) => {
     void stepZoom(direction).catch(() => toast("Could not change UI scale", "error"));
   };

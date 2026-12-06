@@ -5,7 +5,7 @@ import { DesktopControlGroup } from "./DesktopControlGroup";
 import { ProjectGenerators } from "./ProjectGenerators";
 import { ProjectMemory } from "./ProjectMemory";
 import { GeneralPage } from "./SettingsGeneral";
-import { findSetting, SettingsSubpages } from "./SettingsSubpages";
+import { findSetting, focusSetting, LANDING_FRAMES, SettingsSubpages } from "./SettingsSubpages";
 import { TextGeneration } from "./TextGeneration";
 import { VoiceGroup } from "./VoiceGroup";
 
@@ -121,7 +121,7 @@ const StatisticsPage = lazy(() => import("./StatisticsPage").then((m) => ({ defa
 import { refreshServerService, useMachines } from "../state/machines";
 import { useSettingsAttention } from "../state/settingsAttention";
 import { type SettingsNavPage, SettingsSectionList } from "./SettingsSectionList";
-import { type SettingEntry, searchSettings } from "./settingsIndex";
+import { type SettingEntry, searchSettings, settingTarget } from "./settingsIndex";
 import {
   Action,
   Chip,
@@ -556,7 +556,7 @@ export function SettingsNav() {
   };
 
   const pick = (entry: SettingEntry) => {
-    openSettingAt(entry.section, entry.title);
+    openSettingAt(entry.section, entry.title, settingTarget(entry.section, entry.title));
     clear();
     field.current?.blur();
   };
@@ -680,7 +680,9 @@ export function SettingsNav() {
                     )}
                   >
                     <span className="w-full truncate font-medium text-body">{r.title}</span>
-                    <span className="text-caption text-fg-faint">{pageLabel(r.section)}</span>
+                    <span className="w-full truncate text-caption text-fg-faint">
+                      {r.subpage ? `${pageLabel(r.section)} › ${r.subpage}` : pageLabel(r.section)}
+                    </span>
                   </button>
                 );
               })}
@@ -751,21 +753,28 @@ export function SettingsPage() {
   useEffect(() => {
     if (!landing || landing.section !== section) return;
     let frame = 0;
-    let again = 0;
-    frame = requestAnimationFrame(() => {
-      again = requestAnimationFrame(() => {
-        settingLanded();
-        const target = mainRef.current && findSetting(mainRef.current, landing.title, true);
-        if (!target) return;
-        target.scrollIntoView({ block: "center" });
-        target.classList.add("rc-setting-hit");
-        window.setTimeout(() => target.classList.remove("rc-setting-hit"), 1200);
-      });
-    });
-    return () => {
-      cancelAnimationFrame(frame);
-      cancelAnimationFrame(again);
+    let tries = 0;
+    const land = () => {
+      const main = mainRef.current;
+      const row =
+        main &&
+        (findSetting(main, landing.title, true) ??
+          (landing.fallback ? findSetting(main, landing.fallback, true) : undefined));
+      if (!row && tries++ < LANDING_FRAMES) {
+        frame = requestAnimationFrame(land);
+        return;
+      }
+      settingLanded();
+      const target = row ?? main?.querySelector<HTMLElement>("h1");
+      if (!target) return;
+      target.scrollIntoView({ block: "center" });
+      focusSetting(target);
+      if (!row) return;
+      row.classList.add("rc-setting-hit");
+      window.setTimeout(() => row.classList.remove("rc-setting-hit"), 1200);
     };
+    frame = requestAnimationFrame(land);
+    return () => cancelAnimationFrame(frame);
   }, [landing, section]);
 
   return (

@@ -29,7 +29,11 @@ describe("⌘K's search groups", () => {
       .find((r) => r.label === "Debug report")
       ?.run();
     expect(useApp.getState().settings).toBe("diagnostics");
-    expect(useApp.getState().settingsLanding).toEqual({ section: "diagnostics", title: "Debug report" });
+    expect(useApp.getState().settingsLanding).toEqual({
+      section: "diagnostics",
+      title: "Debug report",
+      fallback: "Diagnostics",
+    });
   });
 
   test("each group is capped", () => {
