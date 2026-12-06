@@ -1,10 +1,10 @@
 // What the thread is waiting on: an approval is a row in the transcript (ApprovalRow) saying what
-// it wants, answered from one slim bar over the composer (ApprovalNotice), which owns the buttons
-// and the keys (when no text field has focus): 1–9 pick an option in the engine's order reject → hour → always → allow once, and ⏎ approves
-// while esc declines. An answered approval settles into one line where the bar was
-// (ResolvedApprovalBar), so the answer has a visible result instead of the card vanishing.
-// A question keeps its form in the bar, because the answer is a choice, and
-// leaves a row in the transcript once it is answered (Rows.tsx QuestionRow). A request from a
+// it wants, answered from the one bar over the composer (ApprovalNotice) that owns the buttons and
+// the keys (when no text field has focus): 1–9 pick an option in the engine's order reject → hour → always → allow once, and ⏎ approves
+// while esc declines. The row is read-only, so a batch never shows a second Approve beside it. An
+// answered approval settles into one line where the bar was (ResolvedApprovalBar), so the answer
+// has a visible result instead of the card vanishing. A question keeps its form in the bar, because
+// the answer is a choice, and leaves a row once answered (Rows.tsx QuestionRow). A request from a
 // thread below this one (ChildRequestCard) uses the same cards, under a header naming it.
 
 import { DropdownMenu } from "radix-ui";
@@ -307,9 +307,9 @@ function PlanProposal({ plan }: { plan: string }) {
 /**
  * An approval as a row in the transcript, at the call it is about: how risky it is, then the
  * key–value facts of exactly what it would run — command, paths, folder, and an edit's size —
- * and any change it wants to make (at most 160px, then it scrolls). The bar over the composer
- * answers the first one waiting, so only a later approval, which the bar does not show yet, has
- * its own buttons here.
+ * and any change it wants to make (at most 160px, then it scrolls). It carries no answers of its
+ * own: the bar over the composer answers the requests in turn, and a button here would ask which
+ * of the two a click means.
  */
 export function ApprovalRow({
   request,
@@ -325,8 +325,6 @@ export function ApprovalRow({
   project?: string;
 }) {
   const risk = assessApproval(request, project);
-  const answers = useApproval(request, risk);
-  const inBar = number === 1;
   const rows = approvalPreview(request);
   const note = field(request.input, "reason");
   const tone = RISK_TONE[risk.level];
@@ -349,11 +347,6 @@ export function ApprovalRow({
         <div className="ml-[26px]">
           <PlanProposal plan={plan} />
         </div>
-        {!inBar && (
-          <div className="ml-[26px] flex items-center gap-1.5">
-            <ApprovalActions request={request} pending={pending} answers={answers} keys={false} />
-          </div>
-        )}
       </div>
     );
   }
@@ -411,11 +404,6 @@ export function ApprovalRow({
         <div className={cx("ml-[26px] flex items-center gap-1.5 text-callout", tone.icon)}>
           <ShieldAlert size={13} className="shrink-0" />
           <span className="min-w-0 truncate">{note ?? risk.why}</span>
-        </div>
-      )}
-      {!inBar && (
-        <div className="ml-[26px] flex items-center gap-1.5">
-          <ApprovalActions request={request} pending={pending} answers={answers} keys={false} />
         </div>
       )}
     </div>
