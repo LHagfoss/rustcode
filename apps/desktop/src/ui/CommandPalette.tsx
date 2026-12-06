@@ -72,6 +72,7 @@ import {
   type PaletteAction,
   pullOfThread,
   ranked,
+  rankOf,
   sidebarActions,
   threadHaystack,
   titleMatches,
@@ -362,9 +363,9 @@ function highlight(text: string, query: string) {
   );
 }
 
-type Result =
-  | { kind: "thread"; id: string; title: string; detail: string; open: boolean }
-  | { kind: "action"; action: PaletteAction; lead?: boolean };
+type Hit = { kind: "action"; action: PaletteAction; lead?: boolean };
+
+type Result = { kind: "thread"; id: string; title: string; detail: string; open: boolean } | Hit;
 
 function resultKey(result: Result): string {
   return result.kind === "thread" ? `thread:${result.id}` : `action:${result.action.id}`;
@@ -416,12 +417,12 @@ export function CommandPalette() {
     const actions = ranked(
       all.filter((a) => (q ? matches(`${a.label} ${a.words ?? ""} ${a.detail ?? ""}`, q) : !a.searchOnly)),
       q,
-    ).map((action): Result => ({ kind: "action", action }));
+    ).map((action): Hit => ({ kind: "action", action }));
     // Settings rows, projects, pull requests and shortcuts, each under its heading after the actions.
     const found = searchGroups(
       q,
       all.map((a) => a.label),
-    ).map((action): Result => ({ kind: "action", action }));
+    ).map((action): Hit => ({ kind: "action", action }));
     if (actionsOnly) return [...actions, ...found];
     const threads = sessions
       .filter((s) => scope === "all" || s.cwd === projectCwd || s.worktree?.repo === projectCwd)
@@ -460,17 +461,17 @@ export function CommandPalette() {
 
     // Direct destinations are useful immediately. Keep keyword-only matches below threads.
     const destinations = [...actions.slice(0, 12), ...found];
-    const leads = (result: Result): result is Extract<Result, { kind: "action" }> =>
-      result.kind === "action" &&
+    const leads = (result: Hit): boolean =>
       !result.action.disabled &&
       (result.action.group === undefined || result.action.group === "Settings") &&
       titleMatches(result.action.name ?? result.action.label, q);
     const leading = destinations.filter(leads).slice(0, LEADING_ACTIONS);
-    return [
-      ...leading.map((result): Result => ({ ...result, lead: true })),
-      ...threads,
-      ...destinations.filter((result) => !(leading as Result[]).includes(result)),
-    ];
+    const rest = destinations
+      .filter((result) => !leading.includes(result))
+      .map((result) => ({ result, rank: rankOf(result.action, q) }))
+      .sort((a, b) => a.rank - b.rank)
+      .map(({ result }) => result);
+    return [...leading.map((result): Result => ({ ...result, lead: true })), ...threads, ...rest];
   }, [sessions, q, scope, projectCwd, selectedId, actionsOnly, open, contentHits, sort, liveThreads]);
 
   const firstValue = results[0] ? resultKey(results[0]) : "";
@@ -485,11 +486,17 @@ export function CommandPalette() {
 
   const grouped = useMemo(() => {
     const sections: { heading: string; items: Result[] }[] = [];
+    const byHeading = new Map<string, { heading: string; items: Result[] }>();
     for (const r of results) {
       const heading = groupOf(r, q, sort);
-      const last = sections.at(-1);
-      if (last && last.heading === heading) last.items.push(r);
-      else sections.push({ heading, items: [r] });
+      const known = byHeading.get(heading);
+      if (known) {
+        known.items.push(r);
+        continue;
+      }
+      const section = { heading, items: [r] };
+      byHeading.set(heading, section);
+      sections.push(section);
     }
     return sections;
   }, [results, q, sort]);
