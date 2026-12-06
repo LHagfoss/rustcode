@@ -68,7 +68,6 @@ import {
   Network,
   Palette,
   Plug,
-  RefreshCw,
   Search,
   ShieldCheck,
   Smartphone,
@@ -100,17 +99,7 @@ const OutsideAgentsPage = lazy(() =>
 );
 const PermissionsPage = lazy(() => import("./PermissionsPage").then((m) => ({ default: m.PermissionsPage })));
 
-import {
-  ChromeButton,
-  cx,
-  Kbd,
-  MenuSearchField,
-  noTextHelpers,
-  Pill,
-  Spinner,
-  Switch,
-  Tooltip,
-} from "./primitives";
+import { ChromeButton, cx, Kbd, MenuSearchField, noTextHelpers, Pill, Spinner, Switch } from "./primitives";
 import { RemoteAccessPage } from "./RemoteAccessPage";
 import { ScopedHarnessList } from "./ScopedHarnesses";
 import { MixedChip, SettingsScopePill, SourceChip } from "./SettingsScope";
@@ -344,17 +333,10 @@ function AgentsPage() {
               Checking {Math.min(checkingAll.done + 1, checkingAll.total)} of {checkingAll.total}…
             </span>
           )}
-          <Tooltip label="Check all harnesses">
-            <button
-              type="button"
-              aria-label="Check all harnesses"
-              onClick={() => void runAllHarnessChecks()}
-              disabled={checking}
-              className="inline-flex size-7 items-center justify-center rounded-full text-fg-muted enabled:hover:bg-fill enabled:hover:text-fg disabled:opacity-60"
-            >
-              {checking ? <Spinner size={12} /> : <RefreshCw size={14} />}
-            </button>
-          </Tooltip>
+          <Action onClick={() => void runAllHarnessChecks()} disabled={checking} aria-busy={checking}>
+            {checking ? <Spinner size={12} /> : null}
+            Refresh
+          </Action>
           <Action
             onClick={() => {
               setAdding(true);
