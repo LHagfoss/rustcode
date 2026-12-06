@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useApp } from "../state/store";
+import { setSettingsSubpage, useApp } from "../state/store";
 import { ChevronRight } from "./icons";
 import { cx } from "./primitives";
 import { Group, useSettingsPageMeta } from "./settingsKit";
@@ -30,6 +30,23 @@ export function findSetting(root: ParentNode, title: string, visibleOnly = false
     nodes.find((node) => node.dataset.setting === title) ??
     nodes.find((node) => node.dataset.setting?.startsWith(title))
   );
+}
+
+/** How many frames a search landing waits for its row to draw before it lands on the page title. */
+export const LANDING_FRAMES = 30;
+
+const FOCUSABLE =
+  "button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])";
+
+/** Puts the keyboard on a landed row: its first control, or the row itself when it has none. */
+export function focusSetting(target: HTMLElement) {
+  const control = target.matches(FOCUSABLE) ? target : target.querySelector<HTMLElement>(FOCUSABLE);
+  if (control) {
+    control.focus({ preventScroll: true });
+    return;
+  }
+  if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
+  target.focus({ preventScroll: true });
 }
 
 /** Shared back-shortcut handler for Settings detail pages (Esc, ⌘[, Alt+←). */
@@ -64,19 +81,19 @@ export function SettingsSubpages({
   children?: ReactNode;
   pages: SettingsSubpage[];
 }) {
-  const [active, setActive] = useState<string | null>(null);
+  const section = useApp((s) => s.settings);
+  const open = useApp((s) => s.settingsSubpage);
+  const active =
+    open && open.section === section && pages.some((page) => page.title === open.title) ? open.title : null;
   const [motion, setMotion] = useState<"none" | "in" | "back">("none");
+  const [visited, setVisited] = useState<ReadonlySet<string>>(() => new Set(active ? [active] : []));
   const root = useRef<HTMLDivElement>(null);
   const origin = useRef<{ button: HTMLButtonElement; scrollTop: number } | null>(null);
-  const landing = useApp((s) => s.settingsLanding);
-  const section = useApp((s) => s.settings);
-  const navTick = useApp((s) => s.settingsNavTick);
-  const lastTick = useRef(navTick);
+  const shown = useRef(active);
 
-  const back = useCallback(() => {
-    setMotion("back");
-    setActive(null);
-  }, []);
+  if (active && !visited.has(active)) setVisited(new Set([...visited, active]));
+
+  const back = useCallback(() => setSettingsSubpage(null), []);
 
   useSettingsBackShortcut(active !== null, back);
 
@@ -87,24 +104,11 @@ export function SettingsSubpages({
   useSettingsPageMeta(meta);
 
   useLayoutEffect(() => {
-    if (landing && landing.section === section && root.current) {
-      lastTick.current = navTick;
-      const target = findSetting(root.current, landing.title);
-      const page = target?.closest<HTMLElement>("[data-settings-subpage]");
-      origin.current = null;
-      setMotion("none");
-      setActive(page?.dataset.settingsSubpage ?? null);
-      return;
-    }
-    if (navTick !== lastTick.current) {
-      lastTick.current = navTick;
-      origin.current = null;
-      setMotion((prev) => (active ? "back" : prev));
-      setActive(null);
-    }
-  }, [landing, section, navTick, active]);
-
-  useLayoutEffect(() => {
+    if (shown.current === active) return;
+    const left = shown.current;
+    const leaving = left !== null && active === null;
+    shown.current = active;
+    setMotion(leaving ? "back" : origin.current && active ? "in" : "none");
     const main = root.current?.closest("main");
     if (!main) return;
     if (active) {
@@ -114,6 +118,12 @@ export function SettingsSubpages({
       main.scrollTop = origin.current.scrollTop;
       origin.current.button.focus({ preventScroll: true });
       origin.current = null;
+    } else if (left) {
+      const link = [...(root.current?.querySelectorAll<HTMLButtonElement>("[data-subpage-link]") ?? [])].find(
+        (button) => button.dataset.subpageLink === left,
+      );
+      link?.scrollIntoView({ block: "nearest" });
+      link?.focus({ preventScroll: true });
     }
   }, [active]);
 
@@ -129,12 +139,12 @@ export function SettingsSubpages({
                 <button
                   key={page.title}
                   type="button"
+                  data-subpage-link={page.title}
                   className="group/sub flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left hover:bg-fill-subtle active:bg-fill"
                   onClick={(event) => {
                     const button = event.currentTarget;
                     origin.current = { button, scrollTop: button.closest("main")?.scrollTop ?? 0 };
-                    setMotion("in");
-                    setActive(page.title);
+                    setSettingsSubpage(page.title);
                   }}
                 >
                   {Icon && (
@@ -167,16 +177,18 @@ export function SettingsSubpages({
           </Group>
         )}
       </div>
-      {pages.map((page) => (
-        <div
-          key={page.title}
-          data-settings-subpage={page.title}
-          hidden={active !== page.title}
-          className={cx(active === page.title && motion === "in" && "rc-subpage-in")}
-        >
-          {page.content}
-        </div>
-      ))}
+      {pages
+        .filter((page) => visited.has(page.title))
+        .map((page) => (
+          <div
+            key={page.title}
+            data-settings-subpage={page.title}
+            hidden={active !== page.title}
+            className={cx(active === page.title && motion === "in" && "rc-subpage-in")}
+          >
+            {page.content}
+          </div>
+        ))}
     </div>
   );
 }

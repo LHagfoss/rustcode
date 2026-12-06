@@ -87,7 +87,7 @@ async function voiceOverrideFor(project: string | null): Promise<VoiceOverride |
 
 /** This machine's Voice settings, read again whenever Settings writes them. */
 export function useVoiceSettings(): VoiceSettings {
-  return useSyncExternalStore(subscribeVoiceSettings, voiceSettingsSnapshot);
+  return useSyncExternalStore(subscribeVoiceSettings, voiceSettingsSnapshot, voiceSettingsSnapshot);
 }
 
 /**
