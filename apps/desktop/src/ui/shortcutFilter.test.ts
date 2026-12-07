@@ -44,6 +44,15 @@ describe("shortcut filter", () => {
     expect(ids).not.toContain("new-thread");
   });
 
+  test("the Keyboard page finds a composer shortcut by its name and by its key", () => {
+    const keyboard = APP_COMMANDS.filter((command) => command.remappable);
+    expect(filterShortcuts(keyboard, "model picker").map((command) => command.id)).toEqual([
+      "toggle-model-picker",
+    ]);
+    expect(filterShortcuts(keyboard, "dictate").map((command) => command.id)).toEqual(["dictate"]);
+    expect(filterShortcuts(keyboard, "⌘⇧D", "mac").map((command) => command.id)).toEqual(["dictate"]);
+  });
+
   test("symbols and words normalize to the same text", () => {
     expect(normalizeQuery("⌘⇧O")).toBe("cmd shift o");
     expect(normalizeQuery("Ctrl + Shift + o")).toBe("ctrl shift o");
