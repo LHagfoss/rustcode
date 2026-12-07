@@ -56,7 +56,10 @@ docs/superpowers/
 /apps/desktop/src-tauri/gen-icon/
 
 # Thread-tools eval transcripts (each run writes one).
-/scripts/evals/thread-tools/runs/
+/evals/thread-tools/runs/
+
+# PR screenshots go on the ui-screenshots branch (scripts/pr-screenshots.sh).
+/.pr-screenshots/
 
 # per-user agent skills live in ~/.agents/skills
 /.agents/

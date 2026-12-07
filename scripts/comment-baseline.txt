@@ -683,6 +683,8 @@
 8 apps/mobile/test/thread-list.test.ts
 9 apps/mobile/test/thread-reasoning.test.ts
 4 apps/mobile/test/thread-view-model.test.ts
+10 evals/thread-tools/extension.ts
+9 evals/thread-tools/run.ts
 2 rustcode/client/src/config.rs
 5 rustcode/client/src/connect_code.rs
 2 rustcode/client/src/discovery.rs
@@ -1165,5 +1167,3 @@
 1 rustcode/tui/src/ui/transcript.rs
 25 rustcode/tui/src/ui/visualization.rs
 8 rustcode/tui/tests/cli_resume.rs
-10 scripts/evals/thread-tools/extension.ts
-9 scripts/evals/thread-tools/run.ts
