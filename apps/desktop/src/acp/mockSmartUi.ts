@@ -330,7 +330,9 @@ export const MOCK_RECONNECT_HTML = [
   '<div class="rc-card"><b>T3 parity after 1–3</b><p>One-way linked machines, quick reconnects, per-machine sign-ins.</p></div>\n',
   '<div class="rc-card"><b>Deliberately not copied</b><p>A cloud relay; the hub plus your own tunnel covers it.</p></div>\n',
   "</div>\n",
-  '<details class="rc-details rc-sources"><summary>Sources</summary><ol><li><a href="https://github.com/LHagfoss/rustcode">rustcode</a></li></ol></details>\n',
+  "<h3>Merged</h3>\n",
+  '<ul class="rc-list"><li class="rc-item rc-prose rc-ok">Smaller automatic desktop screenshots</li><li class="rc-item rc-prose rc-ok">Built-in browser site grants</li></ul>\n',
+  '<details class="rc-details rc-sources"><summary>Sources</summary><ol><li><a href="https://github.com/LHagfoss/rustcode">rustcode</a></li><li><a href="https://docs.rs/tokio">tokio docs</a></li></ol></details>\n',
   "```\n",
 ];
 
@@ -352,8 +354,13 @@ export const MOCK_RECONNECT_SHORTHAND = [
   ":: cards\n",
   "- T3 parity after 1–3 {ok} | One-way linked machines, quick reconnects, per-machine sign-ins.\n",
   "- Deliberately not copied {warn} | A cloud relay; the hub plus your own tunnel covers it.\n",
+  ":: list Merged\n",
+  "- Smaller automatic desktop screenshots {ok}\n",
+  "- Built-in browser site grants {ok}\n",
+  "\n",
   ":: sources\n",
   "- rustcode | https://github.com/LHagfoss/rustcode\n",
+  "- tokio docs | https://docs.rs/tokio\n",
   "```\n",
 ];
 
