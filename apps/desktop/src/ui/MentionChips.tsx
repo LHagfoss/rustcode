@@ -1,8 +1,9 @@
+import type { Nodes } from "mdast";
 import type { ReactNode } from "react";
 import { isMentionLink, type MentionLink, parseMentionLink } from "../state/mentionLinks";
 import { selectThread, useApp } from "../state/store";
 import { HarnessIcon } from "./HarnessIcon";
-import { MessagesSquare, Monitor } from "./icons";
+import { Monitor } from "./icons";
 import { cx, Tooltip } from "./primitives";
 
 /** The padding inline code and mention chips share, in em units so it scales with the text. */
@@ -19,6 +20,27 @@ const CHIP = cx(
 
 /** A thread a message points at, as the composer writes it: `#[Title](rustcode://thread/<id>)`. */
 const THREAD_LINK = /^rustcode:\/\/thread\/([^/?#\s]+)$/;
+
+export function remarkThreadMentions() {
+  const removePrefix = (node: Nodes): void => {
+    if (!("children" in node)) return;
+    let previous: Nodes | undefined;
+    for (const child of node.children) {
+      if (
+        child.type === "link" &&
+        THREAD_LINK.test(child.url) &&
+        previous?.type === "text" &&
+        previous.value.endsWith("#") &&
+        previous.position?.end.offset === child.position?.start.offset
+      ) {
+        previous.value = previous.value.slice(0, -1);
+      }
+      removePrefix(child);
+      previous = child;
+    }
+  };
+  return removePrefix;
+}
 
 /** Whether a URL is one of the app's own mention links: it opens nothing outside the app. */
 export const isAppLink = (url: string) => THREAD_LINK.test(url) || isMentionLink(url);
@@ -37,8 +59,7 @@ function ThreadChip({ id, label }: { id: string; label?: string }) {
         onClick={() => selectThread(id)}
         className={cx(CHIP, "cursor-pointer hover:bg-accent/12")}
       >
-        <MessagesSquare size={12} className="shrink-0 self-center text-fg-muted" />
-        <span className="truncate">{title}</span>
+        <span className="truncate">#{title}</span>
       </button>
     </Tooltip>
   );
