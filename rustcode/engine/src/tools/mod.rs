@@ -1342,7 +1342,8 @@ pub fn authorize_tool(
 
 /// Tools that ask before every call even when auto-approve is on: the
 /// browser tools act outside the workspace (docs/computer-use.md). Only an
-/// approval already given for the call (`bypass_confirmation`) skips the card.
+/// approval already given for the call (`bypass_confirmation`) or the thread's
+/// site grant for the origin being read skips the card.
 pub fn always_asks(name: &str) -> bool {
     crate::computer_use::is_tool(name)
 }
@@ -1361,6 +1362,9 @@ pub fn authorize_tool_with_args(
         );
     }
     let auto_confirm = auto_confirm && !always_asks(name);
+    if !bypass_confirmation && crate::computer_use::covered_by_site_grant(name, args) {
+        return AuthorizationDecision::Allow;
+    }
     let command_is_destructive = name == "run_command" && command_requires_confirmation(args);
     let requires_confirmation = if name == "run_command" {
         command_is_destructive

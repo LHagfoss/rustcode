@@ -58,8 +58,12 @@ pub(crate) const HOUR_APPROVAL_SECS: u64 = 3_600;
 
 /// The choices offered for one call. A plain `run_command` that the TUI can
 /// remember as a reusable prefix also gets "Always allow" and a timed hour;
-/// clients that do not know the kinds just show another option.
-fn permission_options(call: &crate::tools::ToolCall) -> Vec<PermissionOption> {
+/// clients that do not know the kinds just show another option. A browser call
+/// whose origin is known also offers the thread-wide site grant (#4904).
+fn permission_options(
+    call: &crate::tools::ToolCall,
+    origin: Option<&str>,
+) -> Vec<PermissionOption> {
     let mut options = vec![PermissionOption::new(
         ALLOW_ONCE,
         "Allow once",
@@ -74,6 +78,13 @@ fn permission_options(call: &crate::tools::ToolCall) -> Vec<PermissionOption> {
         options.push(PermissionOption::new(
             ALLOW_ALWAYS,
             format!("Always allow `{prefix}`"),
+            PermissionOptionKind::AllowAlways,
+        ));
+    }
+    if let Some(host) = origin.and_then(crate::computer_use::grants::host) {
+        options.push(PermissionOption::new(
+            crate::computer_use::grants::SITE_OPTION,
+            format!("Allow {host} for this thread"),
             PermissionOptionKind::AllowAlways,
         ));
     }
@@ -107,6 +118,7 @@ enum PermissionChoice {
     AllowOnce,
     AllowHour,
     AllowAlways,
+    AllowSite,
     Reject,
 }
 
@@ -116,6 +128,7 @@ impl PermissionChoice {
             Self::AllowOnce => "allow_once",
             Self::AllowHour => "allow_hour",
             Self::AllowAlways => "allow_always",
+            Self::AllowSite => "allow_site",
             Self::Reject => "reject",
         }
     }
@@ -157,6 +170,7 @@ fn permission_choice(outcome: &RequestPermissionOutcome) -> PermissionChoice {
             ALLOW_ONCE => PermissionChoice::AllowOnce,
             ALLOW_HOUR => PermissionChoice::AllowHour,
             ALLOW_ALWAYS => PermissionChoice::AllowAlways,
+            crate::computer_use::grants::SITE_OPTION => PermissionChoice::AllowSite,
             _ => PermissionChoice::Reject,
         },
         _ => PermissionChoice::Reject,
@@ -326,6 +340,7 @@ fn confirmation_response(
         // A timed hour is this call's approval plus a memory the turn policy
         // keeps for an hour; the call path itself is answered like once.
         PermissionChoice::AllowHour => crate::app::ToolConfirmationResponse::Approve,
+        PermissionChoice::AllowSite => crate::app::ToolConfirmationResponse::Approve,
         PermissionChoice::Reject => crate::app::ToolConfirmationResponse::Deny,
     }
 }
@@ -380,7 +395,7 @@ pub(crate) fn external_tool_approver(
             let request = RequestPermissionRequest::new(
                 session_id.clone(),
                 tool_call,
-                permission_options(&call),
+                permission_options(&call, None),
             );
             let started = std::time::Instant::now();
             let response = ask_for_tool(&clients, &call.name, request).await;
@@ -460,6 +475,20 @@ impl crate::network::policy::TurnPolicy for AcpPolicy {
                     continue;
                 }
 
+                let origin = if crate::computer_use::is_tool(&call.name) {
+                    crate::computer_use::origin_for_call(&session_id, &call.name, &call.arguments)
+                        .await
+                } else {
+                    None
+                };
+                if crate::computer_use::grant_covers(&session_id, &call.name, origin.as_deref()) {
+                    crate::dbg_log!(
+                        "ACP approval skipped: the thread's site grant covers {}",
+                        call.name
+                    );
+                    continue;
+                }
+
                 let call_id = call
                     .call_id
                     .clone()
@@ -487,7 +516,7 @@ impl crate::network::policy::TurnPolicy for AcpPolicy {
                 let request = RequestPermissionRequest::new(
                     session_id.clone(),
                     tool_call,
-                    permission_options(call),
+                    permission_options(call, origin.as_deref()),
                 );
                 state
                     .lock()
@@ -532,6 +561,11 @@ impl crate::network::policy::TurnPolicy for AcpPolicy {
                     PermissionChoice::AllowAlways => {
                         remember_approved_prefix(&mut *state.lock().await, call);
                     }
+                    PermissionChoice::AllowSite => {
+                        if let Some(origin) = origin.as_deref() {
+                            crate::computer_use::grant_site(&session_id, origin);
+                        }
+                    }
                     PermissionChoice::Reject => return false,
                 }
             }
@@ -571,10 +605,103 @@ mod tests {
     }
 
     fn option_ids(call: &crate::tools::ToolCall) -> Vec<String> {
-        permission_options(call)
+        option_ids_for(call, None)
+    }
+
+    fn option_ids_for(call: &crate::tools::ToolCall, origin: Option<&str>) -> Vec<String> {
+        permission_options(call, origin)
             .into_iter()
             .map(|option| option.option_id.0.to_string())
             .collect()
+    }
+
+    fn browser_read() -> crate::tools::ToolCall {
+        crate::tools::ToolCall {
+            name: "browser_read".to_owned(),
+            arguments: serde_json::json!({}),
+            call_id: Some("call-b".to_owned()),
+        }
+    }
+
+    #[test]
+    fn a_browser_card_offers_the_site_grant_only_when_it_knows_the_origin() {
+        let site = "https://staging.example.com";
+        assert_eq!(
+            option_ids_for(&browser_read(), Some(site)),
+            [
+                ALLOW_ONCE,
+                crate::computer_use::grants::SITE_OPTION,
+                REJECT_ONCE
+            ]
+        );
+        let names: Vec<String> = permission_options(&browser_read(), Some(site))
+            .into_iter()
+            .map(|option| option.name)
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "Allow once".to_owned(),
+                "Allow staging.example.com for this thread".to_owned(),
+                "Reject".to_owned()
+            ]
+        );
+        assert_eq!(
+            option_ids_for(&browser_read(), None),
+            [ALLOW_ONCE, REJECT_ONCE]
+        );
+        assert_eq!(
+            option_ids_for(&browser_read(), Some("file:///etc/passwd")),
+            [ALLOW_ONCE, REJECT_ONCE]
+        );
+    }
+
+    #[test]
+    fn the_site_option_maps_to_a_grant_and_leaves_other_calls_asking() {
+        let select = |id: &str| {
+            RequestPermissionOutcome::Selected(SelectedPermissionOutcome::new(id.to_owned()))
+        };
+        let thread = "acp-site-choice";
+        let site = "https://staging.example.com";
+        let choice = permission_choice(&select(crate::computer_use::grants::SITE_OPTION));
+        assert_eq!(choice, PermissionChoice::AllowSite);
+        assert_eq!(choice.decision(), "allow_site");
+        assert!(matches!(
+            confirmation_response(choice, &browser_read()),
+            crate::app::ToolConfirmationResponse::Approve
+        ));
+        assert!(!crate::computer_use::grant_covers(
+            thread,
+            "browser_read",
+            Some(site)
+        ));
+        crate::computer_use::grant_site(thread, site);
+        assert!(crate::computer_use::grant_covers(
+            thread,
+            "browser_read",
+            Some(site)
+        ));
+        assert!(crate::computer_use::grant_covers(
+            thread,
+            "browser_screenshot",
+            Some(site)
+        ));
+        assert_eq!(
+            crate::computer_use::grant_covers(thread, "browser_click", Some(site)),
+            crate::computer_use::Settings::load().grant_covers_actions,
+            "a click asks unless grants cover actions"
+        );
+        assert!(!crate::computer_use::grant_covers(
+            thread,
+            "browser_read",
+            Some("https://elsewhere.example.org")
+        ));
+        assert!(!crate::computer_use::grant_covers(
+            thread,
+            "browser_read",
+            None
+        ));
+        crate::computer_use::unregister(thread);
     }
 
     #[test]

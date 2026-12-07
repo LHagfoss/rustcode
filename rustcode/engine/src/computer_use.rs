@@ -308,7 +308,87 @@ async fn current_url(session_id: &str) -> Option<String> {
         .ok()?
         .ok()?
         .ok()?;
-    url.as_str().map(str::to_owned)
+    url.as_str().map(|url| {
+        grants::note_page(session_id, url);
+        url.to_owned()
+    })
+}
+
+/// Ask the thread's browser which page it shows and remember that origin.
+async fn note_shown_page(session_id: &str, browser: &Browser) {
+    let (tx, rx) = oneshot::channel();
+    if browser
+        .sender
+        .send((LOCATION.to_owned(), Value::Null, tx))
+        .await
+        .is_err()
+    {
+        return;
+    }
+    if let Ok(Ok(Ok(url))) = tokio::time::timeout(Duration::from_secs(2), rx).await
+        && let Some(url) = url.as_str()
+    {
+        grants::note_page(session_id, url);
+    }
+}
+
+/// The origin a call acts on: the URL `browser_open` would load, otherwise the
+/// page the thread's browser shows now.
+pub async fn origin_for_call(session_id: &str, name: &str, args: &Value) -> Option<String> {
+    if name == "browser_open" {
+        return args
+            .get("url")
+            .and_then(Value::as_str)
+            .and_then(grants::origin);
+    }
+    match current_url(session_id).await {
+        Some(url) => grants::origin(&url),
+        None => grants::page_origin(session_id),
+    }
+}
+
+/// The origin a call acts on without asking the browser, for gates that run off
+/// the async runtime: `browser_open` names its URL and the rest use the page the
+/// last call left behind. `None` means the origin is unknown, which asks.
+pub fn cached_origin(session_id: &str, name: &str, args: &Value) -> Option<String> {
+    if name == "browser_open" {
+        return args
+            .get("url")
+            .and_then(Value::as_str)
+            .and_then(grants::origin);
+    }
+    grants::page_origin(session_id)
+}
+
+/// Whether the thread's site grant covers this call, so no card is shown.
+pub fn grant_covers(session_id: &str, name: &str, origin: Option<&str>) -> bool {
+    is_tool(name)
+        && grants::skips_card(
+            session_id,
+            name,
+            origin,
+            current_settings().grant_covers_actions,
+        )
+}
+
+/// Whether the active thread's site grant covers this call (#4904).
+pub fn covered_by_site_grant(name: &str, args: &Value) -> bool {
+    let Some(session_id) = crate::tools::get_active_session_id() else {
+        return false;
+    };
+    let origin = cached_origin(&session_id, name, args);
+    grant_covers(&session_id, name, origin.as_deref())
+}
+
+/// Record the site grant the user chose on the browser card.
+pub fn grant_site(session_id: &str, origin: &str) {
+    grants::grant(session_id, origin)
+}
+
+/// Remember the origin a thread's browser shows, for the gates above.
+#[cfg(test)]
+pub fn note_page(session_id: &str, address: &str) {
+    grants::note_page(session_id, address)
 }
 
 /// Show the card for one browser call: "Allow once", "Allow <host> for this
@@ -1046,6 +1126,8 @@ pub async fn run_approved(
     };
     if result.is_err() {
         *browser = None;
+    } else if let Some(running) = browser.as_ref() {
+        note_shown_page(session_id, running).await;
     }
     result.map(|value| value.to_string())
 }
@@ -1103,11 +1185,15 @@ pub(crate) async fn run_panel_action(
         .await
         .map_err(|_| "Browser stopped".to_owned())?;
     drop(browser);
-    tokio::time::timeout(Duration::from_secs(45), rx)
+    let value = tokio::time::timeout(Duration::from_secs(45), rx)
         .await
         .map_err(|_| "Browser action timed out".to_owned())
         .and_then(|r| r.map_err(|_| "Browser stopped".to_owned()))
-        .and_then(|r| r)
+        .and_then(|r| r)?;
+    if let Some(url) = value["url"].as_str() {
+        grants::note_page(session_id, url);
+    }
+    Ok(value)
 }
 
 /// Subscribes to live screencast frames from `session_id`'s running browser, if any.
