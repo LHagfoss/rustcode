@@ -11,6 +11,7 @@ agent instructions in `AGENTS.md`.
 | Eval                          | Measures                                                                        |
 | ----------------------------- | ------------------------------------------------------------------------------- |
 | [mcp-tool-use](mcp-tool-use/) | Whether agents use RustCode's MCP tools and follow `AGENTS.md` in fake threads. |
+| [thread-tools](thread-tools/) | Whether an agent picks the right orchestration tool for a user's request.       |
 
 ## Run an eval
 

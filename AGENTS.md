@@ -201,7 +201,9 @@ build and sharing a public mock link are in the `desktop-check` skill
   upper PR to `main` (`gh pr edit <n> --base main`) before merging the lower
   one: `--delete-branch` on the base closes the PR stacked on it.
 - Fill in the PR template's `## Changelog` line; it becomes the release note.
-  UI changes carry before/after screenshots.
+  UI changes carry before/after screenshots. Never commit them: once the
+  PR exists, `scripts/pr-screenshots.sh <n> <image>...` pushes them to the
+  `ui-screenshots` branch and prints the Markdown to paste into the body.
 
 ### CI handoff and merging
 
