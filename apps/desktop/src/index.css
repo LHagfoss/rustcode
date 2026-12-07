@@ -1762,11 +1762,11 @@
   transition: bottom 500ms var(--ease-snappy);
 }
 .rc-composer-fade {
-  height: 176px;
+  height: 92px;
   background: linear-gradient(to bottom, transparent, var(--rc-bg) calc(100% - 60px));
 }
 .rc-chat-top-fade {
-  height: 120px;
+  height: 56px;
   background: linear-gradient(to bottom, var(--rc-bg) 24px, transparent);
 }
 /* A toast rises into its corner and drops away. */
