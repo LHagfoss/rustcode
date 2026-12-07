@@ -654,9 +654,14 @@ export function Select({
   );
 }
 
-export function Kbd({ children }: { children: ReactNode }) {
+export function Kbd({ children, inverted }: { children: ReactNode; inverted?: boolean }) {
   return (
-    <kbd className="rounded-xs bg-surface-3 px-[5px] py-px font-mono font-semibold text-caption text-fg-muted">
+    <kbd
+      className={cx(
+        "rounded-xs px-[5px] py-px font-mono font-semibold text-caption",
+        inverted ? "bg-bg/15 text-bg/85" : "bg-surface-3 text-fg-muted",
+      )}
+    >
       {children}
     </kbd>
   );

@@ -126,32 +126,35 @@ export function useStuckFold({
 
   const stuckHeader = stack.items.length ? (
     <div
-      className="pointer-events-none absolute z-10"
+      className="pointer-events-none absolute z-10 bg-bg pt-1"
       style={{ top: topInset, left: stack.left, width: stack.width }}
     >
-      {stack.items.map((s, i) => {
-        const row = rows[s.index];
-        return (
-          <div
-            key={row?.key ?? s.index}
-            ref={(el) => {
-              boxes.current[i] = el;
-            }}
-            className="absolute inset-x-0"
-            style={{ top: s.top, zIndex: stack.items.length - i }}
-          >
-            <div className="mx-auto w-full max-w-[var(--rc-chat-content-max-width)]">
-              <div className={cx("rc-stuck pointer-events-auto mt-1", row?.fold ? "pt-2" : "py-1")}>
+      <div className="mx-auto w-full max-w-[var(--rc-chat-content-max-width)]">
+        <div
+          className="rc-stuck pointer-events-auto relative overflow-hidden"
+          style={{ height: stack.height }}
+        >
+          {stack.items.map((s, i) => {
+            const row = rows[s.index];
+            return (
+              <div
+                key={row?.key ?? s.index}
+                ref={(el) => {
+                  boxes.current[i] = el;
+                }}
+                className={cx("absolute inset-x-0 bg-surface px-3 py-1.5", i > 0 && "border-border border-t")}
+                style={{ top: s.top, zIndex: stack.items.length - i }}
+              >
                 {row?.fold ? (
                   <TurnFoldRow fold={row.fold} onToggle={() => close(s.index)} rule={false} />
                 ) : row?.group ? (
                   <ToolGroupRow group={row.group} onToggle={() => close(s.index)} />
                 ) : null}
               </div>
-            </div>
-          </div>
-        );
-      })}
+            );
+          })}
+        </div>
+      </div>
     </div>
   ) : null;
 

@@ -5,6 +5,7 @@ import {
   failureReason,
   humanizeTool,
   keptTitle,
+  linkIdOf,
   orchestrationTool,
   printedExitCode,
   sessionIdOf,
@@ -182,6 +183,18 @@ describe("why a call failed (issue 3711)", () => {
     expect(failureReason(empty)).toBe("The tool gave no reason");
     expect(failureReason(empty)).not.toContain("tool_use_error");
     expect(failureReason(undefined)).toBe("");
+  });
+
+  test("an error answered as JSON reads as its message, not the object", () => {
+    const answered = '{"error":{"code":"not_found","message":"no such link from this thread"}}';
+    expect(failureReason(answered)).toBe("no such link from this thread");
+    expect(failureReason('{"error":"thread is busy"}')).toBe("thread is busy");
+    expect(failureReason('{"ok":false}')).toBe('{"ok":false}');
+  });
+
+  test("a call's link id is read from its answer", () => {
+    expect(linkIdOf('{"link_id":"s1/2","status":"queued"}')).toBe("s1/2");
+    expect(linkIdOf('{"return_to":"none"}')).toBeUndefined();
   });
 
   test("an exit code printed as the first line reads as the code", () => {

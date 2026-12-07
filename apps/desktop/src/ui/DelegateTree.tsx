@@ -412,12 +412,18 @@ export function DelegatePreview({
       {remaining.length > 0 && (
         <>
           <button type="button" aria-expanded={expanded} className={row} onClick={onToggle}>
-            <Bot size={16} className="shrink-0 text-fg-muted" />
+            <Bot size={14} className="shrink-0 text-fg-muted" />
             <span className="flex-1">
               {active.length > visible.length ? "More delegates" : "Previous agents"}
             </span>
             <span className="tabular text-fg-muted">{remaining.length}</span>
-            <ChevronRight size={12} className={cx("text-fg-faint", expanded && "rotate-90")} />
+            <ChevronRight
+              size={12}
+              className={cx(
+                "text-fg-faint transition-transform duration-200 ease-snappy",
+                expanded && "rotate-90",
+              )}
+            />
           </button>
           {expanded && <div className="max-h-36 overflow-y-auto">{remaining.map(renderAgent)}</div>}
         </>

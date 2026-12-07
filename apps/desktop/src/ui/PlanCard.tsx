@@ -97,7 +97,10 @@ export function PlanCard({
       </div>
       <div
         ref={body}
-        className={cx("mt-3 overflow-hidden", !open && clipped && "max-h-[220px]")}
+        className={cx(
+          "mt-3 overflow-hidden transition-[max-height] duration-250 ease-snappy",
+          !open && clipped ? "max-h-[220px]" : "max-h-[2000px]",
+        )}
         style={
           open || !clipped
             ? undefined

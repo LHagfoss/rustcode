@@ -362,6 +362,24 @@ const ORCHESTRATION_KIND: Record<string, string> = {
   wait_session: "wait",
   read_session: "read_thread",
   list_sessions: "list_thread",
+  search_sessions: "find_thread",
+  update_session: "manage_thread",
+  organize_threads: "manage_thread",
+  configure_session: "manage_thread",
+  compact_session: "manage_thread",
+  interrupt_session: "manage_thread",
+  transfer_session: "manage_thread",
+  list_harnesses: "lookup",
+  list_worktrees: "lookup",
+  list_projects: "lookup",
+  list_machines: "lookup",
+  list_pull_requests: "lookup",
+  list_pending_requests: "lookup",
+  list_scheduled_tasks: "lookup",
+  thread_status: "lookup",
+  worktree_status: "lookup",
+  workflow_status: "lookup",
+  read_project: "lookup",
 };
 
 /** What a call does, from its ACP kind, else its title. */
@@ -372,7 +390,7 @@ export function inferToolKind(item: { toolKind?: string; title: string }): strin
   // `start_session` is not a shell. Another server's `start_session` is its own
   // tool, and reads as it always did.
   const called = orchestrationTool(item.title);
-  if (called) return ORCHESTRATION_KIND[called]!;
+  if (called) return ORCHESTRATION_KIND[called] ?? "other";
   const split = splitToolName(item.title);
   const wrapped = runToolIdent(item.title);
   if (split.server || wrapped) {
@@ -397,6 +415,9 @@ type GroupRow = {
   inFold?: string;
 };
 
+/** The calls drawn as the card of the thread they started or messaged, never folded into a run. */
+const CARD_CALLS = new Set(["start_session", "message_session"]);
+
 /** A finished tool call or thought that can fold into its neighbours; a subagent keeps its own row. */
 function groupable(row: FoldRow): row is GroupRow {
   if (!("item" in row)) return false;
@@ -406,7 +427,7 @@ function groupable(row: FoldRow): row is GroupRow {
     item.kind === "tool" &&
     item.title !== "spawn_agent" &&
     !subagentOf(item) &&
-    orchestrationTool(item.title) !== "start_session" &&
+    !CARD_CALLS.has(orchestrationTool(item.title) ?? "") &&
     (item.status === "completed" || item.status === "failed")
   );
 }
@@ -433,6 +454,9 @@ const VERBS: [kinds: string[], one: string, many: (n: number) => string][] = [
   [["wait"], "waited for threads", () => "waited for threads"],
   [["read_thread"], "read 1 thread", (n) => `read ${n} threads`],
   [["list_thread"], "listed threads", () => "listed threads"],
+  [["find_thread"], "searched threads", (n) => `searched threads ${n} times`],
+  [["manage_thread"], "updated 1 thread", (n) => `made ${n} thread changes`],
+  [["lookup"], "checked RustCode", (n) => `checked RustCode ${n} times`],
   [["read"], "read 1 file", (n) => `read ${n} files`],
   [["edit", "delete", "move"], "edited 1 file", (n) => `edited ${n} files`],
   [["execute"], "ran 1 command", (n) => `ran ${n} commands`],
