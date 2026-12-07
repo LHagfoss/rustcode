@@ -386,6 +386,7 @@ pub fn grant_site(session_id: &str, origin: &str) {
 }
 
 /// Remember the origin a thread's browser shows, for the gates above.
+#[cfg(test)]
 pub fn note_page(session_id: &str, address: &str) {
     grants::note_page(session_id, address)
 }
