@@ -263,7 +263,7 @@ function ToastActionButton({ toast, compact }: { toast: Toast; compact: boolean 
 }
 
 /** The stack's place in the window for a position. */
-export function toastAnchorStyle(position: ToastPosition): CSSProperties {
+function toastAnchorStyle(position: ToastPosition): CSSProperties {
   switch (position) {
     case "bottom-left":
       return { left: TOAST_INSET, bottom: TOAST_INSET };
@@ -276,7 +276,7 @@ export function toastAnchorStyle(position: ToastPosition): CSSProperties {
   }
 }
 
-export function Toaster() {
+export function Toaster({ children }: { children?: ReactNode }) {
   const toasts = useApp((s) => s.toasts);
   const [position] = useToastPosition();
   const fromTop = toastFromTop(position);
@@ -358,55 +358,65 @@ export function Toaster() {
   }, []);
 
   return (
-    <section
-      ref={section}
-      aria-label="Notifications"
-      data-position={position}
-      className="pointer-events-none fixed z-50 flex w-[340px] max-w-[calc(100vw-32px)] flex-col items-stretch"
+    <div
+      className={cx(
+        "pointer-events-none fixed z-50 flex w-[340px] max-w-[calc(100vw-32px)] gap-2",
+        fromTop ? "flex-col" : "flex-col-reverse",
+      )}
       style={toastAnchorStyle(position)}
-      onPointerEnter={() => setHovering(true)}
-      onPointerLeave={() => setHovering(false)}
-      onFocus={() => setFocused(true)}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
-      }}
     >
-      <div className="relative w-full">
-        {/* The fan leaves the section's own box; this keeps the pointer inside it on the way
+      {children}
+      {toasts.length > 0 && (
+        <section
+          ref={section}
+          aria-label="Notifications"
+          data-position={position}
+          className="relative"
+          onPointerEnter={() => setHovering(true)}
+          onPointerLeave={() => setHovering(false)}
+          onFocus={() => setFocused(true)}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
+          }}
+        >
+          <div className="relative w-full">
+            {/* The fan leaves the section's own box; this keeps the pointer inside it on the way
             up to a card behind, so the stack does not fold before it is reached. */}
-        {expanded && stackHeight > 0 && (
-          <span
-            className={cx("pointer-events-auto absolute inset-x-0", fromTop ? "top-0" : "bottom-0")}
-            style={{ height: stackHeight }}
-            aria-hidden
-          />
-        )}
-        {toasts.map((toast, index) => (
-          <ToastSlot
-            key={toast.id}
-            id={toast.id}
-            onHeight={measure}
-            className={cx(
-              index === 0 ? "relative" : cx("absolute inset-x-0", fromTop ? "top-0" : "bottom-0"),
-              fromTop ? "origin-top" : "origin-bottom",
+            {expanded && stackHeight > 0 && (
+              <span
+                className={cx("pointer-events-auto absolute inset-x-0", fromTop ? "top-0" : "bottom-0")}
+                style={{ height: stackHeight }}
+                aria-hidden
+              />
             )}
-            style={{
-              zIndex: toasts.length - index,
-              transform: expanded
-                ? `translateY(${away * (offsets[index] ?? 0)}px) scale(1)`
-                : `translateY(${away * index * TOAST_PEEK}px) scale(${Math.max(0.9, 1 - index * TOAST_SHRINK)})`,
-            }}
-          >
-            <ToastCard
-              toast={toast}
-              fromTop={fromTop}
-              compactHeight={!expanded && index > 0 ? heights[toasts[0]?.id ?? ""] : undefined}
-              onDrag={setDragging}
-            />
-          </ToastSlot>
-        ))}
-      </div>
-    </section>
+            {toasts.map((toast, index) => (
+              <ToastSlot
+                key={toast.id}
+                id={toast.id}
+                onHeight={measure}
+                className={cx(
+                  index === 0 ? "relative" : cx("absolute inset-x-0", fromTop ? "top-0" : "bottom-0"),
+                  fromTop ? "origin-top" : "origin-bottom",
+                )}
+                style={{
+                  zIndex: toasts.length - index,
+                  transform: expanded
+                    ? `translateY(${away * (offsets[index] ?? 0)}px) scale(1)`
+                    : `translateY(${away * index * TOAST_PEEK}px) scale(${Math.max(0.9, 1 - index * TOAST_SHRINK)})`,
+                }}
+              >
+                <ToastCard
+                  toast={toast}
+                  fromTop={fromTop}
+                  compactHeight={!expanded && index > 0 ? heights[toasts[0]?.id ?? ""] : undefined}
+                  onDrag={setDragging}
+                />
+              </ToastSlot>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
   );
 }
 

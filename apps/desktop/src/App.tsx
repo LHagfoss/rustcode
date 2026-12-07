@@ -297,6 +297,8 @@ export function App() {
   const onboarding = useApp((s) => s.onboardingOpen);
   const newProjectOpen = useNewProjectDialog((s) => s.request !== null);
   const whatsNewOpen = useUpdates((s) => s.whatsNew !== null);
+  const [whatsNewLoaded, setWhatsNewLoaded] = useState(whatsNewOpen);
+  if (whatsNewOpen && !whatsNewLoaded) setWhatsNewLoaded(true);
   const view = useApp((s) => s.view);
   return (
     // Every tip times itself and shares one open/close behaviour (lib/hover.ts); the provider is
@@ -365,14 +367,15 @@ export function App() {
           <NewProjectDialogHost />
         </Suspense>
       )}
-      <Toaster />
+      <Toaster>
+        {whatsNewLoaded && (
+          <Suspense fallback={null}>
+            <WhatsNewCard />
+          </Suspense>
+        )}
+      </Toaster>
       <ConnectRequests />
       <OutsideApprovalsHost />
-      {whatsNewOpen && (
-        <Suspense fallback={null}>
-          <WhatsNewCard />
-        </Suspense>
-      )}
       <Lightbox />
     </Tooltip.Provider>
   );

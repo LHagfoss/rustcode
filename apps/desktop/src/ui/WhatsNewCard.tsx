@@ -11,10 +11,9 @@ import { openExternal } from "../lib/native";
 import { parseReleaseNotes } from "../lib/releaseNotes";
 import { toastFromTop, useToastPosition } from "../state/toastPosition";
 import { closeWhatsNew, useUpdates, type WhatsNew } from "../state/updates";
-import { ChevronDown, Sparkles, X } from "./icons";
+import { ChevronDown, X } from "./icons";
 import { cx, Pill } from "./primitives";
-import { toastAnchorStyle } from "./Toaster";
-import { Notes, REPO, ReleaseBanner } from "./Updates";
+import { Notes, REPO } from "./Updates";
 
 /** How long the card stays when nothing holds it. */
 export const WHATS_NEW_MS = 12_000;
@@ -73,21 +72,23 @@ function Card({ whatsNew, leaving }: { whatsNew: WhatsNew; leaving: boolean }) {
       onPointerLeave={() => setHeld(false)}
       onFocus={() => setFocused(true)}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setFocused(false)}
-      onKeyDown={(e) => e.key === "Escape" && closeWhatsNew()}
-      style={toastAnchorStyle(position)}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || e.defaultPrevented) return;
+        e.preventDefault();
+        closeWhatsNew();
+      }}
       className={cx(
-        "elevated fixed z-40 flex w-[min(380px,calc(100vw-32px))] flex-col overflow-hidden",
+        "rc-toast pointer-events-auto relative flex w-full flex-col overflow-hidden rounded-2xl",
         leaving ? `rc-toast-out${edge}` : `rc-toast-in${edge}`,
         expanded && "max-h-[min(560px,calc(100vh-104px))]",
       )}
     >
-      <header className="relative flex shrink-0 items-center gap-3 overflow-hidden px-3 py-2">
-        <ReleaseBanner />
-        <span className="relative flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent/20 text-accent shadow-1">
-          <Sparkles size={16} />
+      <header className="flex shrink-0 items-center gap-2 py-2 pr-2 pl-4">
+        <span aria-hidden className="flex size-3 shrink-0 items-center justify-center">
+          <span className="size-1.5 rounded-full bg-success" />
         </span>
-        <span className="relative min-w-0 flex-1">
-          <h2 id={titleId} className="font-semibold text-body">
+        <span className="min-w-0 flex-1">
+          <h2 id={titleId} className="text-callout font-medium">
             What's new in {whatsNew.version}
           </h2>
           <p className="text-caption text-fg-muted">{changeSummary(count)}</p>
@@ -95,11 +96,9 @@ function Card({ whatsNew, leaving }: { whatsNew: WhatsNew; leaving: boolean }) {
         <Pill
           size="sm"
           quiet={expanded}
-          prominent={!expanded}
           aria-expanded={expanded}
           aria-controls={expanded ? notesId : undefined}
           onClick={() => setExpanded((open) => !open)}
-          className="relative"
         >
           {expanded ? "Hide" : "Show"}
           <ChevronDown size={12} className={cx("transition-transform", expanded && "rotate-180")} />
@@ -108,7 +107,7 @@ function Card({ whatsNew, leaving }: { whatsNew: WhatsNew; leaving: boolean }) {
           type="button"
           aria-label="Close What's New"
           onClick={closeWhatsNew}
-          className="relative -mr-1 flex size-6 cursor-pointer items-center justify-center rounded-chip text-fg-muted hover:bg-fill hover:text-fg"
+          className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg"
         >
           <X size={12} />
         </button>
@@ -129,8 +128,11 @@ function Card({ whatsNew, leaving }: { whatsNew: WhatsNew; leaving: boolean }) {
           </div>
         </>
       )}
-      {!expanded && (
-        <span aria-hidden className="absolute inset-x-0 bottom-0 h-[2px] bg-fill">
+      {!whatsNew.requested && (
+        <span
+          aria-hidden
+          className={cx("absolute inset-x-0 bottom-0 h-0.5 bg-fill", expanded && "invisible")}
+        >
           <span
             className="rc-whatsnew-timer block h-full origin-left bg-accent/60"
             style={{
