@@ -74,7 +74,18 @@ stays under its parent whichever machine it runs on. A machine that is away
 lists the copy this computer last read from it, read-only, and its chat says
 “‹Machine› is offline since HH:MM. This is the last copy this computer saw; it
 updates when the machine is back.”; the Settings gear shows an amber dot while any paired
-machine is not connected. New thread and ⌘N reuse the last thread or project’s folder and machine; ⌘⇧N starts here in the configured default folder; the draft's Run on selector picks another machine (each with its status and address, and *Add machine…* at the end), and Settings › Machines keeps the
+machine is not connected. To keep chatting while it is away, the notice's **Continue here**, its machine pill
+(or the row's **Continue on Machine**) lists the connected machines: picking one
+imports the conversation this computer kept as a new thread there, with a fresh
+id, and the toast says “Continued on ‹machine› · ‹folder›. The original stays on
+‹machine›.” The original is left alone, since it cannot be read or removed while
+its machine is away and may have moved on there (`state/threadTakeover.ts`).
+A row's **Hide on This Computer** (and a project folder's right-click menu) hides
+it from this computer's sidebar only: it stays on its machine and in every other
+computer's list. The filter menu's **Show hidden on this computer** (also in ⌘K)
+brings hidden rows back so you can show them again; settling is the way to take a
+thread out of every list. A thread on a connected paired machine also has
+**Delete on ‹machine›**, which removes it there for good after a confirmation. New thread and ⌘N reuse the last thread or project’s folder and machine; ⌘⇧N starts here in the configured default folder; the draft's Run on selector picks another machine (each with its status and address, and *Add machine…* at the end), and Settings › Machines keeps the
 pairing, Reconnect and each machine's own page. A machine that is away while
 the app retries it on its own reads **Reconnecting…** rather than Offline (in
 Settings › Machines and in the notice of its open thread), because it is coming

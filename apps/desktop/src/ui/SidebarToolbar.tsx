@@ -192,6 +192,8 @@ export function SortMenu() {
   );
 }
 
+const NONE_HIDDEN: string[] = [];
+
 /** Filtering and the existing list presentation preferences. */
 export function FilterMenu({ filtering }: { filtering: boolean }) {
   const projectCwd = useApp((s) => s.projectCwd);
@@ -200,6 +202,10 @@ export function FilterMenu({ filtering }: { filtering: boolean }) {
   const [working, setWorking] = usePref(PREF.workingSection, true);
   const [density, setDensity] = useSidebarDensity();
   const [, setToolbar] = usePref(PREF.toolbar, true);
+  const [showHidden, setShowHidden] = usePref(PREF.showHidden, false);
+  const [hiddenThreads] = usePref<string[]>(PREF.hiddenThreads, NONE_HIDDEN);
+  const [hiddenFolders] = usePref<string[]>(PREF.hiddenFolders, NONE_HIDDEN);
+  const hiddenCount = hiddenThreads.length + hiddenFolders.length;
   const check = (on: boolean) => (on ? <Check size={14} className="ms-auto shrink-0 text-accent" /> : null);
   return (
     <DropdownMenu.Root>
@@ -254,6 +260,16 @@ export function FilterMenu({ filtering }: { filtering: boolean }) {
         >
           Compact rows
           {check(density === "compact")}
+        </DropdownMenu.CheckboxItem>
+        <DropdownMenu.CheckboxItem
+          className={menuItem}
+          checked={showHidden}
+          disabled={!hiddenCount && !showHidden}
+          onCheckedChange={(on) => setShowHidden(on === true)}
+          onSelect={(e) => e.preventDefault()}
+        >
+          Show hidden on this computer{hiddenCount ? ` (${hiddenCount})` : ""}
+          {check(showHidden)}
         </DropdownMenu.CheckboxItem>
         <DropdownMenu.Separator className={menuSeparator} />
         <DropdownMenu.Item

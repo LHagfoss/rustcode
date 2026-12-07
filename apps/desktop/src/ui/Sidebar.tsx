@@ -37,6 +37,7 @@ import {
 } from "../state/pulls";
 import { pendingSummary } from "../state/setup";
 import { byProjectName, type ProjectGroup, sidebarProjects } from "../state/sidebarGroups";
+import { hideFolderHere, withoutHidden } from "../state/sidebarHidden";
 import {
   applyOrder,
   moveBy,
@@ -367,12 +368,15 @@ export function Sidebar() {
   // design-lint: allow (mask alpha, not a colour)
   const fade = "linear-gradient(to bottom, #000 calc(100% - 12px), transparent)";
 
+  const [hiddenThreads] = usePref<string[]>(PREF.hiddenThreads, NO_FOLDS);
+  const [hiddenFolders] = usePref<string[]>(PREF.hiddenFolders, NO_FOLDS);
+  const [showHidden] = usePref(PREF.showHidden, false);
   const filtered = useMemo(
     () =>
-      sessions.filter(
+      withoutHidden(sessions, hiddenThreads, hiddenFolders, showHidden).filter(
         (s) => !onlyProject || !projectCwd || s.cwd === projectCwd || s.worktree?.repo === projectCwd,
       ),
-    [sessions, onlyProject, projectCwd],
+    [sessions, onlyProject, projectCwd, hiddenThreads, hiddenFolders, showHidden],
   );
   const spread = useMemo(
     () =>
@@ -1295,6 +1299,8 @@ export function Sidebar() {
                                       open={projectOpen}
                                       onToggle={() => toggle(`project:${p.key}`)}
                                       onNew={onNew}
+                                      hiddenHere={hiddenFolders.includes(p.key)}
+                                      onHide={(hide) => hideFolderHere(p.key, p.label, hide)}
                                       dragging={projectDrag.draggedId === p.key}
                                     />
                                     {/* Only delegates are indented; project threads keep the full row width. */}
