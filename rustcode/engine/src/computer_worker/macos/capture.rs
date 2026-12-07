@@ -12,8 +12,6 @@ use std::ffi::{CStr, c_char, c_void};
 use std::sync::mpsc;
 use std::time::Duration;
 
-/// The longest side of a screenshot, in pixels, so it fits a model's image input.
-const MAX_SIDE: f64 = 1600.0;
 const WAIT: Duration = Duration::from_secs(10);
 
 /// One on-screen window of a normal app.
@@ -214,8 +212,8 @@ fn shareable_window(window_id: u32) -> Result<Retained<AnyObject>, String> {
     ))
 }
 
-/// Capture one window, without the pointer, scaled to fit `MAX_SIDE`.
-pub fn screenshot(window_id: u32) -> Result<Shot, String> {
+/// Capture one window, without the pointer, scaled to fit `max_side`.
+pub fn screenshot(window_id: u32, max_side: f64) -> Result<Shot, String> {
     let window = shareable_window(window_id)?;
     let filter_class = class(c"SCContentFilter")?;
     let config_class = class(c"SCStreamConfiguration")?;
@@ -229,7 +227,7 @@ pub fn screenshot(window_id: u32) -> Result<Shot, String> {
         let scale: f32 = msg_send![&filter, pointPixelScale];
         let native_width = bounds.size.width * f64::from(scale);
         let native_height = bounds.size.height * f64::from(scale);
-        let shrink = (MAX_SIDE / native_width.max(native_height)).min(1.0);
+        let shrink = (max_side / native_width.max(native_height)).min(1.0);
         let width = (native_width * shrink).round().max(1.0) as usize;
         let height = (native_height * shrink).round().max(1.0) as usize;
         let config: Retained<AnyObject> = msg_send![config_class, new];

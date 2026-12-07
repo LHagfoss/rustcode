@@ -8,7 +8,7 @@ mod atspi;
 mod input;
 mod x11;
 
-use super::{MAX_ELEMENTS, Op};
+use super::{MAX_ELEMENTS, Op, side_limit};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -90,7 +90,11 @@ pub fn handle(op: Op) -> Result<Value, String> {
             "windows": x11::windows()?.iter().map(Window::json).collect::<Vec<_>>(),
         })),
         Op::App { pid } => app(pid),
-        Op::Screenshot { pid, window_id } => screenshot(pid, window_id),
+        Op::Screenshot {
+            pid,
+            window_id,
+            max_side,
+        } => screenshot(pid, window_id, side_limit(max_side)),
         Op::Snapshot {
             pid,
             window_id,
@@ -223,9 +227,9 @@ fn window_of(pid: i32, window_id: Option<u32>) -> Result<Window, String> {
     }
 }
 
-fn screenshot(pid: i32, window_id: u32) -> Result<Value, String> {
+fn screenshot(pid: i32, window_id: u32, max_side: u32) -> Result<Value, String> {
     let window = window_of(pid, Some(window_id))?;
-    let shot = x11::screenshot(window.window_id)?;
+    let shot = x11::screenshot(window.window_id, max_side)?;
     with_state(|state| {
         state.shots.insert(
             (pid, window_id),
@@ -391,6 +395,29 @@ mod tests {
         };
         assert_eq!(screen_point(shot, 800.0, 400.0).unwrap(), (1700, 850));
         assert!(screen_point(shot, 1601.0, 0.0).is_err());
+    }
+
+    #[test]
+    fn a_smaller_capture_still_maps_a_click_to_the_same_screen_point() {
+        let bounds = Rect {
+            x: 100,
+            y: 50,
+            width: 3200,
+            height: 1600,
+        };
+        let full = ShotGeometry {
+            bounds,
+            width: 1600.0,
+            height: 800.0,
+        };
+        let after = ShotGeometry {
+            bounds,
+            width: 1024.0,
+            height: 512.0,
+        };
+        assert_eq!(screen_point(full, 800.0, 400.0).unwrap(), (1700, 850));
+        assert_eq!(screen_point(after, 512.0, 256.0).unwrap(), (1700, 850));
+        assert!(screen_point(after, 1100.0, 0.0).is_err());
     }
 
     #[test]
