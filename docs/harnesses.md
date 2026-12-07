@@ -976,3 +976,8 @@ check succeeds. This integration does not use the Cursor SDK.
 | Gemini CLI, OpenCode, Pi, and other ACP harnesses | Latest recorded ACP plan, if the adapter reports one | Read-only. ACP does not expose a plan replacement request for these harnesses. |
 
 An external harness that has reported no plan returns an empty list.
+
+Claude Code hides its checklist tools (`TodoWrite` and the Task tools) from
+models it does not list by name, so RustCode starts it with
+`CLAUDE_CODE_ENABLE_TODO_TOOLS=1`. Set the variable in your environment or in
+the harness's Advanced settings to choose otherwise.
