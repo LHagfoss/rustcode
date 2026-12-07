@@ -187,6 +187,7 @@ impl Scheduler {
                     }
                     run.state = JobRunState::Running;
                     run.started_at = Some(now);
+                    let memory = loop_memory(&store, &job);
                     let this = self.clone();
                     let cancellation = this.cancellation.child_token();
                     this.active_cancels
@@ -196,7 +197,7 @@ impl Scheduler {
                     tasks.spawn(async move {
                         let id = job.id.clone();
                         let session = job.target_session.clone();
-                        let context = JobRunContext { job, run: run.clone(), cancellation: cancellation.clone() };
+                        let context = JobRunContext { job, run: run.clone(), cancellation: cancellation.clone(), memory };
                         // Catch executor panics as unknown effects, and bound an
                         // executor that ignores cancellation. Never retry either.
                         let executor = this.executor.clone();
@@ -264,7 +265,12 @@ impl Scheduler {
         let Ok(job) = store.get(job_id) else {
             return;
         };
-        if job.paused || !matches!(job.action, super::model::JobAction::Loop { .. }) {
+        if job.paused
+            || !matches!(
+                job.action,
+                super::model::JobAction::Loop { .. } | super::model::JobAction::Workflow { .. }
+            )
+        {
             return;
         }
         let failing = store.last_run_signed_out(job_id).unwrap_or(false)
@@ -354,6 +360,29 @@ impl super::server::SchedulerControl for Scheduler {
         let (active, next) = Scheduler::snapshot(self);
         (active, next.map(|v| v.to_rfc3339()))
     }
+}
+
+/// The "Loop note:" lines of a fresh-thread Loop's past runs, newest first.
+/// Other jobs, and Loops that reuse one thread or run on another machine,
+/// remember nothing here.
+pub(crate) fn loop_memory(store: &JobStore, job: &super::model::JobRecord) -> Vec<String> {
+    let super::model::JobAction::Loop {
+        thread_id: None,
+        machine: None,
+        ..
+    } = &job.action
+    else {
+        return Vec::new();
+    };
+    let Ok(runs) = store.history(
+        &job.id,
+        crate::orchestration::local_threads::MEMORY_SCAN_RUNS,
+    ) else {
+        return Vec::new();
+    };
+    crate::orchestration::local_threads::notes_from_outputs(
+        runs.iter().filter_map(|run| run.output.as_deref()),
+    )
 }
 
 #[cfg(test)]
@@ -791,7 +820,9 @@ mod tests {
             read_only: true,
             thread_id: None,
             script: None,
+            director: false,
             webhook: None,
+            webhook_events: Vec::new(),
             machine: None,
         };
         store.create(record).unwrap();
@@ -866,7 +897,9 @@ mod tests {
             read_only: true,
             thread_id: None,
             script: None,
+            director: false,
             webhook: None,
+            webhook_events: Vec::new(),
             machine: None,
         };
         store.create(record).unwrap();
@@ -1147,5 +1180,53 @@ mod tests {
         scheduler.shutdown();
         executor.gate.notify_waiters();
         task.await.unwrap().unwrap();
+    }
+
+    #[test]
+    fn a_fresh_thread_loop_remembers_its_past_run_notes() {
+        use crate::daemon::model::{JobRunState, RunSettlement};
+        let loop_job = |id: &str, thread: Option<&str>| {
+            let mut record = job(id, at(0), None);
+            record.action = serde_json::from_value(serde_json::json!({
+                "type": "loop",
+                "prompt": "Check CI",
+                "workspace": "/tmp",
+                "thread_id": thread,
+            }))
+            .unwrap();
+            record
+        };
+        let mut store = JobStore::in_memory().unwrap();
+        store.create(loop_job("fresh", None)).unwrap();
+        store.create(loop_job("same", Some("t-9"))).unwrap();
+        for run in store
+            .claim_due(at(0), "owner", Duration::seconds(10), 2)
+            .unwrap()
+        {
+            for state in [JobRunState::Running, JobRunState::Succeeded] {
+                let done = state == JobRunState::Succeeded;
+                store
+                    .settle_run(
+                        &run.id,
+                        "owner",
+                        run.lease_fence,
+                        RunSettlement {
+                            state,
+                            finished_at: at(0),
+                            result_summary: done.then(|| "done".into()),
+                            error_class: None,
+                            output: done
+                                .then(|| r#"{"thread_id":"t-1","note":"checked PRs 1-4"}"#.into()),
+                        },
+                    )
+                    .unwrap();
+            }
+        }
+        let fresh = store.get("fresh").unwrap();
+        assert_eq!(super::loop_memory(&store, &fresh), ["checked PRs 1-4"]);
+        let same = store.get("same").unwrap();
+        assert!(super::loop_memory(&store, &same).is_empty());
+        let other = job("mcp", at(0), None);
+        assert!(super::loop_memory(&store, &other).is_empty());
     }
 }

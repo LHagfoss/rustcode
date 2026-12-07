@@ -4,6 +4,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::time::Instant;
 
+mod computer;
 mod context_archive;
 mod delegate;
 mod dispatch;
@@ -22,6 +23,7 @@ mod parser;
 mod scheduled_jobs_tests;
 pub(crate) mod schema;
 mod search;
+mod simulator;
 
 #[allow(unused_imports)]
 pub use dispatch::{execute, needs_confirmation};
@@ -98,7 +100,9 @@ pub use schema::mcp_tool_display_name;
 pub(crate) use schema::{mcp_canonical_name, resolve_mcp_tool_call};
 
 pub(crate) use filesystem::edit_target_and_replacement;
-pub(crate) use misc::{mcp_servers_approval, search_web_async};
+pub(crate) use misc::{
+    forget_memory_in, mcp_servers_approval, recall_memory_in, remember_in, search_web_async,
+};
 
 pub use rustcode_tool_protocol::ToolCall;
 
@@ -1336,6 +1340,13 @@ pub fn authorize_tool(
     authorize_tool_with_args(name, &Value::Null, mode, auto_confirm, bypass_confirmation)
 }
 
+/// Tools that ask before every call even when auto-approve is on: the
+/// browser tools act outside the workspace (docs/computer-use.md). Only an
+/// approval already given for the call (`bypass_confirmation`) skips the card.
+pub fn always_asks(name: &str) -> bool {
+    crate::computer_use::is_tool(name)
+}
+
 pub fn authorize_tool_with_args(
     name: &str,
     args: &Value,
@@ -1349,6 +1360,7 @@ pub fn authorize_tool_with_args(
                 .to_string(),
         );
     }
+    let auto_confirm = auto_confirm && !always_asks(name);
     let command_is_destructive = name == "run_command" && command_requires_confirmation(args);
     let requires_confirmation = if name == "run_command" {
         command_is_destructive
@@ -1384,7 +1396,7 @@ pub fn tool_capabilities(name: &str) -> &'static [ToolCapability] {
 /// Plan mode is intentionally deny-by-default for tools not explicitly known
 /// to be read-only or user-facing.
 pub fn allowed_in_plan_mode(name: &str) -> bool {
-    if name == crate::desktop_control::TOOL_NAME {
+    if crate::computer_use::acts_on_pages(name) {
         return false;
     }
     use ToolCapability::*;
@@ -1450,7 +1462,6 @@ pub const TOOLS: &[Tool] = &[
     misc::ZOOM_CONTEXT,
     misc::FORGET_MEMORY,
     misc::LOCALHOST_PREVIEW,
-    misc::DESKTOP_CONTROL,
     misc::SMART_UI_PREVIEW,
     misc::SMART_UI_CHECK,
     misc::ASK_USER_QUESTION,
@@ -1465,6 +1476,18 @@ pub const TOOLS: &[Tool] = &[
     misc::BROWSER_SCREENSHOT,
     misc::BROWSER_CLICK,
     misc::BROWSER_TYPE,
+    computer::COMPUTER_WINDOWS,
+    computer::COMPUTER_SNAPSHOT,
+    computer::COMPUTER_WAIT,
+    computer::COMPUTER_SCREENSHOT,
+    computer::COMPUTER_CLICK,
+    computer::COMPUTER_TYPE,
+    computer::COMPUTER_KEY,
+    computer::COMPUTER_SCROLL,
+    simulator::SIMULATOR_DEVICES,
+    simulator::SIMULATOR_SCREENSHOT,
+    simulator::SIMULATOR_DESCRIBE,
+    simulator::SIMULATOR_CONTROL,
     misc::LIST_SESSIONS,
     misc::MESSAGE_SESSION,
     misc::WAIT_SESSION,
@@ -1486,6 +1509,7 @@ pub const TOOLS: &[Tool] = &[
     misc::ANSWER_REQUEST,
     misc::ORGANIZE_THREADS,
     misc::THREAD_USAGE,
+    misc::THREAD_TODOS,
     misc::QUERY_DATA,
     misc::READ_ACTIVITY,
     misc::MANAGE_QUEUE,

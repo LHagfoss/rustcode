@@ -16,10 +16,10 @@
 import { create } from "zustand";
 import { type JsonObject, obj, RpcError } from "../acp/jsonrpc";
 import { Method } from "../acp/types";
-import { type Machine, machineName, updateAdvice, useMachines } from "./machines";
+import { type Machine, machineName, retryMachines, updateAdvice, useMachines } from "./machines";
 import { errorText } from "./store";
 import { connectionFor } from "./threadMachines";
-import { compareVersions } from "./updates";
+import { compareVersions } from "./versions";
 
 /** Where an update of another machine stands, as the row shows it. */
 export type RemoteUpdate =
@@ -112,6 +112,18 @@ export function updateLanded(entry: MachineUpdateEntry, version: string | null |
   return !target || compareVersions(version, target) >= 0;
 }
 
+/**
+ * Whether a machine dropped because the update is restarting it, and its supervisor should try it
+ * again now instead of at the end of a backoff: the row then flips back to Online within a poll of
+ * the new server answering, not up to a backoff's length later.
+ */
+export function wakeForUpdate(update: RemoteUpdate, state: Machine["state"] | undefined): boolean {
+  return (
+    (update.phase === "installing" || update.phase === "restarting") &&
+    (state === "offline" || state === "unavailable")
+  );
+}
+
 /** What the row says about the update. */
 export function remoteUpdateLine(update: RemoteUpdate, name: string): string {
   switch (update.phase) {
@@ -157,14 +169,6 @@ function put(id: string, entry: MachineUpdateEntry) {
 function setUpdate(id: string, update: RemoteUpdate) {
   const entry = useMachineUpdates.getState().byMachine[id];
   if (entry) put(id, { ...entry, update });
-}
-
-/** Forget what the row says (the line under a finished or failed update). */
-export function dismissMachineUpdate(id: string) {
-  useMachineUpdates.setState((s) => {
-    const { [id]: _, ...rest } = s.byMachine;
-    return { byMachine: rest };
-  });
 }
 
 async function ask(machineId: string, params: JsonObject): Promise<RemoteUpdate | null> {
@@ -261,6 +265,7 @@ export async function pollMachineUpdates(now = Date.now()): Promise<void> {
         });
         return;
       }
+      if (wakeForUpdate(entry.update, machine?.state)) void retryMachines(id);
       if (entry.update.phase === "app" || machine?.state !== "connected") return;
       try {
         const update = await ask(id, { action: "status" });

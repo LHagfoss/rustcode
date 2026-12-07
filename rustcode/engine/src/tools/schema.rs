@@ -172,7 +172,6 @@ pub struct ToolSchemaPolicy {
     pub(crate) include_session_title_tool: bool,
     /// `localhost_preview`, offered only when the client has a preview (#2138).
     pub(crate) include_preview_tool: bool,
-    pub(crate) include_desktop_tool: bool,
     /// `smart_ui_preview`, offered only while Smart UI is on in a client
     /// that renders previews.
     pub(crate) include_smart_ui_preview_tool: bool,
@@ -259,7 +258,6 @@ impl ToolSchemaPolicy {
             include_mcp_tools: true,
             include_session_title_tool: false,
             include_preview_tool: false,
-            include_desktop_tool: false,
             include_smart_ui_preview_tool: false,
             include_orchestration_tools: false,
             include_orchestration_v2_tools: false,
@@ -293,7 +291,6 @@ impl ToolSchemaPolicy {
             include_mcp_tools: false,
             include_session_title_tool: false,
             include_preview_tool: false,
-            include_desktop_tool: false,
             include_smart_ui_preview_tool: false,
             include_orchestration_tools: false,
             include_orchestration_v2_tools: false,
@@ -320,7 +317,6 @@ impl ToolSchemaPolicy {
             include_mcp_tools: true,
             include_session_title_tool: false,
             include_preview_tool: false,
-            include_desktop_tool: false,
             include_smart_ui_preview_tool: false,
             include_orchestration_tools: false,
             include_orchestration_v2_tools: false,
@@ -400,12 +396,6 @@ impl ToolSchemaPolicy {
         self.include_orchestration_loops =
             self.include_orchestration_tools && version >= crate::orchestration::LOOPS_VERSION;
         self.orchestration_version = version.min(crate::orchestration::VERSION);
-        self
-    }
-
-    /// Desktop control is offered only to root coding sessions.
-    pub(crate) fn with_desktop_tool(mut self) -> Self {
-        self.include_desktop_tool = self.profile == ToolSchemaProfile::Coding;
         self
     }
 
@@ -970,7 +960,6 @@ const ROOT_ONLY_TOOLS: &[&str] = &[
     "complete_task",
     "ask_question",
     crate::preview::PREVIEW_TOOL_NAME,
-    crate::desktop_control::TOOL_NAME,
     crate::smart_ui::PREVIEW_TOOL_NAME,
     crate::orchestration::LIST_SESSIONS,
     crate::orchestration::MESSAGE_SESSION,
@@ -1024,7 +1013,14 @@ pub(crate) fn read_only_subagent_runs(tool_name: &str) -> bool {
 /// narrowed by transcript keywords and by a Bootstrap/Established phase flip in
 /// the native path only, which hid tools the textual contract listed and made
 /// the `tools` block drift mid-session as `context_terms` grew. (#1589)
+/// The browser and `computer_*` tools are never in the fixed block: they join
+/// the MCP menu (`computer::menu_entries`) when [`builtin_allowed`] admits them.
 fn builtin_is_advertised(tool: &super::Tool, policy: ToolSchemaPolicy) -> bool {
+    !super::computer::is_on_demand(tool.name) && builtin_allowed(tool, policy)
+}
+
+/// Whether `policy` may offer `tool` at all, in the fixed block or the menu.
+fn builtin_allowed(tool: &super::Tool, policy: ToolSchemaPolicy) -> bool {
     let readonly_profile_allows = match policy.profile {
         ToolSchemaProfile::Coding => true,
         ToolSchemaProfile::ReadOnlyInspection => READ_ONLY_INSPECTION_TOOLS.contains(&tool.name),
@@ -1033,10 +1029,9 @@ fn builtin_is_advertised(tool: &super::Tool, policy: ToolSchemaPolicy) -> bool {
         }
         ToolSchemaProfile::Subagent => !ROOT_ONLY_TOOLS.contains(&tool.name),
     };
-    !((crate::computer_use::is_tool(tool.name) && !crate::computer_use::Settings::load().enabled)
+    !((crate::computer_use::is_tool(tool.name) && !crate::computer_use::Settings::load().active())
         || (tool.name == "set_session_title" && !policy.include_session_title_tool)
         || (tool.name == crate::preview::PREVIEW_TOOL_NAME && !policy.include_preview_tool)
-        || (tool.name == crate::desktop_control::TOOL_NAME && !policy.include_desktop_tool)
         || (tool.name == crate::smart_ui::PREVIEW_TOOL_NAME
             && !policy.include_smart_ui_preview_tool)
         // Answered by the `rustcode` MCP server an external harness runs
@@ -1046,6 +1041,7 @@ fn builtin_is_advertised(tool: &super::Tool, policy: ToolSchemaPolicy) -> bool {
         // The same for the question tool of a harness without one (#3393):
         // a RustCode turn asks with `ask_question`.
         || tool.name == crate::orchestration::ask_user::TOOL_NAME
+        || tool.name == crate::orchestration::THREAD_TODOS
         // Workflow runs start delegate threads, so they follow the version 2
         // orchestration tools that do (#3943); the engine runs them.
         || (crate::workflow::is_tool(tool.name) && !policy.include_orchestration_v2_tools)
@@ -1512,6 +1508,16 @@ pub(crate) fn native_tools_schema_for_context_with_sticky_at_and_reserved_server
     let stats = if policy.include_mcp_tools {
         let mut collected = collect_mcp_tools_with_servers();
         collected.retain(|(name, _, _, _, _)| policy.offers_mcp_tool(name));
+        collected.extend(
+            super::computer::menu_entries()
+                .into_iter()
+                .filter(|(name, ..)| {
+                    TOOLS
+                        .iter()
+                        .find(|tool| tool.name == name)
+                        .is_some_and(|tool| builtin_allowed(tool, policy))
+                }),
+        );
         let mcp_tools = collected
             .iter()
             .map(|(name, _, _, description, schema)| {

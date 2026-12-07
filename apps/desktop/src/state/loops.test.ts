@@ -3,18 +3,22 @@
 import { describe, expect, test } from "bun:test";
 import {
   agoText,
+  averageRunUsage,
   cronInWords,
   cronOfForm,
   cronProblem,
+  crossPlatformPathWarning,
   defaultForm,
   formOfCron,
   formProblem,
   groupReview,
+  isBlockedRun,
   isJobRunThread,
   type Loop,
   type LoopRun,
   lastResult,
   loopIdsByThread,
+  loopNeedsAttention,
   loopRunThreads,
   loopState,
   loopThreadNames,
@@ -27,7 +31,9 @@ import {
   runTimestampText,
   saveParams,
   scheduleInWords,
+  stripInlineMarkdown,
   timeZoneChoices,
+  unreviewedCountByLoop,
   webhookOf,
   withRunAccount,
 } from "./loops";
@@ -214,18 +220,25 @@ describe("a loop's state", () => {
     );
   });
 
-  test("the last result says how and when", () => {
+  test("the last result says how and keeps relative age separate", () => {
     expect(lastResult(loop(), NOW)).toEqual({ text: "No runs yet", tone: "muted" });
     expect(lastResult(loop({ runs: [run("r1", "succeeded", 2)] }), NOW)).toEqual({
-      text: "Finished 2 h ago",
+      text: "Finished",
+      age: "2 h ago",
       tone: "ok",
     });
-    expect(lastResult(loop({ runs: [run("r1", "failed", 1, { error: "boom" })] }), NOW).text).toBe(
-      "Failed 1 h ago: boom",
-    );
+    expect(lastResult(loop({ runs: [run("r1", "failed", 1, { error: "boom" })] }), NOW)).toEqual({
+      text: "Failed: boom",
+      age: "1 h ago",
+      tone: "bad",
+    });
     expect(
-      lastResult(loop({ runs: [run("r1", "cancelled", 1, { skipped: "RustCode was not open" })] }), NOW).text,
-    ).toBe("Skipped 1 h ago: RustCode was not open");
+      lastResult(loop({ runs: [run("r1", "cancelled", 1, { skipped: "RustCode was not open" })] }), NOW),
+    ).toEqual({
+      text: "Skipped: RustCode was not open",
+      age: "1 h ago",
+      tone: "muted",
+    });
   });
 
   test("the next run counts down", () => {
@@ -261,6 +274,66 @@ describe("reviewItems", () => {
 
   test("a reviewed run leaves the list", () => {
     expect(reviewItems(loops, isOpen, new Set(["open"]), NOW).map((item) => item.run.id)).toEqual(["failed"]);
+  });
+
+  test("clear runs stay out of review while repeated blocked runs collapse into one row", () => {
+    const structured = [
+      loop({
+        id: "daily-dev",
+        runs: [
+          run("b2", "succeeded", 1, { outcome: "blocked", verdict: "daily-dev MCP unavailable" }),
+          run("b1", "succeeded", 25, { outcome: "blocked", verdict: "daily-dev MCP unavailable" }),
+          run("c1", "succeeded", 48, { outcome: "clear", verdict: "All checks green", threadId: "t-clear" }),
+        ],
+      }),
+    ];
+    const items = reviewItems(structured, () => true, new Set(), NOW);
+    expect(items.map((item) => [item.run.id, item.kind])).toEqual([
+      ["b2", "blocked"],
+      ["b1", "blocked"],
+    ]);
+    const grouped = groupReview(items);
+    expect(grouped).toHaveLength(1);
+    expect(grouped[0]?.runIds).toEqual(["b2", "b1"]);
+    expect(isBlockedRun(structured[0]?.runs[0])).toBe(true);
+    expect(loopNeedsAttention(structured[0]!)).toBe(true);
+    expect(lastResult(structured[0]!, NOW)).toEqual({
+      text: "Blocked: daily-dev MCP unavailable",
+      age: "1 h ago",
+      tone: "warn",
+    });
+  });
+
+  test("stripInlineMarkdown cleans legacy bold, code, and links in verdicts", () => {
+    expect(
+      stripInlineMarkdown("Two things: **HEI ads** failed on `prod.log` ([link](https://example.com))"),
+    ).toBe("Two things: HEI ads failed on prod.log (link)");
+    const parsed = parseLoops({
+      daemonRunning: true,
+      loops: [
+        {
+          id: "l1",
+          name: "Check",
+          runs: [
+            {
+              id: "r1",
+              state: "succeeded",
+              outcome: "attention",
+              verdict: "Budget hit **3M tokens** on `main`",
+              note: "checked the token budget on main",
+              tokens: 3_000_000,
+              costUsd: 1.42,
+            },
+          ],
+        },
+      ],
+    });
+    const first = parsed.loops[0]?.runs[0];
+    expect(first?.verdict).toBe("Budget hit 3M tokens on main");
+    expect(first?.outcome).toBe("attention");
+    expect(first?.note).toBe("checked the token budget on main");
+    expect(first?.tokens).toBe(3_000_000);
+    expect(first?.costUsd).toBe(1.42);
   });
 });
 
@@ -319,12 +392,31 @@ describe("loop follow-ups (issue 3937)", () => {
     expect(params.threadId).toBe("t-9");
   });
 
+  test("a Director is saved for this computer only, and its quiet run says nothing stopped", () => {
+    const base = {
+      name: "Director",
+      workspace: "/code/app",
+      prompt: "Direct",
+      cron: "0 * * * *",
+      readOnly: false,
+    };
+    expect(saveParams({ ...base, director: true }, "Europe/Oslo").director).toBe(true);
+    expect("director" in saveParams({ ...base, director: true, machine: "studio" }, "Europe/Oslo")).toBe(
+      false,
+    );
+    expect("director" in saveParams(base, "Europe/Oslo")).toBe(false);
+    const quiet = loop({
+      runs: [run("r1", "succeeded", 1, { quiet: true, silent: true, verdict: "No thread stopped" })],
+    });
+    expect(lastResult(quiet, NOW)?.text).toBe("No thread stopped");
+  });
+
   test("a script is saved trimmed, a blank one is left out, and a silent run says so", () => {
     const base = { name: "CI", workspace: "/code/app", prompt: "Check", cron: "0 9 * * *", readOnly: true };
     expect(saveParams({ ...base, script: "  gh run list  " }, "Europe/Oslo").script).toBe("gh run list");
     expect("script" in saveParams({ ...base, script: "   " }, "Europe/Oslo")).toBe(false);
     const silent = loop({ runs: [run("r1", "succeeded", 1, { quiet: true, silent: true })] });
-    expect(lastResult(silent, NOW)).toEqual({ text: "Script printed nothing 1 h ago", tone: "ok" });
+    expect(lastResult(silent, NOW)).toEqual({ text: "Script printed nothing", age: "1 h ago", tone: "ok" });
     const parsed = parseLoops({
       daemonRunning: true,
       loops: [
@@ -337,7 +429,7 @@ describe("loop follow-ups (issue 3937)", () => {
 
   test("a quiet run says it found nothing, and is parsed from the list", () => {
     const quiet = loop({ runs: [run("r1", "succeeded", 1, { threadId: "t-1", quiet: true })] });
-    expect(lastResult(quiet, NOW)).toEqual({ text: "Nothing to report 1 h ago", tone: "ok" });
+    expect(lastResult(quiet, NOW)).toEqual({ text: "Nothing to report", age: "1 h ago", tone: "ok" });
     const parsed = parseLoops({
       daemonRunning: true,
       loops: [
@@ -360,12 +452,29 @@ describe("loop follow-ups (issue 3937)", () => {
     // Turning the webhook off sends nothing, which drops it; a stale rotate is not sent either.
     const off = saveParams({ ...base, webhook: false, rotateWebhook: true }, "Europe/Oslo");
     expect("webhook" in off || "rotateWebhook" in off).toBe(false);
+    expect(
+      saveParams({ ...base, webhook: true, webhookEvents: " check_suite, push  push\npull_request.opened" })
+        .webhookEvents,
+    ).toEqual(["check_suite", "push", "pull_request.opened"]);
+    expect(saveParams({ ...base, webhook: true }).webhookEvents).toEqual([]);
+    expect("webhookEvents" in saveParams({ ...base, webhookEvents: "push" })).toBe(false);
 
     const parsed = parseLoops({
       daemonRunning: true,
-      loops: [{ id: "l", name: "L", schedule: { kind: "manual" }, webhook: true, nextDueAt: null, runs: [] }],
+      loops: [
+        {
+          id: "l",
+          name: "L",
+          schedule: { kind: "manual" },
+          webhook: true,
+          webhookEvents: ["check_suite", 3],
+          nextDueAt: null,
+          runs: [],
+        },
+      ],
     });
     const manual = parsed.loops[0];
+    expect(manual?.webhookEvents).toEqual(["check_suite"]);
     expect(manual?.schedule).toEqual({ kind: "manual" });
     expect(manual && scheduleInWords(manual.schedule)).toBe("No schedule");
     expect(manual && nextRunText(manual, NOW)).toBe("On webhook");
@@ -466,9 +575,13 @@ describe("hub Loops (#3957)", () => {
     expect(parsed.loops[0]?.machine).toBe("laptop");
     expect(parsed.loops[0]?.runs[0]?.queued).toBe(true);
     const held = loop({ runs: [run("r1", "succeeded", 1, { machine: "laptop", queued: true })] });
-    expect(lastResult(held, NOW)).toEqual({ text: "Waiting for laptop (queued 1 h ago)", tone: "muted" });
+    expect(lastResult(held, NOW)).toEqual({
+      text: "Waiting for laptop (queued)",
+      age: "1 h ago",
+      tone: "muted",
+    });
     const started = loop({ runs: [run("r1", "succeeded", 1, { machine: "laptop", threadId: "t-1" })] });
-    expect(lastResult(started, NOW)).toEqual({ text: "Started on laptop 1 h ago", tone: "ok" });
+    expect(lastResult(started, NOW)).toEqual({ text: "Started on laptop", age: "1 h ago", tone: "ok" });
   });
 
   test("a non-quiet run verdict is parsed and shown as the last result", () => {
@@ -493,7 +606,8 @@ describe("hub Loops (#3957)", () => {
     });
     expect(parsed.loops[0]?.runs[0]?.verdict).toBe("CI broke on main: test_x fails");
     expect(lastResult(parsed.loops[0]!, NOW)).toEqual({
-      text: "CI broke on main: test_x fails · 5 min ago",
+      text: "CI broke on main: test_x fails",
+      age: "5 min ago",
       tone: "ok",
     });
   });
@@ -591,5 +705,71 @@ describe("paired machine loops", () => {
     expect(loopThreadNames(dispatched, resolve)).toEqual({ "mac-1/t-mac": "Nightly macOS" });
     expect(loopIdsByThread(dispatched, resolve)).toEqual({ "mac-1/t-mac": "gw-hub/loop-hub" });
     expect(isJobRunThread({ id: "mac-1/t-mac" }, loopRunThreads(dispatched, resolve))).toBe(true);
+  });
+});
+
+describe("triage and observability helpers", () => {
+  test("unreviewedCountByLoop tallies grouped review rows per job", () => {
+    const a = loop({
+      id: "job-a",
+      runs: [
+        run("a1", "succeeded", 1, { threadId: "t-a1" }),
+        run("a2", "failed", 2, { error: "timeout" }),
+        run("a3", "failed", 3, { error: "timeout" }),
+      ],
+    });
+    const b = loop({
+      id: "job-b",
+      host: "vps",
+      runs: [run("b1", "succeeded", 1, { outcome: "blocked", verdict: "MCP missing" })],
+    });
+    const groups = groupReview(reviewItems([a, b], () => true, new Set(), NOW));
+    expect(unreviewedCountByLoop(groups, (l) => (l.host ? `${l.host}/${l.id}` : l.id))).toEqual({
+      "job-a": 2,
+      "vps/job-b": 1,
+    });
+  });
+
+  test("averageRunUsage computes average cost and tokens across runs that recorded them", () => {
+    expect(averageRunUsage([run("r1", "succeeded", 1)])).toEqual({});
+    const mixed = averageRunUsage([
+      run("r1", "succeeded", 1, { costUsd: 0.2, tokens: 40_000 }),
+      run("r2", "succeeded", 2, { costUsd: 0.1, tokens: 20_000 }),
+      run("r3", "failed", 3),
+    ]);
+    expect(mixed.avgCostUsd).toBeCloseTo(0.15, 6);
+    expect(mixed.avgTokens).toBe(30_000);
+    expect(averageRunUsage([run("r1", "succeeded", 1, { tokens: 12_500 })])).toEqual({ avgTokens: 12_500 });
+  });
+
+  test("crossPlatformPathWarning catches macOS paths on Linux targets and vice versa", () => {
+    expect(
+      crossPlatformPathWarning({
+        platform: "linux",
+        workspace: "/home/lucas/code/rustcode",
+        prompt: "Append to `/Users/lagos/code/paral/docs/prod-deploy-watch.log`",
+      }),
+    ).toContain("/Users/lagos/code/paral/docs/prod-deploy-watch.log");
+    expect(
+      crossPlatformPathWarning({
+        workspace: "/home/lucas/code/app",
+        prompt: "Check logs",
+        script: "tail -n 20 /Users/lagos/app.log",
+      }),
+    ).toContain("/Users/lagos/app.log");
+    expect(
+      crossPlatformPathWarning({
+        platform: "macos",
+        workspace: "/Users/lagos/code/app",
+        prompt: "Inspect /home/lucas/server.log",
+      }),
+    ).toContain("/home/lucas/server.log");
+    expect(
+      crossPlatformPathWarning({
+        platform: "linux",
+        workspace: "/home/lucas/code/app",
+        prompt: "Inspect ./docs/prod-deploy-watch.log",
+      }),
+    ).toBeNull();
   });
 });

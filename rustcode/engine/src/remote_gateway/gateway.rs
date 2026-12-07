@@ -33,9 +33,14 @@ use super::pairing::{PairingError, PairingState};
 use super::router::{ConnectionControl, DeviceContext, FrameQueue, FrameRouter, FrameSink};
 use super::session_registry::{HubIdentity, SessionHub};
 use super::transport;
+mod admission;
+mod hub_relay;
+mod relay_link;
+
 use crate::daemon::private_files::remove_if_exists;
 use crate::daemon::protocol::{read_async_frame, write_async_frame};
 use crate::remote::host_capability;
+pub(super) use admission::UnauthenticatedSlot;
 use anyhow::{Context, Result};
 use std::collections::HashMap;
 use std::fs::File;
@@ -339,36 +344,9 @@ pub(super) struct Shared {
     pub(super) members: super::hub_link::Members,
     /// The certificate the gateway port answers TLS with ([`super::tls`]).
     pub(super) tls: super::tls::TlsIdentity,
-}
-
-/// One of the bounded slots for sockets that have not authenticated.
-pub(super) struct UnauthenticatedSlot {
-    shared: Arc<Shared>,
-    ip: IpAddr,
-}
-
-impl UnauthenticatedSlot {
-    /// The peer's address, canonical.
-    pub(super) fn ip(&self) -> IpAddr {
-        self.ip
-    }
-}
-
-impl Drop for UnauthenticatedSlot {
-    fn drop(&mut self) {
-        let mut slots = self
-            .shared
-            .unauthenticated
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        slots.total = slots.total.saturating_sub(1);
-        if let Some(count) = slots.per_ip.get_mut(&self.ip) {
-            *count -= 1;
-            if *count == 0 {
-                slots.per_ip.remove(&self.ip);
-            }
-        }
-    }
+    /// The relay this machine is registered with now, if any.
+    pub(super) relay: relay_link::RelayRoute,
+    pub(super) sealed: super::sealed::SealedIdentity,
 }
 
 /// An authenticated connection's entry in the live registry.
@@ -455,27 +433,6 @@ impl Shared {
         // A panic under this lock leaves security state half-updated; refuse
         // to keep serving on top of it.
         self.state.lock().expect("remote gateway state is poisoned")
-    }
-
-    /// Reserve a slot for a newly accepted socket, or refuse it.
-    pub(super) fn admit_socket(self: &Arc<Self>, ip: IpAddr) -> Option<UnauthenticatedSlot> {
-        let ip = ip.to_canonical();
-        self.reached_since_challenge.store(true, Ordering::Relaxed);
-        let mut slots = self
-            .unauthenticated
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if slots.total >= self.limits.max_unauthenticated
-            || slots.per_ip.get(&ip).copied().unwrap_or(0) >= self.limits.max_unauthenticated_per_ip
-        {
-            return None;
-        }
-        slots.total += 1;
-        *slots.per_ip.entry(ip).or_insert(0) += 1;
-        Some(UnauthenticatedSlot {
-            shared: Arc::clone(self),
-            ip,
-        })
     }
 
     /// Keep a refused attempt for the owner's UI: why it was refused, where it
@@ -627,6 +584,10 @@ impl Shared {
             HandshakeRequest::TokenAck(_) => Err(HandshakeResponse::error(
                 ErrorCode::InvalidFrame,
                 "token_ack is only valid after authenticating",
+            )),
+            HandshakeRequest::Unpair => Err(HandshakeResponse::error(
+                ErrorCode::InvalidFrame,
+                "unpair is only valid after authenticating",
             )),
         }
     }
@@ -959,6 +920,12 @@ impl Shared {
                     "unknown device or key; pair this device again",
                 )
             })?;
+        if record.is_idle(now, super::idle::limit()) {
+            return Err(HandshakeResponse::error(
+                ErrorCode::Unauthorized,
+                super::idle::REFUSAL,
+            ));
+        }
         self.mark_seen(&mut state, &record.id, now);
         let welcome = HandshakeResponse::Authenticated {
             protocol_version: HANDSHAKE_PROTOCOL_VERSION,
@@ -1002,6 +969,12 @@ impl Shared {
             .list()
             .iter()
             .find(|record| record.id == device_id);
+        if device.is_some_and(|record| record.is_idle(now, super::idle::limit())) {
+            return Err(HandshakeResponse::error(
+                ErrorCode::Unauthorized,
+                super::idle::REFUSAL,
+            ));
+        }
         let device_name = device.map(|record| record.name.clone());
         let family_id = device
             .and_then(|record| record.family_id())
@@ -1302,6 +1275,14 @@ impl Shared {
 
     /// Forget a device and close its live connections in one step. The store
     /// is written first: if that fails nothing changes and the caller is told.
+    /// End the pairing of the device signed in as `device_id`, at its own
+    /// request: the same revocation the owner's `rc remote revoke` makes.
+    pub(super) fn unpair(&self, device_id: &str) -> Result<()> {
+        let record = self.state().devices.select(device_id)?.clone();
+        anyhow::ensure!(record.id == device_id, "no device record {device_id}");
+        self.revoke(&record.id).map(drop)
+    }
+
     fn revoke(&self, selector: &str) -> Result<(DeviceRecord, usize)> {
         let mut state = self.state();
         let record = state.devices.select(selector)?.clone();
@@ -1335,20 +1316,29 @@ impl Shared {
         }
     }
 
-    pub(super) fn acp_allowed(&self, id: &str) -> bool {
+    /// The ACP ceiling of device `id`; `none` for one that is not paired.
+    pub(super) fn acp_access(&self, id: &str) -> super::access::Access {
         self.state()
             .devices
             .select(id)
-            .is_ok_and(|record| record.acp)
+            .map_or(super::access::Access::None, |record| record.access_level())
     }
 
-    fn set_acp(&self, selector: &str, allow: bool) -> Result<()> {
+    /// Set a device's ACP ceiling. Its open connections take the new level
+    /// at their next frame; `none` closes them.
+    fn set_access(&self, selector: &str, level: super::access::Access) -> Result<()> {
         let mut state = self.state();
         let mut devices = state.devices.clone();
-        let record = devices.set_acp(selector, allow)?;
+        let record = devices.set_access(selector, level)?;
         self.persist(&mut state, devices)?;
-        if !allow {
+        if level == super::access::Access::None {
             close_device(&mut state, &record.id);
+        } else {
+            for live in state.live.values() {
+                if live.device_id == record.id {
+                    live.control.set_access(level);
+                }
+            }
         }
         Ok(())
     }
@@ -1369,6 +1359,7 @@ impl Shared {
                 .collect(),
             challenge: Some(challenge.to_owned()),
             tls_fingerprint: Some(self.tls.fingerprint().to_owned()),
+            sealed_key: Some(self.sealed.public_key().to_owned()),
         }
     }
 
@@ -1435,6 +1426,11 @@ impl Shared {
             offer,
         );
         details.instance_id = Some(self.instance_id.clone());
+        details.qr_payload =
+            Secret::new(self.relay.qr_with_route(super::sealed::qr_with_sealed_key(
+                details.qr_payload.expose(),
+                self.sealed.public_key(),
+            )));
         details.challenge = state.pairing.last_serial();
         details.locked_for_secs = state.pairing.lockout(now).map(|left| left.as_secs().max(1));
         details
@@ -1577,7 +1573,7 @@ fn routes_now(shared: &Shared) -> Vec<HostRoute> {
     let wildcard = wildcard_v4 || wildcard_v6;
     if !wildcard && bound.iter().all(IpAddr::is_loopback) {
         // Only this computer can dial it: no route for another machine.
-        return host_routes(&advertised, &[], None);
+        return shared.relay.append(host_routes(&advertised, &[], None));
     }
     let candidates: Vec<Candidate> = candidate_addresses()
         .into_iter()
@@ -1591,7 +1587,8 @@ fn routes_now(shared: &Shared) -> Vec<HostRoute> {
         })
         .collect();
     let label = super::discovery::host_label(&shared.gateway_id);
-    host_routes(&advertised, &candidates, Some(label.trim_end_matches('.')))
+    let local = host_routes(&advertised, &candidates, Some(label.trim_end_matches('.')));
+    shared.relay.append(local)
 }
 
 fn busy(message: impl Into<String>) -> HandshakeResponse {
@@ -1655,6 +1652,7 @@ impl Gateway {
         let lock = lifecycle.claim()?;
         let gateway_id = lifecycle.gateway_id(&lock)?;
         let tls = super::tls::TlsIdentity::load_or_create(&lifecycle.tls_path())?;
+        let sealed = super::sealed::SealedIdentity::load_or_create(&lifecycle.sealed_path())?;
         let store = lifecycle.device_store();
         let notes = lifecycle.revocation_notes();
         // Notes a failed revocation write left must be read and applied before
@@ -1749,6 +1747,8 @@ impl Gateway {
             reached_since_challenge: AtomicBool::new(false),
             members: super::hub_link::Members::new(&lifecycle.config_directory()),
             tls,
+            relay: relay_link::RelayRoute::default(),
+            sealed,
         });
         Ok(Self {
             listener,
@@ -1830,6 +1830,7 @@ impl Gateway {
         for extra_listener in extra {
             spawn_extra_accept(extra_listener, &accepted, &shared, &mut extra_tasks);
         }
+        tasks.spawn(relay_link::run(Arc::clone(&shared)));
         let mut replan_due = tokio::time::interval(shared.limits.replan_interval);
         replan_due.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
@@ -1884,7 +1885,7 @@ impl Gateway {
                     }
                 }
                 Some((socket, peer)) = incoming.recv() => {
-                    if let Some(slot) = shared.admit_socket(peer.ip()) {
+                    if let Some(slot) = shared.admit_socket(peer.ip(), Arrival::Direct) {
                         tasks.spawn(transport::serve_connection(
                             Arc::clone(&shared),
                             socket,
@@ -1896,7 +1897,7 @@ impl Gateway {
                 accepted = listener.accept() => match accepted {
                     Ok((socket, peer)) => {
                         // Over the limit: drop the socket without reading a byte.
-                        if let Some(slot) = shared.admit_socket(peer.ip()) {
+                        if let Some(slot) = shared.admit_socket(peer.ip(), Arrival::Direct) {
                             tasks.spawn(transport::serve_connection(
                                 Arc::clone(&shared),
                                 socket,
@@ -1916,7 +1917,7 @@ impl Gateway {
                 // used to spend more attempts than one address could.
                 accepted = accept_ingress(ingress.as_ref()) => match accepted {
                     Ok((socket, peer)) => {
-                        if let Some(slot) = shared.admit_socket(peer.ip()) {
+                        if let Some(slot) = shared.admit_socket(peer.ip(), Arrival::Tunnel) {
                             tasks.spawn(transport::serve_connection(
                                 Arc::clone(&shared),
                                 socket,
@@ -1974,6 +1975,8 @@ pub(super) enum Arrival {
     Direct,
     /// Relayed by the engine's HTTP listener from the public address (`/ws`).
     Tunnel,
+    /// A pipe a relay this machine is registered with spliced to a device.
+    Relay,
 }
 
 /// The next relayed socket, or never when there is no ingress listener.
@@ -2107,15 +2110,20 @@ async fn apply_plan(
 
 async fn serve_control(shared: Arc<Shared>, started: Instant, stream: LocalStream) {
     let (reader, mut writer) = stream.into_split();
+    let mut reader = BufReader::new(reader);
     let request = match tokio::time::timeout(
         CONTROL_TIMEOUT,
-        read_async_frame::<_, ControlRequest>(&mut BufReader::new(reader)),
+        read_async_frame::<_, ControlRequest>(&mut reader),
     )
     .await
     {
         Ok(Ok(request)) => request,
         _ => return,
     };
+    if let ControlRequest::HubAcp { machine } = request {
+        super::hub_acp::serve_control_acp(shared, &machine, reader, writer).await;
+        return;
+    }
     let deadline = super::control::timeout_for(&request);
     let exchange = async {
         let mut stop = false;
@@ -2132,12 +2140,18 @@ async fn serve_control(shared: Arc<Shared>, started: Instant, stream: LocalStrea
             ControlRequest::CancelMachineOffer => ControlResponse::MachineOfferCancelled {
                 was_open: shared.cancel_machine_offer(),
             },
-            ControlRequest::SetAcp { device, allow } => match shared.set_acp(&device, allow) {
-                Ok(()) => ControlResponse::Ack,
-                Err(error) => ControlResponse::Error {
-                    message: format!("{error:#}"),
-                },
-            },
+            ControlRequest::SetAcp {
+                device,
+                allow,
+                access,
+            } => {
+                match shared.set_access(&device, super::control::requested_access(allow, access)) {
+                    Ok(()) => ControlResponse::Ack,
+                    Err(error) => ControlResponse::Error {
+                        message: format!("{error:#}"),
+                    },
+                }
+            }
             ControlRequest::Revoke { device } => match shared.revoke(&device) {
                 Ok((record, closed_connections)) => ControlResponse::Revoked {
                     device_id: record.id,
@@ -2157,21 +2171,12 @@ async fn serve_control(shared: Arc<Shared>, started: Instant, stream: LocalStrea
                     Err(message) => ControlResponse::Error { message },
                 }
             }
-            ControlRequest::HubCall {
-                machine,
-                tool,
-                arguments,
-                caller,
-            } => ControlResponse::HubAnswer {
-                answer: shared
-                    .members
-                    .call(&machine, &tool, arguments, &caller)
-                    .await,
-            },
-            ControlRequest::HubMembers => ControlResponse::HubMembers {
-                is_hub: shared.members.is_hub(),
-                members: shared.members.list(),
-            },
+            request @ (ControlRequest::HubCall { .. } | ControlRequest::HubMembers) => {
+                super::hub_acp::handle_hub_control(&shared, request)
+                    .await
+                    .unwrap_or(ControlResponse::Ack)
+            }
+            ControlRequest::HubAcp { .. } => unreachable!(),
             ControlRequest::Shutdown { instance_id } => {
                 if instance_id == shared.instance_id {
                     stop = true;

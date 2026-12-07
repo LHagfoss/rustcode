@@ -7,6 +7,7 @@
 
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { AcpConnection, type JsonObject } from "../acp/jsonrpc";
+import { sleptPast } from "./lostTurns";
 import { emptyBook, type Link, MACHINE_LOST_TURN } from "./orchestration";
 import { lostTurn, resetForTests, setLostMachineMsForTests, useApp, watchMachineConnection } from "./store";
 import { emptyThread } from "./thread";
@@ -190,4 +191,10 @@ describe("a delegate whose machine went away mid-turn", () => {
     await until(() => link()?.state === "failed");
     expect(link()?.error).toBe(MACHINE_LOST_TURN);
   });
+});
+
+test("time this computer slept does not count against the machine", () => {
+  expect(sleptPast(undefined, 10_000)).toBe(0);
+  expect(sleptPast(10_000, 10_200)).toBe(0);
+  expect(sleptPast(10_000, 3_610_000)).toBe(3_600_000);
 });

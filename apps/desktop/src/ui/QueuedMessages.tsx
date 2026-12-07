@@ -7,6 +7,7 @@
 
 import { memo, useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { useAutoAnimate } from "../lib/useAutoAnimate";
 import { type Attachment, splicePastes } from "../state/compose";
 import {
   isOwnQueued,
@@ -65,11 +66,12 @@ function RowAction({
 
 /** The pictures and files that go with a queued message, above its text. A long paste is in the text. */
 const QueuedAttachments = memo(function QueuedAttachments({ list }: { list: Attachment[] }) {
+  const listRef = useAutoAnimate<HTMLDivElement>();
   const pictures = list.flatMap((a) =>
     a.kind === "image" ? [{ src: `data:${a.mimeType};base64,${a.data}`, alt: a.name }] : [],
   );
   return (
-    <div className="mb-1.5 flex max-w-[80%] flex-wrap justify-end gap-1.5">
+    <div ref={listRef} className="mb-1.5 flex max-w-[80%] flex-wrap justify-end gap-1.5">
       {list.map((a) =>
         a.kind === "image" ? (
           <button
@@ -199,10 +201,13 @@ export const QueuedMessageRow = memo(function QueuedMessageRow({
   from?: string;
 }) {
   // Only this one row listens for "this is the message the composer has open".
-  const editing = useApp((s) => s.queuedEdit?.queuedId === item.id);
-  const own = isOwnQueued(item);
-  const state = held ? "Held" : "Queued";
-  const label = `${state} message ${index + 1} of ${count}, not sent`;
+  const editing = useApp((s) => s.queuedEdits[threadId]?.queuedId === item.id);
+  const checking = !!item.dispatchPending;
+  const own = isOwnQueued(item) && !checking;
+  const state = checking ? "Delivery unconfirmed" : held ? "Held" : "Queued";
+  const label = checking
+    ? `Message ${index + 1} of ${count}, delivery unconfirmed`
+    : `${state} message ${index + 1} of ${count}, not sent`;
   // The same rule ⌘⏎ and `sendQueuedNow` follow: the arrow is active whenever it says steer — for
   // pictures too, on a harness that takes them mid-turn — and otherwise says exactly why it waits.
   const send = sendDecision(item.extras, steering, turn);
@@ -219,7 +224,7 @@ export const QueuedMessageRow = memo(function QueuedMessageRow({
           never a row (it is one quiet line), and a message another thread sent is not the user's to
           edit. */}
       <div className="mt-1 flex h-[22px] items-center gap-1.5 text-caption text-fg-muted">
-        <span className={cx("flex items-center gap-1", !held && !editing && "rc-meta-reveal")}>
+        <span className={cx("flex items-center gap-1", !held && !editing && !checking && "rc-meta-reveal")}>
           <Clock size={12} className="text-fg-faint" />
           {state}
         </span>
@@ -230,7 +235,7 @@ export const QueuedMessageRow = memo(function QueuedMessageRow({
             <button
               type="button"
               aria-label="Cancel editing the queued message"
-              onClick={() => cancelQueuedEdit()}
+              onClick={() => cancelQueuedEdit(threadId)}
               className="ml-0.5 rounded-sm px-1 text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong"
             >
               Cancel
@@ -239,6 +244,7 @@ export const QueuedMessageRow = memo(function QueuedMessageRow({
         ) : (
           <span className="rc-meta-reveal flex items-center gap-0.5">
             {!held &&
+              !checking &&
               (send.action === "steer" ? (
                 <RowAction
                   label="Send now"
@@ -267,19 +273,25 @@ export const QueuedMessageRow = memo(function QueuedMessageRow({
                 <Pencil size={12} />
               </RowAction>
             )}
-            {count > 1 && index > 0 && (
+            {!checking && count > 1 && index > 0 && (
               <RowAction label="Move up" onClick={() => moveQueued(threadId, item.id, -1)}>
                 <ChevronUp size={13} />
               </RowAction>
             )}
-            {count > 1 && index < count - 1 && (
+            {!checking && count > 1 && index < count - 1 && (
               <RowAction label="Move down" onClick={() => moveQueued(threadId, item.id, 1)}>
                 <ChevronDown size={13} />
               </RowAction>
             )}
             <RowAction
               label="Remove queued message"
-              tip={item.link ? "Remove: the thread that sent it is told the message was withdrawn" : "Remove"}
+              tip={
+                checking
+                  ? "Remove the local copy"
+                  : item.link
+                    ? "Remove: the thread that sent it is told the message was withdrawn"
+                    : "Remove"
+              }
               onClick={() => removeQueued(threadId, item.id)}
             >
               <X size={13} />
@@ -299,10 +311,17 @@ export const ResumeQueueRow = memo(function ResumeQueueRow({
   threadId: string;
   count: number;
 }) {
+  const checking = useApp((s) => !!s.threads[threadId]?.queue[0]?.dispatchPending);
   return (
     <div className="flex items-center justify-end gap-2">
       <span className="text-caption text-fg-muted">
-        {count === 1 ? "1 held message" : count ? `${count} held messages` : "A wake-up held"} · not sent
+        {checking ? (
+          "Resume checks delivery"
+        ) : (
+          <>
+            {count === 1 ? "1 held message" : count ? `${count} held messages` : "A wake-up held"} · not sent
+          </>
+        )}
       </span>
       <Pill onClick={() => void resumeQueue(threadId)}>
         <RotateCw size={12} />
@@ -319,7 +338,8 @@ export const ResumeQueueRow = memo(function ResumeQueueRow({
 export function QueuedAnnouncer({ threadId }: { threadId: string }) {
   const queue = useApp(useShallow((s) => s.threads[threadId]?.queue ?? EMPTY_QUEUE));
   const held = useApp((s) => !!s.threads[threadId]?.queueHeld);
-  const editing = useApp((s) => s.queuedEdit?.threadId === threadId);
+  const editId = useApp((s) => s.queuedEdits[threadId]?.queuedId);
+  const editing = !!editId && queue.some((item) => item.id === editId);
   const [line, setLine] = useState("");
   const last = useRef<string | null>(null);
   useEffect(() => {

@@ -8,14 +8,19 @@
 //! access it granted the hub. It reconnects with a backoff while the hub is
 //! down, and lets go when the membership changes or ends.
 
+use std::collections::HashMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use rustcode::remote_gateway::handshake::HandshakeResponse;
-use rustcode::remote_gateway::hub_link::{HubConfig, HubFrame, Membership, result_frame};
+use rustcode::remote_gateway::hub_acp::relay_member_stream;
+use rustcode::remote_gateway::hub_link::{
+    HubConfig, HubFrame, MAX_ACP_STREAMS, MemberFrame, Membership, result_frame,
+};
 use rustcode::remote_gateway::lifecycle::RemoteLifecycle;
+use rustcode::remote_relay::member::RelayLink;
 use rustcode_client::{AcpChannel, ClientKind, Connector, MachineRegistry, TokenStore};
 use serde_json::Value;
 use tokio::sync::mpsc;
@@ -36,7 +41,12 @@ pub async fn run(config_dir: PathBuf, stop: CancellationToken) {
     loop {
         let ours = RemoteLifecycle::new(&config_dir).running_pid() == Some(std::process::id());
         let wait = match HubConfig::load(&config_dir).member {
-            None => CHECK,
+            None => {
+                if ours && let Err(error) = RelayLink::forget_hub(&config_dir) {
+                    rustcode::dbg_log!("hub relay: {error:#}");
+                }
+                CHECK
+            }
             Some(_) if !ours => FIRST_RETRY,
             Some(membership) => match link_once(&config_dir, &membership, &stop, answer).await {
                 Ok(()) => {
@@ -59,6 +69,23 @@ pub async fn run(config_dir: PathBuf, stop: CancellationToken) {
             _ = stop.cancelled() => return,
             _ = tokio::time::sleep(wait) => {}
         }
+    }
+}
+
+/// Register with the relay the hub runs, or let go of the one it gave.
+fn follow_relay(config_dir: &Path, membership: &Membership, link: Option<&str>) {
+    match RelayLink::follow_hub(config_dir, &membership.machine, link) {
+        Ok(true) => rustcode::dbg_log!(
+            "hub relay: {} the relay {} runs",
+            if link.is_some() {
+                "registering with"
+            } else {
+                "leaving"
+            },
+            membership.name
+        ),
+        Ok(false) => {}
+        Err(error) => rustcode::dbg_log!("hub relay from {}: {error:#}", membership.name),
     }
 }
 
@@ -116,7 +143,8 @@ where
     F: Fn(String, Value, String) -> Fut + Clone + Send + 'static,
     Fut: Future<Output = (bool, String)> + Send + 'static,
 {
-    let (results, mut finished) = mpsc::channel::<Value>(64);
+    let (results, mut finished) = mpsc::channel::<MemberFrame>(256);
+    let mut acp_streams: HashMap<u64, mpsc::Sender<Value>> = HashMap::new();
     let mut check = tokio::time::interval_at(tokio::time::Instant::now() + CHECK, CHECK);
     loop {
         tokio::select! {
@@ -132,12 +160,42 @@ where
                         tokio::spawn(async move {
                             let (success, content) = answer(tool, arguments, caller).await;
                             let frame = result_frame(call_id, success, content);
-                            if let Ok(frame) = serde_json::to_value(frame) {
-                                let _ = results.send(frame).await;
-                            }
+                            let _ = results.send(frame).await;
                         });
                     }
+                    Ok(HubFrame::AcpOpen { stream_id }) => {
+                        if acp_streams.len() >= MAX_ACP_STREAMS {
+                            let _ = results
+                                .try_send(MemberFrame::AcpClosed {
+                                    stream_id,
+                                    reason: Some("too many open ACP streams".to_owned()),
+                                });
+                            continue;
+                        }
+                        let (to_stream, from_hub) = mpsc::channel::<Value>(256);
+                        acp_streams.insert(stream_id, to_stream);
+                        tokio::spawn(relay_member_stream(
+                            config_dir.to_path_buf(),
+                            membership.machine.clone(),
+                            stream_id,
+                            from_hub,
+                            results.clone(),
+                        ));
+                    }
+                    Ok(HubFrame::AcpFrame { stream_id, payload }) => {
+                        let drop_stream = match acp_streams.get(&stream_id) {
+                            Some(tx) => tx.try_send(payload).is_err(),
+                            None => false,
+                        };
+                        if drop_stream {
+                            acp_streams.remove(&stream_id);
+                        }
+                    }
+                    Ok(HubFrame::AcpClose { stream_id }) => {
+                        acp_streams.remove(&stream_id);
+                    }
                     Ok(HubFrame::HubJoined) => {}
+                    Ok(HubFrame::HubRelay { link }) => follow_relay(config_dir, membership, link.as_deref()),
                     Err(_) => {
                         if let Ok(HandshakeResponse::Error { message, .. }) =
                             serde_json::from_value::<HandshakeResponse>(frame)
@@ -147,7 +205,14 @@ where
                     }
                 }
             }
-            Some(result) = finished.recv() => channel.send(result).await?,
+            Some(frame) = finished.recv() => {
+                if let MemberFrame::AcpClosed { stream_id, .. } = &frame {
+                    acp_streams.remove(stream_id);
+                }
+                if let Ok(value) = serde_json::to_value(frame) {
+                    channel.send(value).await?;
+                }
+            }
             _ = check.tick() => {
                 if HubConfig::load(config_dir).member.as_ref() != Some(membership) {
                     return Ok(());
@@ -188,6 +253,7 @@ mod tests {
         HubConfig {
             hub: true,
             member: None,
+            ..Default::default()
         }
         .save(dir)
         .unwrap();
@@ -282,6 +348,7 @@ mod tests {
         HubConfig {
             hub: false,
             member: Some(membership.clone()),
+            ..Default::default()
         }
         .save(member_dir.path())
         .unwrap();

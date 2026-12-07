@@ -1,14 +1,14 @@
 import { basename, join } from "../lib/paths";
 import { appPlatform, fileManagerName } from "../lib/platform";
 
-// Settings › Capabilities: skills and MCP servers in one place, through the
+// Settings › MCP Servers and Settings › Skills, through the
 // engine process that runs them (`_rustcode/capabilities*`), so a status
 // is never a guess. Skills by where they come from, each with its file;
 // servers with their state, tools, errors and log lines.
 
 import { DropdownMenu } from "radix-ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { arr, bool, type Json, type JsonObject, num, obj, str } from "../acp/jsonrpc";
+import { arr, type JsonObject, obj, str } from "../acp/jsonrpc";
 import { Method } from "../acp/types";
 import { createSkill, openPath, revealPath } from "../lib/native";
 import { opError, opRunning, useOp } from "../lib/op";
@@ -17,9 +17,17 @@ import { failureSummary, mcpCopy, runOnMachines, secretTargetReason } from "../s
 import { machineRequest, useLoadScopeSettings, useScope } from "../state/settingsScope";
 import { askConfirm, errorText, toast, useApp } from "../state/store";
 import { createSkillWithAgent } from "../state/threadOpen";
-import { ChevronRight, Copy, Ellipsis, FolderOpen, Pencil, RefreshCw, Search } from "./icons";
+import {
+  type Capabilities,
+  type McpServer,
+  parseCapabilities,
+  SIGN_IN_TIMEOUT,
+  type Skill,
+} from "./capabilitiesData";
+import { Fold } from "./Fold";
+import { Copy, Ellipsis, FolderOpen, Pencil, RefreshCw, Search } from "./icons";
 import { cardInset, cx, MenuContent, menuItem, noTextHelpers, Spinner, Switch, Tooltip } from "./primitives";
-import { SettingsScopeBar } from "./SettingsScope";
+import { SettingsScopePill } from "./SettingsScope";
 import {
   Action,
   ErrorDetails,
@@ -33,85 +41,7 @@ import {
   SettingsHeaderActions,
 } from "./settingsKit";
 
-interface Skill {
-  name: string;
-  description: string;
-  path: string;
-  source: string;
-  /** A harness owns the folder: listed here, never written by RustCode. */
-  readOnly: boolean;
-  enabled: boolean;
-}
-
-interface McpServer {
-  name: string;
-  transport: string;
-  target: string;
-  enabled: boolean;
-  scope: string;
-  connection: string;
-  tools: string[];
-  toolCount: number;
-  error?: string;
-  envKeys: string[];
-  headerKeys: string[];
-  copyTarget: string[] | null;
-  /** A remote server that signs in with OAuth: whether RustCode holds its token. */
-  auth?: "signed_in" | "signed_out";
-}
-
-/** A browser sign-in waits up to five minutes for the user (the engine's loopback limit). */
-const SIGN_IN_TIMEOUT = 310_000;
-
-interface Capabilities {
-  skills: Skill[];
-  mcpServers: McpServer[];
-  configPath?: string;
-}
-
-/** The engine sends `tools` as the tool names; an older mock sent a count. */
-const parseCapabilities = (v: Json): Capabilities => {
-  const root = obj(v) ?? {};
-  return {
-    configPath: str(root.configPath),
-    skills: arr(root.skills).map((s) => {
-      const o = obj(s) ?? {};
-      return {
-        name: str(o.name) ?? "",
-        description: str(o.description) ?? "",
-        path: str(o.path) ?? "",
-        source: str(o.source) ?? "",
-        readOnly: bool(o.readOnly) ?? false,
-        enabled: bool(o.enabled) ?? false,
-      };
-    }),
-    mcpServers: arr(root.mcpServers).map((s) => {
-      const o = obj(s) ?? {};
-      const tools = Array.isArray(o.tools)
-        ? arr(o.tools)
-            .map((t) => str(t) ?? "")
-            .filter(Boolean)
-        : [];
-      return {
-        name: str(o.name) ?? "",
-        transport: str(o.transport) ?? "",
-        target: str(o.target) ?? "",
-        enabled: bool(o.enabled) ?? false,
-        scope: str(o.scope) ?? "user",
-        connection: str(o.connection) ?? "",
-        tools,
-        toolCount: Array.isArray(o.tools) ? tools.length : (num(o.tools) ?? 0),
-        error: str(o.error),
-        envKeys: arr(o.envKeys).flatMap((key) => (typeof key === "string" ? [key] : [])),
-        headerKeys: arr(o.headerKeys).flatMap((key) => (typeof key === "string" ? [key] : [])),
-        copyTarget: Array.isArray(o.copyTarget)
-          ? arr(o.copyTarget).flatMap((part) => (typeof part === "string" ? [part] : []))
-          : null,
-        auth: o.auth === "signed_in" || o.auth === "signed_out" ? o.auth : undefined,
-      };
-    }),
-  };
-};
+export { type Capabilities, type McpServer, parseCapabilities, SIGN_IN_TIMEOUT, type Skill };
 
 /** A harness's own folder is read, never written. */
 const HARNESS_SKILLS_NOTE = "Read from Claude Code's own folder; RustCode never writes there.";
@@ -139,6 +69,9 @@ const SOURCE: Record<string, { label: string; order: number; note?: string; hint
   configured: { label: "Configured", order: 5 },
   builtin: { label: "Built-in", order: 6 },
 };
+
+/** Where a row's title starts: past the row's chevron and its status dot. */
+const ROW_TEXT_INSET = "pl-8";
 
 const sourceOf = (s: string) => SOURCE[s] ?? { label: s || "Other", order: 9 };
 
@@ -180,7 +113,10 @@ function useCapabilities(host: string, version: number) {
   return { data, error, reload: load, run };
 }
 
-export function CapabilitiesPage() {
+type CapabilitySection = "mcp" | "skills";
+
+export function CapabilitiesPage({ section }: { section: CapabilitySection }) {
+  const items = section === "mcp" ? "MCP servers" : "skills";
   useLoadScopeSettings();
   const { targets, writes, machines } = useScope();
   const [filter, setFilter] = useState("");
@@ -235,15 +171,15 @@ export function CapabilitiesPage() {
           Refresh
         </Action>
       </SettingsHeaderActions>
-      <SettingsScopeBar />
+      <SettingsScopePill />
       <div className="mb-6 flex items-center gap-2">
         <label className={cx(fieldClass, "flex flex-1 items-center gap-2 focus-within:bg-fill-strong")}>
           <Search size={14} className="shrink-0 text-fg-faint" />
           <input
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
-            placeholder="Filter skills and servers"
-            aria-label="Filter skills and servers"
+            placeholder={`Filter ${items}`}
+            aria-label={`Filter ${items}`}
             {...noTextHelpers}
             className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-fg-faint"
           />
@@ -251,10 +187,10 @@ export function CapabilitiesPage() {
       </div>
       {online.length === 0 && (
         <p className="mb-6 rounded-lg bg-warning/10 px-3 py-2 text-callout">
-          No connected machine. Add one in Settings › Machines to read or change its skills and MCP servers.
+          No connected machine. Add one in Settings › Machines to read or change its {items}.
         </p>
       )}
-      {writes.length > 1 && (
+      {section === "mcp" && writes.length > 1 && (
         <Group
           title="Add to all machines"
           action={
@@ -277,6 +213,7 @@ export function CapabilitiesPage() {
       {targets.map((machine, index) => (
         <MachineCapabilities
           key={machine.host || "local"}
+          section={section}
           machine={machine}
           others={machines.filter((other) => other.host !== machine.host && other.online)}
           filter={q}
@@ -290,8 +227,9 @@ export function CapabilitiesPage() {
   );
 }
 
-/** One machine's two sections, under its name when the page shows more than one. */
+/** One machine's settings, under its name when the page shows more than one. */
 function MachineCapabilities({
+  section,
   machine,
   others,
   filter,
@@ -300,6 +238,7 @@ function MachineCapabilities({
   last,
   onChanged,
 }: {
+  section: CapabilitySection;
   machine: { host: string; name: string; online: boolean; local: boolean };
   others: { host: string; name: string; online: boolean; local: boolean }[];
   filter: string;
@@ -313,7 +252,7 @@ function MachineCapabilities({
     return (
       <Group title={showName ? machine.name : undefined}>
         <Row
-          title="Offline — keeps its skills and servers"
+          title={`Offline — keeps its ${section === "mcp" ? "MCP servers" : "skills"}`}
           subtitle="Connect the machine in Settings › Machines to read or change them."
         />
       </Group>
@@ -322,15 +261,18 @@ function MachineCapabilities({
   return (
     <div className={cx(!last && "mb-8")}>
       {showName && <SectionTitle title={machine.local ? "This machine" : machine.name} />}
-      <McpSection data={data} filter={filter} run={run} others={others} onChanged={onChanged} />
-      <SkillsSection
-        data={data}
-        filter={filter}
-        run={run}
-        host={machine.host}
-        others={others}
-        onChanged={onChanged}
-      />
+      {section === "mcp" ? (
+        <McpSection data={data} filter={filter} run={run} others={others} onChanged={onChanged} />
+      ) : (
+        <SkillsSection
+          data={data}
+          filter={filter}
+          run={run}
+          host={machine.host}
+          others={others}
+          onChanged={onChanged}
+        />
+      )}
     </div>
   );
 }
@@ -439,17 +381,13 @@ function McpSection({
   const shown = data.mcpServers.filter((s) => `${s.name} ${s.target}`.toLowerCase().includes(filter));
   return (
     <Group
-      title={`MCP servers · ${connected} of ${data.mcpServers.length} connected`}
+      setting="MCP servers"
+      title={`${connected} of ${data.mcpServers.length} connected`}
       action={
         <div className="flex items-center gap-2">
           {data.configPath && hasShell() && (
             <Tooltip label={`Edit ${data.configPath}`}>
-              <Action
-                quiet
-                size="sm"
-                aria-label="Edit the config file"
-                onClick={() => openPath(data.configPath!)}
-              >
+              <Action size="sm" aria-label="Edit the config file" onClick={() => openPath(data.configPath!)}>
                 Edit config
               </Action>
             </Tooltip>
@@ -461,7 +399,9 @@ function McpSection({
       }
       footer={data.configPath ? `Saved in ${data.configPath}` : undefined}
     >
-      {adding && <AddServer run={run} onDone={() => setAdding(false)} />}
+      <Fold open={adding}>
+        <AddServer run={run} onDone={() => setAdding(false)} />
+      </Fold>
       {shown.length === 0 && !adding && (
         <Row
           title={filter ? "No matching servers" : "No MCP servers"}
@@ -585,22 +525,17 @@ function McpRow({
   };
   return (
     <div>
-      <div className="flex min-h-11 items-center gap-3 px-4 py-2">
-        <button
-          type="button"
-          onClick={onToggleOpen}
-          aria-expanded={open}
-          className="-mx-1.5 flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1 text-left hover:bg-fill-subtle"
-        >
-          <ChevronRight
-            size={12}
-            strokeWidth={2.5}
-            className={cx("shrink-0 text-fg-faint transition-transform duration-150", open && "rotate-90")}
-          />
-          <StatusDot connection={s.connection} />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate font-medium text-body">{s.name}</span>
-            <span className={cx("block truncate text-caption", s.error ? "text-danger" : "text-fg-muted")}>
+      <Row
+        title={<span className="min-w-0 truncate">{s.name}</span>}
+        leading={<StatusDot connection={s.connection} />}
+        toggle={{
+          label: `${open ? "Hide" : "Show"} ${s.name} settings`,
+          open,
+          onToggle: onToggleOpen,
+        }}
+        subtitle={
+          <Tooltip label={s.error ?? undefined}>
+            <span className={cx("block min-w-0 truncate", s.error && "text-danger", ROW_TEXT_INSET)}>
               {signingIn
                 ? "Waiting for the browser sign-in…"
                 : retrying
@@ -614,58 +549,57 @@ function McpRow({
                           : ""
                       }${s.auth === "signed_in" ? " · Signed in" : ""}`)}
             </span>
-          </span>
-        </button>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {needsSignIn && (
-            <Action size="sm" disabled={signingIn} aria-busy={signingIn} onClick={() => void signIn()}>
-              {signingIn ? <Spinner size={12} /> : null} Sign in
-            </Action>
-          )}
-          <Tooltip
-            label={
-              !s.enabled
-                ? "Turn the server on to reconnect"
-                : s.scope === "session"
-                  ? "This server is no longer in a config file"
-                  : retrying
-                    ? "Reconnecting…"
-                    : "Reconnect"
-            }
+          </Tooltip>
+        }
+      >
+        {needsSignIn && (
+          <Action size="sm" disabled={signingIn} aria-busy={signingIn} onClick={() => void signIn()}>
+            {signingIn ? <Spinner size={12} /> : null} Sign in
+          </Action>
+        )}
+        <Tooltip
+          label={
+            !s.enabled
+              ? "Turn the server on to reconnect"
+              : s.scope === "session"
+                ? "This server is no longer in a config file"
+                : retrying
+                  ? "Reconnecting…"
+                  : "Reconnect"
+          }
+        >
+          <button
+            type="button"
+            aria-label={`Reconnect ${s.name}`}
+            aria-busy={retrying}
+            disabled={!canRetry || retrying}
+            onClick={() => void retry()}
+            className="flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:bg-fill hover:text-fg active:bg-fill-strong disabled:opacity-40 focus-visible:opacity-100"
           >
-            <button
-              type="button"
-              aria-label={`Reconnect ${s.name}`}
-              aria-busy={retrying}
-              disabled={!canRetry || retrying}
-              onClick={() => void retry()}
-              className="flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong disabled:opacity-40"
-            >
-              {retrying ? <Spinner size={13} /> : <RefreshCw size={13} />}
-            </button>
-          </Tooltip>
-          <Tooltip label={toggleable ? undefined : `Set in a ${s.scope} config; edit it there`}>
-            <span>
-              <Switch
-                label={`Use ${s.name}`}
-                checked={s.enabled}
-                disabled={!toggleable}
-                onChange={(v) => void run(Method.capabilitiesSet, { kind: "mcp", name: s.name, enabled: v })}
-              />
-            </span>
-          </Tooltip>
-          {others.length > 0 && s.copyTarget?.length ? (
-            <CopyMenu
-              label={`Copy ${s.name}`}
-              busy={copying}
-              others={others}
-              onCopy={(target) => void copyTo(target)}
+            {retrying ? <Spinner size={13} /> : <RefreshCw size={13} />}
+          </button>
+        </Tooltip>
+        <Tooltip label={toggleable ? undefined : `Set in a ${s.scope} config; edit it there`}>
+          <span>
+            <Switch
+              label={`Use ${s.name}`}
+              checked={s.enabled}
+              disabled={!toggleable}
+              onChange={(v) => void run(Method.capabilitiesSet, { kind: "mcp", name: s.name, enabled: v })}
             />
-          ) : null}
-        </div>
-      </div>
-      {open && (
-        <div className="rc-expand flex flex-col gap-3 px-4 pb-3 pl-10">
+          </span>
+        </Tooltip>
+        {others.length > 0 && s.copyTarget?.length ? (
+          <CopyMenu
+            label={`Copy ${s.name}`}
+            busy={copying}
+            others={others}
+            onCopy={(target) => void copyTo(target)}
+          />
+        ) : null}
+      </Row>
+      <Fold open={open}>
+        <div className="flex flex-col gap-3 px-4 pb-3 pl-10">
           <dl className="grid grid-cols-[88px_1fr] gap-x-3 gap-y-1 text-callout">
             <dt className="text-fg-faint">Command</dt>
             <dd className="selectable m-0 truncate font-mono text-fg-muted" title={s.target}>
@@ -728,7 +662,7 @@ function McpRow({
             </Action>
           )}
         </div>
-      )}
+      </Fold>
     </div>
   );
 }
@@ -828,11 +762,11 @@ function SkillsSection({
   return (
     <>
       <SectionTitle
-        title={`Skills · ${on} of ${data.skills.length} on`}
+        title={`${on} of ${data.skills.length} on`}
         action={
           <div className="flex items-center gap-2">
             <Tooltip label="Start a thread that asks an agent to write the skill with you">
-              <Action quiet size="sm" onClick={() => createSkillWithAgent(host)}>
+              <Action size="sm" onClick={() => createSkillWithAgent(host)}>
                 Create with agent
               </Action>
             </Tooltip>
@@ -844,7 +778,9 @@ function SkillsSection({
           </div>
         }
       />
-      {creating && <NewSkill onDone={() => setCreating(false)} />}
+      <Fold open={creating}>
+        <NewSkill onDone={() => setCreating(false)} />
+      </Fold>
       {groups.length === 0 && (
         <Group>
           <Row title={filter ? "No matching skills" : "No skills yet"} />

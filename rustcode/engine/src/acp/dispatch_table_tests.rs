@@ -175,6 +175,13 @@ fn every_dispatched_method_matches_its_request_type() {
         ),
         "method mismatch for machine_exec::MachineExecRequest"
     );
+    assert!(
+        <desktop_call::DesktopCallRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/desktop/call"
+        ),
+        "method mismatch for desktop_call::DesktopCallRequest"
+    );
+    assert!(<machine_stats::MachineStatsRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/machine/stats"), "method mismatch for machine_stats::MachineStatsRequest");
     assert!(<machine_update::MachineUpdateRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/machine/update"), "method mismatch for machine_update::MachineUpdateRequest");
     assert!(
         <projects::ProjectReadRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
@@ -202,6 +209,18 @@ fn every_dispatched_method_matches_its_request_type() {
     );
     assert!(<attachments::AttachmentReadRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/attachments/read"), "method mismatch for attachments::AttachmentReadRequest");
     assert!(<attachments::AttachmentUploadRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/attachments/upload"), "method mismatch for attachments::AttachmentUploadRequest");
+    assert!(
+        <memory::MemoryListRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/memory/list"
+        ),
+        "method mismatch for memory::MemoryListRequest"
+    );
+    assert!(
+        <memory::MemoryForgetRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/memory/forget"
+        ),
+        "method mismatch for memory::MemoryForgetRequest"
+    );
     assert!(
         <machine_sync::MachineSyncRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
             "_rustcode/environment/sync"
@@ -301,6 +320,12 @@ fn every_dispatched_method_matches_its_request_type() {
         "method mismatch for mcp_app::McpAppRequest"
     );
     assert!(
+        <clients::access::SessionAccessRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/session/access"
+        ),
+        "method mismatch for clients::access::SessionAccessRequest"
+    );
+    assert!(
         <steer::SteerRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
             "_rustcode/steer"
         ),
@@ -347,6 +372,18 @@ fn every_dispatched_method_matches_its_request_type() {
             "_rustcode/remote/revoke"
         ),
         "method mismatch for remote::RemoteRevokeRequest"
+    );
+    assert!(
+        <remote_access::RemoteAccessRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/remote/access"
+        ),
+        "method mismatch for remote_access::RemoteAccessRequest"
+    );
+    assert!(
+        <revoke_machine::RevokeMachineRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/remote/revoke_machine"
+        ),
+        "method mismatch for revoke_machine::RevokeMachineRequest"
     );
     assert!(
         <harnesses::HarnessesRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
@@ -453,10 +490,58 @@ fn every_dispatched_method_matches_its_request_type() {
         "method mismatch for crate::worktrees::HandoffRequest"
     );
     assert!(
-        <crate::thread_status::PinRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+        <config_files::ListRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/config/files/list"
+        ),
+        "method mismatch for config_files::ListRequest"
+    );
+    assert!(
+        <config_files::GetRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/config/files/get"
+        ),
+        "method mismatch for config_files::GetRequest"
+    );
+    assert!(
+        <config_files::PutRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/config/files/put"
+        ),
+        "method mismatch for config_files::PutRequest"
+    );
+    assert!(
+        <config_files::PruneRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/config/files/prune"
+        ),
+        "method mismatch for config_files::PruneRequest"
+    );
+    assert!(
+        <worktree_scripts::StateRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/worktrees/scripts/state"
+        ),
+        "method mismatch for worktree_scripts::StateRequest"
+    );
+    assert!(
+        <worktree_scripts::TrustRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/worktrees/scripts/trust"
+        ),
+        "method mismatch for worktree_scripts::TrustRequest"
+    );
+    assert!(
+        <director::NextRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/director/next"
+        ),
+        "method mismatch for director::NextRequest"
+    );
+    assert!(
+        <worktree_scripts::ActionRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/worktrees/scripts/action"
+        ),
+        "method mismatch for worktree_scripts::ActionRequest"
+    );
+    assert!(
+        <crate::threads::status::PinRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
             "_rustcode/session/pin"
         ),
-        "method mismatch for crate::thread_status::PinRequest"
+        "method mismatch for crate::threads::status::PinRequest"
     );
     assert!(
         <permissions::PermissionsRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
@@ -477,10 +562,10 @@ fn every_dispatched_method_matches_its_request_type() {
         ),
         "method mismatch for themes::SetThemeRequest"
     );
-    assert!(<crate::thread_status::SnoozeRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/session/snooze"), "method mismatch for crate::thread_status::SnoozeRequest");
-    assert!(<crate::thread_status::SetStatusRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/session/status"), "method mismatch for crate::thread_status::SetStatusRequest");
-    assert!(<crate::thread_status::SetTitleRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/session/title"), "method mismatch for crate::thread_status::SetTitleRequest");
-    assert!(<crate::thread_index::SearchRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/threads/search"), "method mismatch for crate::thread_index::SearchRequest");
+    assert!(<crate::threads::status::SnoozeRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/session/snooze"), "method mismatch for crate::threads::status::SnoozeRequest");
+    assert!(<crate::threads::status::SetStatusRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/session/status"), "method mismatch for crate::threads::status::SetStatusRequest");
+    assert!(<crate::threads::status::SetTitleRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/session/title"), "method mismatch for crate::threads::status::SetTitleRequest");
+    assert!(<crate::threads::index::SearchRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/threads/search"), "method mismatch for crate::threads::index::SearchRequest");
     assert!(
         <crate::checkpoints::ListRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
             "_rustcode/checkpoints/list"
@@ -502,6 +587,120 @@ fn every_dispatched_method_matches_its_request_type() {
     assert!(
         <PullsRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/pulls"),
         "method mismatch for PullsRequest"
+    );
+    assert!(
+        <github_issues::IssuesRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/issues"
+        ),
+        "method mismatch for github_issues::IssuesRequest"
+    );
+    assert!(
+        <git_changes::ChangesRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/git/changes"
+        ),
+        "method mismatch for git_changes::ChangesRequest"
+    );
+    assert!(
+        <ports::ListRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/ports/list"
+        ),
+        "method mismatch for ports::ListRequest"
+    );
+    assert!(
+        <ports::KillRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/ports/kill"
+        ),
+        "method mismatch for ports::KillRequest"
+    );
+    assert!(
+        <browser_panel::OpenRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/browser/open"
+        ),
+        "method mismatch for browser_panel::OpenRequest"
+    );
+    assert!(
+        <browser_panel::StateRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/browser/state"
+        ),
+        "method mismatch for browser_panel::StateRequest"
+    );
+    assert!(
+        <browser_panel::NavigateRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/browser/navigate"
+        ),
+        "method mismatch for browser_panel::NavigateRequest"
+    );
+    assert!(
+        <browser_panel::ViewportRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/browser/viewport"
+        ),
+        "method mismatch for browser_panel::ViewportRequest"
+    );
+    assert!(
+        <browser_panel::InputRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/browser/input"
+        ),
+        "method mismatch for browser_panel::InputRequest"
+    );
+    assert!(
+        <browser_panel::InspectRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/browser/inspect"
+        ),
+        "method mismatch for browser_panel::InspectRequest"
+    );
+    assert!(
+        <browser_panel::PickRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/browser/pick"
+        ),
+        "method mismatch for browser_panel::PickRequest"
+    );
+    assert!(
+        <browser_panel::StreamRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/browser/stream"
+        ),
+        "method mismatch for browser_panel::StreamRequest"
+    );
+    assert!(
+        <simulator_panel::DevicesRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/simulator/devices"
+        ),
+        "method mismatch for simulator_panel::DevicesRequest"
+    );
+    assert!(
+        <simulator_panel::BootRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/simulator/boot"
+        ),
+        "method mismatch for simulator_panel::BootRequest"
+    );
+    assert!(
+        <simulator_panel::ShutdownRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/simulator/shutdown"
+        ),
+        "method mismatch for simulator_panel::ShutdownRequest"
+    );
+    assert!(
+        <simulator_panel::StreamRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/simulator/stream"
+        ),
+        "method mismatch for simulator_panel::StreamRequest"
+    );
+    assert!(
+        <simulator_panel::InputRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/simulator/input"
+        ),
+        "method mismatch for simulator_panel::InputRequest"
+    );
+    assert!(
+        <simulator_panel::ScreenshotRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/simulator/screenshot"
+        ),
+        "method mismatch for simulator_panel::ScreenshotRequest"
+    );
+    assert!(
+        <simulator_panel::CallRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/simulator/call"
+        ),
+        "method mismatch for simulator_panel::CallRequest"
     );
     assert!(
         <PullViewRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
@@ -594,10 +793,28 @@ fn every_dispatched_method_matches_its_request_type() {
         "method mismatch for workflows::WorkflowStopRequest"
     );
     assert!(
+        <workflows::WorkflowSavedRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/workflows/saved"
+        ),
+        "method mismatch for workflows::WorkflowSavedRequest"
+    );
+    assert!(
+        <workflows::WorkflowStartRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/workflows/start"
+        ),
+        "method mismatch for workflows::WorkflowStartRequest"
+    );
+    assert!(
         <workflows::WorkflowResumeRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
             "_rustcode/workflows/resume"
         ),
         "method mismatch for workflows::WorkflowResumeRequest"
+    );
+    assert!(
+        <workflows::WorkflowRetryRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/workflows/retry"
+        ),
+        "method mismatch for workflows::WorkflowRetryRequest"
     );
     assert!(
         <workflows::WorkflowWakeRequest as agent_client_protocol::JsonRpcMessage>::matches_method(

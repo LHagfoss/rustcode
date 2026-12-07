@@ -458,20 +458,48 @@ export const MOCK_FORM = [
   "- choice who | Who does the work | *delegate waves (faster, more usage), only this thread (AGENTS.md default)\n",
   "- choice agent | Built-in agent (2 of 3,600 turns) | *move to its own crate, delete it\n",
   "- choice phone | Phone on ACP | *in scope, I have rustcode-mobile checked out, skip for now\n",
-  "- select region | Region | Europe, *North America, Asia Pacific\n",
+  "- multi region | Regions | Europe, *North America, Asia Pacific\n",
+  "- select base | Base branch | *main, release\n",
+  "- choice pace | Pace | slow, *normal, fast\n",
   "- check branches | Delete merged remote branches (~990) and the 4 stale worktrees\n",
   "- check slots | Delete build slots under ~/.config/rustcode/build (74 GB)\n",
   "```\n",
 ];
 
-/** The catalog replies by prompt: "catalog dashboard", "catalog trend", "catalog form", or any other "catalog". */
+/** A review in shorthand: two open findings with Fix chips, one set aside and one fixed. */
+export const MOCK_FINDINGS_SHORTHAND = [
+  "Two findings are still open.\n\n",
+  "```rustcode-ui v1\n",
+  ":: head Review of the refunds branch | Codex sol + Gemini 3 Pro\n",
+  ":: findings\n",
+  "- High | `src/refunds/router.ts:21` · Codex | The limiter runs after the idempotency lookup, so a replayed request spends budget.\n",
+  "- Medium | `src/charges/limit.ts:42` · Codex | Refunds share the charges bucket. | Set aside: the spec says one budget per partner.\n",
+  "- Low | `src/refunds/limit.test.ts:52` · Gemini | The reset test waits on the wall clock; use fake timers.\n",
+  "- Low | `src/refunds/copy.ts:8` · Gemini | The error message names the wrong field. | Fixed in round 2 {ok}\n",
+  "```\n",
+];
+
+/** A view with live numbers: a stat and a table the app refreshes while the view is seen. */
+export const MOCK_LIVE = [
+  "Tool calls, refreshed every second while this view is on screen.\n\n",
+  "```rustcode-ui v1\n<title>Live tool calls</title>\n",
+  '<div class="rc-stats"><div class="rc-stat"><div class="rc-stat-value rc-num" data-rc-live="SELECT count(*) AS calls FROM tool_calls" data-rc-every="1">…</div><div class="rc-stat-label">Tool calls</div></div></div>\n',
+  '<table class="rc-table" data-rc-live="SELECT tool_name, failures, calls FROM tool_calls GROUP BY tool_name" data-rc-every="5"></table>\n',
+  "```\n",
+];
+
+/** The catalog replies by prompt: "catalog review", "catalog dashboard", "catalog trend", "catalog form", or any other "catalog". */
 export const catalogReply = (prompt: string): string[] | undefined =>
-  /\bcatalog dashboard\b/i.test(prompt)
-    ? MOCK_DASH_SHORTHAND
-    : /\bcatalog form\b/i.test(prompt)
-      ? MOCK_FORM
-      : /\bcatalog trend\b/i.test(prompt)
-        ? MOCK_CHARTS_SHORTHAND
-        : /\bcatalog\b/i.test(prompt)
-          ? MOCK_CATALOG
-          : undefined;
+  /\blive data\b/i.test(prompt)
+    ? MOCK_LIVE
+    : /\bcatalog review\b/i.test(prompt)
+      ? MOCK_FINDINGS_SHORTHAND
+      : /\bcatalog dashboard\b/i.test(prompt)
+        ? MOCK_DASH_SHORTHAND
+        : /\bcatalog form\b/i.test(prompt)
+          ? MOCK_FORM
+          : /\bcatalog trend\b/i.test(prompt)
+            ? MOCK_CHARTS_SHORTHAND
+            : /\bcatalog\b/i.test(prompt)
+              ? MOCK_CATALOG
+              : undefined;

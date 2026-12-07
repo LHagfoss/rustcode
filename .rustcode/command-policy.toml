@@ -54,9 +54,33 @@ flags = ["--force", "-f", "--force-with-lease"]
 message = "Never force-push. Merge `origin/main` into the branch and push normally."
 
 [[rule]]
+name = "no-long-sleep"
+action = "deny"
+program = "sleep"
+min_seconds = 20
+allow_env = "RUSTCODE_ALLOW_SLEEP"
+message = "Do not sleep to wait for CI, a merge or another thread: each wake resends the whole context, and one thread spent 17.7M input tokens on 70 sleeps. Hand a PR to `merge_when_green` (or `scripts/pr-merge.sh <n>` in the background) and end the turn: RustCode wakes the thread with the outcome. For `status`, read `gh pr checks <n>` once and answer. To wait for a local server, poll it in a short loop with `sleep 1`."
+
+[[rule]]
+name = "no-ci-watch"
+action = "deny"
+program = "gh"
+subcommand = ["run"]
+arguments = ["watch"]
+message = "`gh run watch` blocks the turn until CI finishes. Hand the PR to `merge_when_green` and end the turn, or read `gh pr checks <n>` once; RustCode wakes the thread with check failures and merge news."
+
+[[rule]]
+name = "no-checks-watch"
+action = "deny"
+program = "gh"
+subcommand = ["pr"]
+flags = ["--watch"]
+message = "`gh pr checks --watch` blocks the turn until CI finishes. Hand the PR to `merge_when_green` and end the turn, or read `gh pr checks <n>` once without `--watch`; RustCode wakes the thread with check failures and merge news."
+
+[[rule]]
 name = "git-ref-lock-race"
 action = "hint"
 program = "git"
 subcommand = ["fetch", "pull", "remote", "worktree"]
-output = ["cannot lock ref"]
+output = ["error: cannot lock ref", "fatal: cannot lock ref"]
 message = "Another thread fetched this repository at the same time and moved the ref under this command. Nothing is broken: run the same command again."

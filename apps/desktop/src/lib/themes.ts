@@ -63,16 +63,16 @@ export function cssName(token: Token): string {
 }
 
 const DARK: Record<Token, string> = {
-  bg: "#0b0b0c",
-  sidebar: "#151517",
-  surface: "#1d1d20",
-  surface_2: "#242428",
-  surface_3: "#2a2a2e",
-  border: "#ffffff08",
-  border_strong: "#ffffff18",
-  text: "#ededed",
-  text_muted: "#a1a1a1",
-  text_faint: "#6b6b6b",
+  bg: "#111113",
+  sidebar: "#09090b",
+  surface: "#18181b",
+  surface_2: "#202024",
+  surface_3: "#2a2a30",
+  border: "#ffffff0a",
+  border_strong: "#ffffff17",
+  text: "#f2f1ee",
+  text_muted: "#b6b5b0",
+  text_faint: "#8e8d89",
   accent: "#93a3e8",
   accent_text: "#0b0b0c",
   danger: "#f26d6d",
@@ -80,29 +80,29 @@ const DARK: Record<Token, string> = {
   warning: "#e5a54b",
   focus: "#93a3e8",
   selection: "#93a3e84d",
-  code_bg: "#111113",
+  code_bg: "#0c0c0e",
   scrollbar: "#ffffff26",
 };
 
 const LIGHT: Record<Token, string> = {
   bg: "#ffffff",
-  sidebar: "#f7f7f8",
-  surface: "#eaeaea",
+  sidebar: "#f6f6f8",
+  surface: "#f4f4f6",
   surface_2: "#ffffff",
-  surface_3: "#e4e4e6",
+  surface_3: "#eaeaee",
   border: "#00000008",
   border_strong: "#0000001a",
   text: "#171717",
-  text_muted: "#5c5c5c",
-  text_faint: "#9a9a9a",
-  accent: "#2f6fe4",
+  text_muted: "#525256",
+  text_faint: "#67676c",
+  accent: "#1850bf",
   accent_text: "#ffffff",
-  danger: "#d93d3d",
-  success: "#1f9d55",
-  warning: "#b7791f",
-  focus: "#2f6fe4",
-  selection: "#2f6fe433",
-  code_bg: "#f6f6f7",
+  danger: "#ac1e1e",
+  success: "#0d6634",
+  warning: "#824e05",
+  focus: "#1850bf",
+  selection: "#1850bf33",
+  code_bg: "#f6f6f8",
   scrollbar: "#00000026",
 };
 
@@ -178,8 +178,17 @@ export function parseThemes(value: Json): ThemesSnapshot {
   return { active: str(root?.active) ?? themes[0]?.name ?? "rustcode", themes };
 }
 
-/** The theme to paint in `mode`: the active one when it is that mode, else a built-in of it. */
-export function resolveTheme(snapshot: ThemesSnapshot | null, active: string, mode: ThemeMode): Theme {
+/**
+ * The theme to paint in `mode`: the active one when it is that mode, else a built-in of it. Before
+ * the engine lists its themes, `cached` (the last one applied) stands in for the active one.
+ */
+export function resolveTheme(
+  snapshot: ThemesSnapshot | null,
+  active: string,
+  mode: ThemeMode,
+  cached?: Theme,
+): Theme {
+  if (!snapshot && cached?.name === active && cached.mode === mode) return cached;
   const themes = snapshot?.themes.length ? snapshot.themes : BUILTIN_THEMES;
   const chosen = themes.find((t) => t.name === active);
   if (chosen?.mode === mode) return chosen;
@@ -210,13 +219,12 @@ export function applyTheme(theme: Theme, root: HTMLElement = document.documentEl
   writeStorage(CACHE, JSON.stringify(theme));
 }
 
-/** Paints the last applied theme before the first render, so a custom theme does not flash. */
-export function applyCachedTheme(): void {
+/** The last theme applied, kept for the next start: it stands in until the engine lists its themes. */
+export function cachedTheme(): Theme | undefined {
   try {
     const raw = readStorage(CACHE);
-    const theme = raw ? parseTheme(JSON.parse(raw) as Json) : undefined;
-    if (theme) applyTheme(theme);
+    return raw ? parseTheme(JSON.parse(raw) as Json) : undefined;
   } catch {
-    // Nothing cached.
+    return undefined;
   }
 }

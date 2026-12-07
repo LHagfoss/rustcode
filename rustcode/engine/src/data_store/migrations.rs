@@ -489,4 +489,62 @@ pub(super) const MIGRATIONS: &[(i64, &str, &str)] = &[
                           / o.merged END AS tokens_per_merged_pr
          FROM cost c JOIN outcome o ON o.harness = c.harness AND o.model = c.model;",
     ),
+    (
+        17,
+        "tool_failure_rates_by_harness_tool",
+        "DROP VIEW IF EXISTS tool_failure_rates;
+         CREATE VIEW tool_failure_rates AS
+         SELECT date(at) AS day,
+                COALESCE(NULLIF(harness_tool, ''), tool_name) AS tool_name,
+                COUNT(*) AS calls,
+                SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END) AS failures,
+                CASE WHEN COUNT(*) > 0
+                     THEN 1.0 * SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END) / COUNT(*)
+                END AS failure_rate,
+                AVG(duration_ms) AS mean_duration_ms,
+                SUM(CASE WHEN truncated = 1 THEN 1 ELSE 0 END) AS truncated
+         FROM tool_calls
+         WHERE at IS NOT NULL
+         GROUP BY day, COALESCE(NULLIF(harness_tool, ''), tool_name);",
+    ),
+    (
+        18,
+        "hot_query_partial_indexes",
+        "CREATE INDEX IF NOT EXISTS turns_harness_account
+             ON turns(harness, started_at DESC, id DESC, account)
+             WHERE account IS NOT NULL AND account <> '';
+         CREATE INDEX IF NOT EXISTS harness_rpc_messages_payload
+             ON harness_rpc_messages(at)
+             WHERE payload_json IS NOT NULL;
+         CREATE INDEX IF NOT EXISTS harness_rpc_messages_payload_method
+             ON harness_rpc_messages(method)
+             WHERE payload_json IS NOT NULL;
+         CREATE INDEX IF NOT EXISTS provider_requests_payload
+             ON provider_requests(started_at)
+             WHERE request_payload_json IS NOT NULL OR response_summary_json IS NOT NULL;",
+    ),
+    (
+        19,
+        "usage_counter_semantics",
+        "ALTER TABLE turns ADD COLUMN reasoning_tokens INTEGER;
+         ALTER TABLE turns ADD COLUMN requested_model TEXT;",
+    ),
+    (
+        20,
+        "computer_use_actions_daily",
+        "CREATE VIEW computer_use_actions_daily AS
+         SELECT date(at) AS day,
+                json_extract(fields_json, '$.tool') AS tool,
+                json_extract(fields_json, '$.app') AS app,
+                COUNT(*) AS actions,
+                SUM(CASE WHEN json_extract(fields_json, '$.outcome') = 'failed'
+                         THEN 1 ELSE 0 END) AS failures,
+                AVG(json_extract(fields_json, '$.action_ms')) AS mean_action_ms,
+                MAX(json_extract(fields_json, '$.action_ms')) AS max_action_ms,
+                AVG(json_extract(fields_json, '$.after_ms')) AS mean_after_ms,
+                MAX(json_extract(fields_json, '$.after_ms')) AS max_after_ms
+         FROM operational_events
+         WHERE event_type = 'computer_use.action' AND fields_json IS NOT NULL
+         GROUP BY 1, 2, 3;",
+    ),
 ];

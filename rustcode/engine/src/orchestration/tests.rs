@@ -297,8 +297,8 @@ fn version_four_adds_the_data_store_tools_only_for_its_clients() {
     }
     // Every agent is asked to name its own thread once (issue 3599).
     assert!(PROMPT_HINT_V16.contains(
-            "When you start work on a thread whose title is still automatic, call `update_session` once with a short title (6 words or fewer)"
-        ));
+        "If you have not named this thread yet, make `update_session` your first tool call"
+    ));
     // "Settle" means settling this thread, or the one the user names, and nothing else.
     assert!(PROMPT_HINT_V16.contains("When the user says to settle"));
     assert!(PROMPT_HINT_V16.contains("it does not merge, push or clean anything up"));
@@ -444,9 +444,38 @@ fn the_mcp_instructions_fit_what_a_client_keeps() {
         "never fall back to this computer when it is offline",
         "`link_ids` and `all: true`",
         "it does not merge, push or clean anything up",
+        "Name this thread first",
         CREATE_LOOP,
+        "`computer_windows`",
+        "as `machine`",
+        "`simulator_*`",
     ] {
         assert!(text.contains(said), "{said}");
+    }
+}
+
+/// A thread on a server reaches the paired Mac's desktop, so a harness that
+/// only calls the tools it was listed (Claude Code) must find them there.
+#[test]
+fn a_full_tool_list_holds_the_desktop_tools_once_with_machine() {
+    let listed = mcp_server::all_tools(VERSION, mcp_server::Offered::default());
+    let windows: Vec<_> = listed
+        .iter()
+        .filter(|tool| tool["name"] == "computer_windows")
+        .collect();
+    assert_eq!(windows.len(), 1, "{windows:?}");
+    assert!(windows[0]["inputSchema"]["properties"]["machine"].is_object());
+}
+
+/// A thread on a Linux server uses the paired Mac's iOS Simulators, so an
+/// app that forwards `machine` gets the simulator tools listed once.
+#[test]
+fn a_full_tool_list_holds_the_simulator_tools_once_with_machine() {
+    let listed = mcp_server::all_tools(SIMULATOR_VERSION, mcp_server::Offered::default());
+    for name in crate::simulator::agent::NAMES {
+        let found: Vec<_> = listed.iter().filter(|tool| tool["name"] == name).collect();
+        assert_eq!(found.len(), 1, "{name}");
+        assert!(found[0]["inputSchema"]["properties"]["machine"].is_object());
     }
 }
 
@@ -1225,6 +1254,32 @@ fn a_machine_is_optional_and_advertised_where_it_is_used() {
         assert_eq!(machine_version(name), Some(REMOTE_TOOLS_VERSION));
         assert!(validate(name, &json!({"machine": "  "})).is_err(), "{name}");
     }
+    let usage = (tool(THREAD_USAGE).schema)();
+    assert_eq!(usage["properties"]["machine"]["type"], "string");
+    let old = schema_for(THREAD_USAGE, FLEET_USAGE_VERSION - 1, usage.clone());
+    assert!(
+        old["properties"]["machine"].is_null(),
+        "thread_usage at v23"
+    );
+    let new = schema_for(THREAD_USAGE, FLEET_USAGE_VERSION, usage);
+    assert!(
+        new["properties"]["machine"].is_object(),
+        "thread_usage at v24"
+    );
+    assert_eq!(machine_version(THREAD_USAGE), Some(FLEET_USAGE_VERSION));
+    assert!(validate(THREAD_USAGE, &json!({"machine": "  "})).is_err());
+    assert!(validate(THREAD_USAGE, &json!({"machine": "Main Mac"})).is_ok());
+    assert!(names_a_machine(
+        THREAD_USAGE,
+        &json!({"machine": "Main Mac"})
+    ));
+    assert!(!takes_machine(THREAD_USAGE, FLEET_USAGE_VERSION - 1));
+    assert_eq!(machine_version(QUERY_DATA), None);
+    for name in [THREAD_USAGE, QUERY_DATA] {
+        let description = tool(name).description;
+        assert!(description.contains("other_machines"), "{name}");
+        assert!(description.contains("outside RustCode"), "{name}");
+    }
     // The tools that do not act on a machine are unchanged: they act on a
     // checkout and a GitHub session that live on the other machine.
     for name in [
@@ -1834,5 +1889,52 @@ fn a_wait_defaults_to_a_long_one() {
     assert_eq!(
         requested_wait(WAIT_SESSION, &json!({"link_id": "a/1"})),
         Some(Duration::from_millis(20 * 60 * 1000))
+    );
+}
+
+#[test]
+fn the_core_list_leaves_out_the_tools_few_threads_call() {
+    let list = |core_only| {
+        mcp_server::all_tools(
+            VERSION,
+            mcp_server::Offered {
+                core_only,
+                ..mcp_server::Offered::default()
+            },
+        )
+    };
+    let names = |tools: &[serde_json::Value]| -> Vec<String> {
+        tools
+            .iter()
+            .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
+            .collect()
+    };
+    let (core, all) = (list(true), list(false));
+    assert_eq!(all.len() - core.len(), EXTRA_TOOL_NAMES.len());
+    let (core_names, all_names) = (names(&core), names(&all));
+    for kept in ["start_session", "wait_session", "manage_settings"] {
+        let kept = mcp_names::public_tool(kept);
+        assert!(core_names.contains(&kept.to_owned()), "{kept}");
+    }
+    for left_out in ["run_workflow", "schedule_task", "handoff_worktree"] {
+        let left_out = mcp_names::public_tool(left_out);
+        assert!(!core_names.contains(&left_out.to_owned()), "{left_out}");
+        assert!(all_names.contains(&left_out.to_owned()), "{left_out}");
+    }
+    let bytes = |tools: &[serde_json::Value]| {
+        let others: Vec<_> = tools
+            .iter()
+            .filter(|tool| {
+                let name = tool["name"].as_str().unwrap_or_default();
+                !name.starts_with("computer_") && !crate::simulator::agent::is_tool(name)
+            })
+            .collect();
+        serde_json::to_vec(&others).unwrap().len()
+    };
+    assert!(
+        bytes(&core) * 4 <= bytes(&all) * 3,
+        "the core list is {} of {} bytes",
+        bytes(&core),
+        bytes(&all)
     );
 }

@@ -14,8 +14,13 @@
 //! The daemon keeps only the secret's hash; the URL is shown once, when the
 //! webhook is turned on or its secret is replaced.
 
+use std::collections::{HashMap, HashSet};
+
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+
+mod workflow_job;
+pub(crate) use workflow_job::saved as saved_workflows;
 
 use crate::daemon::model::{JobAction, JobRecord, JobRunRecord, MisfirePolicy, ScheduleSpec};
 use crate::daemon::{
@@ -24,6 +29,7 @@ use crate::daemon::{
     lifecycle::DaemonLifecycle,
     protocol::{DaemonRequest, DaemonResponse},
 };
+use crate::data_store::run_usage::ThreadRunUsage;
 
 /// Runs each Loop in the list carries: the page shows the last result and a
 /// short history, and the review list looks back seven days.
@@ -54,7 +60,15 @@ pub(crate) struct LoopsSaveRequest {
     pub id: Option<String>,
     pub name: String,
     pub workspace: String,
+    #[serde(default)]
     pub prompt: String,
+    /// A workflow job: run `.rustcode/workflows/<workflow>.js` instead of
+    /// a prompt (#4443).
+    #[serde(default)]
+    pub workflow: Option<String>,
+    /// The workflow's `args`.
+    #[serde(default)]
+    pub args: Value,
     /// `{ "kind": "cron", "expression", "timezone"? }` or
     /// `{ "kind": "at", "at" }`, as `_rustcode/scheduled/create` takes it.
     pub schedule: Value,
@@ -75,10 +89,19 @@ pub(crate) struct LoopsSaveRequest {
     /// Set from the app's editor only, never by an agent's `create_loop`.
     #[serde(default)]
     pub script: Option<String>,
+    /// A Director: each run checks one stopped thread of the project
+    /// (`crate::director`), and none starts no agent turn. Set from the
+    /// app's editor only.
+    #[serde(default)]
+    pub director: bool,
     /// Start a run when the Loop's webhook URL is called. Set from the app's
     /// editor only, never by an agent's `create_loop`.
     #[serde(default)]
     pub webhook: bool,
+    /// The webhook events the Loop takes (#4386); empty takes every one. Set
+    /// from the app's editor only.
+    #[serde(default)]
+    pub webhook_events: Vec<String>,
     /// Replace the webhook's secret, so the old URL stops working.
     #[serde(default)]
     pub rotate_webhook: bool,
@@ -166,7 +189,12 @@ async fn ask(client: &DaemonClient, request: DaemonRequest) -> Result<DaemonResp
 
 /// What a run's output says about it: the thread it started, or why it was
 /// skipped (`daemon::executor::loop_outcome`).
-fn run_json(run: &JobRunRecord) -> Value {
+#[cfg(test)]
+pub(super) fn run_json(run: &JobRunRecord) -> Value {
+    run_json_with_usage(run, None)
+}
+
+pub(super) fn run_json_with_usage(run: &JobRunRecord, usage: Option<&ThreadRunUsage>) -> Value {
     let output: Value = run
         .output
         .as_deref()
@@ -181,11 +209,17 @@ fn run_json(run: &JobRunRecord) -> Value {
         "error": run.result_summary.as_ref().filter(|_| run.error_class.is_some()),
         "errorClass": run.error_class,
         "threadId": output.get("thread_id"),
+        "runId": output.get("run_id"),
+        "workflowStatus": output.get("status"),
         "verdict": output.get("verdict"),
+        "note": output.get("note"),
+        "outcome": output.get("outcome"),
         "quiet": output.get("quiet").and_then(Value::as_bool).unwrap_or(false),
         "silent": output.get("silent").and_then(Value::as_bool).unwrap_or(false),
         "skipped": output.get("skipped"),
         "signedOut": output.get("signed_out").and_then(Value::as_bool).unwrap_or(false),
+        "tokens": usage.and_then(|entry| entry.tokens),
+        "costUsd": usage.and_then(|entry| entry.cost_usd),
         // Hub Loops: the member the run was sent to, and whether it waits
         // there for that machine to come back.
         "machine": output.get("machine"),
@@ -193,8 +227,25 @@ fn run_json(run: &JobRunRecord) -> Value {
     })
 }
 
+fn run_thread_id(run: &JobRunRecord) -> Option<String> {
+    let output: Value = serde_json::from_str(run.output.as_deref()?).ok()?;
+    output
+        .get("thread_id")
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned)
+}
+
 /// A Loop as the page shows it. `None` for a job that is not a Loop.
 pub(crate) fn loop_json(job: &JobRecord, runs: &[JobRunRecord]) -> Option<Value> {
+    loop_json_with_usage(job, runs, &HashMap::new())
+}
+
+pub(crate) fn loop_json_with_usage(
+    job: &JobRecord,
+    runs: &[JobRunRecord],
+    usage_by_thread: &HashMap<String, ThreadRunUsage>,
+) -> Option<Value> {
     let JobAction::Loop {
         prompt,
         workspace,
@@ -205,11 +256,13 @@ pub(crate) fn loop_json(job: &JobRecord, runs: &[JobRunRecord]) -> Option<Value>
         read_only,
         thread_id,
         script,
+        director,
         webhook,
+        webhook_events,
         machine,
     } = &job.action
     else {
-        return None;
+        return workflow_job::json_with_usage(job, runs, usage_by_thread);
     };
     let manual = matches!(job.schedule, ScheduleSpec::Manual);
     Some(json!({
@@ -226,12 +279,20 @@ pub(crate) fn loop_json(job: &JobRecord, runs: &[JobRunRecord]) -> Option<Value>
         "readOnly": read_only,
         "threadId": thread_id,
         "script": script,
+        "director": director,
         "webhook": webhook.is_some(),
+        "webhookEvents": webhook_events,
         "machine": machine,
         // A Loop run only by hand or by its webhook is never due.
         "nextDueAt": (!manual).then_some(job.next_due_at),
         "createdAt": job.created_at,
-        "runs": runs.iter().map(run_json).collect::<Vec<_>>(),
+        "runs": runs
+            .iter()
+            .map(|run| {
+                let usage = run_thread_id(run).and_then(|id| usage_by_thread.get(&id));
+                run_json_with_usage(run, usage)
+            })
+            .collect::<Vec<_>>(),
     }))
 }
 
@@ -306,10 +367,16 @@ async fn list_with(client: &DaemonClient) -> Result<Value, String> {
     let Ok(DaemonResponse::Jobs { jobs }) = ask(client, DaemonRequest::List).await else {
         return Ok(json!({ "daemonRunning": false, "loops": [] }));
     };
-    let mut loops = Vec::new();
+    let mut entries = Vec::new();
+    let mut thread_ids = HashSet::new();
     for job in jobs
         .iter()
-        .filter(|job| matches!(job.action, JobAction::Loop { .. }))
+        .filter(|job| {
+            matches!(
+                job.action,
+                JobAction::Loop { .. } | JobAction::Workflow { .. }
+            )
+        })
         .take(super::scheduled::MAX_TASKS)
     {
         let runs = match ask(
@@ -324,7 +391,19 @@ async fn list_with(client: &DaemonClient) -> Result<Value, String> {
             DaemonResponse::History { runs } => runs,
             _ => Vec::new(),
         };
-        loops.extend(loop_json(job, &runs));
+        for run in &runs {
+            if let Some(id) = run_thread_id(run) {
+                thread_ids.insert(id);
+            }
+        }
+        entries.push((job, runs));
+    }
+    let thread_id_list: Vec<String> = thread_ids.into_iter().collect();
+    let usage_by_thread =
+        crate::data_store::run_usage::thread_usage_map(&thread_id_list).unwrap_or_default();
+    let mut loops = Vec::new();
+    for (job, runs) in entries {
+        loops.extend(loop_json_with_usage(job, &runs, &usage_by_thread));
     }
     Ok(json!({ "daemonRunning": true, "loops": loops }))
 }
@@ -342,7 +421,7 @@ pub(crate) fn loop_schedule(value: &Value) -> Result<ScheduleSpec, String> {
     Ok(spec)
 }
 
-fn trimmed(value: Option<String>) -> Option<String> {
+pub(super) fn trimmed(value: Option<String>) -> Option<String> {
     value
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty())
@@ -397,6 +476,9 @@ pub(crate) fn job_from(
     id: &str,
     webhook: Option<String>,
 ) -> Result<JobRecord, String> {
+    if trimmed(request.workflow.clone()).is_some() {
+        return workflow_job::job_from(request, id, webhook);
+    }
     let prompt = request.prompt.trim().to_owned();
     if prompt.is_empty() {
         return Err("a loop needs a prompt".to_owned());
@@ -405,6 +487,11 @@ pub(crate) fn job_from(
     if name.is_empty() {
         return Err("a loop needs a name".to_owned());
     }
+    let webhook_events = if webhook.is_some() {
+        crate::daemon::webhook::clean_events(&request.webhook_events)?
+    } else {
+        Vec::new()
+    };
     let machine = trimmed(request.machine);
     let script = request
         .script
@@ -425,6 +512,11 @@ pub(crate) fn job_from(
                     "a Loop that runs on {machine} takes no script: the script would run on this computer"
                 ));
             }
+            if request.director {
+                return Err(format!(
+                    "a Director checks this computer's threads, so it cannot run on {machine}"
+                ));
+            }
         }
         None if !workspace.is_absolute() || !workspace.is_dir() => {
             return Err(format!("{} is not a project folder", request.workspace));
@@ -442,7 +534,9 @@ pub(crate) fn job_from(
         read_only: request.read_only,
         thread_id: trimmed(request.thread_id),
         script,
+        director: request.director,
         webhook,
+        webhook_events,
         machine,
     };
     let schedule_json =
@@ -488,13 +582,9 @@ async fn save_with(client: &DaemonClient, request: LoopsSaveRequest) -> Result<V
     let kept = match &existing {
         Some(id) if request.webhook && !request.rotate_webhook => {
             match ask(client, DaemonRequest::Get { job_id: id.clone() }).await? {
-                DaemonResponse::Job {
-                    job:
-                        JobRecord {
-                            action: JobAction::Loop { webhook, .. },
-                            ..
-                        },
-                } => webhook,
+                DaemonResponse::Job { job } => {
+                    job.action.webhook().map(|(hash, _)| hash.to_owned())
+                }
                 _ => None,
             }
         }
@@ -559,13 +649,22 @@ async fn webhook_urls(id: &str, secret: &str) -> Value {
 }
 
 /// A call to a Loop's webhook (`POST /hooks/<id>/<secret>`): start a run
-/// whose prompt carries `body`. Answers an HTTP status and its JSON. An
-/// unknown Loop, a Loop without a webhook and a wrong secret all answer 404,
-/// so a caller cannot tell which Loops exist. A `ping` (GitHub sends one when
-/// a webhook is added) checks the secret and answers 200 without a run.
-pub(crate) async fn trigger(id: &str, secret: &str, body: &[u8], ping: bool) -> (u16, Value) {
+/// whose prompt carries `body`, with the `event` and `delivery` the request
+/// headers named (#4386). Answers an HTTP status and its JSON. An unknown
+/// Loop, a Loop without a webhook and a wrong secret all answer 404, so a
+/// caller cannot tell which Loops exist. A `ping` (GitHub sends one when a
+/// webhook is added) checks the secret and answers 200 without a run. A
+/// delivery whose event the Loop does not take answers 202 `ignored`, and one
+/// the Loop already ran from answers 200 `duplicate`; neither starts a run.
+pub(crate) async fn trigger(
+    id: &str,
+    secret: &str,
+    body: &[u8],
+    event: Option<&str>,
+    delivery: Option<&str>,
+) -> (u16, Value) {
     match client() {
-        Ok(client) => trigger_with(&client, id, secret, body, ping).await,
+        Ok(client) => trigger_with(&client, id, secret, body, event, delivery).await,
         Err(_) => (503, json!({ "error": "scheduler_off" })),
     }
 }
@@ -575,7 +674,8 @@ async fn trigger_with(
     id: &str,
     secret: &str,
     body: &[u8],
-    ping: bool,
+    event: Option<&str>,
+    delivery: Option<&str>,
 ) -> (u16, Value) {
     let not_found = (404, json!({ "error": "not_found" }));
     if id.is_empty() || secret.is_empty() {
@@ -591,32 +691,40 @@ async fn trigger_with(
         Ok(_) => return not_found,
         Err(_) => return (503, json!({ "error": "scheduler_off" })),
     };
-    let JobAction::Loop {
-        webhook: Some(hash),
-        ..
-    } = &job.action
-    else {
+    let Some((hash, webhook_events)) = job.action.webhook() else {
         return not_found;
     };
     if !webhook_matches(hash, secret) {
         return not_found;
     }
-    if ping {
+    if event == Some("ping") {
         return (200, json!({ "pong": true }));
+    }
+    let delivery = crate::daemon::webhook::Delivery::new(
+        event,
+        delivery,
+        String::from_utf8_lossy(body).into_owned(),
+    );
+    if !delivery.matches(webhook_events) {
+        return (202, json!({ "ignored": "event" }));
     }
     if job.paused {
         return (409, json!({ "error": "paused" }));
     }
-    let input = String::from_utf8_lossy(body).into_owned();
     match client
         .request(DaemonRequest::RunNow {
             job_id: job.id.clone(),
-            input: Some(input),
+            input: Some(delivery.to_input()),
         })
         .await
     {
         Ok(DaemonResponse::Ack | DaemonResponse::RunAccepted { .. }) => {
             (202, json!({ "accepted": true }))
+        }
+        Ok(DaemonResponse::Error { code, message })
+            if code == "conflict" && message.contains(crate::daemon::store::DUPLICATE_DELIVERY) =>
+        {
+            (200, json!({ "duplicate": true }))
         }
         // The Loop's previous run is still going; a run never overlaps.
         Ok(DaemonResponse::Error { code, .. }) if code == "conflict" => {
@@ -688,7 +796,9 @@ pub(crate) async fn patch(
             read_only: old_read_only,
             thread_id: old_thread_id,
             script: old_script,
+            director: old_director,
             webhook: old_webhook,
+            webhook_events: old_webhook_events,
             machine: old_machine,
         } = existing.action
         else {
@@ -722,6 +832,8 @@ pub(crate) async fn patch(
         };
         let request = LoopsSaveRequest {
             id: Some(id.to_owned()),
+            workflow: None,
+            args: serde_json::Value::Null,
             name: name.unwrap_or(existing.name),
             workspace: old_workspace,
             prompt: prompt.unwrap_or(old_prompt),
@@ -733,7 +845,9 @@ pub(crate) async fn patch(
             read_only: read_only.unwrap_or(old_read_only),
             thread_id: next_thread,
             script: old_script,
+            director: old_director,
             webhook: old_webhook.is_some(),
+            webhook_events: old_webhook_events,
             rotate_webhook: false,
             machine: old_machine,
         };
@@ -812,6 +926,8 @@ mod tests {
     fn request(workspace: &str) -> LoopsSaveRequest {
         LoopsSaveRequest {
             id: None,
+            workflow: None,
+            args: serde_json::Value::Null,
             name: " CI watch ".into(),
             workspace: workspace.into(),
             prompt: " Check CI on main ".into(),
@@ -823,7 +939,9 @@ mod tests {
             read_only: true,
             thread_id: None,
             script: None,
+            director: false,
             webhook: false,
+            webhook_events: Vec::new(),
             rotate_webhook: false,
             machine: None,
         }
@@ -975,11 +1093,12 @@ mod tests {
             finished_at: Some(now),
             result_summary: Some("The run's thread finished".into()),
             error_class: None,
-            output: Some(r#"{"thread_id":"t-1"}"#.into()),
+            output: Some(r#"{"thread_id":"t-1","note":"checked PRs 1-4"}"#.into()),
             input: None,
         };
         let shown = run_json(&run);
         assert_eq!(shown["threadId"], "t-1");
+        assert_eq!(shown["note"], "checked PRs 1-4");
         assert!(shown["error"].is_null());
         run.state = crate::daemon::model::JobRunState::Cancelled;
         run.error_class = Some("cancelled".into());
@@ -988,6 +1107,22 @@ mod tests {
         let skipped = run_json(&run);
         assert_eq!(skipped["skipped"], "RustCode was not open");
         assert!(skipped["threadId"].is_null());
+
+        run.state = crate::daemon::model::JobRunState::Succeeded;
+        run.error_class = None;
+        run.output = Some(
+            r#"{"thread_id":"t-9","outcome":"blocked","verdict":"daily-dev MCP unavailable"}"#
+                .into(),
+        );
+        let usage = ThreadRunUsage {
+            tokens: Some(42_000),
+            cost_usd: Some(0.18),
+        };
+        let enriched = run_json_with_usage(&run, Some(&usage));
+        assert_eq!(enriched["outcome"], "blocked");
+        assert_eq!(enriched["verdict"], "daily-dev MCP unavailable");
+        assert_eq!(enriched["tokens"], 42_000);
+        assert_eq!(enriched["costUsd"], 0.18);
     }
 
     mod daemon {
@@ -1079,27 +1214,35 @@ mod tests {
             assert_eq!(secret.len(), 64, "{created}");
 
             assert_eq!(
-                trigger_with(&client, &id, "wrong", b"{}", false).await.0,
+                trigger_with(&client, &id, "wrong", b"{}", None, None)
+                    .await
+                    .0,
                 404
             );
             assert_eq!(
-                trigger_with(&client, &id, "wrong", b"{}", true).await.0,
+                trigger_with(&client, &id, "wrong", b"{}", Some("ping"), None)
+                    .await
+                    .0,
                 404
             );
             // GitHub's ping when the webhook is added starts no run.
             assert_eq!(
-                trigger_with(&client, &id, &secret, b"{}", true).await.0,
+                trigger_with(&client, &id, &secret, b"{}", Some("ping"), None)
+                    .await
+                    .0,
                 200
             );
             assert_eq!(
-                trigger_with(&client, "loop-none", &secret, b"{}", false)
+                trigger_with(&client, "loop-none", &secret, b"{}", None, None)
                     .await
                     .0,
                 404
             );
             // The right secret reaches the scheduler, which this test does not run.
             assert_eq!(
-                trigger_with(&client, &id, &secret, b"{}", false).await.0,
+                trigger_with(&client, &id, &secret, b"{}", None, None)
+                    .await
+                    .0,
                 503
             );
 
@@ -1110,16 +1253,47 @@ mod tests {
             let edited = save_with(&client, edit).await.unwrap();
             assert!(edited.get("webhook").is_none());
             assert_eq!(
-                trigger_with(&client, &id, &secret, b"{}", false).await.0,
+                trigger_with(&client, &id, &secret, b"{}", None, None)
+                    .await
+                    .0,
                 503
             );
+
+            let mut filtered = request(&workspace);
+            filtered.id = Some(id.clone());
+            filtered.webhook = true;
+            filtered.webhook_events = vec![" pull_request ".into(), "pull_request".into()];
+            let saved = save_with(&client, filtered).await.unwrap();
+            assert_eq!(saved["loop"]["webhookEvents"], json!(["pull_request"]));
+            let ignored =
+                trigger_with(&client, &id, &secret, b"{}", Some("push"), Some("d-1")).await;
+            assert_eq!(ignored, (202, json!({ "ignored": "event" })));
+            assert_eq!(
+                trigger_with(&client, &id, &secret, b"{}", None, None)
+                    .await
+                    .0,
+                202
+            );
+            assert_eq!(
+                trigger_with(&client, &id, &secret, b"{}", Some("pull_request"), None)
+                    .await
+                    .0,
+                503
+            );
+            let mut bad = request(&workspace);
+            bad.id = Some(id.clone());
+            bad.webhook = true;
+            bad.webhook_events = vec!["push; rm -rf".into()];
+            assert!(save_with(&client, bad).await.is_err());
 
             // Turned off, the old URL is unknown.
             let mut off = request(&workspace);
             off.id = Some(id.clone());
             save_with(&client, off).await.unwrap();
             assert_eq!(
-                trigger_with(&client, &id, &secret, b"{}", false).await.0,
+                trigger_with(&client, &id, &secret, b"{}", None, None)
+                    .await
+                    .0,
                 404
             );
         }

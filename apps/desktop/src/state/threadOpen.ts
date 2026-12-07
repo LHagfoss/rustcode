@@ -1,4 +1,4 @@
-import { isLoaded, isLoading } from "./thread";
+import { isLoaded, isLoading, shownWhileLoading } from "./thread";
 // Selecting, opening and creating threads: the thread on screen, a new thread's folder, machine and
 // harness, opening a thread's history and repairing one that will not open, creating its session,
 // and the setup a new worktree runs. Split out of state/store.ts; the state these write still lives
@@ -37,6 +37,8 @@ import { appChoices, effortMemory, ensureHarnessModels } from "./harnessActions"
 import { newThreadAccountOn } from "./logins";
 import { loadTranscript, threadFromTranscript } from "./machineCache";
 import { loadMirroredTranscript } from "./machineMirror";
+import { HOME_FOLDER, rememberMachineOrigin } from "./machineOrigins";
+import { patchMachineSession } from "./machines";
 import { CLAUDE_CODE, markClaudePlansStarted, refreshPlanCache, refreshPlanUsage } from "./planUsage";
 import { projectChoice } from "./projectBook";
 import { matchProject, projectAt, projectsOn } from "./projects";
@@ -70,7 +72,7 @@ import {
   useApp,
   viewingThread,
 } from "./store";
-import { emptyThread, finishLoad, isRunning, localId, type ThreadState } from "./thread";
+import { emptyThread, finishLoad, isRunning, localId, rejoinTurn, type ThreadState } from "./thread";
 import { renameThread } from "./threadActions";
 import { LOCAL_HOST, splitThreadKey, threadKey } from "./threadKeys";
 import { patchKeptUnlisted } from "./threadListGuards";
@@ -159,7 +161,7 @@ export function selectThread(id: string | null) {
  * on. `session/new` is sent no folder for it, which every engine resolves to its own home
  * (`session_new_cwd`), so it works on a machine whose home this app cannot know.
  */
-export const HOME_FOLDER = "~";
+export { HOME_FOLDER };
 
 /** Start beside the last thread or project visited, keeping its machine. */
 export function startNewThreadFromContext() {
@@ -244,6 +246,22 @@ export const CREATE_SKILL_PROMPT =
 export function createSkillWithAgent(host?: string) {
   startNewThread(undefined, host || undefined);
   setDraft("new", CREATE_SKILL_PROMPT);
+}
+
+/**
+ * The draft "Triage a RustCode issue" starts a thread with (command palette). It points the agent
+ * at RustCode's own `rc` telemetry, logs and feedback log so the issue carries real evidence.
+ */
+export function triageIssuePrompt(threadId?: string | null): string {
+  const context = threadId ? ` Inspect thread \`${threadId}\` (\`rc thread path ${threadId}\`) first.` : "";
+  return `Triage a RustCode issue and prepare a concise diagnosis or GitHub issue with evidence.${context} Check \`rc status --json\`, recent failures in \`rc data query "SELECT * FROM tool_failure_rates ORDER BY day DESC, failures DESC LIMIT 20"\`, \`rc feedback list\`, and relevant thread logs before proposing a root cause.\n\nWhat went wrong: `;
+}
+
+/** A new thread whose draft asks an agent to diagnose a RustCode issue using local logs and data. */
+export function triageIssueWithAgent(threadId?: string | null) {
+  const sourceId = threadId ?? get().selectedId;
+  startNewThread();
+  setDraft("new", triageIssuePrompt(sourceId));
 }
 
 /** The folder of the new thread being written (⌘O there, the composer footer's folder menu). */
@@ -393,11 +411,7 @@ async function applySessionFolder(
     const { [id]: _old, ...threads } = s.threads;
     return { threads, sessions };
   });
-  if (host) {
-    const { patchMachineSession } = await import("./machines");
-    patchMachineSession(host, sessionId, patch);
-  }
-  const { rememberMachineOrigin } = await import("./threadMoveMachine");
+  if (host) patchMachineSession(host, sessionId, patch);
   rememberMachineOrigin(sessionId, host, patch.cwd);
 }
 
@@ -513,8 +527,10 @@ export function openThread(id: string): Promise<string | null> {
         if (fixedCwd === null) throw first;
         result = await conn.request(Method.sessionLoad, { sessionId, cwd: fixedCwd, mcpServers: [] }, 60_000);
       }
+      const wokenByHeldActivity = str(obj(activityDuringLoad.get(id))?.state) === "running";
+      const rejoins = threadIsRemote(id) && !wokenByHeldActivity;
       updateThread(id, (t) => ({
-        ...finishLoad(t),
+        ...(rejoins ? rejoinTurn(finishLoad(t)) : finishLoad(t)),
         configOptions: parseConfigOptions((result as JsonObject | null)?.configOptions),
         harness: parseSessionHarness(result) ?? t.harness,
       }));
@@ -532,7 +548,10 @@ export function openThread(id: string): Promise<string | null> {
       return null;
     } catch (error) {
       const message = `Could not open this thread: ${errorText(error)}`;
-      updateThread(id, (t) => ({ ...finishLoad(t), load: { phase: "failed", error: message } }));
+      updateThread(id, (t) => ({
+        ...finishLoad(shownWhileLoading(t) ?? t),
+        load: { phase: "failed", error: message },
+      }));
       return message;
     } finally {
       loading.delete(id);
@@ -545,8 +564,15 @@ export function openThread(id: string): Promise<string | null> {
   });
   opening.set(id, pending);
   loading.add(id);
+  const shown = existing?.items.length ? existing : undefined;
   set((s) => ({
-    threads: { ...s.threads, [id]: { ...emptyThread(id, cwd, summary?.title), load: { phase: "loading" } } },
+    threads: {
+      ...s.threads,
+      [id]: {
+        ...emptyThread(id, cwd, summary?.title),
+        load: { phase: "loading", ...(shown ? { shown } : {}) },
+      },
+    },
   }));
   return pending;
 }

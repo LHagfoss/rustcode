@@ -16,8 +16,6 @@ on:
             - rust-toolchain*
             - rustcode/**
             - "!rustcode/**/*.md"
-            - harness/**
-            - "!harness/**/*.md"
     workflow_dispatch:
 
 concurrency:
@@ -56,7 +54,7 @@ jobs:
         steps:
             - name: Check out the change matchers
               if: github.event_name == 'pull_request'
-              uses: actions/checkout@v7
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   # The matchers under scripts/ are what runs next, and nothing
                   # else is needed: one commit of that directory instead of the
@@ -99,14 +97,14 @@ jobs:
               # The full history to diff the version literals against, and the
               # matcher to read it: the diff needs objects, not a worktree.
               if: github.event_name == 'pull_request' && steps.files.outputs.release_metadata == 'true'
-              uses: actions/checkout@v7
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   fetch-depth: 0
                   sparse-checkout: scripts
 
             - name: Check out repository
               if: github.event_name != 'pull_request'
-              uses: actions/checkout@v7
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   fetch-depth: 0
 
@@ -142,7 +140,7 @@ jobs:
                       packages="$(bash scripts/ci-affected-packages.sh <<< "$changed_files")"
                   fi
                   echo "packages=$packages" >> "$GITHUB_OUTPUT"
-                  if [[ -n "$packages" ]] && grep -Eq '^(Cargo\.(toml|lock)$|rust-toolchain|\.cargo/|rustcode/engine/|rustcode/core/(rustcode-tools|rustcode-tool-protocol)/|src/|tests/)' <<< "$changed_files"; then
+                  if [[ -n "$packages" ]] && grep -Eq '^(Cargo\.(toml|lock)$|rust-toolchain|\.cargo/|\.github/workflows/ci\.yml$|rustcode/engine/src/(tools|config|app)/|rustcode/engine/src/(tools|config|app)\.rs$|rustcode/core/(rustcode-tools|rustcode-tool-protocol|rustcode-command)/|src/|tests/)' <<< "$changed_files"; then
                       echo "seatbelt=true" >> "$GITHUB_OUTPUT"
                   else
                       echo "seatbelt=false" >> "$GITHUB_OUTPUT"
@@ -169,12 +167,12 @@ jobs:
         runs-on: ubuntu-24.04
         # Healthy runs finish in ~6min. A hung runner or wedged test must
         # fail fast instead of burning the 6h default (seen 20min+ stuck).
-        timeout-minutes: 20
+        timeout-minutes: 25
         env:
             AFFECTED_PACKAGES: ${{ needs.changes.outputs.packages }}
         steps:
             - name: Check out repository
-              uses: actions/checkout@v7
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
             # A release PR (version literals, lockfiles and the changelog only,
             # scripts/ci-version-only.sh) reuses the suite that ran on its
@@ -185,13 +183,30 @@ jobs:
               if: needs.changes.outputs.release == 'true'
               run: bash scripts/ci-version-consistency.sh
 
+            - name: Start installing bubblewrap
+              if: env.AFFECTED_PACKAGES != ''
+              # Four sandbox tests need bubblewrap. Overlap apt with toolchain
+              # and cache restore; if Ubuntu mirrors fail, skip those four.
+              shell: bash
+              run: |
+                  (
+                      set +e
+                      sudo apt-get update -o Acquire::Retries=3 -o Acquire::Languages=none \
+                          -o Acquire::IndexTargets::deb::DEP-11::DefaultEnabled=false \
+                          -o Acquire::IndexTargets::deb::CNF::DefaultEnabled=false &&
+                          sudo apt-get install --no-install-recommends -y -o Acquire::Retries=3 bubblewrap
+                      echo "$?" > "$RUNNER_TEMP/bwrap-apt-status"
+                  ) > "$RUNNER_TEMP/bwrap-apt.log" 2>&1 < /dev/null &
+
             - name: Install Rust toolchain
               if: env.AFFECTED_PACKAGES != ''
-              uses: dtolnay/rust-toolchain@stable
+              uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+              with:
+                  toolchain: stable
 
             - name: Rust Cache
               if: env.AFFECTED_PACKAGES != ''
-              uses: Swatinem/rust-cache@v2
+              uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
               with:
                   # Its own key: clippy's check-only artifacts are no use to
                   # `cargo test`, and with one shared key lint finished first
@@ -202,12 +217,18 @@ jobs:
                   # A failing test says nothing about the compiled dependencies.
                   cache-on-failure: true
 
-            - name: Install bubblewrap
+            - name: Set up mold linker
               if: env.AFFECTED_PACKAGES != ''
-              # Four sandbox tests need bubblewrap. When Ubuntu's mirrors cannot
-              # be reached, the test step skips those four and says so.
+              uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
+
+            - name: Finish installing bubblewrap
+              if: env.AFFECTED_PACKAGES != ''
+              shell: bash
+              timeout-minutes: 3
               run: |
-                  if ! { sudo apt-get update && sudo apt-get install --no-install-recommends -y bubblewrap; }; then
+                  until test -s "$RUNNER_TEMP/bwrap-apt-status"; do sleep 1; done
+                  cat "$RUNNER_TEMP/bwrap-apt.log"
+                  if [[ "$(cat "$RUNNER_TEMP/bwrap-apt-status")" != "0" ]]; then
                       echo "::warning::bubblewrap could not be installed (Ubuntu mirror unreachable); the tests that need it are skipped"
                       echo "NO_BWRAP=1" >> "$GITHUB_ENV"
                   fi
@@ -237,6 +258,13 @@ jobs:
                       --skip control_plane_tool_does_not_stall_while_reading_workspace_root \
                       --skip grep_stops_at_byte_cap_for_large_matching_lines
 
+            - name: Benchmark the data store
+              if: contains(env.AFFECTED_PACKAGES, '--workspace') || contains(env.AFFECTED_PACKAGES, '-p rustcode ')
+              shell: bash
+              run: |
+                  read -ra packages <<< "$AFFECTED_PACKAGES"
+                  cargo test --locked "${packages[@]}" --tests data_store::bench_tests -- --ignored --nocapture
+
     lint:
         # Keep linting separate from the test job so the expensive compiler
         # work runs in parallel. Branch protection requires nothing on main;
@@ -249,7 +277,7 @@ jobs:
             AFFECTED_PACKAGES: ${{ needs.changes.outputs.packages }}
         steps:
             - name: Check out repository
-              uses: actions/checkout@v7
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
             - name: Check no new code comments
               # Ratchet over Rust and TypeScript (docs/adr/0001-comment-ratchet.md):
@@ -263,15 +291,27 @@ jobs:
               # the files already past it may only shrink.
               run: python3 scripts/check-rust-size.py
 
+            - name: Install Bun
+              uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+              with:
+                  bun-version: 1.4.4
+
+            - name: Test the eval graders
+              # evals/README.md: the evals call paid models and run by hand;
+              # their grading is plain logic and runs here.
+              working-directory: evals
+              run: bun test
+
             - name: Install Rust toolchain
               if: env.AFFECTED_PACKAGES != ''
-              uses: dtolnay/rust-toolchain@stable
+              uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
               with:
+                  toolchain: stable
                   components: rustfmt
 
             - name: Rust Cache
               if: env.AFFECTED_PACKAGES != ''
-              uses: Swatinem/rust-cache@v2
+              uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
               with:
                   shared-key: linux-lint
                   env-vars: "CARGO CC CFLAGS CXX CMAKE RUSTC RUSTDOC RUSTUP"
@@ -314,7 +354,7 @@ jobs:
               shell: bash
               run: |
                   read -ra packages <<< "$AFFECTED_PACKAGES"
-                  cargo clippy --locked "${packages[@]}" -- -A warnings -D clippy::correctness -D dead_code
+                  cargo clippy --locked "${packages[@]}" --all-targets -- -A warnings -D clippy::correctness -D dead_code -D unused_imports -D deprecated
 
             - name: Check the TUI stays behind the frontend seam
               if: needs.changes.outputs.code == 'true'
@@ -331,16 +371,18 @@ jobs:
         needs: changes
         if: needs.changes.outputs.seatbelt == 'true'
         name: macOS Seatbelt
-        runs-on: macos-15
+        runs-on: macos-latest
         steps:
             - name: Check out repository
-              uses: actions/checkout@v7
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
             - name: Install Rust toolchain
-              uses: dtolnay/rust-toolchain@stable
+              uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+              with:
+                  toolchain: stable
 
             - name: Rust Cache
-              uses: Swatinem/rust-cache@v2
+              uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
               with:
                   shared-key: macos-seatbelt
                   env-vars: "CARGO CC CFLAGS CXX CMAKE RUSTC RUSTDOC RUSTUP"
@@ -373,7 +415,7 @@ jobs:
                       cache_key: windows
         steps:
             - name: Check out repository
-              uses: actions/checkout@v7
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
             - name: Check PowerShell installer syntax
               if: runner.os == 'Windows'
@@ -394,10 +436,12 @@ jobs:
                   Write-Output "PowerShell syntax OK"
 
             - name: Install Rust toolchain
-              uses: dtolnay/rust-toolchain@stable
+              uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+              with:
+                  toolchain: stable
 
             - name: Rust Cache
-              uses: Swatinem/rust-cache@v2
+              uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
               with:
                   shared-key: ${{ matrix.cache_key }}
                   save-if: ${{ github.ref == 'refs/heads/main' }}

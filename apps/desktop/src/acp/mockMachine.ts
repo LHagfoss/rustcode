@@ -1,6 +1,9 @@
 import { arr, type Json, type JsonObject, num, obj, str } from "./jsonrpc";
-import { mockSettingsAnswer, mockSettingsSet, withoutSkillContent } from "./mockFixtures";
+import { MockConfigFiles } from "./mockConfigFiles";
+import { MOCK_PULLS, mockSettingsAnswer, mockSettingsSet, withoutSkillContent } from "./mockFixtures";
+import { mockGitChanges } from "./mockGit";
 import { EFFORTS, initialHarnesses, RUSTCODE_MODELS, withLast } from "./mockHarnesses";
+import { mockIssuesList } from "./mockIssues";
 import { MockLoops } from "./mockLoops";
 import {
   MOCK_FLEET_PI,
@@ -11,6 +14,7 @@ import {
   mockNameWins,
   mockRemote,
 } from "./mockMachineFixtures";
+import { mockMachineStats } from "./mockMachineStats";
 import type { HarnessSnapshot } from "./types";
 
 // The mock of a paired computer (`MockMachine`): its threads, settings and routes, as the
@@ -30,6 +34,7 @@ export class MockMachine {
   }[] = [];
   private readonly removedIds = new Set<string>();
   private readonly movedCwds = new Map<string, string>();
+  private readonly statuses = new Map<string, string>();
   private createdCount = 0;
   /** The server settings of this machine, differing from this app's own. */
   private settings: JsonObject;
@@ -40,6 +45,10 @@ export class MockMachine {
   private showsThreads = false;
   /** Its skills, with the SKILL.md so a copy can be seen. */
   private skills: JsonObject[];
+  private configFiles = new MockConfigFiles({
+    "skills/release-notes": "notes",
+    "commands/review.md": "review",
+  });
   /** Its MCP servers, with key names but no secret values. */
   private mcpServers: JsonObject[];
   /** The name it was given from another computer, and when. */
@@ -104,7 +113,8 @@ export class MockMachine {
       "default-permission-mode": studio ? "ask" : "edits",
       "resume-after-restart": studio,
       "continue-after-limit": true,
-      "auto-compact-mode": studio ? "size" : "cache",
+      "merge-when-green": false,
+      "auto-compact-mode": studio ? "size" : "off",
       "auto-compact-threshold": studio ? 150_000 : 200_000,
       orchestration: true,
       "delegates-total": 8,
@@ -118,6 +128,9 @@ export class MockMachine {
       "workflow-call-budget": 40,
       "workflow-timeout-minutes": 60,
       "workflow-kept-runs": 20,
+      "workflow-token-budget": 0,
+      "workflow-cost-budget-usd": 0,
+      "orchestration-cli-only": false,
     };
     this.skills = [
       {
@@ -403,6 +416,21 @@ export class MockMachine {
           ]
         : [response];
     }
+    if (frame.method === "_rustcode/session/status") {
+      const sessionId = str(obj(frame.params)?.session_id) ?? "";
+      const status = str(obj(frame.params)?.status) ?? "";
+      if (!["review", "done", "idle"].includes(status)) {
+        return [
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id,
+            error: { code: -32602, message: "status must be review, done or idle" },
+          }),
+        ];
+      }
+      if (sessionId) this.statuses.set(sessionId, status);
+      return [JSON.stringify({ jsonrpc: "2.0", id, result: { status } })];
+    }
     if (frame.method === "_rustcode/session/remove") {
       const sessionId = str(obj(frame.params)?.sessionId) ?? "";
       const at = this.created.findIndex((entry) => entry.sessionId === sessionId);
@@ -460,6 +488,9 @@ export class MockMachine {
         JSON.stringify({ jsonrpc: "2.0", id, result: { stopReason: "end_turn" } }),
       ];
       return reply.filter((x): x is string => x !== null);
+    }
+    if (frame.method === "_rustcode/machine/stats") {
+      return [JSON.stringify({ jsonrpc: "2.0", id, result: mockMachineStats() })];
     }
     if (frame.method === "_rustcode/settings/get") {
       const keys = arr(obj(frame.params)?.keys).flatMap((key) => (typeof key === "string" ? [key] : []));
@@ -560,6 +591,25 @@ export class MockMachine {
       const name = str(obj(frame.params)?.name);
       this.mcpServers = this.mcpServers.filter((server) => str(server.name) !== name);
       return this.receive(JSON.stringify({ jsonrpc: "2.0", id, method: "_rustcode/capabilities" }));
+    }
+    const method = str(frame.method) ?? "";
+    const reply = (result: Json) => [JSON.stringify({ jsonrpc: "2.0", id, result })];
+    if (method === "_rustcode/pulls")
+      return reply({ list: { provider: "github", hasMore: false, pulls: MOCK_PULLS } });
+    if (method === "_rustcode/issues") return reply(mockIssuesList(obj(frame.params) ?? {}));
+    if (method === "_rustcode/git/changes") {
+      const params = obj(frame.params);
+      const changes = mockGitChanges(str(params?.path) ?? "");
+      return reply(params?.summary === true ? { ...changes, diff: "" } : changes);
+    }
+    if (method.startsWith("_rustcode/config/files/")) {
+      try {
+        const result = this.configFiles.answer(method, obj(frame.params) ?? {});
+        return [JSON.stringify({ jsonrpc: "2.0", id, result })];
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return [JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32602, message } })];
+      }
     }
     if (frame.method === "_rustcode/skills/get") {
       const params = obj(frame.params);
@@ -782,7 +832,7 @@ export class MockMachine {
       : [
           { title: "Run the tests", cwd: "/home/lars/code/rustcode", harness: "codex" },
           { title: "Fix the flaky CI job", cwd: "/home/lars/code/rustcode", harness: "codex" },
-          { title: "Draft the release notes", cwd: "/home/lars/code/rustcode", harness: "rustcode" },
+          { title: "Draft the release notes", cwd: "/home/lars/code/rustcode", harness: "gemini" },
         ];
     const count = this.threads ?? (studio ? MOCK_STUDIO.threads : MOCK_MACHINE.threads);
     // The engine lists a session once it saved history: a just-made thread has none until its
@@ -813,6 +863,7 @@ export class MockMachine {
         model: studio ? "sonnet-5.5" : "gpt-5.5-codex",
         rustcode: {
           harness: session.harness,
+          ...(this.statuses.get(session.sessionId) ? { status: this.statuses.get(session.sessionId) } : {}),
           ...(mockRemote(session.cwd) ? { remote: mockRemote(session.cwd) } : {}),
         },
       },

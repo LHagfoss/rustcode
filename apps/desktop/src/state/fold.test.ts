@@ -15,6 +15,7 @@ import {
   turnChangeLine,
   turnFoldKey,
   turnItemsByEnd,
+  writingRow,
 } from "./fold";
 import type { TranscriptItem } from "./thread";
 
@@ -699,5 +700,29 @@ describe("woken continuation turns", () => {
     expect(byEnd.u1?.map((item) => item.id)).toEqual(["u1", "c1", "r1"]);
     expect(byEnd.u2?.map((item) => item.id)).toEqual(["u2", "r2"]);
     expect(byEnd.e3?.map((item) => item.id)).toEqual(["u3", "c3", "r3", "e3"]);
+  });
+});
+
+describe("the row the harness writes into", () => {
+  test("a reply with calls after it is not live, even once they read as one line", () => {
+    const items = [user("u1"), reply("a1"), tool("t1"), tool("t2")];
+    const rows = groupTools(foldTurns(items, true, new Set()), new Set());
+    expect(keys(rows)).toEqual(["u1", "a1", "tools-t1"]);
+    expect(writingRow(rows, items, true)).toBe(-1);
+    expect(rows.findLastIndex((row) => "item" in row && !!row.item)).toBe(1);
+  });
+
+  test("the last item the turn appended is, while it runs", () => {
+    const items = [user("u1"), reply("a1")];
+    const rows = foldTurns(items, true, new Set());
+    expect(writingRow(rows, items, true)).toBe(1);
+    expect(writingRow(rows, items, false)).toBe(-1);
+  });
+
+  test("a call the rows hide still ends the reply's run", () => {
+    const items = [user("u1"), reply("a1"), tool("t1")];
+    const rows = foldTurns(items, true, new Set(), { showTools: false });
+    expect(keys(rows)).toEqual(["u1", "a1"]);
+    expect(writingRow(rows, items, true)).toBe(-1);
   });
 });

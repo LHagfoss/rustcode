@@ -149,12 +149,12 @@ export function opensRowMenu(e: { key: string; shiftKey?: boolean }): boolean {
 }
 
 /** What a row's one status chip says: the states worth words rather than an age. */
-export type RowStatusKind = "needs" | "working" | "waiting" | "failed" | "completed" | "review";
+export type RowStatusKind = "needs" | "working" | "waiting" | "failed" | "completed" | "back" | "review";
 
 /** The chip a row's first line ends with (`ui/Sidebar.tsx` draws it). */
 export interface RowStatus {
   kind: RowStatusKind;
-  /** The chip's words: `Needs you`, `Working`, `Waiting`, `Failed`, `Done`, `Review`. */
+  /** The chip's words: `Needs you`, `Working`, `Waiting`, `Failed`, `Done`, `Back`, `Review`. */
   label: string;
   /** What the chip says on hover, when its words leave something out. */
   title?: string;
@@ -175,6 +175,8 @@ export interface RowStatusRead {
   stalled?: boolean;
   /** Its last turn finished while the row was not open, and it has not been opened since. */
   fresh?: boolean;
+  /** Its snooze ran out on its own and it has not been opened since. */
+  back?: boolean;
   /** The thread is listed as waiting for review. */
   review?: boolean;
 }
@@ -182,7 +184,7 @@ export interface RowStatusRead {
 /**
  * The one chip a row shows. One state at a time, in the order the reader needs it: what it asks of
  * you, then that it works, then that it waits on work it handed out, then a failure, then a
- * completion you have not seen, then a review. Nothing when it is idle or settled: the row then
+ * completion you have not seen, then a thread back from a snooze, then a review. Nothing when it is idle or settled: the row then
  * shows how long ago it moved, as it always has. The clock beside `Working` is the running turn's
  * own, so a row ticks in exactly one place.
  */
@@ -209,31 +211,52 @@ export function rowStatus(read: RowStatusRead): RowStatus | undefined {
   }
   if (read.failed) return { kind: "failed", label: "Failed", title: "Its last turn failed" };
   if (read.fresh) return { kind: "completed", label: "Done", title: "It finished while you were elsewhere" };
+  if (read.back) return { kind: "back", label: "Back", title: "Its snooze ended" };
   if (read.review) return { kind: "review", label: "Review", title: "It waits for your review" };
   return undefined;
 }
 
-/** The dot a compact row leads with: the state its one line has to flag before the title. */
-export type CompactMark = "needs" | "working" | "failed" | "unread";
+/** What a row leads with: the state it has to flag before the title. */
+export type CompactMark = "approval" | "question" | "working" | "waiting" | "failed" | "unread" | "back";
 
 /**
- * What a compact row's leading dot says, from the same chip the detailed row ends with: what asks
- * for you, what works, what failed and a completion you have not seen. Waiting, review, idle and
- * settled rows lead with no dot; their trailing icon or age says enough.
+ * What a row's leading slot says, from the same chip the detailed row's words come from: what asks
+ * for you, what works, what waits on work it handed out, what failed and a completion you have not
+ * seen. Review, idle and settled rows lead with nothing; the right edge keeps only their age, so one
+ * column of times reads the same on every row.
  */
 export function compactMark(status: RowStatus | undefined): CompactMark | undefined {
   switch (status?.kind) {
     case "needs":
-      return "needs";
+      return status.approval ? "approval" : "question";
     case "working":
       return "working";
+    case "waiting":
+      return "waiting";
     case "failed":
       return "failed";
     case "completed":
       return "unread";
+    case "back":
+      return "back";
     default:
       return undefined;
   }
+}
+
+/** What every listed thread shares, so a row need not repeat it. */
+export interface ListSpread {
+  /** One project: a row's project mark says nothing the list does not. */
+  oneProject: boolean;
+  /** One machine: a detailed row's machine says nothing the list does not. */
+  oneMachine: boolean;
+}
+
+/** Whether the listed threads share one project and one machine (`ui/Sidebar.tsx`). */
+export function listSpread(rows: readonly { project: string; host?: string }[]): ListSpread {
+  const projects = new Set(rows.map((r) => r.project));
+  const hosts = new Set(rows.map((r) => r.host ?? ""));
+  return { oneProject: projects.size <= 1, oneMachine: hosts.size <= 1 };
 }
 
 /**
@@ -264,10 +287,6 @@ const SHELVES: Record<SidebarLayout, readonly ShelfId[]> = {
   top: ["snoozed", "settled"],
   shelf: ["working", "snoozed", "settled"],
 };
-
-export function shelvesOf(layout: SidebarLayout): readonly ShelfId[] {
-  return SHELVES[layout];
-}
 
 export function isShelf(id: string, layout: SidebarLayout): id is ShelfId {
   return (SHELVES[layout] as readonly string[]).includes(id);
@@ -460,32 +479,6 @@ export function sortSection<T>(
           b.at.backAt - a.at.backAt,
   );
   return keyed.map((row) => row.item);
-}
-
-/** What the sidebar's search reads of a thread: its title, project folder and branch. */
-export interface Searchable {
-  title?: string;
-  cwd?: string;
-  worktree?: { branch?: string; repo?: string } | null;
-}
-
-/**
- * Whether a thread matches the sidebar's search: every word of the query is in its title, its
- * project's folder name or its branch, ignoring case. An empty query matches every thread.
- */
-export function threadMatches(thread: Searchable, query: string): boolean {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return true;
-  const base = (path?: string) => path?.split(/[\\/]/).filter(Boolean).pop() ?? "";
-  const hay = [
-    thread.title ?? "",
-    base(thread.cwd),
-    base(thread.worktree?.repo),
-    thread.worktree?.branch ?? "",
-  ]
-    .join(" ")
-    .toLowerCase();
-  return words.every((word) => hay.includes(word));
 }
 
 function compare(section: SectionId, a: OrderKey, b: OrderKey): number {

@@ -4,7 +4,7 @@ use clap::Parser;
 #[command(
     name = "rc",
     version = env!("CARGO_PKG_VERSION"),
-    about = "RustCode orchestrator CLI: threads, config, harnesses, machines, remote access, and server"
+    about = "RustCode CLI: threads, config, harnesses, machines, remote access, and server"
 )]
 pub struct Cli {
     /// Check for and install the latest GitHub Release, using Homebrew for Homebrew installs
@@ -71,8 +71,8 @@ pub enum Commands {
         out: Option<std::path::PathBuf>,
     },
 
-    /// List, search, settle, export or locate saved threads (`sessions` still works)
-    #[command(name = "threads", alias = "sessions")]
+    /// List, search, settle, export, inspect or orchestrate threads (`thread`, `sessions` also work)
+    #[command(name = "threads", aliases = ["thread", "sessions"])]
     Sessions {
         #[command(subcommand)]
         command: Option<SessionCommands>,
@@ -156,13 +156,17 @@ pub enum Commands {
         json: bool,
         /// Report linked pull requests per harness and model instead: merged
         /// share, CI failures, and cost and tokens per merged pull request
-        #[arg(long, conflicts_with = "since")]
+        #[arg(long)]
         pull_requests: bool,
         /// With --pull-requests: add a cost estimate from this TOML price
         /// file (`source`, `as_of`, USD per 1M tokens per model), printed
         /// apart from the cost the harness reported
         #[arg(long, value_name = "FILE", requires = "pull_requests")]
         prices: Option<std::path::PathBuf>,
+        /// Show live subscription rate-limit windows per signed-in harness and
+        /// account instead of token totals
+        #[arg(long, conflicts_with_all = ["pull_requests", "since", "prices"])]
+        limits: bool,
     },
 
     /// Inspect the local data store: threads, turns and tool calls, metadata only
@@ -198,6 +202,16 @@ pub enum Commands {
         #[arg(long)]
         effort: Option<String>,
     },
+
+    /// Show current thread, workspace, git branch, and server status
+    Status {
+        /// Print the status as JSON
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Record or list local agent and UX friction notes
+    Feedback(crate::feedback_command::FeedbackArgs),
 
     /// Check environment prerequisites (config, binaries, skills)
     Doctor {
@@ -338,6 +352,9 @@ pub enum Commands {
     /// stdin; started by Claude Code, not by hand
     #[command(name = "guard-command", hide = true)]
     GuardCommand,
+
+    #[command(flatten)]
+    Agent(crate::agent_command::AgentCommands),
 }
 
 /// `rc config …`: the commands that change what RustCode is set up
@@ -453,14 +470,17 @@ impl Cli {
 /// `config` lists its own commands.
 const HELP_GROUPS: &[(&str, &[&str])] = &[
     (
-        "Orchestrator",
-        &["init", "acp", "doctor", "bench", "discord"],
+        "General",
+        &[
+            "status", "feedback", "init", "acp", "doctor", "bench", "discord",
+        ],
     ),
     (
         "Threads",
         &["threads", "export", "worktree", "usage", "data", "storage"],
     ),
     ("Config", &["config"]),
+    ("In a thread", &["tools", "secret", "terminal", "pr"]),
     (
         "Machines & remote",
         &[
@@ -759,6 +779,20 @@ pub enum RemoteCommands {
         #[arg(long)]
         prefer_interface: Option<String>,
     },
+    /// Run a blind relay in the foreground (on a VPS) so machines and paired
+    /// devices on different networks can reach each other; it prints the
+    /// link a machine registers with
+    Relay {
+        /// Address to listen on
+        #[arg(long, default_value = "0.0.0.0")]
+        bind: String,
+        /// TCP port of the relay
+        #[arg(long, default_value_t = rustcode::remote_relay::DEFAULT_PORT)]
+        port: u16,
+        /// Public name or IP machines and devices should dial, when it differs from --bind
+        #[arg(long)]
+        advertise: Option<String>,
+    },
     /// Create a pairing challenge on the running gateway and show it
     Pair,
     /// List paired devices
@@ -802,6 +836,15 @@ pub enum MachineCommands {
         #[arg(long)]
         json: bool,
     },
+    /// Show live CPU, memory, disk, load and pressure warnings for this
+    /// computer or a paired machine
+    Stats {
+        /// Name, host id or a prefix of a paired machine (omit for this computer)
+        machine: Option<String>,
+        /// Print the stats as JSON
+        #[arg(long)]
+        json: bool,
+    },
     /// Ask a machine to let this one in, pair with it and save it
     Add {
         /// Address to dial: host, host:port, [v6]:port or ws://host:port
@@ -819,8 +862,17 @@ pub enum MachineCommands {
         #[arg(long, default_value_t = 4, value_name = "SECONDS")]
         discover_secs: u64,
     },
-    /// Forget a machine and its token
+    /// Forget a machine and its token, and end the access both ways
     Remove {
+        /// Name, host id or a prefix of one
+        machine: String,
+        /// Do not ask the machine; it keeps listing this computer
+        #[arg(long)]
+        local: bool,
+    },
+    /// For a lost or stolen computer: end its pairings on this computer and on
+    /// every saved machine that answers, then forget it here
+    RevokeEverywhere {
         /// Name, host id or a prefix of one
         machine: String,
     },
@@ -866,13 +918,15 @@ pub enum MachineCommands {
   rc machines add-ssh studio --yes          # an alias from ~/.ssh/config; install without asking
   rc machines add-ssh admin@vps -p 2222 -i ~/.ssh/vps_ed25519
   rc machines add-ssh lars@box --mutual     # that computer can reach this one too
+  rc machines add-ssh                        # pick one from ~/.ssh/config
 
 SSH runs non-interactively (BatchMode): a key that needs a passphrase must be in
 the agent (`ssh-add`), and an unknown host key must be accepted once in a terminal."
     )]
     AddSsh {
-        /// `user@host`, or a `Host` alias from `~/.ssh/config`
-        target: String,
+        /// `user@host`, or a `Host` alias from `~/.ssh/config`; with none
+        /// given and a terminal, the ones in that file are offered
+        target: Option<String>,
         /// SSH port, when not the one the SSH config gives
         #[arg(short, long)]
         port: Option<u16>,
@@ -910,6 +964,30 @@ the agent (`ssh-add`), and an unknown host key must be accepted once in a termin
         #[arg(long)]
         json: bool,
     },
+    /// List the `Host` aliases in `~/.ssh/config` and the files it includes:
+    /// what `rc machines add-ssh` can pair with by name, and which of them
+    /// this computer already reaches
+    #[command(after_help = "Examples:
+  rc machines hosts                 # the aliases, and the ones already paired
+  rc machines hosts --json          # for a script
+  rc machines add-ssh studio        # pair with one of them")]
+    Hosts {
+        /// Print the hosts as JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show, add, turn off or remove the ways a saved machine is reached:
+    /// its network addresses and its SSH routes (`docs/remote.md` › SSH routes)
+    #[command(after_help = "Examples:
+  rc machines route list studio
+  rc machines route add studio --ssh dev-vps
+  rc machines route add studio --address 100.64.0.18
+  rc machines route off studio ssh://dev-vps
+  rc machines route remove studio ssh://dev-vps")]
+    Route {
+        #[command(subcommand)]
+        command: RouteCommands,
+    },
     /// Make this machine the fleet's hub, or join or leave one. A hub is an
     /// always-on machine (a VPS, a desktop that stays on) that outside agents
     /// reach the other machines through; they keep an outbound connection
@@ -917,6 +995,93 @@ the agent (`ssh-add`), and an unknown host key must be accepted once in a termin
     Hub {
         #[command(subcommand)]
         command: HubCommands,
+    },
+    /// Make this machine reachable through a relay (`rc remote relay` on a
+    /// VPS): its paired devices then reach it from any network, with no
+    /// open port here and nothing the relay can read
+    Relay {
+        #[command(subcommand)]
+        command: RelayCommands,
+    },
+}
+
+#[derive(clap::Subcommand, Debug)]
+pub enum RelayCommands {
+    /// Register with the relay whose link `rc remote relay` printed
+    #[command(after_help = "Example:
+  rc machines relay join 'rustcode-relay://relay.example.com:17880?fp=…&secret=…'")]
+    Join {
+        /// The `rustcode-relay://` link, secret included
+        link: String,
+    },
+    /// Stop registering with the relay
+    Leave,
+    /// Show the relay this machine registers with
+    Status {
+        /// Print the status as JSON
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(clap::Subcommand, Debug)]
+pub enum RouteCommands {
+    /// The routes of one machine, the one in use and whether each answered
+    /// the last time it was tested
+    List {
+        /// The machine: name, host id or a prefix of one, from `rc machines list`
+        machine: String,
+        /// Print the routes as JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Add a way to reach a machine: an SSH host (RustCode's port there
+    /// defaults to 17879) or a network address
+    Add {
+        /// The machine: name, host id or a prefix of one
+        machine: String,
+        /// `user@host` or a `Host` alias from ~/.ssh/config
+        #[arg(long, conflicts_with = "address")]
+        ssh: Option<String>,
+        /// A LAN, NetBird or Tailscale address
+        #[arg(long, conflicts_with = "ssh")]
+        address: Option<String>,
+        /// SSH port, when not the one the SSH config gives
+        #[arg(short, long)]
+        port: Option<u16>,
+        /// Private key to sign in with, when not the agent's or the config's
+        #[arg(short, long)]
+        identity: Option<std::path::PathBuf>,
+        /// RustCode's port on that machine (default 17879)
+        #[arg(long, value_name = "PORT")]
+        gateway_port: Option<u16>,
+        /// Print the routes as JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Stop using one route, or start using it again
+    Off {
+        /// The machine: name, host id or a prefix of one
+        machine: String,
+        /// The route's address, as `rc machines route list` prints it
+        route: String,
+    },
+    On {
+        /// The machine: name, host id or a prefix of one
+        machine: String,
+        /// The route's address, as `rc machines route list` prints it
+        route: String,
+    },
+    /// Remove a route; one the machine reports itself comes back on its next
+    /// connection, so turn that one off instead
+    Remove {
+        /// The machine: name, host id or a prefix of one
+        machine: String,
+        /// The route's address, as `rc machines route list` prints it
+        route: String,
+        /// Print the routes as JSON
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -929,13 +1094,13 @@ pub enum HubCommands {
     Off,
     /// Join a saved machine that is the hub, granting it an access ceiling
     #[command(after_help = "Examples:
-  rc machines hub join vps --access delegate
+  rc machines hub join vps --access threads
   rc machines hub join vps --access read-only --ask false")]
     Join {
         /// The hub: name, host id or a prefix of one, from `rc machines list`
         machine: String,
         /// The most the hub may do here, at the outside-agent levels:
-        /// read-only, delegate, manage or admin
+        /// read-only, threads, manage or full
         #[arg(long, default_value = "admin")]
         access: String,
         /// Ask in the app here before each call from the hub that changes
@@ -945,6 +1110,20 @@ pub enum HubCommands {
     },
     /// Leave the hub; the hub cannot reach this machine any more
     Leave,
+    /// Run a relay on this hub for machines with no shared network; each
+    /// member registers with it on its own
+    #[command(after_help = "Examples:
+  rc machines hub relay on
+  rc machines hub relay on --host hub.example.com
+  rc machines hub relay off")]
+    Relay {
+        #[arg(value_parser = ["on", "off"])]
+        state: String,
+        /// The name or address devices reach this hub at, when its own
+        /// routes do not name it (a port forward to a public address)
+        #[arg(long)]
+        host: Option<String>,
+    },
     /// Show this machine's role and, on the hub, its members
     Status {
         /// Print the status as JSON
@@ -955,8 +1134,14 @@ pub enum HubCommands {
 
 #[derive(clap::Subcommand, Debug)]
 pub enum RemoteDeviceCommands {
-    /// Allow full ACP access: can see and run all threads on this machine
-    Allow { device: String },
+    /// Allow ACP access: `read` lists and reads threads, `threads` also
+    /// starts and drives them, `full` (the default) can also change this
+    /// machine's settings, skills, accounts and jobs and run commands here
+    Allow {
+        device: String,
+        #[arg(long, default_value = "full", value_parser = ["read", "threads", "full"])]
+        access: String,
+    },
     /// Deny ACP access and disconnect the device immediately
     Deny { device: String },
 }
@@ -1050,6 +1235,13 @@ fn parse_bounded_usize(value: &str, min: usize, max: usize, name: &str) -> Resul
 
 #[derive(clap::Subcommand, Debug)]
 pub enum SessionCommands {
+    /// Read or replace a thread's to-dos
+    Todos {
+        id: String,
+        /// Replace the list with a JSON array or the path to a JSON file
+        #[arg(long)]
+        set: Option<String>,
+    },
     /// Migrate legacy threads into threads/YYYY/MM/DD/<id>
     Migrate {
         /// Report the migration without changing files
@@ -1061,6 +1253,15 @@ pub enum SessionCommands {
         /// List threads from all workspaces with their workspace per entry
         #[arg(long)]
         all: bool,
+        /// Maximum number of threads to print
+        #[arg(long, default_value_t = 50)]
+        limit: usize,
+        /// Print threads as a JSON array
+        #[arg(long)]
+        json: bool,
+        /// Comma-separated JSON fields to include (`id,title,status,messages,when,cwd`)
+        #[arg(long, value_delimiter = ',')]
+        fields: Option<Vec<String>>,
     },
     /// Find saved threads whose messages contain a text (case-insensitive),
     /// scoped to the current workspace by default
@@ -1077,22 +1278,28 @@ pub enum SessionCommands {
         #[arg(long)]
         json: bool,
     },
-    /// Print the on-disk directory of a thread (history.json, logs, …)
+    /// Print the on-disk directory of a thread (defaults to this thread when omitted)
     Path {
-        /// Thread id, as shown by `threads list` or `/session`
-        id: String,
+        /// Thread id, `self`, or omit inside a RustCode thread shell
+        id: Option<String>,
     },
     /// Mark threads settled (done), so they leave the app's thread list
     Settle {
-        /// Thread ids, or unique prefixes of them
-        #[arg(required = true, value_name = "ID")]
+        /// Thread ids, `self`, or unique prefixes of them
+        #[arg(required_unless_present = "self_thread", value_name = "ID")]
         ids: Vec<String>,
+        /// Target the current thread from `RUSTCODE_THREAD_ID`
+        #[arg(long = "self")]
+        self_thread: bool,
     },
     /// Put settled threads back to active; a thread in review is kept there
     Unsettle {
-        /// Thread ids, or unique prefixes of them
-        #[arg(required = true, value_name = "ID")]
+        /// Thread ids, `self`, or unique prefixes of them
+        #[arg(required_unless_present = "self_thread", value_name = "ID")]
         ids: Vec<String>,
+        /// Target the current thread from `RUSTCODE_THREAD_ID`
+        #[arg(long = "self")]
+        self_thread: bool,
     },
     /// Move a thread to another harness, account or model (needs the
     /// running server, which runs the thread)
@@ -1132,20 +1339,29 @@ pub enum SessionCommands {
     },
     /// Pin threads to the top of the app's list
     Pin {
-        /// Thread ids, or unique prefixes of them
-        #[arg(required = true)]
+        /// Thread ids, `self`, or unique prefixes of them
+        #[arg(required_unless_present = "self_thread")]
         ids: Vec<String>,
+        /// Target the current thread from `RUSTCODE_THREAD_ID`
+        #[arg(long = "self")]
+        self_thread: bool,
     },
     /// Unpin threads
     Unpin {
-        #[arg(required = true)]
+        #[arg(required_unless_present = "self_thread")]
         ids: Vec<String>,
+        /// Target the current thread from `RUSTCODE_THREAD_ID`
+        #[arg(long = "self")]
+        self_thread: bool,
     },
     /// Mark threads as needing review
     Review {
-        /// Thread ids, or unique prefixes of them
-        #[arg(required = true, value_name = "ID")]
+        /// Thread ids, `self`, or unique prefixes of them
+        #[arg(required_unless_present = "self_thread", value_name = "ID")]
         ids: Vec<String>,
+        /// Target the current thread from `RUSTCODE_THREAD_ID`
+        #[arg(long = "self")]
+        self_thread: bool,
     },
     /// Export a thread as a zip archive (default: into ~/Downloads)
     Export {
@@ -1155,6 +1371,8 @@ pub enum SessionCommands {
         #[arg(long)]
         out: Option<std::path::PathBuf>,
     },
+    #[command(flatten)]
+    Agent(crate::thread_agent_command::ThreadAgentCommands),
 }
 
 #[derive(clap::Subcommand, Debug)]
@@ -1292,7 +1510,7 @@ pub enum OutsideCommands {
         /// claude-desktop, cursor, codex or other
         #[arg(long, default_value = "other")]
         platform: String,
-        /// read_only (default), delegate, manage or admin
+        /// read-only (default), threads, manage or full
         #[arg(long)]
         access: Option<String>,
         /// Ask in the app before each change (default: on above read_only)
@@ -1313,7 +1531,7 @@ pub enum OutsideCommands {
     /// sign-in page (`[outside] public_url`, for ChatGPT, Claude and other
     /// hosted agents). It works once, for 10 minutes
     Code {
-        /// The most the app may do: read_only (default), delegate, manage or admin
+        /// The most the app may do: read-only (default), threads, manage or full
         #[arg(long)]
         access: Option<String>,
         /// Ask in the app before each change (default: on above read_only)
@@ -1498,6 +1716,8 @@ pub enum SyncCommands {
     Push,
     /// Initialize remote Git repository for config sync
     Init { remote_url: String },
+    /// Copy a paired machine's skills, themes and prompt commands here once
+    From(crate::sync_from::SyncFromArgs),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -1506,6 +1726,7 @@ pub(crate) enum SyncAction {
     Push,
     PullThenPush,
     Init(String),
+    From(crate::sync_from::SyncFromArgs),
 }
 
 pub(crate) fn resolve_sync_action(
@@ -1532,1234 +1753,14 @@ pub(crate) fn resolve_sync_action(
         Some(SyncCommands::Pull) => SyncAction::Pull,
         Some(SyncCommands::Push) => SyncAction::Push,
         Some(SyncCommands::Init { remote_url }) => SyncAction::Init(remote_url),
+        Some(SyncCommands::From(args)) => SyncAction::From(args),
         None => SyncAction::PullThenPush,
     })
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use clap::CommandFactory;
-
-    #[test]
-    fn parses_update_and_upgrade_flags() {
-        let cli = Cli::try_parse_from(["rustcode", "--update"]).unwrap();
-        assert!(cli.update);
-        let cli_alias = Cli::try_parse_from(["rustcode", "--upgrade"]).unwrap();
-        assert!(cli_alias.update);
-    }
-
-    #[test]
-    fn update_help_describes_supported_install_sources() {
-        let help = Cli::command().render_long_help().to_string();
-        assert!(help.contains("GitHub Release"));
-        assert!(help.contains("Homebrew"));
-    }
-
-    #[test]
-    fn parses_acp_flag() {
-        let cli = Cli::try_parse_from(["rc", "--acp"]).unwrap();
-        assert!(cli.acp);
-    }
-
-    #[test]
-    fn parses_sessions_list_with_all_flag() {
-        let threads = Cli::try_parse_from(["rustcode", "threads", "list"]).unwrap();
-        assert!(matches!(
-            threads.command,
-            Some(Commands::Sessions {
-                command: Some(SessionCommands::List { all: false })
-            })
-        ));
-        let cli = Cli::try_parse_from(["rustcode", "sessions", "list"]).unwrap();
-        assert!(matches!(
-            cli.command,
-            Some(Commands::Sessions {
-                command: Some(SessionCommands::List { all: false })
-            })
-        ));
-        let cli_all = Cli::try_parse_from(["rustcode", "sessions", "list", "--all"]).unwrap();
-        assert!(matches!(
-            cli_all.command,
-            Some(Commands::Sessions {
-                command: Some(SessionCommands::List { all: true })
-            })
-        ));
-    }
-
-    #[test]
-    fn parses_sessions_search() {
-        let cli = Cli::try_parse_from(["rustcode", "sessions", "search", "parser"]).unwrap();
-        assert!(matches!(
-            cli.command,
-            Some(Commands::Sessions {
-                command: Some(SessionCommands::Search { query, all: false, limit: 50, json: false })
-            }) if query == "parser"
-        ));
-        let cli = Cli::try_parse_from([
-            "rustcode",
-            "sessions",
-            "search",
-            "two words",
-            "--all",
-            "--limit",
-            "5",
-            "--json",
-        ])
-        .unwrap();
-        assert!(matches!(
-            cli.command,
-            Some(Commands::Sessions {
-                command: Some(SessionCommands::Search { query, all: true, limit: 5, json: true })
-            }) if query == "two words"
-        ));
-    }
-
-    #[test]
-    fn parses_threads_settle_unsettle_and_review_with_several_ids() {
-        let cli = Cli::try_parse_from(["rustcode", "threads", "settle", "a", "b"]).unwrap();
-        assert!(matches!(
-            cli.command,
-            Some(Commands::Sessions {
-                command: Some(SessionCommands::Settle { ids })
-            }) if ids == ["a".to_owned(), "b".to_owned()]
-        ));
-        let cli = Cli::try_parse_from(["rustcode", "threads", "unsettle", "a"]).unwrap();
-        assert!(matches!(
-            cli.command,
-            Some(Commands::Sessions {
-                command: Some(SessionCommands::Unsettle { ids })
-            }) if ids == ["a".to_owned()]
-        ));
-        let cli = Cli::try_parse_from(["rustcode", "threads", "review", "a"]).unwrap();
-        assert!(matches!(
-            cli.command,
-            Some(Commands::Sessions {
-                command: Some(SessionCommands::Review { ids })
-            }) if ids == ["a".to_owned()]
-        ));
-        assert!(Cli::try_parse_from(["rc", "threads", "settle"]).is_err());
-    }
-
-    #[test]
-    fn parses_bench_stats() {
-        let cli = Cli::try_parse_from([
-            "rustcode",
-            "bench",
-            "--rounds",
-            "4",
-            "--calls",
-            "6",
-            "--recoveries",
-            "1",
-            "--completed",
-        ])
-        .unwrap();
-        assert!(matches!(
-            cli.command,
-            Some(Commands::Bench {
-                rounds: 4,
-                calls: 6,
-                recoveries: 1,
-                completed: true,
-                ..
-            })
-        ));
-    }
-
-    #[test]
-    fn parses_theme_commands() {
-        let parse = |args: &[&str]| {
-            let mut argv = vec!["rustcode", "theme"];
-            argv.extend_from_slice(args);
-            match Cli::try_parse_from(argv).map(|cli| cli.command) {
-                Ok(Some(Commands::Theme { command })) => Some(command),
-                _ => None,
-            }
-        };
-        assert!(matches!(parse(&["list"]), Some(ThemeCommands::List)));
-        assert!(matches!(
-            parse(&["show", "nord", "--json"]),
-            Some(ThemeCommands::Show { name, json: true }) if name == "nord"
-        ));
-        assert!(matches!(
-            parse(&["new", "mine", "--from", "light"]),
-            Some(ThemeCommands::New { name, from: Some(from) }) if name == "mine" && from == "light"
-        ));
-        assert!(matches!(
-            parse(&["new", "mine"]),
-            Some(ThemeCommands::New { from: None, .. })
-        ));
-        assert!(matches!(
-            parse(&["set", "dracula"]),
-            Some(ThemeCommands::Set { name }) if name == "dracula"
-        ));
-        assert!(matches!(
-            parse(&["validate"]),
-            Some(ThemeCommands::Validate { target: None })
-        ));
-        assert!(matches!(
-            parse(&["validate", "./x.toml"]),
-            Some(ThemeCommands::Validate { target: Some(_) })
-        ));
-        assert!(matches!(
-            parse(&["path"]),
-            Some(ThemeCommands::Path { name: None })
-        ));
-        assert!(matches!(
-            parse(&["path", "nord"]),
-            Some(ThemeCommands::Path { name: Some(_) })
-        ));
-        assert!(parse(&["show"]).is_none(), "show needs a name");
-        assert!(parse(&["paint"]).is_none());
-    }
-
-    #[test]
-    fn parses_doctor_with_fix_flag() {
-        let cli = Cli::try_parse_from(["rustcode", "doctor"]).unwrap();
-        assert!(matches!(cli.command, Some(Commands::Doctor { fix: false })));
-        let cli_fix = Cli::try_parse_from(["rustcode", "doctor", "--fix"]).unwrap();
-        assert!(matches!(
-            cli_fix.command,
-            Some(Commands::Doctor { fix: true })
-        ));
-    }
-
-    #[test]
-    fn parses_acp_subcommand() {
-        assert!(Cli::try_parse_from(["rustcode", "acp"]).is_ok());
-    }
-
-    #[test]
-    fn parses_yolo_flag() {
-        let cli = Cli::try_parse_from(["rustcode", "--yolo"]).unwrap();
-        assert!(cli.yolo);
-    }
-
-    #[test]
-    fn parses_project_init_flag_and_subcommand() {
-        let flag = Cli::try_parse_from(["rustcode", "--init"]).unwrap();
-        assert!(flag.init);
-        assert!(matches!(
-            Cli::try_parse_from(["rustcode", "init"]).unwrap().command,
-            Some(Commands::Init)
-        ));
-    }
-
-    #[test]
-    fn parses_session_migration_dry_run() {
-        let cli = Cli::try_parse_from(["rustcode", "sessions", "migrate", "--dry-run"]).unwrap();
-        assert!(matches!(
-            cli.command,
-            Some(Commands::Sessions {
-                command: Some(SessionCommands::Migrate { dry_run: true })
-            })
-        ));
-        let export = Cli::try_parse_from(["rustcode", "export", "abc", "--out", "/tmp"]).unwrap();
-        assert!(matches!(
-            export.command,
-            Some(Commands::Export { id: Some(id), out: Some(_) }) if id == "abc"
-        ));
-        let export = Cli::try_parse_from(["rustcode", "sessions", "export"]).unwrap();
-        assert!(matches!(
-            export.command,
-            Some(Commands::Sessions {
-                command: Some(SessionCommands::Export {
-                    id: None,
-                    out: None
-                })
-            })
-        ));
-        let path = Cli::try_parse_from(["rustcode", "sessions", "path", "abc"]).unwrap();
-        assert!(matches!(
-            path.command,
-            Some(Commands::Sessions {
-                command: Some(SessionCommands::Path { id })
-            }) if id == "abc"
-        ));
-    }
-
-    #[test]
-    fn parses_storage_status() {
-        let cli = Cli::try_parse_from(["rustcode", "storage", "status", "--json"]).unwrap();
-        assert!(matches!(
-            cli.command,
-            Some(Commands::Storage {
-                command: StorageCommands::Status { json: true }
-            })
-        ));
-    }
-
-    #[test]
-    fn parses_storage_clean() {
-        let cli = Cli::try_parse_from(["rustcode", "storage", "clean", "--apply"]).unwrap();
-        assert!(matches!(
-            cli.command,
-            Some(Commands::Storage {
-                command: StorageCommands::Clean {
-                    apply: true,
-                    json: false
-                }
-            })
-        ));
-    }
-
-    #[test]
-    fn parses_storage_usage() {
-        let cli = Cli::try_parse_from(["rustcode", "storage", "usage"]).unwrap();
-        assert!(matches!(
-            cli.command,
-            Some(Commands::Storage {
-                command: StorageCommands::Usage { json: false }
-            })
-        ));
-    }
-
-    #[test]
-    fn parses_discord_configuration_flags() {
-        assert!(matches!(
-            Cli::try_parse_from(["rustcode", "discord", "--setup"])
-                .unwrap()
-                .command,
-            Some(Commands::Discord { setup: true, .. })
-        ));
-        assert!(matches!(
-            Cli::try_parse_from(["rustcode", "discord", "--status"])
-                .unwrap()
-                .command,
-            Some(Commands::Discord { status: true, .. })
-        ));
-        assert!(Cli::try_parse_from(["rustcode", "discord", "--enable"]).is_ok());
-        assert!(Cli::try_parse_from(["rustcode", "discord", "--disable"]).is_ok());
-    }
-
-    #[test]
-    fn discord_configuration_flags_are_mutually_exclusive() {
-        assert!(Cli::try_parse_from(["rustcode", "discord", "--enable", "--disable"]).is_err());
-    }
-
-    #[test]
-    fn parses_sync_direction_flags() {
-        let pull = Cli::try_parse_from(["rustcode", "sync", "--pull"]).unwrap();
-        assert!(matches!(
-            pull.command,
-            Some(Commands::Sync {
-                pull: true,
-                push: false,
-                command: None
-            })
-        ));
-
-        let push = Cli::try_parse_from(["rustcode", "sync", "--push"]).unwrap();
-        assert!(matches!(
-            push.command,
-            Some(Commands::Sync {
-                pull: false,
-                push: true,
-                command: None
-            })
-        ));
-    }
-
-    #[test]
-    fn preserves_sync_subcommands_and_init() {
-        assert!(matches!(
-            Cli::try_parse_from(["rustcode", "sync", "pull"])
-                .unwrap()
-                .command,
-            Some(Commands::Sync {
-                pull: false,
-                push: false,
-                command: Some(SyncCommands::Pull)
-            })
-        ));
-        assert!(matches!(
-            Cli::try_parse_from(["rustcode", "sync", "push"])
-                .unwrap()
-                .command,
-            Some(Commands::Sync {
-                pull: false,
-                push: false,
-                command: Some(SyncCommands::Push)
-            })
-        ));
-        assert!(matches!(
-            Cli::try_parse_from(["rustcode", "sync", "init", "origin"])
-                .unwrap()
-                .command,
-            Some(Commands::Sync {
-                pull: false,
-                push: false,
-                command: Some(SyncCommands::Init { remote_url })
-            }) if remote_url == "origin"
-        ));
-    }
-
-    #[test]
-    fn rejects_both_sync_direction_flags() {
-        let error = Cli::try_parse_from(["rustcode", "sync", "--pull", "--push"])
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains("cannot be used with"));
-    }
-
-    #[test]
-    fn resolves_sync_dispatch_actions() {
-        assert_eq!(
-            resolve_sync_action(None, false, false),
-            Ok(SyncAction::PullThenPush)
-        );
-        assert_eq!(resolve_sync_action(None, true, false), Ok(SyncAction::Pull));
-        assert_eq!(resolve_sync_action(None, false, true), Ok(SyncAction::Push));
-        assert_eq!(
-            resolve_sync_action(Some(SyncCommands::Pull), false, false),
-            Ok(SyncAction::Pull)
-        );
-        assert_eq!(
-            resolve_sync_action(Some(SyncCommands::Push), false, false),
-            Ok(SyncAction::Push)
-        );
-        assert_eq!(
-            resolve_sync_action(
-                Some(SyncCommands::Init {
-                    remote_url: "origin".to_string()
-                }),
-                false,
-                false
-            ),
-            Ok(SyncAction::Init("origin".to_string()))
-        );
-        assert_eq!(
-            resolve_sync_action(None, true, true),
-            Err("--pull and --push cannot be used together")
-        );
-        assert_eq!(
-            resolve_sync_action(Some(SyncCommands::Pull), true, false),
-            Err("sync flags cannot be combined with a sync subcommand")
-        );
-    }
-
-    #[test]
-    fn parses_remote_gateway_commands() {
-        let cli = Cli::try_parse_from(["rustcode", "remote", "serve"]).unwrap();
-        assert!(matches!(
-            cli.command,
-            Some(Commands::Remote {
-                command: RemoteCommands::Serve {
-                    ref bind,
-                    port: 17879,
-                    advertise: None,
-                    prefer_interface: None,
-                }
-            }) if bind == "auto"
-        ));
-        let cli = Cli::try_parse_from([
-            "rustcode",
-            "remote",
-            "serve",
-            "--bind",
-            "0.0.0.0",
-            "--port",
-            "9000",
-            "--advertise",
-            "100.64.0.7",
-        ])
-        .unwrap();
-        assert!(matches!(
-            cli.command,
-            Some(Commands::Remote {
-                command: RemoteCommands::Serve {
-                    port: 9000,
-                    advertise: Some(ref advertise),
-                    ..
-                }
-            }) if advertise == "100.64.0.7"
-        ));
-        for action in ["pair", "devices", "status", "stop"] {
-            let cli = Cli::try_parse_from(["rustcode", "remote", action]).unwrap();
-            assert!(matches!(cli.command, Some(Commands::Remote { .. })));
-        }
-        for (alias, want) in [
-            ("on", "Start"),
-            ("off", "Stop"),
-            ("start", "Start"),
-            ("stop", "Stop"),
-        ] {
-            let cli = Cli::try_parse_from(["rustcode", "remote", alias]).unwrap();
-            assert!(
-                matches!(&cli.command, Some(Commands::Remote { command }) if format!("{command:?}").starts_with(want)),
-                "unexpected parse for remote {alias}: {cli:?}"
-            );
-        }
-        let cli = Cli::try_parse_from(["rustcode", "remote", "revoke", "phone"]).unwrap();
-        assert!(matches!(
-            cli.command,
-            Some(Commands::Remote {
-                command: RemoteCommands::Revoke { ref device }
-            }) if device == "phone"
-        ));
-        assert!(Cli::try_parse_from(["rustcode", "remote", "revoke"]).is_err());
-        assert!(Cli::try_parse_from(["rustcode", "remote"]).is_err());
-    }
-
-    #[test]
-    fn parses_up() {
-        let up = |args: &[&str]| {
-            let mut all = vec!["rustcode", "up"];
-            all.extend_from_slice(args);
-            Cli::try_parse_from(all).unwrap().command
-        };
-        assert!(matches!(
-            up(&[]),
-            Some(Commands::Up {
-                yes: false,
-                json: false,
-                no_service: false
-            })
-        ));
-        assert!(matches!(
-            up(&["--yes", "--json", "--no-service"]),
-            Some(Commands::Up {
-                yes: true,
-                json: true,
-                no_service: true
-            })
-        ));
-    }
-
-    #[test]
-    fn parses_machine_commands() {
-        let machines = |args: &[&str]| {
-            let mut all = vec!["rustcode", "machines"];
-            all.extend_from_slice(args);
-            match Cli::try_parse_from(all).map(|cli| cli.command) {
-                Ok(Some(Commands::Machines { command })) => Ok(command),
-                Ok(other) => panic!("expected a machines command, got {other:?}"),
-                Err(error) => Err(error.to_string()),
-            }
-        };
-        assert!(matches!(
-            machines(&["list"]).unwrap(),
-            MachineCommands::List {
-                threads: false,
-                json: false
-            }
-        ));
-        match machines(&["add-ssh", "lars@box", "-p", "2222", "-i", "/k/id", "--yes"]).unwrap() {
-            MachineCommands::AddSsh {
-                target,
-                port,
-                identity,
-                yes,
-                no_install,
-                mutual,
-                one_way,
-                json,
-                name,
-            } => {
-                assert!(!mutual && !one_way);
-                assert_eq!(target, "lars@box");
-                assert_eq!(port, Some(2222));
-                assert_eq!(identity, Some(std::path::PathBuf::from("/k/id")));
-                assert!(yes && !no_install && !json);
-                assert_eq!(name, None);
-            }
-            other => panic!("expected add-ssh, got {other:?}"),
-        }
-        assert!(
-            machines(&["add-ssh", "box", "--yes", "--no-install"]).is_err(),
-            "installing without asking and never installing conflict"
-        );
-        assert!(matches!(
-            machines(&["add-ssh", "box", "--mutual"]).unwrap(),
-            MachineCommands::AddSsh {
-                mutual: true,
-                one_way: false,
-                ..
-            }
-        ));
-        assert!(matches!(
-            machines(&["add-ssh", "box", "--one-way"]).unwrap(),
-            MachineCommands::AddSsh {
-                mutual: false,
-                one_way: true,
-                ..
-            }
-        ));
-        assert!(
-            machines(&["add-ssh", "box", "--mutual", "--one-way"]).is_err(),
-            "both ways and one way conflict"
-        );
-        assert!(matches!(
-            machines(&["list", "--threads", "--json"]).unwrap(),
-            MachineCommands::List {
-                threads: true,
-                json: true
-            }
-        ));
-        assert!(matches!(
-            machines(&["add", "192.168.1.20:17879", "--name", "Studio", "--code", "4821-9034"])
-                .unwrap(),
-            MachineCommands::Add {
-                ref address,
-                ref name,
-                ref code,
-                discover: false,
-                ..
-            } if address.as_deref() == Some("192.168.1.20:17879")
-                && name.as_deref() == Some("Studio")
-                && code.as_deref() == Some("4821-9034")
-        ));
-        assert!(matches!(
-            machines(&["add", "--discover"]).unwrap(),
-            MachineCommands::Add {
-                discover: true,
-                address: None,
-                ..
-            }
-        ));
-        assert!(machines(&["add", "10.0.0.2", "--discover"]).is_err());
-        assert!(matches!(
-            machines(&["remove", "Studio"]).unwrap(),
-            MachineCommands::Remove { ref machine } if machine == "Studio"
-        ));
-        assert!(machines(&["discover", "--json", "--secs", "2"]).is_ok());
-        assert!(machines(&["remove"]).is_err());
-        assert!(machines(&[]).is_err());
-        assert!(matches!(
-            Cli::try_parse_from(["rustcode", "machine", "list"])
-                .unwrap()
-                .command,
-            Some(Commands::Machines { .. })
-        ));
-    }
-
-    #[test]
-    fn parses_server_commands() {
-        let server = |args: &[&str]| {
-            let mut all = vec!["rustcode", "server"];
-            all.extend_from_slice(args);
-            match Cli::try_parse_from(all).unwrap().command {
-                Some(Commands::Server { command }) => command,
-                other => panic!("expected a server command, got {other:?}"),
-            }
-        };
-        assert!(matches!(
-            server(&["run"]),
-            ServerCommands::Run { service: false }
-        ));
-        assert!(matches!(
-            server(&["run", "--service"]),
-            ServerCommands::Run { service: true }
-        ));
-        assert!(matches!(
-            server(&["connect"]),
-            ServerCommands::Connect {
-                or_standalone: false
-            }
-        ));
-        assert!(matches!(
-            server(&["connect", "--or-standalone"]),
-            ServerCommands::Connect {
-                or_standalone: true
-            }
-        ));
-        assert!(matches!(
-            server(&["install"]),
-            ServerCommands::Install {
-                force_dev: false,
-                yes: false
-            }
-        ));
-        assert!(matches!(
-            server(&["install", "--force-dev"]),
-            ServerCommands::Install {
-                force_dev: true,
-                yes: false
-            }
-        ));
-        assert!(matches!(
-            server(&["status", "--json"]),
-            ServerCommands::Status { json: true }
-        ));
-        assert!(matches!(
-            server(&["restart", "--when-idle"]),
-            ServerCommands::Restart {
-                when_idle: true,
-                yes: false,
-                detached: false
-            }
-        ));
-        assert!(matches!(
-            server(&["restart", "-y"]),
-            ServerCommands::Restart {
-                when_idle: false,
-                yes: true,
-                detached: false
-            }
-        ));
-        assert!(matches!(
-            server(&["restart", "--yes", "--when-idle", "--detached"]),
-            ServerCommands::Restart {
-                when_idle: true,
-                yes: true,
-                detached: true
-            }
-        ));
-        assert!(matches!(server(&["link-path"]), ServerCommands::LinkPath));
-        assert!(matches!(
-            server(&["update-cli"]),
-            ServerCommands::UpdateCli { json: false }
-        ));
-        assert!(matches!(
-            server(&["update-cli", "--json"]),
-            ServerCommands::UpdateCli { json: true }
-        ));
-        assert!(matches!(
-            server(&["uninstall"]),
-            ServerCommands::Uninstall { yes: false }
-        ));
-        assert!(matches!(
-            server(&["logs"]),
-            ServerCommands::Logs {
-                follow: false,
-                lines: 100
-            }
-        ));
-        assert!(matches!(
-            server(&["logs", "-f", "--lines", "20"]),
-            ServerCommands::Logs {
-                follow: true,
-                lines: 20
-            }
-        ));
-        assert!(Cli::try_parse_from(["rustcode", "server"]).is_err());
-    }
-
-    #[test]
-    fn parses_daemon_control_commands() {
-        for action in ["start", "run", "stop", "status"] {
-            let cli = Cli::try_parse_from(["rustcode", "daemon", action, "--json"]).unwrap();
-            assert!(matches!(cli.command, Some(Commands::Daemon { .. })));
-        }
-        let cli = Cli::try_parse_from(["rustcode", "daemon", "logs", "--lines", "25"]).unwrap();
-        assert!(matches!(
-            cli.command,
-            Some(Commands::Daemon {
-                command: DaemonCommands::Logs {
-                    lines: 25,
-                    json: false
-                }
-            })
-        ));
-    }
-
-    #[test]
-    fn parses_cron_add_structured_arguments() {
-        let cli = Cli::try_parse_from([
-            "rustcode",
-            "cron",
-            "add",
-            "--id",
-            "daily-report",
-            "--name",
-            "Daily report",
-            "--workspace",
-            "/work",
-            "--schedule",
-            r#"{"kind":"cron","expression":"0 9 * * *","timezone":"Europe/Oslo"}"#,
-            "--action",
-            r#"{"type":"prompt","prompt":"Report","workspace":"/work","model_profile":null,"session_id":null}"#,
-            "--target-session",
-            "session-1",
-            "--retry-policy",
-            r#"{"max_attempts":2,"initial_backoff_seconds":5,"max_backoff_seconds":30}"#,
-            "--json",
-        ])
-        .unwrap();
-        assert!(matches!(
-            cli.command,
-            Some(Commands::Jobs {
-                command: CronCommands::Add {
-                    id,
-                    target_session: Some(target),
-                    json: true,
-                    ..
-                }
-            }) if id == "daily-report" && target == "session-1"
-        ));
-    }
-
-    #[test]
-    fn parses_cron_job_controls_and_history_limit() {
-        for action in ["pause", "resume", "run", "stop", "delete"] {
-            let jobs_cli =
-                Cli::try_parse_from(["rustcode", "jobs", action, "job-1", "--json"]).unwrap();
-            assert!(matches!(jobs_cli.command, Some(Commands::Jobs { .. })));
-            let cli = Cli::try_parse_from(["rustcode", "cron", action, "job-1", "--json"]).unwrap();
-            assert!(matches!(cli.command, Some(Commands::Jobs { .. })));
-            let loops_cli =
-                Cli::try_parse_from(["rustcode", "loops", action, "job-1", "--json"]).unwrap();
-            assert!(matches!(loops_cli.command, Some(Commands::Jobs { .. })));
-        }
-        let history = Cli::try_parse_from([
-            "rustcode", "cron", "history", "job-1", "--limit", "7", "--json",
-        ])
-        .unwrap();
-        assert!(matches!(
-            history.command,
-            Some(Commands::Jobs {
-                command: CronCommands::History {
-                    job_id,
-                    limit: 7,
-                    json: true
-                }
-            }) if job_id == "job-1"
-        ));
-        assert!(Cli::try_parse_from(["rustcode", "jobs", "list", "--json"]).is_ok());
-        assert!(Cli::try_parse_from(["rustcode", "cron", "list", "--json"]).is_ok());
-        assert!(Cli::try_parse_from(["rustcode", "loops", "list", "--json"]).is_ok());
-    }
-
-    #[test]
-    fn rejects_incomplete_cron_add_and_unbounded_output_options() {
-        assert!(
-            Cli::try_parse_from([
-                "rustcode",
-                "cron",
-                "add",
-                "--id",
-                "job-1",
-                "--name",
-                "Job",
-                "--workspace",
-                "/work",
-            ])
-            .is_err()
-        );
-        assert!(Cli::try_parse_from(["rustcode", "daemon", "logs", "--lines", "0"]).is_err());
-        assert!(
-            Cli::try_parse_from(["rustcode", "cron", "history", "job-1", "--limit", "51"]).is_err()
-        );
-    }
-
-    #[test]
-    fn mcp_orchestrator_takes_its_session_socket_and_token() {
-        let cli = Cli::try_parse_from([
-            "rustcode",
-            "mcp-orchestrator",
-            "--session",
-            "abc",
-            "--socket",
-            "/tmp/o.sock",
-            "--token",
-            "t",
-        ])
-        .unwrap();
-        assert!(matches!(
-            cli.command,
-            Some(Commands::McpOrchestrator { session, socket, token })
-                if session == "abc" && socket == std::path::Path::new("/tmp/o.sock") && token.as_deref() == Some("t")
-        ));
-    }
-
-    #[test]
-    fn mcp_connect_takes_its_token_from_the_flag_or_the_environment() {
-        let cli = Cli::try_parse_from(["rustcode", "mcp-connect"]).unwrap();
-        assert!(matches!(
-            cli.command,
-            Some(Commands::McpConnect { token: None })
-        ));
-        let cli = Cli::try_parse_from(["rustcode", "mcp-connect", "--token", "rcx_a_b"]).unwrap();
-        assert!(matches!(
-            cli.command,
-            Some(Commands::McpConnect { token }) if token.as_deref() == Some("rcx_a_b")
-        ));
-    }
-
-    fn mcp_add(args: &[&str]) -> Result<rustcode::config::McpServerConfig, String> {
-        let argv = ["rustcode", "mcp", "add"].iter().chain(args).copied();
-        match Cli::try_parse_from(argv)
-            .map_err(|error| error.to_string())?
-            .command
-        {
-            Some(Commands::Mcp {
-                command: McpCommands::Add(args),
-            }) => mcp_server_from_args(&args),
-            other => panic!("unexpected command: {other:?}"),
-        }
-    }
-
-    #[test]
-    fn mcp_add_accepts_a_remote_server_with_trailing_header() {
-        let server = mcp_add(&[
-            "--transport",
-            "http",
-            "paral-x",
-            "https://mcp.example.test/mcp",
-            "--header",
-            "Authorization: Bearer token",
-        ])
-        .unwrap();
-        assert_eq!(server.name, "paral-x");
-        assert_eq!(server.url.as_deref(), Some("https://mcp.example.test/mcp"));
-        assert!(server.command.is_empty());
-        assert_eq!(server.headers["Authorization"], "Bearer token");
-        assert!(server.enabled);
-
-        assert_eq!(
-            mcp_add(&["paral-x", "https://mcp.example.test/mcp"])
-                .unwrap()
-                .url,
-            server.url
-        );
-    }
-
-    #[test]
-    fn mcp_add_accepts_a_stdio_command_with_dashed_arguments() {
-        let server = mcp_add(&[
-            "--env",
-            "API_KEY=k",
-            "files",
-            "--",
-            "npx",
-            "-y",
-            "files-mcp",
-        ])
-        .unwrap();
-        assert_eq!(server.command, "npx");
-        assert_eq!(server.args, ["-y", "files-mcp"]);
-        assert_eq!(server.env["API_KEY"], "k");
-        assert_eq!(server.url, None);
-    }
-
-    #[test]
-    fn mcp_add_rejects_options_that_do_not_fit_the_transport() {
-        for args in [
-            &["--transport", "http", "x", "npx"][..],
-            &["x", "https://mcp.example.test", "extra"],
-            &["x", "https://mcp.example.test", "--env", "A=b"],
-            &["x", "npx", "--header", "A: b"],
-            &["x", "https://mcp.example.test", "--header", "no-separator"],
-            &["--transport", "sse", "x", "https://mcp.example.test"],
-            &["x"],
-        ] {
-            assert!(mcp_add(args).is_err(), "{args:?}");
-        }
-    }
-
-    #[test]
-    fn parses_capability_commands() {
-        assert!(matches!(
-            Cli::try_parse_from(["rustcode", "skill", "disable", "review"]).unwrap().command,
-            Some(Commands::Skill { command: ToggleCommands::Disable { name } }) if name == "review"
-        ));
-        assert!(matches!(
-            Cli::try_parse_from(["rustcode", "mcp", "restart", "files"]).unwrap().command,
-            Some(Commands::Mcp { command: McpCommands::Restart { name } }) if name == "files"
-        ));
-        assert!(matches!(
-            Cli::try_parse_from(["rustcode", "harness", "default", "codex", "--model", "gpt-5"])
-                .unwrap()
-                .command,
-            Some(Commands::Harness {
-                command: HarnessCommands::Default { harness, model: Some(model), effort: None }
-            }) if harness == "codex" && model == "gpt-5"
-        ));
-    }
-
-    #[test]
-    fn parses_account_connection_and_outside_commands() {
-        assert!(matches!(
-            Cli::try_parse_from(["rustcode", "account", "add", "claude-code", "work", "--name", "Work"])
-                .unwrap()
-                .command,
-            Some(Commands::Account {
-                command: AccountCommands::Add { harness, id, name: Some(_), config_dir: None }
-            }) if harness == "claude-code" && id == "work"
-        ));
-        assert!(matches!(
-            Cli::try_parse_from(["rustcode", "connections", "logout", "github", "me", "-y"])
-                .unwrap()
-                .command,
-            Some(Commands::Connections {
-                command: ConnectionCommands::Logout { yes: true, .. }
-            })
-        ));
-        assert!(matches!(
-            Cli::try_parse_from(["rustcode", "outside", "create", "Cursor", "--access", "admin"])
-                .unwrap()
-                .command,
-            Some(Commands::Outside {
-                command: OutsideCommands::Create { access: Some(access), .. }
-            }) if access == "admin"
-        ));
-    }
-
-    #[test]
-    fn parses_thread_and_worktree_commands() {
-        assert!(matches!(
-            Cli::try_parse_from([
-                "rustcode", "threads", "move", "01ab", "--harness", "codex", "--account", "work"
-            ])
-            .unwrap()
-            .command,
-            Some(Commands::Sessions {
-                command: Some(SessionCommands::Move { id, harness, account: Some(account), model: None })
-            }) if id == "01ab" && harness == "codex" && account == "work"
-        ));
-        assert!(matches!(
-            Cli::try_parse_from(["rustcode", "threads", "configure", "01ab", "--model", "m", "--effort", "high"])
-                .unwrap()
-                .command,
-            Some(Commands::Sessions {
-                command: Some(SessionCommands::Configure { id, model: Some(model), effort: Some(effort), json: false })
-            }) if id == "01ab" && model == "m" && effort == "high"
-        ));
-        assert!(matches!(
-            Cli::try_parse_from(["rustcode", "threads", "pin", "a", "b"]).unwrap().command,
-            Some(Commands::Sessions { command: Some(SessionCommands::Pin { ids }) }) if ids.len() == 2
-        ));
-        assert!(matches!(
-            Cli::try_parse_from(["rustcode", "worktree", "remove", "/tmp/w", "--force", "-y"])
-                .unwrap()
-                .command,
-            Some(Commands::Worktree {
-                command: WorktreeCommands::Remove {
-                    force: true,
-                    yes: true,
-                    ..
-                }
-            })
-        ));
-    }
-
-    #[test]
-    fn cli_doc_lists_every_command() {
-        use clap::CommandFactory;
-        let doc = include_str!("../../../docs/cli.md");
-        for command in Cli::command().get_subcommands() {
-            let name = command.get_name();
-            assert!(
-                doc.contains(&format!("`rc {name}")) || doc.contains(&format!("`rustcode {name}")),
-                "docs/cli.md has no row for `rc {name}`"
-            );
-        }
-        let root = Cli::command();
-        for command in root.find_subcommand("config").unwrap().get_subcommands() {
-            let name = command.get_name();
-            assert!(
-                doc.contains(&format!("`rc config {name}"))
-                    || doc.contains(&format!("`rc config {name}")),
-                "docs/cli.md has no row for `rc config {name}`"
-            );
-        }
-    }
-
-    #[test]
-    fn config_commands_are_the_old_top_level_ones() {
-        let flat = |args: &[&str]| Cli::try_parse_from(args).unwrap().flatten_config().command;
-        assert!(matches!(
-            flat(&["rustcode", "config", "sync", "pull"]),
-            Some(Commands::Sync {
-                command: Some(SyncCommands::Pull),
-                ..
-            })
-        ));
-        assert!(matches!(
-            flat(&["rustcode", "sync", "--push"]),
-            Some(Commands::Sync { push: true, .. })
-        ));
-        assert!(matches!(
-            flat(&["rustcode", "config", "mcp", "list"]),
-            Some(Commands::Mcp { .. })
-        ));
-        assert!(matches!(
-            flat(&["rustcode", "mcp", "list"]),
-            Some(Commands::Mcp { .. })
-        ));
-        assert!(matches!(
-            flat(&["rustcode", "config", "setting", "list"]),
-            Some(Commands::Settings { .. })
-        ));
-        assert!(matches!(
-            flat(&["rustcode", "config", "defaults", "--effort", "high"]),
-            Some(Commands::Defaults {
-                effort: Some(_),
-                ..
-            })
-        ));
-        assert!(Cli::try_parse_from(["rustcode", "config", "sync", "--pull", "--push"]).is_err());
-    }
-
-    #[test]
-    fn help_groups_cover_every_command() {
-        let root = Cli::command();
-        let grouped: Vec<&str> = HELP_GROUPS
-            .iter()
-            .flat_map(|(_, names)| names.iter().copied())
-            .collect();
-        for command in root.get_subcommands().filter(|c| !c.is_hide_set()) {
-            let name = command.get_name();
-            assert_eq!(
-                grouped.iter().filter(|n| **n == name).count(),
-                1,
-                "`rustcode {name}` is not in exactly one HELP_GROUPS section"
-            );
-        }
-        for name in grouped {
-            assert!(
-                root.find_subcommand(name).is_some(),
-                "HELP_GROUPS names no command `{name}`"
-            );
-        }
-        let help = command().render_help().to_string();
-        for line in [
-            "Threads:",
-            "Config:",
-            "config sync",
-            "config mcp",
-            "Machines & remote:",
-            "Options:",
-        ] {
-            assert!(
-                help.contains(line),
-                "`rustcode --help` lacks {line:?}:\n{help}"
-            );
-        }
-        assert!(!help.contains("Commands:"), "{help}");
-    }
-
-    #[test]
-    fn parses_settings_commands() {
-        assert!(matches!(
-            Cli::try_parse_from(["rustcode", "settings", "list", "--json"])
-                .unwrap()
-                .command,
-            Some(Commands::Settings {
-                command: SettingsCommands::List {
-                    project: None,
-                    json: true
-                }
-            })
-        ));
-        assert!(matches!(
-            Cli::try_parse_from(["rustcode", "settings", "set", "continue-after-limit", "false"])
-                .unwrap()
-                .command,
-            Some(Commands::Settings {
-                command: SettingsCommands::Set { key, value, project: None, json: false }
-            }) if key == "continue-after-limit" && value == "false"
-        ));
-        assert!(matches!(
-            Cli::try_parse_from([
-                "rustcode", "setting", "reset", "default-permission-mode", "--project", "/work/a"
-            ])
-            .unwrap()
-            .command,
-            Some(Commands::Settings {
-                command: SettingsCommands::Reset { key, project: Some(_), .. }
-            }) if key == "default-permission-mode"
-        ));
-    }
-
-    #[test]
-    fn parses_usage_and_data_commands() {
-        assert!(matches!(
-            Cli::try_parse_from(["rustcode", "usage"]).unwrap().command,
-            Some(Commands::Usage {
-                since: None,
-                json: false,
-                pull_requests: false,
-                prices: None
-            })
-        ));
-        assert!(matches!(
-            Cli::try_parse_from(["rustcode", "usage", "--pull-requests"])
-                .unwrap()
-                .command,
-            Some(Commands::Usage {
-                since: None,
-                json: false,
-                pull_requests: true,
-                prices: None
-            })
-        ));
-        assert!(matches!(
-            Cli::try_parse_from(["rustcode", "usage", "--pull-requests", "--prices", "p.toml"])
-                .unwrap()
-                .command,
-            Some(Commands::Usage { pull_requests: true, prices: Some(path), .. })
-                if path == std::path::Path::new("p.toml")
-        ));
-        assert!(
-            Cli::try_parse_from(["rustcode", "usage", "--prices", "p.toml"]).is_err(),
-            "an estimate is only offered per merged pull request"
-        );
-        assert!(
-            Cli::try_parse_from([
-                "rustcode",
-                "usage",
-                "--pull-requests",
-                "--since",
-                "2026-11-01"
-            ])
-            .is_err(),
-            "the report covers every recorded pull request"
-        );
-        assert!(matches!(
-            Cli::try_parse_from(["rustcode", "usage", "--since", "2026-11-01", "--json"])
-                .unwrap()
-                .command,
-            Some(Commands::Usage { since: Some(day), json: true, .. }) if day == "2026-11-01"
-        ));
-        assert!(matches!(
-            Cli::try_parse_from(["rustcode", "data", "schema"])
-                .unwrap()
-                .command,
-            Some(Commands::Data {
-                command: DataCommands::Schema
-            })
-        ));
-        assert!(matches!(
-            Cli::try_parse_from(["rustcode", "data", "query", "SELECT 1", "--json"])
-                .unwrap()
-                .command,
-            Some(Commands::Data {
-                command: DataCommands::Query { sql, json: true }
-            }) if sql == "SELECT 1"
-        ));
-        assert!(
-            Cli::try_parse_from(["rustcode", "data", "query"]).is_err(),
-            "the statement is required"
-        );
-    }
-
-    #[test]
-    fn mcp_list_summary_hides_header_and_environment_values() {
-        let mut server = mcp_add(&[
-            "api",
-            "https://mcp.example.test/mcp",
-            "-H",
-            "Authorization: Bearer hunter2",
-            "-H",
-            "X-Org: acme-secret",
-        ])
-        .unwrap();
-        assert_eq!(
-            mcp_server_summary(&server),
-            "api  http  https://mcp.example.test/mcp  (headers: Authorization, X-Org)"
-        );
-        server.enabled = false;
-        assert!(mcp_server_summary(&server).ends_with("[disabled]"));
-
-        let stdio = mcp_add(&["-e", "API_KEY=hunter2", "files", "--", "npx", "-y", "m"]).unwrap();
-        assert_eq!(
-            mcp_server_summary(&stdio),
-            "files  stdio  npx -y m  (env: API_KEY)"
-        );
-    }
-}
+#[path = "cli_tests.rs"]
+mod tests;
 
 #[cfg(test)]
 mod remote_device_grant_tests {

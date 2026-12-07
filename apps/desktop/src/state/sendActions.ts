@@ -5,6 +5,7 @@
 import { type JsonObject, obj, str } from "../acp/jsonrpc";
 import { Method } from "../acp/types";
 import { inheritedModeOf, permissionModeOf, setPermissionMode } from "./approvals";
+import { noteTyping } from "./autoCompactRun";
 import {
   type ComposeExtras,
   carriesExtras,
@@ -20,9 +21,9 @@ import { answerStatusLocally, linkSteered, queuedLinkDropped } from "./host";
 import { newThreadAccountOn } from "./logins";
 import { parseDelivered } from "./orchestration";
 import { effectiveMode } from "./permissions";
+import { startQueuedPrompt } from "./promptRun";
 import { type PreparedPullBranch, parsePullBranch } from "./pullThread";
 import {
-  nextQueued,
   QUEUE_REASON,
   type QueueReason,
   type SendDecision,
@@ -30,6 +31,7 @@ import {
   sendDecision,
   type TurnState,
 } from "./queue";
+import type { QueuedEdit } from "./queuedEditDrafts";
 import { allowAgentRename, parseRename, RENAME_PROMPT } from "./renameCommand";
 import {
   type AppState,
@@ -41,6 +43,7 @@ import {
   createThread,
   engine,
   errorText,
+  flushDrafts,
   harnessesOn,
   isReportCommand,
   newThreadChoice,
@@ -48,9 +51,9 @@ import {
   projectThreadChoice,
   refreshSessions,
   runPrompt,
+  saveDrafts,
   selectThread,
   setDraft,
-  setExtras,
   setSwitcher,
   startNewThread,
   threadOffline,
@@ -64,9 +67,11 @@ import {
   confirmSteer,
   departQueued,
   dropDeparted,
+  isLoaded,
   isRunning,
   localId,
   messagesAfter,
+  newQueuedPromptId,
   type QueuedPrompt,
   type ThreadState,
   withdrawSteer,
@@ -240,7 +245,7 @@ export async function submit(text: string, extras: ComposeExtras = emptyExtras):
         ...t.queue,
         // The text as it was written: a paste's offset is an offset in it, and the row composes the
         // two when it draws and when the turn runs (`composedText`).
-        { id: localId("queued"), text, extras: carriesExtras(extras) ? extras : undefined },
+        { id: newQueuedPromptId(), text, extras: carriesExtras(extras) ? extras : undefined },
       ],
     }));
     return true;
@@ -256,7 +261,7 @@ export async function submit(text: string, extras: ComposeExtras = emptyExtras):
       ...t,
       queue: [
         ...t.queue,
-        { id: localId("queued"), text, extras: carriesExtras(extras) ? extras : undefined },
+        { id: newQueuedPromptId(), text, extras: carriesExtras(extras) ? extras : undefined },
       ],
     }));
     void resumeQueue(id);
@@ -449,7 +454,7 @@ async function queueMessage(
   }
   updateThread(id, (t) => ({
     ...t,
-    queue: [...t.queue, { id: localId("queued"), text }],
+    queue: [...t.queue, { id: newQueuedPromptId(), text }],
   }));
   toast(QUEUE_REASON[reason]);
   return true;
@@ -466,7 +471,7 @@ async function restartWith(id: string, text: string, extras: ComposeExtras): Pro
     ...t,
     queue: [
       {
-        id: localId("queued"),
+        id: newQueuedPromptId(),
         text,
         extras: carriesExtras(extras) ? extras : undefined,
         restart: true,
@@ -611,6 +616,10 @@ export async function sendQueuedNow(id: string, queuedId: string): Promise<boole
   const thread = get().threads[id];
   const item = thread?.queue.find((q) => q.id === queuedId);
   if (!item || !thread) return false;
+  if (item.dispatchPending) {
+    toast("Resume checks if this message was delivered.");
+    return false;
+  }
   const verdict = sendDecisionFor(thread, item.extras);
   if (verdict.action === "queue") {
     toast(QUEUE_REASON[verdict.reason]);
@@ -648,25 +657,8 @@ function glideAway(id: string, item: QueuedPrompt) {
  * Resume: the first message a stopped or failed turn held starts a turn of its own. The rest follow
  * it, each when the turn before completes; a new message sent meanwhile waits behind them.
  */
-export async function resumeQueue(id: string): Promise<boolean> {
-  const thread = get().threads[id];
-  if (!thread || isRunning(thread)) return false;
-  const next = nextQueued(thread.queue, {});
-  updateThread(id, (t) => ({ ...t, queueHeld: undefined }));
-  if (!next) return false;
-  removeQueued(id, next.id);
-  await runPrompt(id, next.text, next.extras, {
-    fromView: next.fromView,
-    link: next.link,
-    sender: next.from,
-    resumeLinks: next.resume,
-    wake: next.wake,
-    wakeLinks: next.wakeLinks,
-    wakeAsking: next.wakeAsking,
-    // A resumed row is the app's, not the user's: the thread stays where it was in the sidebar.
-    automatic: next.resume !== undefined,
-  });
-  return true;
+export function resumeQueue(id: string): Promise<boolean> {
+  return startQueuedPrompt(id, true);
 }
 
 /**
@@ -675,58 +667,76 @@ export async function resumeQueue(id: string): Promise<boolean> {
  * edit ends. A message another thread sent cannot be edited: sending it again would lose its link.
  */
 export function startQueuedEdit(id: string, queuedId: string): boolean {
-  const item = get().threads[id]?.queue.find((q) => q.id === queuedId);
-  if (!item || item.link || item.wake) return false;
-  const before = { text: get().drafts[id] ?? "", extras: get().extras[id] ?? emptyExtras };
-  set({ queuedEdit: { threadId: id, queuedId, ...before } });
-  setDraft(id, item.text);
-  setExtras(id, () => item.extras ?? emptyExtras);
+  const state = get();
+  const item = state.threads[id]?.queue.find((q) => q.id === queuedId);
+  if (!item || item.link || item.wake || item.dispatchPending) return false;
+  const open = state.queuedEdits[id];
+  if (state.editing[id] || (open && open.queuedId !== queuedId)) {
+    toast("Save or cancel the current edit first");
+    return false;
+  }
+  if (!open) writeQueuedEdit(id, { queuedId, text: item.text, extras: item.extras ?? emptyExtras });
   return true;
 }
 
-/** ⏎ or the check button on a queued message being edited: saved where it waits, never sent. */
-export function saveQueuedEdit(): boolean {
-  const edit = get().queuedEdit;
-  if (!edit) return false;
-  updateQueued(edit.threadId, edit.queuedId, get().drafts[edit.threadId] ?? "", get().extras[edit.threadId]);
-  restoreComposer(edit);
-  return true;
+function writeQueuedEdit(id: string, edit: QueuedEdit) {
+  const { [id]: _previous, ...other } = get().queuedEdits;
+  set({ queuedEdits: { ...other, [id]: edit } });
+  noteTyping(id);
+  saveDrafts();
+}
+
+export function setQueuedEditText(id: string, queuedId: string, text: string) {
+  const edit = get().queuedEdits[id];
+  if (edit?.queuedId === queuedId && edit.text !== text) writeQueuedEdit(id, { ...edit, text });
+}
+
+export function setQueuedEditExtras(
+  id: string,
+  queuedId: string,
+  change: (extras: ComposeExtras) => ComposeExtras,
+) {
+  const edit = get().queuedEdits[id];
+  if (edit?.queuedId === queuedId) writeQueuedEdit(id, { ...edit, extras: change(edit.extras) });
+}
+
+export function saveQueuedEdit(id: string, asNew = false): boolean {
+  const state = get();
+  const edit = state.queuedEdits[id];
+  const thread = state.threads[id];
+  if (!edit || !isLoaded(thread)) return false;
+  const original = thread.queue.find((item) => item.id === edit.queuedId);
+  if (original?.dispatchPending) {
+    toast("Check delivery before changing this queued message.");
+    return false;
+  }
+  if (original) {
+    updateQueued(id, edit.queuedId, edit.text, edit.extras);
+  } else {
+    if (!asNew || (!edit.text.trim() && !hasExtras(edit.extras))) return false;
+    updateThread(id, (t) => ({
+      ...t,
+      queueHeld: t.queueHeld || !isRunning(t),
+      queue: [...t.queue, { id: newQueuedPromptId(), text: edit.text, extras: edit.extras }],
+    }));
+  }
+  return cancelQueuedEdit(id);
 }
 
 /** Esc or Cancel: the queued message stays as it was, and the composer gets its own message back. */
-export function cancelQueuedEdit(): boolean {
-  const edit = get().queuedEdit;
+export function cancelQueuedEdit(id: string): boolean {
+  const { [id]: edit, ...queuedEdits } = get().queuedEdits;
   if (!edit) return false;
-  restoreComposer(edit);
+  set({ queuedEdits });
+  saveDrafts();
+  flushDrafts();
   return true;
-}
-
-/**
- * The item left the queue while it was being edited (it started, or was removed): the edit ends. What
- * was typed stays in the composer when it was empty before the edit, and is dropped when it was not.
- */
-export function endQueuedEdit(): void {
-  const edit = get().queuedEdit;
-  if (!edit) return;
-  if (!edit.text.trim() && !hasExtras(edit.extras)) {
-    set({ queuedEdit: null });
-    return;
-  }
-  restoreComposer(edit);
-}
-
-function restoreComposer(edit: NonNullable<AppState["queuedEdit"]>): void {
-  set({ queuedEdit: null });
-  setDraft(edit.threadId, edit.text);
-  setExtras(edit.threadId, () => edit.extras);
 }
 
 export function removeQueued(id: string, queuedId: string) {
   const link = get().threads[id]?.queue.find((q) => q.id === queuedId)?.link;
   updateThread(id, (t) => ({ ...t, queue: t.queue.filter((q) => q.id !== queuedId) }));
   if (link) queuedLinkDropped(link);
-  // Editing a message that just left the queue (it started, or it was removed): the edit ends.
-  if (get().queuedEdit?.queuedId === queuedId) endQueuedEdit();
 }
 
 /** A queued message edited where it waits; its attachments are replaced with the composer's. */
@@ -734,7 +744,7 @@ export function updateQueued(id: string, queuedId: string, text: string, extras?
   const trimmed = text.trim();
   updateThread(id, (t) => {
     const item = t.queue.find((q) => q.id === queuedId);
-    if (!item) return t;
+    if (!item || item.dispatchPending) return t;
     const next = extras ?? item.extras;
     // Its attachments stay; one with attachments survives an emptied text. The text is kept as it
     // was written, since a paste is spliced at its offset when the message is composed.
@@ -751,7 +761,14 @@ export function moveQueued(id: string, queuedId: string, by: -1 | 1) {
   updateThread(id, (t) => {
     const at = t.queue.findIndex((q) => q.id === queuedId);
     const to = at + by;
-    if (at < 0 || to < 0 || to >= t.queue.length) return t;
+    if (
+      at < 0 ||
+      to < 0 ||
+      to >= t.queue.length ||
+      t.queue[at]?.dispatchPending ||
+      t.queue[to]?.dispatchPending
+    )
+      return t;
     const queue = t.queue.slice();
     [queue[at], queue[to]] = [queue[to]!, queue[at]!];
     return { ...t, queue };

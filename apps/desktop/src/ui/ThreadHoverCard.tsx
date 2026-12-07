@@ -6,14 +6,15 @@
 // Escape or the moment its row is dragged (ui/sidebarDrag.tsx); the timing is the
 // one every tooltip shares (lib/hover.ts).
 
-import { HoverCard } from "radix-ui";
+import { Tooltip } from "radix-ui";
 import { type ReactNode, useEffect, useMemo } from "react";
 import { displayPath, type SessionSummary } from "../acp/types";
 import { useHoverTip } from "../lib/hover";
-import { lastWords, messageTime, type TranscriptItem } from "../state/thread";
+import { useApp } from "../state/store";
+import { lastWords, messageTime } from "../state/thread";
 import { Folder, GitBranch, Laptop, MessageSquare } from "./icons";
 import { ProjectMark } from "./ProjectMark";
-import { cx, surfaceCollisionPadding, tipSurface } from "./primitives";
+import { composeTipTrigger, cx, surfaceCollisionPadding, TipAnchor, tipSurface } from "./primitives";
 
 /** One line of the card: a mark, then what it says. */
 function Line({ children, className }: { children: ReactNode; className?: string }) {
@@ -33,7 +34,6 @@ export function ThreadHoverCard({
   branch: rowBranch,
   status,
   now,
-  items,
   disabled,
   children,
 }: {
@@ -47,12 +47,10 @@ export function ThreadHoverCard({
   model?: string;
   /** The branch the row read (a worktree's, else the checkout's), over the worktree's own. */
   branch?: string;
-  /** What the row's own chip says (`Working`, `Needs you`…), or that it is idle. */
-  status: string;
+  /** What the row's own chip says (`Working 1:57`, `Needs you`…), or that it is idle. */
+  status: ReactNode;
   /** The list's clock, so the card's age matches the rows'. */
   now: number;
-  /** The thread's transcript, when this window has read it: the card quotes its last words. */
-  items?: readonly TranscriptItem[];
   /** A row being dragged shows no card. */
   disabled?: boolean;
   children: ReactNode;
@@ -65,66 +63,108 @@ export function ThreadHoverCard({
     if (disabled) dismiss();
   }, [disabled, dismiss]);
   // The words are only worth reading out while the card is on screen.
+  const items = useApp((s) => (open ? s.threads[session.id]?.items : undefined));
   const words = useMemo(() => (open ? lastWords(items) : undefined), [open, items]);
   const branch = rowBranch || session.worktree?.branch;
   const said = [harness, model].filter(Boolean).join(" · ");
+  const anchor = open ? tip.triggerRef.current : null;
   return (
-    <HoverCard.Root open={open}>
-      <HoverCard.Trigger asChild {...tip.triggerProps}>
-        {children}
-      </HoverCard.Trigger>
-      <HoverCard.Portal>
-        <HoverCard.Content
-          side="right"
-          align="start"
-          sideOffset={6}
-          collisionPadding={surfaceCollisionPadding}
-          role="group"
-          aria-label={`About ${session.title || "this thread"}`}
-          // A preview: the pointer goes through it to whatever is behind, so it never
-          // takes a press meant for the transcript beside the sidebar.
-          className={cx(tipSurface, "pointer-events-none z-40 flex w-[292px] flex-col gap-2 p-3")}
-        >
-          <span className="min-w-0 truncate font-medium text-body text-fg">
-            {session.title || "New thread"}
-          </span>
-          <span className="flex min-w-0 flex-col gap-1">
-            <Line>
-              <ProjectMark name={project} />
-              <span className="min-w-0 truncate">{project}</span>
-            </Line>
-            {machine && (
-              <Line>
-                <Laptop size={12} className="shrink-0" />
-                <span className="min-w-0 truncate">Runs on {machine}</span>
-              </Line>
-            )}
-            {said && <Line>{said}</Line>}
-            <Line>
-              <span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden />
-              <span>{status}</span>
-              <span className="text-fg-faint">·</span>
-              <span className="truncate">{messageTime(session.updatedAt, now)}</span>
-            </Line>
-            {branch && (
-              <Line>
-                <GitBranch size={12} className="shrink-0" />
-                <span className="min-w-0 truncate font-mono text-[10px]">{branch}</span>
-              </Line>
-            )}
-            <Line>
-              <Folder size={12} className="shrink-0" />
-              <span className="min-w-0 truncate font-mono text-[10px]">{displayPath(session.cwd)}</span>
-            </Line>
-          </span>
-          {words && (
-            <span className="flex min-w-0 items-start gap-1.5 border-border border-t pt-2 text-fg-muted text-sub">
-              <MessageSquare size={12} className="mt-[3px] shrink-0" />
-              <span className="line-clamp-3 min-w-0">{words}</span>
-            </span>
-          )}
-        </HoverCard.Content>
-      </HoverCard.Portal>
-    </HoverCard.Root>
+    <>
+      {composeTipTrigger(children, tip.triggerProps)}
+      {anchor?.isConnected && (
+        <Tooltip.Root open disableHoverableContent>
+          <Tooltip.Trigger asChild>
+            <TipAnchor el={anchor} />
+          </Tooltip.Trigger>
+          <Tooltip.Portal>
+            <Tooltip.Content
+              side="right"
+              align="start"
+              sideOffset={6}
+              collisionPadding={surfaceCollisionPadding}
+              role="group"
+              aria-label={`About ${session.title || "this thread"}`}
+              className={cx(
+                tipSurface,
+                "pointer-events-none z-40 flex max-h-72 w-[292px] flex-col gap-2 overflow-hidden p-3",
+              )}
+            >
+              <CardBody
+                session={session}
+                project={project}
+                machine={machine}
+                said={said}
+                status={status}
+                now={now}
+                branch={branch}
+                words={words}
+              />
+            </Tooltip.Content>
+          </Tooltip.Portal>
+        </Tooltip.Root>
+      )}
+    </>
+  );
+}
+
+/** What the card says, drawn only while the card is open. */
+function CardBody({
+  session,
+  project,
+  machine,
+  said,
+  status,
+  now,
+  branch,
+  words,
+}: {
+  session: SessionSummary;
+  project: string;
+  machine?: string;
+  said: string;
+  status: ReactNode;
+  now: number;
+  branch?: string;
+  words?: string;
+}) {
+  return (
+    <>
+      <span className="min-w-0 truncate font-medium text-body text-fg">{session.title || "New thread"}</span>
+      <span className="flex min-w-0 flex-col gap-1">
+        <Line>
+          <ProjectMark name={project} />
+          <span className="min-w-0 truncate">{project}</span>
+        </Line>
+        {machine && (
+          <Line>
+            <Laptop size={12} className="shrink-0" />
+            <span className="min-w-0 truncate">Runs on {machine}</span>
+          </Line>
+        )}
+        {said && <Line>{said}</Line>}
+        <Line>
+          <span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden />
+          <span>{status}</span>
+          <span className="text-fg-faint">·</span>
+          <span className="truncate">{messageTime(session.updatedAt, now)}</span>
+        </Line>
+        {branch && (
+          <Line>
+            <GitBranch size={12} className="shrink-0" />
+            <span className="min-w-0 truncate font-mono text-[10px]">{branch}</span>
+          </Line>
+        )}
+        <Line>
+          <Folder size={12} className="shrink-0" />
+          <span className="min-w-0 truncate font-mono text-[10px]">{displayPath(session.cwd)}</span>
+        </Line>
+      </span>
+      {words && (
+        <span className="flex min-w-0 items-start gap-1.5 border-border border-t pt-2 text-fg-muted text-sub">
+          <MessageSquare size={12} className="mt-[3px] shrink-0" />
+          <span className="line-clamp-3 min-w-0">{words}</span>
+        </span>
+      )}
+    </>
   );
 }

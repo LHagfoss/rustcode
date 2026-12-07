@@ -76,9 +76,9 @@ to one short line: status goes in its tint, size or effort in its badge.
   `:: term` and `:: code lang`, lines as written
 - `:: actions` `- Label | message` (follow-up chips; the message is sent as the user)
 - `:: form Message | Button` then fields: `- select name | Label | 7d, *30d` (`*`
-  preselects), `choice` (segmented), `text|number|date name | Label | placeholder`,
+  preselects), `choice` (single answer), `multi` (several answers, each starred option is preselected), `text|number|date name | Label | placeholder`,
   `check name | Label`, `range name | Label | 0-100 = 40`. Sends Message, then
-  `name: value` lines.
+  `name: value` lines. Choice, select and multi fields include a free-text Other field.
 - `:: sources` `- Title | url`, last
 
 No network, imports or storage; a link opens in the browser, never in the
@@ -115,7 +115,16 @@ a `.rc-card`.
 
 From a script: `window.rustcode?.send(text, context?)` only in a click or key
 press (`context`, an object, follows as a JSON fence), `copy(text)`, `theme`,
-`onThemeChange(callback)`. Older apps have no runtime, so fall back:
+`onThemeChange(callback)`.
+
+Live data, no network: the app reads RustCode's data store for the view and
+refreshes it only while the reader can see it (at most once a second).
+`<span class="rc-num" data-rc-live="SELECT count(*) FROM turns" data-rc-every="2">`
+shows the first value; `<table class="rc-table" data-rc-live="SQL">` fills
+in columns and rows. From a script, `rustcode.live("query", { sql, limit },
+(data, error) => …, ms)` returns a stop function, `rustcode.read(source,
+params)` a promise; `"usage"` takes `{ groupBy, since }` like `thread_usage`.
+`data` is `{ columns, rows, truncated }` for a query. Older apps have no runtime, so fall back:
 `window.rustcode?.send(...)`, `var(--rc-muted, GrayText)`.
 
 ## Dashboard (numbers, trends)

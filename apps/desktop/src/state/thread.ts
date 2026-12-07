@@ -160,6 +160,8 @@ export type TranscriptItem =
       from: string;
       to: string;
       model?: string;
+      fromAccount?: string;
+      toAccount?: string;
       fromMachine?: string;
       toMachine?: string;
       resumedNative?: boolean;
@@ -279,6 +281,7 @@ export function questionItem(
 
 export interface QueuedPrompt {
   id: string;
+  dispatchPending?: boolean;
   text: string;
   extras?: ComposeExtras;
   fromView?: boolean;
@@ -416,6 +419,7 @@ export interface ThreadState {
   configOptions: ConfigOption[];
   permissions: PermissionRequest[];
   queue: QueuedPrompt[];
+  queueDispatch?: QueuedPrompt;
   /** A stopped or failed turn left the queue waiting: it keeps its order until Resume starts it. */
   queueHeld?: boolean;
   /**
@@ -456,7 +460,12 @@ export interface ThreadState {
 
 export type ThreadLoad =
   | { phase: "idle" }
-  | { phase: "loading" }
+  /**
+   * `shown` is the copy the chat keeps drawing while the replay arrives: a thread read again after
+   * its machine reconnected stays on screen, where it was scrolled, instead of turning into a
+   * skeleton until the machine has sent all of it.
+   */
+  | { phase: "loading"; shown?: ThreadState }
   | { phase: "loaded" }
   | { phase: "failed"; error: string };
 
@@ -466,11 +475,21 @@ export const isLoaded = (
 export const isLoading = (
   thread: ThreadState | undefined,
 ): thread is ThreadState & { load: { phase: "loading" } } => thread?.load.phase === "loading";
+/** The copy to draw while a thread that was on screen is read again, if it is being read again. */
+export const shownWhileLoading = (thread: ThreadState | undefined): ThreadState | undefined =>
+  thread?.load.phase === "loading" ? thread.load.shown : undefined;
+
 export const openError = (thread: ThreadState | undefined): string | undefined =>
   thread?.load.phase === "failed" ? thread.load.error : undefined;
 
 let counter = 0;
 export const localId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${(++counter).toString(36)}`;
+
+export function newQueuedPromptId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  const suffix = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `queued-${suffix}`;
+}
 
 export function emptyThread(id: string, cwd: string, title?: string): ThreadState {
   return {
@@ -825,6 +844,8 @@ export function applyUpdate(state: ThreadState, update: SessionUpdate, now = Dat
             from: update.from,
             to: update.to,
             model: update.model,
+            fromAccount: update.fromAccount,
+            toAccount: update.toAccount,
             ...(update.fromMachine ? { fromMachine: update.fromMachine } : {}),
             ...(update.toMachine ? { toMachine: update.toMachine } : {}),
             ...(update.resumedNative ? { resumedNative: update.resumedNative } : {}),
@@ -886,6 +907,36 @@ function startTurn(state: ThreadState, kind: TurnKind, now: number, usage: TurnU
  */
 export function endTurn(state: ThreadState): ThreadState {
   return state.turn === undefined ? state : { ...state, turn: undefined };
+}
+
+/**
+ * The connection to the machine running this thread's turn went away (this computer slept, the
+ * network dropped). That says nothing about the turn, so it gets no footer and no error: the thread
+ * says what is known, and the machine's own replay takes its place when it is back.
+ */
+export function disconnectTurn(
+  state: ThreadState,
+  machine: string | undefined,
+  now = Date.now(),
+): ThreadState {
+  if (!state.turn) return state;
+  const settled = endTurn(settleEveryWait(state, now));
+  return appendNotice(
+    {
+      ...settled,
+      items: finishAllThoughts(settled.items, now),
+      pendingTurn: undefined,
+      permissions: [],
+      enginePhase: undefined,
+    },
+    `Disconnected from ${machine ?? "the machine"}. A turn running there does not need this computer: the thread catches up when it reconnects.`,
+  );
+}
+
+/** A loaded thread whose engine said a turn runs on it takes that turn up, timed from its start. */
+export function rejoinTurn(state: ThreadState): ThreadState {
+  if (state.turn || !state.enginePhase) return state;
+  return startTurn(state, "rejoined", state.enginePhase.startedAt, usageBaseline(state));
 }
 
 /**
@@ -1235,7 +1286,7 @@ export function requeueSteers(state: ThreadState, unused: string[]): ThreadState
     items,
     // A note whose message went back to the queue took effect nowhere: it goes with it.
     steers: state.steers.filter((note) => !dropped.includes(note.id)),
-    queue: [...unused.map((text) => ({ id: localId("queued"), text })), ...state.queue],
+    queue: [...unused.map((text) => ({ id: newQueuedPromptId(), text })), ...state.queue],
   };
 }
 

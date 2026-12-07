@@ -4,6 +4,7 @@
 import { describe, expect, test } from "bun:test";
 import type { UsagePlan, UsageReport, UsageRow } from "../acp/rustcode";
 import {
+  coverageLine,
   groupMergedPlans,
   mergeUsagePlans,
   mergeUsageReports,
@@ -20,21 +21,21 @@ const row = (over: Partial<UsageRow> = {}): UsageRow => ({
   ...over,
 });
 
-const report = (groupBy: string, rows: UsageRow[], over: Partial<UsageReport> = {}): UsageReport => ({
-  groupBy,
-  rows,
-  totals: rows.reduce(
-    (sum, one) => ({
-      ...sum,
-      turns: sum.turns + one.turns,
-      input: (sum.input ?? 0) + (one.input ?? 0),
-    }),
-    emptyTotals(),
-  ),
-  truncated: false,
-  parentsReported: true,
-  ...over,
-});
+const report = (groupBy: string, rows: UsageRow[], over: Partial<UsageReport> = {}): UsageReport => {
+  const totals = emptyTotals();
+  for (const one of rows) {
+    totals.turns += one.turns;
+    totals.input = (totals.input ?? 0) + (one.input ?? 0);
+  }
+  return {
+    groupBy,
+    rows,
+    totals,
+    truncated: false,
+    parentsReported: true,
+    ...over,
+  };
+};
 
 describe("scopeHosts", () => {
   test("all reads this computer first, then each connected machine", () => {
@@ -466,5 +467,98 @@ describe("mergeUsagePlans", () => {
       expect(merged[0]!.winnerHost).toBe("");
       expect(merged[0]!.plan.windows[0]?.usedPercent).toBe(97);
     }
+  });
+});
+
+describe("a merged report keeps the machines it added up", () => {
+  test("it carries each store that answered and each that did not, by host", () => {
+    const report = (turns: number): UsageReport => ({
+      groupBy: "model",
+      rows: [row({ harness: "codex", turns, model: "gpt" })],
+      totals: { ...emptyTotals(), turns },
+      truncated: false,
+      parentsReported: false,
+    });
+    const merged = mergeUsageReports(
+      [
+        { host: "", report: report(2) },
+        { host: "vps", report: report(3) },
+      ],
+      [{ host: "mac", reason: "its store refused the read" }],
+    );
+    expect(merged.totals.turns).toBe(5);
+    expect(merged.coverage).toEqual({
+      covered: ["", "vps"],
+      missing: [{ host: "mac", reason: "its store refused the read" }],
+    });
+  });
+
+  test("this computer's numbers alone still say which machine is missing", () => {
+    const one = report("model", [row({ model: "gpt", turns: 2 })]);
+    const merged = mergeUsageReports(
+      [{ host: "", report: one }],
+      [{ host: "mac", reason: "that machine is not connected" }],
+    );
+    expect(merged.totals.turns).toBe(2);
+    expect(merged.coverage).toEqual({
+      covered: [""],
+      missing: [{ host: "mac", reason: "that machine is not connected" }],
+    });
+  });
+});
+
+describe("what a fleet figure covers", () => {
+  const name = (host: string) => ({ "": "this computer", vps: "Lagos VPS", mac: "Mac" })[host] ?? host;
+
+  test("a figure that read every machine says nothing, because nothing is missing", () => {
+    expect(coverageLine({ covered: ["", "vps"], missing: [], paired: ["vps"], name })).toBeNull();
+  });
+
+  test("a paired machine that did not answer is named, with the reason its numbers are absent", () => {
+    expect(
+      coverageLine({
+        covered: ["", "vps"],
+        missing: [{ host: "mac", reason: "that machine is not connected" }],
+        paired: ["vps", "mac"],
+        name,
+      }),
+    ).toBe("Covers this computer and Lagos VPS. Mac is not included: it is not connected.");
+  });
+
+  test("a machine in scope that never answered is uncovered rather than counted as idle", () => {
+    expect(coverageLine({ covered: ["vps"], missing: [], paired: ["vps", "mac"], name })).toBe(
+      "Covers Lagos VPS. Mac is not included: it is not connected.",
+    );
+  });
+
+  test("an older RustCode that cannot report usage is named once, without the protocol method", () => {
+    expect(
+      coverageLine({
+        covered: [""],
+        missing: [{ host: "mac", reason: "Lars's Linux box does not answer _rustcode/data/usage." }],
+        paired: ["mac"],
+        name: (host) => (host === "mac" ? "Lars's Linux box" : "this computer"),
+      }),
+    ).toBe(
+      "Covers this computer. Lars's Linux box is not included: it runs a RustCode version that cannot report usage.",
+    );
+  });
+
+  test("a machine that timed out says so, and an unexplained failure stays plain", () => {
+    expect(
+      coverageLine({
+        covered: [""],
+        missing: [{ host: "mac", reason: "request timed out" }],
+        paired: ["mac"],
+        name,
+      }),
+    ).toBe("Covers this computer. Mac is not included: it did not answer in time.");
+    expect(
+      coverageLine({ covered: [""], missing: [{ host: "mac", reason: "boom" }], paired: ["mac"], name }),
+    ).toBe("Covers this computer. Mac is not included: it did not answer.");
+  });
+
+  test("one machine in scope leaves the rest of the fleet out of the sentence", () => {
+    expect(coverageLine({ covered: ["vps"], missing: [], paired: ["vps"], name })).toBeNull();
   });
 });

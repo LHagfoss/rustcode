@@ -1,4 +1,4 @@
-import type { Json, JsonObject } from "./jsonrpc";
+import { type Json, type JsonObject, str } from "./jsonrpc";
 import { APP_PATCH, COMPOSER_PATCH, LOGIN_PATCH, type MockWorktree } from "./mockSeeds";
 
 // The mock's git: canned changes, per-worktree status, and the QR rows of a pairing code.
@@ -15,6 +15,50 @@ export function mockGitChanges(cwd: string, base?: string): JsonObject {
     diff += `diff --git a/src/ui/LoginForm.tsx b/src/ui/LoginForm.tsx\nnew file mode 100644\n--- /dev/null\n+++ b/src/ui/LoginForm.tsx\n${LOGIN_PATCH}\n`;
   }
   return { branch: cwd.includes("worktrees") ? "feat/login-form" : "main", files, diff };
+}
+
+/** Canned `git_commits` for a worktree branch: two commits of the agent's and a merge of main. */
+export function mockGitCommits(): JsonObject[] {
+  const now = Math.floor(Date.now() / 1000);
+  return [
+    {
+      sha: "c3d4e5f60718293a4b5c6d7e8f9012345678abcd",
+      subject: "Merge branch 'main' into feat/login-form",
+      author: "Agent",
+      time: now - 600,
+      parents: 2,
+    },
+    {
+      sha: "b2c3d4e5f60718293a4b5c6d7e8f9012345678ab",
+      subject: "Add the login form",
+      author: "Agent",
+      time: now - 1800,
+      parents: 1,
+    },
+    {
+      sha: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+      subject: "Keep the composer's focus ring after sending",
+      author: "Agent",
+      time: now - 3600,
+      parents: 1,
+    },
+  ];
+}
+
+/** Canned `git_commit_changes`: each mock commit holds one of the branch's files. */
+export function mockGitCommitChanges(sha: string): JsonObject {
+  const all = mockGitChanges("/worktrees/mock", "main");
+  const pick = sha.startsWith("b2")
+    ? "src/ui/LoginForm.tsx"
+    : sha.startsWith("a1")
+      ? "src/ui/Composer.tsx"
+      : "src/app.ts";
+  const files = (all.files as JsonObject[]).filter((f) => f.path === pick);
+  const diff = String(all.diff)
+    .split(/(?=^diff --git )/m)
+    .filter((part) => part.startsWith(`diff --git a/${pick} `))
+    .join("");
+  return { files, diff };
 }
 
 /**
@@ -60,7 +104,7 @@ export interface MockGit {
   ahead: number;
   behind: number;
   hasRemote: boolean;
-  files: { path: string; status: string }[];
+  files: { path: string; status: string; staged: boolean; unstaged: boolean }[];
 }
 
 const mockGitStates = new Map<string, MockGit>();
@@ -82,7 +126,13 @@ export function mockGit(threads: readonly { worktree?: MockWorktree }[], path: s
         ahead: worktree.ahead,
         behind: worktree.behind,
         hasRemote: true,
-        files: worktree.dirty ? [{ path: "src/app.ts", status: "M" }] : [],
+        files: worktree.dirty
+          ? [
+              { path: "src/app.ts", status: "M", staged: false, unstaged: true },
+              { path: "src/ui/Composer.tsx", status: "M", staged: false, unstaged: true },
+              { path: "src/ui/LoginForm.tsx", status: "A", staged: false, unstaged: true },
+            ]
+          : [],
       }
     : {
         branch: "feat/desktop-git-actions",
@@ -93,11 +143,62 @@ export function mockGit(threads: readonly { worktree?: MockWorktree }[], path: s
         behind: 0,
         hasRemote: true,
         files: [
-          { path: "apps/desktop/src/ui/GitActions.tsx", status: "A" },
-          { path: "apps/desktop/src/ui/ChatView.tsx", status: "M" },
-          { path: "docs/desktop.md", status: "M" },
+          { path: "src/app.ts", status: "M", staged: true, unstaged: false },
+          { path: "src/ui/Composer.tsx", status: "M", staged: false, unstaged: true },
         ],
       };
   mockGitStates.set(path, state);
   return state;
+}
+
+/** Runs one canned `_rustcode/git/run` action against the folder's mock git state. */
+export function mockGitRun(threads: readonly { worktree?: MockWorktree }[], params: JsonObject): Json {
+  const path = str(params.path) ?? "";
+  const git = mockGit(threads, path);
+  const action = str(params.action);
+  if (
+    (action === "commit" || action === "commit_push") &&
+    git.onDefault &&
+    !params.newBranch &&
+    !params.allowDefaultBranch
+  )
+    throw Object.assign(new Error("default_branch"), {
+      code: -32602,
+      data: {
+        reason: "default_branch",
+        message: `This commits to ${git.branch}. Confirm it, or commit to a new branch.`,
+      },
+    });
+  if (action === "stage" || action === "unstage") {
+    const picked = new Set(Array.isArray(params.files) ? params.files.map(String) : []);
+    const all = picked.size === 0;
+    const staging = action === "stage";
+    git.files = git.files.map((f) =>
+      all || picked.has(f.path) ? { ...f, staged: staging, unstaged: !staging } : f,
+    );
+    return { action, output: "", url: null, state: git } as unknown as Json;
+  }
+  if (action === "commit" || action === "commit_push") {
+    const picked = new Set(Array.isArray(params.files) ? params.files : []);
+    if (str(params.newBranch))
+      Object.assign(git, { branch: str(params.newBranch), onDefault: false, upstream: null });
+    if (params.stagedOnly === true) {
+      git.files = git.files.flatMap((f) => (f.staged ? (f.unstaged ? [{ ...f, staged: false }] : []) : [f]));
+    } else {
+      git.files = git.files.filter((f) => !picked.has(f.path));
+    }
+    git.ahead += 1;
+  }
+  if (action === "push" || action === "commit_push") {
+    git.upstream = `origin/${git.branch}`;
+    git.ahead = 0;
+  }
+  if (action === "pull") git.behind = 0;
+  let url: string | null = null;
+  if (action === "create_pr") {
+    git.upstream = `origin/${git.branch}`;
+    git.ahead = 0;
+    url = "https://github.com/LHagfoss/rustcode/pull/4242";
+  }
+  return { action, output: "", url, state: git } as unknown as Json;
 }

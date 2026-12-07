@@ -2,7 +2,7 @@
 import type { JsonObject } from "./jsonrpc";
 import { MockEngine } from "./mock";
 import type { MockOptions } from "./mockFixtures";
-import { mockGitChanges } from "./mockGit";
+import { mockGitChanges, mockGitCommitChanges, mockGitCommits } from "./mockGit";
 import {
   mockDiscovery,
   mockIsPublic,
@@ -71,27 +71,40 @@ export class MockTransport implements Transport {
 
   async start(onEvent: (event: TransportEvent) => void): Promise<void> {
     this.onEvent = onEvent;
+    const previous = this.crashedEngine;
+    this.crashedEngine = null;
     this.engine = new MockEngine(
       (line) => queueMicrotask(() => onEvent({ type: "line", line })),
       this.options,
     );
+    if (previous) this.engine.adoptThreads(previous);
     if (this.options.bootMs) await new Promise((r) => setTimeout(r, this.options.bootMs));
     this.startedAt = Date.now();
     for (const line of MOCK_SERVER_LOG) onEvent({ type: "log", line });
     onEvent({ type: "open", engine: "mock" });
+    Object.assign(globalThis, { __mockEngine: { crash: () => this.crash() } });
     const crash = this.options.crashAfterMs;
     if (crash && !this.crashed) {
       this.crashed = true;
-      setTimeout(() => {
-        const reason = "The server was stopped by signal 9.";
-        this.lastExit = { code: null, signal: 9, atMs: Date.now(), reason, expected: false };
-        this.crashRestarts += 1;
-        onEvent({ type: "closed", reason });
-        void this.start(onEvent);
-      }, crash);
+      setTimeout(() => this.crash(), crash);
     }
   }
   private crashed = false;
+
+  /** The engine dies as if killed, and the shell starts it again, as `src-tauri/src/engine.rs` does. */
+  private crash(): void {
+    const onEvent = this.onEvent;
+    if (!onEvent) return;
+    const reason = "The server was stopped by signal 9.";
+    this.lastExit = { code: null, signal: 9, atMs: Date.now(), reason, expected: false };
+    this.crashRestarts += 1;
+    this.crashedEngine = this.engine;
+    onEvent({ type: "closed", reason });
+    void this.start(onEvent);
+  }
+
+  /** The engine that crashed, whose saved threads the next one starts with. */
+  private crashedEngine: MockEngine | null = null;
   /** What Settings › Diagnostics reads of the process (`server_status`). */
   private startedAt = Date.now();
   private crashRestarts = 0;
@@ -162,6 +175,13 @@ export class MockTransport implements Transport {
       return { ...paired, state: "connecting" };
     }
     if (command === "machines_ssh_progress") return { running: this.sshRunning, steps: this.sshSteps };
+    if (command === "machines_ssh_hosts") {
+      return [
+        { alias: "dev-vps", hostname: "100.64.0.18", user: "lucas", port: null },
+        { alias: "gpu-box", hostname: "gpu.tailnet.ts.net", user: "root", port: 2222 },
+        { alias: "staging", hostname: "10.0.1.40", user: "deploy", port: null },
+      ];
+    }
     if (command === "machines_connect_ssh") {
       // Steps tick off over a few seconds. A host with "denied" in it fails to sign in, one with
       // "novpn" is reached over SSH but not on RustCode's port.
@@ -271,6 +291,7 @@ export class MockTransport implements Transport {
       return mockServerService(true);
     }
     if (command === "server_link_path") return mockServerService(this.serverInstalled);
+    if (command === "server_service_restart") return mockServerService(this.serverInstalled);
     if (command === "hub_status") return this.hubStatus();
     if (command === "hub_set") {
       if (args.action === "on" || args.action === "off") this.hub.hub = args.action === "on";
@@ -317,7 +338,12 @@ export class MockTransport implements Transport {
       return null;
     }
     // A machine's own channel is opened in process (`MachineTransport` hands it a MockMachine).
-    if (command === "machine_connect" || command === "machine_send" || command === "machine_disconnect") {
+    if (
+      command === "machine_connect" ||
+      command === "machine_send" ||
+      command === "machine_disconnect" ||
+      command === "machine_detach"
+    ) {
       const machine = this.machineList.find((saved) => saved.id === String(args.id));
       return { connected: machine?.state !== "offline" && machine?.state !== "needsPairing" };
     }
@@ -352,6 +378,8 @@ export class MockTransport implements Transport {
     if (command === "thread_user_titled") return this.engine?.userTitled.has(String(args.id)) ?? false;
     if (command === "thread_trash") return this.engine?.trashThread(String(args.id));
     if (command === "project_files") return MOCK_PROJECT_FILES;
+    if (command === "git_commits") return mockGitCommits();
+    if (command === "git_commit_changes") return mockGitCommitChanges(String(args.sha));
     if (command === "git_changes") {
       const changes = mockGitChanges(String(args.cwd), args.base ? String(args.base) : undefined);
       // The summary the panel's counts read leaves the diff body out, as the shell does.
@@ -367,7 +395,7 @@ export class MockTransport implements Transport {
     if (command === "thread_image") {
       // Canned fixtures only: the actual filesystem policy lives in native.rs.
       const path = String(args.path);
-      if (path === "/Users/you/Private/screenshot.png")
+      if (path === "/Users/you/Private/screenshot.png" && !args.outside)
         throw new Error("Outside the thread, project, worktree and temporary folders.");
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="200" viewBox="0 0 480 200"><rect width="480" height="200" rx="12" fill="#18181a"/><polyline fill="none" stroke="#93a3e8" stroke-width="3" points="20,180 80,170 140,150 200,110 260,40 320,40 380,40 440,40"/><text x="20" y="28" fill="#a1a1a1" font-family="-apple-system" font-size="14">${path}</text></svg>`;
       return { name: path.split("/").pop(), mimeType: "image/svg+xml", data: btoa(svg) };

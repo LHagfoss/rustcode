@@ -1,3 +1,5 @@
+import { pressFocusesField } from "../lib/composerFocus";
+import { focusReturn } from "../lib/focusReturn";
 import { formatBinding } from "../lib/keys";
 import { primaryModifier } from "../lib/platform";
 
@@ -10,12 +12,23 @@ import { primaryModifier } from "../lib/platform";
 // not the message. What waits for the thread is not here: queued messages are rows at the end of the transcript
 // (ui/QueuedMessages.tsx), and one of them is edited in this field. Keys follow
 // the SwiftUI app: ⏎ send (or queue while running), ⇧⏎ newline, ⌘⏎ steer, Esc
-// closes suggestions, then leaves a queued edit, then clears the draft, then
+// closes suggestions, then leaves a queued edit, then clears the draft, then twice
 // stops the turn.
 
-import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  memo,
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useShallow } from "zustand/react/shallow";
-import { projectName, type SlashCommand } from "../acp/types";
+import type { SlashCommand } from "../acp/types";
 import { fieldBeat } from "../lib/backdrop/events";
 import { insertTranscript } from "../lib/dictation";
 import { FIELD_FADE, type FieldFade, fieldFade } from "../lib/fade";
@@ -32,6 +45,7 @@ import {
 import { isLongPaste, pastedImages } from "../lib/paste";
 import { observeSize } from "../lib/resize";
 import { fadeClearedField } from "../lib/sendFlight";
+import { escapeStop, STOP_CONFIRM_MS } from "../lib/stopConfirm";
 import {
   type Attachment,
   type ComposeExtras,
@@ -48,10 +62,8 @@ import {
   rankThreads,
   sentMessages,
   slashToken,
-  type ThreadChoice,
   trackPastes,
 } from "../state/compose";
-import { agentStateOf, type DelegateNode, delegateTree } from "../state/delegates";
 import { atToken, insertKeyword, insertRef, type MentionScope, rankFiles } from "../state/fileRefs";
 import { controlDisabledReason } from "../state/harness";
 import { useMachineReconnecting } from "../state/machines";
@@ -66,7 +78,6 @@ import {
   cancelEdit,
   cancelQueuedEdit,
   commandsFor,
-  endQueuedEdit,
   harnessesOn,
   newThreadChoice,
   saveQueuedEdit,
@@ -74,6 +85,8 @@ import {
   sendDecisionFor,
   setDraft,
   setExtras,
+  setQueuedEditExtras,
+  setQueuedEditText,
   startQueuedEdit,
   steerOrSubmit,
   submit,
@@ -83,47 +96,43 @@ import {
   useMachineOfThread,
   useThreadOffline,
 } from "../state/store";
-import { isRunning, localId, type ThreadState } from "../state/thread";
+import { isLoaded, isRunning, localId, type ThreadState } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
+import { doublesTokenSpace } from "../state/tokenSpace";
 import { AttachmentStrip, attachmentsFromFiles, attachmentsFromPaths } from "./Attachments";
 import { ComposerDrawer } from "./ComposerDrawer";
-import {
-  FolderMenu,
-  LimitWaitRow,
-  OrphanThreadMachineChip,
-  PermissionMenu,
-  PlusMenu,
-  WorktreeToggle,
-} from "./ComposerFooter";
-import { UsageMeter } from "./ComposerUsage";
+import { LimitWaitRow, PlusMenu } from "./ComposerFooter";
+import { ComposerStrip } from "./ComposerStrip";
+import { emojiMatches, emojiToken } from "./composerEmoji";
 import {
   ALL_MATCHES,
-  agentChoices,
   type DrawerEntry,
   type DrawerPick,
   type DrawerRowItem,
   FILES_FRESH_MS,
   keywordEntries,
-  mentionStateOf,
-  NO_PLANS,
   NOT_EXPANDED,
-  projectKeyOf,
 } from "./composerMentions";
+import { DeclineNotice, sendTip } from "./DeclineNotice";
 import { DictationButton, MicrophoneNotice, useDictation } from "./Dictation";
 import { draftMirror, listContinuation } from "./DraftMirror";
 import { overFolderDrop, overQuestionDrop } from "./folderDropTarget";
-import { IssueReportDialog } from "./IssueReportDialog";
-import { ArrowUp, Check, GitBranch, ListEnd, Pencil, Square } from "./icons";
+import { ArrowUp, Check, ListEnd, Pencil, Sparkles, Square } from "./icons";
 import { LinkChip } from "./LinkChip";
-import { MachineSelector } from "./MachineSelector";
 import { ModelPicker } from "./ModelPicker";
 import { useMachineMentions } from "./machineMentions";
 import { cx, noTextHelpers, Pill, Spinner, Tooltip } from "./primitives";
 import { QueuedAnnouncer } from "./QueuedMessages";
 import { ScheduledMessages } from "./ScheduledMessages";
 import { SendLaterDialog } from "./SendLaterDialog";
+import { StopConfirmHint } from "./StopConfirmHint";
+import { useMentionSources } from "./useMentionSources";
 
 export { PermissionMenu } from "./ComposerFooter";
+
+const IssueReportDialog = lazy(() =>
+  import("./IssueReportDialog").then((m) => ({ default: m.IssueReportDialog })),
+);
 
 // The field's line box: 14px at 1.5 (`leading-normal`), a hair tighter than a reply's, which is what
 // makes a draft read as something being typed rather than something read back.
@@ -181,8 +190,10 @@ export const Composer = memo(function Composer({
   className?: string;
 }) {
   const key = thread?.id ?? "new";
-  const draft = useApp((s) => s.drafts[key] ?? "");
-  const extras = useApp((s) => s.extras[key] ?? emptyExtras);
+  const queuedEdit = useApp((s) => s.queuedEdits[key]?.queuedId);
+  const draft = useApp((s) => s.queuedEdits[key]?.text ?? s.drafts[key] ?? "");
+  const extras = useApp((s) => s.queuedEdits[key]?.extras ?? s.extras[key] ?? emptyExtras);
+  const queueEditMissing = !!queuedEdit && isLoaded(thread) && !thread.queue.some((q) => q.id === queuedEdit);
   const editing = useApp((s) => s.editing[key]);
   // This thread's own session list, or else the menu of its harness (the engine's catalog for a new thread).
   const commands = useApp(useShallow((s) => commandsFor(s, thread?.id ?? null)));
@@ -204,13 +215,29 @@ export const Composer = memo(function Composer({
   const [selected, setSelected] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [caret, setCaret] = useState(0);
+  const [selectionEnd, setSelectionEnd] = useState<number | null>(null);
   const [files, setFiles] = useState<{ cwd: string; at: number; paths: string[] } | null>(null);
   const [dropping, setDropping] = useState(false);
   // The send-later dialog: opened from the + menu, with the draft it is scheduling.
   const [sendLater, setSendLater] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [stopArmedAt, setStopArmedAt] = useState<number | null>(null);
+  const stopTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const running = isRunning(thread);
+  const disarmStop = useCallback(() => {
+    clearTimeout(stopTimer.current);
+    setStopArmedAt(null);
+  }, []);
+  const armStop = useCallback(() => {
+    clearTimeout(stopTimer.current);
+    setStopArmedAt(Date.now());
+    stopTimer.current = setTimeout(() => setStopArmedAt(null), STOP_CONFIRM_MS);
+  }, []);
+  useEffect(() => () => clearTimeout(stopTimer.current), []);
+  useEffect(() => {
+    if (!running || draft) disarmStop();
+  }, [running, draft, disarmStop]);
   // A thread on a paired computer that is not connected now is read-only: its turns run there,
   // and the header and a note over the field say which computer it is (state/store.ts `threadOffline`).
   const offline = useThreadOffline(thread?.id);
@@ -220,9 +247,10 @@ export const Composer = memo(function Composer({
   // What ⌘⏎ would do with what is in the field now, by the same rule the queued row uses: the
   // placeholder says it, so a message that will wait does not read as one that steers.
   const decision = thread ? sendDecisionFor(thread, extras) : undefined;
-  // The queued message the composer is editing (its pencil, or ↑): ⏎ saves it where it waits, and
-  // never sends it. What the composer held before comes back when the edit ends.
-  const queuedEdit = useApp((s) => (s.queuedEdit?.threadId === key ? s.queuedEdit : null));
+  useEffect(() => {
+    if (queuedEdit && !offline) field.current?.focus();
+  }, [offline, queuedEdit]);
+  const standaloneCommand = extras.command?.action !== "skill" && extras.command?.takesArguments === false;
   // `/`: the commands, at the start or anywhere after whitespace, filtered by the
   // token the caret is in. `/usr/bin` is a path, not a command (state/compose.ts).
   const slash = dismissed === draft || extras.command ? null : slashToken(draft, caret);
@@ -260,102 +288,18 @@ export const Composer = memo(function Composer({
   // `#`: the threads this message can point at. It opens like `/` and `@` do, and never inside a
   // word, a heading or code (state/compose.ts `hashToken`).
   const hash = dismissed === draft || slash || at ? null : hashToken(draft, caret);
+  const emoji =
+    dismissed === draft || selectionEnd !== caret || slash || hash ? null : emojiToken(draft, caret);
+  const emojiQuery = emoji?.query;
   // What is typed after the trigger, and the group the trigger narrowed to (`#` narrows to threads).
   const mentionQuery = hash?.query ?? at?.query ?? "";
   const scope: MentionScope | null = hash ? "threads" : (at?.scope ?? null);
-  const sessions = useApp((s) => s.sessions);
-  const links = useApp((s) => s.links);
-  const planCache = useApp((s) => s.planCache);
-  // The harness and login a new thread would start on: what a delegate it names would inherit.
-  const newHarness = useApp((s) => newThreadChoice(s)?.harness);
-  const newAccount = useApp((s) => s.newThreadAccount);
-  const signedOut = useApp((s) => s.signedOutLogins);
-  const openId = thread?.id;
-  // The open thread's project: its own, or the folder a new thread will start in.
-  const home = useMemo(() => {
-    const open = openId ? sessions.find((s) => s.id === openId) : undefined;
-    return open ? projectKeyOf(open) : cwdForFiles;
-  }, [sessions, openId, cwdForFiles]);
-  // The threads that work or ask right now, as their rows say it: read as lists so a streamed chunk
-  // somewhere else does not redraw the composer.
-  const working = useApp(
-    useShallow((s) => Object.values(s.threads).flatMap((t) => (isRunning(t) ? [t.id] : []))),
-  );
-  const asking = useApp(
-    useShallow((s) => Object.values(s.threads).flatMap((t) => (t.permissions.length ? [t.id] : []))),
-  );
-  const threadChoices = useMemo(() => {
-    const workingIds = new Set(working);
-    const askingIds = new Set(asking);
-    return sessions.flatMap((session): ThreadChoice[] => {
-      const title = session.title?.trim();
-      // A thread cannot point at itself, and one with no name has nothing to match or to write.
-      if (!title || session.id === openId) return [];
-      const project = projectKeyOf(session);
-      return [
-        {
-          id: session.id,
-          title,
-          harness: session.harness,
-          project: project ? projectName(project) : undefined,
-          home: project === home || session.cwd === home,
-          state: mentionStateOf(session, workingIds.has(session.id), askingIds.has(session.id)),
-          updatedAt: session.updatedAt,
-        },
-      ];
-    });
-  }, [sessions, openId, home, working, asking]);
-  // The threads this one started and still runs, at any depth: the tree the details panel draws.
-  const delegates = useMemo(() => {
-    if (!openId) return [];
-    const workingIds = new Set(working);
-    const askingIds = new Set(asking);
-    const found: ThreadChoice[] = [];
-    const walk = (nodes: readonly DelegateNode[]) => {
-      for (const node of nodes) {
-        const session = sessions.find((s) => s.id === node.id);
-        const title = session?.title?.trim();
-        // What the thread itself reports wins over the link's own record, as the details tree reads
-        // it (state/delegates.ts `agentStateOf`); the app's live turn, when it has one, first of all.
-        const activity = askingIds.has(node.id)
-          ? "needs_input"
-          : workingIds.has(node.id)
-            ? "running"
-            : session?.status;
-        const state = agentStateOf(node.link, activity);
-        if (session && title && (state === "working" || state === "needs")) {
-          found.push({
-            id: node.id,
-            title,
-            harness: session.harness,
-            state,
-            delegate: true,
-            home: true,
-            updatedAt: session.updatedAt,
-          });
-        }
-        walk(node.children);
-      }
-    };
-    walk(delegateTree(openId, links.links));
-    return found;
-  }, [openId, sessions, links, working, asking]);
-  // `@`'s agents: who a delegate could run on, on which model, at which effort.
-  // The thread a delegate would be started from: a child on this harness inherits its login.
-  const parent = useMemo(
-    () => ({
-      harness: openId ? sessions.find((x) => x.id === openId)?.harness : newHarness,
-      account: openId ? (sessions.find((x) => x.id === openId)?.account ?? null) : newAccount,
-    }),
-    [openId, sessions, newHarness, newAccount],
-  );
-  // A machine's harness rows carry no plan: `planCache` is this computer's `_rustcode/plans`,
-  // and a login that runs there is not the one whose windows it read.
-  const plans = host ? NO_PLANS : planCache;
-  const agents = useMemo(
-    () => agentChoices(harnesses ?? [], plans, signedOut, parent),
-    [harnesses, plans, signedOut, parent],
-  );
+  const { home, threadChoices, delegates, agents } = useMentionSources({
+    openId: thread?.id,
+    host,
+    harnesses,
+    cwdForFiles,
+  });
   const mentioning = !!hash || !!at;
   // `@`'s machines: where the agent should run the work, so it need not look for one.
   const machineMentions = useMachineMentions(host);
@@ -407,6 +351,13 @@ export const Composer = memo(function Composer({
     if (slash) {
       return list.map((command, index) => ({ kind: "row", entry: { kind: "command", command }, index }));
     }
+    if (emojiQuery !== undefined) {
+      return emojiMatches(emojiQuery).map(({ glyph, name }, index) => ({
+        kind: "row",
+        entry: { kind: "emoji", glyph, name },
+        index,
+      }));
+    }
     const rows: DrawerRowItem[] = [];
     let index = 0;
     for (const node of mention) {
@@ -417,7 +368,7 @@ export const Composer = memo(function Composer({
       else rows.push(node);
     }
     return rows;
-  }, [slash, list, mention]);
+  }, [slash, list, mention, emojiQuery]);
   // What the arrows walk: a row that points at something, or a section's own open/close row.
   const picks = useMemo(
     (): DrawerPick[] =>
@@ -431,9 +382,9 @@ export const Composer = memo(function Composer({
   );
   // What is left to offer at all: an empty drawer says so where the field is about to be typed.
   const anyRows = picks.length > 0;
-  // What the drawer is: `/`'s commands, or `@` and `#`'s agents, threads and files.
-  const drawer = slash ? "commands" : hash || at ? "mentions" : null;
-  const drawerQuery = mentionQuery;
+  // The active completion drawer follows the token at the caret.
+  const drawer = slash ? "commands" : emoji ? (anyRows ? "emoji" : null) : hash || at ? "mentions" : null;
+  const drawerQuery = emojiQuery ?? mentionQuery;
   const harness = threadHarness(thread);
   const harnessName = harness?.name ?? "This harness";
   // Who the message goes to: the thread's harness, or for a new thread the one it will start on.
@@ -453,7 +404,12 @@ export const Composer = memo(function Composer({
   const drawerRef = useRef<HTMLDivElement>(null);
   // Where the field is in what ↑/↓ walks (`sentMessages`), and the draft the walk started from.
   const history = useRef<{ draft: string; index: number } | null>(null);
-  const [selectionEnd, setSelectionEnd] = useState<number | null>(null);
+  const tokenEnd = useRef<number | null>(null);
+  const placeAfterToken = (caret: number) => {
+    tokenEnd.current = caret;
+    setCaret(caret);
+    requestAnimationFrame(() => field.current?.setSelectionRange(caret, caret));
+  };
   const highlightedDraft = useMemo(
     () =>
       draftMirror(
@@ -509,14 +465,16 @@ export const Composer = memo(function Composer({
     el.style.height = `${height}px`;
   };
 
-  // Ready to type on entering a thread, and again on coming back to the chat from Settings or
-  // another view (the draft is kept either way).
+  // Ready to type on entering a thread; a view that closes hands the keyboard back (lib/focusReturn.ts).
   const inChat = useApp((s) => !s.settings && s.view.kind === "chat" && !s.switcherOpen);
   // biome-ignore lint/correctness/useExhaustiveDependencies: refocus on thread change
   useEffect(() => {
     history.current = null;
     if (inChat) field.current?.focus();
-  }, [key, inChat]);
+  }, [key]);
+  useEffect(() => {
+    if (inChat) focusReturn();
+  }, [inChat]);
 
   // Grow from two lines to the field's height, then scroll.
   // biome-ignore lint/correctness/useExhaustiveDependencies: measure on every draft change
@@ -571,10 +529,13 @@ export const Composer = memo(function Composer({
     // A paste is a chip above the field, not text in it: its offset moves with every edit before it,
     // so the message can put it back where it was pasted (`state/compose.ts` `trackPastes`).
     const state = useApp.getState();
-    const before = state.drafts[key] ?? "";
-    const attachments = state.extras[key]?.attachments ?? [];
+    const edit = state.queuedEdits[key];
+    if (edit?.queuedId !== queuedEdit) return;
+    const before = edit?.text ?? state.drafts[key] ?? "";
+    const currentExtras = edit?.extras ?? state.extras[key] ?? emptyExtras;
+    const attachments = currentExtras.attachments;
     const tracked = trackPastes(attachments, before, text);
-    const mentions = state.extras[key]?.mentions;
+    const mentions = currentExtras.mentions;
     // A mention whose `#Title` was deleted has nothing left to say in the message.
     const kept = pruneMentions(text, mentions);
     const stale = kept.length !== (mentions?.length ?? 0);
@@ -584,13 +545,15 @@ export const Composer = memo(function Composer({
         attachments: tracked === attachments ? e.attachments : [...tracked],
         mentions: kept,
       }));
-    setDraft(key, text);
+    if (queuedEdit) setQueuedEditText(key, queuedEdit, text);
+    else setDraft(key, text);
   };
   // A transcript lands at the caret (replacing a selection) and never sends on its own.
   const dictation = useDictation(
     (text) => {
       const el = field.current;
-      const current = useApp.getState().drafts[key] ?? "";
+      const state = useApp.getState();
+      const current = state.queuedEdits[key]?.text ?? state.drafts[key] ?? "";
       const { value, caret } = insertTranscript(
         current,
         text,
@@ -616,15 +579,10 @@ export const Composer = memo(function Composer({
       if (el) el.selectionStart = el.selectionEnd = el.value.length;
     });
   };
-  const change = (fn: (e: ComposeExtras) => ComposeExtras) => setExtras(key, fn);
-
-  // A queued message that leaves the queue while it is open here (it started, or it was removed)
-  // ends its edit; the store keeps what the user typed only when the composer was empty before it.
-  const queue = thread?.queue;
-  useEffect(() => {
-    if (!queuedEdit) return;
-    if (queuedEdit.threadId !== key || !queue?.some((q) => q.id === queuedEdit.queuedId)) endQueuedEdit();
-  }, [key, queue, queuedEdit]);
+  const change = (fn: (e: ComposeExtras) => ComposeExtras) => {
+    if (queuedEdit) setQueuedEditExtras(key, queuedEdit, fn);
+    else setExtras(key, fn);
+  };
   const attach = (more: Attachment[]) => {
     if (more.length) change((e) => ({ ...e, attachments: [...e.attachments, ...more] }));
   };
@@ -711,7 +669,7 @@ export const Composer = memo(function Composer({
     haptic("generic");
     // ⏎ on a queued message being edited saves it in the queue: nothing is sent.
     if (queuedEdit) {
-      saveQueuedEdit();
+      saveQueuedEdit(key, queueEditMissing);
       field.current?.focus();
       return;
     }
@@ -770,8 +728,7 @@ export const Composer = memo(function Composer({
     noteRecentFile(cwdForFiles, path);
     const next = insertRef(draft, at, path);
     update(next.text);
-    setCaret(next.caret);
-    requestAnimationFrame(() => field.current?.setSelectionRange(next.caret, next.caret));
+    placeAfterToken(next.caret);
   };
 
   const complete = (command: SlashCommand, run: boolean) => {
@@ -782,7 +739,12 @@ export const Composer = memo(function Composer({
     if (slash.start === 0 && slash.start + 1 + slash.query.length === draft.length) {
       if (command.action === "issue_report") {
         openIssueReport();
-      } else if (run && (!command.takesArguments || command.action !== "execute")) {
+      } else if (
+        run &&
+        !offline &&
+        command.action !== "skill" &&
+        (!command.takesArguments || command.action !== "execute")
+      ) {
         update("");
         const message = commandSubmission(command);
         void submit(message.text, message.extras);
@@ -796,8 +758,7 @@ export const Composer = memo(function Composer({
     // (the harness reads a slash command only at the start of a prompt).
     const next = insertCommand(draft, slash, command.name);
     update(next.text);
-    setCaret(next.caret);
-    requestAnimationFrame(() => field.current?.setSelectionRange(next.caret, next.caret));
+    placeAfterToken(next.caret);
   };
 
   const addMention = (mention: Mention) => {
@@ -810,8 +771,7 @@ export const Composer = memo(function Composer({
     // The id travels with the message, kept beside the text: two threads may share a title, and
     // the draft's own words say only the title (state/compose.ts `Mention`).
     change((e) => ({ ...e, mentions: [...(e.mentions ?? []), mention] }));
-    setCaret(next.caret);
-    requestAnimationFrame(() => field.current?.setSelectionRange(next.caret, next.caret));
+    placeAfterToken(next.caret);
   };
 
   // A group's keyword is written at the token, so the drawer stays open on that group and the next
@@ -828,6 +788,17 @@ export const Composer = memo(function Composer({
   // own keys only ever write a token.
   const accept = (entry: DrawerEntry, run: boolean) => {
     switch (entry.kind) {
+      case "emoji": {
+        if (!emoji) return;
+        const after = draft.slice(emoji.end);
+        const inserted = entry.glyph + (after ? "" : " ");
+        const caret = emoji.start + inserted.length;
+        update(draft.slice(0, emoji.start) + inserted + after);
+        setCaret(caret);
+        setSelectionEnd(caret);
+        requestAnimationFrame(() => field.current?.setSelectionRange(caret, caret));
+        return;
+      }
       case "command":
         complete(entry.command, run);
         return;
@@ -862,9 +833,15 @@ export const Composer = memo(function Composer({
     // `/name ` typed out becomes the token too, as in the SwiftUI app.
     const typed = /^(\/\S+) (.*)$/s.exec(text);
     const command = typed && !extras.command ? commands.find((c) => c.name === typed[1]) : undefined;
-    if (command?.takesArguments) {
+    if (
+      typed &&
+      command &&
+      (command.takesArguments ||
+        command.action === "skill" ||
+        (command.action === "execute" && !typed[2]?.trim()))
+    ) {
       change((e) => ({ ...e, command }));
-      update(typed![2] ?? "");
+      update(command.takesArguments || command.action === "skill" ? (typed[2] ?? "") : "");
     } else {
       update(text);
     }
@@ -872,6 +849,7 @@ export const Composer = memo(function Composer({
   };
 
   const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (standaloneCommand) return;
     // A picture comes as a file, as an item, or not at all: macOS fills `files`, WebKitGTK on Linux
     // can list it only as an item, and sometimes keeps it to the native clipboard (lib/paste.ts,
     // lib/native.ts).
@@ -926,6 +904,7 @@ export const Composer = memo(function Composer({
       }
       if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && !primaryModifier(e))) {
         e.preventDefault();
+        if (e.key === "Enter" && e.repeat) return;
         const pick = picks[selected] ?? picks[0];
         if (!pick) return;
         if (pick.kind === "more") expand(pick.section);
@@ -989,7 +968,7 @@ export const Composer = memo(function Composer({
       // A queued message open here goes back as it was, and the composer gets its own message back.
       if (queuedEdit) {
         e.preventDefault();
-        cancelQueuedEdit();
+        cancelQueuedEdit(key);
         return;
       }
       if (draft || hasExtras(extras)) {
@@ -998,10 +977,15 @@ export const Composer = memo(function Composer({
         change(() => emptyExtras);
         return;
       }
-      // Nothing here to take it: no preventDefault, so an open toast can dismiss (ui/Toaster.tsx).
       if (running) {
         e.preventDefault();
-        void cancel(thread?.id);
+        if (escapeStop(stopArmedAt, Date.now()) === "stop") {
+          disarmStop();
+          haptic("level");
+          void cancel(thread?.id);
+        } else {
+          armStop();
+        }
       }
       return;
     }
@@ -1056,12 +1040,17 @@ export const Composer = memo(function Composer({
     });
   };
 
+  const declines =
+    !queuedEdit &&
+    (!!draft.trim() || hasExtras(extras)) &&
+    !!approval?.options.some((o) => o.kind === "reject_once" || o.kind === "reject_always");
+  const queueEditAction = queueEditMissing ? "Add as a new queued message" : "Save the queued message";
   const placeholder = offline
     ? offReconnecting
       ? `Reconnecting${offMachine ? ` to ${offMachine}` : ""}… Messages can be sent once it is back…`
       : `Not connected${offMachine ? ` to ${offMachine}` : ""}. Messages can be sent once it is back…`
     : queuedEdit
-      ? "Edit the queued message: ⏎ saves it in the queue, esc leaves it…"
+      ? queueEditAction
       : extras.command
         ? extras.command.description || "Arguments…"
         : approval
@@ -1077,7 +1066,8 @@ export const Composer = memo(function Composer({
   // The drawer over the box: the commands `/` is looking for, the threads `#` is, or the agents and
   // files `@` is. A token that matches nothing still opens it and says so, where the field is about
   // to be typed in. It rises from the box's top edge, so it never covers the line being typed on.
-  const drawerLabel = drawer === "commands" ? "Commands" : "Agents, threads and files";
+  const drawerLabel =
+    drawer === "emoji" ? "Emoji" : drawer === "commands" ? "Commands" : "Agents, threads and files";
   // What the drawer says when nothing answers what is typed, by what was asked for.
   const emptyText =
     drawer === "commands"
@@ -1152,8 +1142,8 @@ export const Composer = memo(function Composer({
         )}
         <div
           className={cx(
-            // The field's own card: glass, floating over the transcript. Focus steps the glass;
-            // there is no ring or colour. Its radius is its own, larger step (index.css). A draft
+            // The field's own card: solid, one step off the pane, with a hairline. Focus steps the
+            // fill; there is no ring or colour. Its radius is its own, larger step (index.css). A draft
             // that gains or loses a line grows the card over 150ms instead of jumping; the
             // transcript, pinned to its end, follows it up.
             "rc-composer relative z-10 flex flex-col gap-1",
@@ -1163,7 +1153,7 @@ export const Composer = memo(function Composer({
           // edge (lib/sendFlight.ts).
           data-rc-composer=""
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget) {
+            if (e.button === 0 && pressFocusesField(e.target as Element, e.currentTarget)) {
               e.preventDefault();
               field.current?.focus();
             }
@@ -1187,11 +1177,15 @@ export const Composer = memo(function Composer({
             // A queued message is edited here, not in an input of its own: its text, command, links
             // and attachments are the composer's while it is open, and ⏎ saves them where it waits.
             <div className="flex items-center gap-1.5 px-5 pt-2 text-caption text-accent">
-              <Pencil size={12} />
-              <b>Editing a queued message</b>
-              <span className="text-fg-muted">· ⏎ saves it in the queue, esc leaves it</span>
-              <Pill quiet size="sm" className="ml-auto" onClick={() => cancelQueuedEdit()}>
-                Cancel
+              <Pencil size={12} className="shrink-0" />
+              <div role="status" className="min-w-0">
+                <b>{queueEditMissing ? "Original left the queue" : "Editing a queued message"}</b>
+                <span className="text-fg-muted">
+                  {queueEditMissing ? " · Enter adds this edit to the queue" : " · Enter saves the edit"}
+                </span>
+              </div>
+              <Pill quiet size="sm" className="ml-auto shrink-0" onClick={() => cancelQueuedEdit(key)}>
+                {queueEditMissing ? "Discard edit" : "Cancel"}
               </Pill>
             </div>
           )}
@@ -1213,6 +1207,7 @@ export const Composer = memo(function Composer({
               </Pill>
             </div>
           )}
+          {declines && <DeclineNotice waiting={thread?.permissions.filter((p) => !p.question).length ?? 0} />}
           {extras.attachments.length > 0 && (
             <AttachmentStrip
               attachments={extras.attachments}
@@ -1223,22 +1218,28 @@ export const Composer = memo(function Composer({
           )}
           {/* The field and what reads in front of it. The chip and the links drop the field's own 6px
               of padding so they sit on its first line box, not above it. Every text row in the card
-              starts at the same 20px (`px-5`), the bigger card's own inset; the tray is inset 12px
-              (`px-3`) because its round controls carry a few px of their own, which puts their icons
-              on the same edge. */}
+              starts at the same 16px (`px-4`); the tray is inset 8px (`px-2`) because its round
+              controls carry a few px of their own, which puts their icons on the same edge. */}
           <div
             className={cx(
-              "flex min-w-0 flex-wrap items-start gap-x-1.5 gap-y-1 px-5",
+              "flex min-w-0 flex-wrap items-start gap-x-1.5 gap-y-1 px-4",
               // Pictures above already carry their own band and padding: the field then sits close
               // under them, while a field with nothing above it keeps the card's own air.
-              extras.attachments.length > 0 ? "pt-1.5" : "pt-3",
+              extras.attachments.length > 0 ? "pt-1.5" : "pt-2",
             )}
           >
             {extras.command && (
               // One line of the field's own height (21px), so the command and its argument read
               // as one entry: the same leading keeps their baselines together.
-              <Tooltip label={extras.command.description}>
-                <span className="mt-1.5 flex h-[21px] shrink-0 items-center rounded-xs bg-accent/12 px-1.5 font-semibold text-accent text-body leading-[21px] rc-in">
+              <Tooltip
+                label={
+                  extras.command.action === "skill"
+                    ? `Skill · ${extras.command.description}`
+                    : extras.command.description
+                }
+              >
+                <span className="mt-1.5 flex h-[21px] shrink-0 items-center gap-1 rounded-full bg-accent/12 px-2 font-medium font-mono text-caption text-accent leading-[21px] rc-in">
+                  {extras.command.action === "skill" && <Sparkles size={12} aria-hidden />}
                   {extras.command.name}
                 </span>
               </Tooltip>
@@ -1288,6 +1289,13 @@ export const Composer = memo(function Composer({
                 ref={field}
                 value={draft}
                 onChange={(e) => {
+                  const afterToken = tokenEnd.current;
+                  tokenEnd.current = null;
+                  if (doublesTokenSpace(draft, e.target.value, afterToken)) {
+                    const at = afterToken ?? 0;
+                    requestAnimationFrame(() => field.current?.setSelectionRange(at, at));
+                    return;
+                  }
                   history.current = null;
                   setCaret(e.target.selectionStart);
                   setSelectionEnd(e.target.selectionEnd);
@@ -1308,11 +1316,13 @@ export const Composer = memo(function Composer({
                 onPaste={onPaste}
                 onScroll={syncField}
                 rows={1}
-                placeholder={suggestion ? `${suggestion.text}  ⇥` : placeholder}
+                placeholder={
+                  standaloneCommand ? undefined : suggestion ? `${suggestion.text}  ⇥` : placeholder
+                }
                 aria-label="Message"
                 data-focus-default
                 aria-describedby={suggestion ? suggestionHint : undefined}
-                readOnly={offline}
+                readOnly={offline || standaloneCommand}
                 {...noTextHelpers}
                 style={fadeStyle}
                 className={cx(
@@ -1327,13 +1337,11 @@ export const Composer = memo(function Composer({
               )}
             </div>
           </div>
-          {/* The card's own row: the + that adds to the message at one end, what sends it at the
-              other. Where the thread works and what it may do are not here: they are the strip under
-              the card (index.css `.rc-composer-footer`), so this row keeps the two things it is
-              about — writing the message and sending it — apart and quiet. No divider: the field's
-              own air, and the row's `pt-1`, separate them. */}
+          {/* The card's own row: the + that adds to the message at one end; the model beside send at
+              the other. Where the thread works and what it may do are the plain line under the card
+              (index.css `.rc-composer-footer`). No divider: the field's own air separates them. */}
           {!offline && <MicrophoneNotice dictation={dictation} />}
-          <div className="rc-composer-tray flex items-center gap-2 px-3 pt-1 pb-3">
+          <div className="rc-composer-tray flex items-center gap-1 px-2 pt-0.5 pb-2">
             <PlusMenu
               onAttach={chooseFiles}
               attachLabel={images ? "Attach Files or Images…" : "Attach Files…"}
@@ -1370,21 +1378,23 @@ export const Composer = memo(function Composer({
               }}
             />
             <span className="flex-1" />
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex min-w-0 items-center gap-1 [&>:not([aria-label=Model])]:shrink-0">
               {!offline && <DictationButton dictation={dictation} />}
-              <ModelPicker thread={thread} compact={compact} />
+              <ModelPicker thread={thread} />
               {queuedEdit ? (
-                <Tooltip {...tooltipBelowCard} label="Save in the queue (⏎)">
+                <Tooltip {...tooltipBelowCard} label={`${queueEditAction} (⏎)`}>
                   <button
                     type="button"
-                    aria-label="Save the queued message"
-                    onClick={() => {
-                      saveQueuedEdit();
-                      field.current?.focus();
-                    }}
-                    className="flex size-9 items-center justify-center rounded-full bg-fg text-bg hover:bg-fg/85 sm:size-8"
+                    aria-label={queueEditAction}
+                    disabled={offline || !isLoaded(thread) || (queueEditMissing && !canSend)}
+                    onClick={() => send(false)}
+                    className="ml-1 flex size-8 items-center justify-center rounded-full bg-send text-send-fg hover:bg-send/85 disabled:opacity-40"
                   >
-                    <Check size={14} strokeWidth={2.75} />
+                    {queueEditMissing ? (
+                      <ListEnd size={13} strokeWidth={2.5} />
+                    ) : (
+                      <Check size={14} strokeWidth={2.75} />
+                    )}
                   </button>
                 </Tooltip>
               ) : (
@@ -1395,17 +1405,18 @@ export const Composer = memo(function Composer({
                       type="button"
                       aria-label="Queue message"
                       onClick={() => send(false)}
-                      className="flex size-9 items-center justify-center rounded-full bg-fg text-bg hover:bg-fg/85 sm:size-8"
+                      className="ml-1 flex size-8 items-center justify-center rounded-full bg-send text-send-fg hover:bg-send/85"
                     >
                       <ListEnd size={13} strokeWidth={2.5} />
                     </button>
                   </Tooltip>
                 )
               )}
+              {running && stopArmedAt !== null && <StopConfirmHint />}
               {running ? (
                 <Tooltip
                   {...tooltipBelowCard}
-                  label={cancelReason ?? (stopping ? "Stopping…" : "Stop turn (Esc)")}
+                  label={cancelReason ?? (stopping ? "Stopping…" : "Stop turn (Esc twice)")}
                 >
                   <button
                     type="button"
@@ -1414,9 +1425,10 @@ export const Composer = memo(function Composer({
                     disabled={!!cancelReason}
                     onClick={() => {
                       haptic("level");
+                      disarmStop();
                       void cancel(thread?.id);
                     }}
-                    className="flex size-9 items-center justify-center rounded-full bg-danger text-accent-fg hover:bg-danger/85 disabled:opacity-40 sm:size-8"
+                    className="ml-1 flex size-8 items-center justify-center rounded-full bg-danger text-accent-fg hover:bg-danger/85 disabled:opacity-40"
                   >
                     {stopping ? (
                       <Spinner size={12} />
@@ -1426,14 +1438,14 @@ export const Composer = memo(function Composer({
                   </button>
                 </Tooltip>
               ) : queuedEdit ? null : (
-                <Tooltip {...tooltipBelowCard} label="Send (⏎)">
+                <Tooltip {...tooltipBelowCard} label={sendTip(declines)}>
                   <button
                     type="button"
                     aria-label="Send"
                     disabled={!canSend || offline || status !== "ready" || (!thread && !projectCwd)}
                     onPointerEnter={(e) => !e.currentTarget.disabled && haptic("alignment")}
                     onClick={() => send(false)}
-                    className="flex size-9 items-center justify-center rounded-full bg-fg text-bg transition-[background-color,opacity] duration-150 enabled:hover:bg-fg/85 disabled:bg-fill-strong disabled:text-fg-muted sm:size-8"
+                    className="ml-1 flex size-8 items-center justify-center rounded-full bg-send text-send-fg transition-[background-color,opacity] duration-150 enabled:hover:bg-send/85 disabled:bg-fill-strong disabled:text-fg-muted"
                   >
                     <ArrowUp size={14} strokeWidth={2.75} />
                   </button>
@@ -1443,43 +1455,17 @@ export const Composer = memo(function Composer({
           </div>
         </div>
       </div>
-      {/* The strip under the card: where this thread works (its folder, its worktree or branch),
-          what it may do without asking, and what it has spent. It is the card's footer rather than
-          a row in it: the card floats and keeps its own air, and the strip is attached under its
-          bottom edge, a step lighter than the pane, inset 12px each side, its top edge tucked
-          behind the card (index.css `.rc-composer-footer`). Its padding (`px-2 pt-[14px] pb-1.5`,
-          the top 8px of it behind the card) leaves its pills the same 8px on every side. Labels give
-          way with the width (the folder's first), so a narrow window keeps every control and drops
-          what it says. */}
-      <div className="rc-composer-footer relative z-0 mx-3 -mt-2 flex items-center gap-4 px-2 pt-[14px] pb-1.5 text-callout text-fg-muted">
-        <div className="flex min-w-0 items-center gap-1">
-          <MachineSelector thread={thread} />
-          {thread && <OrphanThreadMachineChip host={host} />}
-          <FolderMenu thread={thread} cwd={cwd} host={host} />
-          {!thread && <WorktreeToggle draft={draft} compact={compact} />}
-          {thread?.worktree && (
-            <Tooltip side="bottom" label={thread.worktree.path}>
-              <span className="flex h-7 max-w-[220px] shrink-0 items-center gap-1.5 rounded-full px-2 text-fg-muted @max-xl/composer:hidden">
-                <GitBranch size={14} className="shrink-0" />
-                <span className="truncate">{thread.worktree.branch}</span>
-              </span>
-            </Tooltip>
-          )}
-        </div>
-        <span className="flex-1" />
-        <div className="flex shrink-0 items-center gap-1.5">
-          <PermissionMenu threadId={thread?.id} cwd={thread ? undefined : cwd} compact={compact} />
-          <span className="flex h-7 shrink-0 items-center empty:hidden">
-            <UsageMeter threadId={thread?.id} />
-          </span>
-        </div>
-      </div>
-      <IssueReportDialog
-        open={reportOpen}
-        onOpenChange={setReportOpen}
-        harness={thread ? harness?.name : undefined}
-        threadId={thread?.id}
-      />
+      {!thread && <ComposerStrip cwd={cwd} host={host} draft={draft} compact={compact} />}
+      {reportOpen && (
+        <Suspense fallback={null}>
+          <IssueReportDialog
+            open={reportOpen}
+            onOpenChange={setReportOpen}
+            harness={thread ? harness?.name : undefined}
+            threadId={thread?.id}
+          />
+        </Suspense>
+      )}
       {thread && (
         <SendLaterDialog
           open={sendLater}

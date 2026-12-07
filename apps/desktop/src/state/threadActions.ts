@@ -14,6 +14,7 @@ import { releaseLimitWaitsFrom, stopLinksFrom, wakeTick } from "./host";
 import type { InboxItem } from "./inbox";
 import { dismissRows, restoreRows } from "./inboxDismissed";
 import { forgetThreadOutbox, queueChange } from "./machineOutbox";
+import { forgetMachineThread } from "./machines";
 import { forget } from "./orchestration";
 import { keepThreads, rememberOrder, type SidebarOrder, withoutThreads } from "./sidebarOrder";
 import {
@@ -26,6 +27,7 @@ import {
   keptUnlistedThreads,
   machineOfThread,
   openThread,
+  resumeQueue,
   runPrompt,
   STORAGE,
   selectThread,
@@ -163,6 +165,10 @@ export async function retryThread(id: string): Promise<void> {
   if (!isLoaded(get().threads[id])) await openThread(id);
   const thread = get().threads[id];
   if (!thread) return;
+  if (thread.queue[0]?.dispatchPending) {
+    await resumeQueue(id);
+    return;
+  }
   for (let i = thread.items.length - 1; i >= 0; i--) {
     const item = thread.items[i]!;
     if (item.kind !== "user") continue;
@@ -194,6 +200,10 @@ export function editMessage(id: string, itemId: string) {
   const thread = get().threads[id];
   const item = thread?.items.find((i) => i.id === itemId);
   if (!thread || item?.kind !== "user") return;
+  if (get().queuedEdits[id]) {
+    toast("Save or cancel the current edit first");
+    return;
+  }
   const text = splitImageMarkers(item.text).text;
   // What the message held past the text comes back with it, as the chips it was written as. The
   // composer's own paste chips go: the draft is this message now, not the one edited before it.
@@ -496,7 +506,7 @@ export async function trashThread(id: string): Promise<boolean> {
   // A machine whose link is down never heard of it: its list cache drops the row here.
   if (threadIsRemote(id)) {
     const { host, id: raw } = splitThreadKey(id);
-    void import("./machines").then((m) => m.forgetMachineThread(host, raw));
+    forgetMachineThread(host, raw);
   }
   // Links into the trashed thread failed: their parents may now have something to hear.
   wakeTick();

@@ -29,7 +29,7 @@ import {
   withLinkGate,
 } from "./host";
 import { addLink, deliver, type FanOutCall, type StartCall } from "./hostManage";
-import { accountLabelOf, accountNameOf, childAccountFor } from "./logins";
+import { accountLabelOf, accountNameOf, type ChildAccount, childAccountFor } from "./logins";
 import {
   activityOf,
   checkStart,
@@ -99,15 +99,23 @@ function harnessFor(name: string | undefined): Harness | Failure {
  */
 function accountFor(caller: RuleThread, harness: Harness, asked?: string): string | null | Failure {
   const s = useApp.getState();
-  const pick = childAccountFor(
-    harness,
-    asked,
-    {
-      harness: caller.harness,
-      account: s.threads[caller.id]?.harness?.account ?? s.sessions.find((x) => x.id === caller.id)?.account,
-    },
-    s.signedOutLogins,
-  );
+  const parent = {
+    harness: caller.harness,
+    account: s.threads[caller.id]?.harness?.account ?? s.sessions.find((x) => x.id === caller.id)?.account,
+  };
+  return accountPick(harness, childAccountFor(harness, asked, parent, s.signedOutLogins));
+}
+
+/**
+ * The login a thread started on another machine runs on, from that machine's own list: never
+ * this app's logins nor the caller's, and never the harness's bare sign-in while it lists
+ * named accounts.
+ */
+export function remoteAccountFor(harness: Harness, asked?: string | null): string | null | Failure {
+  return accountPick(harness, childAccountFor(harness, asked ?? undefined, undefined, {}));
+}
+
+function accountPick(harness: Harness, pick: ChildAccount): string | null | Failure {
   if (!("refused" in pick)) return pick.account;
   const refusal = pick.refused;
   switch (refusal.kind) {

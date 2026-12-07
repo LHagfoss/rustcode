@@ -16,7 +16,8 @@
 //! tunnel's edge, verified against the operating system's trust store.
 
 use crate::protocol::{
-    AcpClientFrame, AcpServerFrame, HandshakeRequest, HandshakeResponse, MAX_HANDSHAKE_FRAME_BYTES,
+    AcpClientFrame, AcpServerFrame, ErrorCode, HandshakeRequest, HandshakeResponse,
+    MAX_HANDSHAKE_FRAME_BYTES,
 };
 use anyhow::{Context, Result, bail, ensure};
 use futures_util::{SinkExt, StreamExt};
@@ -199,6 +200,19 @@ pub fn is_tls(address: &str) -> bool {
         .is_some_and(|(scheme, _)| matches!(scheme.to_ascii_lowercase().as_str(), "wss" | "https"))
 }
 
+/// A TLS handshake the other end answered and failed: it spoke plain, or
+/// showed another certificate than the pin. A dial that never reached it
+/// (refused, no route, a timeout) is a network failure instead, and says so
+/// rather than sending the owner to pair again.
+#[derive(Debug)]
+struct HandshakeRefused(String);
+
+impl std::fmt::Display for HandshakeRefused {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "the TLS handshake with {} failed", self.0)
+    }
+}
+
 /// An open WebSocket to a machine's gateway, before or after authentication.
 pub struct Connection {
     socket: Socket,
@@ -266,8 +280,14 @@ impl Connection {
         }
         Self::open_secured(address, timeout, Security::Pinned(fingerprint))
             .await
-            .with_context(|| {
-                format!("{address} did not answer with {expected}, so nothing was sent{hint}")
+            .map_err(|error| {
+                if error.downcast_ref::<HandshakeRefused>().is_some() {
+                    error.context(format!(
+                        "{address} did not answer with {expected}, so nothing was sent{hint}"
+                    ))
+                } else {
+                    error
+                }
             })
     }
 
@@ -308,7 +328,9 @@ impl Connection {
                 let tls = tokio::time::timeout(timeout, connector.connect(name, socket))
                     .await
                     .with_context(|| format!("{address} did not finish the TLS handshake in time"))?
-                    .with_context(|| format!("the TLS handshake with {address} failed"))?;
+                    .map_err(|error| {
+                        anyhow::Error::new(error).context(HandshakeRefused(address.to_owned()))
+                    })?;
                 Box::new(tls)
             }
             None => Box::new(socket),
@@ -426,6 +448,29 @@ impl Connection {
             Ok(response) => Err(crate::machine::handshake_failure("hub_join", response)),
             Err(_) => bail!("the machine did not confirm hub_join"),
         }
+    }
+
+    /// Ask the machine to end this device's pairing (`unpair`). `true` once
+    /// it answers `revoked`; `false` when it does not within `timeout`, as a
+    /// machine older than `unpair` never does.
+    pub async fn unpair(self, timeout: Duration) -> Result<bool> {
+        let mut connection = self;
+        let unpair = serde_json::to_value(HandshakeRequest::Unpair)?;
+        connection.send_json(&unpair).await.context("send unpair")?;
+        let deadline = tokio::time::Instant::now() + timeout;
+        while let Ok(Some(text)) = connection
+            .next_text_or_close(Some((deadline, timeout)))
+            .await
+        {
+            if let Ok(HandshakeResponse::Error {
+                code: ErrorCode::Revoked,
+                ..
+            }) = serde_json::from_str(&text)
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     async fn send_json(&mut self, frame: &Value) -> Result<()> {
@@ -598,12 +643,21 @@ impl AcpChannel {
 
     /// The next ACP frame as the machine wrote it, for a relay that passes
     /// frames on without reading them: checked to be JSON, never built into a
-    /// tree and written out again. Waits like [`Self::next`].
+    /// tree and written out again. Waits like [`Self::next`]. A gateway close
+    /// error frame is returned as a typed refusal so the caller reports why the
+    /// channel closed instead of seeing an unexplained EOF.
     pub async fn next_text(&mut self) -> Result<Option<String>> {
         let Some(text) = self.text_by(None).await? else {
             return Ok(None);
         };
         serde_json::from_str::<serde::de::IgnoredAny>(&text).context(NOT_JSON)?;
+        if !text.contains("\"jsonrpc\"")
+            && text.contains("\"error\"")
+            && let Ok(response @ HandshakeResponse::Error { .. }) =
+                serde_json::from_str::<HandshakeResponse>(&text)
+        {
+            return Err(crate::machine::handshake_failure("acp", response));
+        }
         Ok(Some(text))
     }
 
@@ -855,6 +909,60 @@ mod tests {
         server.abort();
     }
 
+    /// A pinned dial that reaches nothing is a network failure, not a
+    /// certificate one: the owner is not sent to pair again for a machine
+    /// that is only off or on another network.
+    #[tokio::test]
+    async fn a_pinned_dial_that_reaches_nothing_does_not_blame_the_certificate() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        drop(listener);
+        let error = Connection::open_pinned(
+            &address,
+            &"00".repeat(32),
+            "the certificate saved for this machine",
+            "; if RustCode there was reinstalled, pair again",
+            Duration::from_secs(5),
+        )
+        .await
+        .err()
+        .expect("nothing listens there");
+        let message = format!("{error:#}");
+        assert!(message.contains("could not connect"), "{message}");
+        assert!(!message.contains("certificate"), "{message}");
+        assert!(!message.contains("pair again"), "{message}");
+    }
+
+    /// A pinned dial the other end answers in the clear is the certificate's
+    /// refusal, with what to do about it.
+    #[tokio::test]
+    async fn a_pinned_dial_answered_in_the_clear_blames_the_certificate() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            use tokio::io::AsyncWriteExt;
+            let _ = stream.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n").await;
+        });
+        let error = Connection::open_pinned(
+            &address,
+            &"00".repeat(32),
+            "the certificate saved for this machine",
+            "; if RustCode there was reinstalled, pair again",
+            Duration::from_secs(5),
+        )
+        .await
+        .err()
+        .expect("a plain answer is refused");
+        let message = format!("{error:#}");
+        assert!(
+            message.contains("certificate saved for this machine"),
+            "{message}"
+        );
+        assert!(message.contains("pair again"), "{message}");
+        server.abort();
+    }
+
     /// The wait for one frame is one deadline, not one per frame: a peer that
     /// sends only pings must still be timed out.
     #[tokio::test]
@@ -976,6 +1084,38 @@ mod tests {
         channel.send_text(frame).await.unwrap();
         let error = channel.next_text().await.unwrap_err();
         assert!(error.to_string().contains("not JSON"), "{error}");
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn acp_channel_surfaces_gateway_close_error_frames() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let closing = HandshakeResponse::Error {
+            code: crate::protocol::ErrorCode::FrameTooLarge,
+            message: "frame is too large".into(),
+            retry_after_secs: None,
+        }
+        .to_text();
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+            assert!(matches!(socket.next().await, Some(Ok(Message::Text(_)))));
+            socket
+                .send(Message::text(r#"{"type":"acp_opened"}"#))
+                .await
+                .unwrap();
+            socket.send(Message::text(closing)).await.unwrap();
+            let _ = socket.close(None).await;
+        });
+        let mut channel = Connection::open(&addr.to_string())
+            .await
+            .unwrap()
+            .acp_open()
+            .await
+            .unwrap();
+        let error = channel.next_text().await.unwrap_err();
+        assert!(error.to_string().contains("frame is too large"), "{error}");
         server.await.unwrap();
     }
 

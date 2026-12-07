@@ -132,3 +132,8 @@ and, only while blocked, a `blocked_reason` (#2640).
   id that does not exist, or a `blocked_reason` on a step that is not blocked.
 - Calls from before ids existed (`content`, `status`, `priority` only) work
   unchanged, and a plan without ids gets them in order on its next update.
+- The plan reaches clients as ACP `plan` entries. ACP has no `blocked`
+  status, so such a step goes out as `pending` with
+  `_meta.rustcode.blocked: true` and, when the agent gave one,
+  `_meta.rustcode.blockedReason`: that is what the app draws as blocked.
+  A client that ignores the key shows the step as not started.

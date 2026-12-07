@@ -29,7 +29,17 @@ describe("⌘K's search groups", () => {
       .find((r) => r.label === "Debug report")
       ?.run();
     expect(useApp.getState().settings).toBe("diagnostics");
-    expect(useApp.getState().settingsLanding).toEqual({ section: "diagnostics", title: "Debug report" });
+    expect(useApp.getState().settingsLanding).toEqual({
+      section: "diagnostics",
+      title: "Debug report",
+      fallback: "Diagnostics",
+    });
+  });
+
+  test("a row whose title names the query leads one only its hidden words find", () => {
+    const labels = (query: string) => searchGroups(query).map((a) => a.label);
+    expect(labels("stop").indexOf("Stop the turn")).toBeLessThan(labels("stop").indexOf("Server"));
+    expect(labels("scale").indexOf("Reset UI scale")).toBeLessThan(labels("scale").indexOf("Machines"));
   });
 
   test("each group is capped", () => {

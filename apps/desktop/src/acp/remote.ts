@@ -23,7 +23,13 @@ export const RemoteMethod = {
   revoke: "_rustcode/remote/revoke",
   /** A connect code for another computer (`connectCode`), or `{ cancel: true }` to withdraw it. */
   connectCode: "_rustcode/remote/connect_code",
+  /** How much a paired computer may drive here (`{ deviceId, access }`). */
+  access: "_rustcode/remote/access",
 } as const;
+
+/** A paired computer's ceiling over ACP, lowest first: nothing, read threads, run threads, everything. */
+export type AccessLevel = "none" | "read" | "threads" | "full";
+export const ACCESS_LEVELS: readonly AccessLevel[] = ["none", "read", "threads", "full"];
 
 /**
  * What a paired device is, as it said when it paired: the phone app, the desktop app on another
@@ -156,12 +162,23 @@ export interface RemoteDevice {
    * (the machine's answer only; absent from an engine that does not classify them).
    */
   routes?: RemoteConnectionRoute[];
+  /** Its ceiling over ACP, as this computer set it; absent from an engine without levels. */
+  access?: AccessLevel;
+  /** Unused past the idle limit (`[remote] idle_expiry_days`): refused until it pairs again. */
+  idleExpired?: boolean;
 }
 
 /** The kind of network a connected device reached this computer over. */
-export type ConnectionPath = "loopback" | "lan" | "overlay" | "tunnel" | "other";
+export type ConnectionPath = "loopback" | "lan" | "overlay" | "tunnel" | "relay" | "other";
 
-const CONNECTION_PATHS: readonly ConnectionPath[] = ["loopback", "lan", "overlay", "tunnel", "other"];
+const CONNECTION_PATHS: readonly ConnectionPath[] = [
+  "loopback",
+  "lan",
+  "overlay",
+  "tunnel",
+  "relay",
+  "other",
+];
 
 /** Paths whose network encrypts: a VPN, or TLS to the public address's tunnel edge. */
 const ENCRYPTED_PATHS: readonly ConnectionPath[] = ["overlay", "tunnel"];
@@ -202,7 +219,9 @@ export function connectionRouteLabel(route: RemoteConnectionRoute): string {
         ? ((route.provider && PROVIDER_LABELS[route.provider]) ?? "VPN")
         : route.path === "tunnel"
           ? "Public address"
-          : "Other network";
+          : route.path === "relay"
+            ? "Relay"
+            : "Other network";
   return `${network} · ${route.encrypted ? "Encrypted" : "Unencrypted"}`;
 }
 
@@ -242,10 +261,10 @@ export interface RemotePairing {
 }
 
 /** How a device reaches this Mac over one route. */
-export type RemoteRouteKind = "lan" | "overlay" | "vpn" | "hostname" | "public" | "unknown";
+export type RemoteRouteKind = "lan" | "overlay" | "vpn" | "hostname" | "public" | "relay" | "unknown";
 
 /** `vpn` is what an engine before overlay networks called an overlay route. */
-const ROUTE_KINDS: readonly RemoteRouteKind[] = ["lan", "overlay", "vpn", "hostname", "public"];
+const ROUTE_KINDS: readonly RemoteRouteKind[] = ["lan", "overlay", "vpn", "hostname", "public", "relay"];
 
 /** The mesh product an overlay address belongs to, when the interface names one. */
 export type OverlayProvider = "netbird" | "tailscale" | "zerotier";
@@ -437,6 +456,9 @@ function parseDevice(value: Json | undefined): RemoteDevice[] {
   if (connected !== undefined) device.connected = connected;
   const routes = parseConnectionRoutes(entry.routes);
   if (routes.length > 0) device.routes = routes;
+  const access = ACCESS_LEVELS.find((level) => level === str(entry.access));
+  if (access) device.access = access;
+  if (bool(entry.idleExpired)) device.idleExpired = true;
   return [device];
 }
 

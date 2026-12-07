@@ -42,6 +42,7 @@ const TOUCH_SECS: i64 = 300;
 pub const LOGIN_PATH: &str = "/login";
 pub const LOGOUT_PATH: &str = "/logout";
 pub const TICKET_PATH: &str = "/app/ticket";
+pub const MACHINES_PATH: &str = "/app/machines";
 pub const SOCKET_PATH: &str = "/app/acp";
 
 // ---------------------------------------------------------------- storage
@@ -449,6 +450,7 @@ pub(super) fn asset(dir: &Path, path: &str) -> Option<(Vec<u8>, &'static str, bo
         "js" | "mjs" => "text/javascript; charset=utf-8",
         "css" => "text/css; charset=utf-8",
         "json" | "map" => "application/json",
+        "webmanifest" => "application/manifest+json; charset=utf-8",
         "svg" => "image/svg+xml",
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
@@ -465,6 +467,19 @@ pub(super) fn asset(dir: &Path, path: &str) -> Option<(Vec<u8>, &'static str, bo
     Some((bytes, kind, relative.starts_with("assets/")))
 }
 
+/// Static PWA metadata and icons that browsers fetch before sign-in so
+/// phones can install the home-screen app directly from the login page.
+pub(super) fn is_public_pwa_asset(path: &str) -> bool {
+    matches!(
+        path,
+        "/manifest.webmanifest"
+            | "/apple-touch-icon.png"
+            | "/icon-192.png"
+            | "/icon-512.png"
+            | "/icon.png"
+    )
+}
+
 /// The headers the app's own files go out with.
 pub(super) fn app_headers(immutable: bool) -> String {
     let cache = if immutable {
@@ -477,9 +492,82 @@ pub(super) fn app_headers(immutable: bool) -> String {
     )
 }
 
+/// The headers `/sw.js` goes out with so browsers always check for updates.
+pub(super) fn service_worker_headers() -> String {
+    "Cache-Control: no-cache\r\nService-Worker-Allowed: /\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: same-origin\r\n"
+        .to_owned()
+}
+
 /// The `Sec-WebSocket-Accept` answer to a socket's key.
 pub(super) fn accept_key(key: &str) -> String {
     tokio_tungstenite::tungstenite::handshake::derive_accept_key(key.as_bytes())
+}
+
+/// Fleet members reachable through this hub, formatted in the desktop web
+/// app's `Machine` shape for `GET /app/machines`.
+pub(super) async fn fleet_machines(config_dir: &Path) -> Value {
+    use crate::remote_gateway::hub_link::{HubConfig, Members};
+    use crate::remote_gateway::lifecycle::RemoteLifecycle;
+    if !HubConfig::load(config_dir).hub {
+        return json!([]);
+    }
+    let lifecycle = RemoteLifecycle::new(config_dir);
+    let members = match lifecycle.hub_members().await {
+        Ok(Some(members)) => members,
+        _ => Members::new(config_dir).list(),
+    };
+    let mut platforms = HashMap::new();
+    if let Ok(devices) = lifecycle.devices() {
+        for device in devices {
+            if let Some(host_id) = device.host_id {
+                platforms.entry(host_id).or_insert(device.platform);
+            }
+        }
+    }
+    fleet_machines_json(&members, &platforms)
+}
+
+/// Pure JSON projection of hub members for the web app's machine list.
+pub(super) fn fleet_machines_json(
+    members: &[crate::remote_gateway::hub_link::HubMember],
+    platforms: &HashMap<String, String>,
+) -> Value {
+    let rows: Vec<Value> = members
+        .iter()
+        .map(|member| {
+            let platform = platforms
+                .get(&member.host_id)
+                .map(String::as_str)
+                .unwrap_or("unknown");
+            let route = json!({
+                "kind": "public",
+                "address": "via hub",
+                "provider": "hub",
+                "encrypted": true,
+            });
+            let seen = member.last_seen_at.to_rfc3339();
+            json!({
+                "id": member.host_id,
+                "name": member.name,
+                "platform": platform,
+                "version": Value::Null,
+                "routes": [route.clone()],
+                "route": route,
+                "state": if member.online { "connected" } else { "offline" },
+                "reason": if member.online { Value::Null } else { json!("unreachable") },
+                "detail": if member.online {
+                    Value::Null
+                } else {
+                    json!("Not connected to the hub")
+                },
+                "hint": Value::Null,
+                "retryInSecs": Value::Null,
+                "addedAt": seen,
+                "lastConnectedAt": seen,
+            })
+        })
+        .collect();
+    Value::Array(rows)
 }
 
 #[cfg(test)]
@@ -589,6 +677,18 @@ mod tests {
             asset(dir.path(), "/settings").unwrap().0,
             b"<html>app</html>"
         );
+        std::fs::write(dir.path().join("manifest.webmanifest"), "{}").unwrap();
+        let (_, kind, immutable) = asset(dir.path(), "/manifest.webmanifest").unwrap();
+        assert_eq!(kind, "application/manifest+json; charset=utf-8");
+        assert!(!immutable);
+        assert!(is_public_pwa_asset("/manifest.webmanifest"));
+        assert!(is_public_pwa_asset("/apple-touch-icon.png"));
+        assert!(!is_public_pwa_asset("/"));
+        assert!(!is_public_pwa_asset("/index.html"));
+        assert!(!is_public_pwa_asset("/sw.js"));
+        assert!(service_worker_headers().contains("Service-Worker-Allowed: /"));
+        assert!(service_worker_headers().contains("Cache-Control: no-cache"));
+
         for refused in [
             "/.env",
             "/../outside.txt",
@@ -617,5 +717,46 @@ mod tests {
             "Edge on Windows"
         );
         assert_eq!(browser_name(""), "A browser");
+    }
+
+    #[test]
+    fn fleet_machines_json_maps_online_and_offline_members() {
+        use crate::remote_gateway::hub_link::{HubMember, Scope};
+        let now = chrono::Utc::now();
+        let members = vec![
+            HubMember {
+                host_id: "mac-1".into(),
+                name: "Mac Studio".into(),
+                access: Scope::Delegate,
+                ask: false,
+                online: true,
+                last_seen_at: now,
+                queued: 0,
+                deliveries: Vec::new(),
+            },
+            HubMember {
+                host_id: "linux-2".into(),
+                name: "Build Box".into(),
+                access: Scope::ReadOnly,
+                ask: true,
+                online: false,
+                last_seen_at: now,
+                queued: 1,
+                deliveries: Vec::new(),
+            },
+        ];
+        let mut platforms = HashMap::new();
+        platforms.insert("mac-1".into(), "macos".into());
+        let rows = fleet_machines_json(&members, &platforms);
+        let list = rows.as_array().unwrap();
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0]["id"], "mac-1");
+        assert_eq!(list[0]["platform"], "macos");
+        assert_eq!(list[0]["state"], "connected");
+        assert!(list[0]["reason"].is_null());
+        assert_eq!(list[1]["id"], "linux-2");
+        assert_eq!(list[1]["platform"], "unknown");
+        assert_eq!(list[1]["state"], "offline");
+        assert_eq!(list[1]["reason"], "unreachable");
     }
 }

@@ -54,10 +54,10 @@ import {
   usageView,
   watchUsageRefresh,
 } from "../state/usagePage";
-import { PlanWindow } from "./ComposerUsage";
 import { HarnessIcon } from "./HarnessIcon";
 import { Skeleton, Spinner, Tooltip } from "./primitives";
 import { Action, Chip, Choice, Group, Row, SectionTitle, SettingsHeaderActions } from "./settingsKit";
+import { PlanWindow } from "./ThreadUsage";
 
 /** One page read, optionally bypassing the cache as an explicit look. */
 interface PageRead {
@@ -462,17 +462,19 @@ function PlanSections({ entries, showProvenance }: { entries: MergedUsagePlan[];
                   }
                 >
                   {p.status === "ok" && p.windows.length > 0 ? (
-                    <div className="flex flex-col gap-4 px-4 py-4">
+                    <>
                       {p.asOf !== undefined && (
-                        <p className="text-caption text-fg-muted">
+                        <p className="px-4 py-3 text-caption text-fg-muted">
                           as of {relativeAge(p.asOf)} · the last numbers RustCode read for this login; run a
                           Claude Code thread on it {where} to refresh them.
                         </p>
                       )}
                       {p.windows.map((w) => (
-                        <PlanWindow key={w.label} window={w} title={w.label} />
+                        <div key={w.label} className="px-4 py-3">
+                          <PlanWindow window={w} title={w.label} />
+                        </div>
                       ))}
-                    </div>
+                    </>
                   ) : p.status === "notAsked" ? null : (
                     <Row
                       title={
@@ -525,9 +527,9 @@ function PlansSkeleton() {
           <div className="mb-2 flex min-h-7 items-center px-4">
             <Skeleton className="h-3 w-24" />
           </div>
-          <div className="flex flex-col gap-4 rounded-xl bg-surface px-4 py-4">
+          <div className="rule-rows overflow-hidden rounded-xl bg-surface">
             {[0, 1].map((row) => (
-              <div key={row} className="flex flex-col gap-1.5 px-0.5">
+              <div key={row} className="flex flex-col gap-1.5 px-4 py-3">
                 <div className="flex items-baseline justify-between gap-3">
                   <Skeleton className="h-3 w-16" />
                   <Skeleton className="h-2.5 w-24" />

@@ -44,8 +44,7 @@ pub fn check_receipt_at(
     let connection = open(path)?;
     let row: Option<(String, String, String, String)> = connection
         .query_row(
-            "SELECT action, args_hash, result_json, created_at FROM command_receipts
-             WHERE caller = ?1 AND client_request_id = ?2",
+            queries::CHECK_RECEIPT_SQL,
             params![caller, client_request_id],
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )
@@ -91,20 +90,17 @@ pub fn record_receipt(receipt: &ReceiptRow) -> Result<(), String> {
 /// Claim a retry key before creating a thread. Only the insert winner may start it.
 pub(crate) fn claim_start_receipt(receipt: &ReceiptRow) -> Result<bool, String> {
     let path = data_path().ok_or_else(|| "no config directory".to_owned())?;
-    write_receipt(&open(&path)?, receipt)
+    let connection = open(&path)?;
+    write_receipt(&connection, receipt)
 }
 
-/// Advance a claimed start from unknown outcome to known thread, then to an
-/// accepted start. Match the original result as well as the key and hash.
-pub(crate) fn advance_start_receipt(
-    receipt: &mut ReceiptRow,
-    result: &Value,
-) -> Result<(), String> {
+/// Advance a receipt only if its key, hash and previous result still match.
+pub(crate) fn advance_receipt(receipt: &mut ReceiptRow, result: &Value) -> Result<(), String> {
     let path = data_path().ok_or_else(|| "no config directory".to_owned())?;
-    advance_start_receipt_at(&path, receipt, result)
+    advance_receipt_at(&path, receipt, result)
 }
 
-pub(super) fn advance_start_receipt_at(
+pub(crate) fn advance_receipt_at(
     path: &Path,
     receipt: &mut ReceiptRow,
     result: &Value,
@@ -126,7 +122,7 @@ pub(super) fn advance_start_receipt_at(
         )
         .map_err(|error| error.to_string())?;
     if updated != 1 {
-        return Err("the start receipt changed or expired".to_owned());
+        return Err("the receipt changed or expired".to_owned());
     }
     receipt.result_json = result_json;
     Ok(())
@@ -174,10 +170,7 @@ pub(super) fn prune_receipts(
 ) -> Result<usize, String> {
     let cutoff = rfc3339_days_ago(chrono::Utc::now(), days);
     let mut deleted = connection
-        .execute(
-            "DELETE FROM command_receipts WHERE created_at < ?1",
-            [cutoff],
-        )
+        .execute(queries::PRUNE_RECEIPTS_BEFORE_SQL, [cutoff])
         .map_err(|error| error.to_string())?;
     deleted += connection
         .execute(
@@ -261,30 +254,37 @@ pub fn recent_outside_calls_at(
     limit: u32,
 ) -> Result<Vec<Value>, String> {
     let connection = open(path)?;
-    let mut statement = connection
-        .prepare(
-            "SELECT at, client_id, client_name, scope, tool, outcome, duration_ms, detail
-             FROM outside_agent_calls
-             WHERE (?1 IS NULL OR client_id = ?1)
-             ORDER BY id DESC LIMIT ?2",
-        )
-        .map_err(|error| error.to_string())?;
-    let rows = statement
-        .query_map(params![client_id, limit], |row| {
-            Ok(json!({
-                "at": row.get::<_, String>(0)?,
-                "clientId": row.get::<_, String>(1)?,
-                "clientName": row.get::<_, String>(2)?,
-                "scope": row.get::<_, String>(3)?,
-                "tool": row.get::<_, String>(4)?,
-                "outcome": row.get::<_, String>(5)?,
-                "durationMs": row.get::<_, Option<i64>>(6)?,
-                "detail": row.get::<_, Option<String>>(7)?,
-            }))
-        })
-        .map_err(|error| error.to_string())?;
-    rows.collect::<Result<Vec<_>, _>>()
-        .map_err(|error| error.to_string())
+    let map_row = |row: &rusqlite::Row<'_>| {
+        Ok(json!({
+            "at": row.get::<_, String>(0)?,
+            "clientId": row.get::<_, String>(1)?,
+            "clientName": row.get::<_, String>(2)?,
+            "scope": row.get::<_, String>(3)?,
+            "tool": row.get::<_, String>(4)?,
+            "outcome": row.get::<_, String>(5)?,
+            "durationMs": row.get::<_, Option<i64>>(6)?,
+            "detail": row.get::<_, Option<String>>(7)?,
+        }))
+    };
+    if let Some(client_id) = client_id {
+        let mut statement = connection
+            .prepare(queries::RECENT_OUTSIDE_CALLS_BY_CLIENT_SQL)
+            .map_err(|error| error.to_string())?;
+        let rows = statement
+            .query_map(params![client_id, limit], map_row)
+            .map_err(|error| error.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|error| error.to_string())
+    } else {
+        let mut statement = connection
+            .prepare(queries::RECENT_OUTSIDE_CALLS_SQL)
+            .map_err(|error| error.to_string())?;
+        let rows = statement
+            .query_map(params![limit], map_row)
+            .map_err(|error| error.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|error| error.to_string())
+    }
 }
 
 /// [`recent_outside_calls_at`] against the store this machine uses.
@@ -298,6 +298,6 @@ pub fn recent_outside_calls(client_id: Option<&str>, limit: u32) -> Vec<Value> {
 pub(super) fn prune_outside_calls(connection: &Connection) -> Result<usize, String> {
     let cutoff = rfc3339_days_ago(chrono::Utc::now(), OUTSIDE_AGENT_CALL_RETENTION_DAYS);
     connection
-        .execute("DELETE FROM outside_agent_calls WHERE at < ?1", [cutoff])
+        .execute(queries::PRUNE_OUTSIDE_CALLS_BEFORE_SQL, [cutoff])
         .map_err(|error| error.to_string())
 }

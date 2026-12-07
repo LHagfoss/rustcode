@@ -1,8 +1,11 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { setTabMovesFocus, tabMovesFocus } from "../lib/focusModality";
-import { appPlatform, currentPlatform } from "../lib/platform";
+import { appPlatform } from "../lib/platform";
 import { ComputerUseGroup } from "./ComputerUseGroup";
+import { DesktopControlGroup } from "./DesktopControlGroup";
 import { ProjectGenerators } from "./ProjectGenerators";
+import { ProjectMemory } from "./ProjectMemory";
+import { GeneralPage } from "./SettingsGeneral";
+import { findSetting, focusSetting, LANDING_FRAMES, SettingsSubpages } from "./SettingsSubpages";
 import { TextGeneration } from "./TextGeneration";
 import { VoiceGroup } from "./VoiceGroup";
 
@@ -15,60 +18,45 @@ import { VoiceGroup } from "./VoiceGroup";
 // themes, Usage, Statistics) read and write through `_rustcode/*` requests.
 // Diagnostics (DiagnosticsPage.tsx) asks the shell about the server itself.
 
-import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { arr, bool, type Json, type JsonObject, obj, str } from "../acp/jsonrpc";
-import { Method } from "../acp/types";
+import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { CHAT_WIDTH_LABEL, type ChatWidth } from "../lib/chatWidth";
-import {
-  CRASH_REPORTS_DEFAULT,
-  crashReportsEnabled,
-  setCrashReportsEnabled,
-  subscribeCrashReports,
-} from "../lib/crashReport";
-import { HAPTICS_DEFAULT, haptic, hapticsEnabled, setHaptics } from "../lib/haptics";
+import { isImeEvent } from "../lib/ime";
 import { LINK_PREVIEWS_DEFAULT, linkPreviewsEnabled, setLinkPreviews } from "../lib/links";
-import { pickFolder } from "../lib/native";
 import { NEXT_PROMPT_DEFAULT, nextPromptEnabled, setNextPrompt } from "../lib/nextPrompt";
-import { AUTO_COMPACT_DEFAULT_THRESHOLD, AUTO_COMPACT_MODES } from "../state/autoCompact";
 import { validateDefault } from "../state/harness";
 import { runAllHarnessChecks, useHarnessChecks } from "../state/harnessChecks";
-import { PERMISSION_MODES } from "../state/permissions";
-import { RECAP_MINUTE_OPTIONS, recapMinutesLabel } from "../state/recap";
 import {
   useLoadScopeSettings,
   useProjectScope,
   useScope,
   useScopedDefaultHarness,
-  useScopedSetting,
   useSettingsSave,
 } from "../state/settingsScope";
 import {
-  errorText,
   type NewThreadChoice,
   openSettingAt,
   openSettings,
-  request,
   SETTINGS_DEFAULTS,
   type SettingsSection,
-  setChatRecaps,
   setChatWidth,
-  setDefaultCwd,
-  setNotificationsBackgroundOnly,
-  setRecapMinutes,
   setShowToolCalls,
   setSmartUi,
-  setSystemNotifications,
   settingLanded,
   useApp,
 } from "../state/store";
-import { AddHarnessForm } from "./AddHarness";
+import { ConfigIssueNotice } from "./ConfigIssueNotice";
+import { AddHarnessPanel } from "./HarnessCatalog";
 import {
-  ArrowLeft,
   Blocks,
+  BookOpen,
+  Brain,
   ChartColumn,
   Check,
+  ChevronLeft,
+  Columns3,
   Gauge,
   Settings as Gear,
+  Globe,
   Info,
   Keyboard,
   KeyRound,
@@ -76,21 +64,23 @@ import {
   Layers,
   MessageSquare,
   Mic,
+  Monitor,
   Network,
   Palette,
   Plug,
-  RefreshCw,
   Search,
   ShieldCheck,
   Smartphone,
+  Sparkles,
   Stethoscope,
-  TerminalSquare,
+  Wrench,
   X,
 } from "./icons";
 import { HEADER_HEIGHT, SidebarCluster } from "./MainHeader";
 import { RestartToApply } from "./RestartToApply";
-import { AboutPage, AdvancedPage, STATUS_READ_MS } from "./SettingsAbout";
+import { AboutPage } from "./SettingsAbout";
 import { AppearancePage } from "./SettingsAppearance";
+import { ConnectionsPage } from "./SettingsConnections";
 import { OrchestrationPage } from "./SettingsOrchestration";
 import { useLightsInset } from "./Titlebar";
 import { onTitleRowDoubleClick, windowControlsInset } from "./WindowControls";
@@ -109,21 +99,20 @@ const OutsideAgentsPage = lazy(() =>
 );
 const PermissionsPage = lazy(() => import("./PermissionsPage").then((m) => ({ default: m.PermissionsPage })));
 
-import { cx, Kbd, noTextHelpers, Spinner, Switch, Tooltip } from "./primitives";
+import { ChromeButton, cx, Kbd, MenuSearchField, noTextHelpers, Pill, Spinner, Switch } from "./primitives";
 import { RemoteAccessPage } from "./RemoteAccessPage";
-import { SchemeWarning } from "./SchemeWarning";
 import { ScopedHarnessList } from "./ScopedHarnesses";
-import { MixedChip, ScopedValue, SettingsScopeBar, SourceChip } from "./SettingsScope";
+import { MixedChip, SettingsScopePill, SourceChip } from "./SettingsScope";
 import { ShortcutsPage } from "./ShortcutSettings";
 
 const StatisticsPage = lazy(() => import("./StatisticsPage").then((m) => ({ default: m.StatisticsPage })));
 
 import { refreshServerService, useMachines } from "../state/machines";
 import { useSettingsAttention } from "../state/settingsAttention";
-import { type SettingEntry, searchSettings } from "./settingsIndex";
+import { type SettingsNavPage, SettingsSectionList } from "./SettingsSectionList";
+import { type SettingEntry, searchSettings, settingTarget } from "./settingsIndex";
 import {
   Action,
-  boolLabel,
   Chip,
   Choice,
   Group,
@@ -133,19 +122,12 @@ import {
   SettingsHeaderActions,
   SettingsHeaderProvider,
   type SettingsPageMeta,
-  Slider,
-  useEngineData,
   useRowResets,
-  withCode,
 } from "./settingsKit";
 
 const UsagePage = lazy(() => import("./UsagePage").then((m) => ({ default: m.UsagePage })));
 
-interface Page {
-  id: SettingsSection;
-  label: string;
-  icon: typeof Gear;
-}
+type Page = SettingsNavPage;
 
 /**
  * The nav, top to bottom: pages, then groups of pages under a heading. One
@@ -167,8 +149,9 @@ const NAV: { heading?: string; pages: Page[] }[] = [
     heading: "Agents",
     pages: [
       { id: "agents", label: "Harnesses", icon: Layers },
-      { id: "orchestration", label: "Orchestration", icon: Network },
-      { id: "capabilities", label: "Capabilities", icon: Blocks },
+      { id: "orchestration", label: "Delegation", icon: Network },
+      { id: "mcp", label: "MCP Servers", icon: Blocks },
+      { id: "skills", label: "Skills", icon: BookOpen },
       { id: "connections", label: "Connections", icon: KeyRound },
       { id: "voice", label: "Voice & computer use", icon: Mic },
     ],
@@ -183,16 +166,10 @@ const NAV: { heading?: string; pages: Page[] }[] = [
     ],
   },
   {
-    heading: "Activity",
+    heading: "System",
     pages: [
       { id: "usage", label: "Usage", icon: Gauge },
       { id: "statistics", label: "Statistics", icon: ChartColumn },
-    ],
-  },
-  {
-    heading: "System",
-    pages: [
-      { id: "advanced", label: "Advanced", icon: TerminalSquare },
       { id: "diagnostics", label: "Diagnostics", icon: Stethoscope },
       { id: "about", label: "About", icon: Info },
     ],
@@ -205,413 +182,113 @@ const pageLabel = (id: SettingsSection) => PAGES.find((p) => p.id === id)?.label
 
 // ---------------------------------------------------------------- pages
 
-/**
- * Discord Rich Presence (docs/discord-rich-presence.md): the engine publishes the open project's
- * folder name and whether a turn runs. It reads the same `discord_rpc_enabled` the CLI writes, so
- * this row and `rustcode discord` are one setting.
- */
-
-function PresenceRow() {
-  const projectCwd = useApp((s) => s.projectCwd || s.defaultCwd);
-  const status = useApp((s) => s.engine.phase);
-  const [state, setState] = useState<{ enabled: boolean; discordDetected: boolean } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const load = useCallback(async () => {
-    const show = (value: Json) => {
-      const root = obj(value);
-      setState({
-        enabled: root?.enabled === true,
-        discordDetected: root?.discordDetected === true,
-      });
-      setError(null);
-    };
-    try {
-      const params: JsonObject = {};
-      if (projectCwd) params.cwd = projectCwd;
-      show(await request("_rustcode/presence", params, STATUS_READ_MS));
-    } catch (e) {
-      setError(errorText(e));
-    }
-  }, [projectCwd]);
-  useEffect(() => {
-    if (status === "ready") void load();
-  }, [status, load]);
-  const setEnabled = (enabled: boolean) => {
-    const params: JsonObject = { enabled };
-    if (projectCwd) params.cwd = projectCwd;
-    void request("_rustcode/presence/set", params).then(
-      (value) => {
-        const root = obj(value);
-        setState({ enabled: root?.enabled === true, discordDetected: root?.discordDetected === true });
-        setError(null);
-      },
-      (e) => setError(errorText(e)),
-    );
-  };
-  const subtitle = error
-    ? error
-    : !state
-      ? "Checking Discord…"
-      : !state.enabled
-        ? "Off: nothing is shared with Discord."
-        : state.discordDetected
-          ? "Shares the project folder's name and whether a turn runs."
-          : "Shares the project folder's name and whether a turn runs. Discord is not running.";
-  // Off is the default: presence shares what you work on, so turning it on is the user's call.
-  const reset = state?.enabled ? () => setEnabled(false) : undefined;
-  return (
-    <Row title="Discord Rich Presence" subtitle={subtitle} reset={reset}>
-      {state && <Switch label="Discord Rich Presence" checked={state.enabled} onChange={setEnabled} />}
-    </Row>
-  );
-}
-
-const permissionLabel = (value: Json | undefined) =>
-  PERMISSION_MODES.find((mode) => mode.id === value)?.label ?? String(value ?? "Ask");
-const compactLabel = (value: Json | undefined) =>
-  AUTO_COMPACT_MODES.find((mode) => mode.value === value)?.label ?? String(value ?? "Off");
-const thresholdLabel = (value: Json | undefined) =>
-  typeof value === "number" ? `${Math.round(value / 1_000)}k tokens` : "150k tokens";
-
-function GeneralPage() {
-  const defaultCwd = useApp((s) => s.defaultCwd);
-  useLoadScopeSettings();
-  const defaultAccess = useScopedSetting("default-permission-mode", permissionLabel);
-  const resume = useScopedSetting("resume-after-restart", boolLabel);
-  const afterLimit = useScopedSetting("continue-after-limit", boolLabel);
-  const autoCompactMode = useScopedSetting("auto-compact-mode", compactLabel);
-  const autoCompactThreshold = useScopedSetting("auto-compact-threshold", thresholdLabel);
-  const resumeValue = Boolean(resume.value ?? SETTINGS_DEFAULTS.resumeAfterRestart);
-  const afterLimitValue = Boolean(afterLimit.value ?? SETTINGS_DEFAULTS.continueAfterLimit);
-  const autoCompactValue = String(autoCompactMode.value ?? SETTINGS_DEFAULTS.autoCompact.mode);
-  const autoCompactThresholdValue = Number(autoCompactThreshold.value ?? AUTO_COMPACT_DEFAULT_THRESHOLD);
-  const notifications = useApp((s) => s.systemNotifications);
-  const backgroundOnly = useApp((s) => s.notificationsBackgroundOnly);
-  const recap = useApp((s) => s.chatRecaps);
-  const recapMinutes = useApp((s) => s.recapMinutes);
-  const [tabFocus, setTabFocus] = useState(tabMovesFocus);
-  const [haptics, setHapticsState] = useState(hapticsEnabled);
-  const [crashReports, setCrashReportsState] = useState(crashReportsEnabled);
-  useEffect(() => subscribeCrashReports(() => setCrashReportsState(crashReportsEnabled())), []);
-  return (
-    <>
-      <SettingsScopeBar />
-      <SchemeWarning />
-      <Group title="New threads">
-        <Row
-          title="Default project folder"
-          subtitle="Where a new thread starts, unless you pick a folder for it."
-          hint="Used in place of the open thread's folder. A folder picked for one new thread still wins."
-          status={defaultCwd || "None chosen"}
-        >
-          <Action onClick={() => void pickFolder(defaultCwd).then((p) => p && setDefaultCwd(p))}>
-            {defaultCwd ? "Change folder" : "Choose folder"}
-          </Action>
-        </Row>
-        <Row
-          title="Access"
-          subtitle="What threads may do without asking, by default and per project."
-          status={permissionLabel(defaultAccess.value ?? SETTINGS_DEFAULTS.defaultPermissionMode)}
-        >
-          <Action onClick={() => openSettings("permissions")}>Permissions</Action>
-        </Row>
-      </Group>
-      <Group title="Threads">
-        <Row
-          title="Continue threads after a restart"
-          reset={
-            resume.mixed || !resumeValue
-              ? () => void resume.set(SETTINGS_DEFAULTS.resumeAfterRestart)
-              : undefined
-          }
-          subtitle="Pick up a turn that quitting or an update cut short."
-          hint="The thread is sent “Continue where you left off” when the app is back."
-        >
-          <ScopedValue mixed={resume.mixed} breakdown={resume.breakdown} project={resume.project}>
-            <Switch
-              label="Continue threads after a restart"
-              checked={resumeValue}
-              onChange={(value) => void resume.set(value)}
-            />
-          </ScopedValue>
-        </Row>
-        <Row
-          title="Continue threads on their own"
-          reset={
-            afterLimit.mixed || !afterLimitValue
-              ? () => void afterLimit.set(SETTINGS_DEFAULTS.continueAfterLimit)
-              : undefined
-          }
-          subtitle="Carry on after a usage limit, an overloaded provider or a dropped network."
-          hint="Once it can go on again. Not if you moved the thread to another harness or account, or sent it something else."
-        >
-          <ScopedValue mixed={afterLimit.mixed} breakdown={afterLimit.breakdown} project={afterLimit.project}>
-            <Switch
-              label="Continue threads on their own"
-              checked={afterLimitValue}
-              onChange={(value) => void afterLimit.set(value)}
-            />
-          </ScopedValue>
-        </Row>
-        <Row
-          title="Auto-compact"
-          stacked
-          reset={
-            autoCompactMode.mixed || autoCompactValue !== SETTINGS_DEFAULTS.autoCompact.mode
-              ? () => void autoCompactMode.set(SETTINGS_DEFAULTS.autoCompact.mode)
-              : undefined
-          }
-          subtitle="Compact a thread's context when a turn ends above the threshold."
-          hint="The second mode also compacts shortly before Claude Code's or Codex's prompt cache expires. Never while a turn runs, a message waits, an approval is open or the last answer is unread. Turn it off for one thread in its menu."
-        >
-          <ScopedValue
-            mixed={autoCompactMode.mixed}
-            breakdown={autoCompactMode.breakdown}
-            project={autoCompactMode.project}
-          >
-            <Choice
-              label="Auto-compact"
-              value={autoCompactValue}
-              options={AUTO_COMPACT_MODES}
-              onChange={(value) => void autoCompactMode.set(value)}
-            />
-          </ScopedValue>
-        </Row>
-        {autoCompactValue !== "off" && (
-          <Row
-            title="Auto-compact threshold"
-            reset={
-              autoCompactThreshold.mixed || autoCompactThresholdValue !== AUTO_COMPACT_DEFAULT_THRESHOLD
-                ? () => void autoCompactThreshold.set(AUTO_COMPACT_DEFAULT_THRESHOLD)
-                : undefined
-            }
-            subtitle="Compact once the context passes this many tokens."
-            hint="The second mode's idle, pre-cache rule uses a smaller 60k threshold."
-          >
-            <ScopedValue
-              mixed={autoCompactThreshold.mixed}
-              breakdown={autoCompactThreshold.breakdown}
-              project={autoCompactThreshold.project}
-            >
-              <Slider
-                label="Auto-compact threshold"
-                value={Math.round(autoCompactThresholdValue / 1_000)}
-                min={20}
-                max={500}
-                step={10}
-                onCommit={(value) => void autoCompactThreshold.set(value * 1_000)}
-                unit="k tokens"
-              />
-            </ScopedValue>
-          </Row>
-        )}
-      </Group>
-      <Group title="Notifications">
-        <Row
-          title="System notifications"
-          reset={
-            notifications ? undefined : () => setSystemNotifications(SETTINGS_DEFAULTS.systemNotifications)
-          }
-          subtitle="When a thread needs approval, asks a question, hits a limit or finishes."
-          hint="The app asks the system for permission the first time one is due."
-        >
-          <Switch label="System notifications" checked={notifications} onChange={setSystemNotifications} />
-        </Row>
-        <Row
-          title="Only when RustCode is in the background"
-          reset={
-            backgroundOnly
-              ? undefined
-              : () => setNotificationsBackgroundOnly(SETTINGS_DEFAULTS.notificationsBackgroundOnly)
-          }
-          subtitle="With the window in front, a toast says it instead."
-          hint="The thread's row keeps it. A thread on screen is never announced either way."
-        >
-          <Switch
-            label="Only when RustCode is in the background"
-            checked={backgroundOnly}
-            onChange={setNotificationsBackgroundOnly}
-          />
-        </Row>
-        <Row
-          title="Chat recaps"
-          reset={recap ? undefined : () => setChatRecaps(SETTINGS_DEFAULTS.chatRecaps)}
-          subtitle="Back in a chat after a while, a card says what you asked and where it stands."
-          hint="Per chat, built from its transcript: no model turn. Dismissed, it waits for the next return."
-        >
-          <Switch label="Chat recaps" checked={recap} onChange={setChatRecaps} />
-        </Row>
-        <Row
-          title="Recap after"
-          reset={
-            recapMinutes !== SETTINGS_DEFAULTS.recapMinutes
-              ? () => setRecapMinutes(SETTINGS_DEFAULTS.recapMinutes)
-              : undefined
-          }
-          subtitle="How long a chat goes unseen before its recap."
-        >
-          <Choice
-            label="Unseen before the recap"
-            value={String(recapMinutes)}
-            options={RECAP_MINUTE_OPTIONS.map((m) => ({ value: String(m), label: recapMinutesLabel(m) }))}
-            onChange={(value) => setRecapMinutes(Number(value))}
-          />
-        </Row>
-      </Group>
-      <Group title="This computer">
-        <PresenceRow />
-        <Row title="Tab moves focus between controls" subtitle="Tab and Shift+Tab move between controls.">
-          <Switch
-            label="Tab moves focus between controls"
-            checked={tabFocus}
-            onChange={(value) => {
-              setTabMovesFocus(value);
-              setTabFocus(value);
-            }}
-          />
-        </Row>
-        {currentPlatform() === "mac" && (
-          <Row
-            title="Trackpad haptics"
-            reset={
-              haptics
-                ? undefined
-                : () => {
-                    setHaptics(HAPTICS_DEFAULT);
-                    setHapticsState(HAPTICS_DEFAULT);
-                  }
-            }
-            subtitle="A light tap when you send or stop a turn."
-          >
-            <Switch
-              label="Trackpad haptics"
-              checked={haptics}
-              onChange={(v) => {
-                setHaptics(v);
-                setHapticsState(v);
-                if (v) haptic("generic");
-              }}
-            />
-          </Row>
-        )}
-        <Row
-          title="Send crash reports"
-          reset={
-            crashReports !== CRASH_REPORTS_DEFAULT
-              ? () => {
-                  setCrashReportsEnabled(CRASH_REPORTS_DEFAULT);
-                  setCrashReportsState(CRASH_REPORTS_DEFAULT);
-                }
-              : undefined
-          }
-          subtitle="Sends stack traces, app version and OS when RustCode crashes. Never prompts, code, file paths or secrets."
-        >
-          <Switch
-            label="Send crash reports"
-            checked={crashReports}
-            onChange={(value) => {
-              setCrashReportsEnabled(value);
-              setCrashReportsState(value);
-            }}
-          />
-        </Row>
-      </Group>
-    </>
-  );
-}
-
 function ChatPage() {
   const smartUi = useApp((s) => s.smartUi);
   const smartUiPending = useApp((s) => s.smartUiPending);
   const chatWidth = useApp((s) => s.chatWidth);
   const showToolCalls = useApp((s) => s.showToolCalls);
+  const headerButtons = useApp((s) => s.headerButtons);
   const [linkPreviews, setLinkPreviewsState] = useState(linkPreviewsEnabled);
   const [nextPrompt, setNextPromptState] = useState(nextPromptEnabled);
   return (
-    <Group title="In the chat">
-      <Row
-        title="Chat width"
-        reset={
-          chatWidth !== SETTINGS_DEFAULTS.chatWidth
-            ? () => setChatWidth(SETTINGS_DEFAULTS.chatWidth)
-            : undefined
-        }
-        subtitle="How wide the transcript and composer grow on a large window."
-      >
-        <Choice<ChatWidth>
-          label="Chat width"
-          value={chatWidth}
-          onChange={setChatWidth}
-          options={[
-            { value: "comfortable", label: CHAT_WIDTH_LABEL.comfortable },
-            { value: "wide", label: CHAT_WIDTH_LABEL.wide },
-            { value: "full", label: CHAT_WIDTH_LABEL.full },
-          ]}
-        />
-      </Row>
-      <Row
-        title="Smart UI"
-        reset={smartUi ? undefined : () => setSmartUi(SETTINGS_DEFAULTS.smartUi)}
-        subtitle="Let replies include a small interactive view, such as a table or chart."
-        hint="It runs in the chat, sandboxed, with no network. Its buttons send a message only when you click them."
-      >
-        <Switch label="Smart UI" checked={smartUi} onChange={setSmartUi} />
-      </Row>
-      <Row
-        title="Show tool calls"
-        reset={showToolCalls ? undefined : () => setShowToolCalls(SETTINGS_DEFAULTS.showToolCalls)}
-        subtitle="Show the commands, reads and edits a turn makes."
-        hint="Off, a turn shows its “Worked for” line and the reply. Approvals, questions, errors, plans and changed files still show."
-      >
-        <Switch label="Show tool calls" checked={showToolCalls} onChange={setShowToolCalls} />
-      </Row>
-      {smartUiPending && <RestartToApply />}
-      <Row
-        title="Link previews"
-        reset={
-          linkPreviews
-            ? undefined
-            : () => {
-                setLinkPreviews(LINK_PREVIEWS_DEFAULT);
-                setLinkPreviewsState(LINK_PREVIEWS_DEFAULT);
-              }
-        }
-        subtitle="Show links as chips with the page's title and icon."
-        hint="The app fetches them itself, with no cookies, from public hosts only."
-      >
-        <Switch
-          label="Link previews"
-          checked={linkPreviews}
-          onChange={(v) => {
-            setLinkPreviews(v);
-            setLinkPreviewsState(v);
-          }}
-        />
-      </Row>
-      <Row
-        title="Suggested next prompt"
-        reset={
-          nextPrompt === NEXT_PROMPT_DEFAULT
-            ? undefined
-            : () => {
-                setNextPrompt(NEXT_PROMPT_DEFAULT);
-                setNextPromptState(NEXT_PROMPT_DEFAULT);
-              }
-        }
-        subtitle="The empty composer suggests an answer to what a reply offers."
-        hint="Tab puts it in the field to edit, Esc dismisses it. It is never sent on its own, and needs no extra model requests."
-      >
-        <Switch
-          label="Suggested next prompt"
-          checked={nextPrompt}
-          onChange={(v) => {
-            setNextPrompt(v);
-            setNextPromptState(v);
-          }}
-        />
-      </Row>
-      <HeaderButtonsSetting />
-    </Group>
+    <SettingsSubpages
+      title="Chat"
+      pages={[
+        {
+          title: "Thread header buttons",
+          description: "Choose which buttons appear in the thread header and reorder them.",
+          icon: Columns3,
+          summary: headerButtons.length === 0 ? "All hidden" : `${headerButtons.length} shown`,
+          content: (
+            <Group>
+              <HeaderButtonsSetting />
+            </Group>
+          ),
+        },
+      ]}
+    >
+      <Group title="Display">
+        <Row
+          title="Chat width"
+          reset={
+            chatWidth !== SETTINGS_DEFAULTS.chatWidth
+              ? () => setChatWidth(SETTINGS_DEFAULTS.chatWidth)
+              : undefined
+          }
+          subtitle="How wide the transcript and composer grow on a large window."
+        >
+          <Choice<ChatWidth>
+            label="Chat width"
+            value={chatWidth}
+            onChange={setChatWidth}
+            options={[
+              { value: "comfortable", label: CHAT_WIDTH_LABEL.comfortable },
+              { value: "wide", label: CHAT_WIDTH_LABEL.wide },
+              { value: "full", label: CHAT_WIDTH_LABEL.full },
+            ]}
+          />
+        </Row>
+        <Row
+          title="Show tool calls"
+          reset={showToolCalls ? undefined : () => setShowToolCalls(SETTINGS_DEFAULTS.showToolCalls)}
+          subtitle="Show the commands, reads and edits a turn makes. Approvals and errors always show."
+        >
+          <Switch label="Show tool calls" checked={showToolCalls} onChange={setShowToolCalls} />
+        </Row>
+      </Group>
+      <Group title="Features">
+        <Row
+          title="Smart UI"
+          reset={smartUi ? undefined : () => setSmartUi(SETTINGS_DEFAULTS.smartUi)}
+          subtitle="Let replies include a small interactive view, sandboxed in the chat with no network."
+        >
+          <Switch label="Smart UI" checked={smartUi} onChange={setSmartUi} />
+        </Row>
+        {smartUiPending && <RestartToApply />}
+        <Row
+          title="Link previews"
+          reset={
+            linkPreviews
+              ? undefined
+              : () => {
+                  setLinkPreviews(LINK_PREVIEWS_DEFAULT);
+                  setLinkPreviewsState(LINK_PREVIEWS_DEFAULT);
+                }
+          }
+          subtitle="Show links as chips with the page's title and icon, fetched without cookies."
+        >
+          <Switch
+            label="Link previews"
+            checked={linkPreviews}
+            onChange={(v) => {
+              setLinkPreviews(v);
+              setLinkPreviewsState(v);
+            }}
+          />
+        </Row>
+        <Row
+          title="Suggested next prompt"
+          reset={
+            nextPrompt === NEXT_PROMPT_DEFAULT
+              ? undefined
+              : () => {
+                  setNextPrompt(NEXT_PROMPT_DEFAULT);
+                  setNextPromptState(NEXT_PROMPT_DEFAULT);
+                }
+          }
+          subtitle="The empty composer suggests a next step. Tab edits it, Esc dismisses it, and it never sends."
+        >
+          <Switch
+            label="Suggested next prompt"
+            checked={nextPrompt}
+            onChange={(v) => {
+              setNextPrompt(v);
+              setNextPromptState(v);
+            }}
+          />
+        </Row>
+      </Group>
+    </SettingsSubpages>
   );
 }
 
@@ -624,6 +301,7 @@ function AgentsPage() {
   const chosenProject = useProjectScope((state) => state.project);
   const [saved, setSaved] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [harnessQuery, setHarnessQuery] = useState("");
   const harnessesRef = useRef<HTMLDivElement>(null);
   const checking = useHarnessChecks((s) => Object.values(s.byHarness).some((e) => "running" in e));
   const checkingAll = useHarnessChecks((s) => s.all);
@@ -655,19 +333,11 @@ function AgentsPage() {
               Checking {Math.min(checkingAll.done + 1, checkingAll.total)} of {checkingAll.total}…
             </span>
           )}
-          <Tooltip label="Check all harnesses">
-            <button
-              type="button"
-              aria-label="Check all harnesses"
-              onClick={() => void runAllHarnessChecks()}
-              disabled={checking}
-              className="inline-flex size-7 items-center justify-center rounded-full text-fg-muted enabled:hover:bg-fill enabled:hover:text-fg disabled:opacity-60"
-            >
-              {checking ? <Spinner size={12} /> : <RefreshCw size={14} />}
-            </button>
-          </Tooltip>
+          <Action onClick={() => void runAllHarnessChecks()} disabled={checking} aria-busy={checking}>
+            {checking ? <Spinner size={12} /> : null}
+            Refresh
+          </Action>
           <Action
-            prominent
             onClick={() => {
               setAdding(true);
               requestAnimationFrame(() =>
@@ -680,58 +350,101 @@ function AgentsPage() {
           </Action>
         </SettingsHeaderActions>
       )}
-      <SettingsScopeBar />
-      {snapshot.unsupported && (
-        <p className="mb-4 rounded-lg bg-warning/10 px-3 py-2 text-callout">
-          This server does not run other harnesses yet. Threads use the built-in harness; update RustCode to
-          add more.
-        </p>
-      )}
-      {!snapshot.unsupported && (
-        <Group
-          title="New threads start on"
-          action={
-            // Where the value comes from sits in the title row, beside the title it qualifies,
-            // instead of crowding the top edge of the card.
-            saved || scoped.project || scoped.mixed ? (
-              <div className="flex items-center gap-2">
-                {scoped.project ? (
-                  <SourceChip project={scoped.project} />
-                ) : (
-                  scoped.mixed && <MixedChip breakdown={scoped.breakdown} />
-                )}
-                {saved && (
-                  <Chip tone="ok">
-                    <Check size={12} /> Saved
-                  </Chip>
-                )}
-              </div>
-            ) : undefined
-          }
-          hint="A thread can still switch harness and model from the composer."
-        >
-          <DefaultsForm snapshot={snapshot} value={value} onChange={change} />
-        </Group>
-      )}
-      <div ref={harnessesRef}>
-        <Group
-          title="Harnesses"
-          footer={
-            thisMachine
-              ? "Each harness signs in on its own."
-              : "A switch here turns a harness on or off on every connected machine."
-          }
-        >
-          {thisMachine && adding && <AddHarnessForm onClose={() => setAdding(false)} />}
-          {thisMachine ? (
-            <HarnessList snapshot={snapshot} />
-          ) : (
-            <ScopedHarnessList targets={targets} writes={writes} />
-          )}
-        </Group>
-      </div>
-      {thisMachine && <TextGeneration />}
-      {thisMachine && chosenProject && <ProjectGenerators project={chosenProject} />}
+      <SettingsScopePill />
+      <SettingsSubpages
+        title="Harnesses"
+        pages={
+          thisMachine
+            ? [
+                {
+                  title: "Text generation",
+                  description: "Models for thread titles, summaries and commit drafts.",
+                  icon: Sparkles,
+                  content: <TextGeneration />,
+                },
+                ...(chosenProject
+                  ? [
+                      {
+                        title: "Project generators",
+                        description: `Text generators configured for ${chosenProject.name}.`,
+                        icon: Wrench,
+                        content: <ProjectGenerators project={chosenProject} />,
+                      },
+                    ]
+                  : []),
+                {
+                  title: "Memory",
+                  description: "Saved conventions and facts across your projects.",
+                  icon: Brain,
+                  content: <ProjectMemory project={chosenProject} />,
+                },
+              ]
+            : []
+        }
+      >
+        {snapshot.unsupported && (
+          <p className="mb-4 rounded-lg bg-warning/10 px-3 py-2 text-callout">
+            This server does not run other harnesses yet. Threads use the built-in harness; update RustCode to
+            add more.
+          </p>
+        )}
+        {!snapshot.unsupported && (
+          <Group
+            title="New threads start on"
+            action={
+              // Where the value comes from sits in the title row, beside the title it qualifies,
+              // instead of crowding the top edge of the card.
+              saved || scoped.project || scoped.mixed ? (
+                <div className="flex items-center gap-2">
+                  {scoped.project ? (
+                    <SourceChip project={scoped.project} />
+                  ) : (
+                    scoped.mixed && <MixedChip breakdown={scoped.breakdown} />
+                  )}
+                  {saved && (
+                    <Chip tone="ok">
+                      <Check size={12} /> Saved
+                    </Chip>
+                  )}
+                </div>
+              ) : undefined
+            }
+            hint="A thread can still switch harness and model from the composer."
+          >
+            <DefaultsForm snapshot={snapshot} value={value} onChange={change} />
+          </Group>
+        )}
+        <div ref={harnessesRef}>
+          <Group
+            title="Harnesses"
+            action={
+              thisMachine && snapshot.harnesses.length > 4 ? (
+                <MenuSearchField
+                  size="sm"
+                  value={harnessQuery}
+                  onChange={setHarnessQuery}
+                  placeholder="Filter"
+                  label="Filter harnesses"
+                  onClear={harnessQuery ? () => setHarnessQuery("") : undefined}
+                  className="w-44"
+                />
+              ) : undefined
+            }
+            footer={
+              thisMachine
+                ? "Each harness signs in on its own."
+                : "A switch here turns a harness on or off on every connected machine."
+            }
+          >
+            {thisMachine && adding && <AddHarnessPanel onClose={() => setAdding(false)} />}
+            {thisMachine ? (
+              <HarnessList snapshot={snapshot} query={harnessQuery} />
+            ) : (
+              <ScopedHarnessList targets={targets} writes={writes} />
+            )}
+          </Group>
+        </div>
+      </SettingsSubpages>
     </>
   );
 }
@@ -745,139 +458,39 @@ function VoicePage() {
       : undefined;
   return (
     <>
-      <SettingsScopeBar machineOnly />
+      <SettingsScopePill machineOnly />
       {remote ? (
         <Group title="Voice and computer use">
           <Row
             title={`Set these on ${remote.name} itself`}
-            subtitle="Dictation and browser tools are kept by each machine."
+            subtitle="Dictation, browser tools and desktop control are kept by each machine."
           />
         </Group>
       ) : (
-        <>
-          <VoiceGroup />
-          <ComputerUseGroup />
-        </>
+        <SettingsSubpages
+          title="Voice & computer use"
+          pages={[
+            {
+              title: "Dictation",
+              description: "Use your voice in the composer.",
+              icon: Mic,
+              content: <VoiceGroup />,
+            },
+            {
+              title: "Browser tools",
+              description: "Give agents access to browser tools.",
+              icon: Globe,
+              content: <ComputerUseGroup />,
+            },
+            {
+              title: "Desktop control",
+              description: "Manage access to the mouse, keyboard and screen.",
+              icon: Monitor,
+              content: <DesktopControlGroup />,
+            },
+          ]}
+        />
       )}
-    </>
-  );
-}
-
-interface Connections {
-  github?: {
-    cliInstalled: boolean;
-    installHint?: string;
-    accounts: { host: string; login: string; active: boolean; valid: boolean }[];
-    error?: string;
-  };
-  accounts: { provider: string; display: string; method: string; active: boolean; needsSignIn: boolean }[];
-}
-
-const parseConnections = (v: Json): Connections => {
-  const root = obj(v) ?? {};
-  const gh = obj(root.github);
-  return {
-    github: gh
-      ? {
-          cliInstalled: bool(gh.cliInstalled) ?? false,
-          installHint: str(gh.installHint),
-          accounts: arr(gh.accounts).map((a) => {
-            const o = obj(a) ?? {};
-            return {
-              host: str(o.host) ?? "",
-              login: str(o.login) ?? "",
-              active: bool(o.active) ?? false,
-              valid: bool(o.valid) ?? false,
-            };
-          }),
-          error: str(gh.error),
-        }
-      : undefined,
-    accounts: arr(root.accounts).map((a) => {
-      const o = obj(a) ?? {};
-      return {
-        provider: str(o.provider) ?? "",
-        display: str(o.display) ?? "",
-        method: str(o.method) ?? "",
-        active: bool(o.active) ?? false,
-        needsSignIn: bool(o.needsSignIn) ?? false,
-      };
-    }),
-  };
-};
-
-function ConnectionsPage() {
-  const { data, error } = useEngineData(Method.connections, parseConnections);
-  const { scope, machines } = useScope();
-  const remote =
-    scope.mode === "machine"
-      ? machines.find((machine) => machine.host === scope.host && !machine.local)
-      : undefined;
-  if (remote)
-    return (
-      <>
-        <SettingsScopeBar machineOnly />
-        <Group title="Credentials and accounts">
-          <Row
-            title={`Sign in on ${remote.name} itself`}
-            subtitle="Sign in on that computer. Credentials never leave their machine."
-          />
-        </Group>
-      </>
-    );
-  if (!data)
-    return (
-      <>
-        <SettingsScopeBar machineOnly />
-        <Loading error={error} />
-      </>
-    );
-  return (
-    <>
-      <SettingsScopeBar machineOnly />
-      <Group title="GitHub" footer="Pull requests use the GitHub CLI's sign-in.">
-        {!data.github?.cliInstalled ? (
-          <Row
-            title="GitHub CLI not installed"
-            subtitle={
-              data.github?.installHint
-                ? `Install it with: ${data.github.installHint}`
-                : "Install GitHub CLI: https://cli.github.com"
-            }
-          />
-        ) : data.github.accounts.length ? (
-          data.github.accounts.map((a) => (
-            <Row key={`${a.host}/${a.login}`} title={a.login} subtitle={a.host}>
-              {a.valid ? (
-                <Chip tone="ok">{a.active ? "Signed in" : "Usable"}</Chip>
-              ) : (
-                <Chip tone="warn" title="Run: gh auth login">
-                  Token invalid
-                </Chip>
-              )}
-            </Row>
-          ))
-        ) : (
-          <Row title="Not signed in" subtitle="Run: gh auth login" />
-        )}
-      </Group>
-      <Group title="Model accounts" footer={withCode("Sign in or out with `/login` in a thread.")}>
-        {data.accounts.length ? (
-          data.accounts.map((a, i) => (
-            <Row key={i} title={a.display || a.provider} subtitle={`${a.provider} · ${a.method}`}>
-              {a.needsSignIn ? (
-                <Chip tone="warn">Sign in again</Chip>
-              ) : a.active ? (
-                <Chip tone="ok">Active</Chip>
-              ) : (
-                <Chip>Idle</Chip>
-              )}
-            </Row>
-          ))
-        ) : (
-          <Row title="No accounts" />
-        )}
-      </Group>
     </>
   );
 }
@@ -900,6 +513,7 @@ export function SettingsNav() {
   const field = useRef<HTMLInputElement>(null);
   const results = useMemo(() => searchSettings(query), [query]);
   const resultsScroll = useRef<HTMLDivElement>(null);
+  const [navScrolled, setNavScrolled] = useState(false);
   const virtualResults = useVirtualizer({
     count: query.trim() ? results.length : 0,
     getScrollElement: () => resultsScroll.current,
@@ -924,7 +538,7 @@ export function SettingsNav() {
   };
 
   const pick = (entry: SettingEntry) => {
-    openSettingAt(entry.section, entry.title);
+    openSettingAt(entry.section, entry.title, settingTarget(entry.section, entry.title));
     clear();
     field.current?.blur();
   };
@@ -932,6 +546,7 @@ export function SettingsNav() {
   // "/" puts the cursor in the search field, unless a field already has it.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (isImeEvent(e)) return;
       if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
@@ -970,38 +585,50 @@ export function SettingsNav() {
       data-focus-area="sections"
       className="rc-in flex h-full min-h-0 flex-col gap-3 px-3 pb-3 outline-none"
     >
-      <div className="flex h-8 shrink-0 items-center gap-2 rounded-md bg-fill-subtle px-2 text-body focus-within:bg-fill">
-        <Search size={16} className="shrink-0 text-fg-faint" />
-        <input
-          ref={field}
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setActive(0);
-          }}
-          onKeyDown={onFieldKey}
-          placeholder="Search settings"
-          aria-label="Search settings"
-          {...noTextHelpers}
-          className="min-w-0 flex-1 bg-transparent font-medium text-fg outline-none placeholder:text-fg-muted"
-        />
-        {query ? (
-          <button
-            type="button"
-            aria-label="Clear search"
-            onClick={() => {
-              clear();
-              field.current?.focus();
+      <div className="gutter-stable shrink-0">
+        <div className="flex h-8 items-center gap-2 rounded-lg bg-fill-subtle px-2 text-body focus-within:bg-fill">
+          <Search size={16} className="shrink-0 text-fg-faint" />
+          <input
+            ref={field}
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActive(0);
             }}
-            className="flex size-4 shrink-0 items-center justify-center rounded-xs text-fg-faint hover:text-fg"
-          >
-            <X size={12} strokeWidth={2.5} />
-          </button>
-        ) : (
-          <Kbd>/</Kbd>
-        )}
+            onKeyDown={onFieldKey}
+            placeholder="Search settings"
+            aria-label="Search settings"
+            {...noTextHelpers}
+            className="min-w-0 flex-1 bg-transparent font-medium text-fg outline-none placeholder:text-fg-muted"
+          />
+          {query ? (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => {
+                clear();
+                field.current?.focus();
+              }}
+              className="flex size-4 shrink-0 items-center justify-center rounded-xs text-fg-faint hover:text-fg"
+            >
+              <X size={12} strokeWidth={2.5} />
+            </button>
+          ) : (
+            <Kbd>/</Kbd>
+          )}
+        </div>
       </div>
-      <div ref={resultsScroll} className="scroll-stable flex min-h-0 flex-1 flex-col gap-4 pb-1">
+      <div
+        ref={resultsScroll}
+        onScroll={(event) => {
+          const next = event.currentTarget.scrollTop > 8;
+          setNavScrolled((prev) => (prev === next ? prev : next));
+        }}
+        className={cx(
+          "scroll-stable flex min-h-0 flex-1 flex-col gap-3 pb-4",
+          navScrolled ? "fade-y [--rc-fade-top:16px] [--rc-fade:20px]" : "fade-bottom [--rc-fade:20px]",
+        )}
+      >
         {query.trim() ? (
           results.length ? (
             <div
@@ -1035,7 +662,9 @@ export function SettingsNav() {
                     )}
                   >
                     <span className="w-full truncate font-medium text-body">{r.title}</span>
-                    <span className="text-caption text-fg-faint">{pageLabel(r.section)}</span>
+                    <span className="w-full truncate text-caption text-fg-faint">
+                      {r.subpage ? `${pageLabel(r.section)} › ${r.subpage}` : pageLabel(r.section)}
+                    </span>
                   </button>
                 );
               })}
@@ -1044,36 +673,12 @@ export function SettingsNav() {
             <p className="px-2 py-1.5 text-caption text-fg-muted">Nothing matches “{query.trim()}”.</p>
           )
         ) : (
-          NAV.map((group) => (
-            <div key={group.heading ?? group.pages[0]?.id} className="flex flex-col gap-1">
-              {group.heading && (
-                <div className="px-2 pb-0.5 font-medium text-callout text-fg-muted">{group.heading}</div>
-              )}
-              {group.pages.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  aria-current={s.id === section ? "page" : undefined}
-                  aria-description={attention[s.id]}
-                  onClick={() => openSettings(s.id)}
-                  className={cx(
-                    "flex h-8 items-center gap-2 rounded-md px-2 text-left font-medium text-body",
-                    s.id === section ? "bg-fill text-fg" : "text-fg-muted hover:bg-fill hover:text-fg",
-                  )}
-                >
-                  <s.icon size={16} strokeWidth={1.85} className="shrink-0" />
-                  <span className="min-w-0 flex-1 truncate">{s.label}</span>
-                  {attention[s.id] && (
-                    <span
-                      data-testid={`settings-attention-${s.id}`}
-                      title={attention[s.id]}
-                      className="size-1.5 shrink-0 rounded-full bg-warning"
-                    />
-                  )}
-                </button>
-              ))}
-            </div>
-          ))
+          <SettingsSectionList
+            groups={NAV}
+            section={section}
+            attention={attention}
+            onOpen={(id) => openSettings(id)}
+          />
         )}
       </div>
     </nav>
@@ -1089,6 +694,7 @@ export function SettingsPage() {
   const [pageMeta, setPageMeta] = useState<SettingsPageMeta | null>(null);
   const [titleSlot, setTitleSlot] = useState<HTMLDivElement | null>(null);
   const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null);
+  const [metaSlot, setMetaSlot] = useState<HTMLDivElement | null>(null);
   const mainRef = useRef<HTMLElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
@@ -1129,27 +735,39 @@ export function SettingsPage() {
   useEffect(() => {
     if (!landing || landing.section !== section) return;
     let frame = 0;
-    let again = 0;
-    frame = requestAnimationFrame(() => {
-      again = requestAnimationFrame(() => {
-        settingLanded();
-        const target = findSetting(landing.title);
-        if (!target) return;
-        target.scrollIntoView({ block: "center" });
-        target.classList.add("rc-setting-hit");
-        window.setTimeout(() => target.classList.remove("rc-setting-hit"), 1200);
-      });
-    });
-    return () => {
-      cancelAnimationFrame(frame);
-      cancelAnimationFrame(again);
+    let tries = 0;
+    const land = () => {
+      const main = mainRef.current;
+      const row =
+        main &&
+        (findSetting(main, landing.title, true) ??
+          (landing.fallback ? findSetting(main, landing.fallback, true) : undefined));
+      if (!row && tries++ < LANDING_FRAMES) {
+        frame = requestAnimationFrame(land);
+        return;
+      }
+      settingLanded();
+      const target = row ?? main?.querySelector<HTMLElement>("h1");
+      if (!target) return;
+      target.scrollIntoView({ block: "center" });
+      focusSetting(target);
+      if (!row) return;
+      row.classList.add("rc-setting-hit");
+      window.setTimeout(() => row.classList.remove("rc-setting-hit"), 1200);
     };
+    frame = requestAnimationFrame(land);
+    return () => cancelAnimationFrame(frame);
   }, [landing, section]);
 
   return (
     <section aria-label="Settings" data-tab-free className="relative flex min-w-0 flex-1 flex-col bg-bg">
       <RowResets>
-        <SettingsHeaderProvider titleSlot={titleSlot} headerSlot={headerSlot} setMeta={setPageMeta}>
+        <SettingsHeaderProvider
+          titleSlot={titleSlot}
+          headerSlot={headerSlot}
+          metaSlot={metaSlot}
+          setMeta={setPageMeta}
+        >
           <PanelHeader
             title={displayTitle}
             back={pageMeta?.back}
@@ -1174,26 +792,32 @@ export function SettingsPage() {
                 className="rc-settings-page-title mb-6 px-4"
               >
                 {pageMeta?.back && (
-                  <button
-                    type="button"
+                  <Pill
+                    size="sm"
+                    quiet
                     tabIndex={scrolled ? -1 : 0}
                     onClick={pageMeta.back.onClick}
-                    className="mb-1 inline-flex items-center gap-1 font-medium text-callout text-fg-muted hover:text-fg"
+                    className="mb-3 -ml-1 bg-fill-subtle pr-3 pl-2 text-fg-muted enabled:hover:text-fg active:scale-[0.97]"
                   >
-                    <ArrowLeft size={13} />
+                    <ChevronLeft size={14} strokeWidth={2.25} />
                     {pageMeta.back.label}
-                  </button>
+                  </Pill>
                 )}
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                   <div className="flex min-w-0 items-center gap-2">
-                    <h1 className="min-w-0 truncate font-semibold text-fg text-title tracking-tight">
+                    <h1
+                      tabIndex={-1}
+                      className="min-w-0 truncate font-semibold text-fg text-title tracking-tight"
+                    >
                       {displayTitle}
                     </h1>
                     {pageMeta?.badge}
+                    <div ref={setMetaSlot} className="flex shrink-0 items-center gap-2 empty:hidden" />
                   </div>
                   <PageActions slotRef={setTitleSlot} active={!scrolled} />
                 </div>
               </div>
+              <ConfigIssueNotice />
               <Suspense fallback={<Loading error={null} />}>
                 {section === "general" && <GeneralPage />}
                 {section === "chat" && <ChatPage />}
@@ -1202,7 +826,9 @@ export function SettingsPage() {
                 {section === "orchestration" && <OrchestrationPage />}
                 {section === "voice" && <VoicePage />}
                 {section === "connections" && <ConnectionsPage />}
-                {section === "capabilities" && <CapabilitiesPage />}
+                {(section === "mcp" || section === "skills") && (
+                  <CapabilitiesPage key={section} section={section} />
+                )}
                 {section === "remote" && <RemoteAccessPage />}
                 {section === "outside" && <OutsideAgentsPage />}
                 {section === "machines" &&
@@ -1211,7 +837,6 @@ export function SettingsPage() {
                 {section === "keyboard" && <ShortcutsPage />}
                 {section === "usage" && <UsagePage />}
                 {section === "statistics" && <StatisticsPage />}
-                {section === "advanced" && <AdvancedPage />}
                 {section === "diagnostics" && <DiagnosticsPage />}
                 {section === "about" && <AboutPage />}
               </Suspense>
@@ -1300,22 +925,27 @@ function PanelHeader({
         }
       >
         <div className="flex min-w-0 flex-1 items-center gap-1.5" data-tauri-drag-region>
-          <span className="shrink-0 font-medium text-body text-fg-muted" data-tauri-drag-region>
-            Settings
-          </span>
-          <span aria-hidden className="shrink-0 text-body text-fg-faint" data-tauri-drag-region>
-            /
-          </span>
-          {back && (
+          {back ? (
             <>
-              <button
-                type="button"
+              <Pill
+                size="sm"
+                quiet
                 tabIndex={scrolled ? 0 : -1}
                 onClick={back.onClick}
-                className="shrink-0 font-medium text-body text-fg-muted hover:text-fg"
+                className="-ml-1 bg-fill-subtle pr-3 pl-2 text-fg-muted enabled:hover:text-fg active:scale-[0.97]"
               >
+                <ChevronLeft size={14} strokeWidth={2.25} />
                 {back.label}
-              </button>
+              </Pill>
+              <span aria-hidden className="shrink-0 text-body text-fg-faint" data-tauri-drag-region>
+                /
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="shrink-0 font-medium text-body text-fg-muted" data-tauri-drag-region>
+                Settings
+              </span>
               <span aria-hidden className="shrink-0 text-body text-fg-faint" data-tauri-drag-region>
                 /
               </span>
@@ -1327,6 +957,14 @@ function PanelHeader({
         </div>
         <PageActions slotRef={onSlotRef} active={scrolled} />
       </div>
+      <div
+        className="absolute top-1/2 z-20 -translate-y-1/2"
+        style={{ right: controlsInset ? controlsInset + 8 : 12 }}
+      >
+        <ChromeButton label="Close settings" onClick={() => openSettings(null)}>
+          <X size={14} />
+        </ChromeButton>
+      </div>
     </header>
   );
 }
@@ -1336,11 +974,3 @@ function PanelHeader({
  * live state after them (the engine's status, the app's version), so the index
  * names the part that stays and a prefix finds it.
  */
-function findSetting(title: string): Element | null {
-  const nodes = [...document.querySelectorAll("[data-setting]")];
-  return (
-    nodes.find((n) => n.getAttribute("data-setting") === title) ??
-    nodes.find((n) => (n.getAttribute("data-setting") ?? "").startsWith(title)) ??
-    null
-  );
-}

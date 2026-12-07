@@ -7,11 +7,12 @@
 import { describe, expect, test } from "bun:test";
 import {
   CHAT_MIN,
-  DEFAULT_WIDTH,
   MAX,
   MIN,
+  panelDefaultWidth,
   panelIsSheet,
   panelMax,
+  panelWideWidth,
   panelWidth,
   resizedWidth,
   SHEET_AT,
@@ -36,7 +37,6 @@ describe("the width the card may draw", () => {
   test("keeps the width it was given when the window has room", () => {
     expect(panelWidth(520, 1512, 1512)).toBe(520);
     expect(panelWidth(MIN, 1512, 1512)).toBe(MIN);
-    expect(panelWidth(DEFAULT_WIDTH, 1512, 1512)).toBe(DEFAULT_WIDTH);
   });
 
   test("is fitted down to what the row and the window allow", () => {
@@ -55,6 +55,33 @@ describe("the width the card may draw", () => {
   test("a narrow window does not overwrite the width it was given", () => {
     expect(panelWidth(520, 600, 900)).toBe(Math.min(520, 420, 900 - CHAT_MIN));
     expect(panelWidth(520, 1600, 1600)).toBe(520);
+  });
+});
+
+describe("the automatic width", () => {
+  test("uses more of a larger window's available row", () => {
+    expect(panelDefaultWidth(1100, 820)).toBe(360);
+    expect(panelDefaultWidth(1512, 1200)).toBe(432);
+    expect(panelDefaultWidth(1920, 1600)).toBe(520);
+  });
+
+  test("fits the row even when the default would leave too little chat space", () => {
+    expect(panelDefaultWidth(1000, 690)).toBe(330);
+  });
+});
+
+describe("a widened preview", () => {
+  test("takes everything the chat leaves past its minimum, past the card's own cap", () => {
+    expect(panelWideWidth(1512, 1200)).toBe(1200 - CHAT_MIN);
+    expect(panelWideWidth(1512, 1200)).toBeGreaterThan(MAX);
+  });
+
+  test("never draws under the card's minimum", () => {
+    expect(panelWideWidth(800, 500)).toBe(MIN);
+  });
+
+  test("takes 70% of the window before the row is measured", () => {
+    expect(panelWideWidth(1000, 0)).toBe(700);
   });
 });
 

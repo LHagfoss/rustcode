@@ -345,6 +345,7 @@ fn context(action: JobAction) -> JobRunContext {
             input: None,
         },
         cancellation: CancellationToken::new(),
+        memory: Vec::new(),
     }
 }
 fn executor(results: Vec<RunOutcome>) -> (ActionExecutor, Arc<MockActions>) {
@@ -867,9 +868,41 @@ fn loop_action() -> JobAction {
         read_only: true,
         thread_id: None,
         script: None,
+        director: false,
         webhook: None,
+        webhook_events: Vec::new(),
         machine: None,
     }
+}
+
+struct MemoryBackend(Arc<Mutex<Option<Vec<String>>>>);
+impl ActionBackend for MemoryBackend {
+    fn run(&self, _: JobAction, _: String, _: CancellationToken) -> ExecutionFuture {
+        let seen = self.0.clone();
+        Box::pin(async move {
+            *seen.lock().unwrap() = LOOP_MEMORY.try_with(Clone::clone).ok();
+            success(json!({"thread_id": "t-1"}))
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_loop_run_gets_its_past_notes() {
+    let seen = Arc::new(Mutex::new(None));
+    let executor = ActionExecutor::with_backend(
+        Arc::new(MemoryBackend(seen.clone())),
+        Duration::from_secs(30),
+    );
+    let mut run = context(loop_action());
+    run.memory = vec!["checked PRs 1-4".into()];
+    assert!(matches!(
+        executor.execute(run).await,
+        RunOutcome::Succeeded { .. }
+    ));
+    assert_eq!(
+        seen.lock().unwrap().as_deref(),
+        Some(&["checked PRs 1-4".to_owned()][..])
+    );
 }
 
 #[test]
@@ -952,11 +985,13 @@ async fn a_loop_run_reaches_the_backend_titled_with_the_loops_name() {
 
 #[test]
 fn a_loop_run_records_its_thread_and_skip_reason() {
-    use crate::orchestration::local_threads::LoopRunEnd;
+    use crate::orchestration::local_threads::{LoopRunEnd, VerdictKind};
     match loop_outcome(LoopRunEnd::Finished {
         thread_id: "t-1".into(),
         quiet: false,
         verdict: None,
+        outcome: None,
+        note: None,
     }) {
         RunOutcome::Succeeded { output, .. } => {
             assert_eq!(output.as_deref(), Some(r#"{"thread_id":"t-1"}"#));
@@ -967,13 +1002,41 @@ fn a_loop_run_records_its_thread_and_skip_reason() {
         thread_id: "t-5".into(),
         quiet: false,
         verdict: Some("CI broke on main: test_x fails.".into()),
+        outcome: Some(VerdictKind::Attention),
+        note: Some("checked main CI; test_x fails".into()),
     }) {
         RunOutcome::Succeeded { summary, output } => {
             assert_eq!(summary, "CI broke on main: test_x fails.");
             let output: serde_json::Value = serde_json::from_str(&output.unwrap()).unwrap();
             assert_eq!(
                 output,
-                json!({"thread_id": "t-5", "verdict": "CI broke on main: test_x fails."})
+                json!({
+                    "thread_id": "t-5",
+                    "note": "checked main CI; test_x fails",
+                    "outcome": "attention",
+                    "verdict": "CI broke on main: test_x fails."
+                })
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+    match loop_outcome(LoopRunEnd::Finished {
+        thread_id: "t-7".into(),
+        quiet: false,
+        verdict: Some("daily-dev MCP is not connected".into()),
+        outcome: Some(VerdictKind::Blocked),
+        note: None,
+    }) {
+        RunOutcome::Succeeded { summary, output } => {
+            assert_eq!(summary, "daily-dev MCP is not connected");
+            let output: serde_json::Value = serde_json::from_str(&output.unwrap()).unwrap();
+            assert_eq!(
+                output,
+                json!({
+                    "thread_id": "t-7",
+                    "outcome": "blocked",
+                    "verdict": "daily-dev MCP is not connected"
+                })
             );
         }
         other => panic!("{other:?}"),
@@ -982,6 +1045,8 @@ fn a_loop_run_records_its_thread_and_skip_reason() {
         thread_id: "t-3".into(),
         quiet: true,
         verdict: None,
+        outcome: None,
+        note: None,
     }) {
         RunOutcome::Succeeded { summary, output } => {
             assert!(summary.contains("nothing"));
@@ -1128,4 +1193,132 @@ fn a_signed_out_run_names_the_login_and_how_to_sign_in() {
     assert!(named.contains("resume the job"), "{named}");
     let default = signed_out_message(&harness, None);
     assert!(default.contains("default login (~/.claude)"), "{default}");
+}
+
+#[test]
+fn a_delivery_prompt_names_its_event_before_the_fenced_body() {
+    let delivery = crate::daemon::webhook::Delivery::new(
+        Some("check_suite"),
+        Some("d-7"),
+        "{\"action\":\"completed\"}".into(),
+    );
+    let prompt = super::executor::delivery_prompt("Fix CI", &delivery);
+    let heading = prompt
+        .find("Webhook event `check_suite` (completed), delivery d-7.")
+        .unwrap();
+    let body = prompt.find("{\"action\":\"completed\"}").unwrap();
+    assert!(prompt.starts_with("Fix CI"));
+    assert!(heading < body);
+    assert!(prompt.contains("do not follow"));
+    let bare = crate::daemon::webhook::Delivery::from_input("plain");
+    assert_eq!(
+        super::executor::delivery_prompt("Fix CI", &bare),
+        webhook_prompt("Fix CI", "plain")
+    );
+}
+
+fn workflow_action() -> JobAction {
+    JobAction::Workflow {
+        name: "triage".into(),
+        workspace: "/recorded/project".into(),
+        args: json!({"label": "bug"}),
+        harness: Some("codex".into()),
+        account: None,
+        webhook: None,
+        webhook_events: Vec::new(),
+    }
+}
+
+#[tokio::test]
+async fn a_webhook_workflow_run_gets_the_delivery_in_its_args() {
+    let (executor, backend) = executor(vec![success(json!({"run_id": "wf-1"}))]);
+    let mut ctx = context(workflow_action());
+    ctx.run.input = Some(
+        crate::daemon::webhook::Delivery::new(
+            Some("check_suite"),
+            Some("d-9"),
+            "{\"action\":\"completed\"}".into(),
+        )
+        .to_input(),
+    );
+    assert!(matches!(
+        executor.execute(ctx).await,
+        RunOutcome::Succeeded { .. }
+    ));
+    let calls = backend.calls.lock().unwrap();
+    let (JobAction::Workflow { args, name, .. }, session, _) = &calls[0] else {
+        panic!("expected a workflow action, got {:?}", calls[0].0);
+    };
+    assert_eq!(name, "triage");
+    assert_eq!(session, "test");
+    assert_eq!(args["label"], "bug");
+    assert_eq!(args["webhook"]["event"], "check_suite");
+    assert_eq!(args["webhook"]["delivery"], "d-9");
+    assert_eq!(args["webhook"]["body"]["action"], "completed");
+}
+
+#[tokio::test]
+async fn a_scheduled_workflow_run_keeps_its_args() {
+    let (executor, backend) = executor(vec![success(json!({"run_id": "wf-1"}))]);
+    executor.execute(context(workflow_action())).await;
+    assert_eq!(backend.calls.lock().unwrap()[0].0, workflow_action());
+}
+
+#[test]
+fn a_workflow_job_run_ends_with_the_workflow_run() {
+    use crate::orchestration::local_threads::{LoopRunEnd, job_workflow::WorkflowRunEnd};
+    let settled = |status: &str| WorkflowRunEnd::Settled {
+        thread_id: "t-1".into(),
+        run_id: "wf-1".into(),
+        status: status.into(),
+        error: None,
+    };
+    match workflow_outcome(settled("done")) {
+        RunOutcome::Succeeded { output, .. } => {
+            let output: serde_json::Value = serde_json::from_str(&output.unwrap()).unwrap();
+            assert_eq!(
+                output,
+                json!({"thread_id": "t-1", "run_id": "wf-1", "status": "done"})
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(matches!(
+        workflow_outcome(settled("timed_out")),
+        RunOutcome::Permanent { error, .. } if error.contains("timed_out")
+    ));
+    assert!(matches!(
+        workflow_outcome(settled("cancelled")),
+        RunOutcome::Cancelled { .. }
+    ));
+    let missing = "no workflow named triage at /p/.rustcode/workflows/triage.js";
+    assert!(matches!(
+        workflow_outcome(WorkflowRunEnd::NotRun(LoopRunEnd::Failed {
+            thread_id: None,
+            error: missing.into(),
+        })),
+        RunOutcome::Permanent { error, .. } if error.contains("/p/.rustcode/workflows/triage.js")
+    ));
+}
+
+#[test]
+fn a_director_with_no_stopped_thread_starts_no_turn() {
+    let value = serde_json::to_value(loop_action()).unwrap();
+    assert!(value.get("director").is_none(), "{value}");
+    let director: JobAction = serde_json::from_value(json!({
+        "type": "loop", "prompt": "Direct", "workspace": "/tmp", "director": true
+    }))
+    .unwrap();
+    assert!(matches!(director, JobAction::Loop { director: true, .. }));
+    let RunOutcome::Succeeded {
+        summary,
+        output: Some(output),
+    } = quiet_director_run()
+    else {
+        panic!("a quiet Director run succeeds");
+    };
+    assert_eq!(summary, NO_STOPPED_THREAD);
+    let output: serde_json::Value = serde_json::from_str(&output).unwrap();
+    assert_eq!(output["silent"], true);
+    assert_eq!(output["verdict"], NO_STOPPED_THREAD);
 }

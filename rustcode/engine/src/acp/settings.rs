@@ -46,9 +46,15 @@ fn registry() -> &'static [(&'static str, SettingType, Value)] {
     REGISTRY.get_or_init(|| {
         vec![
             ("computer-use", SettingType::Object, json!({})),
+            ("desktop-control", SettingType::Object, json!({})),
             ("default-permission-mode", SettingType::Text, json!("ask")),
             ("resume-after-restart", SettingType::Boolean, json!(true)),
             ("continue-after-limit", SettingType::Boolean, json!(true)),
+            (
+                crate::pull::auto_merge::SETTING,
+                SettingType::Boolean,
+                json!(false),
+            ),
             ("auto-compact-mode", SettingType::Text, json!("size")),
             (
                 "auto-compact-threshold",
@@ -70,10 +76,17 @@ fn registry() -> &'static [(&'static str, SettingType, Value)] {
             ("workflow-call-budget", SettingType::Number, json!(40)),
             ("workflow-timeout-minutes", SettingType::Number, json!(60)),
             ("workflow-kept-runs", SettingType::Number, json!(20)),
+            ("workflow-token-budget", SettingType::Number, json!(0)),
+            ("workflow-cost-budget-usd", SettingType::Number, json!(0)),
             // Whether a thread is listed the tools few threads need
             // (`orchestration::EXTRA_TOOL_NAMES`), which cost context in every one.
             (
                 crate::orchestration::ALL_TOOLS_SETTING,
+                SettingType::Boolean,
+                json!(false),
+            ),
+            (
+                crate::orchestration::CLI_ONLY_SETTING,
                 SettingType::Boolean,
                 json!(false),
             ),
@@ -97,6 +110,7 @@ pub(crate) const PROJECT_KEYS: &[&str] = &[
     "default-permission-mode",
     "resume-after-restart",
     "continue-after-limit",
+    "merge-when-green",
     "auto-compact-mode",
     "auto-compact-threshold",
 ];
@@ -229,17 +243,9 @@ fn value_matches(kind: SettingType, value: &Value) -> bool {
 }
 
 fn write_file(path: &Path, file: &SettingsFile) -> Result<(), String> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)
-            .map_err(|error| format!("could not create {}: {error}", dir.display()))?;
-    }
     let text = serde_json::to_string_pretty(file)
         .map_err(|error| format!("could not serialize settings: {error}"))?;
-    let temporary = path.with_extension("json.tmp");
-    std::fs::write(&temporary, text.as_bytes())
-        .map_err(|error| format!("could not write {}: {error}", temporary.display()))?;
-    crate::atomic_file::replace_file(&temporary, path)
-        .map_err(|error| format!("could not write {}: {error}", path.display()))
+    crate::atomic_file::write_described(path, text.as_bytes())
 }
 
 /// Answer `_rustcode/settings/get`: the requested keys, with each registry
@@ -274,6 +280,8 @@ pub(crate) fn read(request: GetSettingsRequest) -> Result<Value, agent_client_pr
         let (key, _, default) = registry_entry(key).expect("checked above");
         let (value, source) = if key == "computer-use" {
             (crate::computer_use::settings_value(), "machine")
+        } else if key == "desktop-control" {
+            (crate::computer_use::desktop::settings_value(), "machine")
         } else if let Some(value) = overrides.get(key) {
             (value.clone(), "project")
         } else if let Some(value) = stored.get(key) {
@@ -286,6 +294,10 @@ pub(crate) fn read(request: GetSettingsRequest) -> Result<Value, agent_client_pr
     }
     let stored_keys: Vec<String> = stored.keys().cloned().collect();
     let mut answer = json!({ "values": values, "stored": stored_keys, "sources": sources });
+    if request.keys.is_none() {
+        let workspace = request.project.as_deref().map(Path::new);
+        answer["configIssues"] = config_issues_json(&crate::config::config_load_issues(workspace));
+    }
     if let Some(project) = project {
         answer["project"] = json!({
             "path": project,
@@ -294,6 +306,22 @@ pub(crate) fn read(request: GetSettingsRequest) -> Result<Value, agent_client_pr
         });
     }
     Ok(answer)
+}
+
+/// The config files the engine could not read, for the Settings notice.
+fn config_issues_json(issues: &[crate::config::ConfigLoadIssue]) -> Value {
+    Value::Array(
+        issues
+            .iter()
+            .map(|issue| {
+                json!({
+                    "path": issue.path.display().to_string(),
+                    "scope": issue.scope,
+                    "message": issue.message,
+                })
+            })
+            .collect(),
+    )
 }
 
 /// One setting's current value, for engine code that has to apply a
@@ -391,6 +419,11 @@ pub(crate) fn write(request: SetSettingsRequest) -> Result<Value, agent_client_p
                 .map_err(|e| agent_client_protocol::Error::invalid_params().data(e))?;
             continue;
         }
+        if known == "desktop-control" {
+            crate::computer_use::desktop::save_settings(value)
+                .map_err(|e| agent_client_protocol::Error::invalid_params().data(e))?;
+            continue;
+        }
         values.insert(known.to_owned(), value.clone());
     }
     write_file(&path, &file)
@@ -402,10 +435,15 @@ pub(crate) fn write(request: SetSettingsRequest) -> Result<Value, agent_client_p
 /// label (the Settings row's) and, for a text key, the values it accepts.
 fn about(key: &str) -> (&'static str, Option<&'static [&'static str]>) {
     match key {
-        "computer-use" => ("Computer use (browser and desktop control)", None),
+        "computer-use" => ("Computer use (browser tools)", None),
+        "desktop-control" => ("Desktop control (see and drive this computer's apps)", None),
         "default-permission-mode" => ("Default access", Some(&["ask", "edits", "full"])),
         "resume-after-restart" => ("Continue threads after a restart", None),
         "continue-after-limit" => ("Continue threads on their own after a usage limit", None),
+        "merge-when-green" => (
+            "Merge a worktree thread's pull request when its checks pass",
+            None,
+        ),
         "auto-compact-mode" => ("Auto-compact", Some(&["off", "size", "cache"])),
         "auto-compact-threshold" => ("Auto-compact threshold, in tokens", None),
         "orchestration" => ("Threads can start and message other threads", None),
@@ -421,8 +459,14 @@ fn about(key: &str) -> (&'static str, Option<&'static [&'static str]>) {
         "workflow-call-budget" => ("Workflow agent calls per run", None),
         "workflow-timeout-minutes" => ("Workflow run time limit, in minutes", None),
         "workflow-kept-runs" => ("Finished workflow runs kept per thread", None),
+        "workflow-token-budget" => ("Workflow run token budget (0 is none)", None),
+        "workflow-cost-budget-usd" => ("Workflow run reported cost budget, USD (0 is none)", None),
         crate::orchestration::ALL_TOOLS_SETTING => (
             "List the project, loop, workflow and worktree handoff tools to threads",
+            None,
+        ),
+        crate::orchestration::CLI_ONLY_SETTING => (
+            "Use the rc CLI bridge in threads without injecting the rustcode MCP server",
             None,
         ),
         _ => ("", None),
@@ -603,6 +647,38 @@ mod tests {
         assert_eq!(values["default-permission-mode"], json!("ask"));
         assert_eq!(values["resume-after-restart"], json!(true));
         assert_eq!(values["auto-compact-threshold"], json!(150_000));
+    }
+
+    #[test]
+    fn a_full_read_lists_unreadable_config_files_and_a_keyed_read_skips_them() {
+        let workspace = tempfile::tempdir().unwrap();
+        let project = workspace.path().join(".rustcode");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(project.join("config.toml"), "sandbox_mode = [\n").unwrap();
+        let answer = read(GetSettingsRequest {
+            project: Some(workspace.path().display().to_string()),
+            ..Default::default()
+        })
+        .unwrap();
+        let issues = answer["configIssues"].as_array().unwrap();
+        let issue = issues
+            .iter()
+            .find(|issue| issue["scope"] == "project")
+            .expect("the broken project file");
+        assert!(issue["path"].as_str().unwrap().ends_with("config.toml"));
+        assert!(
+            issue["message"]
+                .as_str()
+                .unwrap()
+                .contains("Failed to parse")
+        );
+
+        let keyed = read(GetSettingsRequest {
+            keys: Some(vec!["orchestration".to_owned()]),
+            ..Default::default()
+        })
+        .unwrap();
+        assert!(keyed.get("configIssues").is_none());
     }
 
     #[test]

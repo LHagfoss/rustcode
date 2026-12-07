@@ -43,7 +43,8 @@ payload only when the user turns payload capture on ("Captured payloads").
 | `suspected_repeated_claude_turn_usage` | candidate Claude turns with no tools and the same output tokens and cost as the preceding turn; equal values can be legitimate, so the original rows remain intact |
 | `daily_compactions` | a view over `compactions`: compactions, failures, tokens before and after, reclaimed tokens and mean duration per day, harness and trigger |
 | `tool_command_time_daily` | calls, timed calls, total and mean duration per day, tool and command name |
-| `tool_failure_rates` | a view over `tool_calls`: calls, failures, failure rate, mean duration and truncated results per day and tool |
+| `tool_failure_rates` | a view over `tool_calls`: calls, failures, failure rate, mean duration and truncated results per day and tool (`harness_tool` when recorded, else `tool_name`, so MCP tools are ranked individually instead of collapsing into `other`) |
+| `computer_use_actions_daily` | (migration 20) a view over `computer_use.action` events: `day`, `tool`, `app`, `actions`, `failures`, `mean_action_ms`, `max_action_ms`, `mean_after_ms`, `max_after_ms` (the screenshot after the action), for desktop control latency ([computer-use.md](computer-use.md)) |
 | `turn_latency_daily` | a view over `turns`: turn count, mean wall, first-token, model, tool and context values per day, harness and model |
 | `thread_outcomes` | (migration 16) one row per thread and linked pull request: `thread_id`, `repo` (`owner/name`), `pr_number`, `url`, `title`, `state` (`open`, `closed`, `merged`), `first_seen_at`, `updated_at`, `merged_at`, `closed_at`, `closed_unmerged`, `ci_failures`, `fix_rounds`, `reverted`, `reverted_by`, `head`, `failed_head`; see "Pull request outcomes" |
 | `pr_outcomes_by_model` | a view over `thread_outcomes` and `turns`: per harness and model, pull requests, merged, closed unmerged, still open, `merge_share`, `avg_ci_failures`, `avg_fix_rounds`, reverted, summed tokens and cost, and `cost_per_merged_pr`, `tokens_per_merged_pr`, `input_tokens_per_merged_pr`, `output_tokens_per_merged_pr` |
@@ -52,7 +53,7 @@ payload only when the user turns payload capture on ("Captured payloads").
 | `provider_requests` | one row per built-in provider HTTP attempt or retry: `thread_id`, `turn_id`, `round`, `provider`, `model`, `endpoint_host`, `endpoint_path`, `method`, `attempt`, `started_at`, `headers_at`, `finished_at`, `latency_ms`, `status_code`, `request_bytes`, `response_bytes`, `stream_event_count`, `input_tokens`, `output_tokens`, `cached_tokens`, `error_kind`, `request_payload_json`, `response_summary_json`, `payload_truncated`, `redaction_version` |
 | `harness_rpc_messages` | one row per ACP or Codex JSON-RPC message: `thread_id`, `turn_id`, `harness`, `protocol`, `direction`, `message_kind`, `rpc_id`, `method`, `at`, `latency_ms`, `byte_size`, `payload_json`, `payload_truncated`, `redaction_version` |
 | `operational_events` | one row per allowlisted event: `thread_id`, `turn_id`, `sequence`, `event_type`, `at`, `fields_json`, `original_bytes`, `captured_bytes`, `payload_truncated`, `redaction_version` |
-| `command_receipts` | one row per orchestration call made with a retry key: `caller` (the calling thread), `client_request_id`, `action` (the tool), `args_hash`, `result_json`, `created_at`, keyed on `(caller, client_request_id)` |
+| `command_receipts` | one row per orchestration call or queued prompt with a retry key: `caller` (the calling thread for a tool or the receiving ACP session for a prompt), `client_request_id`, `action`, `args_hash`, `result_json`, `created_at`, keyed on `(caller, client_request_id)` |
 | `usage_cursors` | one row per thread, harness and session series (the harness's native session id and its account): the last cumulative session total that series reported (`input_tokens`, `output_tokens`, `cached_tokens`, `cache_write_tokens`, `cost_usd`) and `updated_at` |
 | `outside_agent_calls` | one row per tool call an outside agent made through `rc mcp-connect` (`docs/mcp-outside-agents.md`): `at`, `client_id`, `client_name`, `platform`, `scope`, `tool`, `outcome` (`ok`, `error`, `denied`, `declined`, `unavailable`), `duration_ms`, `detail` (a short reason, never an argument); kept 90 days |
 | `store_meta` | internal bookkeeping, such as whether the one-time backfill ran |
@@ -62,6 +63,38 @@ guessed. A cost is kept only when the harness reports it in USD; another
 currency is not converted. Timestamps are RFC 3339 in UTC. Migrations are numbered and recorded with their
 names, like the thread index: a recorded name that does not match refuses to
 open instead of skipping a step.
+
+## Counting threads: the folder listing and this store
+
+`list_sessions` and `list_projects` count thread folders; `query_data` reads
+this store's `threads` table. The two answers differ, and every difference is
+a rule rather than a bug (issue 4856):
+
+| The folder listing | This store |
+| --- | --- |
+| Counts a thread only when its folder holds `history.json`, so a thread that never saved a transcript is not in it | Has a row for every thread that recorded a turn or a pull request outcome, transcript or not |
+| Groups a worktree thread under the **repository** its checkout belongs to | Keeps the `project` recorded at turn time, which for a worktree thread is the worktree's own folder |
+| Leaves out the thread doing the asking | Counts it like any other |
+| Counts only this computer's folders | Rows from another paired machine are told apart by `machine` |
+
+Both reads now say what they counted instead of stopping at fifty:
+`{ total, returned, has_more, next?, counts }`. `total` is what the filters
+matched, `returned` how many rows this page holds, and `next` the token to
+pass as `after` for the rest. `counts` splits the same set by every axis, so a
+narrowed read says how much it hid:
+
+| Filter | Means |
+| --- | --- |
+| `lifecycle` `active` \| `review` \| `settled` | What the user decided: `settled` is a stored `done` (`settled_at` in `threads`), `review` a stored `review`, `active` everything else |
+| `execution` `idle` \| `running` \| `needs_input` \| `stalled` | What its turn does now, which is never stored: a settled thread can still be running |
+| `include_children` | Threads another thread started (`parent_id`) |
+| `include_worktrees` | Threads working in a worktree |
+| `include_unassigned` | Threads with no project folder, counted in `counts.unassigned` instead of vanishing because the path is empty |
+
+There is no separate state for a hidden, archived, imported or orphan thread,
+and the reads invent none: archiving a thread is settling it (bring it back
+with `update_session` `status: "active"`), a thread imported from another
+machine is an ordinary thread, and an orphan is `unassigned`.
 
 ## Nothing is deleted by default
 
@@ -141,7 +174,7 @@ Migration 12 adds two columns, both `NULL` where nothing reported them:
 | column | meaning |
 | --- | --- |
 | `turns.error_kind` | why a failed external-harness turn failed, a short kind from its error: `unknown_session`, `rate_limited`, `usage_limit`, `auth`, `context_overflow`, `provider_error`, `timeout`, `harness_exited`, `harness_start`, `network`, `other`. The error text is not stored. The built-in harness keeps using `stop_reason` |
-| `tool_calls.harness_tool` | an external harness's own name for the tool: Claude Code's `Bash`, `Read`, `mcp__rustcode__wait_session`; a Codex item type (`commandExecution`, `fileChange`) or `mcp__<server>__<tool>`. `tool_name` stays the ACP kind (`execute`, `other`), and `mcp_server` is filled from either |
+| `tool_calls.harness_tool` | an external harness's own name for the tool: Claude Code's `Bash`, `Read`, `mcp__rustcode__wait_session`; a Codex item type (`commandExecution`, `fileChange`) or `mcp__<server>__<tool>`; Pi's tool name (`bash`, `read`, `edit`, an `mcp__…` tool its extension registered). `tool_name` stays the ACP kind (`execute`, `other`), and `mcp_server` is filled from either |
 
 A failed external tool call's `error_kind` is `exit_status` (ran and exited
 non-zero; Claude Code's `Exit code N` gives `exit_code` too),
@@ -457,6 +490,7 @@ fields listed; every other event and field stays in `debug.log`:
 | `tools.batch.finish` | `count`, `requested`, `executed`, `deferred`, `queued`, `auto_executed`, `successes`, `failed`, `pending`, `changed_paths` |
 | `command_guard.violation` | `rule`, `action` (`deny` or `rewrite`), `harness`; written directly by the command guard (`docs/command-guard.md`), never any command text |
 | `context.compaction` | `trigger`, `mode`, `before_tokens`, `after_tokens`, `reclaimed_tokens`, `count`, `history_tokens`, `budget`, `messages_considered`, `summary_generated`, `originating_path`, `deterministic_record` |
+| `computer_use.action` | `tool`, `app` (bundle id), `outcome` (`ok` or `failed`), `remote_machine`, `screenshot` (a file in the thread's `artifacts/computer/`, only with `keep_screenshots`) |
 | `harness.reaped` | `harness`, `native_session_id`, `reason` (`idle`, `memory` or `cap`), `idle_ms`, `work_in_flight`, `pressure`, `live` |
 | `harness.resumed` | `harness`, `native_session_id` |
 | `harness.turn_silent` | `harness`, `native_session_id`, `timeout_ms` |
@@ -499,7 +533,7 @@ does not turn any of this on. Project configuration cannot enable either key:
 capturing payloads is a choice about the user's own data, so it is global
 only, like skill roots.
 
-The app writes both keys from Settings › Advanced › **Record request bodies**
+The app writes both keys from Settings › Diagnostics › **Record request bodies**
 through `_rustcode/config/telemetry` / `_rustcode/config/telemetry/set`
 (`engine/src/acp/telemetry.rs`), which edits only these two keys and leaves the
 rest of `config.toml` as it was. The engine reads them from the config it
@@ -617,7 +651,7 @@ turn.
 ## Backfill
 
 On first open the store scans the thread folders once, on a background thread
-at engine start (`thread_index::warm` has a sibling), and writes a `threads`
+at engine start (`threads::index::warm` has a sibling), and writes a `threads`
 row for every thread from `metadata.json`, `title.txt`, `workspace.json` and
 `harness.json`, plus one summary turn per external thread with
 `status = 'backfill'`. The summary's tokens come from the harness's own log
@@ -630,7 +664,7 @@ is never overwritten and a refreshed summary is never added twice.
 thing to open the file.
 
 A second one-time pass runs at engine start, before the first session list
-is read (`thread_parent::ensure_ready`): it records the parent of threads
+is read (`threads::parent::ensure_ready`): it records the parent of threads
 delegated before that record existed, reading each thread's first
 `From thread “…” (agent):` heading (a byte scan; only a match is parsed) and
 writing `metadata.json`'s `parent`, then marks itself done with
@@ -697,12 +731,74 @@ for an agent in a thread, forwarded through the app like `list_sessions`:
 
 | Tool | Args | Answer |
 | --- | --- | --- |
-| `thread_usage` | `{ since?, group_by?, project? }` — `group_by` is `harness` (default), `model`, `day`, `project` or `thread`; `since` is `YYYY-MM-DD` or `YYYY-MM`; `project` is an absolute path | `{ group_by, since, project, scope, rows, totals, truncated, note }`, each row with input, output, cached and cache-write tokens, `cost_usd`, `turns`, `turns_without_tokens`, `turns_without_any_tokens`, `turns_without_input_tokens`, `turns_without_output_tokens`, `turns_without_cached_tokens`, `turns_without_cache_write_tokens`, and `turns_without_cost`; a group that reported nothing keeps `NULL`, never a `0`, and a thread row also carries its `model` and `model_harness` (only when every turn ran the same harness and model, else `NULL`), `parent_id` and `parent_title` |
+| `thread_usage` | `{ since?, group_by?, project?, sections? }` — `group_by` is `harness` (default), `model`, `day`, `project`, `thread`, `account` or `machine`; `since` is `YYYY-MM-DD` or `YYYY-MM`; `project` is an absolute path; `sections` names `timing`, `failures`, `delivery` and/or `tokens` (below) | `{ group_by, since, project, scope, rows, totals, truncated, note }`, each row with input, output, cached and cache-write tokens, `cost_usd`, `turns`, `turns_without_tokens`, `turns_without_any_tokens`, `turns_without_input_tokens`, `turns_without_output_tokens`, `turns_without_cached_tokens`, `turns_without_cache_write_tokens`, and `turns_without_cost`; a group that reported nothing keeps `NULL`, never a `0`, and a thread row also carries its `model` and `model_harness` (only when every turn ran the same harness and model, else `NULL`), `parent_id` and `parent_title` |
 | `query_data` | `{ sql, limit? }`, one read-only statement, at most 1000 rows | `{ columns, rows, truncated }` through the guards above; its description lists the tables and their key columns, including `thread_links`, `provider_requests`, `harness_rpc_messages` and `operational_events`, so an agent needs no extra call |
 | `read_activity` | `{ session_id, after?, limit?, order? }` — `limit` 1..200 (default 50); `order` is `oldest` (default) or `newest`; pass `next` as `after` with the same order | `{ session_id, items, next, has_more, last_provider_error }`, one merged time-ordered list: `{ source: "event", at, type, fields }`, `{ source: "provider_request", at, provider, model, status_code, latency_ms, error_kind, input_tokens, output_tokens, cached_tokens, attempt }` and `{ source: "rpc_message", at, direction, kind, method, latency_ms, byte_size }`. Items are ordered by `(at, source, row id)`; `next` encodes the last one, so pages join with no gap and no repeat. Payload columns (`request_payload_json`, `response_summary_json`, `payload_json`) are never selected |
 
+## Timing, failures and delivery
+
+`thread_usage` with `sections` answers what a turn's wall time hides (issue
+4858). A turn's `duration_ms` is elapsed time, not compute: queueing, waiting
+for a person, retries, backoff, a sleep and a reconnect all sit inside it, so
+one 10 h 54 m turn and one 2 min turn are not the same kind of "duration" and
+an average over both means nothing.
+
+- **`timing`** reports `wall` and the work measured inside it (`model`,
+  `tools`, `to_first_token`) as `{ sum_ms, p50_ms, p95_ms, p99_ms, sample }`,
+  with `wall_missing` beside it. Percentiles are nearest rank. `unmeasured` is
+  `wall - model - tools`: the queueing, waiting, backoff, sleep or reconnect
+  that no phase recorded — reported as the rest of the wall time, never as
+  idle time. `cumulative_ms` adds every turn's wall time; `elapsed_union_ms`
+  is the span the turns really cover, with `elapsed_turns` saying how many
+  spans that came from, so turns that ran at the same time count once there
+  and twice in the sum. `outliers` keeps the slowest turns as traces.
+- **`failures`** splits tool calls by class — `ok`, `nonzero_exit` (the
+  command exited non-zero, which a caller often expects), `timeout` (exit 124
+  or 137), `rejected` (a person or the command policy refused it), `cancelled`
+  (the turn was interrupted), `error` and `unknown` — and keeps each call's own
+  identity beside its class: `tool`, plus `server:`, `command:` and
+  `harness_tool:` when the store recorded them. A call whose turn was not
+  recorded is left out rather than guessed at.
+- **`delivery`** counts linked pull requests against completed turns, deduped
+  by repository and number, so a thread that names the same pull request twice
+  counts once. `delivery.pushed` and `delivery.answered` are `unknown`: the
+  store keeps an answer as text and does not record a push. `delegation`
+  counts the child threads RustCode started; `harness_native_subagents` is
+  `unknown`, because no harness reports how many subagents it started. A pull
+  request hangs off a thread, not a day, so `group_by: "day"` answers the
+  note instead of a row.
+
+- **`tokens`** keeps each harness's raw counters exactly as it reported them
+  and answers the normalized ones beside them (issue 4855, and
+  `docs/harness-usage.md` for the per-adapter audit): `uncached_input`,
+  `cached_read`, `cache_write`, `output` and `reasoning`, each a number,
+  `"unknown"` or `"not_applicable"`, with `counted`, `unknown` and
+  `not_applicable` counting the turns behind each one and `reasons` saying why
+  a counter had no value. The point is comparability: Codex's `input` already
+  holds its cache reads and Claude Code's does not, so adding the raw columns
+  from both counts those reads twice. `semantics` carries the per-harness
+  table, and an adapter the table does not name is unverified on every field,
+  so its uncached input is `unknown` rather than a guess. Three costs sit
+  apart and are never merged: `cost_usd` is what a harness reported,
+  `estimated_api_equivalent_usd` is `prices.toml`'s rates applied to the
+  normalized counters (`"unknown"` with `unpriced_models` when the file does
+  not price a model, or `unpriced_no_counters` when the counters are missing),
+  and `billed_usd` is `"unknown"` because the store records no charge.
+  `pricing` says where the rates came from and when they were read.
+
+`group_by: "account"` and `group_by: "machine"` answer where the tokens were
+spent rather than who ran them: a turn's own `account` and `machine`, with an
+empty string for a turn recorded before either. They exist so coverage — how
+many turns have no cost, no input count, no cache-write count — can be read
+per account and per machine as well as per harness, model, project and day.
+
+Every section states its coverage: `timing.coverage` counts the turns read,
+the ones with a duration and the ones without, so a turn recorded before phase
+timing is refused a percentile rather than defaulted to `0`; `tokens` counts
+the turns behind every counter the same way.
+
 They are reads, so none asks the user. They follow **Let agents read threads
-in other projects** (Settings › Orchestration, on by default), because the store
+in other projects** (Settings › Delegation, on by default), because the store
 crosses projects and holds thread titles and paths:
 
 - With it on, `thread_usage` covers every project, or the one `project` names.
@@ -724,7 +820,8 @@ anyway.
 
 A shell has the same data without an app: `rc usage` and
 `rc data query`. The engine answers the app through
-`_rustcode/data/usage`, `_rustcode/data/query` and `_rustcode/data/activity`
+`_rustcode/data/usage` (whose `sections` carry the four above),
+`_rustcode/data/query` and `_rustcode/data/activity`
 (`engine/src/acp/data.rs`).
 
 ## Not in this store

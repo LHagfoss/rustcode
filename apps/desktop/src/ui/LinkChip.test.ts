@@ -26,7 +26,8 @@ describe("a link chip", () => {
   test("in text the chip has compact padding and extra vertical hit area", () => {
     const out = drawn("https://example.com/a");
     expect(out).toContain("rounded-full");
-    expect(out).toContain("pr-[5px] pl-1");
+    expect(out).toContain("pr-[5px]");
+    expect(out).toContain('style="padding-left:3px"');
     expect(out).toContain("before:bottom-full before:h-0.5");
     expect(out).toContain("after:top-full after:h-0.5");
   });

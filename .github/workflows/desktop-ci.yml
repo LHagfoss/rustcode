@@ -63,6 +63,7 @@ jobs:
                 working-directory: .
         outputs:
             shell: ${{ steps.filter.outputs.shell }}
+            release: ${{ steps.release.outputs.release }}
         steps:
             - name: Check changed paths
               id: filter
@@ -91,21 +92,53 @@ jobs:
                       echo "UI only; the shell crate is untouched"
                       echo "shell=false" >> "$GITHUB_OUTPUT"
                   fi
+                  if [[ "$(wc -l < "$changed")" -lt 3000 ]] && [[ -s "$changed" ]] &&
+                      ! grep -Evx 'CHANGELOG\.md|Cargo\.(toml|lock)|rustcode/.+/Cargo\.toml|apps/desktop/src-tauri/Cargo\.lock' "$changed" > /dev/null; then
+                      echo "release_paths=true" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "release_paths=false" >> "$GITHUB_OUTPUT"
+                  fi
+
+            # A release PR (version literals, lockfiles and the changelog only,
+            # scripts/ci-version-only.sh) changes nothing these suites cover,
+            # and the code they test already passed them on its own PR and on
+            # main. Skipping them took the release PR from ~4 to ~1 min.
+            - name: Check out the release metadata diff
+              if: steps.filter.outputs.release_paths == 'true'
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  fetch-depth: 0
+                  sparse-checkout: scripts
+
+            - name: Check for a version-only release PR
+              id: release
+              shell: bash
+              env:
+                  BASE_SHA: ${{ github.event.pull_request.base.sha }}
+                  RELEASE_PATHS: ${{ steps.filter.outputs.release_paths }}
+              run: |
+                  if [[ "$RELEASE_PATHS" == "true" ]] && bash scripts/ci-version-only.sh "$BASE_SHA"; then
+                      echo "Release metadata only; reusing the suites from the code PRs"
+                      echo "release=true" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "release=false" >> "$GITHUB_OUTPUT"
+                  fi
 
     ui:
         name: Desktop UI
         runs-on: ubuntu-24.04
         timeout-minutes: 15
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
             - name: Set up Bun
-              uses: oven-sh/setup-bun@v2
+              uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
               with:
-                  bun-version: 1.3.14
+                  bun-version: 1.4.4
 
             - name: Restore Bun's install cache
-              uses: actions/cache@v5
+              id: bun_cache
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.bun/install/cache
                   key: bun-${{ runner.os }}-${{ hashFiles('apps/desktop/bun.lock') }}
@@ -113,6 +146,13 @@ jobs:
 
             - name: Install dependencies
               run: bun install --frozen-lockfile
+
+            - name: Save Bun's install cache
+              if: github.ref == 'refs/heads/main' && steps.bun_cache.outputs.cache-hit != 'true'
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.bun/install/cache
+                  key: bun-${{ runner.os }}-${{ hashFiles('apps/desktop/bun.lock') }}
 
             - name: Typecheck, lint, test and build in parallel
               shell: bash
@@ -140,6 +180,9 @@ jobs:
                   done
                   exit "$failed"
 
+            - name: Check startup bundle budget
+              run: bun run check:bundle
+
             # The release bundle's version comes from the root Cargo.toml
             # (scripts/bundle-version.ts); the build in build.yml relies on it.
             - name: Check the release version config
@@ -152,19 +195,26 @@ jobs:
     # runs beside `ui` and adds no wall time. It uses the runner's preinstalled
     # Chrome, so it downloads no browser.
     e2e:
-        name: Desktop UI end-to-end
+        name: Desktop UI end-to-end (${{ matrix.shard }}/2)
+        needs: changes
+        if: needs.changes.outputs.release != 'true'
         runs-on: ubuntu-24.04
         timeout-minutes: 10
+        strategy:
+            fail-fast: false
+            matrix:
+                shard: [1, 2]
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
             - name: Set up Bun
-              uses: oven-sh/setup-bun@v2
+              uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
               with:
-                  bun-version: 1.3.14
+                  bun-version: 1.4.4
 
             - name: Restore Bun's install cache
-              uses: actions/cache@v5
+              id: bun_cache
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.bun/install/cache
                   key: bun-${{ runner.os }}-${{ hashFiles('apps/desktop/bun.lock') }}
@@ -174,20 +224,176 @@ jobs:
               run: bun install --frozen-lockfile
 
             - name: Run the end-to-end flows
-              run: bun run e2e
+              run: bun run e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
             - name: Keep the traces of a failure
               if: failure()
-              uses: actions/upload-artifact@v7
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
-                  name: desktop-e2e-traces
+                  name: desktop-e2e-traces-${{ matrix.shard }}
                   path: apps/desktop/test-results/
                   retention-days: 7
+
+    # Native macOS and Linux Tauri shells render in WebKit (WKWebView /
+    # WebKitGTK), so run the same end-to-end flows on Playwright's WebKit build
+    # alongside Chromium to catch engine-specific CSS, focus and iframe bugs.
+    e2e-webkit:
+        name: Desktop UI end-to-end (WebKit ${{ matrix.shard }}/3)
+        needs: changes
+        if: needs.changes.outputs.release != 'true'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 25
+        strategy:
+            fail-fast: false
+            matrix:
+                shard: [1, 2, 3]
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            - name: Set up Bun
+              uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+              with:
+                  bun-version: 1.4.4
+
+            - name: Restore Bun's install cache
+              id: bun_cache
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.bun/install/cache
+                  key: bun-${{ runner.os }}-${{ hashFiles('apps/desktop/bun.lock') }}
+                  restore-keys: bun-${{ runner.os }}-
+
+            - name: Install dependencies
+              run: bun install --frozen-lockfile
+
+            - name: Resolve Playwright version
+              id: playwright_version
+              run: |
+                  echo "version=$(bun -p 'require("./node_modules/@playwright/test/package.json").version')" >> "$GITHUB_OUTPUT"
+                  echo "image=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+
+            - name: Restore Playwright WebKit cache
+              id: webkit_cache
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.cache/ms-playwright
+                  key: playwright-webkit-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright_version.outputs.version }}
+
+            - name: Install WebKit browser
+              if: steps.webkit_cache.outputs.cache-hit != 'true'
+              run: bunx playwright install webkit
+
+            - name: Save Playwright WebKit cache
+              if: github.ref == 'refs/heads/main' && matrix.shard == 1 && steps.webkit_cache.outputs.cache-hit != 'true'
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.cache/ms-playwright
+                  key: playwright-webkit-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright_version.outputs.version }}
+
+            # The libraries `playwright install-deps` fetches are kept between
+            # runs: a slow apt mirror once took 14 minutes and cancelled every
+            # shard at the job's cap.
+            - name: Restore WebKit system packages
+              id: webkit_debs
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/webkit-debs
+                  key: webkit-debs-${{ runner.arch }}-${{ steps.playwright_version.outputs.image }}-${{ steps.playwright_version.outputs.version }}
+
+            - name: Install missing WebKit system libraries
+              shell: bash
+              timeout-minutes: 12
+              run: |
+                  libraries_missing() {
+                      local bins
+                      bins="$(find "$HOME/.cache/ms-playwright" -maxdepth 4 \( -name MiniBrowser -o -name WebKitWebProcess \) -type f)"
+                      [[ -z "$bins" ]] && return 0
+                      while IFS= read -r bin; do
+                          ldd "$bin" | grep -q '=> not found' && return 0
+                      done <<< "$bins"
+                      return 1
+                  }
+                  libraries_missing || exit 0
+                  debs="$HOME/webkit-debs"
+                  mkdir -p "$debs/partial"
+                  sudo tee /etc/apt/apt.conf.d/99lean-ci >/dev/null <<EOF
+                  Acquire::Retries "3";
+                  Acquire::http::Timeout "20";
+                  Acquire::Languages "none";
+                  Acquire::IndexTargets::deb::DEP-11::DefaultEnabled "false";
+                  Acquire::IndexTargets::deb::CNF::DefaultEnabled "false";
+                  APT::Install-Recommends "false";
+                  APT::Keep-Downloaded-Packages "true";
+                  Dir::Cache::Archives "$debs";
+                  EOF
+                  status=0
+                  bunx playwright install-deps webkit || status=$?
+                  sudo chown -R "$(id -u):$(id -g)" "$debs"
+                  exit "$status"
+
+            - name: Save WebKit system packages
+              if: github.ref == 'refs/heads/main' && matrix.shard == 1 && steps.webkit_debs.outputs.cache-hit != 'true'
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/webkit-debs
+                  key: webkit-debs-${{ runner.arch }}-${{ steps.playwright_version.outputs.image }}-${{ steps.playwright_version.outputs.version }}
+
+            - name: Run the end-to-end flows in WebKit
+              run: bun run e2e:webkit -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+            - name: Keep the traces of a failure
+              if: failure()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: desktop-e2e-webkit-traces-${{ matrix.shard }}
+                  path: apps/desktop/test-results-webkit/
+                  retention-days: 7
+
+    # `bun run perf` against the perf mock (500 threads, a 2,000-message
+    # thread, a 100 chunk/s stream), failing on scripts/perf-budget.json.
+    # Only counts, heap and backlog are budgeted: wall times on a shared
+    # runner vary too much to gate on, and are kept in the uploaded JSON.
+    perf:
+        name: Desktop UI performance budget
+        needs: changes
+        if: needs.changes.outputs.release != 'true'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            - name: Set up Bun
+              uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+              with:
+                  bun-version: 1.4.4
+
+            - name: Restore Bun's install cache
+              id: bun_cache
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.bun/install/cache
+                  key: bun-${{ runner.os }}-${{ hashFiles('apps/desktop/bun.lock') }}
+                  restore-keys: bun-${{ runner.os }}-
+
+            - name: Install dependencies
+              run: bun install --frozen-lockfile
+
+            - name: Measure against the budget
+              shell: bash
+              run: bun run perf --json --seconds 10 --budget scripts/perf-budget.json | tee perf.json
+
+            - name: Keep the measurements
+              if: always()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: desktop-perf
+                  path: apps/desktop/perf.json
+                  retention-days: 30
 
     shell:
         name: Desktop shell (${{ matrix.name }})
         needs: changes
-        if: needs.changes.outputs.shell == 'true'
+        if: needs.changes.outputs.shell == 'true' && needs.changes.outputs.release != 'true'
         runs-on: ${{ matrix.os }}
         strategy:
             fail-fast: false
@@ -201,24 +407,42 @@ jobs:
                       os: windows-latest
         timeout-minutes: 20
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-            - name: Install Linux shell dependencies
+            - name: Start installing Linux shell dependencies
               if: runner.os == 'Linux'
+              shell: bash
               run: |
-                  sudo apt-get update
-                  sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
+                  (
+                      set +e
+                      sudo apt-get update -o Acquire::Retries=3 -o Acquire::Languages=none \
+                          -o Acquire::IndexTargets::deb::DEP-11::DefaultEnabled=false \
+                          -o Acquire::IndexTargets::deb::CNF::DefaultEnabled=false &&
+                          sudo apt-get install --no-install-recommends -y -o Acquire::Retries=3 \
+                              libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
+                      echo "$?" > "$RUNNER_TEMP/shell-apt-status"
+                  ) > "$RUNNER_TEMP/shell-apt.log" 2>&1 < /dev/null &
 
             - name: Install Rust
-              uses: dtolnay/rust-toolchain@stable
+              uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
               with:
+                  toolchain: stable
                   components: clippy, rustfmt
 
             - name: Cache the shell crate
-              uses: Swatinem/rust-cache@v2
+              uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
               with:
                   workspaces: apps/desktop/src-tauri
                   save-if: ${{ github.ref == 'refs/heads/main' }}
+
+            - name: Finish installing Linux shell dependencies
+              if: runner.os == 'Linux'
+              shell: bash
+              timeout-minutes: 5
+              run: |
+                  until test -s "$RUNNER_TEMP/shell-apt-status"; do sleep 1; done
+                  cat "$RUNNER_TEMP/shell-apt.log"
+                  exit "$(cat "$RUNNER_TEMP/shell-apt-status")"
 
             - name: Format
               if: runner.os == 'macOS'

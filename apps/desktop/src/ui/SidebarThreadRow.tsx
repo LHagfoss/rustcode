@@ -1,5 +1,6 @@
 import { ContextMenu, DropdownMenu } from "radix-ui";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, memo, useEffect, useMemo, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import type { PullRequest, SubagentInfo } from "../acp/rustcode";
 import { projectName, type SessionSummary } from "../acp/types";
 import { formatBinding } from "../lib/keys";
@@ -7,7 +8,7 @@ import { catalogModelTitle } from "../lib/modelNames";
 import { openTerminalAt, openThreadLog, revealPath } from "../lib/native";
 import { appPlatform, fileManagerName, trashName } from "../lib/platform";
 import { hasShell } from "../lib/shell";
-import { delegateCount, liveSubagents, type StackAgent } from "../state/agentStack";
+import { delegateCount, liveSubagents, runningSubagentCalls, type StackAgent } from "../state/agentStack";
 import { autoCompactOffFor, setAutoCompactForThread } from "../state/autoCompactRun";
 import { branchKindOf } from "../state/branches";
 import { useCheckoutBranch } from "../state/checkoutBranch";
@@ -35,6 +36,7 @@ import {
   rowStatus,
 } from "../state/sidebarRows";
 import { snoozePresets, wakeLabel } from "../state/snooze";
+import type { AppState } from "../state/store";
 import {
   askConfirm,
   askCustomSnooze,
@@ -65,11 +67,12 @@ import {
   useMovingMachine,
   worktreeOf,
 } from "../state/store";
-import { formatClock, isRunning, shortAge } from "../state/thread";
+import { formatClock, isRunning, shortAge, type TranscriptItem } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
 import { useWaiting, waitingLabel, waitingTitle } from "../state/waiting";
 import { HarnessIcon } from "./HarnessIcon";
 import {
+  AlarmClock,
   Bot,
   Check,
   ChevronRight,
@@ -126,6 +129,13 @@ import {
   surfaceCollisionPadding,
   Tooltip,
 } from "./primitives";
+import {
+  rowMarkTint,
+  rowTitleTint,
+  SIDEBAR_ROW_CURRENT,
+  SIDEBAR_ROW_LIFTED,
+  SIDEBAR_ROW_RADIUS,
+} from "./sidebarRowStyle";
 import { ThreadHoverCard } from "./ThreadHoverCard";
 import { ThreadQuickActions } from "./ThreadQuickActions";
 
@@ -504,41 +514,41 @@ const STATUS_TINT: Record<RowStatusKind, string> = {
   waiting: "text-fg-muted",
   failed: "text-danger",
   completed: "text-success",
+  back: "text-accent",
   review: "text-accent",
 };
 
 /**
- * What a row's first line says before its time, as T3 Code's sidebar does: an icon and a word in
- * the state's tone, medium weight. `Working` turns slowly (respecting reduced motion); `Approval`,
- * `Input`, `Waiting`, `Failed`, `Done` until you open it and `Review` hold still. The long form is the
+ * What a row's first line says before its time: an icon in the state's tone, its word on hover and
+ * to a screen reader, so the title keeps the room. `Approval`, `Question`, `Failed`, `Done` until
+ * you open it and `Review` hold still; `Working` and `Waiting` say it with the row's leading mark. The long form is the
  * tooltip. An idle row has none (state/sidebarRows.ts `rowStatus`).
  */
 function RowStatusLabel({ status }: { status: RowStatus }) {
   const kind = status.kind;
-  const word = kind === "needs" ? (status.approval ? "Approval" : "Input") : status.label;
+  if (kind === "working" || kind === "waiting") return null;
+  const word = kind === "needs" ? (status.approval ? "Approval" : "Question") : status.label;
   return (
     <span
-      title={status.title ?? status.label}
-      className={cx("inline-flex shrink-0 items-center gap-1 font-medium", STATUS_TINT[kind])}
+      title={status.title ? `${word}: ${status.title}` : word}
+      className={cx("inline-flex shrink-0 items-center", STATUS_TINT[kind])}
     >
-      {kind === "working" ? (
-        <CircleDashed size={12} className="shrink-0 motion-safe:animate-[spin_3s_linear_infinite]" />
-      ) : kind === "needs" ? (
+      {kind === "needs" ? (
         status.approval ? (
           <ShieldQuestion size={12} className="shrink-0" />
         ) : (
           <MessageCircleQuestion size={12} className="shrink-0" />
         )
-      ) : kind === "waiting" ? (
-        <Clock size={12} className="shrink-0" />
       ) : kind === "failed" ? (
         <CircleAlert size={12} className="shrink-0" />
       ) : kind === "completed" ? (
         <CircleCheck size={12} className="shrink-0" />
+      ) : kind === "back" ? (
+        <AlarmClock size={12} className="rc-wake-ring shrink-0" />
       ) : (
         <Eye size={12} className="shrink-0" />
       )}
-      {word}
+      <span className="sr-only">{word}</span>
     </span>
   );
 }
@@ -575,42 +585,195 @@ const NO_AGENTS: SubagentInfo[] = [];
  * cut and one line's right part never narrows another line's left one.
  */
 export const ROW_HEIGHT = 54;
+
+const NO_CALLS: TranscriptItem[] = [];
 /** Two lines: the title with its state and time; where it runs, its marks and its model. */
-const ROW_GRID = "grid h-[54px] grid-rows-[22px_18px] content-center rounded-xl px-3";
-/** Line 2 starts where the title does, past the project mark (14px and its 6px gap). */
-const ROW_INDENT = "pl-5";
+const ROW_GRID = "grid h-[54px] grid-rows-[22px_18px] content-center px-2";
+/** Line 2 starts where the title does, past the 20px project mark and its 8px gap. */
+const ROW_INDENT = "pl-7";
+/** `MouseEvent.button` of the middle button (a pressed scroll wheel): it settles the row. */
+const MIDDLE_BUTTON = 1;
 /** One line of the row: its left part and its right part. */
 const ROW_LINE = "flex min-w-0 items-center gap-2";
 /** A line's left part: truncated. */
-const ROW_LEFT = "relative flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden whitespace-nowrap";
+const ROW_LEFT = "relative flex min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap";
 /** A line's right part: against the row's right edge. */
 const ROW_RIGHT =
   "relative flex flex-none items-center justify-end gap-1 overflow-hidden whitespace-nowrap tabular";
 
 /**
- * The compact row: one line at 28px, so about two and a half rows sit where one detailed row
- * did. It keeps the leading status dot, the harness's mark, the title and the trailing state;
- * the project, computer, branch and model move to the hover card.
+ * The compact row: one line at 32px, so about two rows sit where one detailed row
+ * did. It leads with its state (or the project's mark when the list spans projects), then the
+ * title and its age; the computer, branch, agent and model move to the hover card and Thread info.
  */
 // A grid, not a flex row: the sections fold inside an `auto` grid column (`Fold`), which grows to
 // its rows' min-content. A flex row's min-content is its whole title, so every row widened to the
 // longest one and pushed the age out of view; the title's `minmax(0,1fr)` track asks for nothing.
-const COMPACT_ROW =
-  "grid h-[28px] grid-cols-[6px_12px_minmax(0,1fr)_auto] items-center gap-x-1.5 rounded-lg px-3";
+const COMPACT_ROW = "grid h-[34px] grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-2 pl-2 pr-2.75";
+/** The age's column, wide enough for `21h`, so every title ends at the same place. */
+const AGE_COLUMN = "min-w-7";
 
-/** The compact row's leading dot, in the tone the detailed row's chip takes for the same state. */
-const COMPACT_DOT: Record<CompactMark, string> = {
-  needs: "bg-warning motion-safe:animate-pulse",
-  working: "bg-accent",
-  failed: "bg-danger",
-  unread: "bg-success",
+/** How long after its snooze ends a row that mounts still plays its return. */
+const JUST_BACK_MS = 30_000;
+
+/** The corner dot on a project's mark, in the tone the detailed row's chip takes for the same state. */
+const MARK_DOT: Record<Exclude<CompactMark, "working" | "waiting">, string> = {
+  approval: "bg-status-needs",
+  question: "bg-status-needs",
+  failed: "bg-status-failed",
+  unread: "bg-status-done",
+  back: "bg-status-working rc-dot-in",
 };
 
-/** The dot's slot is always kept, so the titles of a compact list line up whatever they flag. */
-function CompactDot({ mark }: { mark?: CompactMark }) {
+/** The ring every bare row leads with: 14px, the size of the icons that take its place. */
+const RING = { size: 14, r: 6, stroke: 1.5 } as const;
+const RING_LENGTH = 2 * Math.PI * RING.r;
+/** One turn of the working arc, in step on every row: each starts from the wall clock. */
+const RING_TURN_MS = 1600;
+/** One turn of the dashed ring of a thread waiting on its delegates: slower, as it is not working itself. */
+const WAITING_TURN_MS = 6000;
+
+function RingCircle({
+  className,
+  style,
+  dash,
+  stroke = RING.stroke,
+}: {
+  className?: string;
+  style?: CSSProperties;
+  dash?: string;
+  stroke?: number;
+}) {
   return (
-    <span aria-hidden className="relative flex w-1.5 shrink-0 justify-center">
-      {mark && <span className={cx("size-1.5 rounded-full", COMPACT_DOT[mark])} />}
+    <circle
+      cx={RING.size / 2}
+      cy={RING.size / 2}
+      r={RING.r}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={stroke}
+      strokeLinecap="round"
+      strokeDasharray={dash}
+      className={className}
+      style={style}
+    />
+  );
+}
+
+/** A ring turning from the wall clock, so every row's turns in step. */
+function turning(ms: number, phase: number): CSSProperties {
+  return {
+    animation: `rc-spin ${ms}ms linear -${phase % ms}ms infinite`,
+    transformBox: "fill-box",
+    transformOrigin: "center",
+  };
+}
+
+/** The glyph inside a coloured ring, on its 14px grid: what the state asks of you. */
+const MARK_GLYPH: Record<"approval" | "question" | "failed" | "unread" | "back", string> = {
+  approval: "M7 4.1v3.4",
+  question: "M5.4 5.5a1.6 1.6 0 1 1 2.3 1.45c-.45.22-.7.55-.7 1.05",
+  failed: "M5.2 5.2l3.6 3.6M8.8 5.2l-3.6 3.6",
+  unread: "M4.7 7.2l1.6 1.6 3-3.3",
+  back: "M7 4.5V7l1.6 1",
+};
+/** Approval and question end on a dot under their stroke, as `!` and `?` do. */
+const GLYPH_DOT = new Set(["approval", "question"]);
+const MARK_TONE: Record<keyof typeof MARK_GLYPH, string> = {
+  approval: "text-status-needs",
+  question: "text-status-needs",
+  failed: "text-status-failed",
+  unread: "text-status-done",
+  back: "text-status-working",
+};
+
+/**
+ * The leading mark of a row under a project's header, one family of 14px circles. A neutral ring says
+ * the thread wants nothing: faint while idle, dashed and turning in `status-working` while it works,
+ * muted and turning slowly while it waits on delegates. A ring in a state's colour, with a glyph
+ * inside, says it has something for you: `!` an approval, `?` a question, `×` a failure, `✓` a finish you have
+ * not seen, a clock a thread back from a snooze.
+ */
+function StatusRing({ mark }: { mark?: CompactMark }) {
+  const [phase] = useState(() => Date.now());
+  const c = RING.size / 2;
+  if (mark && mark !== "working" && mark !== "waiting") {
+    return (
+      <svg
+        width={RING.size}
+        height={RING.size}
+        viewBox={`0 0 ${RING.size} ${RING.size}`}
+        aria-hidden
+        className={MARK_TONE[mark]}
+      >
+        <circle cx={c} cy={c} r={c - 0.75} fill="none" stroke="currentColor" strokeWidth={1.5} />
+        <path
+          d={MARK_GLYPH[mark]}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {GLYPH_DOT.has(mark) && <circle cx={c} cy={9.9} r={0.95} className="fill-current" />}
+      </svg>
+    );
+  }
+  const dashes = `${(RING_LENGTH / 10) * 0.45} ${(RING_LENGTH / 10) * 0.55}`;
+  return (
+    <svg width={RING.size} height={RING.size} viewBox={`0 0 ${RING.size} ${RING.size}`} aria-hidden>
+      {mark === "working" ? (
+        <RingCircle
+          dash={dashes}
+          stroke={1.75}
+          className="text-status-working"
+          style={turning(RING_TURN_MS, phase)}
+        />
+      ) : mark === "waiting" ? (
+        <RingCircle dash={dashes} className="text-fg-muted" style={turning(WAITING_TURN_MS, phase)} />
+      ) : (
+        <RingCircle className="text-fg-faint opacity-50" />
+      )}
+    </svg>
+  );
+}
+
+/**
+ * A row's leading slot. Under a project's header, or when every row is one project, the project's
+ * mark says nothing the list does not, and the slot holds the row's status ring. Otherwise it holds
+ * the project's mark, with what asks for you, failed or finished unseen as a dot on its corner, and
+ * a working or waiting thread's ring in its place.
+ */
+function RowIcon({
+  mark,
+  project,
+  bare,
+  className,
+}: {
+  mark?: CompactMark;
+  project: string;
+  /** The list already names the project: no mark of its own. */
+  bare?: boolean;
+  className?: string;
+}) {
+  if (bare || mark === "working" || mark === "waiting") {
+    return (
+      <span aria-hidden className="flex size-5 items-center justify-center">
+        <StatusRing mark={mark} />
+      </span>
+    );
+  }
+  return (
+    <span aria-hidden className="relative flex size-5 items-center justify-center">
+      <ProjectMark name={project} size={16} radius="rounded-inline" className={className} />
+      {mark && (
+        <span
+          className={cx(
+            "-right-0.5 -top-0.5 absolute size-2 rounded-full ring-2 ring-[var(--rc-sidebar-bg)]",
+            MARK_DOT[mark],
+          )}
+        />
+      )}
     </span>
   );
 }
@@ -623,18 +786,15 @@ function CompactDot({ mark }: { mark?: CompactMark }) {
  * the state changed. A child element mounts with the fill it is given, so the selected, picked
  * and hover states show.
  */
-function RowFill({ selected, picked, radius }: { selected: boolean; picked?: boolean; radius: string }) {
+function RowFill({ selected, picked, lifted }: { selected: boolean; picked?: boolean; lifted?: boolean }) {
   return (
     <span
       aria-hidden
       className={cx(
         "pointer-events-none absolute inset-0",
-        radius,
-        picked
-          ? "bg-accent/12"
-          : selected
-            ? "bg-fill"
-            : "bg-transparent group-hover:bg-fill-subtle group-active:bg-fill",
+        SIDEBAR_ROW_RADIUS,
+        lifted && SIDEBAR_ROW_LIFTED,
+        picked ? "bg-accent/12" : selected ? SIDEBAR_ROW_CURRENT : "group-active:bg-fill-strong",
       )}
     />
   );
@@ -699,6 +859,40 @@ function RowMachine({ hostId, unsynced }: { hostId?: string; unsynced?: boolean 
   );
 }
 
+/** Everything a row reads from the app's state, in one subscription: the sidebar mounts hundreds of rows and the store changes with every streamed chunk. */
+function rowState(s: AppState, session: SessionSummary) {
+  const thread = s.threads[session.id];
+  return {
+    request: thread?.permissions[0],
+    running: isRunning(thread),
+    startedAt: thread?.turn?.startedAt,
+    wake: s.snoozed[session.id],
+    status: statusOf(s, session.id),
+    worktree: worktreeOf(s, session.id),
+    harnesses: harnessesOn(s, session.host) ?? s.harnesses,
+    pinned: s.pinned.includes(session.id),
+    finishedAt: s.finished[session.id],
+    failedAt: s.failed[session.id],
+    wokeAt: s.woke[session.id],
+    ownAgents: s.agents[session.id] ?? NO_AGENTS,
+  };
+}
+
+type RowState = ReturnType<typeof rowState>;
+
+/** [`rowState`] kept as the same object while every field is: zustand's `shallow` builds two maps per call. */
+function useRowState(session: SessionSummary): RowState {
+  const last = useRef<RowState | undefined>(undefined);
+  return useApp((s) => {
+    const next = rowState(s, session);
+    const prev = last.current;
+    if (prev && (Object.keys(next) as (keyof RowState)[]).every((key) => Object.is(prev[key], next[key])))
+      return prev;
+    last.current = next;
+    return next;
+  });
+}
+
 // Memoized, and reads only the flags it shows: a streamed chunk must not re-render 500 rows.
 // Compact: a title and state.
 // Comfortable: the project mark and title, then branch or subfolder and model. Hovering swaps the
@@ -719,6 +913,8 @@ export const ThreadRow = memo(function ThreadRow({
   settleKey,
   onClearSelection,
   compact,
+  oneProject,
+  oneMachine,
 }: {
   session: SessionSummary;
   selected: boolean;
@@ -748,33 +944,42 @@ export const ThreadRow = memo(function ThreadRow({
   onClearSelection?: () => void;
   /** The sidebar's compact density: one line, the rest on the hover card. */
   compact?: boolean;
+  /** The list names the project (a header above, or one project in it): no project mark. */
+  oneProject?: boolean;
+  /** Every listed thread runs on one machine: the detailed row does not name it. */
+  oneMachine?: boolean;
 }) {
   const host = useMachines((s) => s.machines.find((m) => m.id === session.host));
   const machine = host ? machineName(host) : undefined;
 
-  const request = useApp((s) => s.threads[session.id]?.permissions[0]);
-  const running = useApp((s) => isRunning(s.threads[session.id]));
-  const startedAt = useApp((s) => s.threads[session.id]?.turn?.startedAt);
+  const {
+    request,
+    running,
+    startedAt,
+    wake,
+    status,
+    worktree,
+    harnesses,
+    pinned,
+    finishedAt,
+    failedAt,
+    wokeAt,
+    ownAgents,
+  } = useRowState(session);
   // No turn runs, but the threads it started or messaged still work (state/waiting.ts).
-  const wait = useWaiting(session.id);
-  const wake = useApp((s) => s.snoozed[session.id]);
-  const status = useApp((s) => statusOf(s, session.id));
-  const worktree = useApp((s) => worktreeOf(s, session.id));
+  const wait = useWaiting(session.id, session.waitingCommands);
   const checkout = useCheckoutBranch(session, host?.state, !worktree);
   const gitBranch = worktree?.branch || checkout?.branch;
-  const harnesses = useApp((s) => harnessesOn(s, session.host) ?? s.harnesses);
-  const pinned = useApp((s) => s.pinned.includes(session.id));
   // A settle or pin made while its machine was away, waiting to be sent (state/machineOutbox.ts).
   const unsynced = useOutbox((o) => hasPendingChange(o.byHost, session.id));
-  const finishedAt = useApp((s) => s.finished[session.id]);
-  const failedAt = useApp((s) => s.failed[session.id]);
-  const items = useApp((s) => s.threads[session.id]?.items);
+  const calls = useApp(
+    useShallow((s) => (running ? runningSubagentCalls(s.threads[session.id]?.items) : NO_CALLS)),
+  );
   // Its own subagents count with the threads it started: one stack, whichever way they were spawned.
-  const ownAgents = useApp((s) => s.agents[session.id] ?? NO_AGENTS);
   const stack = useMemo(() => {
-    const own = liveSubagents(items, ownAgents, running, session.harness);
+    const own = liveSubagents(calls, ownAgents, running, session.harness);
     return own.length ? [...own, ...(agents ?? [])] : agents;
-  }, [items, ownAgents, running, session.harness, agents]);
+  }, [calls, ownAgents, running, session.harness, agents]);
   const delegates = useMemo(
     () => delegateCount(stack, (id) => harnesses?.harnesses.find((h) => h.id === id)?.name ?? id),
     [stack, harnesses],
@@ -782,6 +987,8 @@ export const ThreadRow = memo(function ThreadRow({
   // Done or Failed while you were elsewhere, until you open it.
   const fresh = !!finishedAt && !selected;
   const failed = !!failedAt && !selected;
+  const back = wokeAt !== undefined && !selected;
+  const justBack = back && Date.now() - wokeAt < JUST_BACK_MS;
   // What the row's one status chip says, or nothing when it shows its age instead
   // (state/sidebarRows.ts `rowStatus`).
   const chip = rowStatus({
@@ -793,6 +1000,7 @@ export const ThreadRow = memo(function ThreadRow({
     waiting: status !== "done" && wait ? { label: waitingLabel(wait), title: waitingTitle(wait) } : undefined,
     failed,
     fresh,
+    back,
     review: status === "review",
   });
   const [renaming, setRenaming] = useState(false);
@@ -818,7 +1026,7 @@ export const ThreadRow = memo(function ThreadRow({
   // Renaming edits the title in place, over the row's first line: the row keeps its height and
   // its other lines, so the list does not jump while you type.
   const renameBox = renaming && (
-    <div className={cx("absolute inset-x-1 z-10", compact ? "top-[2px]" : "top-[5px]")}>
+    <div className={cx("absolute inset-x-1 z-10", compact ? "top-1" : "top-[5px]")}>
       <input
         autoFocus
         value={title}
@@ -841,13 +1049,9 @@ export const ThreadRow = memo(function ThreadRow({
   // The open thread is a delegated one with no row of its own: its parent stands in as the context.
   const lit = selected || !!context;
   // What wants you reads strong; what works, waits or has been read recedes until hovered.
-  const wantsYou = !!request || fresh || failed || lit || picked;
-  const markTint = cx(
-    "transition-opacity duration-150 ease-snappy",
-    wantsYou ? "opacity-100" : "opacity-60 group-hover:opacity-100",
-  );
-  // One weight for every title, whatever the thread is doing: the status word says that.
-  const titleTint = "min-w-0 flex-1 truncate text-body font-medium text-fg";
+  const wantsYou = !!request || fresh || failed || back || lit || picked;
+  const markTint = rowMarkTint(!!wantsYou);
+  const titleTint = rowTitleTint(!!compact, !!lit);
   const fromText = from ? originText(from) : undefined;
   // Line 2's end: the harness mark with its model, never cut.
   const modelMark = (model || harnessName) && (
@@ -874,22 +1078,26 @@ export const ThreadRow = memo(function ThreadRow({
       {pull && <PullMark pull={pull} />}
     </span>
   );
-  // The end of the first line always has a time: a running turn's clock, else the hour a snoozed
-  // one wakes, else its age, with a settled thread's check before it.
+  // The end of the first line is always one kind of time: the hour a snoozed one wakes, else its
+  // age, with a settled thread's check before it. A running turn's clock is on the hover card.
   const time = (
     <span className="flex min-w-0 items-center gap-1">
+      {chip?.kind === "working" && <span className="sr-only">Working</span>}
+      {chip?.kind === "waiting" && <span className="sr-only">{chip.title ?? chip.label}</span>}
       {done && !chip && <Check size={12} className="shrink-0" />}
       <span className="min-w-0 truncate tabular">
-        {chip?.kind === "working" && startedAt !== undefined ? (
-          <Elapsed since={startedAt} />
-        ) : wake ? (
-          wakeLabel(wake, now)
-        ) : (
-          shortAge(session.updatedAt, now)
-        )}
+        {wake ? wakeLabel(wake, now) : shortAge(session.updatedAt, now)}
       </span>
     </span>
   );
+  const hoverStatus =
+    chip?.kind === "working" && startedAt !== undefined ? (
+      <>
+        Working <Elapsed since={startedAt} />
+      </>
+    ) : (
+      (chip?.label ?? (done ? "Settled" : "Idle"))
+    );
   // The roomy row says what the thread is doing in words before its time.
   const state = (
     <span className="flex shrink-0 items-center gap-1.5">
@@ -908,7 +1116,14 @@ export const ThreadRow = memo(function ThreadRow({
       }}
     >
       <ContextMenu.Trigger asChild>
-        <div className={cx("group relative", dragging && "cursor-grabbing")}>
+        <div
+          data-sidebar-hover={!dragging && !picked ? "" : undefined}
+          className={cx(
+            "group relative",
+            dragging && "cursor-grabbing",
+            justBack && cx("rc-wake", SIDEBAR_ROW_RADIUS),
+          )}
+        >
           {/* A moment's hover says what the row has no room for: its project, harness and model,
               what it is doing, its branch and folder, and the last thing said in it. */}
           <ThreadHoverCard
@@ -918,9 +1133,8 @@ export const ThreadRow = memo(function ThreadRow({
             harness={harnessName}
             model={model}
             branch={gitBranch}
-            status={chip?.label ?? (done ? "Settled" : "Idle")}
+            status={hoverStatus}
             now={now}
-            items={items}
             disabled={dragging || renaming}
           >
             <button
@@ -928,6 +1142,14 @@ export const ThreadRow = memo(function ThreadRow({
               data-row-id={session.id}
               tabIndex={navActive ? 0 : -1}
               onClick={() => selectThread(session.id)}
+              onMouseDown={(e) => {
+                if (e.button === MIDDLE_BUTTON) e.preventDefault();
+              }}
+              onAuxClick={(e) => {
+                if (e.button !== MIDDLE_BUTTON) return;
+                e.preventDefault();
+                if (!done) settleThread(session.id);
+              }}
               onDoubleClick={startRename}
               onKeyDown={(e) => {
                 if (e.key === "F2") {
@@ -952,17 +1174,19 @@ export const ThreadRow = memo(function ThreadRow({
               }}
               aria-current={selected ? "page" : undefined}
               aria-pressed={picked || undefined}
+              data-sidebar-current={lit && !dragging && !picked ? "" : undefined}
               className={cx(compact ? COMPACT_ROW : ROW_GRID, "relative w-full text-left")}
             >
-              <RowFill selected={lit} picked={picked} radius={compact ? "rounded-lg" : "rounded-xl"} />
+              {(!lit || picked || dragging) && (
+                <RowFill selected={!!dragging} picked={picked} lifted={dragging} />
+              )}
               {compact ? (
                 <>
-                  <CompactDot mark={compactMark(chip)} />
-                  <HarnessIcon
-                    id={session.harness || "rustcode"}
-                    name={harness?.name}
-                    size={12}
-                    className={cx("relative shrink-0", markTint)}
+                  <RowIcon
+                    mark={compactMark(chip)}
+                    project={project}
+                    bare={oneProject}
+                    className={markTint}
                   />
                   <span className={ROW_LEFT}>
                     {pinned && <Pin size={12} className="shrink-0 rotate-45 text-fg-faint" />}
@@ -984,10 +1208,16 @@ export const ThreadRow = memo(function ThreadRow({
                     <span className={cx(titleTint, renaming && "invisible")}>
                       {session.title || "New thread"}
                     </span>
+                    {chip?.title && <span className="sr-only">{chip.title}</span>}
                   </span>
                   <span
-                    title={chip?.title}
-                    className={cx(ROW_RIGHT, "text-sub text-fg-muted", ACTIONS_ROOM, SWAPPED_ON_HOVER)}
+                    className={cx(
+                      ROW_RIGHT,
+                      AGE_COLUMN,
+                      "text-sub text-fg-faint",
+                      ACTIONS_ROOM,
+                      SWAPPED_ON_HOVER,
+                    )}
                   >
                     {delegates && (
                       <span className="flex shrink-0 items-center gap-0.5 tabular">
@@ -1004,11 +1234,17 @@ export const ThreadRow = memo(function ThreadRow({
                   {/* Line 1: the title, then its state and time (hover actions take their place). */}
                   <span className={ROW_LINE}>
                     <span className={ROW_LEFT}>
-                      <ProjectMark name={project} size={14} className={markTint} />
+                      <RowIcon
+                        mark={compactMark(chip)}
+                        project={project}
+                        bare={oneProject}
+                        className={markTint}
+                      />
                       {pinned && <Pin size={12} className="shrink-0 rotate-45 text-fg-faint" />}
                       {branch && (
                         <span
-                          title={branch === "fork" ? "A fork" : "A side chat"}
+                          role="img"
+                          aria-label={branch === "fork" ? "A fork" : "A side chat"}
                           className="shrink-0 text-fg-faint"
                         >
                           {branch === "fork" ? <GitFork size={12} /> : <MessageSquareQuote size={12} />}
@@ -1018,22 +1254,37 @@ export const ThreadRow = memo(function ThreadRow({
                       <span className={cx(titleTint, renaming && "invisible")}>
                         {session.title || "New thread"}
                       </span>
+                      {chip?.title && <span className="sr-only">{chip.title}</span>}
                     </span>
                     {/* What it is doing and since when; the hover actions take its place. */}
                     <span
-                      title={chip?.title}
-                      className={cx(ROW_RIGHT, "text-sub text-fg-muted", ACTIONS_ROOM, SWAPPED_ON_HOVER)}
+                      className={cx(
+                        ROW_RIGHT,
+                        AGE_COLUMN,
+                        "text-sub text-fg-muted",
+                        ACTIONS_ROOM,
+                        SWAPPED_ON_HOVER,
+                      )}
                     >
                       <span className="flex min-w-0 items-center justify-end">{state}</span>
                     </span>
                   </span>
-                  {/* Line 2: the computer it runs on, from the first frame (a branch read later would
-                      swap it out), then its marks and its model against the edge. Its branch and
-                      folder are on the hover card. */}
+                  {/* Line 2: the computer it runs on (the model leads when every row shares one),
+                      from the first frame (a branch read later would swap it out), then its marks and
+                      its model against the edge. Its branch and folder are on the hover card. */}
                   <span className={cx(ROW_LINE, ROW_INDENT, "gap-1.5 text-sub text-fg-muted")}>
-                    <RowMachine hostId={session.host} unsynced={unsynced} />
-                    {details}
-                    {modelMark && <span className="flex shrink-0">{modelMark}</span>}
+                    {oneMachine && !unsynced ? (
+                      <>
+                        {modelMark && <span className="flex min-w-0">{modelMark}</span>}
+                        {details}
+                      </>
+                    ) : (
+                      <>
+                        <RowMachine hostId={session.host} unsynced={unsynced} />
+                        {details}
+                        {modelMark && <span className="flex shrink-0">{modelMark}</span>}
+                      </>
+                    )}
                   </span>
                 </>
               )}
@@ -1045,7 +1296,7 @@ export const ThreadRow = memo(function ThreadRow({
             // Hidden while the row is dragged: the actions sit beside the row, not on it.
             className={cx(
               "invisible absolute right-2 flex items-center opacity-0 transition-[opacity,visibility] duration-150 ease-snappy",
-              compact ? "top-[2px]" : "top-1.5",
+              compact ? "top-1" : "top-1.5",
               !dragging &&
                 !renaming &&
                 "group-hover:visible group-hover:opacity-100 group-has-[:focus-visible]:visible group-has-[:focus-visible]:opacity-100 group-has-[[data-state=open]]:visible group-has-[[data-state=open]]:opacity-100",
@@ -1129,7 +1380,7 @@ export const PendingRow = memo(function PendingRow({
   const project = projectName(pending.worktree?.repo || pending.cwd);
   const failure = pending.failure;
   return (
-    <div className="group relative">
+    <div className="group relative" data-sidebar-hover>
       <Tooltip label={failure ? `${pending.title} · ${failure.text}` : pending.title}>
         <button
           type="button"
@@ -1137,14 +1388,15 @@ export const PendingRow = memo(function PendingRow({
           tabIndex={navActive ? 0 : -1}
           onClick={() => selectThread(pending.id)}
           aria-current={selected ? "page" : undefined}
+          data-sidebar-current={selected ? "" : undefined}
           className={cx(compact ? COMPACT_ROW : ROW_GRID, "relative w-full text-left")}
         >
-          <RowFill selected={selected} radius={compact ? "rounded-lg" : "rounded-xl"} />
+          {!selected && <RowFill selected={false} />}
           {/* The thread row's grid, so a thread being set up is the height and shape it will have. */}
           <span className={cx(ROW_LINE, compact && "col-span-full")}>
             <span className={ROW_LEFT}>
-              <ProjectMark name={project} size={14} className="opacity-60 group-hover:opacity-100" />
-              <span className="min-w-0 flex-1 truncate text-body font-medium text-fg">{pending.title}</span>
+              <ProjectMark name={project} size={14} className={rowMarkTint(selected || !!failure)} />
+              <span className={rowTitleTint(!!compact, selected)}>{pending.title}</span>
             </span>
             {/* Dismiss sits over the slot's end when the setup failed, so the words keep its room. */}
             <span className={cx(ROW_RIGHT, "text-sub text-fg-muted", failure && "pr-6")}>
@@ -1172,7 +1424,7 @@ export const PendingRow = memo(function PendingRow({
           )}
         </button>
       </Tooltip>
-      <div className={cx("absolute right-2 flex items-center", compact ? "top-[2px]" : "top-1.5")}>
+      <div className={cx("absolute right-2 flex items-center", compact ? "top-1" : "top-1.5")}>
         {failure && (
           <RowAction label="Dismiss" onClick={() => dismissPendingSetup(pending.id)}>
             <X size={12} />

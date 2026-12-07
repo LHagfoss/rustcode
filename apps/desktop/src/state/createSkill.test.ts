@@ -9,7 +9,7 @@ import { CREATE_SKILL_PROMPT, createSkillWithAgent } from "./threadOpen";
 beforeEach(() => resetForTests());
 
 test("starts a new thread on this computer with the skill draft and closes Settings", () => {
-  useApp.setState({ settings: "capabilities" });
+  useApp.setState({ settings: "skills" });
   createSkillWithAgent();
   const s = useApp.getState();
   expect(s.settings).toBeNull();

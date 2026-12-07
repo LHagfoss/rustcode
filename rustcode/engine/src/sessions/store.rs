@@ -351,12 +351,7 @@ fn record_session_settings_inner(
     let Ok(json) = serde_json::to_string_pretty(&log) else {
         return;
     };
-    let temporary = path.with_extension(format!("json.tmp{}", std::process::id()));
-    if fs::write(&temporary, json).is_ok() {
-        let _ = fs::rename(&temporary, path);
-    } else {
-        let _ = fs::remove_file(temporary);
-    }
+    let _ = crate::atomic_file::write_atomic(&path, json.as_bytes());
 }
 
 #[cfg(test)]
@@ -480,13 +475,62 @@ pub fn save_session_title(session_id: &str, title: &str) {
 /// Save a title the user typed (`/change_title`), and record that they chose
 /// it so an agent leaves it alone (issue 3599).
 pub fn save_user_session_title(session_id: &str, title: &str) {
-    save_session_title(session_id, title);
-    if rustcode_session::valid_session_id(session_id)
-        && let Some(session_store) = store()
-        && let Err(error) = session_store.mark_session_user_titled(session_id)
+    if !rustcode_session::valid_session_id(session_id) {
+        return;
+    }
+    if let Some(session_store) = store()
+        && let Err(error) = session_store.save_user_session_title(session_id, title)
     {
         crate::dbg_log!("failed to record the user's title for {session_id}: {error}");
     }
+}
+
+pub(crate) fn save_session_status(session_id: &str, status: Option<&str>) -> Result<(), String> {
+    store()
+        .ok_or_else(|| "session storage is unavailable".to_owned())?
+        .save_session_status(session_id, status)
+        .map_err(|error| error.to_string())
+}
+
+pub(crate) fn load_session_status(session_id: &str) -> Option<String> {
+    store()?.load_session_status(session_id)
+}
+
+pub(crate) fn save_session_pinned(session_id: &str, pinned: bool) -> Result<(), String> {
+    store()
+        .ok_or_else(|| "session storage is unavailable".to_owned())?
+        .save_session_pinned(session_id, pinned)
+        .map_err(|error| error.to_string())
+}
+
+pub(crate) fn load_session_pinned(session_id: &str) -> bool {
+    store().is_some_and(|session_store| session_store.load_session_pinned(session_id))
+}
+
+pub(crate) fn save_session_snoozed_until(
+    session_id: &str,
+    until: Option<u64>,
+) -> Result<(), String> {
+    store()
+        .ok_or_else(|| "thread storage is unavailable".to_owned())?
+        .save_session_snoozed_until(session_id, until)
+        .map_err(|error| error.to_string())
+}
+
+pub(crate) fn load_session_snoozed_until(session_id: &str) -> Option<u64> {
+    store()?.load_session_snoozed_until(session_id)
+}
+
+pub(crate) fn restore_session_state(
+    session_id: &str,
+    status: Option<&str>,
+    pinned: bool,
+    snoozed_until: Option<u64>,
+) -> Result<(), String> {
+    store()
+        .ok_or_else(|| "session storage is unavailable".to_owned())?
+        .restore_session_state(session_id, status, pinned, snoozed_until)
+        .map_err(|error| error.to_string())
 }
 
 /// Whether the user named the session themselves (`/change_title`), so an
@@ -725,14 +769,14 @@ pub fn set_session_status(session_id: &str, status: &str) -> Result<(), String> 
     get_active_session_dir(session_id)
         .filter(|dir| dir.is_dir())
         .ok_or_else(|| format!("no saved thread has id `{session_id}`"))?;
-    crate::thread_status::set(session_id, status)
+    crate::threads::status::set(session_id, status)
 }
 
 /// The status stored for a thread (`done`, `review`, or `idle` when it has
 /// none), for a caller outside the engine such as `rc threads unsettle`,
 /// which leaves a `review` thread alone.
 pub fn session_status(session_id: &str) -> String {
-    crate::thread_status::current(session_id)
+    crate::threads::status::current(session_id)
         .as_str()
         .to_owned()
 }
@@ -1015,6 +1059,7 @@ pub fn delete_session_by_id(session_id: &str) -> bool {
     if let Some(cwd) = crate::checkpoints::thread_cwd(session_id) {
         crate::checkpoints::delete_session(&cwd, session_id);
     }
+    crate::computer_use::unregister(session_id);
     store().is_some_and(|session_store| session_store.delete_session_by_id(session_id))
 }
 

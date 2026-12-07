@@ -6,7 +6,7 @@
 //! The token that comes back goes in the operating system credential store
 //! and the machine goes into `machines.json`; see the `rustcode-client` crate.
 
-use crate::cli::MachineCommands;
+use crate::cli::{MachineCommands, RouteCommands};
 use anyhow::{Context, Result, bail, ensure};
 use rustcode::remote_gateway::address::{
     ConnectionPath, ConnectionRoute, OverlayProvider as GatewayProvider,
@@ -14,7 +14,7 @@ use rustcode::remote_gateway::address::{
 use rustcode_client::machine::{APPROVAL_TIMEOUT, normalize_code, platform};
 use rustcode_client::{
     ClientKind, Connector, DiscoveredMachine, Machine, MachineRegistry, PAIRING_CODE_DIGITS, Route,
-    RouteFailure, RouteKind, Session, TokenStore, browse_async,
+    RouteFailure, RouteKind, Session, SshConfigHost, TokenStore, browse_async,
 };
 use std::io::{BufRead, Read, Write};
 use std::time::Duration;
@@ -70,6 +70,9 @@ pub async fn run(command: &MachineCommands) -> Result<()> {
     let config_dir = rustcode_client::config::config_dir()?;
     match command {
         MachineCommands::List { threads, json } => list(&config_dir, *threads, *json).await,
+        MachineCommands::Stats { machine, json } => {
+            crate::machine_stats_command::run(&config_dir, machine.as_deref(), *json).await
+        }
         MachineCommands::Add {
             address,
             name,
@@ -106,7 +109,17 @@ pub async fn run(command: &MachineCommands) -> Result<()> {
             one_way,
             json,
         } => {
-            let target = rustcode_client::ssh::SshTarget::parse(target, *port, identity.clone())?;
+            let chosen = match target {
+                Some(target) => target.clone(),
+                None => match pick_ssh_config_host(&config_dir)? {
+                    Some(chosen) => chosen,
+                    None => bail!(
+                        "give a target: `rc machines add-ssh user@host` or an alias from \
+                         ~/.ssh/config (`rc machines hosts` lists them)"
+                    ),
+                },
+            };
+            let target = rustcode_client::ssh::SshTarget::parse(&chosen, *port, identity.clone())?;
             add_ssh(
                 &config_dir,
                 &target,
@@ -123,11 +136,17 @@ pub async fn run(command: &MachineCommands) -> Result<()> {
             )
             .await
         }
-        MachineCommands::Remove { machine } => remove(&config_dir, machine),
+        MachineCommands::RevokeEverywhere { machine } => {
+            crate::machines_revoke::revoke_everywhere(&config_dir, machine).await
+        }
+        MachineCommands::Remove { machine, local } => remove(&config_dir, machine, *local).await,
         MachineCommands::Discover { secs, json } => {
             discover(Duration::from_secs(*secs), *json).await
         }
+        MachineCommands::Hosts { json } => hosts(&config_dir, *json),
+        MachineCommands::Route { command } => routes(&config_dir, command),
         MachineCommands::Hub { command } => crate::hub_command::run(&config_dir, command).await,
+        MachineCommands::Relay { command } => crate::relay_command::run(&config_dir, command),
     }
 }
 
@@ -321,6 +340,7 @@ fn connection_route(route: &Route, pinned: bool) -> ConnectionRoute {
         RouteKind::Public if route.is_tls() => (ConnectionPath::Tunnel, None),
         RouteKind::Public => (ConnectionPath::Other, None),
         RouteKind::Ssh => (ConnectionPath::Loopback, None),
+        RouteKind::Relay => (ConnectionPath::Relay, None),
     };
     let mut connection = ConnectionRoute {
         path,
@@ -1017,6 +1037,250 @@ async fn discover(duration: Duration, json: bool) -> Result<()> {
     Ok(())
 }
 
+/// `rc machines route`: the ways to reach a saved machine, edited by hand.
+fn routes(config_dir: &std::path::Path, command: &RouteCommands) -> Result<()> {
+    match command {
+        RouteCommands::List { machine, json } => {
+            let registry = MachineRegistry::load(config_dir)?;
+            print_routes(registry.select(machine)?, *json)
+        }
+        RouteCommands::Add {
+            machine,
+            ssh,
+            address,
+            port,
+            identity,
+            gateway_port,
+            json,
+        } => {
+            let route = match (ssh, address) {
+                (Some(destination), _) => {
+                    rustcode_client::ssh::SshTarget::parse(destination, *port, identity.clone())?
+                        .route(*gateway_port)
+                }
+                (None, Some(address)) => address_route(address)?,
+                _ => bail!("give --ssh <user@host> or --address <address>"),
+            };
+            let mut registry = MachineRegistry::load(config_dir)?;
+            let host_id = registry.select(machine)?.host_id.clone();
+            registry.add_manual_route(&host_id, route.clone())?;
+            let saved = MachineRegistry::load(config_dir)?;
+            println!(
+                "Added {} to {}. `rc machines list` tests it.",
+                route.address,
+                saved
+                    .get(&host_id)
+                    .map(|found| found.name.as_str())
+                    .unwrap_or(&host_id)
+            );
+            match saved.get(&host_id) {
+                Some(found) => print_routes(found, *json),
+                None => Ok(()),
+            }
+        }
+        RouteCommands::Off { machine, route } => set_route(config_dir, machine, route, true),
+        RouteCommands::On { machine, route } => set_route(config_dir, machine, route, false),
+        RouteCommands::Remove {
+            machine,
+            route,
+            json,
+        } => {
+            let mut registry = MachineRegistry::load(config_dir)?;
+            let host_id = registry.select(machine)?.host_id.clone();
+            registry.remove_route(&host_id, route)?;
+            println!("Removed {route}.");
+            match MachineRegistry::load(config_dir)?.get(&host_id) {
+                Some(found) => print_routes(found, *json),
+                None => Ok(()),
+            }
+        }
+    }
+}
+
+fn set_route(config_dir: &std::path::Path, machine: &str, route: &str, off: bool) -> Result<()> {
+    let mut registry = MachineRegistry::load(config_dir)?;
+    let host_id = registry.select(machine)?.host_id.clone();
+    registry.set_route_off(&host_id, route, off)?;
+    println!("{route} is {}.", if off { "off" } else { "on" });
+    Ok(())
+}
+
+/// A route to an address the machine is reached at without SSH, refused when
+/// RustCode would have to send a sign-in over it in the clear.
+fn address_route(address: &str) -> Result<Route> {
+    let address = address.trim().to_owned();
+    rustcode_client::transport::dial_target(&address)?;
+    ensure!(
+        rustcode_client::may_send_secrets(&address),
+        "{address} is a public address: RustCode never sends a sign-in over one unencrypted. \
+         Use a LAN, VPN (NetBird, Tailscale) or SSH route instead."
+    );
+    Ok(Route::new(address))
+}
+
+fn print_routes(machine: &Machine, json: bool) -> Result<()> {
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&machine.routes).unwrap_or_default()
+        );
+        return Ok(());
+    }
+    let name = machine.display_name.as_deref().unwrap_or(&machine.name);
+    if machine.routes.is_empty() {
+        println!("{name} has no routes saved.");
+        return Ok(());
+    }
+    let mut table = vec![vec![
+        "ADDRESS".to_owned(),
+        "KIND".to_owned(),
+        "STATE".to_owned(),
+    ]];
+    for route in &machine.routes {
+        let state = match (route.off, route.manual) {
+            (true, _) => "off",
+            (false, true) => "on, added here",
+            (false, false) => "on",
+        };
+        table.push(vec![
+            route.address.clone(),
+            route.kind.as_str().to_owned(),
+            state.to_owned(),
+        ]);
+    }
+    println!("{}", columns(&table));
+    Ok(())
+}
+
+/// `rc machines hosts`: the `Host` aliases this computer's SSH config offers,
+/// each with whether a saved machine already reaches it by that name.
+fn hosts(config_dir: &std::path::Path, json: bool) -> Result<()> {
+    let saved = saved_ssh_destinations(config_dir)?;
+    let offered = ssh_config_hosts(&saved);
+    if json {
+        let rows: Vec<serde_json::Value> = offered
+            .iter()
+            .map(|(host, saved)| {
+                serde_json::json!({
+                    "alias": host.alias,
+                    "hostname": host.hostname,
+                    "user": host.user,
+                    "port": host.port,
+                    "sign_in": sign_in(host),
+                    "saved": saved,
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&rows).unwrap_or_default()
+        );
+        return Ok(());
+    }
+    if offered.is_empty() {
+        println!(
+            "No hosts in ~/.ssh/config. Add one there, or pair with an address: \
+             `rc machines add-ssh user@host`."
+        );
+        return Ok(());
+    }
+    let mut table = vec![vec![
+        "ALIAS".to_owned(),
+        "SIGN IN".to_owned(),
+        "STATE".to_owned(),
+    ]];
+    for (host, saved) in &offered {
+        table.push(vec![
+            host.alias.clone(),
+            sign_in(host),
+            if *saved { "paired" } else { "" }.to_owned(),
+        ]);
+    }
+    println!("{}", columns(&table));
+    Ok(())
+}
+
+/// The SSH config aliases, each with whether a saved machine already reaches
+/// it by that name.
+fn ssh_config_hosts(saved: &std::collections::HashSet<String>) -> Vec<(SshConfigHost, bool)> {
+    rustcode_client::discover_ssh_hosts()
+        .into_iter()
+        .map(|host| {
+            let known = saved.contains(&host.alias.to_lowercase());
+            (host, known)
+        })
+        .collect()
+}
+
+/// Where a config alias signs in, as `user@address:port` with the port left
+/// out when it is the default.
+fn sign_in(host: &SshConfigHost) -> String {
+    let address = host.hostname.as_deref().unwrap_or(&host.alias);
+    let user = host.user.as_deref().map(|user| format!("{user}@"));
+    let port = host
+        .port
+        .filter(|port| *port != 22)
+        .map(|port| format!(":{port}"))
+        .unwrap_or_default();
+    format!("{}{address}{port}", user.unwrap_or_default())
+}
+
+/// The `ssh://` destinations of the saved machines' SSH routes.
+fn saved_ssh_destinations(
+    config_dir: &std::path::Path,
+) -> Result<std::collections::HashSet<String>> {
+    let registry = MachineRegistry::load(config_dir)?;
+    let mut saved = std::collections::HashSet::new();
+    for machine in registry.ordered() {
+        for route in &machine.routes {
+            if let Some(ssh) = &route.ssh {
+                saved.insert(ssh.destination.to_lowercase());
+            }
+        }
+    }
+    Ok(saved)
+}
+
+/// Which computer an `add-ssh` with no target pairs with, asked at the
+/// terminal, or `None` when there is no terminal or nothing to offer.
+fn pick_ssh_config_host(config_dir: &std::path::Path) -> Result<Option<String>> {
+    use std::io::IsTerminal;
+    if !std::io::stdin().is_terminal() {
+        return Ok(None);
+    }
+    let saved = saved_ssh_destinations(config_dir)?;
+    let offered: Vec<SshConfigHost> = ssh_config_hosts(&saved)
+        .into_iter()
+        .filter(|(_, paired)| !paired)
+        .map(|(host, _)| host)
+        .collect();
+    if offered.is_empty() {
+        return Ok(None);
+    }
+    eprintln!("Pair with which computer?");
+    for (index, host) in offered.iter().enumerate() {
+        eprintln!("  {}. {}  {}", index + 1, host.alias, sign_in(host));
+    }
+    eprint!("Number [1-{}]: ", offered.len());
+    let _ = std::io::stderr().flush();
+    let mut answer = String::new();
+    if std::io::stdin()
+        .lock()
+        .take(16)
+        .read_line(&mut answer)
+        .is_err()
+    {
+        return Ok(None);
+    }
+    let Ok(number) = answer.trim().parse::<usize>() else {
+        return Ok(None);
+    };
+    Ok(number
+        .checked_sub(1)
+        .and_then(|index| offered.get(index))
+        .map(|host| host.alias.clone()))
+}
+
 fn discovered_table(found: &[DiscoveredMachine]) -> String {
     let mut table = vec![vec![
         "NAME".to_owned(),
@@ -1033,11 +1297,30 @@ fn discovered_table(found: &[DiscoveredMachine]) -> String {
     columns(&table)
 }
 
-fn remove(config_dir: &std::path::Path, selector: &str) -> Result<()> {
-    let mut registry = MachineRegistry::load(config_dir)?;
-    let machine = registry.select(selector)?.clone();
-    registry.remove(&machine.host_id)?;
-    match TokenStore::open(config_dir).and_then(|tokens| tokens.remove(&machine.host_id)) {
+pub(crate) async fn remove(
+    config_dir: &std::path::Path,
+    selector: &str,
+    local: bool,
+) -> Result<()> {
+    let machine = MachineRegistry::load(config_dir)?.select(selector)?.clone();
+    let tokens = TokenStore::open(config_dir);
+    let unpaired = match (&tokens, local) {
+        (Ok(tokens), false) => {
+            let connector = Connector::new(config_dir, ClientKind::Desktop)?;
+            Some(
+                rustcode_client::unpair_machine(
+                    &connector,
+                    &machine,
+                    tokens,
+                    rustcode_client::UNPAIR_TIMEOUT,
+                )
+                .await,
+            )
+        }
+        _ => None,
+    };
+    MachineRegistry::load(config_dir)?.remove(&machine.host_id)?;
+    match tokens.and_then(|tokens| tokens.remove(&machine.host_id)) {
         Ok(()) => {}
         Err(error) => eprintln!(
             "warning: {} was removed but its token could not be deleted: {error:#}",
@@ -1045,10 +1328,36 @@ fn remove(config_dir: &std::path::Path, selector: &str) -> Result<()> {
         ),
     }
     println!(
-        "Removed {}. The machine still lists this computer until you revoke it there.",
-        machine.name
+        "{}",
+        rustcode_client::removal_message(&machine.name, unpaired)
     );
+    if let Some(line) = end_access_here(config_dir, &machine).await {
+        println!("{line}");
+    }
     Ok(())
+}
+
+/// Removing a machine ends both directions: its own pairings with this computer go too.
+async fn end_access_here(
+    config_dir: &std::path::Path,
+    machine: &rustcode_client::Machine,
+) -> Option<String> {
+    let name = machine.display_name.as_deref().unwrap_or(&machine.name);
+    match rustcode::remote_gateway::lifecycle::RemoteLifecycle::new(config_dir)
+        .revoke_host(&machine.host_id)
+        .await
+    {
+        Ok((revoked, errors)) if errors.is_empty() => {
+            (!revoked.is_empty()).then(|| format!("{name} can no longer reach this computer."))
+        }
+        Ok((_, errors)) => Some(format!(
+            "warning: {name} may still reach this computer: {}. Run `rc remote revoke` here.",
+            errors.join("; ")
+        )),
+        Err(error) => Some(format!(
+            "warning: {name} may still reach this computer: {error:#}. Run `rc remote revoke` here."
+        )),
+    }
 }
 
 #[cfg(test)]
@@ -1075,6 +1384,30 @@ mod tests {
             .await
             .unwrap();
         assert_eq!((connector, *store), ("connector", 7));
+    }
+
+    #[test]
+    fn a_config_host_names_what_it_signs_in_as() {
+        let host = |user: Option<&str>, hostname: Option<&str>, port: Option<u16>| SshConfigHost {
+            alias: "studio".to_owned(),
+            hostname: hostname.map(str::to_owned),
+            user: user.map(str::to_owned),
+            port,
+        };
+        assert_eq!(
+            sign_in(&host(Some("lars"), Some("10.0.0.2"), None)),
+            "lars@10.0.0.2"
+        );
+        assert_eq!(
+            sign_in(&host(Some("root"), Some("box.ts.net"), Some(2222))),
+            "root@box.ts.net:2222"
+        );
+        assert_eq!(sign_in(&host(None, Some("10.0.0.2"), Some(22))), "10.0.0.2");
+        assert_eq!(
+            sign_in(&host(None, None, None)),
+            "studio",
+            "an alias without a HostName is its own address"
+        );
     }
 
     #[test]

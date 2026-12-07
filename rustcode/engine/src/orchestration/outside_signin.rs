@@ -281,7 +281,7 @@ pub fn scope_points(
         Scope::Manage => (
             "Run work end to end",
             &[
-                "Everything Delegate can",
+                "Everything Threads can",
                 "Merge, clean up, projects and scheduled work",
                 "Threads it starts may run with Full access",
             ],
@@ -307,7 +307,8 @@ const STYLE: &str = r#"
 @media (prefers-color-scheme:dark){:root{--bg:#0b0b0c;--surface:#1d1d20;--text:#ededed;--muted:#a1a1a1;--faint:#6b6b6b;--accent:#93a3e8;--danger:#f26d6d;--success:#4ec27a;--warning:#e5a54b;--line:#ffffff0f}}
 :root{--fill-subtle:color-mix(in srgb,var(--text) 4.5%,transparent);--fill:color-mix(in srgb,var(--text) 8%,transparent);--fill-strong:color-mix(in srgb,var(--text) 13%,transparent)}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--text);font:14px/1.4 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;padding:24px;-webkit-font-smoothing:antialiased}
+html{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;overscroll-behavior:none}
+body{margin:0;min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--text);font:14px/1.4 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;padding:max(24px,env(safe-area-inset-top)) 20px max(24px,env(safe-area-inset-bottom));-webkit-font-smoothing:antialiased}
 .card{width:100%;max-width:440px;background:var(--surface);border-radius:20px;padding:24px}
 .pair{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:16px}
 .avatar{width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:20px;color:#fff;flex:none}
@@ -340,7 +341,7 @@ h1{text-align:center;font-size:18px;line-height:23px;font-weight:600;margin:4px 
 .note b{font-weight:600}
 .error{background:color-mix(in srgb,var(--danger) 12%,transparent);color:var(--text);border-radius:12px;padding:8px 12px;font-size:13px;margin:0 0 16px}
 .actions{display:flex;gap:8px;margin-top:16px}
-button,.button{font:inherit;font-weight:500;border-radius:999px;padding:8px 16px;border:0;background:var(--fill);color:var(--text);cursor:pointer;text-decoration:none;text-align:center}
+button,.button{font:inherit;font-weight:500;min-height:42px;border-radius:999px;padding:10px 18px;border:0;background:var(--fill);color:var(--text);cursor:pointer;text-decoration:none;text-align:center;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 button:hover,.button:hover{background:var(--fill-strong)}
 button:focus-visible,.button:focus-visible,.coderow input:focus-visible,summary:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 40%,transparent);outline-offset:2px}
 .primary,.primary:hover{flex:1;background:var(--text);color:var(--bg)}
@@ -389,7 +390,7 @@ fn pair(name: &str, waiting: bool) -> String {
 
 pub(super) fn page(title: &str, head: &str, body: &str) -> String {
     format!(
-        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">{head}<title>{title}</title><style>{STYLE}</style></head><body><main class="card">{body}</main></body></html>"#,
+        r##"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0b0c"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="robots" content="noindex"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png">{head}<title>{title}</title><style>{STYLE}</style></head><body><main class="card">{body}</main></body></html>"##,
         title = escape(title),
     )
 }

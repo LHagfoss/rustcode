@@ -19,6 +19,7 @@ import { unavailableReason } from "./harness";
 import { lastAccountFor } from "./harnessActions";
 import { newThreadAccountOn, type SignedOutLogins } from "./logins";
 import { forgetTranscript } from "./machineCache";
+import { clearMachineOrigins, rememberedMachineOrigin, rememberMachineOrigin } from "./machineOrigins";
 import { forgetThreadOutbox } from "./machineOutbox";
 import { type Machine, machineName, selfName, useMachines } from "./machines";
 import { registeredProjects } from "./projectBook";
@@ -34,6 +35,7 @@ import {
   openThread,
   refreshSessions,
   STORAGE,
+  saveDrafts,
   selectThread,
   store,
   toast,
@@ -69,29 +71,10 @@ function setMoving(threadId: string, toHost: string | null): void {
   });
 }
 
-/**
- * Per-session client memory of folders visited on each machine (`sessionId -> host -> cwd`).
- * Mirrors the engine's persisted `machine_origins` so the Machine picker can preview
- * `"Returns to <folder>"` immediately before the user clicks.
- */
-const originFolders = new Map<string, Map<string, string>>();
-
-export function rememberMachineOrigin(sessionId: string, host: string, cwd: string | undefined): void {
-  if (!sessionId || !cwd || cwd === HOME_FOLDER) return;
-  let perHost = originFolders.get(sessionId);
-  if (!perHost) {
-    perHost = new Map();
-    originFolders.set(sessionId, perHost);
-  }
-  perHost.set(host, cwd);
-}
-
-export function rememberedMachineOrigin(sessionId: string, host: string): string | undefined {
-  return originFolders.get(sessionId)?.get(host);
-}
+export { rememberedMachineOrigin, rememberMachineOrigin };
 
 export function resetMoveMachineForTests(): void {
-  originFolders.clear();
+  clearMachineOrigins();
   useMovingMachineStore.setState({ moving: {} });
 }
 
@@ -293,6 +276,10 @@ export async function moveThreadToMachine(id: string, toHost: string): Promise<s
     toast("Stop the running turn before moving this thread to another machine.");
     return null;
   }
+  if (thread?.queueDispatch || thread?.queue.some((row) => row.dispatchPending)) {
+    toast("Check the queued message's delivery before moving this thread to another machine.");
+    return null;
+  }
 
   const machines = useMachines.getState().machines;
   const fromName = hostDisplayName(fromHost, machines);
@@ -468,6 +455,11 @@ export async function moveThreadToMachine(id: string, toHost: string): Promise<s
       extras[newKey] = extras[id]!;
       delete extras[id];
     }
+    const queuedEdits = { ...before.queuedEdits };
+    if (id in queuedEdits) {
+      queuedEdits[newKey] = queuedEdits[id]!;
+      delete queuedEdits[id];
+    }
     const pinned = before.pinned.includes(id)
       ? [newKey, ...before.pinned.filter((x) => x !== id && x !== newKey)]
       : before.pinned;
@@ -486,6 +478,7 @@ export async function moveThreadToMachine(id: string, toHost: string): Promise<s
       threads: remainingThreads,
       drafts,
       extras,
+      queuedEdits,
       pinned,
       autoCompactOff,
       permissionModes,
@@ -493,6 +486,7 @@ export async function moveThreadToMachine(id: string, toHost: string): Promise<s
       ...(wasSelected ? { selectedId: newKey } : {}),
       ...(wasPeeking ? { peekId: newKey } : {}),
     }));
+    saveDrafts();
     store(STORAGE.pinned, JSON.stringify(pinned));
     store(STORAGE.autoCompactOff, JSON.stringify(autoCompactOff));
 

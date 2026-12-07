@@ -569,7 +569,7 @@ export function promptBlocks(text: string, extras: ComposeExtras, options: Block
     extras.command?.action === "skill" &&
     !harnessAdvertises(options.advertised, extras.command.name)
   ) {
-    const name = extras.command.name.replace(/^\/+/, "");
+    const name = extras.command.name.replace(/^\/+/, "").replace(/^skill:/i, "");
     const rest = composedText(text, { ...extras, command: undefined });
     body = rest ? `Use the ${name} skill. ${rest}` : `Use the ${name} skill.`;
   }
@@ -641,6 +641,7 @@ export function splitImageMarkers(text: string): {
   paths: string[];
   lost: number;
 } {
+  if (!text.includes("[image]")) return { text, images: 0, paths: [], lost: 0 };
   const paths = Array.from(text.matchAll(IMAGE_MARKER), (m) => m[1]!);
   const lost = text.match(LOST_IMAGE)?.length ?? 0;
   if (!paths.length && !lost) return { text, images: 0, paths, lost };

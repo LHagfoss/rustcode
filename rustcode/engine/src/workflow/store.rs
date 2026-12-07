@@ -11,7 +11,7 @@
 
 use std::collections::HashMap;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -85,6 +85,9 @@ pub(super) struct RunRecord {
     /// claims that once (`claim_wake`), so no reconnect tells it twice.
     #[serde(default)]
     pub woken: bool,
+    /// What the run may spend; a run saved before budgets has none.
+    #[serde(default)]
+    pub budget: super::budget::Budget,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -187,7 +190,7 @@ impl Store {
             .ok_or_else(|| "invalid run id".to_owned())?;
         std::fs::create_dir_all(&dir)
             .map_err(|error| format!("could not create {}: {error}", dir.display()))?;
-        write_atomically(&dir.join(SCRIPT_FILE), script.as_bytes())?;
+        crate::atomic_file::write_described(&dir.join(SCRIPT_FILE), script.as_bytes())?;
         self.save(record)
     }
 
@@ -197,7 +200,7 @@ impl Store {
             .ok_or_else(|| "invalid run id".to_owned())?;
         let text = serde_json::to_vec_pretty(record)
             .map_err(|error| format!("could not write the run record: {error}"))?;
-        write_atomically(&path, &text)
+        crate::atomic_file::write_described(&path, &text)
     }
 
     /// The final result as a file of its own, for a result too large to answer.
@@ -207,7 +210,7 @@ impl Store {
             .ok_or_else(|| "invalid run id".to_owned())?;
         let text = serde_json::to_vec_pretty(result)
             .map_err(|error| format!("could not write the result: {error}"))?;
-        write_atomically(&path, &text)?;
+        crate::atomic_file::write_described(&path, &text)?;
         Ok(path)
     }
 
@@ -305,14 +308,6 @@ impl Store {
     }
 }
 
-fn write_atomically(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    let temporary = path.with_extension("tmp");
-    std::fs::write(&temporary, bytes)
-        .map_err(|error| format!("could not write {}: {error}", temporary.display()))?;
-    crate::atomic_file::replace_file(&temporary, path)
-        .map_err(|error| format!("could not write {}: {error}", path.display()))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -339,6 +334,7 @@ mod tests {
             result: None,
             error: None,
             woken: false,
+            budget: Default::default(),
         }
     }
 

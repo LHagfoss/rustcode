@@ -17,11 +17,12 @@ pub mod daemon;
 pub mod data_store;
 use crate::app::{AppState, ChatMessage};
 mod computer_use;
-mod desktop_control;
+pub mod computer_worker;
 pub mod discord_rpc;
 pub mod doctor;
 mod fleet;
 mod git_actions;
+pub mod github_issues;
 pub mod harness;
 mod harness_usage;
 pub mod home;
@@ -36,6 +37,29 @@ pub mod network;
 mod notifications;
 mod orchestration;
 pub mod permission_places;
+pub use orchestration::cli_bridge;
+
+/// Read or replace the named thread's to-dos as the local user.
+pub fn local_thread_todos(
+    thread_id: &str,
+    todos: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    use serde_json::json;
+    let mut args = json!({"session_id": thread_id});
+    if let Some(todos) = todos {
+        args["todos"] = todos;
+    }
+    orchestration::validate(orchestration::THREAD_TODOS, &args)?;
+    let result = orchestration::thread_todos::answer(None, &args);
+    match result.get("error") {
+        Some(error) => Err(error["message"]
+            .as_str()
+            .unwrap_or("Could not read thread to-dos")
+            .to_owned()),
+        None => Ok(result),
+    }
+}
+pub use orchestration::mcp_manifest::{Offer as McpOffer, manifest as mcp_manifest};
 pub use orchestration::mcp_server::run as run_mcp_orchestrator;
 pub use orchestration::mcp_server::run_outside as run_mcp_connect;
 pub use orchestration::outside::TOKEN_ENV as MCP_CONNECT_TOKEN_ENV;
@@ -47,13 +71,16 @@ pub use orchestration::outside_hub::answer_for_hub as answer_hub_call;
 /// The machine owner's passkeys for the public sign-in page (#3954).
 pub use orchestration::outside_passkey as owner_passkeys;
 pub use orchestration::outside_web as owner_web_sessions;
-pub use orchestration::tool_socket::ORCHESTRATOR_TOKEN_ENV;
+pub use orchestration::tool_socket::{
+    ORCHESTRATOR_TOKEN_ENV, published_socket as published_orchestrator_socket,
+};
+mod director;
 mod platform;
+pub mod ports;
 pub mod preview;
 pub mod prompt_commands;
 pub mod provider_auth;
-pub mod pull_requests;
-pub mod pull_watch;
+pub mod pull;
 pub mod raw_cli;
 pub mod remote;
 pub mod serve;
@@ -61,18 +88,16 @@ pub mod server;
 pub mod service;
 pub mod sessions;
 pub mod shell_env;
+mod simulator;
 pub mod skills;
 mod smart_ui;
-pub mod storage_cleanup;
-pub mod storage_migrations;
-pub mod storage_report;
+pub mod storage;
 mod symbols;
 pub mod themes;
-mod thread_index;
-mod thread_parent;
-mod thread_status;
+mod threads;
 pub mod tools;
 pub mod update;
+mod usage_days;
 mod workflow;
 mod workspace_intelligence;
 mod worktrees;
@@ -80,6 +105,7 @@ mod worktrees;
 // Declared apart from the list above so it cannot collide with `remote`, the
 // protocol module of issue #1907; fold it into that tree once both have landed.
 pub mod remote_gateway;
+pub mod remote_relay;
 
 /// The one history record of a finished background task (#2232). It answers
 /// the call that started the task, the card the client already shows, or the
@@ -299,5 +325,6 @@ mod background_history_tests {
     }
 }
 
+mod review_guide;
 mod text_generation;
 mod transcription;

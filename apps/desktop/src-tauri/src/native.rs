@@ -15,18 +15,21 @@ const LOGIN_TOOLS: &[&str] = &[
     "gh",
     "rc",
     "rustcode",
+    "agent",
+    "pi",
+    "perch",
 ];
 
 fn is_known_login_tool(tool: &str) -> bool {
     LOGIN_TOOLS.contains(&tool)
 }
 
-const MAX_DIFF_BYTES: usize = 2 * 1024 * 1024;
+pub(crate) const MAX_DIFF_BYTES: usize = 2 * 1024 * 1024;
 /// An untracked file's lines are counted up to this size; a larger one counts as binary, so a
 /// stray log or build output is not read whole for a number.
 const MAX_COUNTED_BYTES: u64 = 1024 * 1024;
 
-fn absolute_dir(path: &str) -> Result<PathBuf, String> {
+pub(crate) fn absolute_dir(path: &str) -> Result<PathBuf, String> {
     let path = PathBuf::from(path);
     if !path.is_absolute() || !path.is_dir() {
         return Err(format!("Not a folder: {}", path.display()));
@@ -171,7 +174,16 @@ pub fn open_login_terminal(
             return Err("Invalid environment.".into());
         }
     }
-    let line = login_line(&command, &env);
+    launch_in_terminal(&command, &env)
+}
+
+/// Opens a new terminal window running `command` with `env` prefixed. Callers
+/// validate both first: this runs exactly what it is given.
+pub(crate) fn launch_in_terminal(
+    command: &[String],
+    env: &[(String, String)],
+) -> Result<(), String> {
+    let line = login_line(command, env);
     #[cfg(target_os = "macos")]
     {
         // AppleScript string: escape backslashes and quotes.
@@ -190,7 +202,7 @@ pub fn open_login_terminal(
     {
         let quote = |word: &str| format!("'{}'", word.replace('\'', "''"));
         let mut script = String::new();
-        for (key, value) in &env {
+        for (key, value) in env {
             script.push_str(&format!("$env:{key} = {}; ", quote(value)));
         }
         script.push_str("& ");
@@ -215,7 +227,7 @@ pub fn open_login_terminal(
             .iter()
             .map(|(key, value)| format!("{key}={value}"))
             .collect();
-        args.extend(command);
+        args.extend(command.iter().cloned());
         for terminal in ["x-terminal-emulator", "gnome-terminal", "konsole"] {
             let separator = if terminal == "gnome-terminal" {
                 "--"
@@ -264,12 +276,12 @@ pub struct FileChange {
 
 #[derive(Serialize)]
 pub struct GitChanges {
-    branch: Option<String>,
-    files: Vec<FileChange>,
-    diff: String,
+    pub(crate) branch: Option<String>,
+    pub(crate) files: Vec<FileChange>,
+    pub(crate) diff: String,
 }
 
-fn git(cwd: &Path, args: &[&str]) -> Result<String, String> {
+pub(crate) fn git(cwd: &Path, args: &[&str]) -> Result<String, String> {
     let out = crate::process::command("git")
         .arg("-C")
         .arg(cwd)
@@ -285,7 +297,7 @@ fn git(cwd: &Path, args: &[&str]) -> Result<String, String> {
 
 /// A ref or commit the webview names as the base of a branch diff: no
 /// option-like or odd characters, and it must resolve to a commit.
-fn valid_base(base: &str) -> bool {
+pub(crate) fn valid_base(base: &str) -> bool {
     !base.is_empty()
         && base.len() <= 200
         && !base.starts_with('-')
@@ -311,14 +323,89 @@ pub fn project_files(cwd: String) -> Result<Vec<String>, String> {
         .collect())
 }
 
-/// An untracked file's line count, or None for a binary file, one over
+/// An untracked file's text, or None for a binary file, one over
 /// [`MAX_COUNTED_BYTES`] (checked before reading) or one that cannot be read.
-fn untracked_lines(path: &Path) -> Option<u64> {
+fn untracked_text(path: &Path) -> Option<String> {
     if std::fs::metadata(path).ok()?.len() > MAX_COUNTED_BYTES {
         return None;
     }
     let bytes = std::fs::read(path).ok()?;
-    (!bytes.contains(&0)).then(|| bytes.iter().filter(|b| **b == b'\n').count() as u64)
+    (!bytes.contains(&0)).then(|| String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// A new file as the unified diff that adds each of its lines, which `git diff`
+/// leaves out for a file git does not track yet.
+fn added_file_patch(path: &str, text: &str) -> String {
+    let mut out = format!(
+        "diff --git a/{path} b/{path}\nnew file mode 100644\n--- /dev/null\n+++ b/{path}\n"
+    );
+    let lines: Vec<&str> = text.lines().collect();
+    if lines.is_empty() {
+        return out;
+    }
+    out.push_str(&format!("@@ -0,0 +1,{} @@\n", lines.len()));
+    for line in lines {
+        out.push('+');
+        out.push_str(line);
+        out.push('\n');
+    }
+    if !text.ends_with('\n') {
+        out.push_str("\\ No newline at end of file\n");
+    }
+    out
+}
+
+/// The files `git diff -M <range>` changes, with their status, old path and
+/// line counts (none for a binary file).
+pub(crate) fn diff_files(cwd: &Path, range: &[&str]) -> Result<Vec<FileChange>, String> {
+    let status = git(cwd, &[&["diff", "--name-status", "-M"], range].concat())?;
+    let numstat = git(cwd, &[&["diff", "--numstat", "-M"], range].concat())?;
+    let counts: Vec<(Option<u64>, Option<u64>)> = numstat
+        .lines()
+        .map(|l| {
+            let mut parts = l.split('\t');
+            (
+                parts.next().and_then(|a| a.parse().ok()),
+                parts.next().and_then(|r| r.parse().ok()),
+            )
+        })
+        .collect();
+    let mut files = Vec::new();
+    for (i, line) in status.lines().enumerate() {
+        let parts: Vec<&str> = line.split('\t').collect();
+        let code = parts
+            .first()
+            .map(|c| c.chars().next().unwrap_or('M'))
+            .unwrap_or('M');
+        let (path, old_path) = match parts.as_slice() {
+            [_, old, new] => (new.to_string(), Some(old.to_string())),
+            [_, path] => (path.to_string(), None),
+            _ => continue,
+        };
+        let (added, removed) = counts.get(i).copied().unwrap_or((None, None));
+        files.push(FileChange {
+            path,
+            status: code.to_string(),
+            old_path,
+            added: added.unwrap_or(0),
+            removed: removed.unwrap_or(0),
+            binary: added.is_none(),
+        });
+    }
+    Ok(files)
+}
+
+/// `git diff -M <range>`, cut to [`MAX_DIFF_BYTES`] on a character boundary.
+pub(crate) fn capped_diff(cwd: &Path, range: &[&str]) -> Result<String, String> {
+    let mut diff = git(cwd, &[&["diff", "--no-color", "-M"], range].concat())?;
+    if diff.len() > MAX_DIFF_BYTES {
+        let mut cut = MAX_DIFF_BYTES;
+        while !diff.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        diff.truncate(cut);
+    }
+    Ok(diff)
 }
 
 /// Uncommitted changes against HEAD, plus untracked files. With `base`
@@ -358,42 +445,16 @@ pub fn git_changes(
     };
     let base = base.as_slice();
 
-    let mut files = Vec::new();
-    let status = git(&cwd, &[&["diff", "--name-status", "-M"], base].concat())?;
-    let numstat = git(&cwd, &[&["diff", "--numstat", "-M"], base].concat())?;
-    let counts: Vec<(Option<u64>, Option<u64>)> = numstat
-        .lines()
-        .map(|l| {
-            let mut parts = l.split('\t');
-            (
-                parts.next().and_then(|a| a.parse().ok()),
-                parts.next().and_then(|r| r.parse().ok()),
-            )
-        })
-        .collect();
-    for (i, line) in status.lines().enumerate() {
-        let parts: Vec<&str> = line.split('\t').collect();
-        let code = parts
-            .first()
-            .map(|c| c.chars().next().unwrap_or('M'))
-            .unwrap_or('M');
-        let (path, old_path) = match parts.as_slice() {
-            [_, old, new] => (new.to_string(), Some(old.to_string())),
-            [_, path] => (path.to_string(), None),
-            _ => continue,
-        };
-        let (added, removed) = counts.get(i).copied().unwrap_or((None, None));
-        files.push(FileChange {
-            path,
-            status: code.to_string(),
-            old_path,
-            added: added.unwrap_or(0),
-            removed: removed.unwrap_or(0),
-            binary: added.is_none(),
-        });
-    }
+    let mut files = diff_files(&cwd, base)?;
+    let mut added_patches = Vec::new();
     for path in git(&cwd, &["ls-files", "--others", "--exclude-standard"])?.lines() {
-        let lines = untracked_lines(&cwd.join(path));
+        let text = untracked_text(&cwd.join(path));
+        let lines = text
+            .as_deref()
+            .map(|t| t.bytes().filter(|b| *b == b'\n').count() as u64);
+        if let (Some(text), false) = (&text, summary == Some(true)) {
+            added_patches.push(added_file_patch(path, text));
+        }
         files.push(FileChange {
             path: path.to_string(),
             status: "U".into(),
@@ -410,13 +471,15 @@ pub fn git_changes(
             diff: String::new(),
         });
     }
-    let mut diff = git(&cwd, &[&["diff", "--no-color", "-M"], base].concat())?;
-    if diff.len() > MAX_DIFF_BYTES {
-        let mut cut = MAX_DIFF_BYTES;
-        while !diff.is_char_boundary(cut) {
-            cut -= 1;
+    let mut diff = capped_diff(&cwd, base)?;
+    for patch in added_patches {
+        if diff.len() + patch.len() + 1 > MAX_DIFF_BYTES {
+            break;
         }
-        diff.truncate(cut);
+        if !diff.is_empty() && !diff.ends_with('\n') {
+            diff.push('\n');
+        }
+        diff.push_str(&patch);
     }
     Ok(GitChanges {
         branch,
@@ -639,7 +702,12 @@ fn image_signature(mime: &str, bytes: &[u8]) -> bool {
 }
 
 /// Canonicalize before checking containment, including symlinks in every root.
-fn image_path(path: &str, roots: &[PathBuf], temp_roots: &[PathBuf]) -> Result<PathBuf, String> {
+fn image_path(
+    path: &str,
+    roots: &[PathBuf],
+    temp_roots: &[PathBuf],
+    outside: bool,
+) -> Result<PathBuf, String> {
     let raw = expand_home(path);
     let joined = if raw.is_absolute() {
         raw
@@ -649,12 +717,13 @@ fn image_path(path: &str, roots: &[PathBuf], temp_roots: &[PathBuf]) -> Result<P
     let real = joined
         .canonicalize()
         .map_err(|_| "No such picture.".to_string())?;
-    if !roots
-        .iter()
-        .chain(temp_roots)
-        .filter(|r| r.is_absolute())
-        .filter_map(|r| r.canonicalize().ok())
-        .any(|root| real.starts_with(root))
+    if !outside
+        && !roots
+            .iter()
+            .chain(temp_roots)
+            .filter(|r| r.is_absolute())
+            .filter_map(|r| r.canonicalize().ok())
+            .any(|root| real.starts_with(root))
     {
         return Err("Outside the thread, project, worktree and temporary folders.".into());
     }
@@ -663,13 +732,17 @@ fn image_path(path: &str, roots: &[PathBuf], temp_roots: &[PathBuf]) -> Result<P
 
 /// A reply picture, inside the thread, project, worktree or OS scratch folders.
 #[tauri::command(async)]
-pub fn thread_image(path: String, roots: Vec<String>) -> Result<ImageFile, String> {
+pub fn thread_image(
+    path: String,
+    roots: Vec<String>,
+    outside: Option<bool>,
+) -> Result<ImageFile, String> {
     let roots: Vec<PathBuf> = roots
         .into_iter()
         .map(PathBuf::from)
         .filter(|r| r.is_absolute())
         .collect();
-    let real = image_path(&path, &roots, &image_temp_roots())?;
+    let real = image_path(&path, &roots, &image_temp_roots(), outside.unwrap_or(false))?;
     checked_picture(&real)
 }
 
@@ -1117,6 +1190,10 @@ mod tests {
         let summary = git_changes(cwd, None, Some(true)).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(full.diff.contains("+three"));
+        assert!(full
+            .diff
+            .contains("diff --git a/new.txt b/new.txt\nnew file mode 100644\n--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1,2 @@\n+x\n+y\n"));
+        assert!(!full.diff.contains("b/big.log"));
         assert!(summary.diff.is_empty());
         assert_eq!(summary.branch, full.branch);
         assert_eq!(summary.files, full.files);
@@ -1125,6 +1202,15 @@ mod tests {
         assert_eq!(file("new.txt").added, 2);
         assert!(file("big.log").binary);
         assert_eq!(file("big.log").added, 0);
+    }
+
+    #[test]
+    fn a_new_file_patch_adds_every_line() {
+        assert_eq!(
+            added_file_patch("a/b.txt", "one\ntwo"),
+            "diff --git a/a/b.txt b/a/b.txt\nnew file mode 100644\n--- /dev/null\n+++ b/a/b.txt\n@@ -0,0 +1,2 @@\n+one\n+two\n\\ No newline at end of file\n"
+        );
+        assert!(!added_file_patch("empty", "").contains("@@"));
     }
 
     #[test]
@@ -1298,19 +1384,27 @@ mod tests {
         let allowed = &roots[..3];
         let temp = &roots[3..4];
         for dir in &roots[..4] {
-            let real = image_path(dir.join("shot.png").to_str().unwrap(), allowed, temp).unwrap();
+            let real =
+                image_path(dir.join("shot.png").to_str().unwrap(), allowed, temp, false).unwrap();
             assert!(checked_picture(&real).is_ok());
         }
-        assert!(image_path("../outside/shot.png", allowed, temp).is_err());
-        assert!(image_path("shot.png", &[], &[]).is_err());
-        assert!(image_path("missing.png", allowed, temp).is_err());
+        assert!(image_path("../outside/shot.png", allowed, temp, false).is_err());
+        let approved = image_path("../outside/shot.png", allowed, temp, true).unwrap();
+        assert_eq!(approved, roots[4].join("shot.png").canonicalize().unwrap());
+        assert!(checked_picture(&approved).is_ok());
+        assert!(image_path("shot.png", &[], &[], false).is_err());
+        assert!(image_path("missing.png", allowed, temp, false).is_err());
         #[cfg(unix)]
         {
             std::os::unix::fs::symlink(roots[4].join("shot.png"), roots[3].join("link.png"))
                 .unwrap();
-            assert!(
-                image_path(roots[3].join("link.png").to_str().unwrap(), allowed, temp).is_err()
-            );
+            assert!(image_path(
+                roots[3].join("link.png").to_str().unwrap(),
+                allowed,
+                temp,
+                false
+            )
+            .is_err());
         }
         let fake = roots[0].join("fake.png");
         std::fs::write(&fake, b"not an image").unwrap();
@@ -1331,12 +1425,13 @@ mod tests {
         assert!(checked_picture(&big).err().unwrap().contains("20 MB"));
         assert!(thread_image(
             roots[3].join("shot.png").to_string_lossy().into_owned(),
-            vec![]
+            vec![],
+            None
         )
         .is_ok());
         for temp_root in image_temp_roots() {
             if let Ok(real) = temp_root.canonicalize() {
-                assert!(image_path(real.to_str().unwrap(), &[], &[temp_root]).is_ok());
+                assert!(image_path(real.to_str().unwrap(), &[], &[temp_root], false).is_ok());
                 assert!(checked_picture(&real).is_err());
             }
         }

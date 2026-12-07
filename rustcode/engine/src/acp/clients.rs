@@ -39,6 +39,19 @@ use serde_json::json;
 
 use super::cursor::{LogMark, Position, UpdateLog, rustcode_meta};
 
+#[path = "clients_approval.rs"]
+mod approval;
+
+#[path = "clients_activity.rs"]
+mod activity;
+
+#[path = "clients_access.rs"]
+pub(crate) mod access;
+
+#[cfg(test)]
+#[path = "clients_approval_tests.rs"]
+mod approval_tests;
+
 /// A connection's id, unique for the life of the engine.
 pub(crate) type ClientId = u64;
 
@@ -52,8 +65,6 @@ pub(crate) struct ClientInfo {
     pub(crate) smart_ui: rustcode_core::SmartUi,
     /// `_meta.rustcode.preview` (#2138): its sessions get `localhost_preview`.
     pub(crate) preview: bool,
-    /// It answers desktop control.
-    pub(crate) desktop: bool,
     /// It renders `smart_ui_preview` calls (`smartUi >= 2`).
     pub(crate) smart_ui_preview: bool,
     /// The orchestration version it hosts (#2637); 0 for none.
@@ -76,7 +87,6 @@ impl ClientInfo {
             visualization_level: super::client_visualization_level(capabilities),
             smart_ui: super::client_smart_ui(capabilities),
             preview: crate::preview::client_meta_supports_preview(meta),
-            desktop: crate::desktop_control::supported(meta),
             smart_ui_preview: crate::smart_ui::client_meta_supports_preview(meta),
             orchestration: crate::orchestration::client_meta_version(meta),
             engine_orchestration: crate::orchestration::client_meta_engine_hosted(meta),
@@ -88,7 +98,6 @@ impl ClientInfo {
     pub(crate) fn has(&self, capability: Capability) -> bool {
         match capability {
             Capability::Preview => self.preview,
-            Capability::Desktop => self.desktop,
             Capability::SmartUiPreview => self.smart_ui_preview,
             Capability::Orchestration => self.orchestration >= 1,
             Capability::Threads => self.shows_threads,
@@ -114,7 +123,6 @@ impl ClientInfo {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Capability {
     Preview,
-    Desktop,
     SmartUiPreview,
     Orchestration,
     Threads,
@@ -377,6 +385,9 @@ struct Registry {
     /// when it changes, so a client that attached later, or was away when it
     /// changed, would otherwise show a working thread as finished.
     activities: HashMap<String, Activity>,
+    approval_cancels: HashMap<String, approval::CancelSlot>,
+    live_access: HashMap<String, access::LiveAccess>,
+    shutting_down: bool,
 }
 
 /// What `_rustcode/session/activity` last said of a session.
@@ -488,13 +499,71 @@ impl Registry {
     }
 }
 
+/// How many connected clients in this process host orchestration (an app):
+/// while none does, the engine wakes a parent thread itself (#4382).
+static HOSTING_APPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn count_hosting(before: bool, after: bool) {
+    use std::sync::atomic::Ordering;
+    match (before, after) {
+        (false, true) => {
+            HOSTING_APPS.fetch_add(1, Ordering::SeqCst);
+        }
+        (true, false) => {
+            let _ = HOSTING_APPS.try_update(Ordering::SeqCst, Ordering::SeqCst, |n| {
+                Some(n.saturating_sub(1))
+            });
+        }
+        _ => {}
+    }
+}
+
+/// Whether an app that hosts orchestration is connected to this engine.
+pub(crate) fn app_hosts_orchestration() -> bool {
+    HOSTING_APPS.load(std::sync::atomic::Ordering::SeqCst) > 0
+}
+
 /// Every connected client. Cheap to clone; all clones are the same registry.
-#[derive(Clone, Default)]
-pub(crate) struct Clients(Arc<Mutex<Registry>>);
+#[derive(Clone)]
+pub(crate) struct Clients {
+    registry: Arc<Mutex<Registry>>,
+    attached: Arc<tokio::sync::watch::Sender<u64>>,
+}
+
+impl Default for Clients {
+    fn default() -> Self {
+        let (attached, _) = tokio::sync::watch::channel(0);
+        Self {
+            registry: Arc::new(Mutex::new(Registry::default())),
+            attached: Arc::new(attached),
+        }
+    }
+}
 
 impl Clients {
     fn registry(&self) -> std::sync::MutexGuard<'_, Registry> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.registry.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn notify_attached(&self) {
+        self.attached
+            .send_modify(|version| *version = version.wrapping_add(1));
+    }
+
+    /// Cancel every approval currently waiting on a client for `session_id`.
+    pub(crate) fn cancel_approvals(&self, session_id: &str) {
+        if let Some(slot) = self.registry().approval_cancels.remove(session_id) {
+            slot.cancel();
+        }
+    }
+
+    /// End every waiting approval across all sessions on engine shutdown.
+    pub(crate) fn shutdown(&self) {
+        let mut registry = self.registry();
+        registry.shutting_down = true;
+        for (_, slot) in registry.approval_cancels.drain() {
+            slot.cancel();
+        }
     }
 
     /// An id for a connection about to start.
@@ -525,13 +594,17 @@ impl Clients {
         let mut registry = self.registry();
         let since = registry.tick();
         let entry = registry.entry(id, connection);
+        let was_hosting = entry.info.orchestration >= 1;
         entry.info = info;
         entry.since = since;
+        count_hosting(was_hosting, info.orchestration >= 1);
     }
 
     /// The connection ended. Its sessions keep running for the others.
     pub(crate) fn disconnect(&self, id: ClientId) {
-        self.registry().entries.remove(&id);
+        if let Some(entry) = self.registry().entries.remove(&id) {
+            count_hosting(entry.info.orchestration >= 1, false);
+        }
     }
 
     /// What `id` advertised; nothing for one that never initialized.
@@ -591,6 +664,10 @@ impl Clients {
         registry.logs.remove(session_id);
         registry.activities.remove(session_id);
         registry.timings.remove(session_id);
+        registry.live_access.remove(session_id);
+        if let Some(slot) = registry.approval_cancels.remove(session_id) {
+            slot.cancel();
+        }
     }
 
     /// The history of `session_id` changed without an update saying so (a
@@ -709,6 +786,7 @@ impl Clients {
             entry
                 .sessions
                 .insert(session_id.to_owned(), Slot { at, queued });
+            self.notify_attached();
         }
     }
 
@@ -835,6 +913,7 @@ impl Drop for LiveTurn {
             if registry.turns.remove(&self.session_id).is_some() {
                 registry.bump(&self.session_id);
             }
+            crate::computer_use::desktop::turn_ended(&self.session_id);
             let timing = registry.timings.remove(&self.session_id);
             let _ = send_all(
                 audience_of(&registry, &self.session_id),
@@ -997,6 +1076,7 @@ impl Peer {
             entry
                 .sessions
                 .insert(session_id.to_owned(), Slot { at, queued: head });
+            self.clients.notify_attached();
         }
         Ok(Some(position))
     }
@@ -1053,6 +1133,7 @@ impl Peer {
             entry
                 .sessions
                 .insert(session_id.to_owned(), Slot { at, queued: head });
+            self.clients.notify_attached();
         }
         Ok(Some(position))
     }
@@ -1120,30 +1201,6 @@ impl SessionClients {
         send_all(self.clients.audience(&self.session_id), notification)
     }
 
-    /// `_rustcode/session/activity`: what the session does outside a prompt
-    /// (`waiting` on background commands, `running` a turn it woke for,
-    /// `idle`). Kept, so a client that loads or resumes the session later is
-    /// told too, then sent to every connection that has it now.
-    pub(crate) fn activity(
-        &self,
-        state: &str,
-        background: usize,
-    ) -> Result<(), agent_client_protocol::Error> {
-        let activity = Activity {
-            state: state.to_owned(),
-            background,
-        };
-        // Recorded and addressed under one lock, as an update is: a client
-        // attaching meanwhile gets it either in its load or here, never
-        // neither. Sending only queues the message.
-        let registry = &mut *self.clients.registry();
-        let notification = activity_notification(&self.session_id, &activity);
-        registry
-            .activities
-            .insert(self.session_id.clone(), activity);
-        send_all(audience_of(registry, &self.session_id), notification)
-    }
-
     /// A `session/update` of this session. A running turn keeps it for a
     /// client that loads the session later in the turn.
     pub(crate) fn update(&self, update: SessionUpdate) -> Result<(), agent_client_protocol::Error> {
@@ -1207,6 +1264,7 @@ impl SessionClients {
     /// A turn starts: `base` history messages came before it. What it sends
     /// is kept, `prompt` first, until the returned guard drops.
     pub(crate) fn begin_turn(&self, base: usize, prompt: Option<String>) -> LiveTurn {
+        crate::computer_use::desktop::turn_started(&self.session_id);
         let updates = prompt
             .filter(|prompt| !prompt.is_empty())
             .map(|prompt| {
@@ -1244,12 +1302,17 @@ impl SessionClients {
         self.requester(Some(Capability::Threads)).is_some()
     }
 
+    /// Ask an attached client for approval, waiting for one to attach or
+    /// reconnect if none is attached or its connection drops before answering.
     pub(crate) async fn request_approval<R: JsonRpcRequest>(
         &self,
         request: R,
     ) -> Result<R::Response, agent_client_protocol::Error> {
         let _approval = self.approval();
-        self.request(None, request).await
+        let untyped = request.to_untyped_message()?;
+        let method = untyped.method.clone();
+        let value = approval::request(self, untyped).await?;
+        R::Response::from_value(&method, value)
     }
 
     fn approval(&self) -> Option<PendingApproval<'_>> {
@@ -1537,7 +1600,9 @@ mod tests {
         sender.update(text("before")).expect("send");
         let seen = clients.head("woken");
         sender.activity("waiting", 2).expect("recorded");
+        assert_eq!(clients.waiting_commands().get("woken"), Some(&2));
         sender.activity("running", 1).expect("recorded");
+        assert!(clients.waiting_commands().is_empty());
 
         let (loader, _notes, mut loaded, _close) = connected_with_activity(&clients).await;
         loader

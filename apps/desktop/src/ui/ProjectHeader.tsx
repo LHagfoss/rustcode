@@ -3,6 +3,7 @@ import type { HiddenKind } from "../state/sidebarRows";
 import { ChevronDown, Folder, FolderOpen, SquarePen } from "./icons";
 import { cx, Tooltip } from "./primitives";
 import { RollingNumber } from "./RollingNumber";
+import { SIDEBAR_MARK_COLUMN, SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 
 /** A small icon button in a row's hover slot: 24px, so three of them take the 80px slot. */
 export function RowAction({
@@ -58,7 +59,7 @@ export function HiddenDot({ kind }: { kind?: HiddenKind }) {
 /**
  * A project's folder: the folder and its name, a dot for
  * what it hides and its count only while folded, the chevron at the end, and
- * a new-thread button on hover. It reads as its section's own labels do: the same 32px, the same
+ * a new-thread button on hover just before the chevron, never over it, so the chevron always folds. It reads as its section's own labels do: the same 32px, the same
  * quiet 14px type, so a list of projects is one quiet column of headings.
  */
 export function ProjectHeader({
@@ -68,6 +69,7 @@ export function ProjectHeader({
   hidden,
   onToggle,
   onNew,
+  dragging = false,
 }: {
   label: string;
   count: number;
@@ -75,35 +77,54 @@ export function ProjectHeader({
   hidden?: HiddenKind;
   onToggle: () => void;
   onNew?: () => void;
+  /** Being dragged to another place: the shared hover fill lets it go. */
+  dragging?: boolean;
 }) {
   return (
-    <div className="group/p relative flex h-8 items-center">
+    <div
+      className="group/p relative flex h-[34px] items-center"
+      data-sidebar-hover={dragging ? undefined : ""}
+    >
       <button
         type="button"
         onClick={onToggle}
         data-project-handle
         aria-expanded={open}
-        className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left font-medium text-body text-fg/90 hover:bg-fill-subtle"
-      >
-        {open ? (
-          <FolderOpen size={14} className="shrink-0 text-fg-muted" />
-        ) : (
-          <Folder size={14} className="shrink-0 text-fg-muted" />
+        className={cx(
+          "flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left font-medium text-callout text-fg/90",
+          SIDEBAR_ROW_RADIUS,
+          "active:bg-fill-strong active:glass-filter",
         )}
+      >
+        <span className={SIDEBAR_MARK_COLUMN}>
+          {open ? (
+            <FolderOpen size={14} className="shrink-0 text-fg-muted" />
+          ) : (
+            <Folder size={14} className="shrink-0 text-fg-muted" />
+          )}
+        </span>
         <span className="min-w-0 flex-1 truncate">{label}</span>
-        {!open && <HiddenDot kind={hidden} />}
-        {!open && <RollingNumber value={count} className="font-normal text-fg-faint text-sub" />}
+        {!open && (
+          <span
+            className={cx(
+              "flex shrink-0 items-center gap-2",
+              onNew && "group-hover/p:invisible group-has-[:focus-visible]/p:invisible",
+            )}
+          >
+            <HiddenDot kind={hidden} />
+            <RollingNumber value={count} className="font-normal text-fg-faint text-sub" />
+          </span>
+        )}
         <ChevronDown
           size={12}
           className={cx(
             "shrink-0 text-fg-faint transition-transform duration-200 ease-snappy",
             !open && "-rotate-90",
-            onNew && "group-hover/p:invisible group-has-[:focus-visible]/p:invisible",
           )}
         />
       </button>
       {onNew && (
-        <span className="absolute right-1.5 hidden group-hover/p:flex group-has-[:focus-visible]/p:flex">
+        <span className="absolute right-7 hidden group-hover/p:flex group-has-[:focus-visible]/p:flex">
           <RowAction label={`New thread in ${label}`} onClick={onNew}>
             <SquarePen size={12} />
           </RowAction>

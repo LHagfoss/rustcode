@@ -149,13 +149,13 @@ fn the_block_check_is_not_a_built_in_tool() {
 fn the_link_tool_is_built_in_for_every_client() {
     // The `rustcode` MCP server an external harness runs lists and answers
     // it (`orchestration/mcp_server.rs`, #3369), and a RustCode turn
-    // answers it in `pull_watch::answer` through its own handler: since
+    // answers it in `pull::watch::answer` through its own handler: since
     // #3376 freed the room, it is advertised to every client instead of
     // only to an external harness.
     assert!(
         crate::tools::TOOLS
             .iter()
-            .any(|tool| tool.name == crate::pull_watch::LINK_TOOL_NAME)
+            .any(|tool| tool.name == crate::pull::watch::LINK_TOOL_NAME)
     );
     for policy in [
         ToolSchemaPolicy::root(false),
@@ -166,7 +166,7 @@ fn the_link_tool_is_built_in_for_every_client() {
         assert!(
             tools
                 .iter()
-                .any(|tool| tool["function"]["name"] == crate::pull_watch::LINK_TOOL_NAME),
+                .any(|tool| tool["function"]["name"] == crate::pull::watch::LINK_TOOL_NAME),
             "the link tool is missing from the built-in block: {policy:?}, withheld {withheld:?}"
         );
     }
@@ -175,7 +175,7 @@ fn the_link_tool_is_built_in_for_every_client() {
     assert!(
         !tools
             .iter()
-            .any(|tool| tool["function"]["name"] == crate::pull_watch::LINK_TOOL_NAME)
+            .any(|tool| tool["function"]["name"] == crate::pull::watch::LINK_TOOL_NAME)
     );
 }
 

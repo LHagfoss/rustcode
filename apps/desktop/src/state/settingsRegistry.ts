@@ -15,7 +15,7 @@ export type SettingKind = "app" | "server" | "machine";
 
 /**
  * What a page is mostly about. A page with any server row shows the
- * **Applying to** selector; a page whose rows are all app preferences shows
+ * scope pill; a page whose rows are all app preferences shows
  * none; a machine-only page shows one machine at a time.
  */
 export const SECTION_KIND: Record<SettingsSection, SettingKind> = {
@@ -26,7 +26,8 @@ export const SECTION_KIND: Record<SettingsSection, SettingKind> = {
   orchestration: "server",
   voice: "machine",
   connections: "machine",
-  capabilities: "server",
+  mcp: "server",
+  skills: "server",
   remote: "machine",
   outside: "machine",
   machines: "machine",
@@ -34,7 +35,6 @@ export const SECTION_KIND: Record<SettingsSection, SettingKind> = {
   keyboard: "app",
   usage: "app",
   statistics: "app",
-  advanced: "server",
   diagnostics: "machine",
   about: "app",
 };
@@ -43,13 +43,15 @@ export const SECTION_KIND: Record<SettingsSection, SettingKind> = {
 const ROW_KINDS: { section: SettingsSection; title: string; kind: SettingKind }[] = [
   // General keeps app preferences and this computer's own rows beside the server settings.
   { section: "general", title: "Default project folder", kind: "machine" },
-  { section: "general", title: "Access", kind: "server" },
   { section: "general", title: "Continue threads after a restart", kind: "server" },
   { section: "general", title: "Continue threads on their own", kind: "server" },
   { section: "general", title: "Auto-compact", kind: "server" },
   { section: "general", title: "Auto-compact threshold", kind: "server" },
   { section: "general", title: "System notifications", kind: "app" },
   { section: "general", title: "Only when RustCode is in the background", kind: "app" },
+  { section: "general", title: "Notification sound", kind: "app" },
+  { section: "general", title: "Sound tone", kind: "app" },
+  { section: "general", title: "Sound volume", kind: "app" },
   { section: "general", title: "Chat recaps", kind: "app" },
   { section: "general", title: "Recap after", kind: "app" },
   { section: "general", title: "Discord Rich Presence", kind: "machine" },
@@ -69,24 +71,23 @@ const ROW_KINDS: { section: SettingsSection; title: string; kind: SettingKind }[
   { section: "agents", title: "Text generation", kind: "machine" },
   { section: "agents", title: "New threads start on", kind: "server" },
   { section: "agents", title: "Harnesses", kind: "server" },
-  { section: "agents", title: "Claude accounts", kind: "machine" },
-  { section: "agents", title: "An account's sign-in command", kind: "machine" },
   // Voice is this app's on this machine; computer use is this machine's server setting.
   { section: "voice", title: "Voice", kind: "machine" },
   { section: "voice", title: "Computer use", kind: "machine" },
+  { section: "voice", title: "Desktop control", kind: "machine" },
   // Credentials and accounts never leave their machine.
   { section: "connections", title: "GitHub", kind: "machine" },
   { section: "connections", title: "Model accounts", kind: "machine" },
   // Skills and MCP servers are server settings, listed per machine.
-  { section: "capabilities", title: "MCP servers", kind: "server" },
-  { section: "capabilities", title: "Skills", kind: "server" },
+  { section: "mcp", title: "MCP servers", kind: "server" },
+  { section: "skills", title: "Skills", kind: "server" },
   // The rest of the machine-only pages.
   { section: "remote", title: "Share this computer's threads with a phone", kind: "machine" },
   { section: "remote", title: "Gateway address", kind: "machine" },
   { section: "machines", title: "Machines", kind: "machine" },
   // Advanced's telemetry switches are kept by each server.
-  { section: "advanced", title: "Provider request bodies", kind: "server" },
-  { section: "advanced", title: "Harness messages", kind: "server" },
+  { section: "diagnostics", title: "Provider request bodies", kind: "server" },
+  { section: "diagnostics", title: "Harness messages", kind: "server" },
 ];
 
 const ROW_INDEX = new Map(ROW_KINDS.map((row) => [`${row.section}\u0000${row.title}`, row.kind]));
@@ -96,17 +97,6 @@ export function rowKind(section: SettingsSection, title: string): SettingKind {
   return ROW_INDEX.get(`${section}\u0000${title}`) ?? SECTION_KIND[section];
 }
 
-/** Whether a page shows the **Applying to** selector (it has server rows). */
-export function pageHasServerSettings(section: SettingsSection): boolean {
-  if (SECTION_KIND[section] === "server") return true;
-  return ROW_KINDS.some((row) => row.section === section && row.kind === "server");
-}
-
-/** Whether a page is machine-only: its rows are shown for one machine at a time. */
-export function pageIsMachineOnly(section: SettingsSection): boolean {
-  return SECTION_KIND[section] === "machine" && !pageHasServerSettings(section);
-}
-
 // ------------------------------------------------------------ server settings
 
 /** The generic server settings, kept in each machine's `settings.json`. */
@@ -114,6 +104,7 @@ export type ServerSettingKey =
   | "default-permission-mode"
   | "resume-after-restart"
   | "continue-after-limit"
+  | "merge-when-green"
   | "auto-compact-mode"
   | "auto-compact-threshold"
   | "orchestration"
@@ -128,7 +119,10 @@ export type ServerSettingKey =
   | "workflow-concurrency"
   | "workflow-call-budget"
   | "workflow-timeout-minutes"
-  | "workflow-kept-runs";
+  | "workflow-kept-runs"
+  | "workflow-token-budget"
+  | "workflow-cost-budget-usd"
+  | "orchestration-cli-only";
 
 export interface ServerSettingSpec {
   key: ServerSettingKey;
@@ -155,6 +149,12 @@ export const SERVER_SETTINGS: readonly ServerSettingSpec[] = [
     label: "Continue threads on their own",
     type: "boolean",
     default: true,
+  },
+  {
+    key: "merge-when-green",
+    label: "Merge pull requests when checks pass",
+    type: "boolean",
+    default: false,
   },
   { key: "auto-compact-mode", label: "Auto-compact", type: "text", default: "size" },
   {
@@ -191,6 +191,14 @@ export const SERVER_SETTINGS: readonly ServerSettingSpec[] = [
   { key: "workflow-call-budget", label: "Workflow agent calls per run", type: "number", default: 40 },
   { key: "workflow-timeout-minutes", label: "Workflow run time limit", type: "number", default: 60 },
   { key: "workflow-kept-runs", label: "Finished workflow runs kept", type: "number", default: 20 },
+  { key: "workflow-token-budget", label: "Workflow run token budget", type: "number", default: 0 },
+  { key: "workflow-cost-budget-usd", label: "Workflow run cost budget", type: "number", default: 0 },
+  {
+    key: "orchestration-cli-only",
+    label: "Use rc CLI instead of MCP in threads",
+    type: "boolean",
+    default: false,
+  },
 ];
 
 /** The most each workflow limit may be set to (`rustcode/engine/src/workflow.rs`): the engine clamps to these. */
@@ -247,21 +255,6 @@ export interface ScopedMachine {
 
 /** The panel's one choice for every server setting. */
 export type ScopeChoice = { mode: "this" } | { mode: "all" } | { mode: "machine"; host: string };
-
-/** The machines a choice shows: All machines includes the offline ones. */
-export function scopedMachines(choice: ScopeChoice, machines: ScopedMachine[]): ScopedMachine[] {
-  if (choice.mode === "all") return machines;
-  if (choice.mode === "machine") return machines.filter((machine) => machine.host === choice.host);
-  return machines.filter((machine) => machine.local);
-}
-
-/**
- * The machines a write reaches: All machines skips every offline one, so it
- * keeps its value, and one named offline machine is not written either.
- */
-export function writableMachines(choice: ScopeChoice, machines: ScopedMachine[]): ScopedMachine[] {
-  return scopedMachines(choice, machines).filter((machine) => machine.online);
-}
 
 /** One machine a fan-out failed on, and why. */
 export interface MachineRunFailure {
@@ -429,6 +422,7 @@ export const PROJECT_SETTING_KEYS = [
   "default-permission-mode",
   "resume-after-restart",
   "continue-after-limit",
+  "merge-when-green",
   "auto-compact-mode",
   "auto-compact-threshold",
 ] as const;

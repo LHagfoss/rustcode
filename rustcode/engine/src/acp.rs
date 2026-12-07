@@ -1,33 +1,45 @@
 mod agents;
 mod attachments;
+mod browser_panel;
 pub(crate) mod builtin;
 mod builtin_open;
 mod capabilities;
 pub(crate) mod clients;
 mod commands;
 mod config;
+mod config_files;
 mod connections;
 mod cursor;
 pub(crate) mod data;
+mod desktop_call;
+mod director;
 mod edit_diff;
 mod extension_dispatch;
+mod git_changes;
+mod github_issues;
 mod harnesses;
 mod hosted;
 pub(crate) mod loops;
 pub(crate) mod machine_exec;
+pub(crate) mod machine_stats;
 mod machine_sync;
 mod machine_update;
 mod mcp_app;
+mod memory;
 mod mirror;
 pub(crate) mod outside;
 mod permissions;
+mod ports;
 mod presence;
 mod preview;
 mod project_relocate;
 pub(crate) mod projects;
 mod prompt;
 pub(crate) mod questions;
+mod queued_prompt;
 mod remote;
+mod remote_access;
+mod revoke_machine;
 mod rewind;
 pub(crate) mod scheduled;
 mod server_status;
@@ -39,13 +51,17 @@ mod session_replay;
 mod session_transfer;
 pub(crate) mod settings;
 mod share;
+mod simulator_panel;
 pub(crate) mod steer;
 mod stop;
 mod streaming;
+mod switch_to_builtin;
 mod telemetry;
 mod themes;
+mod thread_todos;
 pub(crate) mod usage;
-mod workflows;
+pub(crate) mod workflows;
+mod worktree_scripts;
 pub(crate) use builtin_open::*;
 pub(crate) use session_load::*;
 mod extensions;
@@ -148,6 +164,7 @@ fn server_capabilities() -> AgentCapabilities {
                 "visualizations": VISUALIZATIONS_CAPABILITY_VERSION,
                 "smartUi": SMART_UI_CAPABILITY_VERSION,
                 "preview": crate::preview::PREVIEW_CAPABILITY_VERSION,
+                "queuedPromptReceipts": 1,
                 "remote": remote::REMOTE_CAPABILITY_VERSION,
                 "steer": steer::STEER_CAPABILITY_VERSION,
                 "agents": agents::AGENTS_CAPABILITY_VERSION,
@@ -714,10 +731,10 @@ impl AcpServer {
             self.clients.connect(peer.id(), peer.connection(), info);
             // A thread's status is shown in every client's thread list.
             let clients = self.clients.clone();
-            crate::thread_status::set_notifier(move |session_id, update| {
+            crate::threads::status::set_notifier(move |session_id, update| {
                 clients.broadcast(SessionNotification::new(session_id, update));
             });
-            crate::thread_status::start_watching();
+            crate::threads::status::start_watching();
             self.refresh_presence();
             self.refresh_thread_host();
         }
@@ -727,6 +744,7 @@ impl AcpServer {
         // `/remote` in a terminal and Settings › Remote access here are one
         // switch.
         if !self.auto_sharing.swap(true, Ordering::AcqRel) {
+            thread_todos::watch(self.sessions.clone(), self.clients.clone());
             let autosharer = self.clone();
             tokio::spawn(async move {
                 let mut interval = tokio::time::interval(std::time::Duration::from_secs(2));
@@ -795,12 +813,15 @@ impl AcpServer {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         self.clients.disconnect(id);
+        browser_panel::client_closed(id);
+        simulator_panel::client_closed(id);
         self.refresh_presence();
         self.refresh_thread_host();
     }
 
     /// The engine stops: every share, harness, turn and background task ends.
     async fn shutdown(&self) {
+        crate::sessions::flush_history();
         {
             let _updates = self
                 .client_capability_updates
@@ -808,6 +829,7 @@ impl AcpServer {
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             self.remote.clear_thread_host();
         }
+        self.clients.shutdown();
         self.remote.shutdown().await;
         harnesses::close_all(&self.external).await;
         let route_ids = self
@@ -936,15 +958,17 @@ impl AcpEngine {
         crate::mcp::defer_enabled_servers(&startup_state.config.mcp_servers);
         tokio::spawn(crate::mcp::start_deferred_servers());
         // The thread above each delegated one, recorded once for threads older than
-        // the record, before the first session list is read (`thread_parent.rs`).
+        // the record, before the first session list is read (`threads/parent.rs`).
         // After that first run it reads one `store_meta` row and returns.
-        crate::thread_parent::ensure_ready();
-        crate::thread_index::warm();
+        crate::threads::parent::ensure_ready();
+        crate::threads::index::warm();
         // Metadata for `rc usage` and `rc data query`; a background
         // backfill of the existing threads runs once, on first open.
         crate::data_store::warm();
         // Links an earlier engine was running when it died are not running now.
         tokio::task::spawn_blocking(crate::data_store::interrupt_orphaned_links);
+        tokio::task::spawn_blocking(crate::harness::process::orphans::reap);
+        crate::workflow::keep_resuming();
         let server = AcpServer::new(auto_approve)?;
         // Apps connected through `rc mcp-connect` find this engine by its
         // hub, so it listens from the start when any are connected.
@@ -1062,6 +1086,24 @@ fn echo_prompt(
             }),
         )),
     );
+}
+
+fn apply_prompt_metadata(server: &AcpServer, request: &PromptRequest, session_id: &str) {
+    crate::message_origin::record_wake(
+        session_id,
+        &request
+            .prompt
+            .iter()
+            .filter_map(|block| match block {
+                ContentBlock::Text(text) => Some(text.text.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+    );
+    server
+        .clients
+        .prompt_access(session_id, request.meta.as_ref());
 }
 
 /// Newline-delimited JSON-RPC over a byte stream, as over stdio.
@@ -1274,11 +1316,13 @@ async fn dispatch_request(
                 return connection.spawn(async move {
                     match harnesses::new_session(&external, request, asked, &peer, &remote).await {
                         Ok(response) => {
+                            let session_id = response.session_id.to_string();
+                            let title = crate::sessions::load_session_title(&session_id);
                             announced.announce_thread_created(ThreadCreatedNotification {
                                 meta: None,
-                                session_id: response.session_id.to_string(),
+                                session_id,
                                 cwd: cwd.clone(),
-                                title: None,
+                                title,
                                 harness,
                                 model: None,
                             });
@@ -1293,11 +1337,13 @@ async fn dispatch_request(
                 });
             }
             let response = create_builtin_session(&server, &peer, request).await?;
+            let session_id = response.session_id.to_string();
+            let title = crate::sessions::load_session_title(&session_id);
             server.announce_thread_created(ThreadCreatedNotification {
                 meta: None,
-                session_id: response.session_id.to_string(),
+                session_id,
                 cwd,
-                title: None,
+                title,
                 harness: Some(crate::harness::BUILTIN_ID.to_owned()),
                 model: None,
             });
@@ -1310,7 +1356,31 @@ async fn dispatch_request(
         "session/list" => {
             let request: ListSessionsRequest = parse_params(params)?;
 
-            respond_typed(responder, acp_list_sessions(request)?)
+            let clients = server.clients.clone();
+            connection.spawn(async move {
+                match tokio::task::spawn_blocking(move || {
+                    let mut response = acp_list_sessions(request)?;
+                    let waiting = clients.waiting_commands();
+                    for session in &mut response.sessions {
+                        if let Some(count) = waiting.get(&session.session_id.to_string()) {
+                            session.meta = Some(crate::worktrees::merge_rustcode_meta(
+                                session.meta.take(),
+                                "waitingCommands",
+                                serde_json::json!(count),
+                            ));
+                        }
+                    }
+                    Ok(response)
+                })
+                .await
+                {
+                    Ok(Ok(response)) => respond_typed(responder, response),
+                    Ok(Err(error)) => responder.respond_with_error(error),
+                    Err(error) => responder.respond_with_error(
+                        agent_client_protocol::Error::internal_error().data(error.to_string()),
+                    ),
+                }
+            })
         }
         "session/load" => {
             let server = server.clone();
@@ -1389,11 +1459,30 @@ async fn dispatch_request(
             .await;
             responder.respond(answer)
         }
+        "_rustcode/session/access" => {
+            let request: clients::access::SessionAccessRequest = parse_params(params)?;
+            server.clients.change_access(&request);
+            responder.respond(serde_json::json!({}))
+        }
+        "_rustcode/session/queuedPromptReceipt" => {
+            let request: queued_prompt::ReceiptRequest = parse_params(params)?;
+            if !valid_acp_session_id(&request.session_id)
+                || (request.prepare
+                    && server.builtin_agent(&request.session_id).await.is_none()
+                    && harnesses::get(&server.external, &request.session_id)
+                        .await
+                        .is_none())
+            {
+                return responder.respond_with_error(unknown_session(&request.session_id));
+            }
+            responder.respond(queued_prompt::receipt(request)?)
+        }
         "session/prompt" => {
             let server = server.clone();
             let mut request: PromptRequest = parse_params(params)?;
 
             let session_id = request.session_id.to_string();
+            let mut delivery = queued_prompt::from_meta(&session_id, request.meta.as_ref())?;
             // Every image is a stored one from here on: one sent by reference gets
             // its bytes back, one sent inline is kept, so the thread shows it again
             // later, here or on a paired computer.
@@ -1409,33 +1498,11 @@ async fn dispatch_request(
                 .and_then(|v| v.get("origin"))
                 .cloned()
                 .filter(|v| crate::message_origin::from_meta(v).is_some());
-            // A wake turn (the app telling an orchestrator what its delegates did) is
-            // recorded with how many delegates it carried; its tokens and cost are on
-            // the turn's own row (issue 3649).
-            crate::message_origin::record_wake(
-                &session_id,
-                &request
-                    .prompt
-                    .iter()
-                    .filter_map(|block| match block {
-                        ContentBlock::Text(text) => Some(text.text.as_str()),
-                        _ => None,
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-            );
-            // The access the client runs this thread at, kept where the
-            // engine reads it with no app attached (orchestration/local_threads.rs).
-            if let Some(access) = request
-                .meta
-                .as_ref()
-                .and_then(|meta| meta.get("rustcode"))
-                .and_then(|rustcode| rustcode.get("access"))
-                .and_then(serde_json::Value::as_str)
-            {
-                crate::sessions::save_session_access(&session_id, access);
-            }
             if let Some(external) = harnesses::get(&server.external, &session_id).await {
+                if let Some(delivery) = delivery.as_mut() {
+                    delivery.claim()?;
+                }
+                apply_prompt_metadata(&server, &request, &session_id);
                 // The access level the client runs the thread at: a harness that
                 // sandboxes its own shell leaves the sandbox for Full access.
                 if let Some(full) = crate::harness::requested_full_access(request.meta.as_ref()) {
@@ -1524,6 +1591,9 @@ async fn dispatch_request(
                 spawn_turn(async move {
                     let result = external.prompt(request.prompt).await;
                     remote.note_turn_returned(&turn_session);
+                    if let Some(delivery) = delivery {
+                        delivery.finish();
+                    }
                     match result {
                         Ok(stop_reason) => {
                             respond_typed(responder, PromptResponse::new(stop_reason))?
@@ -1577,6 +1647,10 @@ async fn dispatch_request(
             let text = prompt_input(&request.prompt)
                 .map_err(|message| agent_client_protocol::Error::invalid_params().data(message))?
                 .text;
+            if let Some(delivery) = delivery.as_mut() {
+                delivery.claim()?;
+            }
+            apply_prompt_metadata(&server, &request, &session_id);
             echo_prompt(
                 &server.clients.session(&session_id),
                 client_id,
@@ -1588,15 +1662,25 @@ async fn dispatch_request(
             // a running turn, instead of queueing at the turn gate.
             if !has_images && commands::is_report(&text) {
                 let session_clients = server.clients.session(&session_id);
-                connection.spawn(async move {
-                    match agent.report(&session_id, &text, &session_clients).await {
+                let queued = delivery.is_some();
+                let report = async move {
+                    let result = agent.report(&session_id, &text, &session_clients).await;
+                    if let Some(delivery) = delivery {
+                        delivery.finish();
+                    }
+                    match result {
                         Ok(stop_reason) => {
                             respond_typed(responder, PromptResponse::new(stop_reason))?
                         }
                         Err(error) => responder.respond_with_error(error)?,
                     }
                     Ok(())
-                })?;
+                };
+                if queued {
+                    spawn_turn(report);
+                } else {
+                    connection.spawn(report)?;
+                }
                 return Ok(());
             }
 
@@ -1637,6 +1721,9 @@ async fn dispatch_request(
                 // Steers the turn ended before reading go back to the
                 // client, which sends them next.
                 let unused = agent.end_steers(&session_id).await;
+                if let Some(delivery) = delivery {
+                    delivery.finish();
+                }
                 match result {
                     Ok(stop_reason) => {
                         respond_typed(
@@ -1651,6 +1738,14 @@ async fn dispatch_request(
                 Ok(())
             });
             Ok(())
+        }
+
+        _ if method.starts_with("_rustcode/browser/") => {
+            browser_panel::dispatch(client_id, method, params, responder, connection, unhandled)
+        }
+
+        _ if method.starts_with("_rustcode/simulator/") => {
+            simulator_panel::dispatch(client_id, method, params, responder, connection, unhandled)
         }
 
         _ => {

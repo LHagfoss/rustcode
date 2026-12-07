@@ -76,7 +76,7 @@ pub(crate) const OUTPUT_STYLE_VIZ_HINT: &str = "A rustcode-viz block replaces a 
 /// Added to [`OUTPUT_STYLE_PROMPT_HINT`] while Smart UI is on: the view carries the
 /// detail, so the text around it stays a line or two (its "a table" means a view's).
 pub(crate) const OUTPUT_STYLE_SMART_UI_HINT: &str =
-    "Keep prose brief. Use HTML anchors for links in views.\n";
+    "Keep prose brief. In a view's `::` blocks, link with [label](url), not <a> tags.\n";
 
 /// The output-style text for a frontend. With Smart UI on the agent is taught
 /// views instead of `rustcode-viz`; otherwise it depends on the viz level.
@@ -129,10 +129,10 @@ pub(crate) fn harness_instructions(
          view or fence, one per line. Link any other file you produce by its absolute path so the user can \
          open it from RustCode. RustCode is the app that owns this machine's threads, its projects and its \
          settings: when the `rustcode` tools (or `mcp__rustcode__*`) are listed, they answer what the user \
-         asks about them; without them, `rustcode threads list --all` and `rustcode threads path <id>` do \
+         asks about them; without them, `rc threads list --all` and `rc threads path <id>` do \
          the same from a shell. Thread data lives in `~/.config/rustcode/threads`, not in another tool's \
-         database. Tokens and reported cost are `thread_usage` (or `rustcode usage`), and what the \
-         harnesses recorded of turns and tool calls is `query_data` (or `rustcode data query \"<sql>\"`); \
+         database. Tokens and reported cost are `thread_usage` (or `rc usage`), and what the \
+         harnesses recorded of turns and tool calls is `query_data` (or `rc data query \"<sql>\"`); \
          its description lists the tables.</runtime_info>\n\n{}{}{}{}{}",
         taught_visualization_hint(visualization_level, smart_ui),
         harness_smart_ui_hint(smart_ui),
@@ -201,14 +201,14 @@ pub(crate) const SMART_UI_HARNESS_HINT: &str = "\
 Views run in chat: a ```rustcode-ui v1 fence with a title, built from the `::` catalog (the app draws each block; HTML only for what it lacks), no imports or network, max 64 KB. \
 Answer visually, asked or not: data, numbers, results, status, comparisons, plans or 4+ items go in a view (chart, bars, stats, table), never a Markdown table. Only short explanations, one fact, code and diffs stay Markdown. Be brief: one line with the finding before the view, nothing after it. Sources go last inside the view, folded: details.rc-sources > ol > li > a[href]. A report to another thread stays plain Markdown.
 Pick: a trend → line chart; parts → stacked bar, donut; ranking → bars; options → cards; exact rows → table; a choice → form.
-Catalog: `::` opens a block, `- ` items split at |, a blank line ends it; items may end {ok|warn|bad|info}; `code`, **bold** work. A name after a block is its heading.
+Catalog: `::` opens a block, `- ` items split at |, a blank line ends it; items may end {ok|warn|bad|info}; `code`, **bold**, [label](url) work; no HTML tags in a `::` block. A name after a block is its heading.
 :: title T · :: head Title | caption · :: h · :: p · :: callout info|ok|warn|bad · :: divider · :: details Summary · :: tab Name … :: end
 :: hero Label / - 503 | 3.4x | sentence · :: stats / - 128 | Runs | +12 | 1,4,2 (spark) · :: bars / - label | 75 | 75 s | tip · :: progress / - EU | 72% | note
 :: chart line|bar|stacked|hbar|donut Title | size=lg | line=150 normal | band=75-270 | end / x | series… heading row, then rows · :: heatmap, :: compare (yes|no|partial), :: table / a | b rows
 :: list / - Title | detail | value · :: kv / - Key | value · :: cards / - Title | body | badge · :: steps / - [x] [>] [!] [ ] · :: timeline / - 10:02 | event | detail
 :: findings / - high | file:line | finding | note · :: files / - path | +12 -3 · :: tags · :: term · :: code lang · :: actions / - Label | message · :: sources / - Title | url
-:: form Message | Button / - select|choice name | Label | a, *b · - text|number|date name | Label · - check name | Label · - range name | Label | 0-100 = 40
-Card and item text: one short line. HTML otherwise: kit classes (.rc-*), no colours, fonts or heights of your own; data-rc-send=\"text\" sends a follow-up. No outer border, background or repeated title; no vh. If `smart_ui_check` is listed, run it first.
+:: form Message | Button / - select|choice|multi name | Label | a, *b (multi allows several answers; Other text is built in) · - text|number|date name | Label · - check name | Label · - range name | Label | 0-100 = 40
+Card and item text: one short line. HTML otherwise: kit classes (.rc-*), no colours, fonts or heights of your own; data-rc-send=\"text\" sends a follow-up. Live: data-rc-live=\"SQL\" on a value or table. No outer border, background or repeated title; no vh. If `smart_ui_check` is listed, run it first.
 
 ";
 
@@ -329,9 +329,6 @@ pub(crate) fn append_preview_hint(prompt: &mut String, policy: ToolSchemaPolicy)
     if policy.include_preview_tool {
         prompt.push_str(crate::preview::PREVIEW_PROMPT_HINT);
     }
-    if policy.include_desktop_tool {
-        prompt.push_str(crate::desktop_control::PROMPT_HINT);
-    }
     if policy.include_smart_ui_preview_tool {
         prompt.push_str(crate::smart_ui::PREVIEW_PROMPT_HINT);
     }
@@ -403,7 +400,6 @@ pub(crate) fn tool_system_prompt_for_policy(
     let policy = ToolSchemaPolicy {
         include_session_title_tool: false,
         include_preview_tool: false,
-        include_desktop_tool: false,
         include_smart_ui_preview_tool: false,
         include_orchestration_tools: false,
         include_orchestration_v2_tools: false,

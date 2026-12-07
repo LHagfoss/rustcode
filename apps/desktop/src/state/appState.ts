@@ -7,6 +7,12 @@ import type { AgentInfo, HarnessSnapshot, SessionSummary, SlashCommand } from ".
 import type { Checkpoint, ThreadStatus } from "../acp/v2";
 import { CHAT_WIDTH_DEFAULT, type ChatWidth } from "../lib/chatWidth";
 import { SHORTCUTS_KEY } from "../lib/keys";
+import {
+  DEFAULT_NOTIFY_SOUND_ENABLED,
+  DEFAULT_NOTIFY_SOUND_TONE,
+  DEFAULT_NOTIFY_SOUND_VOLUME,
+  type NotifySoundTone,
+} from "../lib/notifySound";
 import { readStorage, writeStorage } from "../lib/storage";
 import type { ThemesSnapshot } from "../lib/themes";
 import type { ResolvedApproval } from "./approvals";
@@ -16,7 +22,7 @@ import type { HarnessCommands } from "./commands";
 import type { ComposeExtras } from "./compose";
 import type { ConnectCode } from "./connectRequests";
 import type { EngineState } from "./engine";
-import type { TimedGrant } from "./grants";
+import type { BrowserGrants, TimedGrant } from "./grants";
 import { DEFAULT_HEADER_BUTTONS, type HeaderButtonId } from "./headerButtons";
 import type { InboxDismissals } from "./inboxDismissed";
 import type { InternetWait } from "./internetWait";
@@ -34,7 +40,8 @@ import {
   MIN_DELEGATES_TOTAL,
 } from "./orchestration";
 import { type PermissionMode, parsePermissionMode } from "./permissions";
-import { RECAP_MINUTES_DEFAULT } from "./recap";
+import type { QueuedEdits } from "./queuedEditDrafts";
+import { type OpenRecap, RECAP_MINUTES_DEFAULT } from "./recap";
 import type { PhonePairing } from "./remotePairing";
 import type { ScheduleBook } from "./schedule";
 import type { PendingSetup } from "./setup";
@@ -51,7 +58,8 @@ export type SettingsSection =
   | "orchestration"
   | "voice"
   | "connections"
-  | "capabilities"
+  | "mcp"
+  | "skills"
   | "remote"
   | "outside"
   | "machines"
@@ -59,7 +67,6 @@ export type SettingsSection =
   | "keyboard"
   | "usage"
   | "statistics"
-  | "advanced"
   | "diagnostics"
   | "about";
 
@@ -72,7 +79,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   "keyboard",
   "agents",
   "orchestration",
-  "capabilities",
+  "mcp",
+  "skills",
   "connections",
   "voice",
   "machines",
@@ -80,19 +88,21 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   "outside",
   "usage",
   "statistics",
-  "advanced",
   "diagnostics",
   "about",
 ];
 
 /**
  * What an older build's section id opens: the Harnesses page keeps its old
- * `agents` id, so a stored `harnesses` opens it, and Engine became Advanced.
+ * `agents` id, so a stored `harnesses` opens it, and Engine and later Advanced became part of
+ * Diagnostics.
  * An id no build knows opens General.
  */
 const LEGACY_SECTIONS: Record<string, SettingsSection> = {
   harnesses: "agents",
-  engine: "advanced",
+  engine: "diagnostics",
+  advanced: "diagnostics",
+  capabilities: "mcp",
 };
 
 /** A section id as the panel shows it, with the fallbacks a stored old one needs. */
@@ -186,7 +196,9 @@ export interface AppState {
   /** Which machine's own page Settings › Machines shows, or null for the list. */
   settingsMachine: string | null;
   /** The Settings row to scroll to and light once its page is drawn (a search result picked). */
-  settingsLanding: { section: SettingsSection; title: string } | null;
+  settingsLanding: { section: SettingsSection; title: string; fallback?: string } | null;
+  /** The subpage open on a Settings page; kept while Settings is closed so reopening returns to it. */
+  settingsSubpage: { section: SettingsSection; title: string } | null;
   switcherOpen: boolean;
   /** A report command's answer (`/status`, `/context`…), shown over the composer of its thread. */
   report: { threadId: string; text: string } | null;
@@ -220,22 +232,14 @@ export interface AppState {
   messaged: Record<string, number>;
   /** A sent message being edited in the composer: sending rewinds the thread to it first. */
   editing: Record<string, { itemId: string; userIndex: number; original: string }>;
-  /**
-   * A queued message opened in the composer (⏎ saves it in the queue, never sends it). It carries
-   * what the composer held before, which comes back when the edit ends either way.
-   */
-  queuedEdit: {
-    threadId: string;
-    queuedId: string;
-    text: string;
-    extras: ComposeExtras;
-  } | null;
+  /** An independently saved edit per thread, separate from the normal composer draft. */
+  queuedEdits: QueuedEdits;
   /** Smart UI blocks run in the transcript (Settings › Chat). */
   smartUi: boolean;
   /** The engine learned a different Smart UI setting at initialize: a restart applies the new one. */
   smartUiPending: boolean;
   /** The panel on the right of the chat. */
-  panel: "details" | "changes" | "pulls" | "peek" | null;
+  panel: "details" | "changes" | "pulls" | "issues" | "preview" | "simulator" | "peek" | null;
   /** The thread shown beside this one in the panel's Thread tab. */
   peekId: string | null;
   /**
@@ -270,15 +274,15 @@ export interface AppState {
     /** A second, less prominent action (e.g. "Files and conversation"). */
     alt?: { action: string; run: () => void };
   } | null;
-  /** Threads can start and message other threads (Settings › Orchestration); the engine learns it at initialize. */
+  /** Threads can start and message other threads (Settings › Delegation); the engine learns it at initialize. */
   orchestration: boolean;
-  /** How many delegates one thread may run at once (Settings › Orchestration). */
+  /** How many delegates one thread may run at once (Settings › Delegation). */
   threadLimit: number;
-  /** How many delegates may run at once across this app (Settings › Orchestration). */
+  /** How many delegates may run at once across this app (Settings › Delegation). */
   totalLimit: number;
   /** Trust this computer's named logins for delegation (default off). */
   trustDelegateAccounts: boolean;
-  /** Agents may read threads of every project, not only the calling thread's (Settings › Orchestration). */
+  /** Agents may read threads of every project, not only the calling thread's (Settings › Delegation). */
   readAcrossProjects: boolean;
   /**
    * A delegate that stops on a usage limit goes on at once on the table's model of the other
@@ -297,12 +301,18 @@ export interface AppState {
   systemNotifications: boolean;
   /** Those notifications only while the app is in the background (Settings › General). */
   notificationsBackgroundOnly: boolean;
+  /** An optional audio cue when a background thread needs you or finishes (Settings › General). */
+  notificationSound: boolean;
+  /** The synthesized tone played for notification audio cues. */
+  notificationSoundTone: NotifySoundTone;
+  /** Volume percentage (0–100) for notification audio cues. */
+  notificationSoundVolume: number;
   /** A recap at the top of a chat the user comes back to after a while (Settings › General). */
   chatRecaps: boolean;
   /** How long a chat goes unseen before that recap is due, in minutes. */
   recapMinutes: number;
-  /** The chat whose recap is on screen and when it was last seen before; null when none is. */
-  chatRecap: { threadId: string; since: number } | null;
+  /** The chats whose recap is open, each with when it went quiet (`state/recap.ts`). */
+  recaps: Record<string, OpenRecap>;
   /** A thread stopped by its plan's limit continues when the limit resets. */
   continueAfterLimit: boolean;
   /** The threads waiting on that, by thread id (state/limitResume.ts). */
@@ -354,6 +364,8 @@ export interface AppState {
   autoCompactOff: Record<string, boolean>;
   /** Threads out of the list until a time (state/snooze.ts). */
   snoozed: Record<string, number>;
+  /** Threads whose snooze ran out on its own, by when, until the user opens them: their row says Back. */
+  woke: Record<string, number>;
   /** The thread the custom snooze dialog is open for. */
   snoozeAsk: string | null;
   /** What threads may do without asking (Settings › Permissions › Default access)... */
@@ -378,6 +390,8 @@ export interface AppState {
   inboxDismissed: InboxDismissals;
   /** Timed approvals still in force ("Allow for 1 hour"), from `_rustcode/permissions`. */
   grants: TimedGrant[];
+  /** The sites each thread may use the browser on without a card, by thread id. */
+  browserGrants: BrowserGrants;
   /**
    * The approval each thread just answered, by thread id: its card folds into
    * this one settled line for a moment instead of vanishing (ui/AttentionCards.tsx).
@@ -409,6 +423,8 @@ export interface AppState {
     | { kind: "inbox" }
     | { kind: "board" }
     | { kind: "loops" }
+    | { kind: "machines" }
+    | { kind: "dashboard" }
     | { kind: "review"; threadId: string }
     | { kind: "compare"; fanOut: string };
   /** Each thread's per-turn checkpoints (`_rustcode/checkpoints/list`). */
@@ -440,7 +456,15 @@ export const MAX_PANELS = 500;
  * The views the panel can show. Declared before the store: `parsePanels` reads it while the store
  * is created, and a `const` further down is not initialized yet then (a blank window on start).
  */
-export const PANELS: readonly PanelKind[] = ["details", "changes", "pulls", "peek"];
+export const PANELS: readonly PanelKind[] = [
+  "details",
+  "changes",
+  "pulls",
+  "issues",
+  "preview",
+  "simulator",
+  "peek",
+];
 
 export const STORAGE = {
   smartUi: "rustcode.smartUi",
@@ -463,6 +487,9 @@ export const STORAGE = {
   resumeAfterRestart: "rustcode.resumeAfterRestart",
   systemNotifications: "rustcode.systemNotifications",
   notificationsBackgroundOnly: "rustcode.notificationsBackgroundOnly",
+  notificationSound: "rustcode.notificationSound",
+  notificationSoundTone: "rustcode.notificationSoundTone",
+  notificationSoundVolume: "rustcode.notificationSoundVolume",
   /** Kept from the while-you-were-away recap, so turning that off also turns chat recaps off. */
   chatRecaps: "rustcode.recapWhileAway",
   recapMinutes: "rustcode.recapMinutes",
@@ -535,6 +562,9 @@ export const SETTINGS_DEFAULTS = {
   resumeAfterRestart: true,
   systemNotifications: true,
   notificationsBackgroundOnly: true,
+  notificationSound: DEFAULT_NOTIFY_SOUND_ENABLED,
+  notificationSoundTone: DEFAULT_NOTIFY_SOUND_TONE,
+  notificationSoundVolume: DEFAULT_NOTIFY_SOUND_VOLUME,
   chatRecaps: true,
   recapMinutes: RECAP_MINUTES_DEFAULT,
   continueAfterLimit: true,

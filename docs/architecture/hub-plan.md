@@ -19,7 +19,9 @@ machine, and in which order it is built.
   duplicate them or hold an all-powerful credential to the engine. A tunnel
   (`cloudflared`, run as a system service or in Docker) is the only extra
   process.
-- **Self-hosted tunnel, no relay service.** T3 Code's T3 Connect is a
+- **Self-hosted tunnel, no relay service** (superseded for machine-to-machine
+  routes by [ADR 0013](../adr/0013-machine-relay-and-nat-traversal.md): a blind,
+  self-hostable relay). T3 Code's T3 Connect is a
   multi-tenant relay (a Cloudflare Worker that provisions a tunnel per
   environment under its own zone, with Clerk accounts). One owner with their
   own domain needs only a named Cloudflare Tunnel per public machine.
@@ -91,9 +93,23 @@ Each release publishes the web build as `rustcode-web.tar.gz`; `install.sh`,
 the Homebrew formula and `rustcode update` install it as `share/rustcode/web`
 beside the CLI.
 
+A signed-in browser also reaches the fleet's members: `GET /app/machines`
+lists them, and `POST /app/ticket` with `?machine=<host_id>` opens
+`/app/acp`, a second socket the hub's gateway answers as `hub_acp`
+(`remote_gateway/hub_acp.rs`): it relays to the member's own `open_acp` over
+the hub link and back. Nothing inside a page restarts a member socket that
+drops, unlike the shell's supervisor on a desktop, so the app keeps trying on
+its own backoff (`apps/desktop/src/state/hubLinkRetry.ts`); a thread open when
+it went away is read again once the socket is back.
+
 Not yet: the desktop app's own engine has no copy (a desktop hub uses
 `<config>/web`), and per-session access levels (a session can do what a
 paired desktop can).
+
+The page a phone installs and what it can and cannot do is
+[ADR 0014](../adr/0014-phone-surface-is-a-web-app-on-the-hub.md) and
+[mobile.md](../mobile.md); the member routes above are the whole remote
+protocol it uses.
 
 ## Phase 5 in practice
 

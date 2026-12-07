@@ -77,10 +77,10 @@ const MAX_PENDING_REQUESTS: usize = 1024;
 /// closed: a desktop that stays connected for days would otherwise be dropped
 /// for requests nobody is waiting on.
 #[derive(Default)]
-struct PendingRequests(Mutex<VecDeque<String>>);
+pub(super) struct PendingRequests(Mutex<VecDeque<String>>);
 
 impl PendingRequests {
-    fn remember(&self, frame: &str) {
+    pub(super) fn remember(&self, frame: &str) {
         // Every frame the server sends passes here, most of them transcript
         // chunks: read the two fields that decide and skip the rest unbuilt.
         #[derive(serde::Deserialize)]
@@ -111,7 +111,7 @@ impl PendingRequests {
         pending.push_back(id);
     }
 
-    fn answer(&self, id: &Value) -> bool {
+    pub(super) fn answer(&self, id: &Value) -> bool {
         let id = id.to_string();
         let mut pending = self.0.lock().unwrap();
         match pending.iter().position(|known| *known == id) {
@@ -133,6 +133,9 @@ const EXACT_METHODS: &[&str] = &[
     // Stop with an answer: `session/cancel` that says it reached this engine
     // and where it went (`acp/stop.rs`), so a paired app can tell a lost Stop.
     "_rustcode/session/stop",
+    "_rustcode/session/access",
+    "_rustcode/session/pin",
+    "_rustcode/session/queuedPromptReceipt",
     "_rustcode/steer",
     "_rustcode/harnesses",
     // A harness's models, listed by starting it briefly when it never ran
@@ -145,6 +148,10 @@ const EXACT_METHODS: &[&str] = &[
     "_rustcode/settings/set",
     "_rustcode/skills/add",
     "_rustcode/skills/get",
+    "_rustcode/config/files/list",
+    "_rustcode/config/files/get",
+    "_rustcode/config/files/put",
+    "_rustcode/config/files/prune",
     // What an agent on a paired computer reads and does here (orchestration
     // version 16): search, one thread's recorded activity, a project's git
     // facts and a clone, and the worktrees' git state.
@@ -159,9 +166,14 @@ const EXACT_METHODS: &[&str] = &[
     "_rustcode/project/browse",
     "_rustcode/project/create",
     "_rustcode/worktrees/state",
+    "_rustcode/worktrees/cleanup",
+    "_rustcode/git/state",
+    "_rustcode/git/changes",
+    "_rustcode/issues",
     // The machine fleet's names, versions and last-seen times, exchanged
     // between paired computers (`crate::fleet`): metadata only.
     "_rustcode/environment/sync",
+    "_rustcode/remote/revoke_machine",
     // Running a shell command on this machine for another machine in the fleet
     // (`acp/machine_exec.rs`), subject to this machine's command policy.
     "_rustcode/machine/exec",
@@ -169,6 +181,7 @@ const EXACT_METHODS: &[&str] = &[
     // Update, `acp/machine_update.rs`): only the newest stable release, checked
     // as `rc --update` checks it, and restarted onto once no turn runs.
     "_rustcode/machine/update",
+    "_rustcode/machine/stats",
     // A thread's own operations: moving it to another harness or one of the
     // accounts this machine already has (a model of another harness in the
     // picker), and the images its messages carry, read back and sent ahead in
@@ -209,6 +222,9 @@ const METHOD_PREFIXES: &[&str] = &[
     "_rustcode/capabilities",
     "_rustcode/outside/",
     "_rustcode/loops/",
+    "_rustcode/browser/",
+    "_rustcode/ports/",
+    "_rustcode/simulator/",
 ];
 
 fn allowed(method: &str) -> bool {
@@ -216,6 +232,125 @@ fn allowed(method: &str) -> bool {
         || METHOD_PREFIXES
             .iter()
             .any(|prefix| method.starts_with(prefix))
+}
+
+/// Refusal for one JSON-RPC request frame arriving from a remote device.
+/// Desktop control may only be enabled locally on the controlled computer.
+fn remote_frame_refusal(
+    access: super::access::Access,
+    value: &Value,
+    method: &str,
+) -> Option<String> {
+    if !allowed(method) {
+        return Some("method is not permitted over remote ACP".to_owned());
+    }
+    if let Some(message) = super::access::refusal(access, method) {
+        return Some(message);
+    }
+    if method == "_rustcode/attachments/read"
+        && access < super::access::Access::Full
+        && value.get("params").is_some_and(|params| {
+            !params.is_object() || params.get("outside").and_then(Value::as_bool) == Some(true)
+        })
+    {
+        return Some("Showing images outside the thread folders requires Full access.".to_owned());
+    }
+    if method == "_rustcode/settings/set"
+        && let Some(setting) = value
+            .get("params")
+            .and_then(|params| params.get("values"))
+            .and_then(|values| values.get("desktop-control"))
+        && setting.get("enabled").and_then(Value::as_bool) != Some(false)
+    {
+        return Some(
+            "desktop-control can only be enabled on this computer, never remotely".to_owned(),
+        );
+    }
+    None
+}
+
+/// Outcome of checking one remote JSON-RPC frame against the allowlist,
+/// access ceiling and pending server-request table.
+pub(super) enum InboundDecision {
+    Forward(Value),
+    Reply(Value),
+    Ignore,
+    Invalid,
+}
+
+/// Validate and authorize one parsed JSON-RPC frame arriving from a remote
+/// device or proxied hub browser.
+pub(super) fn evaluate_inbound_value(
+    access: super::access::Access,
+    pending: &PendingRequests,
+    value: Value,
+) -> InboundDecision {
+    if !value.is_object() || value["jsonrpc"] != "2.0" {
+        return InboundDecision::Invalid;
+    }
+    if let Some(method) = value.get("method") {
+        let refused = match method.as_str() {
+            Some(method) => remote_frame_refusal(access, &value, method),
+            None => Some("method is not permitted over remote ACP".to_owned()),
+        };
+        if let Some(message) = refused {
+            return match value.get("id") {
+                Some(id) => InboundDecision::Reply(json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "error": {
+                        "code": -32601,
+                        "message": message,
+                        "data": {
+                            "code": "unauthorized_access",
+                            "access": access.name(),
+                        }
+                    }
+                })),
+                None => InboundDecision::Ignore,
+            };
+        }
+    } else if access < super::access::Access::Threads {
+        return InboundDecision::Ignore;
+    } else if value.get("id").is_none()
+        || (value.get("result").is_none() && value.get("error").is_none())
+    {
+        return InboundDecision::Invalid;
+    }
+    if value.get("method").is_none() && !pending.answer(&value["id"]) {
+        return InboundDecision::Ignore;
+    }
+    InboundDecision::Forward(value)
+}
+
+/// Connect to the first running local engine for `config_directory`, reviving
+/// the supervised server if none answered.
+pub(super) async fn connect_engine(
+    config_directory: &Path,
+    write_timeout: Duration,
+) -> Option<crate::server::listen::ClientStream> {
+    let endpoints = crate::server::relay_endpoints(config_directory);
+    match connect_first(&endpoints, write_timeout).await {
+        Some(stream) => {
+            crate::server::supervise::answered();
+            Some(stream)
+        }
+        None => {
+            match crate::server::supervise::revive(crate::server::supervise::RELAY_WAIT).await {
+                Ok(stream) => Some(stream),
+                Err(why) => {
+                    let tried = if endpoints.is_empty() {
+                        "no engine described itself in run/".to_owned()
+                    } else {
+                        format!("tried {}", endpoints.join(", "))
+                    };
+                    eprintln!("remote ACP: server_not_running: {why} ({tried})");
+                    crate::dbg_log!("remote ACP: server_not_running: {why} ({tried})");
+                    None
+                }
+            }
+        }
+    }
 }
 
 /// Connect to the first engine of `config_directory` that answers, and relay
@@ -235,27 +370,8 @@ pub(super) async fn relay(
     ping_interval: Duration,
     idle_timeout: Duration,
 ) -> Option<ErrorCode> {
-    let endpoints = crate::server::relay_endpoints(config_directory);
-    let stream = match connect_first(&endpoints, write_timeout).await {
-        Some(stream) => {
-            crate::server::supervise::answered();
-            stream
-        }
-        None => {
-            match crate::server::supervise::revive(crate::server::supervise::RELAY_WAIT).await {
-                Ok(stream) => stream,
-                Err(why) => {
-                    let tried = if endpoints.is_empty() {
-                        "no engine described itself in run/".to_owned()
-                    } else {
-                        format!("tried {}", endpoints.join(", "))
-                    };
-                    eprintln!("remote ACP: server_not_running: {why} ({tried})");
-                    crate::dbg_log!("remote ACP: server_not_running: {why} ({tried})");
-                    return Some(ErrorCode::Internal);
-                }
-            }
-        }
+    let Some(stream) = connect_engine(config_directory, write_timeout).await else {
+        return Some(ErrorCode::Internal);
     };
     if !matches!(
         tokio::time::timeout(
@@ -270,7 +386,7 @@ pub(super) async fn relay(
         return None;
     }
     let (server_read, mut server_write) = tokio::io::split(stream);
-    let (sink, mut queue) = OutboundQueue::new(control);
+    let (sink, mut queue) = OutboundQueue::new(Arc::clone(&control));
     let pending = PendingRequests::default();
     let produce = async {
         let mut server = BufReader::new(server_read);
@@ -282,7 +398,12 @@ pub(super) async fn relay(
                 .await;
             match read {
                 Ok(0) => return None,
-                Ok(_) if bytes.len() > MAX_FRAME_BYTES => return Some(ErrorCode::FrameTooLarge),
+                Ok(_) if bytes.len() > MAX_FRAME_BYTES => {
+                    crate::dbg_log!(
+                        "remote ACP: engine frame exceeded {MAX_FRAME_BYTES} bytes; closing relay"
+                    );
+                    return Some(ErrorCode::FrameTooLarge);
+                }
                 Err(_) => return None,
                 _ => {}
             }
@@ -317,27 +438,19 @@ pub(super) async fn relay(
                     match message {
                     Some(Ok(Message::Text(text))) => {
                         let Ok(value) = serde_json::from_str::<Value>(&text) else { return Some(ErrorCode::InvalidFrame); };
-                        if !value.is_object() || value["jsonrpc"] != "2.0" { return Some(ErrorCode::InvalidFrame); }
-                        if let Some(method) = value.get("method") {
-                            if !method.as_str().is_some_and(allowed) {
-                                if let Some(id) = value.get("id") {
-                                    let error = json!({"jsonrpc":"2.0", "id":id, "error":{
-                                        "code":-32601,"message":"method is not permitted over remote ACP",
-                                        "data":{"code":"unauthorized_access"}}});
-                                    if !matches!(tokio::time::timeout(write_timeout, writer.send(Message::text(error.to_string()))).await, Ok(Ok(()))) { return None; }
-                                }
-                                continue;
+                        match evaluate_inbound_value(control.access(), &pending, value) {
+                            InboundDecision::Forward(value) => {
+                                // Forward the same parsed object that was authorized, avoiding
+                                // duplicate-key parser differences. Resume metadata is opaque.
+                                let line = value.to_string() + "\n";
+                                if !matches!(tokio::time::timeout(write_timeout, server_write.write_all(line.as_bytes())).await, Ok(Ok(()))) { return None; }
                             }
-                        } else if value.get("id").is_none() || (value.get("result").is_none() && value.get("error").is_none()) {
-                            return Some(ErrorCode::InvalidFrame);
+                            InboundDecision::Reply(error) => {
+                                if !matches!(tokio::time::timeout(write_timeout, writer.send(Message::text(error.to_string()))).await, Ok(Ok(()))) { return None; }
+                            }
+                            InboundDecision::Ignore => continue,
+                            InboundDecision::Invalid => return Some(ErrorCode::InvalidFrame),
                         }
-                        if value.get("method").is_none() && !pending.answer(&value["id"]) {
-                            continue;
-                        }
-                        // Forward the same parsed object that was authorized, avoiding
-                        // duplicate-key parser differences. Resume metadata is opaque.
-                        let line = value.to_string() + "\n";
-                        if !matches!(tokio::time::timeout(write_timeout, server_write.write_all(line.as_bytes())).await, Ok(Ok(()))) { return None; }
                     }
                     Some(Ok(Message::Ping(payload))) => {
                         if !matches!(tokio::time::timeout(write_timeout, writer.send(Message::Pong(payload))).await, Ok(Ok(()))) { return None; }
@@ -375,7 +488,7 @@ pub(crate) async fn serve_browser(
         Some(config),
     )
     .await;
-    let (mut writer, mut reader) = socket.split();
+    let (mut writer, mut reader) = super::sealed::Sealed::plain(socket).split();
     let control = Arc::new(ConnectionControl::new(
         tokio_util::sync::CancellationToken::new(),
     ));
@@ -493,6 +606,9 @@ mod tests {
                 "_rustcode/session/repair",
                 "_rustcode/session/replay",
                 "_rustcode/session/stop",
+                "_rustcode/session/access",
+                "_rustcode/session/pin",
+                "_rustcode/session/queuedPromptReceipt",
                 "_rustcode/steer",
                 "_rustcode/harnesses",
                 "_rustcode/harnesses/models",
@@ -502,6 +618,10 @@ mod tests {
                 "_rustcode/settings/set",
                 "_rustcode/skills/add",
                 "_rustcode/skills/get",
+                "_rustcode/config/files/list",
+                "_rustcode/config/files/get",
+                "_rustcode/config/files/put",
+                "_rustcode/config/files/prune",
                 "_rustcode/threads/search",
                 "_rustcode/data/activity",
                 "_rustcode/project/read",
@@ -509,9 +629,15 @@ mod tests {
                 "_rustcode/project/browse",
                 "_rustcode/project/create",
                 "_rustcode/worktrees/state",
+                "_rustcode/worktrees/cleanup",
+                "_rustcode/git/state",
+                "_rustcode/git/changes",
+                "_rustcode/issues",
                 "_rustcode/environment/sync",
+                "_rustcode/remote/revoke_machine",
                 "_rustcode/machine/exec",
                 "_rustcode/machine/update",
+                "_rustcode/machine/stats",
                 "_rustcode/session/harness",
                 "_rustcode/session/move",
                 "_rustcode/session/export",
@@ -532,6 +658,9 @@ mod tests {
                 "_rustcode/capabilities",
                 "_rustcode/outside/",
                 "_rustcode/loops/",
+                "_rustcode/browser/",
+                "_rustcode/ports/",
+                "_rustcode/simulator/",
             ]
         );
         for method in [
@@ -558,6 +687,10 @@ mod tests {
             "_rustcode/settings/set",
             "_rustcode/skills/add",
             "_rustcode/skills/get",
+            "_rustcode/config/files/list",
+            "_rustcode/config/files/get",
+            "_rustcode/config/files/put",
+            "_rustcode/config/files/prune",
             "_rustcode/capabilities",
             "_rustcode/capabilities/set",
             "_rustcode/capabilities/mcp/add",
@@ -571,6 +704,10 @@ mod tests {
             "_rustcode/project/browse",
             "_rustcode/project/create",
             "_rustcode/worktrees/state",
+            "_rustcode/worktrees/cleanup",
+            "_rustcode/git/state",
+            "_rustcode/git/changes",
+            "_rustcode/issues",
             "_rustcode/session/harness",
             "_rustcode/session/move",
             "_rustcode/session/export",
@@ -594,12 +731,18 @@ mod tests {
             "_rustcode/loops/cancel",
             "_rustcode/loops/delete",
             "_rustcode/loops/start_daemon",
+            "_rustcode/browser/open",
+            "_rustcode/browser/pick",
+            "_rustcode/ports/list",
+            "_rustcode/simulator/devices",
+            "_rustcode/simulator/input",
         ] {
             assert!(allowed(method), "{method}");
         }
         for method in [
             "_rustcode/settings/changed",
             "_rustcode/settings/reset",
+            "_rustcode/git/run",
             "_rustcode/threads/changes",
             "_rustcode/createOptions",
             "_rustcode/pending",
@@ -622,16 +765,133 @@ mod tests {
             "_rustcode/remote/pair",
             // Another machine must not mint a way into this one.
             "_rustcode/remote/connect_code",
+            "_rustcode/remote/access",
             "_rustcode/server/status",
             "_rustcode/server/stop",
             "_rustcode/mcp/set",
             "_rustcode/data/query",
             "_rustcode/usage/plans",
             "_rustcode/worktrees/handoff",
+            "_rustcode/desktop/call",
             "_rustcode/unknown",
             "unknown",
         ] {
             assert!(!allowed(method), "{method}");
+        }
+    }
+
+    #[test]
+    fn only_full_devices_can_read_images_outside_thread_folders() {
+        use super::super::access::Access;
+        let method = "_rustcode/attachments/read";
+        let normal = json!({"params": {"path": "/tmp/image.png", "sessionId": "thread"}});
+        assert!(remote_frame_refusal(Access::Read, &normal, method).is_none());
+        for params in [
+            json!({"path": "/home/user/image.png", "sessionId": "thread", "outside": true}),
+            json!(["/home/user/image.png", 0, "thread", true]),
+        ] {
+            let frame = json!({"params": params});
+            assert!(remote_frame_refusal(Access::Read, &frame, method).is_some());
+            assert!(remote_frame_refusal(Access::Threads, &frame, method).is_some());
+            assert!(remote_frame_refusal(Access::Full, &frame, method).is_none());
+        }
+    }
+
+    #[test]
+    fn remote_settings_cannot_enable_desktop_control() {
+        let enable = json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "_rustcode/settings/set",
+            "params": { "values": { "desktop-control": { "enabled": true } } }
+        });
+        assert!(
+            remote_frame_refusal(
+                super::super::access::Access::Full,
+                &enable,
+                "_rustcode/settings/set"
+            )
+            .is_some()
+        );
+        let disable = json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "_rustcode/settings/set",
+            "params": { "values": { "desktop-control": { "enabled": false } } }
+        });
+        assert!(
+            remote_frame_refusal(
+                super::super::access::Access::Full,
+                &disable,
+                "_rustcode/settings/set"
+            )
+            .is_none()
+        );
+        assert!(
+            remote_frame_refusal(
+                super::super::access::Access::Full,
+                &json!({}),
+                "_rustcode/desktop/call"
+            )
+            .is_some()
+        );
+    }
+
+    #[test]
+    fn every_method_a_lower_access_level_names_is_one_the_relay_carries() {
+        for method in super::super::access::READ
+            .iter()
+            .chain(super::super::access::THREADS)
+        {
+            assert!(allowed(method), "{method}");
+        }
+        for method in EXACT_METHODS {
+            let level = super::super::access::needed(method);
+            assert!(level > super::super::access::Access::None, "{method}");
+        }
+    }
+
+    #[test]
+    fn a_threads_device_can_clean_up_a_merged_delegate_worktree_but_a_read_device_cannot() {
+        use super::super::access::{Access, needed};
+        let method = "_rustcode/worktrees/cleanup";
+        let frame = json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": method,
+            "params": {"path": "/work/delegate", "branch": "fix/x", "headSha": "", "merged": true},
+        });
+        assert_eq!(needed(method), Access::Threads);
+        assert!(matches!(
+            evaluate_inbound_value(Access::Threads, &PendingRequests::default(), frame.clone()),
+            InboundDecision::Forward(_)
+        ));
+        assert!(matches!(
+            evaluate_inbound_value(Access::Read, &PendingRequests::default(), frame),
+            InboundDecision::Reply(_)
+        ));
+    }
+
+    #[test]
+    fn a_threads_device_can_pin_and_confirm_a_queued_prompt_it_sends() {
+        use super::super::access::{Access, needed};
+        for (method, params) in [
+            (
+                "_rustcode/session/queuedPromptReceipt",
+                json!({"sessionId": "thread", "deliveryId": "queued-1", "prepare": true}),
+            ),
+            (
+                "_rustcode/session/pin",
+                json!({"session_id": "thread", "pinned": true}),
+            ),
+        ] {
+            let frame = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
+            assert_eq!(needed(method), Access::Threads, "{method}");
+            assert!(remote_frame_refusal(Access::Threads, &frame, method).is_none());
+            assert!(matches!(
+                evaluate_inbound_value(Access::Threads, &PendingRequests::default(), frame),
+                InboundDecision::Forward(_)
+            ));
         }
     }
 }

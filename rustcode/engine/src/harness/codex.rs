@@ -18,6 +18,11 @@
 //! | `collabAgentToolCall` | one subagent row per agent it starts (`collab_updates`) |
 //! | `mcpServer/elicitation/request` | MCP tool approval: accepted for `rustcode`, else `session/request_permission`; forms with fields declined |
 
+#[path = "codex_apps.rs"]
+mod apps;
+#[path = "codex_mcp.rs"]
+mod mcp;
+
 use super::rpc::{Incoming, RpcError, RpcPeer};
 use super::session::{Output, OutputSender, StartOptions};
 use super::{HarnessModel, ResolvedHarness, process::HarnessProcess};
@@ -29,7 +34,7 @@ use agent_client_protocol::schema::v1::{
     ToolCallUpdate, ToolCallUpdateFields, ToolKind, UsageUpdate,
 };
 use serde_json::{Map, Value, json};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -47,6 +52,7 @@ struct CodexModel {
     efforts: Vec<String>,
     default_effort: Option<String>,
     is_default: bool,
+    fast_tier: Option<String>,
 }
 
 #[derive(Debug)]
@@ -66,6 +72,7 @@ struct State {
     models: Vec<CodexModel>,
     model: Option<String>,
     effort: Option<String>,
+    service_tier: Option<String>,
     turn_id: Option<String>,
     waiter: Option<oneshot::Sender<TurnEnd>>,
     cancel_requested: bool,
@@ -124,6 +131,27 @@ fn str_field<'a>(value: &'a Value, name: &str) -> Option<&'a str> {
     value.get(name).and_then(Value::as_str)
 }
 
+fn fast_tier(model: &Value) -> Option<String> {
+    let tiers = model.get("serviceTiers").and_then(Value::as_array);
+    let tier = match tiers.filter(|tiers| !tiers.is_empty()) {
+        Some(tiers) => tiers
+            .iter()
+            .filter_map(|tier| str_field(tier, "id"))
+            .find(|id| is_fast_tier(id)),
+        None => model
+            .get("additionalSpeedTiers")?
+            .as_array()?
+            .iter()
+            .filter_map(Value::as_str)
+            .find(|id| is_fast_tier(id)),
+    };
+    tier.map(str::to_owned)
+}
+
+fn is_fast_tier(tier: &str) -> bool {
+    matches!(tier, "priority" | "fast")
+}
+
 fn parse_models(answer: &Value) -> Vec<CodexModel> {
     answer
         .get("data")
@@ -155,6 +183,7 @@ fn parse_models(answer: &Value) -> Vec<CodexModel> {
                             .unwrap_or_default(),
                         default_effort: str_field(model, "defaultReasoningEffort")
                             .map(str::to_owned),
+                        fast_tier: fast_tier(model),
                         is_default: model
                             .get("isDefault")
                             .and_then(Value::as_bool)
@@ -189,13 +218,33 @@ fn access_policy(full_access: bool) -> (Value, &'static str) {
 /// The `config` overrides for `thread/start` and `thread/resume`: the orchestrator when the thread
 /// has one, and the workspace's own MCP servers, so a Codex thread runs the servers Settings · MCP
 /// shows. Codex takes a stdio server as `command`/`args`/`env` and a remote one as
-/// `url`/`http_headers` (docs/configuration.md).
-fn codex_config(options: &StartOptions) -> Option<Value> {
+/// `url`/`http_headers` (docs/configuration.md). A server Codex's own config defines with the
+/// other transport is left to Codex (`mcp`).
+fn codex_config(
+    options: &StartOptions,
+    own_servers: &HashMap<String, mcp::Transport>,
+    rustcode_connectors: &BTreeSet<String>,
+) -> Option<Value> {
     let mut config = match &options.orchestrator {
-        Some(launch) => launch.codex_config(),
-        None => serde_json::Map::new().into(),
+        Some(launch) if !launch.cli_only => launch.codex_config(),
+        _ => serde_json::Map::new().into(),
     };
+    if options.orchestrator.is_some() {
+        for id in rustcode_connectors {
+            config[format!("apps.{id}.enabled")] = json!(false);
+        }
+    }
     for server in &options.mcp {
+        if own_servers
+            .get(&server.name)
+            .is_some_and(|own| *own != mcp::Transport::of(server))
+        {
+            crate::dbg_log!(
+                "harness MCP: Codex defines '{}' with another transport; using Codex's own",
+                server.name
+            );
+            continue;
+        }
         let entry = match &server.url {
             Some(url) => serde_json::json!({ "url": url, "http_headers": server.headers }),
             None => serde_json::json!({
@@ -288,6 +337,12 @@ impl CodexAdapter {
         }
 
         let cwd_text = cwd.to_string_lossy().into_owned();
+        let codex_home = options
+            .account
+            .as_ref()
+            .map(super::config::HarnessAccount::resolved_dir);
+        let own_servers = mcp::own_servers(codex_home.as_deref(), &cwd);
+        let rustcode_connectors = apps::rustcode_connectors(codex_home.as_deref());
         // Where it runs and how replies are formatted for RustCode's chat
         // (docs/output-style.md), where the skills are, and what Codex's own
         // sandbox denies on this platform: Codex appends it to its own
@@ -312,7 +367,7 @@ impl CodexAdapter {
             if let Some(model) = &options.model {
                 params["model"] = json!(model);
             }
-            if let Some(config) = codex_config(&options) {
+            if let Some(config) = codex_config(&options, &own_servers, &rustcode_connectors) {
                 params["config"] = config;
             }
             match peer
@@ -335,7 +390,7 @@ impl CodexAdapter {
                 if let Some(model) = &options.model {
                     params["model"] = json!(model);
                 }
-                if let Some(config) = codex_config(&options) {
+                if let Some(config) = codex_config(&options, &own_servers, &rustcode_connectors) {
                     params["config"] = config;
                 }
                 peer.request_within("thread/start", params, HANDSHAKE_TIMEOUT)
@@ -352,6 +407,7 @@ impl CodexAdapter {
             let mut state = lock(&state);
             state.codex_thread_id = Some(thread_id.clone());
             state.models = models;
+            state.service_tier = str_field(&thread, "serviceTier").map(str::to_owned);
             state.model = options
                 .model
                 .clone()
@@ -397,7 +453,7 @@ impl CodexAdapter {
 
     pub(crate) async fn prompt(&self, prompt: Vec<ContentBlock>) -> Result<StopReason, String> {
         let (sender, receiver) = oneshot::channel();
-        let (model, effort, access) = {
+        let (model, effort, service_tier, access) = {
             let mut state = lock(&self.state);
             state.waiter = Some(sender);
             state.turn_id = None;
@@ -410,7 +466,21 @@ impl CodexAdapter {
             let access = state
                 .full_access
                 .filter(|full| state.sent_full_access.unwrap_or(false) != *full);
-            (state.model.clone(), state.effort.clone(), access)
+            let service_tier = state.service_tier.as_deref().map(|tier| {
+                if is_fast_tier(tier) {
+                    current_model(&state)
+                        .and_then(|model| model.fast_tier.clone())
+                        .unwrap_or_else(|| "default".to_owned())
+                } else {
+                    tier.to_owned()
+                }
+            });
+            (
+                state.model.clone(),
+                state.effort.clone(),
+                service_tier,
+                access,
+            )
         };
         // `/compact` alone is Codex's own compaction, not a message for the model
         // (`thread/compact/start`); its `contextCompaction`
@@ -426,6 +496,9 @@ impl CodexAdapter {
             }
             if let Some(effort) = effort {
                 params["effort"] = json!(effort);
+            }
+            if let Some(tier) = service_tier {
+                params["serviceTier"] = json!(tier);
             }
             if let Some(full) = access {
                 let (sandbox, approval) = access_policy(full);
@@ -526,11 +599,19 @@ impl CodexAdapter {
         id: &str,
         value: Value,
     ) -> Result<Vec<SessionConfigOption>, String> {
+        let mut state = lock(&self.state);
+        if id == "fast" {
+            let on = value.as_bool().ok_or("expected a boolean for 'fast'")?;
+            let tier = current_model(&state)
+                .and_then(|model| model.fast_tier.clone())
+                .ok_or("this Codex model does not offer Fast mode")?;
+            state.service_tier = Some(if on { tier } else { "default".to_owned() });
+            return Ok(config_options(&state));
+        }
         let value = value
             .as_str()
             .map(str::to_owned)
             .ok_or_else(|| format!("expected a value id for '{id}'"))?;
-        let mut state = lock(&self.state);
         match id {
             "model" => {
                 let model = state.models.iter().find(|model| model.id == value).cloned();
@@ -638,6 +719,16 @@ fn config_options(state: &State) -> Vec<SessionConfigOption> {
             SessionConfigOption::select("effort", "Effort", effort, choices)
                 .category(SessionConfigOptionCategory::ThoughtLevel)
                 .description("Reasoning effort"),
+        );
+    }
+    if current_model(state).is_some_and(|model| model.fast_tier.is_some()) {
+        options.push(
+            SessionConfigOption::boolean(
+                "fast",
+                "Fast mode",
+                state.service_tier.as_deref().is_some_and(is_fast_tier),
+            )
+            .description("Faster responses; uses your plan’s usage faster"),
         );
     }
     options
@@ -1397,11 +1488,7 @@ fn translate(state: &Mutex<State>, method: &str, params: &Value) -> Vec<SessionU
                             thread_id, model, manual, &id,
                         ));
                     }
-                    vec![crate::acp::usage::compaction_card(
-                        None,
-                        None,
-                        Some("Context compacted: Codex summarized the conversation to free the context window.".to_owned()),
-                    )]
+                    vec![super::compaction::completed_notice()]
                 }
                 Some("agentMessage") => {
                     let mut state = lock(state);

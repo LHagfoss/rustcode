@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { droppedLineAnswer, HubTransport, hubSession, type TransportEvent } from "./transport";
+import { setShellTransport } from "../lib/shell";
+import {
+  droppedLineAnswer,
+  fetchHubMachines,
+  HubTransport,
+  hubSession,
+  MachineTransport,
+  type TransportEvent,
+} from "./transport";
 
 describe("a line the shell would not send", () => {
   test("a request is answered with the reason", () => {
@@ -21,6 +29,13 @@ describe("a line the shell would not send", () => {
 describe("the hub's web app transport", () => {
   class FakeSocket {
     static last: FakeSocket | null = null;
+    /** Hands the next socket to a test, so it can act on it as soon as it exists. */
+    private static made: ((socket: FakeSocket) => void) | null = null;
+    static next(): Promise<FakeSocket> {
+      return new Promise((resolve) => {
+        FakeSocket.made = resolve;
+      });
+    }
     static OPEN = 1;
     readyState = 1;
     sent: string[] = [];
@@ -28,6 +43,8 @@ describe("the hub's web app transport", () => {
     onclose: ((event: { reason: string }) => void) | null = null;
     constructor(readonly url: URL) {
       FakeSocket.last = this;
+      FakeSocket.made?.(this);
+      FakeSocket.made = null;
     }
     send(line: string) {
       this.sent.push(line);
@@ -79,6 +96,110 @@ describe("the hub's web app transport", () => {
       await expect(new HubTransport("https://rc.example.com").start(() => {})).rejects.toThrow("passkey");
     } finally {
       globalThis.fetch = realFetch;
+    }
+  });
+
+  test("lists fleet machines from /app/machines and opens per-machine ACP sockets", async () => {
+    const realFetch = globalThis.fetch;
+    const realSocket = globalThis.WebSocket;
+    const requests: string[] = [];
+    globalThis.fetch = (async (input: string, init?: RequestInit) => {
+      requests.push(`${init?.method} ${input} ${init?.credentials}`);
+      if (input.endsWith("/app/machines")) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: "mac-studio",
+              name: "Mac Studio",
+              platform: "macos",
+              version: null,
+              routes: [],
+              route: null,
+              state: "connected",
+              detail: null,
+              hint: null,
+              retryInSecs: null,
+              addedAt: "2026-01-01T00:00:00Z",
+              lastConnectedAt: "2026-01-01T00:00:00Z",
+            },
+          ]),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ ticket: "m/1", session: "w1" }), { status: 200 });
+    }) as typeof fetch;
+    globalThis.WebSocket = FakeSocket as unknown as typeof WebSocket;
+    const hub = new HubTransport("https://rc.example.com");
+    setShellTransport(hub);
+    try {
+      const machines = await fetchHubMachines();
+      expect(machines).toHaveLength(1);
+      expect(machines[0]?.id).toBe("mac-studio");
+
+      const events: TransportEvent[] = [];
+      const remote = new MachineTransport("mac-studio", "Mac Studio");
+      const started = remote.start((event) => events.push(event));
+      await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const socket = FakeSocket.last as FakeSocket;
+      expect(socket.url.toString()).toBe("wss://rc.example.com/app/acp?ticket=m%2F1&machine=mac-studio");
+      remote.send('{"jsonrpc":"2.0","id":1,"method":"session/list"}');
+      expect(socket.sent).toEqual([]);
+      socket.onmessage?.({ data: '{"type":"acp_opened"}' });
+      await started;
+      expect(socket.sent).toEqual(['{"jsonrpc":"2.0","id":1,"method":"session/list"}']);
+      socket.onmessage?.({ data: '{"jsonrpc":"2.0","id":1,"result":{"sessions":[]}}' });
+      expect(events).toEqual([
+        { type: "open", engine: "Mac Studio" },
+        { type: "line", line: '{"jsonrpc":"2.0","id":1,"result":{"sessions":[]}}' },
+      ]);
+      socket.onclose?.({ reason: "the machine disconnected" });
+      expect(events.at(-1)).toEqual({ type: "closed", reason: "the machine disconnected" });
+      remote.send('{"jsonrpc":"2.0","id":2,"method":"session/list"}');
+      const dropped = events.at(-1);
+      expect(dropped?.type).toBe("line");
+      expect(dropped?.type === "line" && JSON.parse(dropped.line).error.message).toContain(
+        "Mac Studio is not connected",
+      );
+      expect(requests).toEqual([
+        "GET https://rc.example.com/app/machines same-origin",
+        "POST https://rc.example.com/app/ticket same-origin",
+      ]);
+    } finally {
+      setShellTransport(null);
+      globalThis.fetch = realFetch;
+      globalThis.WebSocket = realSocket;
+    }
+  });
+
+  test("a restart that takes over a connecting start lets that start settle", async () => {
+    const realFetch = globalThis.fetch;
+    const realSocket = globalThis.WebSocket;
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ ticket: "m/1", session: "w1" }), {
+        status: 200,
+      })) as unknown as typeof fetch;
+    globalThis.WebSocket = FakeSocket as unknown as typeof WebSocket;
+    setShellTransport(new HubTransport("https://rc.example.com"));
+    try {
+      const events: TransportEvent[] = [];
+      const remote = new MachineTransport("mac-studio", "Mac Studio");
+      const opening = FakeSocket.next();
+      const first = remote.start((event) => events.push(event));
+      const connecting = await opening;
+      expect(connecting.onmessage).not.toBeNull();
+      const second = FakeSocket.next();
+      const restarted = remote.restart();
+      await first;
+      const next = await second;
+      expect(next).not.toBe(connecting);
+      next.onmessage?.({ data: '{"type":"acp_opened"}' });
+      await restarted;
+      expect(events).toEqual([{ type: "open", engine: "Mac Studio" }]);
+    } finally {
+      setShellTransport(null);
+      globalThis.fetch = realFetch;
+      globalThis.WebSocket = realSocket;
     }
   });
 });

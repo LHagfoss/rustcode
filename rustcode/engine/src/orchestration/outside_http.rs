@@ -192,7 +192,7 @@ pub fn sign_in_code(access: Option<&str>, ask: Option<bool>) -> Result<SignInCod
     let scope = match access {
         None => outside::Scope::ReadOnly,
         Some(text) => outside::Scope::parse(text).ok_or_else(|| {
-            format!("unknown access {text:?}: read_only, delegate, manage or admin")
+            format!("unknown access {text:?}: read-only, threads, manage or full")
         })?,
     };
     let path = outside::sign_in_code_path().ok_or("could not determine the config directory")?;
@@ -277,7 +277,13 @@ struct Request {
     body: Vec<u8>,
     /// Every byte read, head included, for a `/ws` upgrade relayed as is.
     raw: Vec<u8>,
+    /// Its `Content-Length` was over [`MAX_BODY_BYTES`]: the body was not
+    /// read, and the request is answered 413.
+    too_large: bool,
 }
+
+/// The largest request body this listener reads.
+const MAX_BODY_BYTES: usize = 65536;
 async fn read(stream: &mut TcpStream) -> Option<Request> {
     let mut bytes = Vec::new();
     let end = loop {
@@ -321,8 +327,15 @@ async fn read(stream: &mut TcpStream) -> Option<Request> {
         .transpose()
         .ok()?
         .unwrap_or(0);
-    if length > 65536 {
-        return None;
+    if length > MAX_BODY_BYTES {
+        return Some(Request {
+            method,
+            target,
+            headers,
+            body: Vec::new(),
+            raw: Vec::new(),
+            too_large: true,
+        });
     }
     while bytes.len() < end + length {
         let mut buf = [0; 1024];
@@ -338,6 +351,7 @@ async fn read(stream: &mut TcpStream) -> Option<Request> {
         headers,
         body: bytes[end..end + length].to_vec(),
         raw: bytes,
+        too_large: false,
     })
 }
 async fn respond(stream: &mut TcpStream, status: u16, value: Value, extra: &str) {
@@ -747,8 +761,20 @@ async fn handle(
     };
     match upgrade {
         Some(Upgrade::Gateway(stream, head)) => relay_to_gateway(stream, head, &config).await,
-        Some(Upgrade::App { stream, session }) => {
-            crate::remote_gateway::serve_browser(stream, &config, &sessions, &session).await
+        Some(Upgrade::App {
+            stream,
+            session,
+            machine: None,
+        }) => crate::remote_gateway::serve_browser(stream, &config, &sessions, &session).await,
+        Some(Upgrade::App {
+            stream,
+            session,
+            machine: Some(machine),
+        }) => {
+            crate::remote_gateway::serve_browser_member(
+                stream, &config, &sessions, &session, &machine,
+            )
+            .await
         }
         None => {}
     }
@@ -758,7 +784,11 @@ async fn handle(
 /// gateway as is, or the web app's ACP socket, already answered with `101`.
 enum Upgrade {
     Gateway(TcpStream, Vec<u8>),
-    App { stream: TcpStream, session: String },
+    App {
+        stream: TcpStream,
+        session: String,
+        machine: Option<String>,
+    },
 }
 
 fn websocket_upgrade(req: &Request) -> bool {
@@ -851,9 +881,23 @@ async fn serve(mut stream: TcpStream, server: Arc<Server>) -> Option<Upgrade> {
         respond(&mut stream, 403, json!({"error":"forbidden"}), "").await;
         return None;
     }
+    if req.too_large {
+        respond(
+            &mut stream,
+            413,
+            json!({"error":"too_large","limit":MAX_BODY_BYTES}),
+            "",
+        )
+        .await;
+        return None;
+    }
     let (path, query) = req.target.split_once('?').unwrap_or((&req.target, ""));
     if public
-        && (path == SOCKET_PATH || path == TICKET_PATH || path == LOGIN_PATH || path == LOGOUT_PATH)
+        && (path == SOCKET_PATH
+            || path == TICKET_PATH
+            || path == MACHINES_PATH
+            || path == LOGIN_PATH
+            || path == LOGOUT_PATH)
     {
         return serve_app(stream, &server, &req, base, path, query).await;
     }
@@ -1265,9 +1309,11 @@ async fn serve(mut stream: TcpStream, server: Arc<Server>) -> Option<Upgrade> {
                     .and_then(|v| v.strip_prefix("Bearer "))
                     .unwrap_or("");
                 let (id, secret) = rest.split_once('/').unwrap_or((rest, bearer));
-                let ping = req.headers.get("x-github-event").map(String::as_str) == Some("ping");
+                let header = |name: &str| req.headers.get(name).map(String::as_str);
+                let event = header("x-github-event").or_else(|| header("x-event-type"));
+                let delivery = header("x-github-delivery");
                 let (code, answer) =
-                    crate::acp::loops::trigger(id, secret.trim(), &req.body, ping).await;
+                    crate::acp::loops::trigger(id, secret.trim(), &req.body, event, delivery).await;
                 status = code;
                 answer
             }
@@ -1287,7 +1333,7 @@ async fn serve(mut stream: TcpStream, server: Arc<Server>) -> Option<Upgrade> {
     None
 }
 
-use super::outside_web::{LOGIN_PATH, LOGOUT_PATH, SOCKET_PATH, TICKET_PATH};
+use super::outside_web::{LOGIN_PATH, LOGOUT_PATH, MACHINES_PATH, SOCKET_PATH, TICKET_PATH};
 
 /// The signed-in browser's session id, from its cookie.
 fn web_session(server: &Server, req: &Request) -> Option<String> {
@@ -1303,7 +1349,8 @@ async fn serve_app_file(stream: &mut TcpStream, server: &Server, req: &Request, 
         .next()
         .is_none_or(|last| !last.contains('.'))
         || path.ends_with(".html");
-    if web_session(server, req).is_none() {
+    let public_pwa = super::outside_web::is_public_pwa_asset(path);
+    if !public_pwa && web_session(server, req).is_none() {
         if page {
             see_other(stream, LOGIN_PATH).await;
         } else {
@@ -1312,6 +1359,10 @@ async fn serve_app_file(stream: &mut TcpStream, server: &Server, req: &Request, 
         return;
     }
     let Some(dir) = server.web.as_deref() else {
+        if public_pwa {
+            respond(stream, 404, json!({"error":"not_found"}), "").await;
+            return;
+        }
         html(
             stream,
             404,
@@ -1325,14 +1376,12 @@ async fn serve_app_file(stream: &mut TcpStream, server: &Server, req: &Request, 
     };
     match super::outside_web::asset(dir, path) {
         Some((bytes, kind, immutable)) => {
-            write_response(
-                stream,
-                200,
-                kind,
-                bytes,
-                &super::outside_web::app_headers(immutable),
-            )
-            .await
+            let headers = if path == "/sw.js" {
+                super::outside_web::service_worker_headers()
+            } else {
+                super::outside_web::app_headers(immutable)
+            };
+            write_response(stream, 200, kind, bytes, &headers).await
         }
         None => respond(stream, 404, json!({"error":"not_found"}), "").await,
     }
@@ -1465,12 +1514,22 @@ async fn serve_app(
             }
             None => respond(&mut stream, 401, json!({"error":"login_required"}), "").await,
         },
+        ("GET", MACHINES_PATH) => match web_session(server, req) {
+            Some(_) => {
+                let machines = super::outside_web::fleet_machines(&server.config).await;
+                respond(&mut stream, 200, machines, "").await;
+            }
+            None => respond(&mut stream, 401, json!({"error":"login_required"}), "").await,
+        },
         // The ticket, not the cookie, opens the socket: it is the page's
         // own `fetch` that made it, moments ago.
         ("GET", SOCKET_PATH) if same_origin && websocket_upgrade(req) => {
-            let ticket = fields(query.as_bytes())
-                .remove("ticket")
-                .unwrap_or_default();
+            let mut params = fields(query.as_bytes());
+            let ticket = params.remove("ticket").unwrap_or_default();
+            let machine = params
+                .remove("machine")
+                .map(|value| value.trim().to_owned())
+                .filter(|value| !value.is_empty());
             let key = req
                 .headers
                 .get("sec-websocket-key")
@@ -1489,7 +1548,11 @@ async fn serve_app(
             if stream.write_all(head.as_bytes()).await.is_err() {
                 return None;
             }
-            return Some(Upgrade::App { stream, session });
+            return Some(Upgrade::App {
+                stream,
+                session,
+                machine,
+            });
         }
         _ => respond(&mut stream, 403, json!({"error":"forbidden"}), "").await,
     }

@@ -6,6 +6,7 @@
 import type { PullRequest } from "../acp/rustcode";
 import { projectName, type SessionSummary } from "../acp/types";
 import { pickFolder } from "../lib/native";
+import { openNewProject } from "../state/newProject";
 import { registerProject } from "../state/projectBook";
 import { cachedPulls, pullForBranch } from "../state/pulls";
 import {
@@ -27,6 +28,7 @@ import {
   openSettings,
   setPanel,
   setPinned,
+  shortcutHint,
   snoozeThread,
   startNewThread,
   statusOf,
@@ -38,17 +40,21 @@ import {
   Archive,
   ArrowDownUp,
   BarChart3,
+  CircleDot,
   Clock,
   Filter,
+  FolderOpen,
   FolderPlus,
   Gauge,
   GitPullRequest,
+  Globe,
   Layers,
   type LucideIcon,
   Pin,
   PinOff,
   Rows3,
   Search,
+  Smartphone,
 } from "./icons";
 
 export interface PaletteAction {
@@ -62,6 +68,10 @@ export interface PaletteAction {
   disabled?: string;
   /** The heading it is listed under (ui/paletteSearch.ts); none is Actions. */
   group?: string;
+  /** Listed only once something is typed, so the full list keeps to what is used often. */
+  searchOnly?: boolean;
+  /** The part of its label a query must name for it to lead the results (`Chat` of `Settings: Chat`). */
+  name?: string;
   run: () => void;
 }
 
@@ -105,10 +115,11 @@ export function rankOf(a: PaletteAction, query: string): number {
  */
 export function ranked(actions: PaletteAction[], query: string): PaletteAction[] {
   if (!query.trim()) return actions;
-  const rank = (a: PaletteAction) => rankOf(a, query);
+  const ranks = new Map(actions.map((a) => [a, rankOf(a, query)]));
   return [...actions].sort((a, b) => {
-    const r = rank(a) - rank(b);
-    return r || (rank(a) === 0 ? a.label.length - b.label.length : 0);
+    const rank = ranks.get(a) as number;
+    const r = rank - (ranks.get(b) as number);
+    return r || (rank === 0 ? a.label.length - b.label.length : 0);
   });
 }
 
@@ -143,7 +154,7 @@ export function sidebarActions(now = Date.now()): PaletteAction[] {
   const grouped = readPref(PREF.groupByProject, false);
   const working = readPref(PREF.workingSection, true);
   const only = readPref(PREF.onlyProject, false);
-  const compact = sidebarDensity(readPref(PREF.density, "detailed")) === "compact";
+  const compact = sidebarDensity(readPref(PREF.density, "compact")) === "compact";
   const toolbar = readPref(PREF.toolbar, true);
   const sort = sidebarSort();
   const open = s.selectedId ? s.sessions.find((x) => x.id === s.selectedId) : undefined;
@@ -152,10 +163,19 @@ export function sidebarActions(now = Date.now()): PaletteAction[] {
   const state = (on: boolean) => (on ? "On" : "Off");
   return [
     {
+      id: "new-project",
+      label: "New project",
+      detail: "Create a new project folder and start a thread in it",
+      icon: FolderPlus,
+      keys: shortcutHint("new-project") || undefined,
+      words: "create new project folder directory repository git init mkdir workspace",
+      run: () => openNewProject(),
+    },
+    {
       id: "add-project",
       label: "Add project folder",
-      detail: "Open a folder and start a thread in it",
-      icon: FolderPlus,
+      detail: "Open an existing folder and start a thread in it",
+      icon: FolderOpen,
       words: "open add folder directory workspace project",
       run: () =>
         void pickFolder(s.projectCwd || undefined).then((p) => {
@@ -174,6 +194,32 @@ export function sidebarActions(now = Date.now()): PaletteAction[] {
       words: "open git pull requests pr github review merge changes",
       disabled: s.agent?.pullRequests ? undefined : "Not available with this harness",
       run: () => setPanel("pulls"),
+    },
+    {
+      id: "issues",
+      label: "Open Issues",
+      detail: "GitHub issues and worktree fan-out",
+      icon: CircleDot,
+      words: "open issues github bugs tasks worktree fan out",
+      disabled: !s.agent?.pullRequests ? "Not available with this harness" : undefined,
+      run: () => setPanel("issues"),
+    },
+    {
+      id: "preview",
+      label: "Open Browser Preview",
+      detail: "Stream the thread's browser and pick UI elements",
+      icon: Globe,
+      words: "open browser preview chrome screencast inspect element picker",
+      disabled: s.selectedId ? undefined : "Select a thread",
+      run: () => setPanel("preview"),
+    },
+    {
+      id: "simulator",
+      label: "Open Simulator",
+      detail: "iOS Simulators and Android emulators on this or a paired machine",
+      icon: Smartphone,
+      words: "open simulator emulator ios iphone ipad android phone device xcode",
+      run: () => setPanel("simulator"),
     },
     {
       id: "usage",

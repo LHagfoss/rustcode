@@ -1,14 +1,23 @@
 import { type AcpConnection, type Inbound, type JsonObject, str } from "../acp/jsonrpc";
-import { type HarnessSnapshot, Method } from "../acp/types";
+import { activityWaitingCommands, type HarnessSnapshot, Method } from "../acp/types";
+import { syncAccess } from "./accessSync";
 import type { AppState } from "./appState";
 import { resumeLostTurns } from "./lostTurns";
 import { saveTranscript } from "./machineCache";
 import { mirrorTranscript, setMirrorRequest } from "./machineMirror";
 import { mergeMachineLists } from "./machineSync";
-import { MACHINE_LOST_TURN } from "./orchestration";
+import {
+  machineLinks,
+  machineName,
+  onMachineLinks,
+  onMachineThreadsReady,
+  patchMachineSession,
+  resetMachinesForTests as resetMachineStoreForTests,
+  useMachines,
+} from "./machines";
 import { subscribePullWatches } from "./pullWatch";
 import { connection, handleInbound, useApp } from "./store";
-import { endTurn, finishTurn, isLoaded, isRunning } from "./thread";
+import { disconnectTurn, endTurn, isLoaded, isRunning } from "./thread";
 import { isRemoteThread, LOCAL_HOST, splitThreadKey, threadKey } from "./threadKeys";
 import { loadMachineHarnesses, openThread } from "./threadOpen";
 import { subscribeWorkflows } from "./workflows";
@@ -63,7 +72,6 @@ function watchRemoteTranscripts(next: AppState, prev: AppState): void {
   }
 }
 /** `state/machines.ts` `resetMachinesForTests`, once its module is loaded. */
-let machineReset: (() => void) | null = null;
 
 /** The connection a thread's operations go over: this computer's engine, or that machine's own. */
 export function connectionFor(host: string): AcpConnection | null {
@@ -132,19 +140,14 @@ export function useThreadOffline(key: string | null | undefined): boolean {
  */
 export async function startMachineRouting(): Promise<void> {
   if (machineRouting) return machineRouting;
-  machineRouting = (async () => {
-    // Loaded here, not at the top: state/machines.ts reads this module's `toast` and `askConfirm`.
-    const machines = await import("./machines");
-    machineReset = machines.resetMachinesForTests;
-    machines.onMachineLinks((id, conn) => watchMachineConnection(id, conn));
-    machines.onMachineThreadsReady((id, conn) => {
+  machineRouting = Promise.resolve().then(() => {
+    onMachineLinks((id, conn) => watchMachineConnection(id, conn));
+    onMachineThreadsReady((id, conn) => {
       void subscribePullWatches(conn, id).catch(() => {});
     });
     const mirror = () => {
-      const state = machines.useMachines.getState();
-      const names = Object.fromEntries(
-        state.machines.map((machine) => [machine.id, machines.machineName(machine)]),
-      );
+      const state = useMachines.getState();
+      const names = Object.fromEntries(state.machines.map((machine) => [machine.id, machineName(machine)]));
       useApp.setState((s) => {
         // A machine that was removed takes its kept harnesses with it, and **Run on** naming it
         // goes back here rather than to a machine that is no longer saved.
@@ -167,13 +170,13 @@ export async function startMachineRouting(): Promise<void> {
       });
       mergeMachineLists(state.sessions);
     };
-    machineMirrorOff = machines.useMachines.subscribe((state, prev) => {
+    machineMirrorOff = useMachines.subscribe((state, prev) => {
       if (state.sessions !== prev.sessions || state.machines !== prev.machines) mirror();
     });
     transcriptKeepOff = useApp.subscribe(watchRemoteTranscripts);
-    for (const link of machines.machineLinks()) watchMachineConnection(link.machine.id, link.connection);
+    for (const link of machineLinks()) watchMachineConnection(link.machine.id, link.connection);
     mirror();
-  })();
+  });
   return machineRouting;
 }
 
@@ -192,9 +195,7 @@ export function resetMachinesForTests(): void {
   transcriptKeepOff = null;
   for (const timer of transcriptTimers.values()) clearTimeout(timer);
   transcriptTimers.clear();
-  // Kept once loaded: a later reset has to clear the machines module too, even after a file
-  // attached machines without ever routing through this module (`state/machines.test.ts`).
-  machineReset?.();
+  resetMachineStoreForTests();
   useApp.setState({ connectedHosts: [], machineNames: {}, sessions: [] });
 }
 
@@ -211,21 +212,15 @@ export function watchMachineConnection(id: string, next: AcpConnection | null): 
   if (!next) {
     machineConnections.delete(id);
     // Its threads stay listed and keep the copy this window drew, read-only: the last replay is
-    // still the thread. A turn that was running there ended with the connection, and the request
-    // it waited on died with it (the engine keeps no pending-permission replay): its card goes
-    // with the turn's own failure rather than holding an answer no connection can carry. A request
-    // on a thread that was not running goes too, for the same reason (`reply` refuses an answer
-    // made in the moment before this runs).
+    // still the thread. A turn running there goes on without this window (`disconnectTurn`). A
+    // request's card goes, as no connection can carry its answer: the engine asks again once the
+    // thread is loaded (`clients_approval.rs`).
     useApp.setState((s) => ({
       connectedHosts: [...machineConnections.keys()],
       threads: Object.fromEntries(
         Object.entries(s.threads).map(([key, t]) => {
           if (splitThreadKey(key).host !== id) return [key, t];
-          if (isRunning(t))
-            return [
-              key,
-              { ...finishTurn(t, "failed", Date.now(), MACHINE_LOST_TURN), enginePhase: undefined },
-            ];
+          if (isRunning(t)) return [key, disconnectTurn(t, s.machineNames[id])];
           return [
             key,
             t.permissions.length || t.enginePhase ? { ...t, permissions: [], enginePhase: undefined } : t,
@@ -239,12 +234,20 @@ export function watchMachineConnection(id: string, next: AcpConnection | null): 
   void subscribeWorkflows(next).catch(() => {});
   machineOff.set(
     id,
-    next.onInbound((message) => void handleInbound(scopeInbound(message, id), next, id)),
+    next.onInbound((message) => {
+      if (message.type === "notification" && message.method === Method.sessionActivity) {
+        const sessionId = str(message.params.sessionId);
+        if (sessionId)
+          patchMachineSession(id, sessionId, { waitingCommands: activityWaitingCommands(message.params) });
+      }
+      void handleInbound(scopeInbound(message, id), next, id);
+    }),
   );
   // Back: a harness or login added there while it was away is in the list a second read gives.
   if (useApp.getState().remoteHarnesses[id]) void loadMachineHarnesses(id, { refresh: true });
   // Back: a turn whose request died with this machine's channel is asked about again now.
   resumeLostTurns(id);
+  syncAccess();
   // Back: the copy on screen is from before it went away, so the thread it shows is read again.
   // Requests of the old connection did not survive the drop (they died with it), so there is
   // nothing to keep here: the reload is the machine's whole answer about the thread.
@@ -258,14 +261,30 @@ export function watchMachineConnection(id: string, next: AcpConnection | null): 
       ),
     ),
   }));
-  // Reload background transcripts too: they may have finished while disconnected.
-  for (const key of Object.keys(useApp.getState().threads)) {
-    if (splitThreadKey(key).host === id) void openThread(key);
-  }
-  for (const row of useApp.getState().sessions) {
-    if (row.host === id && (row.status === "running" || row.status === "needs_input"))
-      void openThread(row.id);
-  }
+  for (const key of threadsToReadOnReconnect(useApp.getState(), id)) void openThread(key);
+}
+
+/**
+ * The threads of machine `host` to read again as soon as it reconnects: the one open in the chat,
+ * the one beside it, one with messages queued, and one the machine lists as running or waiting
+ * on the user (its replay is how this window rejoins the turn). Every other thread is read again
+ * when it is opened (`selectThread`): each read restarts the thread's harness there, so reading
+ * every thread this window ever opened woke idle agents on each reconnect.
+ */
+export function threadsToReadOnReconnect(
+  s: Pick<AppState, "threads" | "sessions" | "selectedId" | "peekId">,
+  host: string,
+): string[] {
+  const keys = new Set<string>();
+  const onHost = (key: string | null | undefined): key is string =>
+    !!key && splitThreadKey(key).host === host;
+  if (onHost(s.selectedId)) keys.add(s.selectedId);
+  if (onHost(s.peekId)) keys.add(s.peekId);
+  for (const [key, thread] of Object.entries(s.threads))
+    if (onHost(key) && thread.queue.length) keys.add(key);
+  for (const row of s.sessions)
+    if (row.host === host && (row.status === "running" || row.status === "needs_input")) keys.add(row.id);
+  return [...keys];
 }
 
 /** A machine's ids reach the store as keys: `‹host›/‹sessionId›`. */

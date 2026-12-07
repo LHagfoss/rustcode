@@ -31,13 +31,13 @@ keeps only the token's SHA-256, in `<config>/outside-agents.json` (mode 0600).
 
 | Level | May |
 | --- | --- |
-| Read-only (default) | `whoami`, `list_threads`, `search_threads`, `list_projects`, `read_thread`, `wait_thread`, `thread_status`, `thread_usage`, `query_data`, `read_activity`, `list_harnesses`, `list_machines`, and the lists and reads of `manage_settings` and `manage_capabilities` |
-| Delegate | Read-only, plus `start_thread`, `fan_out`, `message_thread` and `interrupt_thread` |
-| Manage | Delegate, plus `create_loop`, `update_loop`, `run_loop`, `delete_loop`, `merge_when_green`, `cleanup_worktree`, `update_thread` and `configure_thread` |
-| Admin | Manage, plus the changes of `manage_settings` (`set`, `reset`) and `manage_capabilities` (skills, MCP servers, the default harness and the theme) |
+| Read-only (default) | `whoami`, `list_threads`, `search_threads`, `list_projects`, `read_thread`, `wait_thread`, `thread_status`, `thread_todos` (read), `thread_usage`, `query_data`, `read_activity`, `list_harnesses`, `list_machines`, and the lists and reads of `manage_settings` and `manage_capabilities` |
+| Threads (`delegate`) | Read-only, plus `start_thread`, `fan_out`, `message_thread` and `interrupt_thread` |
+| Manage | Threads, plus `create_loop`, `update_loop`, `run_loop`, `delete_loop`, `merge_when_green`, `cleanup_worktree`, `update_thread` and `configure_thread` |
+| Full (`admin`) | Manage, plus the changes of `manage_settings` (`set`, `reset`) and `manage_capabilities` (skills, MCP servers, the default harness and the theme) |
 
 A tool's level can depend on what the call does: `manage_settings` and
-`manage_capabilities` read at Read-only and write only at Admin (`required_scope_for`), and a refusal names
+`manage_capabilities` read at Read-only and write only at Full (`required_scope_for`), and a refusal names
 the level the call needs. `list_loops` is available at Read-only. Harness accounts, connections and outside-agent
 tokens are never offered to an outside agent at any level.
 
@@ -57,17 +57,18 @@ for its own threads, and each one takes the thread's `thread_id` (there is no
 
 | Tool | What it does for an outside agent |
 | --- | --- |
+| `thread_todos` | Read the named thread’s to-dos. With Manage access, pass the whole `todos` array to replace it on the built-in harness. |
 | `fan_out` | The same task on two to four harnesses, as standalone threads of yours. Nothing is linked or delivered back; use `wait_thread` or `read_thread` |
 | `interrupt_thread` | Stops the turn running on a thread, as its stop button does. `{ thread_id, interrupted, status }`; `interrupted` is false when no turn was running |
-| `merge_when_green` | Waits for the checks of the pull request on the thread's worktree branch and squash-merges it, as `scripts/pr-merge.sh` does. Takes `thread_id`, not a bare PR `number` |
+| `merge_when_green` | Waits for the checks of the pull request on the thread's worktree branch and squash-merges it, as `scripts/pr-merge.sh` does. Requires `thread_id`; `number` is optional and checked against the thread's branch. The schema has no top-level `oneOf`, which OpenAI refuses in a tool's parameters |
 | `cleanup_worktree` | Removes a merged thread's worktree and branch with the same checks the app makes (clean, merged, nothing unique), and settles the thread unless `settle` is false |
 | `update_thread` | `title`, `pinned` and `status` (`active`, `review`, `settled`). `unread` and `snoozed_until` need the app and are refused |
 | `configure_thread` | Reports the thread's harness, access, model and effort, and changes `model` or `effort` on the thread's own harness; a value the thread does not list is refused with its choices |
 
 Work an outside agent starts is the ceiling of its level: threads are
 standalone threads of yours (not delegates of a thread), and run at Auto-edit
-under Delegate (files can change; a command that needs approval is declined)
-and at Full only under Manage. Reads follow Settings › Orchestration › "Let agents
+under Threads (files can change; a command that needs approval is declined)
+and at Full only under Manage. Reads follow Settings › Delegation › "Let agents
 read threads in other projects": with it off, outside agents cannot read across
 projects, `thread_usage` or `query_data`.
 
@@ -110,12 +111,12 @@ reads them.
 | --- | --- |
 | "RustCode is not running" | Open the RustCode app (or start `rc server run`). The app publishes its socket in `<config>/run/orchestrator.json`. |
 | "did not accept this token" | The app was revoked or the token was mistyped. Connect it again for a new one. |
-| "needs Delegate access" | Raise its access in Settings › Outside agents. |
+| "needs Threads access" | Raise its access in Settings › Outside agents. |
 | "the user did not answer" | Open RustCode, then ask the agent to try again. |
 
 ## Other machines through the hub
 
-On a machine that is the fleet's [hub](remote.md#the-hub), an outside agent
+On a machine that is the fleet's [hub](remote/hub-and-relay.md#the-hub), an outside agent
 passes `machine` (an id or name from `list_machines`) to act on a member. The
 call needs the access on the hub as usual, and runs on the member at most at
 the ceiling that member granted the hub, asking in the app there when it asks.
@@ -249,7 +250,11 @@ loopback one. Run it on a machine that stays on, such as a VPS running
      with RustCode filled in.
    - **ChatGPT**: *Copy URL and open ChatGPT* copies
      `https://rustcode.example.com/mcp`; in ChatGPT's connector settings
-     (Developer mode), create a connector with that URL and OAuth.
+     (Developer mode), create a connector with that URL and OAuth. Codex
+     signed in to the same account offers it as `codex_apps.rustcode.*`;
+     the Codex threads RustCode runs turn a connector named RustCode off,
+     because there it would act as an outside agent instead of as the thread
+     (`rustcode/engine/src/harness/codex_apps.rs`).
    - **Another agent**: add a remote MCP server (Streamable HTTP) with the URL
      and OAuth.
 

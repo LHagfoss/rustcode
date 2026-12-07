@@ -53,6 +53,7 @@ describe("jobMachineTargets", () => {
       machines: [VPS],
       localHub: {
         hub: false,
+        relay: false,
         member: { machine: "gw-vps", name: "lagosvps", access: "admin", ask: false },
         members: null,
       },
@@ -189,7 +190,7 @@ describe("fleet loop keys and labels", () => {
     const err = new RpcError(-32601, "method is not permitted over remote ACP");
     expect(isLoopsUnsupported(err)).toBe(true);
     expect(remoteLoopError(err, "LagosVPS")).toBe(
-      "Update RustCode on LagosVPS to manage its jobs from here.",
+      "Update RustCode on LagosVPS to manage its loops from here.",
     );
     expect(remoteLoopError(new Error("boom"), "LagosVPS")).toBe("boom");
   });

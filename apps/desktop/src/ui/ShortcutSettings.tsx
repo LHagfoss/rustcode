@@ -19,10 +19,16 @@ import {
   bindingProblem,
   commandHint,
   formatBinding,
+  type ShortcutGroup,
 } from "../lib/keys";
 import { resetShortcut, setShortcut, toast, useApp } from "../state/store";
-import { cx, Kbd } from "./primitives";
-import { Group, Row } from "./settingsKit";
+import { Keyboard, Search } from "./icons";
+import { cx, Kbd, noTextHelpers } from "./primitives";
+import { SettingsSubpages } from "./SettingsSubpages";
+import { fieldClass, Group, HintTip, Row } from "./settingsKit";
+import { filterShortcuts } from "./shortcutFilter";
+
+const REMAPPABLE_GROUPS: readonly ShortcutGroup[] = ["Threads", "App", "View", "Text"];
 
 export function ShortcutsPage() {
   const overrides = useApp((s) => s.shortcuts);
@@ -30,6 +36,7 @@ export function ShortcutsPage() {
   const [recording, setRecording] = useState<string | null>(null);
   /** Why the last keys pressed were refused, under the row that is recording. */
   const [problem, setProblem] = useState<string | null>(null);
+  const [filter, setFilter] = useState("");
 
   // Both the recorder and the row's reset end a recording; nothing else does.
   const stop = useCallback(() => {
@@ -63,43 +70,89 @@ export function ShortcutsPage() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [recording, stop]);
 
+  const remappable = APP_COMMANDS.filter((command) => command.remappable);
+  const fixed = APP_COMMANDS.filter((command) => !command.remappable);
+  const shown = filterShortcuts(remappable, filter);
+
   return (
-    <>
-      <Group
-        title="Shortcuts"
-        footer="Click a key to change it, then press the new combination. Esc leaves it as it was."
-        hint="A shortcut needs a modifier unless it is a function key or one of the thread list's marking keys. A key another command answers moves here, and that command is left with none."
-      >
-        {APP_COMMANDS.filter((command) => command.remappable).map((command) => (
-          <ShortcutRow
-            key={command.id}
-            command={command}
-            overrides={overrides}
-            recording={recording === command.id}
-            problem={recording === command.id ? problem : null}
-            onToggle={() => {
-              if (recording === command.id) {
-                stop();
-                return;
-              }
-              setProblem(null);
-              setRecording(command.id);
-            }}
-            onReset={() => {
-              stop();
-              tellMoved(command.binding, resetShortcut(command.id));
-            }}
+    <SettingsSubpages
+      title="Keyboard"
+      pages={[
+        {
+          title: "While typing",
+          description: "Fixed shortcuts used in the message box and approval cards.",
+          icon: Keyboard,
+          summary: `${fixed.length} fixed`,
+          content: (
+            <Group
+              setting="While typing"
+              footer="The message box and approvals keep these; they cannot be changed."
+            >
+              {fixed.map((command) => (
+                <Row key={command.id} title={command.label}>
+                  <Kbd>{commandHint(command.binding, command)}</Kbd>
+                </Row>
+              ))}
+            </Group>
+          ),
+        },
+      ]}
+    >
+      <div className="mb-2 flex items-center gap-2">
+        <label className={cx(fieldClass, "flex flex-1 items-center gap-2 focus-within:bg-fill-strong")}>
+          <Search size={14} className="shrink-0 text-fg-faint" />
+          <input
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder="Filter shortcuts"
+            aria-label="Filter shortcuts"
+            {...noTextHelpers}
+            className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-fg-faint"
           />
-        ))}
-      </Group>
-      <Group title="While typing" hint="The message box and approvals keep these; they cannot be changed.">
-        {APP_COMMANDS.filter((command) => !command.remappable).map((command) => (
-          <Row key={command.id} title={command.label}>
-            <Kbd>{commandHint(command.binding, command)}</Kbd>
-          </Row>
-        ))}
-      </Group>
-    </>
+        </label>
+      </div>
+      <p className="mb-6 flex max-w-[70ch] items-start gap-1 px-4 text-caption text-fg-muted">
+        <span>Click a key to change it, then press the new combination. Esc leaves it as it was.</span>
+        <HintTip label="changing a key">
+          A shortcut needs a modifier unless it is a function key or one of the thread list's marking keys. A
+          key another command answers moves here, and that command is left with none.
+        </HintTip>
+      </p>
+      {shown.length === 0 && (
+        <Group>
+          <Row title={`No shortcut matches “${filter.trim()}”`} subtitle="Search by name or by key." />
+        </Group>
+      )}
+      {REMAPPABLE_GROUPS.map((group) => {
+        const items = shown.filter((command) => command.group === group);
+        if (!items.length) return null;
+        return (
+          <Group key={group} title={group}>
+            {items.map((command) => (
+              <ShortcutRow
+                key={command.id}
+                command={command}
+                overrides={overrides}
+                recording={recording === command.id}
+                problem={recording === command.id ? problem : null}
+                onToggle={() => {
+                  if (recording === command.id) {
+                    stop();
+                    return;
+                  }
+                  setProblem(null);
+                  setRecording(command.id);
+                }}
+                onReset={() => {
+                  stop();
+                  tellMoved(command.binding, resetShortcut(command.id));
+                }}
+              />
+            ))}
+          </Group>
+        );
+      })}
+    </SettingsSubpages>
   );
 }
 

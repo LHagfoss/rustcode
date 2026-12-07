@@ -4,42 +4,11 @@
 // the next `::` line or a line that starts with `<` ends it. Everything else is HTML
 // and passes through unchanged, as does a `<script>` or `<style>` body.
 
+import { BLOCKS, DIRECTIVE, isDirective } from "./directives";
+
+export { BLOCKS, isDirective };
+
 const TINTS = new Set(["ok", "warn", "bad", "info"]);
-/** Every block the shorthand knows, the catalog `smart_ui_check` and the skill name. */
-export const BLOCKS = new Set([
-  "title",
-  "head",
-  "h",
-  "p",
-  "callout",
-  "divider",
-  "tab",
-  "end",
-  "details",
-  "hero",
-  "stats",
-  "bars",
-  "progress",
-  "chart",
-  "heatmap",
-  "table",
-  "compare",
-  "list",
-  "kv",
-  "cards",
-  "steps",
-  "timeline",
-  "findings",
-  "files",
-  "tags",
-  "term",
-  "code",
-  "actions",
-  "form",
-  "sources",
-]);
-const DIRECTIVE = /^\s*::\s*([a-z]+)\b\s*(.*)$/;
-export const isDirective = (line: string) => BLOCKS.has(DIRECTIVE.exec(line)?.[1] ?? "");
 const ITEM = /^\s*[-*]\s+(.*)$/;
 const TINT_SUFFIX = /\s*\{(ok|warn|bad|info)\}\s*$/;
 const TINT_PREFIX = /^\s*\{(ok|warn|bad|info)\}(?:\s+|$)/;
@@ -51,12 +20,26 @@ const DIVIDER = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 const escapeHtml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const escapeAttr = (text: string) => escapeHtml(text).replace(/"/g, "&quot;");
 
-/** `code` and **bold** in a line of text; HTML in it is kept as written. */
+/** `code`, **bold** and `[label](url)` links in a line of text; HTML in it is kept as written. */
 export function inline(text: string): string {
   const code = (value: string) =>
     value.replace(/`([^`]+)`/g, (_, body: string) => `<code>${escapeHtml(body)}</code>`);
-  return text.replace(/`([^`]+)`|\*\*((?:`[^`]+`|[^*`])+)\*\*/g, (match, literal, bold) =>
-    literal === undefined ? `<b>${code(bold)}</b>` : code(match),
+  const styled = (value: string) =>
+    value.replace(/`([^`]+)`|\*\*((?:`[^`]+`|[^*`])+)\*\*/g, (match, literal, bold) =>
+      literal === undefined ? `<b>${code(bold)}</b>` : code(match),
+    );
+  const link = (value: string) =>
+    value.replace(
+      /\[([^\]]+)\]\(((?:https?:\/\/|mailto:)(?:[^\s()]|\([^\s()]*\))+)\)/gi,
+      (_, label: string, href: string) => `<a href="${escapeAttr(href)}">${styled(label)}</a>`,
+    );
+  return text.replace(
+    /`([^`]+)`|\*\*((?:`[^`]+`|[^*`])+)\*\*|\[([^\]]+)\]\(((?:https?:\/\/|mailto:)(?:[^\s()]|\([^\s()]*\))+)\)/gi,
+    (match, literal, bold, label, href) => {
+      if (literal !== undefined) return code(match);
+      if (bold !== undefined) return `<b>${link(code(bold))}</b>`;
+      return `<a href="${escapeAttr(href)}">${styled(label)}</a>`;
+    },
   );
 }
 
@@ -240,44 +223,126 @@ function tableCell(cell: string): string {
   return inline(cell);
 }
 
-function table(block: Block): string {
-  const raw = block.text
-    .filter((line) => !DIVIDER.test(line))
-    .map((line) =>
-      line
-        .trim()
-        .replace(/^[-*]\s+/, "")
-        .replace(/^\|/, "")
-        .replace(/(?<!\\)\|$/, ""),
-    );
+function stripRow(line: string): string {
+  return line
+    .trim()
+    .replace(/^[-*]\s+/, "")
+    .replace(/^\|/, "")
+    .replace(/(?<!\\)\|$/, "");
+}
+
+/** A table-like block's heading, header cells and body rows. Accepts column headers on the `::` line too. */
+function tableParts(block: Block): { title: string; head: string[]; body: string[][] } {
+  const lines = [...block.text, ...block.items];
+  const argLine = stripRow(block.arg);
+  const argCells = argLine ? cells(argLine) : [];
+  const raw = lines.filter((line) => !DIVIDER.test(line)).map(stripRow);
+  const firstRow = raw[0] === undefined ? [] : cells(raw[0]);
+  const hasHeaderDivider = lines.length >= 2 && !DIVIDER.test(lines[0]!) && DIVIDER.test(lines[1]!);
+  const firstIsItem = lines[0] !== undefined && ITEM.test(lines[0]);
+  const firstIsTinted = firstRow.some((cell) => extractTint(cell)[1] !== "");
+  const argIsHeader =
+    argCells.length > 1 &&
+    !hasHeaderDivider &&
+    (raw.length === 0 ||
+      DIVIDER.test(lines[0] ?? "") ||
+      firstIsItem ||
+      firstIsTinted ||
+      firstRow.length === argCells.length ||
+      raw.some((line) => cells(line).length === argCells.length));
+  if (argIsHeader) {
+    const cols = argCells.length;
+    return { title: "", head: argCells, body: raw.map((line) => cells(line, cols)) };
+  }
   const [headLine, ...bodyLines] = raw;
-  const head = headLine === undefined ? [] : cells(headLine);
+  if (headLine === undefined) return { title: block.arg, head: [], body: [] };
+  if (!hasHeaderDivider && firstIsTinted) {
+    const cols = firstRow.length || Infinity;
+    return { title: block.arg, head: [], body: raw.map((line) => cells(line, cols)) };
+  }
+  const head = cells(headLine);
   const cols = head.length || Infinity;
-  const body = bodyLines.map((line) => cells(line, cols));
-  const sort = body.length > SORT_ROWS ? " data-rc-sort" : "";
-  const th = head.map((cell) => `<th>${inline(cell)}</th>`).join("");
+  return { title: block.arg, head, body: bodyLines.map((line) => cells(line, cols)) };
+}
+
+function table(block: Block): string {
+  const { title, head, body } = tableParts(block);
+  const sort = head.length > 0 && body.length > SORT_ROWS ? " data-rc-sort" : "";
+  const thead = head.length
+    ? `<thead><tr>${head.map((cell) => `<th>${inline(cell)}</th>`).join("")}</tr></thead>`
+    : "";
   const tr = body
     .map((row) => `<tr>${row.map((cell) => `<td>${tableCell(cell)}</td>`).join("")}</tr>`)
     .join("");
-  return `${heading(block.arg)}<table class="rc-table"${sort}><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>`;
+  return `${heading(title)}<table class="rc-table"${sort}>${thead}<tbody>${tr}</tbody></table>`;
 }
 
 function callout(block: Block): string {
-  const [first = "", ...rest] = block.arg.split(/\s+/);
-  const tint = TINTS.has(first) ? ` rc-${first}` : "";
-  const title = tint ? rest.join(" ") : block.arg;
-  const text = [...block.items, ...block.text].map(inline).join(" ");
+  const [argBody, argTint] = tinted(block.arg);
+  const [first = "", ...rest] = argBody.split(/\s+/);
+  const leadTint = TINTS.has(first) ? ` rc-${first}` : "";
+  const title = leadTint ? rest.join(" ") : argBody;
+  let found = leadTint || argTint;
+  const text = [...block.items, ...block.text]
+    .map((line) => {
+      const [clean, own] = tinted(line);
+      if (own && !found) found = own;
+      return inline(own ? clean : line);
+    })
+    .join(" ");
   const lead = title ? `<b>${inline(title)}</b> ` : "";
-  return `<div class="rc-callout${tint}">${lead}${text}</div>`;
+  return `<div class="rc-callout${found}">${lead}${text}</div>`;
+}
+
+const LINK_URL = /^(?:https?:\/\/|mailto:)/i;
+const SOURCES_HEADING = /^sources?(?:\s*[:·-]?\s*\(?\d+\)?)?$/i;
+const MD_SOURCE =
+  /^\[([^\]]+)\]\(\s*((?:https?:\/\/|mailto:)(?:[^\s()]|\([^\s()]*\))+)\s*\)(?:\s*(?:\||—|–|-)\s*(.*))?$/i;
+
+function stripUrl(raw: string): string {
+  const trimmed = raw.trim();
+  return trimmed.startsWith("<") && trimmed.endsWith(">") ? trimmed.slice(1, -1).trim() : trimmed;
+}
+
+function sourceItem(item: string): string {
+  const trimmed = item.trim();
+  if (!trimmed) return "";
+  if (/^<a\b[^>]*\bhref\s*=/i.test(trimmed)) return `<li>${inline(trimmed)}</li>`;
+  const md = MD_SOURCE.exec(trimmed);
+  if (md) {
+    const note = md[3]?.trim() ? ` <span class="rc-muted">${inline(md[3].trim())}</span>` : "";
+    return `<li><a href="${escapeAttr(md[2]!)}">${inline(md[1]!)}</a>${note}</li>`;
+  }
+  const [first = "", second, third] = cells(trimmed, 3);
+  if (second !== undefined) {
+    const url = stripUrl(second);
+    if (LINK_URL.test(url)) {
+      const note = third ? ` <span class="rc-muted">${inline(third)}</span>` : "";
+      return `<li><a href="${escapeAttr(url)}">${inline(first || url)}</a>${note}</li>`;
+    }
+    const firstUrl = stripUrl(first);
+    if (LINK_URL.test(firstUrl)) {
+      const label = third ? `${second} — ${third}` : second;
+      return `<li><a href="${escapeAttr(firstUrl)}">${inline(label)}</a></li>`;
+    }
+    const rest = third ? `${second} — ${third}` : second;
+    return `<li>${inline(first)} <span class="rc-muted">${inline(rest)}</span></li>`;
+  }
+  const onlyUrl = stripUrl(first);
+  if (LINK_URL.test(onlyUrl)) return `<li><a href="${escapeAttr(onlyUrl)}">${escapeHtml(onlyUrl)}</a></li>`;
+  return `<li>${inline(first)}</li>`;
 }
 
 function sources(block: Block): string {
-  const out = block.items.map((item) => {
-    const [title = "", url] = cells(item, 2);
-    const href = url || title;
-    return `<li><a href="${escapeAttr(href)}">${inline(title)}</a></li>`;
-  });
-  const summary = block.arg ? inline(block.arg) : "Sources";
+  const entries = [...block.text.map((line) => line.replace(/^\d+[.)]\s+/, "")), ...block.items];
+  const out = entries.map(sourceItem).filter(Boolean);
+  const [rawSummary = ""] = cells(block.arg, 2);
+  const summary =
+    rawSummary && !SOURCES_HEADING.test(rawSummary)
+      ? inline(rawSummary)
+      : /^source\b/i.test(rawSummary) && !/^sources\b/i.test(rawSummary)
+        ? "Source"
+        : "Sources";
   return `<details class="rc-details rc-sources"><summary>${summary}</summary><ol>${out.join("")}</ol></details>`;
 }
 
@@ -302,15 +367,7 @@ function measure(cell: string): number | null {
 
 /** A `:: table`-style block's rows: dividers dropped, outer pipes trimmed, split into cells. */
 function rows(block: Block): string[][] {
-  const lines = [...block.text, ...block.items]
-    .filter((line) => !DIVIDER.test(line))
-    .map((line) =>
-      line
-        .trim()
-        .replace(/^[-*]\s+/, "")
-        .replace(/^\|/, "")
-        .replace(/(?<!\\)\|$/, ""),
-    );
+  const lines = [...block.text, ...block.items].filter((line) => !DIVIDER.test(line)).map(stripRow);
   const [headLine, ...bodyLines] = lines;
   if (headLine === undefined) return [];
   const head = cells(headLine);
@@ -460,13 +517,15 @@ function chart(block: Block): string {
 
 /** A table block's cells: a number in a heatmap gets a shade from where it falls between the smallest and largest. */
 function heatmap(block: Block): string {
-  const [header = [], ...data] = rows(block);
+  const { title, head: header, body: data } = tableParts(block);
   const values = data
     .flatMap((row) => row.slice(1).map((cell) => measure(cell)))
     .filter((v): v is number => v !== null);
   const min = Math.min(...values);
   const max = Math.max(...values);
-  const th = header.map((cell, i) => `<th${i ? ' class="rc-num"' : ""}>${inline(cell)}</th>`).join("");
+  const thead = header.length
+    ? `<thead><tr>${header.map((cell, i) => `<th${i ? ' class="rc-num"' : ""}>${inline(cell)}</th>`).join("")}</tr></thead>`
+    : "";
   const tr = data
     .map((row) => {
       const tds = row.map((cell, i) => {
@@ -478,7 +537,7 @@ function heatmap(block: Block): string {
       return `<tr>${tds.join("")}</tr>`;
     })
     .join("");
-  return `${heading(block.arg)}<table class="rc-table rc-heatmap"><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>`;
+  return `${heading(title)}<table class="rc-table rc-heatmap">${thead}<tbody>${tr}</tbody></table>`;
 }
 
 const MARKS: Record<string, [string, string]> = {
@@ -509,15 +568,17 @@ function compareCell(cell: string): string {
 }
 
 function compare(block: Block): string {
-  const [header = [], ...data] = rows(block);
-  const th = header.map((cell) => `<th>${inline(cell)}</th>`).join("");
+  const { title, head: header, body: data } = tableParts(block);
+  const thead = header.length
+    ? `<thead><tr>${header.map((cell) => `<th>${inline(cell)}</th>`).join("")}</tr></thead>`
+    : "";
   const tr = data
     .map(
       (row) =>
         `<tr>${row.map((cell, i) => (i ? `<td>${compareCell(cell)}</td>` : `<td><b>${inline(cell)}</b></td>`)).join("")}</tr>`,
     )
     .join("");
-  return `${heading(block.arg)}<table class="rc-table rc-compare"><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>`;
+  return `${heading(title)}<table class="rc-table rc-compare">${thead}<tbody>${tr}</tbody></table>`;
 }
 
 function kv(block: Block): string {
@@ -541,15 +602,45 @@ function timeline(block: Block): string {
   return `${heading(block.arg)}<ol class="rc-steps rc-timeline">${out.join("")}</ol>`;
 }
 
+/** Severities from the most to the least urgent; anything else goes last. */
+const SEVERITY_ORDER = ["critical", "high", "medium", "low", "nit"];
+
+const severityRank = (severity: string) => {
+  const at = SEVERITY_ORDER.indexOf(severity);
+  return at < 0 ? SEVERITY_ORDER.length : at;
+};
+
+/**
+ * A review's findings. One without a note is still open and gets a Fix chip that sends it back as
+ * a message; two or more open ones also get Fix all open, most urgent first. A fixed (`{ok}`) or
+ * set-aside (a plain note) finding gets none.
+ */
 function findings(block: Block): string {
+  const open: { severity: string; where: string; finding: string }[] = [];
   const out = block.items.map((item) => {
     const [[severity = "", where = "", finding = "", note], tint] = tintedCells(item, 4);
+    const level = plain(severity).toLowerCase();
     const noteHtml = note
       ? `<p class="rc-finding-note${tint === " rc-ok" ? " rc-ok" : ""}">${inline(note)}</p>`
       : "";
-    return `<div class="rc-finding" data-severity="${escapeAttr(plain(severity).toLowerCase())}"><div>${inline(where)}</div><p>${inline(finding)}</p>${noteHtml}</div>`;
+    let fix = "";
+    if (!note && tint !== " rc-ok") {
+      const entry = { severity: level, where: plain(where).split(" · ")[0] ?? "", finding: plain(finding) };
+      open.push(entry);
+      const send = `Fix this finding: ${entry.where ? `${entry.where} — ` : ""}${entry.finding}`;
+      fix = `<div class="rc-finding-fix"><button class="rc-chip" data-rc-send="${escapeAttr(send)}">Fix</button></div>`;
+    }
+    return `<div class="rc-finding" data-severity="${escapeAttr(level)}"><div>${inline(where)}</div><p>${inline(finding)}</p>${noteHtml}${fix}</div>`;
   });
-  return `${heading(block.arg)}<div class="rc-findings">${out.join("")}</div>`;
+  let all = "";
+  if (open.length > 1) {
+    const lines = [...open]
+      .sort((a, b) => severityRank(a.severity) - severityRank(b.severity))
+      .map((f) => `- ${f.severity || "finding"}${f.where ? ` · ${f.where}` : ""}: ${f.finding}`);
+    const send = ["Fix these open findings:", ...lines].join("\n");
+    all = `<div class="rc-row rc-gap-2 rc-actions"><button class="rc-chip" data-rc-send="${escapeAttr(send)}">Fix all open</button></div>`;
+  }
+  return `${heading(block.arg)}<div class="rc-findings">${out.join("")}</div>${all}`;
 }
 
 /** `+12 -3` as added and removed counts; anything else as written. */
@@ -600,12 +691,20 @@ function code(block: Block): string {
   return `<pre${label}><code>${escapeHtml(block.text.join("\n"))}</code></pre>`;
 }
 
+function detailsOpen(arg: string): string {
+  const [summary = "", aside] = cells(arg, 2);
+  const asideHtml = aside ? `<span class="rc-muted">${inline(aside)}</span>` : "";
+  return `<details class="rc-details"><summary><span>${inline(summary || "Details")}</span>${asideHtml}</summary>`;
+}
+
 function details(block: Block): string {
   const [summary = "", aside] = cells(block.arg, 2);
-  const asideHtml = aside ? `<span class="rc-muted">${inline(aside)}</span>` : "";
+  if (SOURCES_HEADING.test(summary) && (!aside || /^\d+$/.test(aside))) {
+    return sources({ ...block, arg: summary });
+  }
   const items = block.items.length ? list({ ...block, arg: "" }) : "";
   const text = block.text.length ? `<p>${inline(block.text.join(" "))}</p>` : "";
-  return `<details class="rc-details"><summary><span>${inline(summary || "Details")}</span>${asideHtml}</summary>${text}${items}</details>`;
+  return `${detailsOpen(block.arg)}${text}${items}</details>`;
 }
 
 /** Option separators: `|`, or a comma outside parentheses and brackets, so `waves (faster, more usage)` stays one option. */
@@ -620,7 +719,7 @@ function splitOptions(extra: string): string {
   return out;
 }
 
-const FIELD_KINDS = new Set(["text", "number", "date", "select", "choice", "check", "range"]);
+const FIELD_KINDS = new Set(["text", "number", "date", "select", "choice", "multi", "check", "range"]);
 let fieldIds = 0;
 
 /** One form field: `kind name | Label | extra`, where extra is options, a placeholder, `0-100 = 40` or `on`. */
@@ -636,6 +735,7 @@ function field(item: string): string {
   const chosen = (option: string) => /^\*/.test(option);
   const bare = (option: string) => option.replace(/^\*/, "").trim();
   const preset = options.findIndex(chosen);
+  const otherLabel = `${escapeAttr(plain(labelCell || name))} — Other`;
   switch (kind) {
     case "select": {
       const opts = options
@@ -645,20 +745,24 @@ function field(item: string): string {
         )
         .join("");
       // design-lint: allow (markup for the sandboxed view page, not app chrome)
-      return `<label class="rc-field" for="${id}"><span>${label}</span><select id="${id}" name="${attrName}">${opts}</select></label>`;
+      return `<div class="rc-field"><label class="rc-field-label" for="${id}">${label}</label><div class="rc-option-field"><select id="${id}" name="${attrName}">${opts}<option value="" data-rc-other>Other…</option></select><input type="text" name="${attrName}" data-rc-other-text hidden disabled placeholder="Your answer" aria-label="${otherLabel}"></div></div>`;
     }
+    case "multi":
     case "choice": {
+      const multi = kind === "multi";
       const opts = options
         .map(
           (option, i) =>
-            `<label><input type="radio" name="${attrName}" value="${escapeAttr(bare(option))}"${i === Math.max(0, preset) ? " checked" : ""}><span>${escapeHtml(bare(option))}</span></label>`,
+            `<label><input type="${multi ? "checkbox" : "radio"}" name="${attrName}" value="${escapeAttr(bare(option))}"${(multi ? chosen(option) : i === Math.max(0, preset)) ? " checked" : ""}><span>${escapeHtml(bare(option))}</span></label>`,
         )
         .join("");
       const words = options.map((option) => plain(bare(option)).length);
       const fitsOnOneSegmentedRow =
         options.length <= 4 && Math.max(0, ...words) <= 16 && words.reduce((a, b) => a + b, 0) <= 40;
-      const variant = fitsOnOneSegmentedRow ? "rc-choice" : "rc-choice rc-choice-list";
-      return `<div class="rc-field" role="radiogroup" aria-label="${escapeAttr(plain(labelCell || name))}"><span>${label}</span><div class="${variant}">${opts}</div></div>`;
+      const listed = multi || !fitsOnOneSegmentedRow;
+      const variant = listed ? "rc-choice rc-choice-list" : "rc-choice";
+      const other = `<label class="rc-other"><input type="${multi ? "checkbox" : "radio"}" name="${attrName}" value="" data-rc-other aria-label="Other"><span>Other</span><input type="text" data-rc-other-text placeholder="${listed ? "Other" : "Your answer"}" aria-label="${otherLabel}"></label>`;
+      return `<div class="rc-field" role="group" aria-labelledby="${id}"><span id="${id}">${label}</span><div class="${variant}"${multi ? "" : ` role="radiogroup" aria-labelledby="${id}"`}>${opts}${other}</div></div>`;
     }
     case "check":
       return `<label class="rc-field rc-check"><input type="checkbox" name="${attrName}"${/^(on|yes|true|checked)$/i.test(extra.trim()) ? " checked" : ""}><span>${label}</span></label>`;
@@ -681,7 +785,7 @@ function form(block: Block): string {
   const [message = "", button] = cells(block.arg, 2);
   const send = plain(message) || "Apply";
   const fields = block.items.map(field).join("");
-  return `<form class="rc-form" data-rc-send="${escapeAttr(send)}">${fields}<div class="rc-row rc-gap-2"><button data-primary>${inline(button || "Apply")}</button></div></form>`;
+  return `<form class="rc-form" data-rc-send="${escapeAttr(send)}">${fields}<div class="rc-row rc-gap-2"><button type="submit" data-primary data-rc-send="${escapeAttr(send)}">${inline(button || "Apply")}</button><button type="button" data-rc-draft>Add to draft</button></div></form>`;
 }
 
 function render(block: Block): string {
@@ -747,15 +851,108 @@ function render(block: Block): string {
 
 /** Blocks that take their lines as text rather than as `- ` items. */
 const TEXT_BLOCKS = new Set(["p", "table", "callout", "chart", "heatmap", "compare", "term", "code"]);
+/** Table-shaped blocks whose rows split into cells at `|`. */
+const TABLE_BLOCKS = new Set(["table", "compare", "heatmap", "chart"]);
 /** Blocks whose lines are kept as written: a line that starts with `<` or `- ` is still theirs. */
 const RAW_BLOCKS = new Set(["term", "code"]);
 /** Blocks that are one line, the directive itself. */
 const LINE_BLOCKS = new Set(["title", "head", "h", "divider"]);
+const HTML_TAG_LINE = /^\s*<[a-zA-Z/!?]/;
+const INLINE_HTML_LINE =
+  /^\s*<(?:a|abbr|b|bdi|bdo|cite|code|data|del|dfn|em|i|ins|kbd|mark|q|s|samp|small|span|strong|sub|sup|time|u|var)(?=[\s/>])/i;
+const BLOCK_HTML_LINE =
+  /^\s*<(?:\/|!--|!doctype|address|article|aside|blockquote|canvas|dd|details|dialog|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|iframe|li|link|main|meta|nav|ol|p|pre|script|section|style|summary|svg|table|tbody|td|template|tfoot|th|thead|title|tr|ul)(?=[\s/>]|$)/i;
+
+/** Whether a non-empty line belongs to the open block rather than starting raw HTML after it. */
+function continuesBlock(block: Block, line: string): boolean {
+  if (!HTML_TAG_LINE.test(line)) return true;
+  if (INLINE_HTML_LINE.test(line) && (TEXT_BLOCKS.has(block.name) || block.name === "sources")) return true;
+  if (TABLE_BLOCKS.has(block.name) && !BLOCK_HTML_LINE.test(line) && cells(line).length > 1) return true;
+  return false;
+}
 
 /** Whether a source uses the shorthand at all, so a plain HTML view is never touched. */
 export const hasShorthand = (source: string) => /^\s*::\s*[a-z]+\b/m.test(source);
 
 type TabSet = { slot: number; names: string[]; id: number };
+
+const HTML_VOID_TAGS = new Set([
+  "area",
+  "base",
+  "br",
+  "col",
+  "embed",
+  "hr",
+  "img",
+  "input",
+  "link",
+  "meta",
+  "param",
+  "source",
+  "track",
+  "wbr",
+]);
+
+const HTML_OPEN_LINE = /^\s*<(?!(?:script|style|title)\b)[a-zA-Z][a-zA-Z0-9-]*(?=[\s/>])/i;
+
+/** Update an open-tag stack across one HTML line so a `:: details` fold closes after its element. */
+function advanceHtmlTags(line: string, stack: string[]) {
+  let i = 0;
+  while (i < line.length) {
+    const lt = line.indexOf("<", i);
+    if (lt < 0) break;
+    if (line.startsWith("<!--", lt)) {
+      const end = line.indexOf("-->", lt + 4);
+      if (end < 0) break;
+      i = end + 3;
+      continue;
+    }
+    const closing = line[lt + 1] === "/";
+    const nameAt = lt + (closing ? 2 : 1);
+    const name = /^[a-zA-Z][a-zA-Z0-9-]*/.exec(line.slice(nameAt, nameAt + 48))?.[0]?.toLowerCase();
+    if (!name) {
+      i = lt + 1;
+      continue;
+    }
+    let quote = "";
+    let end = -1;
+    for (let j = nameAt + name.length; j < line.length; j++) {
+      const char = line[j];
+      if (quote) {
+        if (char === quote) quote = "";
+      } else if (char === '"' || char === "'") quote = char;
+      else if (char === ">") {
+        end = j;
+        break;
+      }
+    }
+    if (end < 0) break;
+    const selfClosing = line[end - 1] === "/";
+    i = end + 1;
+    if (closing) {
+      const at = stack.lastIndexOf(name);
+      if (at >= 0) stack.length = at;
+    } else if (!HTML_VOID_TAGS.has(name) && !selfClosing) {
+      stack.push(name);
+    }
+  }
+}
+
+/** Count `:: end` directives ahead that are not paired with a nested `:: tab` set. */
+function countTrailingEnds(lines: string[], from: number): number {
+  let ends = 0;
+  let inTab = false;
+  for (let j = from; j < lines.length; j++) {
+    const match = DIRECTIVE.exec(lines[j]!);
+    if (!match || !BLOCKS.has(match[1]!)) continue;
+    if (match[1] === "tab") inTab = true;
+    else if (match[1] === "end") {
+      if (inTab) inTab = false;
+      else ends++;
+    }
+  }
+  return ends;
+}
 
 /**
  * A view's source with its shorthand blocks written out as kit HTML. A view without any
@@ -770,6 +967,8 @@ export function expandShorthand(source: string): string {
   let raw: string | null = null;
   let tabs: TabSet | null = null;
   let tabSets = 0;
+  let detailsHtml: string[] | null = null;
+  let openDetails = 0;
   const closeTabs = () => {
     const set = tabs;
     if (!set) return;
@@ -779,22 +978,75 @@ export function expandShorthand(source: string): string {
       .join("")}</div>`;
     tabs = null;
   };
+  const closeDetailsHtml = () => {
+    if (detailsHtml === null) return;
+    out.push("</details>");
+    detailsHtml = null;
+  };
   const flush = () => {
     if (block) out.push(render(block));
     block = null;
   };
-  for (const line of source.split("\n")) {
+  const lines = source.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
     if (raw) {
       out.push(line);
       if (new RegExp(`</${raw}\\s*>`, "i").test(line)) raw = null;
       continue;
     }
+    if (detailsHtml !== null) {
+      if (detailsHtml.length > 0) {
+        out.push(line);
+        advanceHtmlTags(line, detailsHtml);
+        continue;
+      }
+      const directiveAfterHtml = DIRECTIVE.exec(line);
+      if (directiveAfterHtml && directiveAfterHtml[1] === "end") {
+        closeDetailsHtml();
+        continue;
+      }
+      if (HTML_OPEN_LINE.test(line)) {
+        out.push(line);
+        advanceHtmlTags(line, detailsHtml);
+        continue;
+      }
+      closeDetailsHtml();
+    }
     const directive = DIRECTIVE.exec(line);
     if (directive && BLOCKS.has(directive[1]!)) {
-      flush();
       const name = directive[1]!;
       const arg = directive[2]!.trim();
+      const emptyDetails =
+        block !== null && block.name === "details" && block.items.length === 0 && block.text.length === 0;
+      if (emptyDetails && name === "sources") {
+        if (!arg) {
+          block = { name: "sources", arg: block!.arg, items: [], text: [] };
+          continue;
+        }
+        if (SOURCES_HEADING.test(cells(block!.arg, 2)[0] ?? "")) {
+          block = { name: "sources", arg, items: [], text: [] };
+          continue;
+        }
+      }
+      if (
+        emptyDetails &&
+        name !== "tab" &&
+        name !== "end" &&
+        name !== "title" &&
+        countTrailingEnds(lines, i + 1) > (tabs ? 1 : 0) + openDetails
+      ) {
+        out.push(detailsOpen(block!.arg));
+        openDetails++;
+        block = null;
+      } else {
+        flush();
+      }
       if (name === "tab") {
+        while (openDetails > 0) {
+          out.push("</details>");
+          openDetails--;
+        }
         let set = tabs as TabSet | null;
         if (set) out.push("</section>");
         else {
@@ -807,7 +1059,19 @@ export function expandShorthand(source: string): string {
         continue;
       }
       if (name === "end") {
-        closeTabs();
+        if (openDetails > 0) {
+          out.push("</details>");
+          openDetails--;
+        } else if (tabs) {
+          let nextIndex = i + 1;
+          while (nextIndex < lines.length && !lines[nextIndex]!.trim()) nextIndex++;
+          const nextDirective = DIRECTIVE.exec(lines[nextIndex] ?? "");
+          if (nextDirective && nextDirective[1] === "tab") {
+            i = nextIndex - 1;
+          } else {
+            closeTabs();
+          }
+        }
         continue;
       }
       const next: Block = { name, arg, items: [], text: [] };
@@ -816,11 +1080,33 @@ export function expandShorthand(source: string): string {
       continue;
     }
     const current = block as Block | null;
+    if (current && current.name === "details" && current.items.length === 0 && current.text.length === 0) {
+      if (HTML_OPEN_LINE.test(line)) {
+        out.push(detailsOpen(current.arg));
+        block = null;
+        detailsHtml = [];
+        out.push(line);
+        advanceHtmlTags(line, detailsHtml);
+        continue;
+      }
+      if (!line.trim()) {
+        let nextIndex = i + 1;
+        while (nextIndex < lines.length && !lines[nextIndex]!.trim()) nextIndex++;
+        const nextLine = lines[nextIndex] ?? "";
+        const nextDirective = DIRECTIVE.exec(nextLine);
+        if (
+          HTML_OPEN_LINE.test(nextLine) ||
+          (nextDirective && nextDirective[1] === "sources" && !nextDirective[2]!.trim())
+        ) {
+          continue;
+        }
+      }
+    }
     if (current && RAW_BLOCKS.has(current.name) && line.trim()) {
       current.text.push(current.name === "code" ? line : line.trim());
       continue;
     }
-    if (current && line.trim() && !/^\s*</.test(line)) {
+    if (current && line.trim() && continuesBlock(current, line)) {
       const item = ITEM.exec(line);
       if (item && !TEXT_BLOCKS.has(current.name)) current.items.push(item[1]!);
       else if (!item && current.items.length > 0 && !TEXT_BLOCKS.has(current.name)) {
@@ -836,6 +1122,11 @@ export function expandShorthand(source: string): string {
       raw = opened[1]!.toLowerCase();
   }
   flush();
+  closeDetailsHtml();
+  while (openDetails > 0) {
+    out.push("</details>");
+    openDetails--;
+  }
   closeTabs();
   return out.join("\n");
 }

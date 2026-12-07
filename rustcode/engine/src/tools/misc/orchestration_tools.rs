@@ -9,8 +9,8 @@ fn orchestration_unavailable(_args: &Value) -> Result<String, String> {
 /// message goes, and runs it as an attributed turn of the target thread.
 pub const LIST_SESSIONS: Tool = Tool {
     name: crate::orchestration::LIST_SESSIONS,
-    description: "List the user's threads, newest first: id, title, project, last update, the machine it runs on and whether one is working. Pass `machine` for one paired computer's threads. Reads no transcripts. This project's threads by default, every project's with all_projects. It answers what the user has been working on and which threads exist, so ask it instead of looking for RustCode's data elsewhere.",
-    arguments: r#"{"query": "optional words in the title", "all_projects": false}"#,
+    description: "List the user's threads, newest first: id, title, project, last update, machine, lifecycle, execution and whether one is working. One page at a time: counts, total and has_more say what the scope holds; pass `next` as `after` for the rest. lifecycle and execution are different: a settled thread can still run. Pass `machine` for one paired computer's threads; reads no transcripts. This project's threads by default, every project's with all_projects. It says what the user has been working on.",
+    arguments: r#"{"query": "optional words in the title", "limit": 50}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
     schema: || {
@@ -19,6 +19,10 @@ pub const LIST_SESSIONS: Tool = Tool {
             "properties": {
                 "query": {"type": "string"},
                 "all_projects": {"type": "boolean", "description": "Every project's threads, with each thread's project path"},
+                "lifecycle": {"type": "string", "enum": crate::threads::inventory::Lifecycle::VALUES},
+                "execution": {"type": "string", "enum": crate::threads::inventory::Execution::VALUES},
+                "limit": {"type": "integer"},
+                "after": {"type": "string"},
                 "machine": {"type": "string"}
             },
             "additionalProperties": false
@@ -86,7 +90,7 @@ pub const WAIT_SESSION: Tool = Tool {
 /// clients that advertise `_meta.rustcode.orchestration >= 2`.
 pub const READ_SESSION: Tool = Tool {
     name: crate::orchestration::READ_SESSION,
-    description: "Read the last turns of one thread by id as text: title, status, project, and each turn's request, answer and changed files. Any thread of any project. Given a thread id, read it before answering about it. Long answers are paged: the answer carries text, offset and next_offset; pass next_offset as offset to continue. Pages join with nothing lost or repeated, and next_offset is absent on the last page.",
+    description: "Read the last turns of one thread by id as text: title, status, project, and each turn's request, answer and changed files. Given a thread id, read it before answering about it. Long answers are paged: the answer carries text, offset and next_offset; pass next_offset as offset to continue. Pages join with nothing lost or repeated.",
     arguments: r#"{"session_id": "id from list_sessions", "last_turns": 3, "offset": 0}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -109,7 +113,7 @@ pub const READ_SESSION: Tool = Tool {
 
 pub const START_SESSION: Tool = Tool {
     name: crate::orchestration::START_SESSION,
-    description: "Start a thread. For a request to start a new thread or an agent in a new thread, set standalone to true when supported. This creates a top-level thread and returns session_id. Omit standalone only for explicit delegation. A delegate gets its own worktree by default and returns link_id for wait_session. Give the full task, repo rules, acceptance criteria and timeouts. Explicit agent fields, including a named account, override the preset from list_harnesses. The user approves.",
+    description: "Start a thread. For a request to start a new thread or an agent in a new thread, set standalone to true when supported, which creates a top-level thread. Omit standalone only for explicit delegation. A delegate gets its own worktree by default and returns link_id for wait_session. Give the full task, repo rules, acceptance criteria and timeouts. Explicit agent fields, including a named account, override the preset from list_harnesses. The user approves.",
     arguments: r#"{"prompt": "the task", "title": "short title", "harness": "codex", "client_request_id": "retry key"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -186,7 +190,7 @@ pub const FAN_OUT: Tool = Tool {
 /// clients that advertise `_meta.rustcode.orchestration >= 3`.
 pub const LIST_HARNESSES: Tool = Tool {
     name: crate::orchestration::LIST_HARNESSES,
-    description: "List harnesses, models, effort, named accounts and delegate presets. Filter with `harness` or `model`. Defaults and recent models come first. Without a model filter, omitted_models counts models beyond the first 12. Check account usage (as_of, windows with used_percent, window_minutes and resets_at) before choosing a login.",
+    description: "List harnesses, models, effort, named accounts and delegate presets. Filter with `harness` or `model`. Without a model filter, omitted_models counts models beyond the first 12. Check account usage (as_of, windows with used_percent, window_minutes and resets_at) first.",
     arguments: r#"{"harness": "codex", "model": "opus"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -271,7 +275,7 @@ pub const COMPACT_SESSION: Tool = Tool {
 
 pub const UPDATE_SESSION: Tool = Tool {
     name: crate::orchestration::UPDATE_SESSION,
-    description: "Rename, pin, mark unread (true) or read (false), snooze or change the status of a thread. Omit session_id for this thread; changing another asks the user first. Name this thread once when you start its task, with a short title of 6 words or fewer; a title the user chose stays, and title_kept says so. Status: active (back in the list), review (needs a look), settled (done; what \"settle\" asks; the app closes it). snoozed_until: how long it leaves the list: 1h, evening, tomorrow, next_week or an ISO 8601 time; null brings it back.",
+    description: "Rename, pin, mark unread (true) or read (false), snooze or change the status of a thread. Omit session_id for this thread; changing another asks the user first. Name this thread with your first tool call if you have not yet, with a short title of 6 words or fewer, even when it already has one; a title the user chose stays. Status: active (back in the list), review (needs a look), settled (done; what \"settle\" asks; the app closes it). snoozed_until: how long it leaves the list: 1h, evening, tomorrow, next_week or an ISO 8601 time; null brings it back.",
     arguments: r#"{"title": "Fix login", "pinned": true, "status": "settled"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -364,7 +368,7 @@ pub const TRANSFER_SESSION: Tool = Tool {
 
 pub const LIST_PENDING_REQUESTS: Tool = Tool {
     name: crate::orchestration::LIST_PENDING_REQUESTS,
-    description: "List the approvals and questions this project's open threads are waiting on from the user: session_id, request_id, thread title, whether it is an approval or a question, and what it asks. Ask it when the user asks what is waiting on them, then answer_request one of them if the user says what to answer. Pass `machine` to ask another paired computer.",
+    description: "List the approvals and questions this project's open threads are waiting on from the user: session_id, request_id, thread title, and whether it is an approval or a question. Ask it when the user asks what is waiting on them, then answer_request one of them if the user says what to answer. Pass `machine` to ask another paired computer.",
     arguments: r#"{}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -408,7 +412,7 @@ pub const ANSWER_REQUEST: Tool = Tool {
 
 pub const ORGANIZE_THREADS: Tool = Tool {
     name: crate::orchestration::ORGANIZE_THREADS,
-    description: "Set the title, pin, unread or archived (settled) state of several threads at once. The batch form of update_session: the same changes reach every listed thread, the user approves once, and a thread outside this project is skipped with the reason. changed counts the threads a change actually reached; one that already had the value is not counted.",
+    description: "Set the title, pin, unread or archived (settled) state of several threads at once. The same changes reach every listed thread, the user approves once, and a thread outside this project is skipped with the reason. changed counts the threads a change reached.",
     arguments: r#"{"session_ids": ["id from list_sessions"], "pinned": true, "archived": false}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -437,7 +441,7 @@ pub const ORGANIZE_THREADS: Tool = Tool {
 
 pub const LIST_PROJECTS: Tool = Tool {
     name: crate::orchestration::LIST_PROJECTS,
-    description: "List the projects the user has threads in, newest first, at most 50: path, name, how many threads each has and whether any is working. Ask it when the user asks what they have been working on or where a thread lives. Use a path as start_session's project and all_projects on list_sessions and search_sessions. Pass `machine` for another paired computer's projects, each with its git remote.",
+    description: "List the projects the user has threads in, newest first: path, name, how many threads each has and whether any is working, and counts naming the threads no project holds. At most 50 at a time: pass `next` as `after` for the rest. Ask it when the user asks what they have been working on or where a thread lives. Use a path as start_session's project and all_projects on list_sessions and search_sessions. Pass `machine` for another paired computer's projects.",
     arguments: r#"{}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -445,6 +449,7 @@ pub const LIST_PROJECTS: Tool = Tool {
         serde_json::json!({
             "type": "object",
             "properties": {
+                "after": {"type": "string"},
                 "machine": {"type": "string"}
             },
             "required": [],
@@ -459,7 +464,7 @@ pub const LIST_PROJECTS: Tool = Tool {
 /// paired, which `start_session` and the other machine-aware tools take.
 pub const LIST_MACHINES: Tool = Tool {
     name: crate::orchestration::LIST_MACHINES,
-    description: "List paired computers and this computer, with their connection state, routes, threads, harnesses and projects. Use the ID or name in machine arguments. Remote thread IDs already include the machine. Remote changes ask for approval. With probe, retry each route. Offline machines are refused.",
+    description: "List paired computers and this one: state, routes, threads, harnesses, projects. Use its ID or name as machine. With probe, retry each route; with stats, count its threads, projects, turns and cost, an unreachable or unreadable one uncovered, never 0. Offline ones are refused; prefer an idle machine.",
     arguments: r#"{}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -467,7 +472,8 @@ pub const LIST_MACHINES: Tool = Tool {
         serde_json::json!({
             "type": "object",
             "properties": {
-                "probe": {"type": "boolean"}
+                "probe": {"type": "boolean"},
+                "stats": {"type": "boolean"}
             },
             "required": [],
             "additionalProperties": false
@@ -523,7 +529,7 @@ pub const THREAD_STATUS: Tool = Tool {
 
 pub const MERGE_WHEN_GREEN: Tool = Tool {
     name: crate::orchestration::MERGE_WHEN_GREEN,
-    description: "Squash-merge a PR and delete its branch after checks pass, with user approval. Pass number for a PR in this thread's repository (its current-branch PR, or one on another branch such as a release PR): returns after approval and wakes this thread with the outcome; end the turn, do not poll. Or pass session_id for a delegate: waits up to timeout_ms (default/max 25 minutes). Advisory portability jobs and cancelled/superseded runs do not block; two quiet rounds catch late jobs. Failing checks stop the merge and report their names. Returns merged, failing, closed, no_checks or pending; no checks stops immediately.",
+    description: "Squash-merge a PR and delete its branch after checks pass, with user approval. Pass number for a PR in this thread's repository (any branch): returns after approval and wakes this thread with the outcome; end the turn, do not poll. Or pass session_id for a delegate: waits up to timeout_ms (default/max 25 minutes). Advisory jobs do not block. Failing checks stop the merge and report their names. Returns merged, failing, closed, no_checks or pending; no checks stops immediately.",
     arguments: r#"{"session_id": "the delegate whose PR should merge", "timeout_ms": 1500000}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -545,7 +551,7 @@ pub const MERGE_WHEN_GREEN: Tool = Tool {
 
 pub const CLEANUP_WORKTREE: Tool = Tool {
     name: crate::orchestration::CLEANUP_WORKTREE,
-    description: "Remove a merged delegate's worktree and its branch, then settle the thread unless settle is false. It refuses a worktree on the base or default branch, dirtied, holding ignored files that are not build output, or with commits `git cherry <base> <branch>` shows are not on the base and not part of the merged pull request's head; the refusal says which commits or files those are. A branch the delegate renamed after the caller read its pull request is accepted when that branch's pull request merged and nothing would be lost, and the branch it was recorded on is removed too; otherwise the refusal names the merged-pull-request check that failed. Only worktrees under RustCode's worktrees folder are touched, never the main checkout, and a git that cannot answer refuses instead of guessing. The user approves it.",
+    description: "Remove a merged delegate's worktree and its branch, then settle the thread unless settle is false. It refuses a worktree on the base or default branch, dirty, holding ignored files that are not build output, or with commits (`git cherry`) neither on the base nor in the merged pull request; it names them. A renamed branch is accepted when its pull request merged. Only RustCode's worktrees are touched, never the main checkout. The user approves it.",
     arguments: r#"{"session_id": "the merged delegate", "settle": true}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -740,7 +746,7 @@ pub const UPDATE_LOOP: Tool = Tool {
 
 pub const RUN_MACHINE_COMMAND: Tool = Tool {
     name: crate::orchestration::RUN_MACHINE_COMMAND,
-    description: "Run a shell command directly on any machine in the fleet (like SSH, over RustCode's paired connection or hub link) and return its output. Pass `machine` (id or name from list_machines) for another machine, or omit it for this machine. Respects the target machine's command policy and the caller's access level.",
+    description: "Run a shell command directly on any machine in the fleet (like SSH, over RustCode's paired connection or hub link) and return its output. Pass `machine` (id or name from list_machines) for another machine, or omit it for this machine. Respects the target's command policy and the caller's access level.",
     arguments: r#"{"command": "uptime && df -h", "machine": "lagosvps", "cwd": "/home/lucas/code/rustcode", "timeout_secs": 60}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -763,7 +769,7 @@ pub const RUN_MACHINE_COMMAND: Tool = Tool {
 
 pub const SCHEDULE_TASK: Tool = Tool {
     name: crate::orchestration::SCHEDULE_TASK,
-    description: "Schedule a built-in-harness task: a prompt run once at an ISO 8601 time or on a cron. `schedule` is {kind: cron, expression, timezone?} or {kind: at, at}; timezone defaults to the user's. For another harness or Jobs, use create_job. Needs the scheduler running; report its next run. The user approves it.",
+    description: "Schedule a built-in-harness task: a prompt run once at an ISO 8601 time or on a cron. `schedule` is {kind: cron, expression, timezone?} or {kind: at, at}; timezone defaults to the user's. For another harness or Jobs, use create_job. Needs the scheduler running. The user approves it.",
     arguments: r#"{"prompt": "Check the build", "schedule": {"kind": "cron", "expression": "0 9 * * 1-5", "timezone": "Europe/Oslo"}, "project": "/abs/project", "name": "Morning check"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -874,7 +880,7 @@ pub const WORKTREE_STATUS: Tool = Tool {
 
 pub const HANDOFF_WORKTREE: Tool = Tool {
     name: crate::orchestration::HANDOFF_WORKTREE,
-    description: "Move a thread's work to where the user can continue it, keeping every commit. `to: \"checkout\"` (the default) removes a delegate's worktree, switches the user's active checkout to its branch and moves the thread there; `to: \"worktree\"` gives a thread that runs in the checkout a worktree of its own on a new branch from the checkout's HEAD, leaving the checkout untouched. It refuses rather than forces: a worktree with uncommitted or ignored files, a checkout with uncommitted changes, a checkout on another branch holding commits no remote has, and a running thread. Nothing is stashed, rebased or reset, and no branch is deleted. The user approves it.",
+    description: "Move a thread's work to where the user can continue it, keeping every commit. `to: \"checkout\"` (the default) removes a delegate's worktree, switches the user's active checkout to its branch and moves the thread there; `to: \"worktree\"` gives a thread that runs in the checkout a worktree of its own on a new branch from the checkout's HEAD, leaving the checkout untouched. It refuses, never forces, on uncommitted or ignored files in the worktree, uncommitted changes in the checkout, a checkout on another branch with unpushed commits, or a running thread; nothing is stashed, rebased, reset or deleted. The user approves it.",
     arguments: r#"{"session_id": "the delegate whose work the user takes over", "to": "checkout"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -894,11 +900,11 @@ pub const HANDOFF_WORKTREE: Tool = Tool {
 };
 
 /// Link a thread to a pull request (#3369) and read it back: the engine keeps
-/// checking through the watch machinery (`pull_watch.rs`), so the thread hears
+/// checking through the watch machinery (`pull/watch.rs`), so the thread hears
 /// about a change once instead of polling `gh` itself. Built in since #3376
 /// freed the room for it; the `rustcode` MCP server answers it too.
 pub const MANAGE_PULL_LINKS: Tool = Tool {
-    name: crate::pull_watch::LINK_TOOL_NAME,
+    name: crate::pull::watch::LINK_TOOL_NAME,
     description: "Link this thread to a pull request and keep it checked without polling: `link` answers its state now, then each change reaches this thread once through `status` (checks, reviews, comments, conflicts, merged, closed); `unlink` stops. It stops itself when the PR merges or closes, after six failed GitHub reads, or after two weeks; 5 per thread, 20 at once, and a PR several threads link is read once.",
     arguments: r#"{"action": "link|status|unlink", "repo": "owner/name", "number": 7}"#,
     handler: manage_pull_links,
@@ -907,7 +913,7 @@ pub const MANAGE_PULL_LINKS: Tool = Tool {
         serde_json::json!({
             "type": "object",
             "properties": {
-                "action": {"type": "string", "enum": crate::pull_watch::LINK_ACTIONS},
+                "action": {"type": "string", "enum": crate::pull::watch::LINK_ACTIONS},
                 "repo": {"type": "string", "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$", "description": "owner/name; defaults to this thread's folder"},
                 "number": {"type": "integer", "minimum": 1}
             },
@@ -932,7 +938,7 @@ fn manage_pull_links(args: &Value) -> Result<String, String> {
         .enable_all()
         .build()
         .map_err(|error| format!("failed to create async runtime: {error}"))?;
-    runtime.block_on(crate::pull_watch::answer(args, &session_id, &cwd))
+    runtime.block_on(crate::pull::watch::answer(args, &session_id, &cwd))
 }
 
 /// Tokens and the cost a harness reported, from the local data store
@@ -940,8 +946,8 @@ fn manage_pull_links(args: &Value) -> Result<String, String> {
 /// "Let agents read threads in other projects".
 pub const THREAD_USAGE: Tool = Tool {
     name: crate::orchestration::THREAD_USAGE,
-    description: "Tokens and cost from what RustCode recorded of every turn, as rows with totals: input, output, cached and cache-write tokens, cost_usd (only the USD a harness reported, never a price RustCode computed), turns, per-column counts of turns that reported no input, output, cached or cache-write tokens, and how many reported no cost. Ask it when the user asks what they have spent or used. group_by: harness (default), model, day, project or thread; since takes a day or month, YYYY-MM-DD or YYYY-MM; project limits it to one project's threads.",
-    arguments: r#"{"since": "2026-11-01", "group_by": "harness", "project": "/abs/project"}"#,
+    description: "Tokens and cost RustCode recorded per turn, as rows with totals: input, output, cached and cache-write tokens, cost_usd (only USD a harness reported, never a price RustCode computed), turns, and turns missing each column. group_by defaults to harness. sections adds what a turn's wall time hides: timing (each phase's p50/p95/p99 with its sample, elapsed beside cumulative), failures (tool calls by class, named) and tokens (raw counters beside normalized; reported, estimated and billed cost stay apart). Every figure carries its sample. One machine's store: `other_machines` names the rest; pass one as `machine`. Harnesses outside RustCode are never recorded.",
+    arguments: r#"{"since": "2026-11-01", "group_by": "harness", "project": "/abs/project", "machine": "Main Mac"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
     schema: || {
@@ -950,7 +956,9 @@ pub const THREAD_USAGE: Tool = Tool {
             "properties": {
                 "since": {"type": "string", "description": "YYYY-MM-DD or YYYY-MM; every turn from that day or month on"},
                 "group_by": {"type": "string", "enum": crate::data_store::GroupBy::ALL},
-                "project": {"type": "string", "description": "absolute path of one project, as list_projects prints it"}
+                "project": {"type": "string", "description": "absolute path of one project, as list_projects prints it"},
+                "sections": {"type": "array"},
+                "machine": {"type": "string", "minLength": 1, "description": "A paired machine's id or name; omit for this computer"}
             },
             "required": [],
             "additionalProperties": false
@@ -964,8 +972,9 @@ pub const THREAD_USAGE: Tool = Tool {
 pub const QUERY_DATA: Tool = Tool {
     name: crate::orchestration::QUERY_DATA,
     description: concat!(
-        "Run one read-only SQL statement (SQLite) over what RustCode recorded, for questions thread_usage cannot answer: which tools fail, an exit code, a day's turns. At most 1000 rows. ",
-        "Tables: threads(id, title, project, harness, model, created_at); turns(thread_id, started_at, finished_at, harness, model, input_tokens, output_tokens, cached_tokens, cache_write_tokens, cost_usd, tool_calls, status, duration_ms, context_tokens, context_window, stop_reason, error_kind), Codex input includes cached; approvals(thread_id, tool_name, decision); tool_calls(thread_id, turn_id, tool_name, harness_tool, success, exit_code, at, duration_ms, output_bytes, truncated, mcp_server, command_name, error_kind), harness_tool is the harness's own name; compactions(thread_id, harness, model, at, duration_ms, trigger, mode, tokens_before, tokens_after, count, success, source), trigger is auto_context, manual, cache_expiry or harness_auto; thread_links; thread_outcomes (linked PR per thread); daily_usage, daily_compactions, tool_failure_rates, turn_latency_daily, pr_outcomes_by_model views; provider_requests(thread_id, started_at, status_code, error_kind, request_payload_json); harness_rpc_messages(thread_id, direction, method, at, latency_ms, payload_json); operational_events(thread_id, sequence, event_type, at, fields_json). Raw payloads are NULL unless captured. Unreported tokens/cost are NULL, never guessed. Needs \"Let agents read threads in other projects\" on."
+        "Run one read-only SQL statement (SQLite) over what RustCode recorded, for what thread_usage cannot answer: a join, a column it does not group by. At most 1000 rows. ",
+        "Tables: threads(id, title, project, harness, model, settled_at, created_at, updated_at, branch, pull_request), project is the folder a turn recorded and settled_at when the user settled it, so this table counts and groups differently from list_sessions (docs/data-store.md); turns(thread_id, started_at, finished_at, harness, model, input_tokens, output_tokens, cached_tokens, cache_write_tokens, cost_usd, tool_calls, status, duration_ms, context_tokens, context_window, stop_reason, error_kind), Codex input includes cached; approvals(thread_id, tool_name, decision); tool_calls(thread_id, turn_id, tool_name, harness_tool, success, exit_code, at, duration_ms, output_bytes, truncated, mcp_server, command_name, error_kind), harness_tool is the harness's own name; compactions(thread_id, harness, model, at, duration_ms, trigger, mode, tokens_before, tokens_after, count, success, source), trigger is auto_context, manual, cache_expiry or harness_auto; thread_links; thread_outcomes (linked PR per thread); daily_usage, daily_compactions, tool_failure_rates, turn_latency_daily, pr_outcomes_by_model views; provider_requests(thread_id, started_at, status_code, error_kind, request_payload_json); harness_rpc_messages(thread_id, direction, method, at, latency_ms, payload_json); operational_events(thread_id, sequence, event_type, at, fields_json). Raw payloads are NULL unless captured. Unreported tokens/cost are NULL, never guessed. Needs \"Let agents read threads in other projects\" on. ",
+        "This computer's store only (`machine`; `other_machines` lists the rest): for one, run `rc data query \"<sql>\"` there with run_machine_command. Harnesses run outside RustCode are never recorded."
     ),
     arguments: r#"{"sql": "SELECT tool_name, COUNT(*) FROM tool_calls WHERE success = 0 GROUP BY 1 ORDER BY 2 DESC", "limit": 50}"#,
     handler: orchestration_unavailable,
@@ -1030,6 +1039,38 @@ pub const MANAGE_QUEUE: Tool = Tool {
                 "machine": {"type": "string"}
             },
             "required": ["session_id", "action"],
+            "additionalProperties": false
+        })
+    },
+    capabilities: &[ToolCapability::UserInteraction],
+    safety: ToolSafety::Interactive,
+};
+
+pub const THREAD_TODOS: Tool = Tool {
+    name: crate::orchestration::THREAD_TODOS,
+    description: "Read a thread's to-dos. Omit thread_id for your own thread, or pass the target thread's id and its machine from list_machines if remote. Omit todos to read. Pass the entire ordered todos array to replace the list, or [] to clear it. Only the built-in RustCode harness supports replacements. External harnesses expose the latest plan they reported.",
+    arguments: r#"{"session_id":"thread-id"}"#,
+    handler: orchestration_unavailable,
+    requires_confirmation: false,
+    schema: || {
+        serde_json::json!({
+            "type": "object",
+            "properties": {
+                "session_id": {"type": "string", "description": "Thread id. Omit for the calling thread."},
+                "machine": {"type": "string", "description": "A paired machine's id or name."},
+                "todos": {"type": "array", "description": "The complete replacement list. Omit to read.", "items": {
+                    "type": "object",
+                    "properties": {
+                        "id": {"type": "string"},
+                        "content": {"type": "string", "minLength": 1},
+                        "status": {"type": "string", "enum": crate::app::TODO_STATUSES},
+                        "priority": {"type": "string", "enum": crate::app::TODO_PRIORITIES},
+                        "blocked_reason": {"type": "string"}
+                    },
+                    "required": ["content"],
+                    "additionalProperties": false
+                }}
+            },
             "additionalProperties": false
         })
     },

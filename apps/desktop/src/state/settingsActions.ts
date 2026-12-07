@@ -10,6 +10,7 @@ import {
   commandHint,
   type KeyEventLike,
 } from "../lib/keys";
+import { clampNotifySoundVolume, type NotifySoundTone, parseNotifySoundTone } from "../lib/notifySound";
 import type { AppState } from "./appState";
 import { SETTINGS_DEFAULTS, STORAGE, store, stored } from "./appState";
 import { HEADER_BUTTON_IDS, type HeaderButtonId } from "./headerButtons";
@@ -22,7 +23,7 @@ import {
   MIN_DELEGATES_TOTAL,
   WAKE_BATCH_MAX_S,
 } from "./orchestration";
-import { parseRecapMinutes, pruneSeen } from "./recap";
+import { type OpenRecap, parseRecapMinutes, pruneSeen, recapAfterMessages } from "./recap";
 import { useApp } from "./store";
 
 const get = () => useApp.getState();
@@ -45,8 +46,25 @@ export function setNotificationsBackgroundOnly(on: boolean) {
   store(STORAGE.notificationsBackgroundOnly, on ? "1" : "0");
 }
 
+export function setNotificationSound(on: boolean) {
+  set({ notificationSound: on });
+  store(STORAGE.notificationSound, on ? "1" : "0");
+}
+
+export function setNotificationSoundTone(tone: NotifySoundTone) {
+  const kept = parseNotifySoundTone(tone);
+  set({ notificationSoundTone: kept });
+  store(STORAGE.notificationSoundTone, kept);
+}
+
+export function setNotificationSoundVolume(volume: number) {
+  const kept = clampNotifySoundVolume(volume);
+  set({ notificationSoundVolume: kept });
+  store(STORAGE.notificationSoundVolume, String(kept));
+}
+
 export function setChatRecaps(on: boolean) {
-  set({ chatRecaps: on, ...(on ? {} : { chatRecap: null }) });
+  set({ chatRecaps: on, ...(on ? {} : { recaps: {} }) });
   store(STORAGE.chatRecaps, on ? "1" : "0");
 }
 
@@ -56,14 +74,25 @@ export function setRecapMinutes(minutes: number) {
   store(STORAGE.recapMinutes, String(kept));
 }
 
-/** A return to a chat after a long enough gap: its recap, from when it was last seen. */
-export function openChatRecap(threadId: string, since: number) {
-  set({ chatRecap: { threadId, since } });
+/** A return to a chat after a long enough quiet: its recap, from when it went quiet. */
+export function openChatRecap(threadId: string, since: number, messages?: number) {
+  set((s) => ({ recaps: { ...s.recaps, [threadId]: { since, messages } } }));
 }
 
-/** Puts the chat's recap away until the next return after a gap. */
-export function dismissChatRecap() {
-  set({ chatRecap: null });
+/** Counts each open recap's messages once its chat has loaded, and closes one when more arrive. */
+export function settleRecaps(counts: (threadId: string) => number | undefined) {
+  set((s) => {
+    let next: Record<string, OpenRecap> | undefined;
+    for (const [id, recap] of Object.entries(s.recaps)) {
+      const count = counts(id);
+      const kept = recapAfterMessages(recap, count);
+      if (kept === recap) continue;
+      next ??= { ...s.recaps };
+      if (kept) next[id] = kept;
+      else delete next[id];
+    }
+    return next ? { recaps: next } : s;
+  });
 }
 
 /** When each chat was last on screen, from app storage. */

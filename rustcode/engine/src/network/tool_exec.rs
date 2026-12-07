@@ -27,7 +27,7 @@ mod result;
 pub(crate) use preview::extract_diff_block;
 pub(crate) use preview::{
     capture_text_mutation_before, final_tool_diff, finish_text_mutation_diff, get_diff_preview,
-    get_tool_project_root, tool_result_precludes_preview_fallback,
+    get_tool_project_root, get_tool_project_root_in, tool_result_precludes_preview_fallback,
 };
 pub(crate) use result::{
     bounded_tool_result_history_message, compact_replayed_read_result, finalize_tool_result,
@@ -310,13 +310,19 @@ pub(crate) async fn confirm_and_execute(
         args,
         display_name,
         bypass_confirm,
-        workspace_root,
+        workspace_root.clone(),
         live_key,
         None,
     )
     .await;
 
-    let sandbox_mode = { state.lock().await.effective_sandbox_mode() };
+    let (sandbox_mode, effective_root) = {
+        let s = state.lock().await;
+        (
+            s.effective_sandbox_mode(),
+            workspace_root.or_else(|| s.effective_workspace_root()),
+        )
+    };
     // Standalone subagent calls have no batch-level compiler check.
     if matches!(
         name,
@@ -327,7 +333,7 @@ pub(crate) async fn confirm_and_execute(
             | "move_file"
             | "copy_file"
     ) && result.success
-        && let Some(cwd) = get_tool_project_root(name, args)
+        && let Some(cwd) = get_tool_project_root_in(name, args, effective_root.as_deref())
         && let Some(errors) = run_compiler_check(&cwd, cancel_token, sandbox_mode).await
     {
         append_standalone_compiler_result(&mut result, &errors);
@@ -1498,12 +1504,6 @@ async fn execute_tool_batch_validated(
                     None,
                     std::time::Duration::ZERO,
                 )
-            } else if name_clone == crate::desktop_control::TOOL_NAME {
-                (
-                    crate::desktop_control::execute(&state_clone, &cancel_token_clone, &args_clone).await,
-                    None,
-                    std::time::Duration::ZERO,
-                )
             } else if name_clone == crate::smart_ui::PREVIEW_TOOL_NAME {
                 // Rendered offscreen by the app; no side effects, no approval.
                 (
@@ -1570,6 +1570,31 @@ async fn execute_tool_batch_validated(
                         .cloned(),
                 )
                 .await
+            };
+            let execution = if matches!(name_clone.as_str(), "browser_screenshot" | "computer_screenshot")
+                && execution.success
+            {
+                let (output, image) = crate::computer_use::attach_screenshot(
+                    &execution.content,
+                    crate::controller::save_image_attachment,
+                );
+                if let Some(path) = image {
+                    state_clone.lock().await.pending_preview_images.push(path);
+                }
+                output
+            } else if crate::computer_use::after::carries_image(&name_clone)
+                && execution.success
+                && let Some((text, image)) = crate::computer_use::after::split_and_save(
+                    &execution.content,
+                    crate::controller::save_image_attachment,
+                )
+            {
+                if let Some(path) = image {
+                    state_clone.lock().await.pending_preview_images.push(path);
+                }
+                rustcode_tools::ToolExecutionOutput::success(text)
+            } else {
+                execution
             };
 
             {

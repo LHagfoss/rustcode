@@ -1219,6 +1219,8 @@ const ALLOWED_EVENT_FIELDS: &[(&str, &[&str])] = &[
         ],
     ),
     ("harness.resumed", &["harness", "native_session_id"]),
+    ("harness.orphan_reaped", &["harness"]),
+    ("history.write_failed", &["error_kind"]),
     ("shell_env.probe", &["outcome", "duration_ms", "phase"]),
     (
         "harness.turn_silent",
@@ -1255,6 +1257,10 @@ const ALLOWED_EVENT_FIELDS: &[(&str, &[&str])] = &[
             "to_model",
             "reason",
         ],
+    ),
+    (
+        "computer_use.action",
+        &["tool", "app", "outcome", "remote_machine", "screenshot"],
     ),
     (
         "thread.wake",

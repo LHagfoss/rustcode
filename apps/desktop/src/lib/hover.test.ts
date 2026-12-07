@@ -9,6 +9,7 @@ import {
   HOVER_SWITCH_MS,
   type HoverTiming,
   HoverTips,
+  scrollMovesTarget,
   tipTrack,
 } from "./hover";
 
@@ -133,6 +134,22 @@ describe("hover tip timing", () => {
     expect(store.isOpen(a)).toBe(false);
   });
 
+  test("a surface opening over everything puts out the open tip and the one still waiting", () => {
+    const { store, time } = tips();
+    store.enter(a);
+    time.advance(HOVER_OPEN_MS);
+    store.dismissAll();
+    expect(store.isOpen(a)).toBe(false);
+
+    store.leave(a);
+    time.advance(HOVER_SWITCH_MS * 2);
+    store.enter(b);
+    store.dismissAll();
+    time.advance(HOVER_OPEN_MS * 2);
+    expect(store.isOpen(b)).toBe(false);
+    expect(store.isArmed(b)).toBe(false);
+  });
+
   test("a target that goes away leaves no tip behind, and its neighbours still hand over", () => {
     const { store, time } = tips();
     store.enter(a);
@@ -156,5 +173,65 @@ describe("hover tip timing", () => {
     expect(cards.isOpen(a)).toBe(true);
     // The tracks the hook hands out are two, not one.
     expect(tipTrack("tooltip")).not.toBe(tipTrack("card"));
+  });
+
+  test("per-tip subscriptions notify only the tips whose open state changed", () => {
+    const { store, time } = tips();
+    const c = Symbol("c");
+    const hits = { a: 0, b: 0, c: 0 };
+    store.subscribeTip(a, () => {
+      hits.a += 1;
+    });
+    store.subscribeTip(b, () => {
+      hits.b += 1;
+    });
+    store.subscribeTip(c, () => {
+      hits.c += 1;
+    });
+    store.enter(a);
+    time.advance(HOVER_OPEN_MS);
+    expect(hits).toEqual({ a: 1, b: 0, c: 0 });
+    store.enter(b);
+    expect(hits).toEqual({ a: 2, b: 1, c: 0 });
+    store.dismiss(b);
+    expect(hits).toEqual({ a: 2, b: 2, c: 0 });
+  });
+
+  test("scroll dismissal cancels a waiting tip whose trigger moved, but ignores a stale scroll that did not move it", () => {
+    const { store, time } = tips();
+    let top = 100;
+    const target = { getBoundingClientRect: () => ({ top, left: 20 }) } as unknown as Element;
+    const holder = { contains: (node: unknown) => node === target } as unknown as EventTarget;
+    const elsewhere = { contains: () => false } as unknown as EventTarget;
+    store.enter(a, target);
+    time.advance(HOVER_OPEN_MS / 2);
+    store.dismissOnScroll(elsewhere);
+    expect(store.isArmed(a)).toBe(true);
+    store.dismissOnScroll(holder);
+    expect(store.isArmed(a)).toBe(true);
+    top = 124;
+    store.dismissOnScroll(holder);
+    expect(store.isArmed(a)).toBe(false);
+    time.advance(HOVER_OPEN_MS * 2);
+    expect(store.isOpen(a)).toBe(false);
+  });
+});
+
+describe("scroll dismissal", () => {
+  const target = {};
+  const holder = { contains: (node: unknown) => node === target };
+  const elsewhere = { contains: () => false };
+
+  test("a scroller that holds the target, or the page, puts the tip out", () => {
+    expect(scrollMovesTarget(holder as unknown as EventTarget, target)).toBe(true);
+    expect(scrollMovesTarget(null, target)).toBe(true);
+  });
+
+  test("a streaming transcript or the card's own list scrolling keeps the tip", () => {
+    expect(scrollMovesTarget(elsewhere as unknown as EventTarget, target)).toBe(false);
+  });
+
+  test("a tip whose target is not known yet still closes on any scroll", () => {
+    expect(scrollMovesTarget(elsewhere as unknown as EventTarget, null)).toBe(true);
   });
 });

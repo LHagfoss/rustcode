@@ -14,8 +14,11 @@
 //! The existing `rustcode serve` transport (`crate::serve`) is unrelated and
 //! unchanged.
 
+pub mod access;
 mod acp_relay;
 pub(crate) use acp_relay::serve_browser;
+pub mod hub_acp;
+pub(crate) use hub_acp::serve_browser_member;
 pub mod address;
 pub mod command;
 pub mod connect;
@@ -28,8 +31,10 @@ pub mod gateway;
 pub mod handshake;
 pub mod host;
 pub mod hub_link;
+pub mod idle;
 pub mod lifecycle;
 pub mod local_socket;
+pub mod noise;
 pub mod orphan;
 pub mod owner_client;
 pub mod owner_ipc;
@@ -37,6 +42,7 @@ pub mod pairing;
 pub mod pairing_watch;
 pub mod qr;
 pub mod router;
+pub mod sealed;
 pub mod service;
 pub mod session_registry;
 pub mod tls;

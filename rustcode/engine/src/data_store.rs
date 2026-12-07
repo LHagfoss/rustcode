@@ -35,12 +35,25 @@ use rusqlite::{
 use serde_json::{Value, json};
 
 mod migrations;
+mod queries;
 pub mod redact;
 use migrations::MIGRATIONS;
 mod links;
 pub use links::*;
 mod receipts;
+pub mod run_usage;
+mod shared;
 pub use receipts::*;
+pub use shared::Store;
+mod activity;
+mod outcomes;
+pub mod pricing;
+mod telemetry;
+pub(crate) mod turn_stats;
+pub mod usage_norm;
+pub use activity::*;
+pub use outcomes::*;
+pub use telemetry::*;
 
 /// In the configuration directory, beside `index.sqlite`.
 pub const DATA_FILE: &str = "data.sqlite";
@@ -203,10 +216,16 @@ pub struct TurnRow {
     pub finished_at: Option<String>,
     pub harness: Option<String>,
     pub model: Option<String>,
+    /// The model the caller asked for, when it differs from the one the
+    /// harness reports it ran (`model`).
+    pub requested_model: Option<String>,
     pub input_tokens: Option<i64>,
     pub output_tokens: Option<i64>,
     pub cached_tokens: Option<i64>,
     pub cache_write_tokens: Option<i64>,
+    /// The reasoning share of `output_tokens`, when the provider splits one
+    /// out. NULL where it does not say, which is not the same as none.
+    pub reasoning_tokens: Option<i64>,
     pub cost_usd: Option<f64>,
     pub status: String,
     /// Wall time of the whole turn, when the caller measured it.
@@ -263,10 +282,14 @@ pub enum GroupBy {
     Day,
     Project,
     Thread,
+    Account,
+    Machine,
 }
 
 impl GroupBy {
-    pub const ALL: [&'static str; 5] = ["harness", "model", "day", "project", "thread"];
+    pub const ALL: [&'static str; 7] = [
+        "harness", "model", "day", "project", "thread", "account", "machine",
+    ];
 
     pub fn parse(name: &str) -> Option<Self> {
         match name.trim().to_ascii_lowercase().as_str() {
@@ -275,6 +298,8 @@ impl GroupBy {
             "day" => Some(Self::Day),
             "project" => Some(Self::Project),
             "thread" => Some(Self::Thread),
+            "account" => Some(Self::Account),
+            "machine" => Some(Self::Machine),
             _ => None,
         }
     }
@@ -286,6 +311,8 @@ impl GroupBy {
             Self::Day => "day",
             Self::Project => "project",
             Self::Thread => "thread",
+            Self::Account => "account",
+            Self::Machine => "machine",
         }
     }
 }
@@ -311,60 +338,39 @@ pub fn parse_since(value: &str) -> Result<String, String> {
 /// Tokens and reported cost over `turns`, grouped as asked, for `thread_usage`.
 /// Read-only, like [`query`], and bounded to [`MAX_ROWS`] groups. A cost is
 /// only ever the USD a harness reported: nothing here prices a request.
+/// Days start at `utc_offset_minutes` east of UTC; zero keeps UTC days.
 pub fn usage(
     since: Option<&str>,
     group_by: GroupBy,
     project: Option<&str>,
+    utc_offset_minutes: i32,
 ) -> Result<Value, String> {
     let path = data_path().ok_or_else(|| "no config directory".to_owned())?;
-    usage_at(&path, since, group_by, project)
+    usage_in(&path, since, group_by, project, utc_offset_minutes)
 }
 
-/// [`usage`] against one store file, so a test can read a temporary one.
+/// [`usage`] against one store file in UTC days, for a test or a peer.
 pub fn usage_at(
     path: &Path,
     since: Option<&str>,
     group_by: GroupBy,
     project: Option<&str>,
 ) -> Result<Value, String> {
-    // The key column is the one grouped on, so a row says what it is.
-    let (key, group) = match group_by {
-        GroupBy::Harness => ("COALESCE(t.harness, 'unknown') AS harness", "1"),
-        GroupBy::Model => (
-            "COALESCE(t.harness, 'unknown') AS harness, names.model AS model, \
-             json_group_array(DISTINCT t.model) AS raw_models",
-            "1, 2",
-        ),
-        GroupBy::Day => ("date(t.started_at) AS day", "1"),
-        GroupBy::Project => ("COALESCE(th.project, th.cwd, '') AS project", "1"),
-        // A thread's display harness may be its latest one, but pricing needs
-        // the pair its turns actually ran. `model`/`model_harness` are present
-        // only when every turn shared one harness and model; otherwise a row
-        // with no reported cost stays unpriced rather than applying one rate
-        // to another model's turns.
-        GroupBy::Thread => (
-            "t.thread_id AS thread, th.title AS title, \
-             COALESCE(th.project, th.cwd, '') AS project, COALESCE(th.harness, t.harness) AS harness, \
-             CASE WHEN COUNT(DISTINCT COALESCE(t.harness, '') || '/' || COALESCE(t.model, '')) = 1 \
-                  THEN MAX(t.model) END AS model, \
-             CASE WHEN COUNT(DISTINCT COALESCE(t.harness, '') || '/' || COALESCE(t.model, '')) = 1 \
-                  THEN MAX(t.harness) END AS model_harness, \
-             th.parent_id AS parent_id, th.parent_title AS parent_title",
-            "1",
-        ),
-    };
-    // Resolve provider namespaces only for grouping; turns keep the harness's
-    // exact reported model. Never guess what an old `default` alias meant.
-    let model_names = if group_by == GroupBy::Model {
-        "WITH RECURSIVE names(raw, model) AS (
-         SELECT DISTINCT COALESCE(model, ''), COALESCE(model, '') FROM turns
-         UNION ALL SELECT raw, substr(model, instr(model, '/') + 1) FROM names
-         WHERE instr(model, '/') > 0) "
-    } else {
-        ""
-    };
+    usage_in(path, since, group_by, project, 0)
+}
+
+/// [`usage_at`] with days at `utc_offset_minutes` east of UTC.
+pub fn usage_in(
+    path: &Path,
+    since: Option<&str>,
+    group_by: GroupBy,
+    project: Option<&str>,
+    utc_offset_minutes: i32,
+) -> Result<Value, String> {
+    let offset = crate::usage_days::clamp(utc_offset_minutes);
+    let (key, group) = key_columns(offset, group_by);
     let mut sql = format!(
-        "{model_names}SELECT {key}, \
+        "SELECT {key}, \
                 SUM(t.input_tokens) AS input_tokens, SUM(t.output_tokens) AS output_tokens, \
                 SUM(t.cached_tokens) AS cached_tokens, \
                 SUM(t.cache_write_tokens) AS cache_write_tokens, SUM(t.cost_usd) AS cost_usd, \
@@ -382,19 +388,15 @@ pub fn usage_at(
                     AS turns_without_cached_tokens, \
                 SUM(CASE WHEN t.cache_write_tokens IS NULL THEN 1 ELSE 0 END) \
                     AS turns_without_cache_write_tokens, \
-                SUM(CASE WHEN t.cost_usd IS NULL THEN 1 ELSE 0 END) AS turns_without_cost \
+                SUM(CASE WHEN t.cost_usd IS NULL THEN 1 ELSE 0 END) AS turns_without_cost, \
+                MAX(t.duration_ms) AS longest_turn_ms \
          FROM turns t LEFT JOIN threads th ON th.id = t.thread_id"
     );
-    if group_by == GroupBy::Model {
-        sql.push_str(
-            " JOIN names ON names.raw = COALESCE(t.model, '') AND instr(names.model, '/') = 0",
-        );
-    }
+    sql = format!("{}{sql}", model_names_cte(group_by));
+    sql.push_str(model_join(group_by));
     let mut filters: Vec<String> = Vec::new();
     if let Some(since) = since.filter(|since| !since.trim().is_empty()) {
-        // RFC 3339 in UTC sorts by string, so a day or a month both work and
-        // the column's index still can.
-        filters.push(format!("t.started_at >= '{}'", since.replace('\'', "")));
+        filters.push(crate::usage_days::since_filter(since, offset));
     }
     if let Some(project) = project.filter(|project| !project.trim().is_empty()) {
         filters.push(format!(
@@ -460,13 +462,73 @@ pub fn usage_at(
     }))
 }
 
+/// The key columns `thread_usage` groups on, so a row says what it is, and the
+/// `GROUP BY` numbers that make them one row.
+fn key_columns(offset: i32, group_by: GroupBy) -> (String, &'static str) {
+    match group_by {
+        GroupBy::Harness => ("COALESCE(t.harness, 'unknown') AS harness".to_owned(), "1"),
+        GroupBy::Model => (
+            "COALESCE(t.harness, 'unknown') AS harness, names.model AS model, \
+             json_group_array(DISTINCT t.model) AS raw_models"
+                .to_owned(),
+            "1, 2",
+        ),
+        GroupBy::Day => (crate::usage_days::day_key(offset), "1"),
+        GroupBy::Project => ("COALESCE(th.project, th.cwd, '') AS project".to_owned(), "1"),
+        GroupBy::Account => ("COALESCE(t.account, '') AS account".to_owned(), "1"),
+        GroupBy::Machine => ("COALESCE(t.machine, '') AS machine".to_owned(), "1"),
+        GroupBy::Thread => (
+            "t.thread_id AS thread, th.title AS title, \
+             COALESCE(th.project, th.cwd, '') AS project, COALESCE(th.harness, t.harness) AS harness, \
+             CASE WHEN COUNT(DISTINCT COALESCE(t.harness, '') || '/' || COALESCE(t.model, '')) = 1 \
+                  THEN MAX(t.model) END AS model, \
+             CASE WHEN COUNT(DISTINCT COALESCE(t.harness, '') || '/' || COALESCE(t.model, '')) = 1 \
+                  THEN MAX(t.harness) END AS model_harness, \
+             th.parent_id AS parent_id, th.parent_title AS parent_title"
+                .to_owned(),
+            "1",
+        ),
+    }
+}
+
+/// Provider namespaces, resolved only for grouping: turns keep the harness's
+/// exact reported model, and an old `default` alias is never guessed at.
+fn model_names_cte(group_by: GroupBy) -> &'static str {
+    if group_by == GroupBy::Model {
+        "WITH RECURSIVE names(raw, model) AS (
+         SELECT DISTINCT COALESCE(model, ''), COALESCE(model, '') FROM turns
+         UNION ALL SELECT raw, substr(model, instr(model, '/') + 1) FROM names
+         WHERE instr(model, '/') > 0) "
+    } else {
+        ""
+    }
+}
+
+/// The join [`model_names_cte`] needs, empty for every other grouping.
+fn model_join(group_by: GroupBy) -> &'static str {
+    if group_by == GroupBy::Model {
+        " JOIN names ON names.raw = COALESCE(t.model, '') AND instr(names.model, '/') = 0"
+    } else {
+        ""
+    }
+}
+
 pub fn data_path() -> Option<PathBuf> {
     crate::config::get_config_dir().map(|dir| dir.join(DATA_FILE))
 }
 
 /// Opens (creating and migrating) the store. Used by writers and by the CLI's
-/// one-time backfill; reads use [`query`] instead.
-pub fn open(path: &Path) -> Result<Connection, String> {
+/// one-time backfill; reads use [`query`] instead. The user's own store
+/// reuses one connection ([`shared`]).
+pub fn open(path: &Path) -> Result<Store, String> {
+    let store = shared::connect(path, data_path().as_deref(), open_connection)?;
+    // Retention is checked here rather than after every write: every writer
+    // opens the store, and the pass itself runs at most once an hour.
+    maybe_prune(&store);
+    Ok(store)
+}
+
+fn open_connection(path: &Path) -> Result<Connection, String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
@@ -477,9 +539,6 @@ pub fn open(path: &Path) -> Result<Connection, String> {
         )
         .map_err(|error| error.to_string())?;
     migrate(&connection)?;
-    // Retention is checked here rather than after every write: every writer
-    // opens the store, and the pass itself runs at most once an hour.
-    maybe_prune(&connection);
     Ok(connection)
 }
 
@@ -650,8 +709,7 @@ fn stored_cursor(
         Option<f64>,
     )> = connection
         .query_row(
-            "SELECT input_tokens, output_tokens, cached_tokens, cache_write_tokens, cost_usd
-                 FROM usage_cursors WHERE thread_id = ?1 AND harness = ?2 AND series = ?3",
+            queries::STORED_CURSOR_SQL,
             params![thread_id, harness, series],
             |row| {
                 Ok((
@@ -682,11 +740,9 @@ fn stored_cursor(
 /// Whether any series of this thread and harness has a cursor.
 fn has_cursor(connection: &Connection, thread_id: &str, harness: &str) -> Result<bool, String> {
     connection
-        .query_row(
-            "SELECT 1 FROM usage_cursors WHERE thread_id = ?1 AND harness = ?2 LIMIT 1",
-            params![thread_id, harness],
-            |_| Ok(()),
-        )
+        .query_row(queries::HAS_CURSOR_SQL, params![thread_id, harness], |_| {
+            Ok(())
+        })
         .optional()
         .map(|found| found.is_some())
         .map_err(|error| error.to_string())
@@ -852,10 +908,7 @@ pub fn recorded(
 ) -> Result<SessionUsage, String> {
     connection
         .query_row(
-            "SELECT COALESCE(SUM(input_tokens), 0), COALESCE(SUM(output_tokens), 0),
-                    COALESCE(SUM(cached_tokens), 0), COALESCE(SUM(cache_write_tokens), 0),
-                    COALESCE(SUM(cost_usd), 0.0), COUNT(*)
-             FROM turns WHERE thread_id = ?1 AND harness = ?2",
+            queries::RECORDED_TURNS_SQL,
             params![thread_id, harness],
             |row| {
                 let input: i64 = row.get(0)?;
@@ -884,10 +937,7 @@ pub fn recorded(
 
 fn remove_backfill(connection: &Connection, thread_id: &str) -> Result<(), String> {
     connection
-        .execute(
-            "DELETE FROM turns WHERE thread_id = ?1 AND status = 'backfill'",
-            [thread_id],
-        )
+        .execute(queries::REMOVE_BACKFILL_TURNS_SQL, [thread_id])
         .map_err(|error| error.to_string())?;
     Ok(())
 }
@@ -913,9 +963,10 @@ fn write_turn_in(transaction: &Connection, turn: &TurnRow) -> Result<(), String>
                     cost_usd, tool_calls, status, duration_ms, time_to_first_token_ms,
                     model_time_ms, tool_time_ms, context_tokens, context_window, stop_reason,
                     effort, account, machine, rustcode_version, diff_files, diff_added,
-                    diff_removed, error_kind)
+                    diff_removed, error_kind, reasoning_tokens, requested_model)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,
-                     ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27)
+                     ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27,
+                     ?28, ?29)
              ON CONFLICT(thread_id, started_at) DO UPDATE SET
                 finished_at = excluded.finished_at,
                 harness = COALESCE(excluded.harness, turns.harness),
@@ -924,6 +975,8 @@ fn write_turn_in(transaction: &Connection, turn: &TurnRow) -> Result<(), String>
                 output_tokens = excluded.output_tokens,
                 cached_tokens = excluded.cached_tokens,
                 cache_write_tokens = excluded.cache_write_tokens,
+                reasoning_tokens = COALESCE(excluded.reasoning_tokens, turns.reasoning_tokens),
+                requested_model = COALESCE(excluded.requested_model, turns.requested_model),
                 cost_usd = excluded.cost_usd,
                 tool_calls = excluded.tool_calls,
                 status = excluded.status,
@@ -971,6 +1024,8 @@ fn write_turn_in(transaction: &Connection, turn: &TurnRow) -> Result<(), String>
                 turn.diff_added,
                 turn.diff_removed,
                 turn.error_kind,
+                turn.reasoning_tokens,
+                turn.requested_model,
             ],
         )
         .map_err(|error| error.to_string())?;
@@ -991,7 +1046,7 @@ fn write_turn_in(transaction: &Connection, turn: &TurnRow) -> Result<(), String>
         .map_err(|error| error.to_string())?;
     let turn_id: i64 = transaction
         .query_row(
-            "SELECT id FROM turns WHERE thread_id = ?1 AND started_at = ?2",
+            queries::TURN_ID_BY_KEY_SQL,
             params![turn.thread_id, turn.started_at],
             |row| row.get(0),
         )
@@ -999,7 +1054,7 @@ fn write_turn_in(transaction: &Connection, turn: &TurnRow) -> Result<(), String>
     // A re-recorded turn (a retried write) replaces its calls instead of
     // adding a second copy.
     transaction
-        .execute("DELETE FROM tool_calls WHERE turn_id = ?1", [turn_id])
+        .execute(queries::DELETE_TURN_TOOL_CALLS_SQL, [turn_id])
         .map_err(|error| error.to_string())?;
     for call in &turn.tool_calls {
         let mcp_server = call
@@ -1048,328 +1103,6 @@ fn ensure_thread(connection: &Connection, thread_id: &str) -> Result<(), String>
         .execute(
             "INSERT INTO threads (id) VALUES (?1) ON CONFLICT(id) DO NOTHING",
             [thread_id],
-        )
-        .map(|_| ())
-        .map_err(|error| error.to_string())
-}
-
-/// What a thread's work ended as: its branch and the commit it stood on, kept
-/// when its worktree is removed so the code can be found in git afterwards.
-pub fn record_thread_outcome(thread_id: &str, branch: &str, final_commit: &str) {
-    if thread_id.trim().is_empty() || rustcode_session::is_scratch_session_id(thread_id) {
-        return;
-    }
-    let Some(path) = data_path() else { return };
-    if let Err(error) = record_thread_outcome_at(&path, thread_id, branch, final_commit) {
-        crate::dbg_log!("data store: outcome of {thread_id} not recorded: {error}");
-    }
-}
-
-pub fn record_thread_outcome_at(
-    path: &Path,
-    thread_id: &str,
-    branch: &str,
-    final_commit: &str,
-) -> Result<(), String> {
-    let connection = open(path)?;
-    ensure_thread(&connection, thread_id)?;
-    connection
-        .execute(
-            "UPDATE threads SET branch = COALESCE(NULLIF(?2, ''), branch),
-                    final_commit = COALESCE(NULLIF(?3, ''), final_commit)
-             WHERE id = ?1",
-            params![thread_id, branch, final_commit],
-        )
-        .map(|_| ())
-        .map_err(|error| error.to_string())
-}
-
-/// The pull request a thread's branch is in, as the watch last read it.
-/// `state` is `open`, `closed` or `merged`; a merged pull request's head is
-/// the thread's final commit.
-pub fn record_thread_pull_request_at(
-    path: &Path,
-    thread_id: &str,
-    url: &str,
-    state: &str,
-    head: &str,
-) -> Result<(), String> {
-    let connection = open(path)?;
-    ensure_thread(&connection, thread_id)?;
-    update_thread_pull_request(&connection, thread_id, url, state, head)
-}
-
-fn update_thread_pull_request(
-    connection: &Connection,
-    thread_id: &str,
-    url: &str,
-    state: &str,
-    head: &str,
-) -> Result<(), String> {
-    let merged_head = if state == "merged" { head } else { "" };
-    connection
-        .execute(
-            "UPDATE threads SET pull_request = ?2, pull_request_state = ?3,
-                    final_commit = COALESCE(NULLIF(?4, ''), final_commit)
-             WHERE id = ?1",
-            params![thread_id, url, state, merged_head],
-        )
-        .map(|_| ())
-        .map_err(|error| error.to_string())
-}
-
-/// What one read of a thread's linked pull request showed (#3907): enough to
-/// count its failed CI runs and fix rounds and to see it merge, close or be
-/// reverted. Nothing here is a guess; a field GitHub did not answer is empty.
-#[derive(Debug, Clone, Default)]
-pub struct PullRequestOutcome {
-    pub url: String,
-    pub number: u64,
-    pub title: String,
-    /// `open`, `closed` or `merged`.
-    pub state: String,
-    /// The head commit the checks ran on.
-    pub head: String,
-    /// Whether a check on `head` failed.
-    pub checks_failed: bool,
-    pub merged_at: Option<String>,
-    pub closed_at: Option<String>,
-    /// The pull request this one reverts, from a `Reverts owner/name#N` body.
-    pub reverts_number: Option<u64>,
-    /// The title this one reverts, from a `Revert "<title>"` title.
-    pub reverts_title: Option<String>,
-}
-
-/// Record a linked pull request on its thread: the `threads` columns and its
-/// `thread_outcomes` row.
-pub fn record_pull_request(thread_id: &str, outcome: &PullRequestOutcome) {
-    if thread_id.trim().is_empty()
-        || outcome.url.trim().is_empty()
-        || rustcode_session::is_scratch_session_id(thread_id)
-    {
-        return;
-    }
-    let Some(path) = data_path() else { return };
-    let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
-    if let Err(error) = record_pull_request_at(&path, thread_id, outcome, &now) {
-        crate::dbg_log!("data store: pull request outcome of {thread_id} not recorded: {error}");
-    }
-}
-
-/// `owner/name` of a pull request URL such as
-/// `https://github.com/owner/name/pull/12`.
-pub fn pull_request_repository(url: &str) -> Option<String> {
-    let path = url.split_once("://").map_or(url, |(_, rest)| rest);
-    let parts: Vec<&str> = path.split('/').collect();
-    let pull = parts.iter().position(|part| *part == "pull")?;
-    (pull >= 2 && !parts[pull - 2].is_empty() && !parts[pull - 1].is_empty())
-        .then(|| format!("{}/{}", parts[pull - 2], parts[pull - 1]))
-}
-
-/// [`record_pull_request`] against one store file, at `now`. A new head after
-/// the first one seen is a fix round; a head whose checks failed is one CI
-/// failure, however many reads see it.
-pub fn record_pull_request_at(
-    path: &Path,
-    thread_id: &str,
-    outcome: &PullRequestOutcome,
-    now: &str,
-) -> Result<(), String> {
-    let connection = open(path)?;
-    ensure_thread(&connection, thread_id)?;
-    update_thread_pull_request(
-        &connection,
-        thread_id,
-        &outcome.url,
-        &outcome.state,
-        &outcome.head,
-    )?;
-    let Some(repo) = pull_request_repository(&outcome.url) else {
-        return Ok(());
-    };
-    if outcome.number == 0 {
-        return Ok(());
-    }
-    let number = outcome.number as i64;
-    type Previous = (Option<String>, Option<String>, Option<i64>, Option<i64>);
-    let previous: Option<Previous> = connection
-        .query_row(
-            "SELECT head, failed_head, ci_failures, fix_rounds FROM thread_outcomes
-             WHERE thread_id = ?1 AND repo = ?2 AND pr_number = ?3",
-            params![thread_id, repo, number],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
-        )
-        .optional()
-        .map_err(|error| error.to_string())?;
-    let head = outcome.head.trim();
-    let failed_now = outcome.checks_failed && !head.is_empty();
-    let (ci_failures, fix_rounds, failed_head) = match previous {
-        None => (
-            Some(i64::from(failed_now)),
-            Some(0),
-            failed_now.then(|| head.to_owned()),
-        ),
-        Some((old_head, old_failed, ci_failures, fix_rounds)) => {
-            let pushed = !head.is_empty()
-                && old_head
-                    .as_deref()
-                    .is_some_and(|old| !old.is_empty() && old != head);
-            let new_failure = failed_now && old_failed.as_deref() != Some(head);
-            (
-                ci_failures.map(|count| count + i64::from(new_failure)),
-                fix_rounds.map(|count| count + i64::from(pushed)),
-                if new_failure {
-                    Some(head.to_owned())
-                } else {
-                    old_failed
-                },
-            )
-        }
-    };
-    let merged_at = outcome
-        .merged_at
-        .clone()
-        .filter(|at| !at.is_empty())
-        .or_else(|| (outcome.state == "merged").then(|| now.to_owned()));
-    let closed_at = outcome
-        .closed_at
-        .clone()
-        .filter(|at| !at.is_empty())
-        .or_else(|| (outcome.state != "open").then(|| now.to_owned()));
-    connection
-        .execute(
-            "INSERT INTO thread_outcomes (thread_id, repo, pr_number, url, title, state,
-                    first_seen_at, updated_at, merged_at, closed_at, closed_unmerged,
-                    ci_failures, fix_rounds, head, failed_head)
-             VALUES (?1, ?2, ?3, ?4, NULLIF(?5, ''), ?6, ?7, ?7, ?8, ?9, ?10, ?11, ?12,
-                     NULLIF(?13, ''), ?14)
-             ON CONFLICT(thread_id, repo, pr_number) DO UPDATE SET
-                url = excluded.url,
-                title = COALESCE(excluded.title, title),
-                state = excluded.state,
-                updated_at = excluded.updated_at,
-                merged_at = COALESCE(merged_at, excluded.merged_at),
-                closed_at = COALESCE(closed_at, excluded.closed_at),
-                closed_unmerged = excluded.closed_unmerged,
-                ci_failures = excluded.ci_failures,
-                fix_rounds = excluded.fix_rounds,
-                head = COALESCE(excluded.head, head),
-                failed_head = excluded.failed_head",
-            params![
-                thread_id,
-                repo,
-                number,
-                outcome.url,
-                outcome.title,
-                outcome.state,
-                now,
-                merged_at,
-                closed_at,
-                outcome.state == "closed",
-                ci_failures,
-                fix_rounds,
-                head,
-                failed_head,
-            ],
-        )
-        .map_err(|error| error.to_string())?;
-    // A merged revert marks what it reverted, in the same repository, for
-    // every thread that recorded that pull request.
-    if outcome.state == "merged" {
-        let title = outcome
-            .reverts_title
-            .as_deref()
-            .map(str::trim)
-            .filter(|title| !title.is_empty());
-        if outcome.reverts_number.is_some() || title.is_some() {
-            connection
-                .execute(
-                    "UPDATE thread_outcomes SET reverted = 1, reverted_by = ?2
-                     WHERE repo = ?1 AND pr_number <> ?2 AND state = 'merged'
-                       AND (pr_number = ?3 OR (?4 IS NOT NULL AND title = ?4))",
-                    params![
-                        repo,
-                        number,
-                        outcome.reverts_number.map(|n| n as i64),
-                        title
-                    ],
-                )
-                .map_err(|error| error.to_string())?;
-        }
-    }
-    Ok(())
-}
-
-/// When a thread was settled, or cleared when it is put back to active.
-/// Settling is a status: nothing the thread recorded is removed.
-pub fn record_thread_settled(thread_id: &str, settled: bool) {
-    if thread_id.trim().is_empty() || rustcode_session::is_scratch_session_id(thread_id) {
-        return;
-    }
-    let Some(path) = data_path() else { return };
-    if let Err(error) = record_thread_settled_at(&path, thread_id, settled) {
-        crate::dbg_log!("data store: settling {thread_id} not recorded: {error}");
-    }
-}
-
-pub fn record_thread_settled_at(path: &Path, thread_id: &str, settled: bool) -> Result<(), String> {
-    let connection = open(path)?;
-    ensure_thread(&connection, thread_id)?;
-    let at =
-        settled.then(|| chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
-    connection
-        .execute(
-            "UPDATE threads SET settled_at = ?2 WHERE id = ?1",
-            params![thread_id, at],
-        )
-        .map(|_| ())
-        .map_err(|error| error.to_string())
-}
-
-/// One approval a user was asked for and what they decided. Names the tool and
-/// the decision; never the command, path or arguments it was about.
-#[derive(Debug, Clone, Default)]
-pub struct ApprovalRow {
-    pub thread_id: String,
-    /// `builtin`, `subagent` or `harness`.
-    pub source: String,
-    pub tool_name: Option<String>,
-    pub requested_at: String,
-    pub decided_at: Option<String>,
-    pub wait_ms: Option<i64>,
-    /// `allow_once`, `allow_hour`, `allow_always`, `reject` or `cancelled`.
-    pub decision: String,
-}
-
-pub fn record_approval(row: &ApprovalRow) {
-    if row.thread_id.trim().is_empty() || rustcode_session::is_scratch_session_id(&row.thread_id) {
-        return;
-    }
-    let Some(path) = data_path() else { return };
-    if let Err(error) = record_approval_at(&path, row) {
-        crate::dbg_log!(
-            "data store: approval of {} not recorded: {error}",
-            row.thread_id
-        );
-    }
-}
-
-pub fn record_approval_at(path: &Path, row: &ApprovalRow) -> Result<(), String> {
-    let connection = open(path)?;
-    connection
-        .execute(
-            "INSERT INTO approvals (thread_id, source, tool_name, requested_at, decided_at,
-                    wait_ms, decision)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![
-                row.thread_id,
-                row.source,
-                row.tool_name,
-                row.requested_at,
-                row.decided_at,
-                row.wait_ms,
-                row.decision
-            ],
         )
         .map(|_| ())
         .map_err(|error| error.to_string())
@@ -1671,6 +1404,8 @@ struct CreatedFile {
     created_at_ms: Option<i64>,
     #[serde(default)]
     parent: Option<rustcode_session::SessionParent>,
+    #[serde(default)]
+    title: Option<String>,
 }
 
 #[derive(serde::Deserialize)]
@@ -1717,20 +1452,23 @@ fn facts(dir: &Path) -> FolderFacts {
         .as_ref()
         .and_then(|file| file.cwd.clone())
         .or_else(|| workspace.and_then(|file| file.cwd));
+    let created_at_ms = created.as_ref().and_then(|file| file.created_at_ms);
     let created_at = harness_file
         .as_ref()
         .and_then(|file| file.created_at.clone())
+        .or_else(|| created_at_ms.map(millis_to_rfc3339))
+        .or_else(|| modified_rfc3339(&dir.join("history.json")));
+    let title = harness_file
+        .as_ref()
+        .and_then(|file| file.title.clone())
+        .or_else(|| text_file(&dir.join("title.txt")))
         .or_else(|| {
             created
-                .and_then(|file| file.created_at_ms)
-                .map(millis_to_rfc3339)
-        })
-        .or_else(|| modified_rfc3339(&dir.join("history.json")));
+                .and_then(|f| f.title)
+                .filter(|t| !t.trim().is_empty())
+        });
     FolderFacts {
-        title: harness_file
-            .as_ref()
-            .and_then(|file| file.title.clone())
-            .or_else(|| text_file(&dir.join("title.txt"))),
+        title,
         project: project_of(Some(dir), cwd.as_deref()),
         cwd,
         harness: harness_file
@@ -1996,879 +1734,6 @@ pub fn set_meta(key: &str, value: &str) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
-// ---------------------------------------------------------------- telemetry
-
-/// The most of one provider request or response payload a row keeps. Applied
-/// again at the insert, after redaction, so a caller's mistake cannot write
-/// more than this.
-pub const MAX_PROVIDER_PAYLOAD_BYTES: usize = 64 * 1024;
-
-/// The most of one JSON-RPC message a row keeps.
-pub const MAX_RPC_PAYLOAD_BYTES: usize = 16 * 1024;
-
-/// The most of one `operational_events.fields_json` a row keeps.
-pub const MAX_EVENT_FIELDS_BYTES: usize = 8 * 1024;
-
-/// How long a row keeps its payload. After this the payload columns are set
-/// to NULL and the metadata row stays.
-pub const PAYLOAD_RETENTION_DAYS: i64 = 7;
-
-/// Payloads of streaming deltas and repeated status pings are dropped on
-/// every pass, whatever their age: they are the bulk of the store and carry
-/// no question an agent asks. The metadata row stays.
-pub const NOISE_METHODS: [&str; 2] = [
-    "account/rateLimits/updated",
-    "mcpServer/startupStatus/updated",
-];
-
-/// A streaming row's payload above this size is a raw frame body, not the
-/// `{coalesced, update, bytes}` metadata a recorder writes for a folded chunk
-/// (`harness/rpc_capture.rs`). Only the raw body is noise; the metadata is how
-/// the folded row can be read at all and is kept.
-pub const STREAMED_PAYLOAD_BODY_BYTES: i64 = 512;
-
-/// How long a command receipt stays usable: an orchestration call retried
-/// inside this window is answered from its receipt, and one retried later is
-/// a new call, like one that carried no retry key.
-pub const COMMAND_RECEIPT_RETENTION_DAYS: i64 = 7;
-
-/// The most receipts the store keeps. The oldest go first, so the retry
-/// window is bounded in rows as well as in days.
-pub const COMMAND_RECEIPT_MAX_ROWS: i64 = 10_000;
-
-/// The most of one receipt's recorded result a row keeps: a `start_session`
-/// or `fan_out` answer is a few hundred bytes, so more is a mistake.
-pub const MAX_RECEIPT_RESULT_BYTES: usize = 16 * 1024;
-
-/// What `provider_requests` and `harness_rpc_messages` may hold together in
-/// payload bytes before the oldest payloads are dropped.
-pub const TELEMETRY_MAX_BYTES: i64 = 256 * 1024 * 1024;
-
-/// The `direction` of a message that came from the harness.
-pub const DIRECTION_HARNESS_TO_RUSTCODE: &str = "harness_to_rustcode";
-/// The `direction` of a message RustCode sent to the harness.
-pub const DIRECTION_RUSTCODE_TO_HARNESS: &str = "rustcode_to_harness";
-/// The `message_kind` of a JSON-RPC request.
-pub const KIND_REQUEST: &str = "request";
-/// The `message_kind` of a JSON-RPC response.
-pub const KIND_RESPONSE: &str = "response";
-/// The `message_kind` of a JSON-RPC notification.
-pub const KIND_NOTIFICATION: &str = "notification";
-
-/// `store_meta` key holding when the last pass ran, in Unix seconds.
-const PRUNE_META_KEY: &str = "telemetry_pruned_at";
-const PRUNE_INTERVAL_SECS: i64 = 60 * 60;
-
-/// One compaction of a thread's history, from whichever side ran it.
-///
-/// `trigger` says why (`auto_context`, `manual`, `cache_expiry`,
-/// `harness_auto`); `mode` how (`ai_summary`, `deterministic_record`,
-/// `harness_summary`). Token counts stay `NULL` when the source did not say,
-/// never `0`. `external_id` is the harness's own id for the event, so a
-/// repeated protocol update updates its row instead of adding another one.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct CompactionRow {
-    pub thread_id: String,
-    pub turn_id: Option<String>,
-    pub harness: Option<String>,
-    pub model: Option<String>,
-    pub at: String,
-    pub duration_ms: Option<i64>,
-    pub trigger: String,
-    pub mode: Option<String>,
-    pub tokens_before: Option<i64>,
-    pub tokens_after: Option<i64>,
-    pub messages_before: Option<i64>,
-    pub messages_after: Option<i64>,
-    pub idle_secs_before: Option<i64>,
-    /// How many compactions the session had performed, this one included.
-    pub count: Option<i64>,
-    pub success: bool,
-    pub error_kind: Option<String>,
-    pub external_id: Option<String>,
-    /// Where the record came from: `rustcode`, `codex`, `claude-code`, …
-    pub source: Option<String>,
-}
-
-/// One built-in provider HTTP attempt: what was asked, where, how long it
-/// took, and — only when `capture_provider_payloads` is on — a redacted,
-/// capped copy of the request.
-///
-/// `endpoint_host` and `endpoint_path` are stored without the query or
-/// fragment, which can carry a key. The payload fields are stored as given:
-/// redact them with [`redact::prepare_payload`] before setting them, and the
-/// insert clips them again if they are still over the cap. The insert also
-/// redacts them again, so a caller that forgot cannot write a secret.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct ProviderRequestRow {
-    pub thread_id: String,
-    pub turn_id: Option<String>,
-    /// The request round within the turn, when the caller counts them.
-    pub round: Option<i64>,
-    pub provider: Option<String>,
-    pub model: Option<String>,
-    pub endpoint_host: Option<String>,
-    pub endpoint_path: Option<String>,
-    pub method: Option<String>,
-    /// 1 for the first send, 2 for the first retry, and so on.
-    pub attempt: Option<i64>,
-    pub started_at: String,
-    /// When the response headers arrived, if they did.
-    pub headers_at: Option<String>,
-    pub finished_at: Option<String>,
-    pub latency_ms: Option<i64>,
-    pub status_code: Option<i64>,
-    pub request_bytes: Option<i64>,
-    pub response_bytes: Option<i64>,
-    pub stream_event_count: Option<i64>,
-    pub input_tokens: Option<i64>,
-    pub output_tokens: Option<i64>,
-    pub cached_tokens: Option<i64>,
-    /// A short classification (`timeout`, `http_500`, `stream_failure`), never
-    /// the provider's message text.
-    pub error_kind: Option<String>,
-    pub request_payload_json: Option<String>,
-    /// A summary of the response, not the raw body.
-    pub response_summary_json: Option<String>,
-    /// Set by the clip; a caller that clipped already may set it too.
-    pub payload_truncated: bool,
-}
-
-/// One JSON-RPC message that crossed RustCode's ACP or Codex stdio boundary.
-/// These are harness-to-RustCode protocol messages: an external harness's own
-/// provider HTTP traffic never passes through here.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct RpcMessageRow {
-    pub thread_id: String,
-    pub turn_id: Option<String>,
-    pub harness: Option<String>,
-    /// `acp` or `codex-app-server`, when the caller knows.
-    pub protocol: Option<String>,
-    /// [`DIRECTION_HARNESS_TO_RUSTCODE`] or [`DIRECTION_RUSTCODE_TO_HARNESS`].
-    pub direction: String,
-    /// [`KIND_REQUEST`], [`KIND_RESPONSE`] or [`KIND_NOTIFICATION`].
-    pub message_kind: String,
-    /// The JSON-RPC id as text, so an integer and a string id both fit.
-    pub rpc_id: Option<String>,
-    pub method: Option<String>,
-    pub at: String,
-    /// A request's answer time, when the caller could pair them.
-    pub latency_ms: Option<i64>,
-    pub byte_size: Option<i64>,
-    pub payload_json: Option<String>,
-    pub payload_truncated: bool,
-}
-
-/// One allowlisted operational event, projected for an agent to read.
-///
-/// The sequence is per thread and assigned by the store: it is the cursor a
-/// reader pages with, so it is monotonic even when two writers race.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct OperationalEventRow {
-    pub thread_id: String,
-    pub turn_id: Option<String>,
-    pub event_type: String,
-    pub at: String,
-    /// Safe, bounded fields only: a provider error's text does not belong here.
-    pub fields_json: Option<String>,
-    pub original_bytes: Option<i64>,
-    /// Set by the caller, or by the clip when the fields were too long.
-    pub captured_bytes: Option<i64>,
-    pub payload_truncated: bool,
-}
-
-/// Records one provider attempt. A failure is logged and swallowed: a turn
-/// must not fail because telemetry storage is locked or full.
-pub fn record_provider_request(row: &ProviderRequestRow) {
-    if !wants_row(&row.thread_id, &row.started_at) {
-        return;
-    }
-    let Some(path) = data_path() else { return };
-    if let Err(error) = record_provider_request_at(&path, row) {
-        crate::dbg_log!(
-            "data store: provider request of {} not recorded: {error}",
-            row.thread_id
-        );
-    }
-}
-
-/// [`record_provider_request`] against one store file (tests, backfill).
-pub fn record_provider_request_at(path: &Path, row: &ProviderRequestRow) -> Result<(), String> {
-    let connection = open(path)?;
-    write_provider_request(&connection, row)
-}
-
-fn write_provider_request(connection: &Connection, row: &ProviderRequestRow) -> Result<(), String> {
-    if !wants_row(&row.thread_id, &row.started_at) {
-        return Ok(());
-    }
-    let (request_payload, request_clipped) = capped_payload(
-        row.request_payload_json.as_deref(),
-        MAX_PROVIDER_PAYLOAD_BYTES,
-    );
-    let (response_summary, response_clipped) = capped_payload(
-        row.response_summary_json.as_deref(),
-        MAX_PROVIDER_PAYLOAD_BYTES,
-    );
-    let payload_truncated = row.payload_truncated || request_clipped || response_clipped;
-    let redaction_version =
-        redaction_version(request_payload.as_deref(), response_summary.as_deref());
-    connection
-        .execute(
-            "INSERT INTO provider_requests (thread_id, turn_id, round, provider, model,
-                    endpoint_host, endpoint_path, method, attempt, started_at, headers_at,
-                    finished_at, latency_ms, status_code, request_bytes, response_bytes,
-                    stream_event_count, input_tokens, output_tokens, cached_tokens, error_kind,
-                    request_payload_json, response_summary_json, payload_truncated,
-                    redaction_version)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-                    ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)",
-            params![
-                row.thread_id,
-                row.turn_id,
-                row.round,
-                row.provider,
-                row.model,
-                row.endpoint_host,
-                row.endpoint_path,
-                row.method,
-                row.attempt,
-                at_rfc3339(&row.started_at),
-                row.headers_at.as_deref().map(at_rfc3339),
-                row.finished_at.as_deref().map(at_rfc3339),
-                row.latency_ms,
-                row.status_code,
-                row.request_bytes,
-                row.response_bytes,
-                row.stream_event_count,
-                row.input_tokens,
-                row.output_tokens,
-                row.cached_tokens,
-                row.error_kind,
-                request_payload,
-                response_summary,
-                payload_truncated,
-                redaction_version,
-            ],
-        )
-        .map(|_| ())
-        .map_err(|error| error.to_string())
-}
-
-/// Records one JSON-RPC message. Logged and swallowed, like the others.
-pub fn record_rpc_message(row: &RpcMessageRow) {
-    record_rpc_messages(std::slice::from_ref(row));
-}
-
-/// Records messages that crossed the harness boundary in one transaction, so
-/// a busy turn pays for one open and one commit. Rows with no thread, no
-/// direction or no kind are skipped; a failure is logged and swallowed.
-pub fn record_rpc_messages(rows: &[RpcMessageRow]) {
-    let rows: Vec<&RpcMessageRow> = rows
-        .iter()
-        .filter(|row| wants_row(&row.thread_id, &row.at))
-        .filter(|row| !row.direction.trim().is_empty() && !row.message_kind.trim().is_empty())
-        .collect();
-    if rows.is_empty() {
-        return;
-    }
-    let Some(path) = data_path() else { return };
-    if let Err(error) = record_rpc_messages_at(&path, &rows) {
-        crate::dbg_log!(
-            "data store: {} rpc message(s) not recorded: {error}",
-            rows.len()
-        );
-    }
-}
-
-/// [`record_rpc_messages`] against one store file (tests).
-pub fn record_rpc_messages_at(path: &Path, rows: &[&RpcMessageRow]) -> Result<usize, String> {
-    if rows.is_empty() {
-        return Ok(0);
-    }
-    let connection = open(path)?;
-    write_rpc_messages(&connection, rows)
-}
-
-fn write_rpc_messages(connection: &Connection, rows: &[&RpcMessageRow]) -> Result<usize, String> {
-    let transaction = connection
-        .unchecked_transaction()
-        .map_err(|error| error.to_string())?;
-    let mut written = 0usize;
-    {
-        let mut insert = transaction
-            .prepare_cached(
-                "INSERT INTO harness_rpc_messages (thread_id, turn_id, harness, protocol,
-                        direction, message_kind, rpc_id, method, at, latency_ms, byte_size,
-                        payload_json, payload_truncated, redaction_version)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
-            )
-            .map_err(|error| error.to_string())?;
-        for row in rows {
-            if !wants_row(&row.thread_id, &row.at)
-                || row.direction.trim().is_empty()
-                || row.message_kind.trim().is_empty()
-            {
-                continue;
-            }
-            let (payload, clipped) =
-                capped_payload(row.payload_json.as_deref(), MAX_RPC_PAYLOAD_BYTES);
-            let redaction_version = redaction_version(payload.as_deref(), None);
-            insert
-                .execute(params![
-                    row.thread_id,
-                    row.turn_id,
-                    row.harness,
-                    row.protocol,
-                    row.direction,
-                    row.message_kind,
-                    row.rpc_id,
-                    row.method,
-                    at_rfc3339(&row.at),
-                    row.latency_ms,
-                    row.byte_size,
-                    payload,
-                    row.payload_truncated || clipped,
-                    redaction_version,
-                ])
-                .map_err(|error| error.to_string())?;
-            written += 1;
-        }
-    }
-    transaction.commit().map_err(|error| error.to_string())?;
-    Ok(written)
-}
-
-/// Records one operational event and answers its per-thread sequence. Logged
-/// and swallowed: returns 0 when it was not written.
-pub fn record_operational_event(row: &OperationalEventRow) -> i64 {
-    if !wants_row(&row.thread_id, &row.at) || row.event_type.trim().is_empty() {
-        return 0;
-    }
-    let Some(path) = data_path() else { return 0 };
-    match record_operational_event_at(&path, row) {
-        Ok(sequence) => sequence,
-        Err(error) => {
-            crate::dbg_log!(
-                "data store: {} event of {} not recorded: {error}",
-                row.event_type,
-                row.thread_id
-            );
-            0
-        }
-    }
-}
-
-/// [`record_operational_event`] against one store file (tests), returning the
-/// sequence it was given.
-pub fn record_operational_event_at(path: &Path, row: &OperationalEventRow) -> Result<i64, String> {
-    let connection = open(path)?;
-    write_operational_event(&connection, row)
-}
-
-fn write_operational_event(
-    connection: &Connection,
-    row: &OperationalEventRow,
-) -> Result<i64, String> {
-    if !wants_row(&row.thread_id, &row.at) || row.event_type.trim().is_empty() {
-        return Ok(0);
-    }
-    let (fields, clipped) = capped_payload(row.fields_json.as_deref(), MAX_EVENT_FIELDS_BYTES);
-    let captured_bytes = fields
-        .as_deref()
-        .map(|fields| fields.len() as i64)
-        .or(row.captured_bytes);
-    let redaction_version = redaction_version(fields.as_deref(), None);
-    // The sequence is assigned by the same statement that reads it, so two
-    // writers cannot pick the same one and a retry cannot skip a number that
-    // another writer took.
-    connection
-        .execute(
-            "INSERT INTO operational_events (thread_id, turn_id, sequence, event_type, at,
-                    fields_json, original_bytes, captured_bytes, payload_truncated,
-                    redaction_version)
-             SELECT ?1, ?2, COALESCE(MAX(sequence), 0) + 1, ?3, ?4, ?5, ?6, ?7, ?8, ?9
-             FROM operational_events WHERE thread_id = ?1",
-            params![
-                row.thread_id,
-                row.turn_id,
-                row.event_type,
-                at_rfc3339(&row.at),
-                fields,
-                row.original_bytes,
-                captured_bytes,
-                row.payload_truncated || clipped,
-                redaction_version,
-            ],
-        )
-        .map_err(|error| error.to_string())?;
-    let id = connection.last_insert_rowid();
-    connection
-        .query_row(
-            "SELECT sequence FROM operational_events WHERE id = ?1",
-            [id],
-            |row| row.get(0),
-        )
-        .map_err(|error| error.to_string())
-}
-
-/// Records one compaction off the caller's path, logging and swallowing a
-/// failure like every other telemetry write: a compaction that already
-/// happened must not fail because its row could not be written.
-pub fn record_compaction(row: &CompactionRow) {
-    if !wants_row(&row.thread_id, &row.at) || row.trigger.trim().is_empty() {
-        return;
-    }
-    let Some(path) = data_path() else { return };
-    let row = row.clone();
-    // Opening the store and inserting must not stall a turn, as with an
-    // operational event (`crate::logger`).
-    let write = move || {
-        if let Err(error) = record_compaction_at(&path, &row) {
-            crate::dbg_log!(
-                "data store: compaction of {} not recorded: {error}",
-                row.thread_id
-            );
-        }
-    };
-    match tokio::runtime::Handle::try_current() {
-        Ok(handle) => {
-            let _ = handle.spawn_blocking(write);
-        }
-        Err(_) => write(),
-    }
-}
-
-/// [`record_compaction`] against one store file (tests), answering the row id.
-pub fn record_compaction_at(path: &Path, row: &CompactionRow) -> Result<i64, String> {
-    let connection = open(path)?;
-    write_compaction(&connection, row)
-}
-
-fn write_compaction(connection: &Connection, row: &CompactionRow) -> Result<i64, String> {
-    if !wants_row(&row.thread_id, &row.at) || row.trigger.trim().is_empty() {
-        return Ok(0);
-    }
-    connection
-        .execute(
-            "INSERT INTO compactions (thread_id, turn_id, harness, model, at, duration_ms,
-                    trigger, mode, tokens_before, tokens_after, messages_before, messages_after,
-                    idle_secs_before, count, success, error_kind, external_id, source)
-             VALUES (?1, ?2,
-                    COALESCE(?3, (SELECT harness FROM threads WHERE id = ?1)),
-                    COALESCE(?4, (SELECT model FROM threads WHERE id = ?1)),
-                    ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
-             ON CONFLICT(thread_id, external_id) DO UPDATE SET
-                at = excluded.at,
-                harness = COALESCE(excluded.harness, compactions.harness),
-                model = COALESCE(excluded.model, compactions.model),
-                duration_ms = COALESCE(excluded.duration_ms, compactions.duration_ms),
-                trigger = excluded.trigger,
-                mode = COALESCE(excluded.mode, compactions.mode),
-                tokens_before = COALESCE(excluded.tokens_before, compactions.tokens_before),
-                tokens_after = COALESCE(excluded.tokens_after, compactions.tokens_after),
-                messages_before = COALESCE(excluded.messages_before, compactions.messages_before),
-                messages_after = COALESCE(excluded.messages_after, compactions.messages_after),
-                count = COALESCE(excluded.count, compactions.count),
-                success = excluded.success,
-                error_kind = COALESCE(excluded.error_kind, compactions.error_kind),
-                source = COALESCE(excluded.source, compactions.source)",
-            params![
-                row.thread_id,
-                row.turn_id,
-                row.harness,
-                row.model,
-                at_rfc3339(&row.at),
-                row.duration_ms,
-                row.trigger,
-                row.mode,
-                row.tokens_before,
-                row.tokens_after,
-                row.messages_before,
-                row.messages_after,
-                row.idle_secs_before,
-                row.count,
-                row.success,
-                row.error_kind,
-                row.external_id,
-                row.source,
-            ],
-        )
-        .map_err(|error| error.to_string())?;
-    Ok(connection.last_insert_rowid())
-}
-
-/// A row is only worth storing when it names a thread and a time.
-fn wants_row(thread_id: &str, at: &str) -> bool {
-    !thread_id.trim().is_empty()
-        && !at.trim().is_empty()
-        && !rustcode_session::is_scratch_session_id(thread_id)
-}
-
-/// `at` in the one format the store writes: RFC 3339 in UTC with
-/// milliseconds, so string order is time order and pruning compares strings.
-fn at_rfc3339(at: &str) -> String {
-    chrono::DateTime::parse_from_rfc3339(at)
-        .map(|at| {
-            at.with_timezone(&chrono::Utc)
-                .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
-        })
-        .unwrap_or_else(|_| at.to_owned())
-}
-
-/// The `redaction_version` a row carries: the rules used, or 0 when it holds
-/// no payload at all.
-fn redaction_version(payload: Option<&str>, other: Option<&str>) -> i64 {
-    if payload.is_some() || other.is_some() {
-        redact::REDACTION_VERSION
-    } else {
-        0
-    }
-}
-
-/// An optional payload held to `max` bytes. A payload a caller already
-/// clipped passes through; one that is still too long is clipped rather than
-/// stored (or dropped), and the flag says so.
-/// An optional payload held to `max` bytes and redacted on the way in.
-///
-/// Redaction is applied here as well as by [`redact::prepare_payload`]: it is
-/// idempotent, and the second pass means a caller that forgot cannot write a
-/// secret to disk. A payload that is not JSON keeps its text, redacted and cut.
-/// The flag says it was clipped.
-fn capped_payload(payload: Option<&str>, max: usize) -> (Option<String>, bool) {
-    let Some(text) = payload.map(str::trim).filter(|text| !text.is_empty()) else {
-        return (None, false);
-    };
-    match serde_json::from_str::<Value>(text) {
-        Ok(value) => {
-            let redacted = redact::redact(&value);
-            let text = redacted.to_string();
-            if text.len() <= max {
-                (Some(text), false)
-            } else {
-                let (clipped, _) = redact::clip_json(&redacted, max);
-                (Some(clipped), true)
-            }
-        }
-        Err(_) => {
-            let text = redact::redact_bearer(text);
-            let clipped = text.len() > max;
-            (Some(redact::clip_text(&text, max)), clipped)
-        }
-    }
-}
-
-/// What one retention pass did.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
-pub struct PruneReport {
-    /// Payload columns set to NULL.
-    pub payloads_cleared: usize,
-    /// Rows deleted.
-    pub rows_deleted: usize,
-    /// Payload bytes before the pass.
-    pub bytes_before: i64,
-    /// Payload bytes after it.
-    pub bytes_after: i64,
-}
-
-/// [`prune`] against one store file, answering what it did.
-pub fn prune_telemetry_at(path: &Path) -> Result<PruneReport, String> {
-    let connection = open(path)?;
-    prune(&connection)
-}
-
-/// The retention policy: structured rows are the history and are never
-/// deleted. Streaming-delta and status-ping payloads are dropped on every
-/// pass (they are text the thread already holds). Everything else is kept
-/// under the default `telemetry_retention = "forever"`. Only when
-/// `telemetry_retention` names a number of days do payloads older than
-/// [`PAYLOAD_RETENTION_DAYS`] go, raw `provider_requests` and
-/// `harness_rpc_messages` rows older than that number of days, and the raw
-/// tables are held under [`TELEMETRY_MAX_BYTES`] by dropping payloads before
-/// rows. Command receipts
-/// have their own, shorter window ([`COMMAND_RECEIPT_RETENTION_DAYS`],
-/// [`COMMAND_RECEIPT_MAX_ROWS`]): they exist to make a retry safe for a while,
-/// not to keep history. The file is then checkpointed (and vacuumed only when
-/// the database already vacuums incrementally) so deleting rows actually frees
-/// space.
-pub fn prune(connection: &Connection) -> Result<PruneReport, String> {
-    prune_with(
-        connection,
-        TELEMETRY_MAX_BYTES,
-        configured_row_retention_days(),
-    )
-}
-
-/// `telemetry_retention` from `config.toml`: `None` for `forever` (the
-/// default), else the number of days a raw protocol row is kept.
-pub fn configured_row_retention_days() -> Option<i64> {
-    let retention = crate::config::load_config().2.telemetry_retention;
-    parse_retention_days(&retention)
-}
-
-fn parse_retention_days(value: &str) -> Option<i64> {
-    let value = value.trim();
-    if value.is_empty() || value.eq_ignore_ascii_case("forever") {
-        return None;
-    }
-    value.parse::<i64>().ok().filter(|days| *days > 0)
-}
-
-/// [`prune`] with an explicit payload budget and raw-row retention, so a test
-/// can prove the byte cap without writing 256 MiB.
-fn prune_with(
-    connection: &Connection,
-    max_bytes: i64,
-    row_retention_days: Option<i64>,
-) -> Result<PruneReport, String> {
-    let now = chrono::Utc::now();
-    let payload_cutoff = rfc3339_days_ago(now, PAYLOAD_RETENTION_DAYS);
-    let mut report = PruneReport {
-        bytes_before: telemetry_bytes(connection)?,
-        ..PruneReport::default()
-    };
-    report.payloads_cleared += clear_noise_payloads(connection)?;
-    // Age and size limits are opt-in: with `telemetry_retention = "forever"`
-    // (the default) no stored payload is cleared or deleted because it is old
-    // or because the file is large.
-    if let Some(days) = row_retention_days {
-        report.payloads_cleared += clear_payloads_before(connection, &payload_cutoff)?;
-        let row_cutoff = rfc3339_days_ago(now, days);
-        report.rows_deleted += delete_rows_before(connection, &row_cutoff)?;
-    }
-    report.rows_deleted += prune_receipts(
-        connection,
-        COMMAND_RECEIPT_RETENTION_DAYS,
-        COMMAND_RECEIPT_MAX_ROWS,
-    )?;
-    report.rows_deleted += prune_outside_calls(connection)?;
-    if row_retention_days.is_some() {
-        trim_to_budget(connection, max_bytes, &mut report)?;
-    }
-    report.bytes_after = telemetry_bytes(connection)?;
-    compact(connection);
-    Ok(report)
-}
-
-fn rfc3339_days_ago(now: chrono::DateTime<chrono::Utc>, days: i64) -> String {
-    (now - chrono::Duration::days(days)).to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
-}
-
-/// Payload bytes the raw protocol tables hold, as the store estimates them:
-/// the length of every payload column. Structured rows are not counted,
-/// because this budget never deletes them.
-fn telemetry_bytes(connection: &Connection) -> Result<i64, String> {
-    connection
-        .query_row(
-            "SELECT COALESCE((SELECT SUM(LENGTH(COALESCE(request_payload_json, '')) +
-                                       LENGTH(COALESCE(response_summary_json, '')))
-                               FROM provider_requests), 0)
-                  + COALESCE((SELECT SUM(LENGTH(COALESCE(payload_json, '')))
-                              FROM harness_rpc_messages), 0)",
-            [],
-            |row| row.get(0),
-        )
-        .map_err(|error| error.to_string())
-}
-
-/// Drops the raw bodies of streaming deltas and repeated status pings,
-/// whatever their age. The metadata row (method, at, latency, size) stays, and
-/// so does a folded chunk's small payload.
-fn clear_noise_payloads(connection: &Connection) -> Result<usize, String> {
-    let mut cleared = connection
-        .execute(
-            "UPDATE harness_rpc_messages SET payload_json = NULL
-             WHERE payload_json IS NOT NULL
-               AND ((method GLOB '*/outputDelta' AND LENGTH(payload_json) > ?1)
-                    OR method = ?2 OR method = ?3)",
-            params![
-                STREAMED_PAYLOAD_BODY_BYTES,
-                NOISE_METHODS[0],
-                NOISE_METHODS[1]
-            ],
-        )
-        .map_err(|error| error.to_string())?;
-    // A streaming chunk's row can carry the chunk text itself: a store from
-    // before chunks were folded, or a recorder that forwarded one as a frame.
-    // A captured tool-call payload is not that, whatever its size, and stays.
-    cleared += connection
-        .execute(
-            "UPDATE harness_rpc_messages SET payload_json = NULL
-             WHERE payload_json IS NOT NULL AND method = 'session/update'
-               AND LENGTH(payload_json) > ?1
-               AND (payload_json LIKE '%\"sessionUpdate\":\"agent_message_chunk\"%'
-                    OR payload_json LIKE '%\"sessionUpdate\":\"agent_thought_chunk\"%'
-                    OR payload_json LIKE '%\"sessionUpdate\":\"user_message_chunk\"%')",
-            [STREAMED_PAYLOAD_BODY_BYTES],
-        )
-        .map_err(|error| error.to_string())?;
-    Ok(cleared)
-}
-
-fn clear_payloads_before(connection: &Connection, cutoff: &str) -> Result<usize, String> {
-    let mut cleared = connection
-        .execute(
-            "UPDATE provider_requests SET request_payload_json = NULL, response_summary_json = NULL
-             WHERE started_at < ?1
-               AND (request_payload_json IS NOT NULL OR response_summary_json IS NOT NULL)",
-            [cutoff],
-        )
-        .map_err(|error| error.to_string())?;
-    cleared += connection
-        .execute(
-            "UPDATE harness_rpc_messages SET payload_json = NULL
-             WHERE at < ?1 AND payload_json IS NOT NULL",
-            [cutoff],
-        )
-        .map_err(|error| error.to_string())?;
-    Ok(cleared)
-}
-
-/// Deletes only raw protocol rows. `turns`, `tool_calls`, `threads`,
-/// `thread_links`, `operational_events` and `compactions` are the history and
-/// are never deleted by the retention pass.
-fn delete_rows_before(connection: &Connection, cutoff: &str) -> Result<usize, String> {
-    let mut deleted = connection
-        .execute(
-            "DELETE FROM provider_requests WHERE started_at < ?1",
-            [cutoff],
-        )
-        .map_err(|error| error.to_string())?;
-    deleted += connection
-        .execute("DELETE FROM harness_rpc_messages WHERE at < ?1", [cutoff])
-        .map_err(|error| error.to_string())?;
-    Ok(deleted)
-}
-
-/// Drops payloads first, then raw rows, until the payload bytes fit the
-/// budget. Bounded: a batch per step and a finite number of steps, so a
-/// pathological store cannot hold the caller for long.
-fn trim_to_budget(
-    connection: &Connection,
-    max_bytes: i64,
-    report: &mut PruneReport,
-) -> Result<(), String> {
-    const BATCH: i64 = 256;
-    const MAX_PASSES: usize = 64;
-    let mut total = telemetry_bytes(connection)?;
-    for _ in 0..MAX_PASSES {
-        if total <= max_bytes {
-            return Ok(());
-        }
-        let cleared = clear_oldest_payloads(connection, BATCH)?;
-        if cleared > 0 {
-            report.payloads_cleared += cleared;
-            total = telemetry_bytes(connection)?;
-            continue;
-        }
-        let deleted = delete_oldest_rows(connection, BATCH)?;
-        if deleted == 0 {
-            return Ok(());
-        }
-        report.rows_deleted += deleted;
-        total = telemetry_bytes(connection)?;
-    }
-    Ok(())
-}
-
-fn clear_oldest_payloads(connection: &Connection, batch: i64) -> Result<usize, String> {
-    let mut cleared = connection
-        .execute(
-            "UPDATE provider_requests SET request_payload_json = NULL, response_summary_json = NULL
-             WHERE id IN (SELECT id FROM provider_requests
-                          WHERE request_payload_json IS NOT NULL
-                             OR response_summary_json IS NOT NULL
-                          ORDER BY started_at, id LIMIT ?1)",
-            [batch],
-        )
-        .map_err(|error| error.to_string())?;
-    cleared += connection
-        .execute(
-            "UPDATE harness_rpc_messages SET payload_json = NULL
-             WHERE id IN (SELECT id FROM harness_rpc_messages
-                          WHERE payload_json IS NOT NULL ORDER BY at, id LIMIT ?1)",
-            [batch],
-        )
-        .map_err(|error| error.to_string())?;
-    Ok(cleared)
-}
-
-fn delete_oldest_rows(connection: &Connection, batch: i64) -> Result<usize, String> {
-    let mut deleted = connection
-        .execute(
-            "DELETE FROM provider_requests WHERE id IN
-                (SELECT id FROM provider_requests ORDER BY started_at, id LIMIT ?1)",
-            [batch],
-        )
-        .map_err(|error| error.to_string())?;
-    deleted += connection
-        .execute(
-            "DELETE FROM harness_rpc_messages WHERE id IN
-                (SELECT id FROM harness_rpc_messages ORDER BY at, id LIMIT ?1)",
-            [batch],
-        )
-        .map_err(|error| error.to_string())?;
-    Ok(deleted)
-}
-
-/// Writes the WAL back into the file, and reclaims pages only when the
-/// database already vacuums incrementally: switching `auto_vacuum` on an
-/// existing file needs a full `VACUUM`, which is not something a background
-/// pass should start on a user's store.
-fn compact(connection: &Connection) {
-    let _ = connection.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
-    let mode: i64 = connection
-        .query_row("PRAGMA auto_vacuum", [], |row| row.get(0))
-        .unwrap_or(0);
-    if mode == 2 {
-        let _ = connection.execute_batch("PRAGMA incremental_vacuum;");
-    }
-}
-
-/// Runs [`prune`] at most [`PRUNE_INTERVAL_SECS`], stamped in `store_meta`.
-/// Called from [`open`], so every writer checks retention without a timer.
-fn maybe_prune(connection: &Connection) {
-    let now = chrono::Utc::now().timestamp();
-    let last: Option<String> = connection
-        .query_row(
-            "SELECT value FROM store_meta WHERE key = ?1",
-            [PRUNE_META_KEY],
-            |row| row.get(0),
-        )
-        .optional()
-        .ok()
-        .flatten();
-    let last = last
-        .and_then(|value| value.parse::<i64>().ok())
-        .unwrap_or(0);
-    if last > 0 && now.saturating_sub(last) < PRUNE_INTERVAL_SECS {
-        return;
-    }
-    match prune(connection) {
-        Ok(report) => {
-            if report.payloads_cleared > 0 || report.rows_deleted > 0 {
-                crate::dbg_log!(
-                    "data store: telemetry pruned: {} payload(s) cleared, {} row(s) deleted, \
-                     {} bytes",
-                    report.payloads_cleared,
-                    report.rows_deleted,
-                    report.bytes_before - report.bytes_after
-                );
-            }
-        }
-        // The stamp is still written: a store that cannot be pruned must not
-        // be retried on every single write.
-        Err(error) => crate::dbg_log!("data store: telemetry not pruned: {error}"),
-    }
-    let _ = connection.execute(
-        "INSERT INTO store_meta (key, value) VALUES (?1, ?2)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        params![PRUNE_META_KEY, now.to_string()],
-    );
-}
-
-// ------------------------------------------------------------------ reads
-
 /// Opens the store read-only with the guards every query runs under: no
 /// writes, no `ATTACH`, and a progress handler that stops after two seconds.
 pub fn open_readonly(path: &Path) -> Result<Connection, String> {
@@ -3056,258 +1921,6 @@ fn value_json(value: ValueRef<'_>) -> Value {
         ValueRef::Blob(bytes) => json!(format!("<{} bytes>", bytes.len())),
     }
 }
-
-/// How many items one `read_activity` page holds by default, and at most.
-pub const DEFAULT_ACTIVITY_ITEMS: usize = 50;
-pub const MAX_ACTIVITY_ITEMS: usize = 200;
-
-/// The three sources an activity page merges, in cursor tie-break order.
-const ACTIVITY_SOURCES: [&str; 3] = ["event", "provider_request", "rpc_message"];
-
-/// One page of a thread's recorded activity: its allowlisted operational
-/// events, built-in provider attempts and harness protocol messages, merged
-/// in time order. Payload columns are never selected: these are summaries.
-#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
-pub struct ActivityPage {
-    pub items: Vec<Value>,
-    /// The opaque cursor token of the last item; pass it back as `after`. At
-    /// most one `|`-free `at`, a source name and a row id, so it stays short.
-    pub next: Option<String>,
-    pub has_more: bool,
-}
-
-/// One thread's activity, oldest first, from the store the app reads.
-pub fn activity(
-    thread_id: &str,
-    after: Option<&str>,
-    limit: usize,
-) -> Result<ActivityPage, String> {
-    activity_ordered(thread_id, after, limit, false)
-}
-
-pub fn activity_ordered(
-    thread_id: &str,
-    after: Option<&str>,
-    limit: usize,
-    newest: bool,
-) -> Result<ActivityPage, String> {
-    let path = data_path().ok_or_else(|| "no config directory".to_owned())?;
-    activity_at_ordered(&path, thread_id, after, limit, newest)
-}
-
-/// [`activity`] against one store file (tests). A store that does not exist
-/// yet is an empty page, not an error: a new thread has done nothing.
-pub fn activity_at(
-    path: &Path,
-    thread_id: &str,
-    after: Option<&str>,
-    limit: usize,
-) -> Result<ActivityPage, String> {
-    activity_at_ordered(path, thread_id, after, limit, false)
-}
-
-pub fn activity_at_ordered(
-    path: &Path,
-    thread_id: &str,
-    after: Option<&str>,
-    limit: usize,
-    newest: bool,
-) -> Result<ActivityPage, String> {
-    let thread_id = thread_id.trim();
-    if thread_id.is_empty() {
-        return Err("session_id is required".to_owned());
-    }
-    let (after_at, after_source, after_row) = activity_cursor(after)?;
-    let limit = limit.clamp(1, MAX_ACTIVITY_ITEMS);
-    if !path.is_file() {
-        return Ok(ActivityPage::default());
-    }
-    let connection = open_readonly(path)?;
-    let newest_sql = newest.then(|| {
-        ACTIVITY_SQL
-            .replace(
-                "(at, source, row_id) > (?2, ?3, ?4)",
-                "(?2 = '' OR (at, source, row_id) < (?2, ?3, ?4))",
-            )
-            .replace(
-                "ORDER BY at, source, row_id",
-                "ORDER BY at DESC, source DESC, row_id DESC",
-            )
-    });
-    let mut statement = connection
-        .prepare(newest_sql.as_deref().unwrap_or(ACTIVITY_SQL))
-        .map_err(|error| error.to_string())?;
-    // One more than the page, so `has_more` needs no second count.
-    let mut rows = statement
-        .query(params![
-            thread_id,
-            after_at,
-            after_source,
-            after_row,
-            (limit + 1) as i64
-        ])
-        .map_err(query_error)?;
-    let mut page: Vec<(Value, String)> = Vec::with_capacity(limit + 1);
-    while let Some(row) = rows.next().map_err(query_error)? {
-        let at: String = row.get("at").map_err(query_error)?;
-        let source: String = row.get("source").map_err(query_error)?;
-        let row_id: i64 = row.get("row_id").map_err(query_error)?;
-        let item = activity_item(row, &source, &at).map_err(query_error)?;
-        page.push((item, format!("{at}|{source}|{row_id}")));
-    }
-    let has_more = page.len() > limit;
-    page.truncate(limit);
-    let next = page.last().map(|(_, cursor)| cursor.clone());
-    Ok(ActivityPage {
-        items: page.into_iter().map(|(item, _)| item).collect(),
-        next,
-        has_more,
-    })
-}
-
-/// The named account of `harness` the user's turns ran on most recently: what
-/// a scheduled job with no account of its own runs on (issue: every run of a
-/// job saved before it had an account started on the signed-out default login).
-pub fn last_account(harness: &str) -> Option<String> {
-    last_account_at(&data_path()?, harness).ok().flatten()
-}
-
-pub(crate) fn last_account_at(path: &Path, harness: &str) -> Result<Option<String>, String> {
-    if !path.is_file() {
-        return Ok(None);
-    }
-    let connection = open_readonly(path)?;
-    use rusqlite::OptionalExtension;
-    connection
-        .query_row(
-            "SELECT account FROM turns WHERE harness = ?1 AND account IS NOT NULL AND account <> '' ORDER BY started_at DESC, id DESC LIMIT 1",
-            [harness],
-            |row| row.get::<_, String>(0),
-        )
-        .optional()
-        .map_err(query_error)
-}
-
-pub fn last_provider_error(thread_id: &str) -> Result<Option<Value>, String> {
-    let path = data_path().ok_or_else(|| "no config directory".to_owned())?;
-    last_provider_error_at(&path, thread_id)
-}
-
-fn last_provider_error_at(path: &Path, thread_id: &str) -> Result<Option<Value>, String> {
-    if !path.is_file() {
-        return Ok(None);
-    }
-    let connection = open_readonly(path)?;
-    use rusqlite::OptionalExtension;
-    connection.query_row(
-        "SELECT started_at, provider, model, status_code, error_kind, attempt FROM provider_requests WHERE thread_id = ?1 AND (error_kind IS NOT NULL OR status_code >= 400) ORDER BY started_at DESC, id DESC LIMIT 1",
-        [thread_id],
-        |row| Ok(json!({"at": row.get::<_, String>(0)?, "provider": row.get::<_, Option<String>>(1)?, "model": row.get::<_, Option<String>>(2)?, "status_code": row.get::<_, Option<i64>>(3)?, "error_kind": row.get::<_, Option<String>>(4)?, "attempt": row.get::<_, Option<i64>>(5)?})),
-    ).optional().map_err(query_error)
-}
-
-/// The cursor a page starts after: the `(at, source, row id)` of its last item,
-/// or the beginning of the thread when `after` is absent.
-fn activity_cursor(after: Option<&str>) -> Result<(String, String, i64), String> {
-    let Some(after) = after.map(str::trim).filter(|after| !after.is_empty()) else {
-        return Ok((String::new(), String::new(), 0));
-    };
-    let parts: Vec<&str> = after.split('|').collect();
-    let invalid = || "after is not the next token an earlier read_activity returned".to_owned();
-    let [at, source, row] = parts.as_slice() else {
-        return Err(invalid());
-    };
-    if !ACTIVITY_SOURCES.contains(source) {
-        return Err(invalid());
-    }
-    let row = row.parse::<i64>().map_err(|_| invalid())?;
-    Ok((at.to_string(), source.to_string(), row))
-}
-
-/// The one statement behind [`activity`]: the three tables with the columns
-/// each source needs, and a row-value comparison for the cursor, so a page can
-/// neither repeat nor skip an item when two rows share a timestamp.
-const ACTIVITY_SQL: &str = "
-WITH merged AS (
-    SELECT 'event' AS source, id AS row_id, at AS at, event_type, fields_json,
-           NULL AS provider, NULL AS model, NULL AS status_code, NULL AS latency_ms,
-           NULL AS error_kind, NULL AS input_tokens, NULL AS output_tokens,
-           NULL AS cached_tokens, NULL AS direction, NULL AS message_kind,
-           NULL AS method, NULL AS byte_size, NULL AS attempt
-      FROM operational_events WHERE thread_id = ?1
-    UNION ALL
-    SELECT 'provider_request', id, started_at, NULL, NULL, provider, model, status_code,
-           latency_ms, error_kind, input_tokens, output_tokens, cached_tokens,
-           NULL, NULL, NULL, NULL, attempt
-      FROM provider_requests WHERE thread_id = ?1
-    UNION ALL
-    SELECT 'rpc_message', id, at, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-           NULL, direction, message_kind, method, byte_size, NULL
-      FROM harness_rpc_messages WHERE thread_id = ?1
-)
-SELECT source, row_id, at, event_type, fields_json, provider, model, status_code,
-       latency_ms, error_kind, input_tokens, output_tokens, cached_tokens, direction,
-       message_kind, method, byte_size, attempt
-  FROM merged
- WHERE (at, source, row_id) > (?2, ?3, ?4)
- ORDER BY at, source, row_id
- LIMIT ?5";
-
-/// One merged row as the item `read_activity` returns. `fields_json` was already
-/// redacted and bounded when it was written; it is re-parsed so the answer is
-/// JSON, never a string a reader has to decode.
-fn activity_item(row: &rusqlite::Row<'_>, source: &str, at: &str) -> rusqlite::Result<Value> {
-    let mut item = serde_json::Map::new();
-    item.insert("source".to_owned(), json!(source));
-    item.insert("at".to_owned(), json!(at));
-    let text = |name: &str| row.get::<_, Option<String>>(name);
-    let number = |name: &str| row.get::<_, Option<i64>>(name);
-    match source {
-        "event" => {
-            item.insert(
-                "type".to_owned(),
-                json!(text("event_type")?.unwrap_or_default()),
-            );
-            if let Some(fields) = text("fields_json")? {
-                let fields = serde_json::from_str::<Value>(&fields).unwrap_or(json!(fields));
-                item.insert("fields".to_owned(), fields);
-            }
-        }
-        "provider_request" => {
-            insert_text(&mut item, "provider", text("provider")?);
-            insert_text(&mut item, "model", text("model")?);
-            insert_text(&mut item, "error_kind", text("error_kind")?);
-            insert_number(&mut item, "status_code", number("status_code")?);
-            insert_number(&mut item, "latency_ms", number("latency_ms")?);
-            insert_number(&mut item, "input_tokens", number("input_tokens")?);
-            insert_number(&mut item, "output_tokens", number("output_tokens")?);
-            insert_number(&mut item, "cached_tokens", number("cached_tokens")?);
-            insert_number(&mut item, "attempt", number("attempt")?);
-        }
-        "rpc_message" => {
-            insert_text(&mut item, "direction", text("direction")?);
-            insert_text(&mut item, "kind", text("message_kind")?);
-            insert_text(&mut item, "method", text("method")?);
-            insert_number(&mut item, "latency_ms", number("latency_ms")?);
-            insert_number(&mut item, "byte_size", number("byte_size")?);
-        }
-        _ => {}
-    }
-    Ok(Value::Object(item))
-}
-
-fn insert_text(item: &mut serde_json::Map<String, Value>, key: &str, value: Option<String>) {
-    if let Some(value) = value {
-        item.insert(key.to_owned(), json!(value));
-    }
-}
-
-fn insert_number(item: &mut serde_json::Map<String, Value>, key: &str, value: Option<i64>) {
-    if let Some(value) = value {
-        item.insert(key.to_owned(), json!(value));
-    }
-}
-
 /// True when `sql` holds one statement: semicolons inside quotes and comments
 /// do not count, and anything but whitespace or a comment after the
 /// terminating `;` is a second statement.
@@ -3369,3 +1982,11 @@ fn single_statement(sql: &str) -> bool {
 #[cfg(test)]
 #[path = "data_store_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "data_store/query_plan_tests.rs"]
+mod query_plan_tests;
+
+#[cfg(test)]
+#[path = "data_store/bench_tests.rs"]
+mod bench_tests;

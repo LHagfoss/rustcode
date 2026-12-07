@@ -9,6 +9,7 @@ import {
   onServerSettingsChanged,
   shouldAutoLoadHarness,
   useSettingValues,
+  writeServerSetting,
 } from "./settingsScope";
 import { LOCAL_HOST } from "./threadKeys";
 
@@ -67,4 +68,22 @@ describe("onServerSettingsChanged", () => {
     onServerSettingsChanged("studio", {});
     expect(useSettingValues.getState().values).toBe(before);
   });
+});
+
+test("shared switches keep the latest choice while queued and roll back to the confirmed value", async () => {
+  const host = "disconnected-settings-host";
+  const key = "continue-after-limit";
+  onServerSettingsChanged(host, { values: { [key]: false } });
+  const shown = () => useSettingValues.getState().values[`${host}\u0000${key}`];
+
+  const first = writeServerSetting(host, key, true).catch((error) => error);
+  const reverse = writeServerSetting(host, key, false).catch((error) => error);
+  const last = writeServerSetting(host, key, true).catch((error) => error);
+  expect(shown()).toBe(true);
+
+  expect((await first).message).toContain("not connected");
+  expect(shown()).toBe(true);
+  expect((await reverse).message).toContain("not connected");
+  expect((await last).message).toContain("not connected");
+  expect(shown()).toBe(false);
 });

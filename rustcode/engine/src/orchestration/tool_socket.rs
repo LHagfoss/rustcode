@@ -75,6 +75,9 @@ pub struct Launch {
     /// The harness lists every MCP schema with each request, so the server
     /// lists a few tools plus `tool_search` and `call_tool` for the rest.
     pub defer_tools: bool,
+    /// Expose orchestration through the `rc` shell bridge env vars alone,
+    /// without injecting the `rustcode` MCP server into the harness.
+    pub cli_only: bool,
     /// The orchestration version the client advertises: which tools it can answer.
     pub version: u8,
 }
@@ -166,7 +169,7 @@ fn socket_pid(name: &std::ffi::OsStr) -> Option<i32> {
 }
 
 #[cfg(unix)]
-fn process_alive(pid: i32) -> bool {
+pub(crate) fn process_alive(pid: i32) -> bool {
     if pid <= 0 {
         return false;
     }
@@ -201,6 +204,7 @@ impl Launch {
             smart_ui: false,
             ask_user: false,
             defer_tools: false,
+            cli_only: false,
             version: super::VERSION,
         }
     }
@@ -221,6 +225,12 @@ impl Launch {
     /// harness that does not defer MCP tools itself.
     pub fn with_defer_tools(mut self, on: bool) -> Self {
         self.defer_tools = on;
+        self
+    }
+
+    /// Keep the `rc` shell bridge env vars without injecting the MCP server.
+    pub fn with_cli_only(mut self, on: bool) -> Self {
+        self.cli_only = on;
         self
     }
 
@@ -461,6 +471,35 @@ impl Hub {
             return crate::computer_use::answer(&request, self.questions_for(&request), cancel)
                 .await;
         }
+        if crate::computer_use::desktop::is_tool(&request.tool) {
+            if crate::computer_use::desktop::requested_machine(&request.args).is_some() {
+                return match client {
+                    Some(client) => {
+                        crate::computer_use::desktop::answer_via_client(
+                            client, version, &request, cancel,
+                        )
+                        .await
+                    }
+                    None => {
+                        crate::computer_use::desktop::answer_remote_without_client(
+                            &request,
+                            self.questions_for(&request),
+                            cancel,
+                        )
+                        .await
+                    }
+                };
+            }
+            return crate::computer_use::desktop::answer(
+                &request,
+                self.questions_for(&request),
+                cancel,
+            )
+            .await;
+        }
+        if crate::simulator::agent::is_tool(&request.tool) {
+            return crate::simulator::agent::answer(&request, client, version, cancel).await;
+        }
         if request.tool == super::secret::TOOL_NAME {
             let workspace = self
                 .lock()
@@ -540,6 +579,14 @@ impl Hub {
             };
         }
         let output = match client {
+            Some(client)
+                if request.tool != super::THREAD_TODOS
+                    && super::engine_answers(&request.tool)
+                    && super::takes_machine(&request.tool, version)
+                    && super::local::targets_remote_machine(args) =>
+            {
+                super::execute_versioned(Some(client), version, cancel, &request.tool, args).await
+            }
             Some(_) if super::engine_answers(&request.tool) => {
                 super::local::answer(&request.session_id, cancel, &request.tool, args).await
             }
@@ -875,7 +922,7 @@ async fn launch_with(
                 return None;
             }
         };
-        let command = std::env::current_exe().ok()?;
+        let command = crate::platform::running_executable().ok()?;
         let token = match client {
             Some(client) => hub.register(session_id, client, version),
             None => hub.register_local(session_id, version),

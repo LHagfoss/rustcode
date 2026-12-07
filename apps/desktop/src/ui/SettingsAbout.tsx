@@ -28,9 +28,10 @@ import {
   useUpdates,
   waitingReason,
 } from "../state/updates";
-import { Info } from "./icons";
+import { Info, Wrench } from "./icons";
 import { cx, Spinner, Switch } from "./primitives";
 import { RestartToApply } from "./RestartToApply";
+import { SettingsSubpages } from "./SettingsSubpages";
 import { Action, Chip, Choice, Group, Loading, Row, withCode } from "./settingsKit";
 
 // Settings, a full panel inside the window: the shell stays mounted behind it,
@@ -208,8 +209,7 @@ function RecordRequestBodiesGroup() {
       <Row
         title="Provider requests (built-in harness)"
         reset={capture.providerPayloads ? () => save({ ...capture, providerPayloads: false }) : undefined}
-        subtitle="Save each request the built-in harness sends a provider."
-        hint="With a summary of the response, so a slow or failed turn can be read back. Agents query it with query_data (docs/data-store.md)."
+        subtitle="Every request to a provider, with the response summary. Agents read it with query_data."
       >
         <Switch
           label="Provider requests (built-in harness)"
@@ -220,8 +220,7 @@ function RecordRequestBodiesGroup() {
       <Row
         title="Harness messages"
         reset={capture.harnessRpcPayloads ? () => save({ ...capture, harnessRpcPayloads: false }) : undefined}
-        subtitle="Save each message exchanged with a harness."
-        hint="ACP or Codex JSON-RPC, so a failed handshake or tool call can be read back."
+        subtitle="Every message exchanged with a harness, so a failed handshake can be read back."
       >
         <Switch
           label="Harness messages"
@@ -235,7 +234,8 @@ function RecordRequestBodiesGroup() {
   );
 }
 
-export function AdvancedPage() {
+/** Diagnostics' last groups: recording request bodies, and running agent setup again. */
+export function CaptureAndSetupGroups() {
   return (
     <>
       <RecordRequestBodiesGroup />
@@ -250,14 +250,27 @@ export function AdvancedPage() {
 
 export function AboutPage() {
   return (
-    <>
+    <SettingsSubpages
+      title="About"
+      pages={
+        systemSetupAvailable()
+          ? [
+              {
+                title: "System setup",
+                description: "PATH, app signature, quarantine and background server checks.",
+                icon: Wrench,
+                content: <SystemSetupGroup />,
+              },
+            ]
+          : []
+      }
+    >
       <Group title="Version" hint="RustCode is open source; its licences ship in each release.">
         <AppVersion />
         <UpdateChannelRow />
         <AutoInstallRow />
       </Group>
-      <SystemSetupGroup />
-    </>
+    </SettingsSubpages>
   );
 }
 
@@ -311,7 +324,7 @@ function SystemSetupGroup() {
               key={step.id}
               title={withCode(step.title)}
               subtitle={withCode(step.message)}
-              hint={step.about ? withCode(step.about) : undefined}
+              status={step.about ? withCode(step.about) : undefined}
               badge={<Chip tone={chip.tone}>{chip.label}</Chip>}
             >
               {command && (
@@ -381,8 +394,7 @@ function AutoInstallRow() {
   return (
     <Row
       title="Install updates automatically"
-      subtitle="Install a newer release once no thread is working."
-      hint="RustCode reopens by itself. A running turn is never interrupted."
+      subtitle="Install a newer release once no thread is working, then reopen by itself."
     >
       <Switch label="Install updates automatically" checked={enabled} onChange={setAutoInstall} />
     </Row>

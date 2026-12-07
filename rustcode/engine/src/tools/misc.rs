@@ -8,8 +8,8 @@ pub use orchestration_tools::{
     LIST_PULL_REQUESTS, LIST_SCHEDULED_TASKS, LIST_SESSIONS, LIST_WORKTREES, MANAGE_PULL_LINKS,
     MANAGE_QUEUE, MERGE_WHEN_GREEN, MESSAGE_SESSION, ORGANIZE_THREADS, QUERY_DATA, READ_ACTIVITY,
     READ_PROJECT, READ_SESSION, REMOVE_PROJECT, RUN_MACHINE_COMMAND, RUN_SCHEDULED_TASK_NOW,
-    SCHEDULE_TASK, SEARCH_SESSIONS, START_SESSION, THREAD_STATUS, THREAD_USAGE, TRANSFER_SESSION,
-    UPDATE_LOOP, UPDATE_PROJECT, UPDATE_SESSION, WAIT_SESSION, WORKTREE_STATUS,
+    SCHEDULE_TASK, SEARCH_SESSIONS, START_SESSION, THREAD_STATUS, THREAD_TODOS, THREAD_USAGE,
+    TRANSFER_SESSION, UPDATE_LOOP, UPDATE_PROJECT, UPDATE_SESSION, WAIT_SESSION, WORKTREE_STATUS,
 };
 pub(crate) use web::search_web_async;
 #[cfg(test)]
@@ -269,23 +269,6 @@ pub const ASK_QUESTION: Tool = Tool {
     safety: ToolSafety::Interactive,
 };
 
-fn desktop_control_schema() -> Value {
-    crate::desktop_control::schema()
-}
-fn desktop_control_unavailable(_: &Value) -> Result<String, String> {
-    Err("Desktop control is unavailable in this client.".into())
-}
-pub const DESKTOP_CONTROL: Tool = Tool {
-    name: crate::desktop_control::TOOL_NAME,
-    description: "Control a user-approved native macOS application. Snapshot an app, then click or type using its returned ref; observe again to verify. Each operation requires user approval.",
-    arguments: r#"{"action":"snapshot","app":"Finder"}"#,
-    handler: desktop_control_unavailable,
-    requires_confirmation: false,
-    schema: desktop_control_schema,
-    capabilities: &[ToolCapability::UserInteraction],
-    safety: ToolSafety::Interactive,
-};
-
 fn localhost_preview_schema() -> Value {
     crate::preview::operation_schema()
 }
@@ -297,7 +280,7 @@ fn localhost_preview_schema() -> Value {
 /// fails: this handler is the fallback, never the real bridge.
 pub const LOCALHOST_PREVIEW: Tool = Tool {
     name: crate::preview::PREVIEW_TOOL_NAME,
-    description: "The user's live preview panel in the RustCode macOS app (localhost only, user-approved). `navigate` to a local URL such as http://localhost:5173 opens the panel and shows that page, even when nothing is open yet; then inspect, screenshot, click, fill, select or scroll it. When the user asks to open or show a page in the (live) preview, this is the tool. Use it to check a change once, not to explore: results list errors the page threw, so read them before guessing. When the page is blank or wrong and they do not explain why, ask the user what they see rather than probing again.",
+    description: "The user's live preview panel in the RustCode macOS app (localhost only, user-approved). `navigate` to a local URL such as http://localhost:5173 opens the panel and shows that page, then inspect, screenshot, click, fill, select or scroll it. When the user asks to open or show a page in the (live) preview, this is the tool. Use it to check a change once: results list errors the page threw, so read them before guessing. When the page is blank or wrong and they do not explain why, ask the user what they see rather than probing again.",
     arguments: r##"{"action": "inspect"} | {"action": "screenshot"} | {"action": "navigate", "url": "/settings"} | {"action": "click", "selector": "#save"} | {"action": "fill", "selector": "input[name=email]", "value": "a@b.c"} | {"action": "select", "selector": "#plan", "value": "pro"} | {"action": "scroll", "dy": 600}"##,
     handler: localhost_preview_unavailable,
     requires_confirmation: false,
@@ -315,7 +298,7 @@ fn smart_ui_preview_schema() -> Value {
 /// call is forwarded to the app, so this handler is only the fallback.
 pub const SMART_UI_PREVIEW: Tool = Tool {
     name: crate::smart_ui::PREVIEW_TOOL_NAME,
-    description: "Render a rustcode-ui v1 block's HTML offscreen exactly as the chat card will show it (same sandbox, width and height limits) and get back a screenshot, the content height, the element count and any errors the page threw. Nothing is shown to the user. Use it before writing the block, then write the fence with the HTML you checked.",
+    description: "Render a rustcode-ui v1 block's HTML offscreen exactly as the chat card will show it (same sandbox, width and height limits) and get back a screenshot, the content height, the element count and any errors the page threw. Nothing is shown to the user. Use it before writing the fence with the HTML you checked.",
     arguments: r##"{"html": "<title>Slowest tests</title><table>…</table><script>…</script>"}"##,
     handler: smart_ui_preview_unavailable,
     requires_confirmation: false,
@@ -348,7 +331,7 @@ pub const SMART_UI_CHECK: Tool = Tool {
 /// RustCode thread asks with `ask_question` instead.
 pub const ASK_USER_QUESTION: Tool = Tool {
     name: crate::orchestration::ask_user::TOOL_NAME,
-    description: "Stop and ask the user 1 to 4 multiple-choice questions when a decision is theirs to make, instead of guessing or asking in prose. Each question has 2 to 4 options with a label and a description; set multi_select to let them pick several. Do not add an 'Other' option: the app offers a free-text answer itself. Blocks until they answer and returns {\"answers\": [{\"question\", \"selected\": [labels], \"text\"?}]}; if they dismiss it, continue on your own judgement.",
+    description: "Stop and ask the user 1 to 4 multiple-choice questions when a decision is theirs to make, instead of guessing or asking in prose. Each question has 2 to 4 labelled options; set multi_select to let them pick several. Do not add an 'Other' option: the app offers a free-text answer itself. Blocks until they answer and returns {\"answers\": [{\"question\", \"selected\": [labels], \"text\"?}]}; if they dismiss it, continue on your own judgement.",
     arguments: r#"{"questions": [{"header": "Data source", "question": "Where should the version data come from?", "options": [{"label": "CHANGELOG.md", "description": "Curated release notes"}, {"label": "Releases API", "description": "Live GitHub data"}], "multi_select": false}]}"#,
     handler: ask_user_question_unavailable,
     requires_confirmation: false,
@@ -363,7 +346,7 @@ pub const ASK_USER_QUESTION: Tool = Tool {
 /// the same runner (#3943); the handler is never reached.
 pub const RUN_WORKFLOW: Tool = Tool {
     name: crate::workflow::RUN_TOOL_NAME,
-    description: "Start a workflow run: a JavaScript script that fans work out to worker threads and replays its finished calls after a restart. Give `script` (the body of an async function that returns a JSON value) or `name` (a file in .rustcode/workflows/). In the script: agent(prompt, {schema?, harness?, model?, effort?, title?}) starts a delegate thread and returns its reply, parsed and checked against `schema` if given; parallel([() => agent(...), ...]) runs calls together; phase(title) names the next step; log(...); `args` is your `args`. No files, shell, network, Date or Math.random. Returns a run_id at once; read it with workflow_status. `concurrency`, `call_budget` and `timeout_minutes` can only lower the user's limits.",
+    description: "Start a workflow run: a JavaScript script that fans work out to worker threads. Give `script` (the body of an async function that returns a JSON value) or `name` (a file in .rustcode/workflows/). In the script: agent(prompt, {schema?, harness?, model?, effort?, title?}) starts a delegate thread and returns its reply, parsed and checked against `schema` if given; parallel([() => agent(...), ...]) runs calls together; phase(title) names the next step; log(...); `args` is your `args`. No files, shell, network, Date or Math.random. Returns a run_id at once; read it with workflow_status. `concurrency`, `call_budget` and `timeout_minutes` only lower the user's limits.",
     arguments: r#"{"script": "phase('review'); const reviews = await parallel(args.files.map((f) => () => agent('Review ' + f, {schema: {type: 'object', properties: {issues: {type: 'array', items: {type: 'string'}}}, required: ['issues']}}))); phase('verify'); return await agent('Verify these findings: ' + JSON.stringify(reviews));", "args": {"files": ["src/a.rs", "src/b.rs"]}}"#,
     handler: workflow_unavailable,
     requires_confirmation: false,
@@ -375,7 +358,7 @@ pub const RUN_WORKFLOW: Tool = Tool {
 /// Read a workflow run (#3394): its phases, its workers and its result.
 pub const WORKFLOW_STATUS: Tool = Tool {
     name: crate::workflow::STATUS_TOOL_NAME,
-    description: "Read a workflow run started with run_workflow: its status (running, done, failed, timed_out, cancelled), phases with how many workers each has running, done and failed, each worker's thread (session_id, link_id) and state, the last log lines, and the final structured result. `wait_ms` waits up to that long for the run to end and answers sooner when it does; without it the answer is the run's state now. Without `run_id` it lists this thread's runs.",
+    description: "Read a workflow run started with run_workflow: its status (running, done, failed, timed_out, cancelled), phases with running, done and failed counts, each worker's thread (session_id, link_id) and state, the last log lines and the result. `wait_ms` waits up to that long for the run to end; without it the answer is the run's state now. Without `run_id`, this thread's runs.",
     arguments: r#"{"run_id": "wf-19b2c3d4e5f-0a1b2c3d", "wait_ms": 600000}"#,
     handler: workflow_unavailable,
     requires_confirmation: false,
@@ -1022,11 +1005,14 @@ pub fn list_mcp_tools(args: &Value) -> Result<String, String> {
     // tools this call binds are the ones that request carries.
     let tools = super::schema::collect_mcp_tools_with_servers()
         .into_iter()
+        .chain(super::computer::menu_entries())
         .map(
             |(advertised, server, name, description, input_schema)| McpDiscoveryTool {
-                callable_name: super::schema::mcp_canonical_name_for_clients(
-                    &server, &name, &clients,
-                ),
+                callable_name: if super::computer::is_on_demand(&advertised) {
+                    advertised.clone()
+                } else {
+                    super::schema::mcp_canonical_name_for_clients(&server, &name, &clients)
+                },
                 server,
                 name,
                 advertised,
@@ -1120,6 +1106,12 @@ fn format_mcp_discovery(
         .iter()
         .filter(|status| matches!(status.state, McpServerState::Running { .. }))
         .map(|status| status.name.as_str())
+        .chain(
+            tools
+                .iter()
+                .any(|tool| tool.server == super::computer::MENU_SERVER)
+                .then_some(super::computer::MENU_SERVER),
+        )
         .collect::<Vec<_>>();
     let outcome = super::mcp_discovery::discover(&docs, &running, args);
     let serialize = |value: Value| {
@@ -1708,6 +1700,12 @@ pub fn use_skill(args: &Value) -> Result<String, String> {
 }
 
 pub fn remember(args: &Value) -> Result<String, String> {
+    remember_in(crate::memory::tool_scope_root().as_deref(), args)
+}
+
+/// [`remember`] against the memory of `root`, for a thread whose tool call
+/// is not running in the engine: the `rustcode` MCP server's.
+pub(crate) fn remember_in(root: Option<&std::path::Path>, args: &Value) -> Result<String, String> {
     let key = args
         .get("key")
         .and_then(|v| v.as_str())
@@ -1730,7 +1728,7 @@ pub fn remember(args: &Value) -> Result<String, String> {
         crate::memory::upsert_global(fact)?;
         Ok(format!("Remembered globally: [{category}] {key} = {value}"))
     } else {
-        crate::memory::upsert(crate::memory::tool_scope_root().as_deref(), fact)?;
+        crate::memory::upsert(root, fact)?;
         Ok(format!(
             "Remembered for this project: [{category}] {key} = {value}"
         ))
@@ -1738,14 +1736,22 @@ pub fn remember(args: &Value) -> Result<String, String> {
 }
 
 pub fn recall_memory(args: &Value) -> Result<String, String> {
+    recall_memory_in(crate::memory::tool_scope_root().as_deref(), args)
+}
+
+/// [`recall_memory`] against the memory of `root`, for a thread whose tool call
+/// is not running in the engine: the `rustcode` MCP server's.
+pub(crate) fn recall_memory_in(
+    root: Option<&std::path::Path>,
+    args: &Value,
+) -> Result<String, String> {
     let query = args
         .get("query")
         .and_then(|v| v.as_str())
         .ok_or("missing required argument 'query'")?;
     let scope = args.get("scope").and_then(|v| v.as_str()).unwrap_or("all");
 
-    let facts =
-        crate::memory::search_facts(crate::memory::tool_scope_root().as_deref(), query, scope);
+    let facts = crate::memory::search_facts(root, query, scope);
     if facts.is_empty() {
         return Ok(format!("No remembered facts found matching '{query}'."));
     }
@@ -1761,6 +1767,15 @@ pub fn recall_memory(args: &Value) -> Result<String, String> {
 }
 
 pub fn forget_memory(args: &Value) -> Result<String, String> {
+    forget_memory_in(crate::memory::tool_scope_root().as_deref(), args)
+}
+
+/// [`forget_memory`] against the memory of `root`, for a thread whose tool call
+/// is not running in the engine: the `rustcode` MCP server's.
+pub(crate) fn forget_memory_in(
+    root: Option<&std::path::Path>,
+    args: &Value,
+) -> Result<String, String> {
     let key = args
         .get("key")
         .and_then(|v| v.as_str())
@@ -1777,8 +1792,7 @@ pub fn forget_memory(args: &Value) -> Result<String, String> {
         }
     }
     if scope == "all" || scope == "project" {
-        if let Ok(removed) = crate::memory::remove(crate::memory::tool_scope_root().as_deref(), key)
-        {
+        if let Ok(removed) = crate::memory::remove(root, key) {
             total_removed += removed;
         }
     }
@@ -1906,7 +1920,7 @@ fn browser_unavailable(_: &Value) -> Result<String, String> {
 
 pub const MANAGE_SETTINGS: Tool = Tool {
     name: crate::manage::MANAGE_SETTINGS,
-    description: "Read and change RustCode's own settings (settings.json): list them with values, defaults, types and accepted values; get one; set or reset one for this machine or a project. Reads answer at once; set and reset show the user the value before and after, and change nothing unless they allow it. Only change a setting when the user asks; never hand-edit it.",
+    description: "Read and change RustCode's own settings (settings.json): list them with values, defaults, types and accepted values; get one; set or reset one for this machine or a project. Set and reset show the user the value before and after, and change nothing unless they allow it. Only change a setting when the user asks; never hand-edit it.",
     arguments: r#"{"action":"list|get|set|reset","key":"optional auto-compact-threshold","value":"optional 200000","project":"optional absolute folder"}"#,
     handler: ask_user_question_unavailable,
     requires_confirmation: false,
@@ -1917,7 +1931,7 @@ pub const MANAGE_SETTINGS: Tool = Tool {
 
 pub const MANAGE_CAPABILITIES: Tool = Tool {
     name: crate::manage::MANAGE_CAPABILITIES,
-    description: "List and change what RustCode threads can use: turn a skill or MCP server on or off, restart an MCP server, pick the default harness (and model) for new threads, or switch the theme. Lists answer at once; every change asks the user first. Only change one when the user asks; never hand-edit config files.",
+    description: "List and change what RustCode threads can use: turn a skill or MCP server on or off, restart an MCP server, pick the default harness (and model) for new threads, or switch the theme. Every change asks the user first. Only change one when the user asks; never hand-edit config files.",
     arguments: r#"{"kind":"skill|mcp|harness|theme","action":"list|enable|disable|restart|default|set","name":"optional","model":"optional","effort":"optional"}"#,
     handler: ask_user_question_unavailable,
     requires_confirmation: false,
@@ -1928,8 +1942,8 @@ pub const MANAGE_CAPABILITIES: Tool = Tool {
 
 pub const REQUEST_SECRET: Tool = Tool {
     name: crate::orchestration::secret::TOOL_NAME,
-    description: "Ask for a credential privately, not in chat. Saves to an untracked dotenv destination; env=true sets $NAME for later commands. Never print it.",
-    arguments: r#"{"name":"API_KEY","reason":"Deploy the service","destination":"optional .env.local","env":"optional true"}"#,
+    description: "Ask for a credential privately; saves to an untracked dotenv file, env=true sets $NAME, url: where to get it. Never print it.",
+    arguments: r#"{"name":"API_KEY","reason":"Deploy","destination":"optional .env.local","env":"optional true"}"#,
     handler: ask_user_question_unavailable,
     requires_confirmation: false,
     schema: crate::orchestration::secret::schema,

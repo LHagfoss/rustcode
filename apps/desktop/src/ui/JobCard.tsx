@@ -9,6 +9,7 @@ import { projectName } from "../acp/types";
 import { loopKey, runThreadKey } from "../state/fleetLoops";
 import {
   cancelLoopRun,
+  isBlockedRun,
   type Loop,
   lastResult,
   loopState,
@@ -19,7 +20,7 @@ import {
   setLoopPaused,
 } from "../state/loops";
 import { selfName, useLocalIdentity, useMachines } from "../state/machines";
-import { openSettings } from "../state/store";
+import { openSettings, setHarnessEnabled } from "../state/store";
 import { selectThread } from "../state/threadOpen";
 import {
   ArrowUpRight,
@@ -44,6 +45,7 @@ import {
   menuItemDanger,
   menuSeparator,
   Pill,
+  Skeleton,
   Spinner,
   Tooltip,
 } from "./primitives";
@@ -95,6 +97,8 @@ function StatusChip({ loop, waiting }: { loop: Loop; waiting: boolean }) {
   if (state === "failing")
     return <span className={cx(chip, "bg-danger/12 font-medium text-danger")}>Needs attention</span>;
   if (state === "paused") return <span className={cx(chip, "bg-fill text-fg-muted")}>Paused</span>;
+  if (isBlockedRun(loop.runs[0]))
+    return <span className={cx(chip, "bg-warning/14 font-medium text-warning")}>Blocked</span>;
   if (waiting)
     return (
       <span className={cx(chip, "bg-fill text-fg-muted")}>
@@ -137,6 +141,8 @@ export function JobCard({
   loop,
   now,
   agent,
+  unreviewedCount = 0,
+  offHarness,
   machineLabel,
   onOpen,
   onEdit,
@@ -147,6 +153,10 @@ export function JobCard({
   loop: Loop;
   now: number;
   agent: string;
+  /** Number of unreviewed Review rows belonging to this job. */
+  unreviewedCount?: number;
+  /** The job's harness when it is turned off on this computer: the card offers to turn it on. */
+  offHarness?: { id: string; name: string };
   /** Shown in the footer when the network has more than one machine, or for hub-dispatched jobs. */
   machineLabel?: string;
   onOpen: () => void;
@@ -160,9 +170,11 @@ export function JobCard({
   const localName = local.displayName ?? selfName();
   const state = loopState(loop);
   const running = state === "running";
-  const reason = pauseReason(loop);
+  const paused = pauseReason(loop);
+  const reason = paused ?? (offHarness && `${offHarness.name} is turned off, so this loop cannot run`);
   const result = lastResult(loop, now);
   const latest = loop.runs[0];
+  const lastAt = latest ? (latest.finishedAt ?? latest.startedAt ?? latest.scheduledAt) : undefined;
   const lastThread = running ? undefined : runThreadKey(loop, latest, machines, localName);
   const next = !loop.paused && loop.nextDueAt !== undefined ? loop.nextDueAt : undefined;
   const waiting = state === "active" && next === undefined && listening(loop);
@@ -171,13 +183,17 @@ export function JobCard({
   const promptPreview = loop.prompt.trim();
   const togglePause = () =>
     act(loop.paused ? "Resumed" : "Paused", () => setLoopPaused(loop.id, !loop.paused, loop.host));
+  const turnOn = (harness: { id: string; name: string }) =>
+    act(`Turned on ${harness.name}`, async () => {
+      if (!(await setHarnessEnabled(harness.id, true))) throw new Error(`Could not turn on ${harness.name}`);
+      if (paused) await setLoopPaused(loop.id, false, loop.host);
+    });
 
   return (
     <li
       data-loop={loopKey(loop)}
       className={cx(
         "group/job relative flex min-w-0 flex-col gap-2 rounded-xl bg-surface p-4 hover:bg-surface-2",
-        reason && "ring-1 ring-danger/35",
         loop.paused && !reason && "opacity-75",
       )}
     >
@@ -189,11 +205,21 @@ export function JobCard({
         >
           <span className="line-clamp-2">{loop.name}</span>
         </button>
+        {unreviewedCount > 0 && (
+          <Tooltip
+            label={`${unreviewedCount} unreviewed ${unreviewedCount === 1 ? "item" : "items"} in Review`}
+          >
+            <span className="relative inline-flex shrink-0 items-center gap-1 rounded-full bg-accent/14 px-2 py-0.5 font-medium text-accent text-caption">
+              <span aria-hidden className="size-1.5 rounded-full bg-accent" />
+              {unreviewedCount}
+            </span>
+          </Tooltip>
+        )}
         <StatusChip loop={loop} waiting={waiting} />
         <div className="relative -mt-1 -mr-2 flex shrink-0 items-center">
           {running ? (
             <IconAction
-              label="Stop running job"
+              label="Stop running loop"
               tone="danger"
               onClick={() => act("Stopped run", () => cancelLoopRun(loop.id, loop.host))}
             >
@@ -250,30 +276,16 @@ export function JobCard({
         </div>
       </div>
 
-      {(agent || !loop.readOnly) && (
-        <div className="-mt-1 flex min-w-0 items-center gap-2 text-caption text-fg-muted">
-          {agent && (
-            <span title={agent} className="min-w-0 truncate">
-              {agent}
-            </span>
-          )}
-          {!loop.readOnly && (
-            <Tooltip label="Runs with full access (can edit files, commit, and push)">
-              <span className="relative inline-flex shrink-0 items-center gap-1 text-warning">
-                <ShieldAlert size={12} />
-                Full access
-              </span>
-            </Tooltip>
-          )}
-        </div>
-      )}
-
       {reason ? (
         <div className="relative flex items-center gap-2 pt-0.5">
           <p title={reason} className="line-clamp-2 min-w-0 flex-1 text-callout text-danger">
             {reason}
           </p>
-          {latest?.signedOut ? (
+          {offHarness ? (
+            <Pill size="sm" onClick={() => turnOn(offHarness)}>
+              Turn on
+            </Pill>
+          ) : latest?.signedOut ? (
             <Pill size="sm" onClick={() => openSettings("agents")}>
               Sign in
             </Pill>
@@ -290,9 +302,11 @@ export function JobCard({
             "line-clamp-2 pt-0.5 text-callout",
             result.tone === "bad"
               ? "text-danger"
-              : quiet || result.tone === "muted"
-                ? "text-fg-muted"
-                : "text-fg",
+              : result.tone === "warn"
+                ? "text-warning"
+                : quiet || result.tone === "muted"
+                  ? "text-fg-muted"
+                  : "text-fg",
           )}
         >
           {result.text}
@@ -301,6 +315,35 @@ export function JobCard({
         <p title={promptPreview || undefined} className="line-clamp-2 pt-0.5 text-callout text-fg-muted">
           {promptPreview || "No prompt set"}
         </p>
+      )}
+
+      {(agent || !loop.readOnly || result.age) && (
+        <div className="flex min-w-0 items-center justify-between gap-2 text-caption text-fg-faint">
+          <div className="flex min-w-0 items-center gap-2">
+            {agent && (
+              <span title={agent} className="min-w-0 truncate">
+                {agent}
+              </span>
+            )}
+            {!loop.readOnly && (
+              <Tooltip label="Runs with full access (can edit files, commit, and push)">
+                <span className="relative inline-flex shrink-0 items-center gap-1 text-warning">
+                  <ShieldAlert size={12} />
+                  Full access
+                </span>
+              </Tooltip>
+            )}
+          </div>
+          {result.age && lastAt !== undefined && (
+            <time
+              dateTime={new Date(lastAt).toISOString()}
+              title={`Last run ${FULL_RUN_FORMAT.format(lastAt)}`}
+              className="tabular shrink-0 text-fg-muted"
+            >
+              {result.age}
+            </time>
+          )}
+        </div>
       )}
 
       <div className="mt-auto flex flex-col gap-1.5 border-t border-border pt-3 text-caption text-fg-muted">
@@ -354,5 +397,37 @@ export function JobCard({
         </div>
       </div>
     </li>
+  );
+}
+
+/** Where the job cards will be while the first list loads: the grid of cards, each shaped like one. */
+export function JobCardsSkeleton() {
+  return (
+    <ul
+      role="status"
+      aria-label="Loading"
+      className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3"
+    >
+      {[58, 72, 46, 64, 52, 68].map((w, i) => (
+        <li key={i} aria-hidden className="flex min-w-0 flex-col gap-2 rounded-xl bg-surface p-4">
+          <Skeleton className="h-4" style={{ width: `${w}%` }} />
+          <Skeleton className="h-2.5 w-28" />
+          <div className="flex flex-col gap-1.5 pt-1.5">
+            <Skeleton className="h-3 w-full" />
+            <Skeleton className="h-3" style={{ width: `${w + 10}%` }} />
+          </div>
+          <div className="mt-2 flex flex-col gap-2 border-t border-border pt-3">
+            <div className="flex items-center justify-between gap-2">
+              <Skeleton className="h-2.5 w-24" />
+              <Skeleton className="h-2.5 w-14" />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <Skeleton className="h-2.5 w-32" />
+              <Skeleton className="h-2.5 w-10" />
+            </div>
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }

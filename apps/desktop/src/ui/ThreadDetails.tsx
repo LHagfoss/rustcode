@@ -1,66 +1,62 @@
-// The side panel's home, Multica-style: foldable sections of label and value rows, all on one
-// card with no tabs. The thread's properties (status, agent and model, account, machine, project,
-// branch), its uncommitted files, its pull requests, lineage, and activity (counts, tokens, cost,
-// age, context). The full diff and pull list open from their sections (ui/RightPanel.tsx).
+// The side panel's home, Multica-style: foldable sections on one card with no tabs. A header names
+// the thread; then its rows, to-dos, usage (context, totals, plan limits) and its work (changes,
+// pull requests, turns), drawn by ui/threadInfo/ThreadInfoBody.tsx from the pieces kept here. The
+// full diff and pull list open from their sections (ui/RightPanel.tsx).
 
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { pullErrorTitle } from "../acp/rustcode";
-import { modelName, projectName } from "../acp/types";
-import { STATUS_LABEL } from "../acp/v2";
-import { type GitChanges, gitChangeSummary, openExternal, openPath } from "../lib/native";
-import { appPlatform, fileManagerName } from "../lib/platform";
-import { contextPercent } from "../state/details";
+import { type GitChanges, openExternal } from "../lib/native";
 import { turnItemsByEnd } from "../state/fold";
-import { estimateUsd, formatCost } from "../state/pricing";
-import { PULL_LIMIT, usePullList } from "../state/pullQueries";
-import { engineBusy } from "../state/runState";
-import { showPanel, useApp, worktreeOf } from "../state/store";
-import { formatDuration, formatTokens, isLoading, isRunning, type TranscriptItem } from "../state/thread";
-import { relativeAge } from "../state/threadFormat";
-import { splitThreadKey } from "../state/threadKeys";
-import { statusOf } from "../state/threadStatus";
-import { DelegatePreview, delegateBranchCount } from "./DelegateTree";
-import { HarnessIcon } from "./HarnessIcon";
-import { ChevronDown, ChevronRight, CircleCheck, CircleSlash, CircleX, GitBranch, Laptop } from "./icons";
+import { changesOn } from "../state/machineChanges";
+import { formatCost } from "../state/pricing";
+import { PULL_LIMIT, pullScope, usePullList } from "../state/pullQueries";
+import { showPanel, useApp } from "../state/store";
+import { formatDuration, type TranscriptItem } from "../state/thread";
+import { type TurnCompletion, turnCompletion } from "../state/threadFormat";
+import { ChevronDown, ChevronRight, CircleCheck, CircleSlash, CircleX } from "./icons";
 import { PullRow } from "./OverviewPulls";
 import {
-  FOLDED_EVENT,
-  isFolded as isFoldedOf,
   pullsForBranches,
-  readFolded,
   type OverviewSection as SectionId,
   type TurnEntry,
-  toggleFolded,
   turnEntries,
   turnHasTrace,
-  writeFolded,
 } from "./overview";
-import { ProjectMark } from "./ProjectMark";
 import { cx, Tooltip } from "./primitives";
-import { DiffCount } from "./Rows";
-import { StatusIcon } from "./Status";
 import { type LogTurn, TurnEvents } from "./TurnEvents";
 import { TurnTrace } from "./TurnTrace";
+import { ThreadInfoBody } from "./threadInfo/ThreadInfoBody";
+import { useThreadInfo } from "./threadInfo/useThreadInfo";
+import { turnCost } from "./threadTotals";
 
 /**
- * The thread's working tree against HEAD, read once its turn ends, so a finished turn counts. Only
+ * The thread's working tree against HEAD, read on its machine once its turn ends, so a finished turn counts. Only
  * the counts and branch: the panel shows no diff here. Another folder starts empty, so the previous
  * thread's branch is never shown under this one while the read is out.
  */
-function useChanges(cwd: string | undefined, running: boolean) {
-  const [changes, setChanges] = useState<{ cwd: string; changes: GitChanges | null } | null>(null);
+export function useChanges(host: string, cwd: string | undefined, running: boolean) {
+  const [changes, setChanges] = useState<{ at: string; changes: GitChanges | null } | null>(null);
+  const at = `${host}\u0000${cwd ?? ""}`;
   useEffect(() => {
     if (!cwd || running) return;
     let alive = true;
-    void gitChangeSummary(cwd).then(
-      (result) => alive && setChanges({ cwd, changes: result }),
+    void changesOn(host, cwd, { summary: true }).then(
+      (result) => alive && setChanges({ at, changes: result }),
       () => alive && setChanges(null),
     );
     return () => {
       alive = false;
     };
-  }, [cwd, running]);
-  return changes && changes.cwd === cwd ? changes.changes : null;
+  }, [at, host, cwd, running]);
+  return changes && changes.at === at ? changes.changes : null;
 }
 
 /** What the thread did, counted from its transcript: messages typed, tool calls, first message. */
@@ -78,185 +74,56 @@ export function threadCounts(items: readonly TranscriptItem[]) {
   return { messages, tools, startedAt };
 }
 
-export function ThreadDetails() {
-  const id = useApp((s) => s.selectedId);
-  const thread = useApp((s) => (s.selectedId ? s.threads[s.selectedId] : undefined));
-  const worktree = useApp((s) => (s.selectedId ? worktreeOf(s, s.selectedId) : undefined));
-  const links = useApp((s) => s.links.links);
-  const host = id ? splitThreadKey(id).host : "";
-  const machine = useApp((s) => s.machineNames[host]);
-  const summary = useApp((s) => (s.selectedId ? s.sessions.find((x) => x.id === s.selectedId) : undefined));
-  const pullsOn = useApp((s) => !!s.agent?.pullRequests);
-  const harnessId = thread?.harness?.id ?? summary?.harness;
-  const harnessName = useApp((s) =>
-    harnessId ? (s.harnesses?.harnesses.find((h) => h.id === harnessId)?.name ?? harnessId) : undefined,
-  );
-  const status = useApp((s) => (s.selectedId ? statusOf(s, s.selectedId) : "idle"));
-  const items = thread?.items;
-  const counts = useMemo(() => threadCounts(items ?? []), [items]);
-  const running = isRunning(thread) || isLoading(thread) || !!thread?.enginePhase || engineBusy(status);
-  const changes = useChanges(host ? undefined : thread?.cwd, isRunning(thread));
-  // Which sections are folded away: the reader's habit, kept for every thread.
-  const [folded, setFolded] = useState<SectionId[]>(readFolded);
-  // A row elsewhere (`+2 nested` in the strip's popover) opens a section: the fold is read again.
-  useEffect(() => {
-    const reread = () => setFolded(readFolded());
-    window.addEventListener(FOLDED_EVENT, reread);
-    return () => window.removeEventListener(FOLDED_EVENT, reread);
-  }, []);
-  // The whole branch the thread handed work to, for the Delegates section's count.
-  const delegates = useMemo(() => (id ? delegateBranchCount(id, links) : 0), [id, links]);
-  const toggle = (section: SectionId) => {
-    setFolded((current) => {
-      const next = toggleFolded(current, section);
-      writeFolded(next);
-      return next;
-    });
+type ItemFacts = {
+  items?: readonly TranscriptItem[];
+  running: boolean;
+  counts: ReturnType<typeof threadCounts>;
+  entries: TurnEntry[];
+  /** `entries` as text, kept so each new transcript serializes only its own turns to compare. */
+  entriesText?: string;
+};
+const NO_ITEMS: readonly TranscriptItem[] = [];
+
+/**
+ * The counts and finished turns a thread's details show, as the same objects while they read the
+ * same: a streamed chunk replaces the items but changes neither, so the panel does not redraw.
+ */
+export function itemFacts(
+  last: ItemFacts,
+  items: readonly TranscriptItem[] | undefined,
+  running: boolean,
+): ItemFacts {
+  if (items === last.items && running === last.running) return last;
+  const counts = threadCounts(items ?? []);
+  const entries = turnEntries(items ?? [], running);
+  const sameCounts =
+    counts.messages === last.counts.messages &&
+    counts.tools === last.counts.tools &&
+    counts.startedAt === last.counts.startedAt;
+  const entriesText = JSON.stringify(entries);
+  const sameEntries = entriesText === (last.entriesText ?? JSON.stringify(last.entries));
+  if (sameCounts && sameEntries) return { ...last, items, running, entriesText };
+  return {
+    items,
+    running,
+    counts: sameCounts ? last.counts : counts,
+    entries: sameEntries ? last.entries : entries,
+    entriesText,
   };
-  const isFolded = (section: SectionId) => isFoldedOf(folded, section);
+}
 
-  const branch = worktree?.branch ?? changes?.branch;
-
-  if (!id || !thread) {
-    return (
-      <p className="px-3 py-4 text-center text-callout text-fg-muted">Open a thread to see its details.</p>
-    );
-  }
-
-  const usage = thread.usage;
-  const used = contextPercent(usage);
-  const model = modelName(summary?.model);
-  const account = thread.harness?.account ?? summary?.account;
-  const activity: [string, string][] = [
-    ["Messages", String(counts.messages)],
-    ["Tool calls", String(counts.tools)],
-  ];
-  if (usage?.cost !== undefined && (!usage.currency || usage.currency === "USD"))
-    activity.push(["Cost", formatCost(usage.cost)]);
-  if (usage?.inputTokens !== undefined) activity.push(["Tokens in", formatTokens(usage.inputTokens)]);
-  if (usage?.outputTokens !== undefined) activity.push(["Tokens out", formatTokens(usage.outputTokens)]);
-  if (counts.startedAt) activity.push(["Started", relativeAge(counts.startedAt)]);
-  if (summary?.updatedAt) activity.push(["Last active", relativeAge(summary.updatedAt)]);
-
-  const files = changes?.files ?? [];
-  const added = files.reduce((sum, f) => sum + f.added, 0);
-  const removed = files.reduce((sum, f) => sum + f.removed, 0);
-
-  const project = projectName(worktree?.repo || thread.cwd);
-  const machineLabel =
-    machine ?? (host ? "Paired computer" : appPlatform() === "mac" ? "This Mac" : "This computer");
-  const icon = "shrink-0 text-fg-muted";
-  const openChanges = () => showPanel("changes");
-
+/** The selected thread's details: what it is, its to-dos and usage, then its work (`ui/threadInfo/`). */
+export function ThreadDetails({ className }: { className?: string } = {}) {
+  const info = useThreadInfo();
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-2 [&>*]:shrink-0">
-      <div className="px-2">
-        <Property label="Status">
-          <StatusIcon status={status} size={13} />
-          <span className="truncate">{STATUS_LABEL[status]}</span>
-        </Property>
-        {harnessId && (
-          <Property label="Agent" tip={model ? `${harnessName} · ${model}` : undefined}>
-            <HarnessIcon id={harnessId} size={14} />
-            <span className="shrink-0">{harnessName}</span>
-            {model && <span className="truncate text-fg-muted">{model}</span>}
-          </Property>
-        )}
-        {account && (
-          <Property label="Account">
-            <span className="truncate">{account}</span>
-          </Property>
-        )}
-        <Property label="Machine">
-          <Laptop size={14} className={icon} />
-          <span className="truncate">{machineLabel}</span>
-        </Property>
-        <Property
-          label="Project"
-          onClick={host ? undefined : () => openPath(thread.cwd)}
-          tip={host ? undefined : `Open in ${fileManagerName(appPlatform())}`}
-        >
-          <ProjectMark name={project} />
-          <span className="truncate">{project}</span>
-        </Property>
-        {branch && (
-          <Property label="Branch" tip={branch}>
-            <GitBranch size={14} className={icon} />
-            <span className="truncate font-mono text-caption">{branch}</span>
-          </Property>
-        )}
-        {changes && (
-          <Property label="Changes" onClick={openChanges} tip="Open the diff">
-            {files.length ? (
-              <>
-                <span className="shrink-0">
-                  {files.length} file{files.length === 1 ? "" : "s"}
-                </span>
-                <DiffCount added={added} removed={removed} />
-              </>
-            ) : (
-              <span className="truncate text-fg-muted">None uncommitted</span>
-            )}
-            <span className="flex-1" />
-            <ChevronRight size={14} className={icon} />
-          </Property>
-        )}
-      </div>
-      {pullsOn && (
-        <PullsSection
-          cwd={worktree?.repo || thread.cwd}
-          branch={branch}
-          folded={isFolded("pulls")}
-          onToggle={toggle}
-        />
+    <div
+      className={cx("flex min-h-0 flex-1 flex-col overflow-y-auto gap-3 px-1 pb-5 [&>*]:shrink-0", className)}
+    >
+      {info ? (
+        <ThreadInfoBody info={info} />
+      ) : (
+        <p className="px-3 py-4 text-center text-callout text-fg-muted">Open a thread to see its details.</p>
       )}
-      {delegates > 0 && (
-        <Section id="delegates" title="Lineage" folded={false} onToggle={toggle}>
-          <DelegatePreview
-            threadId={id}
-            expanded={!isFolded("delegates")}
-            onToggle={() => toggle("delegates")}
-          />
-        </Section>
-      )}
-      <Section id="activity" title="Activity" folded={isFolded("activity")} onToggle={toggle}>
-        <dl className="grid grid-cols-3 gap-x-2 gap-y-2 px-2 py-1">
-          {activity.map(([label, value]) => (
-            <div key={label} className="min-w-0">
-              <dt className="truncate text-caption text-fg-muted">{label}</dt>
-              <dd className="truncate text-callout text-fg tabular">{value}</dd>
-            </div>
-          ))}
-        </dl>
-        {usage && used !== undefined && (
-          <div className="flex min-h-8 items-center gap-3 px-2 pt-1 text-callout">
-            <span className="shrink-0 text-caption text-fg-muted">Context</span>
-            <div
-              role="meter"
-              aria-label="Context used"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={used}
-              className="h-1.5 flex-1 overflow-hidden rounded-full bg-fill"
-            >
-              <div className="h-full rounded-full bg-accent" style={{ width: `${used}%` }} />
-            </div>
-            <span className="shrink-0 text-caption text-fg-muted tabular">
-              {formatTokens(usage.used)} / {formatTokens(usage.size)}
-            </span>
-          </div>
-        )}
-      </Section>
-      <TurnsSection
-        key={id}
-        items={items ?? []}
-        running={running}
-        model={model}
-        harness={harnessId}
-        rawModel={summary?.model}
-        folded={isFolded("log")}
-        onToggle={toggle}
-      />
     </div>
   );
 }
@@ -265,19 +132,22 @@ export function ThreadDetails() {
 const PULL_ROWS = 2;
 
 /** The pulls opened from the thread's branch: the first few, the full list one press away. */
-function PullsSection({
+export function PullsSection({
   cwd,
+  host,
   branch,
   folded,
   onToggle,
 }: {
   cwd: string | undefined;
+  /** The paired computer the thread runs on, `""` for this one: `gh` reads the folder there. */
+  host: string;
   branch: string | undefined;
   folded: boolean;
   onToggle: (id: SectionId) => void;
 }) {
   const branches = useMemo(() => (branch ? [branch] : []), [branch]);
-  const { data, error } = usePullList(cwd, "all", { limit: PULL_LIMIT, enabled: !!branch });
+  const { data, error } = usePullList(pullScope(host, cwd), "all", { limit: PULL_LIMIT, enabled: !!branch });
   const rows = useMemo(() => pullsForBranches(data, branches), [data, branches]);
   const openAll = () => showPanel("pulls");
   return (
@@ -287,7 +157,12 @@ function PullsSection({
       count={rows.length || undefined}
       folded={folded}
       onToggle={onToggle}
-      action={<OpenButton label="All pull requests" onClick={openAll} />}
+      action={
+        <div className="flex items-center gap-0.5">
+          <OpenButton label="Issues" onClick={() => showPanel("issues")} />
+          <OpenButton label="All" tip="All pull requests" onClick={openAll} />
+        </div>
+      }
     >
       {rows.slice(0, PULL_ROWS).map((pull) => (
         <PullRow
@@ -324,28 +199,21 @@ const OUTCOME = {
   failed: { icon: CircleX, tone: "text-danger", label: "Failed" },
 } as const;
 
-/** Finished turns, newest first. Open a row for its messages and calls. */
-/**
- * A turn's price: what the harness reported, else its tokens at list price
- * (marked `~`), else a dash, so every row has one.
- */
-function turnPrice(turn: TurnEntry, harness: string | undefined, model: string | undefined): string {
-  if (turn.cost !== undefined) return formatCost(turn.cost);
-  const counts = turn.counts;
-  const estimate =
-    harness && counts
-      ? estimateUsd(harness, model, {
-          input: counts.inputTokens,
-          output: counts.outputTokens,
-          cached: counts.cachedTokens,
-        })
-      : undefined;
-  if (estimate !== undefined) return `~${formatCost(estimate)}`;
-  return "$–";
+/** A turn's price: reported, else estimated (marked `~`), else nothing rather than a placeholder. */
+function turnPrice(
+  turn: TurnEntry,
+  harness: string | undefined,
+  model: string | undefined,
+): string | undefined {
+  const cost = turnCost(turn, harness, model);
+  if (!cost) return undefined;
+  return `${cost.estimated ? "~" : ""}${formatCost(cost.usd)}`;
 }
 
-function TurnsSection({
-  items,
+/** Finished turns, newest first. Open a row for its messages and calls. */
+export function TurnsSection({
+  turns: oldestFirst,
+  threadId,
   running,
   model,
   harness,
@@ -353,7 +221,8 @@ function TurnsSection({
   folded,
   onToggle,
 }: {
-  items: readonly TranscriptItem[];
+  turns: readonly TurnEntry[];
+  threadId: string;
   running?: boolean;
   model?: string;
   harness?: string;
@@ -362,14 +231,16 @@ function TurnsSection({
   folded: boolean;
   onToggle: (id: SectionId) => void;
 }) {
-  const turns = useMemo(() => [...turnEntries(items, running)].reverse(), [items, running]);
+  const turns = useMemo(() => [...oldestFirst].reverse(), [oldestFirst]);
+  const [open, setOpen] = useState<string | null>(null);
+  const items = useApp((s) => s.threads[threadId]?.items) ?? NO_ITEMS;
+  const checks = useMemo(() => turnChecks(items), [items]);
   const byEnd = useMemo(() => turnItemsByEnd(items, undefined, running), [items, running]);
   const ends = useMemo(() => {
     const map = new Map<string, Extract<TranscriptItem, { kind: "turnEnd" }>>();
     for (const item of items) if (item.kind === "turnEnd") map.set(item.id, item);
     return map;
   }, [items]);
-  const [open, setOpen] = useState<string | null>(null);
   const opened = open && open !== ALL ? turns.find((turn) => turn.id === open) : undefined;
   const openedEnd = opened ? ends.get(opened.id) : undefined;
   const logTurn = (turn: (typeof turns)[number]): LogTurn => ({ ...turn, items: byEnd[turn.id] ?? [] });
@@ -414,7 +285,7 @@ function TurnsSection({
               type="button"
               aria-haspopup="dialog"
               onClick={() => setOpen(turn.id)}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-fill-subtle"
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-fill-subtle"
             >
               <span
                 role="img"
@@ -427,6 +298,7 @@ function TurnsSection({
                 <span className="truncate text-callout">{turn.prompt}</span>
                 <span className="truncate text-caption text-fg-muted tabular">
                   {[
+                    turn.origin,
                     turn.elapsedMs === undefined ? undefined : formatDuration(turn.elapsedMs),
                     turnPrice(turn, harness, rawModel),
                   ]
@@ -434,6 +306,7 @@ function TurnsSection({
                     .join(" · ")}
                 </span>
               </span>
+              {checks.get(turn.id) && <TurnChecks checks={checks.get(turn.id)!} />}
               <ChevronRight size={14} className="shrink-0 text-fg-muted" />
             </button>
           );
@@ -453,6 +326,59 @@ function TurnsSection({
         />
       )}
     </Section>
+  );
+}
+
+type Checks = TurnCompletion["checks"];
+
+/** Each finished turn's checks, by the id of its end, for the turns that ran any. */
+function turnChecks(items: readonly TranscriptItem[]): Map<string, Checks> {
+  const map = new Map<string, Checks>();
+  items.forEach((item, index) => {
+    if (item.kind !== "turnEnd") return;
+    const checks = turnCompletion(items as TranscriptItem[], index)?.checks;
+    if (checks?.length) map.set(item.id, checks);
+  });
+  return map;
+}
+
+const TURN_CHECKS_TIP_LIMIT = 5;
+
+/** A turn's checks in one mark: green when they all passed, red with the count when some failed. */
+function TurnChecks({ checks }: { checks: Checks }) {
+  const failed = checks.filter((c) => c.outcome === "failed").length;
+  const passed = !failed && checks.every((c) => c.outcome === "passed");
+  if (!failed && !passed) return null;
+  const shown = checks.slice(0, TURN_CHECKS_TIP_LIMIT);
+  const hidden = checks.length - shown.length;
+  return (
+    <Tooltip
+      label={
+        <span className="flex flex-col gap-0.5">
+          {shown.map((c) => (
+            <span key={c.command} className="flex min-w-0 items-center gap-1.5">
+              <span className={cx("shrink-0", c.outcome === "failed" ? "text-danger" : "text-success")}>
+                {c.outcome === "failed" ? "✕" : "✓"}
+              </span>
+              <span className="truncate font-mono text-caption text-fg-muted">{c.command}</span>
+            </span>
+          ))}
+          {hidden > 0 && <span className="text-caption text-fg-faint">+{hidden} more</span>}
+        </span>
+      }
+    >
+      <span
+        role="img"
+        aria-label={failed ? `${failed} checks failed` : "Checks passed"}
+        className={cx(
+          "flex shrink-0 items-center gap-1 text-caption",
+          failed ? "text-danger" : "text-success",
+        )}
+      >
+        {failed ? <CircleX size={12} /> : <CircleCheck size={12} />}
+        {failed ? failed : null}
+      </span>
+    </Tooltip>
   );
 }
 
@@ -495,52 +421,57 @@ function TurnScroll({ children }: { children: ReactNode }) {
 }
 
 /** A section's way to its full view: the diff, the pull list. */
-function OpenButton({ label, onClick }: { label: string; onClick: () => void }) {
+/** A quiet text link in a section heading: its word says where it goes, so two never read alike. */
+export function OpenButton({ label, tip, onClick }: { label: string; tip?: string; onClick: () => void }) {
   return (
-    <Tooltip label={label}>
+    <Tooltip label={tip ?? label}>
       <button
         type="button"
-        aria-label={label}
+        aria-label={tip ?? label}
         onClick={onClick}
-        className="flex size-6 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg"
+        className="flex h-6 items-center rounded-md px-1.5 text-caption text-fg-muted hover:bg-fill hover:text-fg"
       >
-        <ChevronRight size={14} />
+        {label}
       </button>
     </Tooltip>
   );
 }
 
 /** A label in the fixed left column and its value beside it; a value that acts gets a hover fill. */
-function Property({
+export function Property({
   label,
   children,
   onClick,
   tip,
+  wrap,
 }: {
   label: string;
   children: ReactNode;
   onClick?: () => void;
   tip?: string;
+  /** Makes the value a button and hands it to a popover that opens from it. */
+  wrap?: (body: ReactElement) => ReactNode;
 }) {
   const value =
     "flex min-h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-callout text-fg";
-  const body = onClick ? (
-    <button type="button" onClick={onClick} className={cx(value, "hover:bg-fill-subtle")}>
-      {children}
-    </button>
-  ) : (
-    <div className={value}>{children}</div>
-  );
+  const body =
+    onClick || wrap ? (
+      <button type="button" onClick={onClick} className={cx(value, "hover:bg-fill-subtle")}>
+        {children}
+      </button>
+    ) : (
+      <div className={value}>{children}</div>
+    );
   return (
     <div className="flex items-center gap-1">
       <span className="w-24 shrink-0 px-2 text-callout text-fg-muted">{label}</span>
-      {tip ? <Tooltip label={tip}>{body}</Tooltip> : body}
+      {wrap ? wrap(body) : tip ? <Tooltip label={tip}>{body}</Tooltip> : body}
     </div>
   );
 }
 
 /** A titled group that folds away from its title; the fold is the reader's habit, kept for every thread. */
-function Section({
+export function Section({
   id,
   title,
   count,
@@ -561,8 +492,8 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section className={cx("px-2 pt-1.5", grow && !folded && "flex min-h-40 flex-1 flex-col")}>
-      <div className="flex min-h-7 items-center gap-1 pr-1">
+    <section className={cx("px-2 pt-1", grow && !folded && "flex min-h-40 flex-1 flex-col")}>
+      <div className="mb-1 flex min-h-7 items-center gap-1 pr-1">
         <button
           type="button"
           aria-expanded={!folded}

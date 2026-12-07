@@ -5,17 +5,27 @@
 // Reloads when a turn ends.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Json } from "../acp/jsonrpc";
 import { setDiffMode, useDiffLayout, useDiffWidth } from "../lib/diffMode";
 import { latest } from "../lib/latest";
-import { type GitChanges, gitChanges } from "../lib/native";
+import type { GitChanges } from "../lib/native";
 import { parsePatch } from "../state/diff";
-import { useApp } from "../state/store";
+import {
+  GitMethod,
+  gitErrorOf,
+  parseGitState,
+  partitionByStaging,
+  type StageKind,
+  stageKindOf,
+} from "../state/gitActions";
+import { changesOn } from "../state/machineChanges";
+import { errorText, request, toast, useApp } from "../state/store";
 import { isRunning } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
 import { Patch } from "./DiffView";
-import { GitActionsButton } from "./GitActions";
-import { ChevronRight, CircleCheck, RefreshCw } from "./icons";
-import { ClusterButton, cx, Segments, Spinner } from "./primitives";
+import { GitActionsButton, useGitState } from "./GitActions";
+import { ChevronRight, CircleCheck, Minus, Plus, RefreshCw } from "./icons";
+import { ClusterButton, cx, Segments, Spinner, Tooltip } from "./primitives";
 import { DiffCount } from "./Rows";
 
 const STATUS_TINT: Record<string, string> = {
@@ -82,43 +92,98 @@ function FileSection({
   file,
   chunk,
   mode,
+  stageKind,
+  stagingBusy,
+  onStage,
+  onUnstage,
 }: {
   file: GitChanges["files"][number];
   chunk: string[] | undefined;
   mode: "unified" | "split";
+  stageKind?: StageKind;
+  stagingBusy?: boolean;
+  onStage?: (path: string) => void;
+  onUnstage?: (path: string) => void;
 }) {
-  const [collapsed, setCollapsed] = useState(false);
-  const lines = useMemo(() => parsePatch(chunk ?? []), [chunk]);
+  const [collapsed, setCollapsed] = useState(true);
+  const lines = useMemo(() => (!collapsed && chunk ? parsePatch(chunk) : []), [chunk, collapsed]);
+  const slash = file.path.lastIndexOf("/");
+  const canStage = !!onStage && (stageKind === "unstaged" || stageKind === "partial");
+  const canUnstage = !!onUnstage && (stageKind === "staged" || stageKind === "partial");
   return (
-    <section className="mb-1">
-      <button
-        type="button"
-        aria-expanded={!collapsed}
-        onClick={() => setCollapsed(!collapsed)}
-        // Full-bleed while it holds its place: nothing of the file above shows beside it.
-        className="sticky top-0 z-10 -mx-3 flex w-[calc(100%+1.5rem)] items-center gap-2 bg-bg px-4 py-1.5 text-left hover:bg-fill-subtle"
-      >
-        <ChevronRight
-          size={12}
-          strokeWidth={2.5}
-          className={cx(
-            "shrink-0 text-fg-faint transition-transform duration-150",
-            !collapsed && "rotate-90",
-          )}
-        />
-        <StatusMark status={file.status} />
-        <span className="min-w-0 flex-1 truncate font-mono text-callout" dir="rtl">
-          <bdi>{file.path}</bdi>
-        </span>
-        {file.binary ? (
-          <span className="text-caption text-fg-faint">binary</span>
-        ) : (
-          <DiffCount added={file.added} removed={file.removed} />
+    <section className="mb-1.5">
+      <div className="sticky top-0 z-10 flex min-h-9 items-center gap-1.5 rounded-md bg-bg px-2 py-1.5 hover:bg-fill-subtle">
+        <Tooltip label={file.path}>
+          <button
+            type="button"
+            aria-expanded={!collapsed}
+            onClick={() => setCollapsed(!collapsed)}
+            aria-label={file.path}
+            className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          >
+            <ChevronRight
+              size={12}
+              strokeWidth={2.5}
+              className={cx(
+                "shrink-0 text-fg-faint transition-transform duration-150",
+                !collapsed && "rotate-90",
+              )}
+            />
+            <StatusMark status={file.status} />
+            <span className="flex min-w-0 flex-1 items-baseline gap-2">
+              <span className="min-w-0 truncate text-callout">{file.path.slice(slash + 1)}</span>
+              {slash >= 0 && (
+                <span className="min-w-0 flex-1 truncate text-caption text-fg-muted">
+                  {file.path.slice(0, slash)}
+                </span>
+              )}
+            </span>
+            {stageKind === "partial" && (
+              <span className="shrink-0 rounded-sm bg-warning/15 px-1.5 py-0.5 text-caption text-warning">
+                partial
+              </span>
+            )}
+            {file.binary ? (
+              <span className="text-caption text-fg-faint">binary</span>
+            ) : (
+              <DiffCount added={file.added} removed={file.removed} />
+            )}
+          </button>
+        </Tooltip>
+        {(canStage || canUnstage) && (
+          <div className="ml-1 flex shrink-0 items-center gap-1 border-border border-l pl-2">
+            {canStage && (
+              <Tooltip label={stageKind === "partial" ? "Stage remaining changes" : "Stage file"}>
+                <button
+                  type="button"
+                  aria-label={`Stage ${file.path}`}
+                  disabled={stagingBusy}
+                  onClick={() => onStage(file.path)}
+                  className="flex size-6 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill-strong hover:text-fg disabled:opacity-40"
+                >
+                  <Plus size={12} />
+                </button>
+              </Tooltip>
+            )}
+            {canUnstage && (
+              <Tooltip label="Unstage file">
+                <button
+                  type="button"
+                  aria-label={`Unstage ${file.path}`}
+                  disabled={stagingBusy}
+                  onClick={() => onUnstage(file.path)}
+                  className="flex size-6 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill-strong hover:text-fg disabled:opacity-40"
+                >
+                  <Minus size={12} />
+                </button>
+              </Tooltip>
+            )}
+          </div>
         )}
-      </button>
+      </div>
       {!collapsed &&
         (lines.length ? (
-          <div className="mb-2">
+          <div className="mt-1 mb-3">
             <Patch lines={lines} path={file.path} mode={mode} />
           </div>
         ) : (
@@ -135,7 +200,11 @@ export function ChangesPanel() {
   const running = useApp((s) => (s.selectedId ? isRunning(s.threads[s.selectedId]) : false));
   const thread = useApp((s) => (s.selectedId ? s.threads[s.selectedId] : undefined));
   // Git runs in this computer's folder: a thread on a paired machine gets no git button.
-  const local = useApp((s) => !!s.selectedId && !splitThreadKey(s.selectedId).host);
+  const host = useApp((s) => (s.selectedId ? splitThreadKey(s.selectedId).host : ""));
+  const local = !host;
+  const place = cwd ? `${host}\u0000${cwd}` : undefined;
+  const [gitRead, refreshGit, applyGitState] = useGitState(local ? cwd : undefined, running);
+  const [stagingBusy, setStagingBusy] = useState(false);
   // What was read, and for which folder: an answer for another thread's folder
   // is not drawn with this thread's name, even for the frame before it is
   // dropped.
@@ -145,10 +214,10 @@ export function ChangesPanel() {
   // Each read takes a ticket; only the newest one may set what the panel shows
   // (`lib/latest.ts`), so a slow answer for the last folder cannot land on this one.
   const asks = useRef(latest());
-  const folder = useRef(cwd);
-  const here = changesForFolder(shown, cwd);
+  const folder = useRef(place);
+  const here = changesForFolder(shown, place);
   const data = here?.changes ?? null;
-  const error = failure?.folder === cwd ? failure.text : null;
+  const error = place && failure?.folder === place ? failure.text : null;
   const loadedAt = here?.at;
   const body = bodyWithoutChanges({ loading, running });
   // Split is measured on this pane's own column, not the window: a wide window
@@ -157,34 +226,54 @@ export function ChangesPanel() {
   const { mode, wide } = useDiffLayout(bodyWidth);
 
   const load = useCallback(async () => {
-    if (!cwd) return;
+    if (!cwd || !place) return;
     const ticket = asks.current.take();
     setLoading(true);
     try {
-      const result = await gitChanges(cwd);
+      const result = await changesOn(host, cwd);
       if (!asks.current.current(ticket)) return;
       if (!result)
-        setFailure({ folder: cwd, text: "Changes need the desktop app: git runs in its native shell." });
+        setFailure({ folder: place, text: "Changes need the desktop app: git runs in its native shell." });
       else {
-        setShown({ folder: cwd, changes: result, at: Date.now() });
+        setShown({ folder: place, changes: result, at: Date.now() });
         setFailure(null);
       }
     } catch (e) {
       if (!asks.current.current(ticket)) return;
-      setFailure({ folder: cwd, text: e instanceof Error ? e.message : String(e) });
+      setFailure({ folder: place, text: errorText(e) });
     } finally {
       if (asks.current.current(ticket)) setLoading(false);
     }
-  }, [cwd]);
+  }, [host, cwd, place]);
+
+  const runStage = useCallback(
+    async (action: "stage" | "unstage", files: string[]) => {
+      if (!cwd) return;
+      setStagingBusy(true);
+      try {
+        const answer = (await request(GitMethod.run, { path: cwd, action, files }, 60_000)) as {
+          state?: Json;
+        };
+        const nextState = parseGitState(answer?.state);
+        if (nextState) applyGitState(nextState);
+        else await refreshGit();
+      } catch (e) {
+        toast(gitErrorOf(e).message, "error");
+      } finally {
+        setStagingBusy(false);
+      }
+    },
+    [applyGitState, cwd, refreshGit],
+  );
 
   // Another thread's folder drops what is in flight for the last one, and its
   // spinner with it; what it showed stays keyed to its own folder above.
   useEffect(() => {
-    if (folder.current === cwd) return;
-    folder.current = cwd;
+    if (folder.current === place) return;
+    folder.current = place;
     asks.current.drop();
     setLoading(false);
-  }, [cwd]);
+  }, [place]);
 
   // Reload on open, on a folder change, and when a turn ends.
   // Runs again when `running` flips, so a finished turn reloads.
@@ -201,22 +290,38 @@ export function ChangesPanel() {
       }),
     [data],
   );
+  const gitState = gitRead.state;
+  const gitFilesByPath = useMemo(() => new Map((gitState?.files ?? []).map((f) => [f.path, f])), [gitState]);
+  const canStage = local && !!gitState && !gitRead.error;
+  const groups = useMemo(
+    () => partitionByStaging(data?.files ?? [], canStage ? gitState?.files : undefined),
+    [canStage, data, gitState],
+  );
+  const stagedCount = groups.staged.length;
 
   const readAt = loadedAt
     ? new Date(loadedAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
     : undefined;
+
+  const handleStage = useCallback((path: string) => void runStage("stage", [path]), [runStage]);
+  const handleUnstage = useCallback((path: string) => void runStage("unstage", [path]), [runStage]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* One bar: what changed, the layout when there is room for two columns, git's actions
           (commit, push, open a pull request) and a reload. The panel's tab already says "Changes",
           and the branch is on the Details card. */}
-      <div className="flex h-9 shrink-0 items-center gap-2 px-3 text-callout tabular">
+      <div className="flex min-h-12 shrink-0 items-center gap-2 px-4 text-callout tabular">
         {data && !error ? (
           <>
             <span className="font-semibold">
               {data.files.length} file{data.files.length === 1 ? "" : "s"}
             </span>
+            {stagedCount > 0 && (
+              <span className="rounded-sm bg-success/15 px-1.5 py-0.5 text-caption text-success">
+                {stagedCount} staged
+              </span>
+            )}
             <span className="text-success">+{totals.added}</span>
             <span className="text-danger">−{totals.removed}</span>
           </>
@@ -233,16 +338,26 @@ export function ChangesPanel() {
             ]}
           />
         )}
-        {local && thread && <GitActionsButton thread={thread} />}
+        {local && thread && (
+          <GitActionsButton
+            thread={thread}
+            gitRead={gitRead}
+            onRefresh={refreshGit}
+            onMutated={() => void load()}
+          />
+        )}
         <ClusterButton
           label="Reload"
           tooltip={readAt ? `Reload (read at ${readAt})` : "Reload"}
-          onClick={() => void load()}
+          onClick={() => {
+            void load();
+            if (local) void refreshGit();
+          }}
         >
           {loading ? <Spinner size={12} /> : <RefreshCw size={13} />}
         </ClusterButton>
       </div>
-      <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+      <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
         {error && <p className="text-callout text-fg-muted">{error}</p>}
         {!error && data && (
           <>
@@ -252,9 +367,80 @@ export function ChangesPanel() {
                 No uncommitted changes
               </div>
             )}
-            {data.files.map((file) => (
-              <FileSection key={file.path} file={file} chunk={chunks[file.path]} mode={mode} />
-            ))}
+            {canStage && groups.staged.length > 0 && (
+              <>
+                <div className="mt-2 mb-1.5 flex items-center justify-between px-2 py-1 text-caption text-fg-muted">
+                  <span className="flex items-center gap-1.5 font-medium">
+                    <span className="size-1.5 rounded-full bg-success" aria-hidden />
+                    Staged ({groups.staged.length})
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {groups.unstaged.length === 0 && groups.hasPartial && (
+                      <button
+                        type="button"
+                        disabled={stagingBusy}
+                        onClick={() => void runStage("stage", [])}
+                        className="rounded-sm px-1.5 py-0.5 text-caption text-fg-muted hover:bg-fill-subtle hover:text-fg disabled:opacity-40"
+                      >
+                        Stage all
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={stagingBusy}
+                      onClick={() => void runStage("unstage", [])}
+                      className="rounded-sm px-1.5 py-0.5 text-caption text-fg-muted hover:bg-fill-subtle hover:text-fg disabled:opacity-40"
+                    >
+                      Unstage all
+                    </button>
+                  </div>
+                </div>
+                {groups.staged.map((file) => (
+                  <FileSection
+                    key={`${place}:staged:${file.path}`}
+                    file={file}
+                    chunk={chunks[file.path]}
+                    mode={mode}
+                    stageKind={stageKindOf(gitFilesByPath.get(file.path))}
+                    stagingBusy={stagingBusy}
+                    onStage={handleStage}
+                    onUnstage={handleUnstage}
+                  />
+                ))}
+              </>
+            )}
+            {groups.unstaged.length > 0 && (
+              <>
+                {canStage && (
+                  <div className="mt-2 mb-1.5 flex items-center justify-between px-2 py-1 text-caption text-fg-muted">
+                    <span className="flex items-center gap-1.5 font-medium">
+                      <span className="size-1.5 rounded-full bg-fg-faint" aria-hidden />
+                      {groups.staged.length > 0 ? "Unstaged" : "Changes"} ({groups.unstaged.length})
+                    </span>
+                    <button
+                      type="button"
+                      disabled={stagingBusy}
+                      onClick={() => void runStage("stage", [])}
+                      className="rounded-sm px-1.5 py-0.5 text-caption text-fg-muted hover:bg-fill-subtle hover:text-fg disabled:opacity-40"
+                    >
+                      Stage all
+                    </button>
+                  </div>
+                )}
+                {groups.unstaged.map((file) => (
+                  <FileSection
+                    key={`${place}:unstaged:${file.path}`}
+                    file={file}
+                    chunk={chunks[file.path]}
+                    mode={mode}
+                    stageKind={canStage ? "unstaged" : undefined}
+                    stagingBusy={stagingBusy}
+                    onStage={canStage ? handleStage : undefined}
+                    onUnstage={canStage ? handleUnstage : undefined}
+                  />
+                ))}
+              </>
+            )}
           </>
         )}
         {!error && !data && body === "loading" && (

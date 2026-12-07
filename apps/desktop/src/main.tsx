@@ -1,45 +1,41 @@
-import { StrictMode } from "react";
+import { lazy, StrictMode, Suspense, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { defaultTransport, isTauri } from "./acp/transport";
 import "./index.css";
+import { paintAppearance } from "./lib/appearance";
 import { installCrashReporting } from "./lib/crashReport";
 import { installFocusModality } from "./lib/focusModality";
+import { captureInstallPrompt } from "./lib/installApp";
 import { applyMaterial } from "./lib/material";
 import { applyPlatform } from "./lib/platform";
+import { currentWebSurface, registerPwaServiceWorker, subscribeWebSurface } from "./lib/pwa";
 import { quietNativeChrome } from "./lib/quietNative";
-import { applyCachedTheme } from "./lib/themes";
-import {
-  installReduceTransparency,
-  paintTransparency,
-  setSystemReduceTransparency,
-  setUserReduceTransparency,
-} from "./lib/transparency";
+import { shellCall } from "./lib/shell";
+import { installReduceTransparency, setSystemReduceTransparency } from "./lib/transparency";
 import { startFleetSync } from "./state/fleet";
 import { startMachines } from "./state/machines";
 import * as store from "./state/store";
+import { startWindowSync } from "./state/windowSync";
 import { Recoverable } from "./ui/Recover";
 
 // The OS look (fonts, glass, motion; docs/design.md › Platforms), before the first render.
 const platform = applyPlatform();
 
-// The last theme, before the first render, so a custom theme does not flash the default.
-applyCachedTheme();
-
 // Glass goes solid when the user, the system or a web view that cannot blur asks (lib/transparency.ts).
 // The kept switch is read here, not in App's effect, so the first frame is already solid for someone
 // who asked for that; the system's answer follows below, once the shell has it.
 installReduceTransparency();
-setUserReduceTransparency(store.useApp.getState().reduceTransparency);
-paintTransparency(store.useApp.getState().transparency);
+
+// The kept theme and mode before the first render, so a start does not flash the system's look.
+paintAppearance();
 
 // The window's material shows through the sidebar where there is one (macOS; lib/material.ts).
 applyMaterial(platform);
 
 // Surfaces are opaque (docs/design.md); the few frosted ones go solid under Reduce transparency.
 if (isTauri() && platform === "mac") {
-  void import("./lib/shell")
-    .then(({ shellCall }) => shellCall<boolean>("reduce_transparency"))
+  void shellCall<boolean>("reduce_transparency")
     .then(setSystemReduceTransparency)
     .catch(() => undefined);
 }
@@ -52,11 +48,28 @@ installCrashReporting();
 // No native title tooltips or Writing Tools: the app has its own tooltips (lib/quietNative.ts).
 quietNativeChrome();
 
+registerPwaServiceWorker();
+captureInstallPrompt();
+
 const root = document.getElementById("root");
 if (!root) throw new Error("No #root element");
 
 // `?catalog` in a dev build: the shared controls on one page, without an engine (ui/Catalog.tsx).
 const catalog = import.meta.env.DEV && new URLSearchParams(window.location.search).has("catalog");
+
+const MobileApp = lazy(() => import("./mobile/MobileApp").then((m) => ({ default: m.MobileApp })));
+
+function RootShell() {
+  const surface = useSyncExternalStore(subscribeWebSurface, currentWebSurface, () => "desktop");
+  if (surface === "mobile") {
+    return (
+      <Suspense fallback={<div className="h-full w-full bg-bg" />}>
+        <MobileApp />
+      </Suspense>
+    );
+  }
+  return <App />;
+}
 
 if (catalog) {
   void import("./ui/Catalog").then(({ Catalog }) => createRoot(root).render(<Catalog />));
@@ -64,7 +77,7 @@ if (catalog) {
   createRoot(root).render(
     <StrictMode>
       <Recoverable>
-        <App />
+        <RootShell />
       </Recoverable>
     </StrictMode>,
   );
@@ -76,7 +89,8 @@ if (catalog) {
 if (import.meta.env.DEV || new URLSearchParams(window.location.search).get("transport") === "perf")
   Object.assign(window, { __rustcode: store });
 
-if (!catalog)
+if (!catalog) {
+  startWindowSync();
   void defaultTransport().then(async (transport) => {
     await store.connect(transport);
     // The other computers this app is paired with (Settings › Machines): their own supervisors.
@@ -84,6 +98,7 @@ if (!catalog)
     // Names, versions and last-seen times of every computer the pairings reach (state/fleet.ts).
     startFleetSync();
   });
+}
 
 // `?queuePreview` in a dev browser with the mock: a thread's queue, for screenshots (state/queuePreview.ts).
 if (import.meta.env.DEV) void import("./state/queuePreview").then((m) => m.installQueuePreview());

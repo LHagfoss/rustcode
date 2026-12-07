@@ -6,6 +6,7 @@
 
 import { GITHUB_REF_URL } from "../lib/links";
 import { KIT_SCRIPT } from "./kit";
+import { LIVE_RUNTIME } from "./live";
 import { stripEmptyTags } from "./parse";
 import { expandShorthand } from "./shorthand";
 
@@ -108,7 +109,7 @@ body { position: relative; color: var(--rc-text); font: var(--rc-text-size)/1.5 
 * { box-sizing: border-box; }
 ::selection { background: var(--rc-knob); color: var(--rc-knob-fg); text-shadow: none; }
 :focus { outline: none; }
-:root[data-keyboard-nav] :focus-visible { outline: 2px solid color-mix(in srgb, var(--rc-accent) 60%, transparent); outline-offset: 1px; }
+:root[data-keyboard-nav] :focus-visible { outline: 2px solid color-mix(in srgb, var(--rc-accent) 75%, transparent); outline-offset: 1px; }
 /* One vertical rhythm for whatever the view writes, kit block or bare tag: the gaps
    between blocks are the page's, not each class's own. The gap goes between drawn blocks only: a leading <title> or <style> is an element too,
    and a plain \`* + *\` gave the first visible block a 12px margin that collapsed out of the
@@ -191,14 +192,14 @@ td.rc-num, th.rc-num, .rc-num td, .rc-num th { text-align: right; }
   padding: 12px 14px; background: var(--rc-surface); border-radius: var(--rc-radius); }
 .rc-card > * { flex: 0 0 100%; min-width: 0; margin: 0; }
 .rc-card > :is(b, strong, .rc-badge, .rc-chip) { flex: 0 1 auto; }
-.rc-card > :is(b, strong):first-child { font-weight: 600; flex: 1 1 0; }
+.rc-card > :is(b, strong):first-child { font-weight: 600; flex: 1 1 min(100%, 11ch); overflow-wrap: break-word; }
 /* A tinted card, stat or titled item leads with a dot in its tint, so status reads on the title
    while the surface stays calm monochrome. */
 :is(.rc-card, .rc-item):is(.rc-ok, .rc-warn, .rc-bad, .rc-info) > :is(b, strong):first-child::before,
 .rc-stat:is(.rc-ok, .rc-warn, .rc-bad, .rc-info) > .rc-stat-label::before {
   content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; border-radius: 50%;
   background: var(--rc-tint); vertical-align: middle; }
-.rc-card > .rc-badge { margin-left: auto; }
+.rc-card > .rc-badge { max-width: 100%; white-space: normal; overflow-wrap: break-word; }
 .rc-card > .rc-badge:not(.rc-ok, .rc-warn, .rc-bad, .rc-info) { --rc-tint: initial; }
 .rc-card > :is(p, .rc-lead) { color: var(--rc-muted); font-size: var(--rc-text-size-sm); }
 .rc-card > .rc-stat-value { font-size: var(--rc-text-size-value); font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
@@ -242,8 +243,8 @@ td.rc-num, th.rc-num, .rc-num td, .rc-num th { text-align: right; }
 .rc-stats > :not(.rc-stat) > :is(.rc-label, .rc-stat-label) { order: -1; }
 .rc-stat-note { font-size: var(--rc-text-size-xs); line-height: 1.45; color: var(--rc-muted); }
 
-.rc-badge { display: inline-block; padding: 0 7px; font-size: var(--rc-text-size-xs); line-height: 18px; font-weight: 500; white-space: nowrap;
-  border-radius: var(--rc-radius-pill); color: var(--rc-tint, var(--rc-muted));
+.rc-badge { display: inline-block; padding: 1px 7px; font-size: var(--rc-text-size-xs); line-height: 16px; font-weight: 500; white-space: nowrap;
+  border-radius: min(var(--rc-radius-pill), 9px); color: var(--rc-tint, var(--rc-muted));
   background: color-mix(in srgb, var(--rc-tint, var(--rc-text)) 13%, transparent); }
 .rc-callout { padding: 8px 12px; border-radius: var(--rc-radius);
   background: color-mix(in srgb, var(--rc-tint, var(--rc-text)) 10%, transparent); }
@@ -290,8 +291,8 @@ tr:is([data-rc-send], [data-rc-copy]):hover > td { background: color-mix(in srgb
    never widens the table past the reply. A table that still cannot fit scrolls in its own box. */
 .rc-table { overflow-wrap: normal; font-variant-numeric: tabular-nums; }
 .rc-table :is(th, td) { min-width: 4ch; vertical-align: top; }
-.rc-table code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
-.rc-table .rc-badge { max-width: min(28ch, 100%); white-space: normal; overflow-wrap: anywhere; }
+.rc-table code { overflow-wrap: break-word; }
+.rc-table .rc-badge { max-width: 100%; padding: 2px 8px; line-height: 16px; border-radius: min(var(--rc-radius-pill), 9px); white-space: normal; overflow-wrap: break-word; }
 .rc-table :is(kbd, a) { overflow-wrap: anywhere; }
 .rc-table .rc-num { white-space: nowrap; }
 .rc-table-box { overflow-x: auto; overscroll-behavior-x: contain; }
@@ -362,7 +363,7 @@ tr:is([data-rc-send], [data-rc-copy]):hover > td { background: color-mix(in srgb
 /* A plan that has not started reads at full strength; once some steps are done or running,
    the ones still to do step back. */
 .rc-steps:has(.rc-done, .rc-active, .rc-failed) .rc-todo { color: var(--rc-muted); }
-.rc-todo::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--rc-faint); }
+.rc-todo::before { background: radial-gradient(circle closest-side, transparent 53%, var(--rc-faint) 68% 84%, transparent); }
 
 /* A review's findings: the severity in its own column, then where (file:line) and who found it,
    the finding, and what the author did about it. */
@@ -377,6 +378,7 @@ tr:is([data-rc-send], [data-rc-copy]):hover > td { background: color-mix(in srgb
 .rc-finding > * { grid-column: 2; margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .rc-finding-note { color: var(--rc-muted); font-size: var(--rc-text-size-sm); }
 .rc-finding-note.rc-ok::before { content: "\\2713\\00a0"; color: var(--rc-success); }
+.rc-finding-fix { justify-self: start; margin-top: 4px; }
 
 .rc-details { border-bottom: 1px solid var(--rc-separator); }
 .rc-details:last-child { border-bottom: 0; }
@@ -402,6 +404,7 @@ details > summary:hover::before { border-color: var(--rc-text); }
 .rc-sources > summary > .rc-sources-count { min-width: 18px; padding: 0 5px; font-size: var(--rc-text-size-xs); line-height: 16px; text-align: center;
   color: var(--rc-muted); font-variant-numeric: tabular-nums; border-radius: var(--rc-radius-pill); background: color-mix(in srgb, var(--rc-text) 9%, transparent); }
 .rc-sources :is(ol, ul) { display: grid; gap: 4px; margin: 2px 0 4px; padding-left: 24px; color: var(--rc-muted); }
+details:not([open]) > :not(summary) { display: none; }
 .rc-sources li::marker { font-variant-numeric: tabular-nums; color: var(--rc-faint); }
 .rc-sources a { text-decoration: none; overflow-wrap: anywhere; }
 .rc-sources a:hover { text-decoration: underline; }
@@ -447,6 +450,7 @@ pre.rc-term { white-space: pre-wrap; }
 .rc-kv > dt, .rc-kv > dd { margin: 0; padding: 6px 0; border-bottom: 1px solid var(--rc-separator); min-width: 0; }
 .rc-kv > dt { padding-right: 16px; color: var(--rc-muted); }
 .rc-kv > dd { font-variant-numeric: tabular-nums; }
+.rc-kv .rc-badge { max-width: 100%; white-space: normal; overflow-wrap: break-word; }
 .rc-kv > :nth-last-child(-n+2) { border-bottom: 0; }
 .rc-timeline .rc-step::before { background: var(--rc-tint, var(--rc-faint)); }
 .rc-timeline .rc-step > b { font-weight: 500; }
@@ -476,47 +480,58 @@ pre.rc-term { white-space: pre-wrap; }
 .rc-legend > li > span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin: 0 7px 0 0; border-radius: 50%;
   background: var(--rc-tint); }
 .rc-legend > li > b { font-weight: 500; font-variant-numeric: tabular-nums; }
-.rc-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px 20px; align-items: start; }
+.rc-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); column-gap: 16px; row-gap: 8px; align-items: start; }
 .rc-form > .rc-row { grid-column: 1 / -1; padding-top: 2px; }
-.rc-field { display: grid; gap: 6px; min-width: 0; }
-.rc-field > span:first-child { font-size: var(--rc-text-size-xs); font-weight: 500; line-height: 1.45; color: var(--rc-muted); }
-.rc-field > :is(input:not([type=checkbox], [type=radio]), select) { width: 100%; min-width: 0; }
+.rc-field { display: grid; gap: 8px; min-width: 0; }
+.rc-form > .rc-field:not(.rc-check) { grid-row: span 2; grid-template-rows: subgrid; padding-bottom: 8px; }
+.rc-form > .rc-field:not(.rc-check) > :nth-child(2) { align-self: start; }
+.rc-field > :is(span:first-child, .rc-field-label) { font-size: var(--rc-text-size-sm); font-weight: 500; line-height: 1.45; color: var(--rc-text); overflow-wrap: anywhere; }
+.rc-field > :is(input:not([type=checkbox], [type=radio]), select) { width: 100%; min-width: 0; min-height: 34px; }
+.rc-option-field { display: grid; gap: 8px; min-width: 0; }
+.rc-option-field > :is(select, input) { width: 100%; min-width: 0; min-height: 34px; }
+.rc-option-field > [hidden] { display: none; }
+.rc-other > input[type=text] { flex: 1; min-width: 0; }
+.rc-choice-list > .rc-other { align-items: center; }
+.rc-choice-list > .rc-other > span { display: none; }
+.rc-choice-list > .rc-other > input[type=checkbox], .rc-choice-list > .rc-other > input[type=radio] { margin-top: 0; }
+.rc-choice:not(.rc-choice-list) > .rc-other { display: flex; align-items: center; gap: 4px; }
+.rc-choice:not(.rc-choice-list) > .rc-other > input[type=text] { flex: 0 1 140px; min-height: 26px; padding-block: 2px; }
+.rc-choice:not(.rc-choice-list) > .rc-other:not(:has(input:checked)) > input[type=text] { display: none; }
 .rc-field.rc-check { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
 .rc-form > .rc-check + .rc-check { margin-top: -6px; }
 .rc-field.rc-check > span { font-size: var(--rc-text-size); line-height: 1.45; color: var(--rc-text); }
-.rc-check > input, .rc-choice-list input { appearance: none; flex: none; display: grid; place-content: center; width: 16px; height: 16px;
+.rc-check > input, .rc-choice-list input:not([type=text]) { appearance: none; flex: none; display: grid; place-content: center; width: 16px; height: 16px;
   margin: 2px 0 0; padding: 0; border: 1.5px solid color-mix(in srgb, var(--rc-text) 35%, transparent); background: transparent; }
-.rc-check > input { border-radius: 4px; }
-.rc-check > input::after { content: ""; width: 4px; height: 8px; margin-top: -2px; border: solid var(--rc-accent-text);
+.rc-check > input, .rc-choice-list input[type=checkbox] { border-radius: 4px; }
+.rc-check > input::after, .rc-choice-list input[type=checkbox]::after { content: ""; width: 4px; height: 8px; margin-top: -2px; border: solid var(--rc-accent-text);
   border-width: 0 2px 2px 0; transform: rotate(45deg) scale(0); transition: transform 90ms ease-out; }
-.rc-check > input:checked { background: var(--rc-accent); border-color: var(--rc-accent); }
-.rc-check > input:checked::after { transform: rotate(45deg) scale(1); }
+.rc-check > input:checked, .rc-choice-list input[type=checkbox]:checked { background: var(--rc-accent); border-color: var(--rc-accent); }
+.rc-check > input:checked::after, .rc-choice-list input[type=checkbox]:checked::after { transform: rotate(45deg) scale(1); }
 .rc-check:hover > input:not(:checked), .rc-choice-list label:hover input:not(:checked) { border-color: color-mix(in srgb, var(--rc-text) 60%, transparent); }
 .rc-range { display: flex; align-items: center; gap: 8px; }
 .rc-range > input { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; }
 .rc-range > output { min-width: 3ch; text-align: right; font-size: var(--rc-text-size-sm); }
 .rc-choice { display: inline-flex; flex-wrap: wrap; width: fit-content; max-width: 100%; gap: 2px; padding: 2px;
   background: var(--rc-surface); border-radius: var(--rc-radius-sm); }
-.rc-choice > label { position: relative; cursor: pointer; }
-.rc-choice:not(.rc-choice-list) input { position: absolute; opacity: 0; pointer-events: none; }
+.rc-choice > label { position: relative; cursor: pointer; min-width: 0; max-width: 100%; }
+.rc-choice:not(.rc-choice-list) input:not([type=text]) { position: absolute; opacity: 0; pointer-events: none; }
 .rc-choice:not(.rc-choice-list) span { display: block; padding: 2px 12px; font-size: var(--rc-text-size-sm); line-height: 22px; color: var(--rc-muted);
-  white-space: nowrap; border-radius: var(--rc-radius-xs); transition: background-color 90ms ease-out, color 90ms ease-out; }
+  overflow-wrap: anywhere; border-radius: var(--rc-radius-xs); transition: background-color 90ms ease-out, color 90ms ease-out; }
 .rc-choice:not(.rc-choice-list) label:hover span { color: var(--rc-text); }
 .rc-choice:not(.rc-choice-list) input:checked + span { color: var(--rc-text); background: var(--rc-bg);
   box-shadow: 0 1px 2px color-mix(in srgb, black 25%, transparent); }
-:root[data-keyboard-nav] .rc-choice input:focus-visible + span { outline: 2px solid color-mix(in srgb, var(--rc-accent) 60%, transparent); }
+:root[data-keyboard-nav] .rc-choice input:focus-visible + span { outline: 2px solid color-mix(in srgb, var(--rc-accent) 75%, transparent); }
 .rc-choice-list { display: grid; width: 100%; gap: 0; padding: 3px; }
 .rc-choice-list > label { display: flex; align-items: flex-start; gap: 10px; padding: 6px 9px; border-radius: var(--rc-radius-xs); }
 .rc-choice-list > label:hover { background: color-mix(in srgb, var(--rc-text) 5%, transparent); }
 .rc-choice-list > label:has(input:checked) { background: color-mix(in srgb, var(--rc-text) 8%, transparent); }
-.rc-choice-list input { border-radius: 50%; }
-.rc-choice-list input::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--rc-accent-text);
+.rc-choice-list input[type=radio] { border-radius: 50%; }
+.rc-choice-list input[type=radio]::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--rc-accent-text);
   transform: scale(0); transition: transform 90ms ease-out; }
 .rc-choice-list input:checked { background: var(--rc-accent); border-color: var(--rc-accent); }
-.rc-choice-list input:checked::after { transform: scale(1); }
-.rc-choice-list span { font-size: var(--rc-text-size-sm); line-height: 20px; color: var(--rc-muted); }
-.rc-choice-list input:checked + span { color: var(--rc-text); }
-:root[data-keyboard-nav] .rc-choice-list input:focus-visible { outline: 2px solid color-mix(in srgb, var(--rc-accent) 60%, transparent); outline-offset: 1px; }
+.rc-choice-list input[type=radio]:checked::after { transform: scale(1); }
+.rc-choice-list span { min-width: 0; overflow-wrap: anywhere; font-size: var(--rc-text-size); line-height: 20px; color: var(--rc-text); }
+:root[data-keyboard-nav] .rc-choice-list input:focus-visible { outline: 2px solid color-mix(in srgb, var(--rc-accent) 75%, transparent); outline-offset: 1px; }
 pre[data-lang] { position: relative; }
 pre[data-lang]::before { content: attr(data-lang); position: absolute; top: 6px; right: 10px; font: var(--rc-text-size-xs)/1 var(--rc-font);
   color: var(--rc-faint); }
@@ -551,8 +566,9 @@ export function runtimeScript(token: string, theme: PageTheme): string {
       }
     }
     return text.slice(0, 2000);
-  };
+  };${LIVE_RUNTIME}
   const rustcode = {
+    ...live,
     send(text, context) {
       if (!(navigator.userActivation ? navigator.userActivation.isActive : true)) return false;
       text = compose(text, context);
@@ -779,9 +795,11 @@ ${KIT_SCRIPT}
     }
     return lines.join("\\n");
   };
-  const sendForm = (form, prompt) => {
+  const sendForm = (form, prompt, draft = false) => {
     const fields = formText(form);
-    rustcode.send(fields ? (prompt ? prompt + "\\n\\n" : "") + fields : prompt);
+    const text = fields ? (prompt ? prompt + "\\n\\n" : "") + fields : prompt;
+    if (!draft) rustcode.send(text);
+    else if (navigator.userActivation?.isActive ?? true) post({ type: "draft", text: compose(text) });
   };
   document.addEventListener("submit", (event) => {
     // A form never navigates (CSP would not allow it). One marked data-rc-send sends its
@@ -795,9 +813,32 @@ ${KIT_SCRIPT}
   // A slider the kit drew (\`:: form\` range) shows its value beside it as it moves.
   document.addEventListener("input", (event) => {
     const input = event.target instanceof HTMLInputElement ? event.target : null;
+    const otherToggle = input && input.hasAttribute("data-rc-other-text") ? input.closest(".rc-other")?.querySelector("input[data-rc-other]") : null;
+    if (otherToggle) {
+      otherToggle.value = input.value;
+      otherToggle.checked = otherToggle.type === "radio" || input.value.trim() !== "";
+    }
     if (!input || !input.hasAttribute("data-rc-out")) return;
     const out = input.nextElementSibling;
     if (out && out.tagName === "OUTPUT") out.textContent = input.value;
+  });
+  document.addEventListener("focusin", (event) => {
+    const input = event.target instanceof HTMLInputElement && event.target.hasAttribute("data-rc-other-text") ? event.target : null;
+    const radio = input?.closest(".rc-other")?.querySelector("input[type=radio][data-rc-other]");
+    if (radio) radio.checked = true;
+  });
+  document.addEventListener("change", (event) => {
+    const target = event.target;
+    if (target instanceof HTMLInputElement && target.hasAttribute("data-rc-other") && target.checked) {
+      target.closest(".rc-other")?.querySelector("input[data-rc-other-text]")?.focus();
+    }
+    const answer = target instanceof HTMLSelectElement ? target.parentElement?.querySelector(":scope > input[data-rc-other-text]") : null;
+    if (answer) {
+      const picked = !!target.selectedOptions[0]?.hasAttribute("data-rc-other");
+      answer.hidden = answer.disabled = !picked;
+      if (picked) answer.focus();
+      report();
+    }
   });
   // A link never navigates the frame, which would replace the view. A web or mail link
   // asks the app to open it in the browser, only from a click.
@@ -821,14 +862,21 @@ ${KIT_SCRIPT}
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
     if (openLink(event)) return;
+    const draftForm = target.closest("button[data-rc-draft]")?.closest("form[data-rc-send]");
+    if (draftForm) {
+      sendForm(draftForm, (draftForm.getAttribute("data-rc-send") || "").trim(), true);
+      return;
+    }
     const send = target.closest("[data-rc-send]");
     // A form marked data-rc-send sends on submit (above), never on a click into it. A control
     // marked inside a form sends its own text with that form's fields.
     if (send && send.tagName !== "FORM") {
       const form = send.closest("form");
       const prompt = (send.getAttribute("data-rc-send") || "").trim();
-      if (form) sendForm(form, prompt);
-      else rustcode.send(prompt);
+      if (form) {
+        event.preventDefault();
+        sendForm(form, prompt);
+      } else rustcode.send(prompt);
     }
     const copy = target.closest("[data-rc-copy]");
     if (copy) { rustcode.copy(copy.getAttribute("data-rc-copy")); flashCopied(copy); }
@@ -945,46 +993,127 @@ ${KIT_SCRIPT}
       link.replaceChildren(icon, label);
       link.classList.add("rc-github-chip");
     }
-    // Coalesce adjacent bibliography folds, including the plain HTML form.
-    const sourceList = (fold) => {
-      if (!fold || !fold.matches("details")) return null;
-      const [summary, list] = fold.children;
-      if (fold.children.length !== 2 || !summary.matches("summary") || !list.matches("ol, ul")) return null;
-      if (!fold.classList.contains("rc-sources") && !/^sources?$/i.test(summary.textContent.trim())) return null;
-      return Array.from(list.children).every((row) => row.matches("li") && row.querySelectorAll("a[href]").length === 1)
-        ? list : null;
+    // Coalesce adjacent bibliography folds, including :: details Sources and raw HTML forms.
+    for (const fold of document.querySelectorAll("details")) {
+      if (fold.children.length !== 1 || !fold.firstElementChild.matches("summary")) continue;
+      if (Array.from(fold.childNodes).some((node) => node.nodeType === 3 && node.textContent.trim())) continue;
+      const next = fold.nextElementSibling;
+      if (next && next.matches("ol.rc-sources, ul.rc-sources")) {
+        next.classList.remove("rc-sources");
+        fold.classList.add("rc-sources");
+        fold.append(next);
+      }
+    }
+    const SOURCE_TITLE = /^sources?(?:\\s*[:·-]?\\s*\\(?\\d+\\)?)?$/i;
+    const summaryLabel = (summary) => Array.from(summary.childNodes)
+      .filter((node) => !(node instanceof Element && node.matches(".rc-sources-count, .rc-muted, .rc-label")))
+      .map((node) => node.textContent || "")
+      .join("")
+      .trim();
+    const isSourceFold = (fold) => {
+      if (!fold || !fold.matches("details")) return false;
+      const summary = fold.firstElementChild;
+      if (!summary || !summary.matches("summary")) return false;
+      if (fold.classList.contains("rc-sources") || SOURCE_TITLE.test(summaryLabel(summary))) return true;
+      if (fold.children.length !== 2 || !fold.children[1].matches("ol, ul")) return false;
+      const list = fold.children[1];
+      if (list.classList.contains("rc-sources")) return true;
+      const rows = Array.from(list.children);
+      return rows.length > 0 && rows.every((row) =>
+        row.matches("li") && row.querySelectorAll("a[href]").length === 1 &&
+        row.textContent.trim() === row.querySelector("a[href]").textContent.trim()
+      );
+    };
+    const unwrapSourceItems = (fold) => {
+      const rows = [];
+      for (const child of Array.from(fold.children).slice(1)) {
+        if (child.matches("ol, ul")) {
+          for (const li of Array.from(child.children)) {
+            if (!li.matches("li")) continue;
+            li.classList.remove("rc-item", "rc-prose");
+            rows.push(li);
+          }
+        } else if (child.matches("details") && isSourceFold(child)) {
+          rows.push(...unwrapSourceItems(child));
+        } else if (child.textContent && child.textContent.trim()) {
+          const li = document.createElement("li");
+          li.append(...child.childNodes);
+          rows.push(li);
+        }
+      }
+      return rows;
     };
     for (const fold of document.querySelectorAll("details")) {
-      if (!fold.isConnected) continue;
-      const list = sourceList(fold);
-      if (!list) continue;
-      fold.classList.add("rc-sources");
+      if (!fold.isConnected || !isSourceFold(fold)) continue;
+      if (fold.children.length === 1 && fold.nextElementSibling && fold.nextElementSibling.matches("ol, ul")) {
+        fold.append(fold.nextElementSibling);
+      }
+      const group = [fold];
       let next = fold.nextElementSibling;
-      while (sourceList(next)) {
-        list.append(...sourceList(next).children);
-        fold.open ||= next.open;
-        next.remove();
-        next = fold.nextElementSibling;
+      while (isSourceFold(next)) {
+        group.push(next);
+        next = next.nextElementSibling;
+      }
+      const rows = [];
+      let open = false;
+      for (const part of group) {
+        open ||= part.open;
+        rows.push(...unwrapSourceItems(part));
+      }
+      const primary = group[0];
+      for (const extra of group.slice(1)) extra.remove();
+      primary.classList.add("rc-sources");
+      primary.open = open;
+      const summary = primary.firstElementChild;
+      if (summary) {
+        for (const aside of Array.from(summary.querySelectorAll(":scope > .rc-muted, :scope > .rc-label"))) {
+          if (/^\\(?\\d+\\)?$/.test((aside.textContent || "").trim())) aside.remove();
+        }
+        const label = summaryLabel(summary);
+        if (SOURCE_TITLE.test(label) && /\\d/.test(label)) {
+          const count = summary.querySelector(":scope > .rc-sources-count");
+          summary.textContent = /^source\\b/i.test(label) && !/^sources\\b/i.test(label) ? "Source" : "Sources";
+          if (count) summary.append(count);
+        }
+      }
+      let list = primary.querySelector(":scope > ol, :scope > ul");
+      if (!list) {
+        list = document.createElement("ol");
+        primary.append(list);
+      } else {
+        list.classList.remove("rc-list");
+        list.classList.remove("rc-sources");
+      }
+      for (const child of Array.from(primary.children).slice(1)) {
+        if (child !== list) child.remove();
       }
       const seen = new Set();
-      for (const row of Array.from(list.children)) {
-        const url = row.querySelector("a[href]").href;
-        if (seen.has(url)) row.remove();
-        seen.add(url);
+      const kept = [];
+      for (const row of rows) {
+        const links = row.querySelectorAll("a[href]");
+        const text = (row.textContent || "").trim();
+        if (!links.length && !text) continue;
+        const key = links.length === 1 ? "u:" + links[0].href : "t:" + text;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        kept.push(row);
       }
+      list.replaceChildren(...kept);
     }
     // A sources fold says how many it holds and which site each link is on.
     for (const sources of document.querySelectorAll("details.rc-sources")) {
+      const items = sources.querySelectorAll("li");
       const links = sources.querySelectorAll("li a[href]");
       const summary = sources.querySelector(":scope > summary");
-      if (summary && links.length) {
+      const total = items.length || links.length;
+      if (summary && total) {
         let count = summary.querySelector(":scope > .rc-sources-count");
         if (!count) {
           count = document.createElement("span");
           count.className = "rc-sources-count";
           summary.append(count);
         }
-        count.textContent = String(links.length);
+        count.textContent = String(total);
       }
       for (const link of links) {
         if (link.nextElementSibling && link.nextElementSibling.classList.contains("rc-sources-host")) continue;

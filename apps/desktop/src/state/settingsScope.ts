@@ -18,7 +18,12 @@ import { arr, type Json, type JsonObject, obj } from "../acp/jsonrpc";
 import type { Harness, HarnessSnapshot } from "../acp/types";
 import { Method, parseHarnessSnapshot } from "../acp/types";
 import { readStorage, writeStorage } from "../lib/storage";
+import { parseAutoCompactMode } from "./autoCompact";
+import { setAutoCompactMode, setAutoCompactThreshold } from "./autoCompactRun";
+import { rememberConfigIssues } from "./configIssues";
+import { mergeHarnessEnabled, saveHarnessToggle } from "./harnessToggles";
 import { useMachines } from "./machines";
+import { optimisticWrites } from "./optimisticWrites";
 import { readProjectBook, updateProjectEntry } from "./projectBook";
 import { matchProject, type Project, projectsOn } from "./projects";
 import { settingsReadCache } from "./settingsReadCache";
@@ -43,8 +48,30 @@ import {
   scopeValuesMixed,
   serverSetting,
 } from "./settingsRegistry";
-import { connectionFor, errorText, type NewThreadChoice, toast, useApp } from "./store";
+import {
+  clearNewThreadDraft,
+  connectionFor,
+  errorText,
+  type NewThreadChoice,
+  setContinueAfterLimit,
+  setDefaultHarness,
+  setDefaultPermissionMode,
+  setHarnessEnabled,
+  setLimitFallback,
+  setLimitFallbackMap,
+  setOrchestration,
+  setProjectPermissionMode,
+  setReadAcrossProjects,
+  setResumeAfterRestart,
+  setThreadLimit,
+  setTotalLimit,
+  setTrustDelegateAccounts,
+  setWakeBatchSeconds,
+  toast,
+  useApp,
+} from "./store";
 import { LOCAL_HOST } from "./threadKeys";
+import { whenPrimaryWindow } from "./windowRole";
 
 // ------------------------------------------------------------ the choice
 
@@ -216,6 +243,7 @@ function localValues(): Record<ServerSettingKey, Json> {
     "default-permission-mode": state.defaultPermissionMode,
     "resume-after-restart": state.resumeAfterRestart,
     "continue-after-limit": state.continueAfterLimit,
+    "merge-when-green": false,
     "auto-compact-mode": state.autoCompact.mode,
     "auto-compact-threshold": state.autoCompact.threshold,
     orchestration: state.orchestration,
@@ -233,6 +261,9 @@ function localValues(): Record<ServerSettingKey, Json> {
     "workflow-call-budget": serverSetting("workflow-call-budget").default,
     "workflow-timeout-minutes": serverSetting("workflow-timeout-minutes").default,
     "workflow-kept-runs": serverSetting("workflow-kept-runs").default,
+    "workflow-token-budget": 0,
+    "workflow-cost-budget-usd": 0,
+    "orchestration-cli-only": false,
   };
 }
 
@@ -302,6 +333,7 @@ async function readServerSettings(host: string): Promise<void> {
       try {
         await seedLocalSettings(host);
         const answer = await machineRequest(host, "_rustcode/settings/get", {}, 10_000);
+        rememberConfigIssues(answer);
         const values = obj(obj(answer)?.values);
         if (values && revision === settingsRevision.get(host)) remember(host, values);
         else if (revision === settingsRevision.get(host)) remember(host, localValues());
@@ -331,47 +363,44 @@ export async function loadScopeSettings(machines: ScopeMachine[]): Promise<void>
 }
 
 /** Apply a server's values to the local app, so its behaviour follows them. */
-function applyLocalSettings(values: Record<string, Json | undefined>): Promise<void> {
-  return Promise.all([import("./store"), import("./autoCompactRun")]).then(([store, autoCompact]) => {
-    const text = (key: ServerSettingKey) => {
-      const value = values[key];
-      return typeof value === "string" ? value : undefined;
-    };
-    const bool = (key: ServerSettingKey) => {
-      const value = values[key];
-      return typeof value === "boolean" ? value : undefined;
-    };
-    const number = (key: ServerSettingKey) => {
-      const value = values[key];
-      return typeof value === "number" ? value : undefined;
-    };
-    const mode = text("default-permission-mode");
-    if (mode === "ask" || mode === "edits" || mode === "full") store.setDefaultPermissionMode(mode);
-    const resume = bool("resume-after-restart");
-    if (resume !== undefined) store.setResumeAfterRestart(resume);
-    const limit = bool("continue-after-limit");
-    if (limit !== undefined) store.setContinueAfterLimit(limit);
-    const compact = text("auto-compact-mode");
-    if (compact === "off" || compact === "size" || compact === "cache")
-      autoCompact.setAutoCompactMode(compact);
-    const threshold = number("auto-compact-threshold");
-    if (threshold !== undefined) autoCompact.setAutoCompactThreshold(threshold);
-    const orchestration = bool("orchestration");
-    if (orchestration !== undefined) store.setOrchestration(orchestration);
-    const total = number("delegates-total");
-    if (total !== undefined) store.setTotalLimit(total);
-    const perThread = number("delegates-per-thread");
-    if (perThread !== undefined) store.setThreadLimit(perThread);
-    const trust = bool("trust-delegate-accounts");
-    if (trust !== undefined) store.setTrustDelegateAccounts(trust);
-    const readAcross = bool("read-across-projects");
-    if (readAcross !== undefined) store.setReadAcrossProjects(readAcross);
-    const fallback = bool("limit-fallback");
-    if (fallback !== undefined) store.setLimitFallback(fallback);
-    if (Array.isArray(values["limit-fallback-map"])) store.setLimitFallbackMap(values["limit-fallback-map"]);
-    const batch = number("wake-batch-seconds");
-    if (batch !== undefined) store.setWakeBatchSeconds(batch);
-  });
+function applyLocalSettings(values: Record<string, Json | undefined>): void {
+  const text = (key: ServerSettingKey) => {
+    const value = values[key];
+    return typeof value === "string" ? value : undefined;
+  };
+  const bool = (key: ServerSettingKey) => {
+    const value = values[key];
+    return typeof value === "boolean" ? value : undefined;
+  };
+  const number = (key: ServerSettingKey) => {
+    const value = values[key];
+    return typeof value === "number" ? value : undefined;
+  };
+  const mode = text("default-permission-mode");
+  if (mode === "ask" || mode === "edits" || mode === "full") setDefaultPermissionMode(mode);
+  const resume = bool("resume-after-restart");
+  if (resume !== undefined) setResumeAfterRestart(resume);
+  const limit = bool("continue-after-limit");
+  if (limit !== undefined) setContinueAfterLimit(limit);
+  const compact = text("auto-compact-mode");
+  if (compact !== undefined) setAutoCompactMode(parseAutoCompactMode(compact));
+  const threshold = number("auto-compact-threshold");
+  if (threshold !== undefined) setAutoCompactThreshold(threshold);
+  const orchestration = bool("orchestration");
+  if (orchestration !== undefined) setOrchestration(orchestration);
+  const total = number("delegates-total");
+  if (total !== undefined) setTotalLimit(total);
+  const perThread = number("delegates-per-thread");
+  if (perThread !== undefined) setThreadLimit(perThread);
+  const trust = bool("trust-delegate-accounts");
+  if (trust !== undefined) setTrustDelegateAccounts(trust);
+  const readAcross = bool("read-across-projects");
+  if (readAcross !== undefined) setReadAcrossProjects(readAcross);
+  const fallback = bool("limit-fallback");
+  if (fallback !== undefined) setLimitFallback(fallback);
+  if (Array.isArray(values["limit-fallback-map"])) setLimitFallbackMap(values["limit-fallback-map"]);
+  const batch = number("wake-batch-seconds");
+  if (batch !== undefined) setWakeBatchSeconds(batch);
 }
 
 /**
@@ -395,7 +424,7 @@ export function onServerSettingsChanged(host: string, params: JsonObject): void 
   settingsRevision.set(host, (settingsRevision.get(host) ?? 0) + 1);
   remember(host, settled);
   if (host === LOCAL_HOST) {
-    void applyLocalSettings(settled);
+    applyLocalSettings(settled);
     // A machine that follows this computer's settings gets the change too (state/settingsFollow.ts).
     void import("./settingsFollow").then((follow) => follow.followLocalChange());
   }
@@ -413,10 +442,12 @@ export function hydrateLocalServerSettings(): Promise<void> {
     const connection = connectionFor(LOCAL_HOST);
     if (!connection) return;
     // Machines that follow this computer's settings get them as each one connects.
-    void import("./settingsFollow").then((follow) => follow.startSettingsFollow());
+    whenPrimaryWindow(() => void import("./settingsFollow").then((follow) => follow.startSettingsFollow()));
     // Each machine's threads are copied here in full while it is connected (docs/data-store.md ›
     // Thread mirror).
-    void import("./mirrorBackfill").then((backfill) => backfill.startMirrorBackfill());
+    whenPrimaryWindow(
+      () => void import("./mirrorBackfill").then((backfill) => backfill.startMirrorBackfill()),
+    );
     try {
       await seedLocalSettings(LOCAL_HOST);
       const answer = await machineRequest(LOCAL_HOST, "_rustcode/settings/get", {}, 10_000);
@@ -424,7 +455,7 @@ export function hydrateLocalServerSettings(): Promise<void> {
       if (!values) return;
       remember(LOCAL_HOST, values);
       // Applied before hydration counts as done, so nothing set after it is overwritten late.
-      await applyLocalSettings(values);
+      applyLocalSettings(values);
       await seedLocalProjectOverrides(useApp.getState().projectPermissionModes).catch(() => undefined);
     } catch {
       // An older server: nothing to apply.
@@ -446,11 +477,15 @@ const writeVersions = new Map<string, number>();
 export async function writeServerSetting(host: string, key: ServerSettingKey, value: Json): Promise<void> {
   const cacheKey = valueKey(host, key);
   if (!writesInFlight.has(cacheKey))
-    confirmedValues.set(cacheKey, useSettingValues.getState().values[cacheKey]);
+    confirmedValues.set(
+      cacheKey,
+      useSettingValues.getState().values[cacheKey] ?? (host === LOCAL_HOST ? localValues()[key] : undefined),
+    );
   const version = (writeVersions.get(cacheKey) ?? 0) + 1;
   writeVersions.set(cacheKey, version);
   settingsRevision.set(host, (settingsRevision.get(host) ?? 0) + 1);
   remember(host, { [key]: value });
+  if (host === LOCAL_HOST) applyLocalSettings({ [key]: value });
   useSettingsSave.setState((s) => ({ pending: s.pending + 1, error: null, saved: false }));
   const prior = writesInFlight.get(cacheKey);
   const task = (async () => {
@@ -459,7 +494,6 @@ export async function writeServerSetting(host: string, key: ServerSettingKey, va
       await machineRequest(host, "_rustcode/settings/set", { values: { [key]: value } }, 10_000);
       // A full response can contain old values for other writes; commit only this key.
       confirmedValues.set(cacheKey, value);
-      if (host === LOCAL_HOST) void applyLocalSettings({ [key]: value });
       useSettingsSave.setState({ saved: true });
     } catch (error) {
       if (writeVersions.get(cacheKey) === version) {
@@ -470,6 +504,7 @@ export async function writeServerSetting(host: string, key: ServerSettingKey, va
           else values[cacheKey] = previous;
           return { values };
         });
+        if (host === LOCAL_HOST) applyLocalSettings({ [key]: previous });
       }
       useSettingsSave.setState({ error: errorText(error), saved: false });
       throw error;
@@ -482,7 +517,11 @@ export async function writeServerSetting(host: string, key: ServerSettingKey, va
   try {
     await task;
   } finally {
-    if (writesInFlight.get(cacheKey) === task) writesInFlight.delete(cacheKey);
+    if (writesInFlight.get(cacheKey) === task) {
+      writesInFlight.delete(cacheKey);
+      writeVersions.delete(cacheKey);
+      confirmedValues.delete(cacheKey);
+    }
   }
 }
 
@@ -496,6 +535,8 @@ interface ProjectAnswer {
 const useProjectValues = create<{ answers: Record<string, ProjectAnswer> }>(() => ({ answers: {} }));
 
 const projectKeyOf = (host: string, path: string) => `${host}\u0000${path}`;
+const projectWrites = optimisticWrites<Json>();
+const projectRevisions = new Map<string, number>();
 
 function rememberProject(host: string, path: string, answer: Json): void {
   // An older server answers without `project`: it has no overrides, and the app's own stay.
@@ -513,12 +554,10 @@ function rememberProject(host: string, path: string, answer: Json): void {
  * and the approval answers read: Settings › Permissions › Projects and the project's harness.
  */
 function mirrorLocalProject(path: string, overrides: Record<string, Json>): void {
-  void import("./store").then((store) => {
-    const mode = overrides["default-permission-mode"];
-    const current = store.useApp.getState().projectPermissionModes[path];
-    const next = mode === "ask" || mode === "edits" || mode === "full" ? mode : null;
-    if ((current ?? null) !== next) store.setProjectPermissionMode(path, next, { fromServer: true });
-  });
+  const mode = overrides["default-permission-mode"];
+  const current = useApp.getState().projectPermissionModes[path];
+  const next = mode === "ask" || mode === "edits" || mode === "full" ? mode : null;
+  if ((current ?? null) !== next) setProjectPermissionMode(path, next, { fromServer: true });
   const harness = obj(overrides["default-harness"]);
   if (harness && typeof harness.harness === "string")
     updateProjectEntry(path, {
@@ -529,12 +568,11 @@ function mirrorLocalProject(path: string, overrides: Record<string, Json>): void
 
 /** Read one project's overrides from one machine. */
 export async function loadProjectSettings(host: string, path: string): Promise<void> {
+  const group = projectKeyOf(host, path);
+  const revision = projectRevisions.get(group);
   try {
-    rememberProject(
-      host,
-      path,
-      await machineRequest(host, "_rustcode/settings/get", { project: path }, 10_000),
-    );
+    const answer = await machineRequest(host, "_rustcode/settings/get", { project: path }, 10_000);
+    if (projectRevisions.get(group) === revision) rememberProject(host, path, answer);
   } catch {
     // An older server has no project overrides: the row shows the machine's value.
   }
@@ -549,7 +587,12 @@ export async function writeProjectSetting(
 ): Promise<void> {
   const params: JsonObject =
     value === null ? { project: path, clear: [key] } : { project: path, values: { [key]: value } };
-  rememberProject(host, path, await machineRequest(host, "_rustcode/settings/set", params, 10_000));
+  const group = projectKeyOf(host, path);
+  await projectWrites.save(group, key, value, async () => {
+    const answer = await machineRequest(host, "_rustcode/settings/set", params, 10_000);
+    projectRevisions.set(group, (projectRevisions.get(group) ?? 0) + 1);
+    rememberProject(host, path, answer);
+  });
 }
 
 const PROJECT_SEEDED = "rustcode.projectOverridesSeeded";
@@ -620,6 +663,7 @@ export function projectLayers(
   answers: Record<string, ProjectAnswer>,
   fallback: Json,
   format: (value: Json | undefined) => string,
+  pending?: ReturnType<typeof projectWrites.useWrites.getState>["pending"],
 ): {
   value: Json | undefined;
   source: SettingSource;
@@ -630,7 +674,9 @@ export function projectLayers(
 } {
   const { reached, skipped } = projectTargets(targets, (machine) => projectPathOn(project, machine.host));
   const resolved = reached.map((target) => {
-    const own = answers[projectKeyOf(target.machine.host, target.path!)]?.overrides[key];
+    const group = projectKeyOf(target.machine.host, target.path!);
+    const write = pending?.[projectWrites.keyOf(group, key)];
+    const own = write ? (write.value ?? undefined) : answers[group]?.overrides[key];
     return {
       target,
       ...resolveSetting({ default: fallback, machine: machineValue(target.machine.host), project: own }),
@@ -695,6 +741,7 @@ export function useScopedSetting(
   const offline = machines.filter((machine) => !machine.online);
   const chosen = useProjectScope((state) => state.project);
   const answers = useProjectValues((state) => state.answers);
+  const pendingProjects = projectWrites.useWrites((state) => state.pending);
   useLoadProjectSettings(chosen, targets);
   if (chosen) {
     const reason = projectReadOnlyReason("server", key);
@@ -721,6 +768,7 @@ export function useScopedSetting(
       answers,
       serverSetting(key).default,
       format,
+      pendingProjects,
     );
     const writable = layers.reached.filter(
       (target) => target.machine.online && writes.some((w) => w.host === target.machine.host),
@@ -760,20 +808,8 @@ export function useScopedSetting(
   // Optimistic: the row shows the new value and this app follows it at once, then each machine
   // confirms; one that refuses goes back to what it had, with the reason in a toast.
   const set = async (value: Json) => {
-    const before = useSettingValues.getState().values;
-    for (const machine of writes) remember(machine.host, { [key]: value });
-    if (writes.some((machine) => machine.host === LOCAL_HOST)) void applyLocalSettings({ [key]: value });
     const result = await runOnMachines(writes, (machine) => writeServerSetting(machine.host, key, value));
-    if (!result.failures.length) return;
-    for (const failed of result.failures) {
-      const previous = before[valueKey(failed.host, key)];
-      // A newer pick since this one was sent is the one the row keeps.
-      const now = useSettingValues.getState().values[valueKey(failed.host, key)];
-      if (previous === undefined || JSON.stringify(now) !== JSON.stringify(value)) continue;
-      remember(failed.host, { [key]: previous });
-      if (failed.host === LOCAL_HOST) void applyLocalSettings({ [key]: previous });
-    }
-    toast(failureSummary(result), "error");
+    if (result.failures.length) toast(failureSummary(result), "error");
   };
   return {
     value: shown?.value,
@@ -819,6 +855,27 @@ const useMachineHarnesses = create<HarnessStore>(() => ({
   errors: {},
 }));
 
+let machineHarnessRequest = 0;
+const machineHarnessSnapshot = new Map<string, number>();
+
+function rememberMachineHarness(host: string, seq: number, snapshot: HarnessSnapshot, enabledId?: string) {
+  if (seq < (machineHarnessSnapshot.get(host) ?? 0)) {
+    if (enabledId) {
+      useMachineHarnesses.setState((state) => {
+        const current = state.byHost[host];
+        const merged = current ? mergeHarnessEnabled(current, snapshot, enabledId) : snapshot;
+        return { byHost: { ...state.byHost, [host]: merged } };
+      });
+    }
+    return;
+  }
+  machineHarnessSnapshot.set(host, seq);
+  useMachineHarnesses.setState((state) => ({
+    byHost: { ...state.byHost, [host]: snapshot },
+    errors: { ...state.errors, [host]: null },
+  }));
+}
+
 /** One machine's harnesses: the local snapshot from the store, a remote one over its connection. */
 export function useMachineHarness(host: string): MachineHarness {
   const local = useApp((state) => state.harnesses);
@@ -848,17 +905,17 @@ export const HARNESS_READ_MS = 10_000;
 
 export async function loadMachineHarness(host: string): Promise<void> {
   if (host === LOCAL_HOST) return;
+  const seq = ++machineHarnessRequest;
   useMachineHarnesses.setState((state) => ({ loading: { ...state.loading, [host]: true } }));
   try {
     const snapshot = parseHarnessSnapshot(await machineRequest(host, Method.harnesses, {}, HARNESS_READ_MS));
-    useMachineHarnesses.setState((state) => ({
-      byHost: { ...state.byHost, [host]: snapshot },
-      errors: { ...state.errors, [host]: null },
-    }));
+    rememberMachineHarness(host, seq, snapshot);
   } catch (error) {
-    useMachineHarnesses.setState((state) => ({
-      errors: { ...state.errors, [host]: errorText(error) },
-    }));
+    if (seq >= (machineHarnessSnapshot.get(host) ?? 0)) {
+      useMachineHarnesses.setState((state) => ({
+        errors: { ...state.errors, [host]: errorText(error) },
+      }));
+    }
   } finally {
     useMachineHarnesses.setState((state) => {
       const loading = { ...state.loading };
@@ -936,27 +993,26 @@ export function useMachineHarnessList(hosts: string[]): {
 /** Enable or disable one harness on one machine; answers with the machine's fresh snapshot. */
 export async function writeHarnessEnabled(host: string, id: string, enabled: boolean): Promise<void> {
   if (host === LOCAL_HOST) {
-    const { setHarnessEnabled } = await import("./store");
-    await setHarnessEnabled(id, enabled);
+    await setHarnessEnabled(id, enabled, false);
     return;
   }
-  const snapshot = parseHarnessSnapshot(
-    await machineRequest(host, Method.harnessSet, { id, enabled }, HARNESS_WRITE_MS),
-  );
-  useMachineHarnesses.setState((state) => ({
-    byHost: { ...state.byHost, [host]: snapshot },
-  }));
-  const { clearNewThreadDraft } = await import("./store");
-  clearNewThreadDraft(host);
+  await saveHarnessToggle(host, id, enabled, async () => {
+    const seq = ++machineHarnessRequest;
+    const snapshot = parseHarnessSnapshot(
+      await machineRequest(host, Method.harnessSet, { id, enabled }, HARNESS_WRITE_MS),
+    );
+    rememberMachineHarness(host, seq, snapshot, id);
+    clearNewThreadDraft(host);
+  });
 }
 
 /** Set the default harness, model and effort on one machine. */
 export async function writeDefaultHarness(host: string, choice: NewThreadChoice): Promise<void> {
   if (host === LOCAL_HOST) {
-    const { setDefaultHarness } = await import("./store");
     await setDefaultHarness(choice);
     return;
   }
+  const seq = ++machineHarnessRequest;
   const snapshot = parseHarnessSnapshot(
     await machineRequest(
       host,
@@ -965,10 +1021,7 @@ export async function writeDefaultHarness(host: string, choice: NewThreadChoice)
       HARNESS_WRITE_MS,
     ),
   );
-  useMachineHarnesses.setState((state) => ({
-    byHost: { ...state.byHost, [host]: snapshot },
-  }));
-  const { clearNewThreadDraft } = await import("./store");
+  rememberMachineHarness(host, seq, snapshot);
   clearNewThreadDraft(host);
 }
 
@@ -1018,6 +1071,7 @@ export function useScopedDefaultHarness(): ScopedDefaultHarness {
   };
   const chosen = useProjectScope((state) => state.project);
   const answers = useProjectValues((state) => state.answers);
+  const pendingProjects = projectWrites.useWrites((state) => state.pending);
   useLoadProjectSettings(chosen, targets);
   if (chosen) {
     const layers = projectLayers(
@@ -1028,6 +1082,7 @@ export function useScopedDefaultHarness(): ScopedDefaultHarness {
       answers,
       null,
       format,
+      pendingProjects,
     );
     const writable = layers.reached.filter((target) => target.machine.online);
     const write = async (choice: NewThreadChoice | null) => {

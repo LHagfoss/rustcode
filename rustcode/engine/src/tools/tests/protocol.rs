@@ -2173,13 +2173,13 @@ fn harness_instructions_teach_the_viz_types_the_client_draws() {
     assert!(none.contains("through the Claude Code harness"));
     // It knows the app is what owns its threads, and where to ask or look.
     assert!(none.contains("owns this machine's threads"));
-    assert!(none.contains("rustcode threads list --all"));
+    assert!(none.contains("rc threads list --all"));
     assert!(none.contains("~/.config/rustcode/threads"));
     // It knows where usage and the recorded turns are, and that a shell can ask.
     assert!(none.contains("`thread_usage`"));
-    assert!(none.contains("`rustcode usage`"));
+    assert!(none.contains("`rc usage`"));
     assert!(none.contains("`query_data`"));
-    assert!(none.contains("`rustcode data query"));
+    assert!(none.contains("`rc data query"));
     assert!(!none.contains("rustcode-viz"));
     let style = harness_output_style(crate::app::SmartUi::Unsupported);
     assert!(none.ends_with(&style));
@@ -2267,6 +2267,8 @@ fn harness_instructions_teach_smart_ui_from_the_setting() {
         ":: actions",
         ":: sources",
         "one short line",
+        "[label](url)",
+        "no HTML tags in a `::` block",
         "no colours, fonts or heights of your own",
         "data-rc-send",
         "No outer border",
@@ -2403,27 +2405,6 @@ fn smart_ui_on_teaches_views_and_not_rustcode_viz() {
         tokens(&root)
     );
     assert!(tokens(&root) < 436, "{}", tokens(&root));
-}
-
-#[test]
-fn desktop_control_is_only_offered_to_capable_root_sessions() {
-    let has_desktop = |policy| {
-        native_tools_schema_for_context(policy, &[])
-            .0
-            .iter()
-            .any(|tool| tool["function"]["name"] == crate::desktop_control::TOOL_NAME)
-    };
-    let root = ToolSchemaPolicy::root(false);
-    assert!(!has_desktop(root));
-    assert!(has_desktop(root.with_desktop_tool()));
-    for policy in [
-        ToolSchemaPolicy::read_only_inspection(),
-        ToolSchemaPolicy::subagent(),
-        ToolSchemaPolicy::subagent_with_delegation(),
-    ] {
-        assert!(!has_desktop(policy.with_desktop_tool()));
-    }
-    assert!(!allowed_in_plan_mode(crate::desktop_control::TOOL_NAME));
 }
 
 #[test]

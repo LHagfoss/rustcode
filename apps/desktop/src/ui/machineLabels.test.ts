@@ -4,8 +4,9 @@ import {
   addFailure,
   addressSteps,
   codeSteps,
+  filterSshConfigHosts,
+  formatSshConfigDetail,
   knownMachine,
-  machineAddress,
   machineChoices,
   machineIds,
   machineOutdated,
@@ -14,7 +15,9 @@ import {
   machineStatus,
   newMachine,
   recoveryLabel,
+  sshDestinations,
   sshProgress,
+  updatingStatus,
 } from "./machineLabels";
 
 const LAN = { kind: "lan", address: "192.168.1.31:17879", encrypted: false };
@@ -58,6 +61,26 @@ describe("machine status", () => {
     });
   });
 
+  test("one away for long reads Offline, quietly, while the app keeps retrying", () => {
+    const now = Date.parse("2026-12-04T12:00:00Z");
+    const away = (lastConnectedAt: string) => machine({ state: "offline", retryInSecs: 30, lastConnectedAt });
+    expect(machineStatus(away("2026-12-04T11:55:00Z"), now).label).toBe("Reconnecting");
+    expect(machineStatus(away("2026-12-03T22:00:00Z"), now)).toEqual({
+      kind: "offline",
+      label: "Offline",
+      tone: "idle",
+    });
+    expect(machineStatus(away("2026-12-03T22:00:00Z")).label).toBe("Reconnecting");
+  });
+
+  test("one an update from here is restarting says so", () => {
+    expect(updatingStatus({ phase: "restarting" }, "offline")?.label).toBe("Restarting");
+    expect(updatingStatus({ phase: "installing" }, "connecting")?.label).toBe("Updating");
+    expect(updatingStatus({ phase: "restarting" }, "connected")).toBeNull();
+    expect(updatingStatus({ phase: "app" }, "offline")).toBeNull();
+    expect(updatingStatus(undefined, "offline")).toBeNull();
+  });
+
   test("one that refused says why", () => {
     const status = machineStatus(machine({ state: "unavailable", reason: "version_mismatch" }));
     expect(status.kind).toBe("attention");
@@ -71,12 +94,6 @@ describe("machine route", () => {
     expect(machineRoute(machine({ route: TAILNET, routes: [TAILNET] }))).toBe(
       "100.64.0.7:17879 · Tailscale · Encrypted",
     );
-  });
-
-  test("falls back to the first saved route, and says when there is none", () => {
-    expect(machineAddress(machine({ route: null }))).toBe("192.168.1.31:17879");
-    expect(machineRoute(machine({ route: null, routes: [] }))).toBe("No route saved");
-    expect(machineAddress(machine({ route: null, routes: [] }))).toBeNull();
   });
 });
 
@@ -122,6 +139,17 @@ describe("the new-thread selector's choices", () => {
   test("uses the name the user gave it", () => {
     const [, named] = machineChoices([machine({ displayName: "Office Mac" })], { name: "My Mac" }, nameOf);
     expect(named?.name).toBe("Office Mac");
+  });
+
+  test("appends live route latency when available", () => {
+    const probed = machine({
+      route: {
+        ...LAN,
+        probe: { outcome: "reachable", latencyMs: 7, detail: null, at: "2026-12-04T10:00:00Z" },
+      },
+    });
+    const [, studio] = machineChoices([probed], { name: "My Mac" }, nameOf);
+    expect(studio?.detail).toBe("192.168.1.31:17879 · LAN · Unencrypted · 7 ms");
   });
 });
 
@@ -182,6 +210,36 @@ describe("failures", () => {
     expect(code.detail).toBe("The code was refused. Ask for a new one.");
     expect(addFailure("ssh", "x").hint).toContain("ssh-add");
     expect(addFailure("address", "x").title).toBe("Could not reach that address");
+  });
+});
+
+describe("SSH config discovery helpers", () => {
+  const HOSTS = [
+    { alias: "prod-vps", hostname: "100.64.0.10", user: "lucas", port: null },
+    { alias: "gpu-box", hostname: "gpu.ts.net", user: "root", port: 2222 },
+    { alias: "staging-vps", hostname: "10.0.1.40", user: "deploy", port: 22 },
+  ];
+
+  test("formats user, host, and non-default port", () => {
+    expect(formatSshConfigDetail(HOSTS[0]!)).toBe("lucas@100.64.0.10");
+    expect(formatSshConfigDetail(HOSTS[1]!)).toBe("root@gpu.ts.net:2222");
+    expect(formatSshConfigDetail(HOSTS[2]!)).toBe("deploy@10.0.1.40");
+  });
+
+  test("filters already-saved SSH destinations and ranks prefix matches before substrings", () => {
+    const saved = [
+      machine({
+        routes: [{ kind: "ssh", address: "prod-vps", encrypted: true, sshDestination: "prod-vps" }],
+        route: null,
+      }),
+    ];
+    const taken = sshDestinations(saved);
+    expect(taken).toEqual(["prod-vps"]);
+    expect(filterSshConfigHosts(HOSTS, taken, "").map((h) => h.alias)).toEqual(["gpu-box", "staging-vps"]);
+    expect(filterSshConfigHosts(HOSTS, [], "vps").map((h) => h.alias)).toEqual(["prod-vps", "staging-vps"]);
+    expect(filterSshConfigHosts(HOSTS, [], "st").map((h) => h.alias)).toEqual(["staging-vps"]);
+    expect(filterSshConfigHosts(HOSTS, [], "root@gpu").map((h) => h.alias)).toEqual([]);
+    expect(filterSshConfigHosts(HOSTS, [], "root").map((h) => h.alias)).toEqual(["gpu-box"]);
   });
 });
 

@@ -1,6 +1,7 @@
 import { DropdownMenu } from "radix-ui";
 import type { ReactNode } from "react";
 import { projectName } from "../acp/types";
+import { useMachines } from "../state/machines";
 import {
   applySidebarSort,
   DEFAULT_SIDEBAR_SORT,
@@ -12,63 +13,104 @@ import {
 } from "../state/sidebarPrefs";
 import { setView, toast, useApp } from "../state/store";
 import { startNewThreadFromContext } from "../state/threadOpen";
-import { ArrowDownUp, Check, ListFilter, Repeat, SquarePen, X } from "./icons";
+import { ArrowDownUp, Check, LayoutGrid, ListFilter, RefreshDot, Server, SquarePen, X } from "./icons";
 import { cx, MenuContent, menuItem, menuLabel, menuSeparator, Tooltip } from "./primitives";
+import {
+  SIDEBAR_MARK_COLUMN,
+  SIDEBAR_ROW_RADIUS,
+  SIDEBAR_RULE,
+  SIDEBAR_SECTION_LABEL,
+  SIDEBAR_TEXT_COLUMN,
+} from "./sidebarRowStyle";
 
 const TOOL_BUTTON =
   "relative inline-flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill data-[state=open]:text-fg";
 
 /** A row in the nav block over the search: New thread and the destinations beside the threads. */
-const NAV_ROW =
-  "flex h-8 w-full shrink-0 items-center gap-2 rounded-md px-3 font-medium text-callout text-fg-muted hover:bg-fill hover:text-fg";
+const NAV_ROW = cx(
+  "relative flex h-[34px] w-full shrink-0 items-center gap-2 px-2 text-callout text-fg-muted hover:text-fg",
+  SIDEBAR_ROW_RADIUS,
+);
 
 function NavRow({
   label,
   current,
   onClick,
+  trailing,
   children,
 }: {
   label: string;
   current?: boolean;
   onClick: () => void;
+  trailing?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <button
       type="button"
       aria-current={current ? "page" : undefined}
-      className={cx(NAV_ROW, current && "bg-fill-strong text-fg hover:bg-fill-strong")}
+      data-sidebar-current={current ? "" : undefined}
+      data-sidebar-hover=""
+      className={cx(NAV_ROW, current ? "text-fg" : "active:bg-fill-strong")}
       onClick={onClick}
     >
-      {children}
+      <span className={SIDEBAR_MARK_COLUMN}>{children}</span>
       <span className="flex-1 text-left">{label}</span>
+      {trailing}
     </button>
+  );
+}
+
+function MachinesNavStatus() {
+  const machines = useMachines((s) => s.machines);
+  const engineReady = useApp((s) => s.engine.phase === "ready");
+  if (machines.length === 0) return null;
+  const online = machines.filter((machine) => machine.state === "connected").length + (engineReady ? 1 : 0);
+  const total = machines.length + 1;
+  const attention = machines.some((machine) => machine.state !== "connected" && machine.state !== "stopped");
+  return (
+    <span className="flex shrink-0 items-center gap-1.5 text-caption text-fg-faint tabular">
+      {attention && <span aria-hidden className="size-1.5 rounded-full bg-warning" />}
+      <span>
+        {online}/{total}
+      </span>
+    </span>
   );
 }
 
 export function SidebarToolbar() {
   const projectCwd = useApp((s) => s.projectCwd);
   const view = useApp((s) => s.view.kind);
+  const composing = useApp((s) => s.view.kind === "chat" && !s.selectedId && !s.pendingSetup && !s.settings);
   const [onlyProject, setOnlyProject] = usePref(PREF.onlyProject, false);
   const filtering = onlyProject && !!projectCwd;
   return (
-    <div className="flex shrink-0 flex-col gap-1.5 px-3 pb-2">
-      <nav aria-label="Sidebar" className="flex flex-col gap-0.5 pb-1">
-        <button
-          type="button"
-          aria-label="New thread"
-          className={NAV_ROW}
-          onClick={() => startNewThreadFromContext()}
-        >
+    <div className="relative flex shrink-0 flex-col gap-1.5 px-3 pb-1.5">
+      <nav aria-label="Sidebar" data-sidebar-hover-group className="flex flex-col gap-0.5">
+        <NavRow label="New thread" current={composing} onClick={() => startNewThreadFromContext()}>
           <SquarePen size={14} />
-          <span className="flex-1 text-left">New thread</span>
-        </button>
-        <NavRow label="Jobs" current={view === "loops"} onClick={() => setView({ kind: "loops" })}>
-          <Repeat size={14} />
+        </NavRow>
+        <NavRow
+          label="Dashboard"
+          current={view === "dashboard"}
+          onClick={() => setView({ kind: "dashboard" })}
+        >
+          <LayoutGrid size={14} />
+        </NavRow>
+        <NavRow label="Loops" current={view === "loops"} onClick={() => setView({ kind: "loops" })}>
+          <RefreshDot size={14} />
+        </NavRow>
+        <NavRow
+          label="Machines"
+          current={view === "machines"}
+          trailing={<MachinesNavStatus />}
+          onClick={() => setView({ kind: "machines" })}
+        >
+          <Server size={14} />
         </NavRow>
       </nav>
       {/* A hairline sets the actions apart from the list under them. */}
-      <div aria-hidden className="mx-1 border-border border-b" />
+      <div aria-hidden className={cx("h-px shrink-0", SIDEBAR_RULE)} />
       {filtering && (
         <div className="flex min-w-0 items-center">
           <span className="inline-flex h-6 min-w-0 items-center gap-1 rounded-full bg-accent/12 pr-1 pl-3 text-caption text-accent">
@@ -102,10 +144,7 @@ export function ThreadSectionLabel({
 }) {
   return (
     <div
-      className={cx(
-        "flex w-full px-2 font-medium text-caption text-fg-faint",
-        threads ? "h-7 items-center gap-1" : "h-5 items-start",
-      )}
+      className={cx("flex h-7 w-full items-center gap-2 pr-2", SIDEBAR_TEXT_COLUMN, SIDEBAR_SECTION_LABEL)}
     >
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {threads && (

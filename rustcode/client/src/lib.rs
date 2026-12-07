@@ -41,11 +41,14 @@ pub mod machine;
 pub mod protocol;
 pub mod reconnect;
 pub mod registry;
+pub mod relay;
 pub mod routes;
 pub mod ssh;
+pub mod ssh_config;
 pub mod tokens;
 pub mod transport;
 pub mod tunnel;
+pub mod unpair;
 
 pub use connect_code::ConnectCode;
 pub use discovery::{DiscoveredMachine, SERVICE_TYPE, browse, browse_async};
@@ -59,9 +62,10 @@ pub use protocol::{
     HandshakeResponse, PAIRING_CODE_DIGITS, Secret,
 };
 pub use reconnect::{
-    Cause, FOREGROUND_BACKOFF_MAX, FORWARD_CHECK_TIMEOUT, IDLE_PROBE_AFTER, SILENCE_LIMIT,
-    answer_deadline, backoff_cap, backoff_delay, backoff_delay_for, forward_advice,
-    network_changed, prefer_last_working, slept,
+    Cause, FOREGROUND_BACKOFF_LONG, FOREGROUND_BACKOFF_MAX, FOREGROUND_FAST_ATTEMPTS,
+    FORWARD_CHECK_TIMEOUT, IDLE_PROBE_AFTER, SILENCE_LIMIT, answer_deadline, backoff_cap,
+    backoff_delay, backoff_delay_for, forward_advice, network_changed, prefer_last_working, slept,
+    slept_past_gateway_idle,
 };
 pub use registry::{
     Machine, MachineRegistry, OverlayProvider, ProbeOutcome, Route, RouteChange, RouteKind,
@@ -71,5 +75,7 @@ pub use routes::{
     AddressSpace, DialFailure, LAN_GRACE, RACE_DEADLINE, Race, RaceSettings, RouteFailure,
     RouteReport, address_space, local_addresses, on_local_overlay, ordered_for_this_computer,
 };
+pub use ssh_config::{SshConfigHost, discover_ssh_hosts, discover_ssh_hosts_in, parse_ssh_config};
 pub use tokens::{Access, TokenStore};
 pub use transport::{AcpChannel, DEFAULT_PORT, MAX_FRAME_BYTES};
+pub use unpair::{UNPAIR_TIMEOUT, Unpaired, removal_message, unpair_machine};

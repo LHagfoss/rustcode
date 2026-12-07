@@ -93,16 +93,44 @@ pub enum JobAction {
         /// workspace; the agent turn starts only when it prints something.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         script: Option<String>,
+        /// A Director (`crate::director`): each run first asks the running
+        /// app for a stopped thread of the project, and starts no agent turn
+        /// when there is none.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        director: bool,
         /// Webhook trigger (issue 3937): the SHA-256 of the secret in the
         /// Loop's webhook URL, in hex. Only the hash is kept, so listing jobs
         /// never shows a secret that starts a run.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         webhook: Option<String>,
+        /// The webhook events this Loop takes (#4386): an event
+        /// (`check_suite`) or an event and its action
+        /// (`pull_request.review_requested`). Empty takes every delivery.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        webhook_events: Vec<String>,
         /// Hub Loops (#3957): run each turn on this member of the hub, by
         /// its name or host id, instead of on this computer. `workspace` is
         /// then a folder on that machine.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         machine: Option<String>,
+    },
+    /// A workflow (ADR 0009): each run starts a fresh coordinator thread in
+    /// `workspace` and runs `.rustcode/workflows/<name>.js` there with `args`;
+    /// the job run ends when the workflow run does.
+    Workflow {
+        name: String,
+        workspace: String,
+        #[serde(default)]
+        args: Value,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        harness: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account: Option<String>,
+        /// The hash of the job's webhook secret, as a Loop keeps it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        webhook: Option<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        webhook_events: Vec<String>,
     },
     Poll {
         action: Box<JobAction>,
@@ -112,6 +140,26 @@ pub enum JobAction {
         #[serde(default)]
         stop_on_change: bool,
     },
+}
+
+impl JobAction {
+    /// The hash of a Loop's or workflow job's webhook secret and the events
+    /// it takes; `None` for an action without a webhook.
+    pub fn webhook(&self) -> Option<(&str, &[String])> {
+        match self {
+            JobAction::Loop {
+                webhook: Some(hash),
+                webhook_events,
+                ..
+            }
+            | JobAction::Workflow {
+                webhook: Some(hash),
+                webhook_events,
+                ..
+            } => Some((hash, webhook_events)),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

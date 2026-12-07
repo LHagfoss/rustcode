@@ -6,6 +6,12 @@ remote access itself is in [remote.md](remote.md); the wire format is in
 [remote-protocol](remote-protocol/README.md). This page is the security view
 of both, for issue #2651.
 
+> **Sealed connections** encrypt a phone's traffic end to end on any route,
+> LAN or relay, with a Noise NK session keyed to the gateway's X25519 key in
+> the pairing QR code (`docs/remote-protocol/README.md` › Sealed connections).
+> A phone app that seals is protected from the first frame; one that does not
+> keeps the plain WebSocket described below.
+>
 > **A plain LAN WebSocket is authenticated but not encrypted.** The gateway
 > port also answers its own TLS with a self-signed certificate that clients
 > pin ([Direct TLS](#direct-tls-with-a-pinned-certificate)), and other
@@ -20,9 +26,14 @@ of both, for issue #2651.
 Assets, in the order they matter:
 
 1. **Control of the computer.** A paired device with the `acp` grant (every
-   desktop that was accepted, see [Desktop ACP channel](remote.md#desktop-acp-channel))
+   desktop that was accepted, see [Desktop ACP channel](remote/hub-and-relay.md#desktop-acp-channel))
    can start threads and run tools on this computer. A phone can read and
-   drive every shared thread. Either is, in effect, a shell as the user.
+   drive every shared thread. Either is, in effect, a shell as the user. The
+   owner can lower a desktop's grant to `read` (list and read threads only) or
+   `threads` (also start and drive them, but not change settings, skills,
+   accounts or jobs, or run `machine/exec`); `threads` still runs tools under
+   the thread's permission mode, so it is a ceiling, not a sandbox
+   ([Desktop ACP channel](remote/hub-and-relay.md#desktop-acp-channel)).
 2. **Thread content.** Prompts, answers, tool output and diffs, which may hold
    source code and secrets.
 3. **The device token.** Whoever holds it is that device until it is revoked.
@@ -207,12 +218,27 @@ Revocation, from the quickest to the widest:
 1. Settings › Remote access › *Revoke*, or `rc remote revoke <device>`:
    the device's connections close in the same step with `revoked`, and its
    token is forgotten.
-2. `rc remote devices deny <id>`: removes the ACP grant and disconnects.
-3. `/remote off` or `rc remote stop`: nobody reaches the gateway;
+2. Remove on the device's side (Settings › Machines › *Remove*, or
+   `rc machines remove`): the device sends `unpair` and the host revokes the
+   record it signed in as, as in 1. A host that cannot be reached keeps the
+   record, and the device says so.
+3. Revoke everywhere (Settings › Machines › ‹machine› › *Revoke everywhere*,
+   or `rc machines revoke-everywhere`): for a lost computer, every machine
+   this one reaches revokes the device records whose host id is that
+   computer's (`_rustcode/remote/revoke_machine`, on the paired-desktop
+   relay allowlist; a paired desktop could already run commands there, so it
+   adds no power). Offline machines are asked when they next connect.
+4. `rc remote devices deny <id>`: removes the ACP grant and disconnects.
+5. `/remote off` or `rc remote stop`: nobody reaches the gateway;
    pairings are kept.
-4. Replay of a retired refresh token: the whole pairing is revoked by the host.
-5. Expiry: a static token ends after 30 days; a rotating pairing lasts until
-   revoked.
+6. Replay of a retired refresh token: the whole pairing is revoked by the host.
+7. Expiry: a static token ends after 30 days. Any pairing, rotating or
+   key-signed included, that has not connected for `[remote]
+   idle_expiry_days` (90 by default; `0` turns it off) is refused like an
+   expired static token, and listed as expired (idle) in Settings › Remote
+   access and `rc remote devices` until it is removed or pairs again. Every
+   authentication moves its last-seen time, so a device in use never lapses
+   (#4404).
 
 A revoked device is refused with `unauthorized` or `revoked` when it returns,
 and the refusal is listed under *Refused connections* for a quarter of an hour.
@@ -387,4 +413,5 @@ Not covered, and listed so nobody assumes otherwise:
 - A device-test checklist for an iPhone on LAN, NetBird and cellular.
 - Key support in the phone app (`rustcode-mobile`), then refusing tokens from
   devices without a key.
-- Optional hosted relay: #3199, opt-in.
+- Optional relay: decided in [ADR 0013](adr/0013-machine-relay-and-nat-traversal.md)
+  (a blind, self-hostable splice; gateway TLS stays pinned end to end).

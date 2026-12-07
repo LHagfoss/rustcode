@@ -15,6 +15,7 @@ export const MOCK_PROJECT_KEYS = [
   "default-permission-mode",
   "resume-after-restart",
   "continue-after-limit",
+  "merge-when-green",
   "auto-compact-mode",
   "auto-compact-threshold",
 ];
@@ -75,6 +76,50 @@ export function mockSettingsSet(
   const next = { ...machine, ...values };
   for (const name of clear) delete next[name];
   return next;
+}
+
+/** Desktop control on a Mac that has not granted its permissions yet. */
+export const MOCK_DESKTOP_CONTROL: JsonObject = {
+  enabled: false,
+  max_actions_per_turn: 200,
+  sensitive_apps: [],
+  keep_screenshots: false,
+  built_in_sensitive_apps: ["com.apple.keychainaccess", "com.apple.Passwords", "com.1password.1password"],
+  platform: "macos",
+  supported: true,
+  reason: null,
+  accessibility: false,
+  screen_recording: false,
+  executable: "/Applications/RustCode.app/Contents/MacOS/rc",
+};
+
+/**
+ * `_rustcode/settings/set` with desktop control's status kept, as the engine
+ * reports it: asking for the permissions grants both in the mock.
+ */
+export function mockDesktopSettingsSet(
+  machine: JsonObject,
+  projects: Record<string, JsonObject>,
+  params: JsonObject,
+): JsonObject {
+  const before = obj(machine["desktop-control"]);
+  const next = mockSettingsSet(machine, projects, params);
+  const asked = obj(next["desktop-control"]);
+  if (!before || !asked || asked === before) return next;
+  const granted = asked.request_permissions === true;
+  const desktop = {
+    ...before,
+    enabled: asked.enabled === true,
+    ...(typeof asked.max_actions_per_turn === "number"
+      ? { max_actions_per_turn: asked.max_actions_per_turn }
+      : {}),
+    ...(Array.isArray(asked.sensitive_apps) ? { sensitive_apps: asked.sensitive_apps } : {}),
+    ...(typeof asked.keep_screenshots === "boolean" ? { keep_screenshots: asked.keep_screenshots } : {}),
+  };
+  return {
+    ...next,
+    "desktop-control": granted ? { ...desktop, accessibility: true, screen_recording: true } : desktop,
+  };
 }
 
 /** The local mock's skills; their text is served only by `_rustcode/skills/get`. */
@@ -493,3 +538,15 @@ export const MOCK_CHECK_RUNS: Record<number, { name: string; status: string }[]>
     { name: "Desktop UI", status: "failed" },
   ],
 };
+
+/** The plan every plain prompt leaves on screen, one step of it blocked. */
+export const MOCK_PLAN: JsonObject[] = [
+  { content: "Find the code", status: "completed", priority: "medium" },
+  { content: "Make the change", status: "in_progress", priority: "medium" },
+  {
+    content: "Run the checks",
+    status: "pending",
+    priority: "low",
+    _meta: { rustcode: { blocked: true, blockedReason: "the CI runner is offline" } },
+  },
+];

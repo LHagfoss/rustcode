@@ -339,6 +339,11 @@ impl RemoteLifecycle {
     pub fn tls_path(&self) -> PathBuf {
         self.directory.join("tls.json")
     }
+
+    /// The gateway's static key for sealed connections ([`super::sealed`]).
+    pub fn sealed_path(&self) -> PathBuf {
+        self.directory.join("sealed.json")
+    }
     /// The gateway's durable settings, written whenever one starts.
     pub fn settings_path(&self) -> PathBuf {
         self.directory.join("settings.json")
@@ -667,6 +672,25 @@ impl RemoteLifecycle {
         }
     }
 
+    /// Open a streaming ACP channel to a connected hub member over the running
+    /// gateway's control socket.
+    pub async fn open_hub_acp(
+        &self,
+        machine: &str,
+    ) -> Result<
+        (
+            tokio::io::BufReader<super::local_socket::LocalReadHalf>,
+            super::local_socket::LocalWriteHalf,
+        ),
+        String,
+    > {
+        match self.status().await {
+            Ok(Some(_)) => control::open_hub_acp(&self.socket_path(), machine).await,
+            Ok(None) => Err("Remote gateway is not running on this hub".to_owned()),
+            Err(error) => Err(format!("Could not reach the remote gateway: {error:#}")),
+        }
+    }
+
     /// Paired devices as stored on disk. Never includes a token.
     pub fn devices(&self) -> Result<Vec<DeviceRecord>> {
         Ok(self.device_store().load()?.list().to_vec())
@@ -674,11 +698,22 @@ impl RemoteLifecycle {
 
     /// Grant or deny full ACP access under the same writer lock as revocation.
     pub async fn set_acp(&self, selector: &str, allow: bool) -> Result<()> {
+        let level = if allow {
+            super::access::Access::Full
+        } else {
+            super::access::Access::None
+        };
+        self.set_access(selector, level).await
+    }
+
+    /// Set a device's ACP ceiling under the same writer lock as revocation.
+    pub async fn set_access(&self, selector: &str, level: super::access::Access) -> Result<()> {
+        let allow = level != super::access::Access::None;
         match self.owner_lock() {
             Ok(_lock) => {
                 let store = self.device_store();
                 let mut devices = store.load()?;
-                devices.set_acp(selector, allow)?;
+                devices.set_access(selector, level)?;
                 store.save(&devices)
             }
             Err(error) if is_lock_busy(&error) => {
@@ -691,6 +726,7 @@ impl RemoteLifecycle {
                     &ControlRequest::SetAcp {
                         device: selector.to_owned(),
                         allow,
+                        access: Some(level),
                     },
                 )
                 .await?
@@ -753,6 +789,25 @@ impl RemoteLifecycle {
             }
             Err(error) => Err(error),
         }
+    }
+
+    /// Revoke every device record of the computer whose gateway id is
+    /// `host_id`, as [`Self::revoke`] does one. Answers the names revoked and
+    /// a line for each record that could not be.
+    pub async fn revoke_host(&self, host_id: &str) -> Result<(Vec<String>, Vec<String>)> {
+        let mut revoked = Vec::new();
+        let mut errors = Vec::new();
+        for device in self
+            .devices()?
+            .into_iter()
+            .filter(|device| device.host_id.as_deref() == Some(host_id))
+        {
+            match self.revoke(&device.id).await {
+                Ok(_) => revoked.push(device.name),
+                Err(error) => errors.push(format!("{}: {error:#}", device.name)),
+            }
+        }
+        Ok((revoked, errors))
     }
 
     /// Accept or deny a device's connection request on the running gateway.

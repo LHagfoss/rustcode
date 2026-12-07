@@ -3,6 +3,8 @@ import { threadReference } from "../lib/deepLinks";
 import { MAX_ATTACHMENT_FILES } from "./attachments";
 import type { PermissionMode } from "./permissions";
 import { snoozeAt } from "./snooze";
+import type { Execution as InventoryExecution, Lifecycle as InventoryLifecycle } from "./threadInventory";
+import { DEFAULT_PAGE, EXECUTIONS, LIFECYCLES, limitOf } from "./threadInventory";
 
 // The orchestration tool calls a thread can make (`Call`), checked and parsed from the MCP
 // arguments (`parseCall`, `parseSchedule`). Split out of orchestration.ts, which re-exports it.
@@ -54,7 +56,19 @@ export interface HarnessChoice {
 }
 
 export type Call =
-  | { tool: "list_sessions"; query: string; allProjects: boolean; machine?: string }
+  | {
+      tool: "list_sessions";
+      query: string;
+      allProjects: boolean;
+      limit?: number;
+      after?: string;
+      lifecycle?: InventoryLifecycle;
+      execution?: InventoryExecution;
+      includeChildren?: boolean;
+      includeWorktrees?: boolean;
+      includeUnassigned?: boolean;
+      machine?: string;
+    }
   | { tool: "read_session"; target: string; lastTurns: number; offset: number; machine?: string }
   /** `attachments` are absolute paths, under the caller's project or worktree. */
   | {
@@ -148,7 +162,7 @@ export type Call =
       /** `true` settles the threads, `false` brings them back. */
       archived?: boolean;
     }
-  | { tool: "list_projects"; machine?: string }
+  | { tool: "list_projects"; limit?: number; after?: string; machine?: string }
   | { tool: "list_pull_requests"; state: PullStateChoice; machine?: string }
   | {
       tool: "read_activity";
@@ -177,9 +191,18 @@ export type Call =
   /** Move a thread's work between the user's checkout and a worktree of its own. */
   | { tool: "handoff_worktree"; target: string; to: HandoffTarget }
   /** The computers this RustCode is paired with (orchestration version 12). */
-  | { tool: "list_machines"; probe: boolean }
+  | { tool: "list_machines"; probe: boolean; stats: boolean }
   /** Run a shell command on any machine in the fleet (orchestration version 22). */
   | { tool: "run_machine_command"; command: string; cwd?: string; timeoutSecs?: number; machine?: string }
+  /** Another machine's tokens and reported cost from its own store (orchestration version 24). */
+  | {
+      tool: "thread_usage";
+      since?: string;
+      groupBy?: string;
+      project?: string;
+      sections?: string[];
+      machine?: string;
+    }
   | { tool: "read_project"; path: string; machine?: string }
   | { tool: "create_project"; path: string; init?: boolean }
   | { tool: "clone_project"; url: string; parent?: string; name?: string; machine?: string }
@@ -229,7 +252,33 @@ export type Call =
     }
   | { tool: "list_scheduled_tasks" }
   | { tool: "delete_scheduled_task"; id: string }
-  | { tool: "run_scheduled_task_now"; id: string };
+  | { tool: "run_scheduled_task_now"; id: string }
+  | {
+      tool: "computer_desktop";
+      desktopTool: ComputerTool;
+      args: JsonObject;
+      machine?: string;
+      callId?: string;
+    }
+  | { tool: "simulator"; simulatorTool: SimulatorTool; args: JsonObject; machine?: string };
+
+/** The simulator tools whose call may name another machine (version 25). */
+export type SimulatorTool =
+  | "simulator_devices"
+  | "simulator_screenshot"
+  | "simulator_describe"
+  | "simulator_control";
+
+/** The desktop-control tools that may route to another machine's desktop (version 23). */
+export type ComputerTool =
+  | "computer_windows"
+  | "computer_snapshot"
+  | "computer_wait"
+  | "computer_screenshot"
+  | "computer_click"
+  | "computer_type"
+  | "computer_key"
+  | "computer_scroll";
 
 /** What `update_session` may set a thread's status to. */
 export type SessionStatusChoice = "active" | "review" | "settled";
@@ -314,19 +363,74 @@ function sessionReference(value: unknown): string | undefined {
   return typeof value === "string" ? threadReference(value) : undefined;
 }
 
+/** The paging and filter fields of `list_sessions`, or the refusal they earn. */
+function sessionPage(args: JsonObject): SessionPageFields | { error: Failure } {
+  const limit = limitOf(args.limit);
+  if (typeof limit !== "number") {
+    return { error: failure("invalid", limit.error) };
+  }
+  const one = <T extends string>(key: string, allowed: T[]): T | undefined | Failure => {
+    const value = s(args[key])?.trim();
+    if (!value) return undefined;
+    return allowed.includes(value as T)
+      ? (value as T)
+      : failure("invalid", `${key} must be one of ${allowed.join(", ")}`);
+  };
+  const lifecycle = one("lifecycle", LIFECYCLES);
+  if (lifecycle && typeof lifecycle === "object") return { error: lifecycle };
+  const execution = one("execution", EXECUTIONS);
+  if (execution && typeof execution === "object") return { error: execution };
+  const field = (key: string) => {
+    const value = args[key];
+    if (value === undefined || value === null) return undefined;
+    return typeof value === "boolean" ? value : null;
+  };
+  const page: SessionPageFields = {
+    ...(limit === DEFAULT_PAGE ? {} : { limit }),
+    ...(s(args.after)?.trim() ? { after: s(args.after)?.trim() } : {}),
+    ...(lifecycle ? { lifecycle } : {}),
+    ...(execution ? { execution } : {}),
+  };
+  for (const [key, into] of [
+    ["include_children", "includeChildren"],
+    ["include_worktrees", "includeWorktrees"],
+    ["include_unassigned", "includeUnassigned"],
+  ] as const) {
+    const value = field(key);
+    if (value === null) return { error: failure("invalid", `${key} must be true or false`) };
+    if (value !== undefined) page[into] = value;
+  }
+  return page;
+}
+
+/** What a `list_sessions` call narrows and pages by. */
+interface SessionPageFields {
+  limit?: number;
+  after?: string;
+  lifecycle?: InventoryLifecycle;
+  execution?: InventoryExecution;
+  includeChildren?: boolean;
+  includeWorktrees?: boolean;
+  includeUnassigned?: boolean;
+}
+
 /** The call in a request's params, or the failure to answer with. */
 export function parseCall(params: JsonObject): Call | Failure {
   const raw = params.args;
   const args = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const tool = s(params.tool) ?? "";
   switch (tool) {
-    case "list_sessions":
+    case "list_sessions": {
+      const page = sessionPage(args);
+      if ("error" in page) return page.error;
       return {
         tool: "list_sessions",
         query: s(args.query) ?? "",
         allProjects: allProjects(args),
+        ...page,
         ...machineField(args),
       };
+    }
     case "list_harnesses": {
       const harness = s(args.harness)?.trim() || undefined;
       const model = s(args.model)?.trim() || undefined;
@@ -359,10 +463,35 @@ export function parseCall(params: JsonObject): Call | Failure {
       }
       return { tool: "handoff_worktree", target, to: to as HandoffTarget };
     }
-    case "list_projects":
-      return { tool: "list_projects", ...machineField(args) };
+    case "list_projects": {
+      const limit = limitOf(args.limit);
+      if (typeof limit !== "number") return failure("invalid", limit.error);
+      const after = s(args.after)?.trim();
+      return {
+        tool: "list_projects",
+        ...(limit === DEFAULT_PAGE ? {} : { limit }),
+        ...(after ? { after } : {}),
+        ...machineField(args),
+      };
+    }
     case "list_machines":
-      return { tool: "list_machines", probe: args.probe === true };
+      return { tool: "list_machines", probe: args.probe === true, stats: args.stats === true };
+    case "thread_usage": {
+      const since = s(args.since)?.trim() || undefined;
+      const groupBy = s(args.group_by)?.trim() || undefined;
+      const project = s(args.project)?.trim() || undefined;
+      const sections = Array.isArray(args.sections)
+        ? args.sections.filter((name): name is string => typeof name === "string")
+        : undefined;
+      return {
+        tool: "thread_usage",
+        ...(since ? { since } : {}),
+        ...(groupBy ? { groupBy } : {}),
+        ...(project ? { project } : {}),
+        ...(sections ? { sections } : {}),
+        ...machineField(args),
+      };
+    }
     case "run_machine_command": {
       const command = (s(args.command) ?? "").trim();
       if (!command) return failure("invalid", "command is required");
@@ -870,6 +999,28 @@ export function parseCall(params: JsonObject): Call | Failure {
         ? { tool: "delete_scheduled_task", id }
         : { tool: "run_scheduled_task_now", id };
     }
+    case "computer_windows":
+    case "computer_snapshot":
+    case "computer_wait":
+    case "computer_screenshot":
+    case "computer_click":
+    case "computer_type":
+    case "computer_key":
+    case "computer_scroll": {
+      const callId = s(params.callId)?.trim() || undefined;
+      return {
+        tool: "computer_desktop",
+        desktopTool: tool,
+        args: args as JsonObject,
+        ...(callId ? { callId } : {}),
+        ...machineField(args),
+      };
+    }
+    case "simulator_devices":
+    case "simulator_screenshot":
+    case "simulator_describe":
+    case "simulator_control":
+      return { tool: "simulator", simulatorTool: tool, args: args as JsonObject, ...machineField(args) };
     default:
       return failure("invalid", "unknown tool");
   }

@@ -4,6 +4,8 @@
 // leaves nothing behind. Rules live in state/harnessForm.ts.
 
 import { useState } from "react";
+import { openExternal } from "../lib/native";
+import type { CatalogAgent } from "../state/harnessCatalog";
 import { forgetHarnessCheck, runHarnessCheck } from "../state/harnessChecks";
 import {
   buildHarnessRequest,
@@ -20,7 +22,8 @@ import {
   toast,
   useApp,
 } from "../state/store";
-import { Plus, X } from "./icons";
+import { ExternalLink, Plus, X } from "./icons";
+import { CopyButton } from "./Markdown";
 import { cx, noTextHelpers, Spinner } from "./primitives";
 import { Action } from "./settingsKit";
 
@@ -64,9 +67,57 @@ function RemoveRow({ label, onClick }: { label: string; onClick: () => void }) {
   );
 }
 
-export function AddHarnessForm({ onClose }: { onClose: () => void }) {
+function CommandLine({ label, command }: { label: string; command: string }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-caption text-fg-muted">{label}</span>
+      <div className="flex items-center gap-2 rounded-md bg-fill-subtle py-1 pr-1 pl-2">
+        <code className="selectable flex-1 truncate font-mono text-callout" title={command}>
+          {command}
+        </code>
+        <CopyButton text={command} />
+      </div>
+    </div>
+  );
+}
+
+/** What a catalog agent needs before RustCode can start it: install it, then sign in, in a terminal. */
+function CatalogSetup({ agent }: { agent: CatalogAgent }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-baseline justify-between gap-2">
+        <div>
+          <div className="font-semibold text-body">{agent.name}</div>
+          <p className="text-caption text-fg-muted">
+            {agent.maker}. Install it and sign in once in a terminal, then add and verify it here.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => openExternal(agent.docs)}
+          className="flex shrink-0 items-center gap-1 text-caption text-accent hover:underline"
+        >
+          Docs
+          <ExternalLink size={12} />
+        </button>
+      </div>
+      <CommandLine label="Install" command={agent.install} />
+      {agent.signIn && <CommandLine label="Sign in" command={agent.signIn} />}
+    </div>
+  );
+}
+
+export function AddHarnessForm({
+  onClose,
+  initial = EMPTY_HARNESS_FORM,
+  agent,
+}: {
+  onClose: () => void;
+  initial?: HarnessForm;
+  agent?: CatalogAgent;
+}) {
   const harnesses = useApp((s) => s.harnesses?.harnesses ?? []);
-  const [form, setForm] = useState<HarnessForm>(EMPTY_HARNESS_FORM);
+  const [form, setForm] = useState<HarnessForm>(initial);
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState<"adding" | "verifying" | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -125,16 +176,20 @@ export function AddHarnessForm({ onClose }: { onClose: () => void }) {
         void add();
       }}
     >
-      <div>
-        <div className="font-semibold text-body">Local ACP command</div>
-        <p className="text-caption text-fg-muted">
-          For an agent that speaks ACP over stdin and stdout. Started with no shell: ~, $VAR and quotes pass
-          as typed.
-        </p>
-      </div>
+      {agent ? (
+        <CatalogSetup agent={agent} />
+      ) : (
+        <div>
+          <div className="font-semibold text-body">Custom ACP command</div>
+          <p className="text-caption text-fg-muted">
+            For an agent that speaks ACP over stdin and stdout. Started with no shell: ~, $VAR and quotes pass
+            as typed.
+          </p>
+        </div>
+      )}
       <Field label="Name" error={shown.name}>
         <input
-          autoFocus
+          autoFocus={!agent}
           value={form.name}
           onChange={(e) => patch({ name: e.target.value })}
           placeholder="My agent"
@@ -148,7 +203,11 @@ export function AddHarnessForm({ onClose }: { onClose: () => void }) {
         <div role="alert" className="selectable rounded-md bg-warning/10 px-3 py-2 text-callout text-warning">
           <div className="font-medium">Could not verify it</div>
           <div className="whitespace-pre-wrap break-words">{failure}</div>
-          <div className="text-caption text-fg-muted">Nothing was added. Fix the command and try again.</div>
+          <div className="text-caption text-fg-muted">
+            {agent
+              ? "Nothing was added. Install it and sign in with the commands above, then try again."
+              : "Nothing was added. Fix the command and try again."}
+          </div>
         </div>
       )}
       <div className="flex items-center gap-2">
@@ -157,7 +216,7 @@ export function AddHarnessForm({ onClose }: { onClose: () => void }) {
           {busy === "adding" ? "Adding…" : busy === "verifying" ? "Verifying…" : "Add and verify"}
         </Action>
         <Action quiet disabled={!!busy} onClick={onClose}>
-          Cancel
+          {agent ? "Back" : "Cancel"}
         </Action>
         {busy === "verifying" && (
           <span className="text-caption text-fg-muted">Starting it, ACP handshake, listing models.</span>

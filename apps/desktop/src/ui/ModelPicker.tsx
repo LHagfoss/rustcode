@@ -17,7 +17,6 @@ import {
   type HarnessModel,
   modelName,
 } from "../acp/types";
-import { clip } from "../lib/clip";
 import {
   modelKey,
   readModelHistory,
@@ -26,7 +25,13 @@ import {
   toggleFavourite,
   writeModelHistory,
 } from "../lib/modelHistory";
-import { modelIconHarness, modelTitle, usageModelId } from "../lib/modelNames";
+import {
+  bareModelId,
+  modelIconHarness,
+  modelTitle,
+  usageModelId,
+  withoutProviderTag,
+} from "../lib/modelNames";
 import { matchModels } from "../lib/modelSearch";
 import {
   concreteModels,
@@ -210,7 +215,7 @@ function catalogModelName(model: Choice): string {
 /** Clean up known ids while respecting model names supplied by the catalog. */
 export function modelDisplayName(model: Choice): string {
   const name = catalogModelName(model);
-  return name === model.value ? (modelName(name) ?? name) : modelTitle(name);
+  return name === model.value ? (modelName(name) ?? name) : modelTitle(withoutProviderTag(name, model.value));
 }
 
 /**
@@ -232,8 +237,8 @@ export function modelProviderOf(value: string): string | null {
  *
  * A name only holds within one provider: two providers can each list a `Claude Sonnet`
  * (`anthropic/…` and `openrouter/anthropic/…`), and hiding either would lose a model the user came
- * to pick. Such a pair stays two rows, which `repeatedModelNames` marks so the row can say which
- * provider it comes from.
+ * to pick. Such a pair stays two rows, which `repeatedModelNames` marks so the row's tip names the
+ * provider it comes through.
  */
 export function dedupeModels(models: Choice[], recommended?: string | null): Choice[] {
   const seen = new Set<string>();
@@ -256,8 +261,8 @@ export function dedupeModels(models: Choice[], recommended?: string | null): Cho
 }
 
 /**
- * The names one harness's list holds more than once, so a row among them can name its provider
- * instead of reading as its neighbour.
+ * The names one harness's list holds more than once, so a row among them can name its provider in
+ * its tip instead of reading as an unlabelled twin of its neighbour.
  */
 export function repeatedModelNames(models: Choice[]): Set<string> {
   const counts = new Map<string, number>();
@@ -331,6 +336,7 @@ function TraitsColumn({
   levels,
   effort,
   effortReason,
+  effortIsRequested,
   fast,
   fastOn,
   accounts,
@@ -346,6 +352,7 @@ function TraitsColumn({
   levels: string[];
   effort?: string | null;
   effortReason?: string;
+  effortIsRequested: boolean;
   fast: boolean;
   fastOn: boolean;
   accounts: AccountChip[];
@@ -396,7 +403,7 @@ function TraitsColumn({
       <div className="scroll-stable min-h-0 flex-1 overscroll-contain p-3">
         {(showLevels || effortReason) && (
           <div className={cx(menuLabel, "flex items-baseline gap-1.5")}>
-            <span>Effort</span>
+            <span>{effortIsRequested ? "Requested effort" : "Effort"}</span>
             <span className="min-w-0 truncate text-fg-muted">{model}</span>
           </div>
         )}
@@ -404,6 +411,11 @@ function TraitsColumn({
           <p data-menu-static className="flex items-start gap-1.5 px-2 pb-1 text-caption text-fg-faint">
             <Lock size={10} className="mt-[2px] shrink-0" />
             <span>{effortReason}</span>
+          </p>
+        )}
+        {showLevels && effortIsRequested && (
+          <p data-menu-static className="px-2 pb-1 text-caption text-fg-muted">
+            Your model and provider determine which levels apply. Some models still think with Off selected.
           </p>
         )}
         {showLevels &&
@@ -599,7 +611,7 @@ function ModelPanel({
         })),
     ];
   }, [groups, provider, filter, searching, favourites, recents]);
-  // A name two providers share: its rows say which provider they come from.
+  // A name two providers share: its rows say which provider they come from in their tip.
   const shared = useMemo(
     () => new Map(groups.map((group) => [group.harness.id, repeatedModelNames(group.models)])),
     [groups],
@@ -682,7 +694,10 @@ function ModelPanel({
                 >
                   <HarnessIcon id={g.harness.id} name={g.harness.name} size={18} />
                   {selected && (
-                    <span aria-hidden className="absolute inset-y-2 -right-1 w-0.5 rounded-full bg-accent" />
+                    <span
+                      aria-hidden
+                      className="rc-icon-pop absolute inset-y-2 -right-1 w-0.5 rounded-full bg-accent"
+                    />
                   )}
                 </button>
               </Tooltip>
@@ -764,7 +779,7 @@ function ModelPanel({
             {rows.map((item, i) => {
               const name = modelDisplayName(item.model);
               const iconHarness = modelIconHarness(item.model.value);
-              // A name the list holds twice is only told apart by the provider behind it.
+              // A name the list holds twice is told apart by its provider, which the tip says.
               const providerName = shared.get(item.group.harness.id)?.has(name.toLowerCase())
                 ? modelProviderOf(item.model.value)
                 : null;
@@ -800,10 +815,9 @@ function ModelPanel({
                       name={iconHarness ? undefined : item.group.harness.name}
                       size={14}
                     />
-                    <span className="min-w-0 flex-1 truncate text-body">{name}</span>
-                    {providerName && (
-                      <span className="shrink-0 text-caption text-fg-faint">{providerName}</span>
-                    )}
+                    <Tooltip label={providerName ? `${name} · ${providerName}` : undefined}>
+                      <span className="min-w-0 flex-1 truncate text-body">{name}</span>
+                    </Tooltip>
                     <div className="flex shrink-0 items-center gap-1">
                       <Tooltip label={`${starred ? "Unstar" : "Star"} model (⌘D / Ctrl+D)`}>
                         <button
@@ -824,7 +838,9 @@ function ModelPanel({
                             starred || i === active ? "opacity-100" : "opacity-0",
                           )}
                         >
-                          <Star size={12} fill={starred ? "currentColor" : "none"} />
+                          <span key={starred ? "on" : "off"} className="rc-icon-pop">
+                            <Star size={12} fill={starred ? "currentColor" : "none"} />
+                          </span>
                         </button>
                       </Tooltip>
                       <Check
@@ -890,10 +906,9 @@ export function filterModelRows(groups: ModelGroup[], provider: string, filter: 
   );
 }
 
-/** The model pill's name: the model's, clipped in a compact composer. The effort has its own pill. */
-export function pillLabel(model?: string | null, compact = false): string {
-  const name = model && model !== "default" ? model : "Model";
-  return compact && name.length > 14 ? `${clip(name, 13)}…` : name;
+export function pillLabel(model?: string | null): string {
+  if (!model || model === "default") return "Model";
+  return bareModelId(model);
 }
 
 const NO_CONFIG: ConfigOption[] = [];
@@ -999,7 +1014,7 @@ export function pickerModels(
   };
 }
 
-export function ModelPicker({ thread, compact }: { thread?: ThreadState; compact?: boolean }) {
+export function ModelPicker({ thread }: { thread?: ThreadState }) {
   // The computer this picker speaks for: an open thread's own machine, or for a new thread the one
   // **Run on** names. Its harnesses, models and logins are that machine's, read over its connection
   // (docs/desktop.md › Several machines).
@@ -1122,12 +1137,12 @@ export function ModelPicker({ thread, compact }: { thread?: ThreadState; compact
     return chips;
   };
 
-  // The harnesses worth listing: RustCode turned off in Settings › Harnesses leaves the list, and a
-  // thread moves only to an external harness (RustCode cannot take one over yet).
-  const providers = (harnesses?.harnesses ?? []).filter((h) =>
-    isNew ? !h.builtin || h.enabled || h.id === effective.harness : !h.builtin || h.id === harness?.id,
-  );
+  // The harnesses worth listing: RustCode turned off in Settings › Harnesses leaves the list unless
+  // the thread is on it already.
   const providerId = isNew ? effective.harness : (harness?.id ?? "rustcode");
+  const providers = (harnesses?.harnesses ?? []).filter(
+    (h) => !h.builtin || h.enabled || h.id === providerId,
+  );
   const canSwitch = isNew || !isRunning(thread);
   // The current harness first, then the rest in the order Settings lists them.
   const ordered = [
@@ -1239,9 +1254,9 @@ export function ModelPicker({ thread, compact }: { thread?: ThreadState; compact
   const catalogName = models.find((item) => item.value === model)?.name;
   const displayName =
     catalogName && catalogName !== model
-      ? modelTitle(catalogName)
+      ? modelTitle(withoutProviderTag(catalogName, model ?? undefined))
       : modelName(usageModelId(providerId, model ?? undefined));
-  const label = pillLabel(displayName, compact);
+  const label = pillLabel(displayName);
   // Why the current harness's model is not this card's to change (one that picks its own).
   const modelReason = controlDisabledReason("model", caps, harnessName);
   const traits = traitsLabel({
@@ -1271,12 +1286,15 @@ export function ModelPicker({ thread, compact }: { thread?: ThreadState; compact
       root?.querySelector<HTMLElement>("[data-menu-row]:not([disabled])");
     row?.focus({ preventScroll: true });
   };
+  const hasTraits =
+    (!effortReason && efforts.length > 0) || Boolean(effortReason) || Boolean(fast) || allAccounts.length > 0;
   return (
     <CardPopover
       open={open}
       onOpenChange={setOpen}
       role="dialog"
       label="Model"
+      tooltip={displayName ?? label}
       // The card focuses its own control (the search field, which the panel does on mount) so the
       // arrow keys act on what the card is for the moment it opens.
       onOpenAutoFocus={(event) => event.preventDefault()}
@@ -1290,12 +1308,14 @@ export function ModelPicker({ thread, compact }: { thread?: ThreadState; compact
         <button
           type="button"
           aria-label="Model"
-          className="flex h-[30px] min-w-0 max-w-[280px] items-center gap-1.5 rounded-full px-2 text-callout text-fg hover:bg-fill data-[state=open]:bg-fill-strong @max-lg/composer:max-w-[200px]"
+          className="flex h-8 min-w-0 items-center gap-1.5 rounded-full px-3 text-callout text-fg hover:bg-fill data-[state=open]:bg-fill-strong"
         >
           <HarnessIcon id={harness?.id ?? "rustcode"} name={harness?.name} size={14} />
-          <span className="min-w-0 shrink truncate">{label}</span>
+          <span className="flex h-[1lh] min-w-0 flex-wrap items-start gap-x-1.5 overflow-hidden">
+            <span className="max-w-full truncate">{label}</span>
+            {traits && <span className="shrink-0 whitespace-nowrap text-fg-muted">{traits}</span>}
+          </span>
           {fast?.currentBool && <Zap size={12} className="shrink-0" fill="currentColor" />}
-          {traits && <span className="min-w-0 shrink-[2] truncate text-fg-muted">{traits}</span>}
           <ChevronUp
             size={12}
             strokeWidth={2.5}
@@ -1306,7 +1326,10 @@ export function ModelPicker({ thread, compact }: { thread?: ThreadState; compact
     >
       <div
         style={{ maxHeight: CARD_MAX }}
-        className="flex min-h-0 w-[min(560px,calc(100vw-32px))] flex-col overflow-hidden"
+        className={cx(
+          "flex min-h-0 flex-col overflow-hidden",
+          hasTraits ? "w-[min(560px,calc(100vw-32px))]" : "w-[min(360px,calc(100vw-32px))]",
+        )}
       >
         <div className="flex min-h-0 flex-1">
           <ModelPanel
@@ -1324,22 +1347,25 @@ export function ModelPicker({ thread, compact }: { thread?: ThreadState; compact
             onRefresh={engineReady ? refreshModels : undefined}
             refreshing={refreshing}
           />
-          <TraitsColumn
-            model={displayName ?? label}
-            levels={efforts}
-            effort={effort}
-            effortReason={effortReason}
-            fast={!!fast}
-            fastOn={!!fast?.currentBool}
-            accounts={allAccounts}
-            accountsDisabled={accountBlocked || (!!harness && !!unavailableReason(harness))}
-            onEffort={pickEffort}
-            onFast={(on) => thread && void setConfigOption(thread.id, "fast", on)}
-            onPickAccount={pickAccount}
-            onSearch={focusSearch}
-            focusAsk={columnFocus}
-            askTick={columnAsk}
-          />
+          {hasTraits && (
+            <TraitsColumn
+              model={displayName ?? label}
+              levels={efforts}
+              effort={effort}
+              effortReason={effortReason}
+              effortIsRequested={(isNew ? effective.harness : thread?.harness?.id) === "pi"}
+              fast={!!fast}
+              fastOn={!!fast?.currentBool}
+              accounts={allAccounts}
+              accountsDisabled={accountBlocked || (!!harness && !!unavailableReason(harness))}
+              onEffort={pickEffort}
+              onFast={(on) => thread && void setConfigOption(thread.id, "fast", on)}
+              onPickAccount={pickAccount}
+              onSearch={focusSearch}
+              focusAsk={columnFocus}
+              askTick={columnAsk}
+            />
+          )}
         </div>
         {modelReason && (
           <p className="rule-t [--rc-rule-inset:0.75rem] flex shrink-0 items-start gap-1.5 px-3 py-2 text-caption text-fg-faint">

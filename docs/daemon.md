@@ -104,22 +104,23 @@ using `list_loops`, `create_loop`, `update_loop`, `run_loop`, `delete_loop`,
 `schedule_task` keep working through `orchestration/mcp_names.rs` and
 `_rustcode/scheduled/*` (`engine/src/acp/scheduled.rs`). Nothing starts the
 daemon for them: when it is stopped, `list_jobs` says `daemon_running: false`
-with a `hint` (start it from Jobs in the app, or `rc daemon start`), and
+with a `hint` (start it from Loops in the app, or `rc daemon start`), and
 the other calls refuse with the same reason.
 
-The user-facing name for all of this is **Jobs**: the app's page, its dialog,
-the CLI (`rc jobs`), agent instructions and MCP tool names use "job" (once,
-recurring, manual or webhook-triggered). Internal daemon persistence
+The user-facing name for all of this is **Loops** (it was **Jobs**): the
+app's page and its dialog say "loop". The CLI (`rc jobs`, alias `rc loops`),
+agent instructions and MCP tool names still use "job" (once, recurring,
+manual or webhook-triggered), with `loops` and `*_loop` aliases. Internal daemon persistence
 (`JobStore`, `daemon/jobs.sqlite`), wire action `"type": "loop"`, ACP
 `_rustcode/loops/*` routes and legacy tool/CLI aliases keep their names for
 existing callers.
 
-## Jobs (the `loop` action)
+## Loops (the `loop` action)
 
 A job in the app is a daemon job whose action is `loop`: a prompt run once,
 on a schedule, manually, or from a webhook, each run in a fresh top-level
 thread on any harness, or every run in one thread the job names. The desktop
-app's Jobs page creates, edits, pauses, resumes, runs, stops and deletes them
+app's Loops page creates, edits, pauses, resumes, runs, stops and deletes them
 through `_rustcode/loops/*` (`engine/src/acp/loops.rs`), so `rc jobs list`
 shows the same entries. Agents running in a RustCode thread can use
 `list_jobs`, `create_job`, `update_job`, `run_job` and `delete_job`. The
@@ -171,17 +172,25 @@ login while named accounts exist.
   `"quiet": true`; the page says "Nothing to report" and the review list
   leaves it out. For non-quiet runs, the opening prose line (or a Smart UI
   view's title when the reply opens with a fenced block) is captured as
-  `verdict` in the run output and shown on the Jobs page and Review tab. A
+  `verdict` in the run output and shown on the Loops page and Review tab. A
   job's own thread is never archived.
+- **Loop memory.** A fresh-thread run's prompt ends by asking for one final
+  line that starts with “Loop note:” and says what the run covered and found.
+  The scheduler keeps that line as `note` in the run output, and the next
+  fresh run's prompt lists the newest 20 notes (newest first, up to 10,000
+  bytes, from the last 100 runs) so it skips what earlier runs covered. The
+  Loops page shows each run's note under its result. Loops that reuse one
+  thread already keep their history there, and hub Loops run on another
+  machine, so neither gets notes.
 - **Transient retries before pausing.** Transient failures (timeouts, rate
   limits, 502/503/504, connection resets) retry with backoff according to the
   job's `retry_policy` before counting toward the three-failure auto-pause.
-- **Stop an active run.** An in-flight run can be cancelled from the Jobs page
+- **Stop an active run.** An in-flight run can be cancelled from the Loops page
   (`_rustcode/loops/cancel`) or `rc jobs stop <id>`.
 - **Run threads stay out of the thread list.** Each fresh thread a run starts
   carries its owning job's stable id in `scheduledJob` metadata
   (`_meta.rustcode.scheduledJob` in `session/list`); the sidebar leaves it to
-  the Jobs page, which opens it from the run.
+  the Loops page, which opens it from the run.
 - **Script mode.** A job may carry a `script` (set in the app's editor; an
   agent's `create_loop` cannot). Each run executes it first in the project
   folder through the same sandbox as `shell_command`, read-only when the job
@@ -214,10 +223,24 @@ login while named accounts exist.
   the secret and answers 200 without a run. A job saved with
   `{ "kind": "manual" }` has no schedule and runs only from its webhook or
   Run now.
+- **Webhook events (#4386).** The run keeps the event and delivery the
+  request headers name (`X-GitHub-Event`, or `X-Event-Type`, and
+  `X-GitHub-Delivery`); the prompt names them above the fenced body
+  ("Webhook event `check_suite` (completed), delivery …"). A job's *Events*
+  (`webhookEvents` when saved, `webhook_events` in the job) limits which
+  deliveries start a run: an event (`check_suite`) or an event and its
+  payload's `action` (`pull_request.review_requested`); any other delivery
+  answers 202 `{"ignored":"event"}` and records nothing. Empty takes every
+  delivery. The job's pre-check script gets `RUSTCODE_WEBHOOK_EVENT`,
+  `RUSTCODE_WEBHOOK_DELIVERY` and `RUSTCODE_WEBHOOK_BODY_FILE` (a private
+  file holding the body), so it can filter on the payload and print nothing
+  to skip the turn. The scheduler remembers a job's last 200 delivery ids: a
+  redelivery answers 200 `{"duplicate":true}` without a run. A body over
+  64 KiB answers 413 `{"error":"too_large"}`.
 - **Scheduled runs can start with the app closed.** While the scheduler
   daemon is running, it uses the app's engine when available and starts the
   shared RustCode server on demand otherwise. The run and its result appear
-  in Jobs when the app reopens. Webhooks still require a running listener.
+  in Loops when the app reopens. Webhooks still require a running listener.
 - **A missed run fires once.** A job's cron uses the `run_once` misfire
   policy: runs missed while the computer slept coalesce into one.
 - **No overlapping runs.** The scheduler never claims a job with a run still
@@ -230,10 +253,52 @@ login while named accounts exist.
   the command that signs it in, and the job pauses after that one run.
 - A run's agent turn may take 25 minutes before it is stopped.
 
+### Director
+
+A Director is a job with `director` set (the editor's **Director** template
+or toggle) that keeps the project's other threads moving. Before each run the
+daemon asks the running app (`_rustcode/director/next`,
+`rustcode/engine/src/director.rs`) for one thread of the job's project that
+stopped: not working, not waiting on the user, not in review, settled,
+snoozed, a job's run, a delegate or a side chat; stopped at least 3 minutes
+and at most 24 hours ago; and changed since the Director last saw it. A
+thread whose first reply never came goes first, then the most recent stop.
+With none, or with the app closed, the run is quiet with no thread ("No
+thread stopped") and costs no tokens. Otherwise the thread's id, title, age
+and how often the Director checked it before are appended to the prompt.
+
+The template's prompt (`apps/desktop/src/state/director.ts`) reads the
+thread with `read_thread` and `thread_status`, sends one short message with
+`message_thread` when the next move is obvious, and leaves real decisions to
+the user. It runs hourly at full access, since a read-only run declines its
+messages. What it last saw of each thread is kept in `director.json` in the
+config folder for a week, so a thread is handed to it once per stop. A job
+that runs on another machine cannot be a Director: the daemon asks this
+computer's app, which lists only this computer's threads.
+
+### Workflow jobs (the `workflow` action)
+
+A job can run a saved workflow instead of a prompt (#4443): wire action
+`{"type": "workflow", "name", "workspace", "args"?, "harness"?, "account"?}`,
+or *Workflow* in the Loops page editor, which lists the project's
+`.rustcode/workflows/*.js` (`_rustcode/workflows/saved {workspace}` answers
+`{names}`). `_rustcode/loops/save` takes `workflow` and `args` in place of a
+prompt.
+
+- Each run starts a fresh thread in the project, titled with the job's name,
+  and starts the named workflow there with `args`. A run its webhook started
+  gets `args.webhook = {event, delivery, body}`.
+- The job run ends when the workflow run does: `done` succeeds, `cancelled`
+  is cancelled, and `failed` or `timed_out` fails and counts toward the
+  three-failure pause. Its output is `{thread_id, run_id, status}`, so the
+  run row links both.
+- A name with no file fails the run with the path it looked for. A workflow
+  job runs on this computer only, and like a Loop run it may take 25 minutes.
+
 ### Across paired machines (and optional hub fallback)
 
 Paired machines form one bidirectional network: the remote ACP relay exposes
-`_rustcode/loops/*`, so the Jobs page reads and manages jobs directly on every
+`_rustcode/loops/*`, so the Loops page reads and manages jobs directly on every
 connected paired computer's own scheduler daemon—with full project browsing,
 that machine's harnesses and accounts, pre-check scripts, existing-thread runs
 and clickable run threads—without requiring a hub.

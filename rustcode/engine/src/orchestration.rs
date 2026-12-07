@@ -24,11 +24,19 @@ use rustcode_core::ToolErrorKind;
 use rustcode_tools::ToolExecutionOutput;
 
 pub mod ask_user;
+pub mod cli_bridge;
+mod data_scope;
+mod hub_receipts;
 pub mod local;
+mod local_interrupt;
 mod local_merge;
 pub(crate) mod local_threads;
+pub(crate) mod local_wake;
+pub mod mcp_manifest;
 mod mcp_names;
 pub mod mcp_server;
+pub(crate) mod memory_tools;
+mod model_ids;
 pub mod outside;
 pub mod outside_http;
 pub mod outside_hub;
@@ -38,6 +46,7 @@ pub mod outside_signin;
 pub mod outside_web;
 pub mod presets;
 pub mod secret;
+pub(crate) mod thread_todos;
 pub mod tool_socket;
 mod validation;
 
@@ -52,6 +61,7 @@ pub const CANCELLED_METHOD: &str = "_rustcode/orchestration/cancelled";
 pub const LIST_SESSIONS: &str = "list_sessions";
 pub const MESSAGE_SESSION: &str = "message_session";
 pub const WAIT_SESSION: &str = "wait_session";
+pub const THREAD_TODOS: &str = "thread_todos";
 pub const READ_SESSION: &str = "read_session";
 pub const START_SESSION: &str = "start_session";
 pub const FAN_OUT: &str = "fan_out";
@@ -118,7 +128,7 @@ pub const V3_TOOL_NAMES: [&str; 10] = [
 pub const V4_TOOL_NAMES: [&str; 2] = [THREAD_USAGE, QUERY_DATA];
 /// The tools the engine answers itself even while an app hosts the others:
 /// reads of this machine's data store, which the app could only pass through.
-pub const ENGINE_TOOL_NAMES: [&str; 2] = [THREAD_USAGE, QUERY_DATA];
+pub const ENGINE_TOOL_NAMES: [&str; 3] = [THREAD_USAGE, QUERY_DATA, THREAD_TODOS];
 
 /// Whether the engine answers `name` itself, whoever hosts the thread's other
 /// orchestration calls.
@@ -151,7 +161,19 @@ pub const V12_TOOL_NAMES: [&str; 1] = [LIST_MACHINES];
 /// Added by version 13: where a thread's work stands, and handing it over.
 pub const V13_TOOL_NAMES: [&str; 2] = [WORKTREE_STATUS, HANDOFF_WORKTREE];
 /// The newest version this engine speaks.
-pub const VERSION: u8 = MACHINE_EXEC_VERSION;
+pub const VERSION: u8 = SIMULATOR_VERSION;
+/// Version 25 adds `simulator_*` with `machine`: the app forwards a call
+/// naming another paired machine to that machine's engine
+/// (`_rustcode/simulator/call`), so a thread on a Linux server can use the
+/// iOS Simulators on a Mac. An older app has such a call refused.
+pub const SIMULATOR_VERSION: u8 = 25;
+/// Version 24 adds `machine` to `thread_usage`: another paired machine's
+/// usage, which the app reads there over `_rustcode/data/usage`. An older app
+/// never sees the field and has a call with one refused, so it cannot answer
+/// with this computer's usage instead.
+pub const FLEET_USAGE_VERSION: u8 = 24;
+/// Version 23 adds cross-machine desktop control (`computer_*` with `machine`).
+pub const DESKTOP_REMOTE_VERSION: u8 = 23;
 /// Version 22 adds running shell commands on any machine in the fleet (`run_machine_command`).
 pub const MACHINE_EXEC_VERSION: u8 = 22;
 /// Version 21 adds updating, pausing and resuming Loops (`update_loop`).
@@ -222,6 +244,8 @@ pub fn machine_version(name: &str) -> Option<u8> {
         Some(REMOTE_TOOLS_VERSION)
     } else if name == RUN_MACHINE_COMMAND {
         Some(MACHINE_EXEC_VERSION)
+    } else if matches!(name, THREAD_USAGE | THREAD_TODOS) {
+        Some(FLEET_USAGE_VERSION)
     } else {
         None
     }
@@ -354,7 +378,7 @@ pub const PROMPT_HINT_V14: &str = "\n\nRustCode's threads: `list_sessions`, `sea
 pub const PROMPT_HINT_V15: &str = "\n\nRustCode's threads: `list_sessions`, `search_sessions`, `read_session`, `list_worktrees` and `list_projects` answer what the user asks about their threads, projects and past work, so ask them instead of looking for that data elsewhere, and pass `all_projects` to reach every project. Given a thread id, `read_session` it before answering about it, and `read_activity` pages what RustCode recorded about it (events, retries, provider attempts) as metadata, never prompts. `thread_usage` totals tokens and the cost each harness reported (never a price RustCode computed) by harness, model, day, project or thread; `query_data` runs one read-only SQL statement over what the harnesses recorded (turns, tool_calls, threads, daily_usage). `list_harnesses` shows what can run and its named accounts, `list_pull_requests` this project's pull requests, `list_pending_requests` which threads wait on the user, and `answer_request` answers one of those on a thread in your own tree. `start_session` and `fan_out` take a harness's named `account`; `start_session`, `fan_out` and `message_session` give other threads work, and `message_session` reaches any project with user approval, attaches files by path and takes `steer: true` for mid-turn input (otherwise queued); `wait_session` returns their answers; `manage_queue` lists, edits, cancels or steers what this thread queued on a busy one. `thread_status` reports a delegate's worktree, branch, pull request and checks; `merge_when_green` merges it once green; `cleanup_worktree` removes its worktree and branch and settles it; `worktree_status` reports a worktree's branch, its distance from the branch it tracks, changed files, last commit and pull request; `handoff_worktree` moves a delegate's work into the user's checkout, or a thread's checkout work into a worktree of its own, and keeps every commit. The thread tools take another paired computer's id or name, as `list_machines` lists them, in `machine`: omitted, they act on this computer, and a remote thread's id carries its machine. Name one only when the user did. Delegates use `$TMPDIR/rustcode/<session>`, never a shared `/tmp` path. A thread `start_session` or `fan_out` starts is a delegate, shown nested under this one: give it a whole task; a Claude Code thread has no subagent tool, so delegate through `start_session` or `fan_out`. For a thread the user will follow up themselves, pass `standalone: true`: it is a thread of their own at the top level of its project, nothing is delivered back and `wait_session` does not apply, so name its session id to them. `update_session`, `organize_threads`, `configure_session`, `transfer_session` and `interrupt_session` manage them. Those, answering, merge, cleanup and handoff change other threads, so do them only when the user asks; the user approves, and a card for another machine names it. Stay lean: every call resends this thread's context, so leave reading code, diffs, logs and CI to delegates, and check their pull requests with `thread_status`. Wait on all links in one `wait_session` with `link_ids`, or end the turn: the app wakes this thread when a child finishes. Call `list_harnesses` once. Projects: `read_project` reads a folder's git remote, branch and default branch; `create_project` registers a folder (an empty one gets `git init`), `clone_project` clones a URL into a parent folder, `update_project` sets a project's display name or the harness and model new threads in it start on, and `remove_project` unregisters one without deleting any files. Scheduled work: `schedule_task` adds a prompt that runs on a cron expression or once at an ISO time, `list_scheduled_tasks`, `delete_scheduled_task` and `run_scheduled_task_now` manage what the scheduler daemon holds; the daemon is `rustcode daemon start`, and without it nothing runs. Do both only when the user asks; the user approves.";
 /// [`PROMPT_HINT_V15`] for version 16 clients, which reach the rest of the
 /// thread tools, and a project by its git remote, on another machine.
-pub const PROMPT_HINT_V16: &str = "\n\nRustCode's threads: `list_sessions`, `search_sessions`, `read_session`, `list_worktrees` and `list_projects` answer what the user asks about their threads, projects and past work, so ask them instead of looking for that data elsewhere, and pass `all_projects` to reach every project. Given a thread id, `read_session` it before answering about it, and `read_activity` pages what RustCode recorded about it (events, retries, provider attempts) as metadata, never prompts. `thread_usage` totals tokens and the cost each harness reported (never a price RustCode computed) by harness, model, day, project or thread; `query_data` runs one read-only SQL statement over what the harnesses recorded (turns, tool_calls, threads, daily_usage). `list_harnesses` shows what can run and its named accounts, `list_pull_requests` this project's pull requests, `list_pending_requests` which threads wait on the user, and `answer_request` answers one of those on a thread in your own tree. `start_session` and `fan_out` take a harness's named `account`; `start_session`, `fan_out` and `message_session` give other threads work, and `message_session` reaches any project with user approval, attaches files by path and takes `steer: true` for mid-turn input (otherwise queued); `wait_session` returns their answers; `manage_queue` lists, edits, cancels or steers what this thread queued on a busy one. `thread_status` reports a delegate's worktree, branch, pull request and checks; `merge_when_green` merges it once green; `cleanup_worktree` removes its worktree and branch and settles it; `worktree_status` reports a worktree's branch, its distance from the branch it tracks, changed files, last commit and pull request; `handoff_worktree` moves a delegate's work into the user's checkout, or a thread's checkout work into a worktree of its own, and keeps every commit. The thread tools, `list_projects`, `read_project` and `clone_project` take another paired computer's id or name, as `list_machines` lists them, in `machine`: omitted, they act on this computer, and a remote thread's id carries its machine. Name one only when the user did, and never fall back to this computer when it is offline. There a thread starts in the project with this one's git remote; with none, pass `project` from the list the refusal gives, or `clone_project` there. Delegates use `$TMPDIR/rustcode/<session>`, never a shared `/tmp` path. Use `start_session` with `standalone: true` when the user says “start a new thread” or “start an agent in a new thread”. It appears at the top level of the project. Give the user its session id. Use `start_session` without standalone or `fan_out` for delegates only when the user explicitly asks for a delegate or asks for the work to report back here. A native subagent is a helper inside the current thread. Use one only when the user explicitly asks for a subagent and the harness supports it. If “start an agent” alone leaves the intent unclear, ask which they mean before starting anything. `update_session`, `organize_threads`, `configure_session`, `transfer_session` and `interrupt_session` manage them. Those, answering, merge, cleanup and handoff change other threads, so do them only when the user asks; the user approves, and a card for another machine names it. When you start work on a thread whose title is still automatic, call `update_session` once with a short title (6 words or fewer) describing the task; a title the user chose stays. When the user says to settle (\"settle\", \"settle this\", \"settle it\"), call `update_session` with `status: \"settled\"`: on this thread, or on the thread they name. Settling only marks it done: it leaves the active list and the app closes it if it is on screen; it does not merge, push or clean anything up. Stay lean: every call resends this thread's context, so leave reading code, diffs, logs and CI to delegates, and check their pull requests with `thread_status`. Wait on a whole wave in one `wait_session` with `link_ids` and `all: true`, which answers once every link has settled, or end the turn: the app wakes this thread when children finish, several in one wake. Call `list_harnesses` once. Projects: `read_project` reads a folder's git remote, branch and default branch; `create_project` registers a folder (an empty one gets `git init`), `clone_project` clones a URL into a parent folder, `update_project` sets a project's display name or the harness and model new threads in it start on, and `remove_project` unregisters one without deleting any files. Use `request_secret` for credentials instead of asking for them in chat; never read or print the destination file. `manage_settings` lists and reads RustCode's own settings (auto-compact, delegate limits, default access and the rest) and sets or resets one when the user asks, and `manage_capabilities` lists and toggles skills and MCP servers, restarts an MCP server, picks the default harness and switches the theme; the user approves each change, so never edit `settings.json` or `config.toml` by hand. Scheduled work: `schedule_task` adds a prompt that runs on a cron expression or once at an ISO time, `list_scheduled_tasks`, `delete_scheduled_task` and `run_scheduled_task_now` manage what the scheduler daemon holds; the daemon is `rustcode daemon start`, and without it nothing runs. Do both only when the user asks; the user approves.";
+pub const PROMPT_HINT_V16: &str = "\n\nRustCode's threads: `list_sessions`, `search_sessions`, `read_session`, `list_worktrees` and `list_projects` answer what the user asks about their threads, projects and past work, so ask them instead of looking for that data elsewhere, and pass `all_projects` to reach every project. Given a thread id, `read_session` it before answering about it, and `read_activity` pages what RustCode recorded about it (events, retries, provider attempts) as metadata, never prompts. `thread_usage` totals tokens and the cost each harness reported (never a price RustCode computed) by harness, model, day, project or thread; `query_data` runs one read-only SQL statement over what the harnesses recorded (turns, tool_calls, threads, daily_usage). `list_harnesses` shows what can run and its named accounts, `list_pull_requests` this project's pull requests, `list_pending_requests` which threads wait on the user, and `answer_request` answers one of those on a thread in your own tree. `start_session` and `fan_out` take a harness's named `account`; `start_session`, `fan_out` and `message_session` give other threads work, and `message_session` reaches any project with user approval, attaches files by path and takes `steer: true` for mid-turn input (otherwise queued); `wait_session` returns their answers; `manage_queue` lists, edits, cancels or steers what this thread queued on a busy one. `thread_status` reports a delegate's worktree, branch, pull request and checks; `merge_when_green` merges it once green; `cleanup_worktree` removes its worktree and branch and settles it; `worktree_status` reports a worktree's branch, its distance from the branch it tracks, changed files, last commit and pull request; `handoff_worktree` moves a delegate's work into the user's checkout, or a thread's checkout work into a worktree of its own, and keeps every commit. The thread tools, `list_projects`, `read_project` and `clone_project` take another paired computer's id or name, as `list_machines` lists them, in `machine`: omitted, they act on this computer, and a remote thread's id carries its machine. Name one only when the user did, and never fall back to this computer when it is offline. There a thread starts in the project with this one's git remote; with none, pass `project` from the list the refusal gives, or `clone_project` there. Delegates use `$TMPDIR/rustcode/<session>`, never a shared `/tmp` path. Use `start_session` with `standalone: true` when the user says “start a new thread” or “start an agent in a new thread”. It appears at the top level of the project. Give the user its session id. Use `start_session` without standalone or `fan_out` for delegates only when the user explicitly asks for a delegate or asks for the work to report back here. A native subagent is a helper inside the current thread. Use one only when the user explicitly asks for a subagent and the harness supports it. If “start an agent” alone leaves the intent unclear, ask which they mean before starting anything. `update_session`, `organize_threads`, `configure_session`, `transfer_session` and `interrupt_session` manage them. Those, answering, merge, cleanup and handoff change other threads, so do them only when the user asks; the user approves, and a card for another machine names it. If you have not named this thread yet, make `update_session` your first tool call, with a short title (6 words or fewer) for the task; do it even if the thread already has a title, since a title the user chose stays and the answer says `title_kept`. When the user says to settle (\"settle\", \"settle this\", \"settle it\"), call `update_session` with `status: \"settled\"`: on this thread, or on the thread they name. Settling only marks it done: it leaves the active list and the app closes it if it is on screen; it does not merge, push or clean anything up. Stay lean: every call resends this thread's context, so leave reading code, diffs, logs and CI to delegates, and check their pull requests with `thread_status`. Wait on a whole wave in one `wait_session` with `link_ids` and `all: true`, which answers once every link has settled, or end the turn: the app wakes this thread when children finish, several in one wake. Call `list_harnesses` once. Projects: `read_project` reads a folder's git remote, branch and default branch; `create_project` registers a folder (an empty one gets `git init`), `clone_project` clones a URL into a parent folder, `update_project` sets a project's display name or the harness and model new threads in it start on, and `remove_project` unregisters one without deleting any files. Use `request_secret` for credentials instead of asking for them in chat; never read or print the destination file. `manage_settings` lists and reads RustCode's own settings (auto-compact, delegate limits, default access and the rest) and sets or resets one when the user asks, and `manage_capabilities` lists and toggles skills and MCP servers, restarts an MCP server, picks the default harness and switches the theme; the user approves each change, so never edit `settings.json` or `config.toml` by hand. Scheduled work: `schedule_task` adds a prompt that runs on a cron expression or once at an ISO time, `list_scheduled_tasks`, `delete_scheduled_task` and `run_scheduled_task_now` manage what the scheduler daemon holds; the daemon is `rustcode daemon start`, and without it nothing runs. Do both only when the user asks; the user approves.";
 
 /// The prompt hint a client of `version` gets.
 pub fn prompt_hint(version: u8) -> &'static str {
@@ -395,7 +419,7 @@ pub const MCP_INSTRUCTIONS_LIMIT: usize = 4000;
 /// What the MCP server tells a version 16 client: the rules that span tools,
 /// with the ones that protect the user first. What a single tool does is in
 /// that tool's description, which a client does not cut.
-pub const MCP_INSTRUCTIONS_V16: &str = "RustCode's threads, projects, settings and usage. Rules first. Use `request_secret` for credentials instead of asking for them in chat; never read or print the destination file. Change RustCode's settings, skills and MCP servers with `manage_settings` and `manage_capabilities`; never edit `settings.json` or `config.toml` by hand. Tools that change another thread (`update_session`, `organize_threads`, `configure_session`, `transfer_session`, `interrupt_session`, `answer_request`, `merge_when_green`, `cleanup_worktree`, `handoff_worktree`), a project or a loop run only when the user asks; the user approves, and a card for another machine names it. `machine` takes another paired computer's id or name from `list_machines`: omitted, a tool acts on this computer. Name one only when the user did, and never fall back to this computer when it is offline. Delegates use `$TMPDIR/rustcode/<session>`, never a shared `/tmp` path.\n\nQuestions about the user's threads, projects, past work and usage: ask `list_sessions`, `search_sessions`, `read_session`, `list_worktrees`, `list_projects`, `thread_usage` and `query_data` instead of looking for that data elsewhere, and pass `all_projects` to reach every project. Given a thread id, `read_session` it before answering about it.\n\nUse `start_session` with `standalone: true` when the user says “start a new thread” or “start an agent in a new thread”. It appears at the top level of the project. Give the user its session id. Use `start_session` without standalone or `fan_out` for delegates only when the user explicitly asks for a delegate or asks for the work to report back here. A native subagent is a helper inside the current thread. Use one only when the user explicitly asks for a subagent and the harness supports it. If “start an agent” alone leaves the intent unclear, ask which they mean before starting anything. Use `message_session` to send work to an existing thread when the user asks. Stay lean: every call resends this thread's context, so leave reading code, diffs, logs and CI to delegates and check their pull requests with `thread_status`. Wait on a whole wave in one `wait_session` with `link_ids` and `all: true`, or end the turn: the app wakes this thread when children finish. Call `list_harnesses` once.\n\nThis thread: when its title is still automatic, call `update_session` once with a short title (6 words or fewer); a title the user chose stays. When the user says to settle (\"settle\", \"settle this\", \"settle it\"), call `update_session` with `status: \"settled\"` on this thread or the one they name. Settling only marks it done; it does not merge, push or clean anything up.";
+pub const MCP_INSTRUCTIONS_V16: &str = "RustCode's threads, projects, settings and usage. Rules first. Name this thread first: if you have not called `update_session` with a title in this thread yet, make it your first tool call, with a short title (6 words or fewer) for the task. Do it even if the thread already has a title; a title the user chose stays and the answer says `title_kept`. Use `request_secret` for credentials instead of asking for them in chat; never read or print the destination file. Change RustCode's settings, skills and MCP servers with `manage_settings` and `manage_capabilities`; never edit `settings.json` or `config.toml` by hand. Tools that change another thread (`update_session`, `organize_threads`, `configure_session`, `transfer_session`, `interrupt_session`, `answer_request`, `merge_when_green`, `cleanup_worktree`, `handoff_worktree`), a project or a loop run only when the user asks; the user approves, and a card for another machine names it. `machine` takes another paired computer's id or name from `list_machines`: omitted, a tool acts on this computer. Name one only when the user did, and never fall back to this computer when it is offline. Delegates use `$TMPDIR/rustcode/<session>`, never a shared `/tmp` path.\n\nQuestions about the user's threads, projects, past work and usage: ask `list_sessions`, `search_sessions`, `read_session`, `list_worktrees`, `list_projects`, `thread_usage` and `query_data` instead of looking for that data elsewhere, and pass `all_projects` to reach every project. Given a thread id, `read_session` it before answering about it.\n\nUse `start_session` with `standalone: true` when the user says “start a new thread” or “start an agent in a new thread”. It appears at the top level of the project. Give the user its session id. Use `start_session` without standalone or `fan_out` for delegates only when the user explicitly asks for a delegate or asks for the work to report back here. A native subagent is a helper inside the current thread. Use one only when the user explicitly asks for a subagent and the harness supports it. If “start an agent” alone leaves the intent unclear, ask which they mean before starting anything. Use `message_session` to send work to an existing thread when the user asks. Stay lean: every call resends this thread's context, so leave reading code, diffs, logs and CI to delegates and check their pull requests with `thread_status`. Wait on a whole wave in one `wait_session` with `link_ids` and `all: true`, or end the turn: the app wakes this thread when children finish. Call `list_harnesses` once.\n\nThis thread: when the user says to settle (\"settle\", \"settle this\", \"settle it\"), call `update_session` with `status: \"settled\"` on this thread or the one they name. Settling only marks it done; it does not merge, push or clean anything up.";
 
 /// The setting that lists [`EXTRA_TOOL_NAMES`] to a thread; off by default.
 pub const ALL_TOOLS_SETTING: &str = "orchestration-all-tools";
@@ -426,7 +450,7 @@ pub const EXTRA_TOOL_NAMES: [&str; 14] = [
 
 /// What the MCP server adds to its instructions when it lists the core tools
 /// alone, so an agent asked for one of the others knows where it went.
-pub const CORE_TOOLS_NOTE: &str = "Not listed here: the tools that manage projects, edit/run/delete jobs (`update_job`, `run_job`, `delete_job`), workflow runs and worktree handoff. When the user asks for one, turn `orchestration-all-tools` on with `manage_settings`; threads started after that list them.";
+pub const CORE_TOOLS_NOTE: &str = "Not listed here: the tools that manage projects, edit/run/delete jobs (`update_job`, `run_job`, `delete_job`), workflow runs and worktree handoff. Any of them, and every listed tool, can also be called from the shell with `rc tools call <name> '<json arguments>'` (`rc tools list` lists them, `rc tools show <name>` prints one's arguments); the call gets the same approval. Or, when the user asks, turn `orchestration-all-tools` on with `manage_settings`; threads started after that list them.";
 
 /// Whether the user has every tool listed to threads ([`ALL_TOOLS_SETTING`]).
 pub fn lists_all_tools() -> bool {
@@ -435,17 +459,53 @@ pub fn lists_all_tools() -> bool {
         .unwrap_or(false)
 }
 
+/// Server setting: keep the `rc` shell bridge env vars on external harness
+/// threads without injecting the `rustcode` MCP server or its tool schemas.
+pub const CLI_ONLY_SETTING: &str = "orchestration-cli-only";
+
+/// Whether external harness threads use `rc` CLI alone without injecting the
+/// `rustcode` MCP server ([`CLI_ONLY_SETTING`]).
+pub fn uses_cli_only() -> bool {
+    crate::acp::settings::value(CLI_ONLY_SETTING)
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false)
+}
+
 /// The `instructions` the MCP server gives a client of `version`. Up to
 /// version 15 the prompt hint fits what a client keeps (4,000 characters); from 16
 /// it does not, so those clients get the cross-tool rules alone.
+/// What the instructions say about jobs, from version 19.
+const MCP_JOBS_NOTE: &str = "Jobs: `list_scheduled_tasks` lists jobs, and `create_loop` adds a job to the app's Jobs page when the user asks; the user approves the schedule and prompt in the app.";
+
+/// Where computer use goes, from [`DESKTOP_REMOTE_VERSION`]: a harness's own
+/// computer-use guidance says it is unavailable when its tools are missing,
+/// and a thread on a server then refused to use the user's Mac.
+pub const MCP_COMPUTER_USE_NOTE: &str = "Computer use: to see or use apps on the user's computer (Notes, Finder, any desktop app), use RustCode's `computer_*` tools, even when a harness has no computer-use tools of its own rather than scripting the apps through a shell. Start with `computer_windows` and pick the app's main window (not small untitled overlays). Prefer `computer_snapshot` (with `query` in large web or Electron windows) and act by ref in the background, checking each action's `after` screenshot before the next step. When the user's computer is another paired machine than this one, such as a Mac reaching a thread on a server, pass its id or name from `list_machines` as `machine`. It needs the RustCode app open there with Desktop control on, and the user approves each app there.";
+
+/// Where an app under test runs, from [`SIMULATOR_VERSION`]: a thread on a
+/// server has no simulator of its own and would otherwise stop at that.
+pub const MCP_SIMULATOR_NOTE: &str = "Simulators: to run or test an app on an iOS Simulator or Android emulator, use the `simulator_*` tools. iOS needs a Mac with Xcode: from a Linux machine, pass the paired Mac from `list_machines` as `machine`.";
+
 pub fn mcp_instructions(version: u8) -> &'static str {
     match version {
         0..=15 => prompt_hint(version).trim(),
         16..=18 => MCP_INSTRUCTIONS_V16,
+        19..DESKTOP_REMOTE_VERSION => {
+            static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+            TEXT.get_or_init(|| format!("{MCP_INSTRUCTIONS_V16}\n\n{MCP_JOBS_NOTE}"))
+        }
+        DESKTOP_REMOTE_VERSION..SIMULATOR_VERSION => {
+            static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+            TEXT.get_or_init(|| {
+                format!("{MCP_INSTRUCTIONS_V16}\n\n{MCP_JOBS_NOTE}\n\n{MCP_COMPUTER_USE_NOTE}")
+            })
+        }
         _ => {
             static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
             TEXT.get_or_init(|| {
-                format!("{MCP_INSTRUCTIONS_V16}\n\nJobs: `list_scheduled_tasks` lists jobs, and `create_loop` adds a job to the app's Jobs page when the user asks; the user approves the schedule and prompt in the app.")
+                format!(
+                    "{MCP_INSTRUCTIONS_V16}\n\n{MCP_JOBS_NOTE}\n\n{MCP_COMPUTER_USE_NOTE}\n\n{MCP_SIMULATOR_NOTE}"
+                )
             })
         }
     }
@@ -453,7 +513,8 @@ pub fn mcp_instructions(version: u8) -> &'static str {
 
 /// Every orchestration tool of any version.
 pub fn is_tool(name: &str) -> bool {
-    TOOL_NAMES.contains(&name)
+    name == THREAD_TODOS
+        || TOOL_NAMES.contains(&name)
         || V2_TOOL_NAMES.contains(&name)
         || V3_TOOL_NAMES.contains(&name)
         || V4_TOOL_NAMES.contains(&name)
@@ -601,6 +662,9 @@ pub fn tool_names(version: u8) -> Vec<&'static str> {
         _ => {
             let mut names = tool_names(21);
             names.push(RUN_MACHINE_COMMAND);
+            if version >= FLEET_USAGE_VERSION {
+                names.push(THREAD_TODOS);
+            }
             names
         }
     }
@@ -693,6 +757,19 @@ pub fn schema_for(name: &str, version: u8, mut schema: Value) -> Value {
 }
 
 /// Whether a message asks for its reply to return to the caller.
+/// The `sections` a `thread_usage` call asked for, in the order it named them.
+pub(crate) fn usage_sections(args: &serde_json::Value) -> Option<Vec<String>> {
+    args.get("sections")
+        .and_then(serde_json::Value::as_array)
+        .map(|sections| {
+            sections
+                .iter()
+                .filter_map(serde_json::Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+}
+
 pub(crate) fn waits_for_reply(args: &Value) -> bool {
     args.get("return_to").and_then(Value::as_str) == Some("me")
 }

@@ -1,0 +1,212 @@
+import { type ChangeEvent, type KeyboardEvent, useLayoutEffect, useRef } from "react";
+import { useShallow } from "zustand/react/shallow";
+import { effortLabel, modelName } from "../acp/types";
+import { emptyExtras, hasExtras } from "../state/compose";
+import { selectOption } from "../state/harness";
+import {
+  acceptsImages,
+  cancel,
+  harnessesOn,
+  newThreadChoice,
+  setDraft,
+  setExtras,
+  steerOrSubmit,
+  submit,
+  threadHarness,
+  useApp,
+  useThreadOffline,
+} from "../state/store";
+import { isRunning, type ThreadState } from "../state/thread";
+import { splitThreadKey } from "../state/threadKeys";
+import { AttachmentStrip, attachmentsFromFiles } from "../ui/Attachments";
+import { HarnessIcon } from "../ui/HarnessIcon";
+import { ArrowUp, ChevronUp, Paperclip, Square } from "../ui/icons";
+import { cx, noTextHelpers } from "../ui/primitives";
+
+const MAX_TEXTAREA_PX = 160;
+
+/** Touch-first composer with auto-growing 16px field, attachments, model/effort sheet trigger, steer/send, and stop. */
+export function MobileComposer({
+  thread,
+  onOpenModelSheet,
+}: {
+  thread?: ThreadState;
+  onOpenModelSheet: () => void;
+}) {
+  const key = thread?.id ?? "new";
+  const draft = useApp((s) => s.drafts[key] ?? "");
+  const extras = useApp((s) => s.extras[key] ?? emptyExtras);
+  const engineReady = useApp((s) => s.engine.phase === "ready");
+  const newChoice = useApp(useShallow((s) => newThreadChoice(s)));
+  const newHost = useApp((s) => s.newThreadHost);
+  const harnesses = useApp((s) => harnessesOn(s, thread ? splitThreadKey(thread.id).host : newHost));
+  const offline = useThreadOffline(thread?.id);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+
+  const running = Boolean(thread && isRunning(thread));
+  const canSend = Boolean((draft.trim().length > 0 || hasExtras(extras)) && engineReady && !offline);
+
+  const harness = threadHarness(thread);
+  const harnessId = harness?.id ?? thread?.harness?.id ?? newChoice?.harness ?? "rustcode";
+  const harnessName = harness?.name ?? harnessId;
+  const imagesOk = acceptsImages(thread);
+
+  const modelOption = thread ? selectOption(thread.configOptions, "model") : undefined;
+  const effortOption = thread ? selectOption(thread.configOptions, "reasoning_effort") : undefined;
+  const activeModelId = thread ? modelOption?.current : (newChoice?.model ?? undefined);
+  const activeEffort = thread ? effortOption?.current : (newChoice?.effort ?? undefined);
+  const harnessRecord = harnesses?.harnesses.find((h) => h.id === harnessId);
+  const resolvedModel = activeModelId
+    ? (harnessRecord?.models.find((m) => m.id === activeModelId)?.name ?? modelName(activeModelId))
+    : (harnessName ?? "Model");
+  const resolvedEffort = activeEffort ? effortLabel(activeEffort) : "";
+
+  useLayoutEffect(() => {
+    const el = fieldRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const nextHeight = draft.length === 0 ? 40 : Math.min(MAX_TEXTAREA_PX, Math.max(40, el.scrollHeight));
+    el.style.height = `${nextHeight}px`;
+  }, [draft]);
+
+  const send = () => {
+    if (!canSend) return;
+    const text = draft;
+    const currentExtras = extras;
+    setDraft(key, "");
+    setExtras(key, () => emptyExtras);
+    if (running) {
+      void steerOrSubmit(text, currentExtras);
+    } else {
+      void submit(text, currentExtras);
+    }
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      const coarse = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+      if (!coarse) {
+        event.preventDefault();
+        send();
+      }
+    }
+  };
+
+  const onPickFiles = async (event: ChangeEvent<HTMLInputElement>) => {
+    const files = [...(event.target.files ?? [])];
+    event.target.value = "";
+    if (!files.length) return;
+    const added = await attachmentsFromFiles(files, imagesOk, harnessName);
+    if (!added.length) return;
+    setExtras(key, (prev) => ({ ...prev, attachments: [...prev.attachments, ...added] }));
+  };
+
+  return (
+    <div className="rc-m-safe-bottom shrink-0 bg-bg px-3 pt-2">
+      <div className="flex flex-col rounded-2xl bg-surface shadow-1">
+        {extras.attachments.length > 0 && (
+          <AttachmentStrip
+            attachments={extras.attachments}
+            onRemove={(id) =>
+              setExtras(key, (prev) => ({
+                ...prev,
+                attachments: prev.attachments.filter((item) => item.id !== id),
+              }))
+            }
+            className="px-3 pt-3 pb-1"
+          />
+        )}
+        <textarea
+          ref={fieldRef}
+          rows={1}
+          value={draft}
+          disabled={offline}
+          onChange={(event) => setDraft(key, event.target.value)}
+          onKeyDown={onKeyDown}
+          placeholder={
+            offline ? "Machine is offline" : running ? "Send a follow-up or steer..." : "Message RustCode..."
+          }
+          aria-label="Message"
+          {...noTextHelpers}
+          className="w-full resize-none bg-transparent px-4 pt-3 pb-2 text-body text-fg outline-none placeholder:text-fg-faint disabled:opacity-50"
+        />
+        <div className="flex items-center justify-between gap-2 px-2 pb-2">
+          <div className="flex min-w-0 flex-1 items-center gap-1">
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept={
+                imagesOk
+                  ? "image/*,.txt,.md,.json,.ts,.tsx,.rs,.py,.js,.css,.html,.yaml,.yml,.toml,.log"
+                  : ".txt,.md,.json,.ts,.tsx,.rs,.py,.js,.css,.html,.yaml,.yml,.toml,.log"
+              }
+              className="hidden"
+              onChange={(event) => void onPickFiles(event)}
+            />
+            <button
+              type="button"
+              aria-label="Attach image or file"
+              disabled={offline}
+              onClick={() => fileInputRef.current?.click()}
+              className="rc-m-tap flex size-9 shrink-0 items-center justify-center rounded-full text-fg-muted active:bg-fill-strong disabled:opacity-40"
+            >
+              <Paperclip size={16} />
+            </button>
+            <button
+              type="button"
+              aria-label="Choose harness, model, and effort"
+              disabled={offline}
+              onClick={onOpenModelSheet}
+              className="rc-m-tap flex h-9 min-w-0 max-w-full items-center gap-1.5 rounded-full px-2 text-callout text-fg active:bg-fill-strong disabled:opacity-40"
+            >
+              <HarnessIcon id={harnessId} name={harnessName} size={14} />
+              <span className="truncate font-medium">{resolvedModel}</span>
+              {resolvedEffort && (
+                <span className="shrink-0 text-caption text-fg-muted">{resolvedEffort}</span>
+              )}
+              <ChevronUp size={12} className="shrink-0 text-fg-muted" />
+            </button>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {running && canSend && (
+              <button
+                type="button"
+                aria-label="Send follow-up"
+                onClick={send}
+                className="rc-m-tap flex size-9 items-center justify-center rounded-full bg-fg text-bg active:opacity-80"
+              >
+                <ArrowUp size={16} />
+              </button>
+            )}
+            {running ? (
+              <button
+                type="button"
+                aria-label="Stop turn"
+                onClick={() => void cancel(thread?.id)}
+                className="rc-m-tap flex size-9 items-center justify-center rounded-full bg-danger text-accent-fg active:opacity-80"
+              >
+                <Square size={14} fill="currentColor" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                aria-label="Send message"
+                disabled={!canSend}
+                onClick={send}
+                className={cx(
+                  "rc-m-tap flex size-9 items-center justify-center rounded-full transition-opacity",
+                  canSend ? "bg-fg text-bg active:opacity-80" : "bg-surface-2 text-fg-faint opacity-60",
+                )}
+              >
+                <ArrowUp size={16} />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

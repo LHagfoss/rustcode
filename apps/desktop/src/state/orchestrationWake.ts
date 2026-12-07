@@ -138,7 +138,7 @@ export interface WakeContext {
   /** Each link target's last activity, for the stall notice and `wait_session`'s idle time. */
   activity?: Readonly<Record<string, LinkActivity>>;
   /**
-   * The batch window in ms (Settings › Orchestration, `wake-batch-seconds`). With one, a parent
+   * The batch window in ms (Settings › Delegation, `wake-batch-seconds`). With one, a parent
    * hears about its delegates when the oldest unreported finish or stall is that old, all in one
    * wake; a question for the user goes at once and takes whatever else is waiting along. Without
    * one (0 or unset) a settled child waits {@link WAKE_COALESCE_MS} for its siblings only while
@@ -980,7 +980,8 @@ export interface GrantAsk {
     | "handoff"
     | "project"
     | "schedule"
-    | "exec";
+    | "exec"
+    | "desktop";
   caller: string;
   callerTitle: string;
   /** A request that needs individual approval, even in a Full access thread. */
@@ -1000,6 +1001,10 @@ export interface GrantAsk {
   standalone?: boolean;
   /** The paired machine a start or a message acts on, named on the card; absent for this computer. */
   machine?: string;
+  /** The remote machine asking to control this computer's desktop. */
+  fromMachine?: string;
+  /** Whether the target desktop app always asks on every action (password managers, System Settings). */
+  sensitive?: boolean;
 }
 
 export type GrantChoice = "always" | "once" | "deny";

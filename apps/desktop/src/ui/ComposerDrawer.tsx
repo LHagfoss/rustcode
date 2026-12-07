@@ -16,6 +16,7 @@
 
 import { useEffect, useRef } from "react";
 import type { SlashCommand } from "../acp/types";
+import { useAutoAnimate } from "../lib/useAutoAnimate";
 import type { MentionState } from "../state/compose";
 import { SCOPES } from "../state/fileRefs";
 import type { MentionSection } from "../state/mentionDrawer";
@@ -76,6 +77,7 @@ export function ComposerDrawer({
   // The scroll follows the arrow keys: the list runs past the drawer's height, the row it is on
   // stays in view.
   const selectedRow = useRef<HTMLButtonElement>(null);
+  useAutoAnimate({ duration: 150 }, drawerRef);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the row under the keys is the one that moves
   useEffect(() => {
     selectedRow.current?.scrollIntoView({ block: "nearest" });
@@ -115,6 +117,17 @@ export function ComposerDrawer({
   const drawerRow = (entry: DrawerEntry, i: number) => {
     const row = drawerRowProps(i);
     switch (entry.kind) {
+      case "emoji":
+        return (
+          <button key={`emoji:${entry.name}`} {...row} onClick={() => accept(entry, false)}>
+            <span aria-hidden="true" className="w-4 shrink-0 text-center">
+              {entry.glyph}
+            </span>
+            <span className={DRAWER_NAME}>
+              <Marked text={`:${entry.name}:`} query={drawerQuery} />
+            </span>
+          </button>
+        );
       case "command":
         return (
           <button key={`c:${entry.command.name}`} {...row} onClick={() => complete(entry.command, true)}>
@@ -235,7 +248,7 @@ export function ComposerDrawer({
   return (
     <div
       ref={drawerRef}
-      className="rc-composer-drawer rc-in absolute inset-x-6 bottom-[calc(100%-1rem)] z-0 flex max-h-64 flex-col overflow-y-auto px-1.5 pt-1.5 pb-[calc(1rem+6px)]"
+      className="rc-composer-drawer rc-drawer-in absolute inset-x-6 bottom-[calc(100%-1rem)] z-0 flex max-h-64 flex-col overflow-y-auto px-1.5 pt-1.5 pb-[calc(1rem+6px)]"
       role="listbox"
       aria-label={drawerLabel}
     >

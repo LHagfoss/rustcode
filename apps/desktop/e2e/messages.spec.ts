@@ -1,0 +1,81 @@
+import type { Locator, Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+
+const LAST = "Also search what each setting does, not only its name";
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+  await page
+    .getByRole("complementary", { name: "Threads" })
+    .getByRole("button", { name: /^Give the settings panel a search field/ })
+    .click();
+  await expect(transcript(page).getByText(LAST)).toBeVisible();
+});
+
+function transcript(page: Page) {
+  return page.getByRole("log", { name: "Give the settings panel a search field" });
+}
+
+/** A message's actions show while it is hovered, so hover it until the button takes the click. */
+async function pressOn(message: Locator, button: Locator) {
+  await expect(async () => {
+    await message.hover();
+    await expect(button).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await button.click();
+}
+
+test("edits a sent message and sends it again", async ({ page }) => {
+  const log = transcript(page);
+  await pressOn(log.getByText(LAST), log.getByRole("button", { name: "Edit message" }).last());
+
+  const box = page.getByRole("main").getByRole("textbox", { name: "Message" }).first();
+  await expect(box).toHaveValue(LAST);
+  await box.fill("Search what each setting does as well");
+  await page.getByRole("main").getByRole("button", { name: "Send" }).first().click();
+
+  await expect(log.getByText("Search what each setting does as well")).toBeVisible();
+  await expect(log.getByRole("status").filter({ hasText: "Waiting for approval" })).toBeVisible();
+});
+
+test("cancels editing a message and keeps it as it was", async ({ page }) => {
+  const log = transcript(page);
+  await pressOn(log.getByText(LAST), log.getByRole("button", { name: "Edit message" }).last());
+  await page.getByRole("main").getByRole("button", { name: "Cancel" }).click();
+
+  await expect(page.getByRole("main").getByRole("button", { name: "Cancel" })).toHaveCount(0);
+  await expect(log.getByText(LAST)).toBeVisible();
+});
+
+test("retries a message and the turn runs again", async ({ page }) => {
+  const log = transcript(page);
+  await pressOn(log.getByText(LAST), log.getByRole("button", { name: "Retry message" }).last());
+
+  await expect(log.getByRole("status").filter({ hasText: "Waiting for approval" })).toBeVisible();
+  await expect(log.getByRole("button", { name: "Retry message" }).last()).toBeDisabled();
+});
+
+test("forks the chat into a thread of its own", async ({ page }) => {
+  const log = transcript(page);
+  await pressOn(
+    log.getByText(/^Added a field above the panel/),
+    log.getByRole("button", { name: "Fork chat" }).first(),
+  );
+
+  await expect(
+    page
+      .getByRole("complementary", { name: "Threads" })
+      .getByRole("button", { name: /^Give the settings panel a search field \(fork\)/ }),
+  ).toBeVisible();
+});
+
+test("asks about a reply in a side chat beside the thread", async ({ page }) => {
+  const log = transcript(page);
+  await pressOn(
+    log.getByText(/^Added a field above the panel/),
+    log.getByRole("button", { name: "Ask in a side chat" }).first(),
+  );
+
+  await expect(page.getByRole("tab", { name: "Side chat" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("textbox", { name: "Message the side chat" })).toBeVisible();
+});

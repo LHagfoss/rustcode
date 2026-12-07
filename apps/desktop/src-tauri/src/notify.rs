@@ -2,9 +2,14 @@
 //! one (`src/state/notify.ts`); these commands are the whole surface it has:
 //! the app, not the webview, owns the permission the system asks for.
 
+#[cfg(not(target_os = "macos"))]
 use serde_json::Value;
-use tauri::{AppHandle, Emitter, Manager};
-use tauri_plugin_notification::{NotificationExt, PermissionState};
+use tauri::{AppHandle, Emitter};
+#[cfg(not(target_os = "macos"))]
+use tauri_plugin_notification::NotificationExt;
+
+#[cfg(target_os = "macos")]
+mod macos;
 
 /// What a click on one of those notifications emits, with the thread's id: the
 /// page opens that thread.
@@ -13,16 +18,6 @@ pub const OPEN_EVENT: &str = "notify:open";
 /// A notification's title and body are cut to what the system shows anyway.
 const MAX_TITLE: usize = 200;
 const MAX_BODY: usize = 300;
-
-/// Asks whether the app may notify at all. Desktop systems ask the user the
-/// first time one is shown, so this does not prompt on its own.
-#[tauri::command(async)]
-pub fn notify_permission(app: AppHandle) -> Result<bool, String> {
-    app.notification()
-        .request_permission()
-        .map(|state| state == PermissionState::Granted)
-        .map_err(|error| error.to_string())
-}
 
 /// Shows one notification. A click on it brings the window forward and emits
 /// [`OPEN_EVENT`] with the thread it names.
@@ -37,13 +32,22 @@ pub fn notify_show(
     if title.is_empty() {
         return Err("A notification needs a title.".to_string());
     }
-    app.notification()
-        .builder()
-        .title(title)
-        .body(clipped(&body, MAX_BODY))
-        .extra("thread", Value::String(thread))
-        .show()
-        .map_err(|error| error.to_string())
+    let body = clipped(&body, MAX_BODY);
+    #[cfg(target_os = "macos")]
+    {
+        let _ = app;
+        macos::show(&title, &body, &thread)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        app.notification()
+            .builder()
+            .title(title)
+            .body(body)
+            .extra("thread", Value::String(thread))
+            .show()
+            .map_err(|error| error.to_string())
+    }
 }
 
 /// The Dock badge: how many threads need the user. 0 removes it.
@@ -55,9 +59,11 @@ pub fn notify_badge(window: tauri::WebviewWindow, count: i64) -> Result<(), Stri
         .map_err(|error| error.to_string())
 }
 
-/// Arms the click handler, once, before any notification is shown: the plugin
-/// reports a click only while something listens. On macOS and Windows a shown
-/// notification then keeps a thread of its own until the user acts on it.
+/// Arms the click handler before any notification is shown.
+#[cfg(target_os = "macos")]
+pub use macos::register;
+
+#[cfg(not(target_os = "macos"))]
 pub fn register(handle: &AppHandle) {
     let app = handle.clone();
     let handler = move |action: &tauri_plugin_notification::ActionPerformed| {
@@ -70,17 +76,20 @@ pub fn register(handle: &AppHandle) {
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_string();
-        if let Some(window) = app.get_webview_window("main") {
-            let _ = window.unminimize();
-            let _ = window.show();
-            let _ = window.set_focus();
-        }
-        if !thread.is_empty() {
-            let _ = app.emit(OPEN_EVENT, thread);
-        }
+        open_thread(&app, thread);
     };
     if let Err(error) = handle.notification().on_action(handler) {
         eprintln!("notification clicks are unavailable: {error}");
+    }
+}
+
+fn open_thread(app: &AppHandle, thread: String) {
+    if let Some(window) = crate::webview::focus_any_window(app) {
+        if !thread.is_empty() {
+            let _ = window.emit(OPEN_EVENT, thread);
+        }
+    } else if !thread.is_empty() {
+        let _ = app.emit(OPEN_EVENT, thread);
     }
 }
 

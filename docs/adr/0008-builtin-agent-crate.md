@@ -1,7 +1,7 @@
 # 0008: The built-in agent gets its own crate
 
 Status: proposed, 2026-11-22. Code: `rustcode/engine/src/{app,network,tools,controller,provider_auth}`,
-`rustcode/engine/src/acp.rs`, `rustcode/engine/src/acp/`, `harness/`.
+`rustcode/engine/src/acp.rs`, `rustcode/engine/src/acp/`, `rustcode/tui/`.
 
 ## Why
 

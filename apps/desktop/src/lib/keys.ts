@@ -1,3 +1,4 @@
+import { isImeEvent } from "./ime";
 import { currentPlatform, type Platform } from "./platform";
 
 // Every keyboard shortcut the app answers, one table: the command's id, its
@@ -85,10 +86,12 @@ export const APP_COMMANDS: readonly AppCommand[] = [
     group: "App",
     remappable: true,
   },
+  { id: "new-window", label: "New window", binding: "mod+alt+n", group: "App", remappable: true },
   { id: "settings", label: "Settings", binding: "mod+,", group: "App", remappable: true },
   { id: "usage", label: "Usage", binding: "mod+u", group: "App", remappable: true },
   // No key of its own: the user gives it one (⌘J, say, taken from the terminal).
-  { id: "jobs", label: "Jobs", binding: "", group: "App", remappable: true },
+  { id: "jobs", label: "Loops", binding: "", group: "App", remappable: true },
+  { id: "new-project", label: "New project", binding: "", group: "App", remappable: true },
   { id: "inbox", label: "Needs you inbox", binding: "mod+shift+i", group: "View", remappable: true },
   { id: "toggle-sidebar", label: "Toggle sidebar", binding: "mod+b", group: "View", remappable: true },
   {
@@ -263,13 +266,17 @@ export interface KeyEventLike {
   ctrlKey?: boolean;
   altKey?: boolean;
   shiftKey?: boolean;
+  isComposing?: boolean;
+  keyCode?: number;
 }
 
 /**
  * The canonical binding a keydown is, or null for a modifier on its own or a
- * key the table does not name.
+ * key the table does not name. A keydown the user's input method is composing
+ * with is no binding at all (lib/ime.ts): Enter and Escape end the composition.
  */
 export function bindingFromEvent(event: KeyEventLike, platform: Platform = currentPlatform()): string | null {
+  if (isImeEvent(event)) return null;
   if (platform === "mac" ? event.ctrlKey : event.metaKey) return null;
   const named = eventKey(event);
   if (!named) return null;

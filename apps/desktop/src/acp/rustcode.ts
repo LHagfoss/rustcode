@@ -412,6 +412,8 @@ export function pullErrorTitle(code: string): string {
       return "GitHub is not connected";
     case "not_a_repository":
       return "This folder has no GitHub repository";
+    case "folder_missing":
+      return "This folder no longer exists";
     case "no_provider":
       return "No pull request provider for this remote";
     case "timed_out":
@@ -687,6 +689,8 @@ export interface UsageRow extends UsageTotals {
   parentId?: string;
   /** A parent known only by title, for a thread an older release started. */
   parentTitle?: string;
+  /** The wall time of the group's longest turn; absent from an older engine. */
+  longestTurnMs?: number;
 }
 
 export interface UsageReport {
@@ -700,6 +704,17 @@ export interface UsageReport {
    * them to a session list that may be capped or newer.
    */
   parentsReported: boolean;
+  /**
+   * Which machines a fleet read added up, and each one it did not, with the
+   * reason (`state/fleetUsage.ts`). Absent for one store's own answer.
+   */
+  coverage?: FleetCoverage;
+}
+
+/** The machines a figure covers, and each machine it could not read. */
+export interface FleetCoverage {
+  covered: string[];
+  missing: { host: string; reason: string }[];
 }
 
 function parseCounts(o: { [key: string]: Json } | undefined): UsageCounts {
@@ -749,6 +764,7 @@ export function parseUsageReport(result: Json | undefined): UsageReport {
           day: str(o.day) || undefined,
           parentId: str(o.parent_id) || undefined,
           parentTitle: str(o.parent_title) || undefined,
+          longestTurnMs: num(o.longest_turn_ms),
           ...parseTotals(o),
         },
       ];

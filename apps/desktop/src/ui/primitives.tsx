@@ -12,17 +12,22 @@ import {
   type ButtonHTMLAttributes,
   type ComponentProps,
   type ComponentType,
+  cloneElement,
   forwardRef,
+  isValidElement,
   type KeyboardEvent,
+  type ReactElement,
   type ReactNode,
   type Ref,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
-import { useHoverTip } from "../lib/hover";
+import { type HoverTip, useHoverTip } from "../lib/hover";
 import { useIntentRest } from "../lib/intent";
 import { quickActionTarget } from "../lib/menuNavigation";
+import { observeSize } from "../lib/resize";
 import { errorText, toast } from "../state/store";
 import { Check, ChevronDown, CircleAlert, Search, TriangleAlert, X } from "./icons";
 
@@ -30,8 +35,16 @@ export function cx(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(" ");
 }
 
-/** The running indicator: a 12px arc trimmed to 70%, one turn per second. */
+/** One turn of {@link Spinner}, in milliseconds. */
+const SPIN_MS = 1000;
+
+/**
+ * The running indicator: a 12px arc trimmed to 70%, one turn per second. Every spinner is at the
+ * same angle, whenever it mounted: its turn starts from the wall clock's place in the second, so
+ * a column of running rows turns as one.
+ */
 export function Spinner({ size = 12, className }: { size?: number; className?: string }) {
+  const [phase] = useState(() => Date.now() % SPIN_MS);
   const strokeWidth = size >= 12 ? 2.25 : 1.75;
   const r = (size - strokeWidth) / 2;
   const c = 2 * Math.PI * r;
@@ -41,7 +54,7 @@ export function Spinner({ size = 12, className }: { size?: number; className?: s
       height={size}
       viewBox={`0 0 ${size} ${size}`}
       className={cx("shrink-0 text-fg-muted", className)}
-      style={{ animation: "rc-spin 1s linear infinite" }}
+      style={{ animation: `rc-spin ${SPIN_MS}ms linear -${phase}ms infinite` }}
       aria-hidden
     >
       <circle
@@ -70,10 +83,105 @@ export function Skeleton({ className, style }: { className?: string; style?: Rea
 /**
  * The surface a tip sits on, tooltip or hover card alike (docs/design.md › Tooltips and hover
  * cards): the `elevated` glass and its hairline, the `xl` radius every popover and menu takes, and
- * the tooltip's own text size. A tip adds its inset and width — `px-2 py-1` for one line,
+ * the tooltip's own text size. A tip adds its inset and width — `px-3 py-1.5` for a tooltip,
  * `p-3` for a hover card — and `pointer-events-none` unless it has controls in it.
  */
 export const tipSurface = "elevated rounded-xl text-callout text-fg";
+
+type TipTriggerHandlers = Partial<Record<keyof HoverTip["triggerProps"], (event: unknown) => void>>;
+
+/**
+ * Merges `useHoverTip().triggerProps` onto a child element without adding a wrapper node or
+ * remounting the child when the tip opens.
+ */
+export function composeTipTrigger(children: ReactNode, triggerProps: HoverTip["triggerProps"]): ReactNode {
+  if (!isValidElement<TipTriggerHandlers>(children)) return children;
+  const own = children.props;
+  const merged: TipTriggerHandlers = {};
+  for (const [key, fn] of Object.entries(triggerProps) as [
+    keyof TipTriggerHandlers,
+    (event: unknown) => void,
+  ][]) {
+    const prev = own[key];
+    merged[key] = prev
+      ? (event: unknown) => {
+          prev(event);
+          fn(event);
+        }
+      : fn;
+  }
+  return cloneElement(children as ReactElement<TipTriggerHandlers>, merged);
+}
+
+/**
+ * Virtual trigger bridge for lazily mounted Radix Tooltip / HoverCard portals: hands an existing
+ * DOM element to Radix's popper ref and mirrors `aria-describedby` without remounting the control.
+ */
+export const TipAnchor = forwardRef<HTMLElement, { el: HTMLElement; "aria-describedby"?: string }>(
+  function TipAnchor({ el, "aria-describedby": describedBy }, ref) {
+    useLayoutEffect(() => {
+      if (typeof ref === "function") {
+        const cleanup: unknown = ref(el);
+        return () => {
+          if (typeof cleanup === "function") (cleanup as () => void)();
+          else ref(null);
+        };
+      }
+      if (ref) {
+        ref.current = el;
+        return () => {
+          ref.current = null;
+        };
+      }
+    }, [el, ref]);
+
+    useLayoutEffect(() => {
+      if (!describedBy) return;
+      const prev = el.getAttribute("aria-describedby");
+      el.setAttribute("aria-describedby", prev ? `${prev} ${describedBy}` : describedBy);
+      return () => {
+        if (prev === null) el.removeAttribute("aria-describedby");
+        else el.setAttribute("aria-describedby", prev);
+      };
+    }, [el, describedBy]);
+
+    return null;
+  },
+);
+
+function TooltipPopup({
+  anchor,
+  label,
+  side,
+  sideOffset,
+}: {
+  anchor: HTMLElement;
+  label: ReactNode;
+  side: "top" | "bottom" | "left" | "right";
+  sideOffset: number;
+}) {
+  return (
+    <RadixTooltip.Root open disableHoverableContent>
+      <RadixTooltip.Trigger asChild>
+        <TipAnchor el={anchor} />
+      </RadixTooltip.Trigger>
+      <RadixTooltip.Portal>
+        <RadixTooltip.Content
+          side={side}
+          sideOffset={sideOffset}
+          collisionPadding={surfaceCollisionPadding}
+          className="elevated pointer-events-none z-50 max-h-60 max-w-72 overflow-hidden rounded-lg px-3 py-1.5 text-fg text-sub leading-snug wrap-anywhere"
+        >
+          {typeof label === "string" ? (
+            <span className="line-clamp-5 block whitespace-pre-line">{label}</span>
+          ) : (
+            label
+          )}
+        </RadixTooltip.Content>
+      </RadixTooltip.Portal>
+    </RadixTooltip.Root>
+  );
+}
 
 export function Tooltip({
   label,
@@ -86,26 +194,20 @@ export function Tooltip({
   side?: "top" | "bottom" | "left" | "right";
   sideOffset?: number;
 }) {
-  // The app's own timing (lib/hover.ts) rather than the provider's: it is the same rest for every
-  // tip, hands the place to a neighbour at once, and a press or a scroll puts the tip away.
   const tip = useHoverTip();
-  if (!label) return <>{children}</>;
+  const { dismiss } = tip;
+  useEffect(() => {
+    if (!label && tip.open) dismiss();
+  }, [label, tip.open, dismiss]);
+  const trigger = label ? composeTipTrigger(children, tip.triggerProps) : children;
+  const anchor = tip.open && label ? tip.triggerRef.current : null;
   return (
-    <RadixTooltip.Root open={tip.open} disableHoverableContent>
-      <RadixTooltip.Trigger asChild {...tip.triggerProps}>
-        {children}
-      </RadixTooltip.Trigger>
-      <RadixTooltip.Portal>
-        <RadixTooltip.Content
-          side={side}
-          sideOffset={sideOffset}
-          collisionPadding={surfaceCollisionPadding}
-          className={cx(tipSurface, "pointer-events-none z-50 max-w-80 px-2 py-1")}
-        >
-          {label}
-        </RadixTooltip.Content>
-      </RadixTooltip.Portal>
-    </RadixTooltip.Root>
+    <>
+      {trigger}
+      {anchor?.isConnected && (
+        <TooltipPopup anchor={anchor} label={label} side={side} sideOffset={sideOffset} />
+      )}
+    </>
   );
 }
 
@@ -184,6 +286,7 @@ export const Pill = forwardRef<
     <button
       ref={ref}
       type="button"
+      data-prominent={prominent ? "" : undefined}
       className={cx(
         "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full font-medium text-callout whitespace-nowrap disabled:opacity-40",
         size === "lg" ? "h-[30px] px-4" : size === "sm" ? "h-6 px-3" : "h-7 px-3",
@@ -276,7 +379,11 @@ export function MenuQuickActions({
             )}
           >
             <span aria-hidden>{action.icon}</span>
-            <span className="w-full truncate text-center">{action.label}</span>
+            <span className="flex h-7 w-full items-center justify-center">
+              <span className="line-clamp-2 text-balance break-words text-center leading-[14px]">
+                {action.label}
+              </span>
+            </span>
           </Item>
         </Tooltip>
       ))}
@@ -525,7 +632,7 @@ export function Select({
           align="end"
           sideOffset={6}
           collisionPadding={8}
-          className="elevated rounded-2xl z-[60] max-h-[min(360px,var(--radix-select-content-available-height))] max-w-[380px] min-w-[var(--radix-select-trigger-width)] overflow-hidden p-2 rc-in"
+          className="elevated rounded-2xl z-[60] max-h-[min(360px,var(--radix-select-content-available-height))] max-w-[380px] min-w-[var(--radix-select-trigger-width)] overflow-hidden p-2"
         >
           <RadixSelect.Viewport>
             {options.map((o) => (
@@ -663,7 +770,8 @@ export function Segments<T extends string>({
   size = "sm",
 }: {
   value: T;
-  options: { value: T; label: string; disabled?: boolean }[];
+  /** `icon` draws before the label; in a container under 22rem only the icon shows. */
+  options: { value: T; label: string; disabled?: boolean; icon?: ReactNode }[];
   onChange: (value: T) => void;
   label: string;
   /** A rest of the pointer or focus on an option: the screen may read ahead for that choice. */
@@ -690,6 +798,14 @@ export function Segments<T extends string>({
     const el = group.current?.querySelector<HTMLElement>("[data-on]");
     setThumb(el ? { left: el.offsetLeft, width: el.offsetWidth } : null);
   }, [shown, options.map((o) => o.label).join()]);
+  useEffect(() => {
+    const el = group.current;
+    if (!el) return;
+    return observeSize(el, () => {
+      const on = el.querySelector<HTMLElement>("[data-on]");
+      setThumb(on ? { left: on.offsetLeft, width: on.offsetWidth } : null);
+    });
+  }, []);
   const optionAt = (x: number): T | undefined => {
     const buttons = group.current?.querySelectorAll<HTMLButtonElement>("button[data-value]") ?? [];
     let best: { value: T; distance: number } | undefined;
@@ -779,10 +895,12 @@ export function Segments<T extends string>({
             "relative whitespace-nowrap font-medium disabled:opacity-40",
             tabs ? "h-7 rounded-lg px-3 text-callout" : cx(height, "rounded-full px-2 text-caption"),
             fill && "min-w-0 flex-1",
+            o.icon ? "inline-flex items-center gap-1" : null,
             o.value === shown ? selected : "text-fg-muted hover:text-fg",
           )}
         >
-          {o.label}
+          {o.icon}
+          {o.icon ? <span className="@max-[22rem]:sr-only">{o.label}</span> : o.label}
         </Segment>
       ))}
     </Track>

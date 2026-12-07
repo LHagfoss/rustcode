@@ -4,23 +4,24 @@ permissions:
     actions: read
 
 name: Build
+run-name: ${{ startsWith(github.ref, 'refs/tags/v') && format('Release {0}', github.ref_name) || github.event_name == 'push' && 'Warm release caches (not a release)' || format('Manual build of {0} (not a release)', github.ref_name) }}
 
 on:
     push:
         tags: ["v*"]
-        # Builds on main only warm the Rust and sccache caches: GitHub scopes
+        # Builds on main only warm the Rust caches: GitHub scopes
         # caches by ref, and a tag build can restore main's but never another
         # tag's, so without these every release compiled from scratch. Path
         # filters do not apply to tag pushes.
         branches: [main]
         paths:
             - .github/workflows/build.yml
+            - .github/workflows/build-rust.yml
             - Cargo.toml
             - Cargo.lock
             - rustcode/**
             - "!rustcode/**/*.md"
-            - harness/**
-            - "!harness/**/*.md"
+            - apps/desktop/src-tauri/**
     workflow_dispatch:
 
 concurrency:
@@ -30,9 +31,6 @@ concurrency:
 
 env:
     CARGO_TERM_COLOR: always
-    # Only main writes the shared compiler cache; see build-rust.yml.
-    SCCACHE_GHA_ENABLED: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
-    RUSTC_WRAPPER: "sccache"
 
 jobs:
     verify-tag:
@@ -48,6 +46,7 @@ jobs:
             actions: write
         outputs:
             release-running: ${{ steps.release.outputs.running }}
+            desktop-changed: ${{ steps.desktop.outputs.changed }}
         steps:
             # A release and main's warm-up compete for the account's macOS
             # runners: during v1.46.0 a main build ran for 9.5 min beside the
@@ -84,7 +83,7 @@ jobs:
                   fi
 
             - name: Check out repository history
-              uses: actions/checkout@v7
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   fetch-depth: 0
 
@@ -100,6 +99,28 @@ jobs:
                       echo "Tag commit $GITHUB_SHA is not reachable from origin/main."
                       echo "Publish tags only after merging the release PR."
                       exit 1
+                  fi
+
+            - name: Check whether desktop shell inputs changed
+              id: desktop
+              if: github.ref == 'refs/heads/main'
+              shell: bash
+              env:
+                  BEFORE: ${{ github.event.before }}
+              run: |
+                  if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] && git rev-parse --verify "${BEFORE}^{commit}" >/dev/null 2>&1; then
+                      range="${BEFORE}..HEAD"
+                  elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+                      range="HEAD~1..HEAD"
+                  else
+                      echo "changed=true" >> "$GITHUB_OUTPUT"
+                      exit 0
+                  fi
+                  if git diff --name-only "$range" | grep -Eq '^(apps/desktop/src-tauri/|apps/desktop/bun\.lock$|apps/desktop/package\.json$|rustcode/client/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain|\.github/workflows/build\.yml$)'; then
+                      echo "changed=true" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "::notice::Desktop shell inputs did not change; skipping desktop-cache warm-up."
+                      echo "changed=false" >> "$GITHUB_OUTPUT"
                   fi
 
     # macOS on its own, so desktop-macos and the release wait only for it,
@@ -128,7 +149,8 @@ jobs:
             matrix: >-
                 [{"os": "ubuntu-24.04", "target": "x86_64-unknown-linux-gnu", "name": "rustcode-linux-x86_64"},
                  {"os": "ubuntu-24.04-arm", "target": "aarch64-unknown-linux-gnu", "name": "rustcode-linux-aarch64"},
-                 {"os": "windows-latest", "target": "x86_64-pc-windows-msvc", "name": "rustcode-windows-x86_64"}]
+                 {"os": "windows-latest", "target": "x86_64-pc-windows-msvc", "name": "rustcode-windows-x86_64", "bin": "rc"},
+                 {"os": "windows-latest", "target": "x86_64-pc-windows-msvc", "name": "rustcode-windows-x86_64", "bin": "rustcode"}]
 
     # The desktop app (apps/desktop, Tauri) as RustCode.app, on macOS only so
     # the release waits for nothing else. It reuses the arm64 engine artifact
@@ -143,24 +165,31 @@ jobs:
         # Xcode 26's actool compiles the layered icon (apps/desktop/scripts/app-icon.ts).
         runs-on: macos-26
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
             - name: Set up Bun
-              uses: oven-sh/setup-bun@v2
+              uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
               with:
-                  bun-version: 1.3.14
+                  bun-version: 1.4.4
+
+            - name: Restore Bun's install cache
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.bun/install/cache
+                  key: bun-${{ runner.os }}-${{ hashFiles('apps/desktop/bun.lock') }}
+                  restore-keys: bun-${{ runner.os }}-
 
             - name: Install Rust toolchain
-              uses: dtolnay/rust-toolchain@stable
+              uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+              with:
+                  toolchain: stable
 
             - name: Cache the shell crate
-              uses: Swatinem/rust-cache@v2
+              uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
               with:
                   workspaces: apps/desktop/src-tauri
-                  save-if: ${{ github.ref == 'refs/heads/main' }}
-
-            - name: Configure shared compiler cache
-              uses: mozilla-actions/sccache-action@v0.0.11
+                  shared-key: desktop-${{ runner.os }}
+                  save-if: false
 
             - name: Compile the app while the engine builds
               working-directory: apps/desktop
@@ -181,26 +210,31 @@ jobs:
                   ARTIFACT: rustcode-macos-aarch64-rc
                   ENGINE_JOB: rustcode-macos-aarch64
               run: |
-                  for _ in $(seq 1 160); do
-                      names="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[].name')"
-                      if grep -qx "$ARTIFACT" <<<"$names"; then exit 0; fi
-                      failed="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '[.jobs[] | select((.name | contains(env.ENGINE_JOB)) and (.conclusion == "failure" or .conclusion == "cancelled"))] | length')"
-                      if [ "$failed" != 0 ]; then echo "The engine build for $ARTIFACT failed."; exit 1; fi
-                      sleep 15
+                  for _ in $(seq 1 480); do
+                      count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$ARTIFACT" --jq '.total_count' || true)"
+                      if [[ "${count:-0}" =~ ^[1-9][0-9]*$ ]]; then exit 0; fi
+                      failed="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '[.jobs[] | select((.name | contains(env.ENGINE_JOB)) and (.conclusion == "failure" or .conclusion == "cancelled"))] | length' || true)"
+                      if [[ "${failed:-0}" =~ ^[1-9][0-9]*$ ]]; then echo "The engine build for $ARTIFACT failed."; exit 1; fi
+                      sleep 5
                   done
                   echo "The engine artifact $ARTIFACT did not appear in 40 minutes."
                   exit 1
 
             - name: Download arm64 engine archive
-              uses: actions/download-artifact@v8
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
                   name: rustcode-macos-aarch64-rc
                   path: engine
 
+            # Keeps the placeholder's mtime: Tauri's build script watches the
+            # sidecar, and a newer file recompiled the whole shell crate.
             - name: Place the engine sidecar
               run: |
+                  sidecar=apps/desktop/src-tauri/binaries/rc-aarch64-apple-darwin
+                  touch -r "$sidecar" "$RUNNER_TEMP/placeholder-mtime"
                   tar xzf engine/rc-macos-aarch64.tar.gz -C engine
-                  install -m 755 engine/rc-macos-aarch64 apps/desktop/src-tauri/binaries/rc-aarch64-apple-darwin
+                  install -m 755 engine/rc-macos-aarch64 "$sidecar"
+                  touch -r "$RUNNER_TEMP/placeholder-mtime" "$sidecar"
 
             # Without the MACOS_* secrets the app stays ad-hoc signed and
             # unnotarized (docs/macos-release-signing.md).
@@ -231,10 +265,17 @@ jobs:
               working-directory: apps/desktop
               env:
                   RUSTCODE_SENTRY_DSN: ${{ vars.RUSTCODE_SENTRY_DSN || secrets.RUSTCODE_SENTRY_DSN }}
+                  RUSTCODE_FRONTEND_BUILT: "1"
               run: |
-                  bun install --frozen-lockfile
                   if [ -n "${MACOS_SIGN_IDENTITY:-}" ]; then export APPLE_SIGNING_IDENTITY="$MACOS_SIGN_IDENTITY"; fi
                   bun run bundle:app --bundles app
+                  version="$(bun scripts/bundle-version.ts)"
+                  app_macos="src-tauri/target/release/bundle/macos/RustCode.app/Contents/MacOS"
+                  bundled="$("$app_macos/rc" --version)"
+                  echo "Bundled engine: $bundled"
+                  grep -qF "$version" <<<"$bundled"
+                  test "$(lipo -archs "$app_macos/rc")" = "arm64"
+                  test "$(lipo -archs "$app_macos/rustcode-desktop")" = "arm64"
 
             - name: Verify app version
               if: startsWith(github.ref, 'refs/tags/v')
@@ -277,9 +318,10 @@ jobs:
               run: scripts/macos-release-signing.sh cleanup
 
             - name: Upload app artifact
-              uses: actions/upload-artifact@v7
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: rustcode-macos-aarch64-app
+                  compression-level: 0
                   path: desktop-assets/*.zip
 
     # The desktop app's Windows installer and Linux packages, from the engine
@@ -307,30 +349,58 @@ jobs:
             APPIMAGE_EXTRACT_AND_RUN: "1"
             NO_STRIP: "true"
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-            - name: Install Linux build dependencies
+            - name: Start installing Linux build dependencies
               if: runner.os == 'Linux'
+              shell: bash
               run: |
-                  sudo apt-get update
-                  sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf file
+                  (
+                      set +e
+                      sudo apt-get update -o Acquire::Retries=3 -o Acquire::Languages=none \
+                          -o Acquire::IndexTargets::deb::DEP-11::DefaultEnabled=false \
+                          -o Acquire::IndexTargets::deb::CNF::DefaultEnabled=false &&
+                          sudo apt-get install --no-install-recommends -y -o Acquire::Retries=3 \
+                              libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf file
+                      echo "$?" > "$RUNNER_TEMP/desktop-apt-status"
+                  ) > "$RUNNER_TEMP/desktop-apt.log" 2>&1 < /dev/null &
 
             - name: Set up Bun
-              uses: oven-sh/setup-bun@v2
+              uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
               with:
-                  bun-version: 1.3.14
+                  bun-version: 1.4.4
+
+            - name: Restore Bun's install cache
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.bun/install/cache
+                  key: bun-${{ runner.os }}-${{ hashFiles('apps/desktop/bun.lock') }}
+                  restore-keys: bun-${{ runner.os }}-
 
             - name: Install Rust toolchain
-              uses: dtolnay/rust-toolchain@stable
+              uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+              with:
+                  toolchain: stable
 
             - name: Cache the shell crate
-              uses: Swatinem/rust-cache@v2
+              uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
               with:
                   workspaces: apps/desktop/src-tauri
-                  save-if: ${{ github.ref == 'refs/heads/main' }}
+                  shared-key: desktop-${{ runner.os }}
+                  save-if: false
 
-            - name: Configure shared compiler cache
-              uses: mozilla-actions/sccache-action@v0.0.11
+            - name: Set up mold linker (Linux)
+              if: runner.os == 'Linux'
+              uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
+
+            - name: Finish installing Linux build dependencies
+              if: runner.os == 'Linux'
+              shell: bash
+              timeout-minutes: 5
+              run: |
+                  until test -s "$RUNNER_TEMP/desktop-apt-status"; do sleep 1; done
+                  cat "$RUNNER_TEMP/desktop-apt.log"
+                  exit "$(cat "$RUNNER_TEMP/desktop-apt-status")"
 
             - name: Compile the app while the engine builds
               shell: bash
@@ -346,28 +416,28 @@ jobs:
                   bun install --frozen-lockfile
                   bun run bundle:app --no-bundle
 
-            # Waits for the engine artifact of this run (the desktop app compiled meanwhile).
+            # Waits for the rc engine artifact of this run (uploaded before rustcode builds).
             - name: Wait for the engine build
               shell: bash
               env:
                   GH_TOKEN: ${{ github.token }}
-                  ARTIFACT: ${{ matrix.engine }}
+                  ARTIFACT: ${{ matrix.engine }}-rc
                   ENGINE_JOB: ${{ matrix.engine }}
               run: |
-                  for _ in $(seq 1 160); do
-                      names="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[].name')"
-                      if grep -qx "$ARTIFACT" <<<"$names"; then exit 0; fi
-                      failed="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '[.jobs[] | select((.name | contains(env.ENGINE_JOB)) and (.conclusion == "failure" or .conclusion == "cancelled"))] | length')"
-                      if [ "$failed" != 0 ]; then echo "The engine build for $ARTIFACT failed."; exit 1; fi
-                      sleep 15
+                  for _ in $(seq 1 480); do
+                      count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$ARTIFACT" --jq '.total_count' || true)"
+                      if [[ "${count:-0}" =~ ^[1-9][0-9]*$ ]]; then exit 0; fi
+                      failed="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '[.jobs[] | select((.name | contains(env.ENGINE_JOB)) and (.conclusion == "failure" or .conclusion == "cancelled"))] | length' || true)"
+                      if [[ "${failed:-0}" =~ ^[1-9][0-9]*$ ]]; then echo "The engine build for $ARTIFACT failed."; exit 1; fi
+                      sleep 5
                   done
                   echo "The engine artifact $ARTIFACT did not appear in 40 minutes."
                   exit 1
 
             - name: Download engine archive
-              uses: actions/download-artifact@v8
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
-                  name: ${{ matrix.engine }}
+                  name: ${{ matrix.engine }}-rc
                   path: engine
 
             - name: Place the engine sidecar
@@ -375,21 +445,25 @@ jobs:
               run: |
                   rc_engine="rc-${{ matrix.engine }}"
                   rc_engine="rc-${rc_engine#rc-rustcode-}"
+                  sidecar=apps/desktop/src-tauri/binaries/rc-${{ matrix.triple }}
+                  if [ "$RUNNER_OS" = Windows ]; then sidecar="$sidecar.exe"; fi
+                  touch -r "$sidecar" "$RUNNER_TEMP/placeholder-mtime"
                   if [ "$RUNNER_OS" = Windows ]; then
                       7z x -oengine engine/${rc_engine}.zip
-                      cp engine/${rc_engine}.exe apps/desktop/src-tauri/binaries/rc-${{ matrix.triple }}.exe
+                      cp engine/${rc_engine}.exe "$sidecar"
                   else
                       tar xzf engine/${rc_engine}.tar.gz -C engine
-                      install -m 755 engine/${rc_engine} apps/desktop/src-tauri/binaries/rc-${{ matrix.triple }}
+                      install -m 755 engine/${rc_engine} "$sidecar"
                   fi
+                  touch -r "$RUNNER_TEMP/placeholder-mtime" "$sidecar"
 
             - name: Build the installer
               shell: bash
               working-directory: apps/desktop
               env:
                   RUSTCODE_SENTRY_DSN: ${{ vars.RUSTCODE_SENTRY_DSN || secrets.RUSTCODE_SENTRY_DSN }}
+                  RUSTCODE_FRONTEND_BUILT: "1"
               run: |
-                  bun install --frozen-lockfile
                   bun run bundle:app --bundles ${{ matrix.bundles }}
                   bun scripts/release-assets.ts ../../desktop-assets
 
@@ -400,14 +474,114 @@ jobs:
                   version=$(bun -p 'require("./apps/desktop/src-tauri/gen-version/tauri.conf.json").version')
                   mkdir -p linux-tarball
                   dpkg-deb -x "desktop-assets/RustCode-${version}-linux-x86_64.deb" linux-tarball
+                  bundled="$(linux-tarball/usr/bin/rc --version)"
+                  echo "Bundled engine: $bundled"
+                  grep -qF "$version" <<<"$bundled"
+                  for bin in linux-tarball/usr/bin/rc linux-tarball/usr/bin/rustcode-desktop; do
+                      if ldd "$bin" | grep '=> not found'; then
+                          echo "::error::$bin has missing shared library dependencies"
+                          exit 1
+                      fi
+                  done
                   tar czf "desktop-assets/RustCode-${version}-linux-x86_64.tar.gz" -C linux-tarball .
                   test "$(stat -c %s "desktop-assets/RustCode-${version}-linux-x86_64.tar.gz")" -lt 50000000
 
             - name: Upload installer artifact
-              uses: actions/upload-artifact@v7
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: rustcode-desktop-${{ runner.os }}
+                  compression-level: 0
                   path: desktop-assets/*
+
+    # Warms the desktop jobs' Rust cache, which only main can save and a tag
+    # can read: the release jobs run on tags alone, so before this every
+    # release compiled the shell's dependencies from scratch (desktop-macos
+    # spent 9.5 of its 15.7 min there in v1.58.0).
+    desktop-cache:
+        needs: verify-tag
+        if: github.ref == 'refs/heads/main' && needs.verify-tag.outputs.release-running != 'true' && needs.verify-tag.outputs.desktop-changed != 'false'
+        runs-on: ${{ matrix.os }}
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - os: macos-26
+                      triple: aarch64-apple-darwin
+                    - os: windows-latest
+                      triple: x86_64-pc-windows-msvc
+                    - os: ubuntu-24.04
+                      triple: x86_64-unknown-linux-gnu
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            - name: Set up Bun
+              uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+              with:
+                  bun-version: 1.4.4
+
+            - name: Restore Bun's install cache
+              id: bun_cache
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.bun/install/cache
+                  key: bun-${{ runner.os }}-${{ hashFiles('apps/desktop/bun.lock') }}
+                  restore-keys: bun-${{ runner.os }}-
+
+            - name: Install Rust toolchain
+              uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+              with:
+                  toolchain: stable
+
+            - name: Cache the shell crate
+              id: cache
+              uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+              with:
+                  workspaces: apps/desktop/src-tauri
+                  shared-key: desktop-${{ runner.os }}
+
+            - name: Start installing Linux build dependencies
+              if: runner.os == 'Linux' && steps.cache.outputs.cache-hit != 'true'
+              shell: bash
+              run: |
+                  (
+                      set +e
+                      sudo apt-get update -o Acquire::Retries=3 -o Acquire::Languages=none \
+                          -o Acquire::IndexTargets::deb::DEP-11::DefaultEnabled=false \
+                          -o Acquire::IndexTargets::deb::CNF::DefaultEnabled=false &&
+                          sudo apt-get install --no-install-recommends -y -o Acquire::Retries=3 \
+                              libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf file
+                      echo "$?" > "$RUNNER_TEMP/cache-apt-status"
+                  ) > "$RUNNER_TEMP/cache-apt.log" 2>&1 < /dev/null &
+
+            - name: Set up mold linker (Linux)
+              if: runner.os == 'Linux' && steps.cache.outputs.cache-hit != 'true'
+              uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
+
+            - name: Finish installing Linux build dependencies
+              if: runner.os == 'Linux' && steps.cache.outputs.cache-hit != 'true'
+              shell: bash
+              timeout-minutes: 5
+              run: |
+                  until test -s "$RUNNER_TEMP/cache-apt-status"; do sleep 1; done
+                  cat "$RUNNER_TEMP/cache-apt.log"
+                  exit "$(cat "$RUNNER_TEMP/cache-apt-status")"
+
+            - name: Fill Bun's install cache
+              if: steps.cache.outputs.cache-hit != 'true' || steps.bun_cache.outputs.cache-hit != 'true'
+              working-directory: apps/desktop
+              run: bun install --frozen-lockfile
+
+            - name: Compile the app
+              if: steps.cache.outputs.cache-hit != 'true'
+              shell: bash
+              working-directory: apps/desktop
+              run: |
+                  mkdir -p src-tauri/binaries
+                  sidecar=src-tauri/binaries/rc-${{ matrix.triple }}
+                  if [ "$RUNNER_OS" = Windows ]; then sidecar="$sidecar.exe"; fi
+                  printf 'placeholder\n' > "$sidecar"
+                  chmod 755 "$sidecar"
+                  bun run bundle:app --no-bundle
 
     # The web app a hub serves to a browser (`bun run build:hub`), the same
     # for every platform. Installed as `share/rustcode/web` beside the CLI by
@@ -417,12 +591,19 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
             - name: Set up Bun
-              uses: oven-sh/setup-bun@v2
+              uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
               with:
-                  bun-version: 1.3.14
+                  bun-version: 1.4.4
+
+            - name: Restore Bun's install cache
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.bun/install/cache
+                  key: bun-${{ runner.os }}-${{ hashFiles('apps/desktop/bun.lock') }}
+                  restore-keys: bun-${{ runner.os }}-
 
             - name: Build the web app
               working-directory: apps/desktop
@@ -433,9 +614,10 @@ jobs:
                   tar czf "$GITHUB_WORKSPACE/rustcode-web.tar.gz" -C dist-hub .
 
             - name: Upload artifact
-              uses: actions/upload-artifact@v7
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: rustcode-web
+                  compression-level: 0
                   path: rustcode-web.tar.gz
 
     # Published as soon as the macOS CLI and app are ready: Homebrew and the
@@ -446,14 +628,14 @@ jobs:
         runs-on: ubuntu-latest
         steps:
             - name: Download macOS artifacts
-              uses: actions/download-artifact@v8
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
                   path: artifacts
                   pattern: rustcode-macos-*
                   merge-multiple: true
 
             - name: Download the web app
-              uses: actions/download-artifact@v8
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
                   path: artifacts
                   name: rustcode-web
@@ -477,7 +659,7 @@ jobs:
 
             - name: Create GitHub Release
               id: create_release
-              uses: softprops/action-gh-release@v2
+              uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
               with:
                   files: |
                       artifacts/SHA256SUMS
@@ -516,7 +698,7 @@ jobs:
                   cat <<EOF > Formula/rustcode.rb
                   class Rustcode < Formula
                       desc "RustCode orchestrator CLI (rc) and standalone terminal harness (rustcode)"
-                      homepage "https://github.com/${GH_USER}/rustcode"
+                      homepage "https://rustcode.lhagfoss.com"
                       url "https://github.com/${GH_USER}/rustcode/releases/download/${TAG}/rc-macos-aarch64.tar.gz"
                       sha256 "${RC_SHA256}"
                       depends_on arch: :arm64
@@ -560,7 +742,7 @@ jobs:
         runs-on: ubuntu-latest
         steps:
             - name: Download artifacts
-              uses: actions/download-artifact@v8
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
                   path: artifacts
                   merge-multiple: true

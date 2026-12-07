@@ -1,17 +1,16 @@
 import { formatBinding } from "../lib/keys";
 
 // Settings › Chat › Thread header buttons: which of the thread header's buttons
-// show, and in what order. Two lists — Shown and Hidden — and a row moves
-// between them by drag or by its own Show/Hide button, so it works without a
-// pointer too; ⌥↑/↓ moves a focused Shown row. The header reads the same store
-// field, so it changes as a row moves.
+// show, and in what order. One row per button, in the header's own order, each
+// with a switch; a row moves by drag or by ⌥↑/↓ on the focused row, so it works
+// without a pointer too. The header reads the same store field, so it changes as
+// a row moves.
 //
 // Drag is pointer events, captured on the grip and ended on pointerup,
 // pointercancel or a lost capture: the Tauri webview takes HTML5 drops itself
 // (lib/native.ts), and this list sits inside Settings. Where a row lands is
-// `insertIndex` in state/headerButtons.ts, which the tests cover; the Shown
-// list keeps its order in the store, the Hidden one is the rest in registry
-// order, so dragging across is what matters there.
+// `insertIndex` in state/headerButtons.ts, which the tests cover; the store
+// keeps only the shown ids, so the rows after them are the hidden ones.
 
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -24,20 +23,17 @@ import {
 } from "../state/headerButtons";
 import { setHeaderButtons, useApp } from "../state/store";
 import { HEADER_BUTTONS } from "./ChatView";
-import { Eye, EyeOff, GripVertical, type LucideIcon } from "./icons";
-import { cx, Pill } from "./primitives";
+import { GripVertical, type LucideIcon } from "./icons";
+import { cx, Switch } from "./primitives";
 import { Row } from "./settingsKit";
 
-type List = "shown" | "hidden";
-
-/** The ids a list shows, in order: the store's for Shown, the registry's for Hidden. */
-function idsOf(list: List, shown: readonly HeaderButtonId[]): HeaderButtonId[] {
-  return list === "shown" ? [...shown] : HEADER_BUTTON_IDS.filter((id) => !shown.includes(id));
+/** Every button, in the order the header shows them: the shown ones first, then the rest. */
+function orderOf(shown: readonly HeaderButtonId[]): HeaderButtonId[] {
+  return [...shown, ...HEADER_BUTTON_IDS.filter((id) => !shown.includes(id))];
 }
 
 interface Drag {
   id: HeaderButtonId;
-  from: List;
   x: number;
   y: number;
   left: number;
@@ -45,14 +41,12 @@ interface Drag {
   width: number;
 }
 
-/** Where the pointer would drop the dragged row, and the line to draw for it. */
-interface Drop {
-  list: List;
-  index: number;
-}
-
 /** Return the saved order after a drop without mutating the current order. */
-export function reorderHeaderButtons(shown: readonly HeaderButtonId[], id: HeaderButtonId, target: Drop) {
+export function reorderHeaderButtons(
+  shown: readonly HeaderButtonId[],
+  id: HeaderButtonId,
+  target: { list: "shown" | "hidden"; index: number },
+) {
   const next = shown.filter((item) => item !== id);
   if (target.list === "shown") next.splice(Math.min(Math.max(target.index, 0), next.length), 0, id);
   return next;
@@ -60,13 +54,13 @@ export function reorderHeaderButtons(shown: readonly HeaderButtonId[], id: Heade
 
 export function HeaderButtonsSetting() {
   const shown = useApp((s) => s.headerButtons);
-  const shownList = useRef<HTMLDivElement>(null);
-  const hiddenList = useRef<HTMLDivElement>(null);
-  const [drag, setDrag] = useState<Drag | null>(null);
-  const [drop, setDrop] = useState<Drop | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const preview = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const [drop, setDrop] = useState<{ list: "shown" | "hidden"; index: number } | null>(null);
   const landing = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const order = orderOf(shown);
 
   useEffect(() => {
     const key = (event: globalThis.KeyboardEvent) => {
@@ -84,48 +78,42 @@ export function HeaderButtonsSetting() {
     };
   }, []);
 
-  /** Rows of the Shown list as boxes in the window, without the dragged one. */
-  const shownRows = (except: HeaderButtonId) => {
-    const list = shownList.current;
-    if (!list) return [];
-    return [...list.querySelectorAll<HTMLElement>("[data-header-button]")]
-      .filter((el) => el.dataset.headerButton !== except)
-      .map((el) => {
-        const r = el.getBoundingClientRect();
-        return { top: r.top, height: r.height };
-      });
-  };
-
-  /** The pointer is in a list: between its sides, and within a short reach above and below. */
-  const inside = (el: HTMLElement | null, x: number, y: number) => {
-    if (!el) return false;
-    const r = el.getBoundingClientRect();
-    return x >= r.left && x <= r.right && y >= r.top - 20 && y <= r.bottom + 20;
-  };
-
-  /** Moves `id` to `index` of the Shown list (hiding it when the target is Hidden). */
-  const place = (id: HeaderButtonId, target: Drop) => {
-    setHeaderButtons(reorderHeaderButtons(shown, id, target));
+  /** The boxes of the rows the pointer lands between, without the dragged one. */
+  const rowBoxes = (except: HeaderButtonId) => {
+    const list = listRef.current;
+    if (!list) return { boxes: [], shown: 0 };
+    const rows = [...list.querySelectorAll<HTMLElement>("[data-header-button]")].filter(
+      (row) => row.dataset.headerButton !== except,
+    );
+    return {
+      boxes: rows.map((row) => {
+        const box = row.getBoundingClientRect();
+        return { top: box.top, height: box.height };
+      }),
+      shown: rows.filter((row) => row.dataset.shown === "true").length,
+    };
   };
 
   const onPointerMove = (e: PointerEvent) => {
     if (!drag || landing.current) return;
     setDrag({ ...drag, x: e.clientX, y: e.clientY });
-    // A drag that started in Hidden has nowhere to go but the Shown list: it is
-    // already hidden, and the Hidden list has no order of its own.
-    if (drag.from === "hidden" && inside(hiddenList.current, e.clientX, e.clientY)) {
+    const list = listRef.current;
+    if (!list) return;
+    const box = list.getBoundingClientRect();
+    if (
+      e.clientX < box.left ||
+      e.clientX > box.right ||
+      e.clientY < box.top - 20 ||
+      e.clientY > box.bottom + 20
+    ) {
       setDrop(null);
       return;
     }
-    if (drag.from === "shown" && inside(hiddenList.current, e.clientX, e.clientY)) {
-      setDrop({ list: "hidden", index: 0 });
-      return;
-    }
-    if (!inside(shownList.current, e.clientX, e.clientY)) {
-      setDrop(null);
-      return;
-    }
-    setDrop({ list: "shown", index: insertIndex(shownRows(drag.id), e.clientY) });
+    const { boxes, shown: shownRows } = rowBoxes(drag.id);
+    const index = insertIndex(boxes, e.clientY);
+    // Past the last shown row is where a row goes to be hidden: the shown list keeps its order,
+    // so there is nothing to insert between.
+    setDrop(index < shownRows ? { list: "shown", index } : { list: "hidden", index: 0 });
   };
 
   const endDrag = () => {
@@ -133,7 +121,11 @@ export function HeaderButtonsSetting() {
     setDrop(null);
   };
 
-  const onGripDown = (e: PointerEvent<HTMLElement>, id: HeaderButtonId, from: List) => {
+  const place = (id: HeaderButtonId, target: { list: "shown" | "hidden"; index: number }) => {
+    setHeaderButtons(reorderHeaderButtons(shown, id, target));
+  };
+
+  const onGripDown = (e: PointerEvent<HTMLElement>, id: HeaderButtonId) => {
     if (e.button !== 0) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -142,7 +134,6 @@ export function HeaderButtonsSetting() {
     const box = row.getBoundingClientRect();
     setDrag({
       id,
-      from,
       x: e.clientX,
       y: e.clientY,
       left: box.left - e.clientX,
@@ -153,23 +144,26 @@ export function HeaderButtonsSetting() {
   };
 
   const onGripUp = () => {
-    if (!drag) return;
-    if (!drop) {
+    if (!drag) {
       endDrag();
       return;
     }
+    const target: { list: "shown" | "hidden"; index: number } = drop ?? {
+      list: shown.includes(drag.id) ? "shown" : "hidden",
+      index: shown.indexOf(drag.id),
+    };
     landing.current = true;
-    const target = document.querySelector<HTMLElement>("[data-header-drop-slot='active']");
+    const slot = document.querySelector<HTMLElement>("[data-header-drop-slot='active']");
     const ghost = preview.current;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const finish = () => {
-      place(drag.id, drop);
+      place(drag.id, target);
       landing.current = false;
       endDrag();
     };
-    if (target && ghost && !reduced) {
+    if (slot && ghost && !reduced) {
       const from = ghost.getBoundingClientRect();
-      const to = target.getBoundingClientRect();
+      const to = slot.getBoundingClientRect();
       ghost.animate(
         [
           { transform: "scale(1.03)" },
@@ -181,93 +175,41 @@ export function HeaderButtonsSetting() {
     } else finish();
   };
 
-  const onKeyDown = (e: KeyboardEvent, id: HeaderButtonId, list: List) => {
+  const onKeyDown = (e: KeyboardEvent, id: HeaderButtonId) => {
     if (!e.altKey) return;
     const delta = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
-    if (!delta || list !== "shown") return;
+    if (!delta) return;
     e.preventDefault();
     const from = shown.indexOf(id);
+    if (from < 0) return;
     const to = from + delta;
-    if (from < 0 || to < 0 || to >= shown.length) return;
+    if (to < 0 || to >= shown.length) return;
     const next = [...shown];
     next.splice(from, 1);
     next.splice(to, 0, id);
     setHeaderButtons(next);
   };
 
-  const column = (which: List) => {
-    const ids = idsOf(which, shown);
-    const others = ids.filter((id) => id !== drag?.id);
-    const hiddenIndex = drag
-      ? others.filter((id) => HEADER_BUTTON_IDS.indexOf(id) < HEADER_BUTTON_IDS.indexOf(drag.id)).length
-      : 0;
-    const slotIndex = drop?.list === which ? (which === "shown" ? drop.index : hiddenIndex) : -1;
-    const gap = (index: number) => (
-      <div
-        key={`slot-${index}`}
-        data-header-drop-slot={slotIndex === index ? "active" : undefined}
-        aria-hidden
-        className={cx(
-          "overflow-hidden motion-safe:transition-[height] motion-safe:duration-150",
-          slotIndex === index ? "h-9" : "h-0",
-        )}
-      >
-        <div className="h-full rounded-md bg-accent/10 ring-1 ring-inset ring-accent/50" />
-      </div>
-    );
-    const body = (
-      <div
-        ref={which === "shown" ? shownList : hiddenList}
-        role="list"
-        aria-label={which === "shown" ? "Buttons shown in the header" : "Buttons hidden from the header"}
-        className={cx(
-          "relative flex flex-col rounded-lg p-1",
-          which === "hidden" && drop?.list === "hidden" ? "bg-accent/10" : "bg-fill-subtle/50",
-        )}
-      >
-        {ids.map((id, index) => (
-          <div key={id}>
-            {id !== drag?.id && gap(ids.slice(0, index).filter((item) => item !== drag?.id).length)}
-            <HeaderButtonRow
-              id={id}
-              list={which}
-              dragging={drag?.id === id}
-              onGripDown={onGripDown}
-              onGripUp={onGripUp}
-              onGripMove={onPointerMove}
-              onGripCancel={() => {
-                if (!landing.current) endDrag();
-              }}
-              onKeyDown={onKeyDown}
-              onToggle={() =>
-                which === "shown"
-                  ? setHeaderButtons(shown.filter((x) => x !== id))
-                  : place(id, { list: "shown", index: shown.length })
-              }
-            />
-          </div>
-        ))}
-        {gap(others.length)}
-        {ids.length === 0 && (
-          <p className="px-2 py-2 text-callout text-fg-faint">
-            {which === "shown"
-              ? "Every button is hidden: the header shows only its title."
-              : "Every button is in the header."}
-          </p>
-        )}
-      </div>
-    );
-    return (
-      <div className="flex min-w-0 flex-col gap-1.5">
-        <h3 className="px-1 font-medium text-caption text-fg-faint">
-          {which === "shown" ? "Shown" : "Hidden"}
-          <span className="px-1 text-fg-faint/70">·</span>
-          <span className="tabular">{ids.length}</span>
-        </h3>
-        {body}
-      </div>
-    );
+  const toggle = (id: HeaderButtonId, on: boolean) => {
+    if (on) place(id, { list: "shown", index: shown.length });
+    else setHeaderButtons(shown.filter((item) => item !== id));
   };
+
+  const slotIndex = drop ? (drop.list === "shown" ? drop.index : shown.length) : -1;
+  const rows = order.filter((id) => id !== drag?.id);
+  const gap = (index: number) => (
+    <div
+      key={`slot-${index}`}
+      data-header-drop-slot={slotIndex === index ? "active" : undefined}
+      aria-hidden
+      className={cx(
+        "overflow-hidden motion-safe:transition-[height] motion-safe:duration-150",
+        slotIndex === index ? "h-9" : "h-0",
+      )}
+    >
+      <div className="h-full rounded-md bg-accent/10 ring-1 ring-inset ring-accent/50" />
+    </div>
+  );
 
   return (
     <>
@@ -279,13 +221,39 @@ export function HeaderButtonsSetting() {
             : () => setHeaderButtons([...DEFAULT_HEADER_BUTTONS])
         }
         subtitle="Which buttons the thread header shows, and in what order."
-        hint="A button with nothing to show (no plan, no pull requests) stays out of the way."
         status={`Drag a row to move it, or press ${formatBinding("alt+up")} or ${formatBinding("alt+down")}.`}
       />
       <div className="@container px-4 pt-3 pb-4">
-        <div className="grid grid-cols-1 gap-4 @min-[34rem]:grid-cols-2">
-          {column("shown")}
-          {column("hidden")}
+        <div
+          ref={listRef}
+          role="list"
+          aria-label="Buttons in the thread header"
+          className="relative flex flex-col rounded-lg bg-fill-subtle/50 p-1"
+        >
+          {rows.map((id, index) => (
+            <div key={id}>
+              {gap(index)}
+              <HeaderButtonRow
+                id={id}
+                shown={shown.includes(id)}
+                dragging={false}
+                onGripDown={onGripDown}
+                onGripMove={onPointerMove}
+                onGripUp={onGripUp}
+                onGripCancel={() => {
+                  if (!landing.current) endDrag();
+                }}
+                onKeyDown={onKeyDown}
+                onToggle={toggle}
+              />
+            </div>
+          ))}
+          {gap(rows.length)}
+          {shown.length === 0 && (
+            <p className="px-2 py-2 text-callout text-fg-faint">
+              Every button is off: the header shows only its title.
+            </p>
+          )}
         </div>
       </div>
       {drag &&
@@ -305,7 +273,7 @@ export function HeaderButtonsSetting() {
               <Icon size={14} className="shrink-0 text-fg-muted" />
               <span className="min-w-0 flex-1 truncate">{entry.label}</span>
               <span className="px-2 text-caption text-fg-muted">
-                {drag.from === "shown" ? "Hide" : "Show"}
+                {drop?.list === "hidden" ? "Hide" : "Show"}
               </span>
             </div>,
             document.body,
@@ -317,7 +285,7 @@ export function HeaderButtonsSetting() {
 
 function HeaderButtonRow({
   id,
-  list,
+  shown,
   dragging,
   onGripDown,
   onGripMove,
@@ -327,14 +295,14 @@ function HeaderButtonRow({
   onToggle,
 }: {
   id: HeaderButtonId;
-  list: List;
+  shown: boolean;
   dragging: boolean;
-  onGripDown: (e: PointerEvent<HTMLElement>, id: HeaderButtonId, from: List) => void;
+  onGripDown: (e: PointerEvent<HTMLElement>, id: HeaderButtonId) => void;
   onGripMove: (e: PointerEvent) => void;
   onGripUp: (e: PointerEvent<HTMLElement>) => void;
   onGripCancel: () => void;
-  onKeyDown: (e: KeyboardEvent, id: HeaderButtonId, list: List) => void;
-  onToggle: () => void;
+  onKeyDown: (e: KeyboardEvent, id: HeaderButtonId) => void;
+  onToggle: (id: HeaderButtonId, on: boolean) => void;
 }) {
   const entry = HEADER_BUTTONS[id];
   const Icon: LucideIcon = entry.icon;
@@ -342,9 +310,10 @@ function HeaderButtonRow({
     <div
       role="listitem"
       data-header-button={id}
+      data-shown={shown ? "true" : "false"}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: the row takes ⌥↑/⌥↓ to reorder, so it has to hold focus
       tabIndex={0}
-      onKeyDown={(e) => onKeyDown(e, id, list)}
+      onKeyDown={(e) => onKeyDown(e, id)}
       className={cx(
         "flex h-9 items-center gap-2 rounded-md px-1.5 text-body hover:bg-fill",
         dragging && "bg-fill-strong opacity-30",
@@ -352,7 +321,7 @@ function HeaderButtonRow({
     >
       <span
         aria-hidden
-        onPointerDown={(e) => onGripDown(e, id, list)}
+        onPointerDown={(e) => onGripDown(e, id)}
         onPointerMove={onGripMove}
         onPointerUp={onGripUp}
         onPointerCancel={onGripCancel}
@@ -362,16 +331,12 @@ function HeaderButtonRow({
         <GripVertical size={13} />
       </span>
       <Icon size={14} className="shrink-0 text-fg-muted" />
-      <span className="min-w-0 flex-1 truncate">{entry.label}</span>
-      <Pill
-        size="sm"
-        quiet
-        aria-label={`${list === "shown" ? "Hide" : "Show"} ${entry.label}`}
-        onClick={onToggle}
-      >
-        {list === "shown" ? <EyeOff size={12} /> : <Eye size={12} />}
-        {list === "shown" ? "Hide" : "Show"}
-      </Pill>
+      <span className={cx("min-w-0 flex-1 truncate", !shown && "text-fg-muted")}>{entry.label}</span>
+      <Switch
+        label={`Show ${entry.label} in the thread header`}
+        checked={shown}
+        onChange={(on) => onToggle(id, on)}
+      />
     </div>
   );
 }

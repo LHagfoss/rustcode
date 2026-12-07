@@ -20,6 +20,7 @@ import {
   pullErrorTitle,
 } from "../acp/rustcode";
 import { Method } from "../acp/types";
+import { requestOn } from "./hostMachines";
 import { errorText, request, toast } from "./store";
 
 /** The four lists the panel draws. */
@@ -100,10 +101,38 @@ interface SummaryEntry {
   readAt: number;
 }
 
-/** How the store reaches the engine, or a test's answers with its own timing. */
-export type PullReader = (method: string, params: JsonObject, timeoutMs?: number) => Promise<Json>;
+/** How the store reaches the engine (`host`'s for a paired computer), or a test's answers with its own timing. */
+export type PullReader = (
+  method: string,
+  params: JsonObject,
+  timeoutMs?: number,
+  host?: string,
+) => Promise<Json>;
 
-let read: PullReader = (method, params, timeoutMs) => request(method, params, timeoutMs);
+let read: PullReader = (method, params, timeoutMs, host) =>
+  host ? requestOn(host, method, params, timeoutMs ?? 60_000) : request(method, params, timeoutMs);
+
+const MACHINE_MARK = "\u0001";
+
+/**
+ * The folder a pull read names, with the paired computer it is on in front: `gh` runs where the
+ * folder is, and the same path on two machines is two keys.
+ */
+export function pullScope(host: string | undefined, cwd: string | undefined): string | undefined {
+  if (!cwd) return undefined;
+  return host ? `${host}${MACHINE_MARK}${cwd}` : cwd;
+}
+
+/** The machine and the folder a scope from {@link pullScope} names. */
+export function splitPullScope(scope: string): { host: string; cwd: string } {
+  const mark = scope.indexOf(MACHINE_MARK);
+  return mark < 0 ? { host: "", cwd: scope } : { host: scope.slice(0, mark), cwd: scope.slice(mark + 1) };
+}
+
+function readIn(scope: string, method: string, params: JsonObject): Promise<Json> {
+  const at = splitPullScope(scope);
+  return read(method, { ...params, cwd: at.cwd }, 60_000, at.host || undefined);
+}
 
 /** Points the store at another reader: the tests' answers, which they time themselves. */
 export function setPullReader(reader: PullReader): void {
@@ -323,7 +352,7 @@ export function readPullList(
     return Promise.resolve();
   }
   return start(key, (token) =>
-    read(Method.pulls, { cwd, state, limit }, 60_000).then(
+    readIn(cwd, Method.pulls, { state, limit }).then(
       (result) => {
         const error = parsePullError(result);
         if (error) return void failRead(key, token, error, options.force);
@@ -369,7 +398,7 @@ export function readPullDetail(cwd: string, number: number, options: PullReadOpt
     return Promise.resolve();
   }
   return start(key, (token) =>
-    read(Method.pullView, { cwd, number }, 60_000).then(
+    readIn(cwd, Method.pullView, { number }).then(
       (result) => {
         const error = parsePullError(result);
         if (error) return void failRead(key, token, error, options.force);
@@ -407,7 +436,7 @@ export function readPullDiff(cwd: string, number: number, options: PullReadOptio
     return Promise.resolve();
   }
   return start(key, (token) =>
-    read(Method.pullDiff, { cwd, number }, 60_000).then(
+    readIn(cwd, Method.pullDiff, { number }).then(
       (result) => {
         const error = parsePullError(result);
         if (error) return void failRead(key, token, error, options.force);

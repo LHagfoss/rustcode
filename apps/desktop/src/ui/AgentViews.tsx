@@ -32,6 +32,7 @@ import {
   relativeAge,
   stepLabel,
   stripHarnessMarkup,
+  subagentAnswerUnfolds,
   subagentOf,
   subagentTitle,
   type TranscriptItem,
@@ -131,9 +132,11 @@ function firstLine(text: string | null | undefined): string | undefined {
   return answerPreview(text);
 }
 
-/** What a hover on an agent row says: what it was asked, in full, what it is to
+const AGENT_TIP_EVENTS = 4;
+
+/** What a hover on an agent row says: what it was asked, what it is to
  * this thread, how it goes and for how long, and what runs it. A delegate's tip
- * also lists what happened to the link, oldest first, each with its age. */
+ * also lists its most recent link events, each with its age. */
 export function AgentTip({
   title,
   meta,
@@ -160,10 +163,12 @@ export function AgentTip({
 }) {
   const asked = task?.trim();
   const now = Date.now();
+  const recentEvents = events && events.length > AGENT_TIP_EVENTS ? events.slice(-AGENT_TIP_EVENTS) : events;
+  const earlierEvents = events ? events.length - (recentEvents?.length ?? 0) : 0;
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="font-medium">{title}</span>
-      {meta && <span className="text-fg-muted">{meta}</span>}
+      <span className="truncate font-medium">{title}</span>
+      {meta && <span className="truncate text-fg-muted">{meta}</span>}
       {(relationship || state || status || elapsed) && (
         <span className="flex items-center gap-1.5 text-fg-faint">
           {relationship && <span>{relationship}</span>}
@@ -186,11 +191,12 @@ export function AgentTip({
           {elapsed && <span className="ml-auto tabular">{elapsed}</span>}
         </span>
       )}
-      {events && events.length > 0 && (
+      {recentEvents && recentEvents.length > 0 && (
         <div className="mt-1 flex flex-col gap-[3px] border-border/60 border-t pt-1">
-          {events.map((event, i) => (
+          {earlierEvents > 0 && <span className="text-caption text-fg-faint">+{earlierEvents} earlier</span>}
+          {recentEvents.map((event, i) => (
             <span key={`${event.kind}-${event.at}`} className="flex items-baseline gap-3">
-              <span className={i === events.length - 1 ? "font-medium text-fg-muted" : undefined}>
+              <span className={cx("truncate", i === recentEvents.length - 1 && "font-medium text-fg-muted")}>
                 {linkEventText(event)}
               </span>
               <span className="ml-auto shrink-0 text-fg-faint tabular">{relativeAge(event.at, now)}</span>
@@ -199,11 +205,17 @@ export function AgentTip({
         </div>
       )}
       {asked && asked !== title.trim() && (
-        <span className="mt-0.5 line-clamp-6 break-words whitespace-pre-wrap text-fg-muted">{asked}</span>
+        <span className="mt-0.5 line-clamp-3 break-words whitespace-pre-wrap text-fg-muted">{asked}</span>
       )}
     </div>
   );
 }
+
+/**
+ * A row control that rests invisible and fades in on hover or keyboard focus without shifting layout.
+ */
+const HOVER_REVEAL =
+  "mr-1 flex size-[22px] shrink-0 items-center justify-center rounded-sm text-fg-faint opacity-0 transition-opacity duration-100 hover:bg-fill hover:text-fg group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100";
 
 /**
  * Every agent row, one shape: subagents, the threads this one delegated to, and
@@ -311,7 +323,12 @@ export function AgentRow({
     </>
   );
   return (
-    <div className="group flex w-full min-w-0 items-center">
+    <div
+      className={cx(
+        "group flex w-full min-w-0 items-center rounded-lg",
+        onClick !== undefined && "hover:bg-fill-subtle has-[:active]:bg-fill",
+      )}
+    >
       <Tooltip label={tooltip}>
         {onClick === undefined ? (
           // A row that only states something is a named, non-focusable group: no roleless tab stop,
@@ -325,7 +342,7 @@ export function AgentRow({
             aria-label={label}
             aria-expanded={expanded}
             onClick={onClick}
-            className={cx(rowClass, "hover:bg-fill-subtle")}
+            className={rowClass}
           >
             {body}
           </button>
@@ -335,7 +352,7 @@ export function AgentRow({
           right padding, so they read as the row's tail rather than two islands at the card's edge.
           The arrow is a control like the one beside it, never a mark that ignores a press. */}
       {(chevron || action) && (
-        <span className="flex shrink-0 items-center justify-end gap-1 pr-0.5">
+        <span className="flex shrink-0 items-center justify-end">
           {chevron && onClick !== undefined && (
             <Tooltip label={chevronWord}>
               <button
@@ -343,7 +360,7 @@ export function AgentRow({
                 aria-label={chevronWord}
                 aria-expanded={expanded}
                 onClick={onClick}
-                className="flex size-[22px] shrink-0 items-center justify-center rounded-sm text-fg-faint hover:bg-fill hover:text-fg active:bg-fill-strong"
+                className="mr-1 flex size-[22px] shrink-0 items-center justify-center rounded-sm text-fg-faint hover:bg-fill hover:text-fg active:bg-fill-strong"
               >
                 <ChevronRight
                   size={14}
@@ -462,7 +479,7 @@ export function ThreadAgentRow({
                 type="button"
                 aria-label={`Show ${title} beside this thread`}
                 onClick={() => peekThread(link.target)}
-                className="flex size-[22px] shrink-0 items-center justify-center rounded-sm text-fg-faint opacity-0 hover:bg-fill hover:text-fg group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
+                className={HOVER_REVEAL}
               >
                 <PanelRight size={12} />
               </button>
@@ -570,9 +587,15 @@ export function SubagentRow({
           {!loadingSteps && steps.length === 0 && !output && (
             <span className="text-caption text-fg-faint">No steps recorded.</span>
           )}
-          {output && !running && output.includes("\n") && (
-            <div className="mt-1.5 max-h-64 overflow-y-auto rounded-lg bg-fill-subtle p-2">
-              <Markdown text={output} className="text-callout" />
+          {!running && subagentAnswerUnfolds(output, steps.length, firstLine(output)) && (
+            <div
+              className={cx(
+                "max-h-64 overflow-y-auto rounded-lg bg-fill-subtle p-2",
+                steps.length > 0 && "mt-1.5",
+                failed && "text-danger",
+              )}
+            >
+              <Markdown text={output ?? ""} className="text-callout" />
             </div>
           )}
         </div>
@@ -781,7 +804,7 @@ function RemoveLink({ link }: { link: Link }) {
         type="button"
         aria-label={`Remove ${link.targetTitle}`}
         onClick={() => dismissLink(link.id)}
-        className="flex size-[22px] shrink-0 items-center justify-center rounded-sm text-fg-faint opacity-0 hover:bg-fill hover:text-fg group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
+        className={HOVER_REVEAL}
       >
         <X size={12} strokeWidth={2.5} />
       </button>
@@ -811,7 +834,8 @@ export function StartedThreadsRow({
   const row = (link: Link) => (
     <ThreadAgentRow key={link.id} link={link} action={<RemoveLink link={link} />} />
   );
-  if (settled.length === 1) return row(settled[0]!.link);
+  if (settled.length === 1)
+    return <div className="my-1 rounded-xl bg-surface p-1">{row(settled[0]!.link)}</div>;
   const counts = linkCounts(settled.map((s) => s.state));
   const groupState: AgentState = counts.working
     ? "working"

@@ -15,7 +15,7 @@
 // read covers both so a sparkline and the daily chart have their days, and the
 // breakdown's bar and table share the model rows.
 
-import { Fragment, type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import {
   parseUsageReport,
   type UsageReport,
@@ -24,10 +24,10 @@ import {
   windowTitle,
 } from "../acp/rustcode";
 import { type Harness, Method } from "../acp/types";
-import { modelTitle } from "../lib/modelNames";
 import { count } from "../lib/plural";
 import { useClock } from "../lib/useNow";
-import { type MachineScope, mergeUsageReports, scopeHosts } from "../state/fleetUsage";
+import { coverageLine, type MachineScope, mergeUsageReports, scopeHosts } from "../state/fleetUsage";
+import { useMachines } from "../state/machines";
 import {
   dailySeries,
   previousRows,
@@ -37,6 +37,7 @@ import {
   statsRange,
   sumRows,
   trend,
+  utcOffsetMinutes,
 } from "../state/period";
 import { type CostTotals, costLine, costOfRows, formatCost, PRICE_DATE } from "../state/pricing";
 import {
@@ -49,10 +50,12 @@ import {
 } from "../state/statistics";
 import { openSettings, useApp } from "../state/store";
 import { formatTokens as compactTokens, relativeAge } from "../state/thread";
-import { PlanWindow } from "./ComposerUsage";
+import { useHiddenModels } from "../state/usagePrefs";
+import { ActivityProfile } from "./ActivityProfile";
+import { costExact, costNote, costValue, exact, tokensLabel } from "./costText";
 import { HarnessIcon } from "./HarnessIcon";
 import { ChevronRight } from "./icons";
-import { cx, Skeleton, Spinner, Tooltip } from "./primitives";
+import { Skeleton, Spinner, Tooltip } from "./primitives";
 import {
   ChartSkeleton,
   CostShare,
@@ -60,15 +63,13 @@ import {
   type DailyMetric,
   type HarnessShare,
   Tile,
-  useGlide,
 } from "./StatisticsCharts";
 import { Action, Chip, Choice, Group, Loading, Row, SectionTitle, useEngineData } from "./settingsKit";
+import { PlanWindow } from "./ThreadUsage";
+import { UsageTable } from "./UsageTable";
 
 /** How many top-level threads the page draws before Show all. */
 const THREAD_LIMIT = 10;
-
-/** The cost table's token columns that step out when its card is narrow. */
-const NARROW_COLUMN = "@max-[36rem]/usage:hidden";
 
 const DEFAULT_PERIOD: StatsPeriod = "30d";
 
@@ -78,17 +79,22 @@ const costsOf = costOfRows;
 /** A row's best known cost, or -1 so an unknown row ranks after every known one. */
 const rankOf = (cost: CostTotals | undefined): number => cost?.usd ?? -1;
 
+const hasCostToReview = (cost: CostTotals): boolean => cost.usd !== 0 || cost.unknownTurns > 0;
+
 /** Harnesses and their models by cost, costliest first: the bar and the table share this order. */
 function rankGroups(groups: HarnessTotal[], costs: Map<string, CostTotals>): HarnessTotal[] {
   return groups
+    .filter((group) => hasCostToReview(group.cost))
     .map((group) => ({
       ...group,
-      models: [...group.models].sort(
-        (one, other) =>
-          rankOf(other.cost) - rankOf(one.cost) ||
-          usedTokens(other.totals) - usedTokens(one.totals) ||
-          one.model.localeCompare(other.model),
-      ),
+      models: group.models
+        .filter((model) => hasCostToReview(model.cost))
+        .sort(
+          (one, other) =>
+            rankOf(other.cost) - rankOf(one.cost) ||
+            usedTokens(other.totals) - usedTokens(one.totals) ||
+            one.model.localeCompare(other.model),
+        ),
     }))
     .sort(
       (one, other) =>
@@ -99,8 +105,14 @@ function rankGroups(groups: HarnessTotal[], costs: Map<string, CostTotals>): Har
 }
 
 /** Each machine's report as one, for "All machines" (`state/fleetUsage.ts`). */
-const combineReports = (parts: { host: string; data: UsageReport }[]): UsageReport =>
-  mergeUsageReports(parts.map(({ host, data }) => ({ host, report: data })));
+const combineReports = (
+  parts: { host: string; data: UsageReport }[],
+  missing: { host: string; reason: string }[],
+): UsageReport =>
+  mergeUsageReports(
+    parts.map(({ host, data }) => ({ host, report: data })),
+    missing,
+  );
 
 /** The period's models by harness, the cost of each harness, and its models ordered by cost. */
 function useUsage(rows: UsageRow[] | undefined) {
@@ -118,6 +130,7 @@ export function StatisticsPage() {
   const [period, setPeriod] = useState<StatsPeriod>(DEFAULT_PERIOD);
   const [metric, setMetric] = useState<DailyMetric>("turns");
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+  const [hiddenModels, setHiddenModels] = useHiddenModels();
   const [hovered, setHovered] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -127,21 +140,27 @@ export function StatisticsPage() {
   const [scope, setScope] = useState<MachineScope>("all");
   const connected = useApp((s) => s.connectedHosts);
   const machineNames = useApp((s) => s.machineNames);
+  const paired = useMachines((s) => s.machines);
   const hosts = useMemo(() => scopeHosts(scope, connected), [scope, connected]);
   const fleet = { hosts, combine: combineReports };
+  const offset = utcOffsetMinutes();
 
   // The period, and the same-length period before it, each read on its own so
   // their totals are the store's own sums rather than a page slicing.
   const current = useEngineData(
     Method.dataUsage,
     parseUsageReport,
-    { groupBy: "model", ...(range.since ? { since: range.since } : {}) },
+    { groupBy: "model", utcOffsetMinutes: offset, ...(range.since ? { since: range.since } : {}) },
     fleet,
   );
   const before = useEngineData(
     Method.dataUsage,
     parseUsageReport,
-    { groupBy: "model", ...(range.previousSince ? { since: range.previousSince } : {}) },
+    {
+      groupBy: "model",
+      utcOffsetMinutes: offset,
+      ...(range.previousSince ? { since: range.previousSince } : {}),
+    },
     { skip: period === "all", ...fleet },
   );
   // One day read covers both periods: the sparklines and the daily chart draw
@@ -150,10 +169,34 @@ export function StatisticsPage() {
   const days = useEngineData(
     Method.dataUsage,
     parseUsageReport,
-    { groupBy: "day", ...(range.previousSince ? { since: range.previousSince } : {}) },
+    {
+      groupBy: "day",
+      utcOffsetMinutes: offset,
+      ...(range.previousSince ? { since: range.previousSince } : {}),
+    },
     fleet,
   );
   const threads = useEngineData(Method.dataUsage, parseUsageReport, { groupBy: "thread" }, fleet);
+  const lifetime = useEngineData(
+    Method.dataUsage,
+    parseUsageReport,
+    { groupBy: "day", utcOffsetMinutes: offset },
+    fleet,
+  );
+
+  const scopeMachines = useMemo(
+    () =>
+      (scope === "all" ? paired.map((machine) => machine.id) : [scope]).filter(
+        (host): host is string => !!host,
+      ),
+    [scope, paired],
+  );
+  const coverage = coverageLine({
+    covered: current.data?.coverage?.covered ?? hosts,
+    missing: current.data?.coverage?.missing ?? [],
+    paired: scopeMachines,
+    name: (host) => machineNames[host] ?? host,
+  });
 
   const sessions = useApp((s) => s.sessions);
   const sessionsCapped = useApp((s) => s.sessionsCapped);
@@ -196,7 +239,13 @@ export function StatisticsPage() {
   const refresh = async () => {
     setRefreshing(true);
     try {
-      await Promise.all([current.reload(), before.reload(), days.reload(), threads.reload()]);
+      await Promise.all([
+        current.reload(),
+        before.reload(),
+        days.reload(),
+        threads.reload(),
+        lifetime.reload(),
+      ]);
     } finally {
       setRefreshing(false);
     }
@@ -219,6 +268,7 @@ export function StatisticsPage() {
   const previousEmpty = previousTotals?.turns === 0;
   const beforeCost = previousEmpty ? 0 : beforeCostTotals?.usd;
   const beforeTokens = previousEmpty ? 0 : previousTotals ? used(previousTotals) : undefined;
+  const pointDays = points.map((point) => point.day);
   const activeDays = points.filter((point) => point.turns > 0).length;
   const beforeActiveDays = beforePoints.filter((point) => point.turns > 0).length;
   const change = (now?: number, was?: number) => (period === "all" ? undefined : trend(now, was));
@@ -227,35 +277,37 @@ export function StatisticsPage() {
 
   return (
     <>
+      <ActivityProfile report={lifetime.data} error={lifetime.error} />
       <section className="mb-6 scroll-mt-5" data-setting="Totals">
         <SectionTitle
           title="Totals"
           action={
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              {connected.length > 0 && (
-                <Choice<MachineScope>
-                  label="Machines"
-                  value={connected.includes(scope) || scope === "" ? scope : "all"}
-                  options={[
-                    { value: "all", label: "All machines" },
-                    { value: "", label: "This computer" },
-                    ...connected.map((host) => ({ value: host, label: machineNames[host] ?? host })),
-                  ]}
-                  onChange={setScope}
-                />
-              )}
-              <Choice<StatsPeriod>
-                label="Period"
-                value={period}
-                options={STATS_PERIODS.map((one) => ({ value: one.value, label: one.label }))}
-                onChange={setPeriod}
-              />
-              <Action onClick={() => void refresh()} disabled={refreshing}>
-                {refreshing ? <Spinner size={12} /> : null} Refresh
-              </Action>
-            </div>
+            <Action onClick={() => void refresh()} disabled={refreshing}>
+              {refreshing ? <Spinner size={12} /> : null} Refresh
+            </Action>
           }
         />
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <Choice<StatsPeriod>
+            label="Period"
+            value={period}
+            options={STATS_PERIODS.map((one) => ({ value: one.value, label: one.label }))}
+            onChange={setPeriod}
+          />
+          {(connected.length > 0 || paired.length > 0) && (
+            <Choice<MachineScope>
+              label="Machines"
+              value={connected.includes(scope) || scope === "" ? scope : "all"}
+              options={[
+                { value: "all", label: "All machines" },
+                { value: "", label: "This computer" },
+                ...connected.map((host) => ({ value: host, label: machineNames[host] ?? host })),
+              ]}
+              onChange={setScope}
+            />
+          )}
+        </div>
+        {coverage && <p className="mb-3 max-w-[70ch] px-4 text-caption text-fg-muted">{coverage}</p>}
         <div className="grid grid-cols-2 gap-3 @min-[44rem]:grid-cols-4">
           <Tile
             label="Cost"
@@ -266,6 +318,8 @@ export function StatisticsPage() {
             compare={compare}
             series={points.map((point) => point.cost)}
             seriesLabel="Reported cost per day; estimates are not in the line"
+            days={pointDays}
+            formatPoint={(usd) => (usd === undefined ? "no cost reported" : `${formatCost(usd)} reported`)}
           />
           <Tile
             label="Tokens"
@@ -276,6 +330,10 @@ export function StatisticsPage() {
             compare={compare}
             series={points.map((point) => point.tokens)}
             seriesLabel="Input and output tokens per day"
+            days={pointDays}
+            formatPoint={(tokens) =>
+              tokens === undefined ? "no tokens reported" : `${tokensLabel(tokens)} tokens`
+            }
           />
           <Tile
             label="Turns"
@@ -284,12 +342,14 @@ export function StatisticsPage() {
             note={
               totals.turnsWithoutAnyTokens > 0
                 ? `${count(totals.turnsWithoutAnyTokens, "turn")} with missing counts`
-                : `${count(totals.turns, "turn")} recorded`
+                : undefined
             }
             trend={change(totals.turns, previousTotals?.turns)}
             compare={compare}
             series={points.map((point) => point.turns)}
             seriesLabel="Turns per day"
+            days={pointDays}
+            formatPoint={(turns) => count(turns ?? 0, "turn")}
           />
           <Tile
             label="Active days"
@@ -300,9 +360,11 @@ export function StatisticsPage() {
             compare={compare}
             series={points.map((point) => (point.turns > 0 ? 1 : 0))}
             seriesLabel="Days with a turn, one mark each"
+            days={pointDays}
+            formatPoint={(active) => (active ? "active" : "no turns")}
           />
         </div>
-        <div className="mt-2 max-w-[70ch] px-3 text-caption text-fg-faint sm:px-4">
+        <div className="mt-2 max-w-[70ch] px-3 text-caption text-fg-muted sm:px-4">
           <UsageFootnote
             totals={totals}
             cost={usage.total}
@@ -316,9 +378,17 @@ export function StatisticsPage() {
 
       <Group
         title="Daily activity"
-        action={days.data?.truncated ? <Chip tone="warn">Day read capped</Chip> : undefined}
-        footer="One bar a day, in UTC."
-        hint="Cost is what harnesses reported that day; the tiles add a list-price estimate where none was reported."
+        action={
+          days.data?.truncated ? (
+            <Tooltip label="The day read stopped at its row cap, so the earliest days may be missing">
+              <span>
+                <Chip tone="warn">Day read capped</Chip>
+              </span>
+            </Tooltip>
+          ) : undefined
+        }
+        footer="One bar a day, by this computer's clock."
+        hint="Daily cost uses reported values. Dates follow the machine’s local clock."
       >
         {!days.data ? (
           <ChartSkeleton />
@@ -352,8 +422,14 @@ export function StatisticsPage() {
       {usage.groups.length > 0 && (
         <Group
           title="Cost by harness and model"
-          footer={`≈ marks an estimate at API list prices on ${PRICE_DATE}.`}
-          hint="The bar is each harness's share of the period's cost; picking a name in the legend takes it off the bar. A row with neither number has no bar."
+          footer={
+            <span className="block">
+              ≈ marks an estimate at API list prices on {PRICE_DATE}; a model the prices do not list is
+              estimated at the nearest version of its tier and says which. A hidden model still counts here
+              and in the totals.
+            </span>
+          }
+          hint="Select a harness in the legend to toggle its share of spend. A harness shows its four costliest models; the rest wait behind one line. Hide a model with the eye beside it."
         >
           {usage.ranked.some((group) => rankOf(usage.costs.get(group.harness)) > 0) ? (
             <CostShare
@@ -371,20 +447,20 @@ export function StatisticsPage() {
               onHover={setHovered}
               formatCost={formatCost}
             />
-          ) : (
-            <Row
-              title="No cost to compare"
-              subtitle="No model this period reported a cost or has a list price."
+          ) : null}
+          {usage.ranked.length > 0 ? (
+            <UsageTable
+              groups={usage.ranked}
+              names={names}
+              costs={usage.costs}
+              hovered={hovered}
+              onHover={setHovered}
+              hidden={hiddenModels}
+              onHidden={setHiddenModels}
             />
+          ) : (
+            <Row title="No spend in this period" />
           )}
-          <UsageTable
-            groups={usage.ranked}
-            names={names}
-            costs={usage.costs}
-            hovered={hovered}
-            hidden={hidden}
-            onHover={setHovered}
-          />
         </Group>
       )}
 
@@ -437,277 +513,9 @@ function sharesOf(
   });
 }
 
-function tokensLabel(count: number | undefined): string {
-  return count === undefined ? "—" : compactTokens(count);
-}
-
-const exactUsd = (usd: number): string => `$${usd.toFixed(4)}`;
-
-/** A total's headline: ≈ when any part is estimated, `unknown` when nothing is. */
-function costValue(cost: CostTotals): string {
-  if (cost.usd === undefined) return "unknown";
-  return `${cost.estimatedUsd !== undefined ? "≈" : ""}${formatCost(cost.usd)}`;
-}
-
-/** The reported and estimated parts, and what the total leaves out. */
-function costNote(cost: CostTotals): string {
-  const parts: string[] = [];
-  if (cost.reportedUsd !== undefined) parts.push(`${formatCost(cost.reportedUsd)} reported`);
-  if (cost.estimatedUsd !== undefined) parts.push(`${formatCost(cost.estimatedUsd)} est.`);
-  if (cost.unknownTurns > 0) parts.push(`${count(cost.unknownTurns, "turn")} unknown`);
-  return parts.length ? parts.join(" · ") : "nothing reported or priced";
-}
-
-/** The exact breakdown, and the caveat that a list price is not a bill. */
-function costExact(cost: CostTotals): string {
-  if (cost.usd === undefined) {
-    return "No turn reported a cost and no row could be priced at list prices";
-  }
-  const parts = [
-    cost.reportedUsd !== undefined ? `${exactUsd(cost.reportedUsd)} reported` : "",
-    cost.estimatedUsd !== undefined ? `${exactUsd(cost.estimatedUsd)} estimated` : "",
-  ].filter(Boolean);
-  const left = cost.unknownTurns > 0 ? `; ${cost.unknownTurns} turns reported no cost of their own` : "";
-  return `${exactUsd(cost.usd)} USD: ${parts.join(" + ")}${left}. Estimates use API list prices on ${PRICE_DATE}, which is not necessarily what a subscription bills`;
-}
-
-/** A single row's value: ≈ for an estimate, `unknown` when neither number exists. */
-
-/** The exact count of a token, for a cell's tooltip. */
-const exact = (count: number | undefined) =>
-  count === undefined ? "None reported" : count.toLocaleString("en-US");
-
 /** A thread's input + output, or absent when neither was reported. */
 function used(totals: UsageTotals): number | undefined {
   return totals.input === undefined && totals.output === undefined ? undefined : usedTokens(totals);
-}
-
-function UsageTable({
-  groups,
-  names,
-  costs,
-  hovered,
-  hidden,
-  onHover,
-}: {
-  groups: HarnessTotal[];
-  names: Map<string, string>;
-  costs: Map<string, CostTotals>;
-  hovered: string | null;
-  hidden: ReadonlySet<string>;
-  onHover: (harness: string | null) => void;
-}) {
-  // Rows glide when the period changes the ranking: the order is the key.
-  const order = groups
-    .map((group) => `${group.harness}(${group.models.map((model) => model.model).join(",")})`)
-    .join("|");
-  const body = useGlide<HTMLTableSectionElement>(order);
-  // On a touch pointer there is no hover to link a row to its segment.
-  const [touch, setTouch] = useState(false);
-  useEffect(() => {
-    if (typeof window.matchMedia !== "function") return;
-    const media = window.matchMedia("(pointer: coarse)");
-    setTouch(media.matches);
-    const listen = () => setTouch(media.matches);
-    media.addEventListener("change", listen);
-    return () => media.removeEventListener("change", listen);
-  }, []);
-  const lit = (harness: string) => !touch && hovered === harness;
-  return (
-    <div className="@container/usage overflow-x-auto">
-      <table className="w-full border-collapse text-callout">
-        <thead>
-          <tr className="border-border border-b text-caption text-fg-faint">
-            <th scope="col" className="px-4 py-2 text-left font-normal">
-              Harness / model
-            </th>
-            <th scope="col" className="px-2 py-2 text-right font-normal">
-              Input
-            </th>
-            <th scope="col" className="px-2 py-2 text-right font-normal">
-              Output
-            </th>
-            <th scope="col" className={`px-2 py-2 text-right font-normal ${NARROW_COLUMN}`}>
-              Cached
-            </th>
-            <th scope="col" className={`px-2 py-2 text-right font-normal ${NARROW_COLUMN}`}>
-              Cache write
-            </th>
-            <th scope="col" className="px-2 py-2 text-right font-normal">
-              Cost
-            </th>
-            <th scope="col" className="px-4 py-2 text-right font-normal">
-              Turns
-            </th>
-          </tr>
-        </thead>
-        <tbody ref={body}>
-          {groups.map((group) => {
-            const groupCost = costs.get(group.harness) ?? { unknownTurns: 0 };
-            const off = hidden.has(group.harness);
-            return (
-              <Fragment key={group.harness}>
-                <tr
-                  data-glide={`h:${group.harness}`}
-                  onPointerEnter={() => onHover(group.harness)}
-                  onPointerLeave={() => onHover(null)}
-                  className={cx(
-                    "border-border border-b",
-                    lit(group.harness) ? "bg-fill" : "bg-surface-2/50",
-                    off && "opacity-50",
-                  )}
-                >
-                  <th scope="row" className="min-w-0 px-4 py-2 text-left font-medium">
-                    <span className="flex min-w-0 items-center gap-2">
-                      <HarnessIcon id={group.harness} name={names.get(group.harness)} size={13} />
-                      <span className="truncate">{names.get(group.harness) ?? group.harness}</span>
-                    </span>
-                  </th>
-                  <NumberCell
-                    count={group.totals.input}
-                    missing={group.totals.turnsWithoutInputTokens}
-                    label="input"
-                  />
-                  <NumberCell
-                    count={group.totals.output}
-                    missing={group.totals.turnsWithoutOutputTokens}
-                    label="output"
-                  />
-                  <NumberCell
-                    narrow
-                    count={group.totals.cached}
-                    missing={group.totals.turnsWithoutCachedTokens}
-                    label="cached"
-                  />
-                  <NumberCell
-                    narrow
-                    count={group.totals.cacheWrite}
-                    missing={group.totals.turnsWithoutCacheWriteTokens}
-                    label="cache write"
-                  />
-                  <Tooltip label={costTotalsTitle(groupCost)}>
-                    <td className="px-2 py-2 text-right tabular">{costValue(groupCost)}</td>
-                  </Tooltip>
-                  <td className="px-4 py-2 text-right text-fg-muted tabular">{group.totals.turns}</td>
-                </tr>
-                {group.models.map((model) => {
-                  return (
-                    <tr
-                      key={model.model || "unknown"}
-                      data-glide={`m:${group.harness}/${model.model}`}
-                      onPointerEnter={() => onHover(group.harness)}
-                      onPointerLeave={() => onHover(null)}
-                      className={cx(
-                        "border-border border-b last:border-b-0",
-                        lit(group.harness) && "bg-fill-subtle",
-                        off && "opacity-50",
-                      )}
-                    >
-                      <td className="min-w-0 px-4 py-2 pl-9 text-fg-muted">
-                        <span className="flex min-w-0 items-center gap-2">
-                          <span className="truncate">
-                            {model.model ? modelTitle(model.model) : "Unknown model"}
-                          </span>
-                        </span>
-                      </td>
-                      <NumberCell
-                        count={model.totals.input}
-                        missing={model.totals.turnsWithoutInputTokens}
-                        label="input"
-                      />
-                      <NumberCell
-                        count={model.totals.output}
-                        missing={model.totals.turnsWithoutOutputTokens}
-                        label="output"
-                      />
-                      <NumberCell
-                        narrow
-                        count={model.totals.cached}
-                        missing={model.totals.turnsWithoutCachedTokens}
-                        label="cached"
-                      />
-                      <NumberCell
-                        narrow
-                        count={model.totals.cacheWrite}
-                        missing={model.totals.turnsWithoutCacheWriteTokens}
-                        label="cache write"
-                      />
-                      <CostCell cost={model.cost} />
-                      <td className="px-4 py-2 text-right text-fg-muted tabular">{model.totals.turns}</td>
-                    </tr>
-                  );
-                })}
-              </Fragment>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function NumberCell({
-  count,
-  missing,
-  label,
-  narrow,
-}: {
-  count: number | undefined;
-  missing: number;
-  label: string;
-  /** Steps out when the table's card is narrow (cached and cache write). */
-  narrow?: boolean;
-}) {
-  const partial = count !== undefined && missing > 0;
-  return (
-    <Tooltip label={countTitle(count, missing, label)}>
-      <td
-        className={narrow ? `px-2 py-2 text-right tabular ${NARROW_COLUMN}` : "px-2 py-2 text-right tabular"}
-      >
-        {tokensLabel(count)}
-        {partial && <MissingMark label={`${missing} turns reported no ${label} tokens`} />}
-      </td>
-    </Tooltip>
-  );
-}
-
-const countTitle = (count: number | undefined, missing: number, label: string) =>
-  count === undefined
-    ? `No turn in this row reported ${label} tokens`
-    : `${exact(count)}${missing ? `; ${missing} turns reported no ${label} tokens` : ""}`;
-
-/** A model row can combine reported cost and estimates when its aliases are merged. */
-function CostCell({ cost }: { cost: CostTotals }) {
-  return (
-    <Tooltip label={costTotalsTitle(cost)}>
-      <td className="px-2 py-2 text-right tabular">
-        {costValue(cost)}
-        {cost.usd !== undefined && cost.unknownTurns > 0 && <span className="text-fg-faint">†</span>}
-      </td>
-    </Tooltip>
-  );
-}
-
-/** A harness row's cost: the sum of its model rows, ≈ when any part is estimated. */
-function costTotalsTitle(cost: CostTotals): string {
-  if (cost.usd === undefined) {
-    return "No reported cost or applicable list price";
-  }
-  const parts = [
-    cost.reportedUsd !== undefined ? `${exactUsd(cost.reportedUsd)} reported` : "",
-    cost.estimatedUsd !== undefined ? `${exactUsd(cost.estimatedUsd)} estimated` : "",
-  ].filter(Boolean);
-  const left = cost.unknownTurns > 0 ? `; ${cost.unknownTurns} turns reported no cost` : "";
-  return `${exactUsd(cost.usd)} USD: ${parts.join(" + ")}${left}`;
-}
-
-/** A small mark after a number that covers only the turns that reported it; its cell's tip says why. */
-function MissingMark({ label }: { label: string }) {
-  return (
-    <span role="img" aria-label={label} className="shrink-0 text-fg-faint">
-      *
-    </span>
-  );
 }
 
 /**
@@ -734,7 +542,7 @@ function PlanLimits({ names }: { names: Map<string, string> }) {
     <Group
       title="Usage limits"
       action={
-        <Action quiet size="sm" onClick={() => openSettings("usage")}>
+        <Action size="sm" onClick={() => openSettings("usage")}>
           Open Usage
         </Action>
       }
@@ -753,12 +561,12 @@ function PlanLimits({ names }: { names: Map<string, string> }) {
                   {plan.name ?? (plan.harness ? (names.get(plan.harness) ?? plan.harness) : plan.source)}
                 </span>
                 {plan.plan && (
-                  <span className="shrink-0 text-caption text-fg-faint capitalize">{plan.plan}</span>
+                  <span className="shrink-0 text-caption text-fg-muted capitalize">{plan.plan}</span>
                 )}
                 {plan.stale && <Chip tone="warn">stale</Chip>}
                 {old && !plan.stale && <Chip tone="warn">not read lately</Chip>}
                 {plan.fetchedAt !== undefined && (
-                  <span className="shrink-0 text-caption text-fg-faint">
+                  <span className="shrink-0 text-caption text-fg-muted">
                     read {relativeAge(plan.fetchedAt, now)}
                   </span>
                 )}
@@ -790,7 +598,7 @@ function ThreadRow({ thread, harness }: { thread: ThreadTotal; harness: string }
         <span className="flex min-w-0 items-center gap-2">
           <HarnessIcon id={thread.harness} name={harness} size={13} />
           <span className="truncate">{thread.title}</span>
-          {thread.unlinked && <span className="shrink-0 text-caption text-fg-faint">unlinked</span>}
+          {thread.unlinked && <span className="shrink-0 text-caption text-fg-muted">unlinked</span>}
         </span>
       }
       subtitle={`${harness} · own ${own} in+out${
@@ -803,7 +611,7 @@ function ThreadRow({ thread, harness }: { thread: ThreadTotal; harness: string }
           <div className="font-medium text-body tabular">{tokensLabel(total)}</div>
         </Tooltip>
         <Tooltip label={costExact(thread.cost)}>
-          <div className="text-caption text-fg-faint tabular">{costLine(thread.cost)}</div>
+          <div className="text-caption text-fg-muted tabular">{costLine(thread.cost)}</div>
         </Tooltip>
       </div>
     </Row>
@@ -813,14 +621,15 @@ function ThreadRow({ thread, harness }: { thread: ThreadTotal; harness: string }
 function ThreadFootnote({ report }: { report: ThreadReport }) {
   return (
     <div className="space-y-1">
-      <span className="block">Each thread is counted once, under the thread that started it.</span>
-      <HowThisIsCounted>
-        <span className="block">
-          A parent's total includes its delegates at any depth; the number on the right is input and output
-          tokens, and cached tokens are not added to it. A thread's cost is its reported cost or, when every
-          turn ran one harness and model, its estimate, rolled up the same way; a thread that switched is
-          estimated only where a reported cost exists, so a parent can mix reported and estimated parts.
-        </span>
+      <HowThisIsCounted label="How threads are counted">
+        <p>
+          <strong>Tokens.</strong> Each parent includes input and output tokens from its entire delegate tree.
+          Cached tokens are excluded.
+        </p>
+        <p>
+          <strong>Cost.</strong> Each parent includes its delegates’ reported costs and estimates. A thread
+          that used a single harness and model can use an estimate where reported cost is missing.
+        </p>
         {report.unlinked > 0 && (
           <span className="block">
             {report.unlinked} {report.unlinked === 1 ? "thread records its" : "threads record their"} parent
@@ -861,15 +670,14 @@ function missingColumns(totals: UsageTotals): string {
   return missing.length ? `: ${missing.join(", ")} turns` : "";
 }
 
-/** The method behind a number, folded away: one sentence shows, the rest on demand. */
-function HowThisIsCounted({ children }: { children: ReactNode }) {
+function HowThisIsCounted({ label, children }: { label: string; children: ReactNode }) {
   return (
     <details className="group">
-      <summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-sm text-caption text-fg-faint hover:text-fg-muted">
+      <summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-sm py-1 text-caption text-fg-muted hover:text-fg">
         <ChevronRight size={12} className="shrink-0 transition-transform group-open:rotate-90" aria-hidden />
-        How this is counted
+        {label}
       </summary>
-      <div className="mt-1 space-y-1">{children}</div>
+      <div className="mt-1 space-y-2 pb-2 pl-4 text-fg-muted">{children}</div>
     </details>
   );
 }
@@ -892,19 +700,21 @@ function UsageFootnote({
 }) {
   return (
     <div className="space-y-1">
-      <span className="block">
-        Every turn in this computer's local data store.{period ? ` Each tile compares ${period}.` : ""} A
-        blank count means no turn in that row reported it.
-      </span>
-      <HowThisIsCounted>
-        <span className="block">
-          Each column sums only the counts that were reported, so a turn that reported one count and not
-          another is included as it was reported. A * after a number means not every turn in that row reported
-          that count. Cost is the USD a harness reported, or the same tokens at API list prices on{" "}
-          {PRICE_DATE} where it reported none; a reported number is never altered. The total adds each row's
-          reported cost or its estimate, never both, and shows the two parts beneath it. Estimates are not a
-          bill: a subscription can charge differently. The CLI's rc usage is still reported-only.
-        </span>
+      <HowThisIsCounted label="How totals are calculated">
+        {period && (
+          <p>
+            <strong>Comparison.</strong> Changes are measured {period}.
+          </p>
+        )}
+        <p>
+          <strong>Token counts.</strong> Each column adds the counts it received. A blank means no counts were
+          reported. An asterisk means some turns are missing that count.
+        </p>
+        <p>
+          <strong>Cost.</strong> Totals combine reported costs with estimates at API list prices on{" "}
+          {PRICE_DATE} for missing costs. Estimates may differ from your bill. The CLI’s <code>rc usage</code>{" "}
+          shows reported costs only.
+        </p>
         {totals.turnsWithoutAnyTokens > 0 && (
           <span className="block">
             {count(totals.turnsWithoutAnyTokens, "turn")} of {count(totals.turns, "turn")}{" "}

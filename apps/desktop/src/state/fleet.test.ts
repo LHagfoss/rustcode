@@ -1,12 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import {
+  capacityRow,
+  exchangeWithPeers,
   type FleetEntry,
+  type FleetView,
   fleetNameUpdates,
   fleetSignature,
   knownOnly,
+  ownHostId,
   parseFleetEntry,
   parseFleetView,
   reconcileLocalName,
+  useFleet,
   viaName,
   wireEntry,
 } from "./fleet";
@@ -181,5 +186,288 @@ describe("when a sync is due", () => {
     expect(fleetSignature(local, [{ ...connected[0]!, displayName: "Mac Studio" }])).not.toBe(base);
     expect(fleetSignature(local, [{ ...connected[0]!, state: "offline" as const }])).not.toBe(base);
     expect(fleetSignature(local, [{ ...connected[0]!, state: "connected" as const }])).toBe(base);
+  });
+});
+
+test("a machine's capacity travels in a fleet entry and reads with its age", () => {
+  const entry = parseFleetEntry({
+    hostId: "gw-1",
+    name: "Studio",
+    capacity: {
+      cores: 10,
+      load1Hundredths: 125,
+      memoryFreeMb: 8000,
+      runningTurns: 2,
+      at: "2026-11-26T10:00:00Z",
+    },
+  });
+  expect(wireEntry(entry!).capacity).toEqual(entry!.capacity!);
+  const now = Date.parse("2026-11-26T10:01:00Z");
+  expect(capacityRow(entry!.capacity, now)).toMatchObject({
+    load1: 1.25,
+    running_turns: 2,
+    age_secs: 60,
+    stale: false,
+  });
+  expect(capacityRow(entry!.capacity, now + 10 * 60_000)?.stale).toBe(true);
+  expect(parseFleetEntry({ hostId: "gw-2", name: "Old" })?.capacity).toBeUndefined();
+  expect(capacityRow(undefined)).toBeNull();
+});
+
+describe("ownHostId", () => {
+  test("asks this computer's engine while the first sync has not answered", async () => {
+    useFleet.setState({ host: null });
+    let asked = 0;
+    const askLocal = async () => {
+      asked += 1;
+      return { host: entry({ hostId: "gw-self" }), osName: null, entries: [] };
+    };
+    expect(await ownHostId(askLocal)).toBe("gw-self");
+    expect(asked).toBe(1);
+    expect(await ownHostId(async () => null)).toBeUndefined();
+    expect(
+      await ownHostId(async () => {
+        throw new Error("engine not connected");
+      }),
+    ).toBeUndefined();
+  });
+
+  test("uses the id the last sync learned without asking", async () => {
+    useFleet.setState({ host: entry({ hostId: "gw-known" }) });
+    expect(
+      await ownHostId(async () => {
+        throw new Error("should not ask");
+      }),
+    ).toBe("gw-known");
+    useFleet.setState({ host: null });
+  });
+});
+
+describe("syncing with the peers", () => {
+  const fleet = (hostId: string, entries: FleetEntry[] = []): FleetView => ({
+    host: entry({ hostId, name: hostId }),
+    osName: null,
+    entries,
+  });
+
+  test("a stalled peer does not hold up the merge of the others", async () => {
+    let release: (view: FleetView | null) => void = () => undefined;
+    const stalled = new Promise<FleetView | null>((resolve) => {
+      release = resolve;
+    });
+    const asked: string[] = [];
+    const merged: string[] = [];
+    const askPeer = (connection: string) => {
+      asked.push(connection);
+      return connection === "slow"
+        ? stalled
+        : Promise.resolve(fleet(connection === "fast" ? "gw-fast" : "gw-c"));
+    };
+    const merge = async (remote: FleetView) => {
+      merged.push(remote.host.hostId);
+      return fleet("gw-a", [remote.host]);
+    };
+    const done = exchangeWithPeers(
+      [
+        { id: "gw-slow", connection: "slow" },
+        { id: "gw-fast", connection: "fast" },
+        { id: "gw-c", connection: "c" },
+      ],
+      fleet("gw-a"),
+      askPeer,
+      merge,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(asked).toEqual(["slow", "fast", "c"]);
+    expect(merged).toEqual(["gw-fast", "gw-c"]);
+    release(fleet("gw-slow"));
+    const view = await done;
+    expect(merged).toEqual(["gw-fast", "gw-c", "gw-slow"]);
+    expect(view.entries.map((e) => e.hostId)).toEqual(["gw-slow"]);
+  });
+
+  test("a peer that fails, or answers as another computer, is not merged", async () => {
+    const merged: string[] = [];
+    const view = await exchangeWithPeers(
+      [
+        { id: "gw-down", connection: "down" },
+        { id: "gw-b", connection: "impostor" },
+      ],
+      fleet("gw-a"),
+      (connection) =>
+        connection === "down" ? Promise.reject(new Error("timed out")) : Promise.resolve(fleet("gw-x")),
+      async (remote) => {
+        merged.push(remote.host.hostId);
+        return null;
+      },
+    );
+    expect(merged).toEqual([]);
+    expect(view.host.hostId).toBe("gw-a");
+  });
+
+  test("an entry learned from peer B reaches peer C in the same sync round", async () => {
+    const hostB = entry({ hostId: "gw-b", name: "Studio" });
+    const hostC = entry({ hostId: "gw-c", name: "Mini" });
+    const learned = entry({
+      hostId: "gw-d",
+      name: "Pi",
+      nameUpdatedAt: "2026-11-13T10:05:00Z",
+    });
+    const sent = new Map<string, Record<string, unknown>[]>();
+    const merged: string[] = [];
+    let state = fleet("gw-a", [hostB, hostC]);
+
+    const view = await exchangeWithPeers(
+      [
+        { id: "gw-b", connection: "b" },
+        { id: "gw-c", connection: "c" },
+      ],
+      state,
+      async (connection, params) => {
+        const list = sent.get(connection) ?? [];
+        list.push(params);
+        sent.set(connection, list);
+        if (connection === "b") return { host: hostB, osName: null, entries: [learned] };
+        return { host: hostC, osName: null, entries: [] };
+      },
+      async (remote) => {
+        merged.push(remote.host.hostId);
+        const byId = new Map(state.entries.map((item) => [item.hostId, item]));
+        byId.set(remote.host.hostId, remote.host);
+        for (const item of remote.entries) byId.set(item.hostId, item);
+        state = { ...state, entries: [...byId.values()] };
+        return state;
+      },
+    );
+
+    expect(merged).toEqual(["gw-b", "gw-c"]);
+    expect(sent.get("b")).toHaveLength(1);
+    expect(sent.get("c")).toHaveLength(2);
+    const relayedEntries = (sent.get("c")?.[1]?.entries ?? []) as { hostId: string; name: string }[];
+    expect(relayedEntries.find((item) => item.hostId === "gw-d")?.name).toBe("Pi");
+    expect(view.entries.map((item) => item.hostId)).toEqual(["gw-b", "gw-c", "gw-d"]);
+  });
+
+  test("the relay round stays concurrent so a stalled peer does not block another", async () => {
+    const hostB = entry({ hostId: "gw-b", name: "Studio" });
+    const hostC = entry({ hostId: "gw-c", name: "Mini" });
+    const hostD = entry({ hostId: "gw-d", name: "Box" });
+    const learned = entry({ hostId: "gw-e", name: "Pi" });
+    let releaseC: (view: FleetView | null) => void = () => undefined;
+    const stalledRelay = new Promise<FleetView | null>((resolve) => {
+      releaseC = resolve;
+    });
+    const calls: string[] = [];
+    let state = fleet("gw-a", [hostB, hostC, hostD]);
+
+    const done = exchangeWithPeers(
+      [
+        { id: "gw-b", connection: "b" },
+        { id: "gw-c", connection: "c" },
+        { id: "gw-d", connection: "d" },
+      ],
+      state,
+      (connection) => {
+        calls.push(connection);
+        const count = calls.filter((item) => item === connection).length;
+        if (connection === "b") return Promise.resolve({ host: hostB, osName: null, entries: [learned] });
+        if (connection === "c") {
+          return count === 1 ? Promise.resolve({ host: hostC, osName: null, entries: [] }) : stalledRelay;
+        }
+        return Promise.resolve({ host: hostD, osName: null, entries: [] });
+      },
+      async (remote) => {
+        const byId = new Map(state.entries.map((item) => [item.hostId, item]));
+        byId.set(remote.host.hostId, remote.host);
+        for (const item of remote.entries) byId.set(item.hostId, item);
+        state = { ...state, entries: [...byId.values()] };
+        return state;
+      },
+    );
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(calls).toEqual(["b", "c", "d", "c", "d"]);
+    releaseC(null);
+    await done;
+  });
+
+  test("no second round is sent when nothing changed or when only one peer answered", async () => {
+    const hostB = entry({ hostId: "gw-b", name: "Studio" });
+    const hostC = entry({ hostId: "gw-c", name: "Mini" });
+    const learned = entry({ hostId: "gw-d", name: "Pi" });
+
+    const steadyCalls: string[] = [];
+    const steadyView = fleet("gw-a", [hostB, hostC]);
+    await exchangeWithPeers(
+      [
+        { id: "gw-b", connection: "b" },
+        { id: "gw-c", connection: "c" },
+      ],
+      steadyView,
+      async (connection) => {
+        steadyCalls.push(connection);
+        return connection === "b"
+          ? { host: hostB, osName: null, entries: [hostC] }
+          : { host: hostC, osName: null, entries: [hostB] };
+      },
+      async () => ({ ...steadyView, entries: [hostB, hostC] }),
+    );
+    expect(steadyCalls).toEqual(["b", "c"]);
+
+    const soloCalls: string[] = [];
+    await exchangeWithPeers(
+      [
+        { id: "gw-b", connection: "b" },
+        { id: "gw-c", connection: "c" },
+      ],
+      fleet("gw-a"),
+      async (connection) => {
+        soloCalls.push(connection);
+        if (connection === "c") throw new Error("offline");
+        return { host: hostB, osName: null, entries: [learned] };
+      },
+      async (remote) => fleet("gw-a", [remote.host, ...remote.entries]),
+    );
+    expect(soloCalls).toEqual(["b", "c"]);
+  });
+
+  test("a rename of this computer learned from peer B reaches peer C in the same round", async () => {
+    const hostB = entry({ hostId: "gw-b", name: "Studio" });
+    const hostC = entry({ hostId: "gw-c", name: "Mini" });
+    const renamedSelf = entry({
+      hostId: "gw-a",
+      name: "Desk",
+      nameUpdatedAt: "2026-11-13T10:10:00Z",
+    });
+    const sent = new Map<string, Record<string, unknown>[]>();
+    let state: FleetView = {
+      host: entry({ hostId: "gw-a", name: "Laptop" }),
+      osName: null,
+      entries: [hostB, hostC],
+    };
+
+    await exchangeWithPeers(
+      [
+        { id: "gw-b", connection: "b" },
+        { id: "gw-c", connection: "c" },
+      ],
+      state,
+      async (connection, params) => {
+        const list = sent.get(connection) ?? [];
+        list.push(params);
+        sent.set(connection, list);
+        if (connection === "b") return { host: hostB, osName: null, entries: [renamedSelf] };
+        return { host: hostC, osName: null, entries: [state.host] };
+      },
+      async (remote) => {
+        const renamed = remote.entries.find((item) => item.hostId === "gw-a" && item.nameUpdatedAt);
+        if (renamed) state = { ...state, host: renamed };
+        return state;
+      },
+    );
+
+    expect(sent.get("b")).toHaveLength(1);
+    expect(sent.get("c")).toHaveLength(2);
+    expect((sent.get("c")?.[1]?.from as { name?: string })?.name).toBe("Desk");
   });
 });

@@ -48,7 +48,8 @@ import {
   sameValue,
 } from "../state/pageCache";
 import { connectionFor, request, useApp } from "../state/store";
-import { Check, ChevronDown, Info, RotateCcw } from "./icons";
+import { Fold } from "./Fold";
+import { Check, ChevronDown, ChevronRight, Info, RotateCcw } from "./icons";
 import { cx, menuItem, Pill, rowInset, Segments, Skeleton, Switch, Tooltip } from "./primitives";
 
 /**
@@ -89,6 +90,7 @@ export function SectionTitle({
 /** One section: a name and the card of rows under it. */
 export function Group({
   title,
+  setting,
   children,
   footer,
   hint,
@@ -98,8 +100,12 @@ export function Group({
   enabled,
   onEnabledChange,
   switchLabel,
+  open,
+  onOpenChange,
 }: {
   title?: ReactNode;
+  /** Optional search-index landing key when a subpage omits a redundant visible heading. */
+  setting?: string;
   /** A card inside a section that has its own title: its name reads a step quieter. */
   minor?: boolean;
   children: ReactNode;
@@ -110,6 +116,9 @@ export function Group({
   action?: ReactNode;
   /** The group has no effect right now: its controls are disabled and it reads as off. */
   disabled?: boolean;
+  /** A section that opens from its title: the card folds away until the title is pressed. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   /**
    * A feature the group turns on: a switch in the title row. Off, the group is that one row
    * and its card and footer fold away; on, its rows show.
@@ -130,21 +139,37 @@ export function Group({
   ) : null;
   return (
     <section
-      className="mb-6 scroll-mt-5"
-      data-setting={typeof title === "string" ? title : undefined}
+      className="mb-8 scroll-mt-5"
+      data-setting={setting ?? (typeof title === "string" ? title : undefined)}
       aria-disabled={disabled || undefined}
     >
       <SectionTitle
         minor={minor}
         title={
-          hint && title ? (
+          title ? (
             <>
-              {title}
-              <HintTip label={typeof title === "string" ? title : "this section"}>{hint}</HintTip>
+              {onOpenChange ? (
+                <button
+                  type="button"
+                  aria-expanded={open ?? false}
+                  onClick={() => onOpenChange(!(open ?? false))}
+                  className="flex min-w-0 items-center gap-1 text-left hover:text-fg-muted"
+                >
+                  <ChevronRight
+                    size={14}
+                    className={cx(
+                      "shrink-0 text-fg-faint motion-safe:transition-transform",
+                      open && "rotate-90",
+                    )}
+                  />
+                  <span className="min-w-0 truncate">{title}</span>
+                </button>
+              ) : (
+                title
+              )}
+              {hint && <HintTip label={typeof title === "string" ? title : "this section"}>{hint}</HintTip>}
             </>
-          ) : (
-            title
-          )
+          ) : undefined
         }
         action={
           toggle ? (
@@ -157,18 +182,18 @@ export function Group({
           )
         }
       />
-      {!folded && (
+      <Fold open={!folded && (open ?? true)}>
         <fieldset
           disabled={disabled}
           className={cx(
-            "rule-rows m-0 min-w-0 overflow-hidden rounded-xl border border-border bg-surface p-0",
+            "rule-rows m-0 min-w-0 overflow-hidden rounded-xl bg-surface p-0",
             disabled && "opacity-60",
           )}
         >
           {children}
         </fieldset>
-      )}
-      {footer && !folded && <div className="mt-2 max-w-[70ch] px-4 text-caption text-fg-muted">{footer}</div>}
+        {footer && <div className="mt-2 max-w-[70ch] px-4 text-caption text-fg-muted">{footer}</div>}
+      </Fold>
     </section>
   );
 }
@@ -240,6 +265,35 @@ export function RowResets({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * Rows inside it count toward the page's "Restore defaults" only while it is
+ * `active`, so the header restores what is on screen: the overview, or the
+ * open subpage (SettingsSubpages.tsx).
+ */
+export function ResetRegion({ active, children }: { active: boolean; children: ReactNode }) {
+  const parent = useContext(RegisterResetContext);
+  const [runs, setRuns] = useState<ReadonlyMap<number, () => void>>(() => new Map());
+  const register = useCallback<RegisterReset>((run) => {
+    nextResetId += 1;
+    const id = nextResetId;
+    setRuns((prev) => new Map(prev).set(id, run));
+    return () =>
+      setRuns((prev) => {
+        const next = new Map(prev);
+        next.delete(id);
+        return next;
+      });
+  }, []);
+  useEffect(() => {
+    if (!active || !parent) return;
+    const forwarded = [...runs.values()].map((run) => parent(run));
+    return () => {
+      for (const stop of forwarded) stop();
+    };
+  }, [active, parent, runs]);
+  return <RegisterResetContext value={register}>{children}</RegisterResetContext>;
+}
+
 /** The page's resettable rows, for the panel header's "Restore defaults". */
 export function useRowResets(): RowResetsState {
   return useContext(RowResetsContext);
@@ -255,28 +309,35 @@ export interface SettingsPageMeta {
 interface SettingsHeaderContextValue {
   titleSlot: HTMLDivElement | null;
   headerSlot: HTMLDivElement | null;
+  metaSlot: HTMLDivElement | null;
   setMeta: (meta: SettingsPageMeta | null) => void;
 }
 
 const SettingsHeaderContext = createContext<SettingsHeaderContextValue>({
   titleSlot: null,
   headerSlot: null,
+  metaSlot: null,
   setMeta: () => undefined,
 });
 
-/** Connects a Settings page to its title-row and floating-header action slots and page title. */
+/** Connects a Settings page to its title-row and floating-header slots and page title. */
 export function SettingsHeaderProvider({
   titleSlot,
   headerSlot,
+  metaSlot,
   setMeta,
   children,
 }: {
   titleSlot: HTMLDivElement | null;
   headerSlot: HTMLDivElement | null;
+  metaSlot: HTMLDivElement | null;
   setMeta: (meta: SettingsPageMeta | null) => void;
   children: ReactNode;
 }) {
-  const value = useMemo(() => ({ titleSlot, headerSlot, setMeta }), [titleSlot, headerSlot, setMeta]);
+  const value = useMemo(
+    () => ({ titleSlot, headerSlot, metaSlot, setMeta }),
+    [titleSlot, headerSlot, metaSlot, setMeta],
+  );
   return <SettingsHeaderContext value={value}>{children}</SettingsHeaderContext>;
 }
 
@@ -289,6 +350,12 @@ export function SettingsHeaderActions({ children }: { children: ReactNode }) {
       {headerSlot ? createPortal(children, headerSlot) : null}
     </>
   );
+}
+
+/** A page's small title-row control (the scope pill), beside the title and left of its actions. */
+export function SettingsTitleMeta({ children }: { children: ReactNode }) {
+  const { metaSlot } = useContext(SettingsHeaderContext);
+  return metaSlot ? createPortal(children, metaSlot) : null;
 }
 
 /** Lets a sub-page override the Settings large title and header title (cleared on unmount). */
@@ -320,6 +387,8 @@ export function HintTip({ label, children }: { label: string; children: ReactNod
 
 export function Row({
   title,
+  leading,
+  toggle,
   subtitle,
   hint,
   status,
@@ -330,6 +399,10 @@ export function Row({
   stacked = false,
 }: {
   title: ReactNode;
+  /** A 24px mark before the title: an account avatar, a harness icon, a state dot. */
+  leading?: ReactNode;
+  /** Opens the row's own details below it: the title block is the button. */
+  toggle?: { label: string; open: boolean; onToggle: () => void };
   /** One short line (about 90 characters): what the row does that its title does not say. */
   subtitle?: ReactNode;
   /** Anything longer a person may need: a tip behind an info mark after the title. */
@@ -358,6 +431,29 @@ export function Row({
     if (!register || !resettable) return;
     return register(() => latest.current?.());
   }, [register, resettable]);
+  const text = (
+    <>
+      <div className="flex min-h-6 min-w-0 items-center gap-1.5 font-medium text-body text-fg">
+        {toggle && (
+          <ChevronRight
+            size={13}
+            aria-hidden
+            className={cx(
+              "shrink-0 text-fg-faint motion-safe:transition-transform",
+              toggle.open && "rotate-90",
+            )}
+          />
+        )}
+        {leading}
+        {title}
+        {hint && <HintTip label={typeof title === "string" ? title : "this setting"}>{hint}</HintTip>}
+      </div>
+      {subtitle && (
+        <div className="max-w-[70ch] pt-1 text-callout text-fg-muted leading-normal">{subtitle}</div>
+      )}
+      {status && <div className="pt-0.5 text-caption text-fg-muted">{status}</div>}
+    </>
+  );
   return (
     <div
       className={cx("@container group/row relative", className)}
@@ -378,16 +474,19 @@ export function Row({
             reset && (stacked ? "pr-7" : "@max-[34rem]:pr-7"),
           )}
         >
-          <div className="flex min-h-5 items-center gap-1.5 font-medium text-body text-fg">
-            {title}
-            {hint && <HintTip label={typeof title === "string" ? title : "this setting"}>{hint}</HintTip>}
-          </div>
-          {subtitle && (
-            <div className="max-w-[90ch] pt-1 text-balance text-callout text-fg-muted leading-normal">
-              {subtitle}
-            </div>
+          {toggle ? (
+            <button
+              type="button"
+              aria-expanded={toggle.open}
+              aria-label={toggle.label}
+              onClick={toggle.onToggle}
+              className="block w-full text-left"
+            >
+              {text}
+            </button>
+          ) : (
+            text
           )}
-          {status && <div className="pt-0.5 text-caption text-fg-muted">{status}</div>}
         </div>
         {(children || reset || (badge && !stacked)) && (
           <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -496,7 +595,7 @@ export function Select({
           align="end"
           sideOffset={6}
           collisionPadding={8}
-          className="elevated rounded-2xl z-[60] max-h-[min(360px,var(--radix-select-content-available-height))] max-w-[380px] min-w-[var(--radix-select-trigger-width)] overflow-hidden p-2 rc-in"
+          className="elevated rounded-2xl z-[60] max-h-[min(360px,var(--radix-select-content-available-height))] max-w-[380px] min-w-[var(--radix-select-trigger-width)] overflow-hidden p-2"
         >
           <RadixSelect.Viewport>
             {options.map((o) => (
@@ -543,21 +642,22 @@ export function Chip({
   children: ReactNode;
 }) {
   return (
-    <span
-      title={title}
-      className={cx(
-        "inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 font-medium text-caption",
-        tone === "ok"
-          ? "bg-success/12 text-success"
-          : tone === "warn"
-            ? "bg-warning/12 text-warning"
-            : tone === "bad"
-              ? "bg-danger/12 text-danger"
-              : "bg-fill text-fg-muted",
-      )}
-    >
-      {children}
-    </span>
+    <Tooltip label={title}>
+      <span
+        className={cx(
+          "inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 font-medium text-caption",
+          tone === "ok"
+            ? "bg-success/12 text-success"
+            : tone === "warn"
+              ? "bg-warning/12 text-warning"
+              : tone === "bad"
+                ? "bg-danger/12 text-danger"
+                : "bg-fill text-fg-muted",
+        )}
+      >
+        {children}
+      </span>
+    </Tooltip>
   );
 }
 
@@ -572,7 +672,6 @@ export function withCode(text: string): ReactNode {
     <span>
       {text.split(/(`[^`]+`)/g).map((part, i) =>
         part.length > 2 && part.startsWith("`") && part.endsWith("`") ? (
-          // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed sentence
           <code key={i} className="selectable rounded-xs bg-fill px-1 py-px font-mono">
             {part.slice(1, -1)}
           </code>
@@ -587,9 +686,9 @@ export function withCode(text: string): ReactNode {
 /** One short literal the user may copy (a path, command, id or version), inline in the normal text around it. */
 export function Literal({ children, title }: { children: ReactNode; title?: string }) {
   return (
-    <span title={title} className="selectable font-mono">
-      {children}
-    </span>
+    <Tooltip label={title}>
+      <span className="selectable font-mono">{children}</span>
+    </Tooltip>
   );
 }
 
@@ -597,12 +696,9 @@ export function Literal({ children, title }: { children: ReactNode; title?: stri
 export function PathText({ path, className }: { path: string; className?: string }) {
   const short = displayPath(path);
   return (
-    <span
-      title={short === path ? undefined : path}
-      className={cx("selectable min-w-0 truncate font-mono", className)}
-    >
-      {short}
-    </span>
+    <Tooltip label={short === path ? undefined : path}>
+      <span className={cx("selectable min-w-0 truncate font-mono", className)}>{short}</span>
+    </Tooltip>
   );
 }
 
@@ -679,13 +775,15 @@ export function Slider({
     onCommit(next);
   };
   const shown = onCommit ? draft : value;
+  const compactUnit = unit === "%" || unit === "°" || unit === "px" || unit.startsWith("k ");
+  const valueText = compactUnit ? `${shown}${unit}` : `${shown} ${unit}`;
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-3">
         <input
           type="range"
           aria-label={label}
-          aria-valuetext={`${shown} ${unit}`}
+          aria-valuetext={valueText}
           min={min}
           max={max}
           step={step}
@@ -719,8 +817,13 @@ export function Slider({
           className="rc-range h-5 w-36 cursor-pointer"
           style={{ "--rc-range-progress": `${((shown - min) / (max - min)) * 100}%` } as React.CSSProperties}
         />
-        <span className="min-w-20 text-right font-medium text-callout text-fg tabular">
-          {shown} {unit}
+        <span
+          className={cx(
+            "text-right font-medium text-callout text-fg tabular",
+            compactUnit && !unit.includes(" ") ? "min-w-12" : "min-w-20",
+          )}
+        >
+          {valueText}
         </span>
       </div>
       {/* Under the rail, not under the row: `min` sits at the range's start and `max` at its end. */}
@@ -746,7 +849,7 @@ export function Loading({ error, onRetry }: { error: string | null; onRetry?: ()
     // Where the page's list will be: a group card of rows, title and subtitle each.
     <section className="mb-6" role="status" aria-label="Loading">
       <Skeleton className="mx-3 mb-3 h-3 w-24 sm:mx-4" />
-      <div className="rule-rows overflow-hidden rounded-xl border border-border bg-surface">
+      <div className="rule-rows overflow-hidden rounded-xl bg-surface">
         {[46, 62, 38, 54].map((w, i) => (
           <div key={i} className="flex min-h-12 items-center gap-4 px-4 py-3">
             <div className="flex flex-1 flex-col gap-1.5">
@@ -767,7 +870,7 @@ async function readFleet<T>(
   method: string,
   params: JsonObject,
   parse: (v: Json) => T,
-  combine: (parts: { host: string; data: T }[]) => T,
+  combine: (parts: { host: string; data: T }[], missing: FleetGap[]) => T,
 ): Promise<T> {
   const reads = await Promise.allSettled(
     hosts.map(async (host) => {
@@ -782,8 +885,19 @@ async function readFleet<T>(
   if (failed?.status === "rejected") throw failed.reason;
   const parts = reads.flatMap((read) => (read.status === "fulfilled" ? [read.value] : []));
   if (!parts.length) throw new Error("no machine answered");
-  return combine(parts);
+  const missing = reads.flatMap((read, index) =>
+    read.status === "rejected" ? [{ host: hosts[index] ?? "", reason: reasonOf(read.reason) }] : [],
+  );
+  return combine(parts, missing);
 }
+
+/** A machine the read left out, and why: the figures beside it cover fewer machines. */
+export interface FleetGap {
+  host: string;
+  reason: string;
+}
+
+const reasonOf = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
 
 /**
  * A page's engine data: the last answer for this ask (`state/pageCache.ts`)
@@ -808,7 +922,7 @@ export function useEngineData<T>(
      * not answer is left out; only this computer's failure is the page's.
      */
     hosts?: readonly string[];
-    combine?: (parts: { host: string; data: T }[]) => T;
+    combine?: (parts: { host: string; data: T }[], missing: FleetGap[]) => T;
   } = {},
 ) {
   const status = useApp((s) => s.engine.phase);

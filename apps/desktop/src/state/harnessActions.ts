@@ -16,7 +16,9 @@ import {
   parseSessionHarness,
 } from "../acp/types";
 import { type EffortMemory, restoreChoice } from "./harness";
+import { mergeHarnessEnabled, saveHarnessToggle } from "./harnessToggles";
 import { newThreadAccountOn } from "./logins";
+import { reloadThread } from "./lostTurns";
 import { CLAUDE_CODE, markClaudePlansStarted, refreshPlanCache, refreshPlanUsage } from "./planUsage";
 import {
   type AppState,
@@ -85,11 +87,18 @@ async function harnessCall(
   method: string,
   params: JsonObject,
   report = true,
+  enabledId?: string,
 ): Promise<HarnessSnapshot | null> {
   const seq = ++harnessRequestSeq;
   try {
     const snapshot = parseHarnessSnapshot(await engine().request(method, params, 15_000));
-    applyHarnessSnapshot(seq, snapshot);
+    if (enabledId && seq < harnessSnapshotSeq) {
+      set((state) => ({
+        harnesses: state.harnesses ? mergeHarnessEnabled(state.harnesses, snapshot, enabledId) : snapshot,
+      }));
+    } else {
+      applyHarnessSnapshot(seq, snapshot);
+    }
     return snapshot;
   } catch (error) {
     if (!report) throw error;
@@ -103,9 +112,14 @@ export async function setHarnessAdvanced(change: JsonObject): Promise<void> {
   // The set response already invalidates detection and returns a fresh snapshot.
 }
 
-export async function setHarnessEnabled(id: string, enabled: boolean): Promise<HarnessSnapshot | null> {
-  // The switch in Settings shows the new state; only a failure needs a word.
-  return harnessCall(Method.harnessSet, { id, enabled });
+export function setHarnessEnabled(
+  id: string,
+  enabled: boolean,
+  report = true,
+): Promise<HarnessSnapshot | null> {
+  return saveHarnessToggle(LOCAL_HOST, id, enabled, () =>
+    harnessCall(Method.harnessSet, { id, enabled }, report, id),
+  );
 }
 /** The account id a harness was last given for new threads; null is its default login. */
 export function lastAccountFor(harness: string): string | null {
@@ -246,9 +260,11 @@ export async function setDefaultHarness(choice: NewThreadChoice): Promise<Harnes
   if (snapshot) clearNewThreadDraft(LOCAL_HOST);
   return snapshot;
 }
-export const completeOnboarding = async () => {
+/** Marks setup done; `close: false` keeps the dialog for its last page. */
+export const completeOnboarding = async (close = true) => {
   const snapshot = await harnessCall(Method.onboardingComplete, {});
-  if (snapshot) set({ onboardingOpen: false });
+  if (snapshot && close) set({ onboardingOpen: false });
+  return !!snapshot;
 };
 
 /** "Test": ask the harness for its models. Throws the harness's error so the card can show it. */
@@ -613,7 +629,8 @@ export async function switchThreadAccount(id: string, account: string | null): P
  * Move a thread to another harness: the
  * harness starts fresh and its first prompt carries the conversation so far
  * (`_rustcode/session/harness`). It starts on the model and effort it was
- * last left on; the thread shows a divider where it switched.
+ * last left on; the thread shows a divider where it switched. A thread moved to RustCode itself
+ * is opened again, since the engine runs it as a built-in thread from then on.
  */
 export async function switchThreadHarness(
   id: string,
@@ -655,6 +672,7 @@ export async function switchThreadHarness(
       ),
     }));
     if (harness === CLAUDE_CODE) markClaudePlansStarted();
+    if (harness === "rustcode") await reloadThread(id);
     const opened = get().threads[id];
     if (opened && lacksModels(opened)) void ensureHarnessModels(harness, host);
     void refreshPlanUsage(id);

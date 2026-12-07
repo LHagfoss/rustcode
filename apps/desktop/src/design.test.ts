@@ -33,6 +33,8 @@ const SHADOW_CLASS = /(?<![\w-])shadow-([\w-]+)/g;
 const HAND_TIMED_HOVER = /(?<![\w-])transition-colors(?![\w-])/;
 const HAND_MADE_BLUR = /(?<![\w-])backdrop-blur/;
 const HAND_MADE_MENU_ITEM = /data-\[highlighted\]:/;
+const ROW_TITLE_TINT = /truncate text-body font-medium text-fg/;
+const ROW_TINT_MODULE = "ui/sidebarRowStyle.ts";
 // A labelled button is a `Pill` (docs/design.md › Component recipes): its own resting
 // fill plus a `rounded-md`/`lg`/`full` shape is a hand-made one. Whether a tag also has
 // text cannot be told here, so the two class families alone are the signal.
@@ -47,8 +49,6 @@ const SHAPED = /(?<![\w-])rounded-(?:md|lg|full)(?![\w-])/;
  */
 const PILL_ALLOWED: [file: string, part: string, why: string][] = [
   ["ui/AttentionCards.tsx", "send([o])", "the answers are choice rows"],
-  ["ui/CommandPalette.tsx", 'role="option"', "the palette's result rows: the fill marks the selected one"],
-  ["ui/PanelToggle.tsx", "data-panel-toggle", "the side panel's toggle: its fill marks the panel open"],
   ["ui/Board.tsx", "Unsettle", "a 24px icon button"],
   ["ui/ChatView.tsx", "px-2 font-medium", "the plan pill is a popover trigger"],
   ["ui/ComposerFooter.tsx", "aria-pressed={wt.on}", "a worktree toggle; its fill is its state"],
@@ -74,7 +74,6 @@ const PILL_ALLOWED: [file: string, part: string, why: string][] = [
     "a glyph in the machine icon picker; its fill marks the one chosen",
   ],
   ["ui/ShortcutSettings.tsx", "recording ?", "the keycap button; its fill marks recording"],
-  ["ui/Settings.tsx", "aria-current={s.id === section", "a settings section row"],
 ];
 
 /**
@@ -192,6 +191,8 @@ describe("design system", () => {
         violations.push(`${where} hand-made blur, use the glass: ${line.trim()}`);
       if (HAND_MADE_MENU_ITEM.test(line) && !path.endsWith("primitives.tsx"))
         violations.push(`${where} hand-made menu item, use menuItem: ${line.trim()}`);
+      if (ROW_TITLE_TINT.test(line) && relative(SRC, path) !== ROW_TINT_MODULE)
+        violations.push(`${where} hand-written row title tint, use rowTitleTint: ${line.trim()}`);
     });
   }
 
@@ -277,20 +278,35 @@ describe("design system", () => {
     expect(found).toEqual([]);
   });
 
-  test("the engine's built-in themes carry the same surfaces", () => {
+  test("the engine's built-in themes carry the same opaque tokens", () => {
     // The app applies a theme's tokens inline, so an engine built-in that still
     // holds an old fill shadows index.css: the real app shows the theme file's
-    // surface, not this one. Only the surface stack is compared: the engine
+    // surface, not this one. Only the opaque tokens are compared: the engine
     // resolves every token to #rrggbb, so it flattens the app's translucent
-    // borders and scrollbar, which cannot match byte for byte.
-    const SURFACES = ["bg", "sidebar", "surface", "surface_2", "surface_3"] as const;
+    // borders, selection and scrollbar, which cannot match byte for byte.
+    const OPAQUE = [
+      "bg",
+      "sidebar",
+      "surface",
+      "surface_2",
+      "surface_3",
+      "text",
+      "text_muted",
+      "text_faint",
+      "accent",
+      "accent_text",
+      "danger",
+      "success",
+      "warning",
+      "focus",
+    ] as const;
     for (const theme of BUILTIN_THEMES) {
       const toml = readFileSync(
         join(SRC, `../../../rustcode/engine/src/themes/builtin/${theme.name}.toml`),
         "utf8",
       );
       const desktop = toml.slice(toml.indexOf("[desktop]"));
-      for (const token of SURFACES) {
+      for (const token of OPAQUE) {
         const value = new RegExp(`^${token} = "([^"]+)"`, "m").exec(desktop)?.[1];
         expect(value, `${theme.name}.toml desktop.${token}`).toBe(theme.tokens[token]);
       }
@@ -349,16 +365,11 @@ describe("design system", () => {
       ".rc-scrim {",
       ".rc-lightbox-scrim {",
       ".rc-glass-overlay {",
-      ".rc-composer {",
-      ".rc-composer-card,\n.rc-composer {",
-      ".rc-composer-footer {",
       ".rc-header-glass::before {",
       "@utility elevated {",
     ])
       expect(block(css.indexOf(surface)), surface).toContain("@apply glass-filter;");
-    expect(css).toContain(
-      ".rc-composer,\n.rc-toast {\n  background: var(--rc-glass-bg);\n  @apply glass-filter;",
-    );
+    expect(css).toContain(".rc-toast {\n  background: var(--rc-glass-bg);\n  @apply glass-filter;");
     // A `backdrop-filter` under an element that fades or slides samples an empty group, so the blur
     // drops for the length of the motion and snaps back at its end (#3299). Nothing that draws the
     // glass carries an animation, and the overview's keyframes animate only what a card can afford.
@@ -401,7 +412,7 @@ describe("design system", () => {
     }
   });
 
-  test("Windows and Linux keep the glass, and only macOS has a window material", () => {
+  test("Windows and Linux keep the glass, and only macOS and Windows have a window material", () => {
     const css = readFileSync(join(SRC, "index.css"), "utf8");
     // The solid fallback is Reduce transparency's alone: Windows (WebView2) blurs like macOS, and
     // Linux turns it on through the class where WebKitGTK does not composite (lib/transparency.ts).
@@ -449,7 +460,7 @@ describe("design system", () => {
     expect(block(':root:is([data-platform="windows"], [data-platform="linux"]) .rc-reveal')).toContain(
       "animation-name: rc-fade;",
     );
-    // Only the macOS window's vibrancy shows through, behind the sidebar alone, in its own
+    // Only the window's material shows through, behind the sidebar alone, in its own
     // Transparency, and never under Reduce transparency (lib/material.ts sets the attribute).
     const material = ":root[data-material]:not(.reduce-transparency)";
     expect(block(`${material} {`)).toContain("var(--rc-sidebar) calc(100% - 0.92 * var(--rc-transparency)),");
@@ -458,7 +469,7 @@ describe("design system", () => {
     expect(css).toContain("--rc-glass-alpha: 72%;");
     const config = (name: string) =>
       JSON.parse(readFileSync(join(SRC, `../src-tauri/${name}`), "utf8")).app.windows[0];
-    expect(config("tauri.windows.conf.json").transparent).toBe(false);
+    expect(config("tauri.windows.conf.json").transparent).toBe(true);
     expect(config("tauri.linux.conf.json").transparent).toBe(false);
     // Windows draws its own title bar (ui/WindowControls.tsx), so it has no native decorations
     // and no native title; Linux keeps both.

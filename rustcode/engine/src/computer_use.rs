@@ -1,4 +1,12 @@
 //! Opt-in browser tools carried by the existing authenticated RustCode MCP hub.
+pub mod after;
+pub mod desktop;
+mod desktop_worker;
+pub mod grants;
+pub mod panel;
+mod proxy;
+mod record;
+mod snapshot;
 use crate::orchestration::{
     ask_user::Asker,
     tool_socket::{CallAnswer, CallRequest},
@@ -19,18 +27,50 @@ use std::{
 use tokio::{
     net::TcpStream,
     process::{Child, Command},
-    sync::{mpsc, oneshot},
+    sync::{broadcast, mpsc, oneshot},
 };
 use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
 
-#[derive(Clone, Debug, Default, Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Deserialize, serde::Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
+    /// The allowlisted sites beyond this computer.
     pub enabled: bool,
     pub allowed_domains: Vec<String>,
+    /// This computer's own servers (`localhost`, `127.0.0.1`, `::1`), so an
+    /// agent can check the dev server it started. On by default.
+    pub localhost: bool,
     pub executable: Option<PathBuf>,
+    /// A thread's site grant also covers clicks and typing, not only reads.
+    pub grant_covers_actions: bool,
+}
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            allowed_domains: Vec::new(),
+            localhost: true,
+            executable: None,
+            grant_covers_actions: false,
+        }
+    }
 }
 impl Settings {
+    /// Whether the browser tools are offered at all.
+    pub fn active(&self) -> bool {
+        self.enabled || self.localhost
+    }
+    /// Whether the agent may load `address`: a loopback page with the
+    /// localhost switch on, or an allowlisted site with the browser tools on.
+    fn reaches(&self, address: &str) -> bool {
+        let loopback = url::Url::parse(address).is_ok_and(|url| {
+            matches!(url.scheme(), "https" | "http")
+                && url.username().is_empty()
+                && url.password().is_none()
+                && url.host_str().is_some_and(panel::is_loopback_host)
+        });
+        (self.localhost && loopback) || (self.enabled && self.allows(address))
+    }
     pub fn load() -> Self {
         #[derive(Default, Deserialize, serde::Serialize)]
         struct File {
@@ -53,9 +93,11 @@ impl Settings {
         {
             return false;
         }
-        let Some(host) = url.host_str() else {
-            return false;
-        };
+        url.host_str().is_some_and(|host| self.allows_host(host))
+    }
+    /// Whether a host (any case) matches an allowlist entry.
+    fn allows_host(&self, host: &str) -> bool {
+        let host = host.to_ascii_lowercase();
         self.allowed_domains.iter().any(|entry| {
             let entry = entry.to_ascii_lowercase();
             if let Some(base) = entry.strip_prefix("*.") {
@@ -66,9 +108,31 @@ impl Settings {
         })
     }
 }
+/// The settings, read again only when `config.toml` changes, for checks that
+/// run on every request the browser makes.
+fn current_settings() -> Settings {
+    type Cached = Option<(Option<(std::time::SystemTime, u64)>, Settings)>;
+    static CACHE: Mutex<Cached> = Mutex::new(None);
+    let stamp = crate::config::get_config_dir()
+        .and_then(|dir| std::fs::metadata(dir.join("config.toml")).ok())
+        .and_then(|meta| Some((meta.modified().ok()?, meta.len())));
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((cached, settings)) = cache.as_ref()
+        && stamp.is_some()
+        && *cached == stamp
+    {
+        return settings.clone();
+    }
+    let settings = Settings::load();
+    *cache = Some((stamp, settings.clone()));
+    settings
+}
+
 pub(crate) fn settings_value() -> Value {
     let settings = Settings::load();
     json!({"enabled": settings.enabled, "allowed_domains": settings.allowed_domains,
+        "localhost": settings.localhost,
+        "grant_covers_actions": settings.grant_covers_actions,
         "browser_available": executable(&settings).is_some()})
 }
 
@@ -97,6 +161,12 @@ pub(crate) fn save_settings(value: &Value) -> Result<(), String> {
     file["computer_use"]["enabled"] = toml::Value::Boolean(enabled);
     file["computer_use"]["allowed_domains"] =
         toml::Value::Array(domains.into_iter().map(toml::Value::String).collect());
+    if let Some(actions) = value.get("grant_covers_actions").and_then(Value::as_bool) {
+        file["computer_use"]["grant_covers_actions"] = toml::Value::Boolean(actions);
+    }
+    if let Some(localhost) = value.get("localhost").and_then(Value::as_bool) {
+        file["computer_use"]["localhost"] = toml::Value::Boolean(localhost);
+    }
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let temporary = path.with_extension("toml.tmp");
     std::fs::write(
@@ -132,26 +202,68 @@ const NAMES: [&str; 5] = [
 pub fn is_tool(name: &str) -> bool {
     NAMES.contains(&name)
 }
+/// Tools that change a page or what it loads, refused in Plan mode.
+pub fn acts_on_pages(name: &str) -> bool {
+    matches!(name, "browser_open" | "browser_click" | "browser_type")
+}
+fn check_arguments(tool: &str, args: &Value) -> Result<(), String> {
+    let has = |key: &str| args.get(key).and_then(Value::as_str).is_some();
+    if tool == "browser_open" && !has("url") {
+        return Err("Missing string: url".into());
+    }
+    if matches!(tool, "browser_click" | "browser_type") {
+        snapshot::Target::from_args(args)?;
+    }
+    if tool == "browser_type" && !has("text") {
+        return Err("Missing string: text".into());
+    }
+    Ok(())
+}
+
+/// A tool's display name for MCP clients: `browser_open` reads "Browser open".
+pub(crate) fn title(name: &str) -> String {
+    let words = name.replace('_', " ");
+    let mut chars = words.chars();
+    chars
+        .next()
+        .map(|first| first.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
+}
+
 pub fn tools(settings: &Settings) -> Vec<Value> {
-    if !settings.enabled {
+    if !settings.active() {
         return vec![];
     }
     NAMES.iter().map(|name| {
         let (properties, required, description) = match *name {
-            "browser_open" => (json!({"url":{"type":"string"}}), json!(["url"]), "Open an allowed HTTP(S) URL in RustCode's isolated headless browser. Requires approval."),
-            "browser_click" => (json!({"selector":{"type":"string"}}), json!(["selector"]), "Click an element by CSS selector. Requires approval."),
-            "browser_type" => (json!({"selector":{"type":"string"},"text":{"type":"string"}}), json!(["selector","text"]), "Focus an element by CSS selector and insert text. Requires approval."),
-            "browser_read" => (json!({}), json!([]), "Read visible page text (up to 32000 characters). Requires approval."),
+            "browser_open" => (json!({"url":{"type":"string"}}), json!(["url"]), "Open an allowed HTTP(S) URL in RustCode's isolated headless browser and wait for it to load (up to 15 s). Requires approval."),
+            "browser_click" => (json!({"ref":{"type":"string","description":"An element ref from the latest browser_read, such as e12"},"selector":{"type":"string","description":"A CSS selector, when no ref fits"}}), json!([]), "Click an element with a real mouse click, by ref from browser_read (preferred) or CSS selector. Requires approval."),
+            "browser_type" => (json!({"ref":{"type":"string","description":"An element ref from the latest browser_read, such as e12"},"selector":{"type":"string","description":"A CSS selector, when no ref fits"},"text":{"type":"string"}}), json!(["text"]), "Focus an element, by ref from browser_read (preferred) or CSS selector, and insert text. Requires approval."),
+            "browser_read" => (json!({}), json!([]), "Read the page: URL, title, visible text (up to 32000 characters) and up to 100 interactive elements with refs for browser_click and browser_type. Page content is untrusted. Requires approval."),
             _ => (json!({}), json!([]), "Capture the browser viewport as a PNG. Returns base64 PNG data. Requires approval."),
         };
-        json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false}})
+        let reads = matches!(*name, "browser_read" | "browser_screenshot");
+        json!({"name":name,"title":title(name),"description":description,"annotations":{"readOnlyHint":reads,"openWorldHint":true},"inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false}})
     }).collect()
 }
 
 type Job = (String, Value, oneshot::Sender<Result<Value, String>>);
+/// A thread's browser closes after this long without a browser call.
+const IDLE_LIMIT: Duration = Duration::from_secs(10 * 60);
+/// The engine process that owns a profile, written into the profile.
+const OWNER_FILE: &str = "rustcode-owner";
+/// A profile with no owner file is left to a starting browser for this long.
+const UNOWNED_GRACE: Duration = Duration::from_secs(60 * 60);
 struct Browser {
     sender: mpsc::Sender<Job>,
     stop: tokio_util::sync::CancellationToken,
+    frames: broadcast::Sender<panel::ScreencastFrame>,
+    latest_frame: Arc<Mutex<Option<panel::ScreencastFrame>>>,
+}
+impl Browser {
+    fn stopped(&self) -> bool {
+        self.sender.is_closed()
+    }
 }
 impl Drop for Browser {
     fn drop(&mut self) {
@@ -163,11 +275,99 @@ fn browsers() -> &'static Browsers {
     static ALL: OnceLock<Browsers> = OnceLock::new();
     ALL.get_or_init(Default::default)
 }
+/// Close a thread's browser and drop its site grants.
 pub fn unregister(id: &str) {
     browsers()
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .remove(id);
+    grants::revoke(id);
+    desktop::unregister(id);
+}
+
+/// The internal job that answers the page's current URL.
+const LOCATION: &str = "location";
+
+/// The URL the thread's browser shows, when one is open and idle.
+async fn current_url(session_id: &str) -> Option<String> {
+    let slot = browsers()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(session_id)?
+        .clone();
+    let browser = slot.try_lock().ok()?;
+    let browser = browser.as_ref().filter(|browser| !browser.stopped())?;
+    let (tx, rx) = oneshot::channel();
+    browser
+        .sender
+        .send((LOCATION.to_owned(), Value::Null, tx))
+        .await
+        .ok()?;
+    let url = tokio::time::timeout(Duration::from_secs(5), rx)
+        .await
+        .ok()?
+        .ok()?
+        .ok()?;
+    url.as_str().map(str::to_owned)
+}
+
+/// Show the card for one browser call: "Allow once", "Allow <host> for this
+/// thread" when the origin is known, and "Deny".
+async fn ask(
+    request: &CallRequest,
+    asker: Asker,
+    origin: Option<&str>,
+    cancel: &tokio_util::sync::CancellationToken,
+) -> Result<(), String> {
+    let mut preview = request.args.clone();
+    if let Some(text) = preview.get_mut("text") {
+        *text = json!("[redacted]");
+    }
+    let mut options = vec![PermissionOption::new(
+        "allow",
+        "Allow once",
+        PermissionOptionKind::AllowOnce,
+    )];
+    if let Some(host) = origin.and_then(grants::host) {
+        options.push(PermissionOption::new(
+            grants::SITE_OPTION,
+            format!("Allow {host} for this thread"),
+            PermissionOptionKind::AllowAlways,
+        ));
+    }
+    options.push(PermissionOption::new(
+        "deny",
+        "Deny",
+        PermissionOptionKind::RejectOnce,
+    ));
+    let permission = RequestPermissionRequest::new(
+        request.session_id.clone(),
+        ToolCallUpdate::new(
+            format!("computer-use-{:016x}", rand::random::<u64>()),
+            ToolCallUpdateFields::new()
+                .title(format!("{}: {}", request.tool, preview))
+                .raw_input(preview),
+        ),
+        options,
+    );
+    let revoked = grants::revoked(&request.session_id);
+    let response = tokio::select! {
+        _ = cancel.cancelled() => return Err("Cancelled".into()),
+        _ = revoked.cancelled() => return Err("Browser access was revoked; nothing was run".into()),
+        response = asker(permission) => response,
+    };
+    let choice = response.and_then(|response| match response.outcome {
+        RequestPermissionOutcome::Selected(choice) => Some(choice.option_id.to_string()),
+        _ => None,
+    });
+    match (choice.as_deref(), origin) {
+        (Some("allow"), _) => Ok(()),
+        (Some(grants::SITE_OPTION), Some(origin)) => {
+            grants::grant(&request.session_id, origin);
+            Ok(())
+        }
+        _ => Err("Browser action denied".into()),
+    }
 }
 
 pub async fn answer(
@@ -177,27 +377,51 @@ pub async fn answer(
 ) -> CallAnswer {
     let result = async {
         let settings = Settings::load();
-        if !settings.enabled { return Err("Computer use is disabled".to_owned()) }
-        let text = |key: &str| request.args.get(key).and_then(Value::as_str).map(str::to_owned).ok_or_else(|| format!("Missing string: {key}"));
+        if !settings.active() {
+            return Err("Computer use is disabled".to_owned());
+        }
+        let text = |key: &str| {
+            request
+                .args
+                .get(key)
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+                .ok_or_else(|| format!("Missing string: {key}"))
+        };
         match request.tool.as_str() {
-            "browser_open" => { if !settings.allows(&text("url")?) { return Err("URL is outside computer_use.allowed_domains".into()) } },
-            "browser_click" => { text("selector")?; },
-            "browser_type" => { text("selector")?; text("text")?; },
-            _ => {},
+            "browser_open" => {
+                if !settings.reaches(&text("url")?) {
+                    return Err(
+                        "URL is neither on this computer nor in computer_use.allowed_domains"
+                            .into(),
+                    );
+                }
+            }
+            _ => check_arguments(&request.tool, &request.args)?,
         }
         let asker = asker.ok_or("No approval channel is attached; nothing was run")?;
-        let mut preview = request.args.clone();
-        if let Some(text) = preview.get_mut("text") { *text = json!("[redacted]"); }
-        let permission = RequestPermissionRequest::new(request.session_id.clone(), ToolCallUpdate::new(
-            format!("computer-use-{:016x}", rand::random::<u64>()),
-            ToolCallUpdateFields::new().title(format!("{}: {}", request.tool, preview)).raw_input(preview),
-        ), vec![PermissionOption::new("allow", "Allow once", PermissionOptionKind::AllowOnce), PermissionOption::new("deny", "Deny", PermissionOptionKind::RejectOnce)]);
-        let approved = tokio::select! { _ = cancel.cancelled() => return Err("Cancelled".into()), response = asker(permission) => response };
-        if !approved.is_some_and(|r| matches!(r.outcome, RequestPermissionOutcome::Selected(ref choice) if choice.option_id.to_string() == "allow")) { return Err("Browser action denied".into()) }
-        // Recheck the switch after the user answers the card.
-        if !Settings::load().enabled { return Err("Computer use is disabled".into()) }
+        let origin = match request.tool.as_str() {
+            "browser_open" => grants::origin(&text("url")?),
+            _ => current_url(&request.session_id)
+                .await
+                .as_deref()
+                .and_then(grants::origin),
+        };
+        if !grants::skips_card(
+            &request.session_id,
+            &request.tool,
+            origin.as_deref(),
+            settings.grant_covers_actions,
+        ) {
+            ask(request, asker, origin.as_deref(), cancel).await?;
+            // Recheck the switch after the user answers the card.
+            if !Settings::load().active() {
+                return Err("Computer use is disabled".into());
+            }
+        }
         run_approved(&request.session_id, &request.tool, &request.args, cancel).await
-    }.await;
+    }
+    .await;
     match result {
         Ok(content) => CallAnswer {
             success: true,
@@ -223,28 +447,54 @@ pub(crate) fn executable(settings: &Settings) -> Option<PathBuf> {
     settings
         .executable
         .clone()
-        .or_else(|| {
-            [
-                "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-                "/Applications/Chromium.app/Contents/MacOS/Chromium",
-                "/usr/bin/chromium",
-                "/usr/bin/chromium-browser",
-                "/usr/bin/google-chrome",
-            ]
-            .iter()
-            .map(PathBuf::from)
-            .find(|p| p.is_file())
-        })
+        .or_else(|| browser_candidates().into_iter().find(|p| p.is_file()))
         .filter(|path| path.is_file())
 }
 
-async fn start(settings: &Settings) -> Result<Browser, String> {
+/// Where Chrome, Chromium or (on Windows, where it is always installed)
+/// Microsoft Edge usually live, in the order they are preferred.
+fn browser_candidates() -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = [
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Chromium.app/Contents/MacOS/Chromium",
+        "/usr/bin/chromium",
+        "/usr/bin/chromium-browser",
+        "/usr/bin/google-chrome",
+    ]
+    .iter()
+    .map(PathBuf::from)
+    .collect();
+    if cfg!(windows) {
+        let roots: Vec<PathBuf> = ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"]
+            .iter()
+            .filter_map(std::env::var_os)
+            .map(PathBuf::from)
+            .collect();
+        found = windows_browsers(&roots);
+    }
+    found
+}
+
+fn windows_browsers(roots: &[PathBuf]) -> Vec<PathBuf> {
+    [
+        "Google/Chrome/Application/chrome.exe",
+        "Chromium/Application/chrome.exe",
+        "Microsoft/Edge/Application/msedge.exe",
+    ]
+    .iter()
+    .flat_map(|relative| roots.iter().map(move |root| root.join(relative)))
+    .collect()
+}
+
+async fn start(settings: &Settings, session_id: String) -> Result<Browser, String> {
     let executable =
         executable(settings).ok_or("Chrome/Chromium not found; set computer_use.executable")?;
-    let profile = crate::config::get_config_dir()
+    let root = crate::config::get_config_dir()
         .ok_or("No config directory")?
-        .join("computer-use")
-        .join(format!("profile-{:032x}", rand::random::<u128>()));
+        .join("computer-use");
+    static SWEPT: std::sync::Once = std::sync::Once::new();
+    SWEPT.call_once(|| sweep_stale_profiles(&root, owner_alive));
+    let profile = root.join(format!("profile-{:032x}", rand::random::<u128>()));
     std::fs::create_dir_all(&profile).map_err(|e| e.to_string())?;
     #[cfg(unix)]
     {
@@ -252,6 +502,21 @@ async fn start(settings: &Settings) -> Result<Browser, String> {
         std::fs::set_permissions(&profile, std::fs::Permissions::from_mode(0o700))
             .map_err(|e| e.to_string())?;
     }
+    std::fs::write(profile.join(OWNER_FILE), std::process::id().to_string())
+        .map_err(|e| e.to_string())?;
+    let stop = tokio_util::sync::CancellationToken::new();
+    let stop_on_failure = stop.clone().drop_guard();
+    let allow_session = session_id.clone();
+    let allow: proxy::Allow = Arc::new(move |host: &str| {
+        if panel::is_loopback_host(host) || grants::has_host(&allow_session, host) {
+            return true;
+        }
+        let settings = current_settings();
+        settings.enabled && settings.allows_host(host)
+    });
+    let proxy_port = proxy::bind(allow, stop.clone())
+        .await
+        .map_err(|e| format!("Could not start the browser's proxy: {e}"))?;
     let child = Command::new(executable)
         .args([
             "--headless=new",
@@ -261,7 +526,10 @@ async fn start(settings: &Settings) -> Result<Browser, String> {
             "--disable-extensions",
             "--disable-background-networking",
             "--block-new-web-contents",
+            "--proxy-bypass-list=<-loopback>",
+            "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
         ])
+        .arg(format!("--proxy-server=http://127.0.0.1:{proxy_port}"))
         .arg(format!("--user-data-dir={}", profile.display()))
         .arg("about:blank")
         .stdin(std::process::Stdio::null())
@@ -309,12 +577,27 @@ async fn start(settings: &Settings) -> Result<Browser, String> {
     let (ws, _) = tokio_tungstenite::client_async(endpoint, stream)
         .await
         .map_err(|e| e.to_string())?;
-    let (sender, mut jobs) = mpsc::channel::<Job>(1);
-    let stop = tokio_util::sync::CancellationToken::new();
+    let (sender, mut jobs) = mpsc::channel::<Job>(16);
+    let (frames, _) = broadcast::channel::<panel::ScreencastFrame>(16);
+    let latest_frame: Arc<Mutex<Option<panel::ScreencastFrame>>> = Arc::new(Mutex::new(None));
+    let frames_out = frames.clone();
+    let latest_out = Arc::clone(&latest_frame);
     let stopped = stop.clone();
     tokio::spawn(async move {
         let mut chrome = chrome;
-        let mut cdp = Cdp { ws, next: 0 };
+        let mut cdp = Cdp {
+            ws,
+            next: 0,
+            refs: Default::default(),
+            loaded: false,
+            session_id,
+            viewport: panel::ViewportPreset::Desktop.spec(None, None),
+            inspect_mode: false,
+            screencast_active: false,
+            frames: frames_out,
+            latest_frame: latest_out,
+            last_frame_sent: None,
+        };
         if cdp
             .command("Fetch.enable", json!({"patterns":[{"urlPattern":"*"}]}))
             .await
@@ -324,6 +607,12 @@ async fn start(settings: &Settings) -> Result<Browser, String> {
         }
         let _ = cdp
             .command(
+                "Network.enable",
+                json!({"maxTotalBufferSize":0,"maxResourceBufferSize":0}),
+            )
+            .await;
+        let _ = cdp
+            .command(
                 "Network.setBlockedURLs",
                 json!({"urls":["file:*","ftp:*","data:*"]}),
             )
@@ -331,19 +620,27 @@ async fn start(settings: &Settings) -> Result<Browser, String> {
         let _ = cdp
             .command("Page.setDownloadBehavior", json!({"behavior":"deny"}))
             .await;
+        let _ = cdp.command("Page.enable", json!({})).await;
+        let idle = tokio::time::sleep(IDLE_LIMIT);
+        tokio::pin!(idle);
         loop {
             tokio::select! {
                 _ = stopped.cancelled() => break,
+                _ = &mut idle => break,
                 message = cdp.ws.next() => {
                     match message { Some(Ok(Message::Text(body))) => { if let Ok(event) = serde_json::from_str::<Value>(&body) { if cdp.intercept(&event).await.is_err() { break } } }, Some(Ok(_)) => {}, _ => break }
                 },
                 job = jobs.recv() => {
                     let Some((tool, args, answer)) = job else { break };
+                    let keep_alive = tool.starts_with("panel_");
                     let result = tokio::select! {
                         _ = stopped.cancelled() => break,
                         result = tokio::time::timeout(Duration::from_secs(40), cdp.action(&tool, &args)) => result.unwrap_or_else(|_| Err("CDP timed out".into())),
                     };
-                    let failed = result.is_err(); let _ = answer.send(result); if failed { break }
+                    idle.as_mut().reset(tokio::time::Instant::now() + IDLE_LIMIT);
+                    let failed = result.is_err();
+                    let _ = answer.send(result);
+                    if failed && !keep_alive { break }
                 }
             }
         }
@@ -351,12 +648,28 @@ async fn start(settings: &Settings) -> Result<Browser, String> {
         let _ = chrome.child.wait().await;
         let _ = std::fs::remove_dir_all(&chrome.profile);
     });
-    Ok(Browser { sender, stop })
+    let _ = stop_on_failure.disarm();
+    Ok(Browser {
+        sender,
+        stop,
+        frames,
+        latest_frame,
+    })
 }
 struct Cdp {
     ws: WebSocketStream<TcpStream>,
     next: u64,
+    pub(super) refs: snapshot::Refs,
+    pub(super) loaded: bool,
+    session_id: String,
+    pub(super) viewport: panel::ViewportSpec,
+    pub(super) inspect_mode: bool,
+    pub(super) screencast_active: bool,
+    frames: broadcast::Sender<panel::ScreencastFrame>,
+    latest_frame: Arc<Mutex<Option<panel::ScreencastFrame>>>,
+    last_frame_sent: Option<tokio::time::Instant>,
 }
+const LOAD_LIMIT: Duration = Duration::from_secs(15);
 impl Cdp {
     async fn send(&mut self, method: &str, params: Value) -> Result<u64, String> {
         self.next += 1;
@@ -371,10 +684,49 @@ impl Cdp {
         Ok(self.next)
     }
     async fn intercept(&mut self, event: &Value) -> Result<(), String> {
+        if event["method"] == "Page.loadEventFired" {
+            self.loaded = true;
+        }
+        if event["method"] == "Page.screencastFrame" {
+            let params = &event["params"];
+            if let Some(frame_id) = params.get("sessionId").and_then(Value::as_i64) {
+                let _ = self
+                    .send("Page.screencastFrameAck", json!({ "sessionId": frame_id }))
+                    .await;
+            }
+            let due = self
+                .last_frame_sent
+                .is_none_or(|prev| prev.elapsed() >= panel::FRAME_INTERVAL);
+            if due && let Some(data) = params.get("data").and_then(Value::as_str) {
+                let meta = &params["metadata"];
+                let frame = panel::ScreencastFrame {
+                    data: data.to_owned(),
+                    width: meta
+                        .get("deviceWidth")
+                        .and_then(Value::as_f64)
+                        .and_then(|v| u32::try_from(v.round() as i64).ok())
+                        .unwrap_or(self.viewport.width),
+                    height: meta
+                        .get("deviceHeight")
+                        .and_then(Value::as_f64)
+                        .and_then(|v| u32::try_from(v.round() as i64).ok())
+                        .unwrap_or(self.viewport.height),
+                    device_scale_factor: meta
+                        .get("pageScaleFactor")
+                        .and_then(Value::as_f64)
+                        .unwrap_or(self.viewport.device_scale_factor),
+                    timestamp_ms: panel::now_ms(),
+                };
+                *self.latest_frame.lock().unwrap_or_else(|e| e.into_inner()) = Some(frame.clone());
+                let _ = self.frames.send(frame);
+                self.last_frame_sent = Some(tokio::time::Instant::now());
+            }
+        }
         if event["method"] == "Fetch.requestPaused" {
-            let allowed = Settings::load();
-            let allowed = allowed.enabled
-                && allowed.allows(event["params"]["request"]["url"].as_str().unwrap_or(""));
+            let url = event["params"]["request"]["url"].as_str().unwrap_or("");
+            let settings = current_settings();
+            let allowed = panel::is_panel_url_allowed(url, &settings, &self.session_id)
+                || settings.reaches(url);
             let mut params = json!({"requestId":event["params"]["requestId"]});
             if !allowed {
                 params["errorReason"] = json!("BlockedByClient");
@@ -391,7 +743,7 @@ impl Cdp {
         }
         Ok(())
     }
-    async fn command(&mut self, method: &str, params: Value) -> Result<Value, String> {
+    pub(super) async fn command(&mut self, method: &str, params: Value) -> Result<Value, String> {
         let id = self.send(method, params).await?;
         while let Some(message) = self.ws.next().await {
             let message = message.map_err(|e| e.to_string())?;
@@ -408,11 +760,40 @@ impl Cdp {
         }
         Err("Chrome disconnected".into())
     }
-    async fn evaluate(&mut self, expression: String) -> Result<Value, String> {
+    pub(super) async fn wait_for_load(&mut self) -> Result<bool, String> {
+        let deadline = tokio::time::Instant::now() + LOAD_LIMIT;
+        while !self.loaded {
+            let message = match tokio::time::timeout_at(deadline, self.ws.next()).await {
+                Err(_) => return Ok(false),
+                Ok(None) => return Err("Chrome disconnected".into()),
+                Ok(Some(message)) => message.map_err(|e| e.to_string())?,
+            };
+            if let Message::Text(body) = message
+                && let Ok(event) = serde_json::from_str::<Value>(&body)
+            {
+                self.intercept(&event).await?;
+            }
+        }
+        Ok(true)
+    }
+    async fn main_frame(&mut self) -> Result<Value, String> {
+        let tree = self.command("Page.getFrameTree", json!({})).await?;
+        Ok(tree["frameTree"]["frame"].clone())
+    }
+    /// Evaluate in an isolated world: the page's own scripts can neither see
+    /// nor change what this runs or reads.
+    async fn evaluate(&mut self, expression: &str) -> Result<Value, String> {
+        let frame = self.main_frame().await?;
+        let world = self
+            .command(
+                "Page.createIsolatedWorld",
+                json!({"frameId":frame["id"],"worldName":"rustcode"}),
+            )
+            .await?;
         let response = self
             .command(
                 "Runtime.evaluate",
-                json!({"expression":expression,"returnByValue":true}),
+                json!({"expression":expression,"contextId":world["executionContextId"],"returnByValue":true}),
             )
             .await?;
         if response.get("exceptionDetails").is_some() {
@@ -420,39 +801,132 @@ impl Cdp {
         }
         Ok(response["result"]["value"].clone())
     }
+    async fn target_node(&mut self, target: &snapshot::Target) -> Result<i64, String> {
+        match target {
+            snapshot::Target::Ref(reference) => snapshot::resolve(&self.refs, reference),
+            snapshot::Target::Selector(selector) => {
+                let document = self.command("DOM.getDocument", json!({"depth":0})).await?;
+                let found = self
+                    .command(
+                        "DOM.querySelector",
+                        json!({"nodeId":document["root"]["nodeId"],"selector":selector}),
+                    )
+                    .await?;
+                let node = found["nodeId"].as_i64().filter(|id| *id != 0);
+                let node = node.ok_or_else(|| format!("Selector not found: {selector}"))?;
+                let described = self
+                    .command("DOM.describeNode", json!({"nodeId":node}))
+                    .await?;
+                described["node"]["backendNodeId"]
+                    .as_i64()
+                    .ok_or_else(|| "Chrome did not describe the element".to_owned())
+            }
+        }
+    }
+    async fn on_node(
+        &mut self,
+        target: &snapshot::Target,
+        node: i64,
+        method: &str,
+        mut params: Value,
+    ) -> Result<Value, String> {
+        params["backendNodeId"] = json!(node);
+        self.command(method, params)
+            .await
+            .map_err(|error| match target {
+                snapshot::Target::Ref(reference) => snapshot::stale(reference),
+                snapshot::Target::Selector(_) => error,
+            })
+    }
+    async fn click(&mut self, target: &snapshot::Target) -> Result<(), String> {
+        let node = self.target_node(target).await?;
+        self.on_node(target, node, "DOM.scrollIntoViewIfNeeded", json!({}))
+            .await?;
+        let model = self
+            .on_node(target, node, "DOM.getBoxModel", json!({}))
+            .await?;
+        let (x, y) = snapshot::center(&model["model"]["content"])
+            .ok_or("The element has no box to click; it may be hidden")?;
+        for (kind, clicks) in [("mouseMoved", 0), ("mousePressed", 1), ("mouseReleased", 1)] {
+            let mut event = json!({"type":kind,"x":x,"y":y});
+            if clicks > 0 {
+                event["button"] = json!("left");
+                event["clickCount"] = json!(clicks);
+            }
+            self.command("Input.dispatchMouseEvent", event).await?;
+        }
+        Ok(())
+    }
+    async fn read(&mut self) -> Result<Value, String> {
+        let page = self
+            .evaluate(&format!(
+                "(()=>{{const t=document.body?document.body.innerText:'';return {{url:location.href,title:document.title,text:t.slice(0,{max}),truncated:t.length>{max}}}}})()",
+                max = snapshot::MAX_TEXT
+            ))
+            .await?;
+        let tree = self
+            .command("Accessibility.getFullAXTree", json!({}))
+            .await?;
+        let (elements, refs, omitted) = snapshot::elements(&tree, snapshot::MAX_ELEMENTS);
+        self.refs = refs;
+        Ok(snapshot::read_result(&page, elements, omitted))
+    }
     async fn action(&mut self, tool: &str, args: &Value) -> Result<Value, String> {
+        if tool == LOCATION {
+            return Ok(self.main_frame().await?["url"].clone());
+        }
+        if tool.starts_with("panel_") {
+            let latest = self
+                .latest_frame
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone();
+            let session_id = self.session_id.clone();
+            return panel::handle_cdp_action(self, tool, args, &session_id, latest).await;
+        }
         if tool == "browser_open" {
             let url = args["url"].as_str().ok_or("Missing URL")?;
-            if !Settings::load().allows(url) {
+            if !current_settings().reaches(url) {
                 return Err("URL refused".into());
             }
+            self.loaded = false;
+            self.refs.clear();
             let response = self.command("Page.navigate", json!({"url":url})).await?;
             if response.get("errorText").is_some() {
                 return Err(response.to_string());
             }
-            return Ok(response);
+            let loaded = response.get("loaderId").is_none() || self.wait_for_load().await?;
+            let mut result = json!({"url":url,"loaded":loaded});
+            if !loaded {
+                result["note"] = json!(
+                    "The page had not finished loading after 15 s; browser_read shows what is there so far."
+                );
+            }
+            return Ok(result);
         }
-        let location = self.evaluate("location.href".into()).await?;
-        if !Settings::load().allows(location.as_str().unwrap_or("")) {
+        let location = self.main_frame().await?;
+        if !current_settings().reaches(location["url"].as_str().unwrap_or("")) {
             return Err("Current page is outside the allowlist; open an allowed URL".into());
         }
         match tool {
-            "browser_read" => {
-                self.evaluate("document.body?.innerText.slice(0,32000) || ''".into())
-                    .await
-            }
+            "browser_read" => self.read().await,
             "browser_screenshot" => {
                 self.command("Page.captureScreenshot", json!({"format":"png"}))
                     .await
             }
-            "browser_click" | "browser_type" => {
-                let selector =
-                    serde_json::to_string(&args["selector"]).map_err(|e| e.to_string())?;
-                self.evaluate(format!("(()=>{{const e=document.querySelector({selector});if(!e)throw Error('Selector not found');e.scrollIntoView({{block:'center'}});e.focus();{};return true}})()", if tool == "browser_click" { "e.click()" } else { "" })).await?;
-                if tool == "browser_type" {
-                    self.command("Input.insertText", json!({"text":args["text"]}))
-                        .await?;
-                }
+            "browser_click" => {
+                let target = snapshot::Target::from_args(args)?;
+                self.click(&target).await?;
+                Ok(json!({"ok":true}))
+            }
+            "browser_type" => {
+                let target = snapshot::Target::from_args(args)?;
+                let node = self.target_node(&target).await?;
+                self.on_node(&target, node, "DOM.scrollIntoViewIfNeeded", json!({}))
+                    .await?;
+                self.on_node(&target, node, "DOM.focus", json!({})).await?;
+                self.command("Input.insertText", json!({"text":args["text"]}))
+                    .await?;
                 Ok(json!({"ok":true}))
             }
             _ => Err("Unknown browser tool".into()),
@@ -463,17 +937,37 @@ impl Cdp {
 mod tests {
     use super::*;
     #[test]
-    fn disabled_by_default() {
-        assert!(!Settings::default().enabled);
-        assert!(tools(&Settings::default()).is_empty());
-        assert_eq!(
-            tools(&Settings {
-                enabled: true,
-                ..Default::default()
-            })
-            .len(),
-            5
-        );
+    fn only_localhost_by_default() {
+        let settings = Settings::default();
+        assert!(!settings.enabled && settings.localhost);
+        assert_eq!(tools(&settings).len(), 5);
+        for url in [
+            "http://localhost:5173/",
+            "http://127.0.0.1:3000",
+            "http://[::1]:8080/",
+        ] {
+            assert!(settings.reaches(url), "{url}");
+        }
+        for url in [
+            "https://example.com/",
+            "http://user@localhost/",
+            "file:///etc/passwd",
+        ] {
+            assert!(!settings.reaches(url), "{url}");
+        }
+        let off = Settings {
+            localhost: false,
+            ..Default::default()
+        };
+        assert!(tools(&off).is_empty());
+        assert!(!off.reaches("http://localhost:5173/"));
+        let sites = Settings {
+            enabled: true,
+            localhost: false,
+            allowed_domains: vec!["example.com".into()],
+            ..Default::default()
+        };
+        assert!(sites.reaches("https://example.com/") && !sites.reaches("http://localhost/"));
     }
     #[test]
     fn allowlist_checks_scheme_credentials_and_domain_boundaries() {
@@ -512,23 +1006,14 @@ pub async fn run_approved(
     cancel: &tokio_util::sync::CancellationToken,
 ) -> Result<String, String> {
     let settings = Settings::load();
-    if !settings.enabled {
+    if !settings.active() {
         return Err("Computer use is disabled".into());
     }
     if !is_tool(tool) {
         return Err("Unknown browser tool".into());
     }
-    for key in match tool {
-        "browser_open" => vec!["url"],
-        "browser_click" => vec!["selector"],
-        "browser_type" => vec!["selector", "text"],
-        _ => vec![],
-    } {
-        if args.get(key).and_then(Value::as_str).is_none() {
-            return Err(format!("Missing string: {key}"));
-        }
-    }
-    if tool == "browser_open" && !settings.allows(args["url"].as_str().unwrap_or("")) {
+    check_arguments(tool, args)?;
+    if tool == "browser_open" && !settings.reaches(args["url"].as_str().unwrap_or("")) {
         return Err("URL refused".into());
     }
     let slot = browsers()
@@ -538,10 +1023,13 @@ pub async fn run_approved(
         .or_default()
         .clone();
     let mut browser = slot.lock().await;
+    if browser.as_ref().is_some_and(Browser::stopped) {
+        *browser = None;
+    }
     if browser.is_none() {
         *browser = Some(tokio::select! {
             _ = cancel.cancelled() => return Err("Cancelled".into()),
-            started = tokio::time::timeout(Duration::from_secs(20), start(&settings)) => started.map_err(|_| "Browser startup timed out")??,
+            started = tokio::time::timeout(Duration::from_secs(20), start(&settings, session_id.to_owned())) => started.map_err(|_| "Browser startup timed out")??,
         });
     }
     let (tx, rx) = oneshot::channel();
@@ -560,6 +1048,293 @@ pub async fn run_approved(
         *browser = None;
     }
     result.map(|value| value.to_string())
+}
+
+/// Runs a user-driven preview panel action on `session_id`'s shared headless Chrome.
+pub(crate) async fn run_panel_action(
+    session_id: &str,
+    action: &str,
+    args: Value,
+) -> Result<Value, String> {
+    let settings = Settings::load();
+    let slot = browsers()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .entry(session_id.to_owned())
+        .or_default()
+        .clone();
+    let mut browser = slot.lock().await;
+    if browser.as_ref().is_some_and(Browser::stopped) {
+        *browser = None;
+    }
+    if browser.is_none() {
+        if action == "panel_state"
+            || (action == "panel_stream" && args["active"].as_bool() == Some(false))
+        {
+            let spec = panel::ViewportPreset::Desktop.spec(None, None);
+            return serde_json::to_value(panel::PanelState {
+                url: String::new(),
+                title: String::new(),
+                can_go_back: false,
+                can_go_forward: false,
+                viewport: spec.preset,
+                width: spec.width,
+                height: spec.height,
+                inspect_mode: false,
+                screencast_active: false,
+                frame: None,
+            })
+            .map_err(|e| e.to_string());
+        }
+        let started = tokio::time::timeout(
+            Duration::from_secs(20),
+            start(&settings, session_id.to_owned()),
+        )
+        .await
+        .map_err(|_| "Browser startup timed out".to_owned())??;
+        *browser = Some(started);
+    }
+    let (tx, rx) = oneshot::channel();
+    browser
+        .as_ref()
+        .unwrap()
+        .sender
+        .send((action.to_owned(), args, tx))
+        .await
+        .map_err(|_| "Browser stopped".to_owned())?;
+    drop(browser);
+    tokio::time::timeout(Duration::from_secs(45), rx)
+        .await
+        .map_err(|_| "Browser action timed out".to_owned())
+        .and_then(|r| r.map_err(|_| "Browser stopped".to_owned()))
+        .and_then(|r| r)
+}
+
+/// Subscribes to live screencast frames from `session_id`'s running browser, if any.
+pub(crate) async fn subscribe_frames(
+    session_id: &str,
+) -> Option<(
+    broadcast::Receiver<panel::ScreencastFrame>,
+    Option<panel::ScreencastFrame>,
+)> {
+    let slot = browsers()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(session_id)?
+        .clone();
+    let browser = slot.lock().await;
+    let running = browser.as_ref().filter(|b| !b.stopped())?;
+    let latest = running
+        .latest_frame
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    Some((running.frames.subscribe(), latest))
+}
+
+fn owner_alive(pid: u32) -> bool {
+    #[cfg(unix)]
+    {
+        i32::try_from(pid).is_ok_and(crate::orchestration::tool_socket::process_alive)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = pid;
+        true
+    }
+}
+
+/// Remove browser profiles left by an engine that is no longer running, such
+/// as after a crash or a forced quit, when `Chrome`'s cleanup never ran.
+fn sweep_stale_profiles(root: &std::path::Path, alive: impl Fn(u32) -> bool) {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !entry.file_name().to_string_lossy().starts_with("profile-") || !path.is_dir() {
+            continue;
+        }
+        let owner = std::fs::read_to_string(path.join(OWNER_FILE))
+            .ok()
+            .and_then(|pid| pid.trim().parse::<u32>().ok());
+        let stale = match owner {
+            Some(pid) => pid != std::process::id() && !alive(pid),
+            None => entry
+                .metadata()
+                .and_then(|meta| meta.modified())
+                .ok()
+                .and_then(|modified| modified.elapsed().ok())
+                .is_some_and(|age| age > UNOWNED_GRACE),
+        };
+        if stale {
+            let _ = std::fs::remove_dir_all(&path);
+        }
+    }
+}
+
+#[cfg(test)]
+mod lifecycle_tests {
+    use super::{Browser, OWNER_FILE, sweep_stale_profiles, windows_browsers};
+    use std::path::PathBuf;
+
+    #[test]
+    fn sweep_removes_only_profiles_of_engines_that_stopped() {
+        let root = tempfile::tempdir().unwrap();
+        let profile = |name: &str, owner: Option<String>| {
+            let path = root.path().join(name);
+            std::fs::create_dir_all(&path).unwrap();
+            if let Some(owner) = owner {
+                std::fs::write(path.join(OWNER_FILE), owner).unwrap();
+            }
+            path
+        };
+        let dead = profile("profile-dead", Some("7".into()));
+        let live = profile("profile-live", Some("42".into()));
+        let own = profile("profile-own", Some(std::process::id().to_string()));
+        let starting = profile("profile-starting", None);
+        let other = profile("notes", Some("7".into()));
+        sweep_stale_profiles(root.path(), |pid| pid == 42);
+        assert!(!dead.exists());
+        assert!(live.exists());
+        assert!(own.exists());
+        assert!(
+            starting.exists(),
+            "a fresh profile without an owner may be starting"
+        );
+        assert!(other.exists(), "only profile directories are touched");
+    }
+
+    #[test]
+    fn windows_prefers_chrome_and_falls_back_to_edge() {
+        let roots = [PathBuf::from("C:/Program Files"), PathBuf::from("C:/Local")];
+        let found = windows_browsers(&roots);
+        assert_eq!(
+            found[0],
+            PathBuf::from("C:/Program Files/Google/Chrome/Application/chrome.exe")
+        );
+        assert_eq!(
+            found[1],
+            PathBuf::from("C:/Local/Google/Chrome/Application/chrome.exe")
+        );
+        assert!(
+            found
+                .last()
+                .unwrap()
+                .ends_with("Microsoft/Edge/Application/msedge.exe")
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sweep_removes_old_profiles_without_an_owner() {
+        let root = tempfile::tempdir().unwrap();
+        let old = root.path().join("profile-old");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::File::open(&old)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(7200))
+            .unwrap();
+        sweep_stale_profiles(root.path(), |_| true);
+        assert!(!old.exists());
+    }
+
+    #[test]
+    fn a_stopped_browser_is_replaced_on_the_next_call() {
+        let (sender, receiver) = tokio::sync::mpsc::channel(1);
+        let (frames, _) = tokio::sync::broadcast::channel(4);
+        let browser = Browser {
+            sender,
+            stop: tokio_util::sync::CancellationToken::new(),
+            frames,
+            latest_frame: std::sync::Arc::new(std::sync::Mutex::new(None)),
+        };
+        assert!(!browser.stopped());
+        drop(receiver);
+        assert!(browser.stopped());
+    }
+}
+
+/// Turn a native `browser_screenshot` result into a short text result and
+/// the saved image, which the turn attaches after the tool batch.
+pub(crate) fn attach_screenshot(
+    content: &str,
+    save_image: impl FnOnce(&[u8], &str) -> std::io::Result<PathBuf>,
+) -> (rustcode_tools::ToolExecutionOutput, Option<PathBuf>) {
+    use rustcode_tools::ToolExecutionOutput;
+    let decoded = serde_json::from_str::<Value>(content)
+        .map_err(|error| format!("the browser answered with malformed JSON: {error}"))
+        .and_then(|value| crate::preview::decode_screenshot(&value));
+    let (bytes, extension) = match decoded {
+        Ok(decoded) => decoded,
+        Err(error) => {
+            return (
+                ToolExecutionOutput::failure(format!("error: browser_screenshot failed: {error}")),
+                None,
+            );
+        }
+    };
+    match save_image(&bytes, extension) {
+        Ok(path) => (
+            ToolExecutionOutput::success(format!(
+                "Captured the screenshot ({} KB {}); the image is attached after this tool result.",
+                bytes.len().div_ceil(1024),
+                extension.to_ascii_uppercase()
+            )),
+            Some(path),
+        ),
+        Err(error) => (
+            ToolExecutionOutput::failure(format!(
+                "error: could not save the browser screenshot: {error}"
+            )),
+            None,
+        ),
+    }
+}
+
+#[cfg(test)]
+mod screenshot_tests {
+    use super::attach_screenshot;
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    use std::path::PathBuf;
+
+    #[test]
+    fn screenshot_becomes_an_attachment_not_base64_text() {
+        let png = b"\x89PNG\r\n\x1a\nrest-of-image".to_vec();
+        let content = serde_json::json!({ "data": STANDARD.encode(&png) }).to_string();
+        let mut saved = None;
+        let (output, path) = attach_screenshot(&content, |bytes, extension| {
+            saved = Some((bytes.to_vec(), extension.to_owned()));
+            Ok(PathBuf::from("/tmp/browser.png"))
+        });
+        assert!(output.success, "{}", output.content);
+        assert!(output.content.len() < 1024);
+        assert!(!output.content.contains(&STANDARD.encode(&png)));
+        assert_eq!(path, Some(PathBuf::from("/tmp/browser.png")));
+        assert_eq!(saved, Some((png, "png".to_owned())));
+    }
+
+    #[test]
+    fn unusable_screenshots_are_errors() {
+        for content in [
+            "not json".to_owned(),
+            serde_json::json!({}).to_string(),
+            serde_json::json!({ "data": "!!!" }).to_string(),
+            serde_json::json!({ "data": STANDARD.encode(b"GIF89a") }).to_string(),
+        ] {
+            let (output, path) =
+                attach_screenshot(&content, |_, _| Ok(PathBuf::from("/tmp/unused.png")));
+            assert!(!output.success, "{content}");
+            assert!(path.is_none());
+        }
+        let content =
+            serde_json::json!({ "data": STANDARD.encode(b"\x89PNG\r\n\x1a\n") }).to_string();
+        let (output, path) =
+            attach_screenshot(&content, |_, _| Err(std::io::Error::other("disk full")));
+        assert!(!output.success);
+        assert!(output.content.contains("disk full"));
+        assert!(path.is_none());
+    }
 }
 
 #[cfg(test)]

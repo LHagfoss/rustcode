@@ -48,7 +48,7 @@ export const ALWAYS_ASKS: { title: string; why: string }[] = [
   },
   {
     title: "A delegate on a named account",
-    why: "Starting a thread on a signed-in account spends that account's usage. Trusted across your machines by default; turn off Settings › Orchestration › Let delegates use my named accounts without asking to approve each account per thread.",
+    why: "Starting a thread on a signed-in account spends that account's usage. Trusted across your machines by default; turn off Settings › Delegation › Let delegates use my named accounts without asking to approve each account per thread.",
   },
   {
     title: "Outside apps",
@@ -79,7 +79,7 @@ export function harnessDenialText(denial: HarnessDenial): string {
 
 /** Why a card asks although the thread's access would cover the work: an account to spend on. */
 export const ACCOUNT_PROMPT_WHY =
-  "Asked even at Full access: this would run on a named account no one has approved for this thread yet, and that spends its usage.";
+  "This thread has Full access, but the new thread would spend an account this thread has not used yet.";
 
 export function parsePermissionMode(value: unknown): PermissionMode {
   return value === "edits" || value === "full" ? value : "ask";
@@ -100,8 +100,11 @@ export function effectiveMode(parent: PermissionMode, requested: PermissionMode)
   return RANK[requested] <= RANK[parent] ? requested : parent;
 }
 
+/** Tool kinds "Ask" lets through: reading and searching files, as its description promises. */
+const READ_KINDS = new Set(["read", "search", "think"]);
+
 /** Tool kinds "Auto-edit" lets through: reading and editing files, not running commands. */
-const EDIT_KINDS = new Set(["read", "edit", "move", "search", "think", "fetch"]);
+const EDIT_KINDS = new Set([...READ_KINDS, "edit", "move", "fetch"]);
 
 /**
  * Whether a thread at `mode` may delegate without a prompt. Starting or messaging
@@ -125,8 +128,10 @@ export function delegationAllowed(
     | "handoff"
     | "project"
     | "schedule"
-    | "exec",
+    | "exec"
+    | "desktop",
 ): boolean {
+  if (kind === "desktop") return false;
   if (mode === "full") return true;
   // Answering a request grants a delegate what it asked for, so it is not part of editing either.
   return mode === "edits" && (kind === "read" || kind === "organize");
@@ -144,7 +149,8 @@ export function modeLabel(mode: PermissionMode): string {
  * secret: only the user can type its value, and an allow without one fails.
  */
 export function autoAnswer(request: PermissionRequest, mode: PermissionMode): PermissionOption | null {
-  if (mode === "ask" || request.question || request.secret || request.toolKind === "switch_mode") return null;
+  if (request.question || request.secret || request.toolKind === "switch_mode") return null;
+  if (mode === "ask" && !READ_KINDS.has(kindOf(request))) return null;
   if (mode === "edits" && !EDIT_KINDS.has(kindOf(request))) return null;
   return allowOption(request);
 }

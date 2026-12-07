@@ -15,6 +15,7 @@ import {
 } from "react";
 import ReactMarkdown, { type Components, defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { hasLongLine } from "../lib/codeWrap";
 import { copiesOnClick } from "../lib/copyOnClick";
 import { type FileRef, parseInlineRef, parseLinkRef, resolveRef } from "../lib/fileRefs";
 import { highlight, peekHighlight } from "../lib/highlight";
@@ -25,10 +26,11 @@ import { numericColumns, readTable, toCsv, toMarkdown } from "../lib/markdownTab
 import { openExternal, openInEditor } from "../lib/native";
 import { advance, newRevealState, type RevealState, rehypeReveal } from "../lib/reveal";
 import { hasShell } from "../lib/shell";
-import { selectThread, toast, useApp } from "../state/store";
-import { Check, Copy, MessagesSquare } from "./icons";
+import { toast, useApp } from "../state/store";
+import { Check, Copy, TextWrap } from "./icons";
 import { LinkChip } from "./LinkChip";
 import { MarkdownImage, MermaidBlock } from "./MarkdownMedia";
+import { INLINE_PAD, isAppLink, mentionChip } from "./MentionChips";
 import { copyText, cx, Pill, Tooltip } from "./primitives";
 
 export function CopyButton({
@@ -52,7 +54,11 @@ export function CopyButton({
   const said = copied ? "Copied" : label;
   const copy = () => void copyText(text).then(() => setCopied(true));
   const iconSize = iconOnly && size === "md" ? 14 : 12;
-  const icon = copied ? <Check size={iconSize} className="text-success" /> : <Copy size={iconSize} />;
+  const icon = (
+    <span key={copied ? "copied" : "copy"} className="rc-icon-pop">
+      {copied ? <Check size={iconSize} className="text-success" /> : <Copy size={iconSize} />}
+    </span>
+  );
   if (iconOnly)
     return (
       <Tooltip label={label}>
@@ -108,23 +114,50 @@ export function CodeBlock({ code, lang }: { code: string; lang?: string }) {
       clearTimeout(t);
     };
   }, [code, lang]);
+  const canWrap = useMemo(() => hasLongLine(code), [code]);
+  const [wrapped, setWrapped] = useState(false);
+  const wrap = canWrap && wrapped;
   return (
     // The code surface is `code-bg`, the same one diffs, terminals and diagrams use, so a
     // fenced block reads as code rather than as a lighter card in the prose.
     <div className="overflow-hidden rounded-block bg-code-bg">
       <div className="flex items-center justify-between pt-1.5 pr-1.5 pl-4">
         <span className="font-mono text-caption text-fg-muted">{lang || "code"}</span>
-        <CopyButton text={code} />
+        <span className="flex items-center gap-0.5">
+          {canWrap && (
+            <Pill
+              quiet={!wrapped}
+              size="sm"
+              aria-label="Wrap long lines"
+              aria-pressed={wrapped}
+              onClick={() => setWrapped(!wrapped)}
+            >
+              <TextWrap size={12} />
+              Wrap
+            </Pill>
+          )}
+          <CopyButton text={code} />
+        </span>
       </div>
       {html ? (
         <div
-          className="selectable overflow-x-auto px-4 pt-1 pb-3 font-mono text-callout leading-[20px] [&_pre]:m-0"
+          data-wrap={wrap || undefined}
+          className={cx(
+            "selectable overflow-x-auto px-4 pt-1 pb-3 font-mono text-callout leading-[20px] [&_pre]:m-0",
+            wrap && "[&_pre]:whitespace-pre-wrap [&_pre]:break-words",
+          )}
           // Shiki escapes the code; the HTML holds only spans with colour variables.
           // biome-ignore lint/security/noDangerouslySetInnerHtml: highlighted, escaped output
           dangerouslySetInnerHTML={{ __html: html }}
         />
       ) : (
-        <pre className="selectable m-0 overflow-x-auto px-4 pt-1 pb-3 font-mono text-callout leading-[20px]">
+        <pre
+          data-wrap={wrap || undefined}
+          className={cx(
+            "selectable m-0 overflow-x-auto px-4 pt-1 pb-3 font-mono text-callout leading-[20px]",
+            wrap && "whitespace-pre-wrap break-words",
+          )}
+        >
           {code}
         </pre>
       )}
@@ -273,38 +306,9 @@ const Formula = memo(function Formula({ tex, display }: { tex: string; display: 
   );
 });
 
-// Code and file references are inline code (`rounded-inline`), thread mentions a chip; they share
-// the padding, in em units so it scales with the text around them.
-const INLINE_PAD = "px-[0.4em] py-[0.15em]";
+// Code and file references are inline code (`rounded-inline`), mentions a chip (ui/MentionChips.tsx);
+// they share the padding, in em units so it scales with the text around them.
 const PILL = `rounded-inline ${INLINE_PAD}`;
-
-/** A thread a message points at, as the composer writes it: `#[Title](rustcode://thread/<id>)`. */
-const THREAD_LINK = /^rustcode:\/\/thread\/([^/?#\s]+)$/;
-
-/**
- * The chip a thread mention reads as in a sent message, and the way back to that thread: the name
- * says which thread it is, the press opens it. The title is read from the app, so a thread renamed
- * since the message was sent reads current; a thread that is gone keeps the name it was sent with.
- */
-function ThreadChip({ id, label }: { id: string; label?: string }) {
-  const title = useApp((s) => s.sessions.find((session) => session.id === id)?.title) ?? label ?? "A thread";
-  return (
-    <Tooltip label={`Open “${title}”`}>
-      <button
-        type="button"
-        onClick={() => selectThread(id)}
-        className={cx(
-          "rounded-chip",
-          INLINE_PAD,
-          "inline-flex max-w-full cursor-pointer items-center gap-1 bg-fill-strong align-baseline text-fg hover:bg-accent/12",
-        )}
-      >
-        <MessagesSquare size={12} className="shrink-0 text-fg-muted" />
-        <span className="truncate">{title}</span>
-      </button>
-    </Tooltip>
-  );
-}
 
 const components: Components = {
   // A heading takes more air above it than the blocks' own gap gives it, so it groups with
@@ -319,15 +323,15 @@ const components: Components = {
   h4: ({ children }) => <h4 className="mt-2 font-semibold text-title3 text-fg leading-[1.3]">{children}</h4>,
   p: ({ children }) => <p className="leading-[1.625]">{children}</p>,
   // 600, not the browser's 700: the app's heaviest weight is the semibold of titles.
-  strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
+  strong: ({ children }) => <strong className="font-semibold text-fg">{children}</strong>,
   // A nested list steps its marker (disc, circle, square) instead of only indenting.
   ul: ({ children }) => (
-    <ul className="ml-[1.1em] list-disc space-y-1 marker:text-fg-muted [&_ul]:list-[circle] [&_ul_ul]:list-[square]">
+    <ul className="ml-[1.1em] list-disc space-y-1 marker:text-accent [&_ul]:list-[circle] [&_ul_ul]:list-[square]">
       {children}
     </ul>
   ),
   ol: ({ children }) => (
-    <ol className="ml-[1.4em] list-decimal space-y-1 tabular marker:text-fg-muted [&_ol]:list-[lower-alpha] [&_ol_ol]:list-[lower-roman]">
+    <ol className="ml-[1.4em] list-decimal space-y-1 tabular marker:font-medium marker:text-accent [&_ol]:list-[lower-alpha] [&_ol_ol]:list-[lower-roman]">
       {children}
     </ol>
   ),
@@ -348,10 +352,9 @@ const components: Components = {
     );
   },
   a: ({ href, children }) => {
-    // A thread the message points at (`state/compose.ts` `mentionText`) opens that thread.
-    const thread = href ? THREAD_LINK.exec(href) : null;
-    if (thread?.[1])
-      return <ThreadChip id={thread[1]} label={typeof children === "string" ? children : undefined} />;
+    // A thread, model or machine the message points at (`state/compose.ts` `mentionText`).
+    const chip = href ? mentionChip(href, children) : null;
+    if (chip) return chip;
     // GitHub references use their chip even when Markdown gives the link a label.
     return href && (githubRefOf(href) || (/^https?:\/\//i.test(href) && children === href)) ? (
       <LinkChip url={href} />
@@ -379,7 +382,7 @@ const components: Components = {
     );
   },
   blockquote: ({ children }) => (
-    <blockquote className="relative rounded-md bg-fill-subtle py-2 pr-3 pl-[21px] text-fg/80 before:absolute before:top-2 before:bottom-2 before:left-2 before:w-[3px] before:rounded-full before:bg-fg-muted/45">
+    <blockquote className="relative rounded-md bg-fill-subtle py-2 pr-3 pl-[21px] text-fg/85 before:absolute before:top-2 before:bottom-2 before:left-2 before:w-[3px] before:rounded-full before:bg-accent/70">
       {children}
     </blockquote>
   ),
@@ -388,7 +391,9 @@ const components: Components = {
   table: ({ children }) => <MarkdownTable>{children}</MarkdownTable>,
   // Rows inside the table's card are parted by a hairline, the way a card's rows are.
   tr: ({ children }) => <tr className="border-b border-border/60 last:border-0">{children}</tr>,
-  th: ({ children }) => <th className="border-b border-border px-2 py-1.5 font-semibold">{children}</th>,
+  th: ({ children }) => (
+    <th className="border-b border-border-strong px-2 py-1.5 font-semibold text-fg">{children}</th>
+  ),
   td: ({ children }) => <td className="px-2 py-1.5 align-top text-pretty">{children}</td>,
   pre: ({ children }) => <>{children}</>,
   code: ({ className, children, node }: ComponentProps<"code"> & { node?: { position?: unknown } }) => {
@@ -409,7 +414,7 @@ const components: Components = {
       return (
         // A sent message's leading slash command: roomier than body `code`, since it heads the
         // message rather than sitting inside a sentence.
-        <span className="mr-1 rounded-md bg-accent/12 px-2 py-0.5 font-medium font-mono text-[0.85em] text-accent">
+        <span className="mr-1 inline-flex h-[21px] items-center rounded-full bg-accent/12 px-2 font-medium font-mono text-caption text-accent leading-[21px]">
           {text.slice(COMMAND_MARK.length)}
         </span>
       );
@@ -452,7 +457,7 @@ const components: Components = {
           className={cx(
             PILL,
             // `clone` rounds every fragment of code that wraps onto a second line, not only its ends.
-            "cursor-pointer bg-fill font-mono text-[0.85em] [box-decoration-break:clone] hover:bg-fill-strong",
+            "cursor-pointer bg-code-inline/14 font-mono text-[0.85em] text-code-inline [box-decoration-break:clone] hover:bg-code-inline/20",
           )}
         >
           {children}
@@ -468,7 +473,7 @@ const plugins = [remarkGfm, remarkMoneySafeMath, remarkMathAsCode];
 export function urlTransform(url: string, key: string): string {
   if (key === "src" && /^(file:\/\/|data:image\/|[a-z]:[\\/])/i.test(url)) return url;
   // A thread mention is the app's own link: it opens a thread, never a page.
-  if (THREAD_LINK.test(url)) return url;
+  if (isAppLink(url)) return url;
   return defaultUrlTransform(url);
 }
 
@@ -476,7 +481,7 @@ export function urlTransform(url: string, key: string): string {
 // function (no hooks), so its element tree can be kept: a row scrolled back
 // into view, or a finished block above a streaming one, is not parsed again.
 const rendered = new Map<string, ReactElement>();
-const RENDERED_MAX = 800;
+export const RENDERED_MAX = 800;
 
 export function renderBlock(text: string): ReactElement {
   const hit = rendered.get(text);
@@ -496,18 +501,30 @@ export function renderBlock(text: string): ReactElement {
  * Where the reveal keeps each streaming block's word birth times, by reply and
  * block, outside the component: a row the virtualizer drops and brings back,
  * or a thread switched away and back, picks up where it was instead of fading
- * its visible text in again. Entries go when the reply stops streaming.
+ * its visible text in again. Entries go when the reply stops streaming, and an
+ * LRU cap bounds abandoned streams.
  */
 const revealStates = new Map<string, RevealState>();
+export const REVEAL_STATES_MAX = 64;
 
-function forgetReveal(key: string) {
+export function forgetReveal(key: string) {
   for (const k of revealStates.keys()) if (k.startsWith(`${key}\u0000`)) revealStates.delete(k);
 }
 
+/** Count of cached streaming reveal states, exposed for memory-bound tests. */
+export function revealStateCount(): number {
+  return revealStates.size;
+}
+
 /** The block being written, with the words still fading wrapped in spans (lib/reveal.ts). */
-function renderLive(text: string, stateKey: string): ReactElement {
-  const state = advance(revealStates.get(stateKey) ?? newRevealState(), text);
+export function renderLive(text: string, stateKey: string): ReactElement {
+  const previous = revealStates.get(stateKey);
+  const state = advance(previous ?? newRevealState(), text);
+  if (previous !== undefined) revealStates.delete(stateKey);
   revealStates.set(stateKey, state);
+  if (revealStates.size > REVEAL_STATES_MAX) {
+    revealStates.delete(revealStates.keys().next().value as string);
+  }
   return ReactMarkdown({
     children: text,
     remarkPlugins: plugins,
@@ -526,6 +543,31 @@ function renderLive(text: string, stateKey: string): ReactElement {
 const Block = memo(function Block({ text, live }: { text: string; live?: string }) {
   return live ? renderLive(text, live) : renderBlock(text);
 });
+
+/** The birth each word span's animation was last pinned to: `getAnimations` flushes style, so a span is only asked again when React reused it for a later word. */
+const pinnedBirths = new WeakMap<Element, number>();
+
+/**
+ * Pins the animation of every word span under `root` whose birth changed since it was last pinned.
+ * The animations are read once for the whole reply: asking each span flushed style again after the
+ * previous span's `startTime` was set, one style pass per new word in a chunk.
+ */
+export function pinReveal(root: Element | null) {
+  if (!root) return;
+  const unpinned = new Map<Element, number>();
+  for (const el of root.querySelectorAll<HTMLElement>("[data-birth]")) {
+    const birth = Number(el.dataset.birth);
+    if (pinnedBirths.get(el) === birth) continue;
+    pinnedBirths.set(el, birth);
+    unpinned.set(el, birth);
+  }
+  if (unpinned.size === 0 || !root.getAnimations) return;
+  for (const animation of root.getAnimations({ subtree: true })) {
+    const target = (animation.effect as KeyframeEffect | null)?.target;
+    const birth = target ? unpinned.get(target) : undefined;
+    if (birth !== undefined && animation.startTime !== birth) animation.startTime = birth;
+  }
+}
 
 export const Markdown = memo(function Markdown({
   text,
@@ -557,11 +599,7 @@ export const Markdown = memo(function Markdown({
     // Pin each fading word's animation to its birth (lib/reveal.ts): a span React reused for
     // another word, or one that just mounted, then shows that word's point in its fade. Cheaper
     // than restarting: an animation already at its birth is left alone.
-    for (const el of root.current?.querySelectorAll<HTMLElement>("[data-birth]") ?? []) {
-      const birth = Number(el.dataset.birth);
-      for (const animation of el.getAnimations?.() ?? [])
-        if (animation.startTime !== birth) animation.startTime = birth;
-    }
+    pinReveal(root.current);
     // Only when the tail changed: that is when Block drew new spans. An unrelated re-render keeps
     // the running animations as they are.
   }, [tailText, live]);
@@ -574,7 +612,7 @@ export const Markdown = memo(function Markdown({
       // Replies read at 14px on 24px (`leading-chat`) with 16px between blocks; the app's rows keep
       // the body's 19px (docs/design.md › Type).
       className={cx(
-        "selectable flex flex-col gap-4 text-body leading-chat text-fg/90 break-words",
+        "selectable flex flex-col gap-4 text-body leading-chat text-fg/95 break-words",
         className,
       )}
     >

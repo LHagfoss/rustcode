@@ -95,6 +95,34 @@ fn optional_attachments(args: &Value) -> Result<(), String> {
     }
 }
 
+/// One page of a listing: `limit` within the span a page may cover, and
+/// `after` naming where the last page stopped.
+fn optional_page(args: &Value) -> Result<(), String> {
+    match args.get("limit") {
+        None | Some(Value::Null) => {}
+        Some(Value::Number(limit)) => {
+            let asked = limit.as_u64().unwrap_or(0);
+            if !(1..=crate::threads::inventory::MAX_PAGE as u64).contains(&asked) {
+                return Err(format!(
+                    "limit must be 1 to {}",
+                    crate::threads::inventory::MAX_PAGE
+                ));
+            }
+        }
+        Some(_) => return Err("limit must be a whole number of rows".to_owned()),
+    }
+    optional_name(args, "after")
+}
+
+/// An optional choice from a fixed list, named in the refusal.
+fn optional_choice(args: &Value, key: &str, allowed: &[&str]) -> Result<(), String> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(()),
+        Some(Value::String(value)) if allowed.contains(&value.as_str()) => Ok(()),
+        Some(_) => Err(format!("{key} must be one of {allowed:?}")),
+    }
+}
+
 /// An optional flag: when present it must be a boolean, never a string.
 fn optional_flag(args: &Value, key: &str) -> Result<(), String> {
     match args.get(key) {
@@ -146,7 +174,34 @@ pub fn validate(name: &str, args: &Value) -> Result<(), String> {
         optional_name(args, "machine")?;
     }
     match name {
-        LIST_SESSIONS | LIST_WORKTREES => optional_flag(args, "all_projects"),
+        LIST_SESSIONS => {
+            optional_flag(args, "all_projects")?;
+            optional_page(args)?;
+            optional_choice(
+                args,
+                "lifecycle",
+                &crate::threads::inventory::Lifecycle::VALUES,
+            )?;
+            optional_choice(
+                args,
+                "execution",
+                &crate::threads::inventory::Execution::VALUES,
+            )?;
+            optional_flag(args, "include_children")?;
+            optional_flag(args, "include_worktrees")?;
+            optional_flag(args, "include_unassigned")
+        }
+        LIST_WORKTREES => optional_flag(args, "all_projects"),
+        THREAD_TODOS => {
+            optional_name(args, "session_id")?;
+            if args.get("merge").is_some() {
+                return Err("thread_todos only supports replacement".into());
+            }
+            if args.get("todos").is_some() {
+                crate::app::apply_todo_write(&[], args)?;
+            }
+            Ok(())
+        }
         THREAD_USAGE => {
             if let Some(since) = args.get("since").and_then(Value::as_str) {
                 crate::data_store::parse_since(since)?;
@@ -161,6 +216,23 @@ pub fn validate(name: &str, args: &Value) -> Result<(), String> {
                         crate::data_store::GroupBy::ALL
                     ));
                 }
+            }
+            match args.get("sections") {
+                None | Some(Value::Null) => {}
+                Some(Value::Array(sections)) => {
+                    for section in sections {
+                        let Some(name) = section.as_str() else {
+                            return Err("sections must be names".to_owned());
+                        };
+                        if !crate::data_store::turn_stats::SECTIONS.contains(&name) {
+                            return Err(format!(
+                                "sections must be from {:?}",
+                                crate::data_store::turn_stats::SECTIONS
+                            ));
+                        }
+                    }
+                }
+                Some(_) => return Err("sections must be an array of names".to_owned()),
             }
             optional_name(args, "project")
         }
@@ -182,7 +254,7 @@ pub fn validate(name: &str, args: &Value) -> Result<(), String> {
             optional_name(args, "harness")?;
             optional_name(args, "model")
         }
-        LIST_MACHINES => optional_flag(args, "probe"),
+        LIST_MACHINES => optional_flag(args, "probe").and_then(|()| optional_flag(args, "stats")),
         RUN_MACHINE_COMMAND => {
             bounded_text(args, "command")?;
             match args.get("cwd") {
@@ -205,7 +277,8 @@ pub fn validate(name: &str, args: &Value) -> Result<(), String> {
                 )),
             }
         }
-        LIST_PROJECTS | LIST_PENDING_REQUESTS => Ok(()),
+        LIST_PROJECTS => optional_page(args),
+        LIST_PENDING_REQUESTS => Ok(()),
         TRANSFER_SESSION => {
             required_name(args, "session_id")?;
             required_name(args, "harness")?;

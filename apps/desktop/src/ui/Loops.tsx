@@ -1,6 +1,6 @@
 /**
  * Jobs (issues 3892, 3937): prompts the scheduler daemon runs once, on a schedule, manually, or
- * from a webhook, each run in a fresh thread or one chosen thread (docs/daemon.md › Jobs). Reached
+ * from a webhook, each run in a fresh thread or one chosen thread (docs/daemon.md › Loops). Reached
  * from the sidebar's Jobs row. Jobs live across the entire paired machine network: every connected
  * computer's scheduler is read and managed directly over ACP, and a hub's members remain reachable
  * too. Each job is a card with its agent, last result, schedule and next run; the card opens one
@@ -27,19 +27,21 @@ import {
   type Loop,
   type LoopHubMember,
   loadReviewed,
+  loopNeedsAttention,
   loopState,
   rememberLoops,
   reviewItems,
   saveReviewed,
   startScheduler,
+  unreviewedCountByLoop,
   useLoopThreads,
 } from "../state/loops";
 import { machineName, selfName, useLocalIdentity, useMachines } from "../state/machines";
 import { askConfirm, errorText, loadMachineHarnesses, toast, useApp } from "../state/store";
 import { LOCAL_HOST } from "../state/threadKeys";
-import { statusOf } from "../state/threadStatus";
+import { setThreadStatus, statusOf } from "../state/threadStatus";
 import { CheckCheck, Plus, Repeat } from "./icons";
-import { JobCard, listening } from "./JobCard";
+import { JobCard, JobCardsSkeleton, listening } from "./JobCard";
 import { JobDetails } from "./JobDetails";
 import { JobReview } from "./JobReview";
 import { showJob } from "./JobRunBar";
@@ -81,6 +83,16 @@ function jobAgent(
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+/** The local harness a job runs on when it is turned off in Settings, so the card can turn it back on. */
+function offHarnessOf(
+  loop: Loop,
+  harnesses: HarnessSnapshot | null,
+): { id: string; name: string } | undefined {
+  if (loop.threadId || loop.host || loop.machine || !harnesses) return undefined;
+  const harness = harnesses.harnesses.find((item) => item.id === (loop.harness || harnesses.default.harness));
+  return harness?.installed && !harness.enabled ? { id: harness.id, name: harness.name } : undefined;
 }
 
 export function Loops() {
@@ -217,7 +229,7 @@ export function Loops() {
   const upcoming: Loop[] = [];
   const inactive: Loop[] = [];
   for (const loop of loops) {
-    if (loopState(loop) === "failing") attention.push(loop);
+    if (loopNeedsAttention(loop)) attention.push(loop);
     else if (
       loopState(loop) === "running" ||
       (!loop.paused && loop.nextDueAt !== undefined) ||
@@ -246,12 +258,18 @@ export function Loops() {
     () => groupReview(reviewItems(loops, open, reviewed, now)),
     [loops, open, reviewed, now],
   );
+  const unreviewedByLoop = useMemo(() => unreviewedCountByLoop(review, loopKey), [review]);
 
   const markReviewed = (runIds: readonly string[]) => {
     const next = new Set(reviewed);
     for (const id of runIds) next.add(id);
     setReviewed(next);
     saveReviewed(next);
+  };
+
+  const reviewAndSettle = (runIds: readonly string[], threadId?: string) => {
+    markReviewed(runIds);
+    if (threadId) void setThreadStatus(threadId, "done");
   };
 
   const confirmDelete = (loop: Loop, onDeleted?: () => void) => {
@@ -262,7 +280,7 @@ export function Loops() {
       destructive: true,
       run: async () => {
         await deleteLoop(loop.id, loop.host);
-        toast("Job deleted", "success");
+        toast("Loop deleted", "success");
         setNow(Date.now());
         onDeleted?.();
         void reload();
@@ -360,16 +378,16 @@ export function Loops() {
   const details = allLoops.find((loop) => loopKey(loop) === detailsKey);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-bg">
+    <main className="flex min-h-0 flex-1 flex-col bg-bg" aria-label="Loops" data-focus-area="main">
       <ViewHeader />
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-6 pt-2 pb-8">
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-6 pt-2 pb-8">
           <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
-            <h1 className="font-semibold text-title tracking-tight text-fg">Jobs</h1>
+            <h1 className="font-semibold text-title tracking-tight text-fg">Loops</h1>
             {loops.length > 0 && (
               <p className="text-callout text-fg-muted">
-                {loops.length} {loops.length === 1 ? "job" : "jobs"} · {upcoming.length} active ·{" "}
-                {attention.length} need attention
+                {loops.length} {loops.length === 1 ? "loop" : "loops"} · {upcoming.length} active ·{" "}
+                {attention.length} {attention.length === 1 ? "needs" : "need"} attention
               </p>
             )}
           </div>
@@ -380,7 +398,7 @@ export function Loops() {
                   label="Show"
                   value={tab}
                   options={[
-                    { value: "jobs", label: "Jobs" },
+                    { value: "jobs", label: "Loops" },
                     { value: "review", label: review.length ? `Review ${review.length}` : "Review" },
                   ]}
                   onChange={setTab}
@@ -404,20 +422,24 @@ export function Loops() {
               {canCreate && (
                 <Pill prominent onClick={openNew}>
                   <Plus size={13} />
-                  New job
+                  New loop
                 </Pill>
               )}
             </div>
           )}
           {!byHost ? (
-            <Loading error={error} onRetry={() => void reload()} />
+            error ? (
+              <Loading error={error} onRetry={() => void reload()} />
+            ) : (
+              <JobCardsSkeleton />
+            )
           ) : scopeOffline && scopeMachine ? (
             <Callout tone="warning">
-              {machineName(scopeMachine)} is offline. Connect to it to view or edit its jobs.
+              {machineName(scopeMachine)} is offline. Connect to it to view or edit its loops.
             </Callout>
           ) : scopeState?.unsupported && scopeMachine ? (
             <Callout tone="warning">
-              Update RustCode on {machineName(scopeMachine)} to view and manage its jobs from here.
+              Update RustCode on {machineName(scopeMachine)} to view and manage its loops from here.
             </Callout>
           ) : (
             <>
@@ -440,12 +462,12 @@ export function Loops() {
                   >
                     {name ? (
                       <>
-                        The scheduler on <span className="font-medium">{name}</span> is stopped, so its jobs
+                        The scheduler on <span className="font-medium">{name}</span> is stopped, so its loops
                         cannot be listed or run.
                       </>
                     ) : (
                       <>
-                        The scheduler is stopped, so jobs cannot be listed or run. It runs in the background,
+                        The scheduler is stopped, so loops cannot be listed or run. It runs in the background,
                         apart from the app, as <span className="font-mono">rc daemon start</span> does.
                       </>
                     )}
@@ -460,20 +482,27 @@ export function Loops() {
                     </span>
                     <h2 className="font-semibold text-title3 text-fg">
                       {effectiveScope === ALL_MACHINES
-                        ? "No jobs yet"
-                        : `No jobs on ${hostLabel(effectiveScope)}`}
+                        ? "No loops yet"
+                        : `No loops on ${hostLabel(effectiveScope)}`}
                     </h2>
                     <p className="max-w-sm text-callout text-fg-muted">
-                      A job runs a prompt once, on a schedule, manually, or from a webhook—like “every 4
+                      A loop runs a prompt once, on a schedule, manually, or from a webhook—like “every 4
                       hours, check CI on main”—each run in a fresh thread that stays out of your thread list.
                     </p>
                     <Pill prominent onClick={openNew}>
-                      New job
+                      New loop
                     </Pill>
                   </div>
                 )
               ) : tab === "review" ? (
-                <JobReview groups={review} now={now} showMachine={showMachineTag} onReviewed={markReviewed} />
+                <JobReview
+                  groups={review}
+                  now={now}
+                  showMachine={showMachineTag}
+                  onReviewed={markReviewed}
+                  onReviewAndSettle={reviewAndSettle}
+                  onEditJob={(loop) => openJob(loop)}
+                />
               ) : (
                 groups.map((group) => (
                   <section key={group.title} aria-label={group.title} className="flex flex-col gap-2 pb-3">
@@ -487,7 +516,7 @@ export function Loops() {
                         {group.title} · {group.loops.length}
                       </h2>
                     )}
-                    <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] gap-3">
+                    <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3">
                       {group.loops.map((loop) => {
                         const loopHarnesses = loop.host
                           ? (remoteHarnesses[loop.host] ?? harnesses)
@@ -498,6 +527,8 @@ export function Loops() {
                             loop={loop}
                             now={now}
                             agent={jobAgent(loop, loopHarnesses, signedOut)}
+                            unreviewedCount={unreviewedByLoop[loopKey(loop)] ?? 0}
+                            offHarness={offHarnessOf(loop, harnesses)}
                             machineLabel={
                               showMachineTag || loop.machine
                                 ? loopMachineLabel(loop, machines, localName)
@@ -543,6 +574,7 @@ export function Loops() {
               setDetailsKey(null);
             })
           }
+          onRunOpened={(runId) => markReviewed([runId])}
           act={act}
         />
       )}
@@ -566,10 +598,10 @@ export function Loops() {
             : undefined
         }
         onSaved={() => {
-          toast(editing && !duplicating ? "Job saved" : "Job created", "success");
+          toast(editing && !duplicating ? "Loop saved" : "Loop created", "success");
           void reload();
         }}
       />
-    </div>
+    </main>
   );
 }

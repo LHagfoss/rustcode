@@ -1,0 +1,479 @@
+//! `rc computer-worker`: the process that sees and drives this computer's
+//! desktop for the `computer_*` tools (ADR 0011).
+//!
+//! The engine starts it on the first desktop call and talks to it over
+//! stdin/stdout, one JSON request per line and one JSON answer per line. The
+//! worker holds the operating system's permissions (Accessibility and Screen
+//! Recording on macOS; Windows and Linux ask for none), shows the agent's own cursor
+//! on macOS, and runs only actions
+//! the engine already approved. Stopping it is a
+//! kill; a closed stdin ends it.
+
+pub mod cursor_image;
+pub mod cursor_motion;
+#[cfg(unix)]
+pub mod hosted;
+pub mod keys;
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(windows)]
+mod win;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::io::{BufRead, Write};
+
+/// The first argument that turns `rc` (or `rustcode`) into the worker.
+pub const WORKER_ARG: &str = "computer-worker";
+
+/// The most elements one snapshot lists.
+pub const MAX_ELEMENTS: usize = 1000;
+
+/// Wait until `ready` holds, checking every `step`, for at most `limit`;
+/// answer whether it held. Used instead of a fixed sleep after raising a
+/// window, so foreground input goes out as soon as the window is in front.
+pub(crate) fn wait_until(
+    limit: std::time::Duration,
+    step: std::time::Duration,
+    mut ready: impl FnMut() -> bool,
+) -> bool {
+    let started = std::time::Instant::now();
+    loop {
+        if ready() {
+            return true;
+        }
+        if started.elapsed() >= limit {
+            return false;
+        }
+        std::thread::sleep(step);
+    }
+}
+
+/// Whether an accessibility node matches an optional case-insensitive
+/// substring `query` against its role, label or value.
+#[cfg_attr(
+    not(any(target_os = "macos", windows, target_os = "linux")),
+    allow(dead_code)
+)]
+pub(crate) fn matches_query(
+    query: Option<&str>,
+    role: &str,
+    label: Option<&str>,
+    value: Option<&str>,
+) -> bool {
+    let Some(needle) = query.map(str::trim).filter(|q| !q.is_empty()) else {
+        return true;
+    };
+    let needle = needle.to_lowercase();
+    role.to_lowercase().contains(&needle)
+        || label.is_some_and(|text| text.to_lowercase().contains(&needle))
+        || value.is_some_and(|text| text.to_lowercase().contains(&needle))
+}
+
+/// What the engine asks the worker to do. Coordinates are pixels of the
+/// latest screenshot of the same window; refs come from the latest snapshot
+/// of the same app.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum Op {
+    Status,
+    RequestPermissions,
+    Windows,
+    App {
+        pid: i32,
+    },
+    Screenshot {
+        pid: i32,
+        window_id: u32,
+    },
+    Snapshot {
+        pid: i32,
+        #[serde(default)]
+        window_id: Option<u32>,
+        #[serde(default)]
+        max_elements: Option<usize>,
+        #[serde(default)]
+        query: Option<String>,
+    },
+    Click {
+        pid: i32,
+        #[serde(default, rename = "ref")]
+        element: Option<String>,
+        #[serde(default)]
+        window_id: Option<u32>,
+        #[serde(default)]
+        x: Option<f64>,
+        #[serde(default)]
+        y: Option<f64>,
+        #[serde(default)]
+        button: Option<String>,
+        #[serde(default)]
+        count: Option<u8>,
+        #[serde(default)]
+        foreground: bool,
+    },
+    Type {
+        pid: i32,
+        #[serde(default, rename = "ref")]
+        element: Option<String>,
+        #[serde(default)]
+        window_id: Option<u32>,
+        text: String,
+        #[serde(default)]
+        foreground: bool,
+    },
+    Key {
+        pid: i32,
+        key: String,
+        #[serde(default)]
+        window_id: Option<u32>,
+        #[serde(default)]
+        foreground: bool,
+    },
+    Scroll {
+        pid: i32,
+        #[serde(default, rename = "ref")]
+        element: Option<String>,
+        #[serde(default)]
+        window_id: Option<u32>,
+        #[serde(default)]
+        x: Option<f64>,
+        #[serde(default)]
+        y: Option<f64>,
+        #[serde(default)]
+        dx: i32,
+        #[serde(default)]
+        dy: i32,
+        #[serde(default)]
+        foreground: bool,
+    },
+}
+
+impl Op {
+    /// Whether the action brings the app to the front and uses the system's
+    /// own input, for apps that ignore input sent to them in the background.
+    pub fn foreground(&self) -> bool {
+        match self {
+            Op::Click { foreground, .. }
+            | Op::Type { foreground, .. }
+            | Op::Key { foreground, .. }
+            | Op::Scroll { foreground, .. } => *foreground,
+            _ => false,
+        }
+    }
+}
+
+/// One request line.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Request {
+    pub id: u64,
+    #[serde(flatten)]
+    pub op: Op,
+}
+
+/// One answer line: `result` on success, `error` otherwise.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Reply {
+    pub id: u64,
+    pub ok: bool,
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub result: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+impl Reply {
+    fn from(id: u64, outcome: Result<Value, String>) -> Self {
+        match outcome {
+            Ok(result) => Self {
+                id,
+                ok: true,
+                result,
+                error: None,
+            },
+            Err(error) => Self {
+                id,
+                ok: false,
+                result: Value::Null,
+                error: Some(error),
+            },
+        }
+    }
+}
+
+/// Whether this process was started as the worker.
+pub fn requested() -> bool {
+    std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == WORKER_ARG)
+}
+
+/// Run the worker until stdin closes or the user stops it. Never returns.
+#[cfg(target_os = "macos")]
+pub fn run() -> ! {
+    std::thread::spawn(|| {
+        if hosted::listening() {
+            hosted::listen(macos::handle)
+        }
+        serve(macos::handle);
+    });
+    macos::run_main_thread(hosted::listening())
+}
+
+/// Run the worker until stdin closes. Never returns.
+#[cfg(windows)]
+pub fn run() -> ! {
+    win::prepare();
+    serve(win::handle)
+}
+
+/// Run the worker until stdin closes. Never returns.
+#[cfg(target_os = "linux")]
+pub fn run() -> ! {
+    if hosted::listening() {
+        hosted::listen(linux::handle)
+    }
+    serve(linux::handle)
+}
+
+/// Run the worker until stdin closes. Never returns.
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
+pub fn run() -> ! {
+    #[cfg(unix)]
+    if hosted::listening() {
+        hosted::listen(unsupported)
+    }
+    serve(unsupported)
+}
+
+fn serve(handle: fn(Op) -> Result<Value, String>) -> ! {
+    serve_lines(std::io::stdin().lock(), std::io::stdout(), handle);
+    std::process::exit(0)
+}
+
+/// Answer request lines from `input` on `out` until either side closes.
+fn serve_lines(input: impl BufRead, mut out: impl Write, handle: fn(Op) -> Result<Value, String>) {
+    for line in input.lines() {
+        let Ok(line) = line else { break };
+        if line.trim().is_empty() {
+            continue;
+        }
+        let reply = match serde_json::from_str::<Request>(&line) {
+            Ok(request) => Reply::from(request.id, handle(request.op)),
+            Err(error) => {
+                let id = serde_json::from_str::<Value>(&line)
+                    .ok()
+                    .and_then(|value| value["id"].as_u64())
+                    .unwrap_or(0);
+                Reply::from(id, Err(format!("invalid request: {error}")))
+            }
+        };
+        let Ok(text) = serde_json::to_string(&reply) else {
+            continue;
+        };
+        if writeln!(out, "{text}").and_then(|()| out.flush()).is_err() {
+            break;
+        }
+    }
+}
+
+/// The platform this worker runs on, as `status` reports it.
+pub fn platform() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "macos"
+    } else if cfg!(windows) {
+        "windows"
+    } else {
+        "linux"
+    }
+}
+
+/// Why desktop control cannot run on this platform yet, if it cannot.
+pub fn unsupported_reason() -> Option<&'static str> {
+    #[cfg(target_os = "linux")]
+    return linux::current_reason();
+    #[cfg(not(target_os = "linux"))]
+    if cfg!(any(target_os = "macos", windows)) {
+        None
+    } else {
+        Some(
+            "Desktop control runs on macOS, Windows and Linux (X11) for now (docs/adr/0011-os-computer-use.md).",
+        )
+    }
+}
+
+/// Desktop control's permissions here, as Settings shows them; `prompt`
+/// asks the operating system to show its permission prompts. The worker the
+/// RustCode app hosts answers when it runs, as its grants are the ones the
+/// tools use; `hosted` says which answered.
+#[cfg(target_os = "macos")]
+pub fn permissions(prompt: bool) -> Value {
+    let op = if prompt {
+        Op::RequestPermissions
+    } else {
+        Op::Status
+    };
+    let (mut value, hosted) = match hosted::ask(op) {
+        Some(value) => (value, true),
+        None => (macos::status(prompt), false),
+    };
+    value["hosted"] = json!(hosted);
+    value
+}
+
+/// Desktop control's permissions on Windows: it asks for none.
+#[cfg(windows)]
+pub fn permissions(_prompt: bool) -> Value {
+    win::status()
+}
+
+/// Desktop control's permissions on Linux: X11 asks for none; AT-SPI2 must
+/// be running for the accessibility tree.
+#[cfg(target_os = "linux")]
+pub fn permissions(_prompt: bool) -> Value {
+    linux::status()
+}
+
+/// Desktop control's permissions here: none apply where it is not supported.
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
+pub fn permissions(_prompt: bool) -> Value {
+    unsupported(Op::Status).unwrap_or_default()
+}
+
+#[cfg_attr(
+    any(target_os = "macos", windows, target_os = "linux"),
+    allow(dead_code)
+)]
+fn unsupported(op: Op) -> Result<Value, String> {
+    match op {
+        Op::Status | Op::RequestPermissions => Ok(json!({
+            "platform": platform(),
+            "supported": false,
+            "reason": unsupported_reason(),
+            "accessibility": Value::Null,
+            "screen_recording": Value::Null,
+        })),
+        _ => Err(unsupported_reason()
+            .unwrap_or("Desktop control is not available here")
+            .to_owned()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wait_until_answers_whether_the_condition_held() {
+        let step = std::time::Duration::ZERO;
+        assert!(wait_until(std::time::Duration::ZERO, step, || true));
+        assert!(!wait_until(std::time::Duration::ZERO, step, || false));
+        let mut checks = 0;
+        assert!(wait_until(std::time::Duration::from_secs(5), step, || {
+            checks += 1;
+            checks == 3
+        }));
+        assert_eq!(checks, 3);
+    }
+
+    #[test]
+    fn requests_parse_with_their_op_and_id() {
+        let request: Request =
+            serde_json::from_str(r#"{"id":7,"op":"click","pid":42,"ref":"e3","count":2}"#).unwrap();
+        assert_eq!(request.id, 7);
+        assert_eq!(
+            request.op,
+            Op::Click {
+                pid: 42,
+                element: Some("e3".into()),
+                window_id: None,
+                x: None,
+                y: None,
+                button: None,
+                count: Some(2),
+                foreground: false,
+            }
+        );
+        let status: Request = serde_json::from_str(r#"{"id":1,"op":"status"}"#).unwrap();
+        assert_eq!(status.op, Op::Status);
+        let snap: Request =
+            serde_json::from_str(r#"{"id":8,"op":"snapshot","pid":42,"query":"Accept"}"#).unwrap();
+        assert_eq!(
+            snap.op,
+            Op::Snapshot {
+                pid: 42,
+                window_id: None,
+                max_elements: None,
+                query: Some("Accept".into()),
+            }
+        );
+        let typed: Request =
+            serde_json::from_str(r#"{"id":9,"op":"type","pid":42,"window_id":100,"text":"hello"}"#)
+                .unwrap();
+        assert_eq!(
+            typed.op,
+            Op::Type {
+                pid: 42,
+                element: None,
+                window_id: Some(100),
+                text: "hello".into(),
+                foreground: false,
+            }
+        );
+        let key: Request =
+            serde_json::from_str(r#"{"id":10,"op":"key","pid":42,"window_id":100,"key":"cmd+l"}"#)
+                .unwrap();
+        assert_eq!(
+            key.op,
+            Op::Key {
+                pid: 42,
+                key: "cmd+l".into(),
+                window_id: Some(100),
+                foreground: false,
+            }
+        );
+    }
+
+    #[test]
+    fn snapshot_query_matches_role_label_or_value_case_insensitively() {
+        assert!(matches_query(None, "AXButton", Some("Accept"), None));
+        assert!(matches_query(Some("   "), "AXButton", Some("Accept"), None));
+        assert!(matches_query(
+            Some("accept"),
+            "AXButton",
+            Some("Accept permissions"),
+            None
+        ));
+        assert!(matches_query(Some("button"), "AXButton", None, None));
+        assert!(matches_query(
+            Some("example.com"),
+            "AXTextField",
+            Some("Address"),
+            Some("https://example.com")
+        ));
+        assert!(!matches_query(
+            Some("cancel"),
+            "AXButton",
+            Some("Accept"),
+            None
+        ));
+    }
+
+    #[test]
+    fn a_reply_carries_either_a_result_or_an_error() {
+        let ok = serde_json::to_value(Reply::from(3, Ok(json!({"a":1})))).unwrap();
+        assert_eq!(ok, json!({"id":3,"ok":true,"result":{"a":1}}));
+        let failed = serde_json::to_value(Reply::from(4, Err("no".into()))).unwrap();
+        assert_eq!(failed, json!({"id":4,"ok":false,"error":"no"}));
+    }
+
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
+    #[test]
+    fn other_platforms_report_status_and_refuse_actions() {
+        let status = unsupported(Op::Status).unwrap();
+        assert_eq!(status["supported"], false);
+        assert!(unsupported(Op::Windows).unwrap_err().contains("for now"));
+    }
+}

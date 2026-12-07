@@ -5,6 +5,12 @@
 //   owner's passkey; ACP over the hub's `/app/acp` socket.
 // - Mock: an in-process fake engine (`mock.ts`) for tests and screenshots.
 
+import { activeTransport, shellCall } from "../lib/shell";
+import type { Machine } from "../state/machineTypes";
+import { isTauri } from "./isTauri";
+
+export { isTauri };
+
 export type TransportEvent =
   | { type: "line"; line: string }
   /** Several stdout lines read together (the shell batches what is already buffered). */
@@ -93,6 +99,12 @@ export class MachineTransport implements Transport {
   private onEvent: ((event: TransportEvent) => void) | null = null;
   /** `?transport=mock`: the canned machine answers its own lines. */
   private mock: { receive(line: string): string[] } | null = null;
+  /** Hub web app: direct proxied ACP socket to `/app/acp?ticket=…&machine=…`. */
+  private socket: WebSocket | null = null;
+  /** Settles the start waiting on that socket, when a stop or a newer start takes it over. */
+  private settleStart: (() => void) | null = null;
+  private queue: string[] = [];
+  private ready = false;
 
   constructor(
     /** The machine's `host_id`, which every shell command takes. */
@@ -110,17 +122,66 @@ export class MachineTransport implements Transport {
       await invoke("machine_connect", { id: this.machineId, onEvent: channel });
       return;
     }
-    // Loaded here, not at the top: lib/shell.ts reads isTauri from this module.
-    const { activeTransport, shellCall } = await import("../lib/shell");
+    const active = activeTransport();
+    if (active?.name === "hub") {
+      const origin = active instanceof HubTransport ? active.origin : (globalThis.location?.origin ?? "");
+      await this.startHub(origin, onEvent);
+      return;
+    }
     const answer = await shellCall<{ connected?: boolean } | null>("machine_connect", {
       id: this.machineId,
     });
     if (answer?.connected === false) return;
-    if (activeTransport()?.name === "mock") {
+    if (active?.name === "mock") {
       const { MockMachine } = await import("./mock");
       this.mock = new MockMachine(this.label);
     }
     onEvent({ type: "open", engine: this.label });
+  }
+
+  private async startHub(origin: string, onEvent: (event: TransportEvent) => void): Promise<void> {
+    const { ticket } = await fetchHubTicket(origin);
+    const url = new URL(
+      `/app/acp?ticket=${encodeURIComponent(ticket)}&machine=${encodeURIComponent(this.machineId)}`,
+      origin,
+    );
+    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    await new Promise<void>((resolve) => {
+      this.settleStart?.();
+      const socket = new WebSocket(url);
+      this.socket = socket;
+      this.ready = false;
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        if (this.settleStart === finish) this.settleStart = null;
+        resolve();
+      };
+      this.settleStart = finish;
+      socket.onmessage = (message) => {
+        if (this.socket !== socket) return;
+        const line = String(message.data);
+        if (!this.ready) {
+          this.ready = true;
+          onEvent({ type: "open", engine: this.label });
+          for (const queued of this.queue.splice(0)) socket.send(queued);
+          finish();
+          if (line.includes('"acp_opened"')) return;
+        }
+        onEvent({ type: "line", line });
+      };
+      socket.onclose = (event) => {
+        if (this.socket !== socket) return;
+        this.socket = null;
+        this.ready = false;
+        const why = event.reason || `The connection to ${this.label} closed.`;
+        for (const queued of this.queue.splice(0)) this.dropped(queued, why);
+        onEvent({ type: "closed", reason: why === "signed out" ? "This browser was signed out." : why });
+        finish();
+        if (event.reason === "signed out") globalThis.location?.assign("/login");
+      };
+    });
   }
 
   send(line: string): void {
@@ -128,6 +189,12 @@ export class MachineTransport implements Transport {
       void import("@tauri-apps/api/core")
         .then(({ invoke }) => invoke("machine_send", { id: this.machineId, line }))
         .catch((error: unknown) => this.dropped(line, error));
+      return;
+    }
+    if (activeTransport()?.name === "hub") {
+      if (this.ready && this.socket?.readyState === WebSocket.OPEN) this.socket.send(line);
+      else if (this.socket && !this.ready) this.queue.push(line);
+      else this.dropped(line, `${this.label} is not connected.`);
       return;
     }
     // Deferred: an answer must arrive after the client has registered the request it answers.
@@ -152,9 +219,15 @@ export class MachineTransport implements Transport {
 
   async stop(): Promise<void> {
     this.mock = null;
+    this.settleStart?.();
+    const socket = this.socket;
+    this.socket = null;
+    this.ready = false;
+    this.queue = [];
+    socket?.close();
     if (!isTauri()) return;
     const { invoke } = await import("@tauri-apps/api/core");
-    await invoke("machine_disconnect", { id: this.machineId });
+    await invoke("machine_detach", { id: this.machineId });
   }
 }
 
@@ -240,6 +313,32 @@ export function hubSession(): string | null {
   return hubSessionId;
 }
 
+/** Trade the hub's session cookie for a single-use ACP socket ticket. */
+async function fetchHubTicket(origin: string): Promise<{ ticket: string; session?: string }> {
+  const answer = await fetch(`${origin}/app/ticket`, { method: "POST", credentials: "same-origin" });
+  if (answer.status === 401) {
+    globalThis.location?.assign("/login");
+    throw new Error("Sign in with your passkey to use RustCode here.");
+  }
+  if (!answer.ok) throw new Error(`The hub did not open a connection (HTTP ${answer.status}).`);
+  return (await answer.json()) as { ticket: string; session?: string };
+}
+
+/** Read the hub's linked fleet members in the desktop `Machine` shape. */
+export async function fetchHubMachines(origin?: string): Promise<Machine[]> {
+  const active = activeTransport();
+  const base =
+    origin ?? (active instanceof HubTransport ? active.origin : (globalThis.location?.origin ?? ""));
+  const answer = await fetch(`${base}/app/machines`, { method: "GET", credentials: "same-origin" });
+  if (answer.status === 401) {
+    globalThis.location?.assign("/login");
+    throw new Error("Sign in with your passkey to use RustCode here.");
+  }
+  if (!answer.ok) throw new Error(`The hub could not list fleet machines (HTTP ${answer.status}).`);
+  const rows = (await answer.json()) as unknown;
+  return Array.isArray(rows) ? (rows as Machine[]) : [];
+}
+
 /**
  * The app served from a hub (`orchestration/outside_web.rs`). The page's
  * cookie buys a single-use ticket at `/app/ticket`; the ticket opens
@@ -254,17 +353,11 @@ export class HubTransport implements Transport {
   private ready = false;
   private onEvent: ((event: TransportEvent) => void) | null = null;
 
-  constructor(private readonly origin: string = globalThis.location?.origin ?? "") {}
+  constructor(readonly origin: string = globalThis.location?.origin ?? "") {}
 
   async start(onEvent: (event: TransportEvent) => void): Promise<void> {
     this.onEvent = onEvent;
-    const answer = await fetch(`${this.origin}/app/ticket`, { method: "POST", credentials: "same-origin" });
-    if (answer.status === 401) {
-      globalThis.location?.assign("/login");
-      throw new Error("Sign in with your passkey to use RustCode here.");
-    }
-    if (!answer.ok) throw new Error(`The hub did not open a connection (HTTP ${answer.status}).`);
-    const { ticket, session } = (await answer.json()) as { ticket: string; session?: string };
+    const { ticket, session } = await fetchHubTicket(this.origin);
     hubSessionId = session ?? null;
     const url = new URL(`/app/acp?ticket=${encodeURIComponent(ticket)}`, this.origin);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
@@ -322,10 +415,6 @@ export function signOutOfHub() {
   form.submit();
 }
 
-export function isTauri(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-}
-
 /** Picks the transport: Tauri inside the app, else `?transport=` / `VITE_TRANSPORT`, else the bridge. */
 export async function defaultTransport(): Promise<Transport> {
   if (isTauri()) return new TauriTransport();
@@ -349,6 +438,7 @@ export async function defaultTransport(): Promise<Transport> {
     const q = new URLSearchParams(window.location.search);
     return new MockTransport({
       scenario: q.get("scenario") ?? undefined,
+      delayMs: mockDelayMs(import.meta.env.VITE_MOCK_DELAY_MS),
       // The inbox's demo rows (a question, approvals, a failed turn); `?needsYou=0` starts clean.
       needsYou: q.get("needsYou") !== "0",
       bootMs: Number(q.get("boot")) || undefined,
@@ -370,4 +460,10 @@ export async function defaultTransport(): Promise<Transport> {
   }
   const port = import.meta.env.VITE_BRIDGE_PORT ?? "1421";
   return new WebSocketTransport(`ws://127.0.0.1:${port}`);
+}
+
+/** The mock engine's step delay a build asks for (`VITE_MOCK_DELAY_MS`), or the mock's own default. */
+export function mockDelayMs(value: string | undefined): number | undefined {
+  const ms = Number(value);
+  return value && Number.isFinite(ms) && ms >= 0 ? ms : undefined;
 }

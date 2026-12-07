@@ -43,7 +43,7 @@ is a wording problem: each one needs a state model the session cannot hold.
 
 | Piece | Where it lives now |
 | --- | --- |
-| Thread | Folder `~/.config/rustcode/threads/<yyyy>/<mm>/<dd>/<id>/`, `metadata.json`, `history.json`, `logs/debug.log`; searchable through `index.sqlite` (`rustcode/engine/src/thread_index.rs`) and queryable through the data store's `threads` table (`docs/data-store.md`). |
+| Thread | Folder `~/.config/rustcode/threads/<yyyy>/<mm>/<dd>/<id>/`, `metadata.json`, `history.json`, `logs/debug.log`; searchable through `index.sqlite` (`rustcode/engine/src/threads/index.rs`) and queryable through the data store's `threads` table (`docs/data-store.md`). |
 | Session | The same thread: its id is the ACP `sessionId` and the folder name. One thread, one session, decided at `session/new`. See [Cross-session orchestration](cross-session-orchestration.md). |
 | Turn | One user message and the work that answers it, from a harness. The data store records it as a `turns` row; the engine also writes `turn.summary` events. |
 | Round | One model request inside a turn, in the built-in harness (`rustcode/engine/src/network/turn`). |
@@ -51,7 +51,7 @@ is a wording problem: each one needs a state model the session cannot hold.
 | Approval | ACP `session/request_permission`, answered by the user or a grant; not a row of its own. |
 | Compaction | `SessionCompaction` in `metadata.json` (`rustcode/core/rustcode-session/src/lib.rs`). |
 | Subagent | `spawn_agent` inside one thread (`rustcode/engine/src/tools/mod.rs`): its own conversation, not a thread, not in the sidebar, ends with its parent. |
-| Delegate | A thread another thread started or messaged: `start_session`, `fan_out`, `message_session`. A *link* (`<orchestrator>/<n>`) in the app's book and in `thread_links`; the parent is recorded in the child's `metadata.json` as `SessionParent` so pruning links never loses it (`rustcode/engine/src/thread_parent.rs`). |
+| Delegate | A thread another thread started or messaged: `start_session`, `fan_out`, `message_session`. A *link* (`<orchestrator>/<n>`) in the app's book and in `thread_links`; the parent is recorded in the child's `metadata.json` as `SessionParent` so pruning links never loses it (`rustcode/engine/src/threads/parent.rs`). |
 | Checkpoint | `refs/rustcode/checkpoints/<session_id>/<turn>`, one per turn (`rustcode/engine/src/checkpoints.rs`). |
 
 So the graph is already half there, held in three places that do not know

@@ -4,7 +4,9 @@ A project can make RustCode refuse or rewrite the shell commands its agents
 run. The rules live in the repository, so every checkout, worktree and harness
 gets the same ones. This repository's own policy encodes the shell rules of
 `AGENTS.md`: no local `cargo test` (tests run in CI), `nice` for heavy
-cargo, and no `git rebase`, `git stash`, `git reset --hard` or force-push.
+cargo, no `git rebase`, `git stash`, `git reset --hard` or force-push, and
+no waiting on CI with a `sleep` of 20 seconds or more, `gh run watch` or
+`gh pr checks --watch` (hand the PR to `merge_when_green` instead).
 
 See `docs/permissions.md` for how the guard sits beside the other permission layers.
 
@@ -25,6 +27,8 @@ action = "deny"                    # or "rewrite"
 program = "cargo"                  # the program's file name
 subcommand = ["test", "nextest"]   # first non-option argument; empty: any
 flags = ["--workspace", "--all"]   # any of these (or --flag=value); empty: any
+# arguments = ["watch"]            # any of these words among the arguments
+# min_seconds = 20                 # the arguments are a duration this long (`sleep 2m`)
 allow_env = "RUSTCODE_ALLOW_WORKSPACE_TESTS"   # a way through, see below
 message = "Run `cargo test -p <package> <module>` instead."
 
@@ -57,9 +61,11 @@ A deny rule beats a rewrite rule in the same command.
 
 ### Hints
 
-A **hint** rule never stops or changes a command. After it ran, when its
-output (stdout or stderr) contains one of `output`, the agent is told
-`message`, so a failure with a known cause is not diagnosed from scratch:
+A **hint** rule never stops or changes a command. After it ran, when a line
+of its output (stdout or stderr) starts with one of `output`, leading spaces
+aside, the agent is told `message`, so a failure with a known cause is not
+diagnosed from scratch. Matching at a line start keeps the hint from firing on
+a file or log the command printed that only quotes the error:
 
 ```toml
 [[rule]]
@@ -67,7 +73,7 @@ name = "git-ref-lock-race"
 action = "hint"
 program = "git"
 subcommand = ["fetch", "pull", "remote", "worktree"]
-output = ["cannot lock ref"]
+output = ["error: cannot lock ref", "fatal: cannot lock ref"]
 message = "Another thread fetched this repository at the same time and moved the ref under this command. Nothing is broken: run the same command again."
 ```
 
@@ -75,7 +81,8 @@ This repository uses that one: worktree threads share `refs/remotes/origin/*`,
 and two fetches at once fail one of them with `error: cannot lock ref
 'refs/remotes/origin/main': is at … but expected …`. The built-in harness
 appends the hint to the command's output; Claude Code gets it as context from a
-`PostToolUse`/`PostToolUseFailure` hook. Other harnesses do not report output
+`PostToolUse`/`PostToolUseFailure` hook, and Pi as an extra text block on the
+`bash` result. Other harnesses do not report output
 to RustCode, so they show no hint. A hint is not counted as a violation.
 
 ## What the matcher sees
@@ -89,6 +96,9 @@ It reads a command the way the shell groups it, without running anything:
 - leading `VAR=value` assignments and the wrappers `env`, `command`, `exec`,
   `nohup`, `time`, `timeout`, `nice`, `ionice`, `taskpolicy`, `caffeinate` and
   `sudo` are looked through to the program that runs;
+- a here-document body is data (`cat > notes.md <<'EOF'` with a line that
+  mentions `cargo check` runs no cargo) unless a shell reads it
+  (`bash <<EOF`, `ssh host sh <<EOF`), which is checked as a script;
 - `sh|bash|zsh -c '…'` scripts are read too, up to three levels deep;
 - `git -C dir stash` and `cargo +nightly test` find their subcommand past the
   global options.
@@ -102,8 +112,9 @@ mistakes, not an agent set on getting around it.
 | Harness | How | Rewrite |
 | --- | --- | --- |
 | RustCode (built-in) | In the exec tool (`run_command`), as the command is about to run. | Runs the rewritten command; its output starts with a line naming the rule. |
-| Claude Code | A `PreToolUse` hook on `Bash` (and post-call hooks for hints), added to the session when the project has a policy (`_meta.claudeCode.options.settings`, running the hidden `rc guard-command`). Unix only. | Refused with the command to run instead. |
-| Codex, Gemini CLI, OpenCode, Pi | Through the approval request the harness sends (`session/request_permission`): a command the policy refuses is rejected without asking the user. | Rejected, and noted in `debug.log`. |
+| Claude Code | A `PreToolUse` hook on `Bash` (and post-call hooks for hints), added to the session when the project has a policy (`_meta.claudeCode.options.settings`, running the hidden `rc guard-command`). Unix only. | Run rewritten: the hook returns `updatedInput`, and Claude Code applies its normal permission rules to the new command. |
+| Pi | A `tool_call` handler in RustCode's Pi extension asks `rc guard-command` before each `bash` call, and a `tool_result` handler adds hints. Unix only. | Run rewritten: the handler changes the call's command in place. |
+| Codex, Gemini CLI, OpenCode | Through the approval request the harness sends (`session/request_permission`): a command the policy refuses is rejected without asking the user. | Rejected, and noted in `debug.log`. |
 
 The last row guards only what a harness asks about. A harness running in a
 mode that never asks (full access, auto-approve) runs the command without a

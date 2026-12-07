@@ -25,6 +25,7 @@ use super::handshake::{
 };
 use super::pairing::CODE_DIGITS;
 use super::router::{FrameQueue, FrameSink};
+use super::sealed::{SealHello, Sealed};
 use super::wire_names;
 use futures_util::{SinkExt, StreamExt, stream::SplitSink, stream::SplitStream};
 use std::sync::Arc;
@@ -46,7 +47,7 @@ use tokio_util::either::Either;
 /// Plain TCP, or the gateway's own TLS ([`super::tls`]) over it.
 pub(super) type Stream = Either<TcpStream, TlsStream<TcpStream>>;
 
-pub(super) type Socket = WebSocketStream<Stream>;
+pub(super) type Socket = Sealed<WebSocketStream<Stream>>;
 
 /// How long a closing connection may spend delivering its last error frame.
 const GOODBYE_TIMEOUT: Duration = Duration::from_secs(1);
@@ -78,7 +79,10 @@ pub(super) async fn serve_connection(
     };
     let first = tokio::select! {
         _ = shared.shutdown.cancelled() => return,
-        first = tokio::time::timeout_at(deadline, first_frame_after_describe(&shared, &mut socket)) => first,
+        first = tokio::time::timeout_at(
+            deadline,
+            first_frame_after_describe(&shared, &mut socket, arrival == Arrival::Relay && !tls),
+        ) => first,
     };
     let mut thread_names = false;
     let admission = match first {
@@ -143,10 +147,17 @@ pub(super) async fn serve_connection(
     };
     drop(slot);
     match (arrival, local) {
+        (Arrival::Relay, _) => {
+            let mut route = super::address::relay_route(shared.relay.address());
+            if tls || socket.is_sealed() {
+                route.set_tls();
+            }
+            connection.set_route(route)
+        }
         (Arrival::Tunnel, Some(local)) => connection.set_route(tunnel_route(local)),
         (Arrival::Direct, Some(local)) => {
             let mut route = connection_route(local, &candidate_addresses());
-            if tls {
+            if tls || socket.is_sealed() {
                 route.set_tls();
             }
             connection.set_route(route)
@@ -204,7 +215,7 @@ async fn upgrade(
         Either::Left(socket)
     };
     match accept_hdr_async_with_config(stream, refuse_browsers, Some(config)).await {
-        Ok(socket) => Some((socket, tls)),
+        Ok(socket) => Some((Sealed::plain(socket), tls)),
         Err(WsError::Http(response)) => {
             // The upgrade is refused before any frame, so the device is told
             // nothing. A native app built before it sent the native app origin
@@ -295,11 +306,25 @@ async fn first_frame(socket: &mut Socket) -> Result<String, Option<HandshakeResp
 /// With the frame comes the challenge the `described` frame carried, which a
 /// device with a key signs in that next frame. It lives only in this socket's
 /// task, so it can be spent once and on this connection only.
+///
+/// With `sealed_only`, the first frame must be a seal hello: a connection a
+/// relay carries in the clear would otherwise show it pairing secrets and
+/// tokens.
 async fn first_frame_after_describe(
     shared: &Shared,
     socket: &mut Socket,
+    sealed_only: bool,
 ) -> Result<(String, Option<String>), Option<HandshakeResponse>> {
-    let text = first_frame(socket).await?;
+    let mut text = first_frame(socket).await?;
+    if let Some(hello) = SealHello::parse(&text) {
+        seal(shared, socket, &hello).await?;
+        text = first_frame(socket).await?;
+    } else if sealed_only {
+        return Err(Some(HandshakeResponse::error(
+            ErrorCode::InvalidFrame,
+            "a connection through a relay must be sealed: open it with a seal hello to the QR code's sealed_key",
+        )));
+    }
     if !is_describe(&text) {
         return Ok((text, None));
     }
@@ -315,6 +340,31 @@ async fn first_frame_after_describe(
         )));
     }
     Ok((text, Some(challenge)))
+}
+
+/// Complete a sealed handshake on `socket` and seal it. A handshake that
+/// fails is a device holding another install's key, or none of this one's.
+async fn seal(
+    shared: &Shared,
+    socket: &mut Socket,
+    hello: &SealHello,
+) -> Result<(), Option<HandshakeResponse>> {
+    let (answer, transport) = shared.sealed.accept(hello).map_err(|_| {
+        Some(HandshakeResponse::error(
+            ErrorCode::InvalidFrame,
+            "the sealed handshake failed: this computer's key is not the one the device holds; pair again",
+        ))
+    })?;
+    let delivered = tokio::time::timeout(
+        shared.limits.write_timeout,
+        socket.send(Message::text(answer)),
+    )
+    .await;
+    if !matches!(delivered, Ok(Ok(()))) {
+        return Err(None);
+    }
+    socket.seal(transport);
+    Ok(())
 }
 
 fn is_describe(text: &str) -> bool {
@@ -522,7 +572,7 @@ async fn send_frame(shared: &Shared, socket: &mut Socket, frame: &HandshakeRespo
 async fn goodbye(socket: &mut Socket, error: &HandshakeResponse) {
     let _ = tokio::time::timeout(GOODBYE_TIMEOUT, async {
         socket.send(Message::text(error.to_text())).await?;
-        socket.close(None).await
+        SinkExt::close(socket).await
     })
     .await;
 }
@@ -603,6 +653,15 @@ async fn pump(
                             );
                             continue;
                         }
+                        SessionControl::Unpair => {
+                            return match shared.unpair(&connection.context.device_id) {
+                                Ok(()) => Some(ErrorCode::Revoked),
+                                Err(error) => {
+                                    crate::dbg_log!("remote gateway: unpair failed: {error:#}");
+                                    Some(ErrorCode::Internal)
+                                }
+                            };
+                        }
                         SessionControl::Malformed => return Some(ErrorCode::InvalidFrame),
                     }
                     if let Some((access, ask)) = super::hub_link::MemberFrame::parse_join(&text) {
@@ -626,7 +685,9 @@ async fn pump(
                         return None;
                     }
                     if serde_json::from_str::<crate::remote::protocol::AcpClientFrame>(&text).is_ok() {
-                        if !shared.acp_allowed(&connection.context.device_id) {
+                        let access = shared.acp_access(&connection.context.device_id);
+                        connection.control.set_access(access);
+                        if access == super::access::Access::None {
                             let error = HandshakeResponse::error(ErrorCode::UnauthorizedAccess, "ACP access requires approval from the host owner");
                             write(writer, Message::text(error.to_text()), limits.write_timeout).await?;
                             continue;

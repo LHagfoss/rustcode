@@ -6,14 +6,13 @@ import { describe, expect, test } from "bun:test";
 import type { PullRequest } from "../acp/rustcode";
 import type { TranscriptItem } from "../state/thread";
 import {
-  delegatedIds,
   deliverables,
   FOLDED_BY_DEFAULT,
   logTotals,
   parseFolded,
-  pullBranches,
   pullPill,
   pullsForBranches,
+  replyHeadline,
   toggleFolded,
   turnEntries,
   turnHasTrace,
@@ -60,6 +59,7 @@ describe("the sections a reader folds away", () => {
     expect(parseFolded('["log","details"]')).toEqual(["log", "details"]);
     expect(parseFolded('["log","gone"]')).toEqual(["log"]);
     expect(parseFolded("[]")).toEqual([]);
+    expect(parseFolded('["log","limits","todos"]')).toEqual(["todos", "limits", "log"]);
   });
 
   test("a press on a header flips only that section", () => {
@@ -117,34 +117,6 @@ describe("the pulls a thread's branches have", () => {
     const closed = pull({ number: 3, state: "closed", updatedAt: 2, headRef: "c" });
     expect(pullsForBranches([merged, closed, open], ["a", "b", "c"]).map((p) => p.number)).toEqual([2, 1, 3]);
   });
-
-  test("a thread with no branch matches nothing", () => {
-    expect(pullsForBranches([pull()], [undefined])).toEqual([]);
-    expect(pullsForBranches(undefined, ["feat/one"])).toEqual([]);
-    expect(pullBranches(undefined, [undefined])).toEqual([]);
-    expect(pullBranches("feat/one", ["feat/two"])).toEqual(["feat/one", "feat/two"]);
-  });
-});
-
-describe("the threads a thread started", () => {
-  test("every delegate, however deep", () => {
-    const link = (orchestrator: string, target: string) => ({
-      id: `${orchestrator}-${target}`,
-      orchestrator,
-      target,
-      orchestratorTitle: orchestrator,
-      targetTitle: target,
-      message: "go",
-      state: "done" as const,
-      createdAt: 1,
-      started: true,
-    });
-    expect(delegatedIds("root", [link("root", "a"), link("a", "b"), link("root", "c")])).toEqual([
-      "a",
-      "b",
-      "c",
-    ]);
-  });
 });
 
 const turnEnd = (
@@ -179,6 +151,43 @@ describe("the thread's turns", () => {
       turnEnd("e2"),
     ];
     expect(turnEntries(items).map((turn) => turn.prompt)).toEqual(["Do the work", "Woken for a delegate"]);
+  });
+
+  test("a turn the app started is named by its last reply, and says what started it", () => {
+    const items: TranscriptItem[] = [
+      { kind: "user", id: "u1", text: "Fix it all" },
+      turnEnd("e1"),
+      {
+        kind: "user",
+        id: "u2",
+        text: "Continued after compaction\n\nContinue.\n\n<!-- rustcode:continued -->",
+        continued: true,
+      },
+      { kind: "assistant", id: "a1", text: "Looking at the inbox first." },
+      { kind: "assistant", id: "a2", text: "## Done\n\nI opened **PR 14**: the inbox approves. More here." },
+      turnEnd("e2"),
+      {
+        kind: "user",
+        id: "u3",
+        text: "Resumed after restart.\n\n<!-- rustcode:resumed -->",
+        continued: true,
+      },
+      turnEnd("e3"),
+    ];
+    const turns = turnEntries(items);
+    expect(turns.map((turn) => turn.prompt)).toEqual([
+      "Fix it all",
+      "I opened PR 14: the inbox approves.",
+      "Resumed after restart.",
+    ]);
+    expect(turns.map((turn) => turn.origin)).toEqual([undefined, "After compaction", undefined]);
+  });
+
+  test("a reply's headline is its first plain sentence", () => {
+    expect(replyHeadline("I opened [PR 13](https://x/13). Next the inbox.")).toBe("I opened PR 13.");
+    expect(replyHeadline("```ts\ncode\n```\n- **Merged** twelve PRs")).toBe("Merged twelve PRs");
+    expect(replyHeadline("Version 1.2 ships")).toBe("Version 1.2 ships");
+    expect(replyHeadline("## Only a heading")).toBe("Only a heading");
   });
 
   test("a turn's cost is its last sample minus what the session had already spent", () => {

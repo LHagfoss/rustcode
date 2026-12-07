@@ -126,8 +126,9 @@ pub fn tools_with(version: u8, smart_ui: bool, ask_user: bool) -> Vec<Value> {
     let names = super::tool_names(version).into_iter().chain(
         // Answered by this server itself rather than by the client, so no
         // orchestration version gates it (#3369).
-        std::iter::once(crate::pull_watch::LINK_TOOL_NAME)
+        std::iter::once(crate::pull::watch::LINK_TOOL_NAME)
             .chain(std::iter::once(super::secret::TOOL_NAME))
+            .chain(super::memory_tools::TOOL_NAMES)
             // Managing RustCode itself (#3821): answered by the engine, which
             // asks the user before a write through the thread's own card.
             .chain(crate::manage::TOOL_NAMES)
@@ -211,6 +212,11 @@ const LISTING: &[(&str, &str, Effect)] = &[
         Effect::Reads,
     ),
     (super::THREAD_STATUS, "Delegate status", Effect::Reads),
+    (
+        super::THREAD_TODOS,
+        "Read or replace thread to-dos",
+        Effect::Sets,
+    ),
     (super::THREAD_USAGE, "Token usage", Effect::Reads),
     (super::QUERY_DATA, "Query the data store", Effect::Reads),
     (super::LIST_HARNESSES, "List harnesses", Effect::Reads),
@@ -220,6 +226,9 @@ const LISTING: &[(&str, &str, Effect)] = &[
         "Run a command on a machine",
         Effect::Adds,
     ),
+    ("recall_memory", "Recall project memory", Effect::Reads),
+    ("remember", "Remember a project fact", Effect::Sets),
+    ("forget_memory", "Forget a project fact", Effect::Removes),
     (super::LIST_PROJECTS, "List projects", Effect::Reads),
     (super::READ_PROJECT, "Read a project", Effect::Reads),
     (super::LIST_WORKTREES, "List worktrees", Effect::Reads),
@@ -288,7 +297,7 @@ const LISTING: &[(&str, &str, Effect)] = &[
         Effect::Sets,
     ),
     (
-        crate::pull_watch::LINK_TOOL_NAME,
+        crate::pull::watch::LINK_TOOL_NAME,
         "Manage pull request links",
         Effect::Sets,
     ),
@@ -327,6 +336,13 @@ fn listing(name: &str) -> Option<(&'static str, Effect)> {
         .find_map(|&(listed, title, effect)| (listed == name).then_some((title, effect)))
 }
 
+/// Whether a call to `name` may be sent again after the connection carrying it
+/// dropped: it reads, or sets a value a second call leaves as it is.
+pub(crate) fn repeats_safely(name: &str) -> bool {
+    let effect = listing(name).or_else(|| listing(super::mcp_names::internal_tool(name)));
+    matches!(effect, Some((_, Effect::Reads | Effect::Sets)))
+}
+
 /// Run on stdin/stdout until the harness closes stdin.
 pub async fn run(session_id: String, socket: PathBuf, token: String) -> Result<(), String> {
     // Set by the engine from the thread's client (`tool_socket::Launch`): the tools it
@@ -361,17 +377,17 @@ pub async fn run(session_id: String, socket: PathBuf, token: String) -> Result<(
 
 /// The tools a thread gets beyond its orchestration version's.
 #[derive(Debug, Clone, Copy, Default)]
-struct Offered {
+pub(super) struct Offered {
     /// `smart_ui_check`, when the user has Smart UI on.
-    smart_ui: bool,
+    pub(super) smart_ui: bool,
     /// `ask_user_question`, for a harness without a question tool (#3393).
-    ask_user: bool,
+    pub(super) ask_user: bool,
     /// Leave `EXTRA_TOOL_NAMES` out of the list: the user has not asked for
     /// every tool (`orchestration-all-tools`).
-    core_only: bool,
+    pub(super) core_only: bool,
     /// List [`DIRECT_TOOLS`], `tool_search` and `call_tool` alone: the
     /// harness sends every listed schema with each request (`tool_socket::Launch::defer_tools`).
-    deferred: bool,
+    pub(super) deferred: bool,
 }
 
 /// Run `rc mcp-connect` on stdin/stdout: the orchestration tools for an
@@ -600,6 +616,16 @@ where
                                     ticker
                                 });
                         let tool = params.get("name").and_then(Value::as_str).unwrap_or("");
+                        let effective_tool =
+                            if offered.deferred && !identity.outside && tool == CALL_TOOL {
+                                params
+                                    .get("arguments")
+                                    .and_then(|a| a.get("name"))
+                                    .and_then(Value::as_str)
+                                    .unwrap_or(tool)
+                            } else {
+                                tool
+                            };
                         let message = progress_message(tool, &params);
                         let waiting =
                             call(forward.as_ref(), &identity, &params, orchestration, offered);
@@ -631,7 +657,7 @@ where
                         let _ = sender.send(result(
                             id,
                             json!({
-                                "content": response_content(tool, &answer),
+                                "content": response_content(effective_tool, &answer),
                                 "isError": !answer.success,
                             }),
                         ));
@@ -760,7 +786,10 @@ async fn call_inside(
         }
         return forward.call(inside_request(identity, tool, args)).await;
     }
-    if crate::computer_use::is_tool(tool) {
+    if crate::computer_use::is_tool(tool)
+        || crate::computer_use::desktop::is_tool(tool)
+        || crate::simulator::agent::is_tool(tool)
+    {
         return forward.call(inside_request(identity, tool, args)).await;
     }
     // The block check is answered here: it needs no client and no thread, only
@@ -779,14 +808,17 @@ async fn call_inside(
     // checks read, so the server answers it here instead of asking the client:
     // no approval is needed to watch a pull request, and an engine that is not
     // running the app's window still links one.
-    if tool == crate::pull_watch::LINK_TOOL_NAME {
+    if super::memory_tools::is_tool(tool) {
+        return super::memory_tools::answer(tool, &args, &identity.session_id);
+    }
+    if tool == crate::pull::watch::LINK_TOOL_NAME {
         let cwd = crate::checkpoints::thread_cwd(&identity.session_id)
             .filter(|cwd| cwd.is_dir())
             .or_else(|| std::env::current_dir().ok());
         let Some(cwd) = cwd else {
             return CallAnswer::failure("error: there is no folder to read the pull request in");
         };
-        return match crate::pull_watch::answer(&args, &identity.session_id, &cwd).await {
+        return match crate::pull::watch::answer(&args, &identity.session_id, &cwd).await {
             Ok(content) => CallAnswer {
                 success: true,
                 content,
@@ -1106,10 +1138,47 @@ fn error(id: Value, code: i64, message: &str) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
 }
 
+/// Every tool `rc tools` reaches for a thread (`cli_bridge`): the whole list,
+/// since a shell command costs no context until it is run.
+pub(super) fn cli_tools(version: u8, smart_ui: bool, ask_user: bool) -> Vec<Value> {
+    all_tools(version, cli_offered(smart_ui, ask_user))
+}
+
+/// One `rc tools call`, answered as a `tools/call` from the thread's harness.
+pub(super) async fn cli_call(
+    forward: &dyn Forward,
+    identity: &Identity,
+    name: &str,
+    args: Value,
+    version: u8,
+    smart_ui: bool,
+    ask_user: bool,
+) -> CallAnswer {
+    let params = json!({ "name": name, "arguments": args });
+    call(
+        forward,
+        identity,
+        &params,
+        version,
+        cli_offered(smart_ui, ask_user),
+    )
+    .await
+}
+
+fn cli_offered(smart_ui: bool, ask_user: bool) -> Offered {
+    Offered {
+        smart_ui,
+        ask_user,
+        core_only: false,
+        deferred: false,
+    }
+}
+
 /// What `tools/list` answers a thread: its orchestration version's tools
 /// under their public names, without the ones few threads call unless the
-/// user asked for every tool, and the computer-use tools the user turned on.
-fn all_tools(version: u8, offered: Offered) -> Vec<Value> {
+/// user asked for every tool, and the computer-use tools the user turned on
+/// here or can reach on a paired machine (`machine`).
+pub(super) fn all_tools(version: u8, offered: Offered) -> Vec<Value> {
     let mut listed: Vec<_> = tools_with(version, offered.smart_ui, offered.ask_user)
         .into_iter()
         .filter(|entry| {
@@ -1131,6 +1200,13 @@ fn all_tools(version: u8, offered: Offered) -> Vec<Value> {
     listed.extend(crate::computer_use::tools(
         &crate::computer_use::Settings::load(),
     ));
+    listed.extend(crate::computer_use::desktop::tools(
+        &crate::computer_use::desktop::DesktopSettings::load(),
+    ));
+    if !offered.deferred {
+        listed.extend(crate::computer_use::desktop::remote_tools(version));
+        listed.extend(crate::simulator::agent::listed(version));
+    }
     listed
 }
 
@@ -1138,7 +1214,7 @@ fn all_tools(version: u8, offered: Offered) -> Vec<Value> {
 const EXTRA_VERSION: u8 = 2;
 
 /// The `instructions` a thread's harness is given.
-fn instructions(version: u8, offered: Offered) -> String {
+pub(super) fn instructions(version: u8, offered: Offered) -> String {
     let mut text = mcp_names::public_text(super::mcp_instructions(version));
     if offered.deferred {
         text.push_str("\n\n");
@@ -1173,7 +1249,7 @@ const DIRECT_TOOLS: &[&str] = &[
 ];
 
 /// What the instructions add when the list is deferred.
-const DEFERRED_TOOLS_NOTE: &str = "Only a few RustCode tools are listed. Every tool named above is available: find it with `tool_search` (by name or purpose: delegate, wait, merge, settings, jobs, usage, data, worktrees, machines), then run it with `call_tool`.";
+const DEFERRED_TOOLS_NOTE: &str = "Only a few RustCode tools are listed. Every tool named above is available: find it with `tool_search` (by name or purpose: delegate, wait, merge, settings, jobs, usage, data, worktrees, machines, computer), then run it with `call_tool`.";
 
 /// The most tools one search returns.
 const SEARCH_RESULTS: usize = 5;
@@ -1280,12 +1356,22 @@ fn search_tools(version: u8, offered: Offered, query: &str) -> CallAnswer {
 }
 
 fn response_content(tool: &str, answer: &CallAnswer) -> Value {
-    if tool == "browser_screenshot" && answer.success {
+    if matches!(tool, "browser_screenshot" | "computer_screenshot") && answer.success {
         if let Ok(body) = serde_json::from_str::<Value>(&answer.content) {
             if let Some(data) = body.get("data").and_then(Value::as_str) {
-                return json!([{"type":"image","mimeType":"image/png","data":data}]);
+                let mime = body
+                    .get("mime_type")
+                    .and_then(Value::as_str)
+                    .unwrap_or("image/png");
+                return json!([{"type":"image","mimeType":mime,"data":data}]);
             }
         }
+    }
+    if crate::computer_use::after::carries_image(tool)
+        && answer.success
+        && let Some(split) = crate::computer_use::after::split(&answer.content)
+    {
+        return json!([{"type":"text","text":split.text},{"type":"image","mimeType":split.mime_type,"data":split.data}]);
     }
     // A failure with no text would reach the harness as `Error calling tool (name): ` and nothing
     // after it; it always says why (issue 3711).
@@ -1617,7 +1703,7 @@ mod tests {
             outside: false,
         };
         let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                          "params": {"name": crate::pull_watch::LINK_TOOL_NAME,
+                          "params": {"name": crate::pull::watch::LINK_TOOL_NAME,
                                      "arguments": {"action": "status", "number": 9_999_999}}});
         let answers = exchange_with(identity(), missing, &[call], false).await;
         let result = &answers[0]["result"];
@@ -1631,7 +1717,7 @@ mod tests {
 
         // A bad action is refused with the ones it takes.
         let call = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
-                          "params": {"name": crate::pull_watch::LINK_TOOL_NAME,
+                          "params": {"name": crate::pull::watch::LINK_TOOL_NAME,
                                      "arguments": {"action": "watch"}}});
         let answers =
             exchange_with(identity(), dir.path().join("missing.sock"), &[call], false).await;
@@ -1684,6 +1770,11 @@ mod tests {
             .unwrap()
             .iter()
             .map(|tool| tool["name"].as_str().unwrap().to_owned())
+            .filter(|name| {
+                !name.starts_with("computer_")
+                    && !crate::computer_use::is_tool(name)
+                    && !crate::simulator::agent::is_tool(name)
+            })
             .collect::<Vec<_>>();
         let mut expected = super::super::tool_names(super::super::VERSION)
             .into_iter()
@@ -1692,8 +1783,9 @@ mod tests {
             .collect::<Vec<_>>();
         // The link tool needs no orchestration version, so it is listed last
         // for every client and answered by this server (#3369).
-        expected.push(crate::pull_watch::LINK_TOOL_NAME.to_owned());
+        expected.push(crate::pull::watch::LINK_TOOL_NAME.to_owned());
         expected.push(super::super::secret::TOOL_NAME.to_owned());
+        expected.extend(super::super::memory_tools::TOOL_NAMES.map(str::to_owned));
         expected.extend(crate::manage::TOOL_NAMES.map(str::to_owned));
         // The workflow tools follow it for a client that can start threads.
         expected.extend(crate::workflow::TOOL_NAMES.map(str::to_owned));
@@ -2257,45 +2349,6 @@ mod tests {
                 "{name}"
             );
         }
-    }
-
-    #[test]
-    fn the_core_list_leaves_out_the_tools_few_threads_call() {
-        let list = |core_only| {
-            all_tools(
-                super::super::VERSION,
-                Offered {
-                    core_only,
-                    ..Offered::default()
-                },
-            )
-        };
-        let names = |tools: &[Value]| -> Vec<String> {
-            tools
-                .iter()
-                .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
-                .collect()
-        };
-        let (core, all) = (list(true), list(false));
-        // Every name the core list leaves out is a tool the full list has.
-        assert_eq!(all.len() - core.len(), super::super::EXTRA_TOOL_NAMES.len());
-        let (core_names, all_names) = (names(&core), names(&all));
-        for kept in ["start_session", "wait_session", "manage_settings"] {
-            let kept = mcp_names::public_tool(kept);
-            assert!(core_names.contains(&kept.to_owned()), "{kept}");
-        }
-        for left_out in ["run_workflow", "schedule_task", "handoff_worktree"] {
-            let left_out = mcp_names::public_tool(left_out);
-            assert!(!core_names.contains(&left_out.to_owned()), "{left_out}");
-            assert!(all_names.contains(&left_out.to_owned()), "{left_out}");
-        }
-        let bytes = |tools: &[Value]| serde_json::to_vec(tools).unwrap().len();
-        assert!(
-            bytes(&core) * 4 <= bytes(&all) * 3,
-            "the core list is {} of {} bytes",
-            bytes(&core),
-            bytes(&all)
-        );
     }
 
     fn deferred() -> Offered {

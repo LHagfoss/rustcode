@@ -3,17 +3,19 @@
 // return (docs/desktop.md › Several machines).
 //
 // Hidden until a second computer is paired: a selector with one choice is noise. For an open thread
-// on an unpaired host (machine removed), `ThreadMachineChip` in ComposerFooter still labels it.
+// on an unpaired host (machine removed), Thread info's Machine row still labels it.
 
 import { type ReactElement, useMemo } from "react";
 import { appPlatform } from "../lib/platform";
 import {
+  askMachine,
   type Machine,
   type MachineIdentity,
   machineGlyph,
   machineName,
   machineTint,
   platformIcon,
+  reconnectMachine,
   selfName,
   setAddMachineOpen,
   useLocalIdentity,
@@ -34,8 +36,8 @@ import { splitThreadKey } from "../state/threadKeys";
 import { CardMenuItem, CardPopover, type CardTriggerProps, menuKeys } from "./cardPopover";
 import { Check, ChevronDown, Plus, Settings2 } from "./icons";
 import { DeviceGlyphIcon } from "./MachineGlyph";
-import { type MachineChoice, machineChoices } from "./machineLabels";
-import { cx, Spinner } from "./primitives";
+import { type MachineChoice, machineChoices, machineRecovery, recoveryLabel } from "./machineLabels";
+import { cx, Pill, Spinner } from "./primitives";
 
 // The composer footer's button (`footerButton` in ui/ComposerFooter.tsx): quiet until hovered,
 // and its fill is its open state.
@@ -54,12 +56,15 @@ export function MachineSelector({
   trigger,
   side = "top",
   align,
+  noTooltip,
 }: {
   thread?: ThreadState;
   /** Optional custom trigger (used by the chat header's machine pill). */
   trigger?: ReactElement<CardTriggerProps & Record<string, unknown>>;
   side?: "top" | "bottom";
   align?: "start" | "center" | "end";
+  /** The trigger already shows a hover card of its own (Thread info's Machine row). */
+  noTooltip?: boolean;
 }) {
   const machines = useMachines((s) => s.machines);
   const local = useLocalIdentity();
@@ -74,6 +79,7 @@ export function MachineSelector({
       trigger={trigger}
       side={side}
       align={align}
+      noTooltip={noTooltip}
     />
   );
 }
@@ -87,6 +93,7 @@ export function MachineSelectorView({
   trigger,
   side = "top",
   align,
+  noTooltip,
 }: {
   machines: Machine[];
   local: MachineIdentity;
@@ -97,6 +104,7 @@ export function MachineSelectorView({
   trigger?: ReactElement<CardTriggerProps & Record<string, unknown>>;
   side?: "top" | "bottom";
   align?: "start" | "center" | "end";
+  noTooltip?: boolean;
 }) {
   const platform = appPlatform();
   const sessions = useApp((s) => s.sessions);
@@ -165,7 +173,7 @@ export function MachineSelectorView({
     <CardPopover
       role="menu"
       label={menuHeading}
-      tooltip={triggerTooltip}
+      tooltip={noTooltip ? undefined : triggerTooltip}
       onKeyDown={menuKeys}
       side={side}
       align={align}
@@ -205,6 +213,50 @@ export function MachineSelectorView({
                 });
                 detail = dest.returning ? `Returns to ${dest.displayFolder}` : dest.displayFolder;
               }
+            }
+
+            const recovery = !reachable && machine ? machineRecovery(machine) : null;
+            const recoverAddress = machine?.route?.address ?? machine?.routes[0]?.address;
+
+            if (!reachable && machine && recovery) {
+              const actionLabel = choice.status.kind === "connecting" ? "Retry" : recoveryLabel(recovery);
+              return (
+                <div
+                  key={choice.id}
+                  className="flex min-h-7 items-center gap-2 rounded-lg px-2 py-1.5 text-body"
+                >
+                  <span className="shrink-0 opacity-60">
+                    <DeviceGlyphIcon glyph={glyphOf(choice.id)} tint={tintOf(choice.id)} size={14} />
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col opacity-70">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span className="truncate text-body text-fg">{choice.name}</span>
+                      <span
+                        aria-hidden
+                        data-status={choice.status.kind}
+                        className={cx("size-1.5 shrink-0 rounded-full", DOT[choice.status.kind])}
+                      />
+                    </span>
+                    <span className="truncate text-caption text-fg-faint">{detail}</span>
+                  </span>
+                  <Pill
+                    size="sm"
+                    disabled={recovery === "pair" && !recoverAddress}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if (recovery === "pair") {
+                        if (recoverAddress) void askMachine(recoverAddress, machineName(machine));
+                        openSettings("machines");
+                        setAddMachineOpen(true);
+                      } else {
+                        void reconnectMachine(machine);
+                      }
+                    }}
+                  >
+                    {actionLabel}
+                  </Pill>
+                </div>
+              );
             }
 
             return (

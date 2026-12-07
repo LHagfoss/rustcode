@@ -160,6 +160,19 @@ describe("matching", () => {
     expect(commandFor({}, press("3"))).toBeNull();
   });
 
+  test("a composing Enter or Escape runs no command", () => {
+    expect(commandFor({}, press("Enter", { isComposing: true }))).toBeNull();
+    expect(commandFor({}, press("Escape", { isComposing: true }))).toBeNull();
+    expect(commandFor({}, press("Enter", { keyCode: 229 }))).toBeNull();
+    expect(bindingFromEvent(press("Enter", { isComposing: true }))).toBeNull();
+    expect(bindingFromEvent(press("Escape", { keyCode: 229 }))).toBeNull();
+  });
+
+  test("a composing letter neither settles nor pins the row the list has", () => {
+    expect(listCommandFor({}, press("d", { isComposing: true }))).toBeNull();
+    expect(listCommandFor({}, press("p", { keyCode: 229 }))).toBeNull();
+  });
+
   test("a hint reads the binding, or the command's own display", () => {
     const send = APP_COMMANDS.find((c) => c.id === "answer-approval")!;
     expect(commandHint("", send)).toBe("1–9");
@@ -246,7 +259,8 @@ describe("what a binding may be", () => {
     expect(conflictingCommands({}, "new-thread", "mod+b").map((c) => c.id)).toEqual(["toggle-sidebar"]);
     // Its own binding is not a conflict with itself.
     expect(conflictingCommands({}, "toggle-sidebar", "mod+b")).toEqual([]);
-    expect(conflictingCommands({}, "new-thread", "mod+alt+n")).toEqual([]);
+    expect(conflictingCommands({}, "new-thread", "mod+alt+n").map((c) => c.id)).toEqual(["new-window"]);
+    expect(conflictingCommands({}, "new-thread", "mod+alt+z")).toEqual([]);
   });
 
   test("an override frees the key it left", () => {

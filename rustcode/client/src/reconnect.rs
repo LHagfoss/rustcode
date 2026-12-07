@@ -52,15 +52,30 @@ pub fn backoff_delay(attempt: u32, jitter: f64) -> Duration {
 /// every few seconds while someone watches costs nothing worth saving.
 pub const FOREGROUND_BACKOFF_MAX: Duration = Duration::from_secs(5);
 
+/// How many failures in a row the app in front retries within
+/// [`FOREGROUND_BACKOFF_MAX`]: about two minutes of dialling, which covers a
+/// VPS restarting or a laptop rejoining Wi-Fi.
+pub const FOREGROUND_FAST_ATTEMPTS: u32 = 12;
+
+/// The longest wait while the app is in front for a machine that has failed
+/// more than [`FOREGROUND_FAST_ATTEMPTS`] times in a row: a computer that is
+/// off was dialled every ten seconds for hours, and its failures filled the
+/// connection log. Focusing the window, waking from sleep and a network
+/// change still try it at once.
+pub const FOREGROUND_BACKOFF_LONG: Duration = Duration::from_secs(30);
+
 /// [`backoff_delay`], held to [`FOREGROUND_BACKOFF_MAX`] while the app is in
-/// front. In the background the full schedule applies, so a machine that is
-/// off is not dialled in a loop for hours.
+/// front, and to [`FOREGROUND_BACKOFF_LONG`] once the machine has stayed away
+/// past [`FOREGROUND_FAST_ATTEMPTS`]. In the background the full schedule
+/// applies, so a machine that is off is not dialled in a loop for hours.
 pub fn backoff_delay_for(attempt: u32, jitter: f64, foreground: bool) -> Duration {
     let delay = backoff_delay(attempt, jitter);
-    if foreground {
+    if !foreground {
+        delay
+    } else if attempt < FOREGROUND_FAST_ATTEMPTS {
         delay.min(FOREGROUND_BACKOFF_MAX)
     } else {
-        delay
+        delay.min(FOREGROUND_BACKOFF_LONG)
     }
 }
 
@@ -155,6 +170,18 @@ pub const SLEEP_GAP: Duration = Duration::from_secs(10);
 /// with the lid is worth trying at once rather than at the end of the backoff.
 pub fn slept(monotonic: Duration, wall: Duration) -> bool {
     wall > monotonic.saturating_add(SLEEP_GAP)
+}
+
+/// How long a gateway keeps a connection it hears nothing on before closing
+/// it with `idle_timeout` (`GatewayConfig::idle_timeout` in the engine).
+pub const GATEWAY_IDLE_TIMEOUT: Duration = Duration::from_secs(90);
+
+/// Whether this computer slept through a wait for longer than the machine
+/// keeps a quiet connection. The socket it holds was then closed at the other
+/// end while this one could not hear it, so pinging it only spends
+/// [`answer_deadline`] before reconnecting; reconnect at once instead.
+pub fn slept_past_gateway_idle(monotonic: Duration, wall: Duration) -> bool {
+    wall > monotonic.saturating_add(GATEWAY_IDLE_TIMEOUT)
 }
 
 /// How long a check of a forwarded port waits for its listener. On this
@@ -265,6 +292,7 @@ impl Cause {
             | ErrorCode::RateLimited
             | ErrorCode::ConnectRateLimited
             | ErrorCode::ShuttingDown => Self::Busy,
+            ErrorCode::IdleTimeout => Self::Dropped,
             _ => Self::Rejected,
         }
     }
@@ -327,6 +355,23 @@ mod tests {
     }
 
     #[test]
+    fn a_sleep_longer_than_the_gateway_keeps_a_quiet_link_reconnects_at_once() {
+        let minute = Duration::from_secs(60);
+        assert!(!slept_past_gateway_idle(minute, minute));
+        let nap = minute + Duration::from_secs(60);
+        assert!(slept(minute, nap));
+        assert!(!slept_past_gateway_idle(minute, nap));
+        let night = minute + Duration::from_secs(8 * 3600);
+        assert!(slept_past_gateway_idle(minute, night));
+    }
+
+    #[test]
+    fn a_link_the_gateway_closed_for_idling_is_dropped_not_refused() {
+        assert_eq!(Cause::of_code(ErrorCode::IdleTimeout), Cause::Dropped);
+        assert!(!Cause::Dropped.reachable());
+    }
+
+    #[test]
     fn a_forwarded_port_says_what_to_run_to_bring_its_tunnel_back() {
         // A stale `ssh -L`: the port takes the socket, nothing answers.
         let stale = forward_advice("127.0.0.1:17880", true, None);
@@ -353,7 +398,7 @@ mod tests {
 
     #[test]
     fn the_app_in_front_waits_at_most_five_seconds() {
-        for attempt in 0..20 {
+        for attempt in 0..FOREGROUND_FAST_ATTEMPTS {
             for jitter in [0.0, 0.5, 1.0] {
                 let front = backoff_delay_for(attempt, jitter, true);
                 let back = backoff_delay_for(attempt, jitter, false);
@@ -365,6 +410,24 @@ mod tests {
         // Early attempts are already short and keep their schedule.
         assert_eq!(backoff_delay_for(1, 1.0, true), Duration::from_secs(2));
         assert_eq!(backoff_delay_for(6, 1.0, false), Duration::from_secs(60));
+    }
+
+    #[test]
+    fn a_machine_away_for_minutes_is_dialled_less_often_even_in_front() {
+        for attempt in FOREGROUND_FAST_ATTEMPTS..40 {
+            for jitter in [0.0, 0.5, 1.0] {
+                let front = backoff_delay_for(attempt, jitter, true);
+                assert!(
+                    front > FOREGROUND_BACKOFF_MAX,
+                    "attempt {attempt}: {front:?}"
+                );
+                assert!(
+                    front <= FOREGROUND_BACKOFF_LONG,
+                    "attempt {attempt}: {front:?}"
+                );
+                assert!(front <= backoff_delay_for(attempt, jitter, false));
+            }
+        }
     }
 
     #[test]

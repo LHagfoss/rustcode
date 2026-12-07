@@ -33,7 +33,6 @@ import {
   delegated,
   delivered,
   depthOf,
-  doneLinks,
   effectivePerThreadLimit,
   emptyBook,
   failQueuedLinks,
@@ -79,7 +78,6 @@ import {
   STALL_NOTICE_MS,
   sameProject,
   sameReach,
-  stripLinks,
   supersededLinks,
   unheard,
   updateLink,
@@ -398,9 +396,25 @@ describe("orchestration rules", () => {
     // The engine strips `account` below 5, `attachments` below 10, `machine` below 12,
     // `steer` below 14, `standalone` below 15, `wait` below 17, transfer `account`/`model`
     // below 18, `create_loop` below 19, `compact_session` below 20, `update_loop` below 21,
-    // and `run_machine_command` below 22, and refuses a call that carries one: the app speaks
-    // the newest, so it is offered all of them.
-    expect(CAPABILITY_VERSION).toBe(22);
+    // `run_machine_command` below 22, and `machine` on `thread_usage` (24) and `simulator_*` (25),
+    // and refuses a call that carries one: the app speaks the newest, so it is offered all of them.
+    expect(CAPABILITY_VERSION).toBe(25);
+  });
+
+  test("thread_usage parses its filters and the machine to read", () => {
+    expect(
+      parseCall({
+        tool: "thread_usage",
+        args: { since: "2026-11", group_by: "model", project: "/repo", machine: "Main Mac" },
+      }),
+    ).toEqual({
+      tool: "thread_usage",
+      since: "2026-11",
+      groupBy: "model",
+      project: "/repo",
+      machine: "Main Mac",
+    });
+    expect(parseCall({ tool: "thread_usage", args: {} })).toEqual({ tool: "thread_usage" });
   });
 
   test("run_machine_command parses command, machine, cwd and timeout and rejects bad values", () => {
@@ -499,10 +513,20 @@ describe("orchestration rules", () => {
       query: "",
       allProjects: false,
     });
-    expect(parseCall({ tool: "list_machines", args: {} })).toEqual({ tool: "list_machines", probe: false });
-    expect(parseCall({ tool: "list_machines", args: { probe: true } })).toEqual({
+    expect(parseCall({ tool: "list_machines", args: {} })).toEqual({
+      tool: "list_machines",
+      probe: false,
+      stats: false,
+    });
+    expect(parseCall({ tool: "list_machines", args: { probe: true, stats: "yes" } })).toEqual({
       tool: "list_machines",
       probe: true,
+      stats: false,
+    });
+    expect(parseCall({ tool: "list_machines", args: { stats: true } })).toEqual({
+      tool: "list_machines",
+      probe: false,
+      stats: true,
     });
     expect(parseCall({ tool: "list_projects", args: { machine: "gw-1" } })).toMatchObject({
       machine: "gw-1",
@@ -771,6 +795,54 @@ describe("orchestration rules", () => {
     expect(checkMessage(a, other, emptyBook(), false, true)).toBeNull();
     expect(checkMessage(a, a, emptyBook(), true, true)?.code).toBe("not_allowed");
     expect(checkMessage(a, undefined, emptyBook(), true, true)?.code).toBe("not_found");
+  });
+
+  test("parseCall carries the sections of a usage read and leaves the names to the engine", () => {
+    expect(
+      parseCall({ tool: "thread_usage", args: { group_by: "harness", sections: ["timing"] } }),
+    ).toMatchObject({ tool: "thread_usage", groupBy: "harness", sections: ["timing"] });
+    expect(parseCall({ tool: "thread_usage", args: { sections: "timing" } })).toEqual({
+      tool: "thread_usage",
+    });
+  });
+
+  test("parseCall reads the paging and filter fields of a listing, refusing what cannot run", () => {
+    expect(
+      parseCall({
+        tool: "list_sessions",
+        args: {
+          lifecycle: "settled",
+          execution: "running",
+          limit: 10,
+          after: " t9 ",
+          include_children: false,
+        },
+      }),
+    ).toEqual({
+      tool: "list_sessions",
+      query: "",
+      allProjects: false,
+      lifecycle: "settled",
+      execution: "running",
+      limit: 10,
+      after: "t9",
+      includeChildren: false,
+    });
+    expect(parseCall({ tool: "list_sessions", args: { lifecycle: "archived" } })).toMatchObject({
+      code: "invalid",
+    });
+    expect(parseCall({ tool: "list_sessions", args: { execution: "done" } })).toMatchObject({
+      code: "invalid",
+    });
+    expect(parseCall({ tool: "list_sessions", args: { limit: 0 } })).toMatchObject({ code: "invalid" });
+    expect(parseCall({ tool: "list_sessions", args: { include_worktrees: "no" } })).toMatchObject({
+      code: "invalid",
+    });
+    expect(parseCall({ tool: "list_projects", args: { limit: 2, after: "/a" } })).toEqual({
+      tool: "list_projects",
+      limit: 2,
+      after: "/a",
+    });
   });
 
   test("parseCall reads all_projects as a flag, never a string", () => {
@@ -1051,6 +1123,64 @@ describe("projects", () => {
     expect(checkManage(one, two)).toBeNull();
     expect(checkMessage(one, main, emptyBook())).toBeNull();
     expect(checkMessage(one, two, emptyBook())).toBeNull();
+  });
+
+  test("a long thread list is paged with the counts behind it, never cut at fifty", () => {
+    const many = Array.from({ length: 73 }, (_, at) =>
+      thread(`t${String(at).padStart(2, "0")}`, repo, {
+        repo,
+        updatedAt: 1_700_000_000_000 - at,
+        status: at < 23 ? "done" : "idle",
+      }),
+    );
+    const first = listSessions(many, main, "", true);
+    expect(first.total).toBe(73);
+    expect(first.returned).toBe(50);
+    expect(first.has_more).toBe(true);
+    expect((first.counts as { settled: number }).settled).toBe(23);
+    expect((first.counts as { active: number }).active).toBe(50);
+    const second = listSessions(many, main, "", true, { after: first.next as string });
+    expect(second.returned).toBe(23);
+    expect(second.has_more).toBe(false);
+    expect(second.next).toBeUndefined();
+    const ids = [
+      ...(first.sessions as { session_id: string }[]),
+      ...(second.sessions as { session_id: string }[]),
+    ].map((row) => row.session_id);
+    expect(new Set(ids).size).toBe(73);
+  });
+
+  test("lifecycle and execution are separate answers, and a settled thread can still be running", () => {
+    const settledRunning = thread("settled-running", repo, { repo, status: "done", running: true });
+    const reviewed = thread("reviewed", repo, { repo, status: "review" });
+    const all = listSessions([settledRunning, reviewed, main], main, "", true);
+    const rows = all.sessions as { session_id: string; lifecycle: string; execution: string }[];
+    const settled = rows.find((row) => row.session_id === "settled-running");
+    expect([settled?.lifecycle, settled?.execution]).toEqual(["settled", "running"]);
+    expect(
+      listSessions([settledRunning, reviewed, main], main, "", true, { lifecycle: "review" }).total,
+    ).toBe(1);
+    expect(
+      listSessions([settledRunning, reviewed, main], main, "", true, { execution: "running" }).total,
+    ).toBe(1);
+  });
+
+  test("the filters say what they hide instead of dropping it silently", () => {
+    const child = thread("child", "/elsewhere", { repo: "/elsewhere", parent: "main" });
+    const homeless = thread("homeless", "", {});
+    const all = listSessions([main, child, homeless], main, "", true);
+    expect(all.counts).toMatchObject({ total: 2, matching: 2, children: 1, unassigned: 1 });
+    const noChildren = listSessions([main, child, homeless], main, "", true, { includeChildren: false });
+    expect(noChildren.counts).toMatchObject({ total: 2, matching: 1 });
+  });
+
+  test("a bad limit or a cursor from another list is refused, not answered from the start", () => {
+    expect(listSessions([main, one], main, "", true, { limit: 0 }).error).toMatchObject({ code: "invalid" });
+    expect(listSessions([main, one], main, "", true, { limit: 500 }).error).toMatchObject({
+      code: "invalid",
+    });
+    const stale = listSessions([main, one], main, "", true, { after: "gone" });
+    expect(String((stale.error as { message: string }).message)).toContain("not in this list");
   });
 
   test("a worktree lists the threads of its repository, not the worktree's own folder", () => {
@@ -2005,45 +2135,6 @@ describe("a group of threads", () => {
     expect(linkGroupStatus(linkCounts(["done", "done"]))).toBe("done");
     expect(linkGroupStatus(linkCounts(["failed", "failed"]))).toBe("2 failed");
     expect(linkGroupStatus(linkCounts(["needs_user", "needs_user"]))).toBe("2 need you");
-  });
-
-  test("the strip shows what works now, and what the transcript has no row for", () => {
-    const working = link("a", "b", "working");
-    const started = { ...link("a", "c", "done"), started: true };
-    const messaged = link("a", "d", "done");
-    const links = [working, started, messaged];
-    // `c` has a row in the transcript; `b` works, so the strip is its live place; `d` has none.
-    expect(stripLinks(links, new Set(["c"])).map((l) => l.target)).toEqual(["b", "d"]);
-    expect(stripLinks(links, new Set(["b", "c"])).map((l) => l.target)).toEqual(["b", "d"]);
-    expect(stripLinks(links, new Set(["b", "c", "d"]))).toEqual([working]);
-  });
-
-  test("a link a restart severed still has its strip place while its thread works", () => {
-    // The book says interrupted, the thread says running: the row that reads live is the live one.
-    const severed = { ...link("a", "b", "interrupted"), started: true };
-    expect(stripLinks([severed], new Set(["b"]))).toEqual([]);
-    expect(stripLinks([severed], new Set(["b"]), ["working"])).toEqual([severed]);
-  });
-
-  test("the done list is one row per thread, newest first, and a count for the rest", () => {
-    const links = [
-      { ...link("a", "older", "done"), started: true, settledAt: 100 },
-      { ...link("a", "newer", "done"), started: true, settledAt: 300 },
-      { ...link("a", "newer", "working"), started: true },
-      { ...link("a", "refused", "failed"), started: true, settledAt: 200 },
-      { ...link("a", "busy", "working"), started: true },
-      link("other", "elsewhere", "done"),
-    ];
-    // One row for `newer`, at its latest moment; the live ones and another parent are not done.
-    expect(doneLinks(links, "a").shown.map((l) => [l.target, l.state])).toEqual([
-      ["newer", "done"],
-      ["refused", "failed"],
-      ["older", "done"],
-    ]);
-    const capped = doneLinks(links, "a", 2);
-    expect(capped.shown.map((l) => l.target)).toEqual(["newer", "refused"]);
-    expect(capped.more).toBe(1);
-    expect(doneLinks(links, "a", 0)).toEqual({ shown: [], more: 3 });
   });
 });
 

@@ -11,7 +11,7 @@ import {
   type HarnessSnapshot,
   modelName,
 } from "../acp/types";
-import { modelTitle } from "../lib/modelNames";
+import { modelTitle, withoutProviderTag } from "../lib/modelNames";
 import { canOpenTerminal, openInTerminal } from "../lib/native";
 import {
   addRowOpen,
@@ -37,9 +37,11 @@ import {
   validateDefault,
 } from "../state/harness";
 import { buildHarnessChange } from "../state/harnessAdvanced";
+import { harnessMatches } from "../state/harnessCatalog";
 import { CHECK_STEP_LABEL, currentResult, resultTone } from "../state/harnessCheck";
 import { forgetHarnessCheck, runHarnessCheck, useHarnessChecks } from "../state/harnessChecks";
 import { type HarnessForm, hasFormErrors, validateHarnessForm } from "../state/harnessForm";
+import { harnessToggleKey, useHarnessToggles } from "../state/harnessToggles";
 import { accountToSignIn } from "../state/logins";
 import {
   accountSlug,
@@ -55,12 +57,19 @@ import {
   setHarnessEnabled,
   useApp,
 } from "../state/store";
+import { LOCAL_HOST } from "../state/threadKeys";
 import { HarnessCommandFields } from "./AddHarness";
+import { Fold } from "./Fold";
 import { HarnessIcon } from "./HarnessIcon";
-import { Check, ChevronRight, Minus, Plus, RefreshCw, X } from "./icons";
+import { Check, Minus, Plus, RefreshCw, X } from "./icons";
 import { CopyButton } from "./Markdown";
 import { cx, noTextHelpers, Skeleton, Spinner, Switch, Tooltip } from "./primitives";
-import { Action, Chip, Choice, ErrorDetails, PathText, Select, type SelectOption } from "./settingsKit";
+import { Action, Chip, Choice, ErrorDetails, PathText, Row, Select, type SelectOption } from "./settingsKit";
+
+/** Where a card's title starts: past the row's chevron and its 24px mark. */
+const ROW_TEXT_INSET = "pl-[49px]";
+/** Where a status line's text starts under that title, past its own dot and gap. */
+const STATUS_TEXT_INSET = "pl-[36px]";
 
 function StatusDot({ tone }: { tone: "ok" | "warn" | "off" }) {
   return (
@@ -88,7 +97,7 @@ function SignIn({ harness }: { harness: Harness }) {
         <Popover.Content
           align="end"
           sideOffset={6}
-          className="elevated z-[60] flex w-[340px] flex-col gap-2 p-3 rc-in"
+          className="elevated z-[60] flex w-[340px] flex-col gap-2 p-3"
         >
           <p className="text-callout text-fg-muted">
             Run this in a terminal to sign in. RustCode never sees the credentials.
@@ -458,6 +467,8 @@ function HarnessAdvanced({ harness }: { harness: Harness }) {
 }
 
 export function HarnessCard({ harness }: { harness: Harness }) {
+  const key = harnessToggleKey(LOCAL_HOST, harness.id);
+  const enabled = useHarnessToggles((state) => state.pending[key]?.value) ?? harness.enabled;
   const entry = useHarnessChecks((s) => s.byHarness[harness.id]);
   const checking = !!entry && "running" in entry;
   const result = currentResult(harness, entry);
@@ -496,45 +507,37 @@ export function HarnessCard({ harness }: { harness: Harness }) {
     .filter(Boolean)
     .join(" · ");
   return (
-    <div className="flex flex-col gap-3 px-4 py-3">
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => setOpen(!open)}
-          aria-expanded={open}
-          aria-label={`${open ? "Hide" : "Show"} ${harness.name} settings`}
-          className="group -my-1 -ml-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg py-1 pl-1 text-left"
-        >
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-fill">
-            <HarnessIcon id={harness.id} name={harness.name} size={16} />
+    <div className="flex flex-col">
+      <Row
+        title={harness.name}
+        leading={
+          <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-fill">
+            <HarnessIcon id={harness.id} name={harness.name} size={14} />
           </span>
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="flex items-center gap-1.5">
-              <span className="font-semibold text-body">{harness.name}</span>
-              <ChevronRight
-                size={13}
-                className={cx(
-                  "text-fg-faint transition-transform group-hover:text-fg-muted",
-                  open && "rotate-90",
-                )}
-              />
-            </span>
-            <span className="flex items-center gap-1.5 text-caption text-fg-muted">
+        }
+        toggle={{
+          label: `${open ? "Hide" : "Show"} ${harness.name} settings`,
+          open,
+          onToggle: () => setOpen(!open),
+        }}
+        subtitle={
+          <Tooltip label={statusLine}>
+            <span className={cx("flex min-w-0 items-center gap-1.5", STATUS_TEXT_INSET)}>
               <StatusDot tone={status.tone} />
               <span className="truncate">{statusLine}</span>
             </span>
-          </span>
-        </button>
+          </Tooltip>
+        }
+      >
         {signIn && <SignIn harness={harness} />}
         {!local && (
-          // Check is routine and every row has one, so it is an icon; the status line says the step.
           <Tooltip label={checking ? "Checking…" : "Check: runs it and lists its models"}>
             <button
               type="button"
               aria-label={`Check ${harness.name}`}
               onClick={check}
               disabled={checking}
-              className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted enabled:hover:bg-fill enabled:hover:text-fg disabled:opacity-60"
+              className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 enabled:hover:bg-fill enabled:hover:text-fg disabled:opacity-40 focus-visible:opacity-100"
             >
               {checking ? <Spinner size={12} /> : <RefreshCw size={14} />}
             </button>
@@ -552,37 +555,37 @@ export function HarnessCard({ harness }: { harness: Harness }) {
           <span className="flex">
             <Switch
               label={`Use ${harness.name}`}
-              checked={harness.enabled}
+              checked={enabled}
               disabled={!harness.installed || pinned}
               onChange={(v) =>
-                // Turning a harness on checks it at once, so its models are ready to pick.
                 void setHarnessEnabled(harness.id, v).then((snap) => {
-                  if (v && snap) check();
+                  if (v && snap && !useHarnessToggles.getState().pending[key]) check();
                 })
               }
             />
           </span>
         </Tooltip>
-      </div>
+      </Row>
       {!harness.installed && harness.install_hint && (
-        <div className="ml-11 flex items-center gap-2 rounded-md bg-fill-subtle py-1 pr-1 pl-2">
-          <span className="text-caption text-fg-muted">Install</span>
-          <code className="selectable flex-1 truncate font-mono text-callout" title={harness.install_hint}>
-            {harness.install_hint}
-          </code>
-          <CopyButton text={harness.install_hint} label="Copy install command" iconOnly />
+        <div className={cx("mt-3 flex items-center gap-2 pr-4", ROW_TEXT_INSET)}>
+          <span className="shrink-0 text-caption text-fg-muted">Install</span>
+          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md bg-fill-subtle py-1 pr-1 pl-2">
+            <code className="selectable flex-1 truncate font-mono text-callout" title={harness.install_hint}>
+              {harness.install_hint}
+            </code>
+            <CopyButton text={harness.install_hint} label="Copy install command" iconOnly />
+          </div>
         </div>
       )}
-      {/* A failure's own words; every other end is already the status line. */}
       {(result ? result.state === "error" : harness.error) && !checking && (
         <ErrorDetails
-          className="ml-11 text-warning"
+          className={cx("mt-3 pr-4 text-warning", ROW_TEXT_INSET)}
           summary={`${harness.name} could not be checked.`}
           detail={result ? result.text : harness.error}
         />
       )}
-      {open && (
-        <div className="ml-11 flex flex-col gap-4 pb-1">
+      <Fold open={open}>
+        <div className={cx("mt-3 flex flex-col gap-4 pb-3 pr-4", ROW_TEXT_INSET)}>
           {hasAccounts && <AccountsList harness={harness} />}
           <section className="flex flex-col gap-2">
             <SectionLabel>Details</SectionLabel>
@@ -642,7 +645,7 @@ export function HarnessCard({ harness }: { harness: Harness }) {
             </button>
           )}
         </div>
-      )}
+      </Fold>
     </div>
   );
 }
@@ -669,9 +672,13 @@ export function HarnessListSkeleton({ rows = 3 }: { rows?: number }) {
   );
 }
 
-export function HarnessList({ snapshot }: { snapshot: HarnessSnapshot }) {
+export function HarnessList({ snapshot, query = "" }: { snapshot: HarnessSnapshot; query?: string }) {
   // The agents RustCode ships with, then the ones the user added by hand.
-  const { standard, custom } = groupHarnesses(snapshot.harnesses);
+  const { standard, custom } = groupHarnesses(
+    snapshot.harnesses.filter((harness) => harnessMatches(harness, query)),
+  );
+  if (!standard.length && !custom.length)
+    return <p className="px-4 py-3 text-callout text-fg-muted">No harness matches “{query}”.</p>;
   return (
     <div className="rule-rows">
       {standard.map((h) => (
@@ -715,10 +722,13 @@ export function DefaultsForm({
   snapshot,
   value,
   onChange,
+  choices,
 }: {
   snapshot: HarnessSnapshot;
   value: NewThreadChoice;
   onChange: (v: NewThreadChoice) => void;
+  /** The harnesses to offer; every one, with why it cannot run, when absent. */
+  choices?: Harness[];
 }) {
   const threads = useApp((s) => s.threads);
   const harness = snapshot.harnesses.find((h) => h.id === value.harness);
@@ -764,7 +774,7 @@ export function DefaultsForm({
           label="Harness"
           value={value.harness}
           onChange={(harnessId) => set({ harness: harnessId, model: null, effort: null })}
-          options={orderHarnesses(snapshot.harnesses).map((h) => {
+          options={orderHarnesses(choices ?? snapshot.harnesses).map((h) => {
             const reason = unavailableReason(h);
             const name = h.builtin ? `${h.name} (local)` : h.name;
             return { value: h.id, label: reason ? `${name} — ${reason}` : name, disabled: !!reason };
@@ -779,7 +789,10 @@ export function DefaultsForm({
             models.length
               ? models.map((m) => ({
                   value: m.id,
-                  label: m.name && m.name !== m.id ? modelTitle(m.name) : (modelName(m.id) ?? m.id),
+                  label:
+                    m.name && m.name !== m.id
+                      ? modelTitle(withoutProviderTag(m.name, m.id))
+                      : (modelName(m.id) ?? m.id),
                 }))
               : [
                   {

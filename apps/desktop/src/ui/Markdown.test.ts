@@ -46,7 +46,7 @@ describe("blocks in a reply", () => {
   });
 
   test("bold is the semibold titles use, not the browser's 700", () => {
-    expect(drawn("**bold**")).toContain('<strong class="font-semibold">');
+    expect(drawn("**bold**")).toContain('<strong class="font-semibold text-fg">');
   });
 });
 
@@ -71,7 +71,7 @@ describe("the inline pills in a reply", () => {
 
   test("the slash command that heads a sent message keeps its own shape", () => {
     const out = drawn(`\`${COMMAND_MARK}/review\` the diff`);
-    expect(out).toContain("rounded-md bg-accent/12");
+    expect(out).toContain("rounded-full bg-accent/12");
     expect(out).not.toContain("Click to copy");
   });
 });
@@ -147,4 +147,13 @@ test("a blocked image shows its path, reason and file actions", async () => {
   );
   expect(remote).toContain("/tmp/shot.png");
   expect(remote).not.toContain(">Open</button>");
+});
+
+describe("mention chips", () => {
+  test("a model and a machine mention read as chips, not as their spelled-out arguments", () => {
+    const out = drawn("[@codex](rustcode://delegate?harness=codex) on [@Studio](rustcode://machine/abc)");
+    expect(out).not.toContain("href=");
+    expect(out).toContain(">codex</span>");
+    expect(out).toContain(">Studio</span>");
+  });
 });

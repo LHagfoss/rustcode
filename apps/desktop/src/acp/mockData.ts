@@ -1,0 +1,267 @@
+/**
+ * Mock data-store and usage RPC handlers (`_rustcode/data/*`, `_rustcode/usage/*`).
+ * Split out of `acp/mock.ts`.
+ */
+
+import { type Json, type JsonObject, obj, str } from "./jsonrpc";
+import type { MockOptions } from "./mockFixtures";
+import { type MockThread, receiptKey } from "./mockSeeds";
+import { mockAntigravityPlan, mockSharedPlans, mockUsage } from "./mockUsage";
+
+export interface MockDataHost {
+  readonly options: MockOptions;
+  threads(): MockThread[];
+}
+
+const DATA_METHODS = new Set([
+  "_rustcode/data/usage",
+  "_rustcode/data/query",
+  "_rustcode/data/activity",
+  "_rustcode/data/links/load",
+  "_rustcode/data/links/save",
+  "_rustcode/data/receipts/get",
+  "_rustcode/data/receipts/put",
+  "_rustcode/usage/shared",
+  "_rustcode/usage/plans",
+  "_rustcode/usage/limits",
+]);
+
+export function isMockDataMethod(method: string): boolean {
+  return DATA_METHODS.has(method);
+}
+
+export function handleMockData(method: string, params: JsonObject, host: MockDataHost): Json {
+  const receipts = (): JsonObject => {
+    host.options.receipts ??= {};
+    return host.options.receipts;
+  };
+  switch (method) {
+    case "_rustcode/data/usage": {
+      // The same shape engine/src/acp/data.rs answers with.
+      const ask = params as { groupBy?: string; since?: string } | undefined;
+      return mockUsage(host.threads(), ask?.groupBy ?? "harness", ask?.since);
+    }
+    case "_rustcode/data/query":
+      if (String(obj(params)?.sql ?? "").includes("operational_events")) {
+        const at = (ago: number) => new Date(Date.now() - ago).toISOString();
+        return {
+          columns: ["at", "event_type", "thread_id", "fields_json"],
+          rows: [
+            {
+              at: at(40_000),
+              event_type: "turn.summary",
+              thread_id: "t-login",
+              fields_json: '{"rounds":6,"tool_calls":11}',
+            },
+            {
+              at: at(95_000),
+              event_type: "tools.batch.finish",
+              thread_id: "t-login",
+              fields_json: '{"calls":3,"failed":1}',
+            },
+            {
+              at: at(120_000),
+              event_type: "turn.start",
+              thread_id: "t-login",
+              fields_json: '{"wakeup":false}',
+            },
+          ],
+          truncated: false,
+        };
+      }
+      if (/count\(/i.test(String(obj(params)?.sql ?? "")))
+        return {
+          columns: ["calls"],
+          rows: [{ calls: 1200 + (Math.floor(Date.now() / 1000) % 600) }],
+          truncated: false,
+        };
+      return {
+        columns: ["tool_name", "failures", "calls"],
+        rows: [
+          { tool_name: "run_command", failures: 19, calls: 240 },
+          { tool_name: "replace_file_content", failures: 6, calls: 310 },
+        ],
+        truncated: false,
+      };
+    case "_rustcode/data/activity": {
+      // The same shape engine/src/acp/data.rs answers with: summaries only.
+      const at = new Date(Date.now() - 60_000).toISOString();
+      const items: JsonObject[] = [
+        { source: "event", at, type: "turn.start", fields: { tool_rounds: 0 } },
+        {
+          source: "provider_request",
+          at,
+          provider: "openai",
+          model: "gpt-6-luna",
+          status_code: 429,
+          error_kind: "rate_limit",
+          latency_ms: 412,
+          input_tokens: 1200,
+          output_tokens: 80,
+          attempt: 1,
+        },
+      ];
+      if (params.order === "newest") items.reverse();
+      return {
+        session_id: str(params.sessionId) ?? "",
+        items,
+        next: null,
+        has_more: false,
+        last_provider_error: { at, status_code: 429, error_kind: "rate_limit" },
+      };
+    }
+    case "_rustcode/data/links/load":
+      // The same shape `_rustcode/data/links/load` answers with (engine/src/acp/data.rs).
+      return {
+        stored: host.options.links !== undefined,
+        book: host.options.links ?? { links: [], grants: {}, counters: {}, fanOuts: [] },
+      };
+    case "_rustcode/data/receipts/get": {
+      // The same shape engine/src/acp/data.rs answers with.
+      const key = receiptKey(params);
+      const stored = obj(receipts()[key]);
+      if (!stored) return { state: "none" };
+      if (stored.action !== str(obj(params)?.action) || stored.argsHash !== str(obj(params)?.argsHash)) {
+        return { state: "conflict" };
+      }
+      return { state: "replayed", result: stored.result ?? {}, created_at: stored.createdAt ?? "" };
+    }
+    case "_rustcode/data/receipts/put": {
+      const key = receiptKey(params);
+      const result = obj(obj(params)?.result);
+      if (!result) throw Object.assign(new Error("result must be a JSON object"), { code: -32602 });
+      // The first receipt under a key stays, as the store keeps it.
+      receipts()[key] ??= {
+        action: str(obj(params)?.action) ?? "",
+        argsHash: str(obj(params)?.argsHash) ?? "",
+        result,
+        createdAt: new Date().toISOString(),
+      };
+      return { saved: true };
+    }
+    case "_rustcode/data/links/save": {
+      const book = obj(params)?.book;
+      if (!book || typeof book !== "object" || Array.isArray(book)) {
+        throw Object.assign(new Error("book is required"), { code: -32602 });
+      }
+      host.options.links = book as JsonObject;
+      return { saved: true };
+    }
+    case "_rustcode/usage/shared":
+      return mockSharedPlans();
+    case "_rustcode/usage/plans": {
+      const at = (h: number) => Math.floor(Date.now() / 1000) + h * 3600;
+      const p = params as
+        | {
+            antigravity?: boolean;
+            claude?: boolean;
+            claudeAccounts?: boolean;
+            claudeAccount?: string;
+            force?: boolean;
+          }
+        | undefined;
+      // `?claudeUsage=expired|refused|denied` stages a sign-in RustCode could
+      // not read, so Settings › Usage's expired and denied rows can be seen
+      // (and its Refresh tried) without a Keychain. A forced read answers the
+      // same: the real engine re-reads and only then knows it is still broken.
+      const failure = host.options.claudeUsage;
+      // A lapsed access token that RustCode answered with the numbers it last
+      // read for the login: the row draws them, marked with when.
+      const recorded: JsonObject =
+        failure === "recorded" ? { asOf: Math.floor(Date.now() / 1000) - 3 * 3600 } : {};
+      const failed = (reason: Exclude<NonNullable<MockOptions["claudeUsage"]>, "recorded">) => ({
+        id: "claude",
+        name: "Claude",
+        via: "Claude Code",
+        status: "unavailable",
+        reason,
+        error:
+          reason === "expired"
+            ? "Run a Claude Code thread on this account to refresh its usage."
+            : reason === "refused"
+              ? "Claude Code's sign-in was refused. Sign in again in Claude Code, then Refresh."
+              : reason === "forbidden"
+                ? "Anthropic does not allow this sign-in to read plan usage. Press Refresh to try once more."
+                : "macOS did not allow reading Claude Code's sign-in from the Keychain.",
+        windows: [],
+      });
+      // One row per login, as the engine answers it: the default login when
+      // asked for, and each account the client names (all of them on an
+      // explicit look in Settings › Usage, else the one the app asks for).
+      // Naming an account is independent of `claude`, so a background read of
+      // one account leaves the default login unread (engine `acp/usage.rs`).
+      const accounts = [
+        {
+          id: "paral-2",
+          name: "Paral 2",
+          windows: [
+            { label: "5-hour", usedPercent: 4, windowMinutes: 300, resetsAt: at(4) },
+            { label: "Weekly", usedPercent: 12, windowMinutes: 10080, resetsAt: at(90) },
+          ],
+        },
+      ].filter((a) => (p?.claude && p?.claudeAccounts) || a.id === p?.claudeAccount);
+      return {
+        plans: [
+          p?.claude
+            ? failure && failure !== "recorded"
+              ? failed(failure)
+              : {
+                  id: "claude",
+                  name: "Claude",
+                  via: "Claude Code",
+                  status: "ok",
+                  plan: "max",
+                  ...recorded,
+                  windows: [
+                    { label: "5-hour", usedPercent: 18, windowMinutes: 300, resetsAt: at(3) },
+                    { label: "Weekly", usedPercent: 46, windowMinutes: 10080, resetsAt: at(80) },
+                    { label: "Weekly · Opus", usedPercent: 83, windowMinutes: 10080, resetsAt: at(80) },
+                  ],
+                }
+            : { id: "claude", name: "Claude", via: "Claude Code", status: "notAsked", windows: [] },
+          ...accounts.map((a) => ({
+            id: `claude:${a.id}`,
+            name: a.name,
+            via: "Claude Code",
+            harness: "claude-code",
+            account: a.id,
+            status: "ok",
+            plan: "max",
+            ...recorded,
+            windows: a.windows,
+          })),
+          {
+            id: "codex",
+            name: "ChatGPT",
+            via: "Codex CLI",
+            status: "ok",
+            windows: [
+              { label: "5-hour", usedPercent: 42, windowMinutes: 300, resetsAt: at(2) },
+              { label: "Weekly", usedPercent: 71, windowMinutes: 10080, resetsAt: at(72) },
+            ],
+          },
+          ...(p?.antigravity ? [mockAntigravityPlan(at)] : []),
+        ],
+      };
+    }
+    case "_rustcode/usage/limits": {
+      // A thread's own windows, as the engine answers them: Claude Code's are
+      // null (only its sign-in's plan read has them), so the composer meter
+      // reads the account's row from `_rustcode/usage/plans`.
+      const sessionId = str(obj(params)?.sessionId);
+      const thread = host.threads().find((t) => t.id === sessionId);
+      if (thread?.harness === "claude-code") return null;
+      return {
+        source: "codex",
+        primary: { usedPercent: 42, windowMinutes: 300, resetsAt: Math.floor(Date.now() / 1000) + 7200 },
+        secondary: {
+          usedPercent: 71,
+          windowMinutes: 10080,
+          resetsAt: Math.floor(Date.now() / 1000) + 3 * 86400,
+        },
+      };
+    }
+    default:
+      throw Object.assign(new Error("Method not found"), { code: -32601 });
+  }
+}

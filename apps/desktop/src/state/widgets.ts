@@ -5,13 +5,12 @@
 // pure — no React, no store — so the screen and its tests share one answer.
 
 import type { UsageRow } from "../acp/rustcode";
-import type { SessionSummary } from "../acp/types";
-import { readFlag, writeFlag } from "../lib/storage";
+import { modelName, type SessionSummary } from "../acp/types";
 import { sameProject } from "./orchestration";
-import { DAY_MS } from "./period";
+import { DAY_MS, localDay } from "./period";
 
-/** How many weeks the activity card draws: about four months, in one row of columns. */
-export const HEATMAP_WEEKS = 17;
+/** The most weeks the activity card reads and draws: a year. */
+export const HEATMAP_WEEKS = 52;
 
 /** One day of the heatmap: what ran on it, and how dark its cell is. */
 export interface HeatCell {
@@ -21,17 +20,17 @@ export interface HeatCell {
   level: 0 | 1 | 2 | 3 | 4;
 }
 
-/** The UTC day `n` days after `day`; the store groups by the same UTC day. */
-function plusDays(day: string, days: number): string {
+/** The calendar day `n` days after `day`, for the local days the store groups by. */
+export function plusDays(day: string, days: number): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 }
 
 /** The column a day belongs to: Monday is 0, as a contribution graph reads. */
-function weekday(day: string): number {
+export function weekday(day: string): number {
   return (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
 }
 
-/** What each UTC day in a report ran, added up over its harness and model rows. */
+/** What each day in a report ran, added up over its harness and model rows. */
 export function turnsPerDay(rows: readonly UsageRow[]): Map<string, number> {
   const turns = new Map<string, number>();
   for (const row of rows) {
@@ -39,6 +38,20 @@ export function turnsPerDay(rows: readonly UsageRow[]): Map<string, number> {
     turns.set(row.day, (turns.get(row.day) ?? 0) + row.turns);
   }
   return turns;
+}
+
+/**
+ * How many of the heatmap's week columns reach back to the first day anything ran, the week of
+ * today included; 0 when nothing ran. A short history then draws its own weeks instead of a year
+ * of blank cells before it.
+ */
+export function weeksOfHistory(turns: ReadonlyMap<string, number>, today: Date = new Date()): number {
+  let first: string | undefined;
+  for (const [day, value] of turns) if (value > 0 && (!first || day < first)) first = day;
+  if (!first) return 0;
+  const last = localDay(today);
+  const days = Math.round((Date.parse(`${last}T00:00:00Z`) - Date.parse(`${first}T00:00:00Z`)) / DAY_MS);
+  return Math.floor((days + 6 - weekday(last)) / 7) + 1;
 }
 
 /**
@@ -53,7 +66,7 @@ export function heatmapWeeks(
   today: Date = new Date(),
 ): (HeatCell | null)[][] {
   if (weeks <= 0) return [];
-  const last = today.toISOString().slice(0, 10);
+  const last = localDay(today);
   const first = plusDays(last, -((weeks - 1) * 7 + weekday(last)));
   let busiest = 0;
   for (const value of turns.values()) if (value > busiest) busiest = value;
@@ -95,7 +108,7 @@ export interface Streak {
  */
 export function streakOf(turns: ReadonlyMap<string, number>, today: Date = new Date()): Streak {
   const active = (day: string) => (turns.get(day) ?? 0) > 0;
-  const last = today.toISOString().slice(0, 10);
+  const last = localDay(today);
   const days = new Set<string>();
   const ranToday = active(last);
   for (let day = ranToday ? last : plusDays(last, -1); active(day); day = plusDays(day, -1)) days.add(day);
@@ -110,10 +123,10 @@ export function streakOf(turns: ReadonlyMap<string, number>, today: Date = new D
   return { current: days.size, longest, today: ranToday, days };
 }
 
-/** The UTC days a month starts on: this one, and the one before it. */
+/** The local days a month starts on: this one, and the one before it. */
 export function monthBounds(now: Date = new Date()): { since: string; previousSince: string } {
-  const year = now.getUTCFullYear();
-  const month = now.getUTCMonth();
+  const year = now.getFullYear();
+  const month = now.getMonth();
   const day = (at: number) => new Date(Date.UTC(year, at, 1)).toISOString().slice(0, 10);
   return { since: day(month), previousSince: day(month - 1) };
 }
@@ -130,13 +143,104 @@ export function projectThreads(sessions: readonly SessionSummary[], project: str
     .sort((one, other) => (other.updatedAt ?? 0) - (one.updatedAt ?? 0));
 }
 
-/** The overview is opt-in and remembers its last setting on this device. */
-const OVERVIEW_KEY = "rc-new-thread-overview";
-export function overviewExpanded(): boolean {
-  return readFlag(OVERVIEW_KEY, false);
+/**
+ * The dashboard's needs-you rows: one per thread, the first request each, kept to
+ * the dashboard's project like its recent threads. With no project, every thread.
+ */
+export function projectNeeds<T extends { threadId: string }>(
+  items: readonly T[],
+  sessions: readonly SessionSummary[],
+  project: string,
+): T[] {
+  const inProject = project
+    ? new Set(projectThreads(sessions, project).map((session) => session.id))
+    : undefined;
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    if (inProject && !inProject.has(item.threadId)) return false;
+    if (seen.has(item.threadId)) return false;
+    seen.add(item.threadId);
+    return true;
+  });
 }
 
-export function setOverviewExpanded(expanded: boolean): void {
-  // Storage can be unavailable; the view still works for this session.
-  writeFlag(OVERVIEW_KEY, expanded);
+/** The activity card's small numbers: turns in the last seven days, today's included, and the busiest day read. */
+export function activitySummary(
+  turns: ReadonlyMap<string, number>,
+  today: Date = new Date(),
+): { week: number; busiest?: { day: string; turns: number } } {
+  const from = new Date(Date.parse(`${localDay(today)}T00:00:00Z`) - 6 * DAY_MS).toISOString().slice(0, 10);
+  let week = 0;
+  let busiest: { day: string; turns: number } | undefined;
+  for (const [day, count] of turns) {
+    if (day >= from) week += count;
+    if (count > 0 && (!busiest || count > busiest.turns)) busiest = { day, turns: count };
+  }
+  return { week, busiest };
+}
+
+/** Turns per weekday over the days read, Monday first, for the rhythm card. */
+export function weekdayTurns(turns: ReadonlyMap<string, number>): number[] {
+  const totals = [0, 0, 0, 0, 0, 0, 0];
+  for (const [day, value] of turns) totals[weekday(day)] = (totals[weekday(day)] ?? 0) + value;
+  return totals;
+}
+
+/** One group's share of a report: what it ran, and how much of the whole that is. */
+export interface Share {
+  key: string;
+  turns: number;
+  tokens: number;
+  /** Of the turns in every group, 0 to 1. */
+  part: number;
+}
+
+/**
+ * A report's rows added up by harness or by model from `since` on, busiest first. A model row
+ * that names no model is the harness's default, so it is counted under "Default model".
+ */
+/** The name a row's model is counted under: ids and aliases of one model share it (`opus`, `claude-opus-5-5`). */
+export function modelGroup(row: UsageRow): string {
+  const name = modelName(row.model);
+  return name && name.toLowerCase() !== "default" ? name : "Default model";
+}
+
+export function sharesBy(rows: readonly UsageRow[], key: "harness" | "model", since = ""): Share[] {
+  const groups = new Map<string, { turns: number; tokens: number }>();
+  let all = 0;
+  for (const row of rows) {
+    if (since && (row.day ?? "") < since) continue;
+    const name = key === "model" ? modelGroup(row) : row.harness || "unknown";
+    const group = groups.get(name) ?? { turns: 0, tokens: 0 };
+    group.turns += row.turns;
+    group.tokens += (row.input ?? 0) + (row.output ?? 0);
+    groups.set(name, group);
+    all += row.turns;
+  }
+  return [...groups]
+    .map(([name, group]) => ({ key: name, ...group, part: all > 0 ? group.turns / all : 0 }))
+    .filter((share) => share.turns > 0)
+    .sort((one, other) => other.turns - one.turns || other.tokens - one.tokens);
+}
+
+/** A share as a whole percentage; a share too small to round to 1% says so instead of showing 0%. */
+export function sharePercent(part: number): string {
+  return part > 0 && part < 0.005 ? "<1%" : `${Math.round(part * 100)}%`;
+}
+
+/** What one stretch of days ran: its turns and its input and output tokens. */
+export function periodTotals(
+  rows: readonly UsageRow[],
+  from: string,
+  to = "9999-12-31",
+): { turns: number; tokens: number } {
+  let turns = 0;
+  let tokens = 0;
+  for (const row of rows) {
+    const day = row.day ?? "";
+    if (day < from || day > to) continue;
+    turns += row.turns;
+    tokens += (row.input ?? 0) + (row.output ?? 0);
+  }
+  return { turns, tokens };
 }

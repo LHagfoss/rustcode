@@ -1,7 +1,7 @@
 import { memo } from "react";
 import { type UpdateRun, updateRunLabel } from "../state/updateRuns";
-import { ChevronRight, Layers } from "./icons";
-import { cx } from "./primitives";
+import { ChevronRight } from "./icons";
+import { cx, Pill } from "./primitives";
 
 export const UpdatesRow = memo(function UpdatesRow({
   run,
@@ -12,16 +12,16 @@ export const UpdatesRow = memo(function UpdatesRow({
 }) {
   const { label, detail } = updateRunLabel(run);
   return (
-    <div className="flex items-center gap-3 py-1 text-caption text-fg-muted">
-      <span className="h-px flex-1 bg-border" />
-      <button
-        type="button"
+    <div className="flex py-1">
+      <Pill
+        size="sm"
         aria-expanded={run.open}
         onClick={() => onToggle(run.key)}
-        className="group flex min-w-0 items-center gap-1.5 rounded-sm px-1 hover:text-fg"
+        className="min-w-0 max-w-full"
       >
-        <Layers size={12} className="shrink-0 text-fg-faint" aria-hidden />
-        <span className="shrink-0">{label}</span>
+        <span>
+          {run.open ? "Hide" : "Show"} {label}
+        </span>
         {detail && (
           <>
             <span aria-hidden className="text-fg-faint">
@@ -35,8 +35,7 @@ export const UpdatesRow = memo(function UpdatesRow({
           aria-hidden
           className={cx("shrink-0 text-fg-faint transition-transform duration-200", run.open && "rotate-90")}
         />
-      </button>
-      <span className="h-px flex-1 bg-border" />
+      </Pill>
     </div>
   );
 });

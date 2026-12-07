@@ -6,6 +6,8 @@ import { configOptions } from "./mockFixtures";
 import { type MockThread, update } from "./mockSeeds";
 import type { HarnessSnapshot } from "./types";
 
+export { setMockAccess } from "./mockRemoteAccess";
+
 type TransferMockThread = MockThread & { origins?: Record<string, JsonObject> };
 
 export function isMockTransferMethod(method: string): boolean {
@@ -34,7 +36,8 @@ export function handleMockTransfer(
     const thread = state.getThread(params.sessionId);
     const id = str(params.harness) ?? "";
     const h = state.harnesses.harnesses.find((x) => x.id === id);
-    if (!h || h.builtin) throw Object.assign(new Error(`cannot switch to '${id}'`), { code: -32602 });
+    if (!h || (h.builtin && (!thread.harness || thread.harness === id)))
+      throw Object.assign(new Error(`cannot switch to '${id}'`), { code: -32602 });
     const account = str(params.account) ?? null;
     if (account && !(h.accounts ?? []).some((a) => a.id === account))
       throw Object.assign(new Error(`unknown ${id} account '${account}'`), { code: -32602 });

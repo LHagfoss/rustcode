@@ -4,13 +4,11 @@ import { PAGE_FRESH_MS, type PageAnswer } from "./pageCache";
 import {
   answeredPlans,
   failureText,
-  groupPlans,
   oneReadAtATime,
   PLAN_REFRESH_MAX_BACKOFF_MS,
   refreshBackoff,
   type UsageAnswer,
   usageAutoRead,
-  usagePressTarget,
   usageView,
   watchUsageRefresh,
 } from "./usagePage";
@@ -41,20 +39,6 @@ const codex = plan({
 const answer = (plans: UsagePlan[], asked = true, readAt = NOW): PageAnswer<UsageAnswer> => ({
   data: { plans, asked },
   readAt,
-});
-
-test("groups interleaved accounts under their harness, including unavailable plans", () => {
-  const denied = plan({
-    id: "claude:denied",
-    account: "denied",
-    status: "unavailable",
-    reason: "denied",
-    windows: [],
-  });
-  expect(groupPlans([claude, codex, work, denied])).toEqual([
-    { harness: "claude-code", plans: [claude, work, denied] },
-    { harness: "codex", plans: [codex] },
-  ]);
 });
 
 describe("what Settings › Usage shows", () => {
@@ -211,16 +195,6 @@ describe("a partial plans answer", () => {
   test("the page's own whole read replaces the list", () => {
     const merged = answeredPlans([claude, work, codex], [codex], true);
     expect(merged).toEqual([codex]);
-  });
-});
-
-describe("a press on the composer's usage meter", () => {
-  test("opens Settings' Usage page", () => {
-    expect(usagePressTarget(false)).toBe("usage");
-  });
-
-  test("closes the page it is already on", () => {
-    expect(usagePressTarget(true)).toBe(null);
   });
 });
 

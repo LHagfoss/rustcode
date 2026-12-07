@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, send, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -12,13 +12,13 @@ test("boots to an empty composer and the thread list", async ({ page }) => {
 });
 
 test("sends a message, approves the edit and finishes the turn", async ({ page }) => {
-  const composer = page.getByRole("textbox", { name: "Message" });
-  await composer.fill("Hello from e2e");
-  await composer.press("Enter");
+  await send(page, "Hello from e2e");
 
   const main = page.locator("main");
   await expect(main.getByText("Allow edit src/app.ts?")).toBeVisible();
-  await expect(page.locator("aside").getByText("Hello from e2e")).toBeVisible();
+  await expect(
+    page.getByRole("complementary", { name: "Threads" }).getByText("Hello from e2e"),
+  ).toBeVisible();
 
   await main.getByRole("button", { name: /^Approve/ }).click();
   await expect(main.getByText("Done. I updated the greeting in src/app.ts")).toBeVisible();
@@ -48,5 +48,19 @@ test("finds a thread with the command palette", async ({ page }) => {
 test("opens Settings", async ({ page }) => {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Settings sections" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Notifications" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Notifications/ })).toBeVisible();
+});
+
+test("the command palette keeps Tab inside and closes on a click outside", async ({ page }) => {
+  await page.getByRole("button", { name: "Search threads", exact: true }).click();
+  const palette = page.getByRole("dialog");
+  const search = palette.getByLabel("Search threads and actions");
+  await expect(search).toBeFocused();
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press("Shift+Tab");
+    expect(await palette.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  }
+  await page.mouse.click(20, 900);
+  await expect(palette).toHaveCount(0);
+  await expect(page.locator("body")).not.toHaveCSS("pointer-events", "none");
 });

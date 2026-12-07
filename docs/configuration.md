@@ -11,6 +11,14 @@ the next normal save, Rustcode writes the merged configuration to
 fields use compiled defaults. Malformed or newer unsupported TOML is preserved
 and reported instead of being overwritten.
 
+A `config.toml` that cannot be read leaves the engine on built-in defaults
+until it is fixed, and settings are not saved meanwhile (a save names the file
+and the parse error). It is reported, with the parser's line and column, in
+three places: `rustcode doctor` fails `config-load`; Settings shows a notice at
+the top of every page (the `configIssues` list of `_rustcode/settings/get`);
+and the engine's stderr. A project's `.rustcode/config.toml` that cannot be
+read is skipped, and reported the same way as `project-config`.
+
 ## User-data migrations
 
 When a newer RustCode first starts (terminal, `--acp` for the macOS app, or a
@@ -190,7 +198,7 @@ result and startup errors, as in `mcp list`. The values the model passes are
 still part of its own tool call in the session history, so prefer adding a
 server that needs a real secret with `rc mcp add` yourself. A server that
 fails to start stays saved, and `start` retries it. In the app, Settings ›
-Capabilities has a Retry action on every server row that reconnects it in place
+MCP Servers has a Retry action on every server row that reconnects it in place
 without rewriting `config.toml`, so a failed server needs no off-and-on toggle.
 When a project
 `.rustcode/config.toml` sets its own `mcp_servers`, a server added to the user
@@ -360,6 +368,17 @@ lower-precedence layer.
 Legacy `[laya]` config tables are ignored and can be removed from user or
 project config files.
 
+## Project memory
+
+Facts an agent saves with `remember` (or you with `/memory add`) are kept per
+git repository in `project-memory/<key>.json` in the config directory, one
+file shared by every worktree of the repository, so a fact saved while working
+in one task's worktree is there in the next. A directory outside git has a
+file of its own. `/memory path` prints the file. Files that older versions
+kept per worktree are merged into the repository's file the first time it is
+read (the newest value of each `category/key` wins, within the 64-fact and
+32 KiB limits) and then removed.
+
 ## Skills
 Skills are plain Markdown: `<root>/<name>/SKILL.md`, scanned exactly one level
 deep. RustCode reads them from these roots, highest precedence first, and the
@@ -406,7 +425,7 @@ never the universal or workspace roots.
 
 ## Turning skills and MCP servers on and off
 
-The terminal's `/skills` and `/mcp` panels and the macOS app's **Settings →
+The terminal's `/skills` and `/mcp` panels and the desktop app's **Settings →
 Skills** and **Settings → MCP Servers** list the same things and save to the
 same place:
 
@@ -479,7 +498,7 @@ there is nothing running to restart. An agent does the same with the
 at once, and each change shows the thread's approval card first, e.g.
 `Change the default harness for new threads: claude-code → codex with gpt-5`.
 A list never carries a server's target, headers or environment, or an
-account's login. An outside agent needs Admin access to change anything.
+account's login. An outside agent needs Full access to change anything.
 
 A thread on another harness (Claude Code, Codex, OpenCode) gets these servers
 when its harness process starts. When the list changes after that (a server
@@ -596,7 +615,7 @@ accepts `"keys"` and also answers `"stored"`, the keys the file actually
 holds). The engine refuses a key outside its registry, so the file
 cannot become a general store over ACP. The keys are
 `default-permission-mode`, `resume-after-restart`, `continue-after-limit`,
-`auto-compact-mode`, `auto-compact-threshold`, `orchestration`,
+`merge-when-green` (off by default; see below), `auto-compact-mode`, `auto-compact-threshold`, `orchestration`,
 `delegates-total`, `delegates-per-thread`, `read-across-projects`,
 `delegate-presets` (a list, see [orchestrator.md](orchestrator.md) › Delegate
 presets), `limit-fallback` (off by default), `limit-fallback-map` (a list,
@@ -604,10 +623,10 @@ see › Switching a delegate at a limit) and `wake-batch-seconds` (default 60;
 how long an orchestrator waits to merge its delegates' finishes and stalls into
 one wake turn, 0 turns it off, see › Waking a parent thread), and the
 workflow limits `workflow-concurrency` (3), `workflow-call-budget` (40),
-`workflow-timeout-minutes` (60) and `workflow-kept-runs` (20)
-([workflows.md](workflows.md)), and `orchestration-all-tools` (off by default;
+`workflow-timeout-minutes` (60), `workflow-kept-runs` (20), `workflow-token-budget` and `workflow-cost-budget-usd` (0, no limit)
+([workflows.md](workflows.md)), `orchestration-all-tools` (off by default;
 lists the project, loop management, workflow and worktree handoff tools to
-threads, see [orchestrator.md](orchestrator.md) › External harnesses as orchestrators). A client
+threads, see [orchestrator.md](orchestrator.md) › External harnesses as orchestrators), and `orchestration-cli-only` (off by default; keeps the `rc` shell bridge variables in thread shells without injecting the `rustcode` MCP server or its schemas). A client
 that reads a key the machine never set gets the engine's default. The desktop
 app seeds its own values once on first start, but only for the keys `stored`
 does not list, so a value another machine wrote first is kept.
@@ -637,8 +656,17 @@ with the project's `model`), `voice` (project-only: `{ "generator"?, "model"?,
 "language"?, "cleanup"? }` over the app's Voice settings; `"generator": null`
 turns dictation off there),
 `default-permission-mode`, `resume-after-restart`, `continue-after-limit`,
-`auto-compact-mode` and `auto-compact-threshold` may be overridden; any other
-key is refused. A file written before projects existed reads unchanged.
+`merge-when-green`, `auto-compact-mode` and `auto-compact-threshold` may be
+overridden; any other key is refused.
+
+`merge-when-green` (Settings › General › *Merge pull requests when checks
+pass*): when a worktree thread opens a pull request and RustCode links it, the
+engine waits for every check except the advisory ones and squash-merges it, as
+`merge_when_green` does (`rustcode/engine/src/pull/auto_merge.rs`). The link
+tells the thread the outcome, and the merge settles the thread and removes its
+worktree. After a failing check it waits up to two hours for a new head (the
+thread's fix) and tries again, three times at most. A thread in the main
+checkout is never merged on its own. A file written before projects existed reads unchanged.
 
 The engine watches the file and sends `_rustcode/settings/changed` (the same
 answer as `get` with no keys) to every client that read or wrote settings when
@@ -660,7 +688,7 @@ rc settings reset auto-compact-threshold
 `list` and `get` show each key's value, where it comes from (`default`,
 `machine` or `project`), its type, its default and, for a text key, the values
 it accepts (`default-permission-mode` is `ask`, `edits` or `full`;
-`auto-compact-mode` is `off`, `size` or `cache`). `set` reads the value in the
+`auto-compact-mode` is `off` or `size`; the retired `cache` reads as `size`). `set` reads the value in the
 key's type (`true`/`false`, a number, a choice, or JSON for a list), refuses a
 wrong one with what the key accepts, and prints `before → after`. `reset`
 removes the machine's value, or with `--project` the project's override. The
@@ -675,7 +703,7 @@ the `rustcode` MCP server, which external harnesses and outside agents get: `{ "
 before and after (`Change setting auto-compact-threshold: 150000 → 200000`),
 and change nothing unless the user allows it; with no window to show the card
 in, the call is refused and names the `rc settings` command to run
-instead. An outside agent needs Admin access to write
+instead. An outside agent needs Full access to write
 ([mcp-outside-agents.md](mcp-outside-agents.md)).
 
 `settings.json` is deliberately not part of `rc config sync`: it is one
@@ -702,6 +730,35 @@ rc config sync          # pull, then push
 with other agents, and pushing one agent's skills into it would conflict with
 them. Version those skills separately, or point `extra_skill_dirs` at a
 directory you sync yourself.
+
+### From a paired machine, without Git
+
+Paired machines can copy the same three folders over their connection, with no
+Git remote:
+
+```bash
+rc config sync from <machine>                 # skills, themes and commands
+rc config sync from <machine> --only skills   # or themes, commands
+```
+
+`<machine>` is a name or host id from `rc machines list`. It copies once and
+does not follow. In the app, a paired machine's Settings page has **Fetch from
+‹machine›** for the same copy, and **Use ‹this computer›'s settings** keeps a
+follower's folders up to date with this computer's (`docs/desktop.md` ›
+Settings on one machine or all).
+
+What travels: every skill folder in `skills/` that has a `SKILL.md`, with all
+its files; each `themes/*.toml`; each `commands/*.md`. An entry over 512 KiB
+or a skill with more than 200 files is skipped and named in the result. Hidden
+files and symlinks stay behind, and so does everything else in the config
+directory: `config.toml`, credentials, `provider-accounts.json` and the
+machine's own state never move. Skills in `~/.agents/skills` and
+`extra_skill_dirs` stay put, for the reason above.
+
+A copy replaces an entry of the same name. `followed-files.json` in the config
+directory records which entries came from which machine, so when an entry is
+deleted on the source, the next copy removes only the copy taken from it.
+Entries the receiving machine has under other names are never changed.
 
 ## Prompt commands
 

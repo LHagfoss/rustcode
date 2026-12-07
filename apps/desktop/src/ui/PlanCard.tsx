@@ -1,6 +1,6 @@
 // The plan a thread is working to, as a card at the foot of the transcript: what is left, what is
 // done, and one way to carry on. The header's popover and the composer's meter keep their own
-// compact view (ChatView.tsx, ComposerUsage.tsx) — this is the one you read in the chat.
+// compact view (ChatView.tsx) — this is the one you read in the chat.
 //
 // While the turn works through the plan the card is live: the step it is on carries a running
 // clock, and a steering note the turn read on that step is marked under it (`ui/SteerMark.tsx`), so
@@ -8,11 +8,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PlanEntry } from "../acp/types";
+import { useAutoAnimate } from "../lib/useAutoAnimate";
 import { useNow } from "../lib/useNow";
 import { type PlanClocks, planClock, type SteerNote, steerMarks, stepElapsed } from "../state/steer";
 import { runPrompt } from "../state/store";
 import { formatDuration } from "../state/thread";
-import { ChevronDown, ChevronUp, ListChecks } from "./icons";
+import { ChevronDown, ListChecks } from "./icons";
 import { CopyButton } from "./Markdown";
 import { cx, Pill, Tooltip } from "./primitives";
 import { SteerMark } from "./SteerMark";
@@ -22,9 +23,11 @@ const SHOWN = 220;
 /** The fade under the last line, so a cut-off list reads as continued, not as finished. */
 const FADE = 24;
 
-/** The plan as text, for the clipboard: `- [x] done`, `- [ ] to do`. */
+/** The plan as text, for the clipboard: `- [x] done`, `- [!] blocked`, `- [ ] to do`. */
 export function planText(entries: PlanEntry[]): string {
-  return entries.map((e) => `- [${e.status === "completed" ? "x" : " "}] ${e.content}`).join("\n");
+  return entries
+    .map((e) => `- [${e.status === "completed" ? "x" : e.status === "blocked" ? "!" : " "}] ${e.content}`)
+    .join("\n");
 }
 
 /**
@@ -52,6 +55,7 @@ export function PlanCard({
   const [open, setOpen] = useState(false);
   const [clipped, setClipped] = useState(false);
   const body = useRef<HTMLDivElement>(null);
+  const stepsRef = useAutoAnimate<HTMLDivElement>();
   const text = useMemo(() => planText(entries), [entries]);
   const left = entries.filter((e) => e.status !== "completed").length;
   const working = running && entries.some((e) => e.status === "in_progress");
@@ -93,7 +97,7 @@ export function PlanCard({
       </div>
       <div
         ref={body}
-        className={cx("mt-3 flex flex-col gap-1 overflow-hidden", !open && clipped && "max-h-[220px]")}
+        className={cx("mt-3 overflow-hidden", !open && clipped && "max-h-[220px]")}
         style={
           open || !clipped
             ? undefined
@@ -105,57 +109,74 @@ export function PlanCard({
               }
         }
       >
-        {entries.map((entry, i) => {
-          const elapsed = stepElapsed(entry, planClock(clocks, entry.content), now, running);
-          const notes = marks.byStep.get(entry.content);
-          return (
-            <div key={`${i}-${entry.content}`} className="flex min-w-0 flex-col">
-              <div className="flex min-w-0 items-start gap-2 text-body">
-                <span
-                  aria-hidden
-                  className={cx(
-                    "mt-[7px] size-1.5 shrink-0 rounded-full",
-                    entry.status === "completed" && "bg-success",
-                    entry.status === "in_progress" && "bg-accent",
-                    entry.status === "pending" && "bg-fill-strong",
-                  )}
-                />
-                <span
-                  className={cx(
-                    "min-w-0 flex-1 break-words",
-                    entry.status === "completed" ? "text-fg-muted" : "text-fg",
-                  )}
-                >
-                  {entry.content}
-                </span>
-                {elapsed !== undefined && (
-                  <Tooltip
-                    label={entry.status === "completed" ? "How long this step took" : "This step so far"}
+        <div ref={stepsRef} className="flex flex-col gap-1">
+          {entries.map((entry, i) => {
+            const elapsed = stepElapsed(entry, planClock(clocks, entry.content), now, running);
+            const notes = marks.byStep.get(entry.content);
+            return (
+              <div key={`${i}-${entry.content}`} className="flex min-w-0 flex-col">
+                <div className="flex min-w-0 items-start gap-2 text-body">
+                  <span
+                    aria-hidden
+                    className={cx(
+                      "mt-[7px] size-1.5 shrink-0 rounded-full",
+                      entry.status === "completed" && "bg-success",
+                      entry.status === "in_progress" && "bg-accent",
+                      entry.status === "blocked" && "bg-warning",
+                      entry.status === "pending" && "bg-fill-strong",
+                    )}
+                  />
+                  <span
+                    className={cx(
+                      "min-w-0 flex-1 break-words",
+                      entry.status === "completed" ? "text-fg-muted" : "text-fg",
+                    )}
                   >
-                    <span className="shrink-0 text-caption text-fg-faint tabular">
-                      {formatDuration(elapsed)}
-                    </span>
-                  </Tooltip>
+                    {entry.content}
+                  </span>
+                  {elapsed !== undefined && (
+                    <Tooltip
+                      label={entry.status === "completed" ? "How long this step took" : "This step so far"}
+                    >
+                      <span className="shrink-0 text-caption text-fg-faint tabular">
+                        {formatDuration(elapsed)}
+                      </span>
+                    </Tooltip>
+                  )}
+                </div>
+                {entry.status === "blocked" && (
+                  <div className="pl-[14px] text-caption text-fg-muted">
+                    {entry.blockedReason ? (
+                      <>
+                        <span className="text-warning">Blocked</span> · {entry.blockedReason}
+                      </>
+                    ) : (
+                      <span className="text-warning">Blocked</span>
+                    )}
+                  </div>
+                )}
+                {/* What the turn was told while it was on this step: the note it read here. */}
+                {notes && (
+                  <div className="pl-[14px]">
+                    {notes.map((note) => (
+                      <SteerMark key={note.id} note={note} inPlan />
+                    ))}
+                  </div>
                 )}
               </div>
-              {/* What the turn was told while it was on this step: the note it read here. */}
-              {notes && (
-                <div className="pl-[14px]">
-                  {notes.map((note) => (
-                    <SteerMark key={note.id} note={note} inPlan />
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
       {clipped && (
         <div className="mt-2 flex justify-center">
           <Tooltip label={open ? "Show the plan's start" : "Show the whole plan"}>
             <Pill size="sm" quiet onClick={() => setOpen(!open)}>
               {open ? "Collapse" : `Expand · ${entries.length} steps`}
-              {open ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+              <ChevronDown
+                size={12}
+                className={cx("transition-transform duration-200 ease-snappy", open && "rotate-180")}
+              />
             </Pill>
           </Tooltip>
         </div>

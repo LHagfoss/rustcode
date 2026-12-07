@@ -14,8 +14,9 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { closeSync, existsSync, openSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { ensureDeps } from "./ensure-deps";
+import { screenshotTarget } from "./screenshot-path";
 
 const root = join(import.meta.dir, "..");
 // Chrome where it installs on macOS and Linux; `MOCK_WINDOW_CHROME` names another binary.
@@ -673,9 +674,17 @@ async function type(text: string) {
   });
 }
 
+/** A letter as a real key press, so a page's keydown sees it before its text lands. */
+function letterKey(name: string) {
+  if (!/^[a-z]$/i.test(name)) return undefined;
+  const upper = name.toUpperCase();
+  return { code: `Key${upper}`, vk: upper.charCodeAt(0), text: name };
+}
+
 async function press(name: string, modifiers: number) {
-  const key = KEYS[name];
-  if (!key) throw new Error(`press does not know ${name}. Use one of ${Object.keys(KEYS).join(", ")}.`);
+  const key = KEYS[name] ?? letterKey(name);
+  if (!key)
+    throw new Error(`press does not know ${name}. Use a letter or one of ${Object.keys(KEYS).join(", ")}.`);
   await withInput(async (send) => {
     const base = {
       key: name,
@@ -809,8 +818,10 @@ async function main() {
       const params = clip ? { format: "png", clip: { ...clip, scale: 1 } } : { format: "png" };
       return (await send("Page.captureScreenshot", params)).data as string;
     });
-    await Bun.write(file, Buffer.from(data, "base64"));
-    console.log(`Saved ${resolve(file)}`);
+    const target = screenshotTarget(file, process.cwd());
+    await Bun.write(target.path, Buffer.from(data, "base64"));
+    console.log(`Saved ${target.path}`);
+    if (target.warning) console.error(target.warning);
   } else {
     throw new Error(USAGE);
   }

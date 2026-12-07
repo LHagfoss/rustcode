@@ -212,11 +212,6 @@ pub(crate) fn root_schema_policy(
     } else {
         policy
     };
-    let policy = if s.desktop_client.is_some() && !compact_tool_prompt {
-        policy.with_desktop_tool()
-    } else {
-        policy
-    };
     let policy = if s.smart_ui_client.is_some() && !compact_tool_prompt {
         policy.with_smart_ui_preview_tool()
     } else {
@@ -1725,6 +1720,9 @@ async fn prepare_turn_request_pass(
             })
             .collect();
         read_files.sort();
+        if let Ok(Some(todos)) = crate::orchestration::thread_todos::load(&s.active_session_id) {
+            s.todos = todos;
+        }
         let todos = s.todos.clone();
         let volatile_usage = s.current_token_usage.clone();
         let volatile_quota = s.model_quota_remaining;

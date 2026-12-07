@@ -87,7 +87,10 @@ export function CardPopover({
   trigger: ReactElement<CardTriggerProps & Record<string, unknown>>;
   tooltip?: ReactNode;
   children: ReactNode;
-  /** Left unset, the panel opens on the side of its control: inward from the window's edge. */
+  /**
+   * Left unset, the panel opens inward: toward the middle of the composer card its control sits in,
+   * or of the window for a control outside the composer (the thread info panel).
+   */
   align?: "start" | "center" | "end";
   /**
    * Which side of the control the panel opens on. Set, it is pinned there; left unset, the composer
@@ -128,7 +131,16 @@ export function CardPopover({
   // and pulling it back to the pill would take the caret out of the field the user just clicked.
   const closedOutside = useRef(false);
   const anchor = useRef<Measurable>({
-    getBoundingClientRect: () => pill.current?.getBoundingClientRect() ?? new DOMRect(),
+    getBoundingClientRect: () => {
+      const button = pill.current;
+      if (!button) return new DOMRect();
+      const rect = button.getBoundingClientRect();
+      if (button.closest(".rc-composer-footer")) return rect;
+      const box = card.current ?? findCard(button);
+      if (!box) return rect;
+      const top = Math.min(rect.top, box.getBoundingClientRect().top);
+      return new DOMRect(rect.left, top, rect.width, rect.bottom - top);
+    },
   });
   // The trigger's own ref, kept: a panel the app opens itself (`/model`) has no press to measure
   // from, so the node has to be known from the moment it mounts.
@@ -146,11 +158,11 @@ export function CardPopover({
   useLayoutEffect(() => {
     if (!open) return;
     const button = pill.current;
-    const box = card.current ?? findCard(button);
-    if (!button || !box) return;
+    if (!button) return;
     const at = button.getBoundingClientRect();
-    const inCard = box.getBoundingClientRect();
-    setAligned(at.left + at.width / 2 > inCard.left + inCard.width / 2 ? "end" : "start");
+    const inCard = button.closest<HTMLElement>(".rc-composer")?.getBoundingClientRect();
+    const middle = inCard ? inCard.left + inCard.width / 2 : window.innerWidth / 2;
+    setAligned(at.left + at.width / 2 > middle ? "end" : "start");
     // A side that was asked for is where the panel stays.
     if (side) {
       setPlaced(side);
@@ -191,6 +203,7 @@ export function CardPopover({
       <Popover.Anchor virtualRef={anchor} />
       <Popover.Portal>
         <Popover.Content
+          updatePositionStrategy="always"
           side={placed}
           align={align ?? aligned}
           sideOffset={CARD_GAP}

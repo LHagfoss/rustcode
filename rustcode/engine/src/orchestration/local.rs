@@ -26,8 +26,9 @@ use tokio_util::sync::CancellationToken;
 
 use rustcode_core::ChatMessage;
 
-/// The most threads one read returns: what the app's `list_sessions` lists.
-const MAX_SESSIONS: usize = 50;
+mod machines;
+mod thread_reads;
+
 /// One `read_session` page, as the app pages it.
 const READ_BYTES: usize = 16 * 1024;
 /// Models listed per harness, and the most a `model` filter returns.
@@ -35,10 +36,12 @@ const LISTED_MODELS: usize = 12;
 const FILTERED_MODELS: usize = 50;
 /// The most delegates one `thread_status` reports.
 const MAX_DELEGATES: usize = 12;
+/// The most threads `search_sessions` returns, as the app's.
+const MAX_SEARCH_HITS: usize = 30;
 /// How often a local `wait_session` re-reads the link book.
 const WAIT_CHECK: Duration = Duration::from_millis(250);
 /// What `list_machines` calls this computer, as the app does.
-const LOCAL_MACHINE_ID: &str = "local";
+pub(super) const LOCAL_MACHINE_ID: &str = "local";
 
 /// Answer one orchestration call without the app, as the tool result the
 /// engine's built-in harness returns.
@@ -111,6 +114,9 @@ pub(crate) async fn answer_json_with_asker(
         .and_then(Value::as_str)
         .filter(|key| !key.is_empty());
     if let Some(key) = key {
+        if let Some(answer) = super::hub_receipts::earlier(session_id, key, name, args) {
+            return answer;
+        }
         match receipts().earlier(session_id, key, name, args) {
             Earlier::Replayed(answer) => return replay(answer),
             Earlier::Conflict => {
@@ -123,10 +129,11 @@ pub(crate) async fn answer_json_with_asker(
         }
     }
     let answer = match name {
-        super::LIST_SESSIONS => list_sessions(session_id, args),
+        super::LIST_SESSIONS => thread_reads::list_sessions(session_id, args),
+        super::THREAD_TODOS => super::thread_todos::answer(Some(session_id), args),
         super::READ_SESSION => read_session(session_id, args),
         super::SEARCH_SESSIONS => search_sessions(session_id, args).await,
-        super::LIST_PROJECTS => list_projects(args),
+        super::LIST_PROJECTS => thread_reads::list_projects(args),
         super::LIST_HARNESSES => list_harnesses(args).await,
         super::LIST_MACHINES => list_machines(args).await,
         super::RUN_MACHINE_COMMAND => run_machine_command(session_id, cancel, args).await,
@@ -141,6 +148,7 @@ pub(crate) async fn answer_json_with_asker(
         }
         super::UPDATE_SESSION => update_own_session(session_id, args),
         super::CONFIGURE_SESSION => super::local_threads::configure(session_id, args).await,
+        super::INTERRUPT_SESSION => super::local_interrupt::answer(session_id, args).await,
         super::THREAD_USAGE => thread_usage(session_id, args),
         super::QUERY_DATA => query_data(args),
         super::MERGE_WHEN_GREEN => {
@@ -152,6 +160,7 @@ pub(crate) async fn answer_json_with_asker(
         && answer.get("error").is_none()
     {
         receipts().record(session_id, key, name, args, &answer);
+        super::hub_receipts::record(session_id, key, name, args, &answer);
     }
     answer
 }
@@ -216,7 +225,7 @@ fn thread_usage(session_id: &str, args: &Value) -> Value {
         let refused = || {
             error(
                 "not_allowed",
-                "reading usage across projects is off; turn on “Let agents read threads in other projects” in Settings › Orchestration",
+                "reading usage across projects is off; turn on “Let agents read threads in other projects” in Settings › Delegation",
             )
         };
         let Some(own) = own else {
@@ -231,12 +240,15 @@ fn thread_usage(session_id: &str, args: &Value) -> Value {
         since: text("since"),
         group_by: text("group_by"),
         project,
+        utc_offset_minutes: None,
+        sections: super::usage_sections(args),
     };
     match crate::acp::data::usage(request) {
         Ok(mut answer) => {
             if let Some(object) = answer.as_object_mut() {
                 object.insert("scope".to_owned(), json!(scope));
             }
+            super::data_scope::mark_local(super::THREAD_USAGE, &mut answer);
             answer
         }
         Err(why) => error("failed", format!("the data store did not answer: {why}")),
@@ -253,7 +265,7 @@ fn query_data(args: &Value) -> Value {
     if !read_across_projects() {
         return error(
             "not_allowed",
-            "SQL reads every project, so it needs “Let agents read threads in other projects” in Settings › Orchestration",
+            "SQL reads every project, so it needs “Let agents read threads in other projects” in Settings › Delegation",
         );
     }
     let request = crate::acp::data::DataQueryRequest {
@@ -268,7 +280,10 @@ fn query_data(args: &Value) -> Value {
             .map(|limit| u32::try_from(limit).unwrap_or(u32::MAX)),
     };
     match crate::acp::data::query(request) {
-        Ok(answer) => answer,
+        Ok(mut answer) => {
+            super::data_scope::mark_local(super::QUERY_DATA, &mut answer);
+            answer
+        }
         Err(why) => error("failed", format!("the data store did not answer: {why}")),
     }
 }
@@ -318,7 +333,7 @@ fn update_own_session(session_id: &str, args: &Value) -> Value {
         && !title_kept
     {
         crate::sessions::save_session_title(session_id, title);
-        crate::thread_status::announce(
+        crate::threads::status::announce(
             session_id,
             agent_client_protocol::schema::v1::SessionUpdate::SessionInfoUpdate(
                 agent_client_protocol::schema::v1::SessionInfoUpdate::new().title(title.to_owned()),
@@ -326,7 +341,7 @@ fn update_own_session(session_id: &str, args: &Value) -> Value {
         );
     }
     if let Some(pinned) = args.get("pinned").and_then(Value::as_bool)
-        && let Err(why) = crate::thread_status::set_pinned(session_id, pinned)
+        && let Err(why) = crate::threads::status::set_pinned(session_id, pinned)
     {
         return error("failed", why);
     }
@@ -339,7 +354,7 @@ fn update_own_session(session_id: &str, args: &Value) -> Value {
             other => other,
         });
     if let Some(status) = status
-        && let Err(why) = crate::thread_status::set_own_status(session_id, status)
+        && let Err(why) = crate::threads::status::set_own_status(session_id, status)
     {
         return error("failed", why);
     }
@@ -348,11 +363,11 @@ fn update_own_session(session_id: &str, args: &Value) -> Value {
     let mut answer = json!({
         "session_id": session_id,
         "title": title,
-        "pinned": crate::thread_status::pinned(session_id),
+        "pinned": crate::threads::status::pinned(session_id),
         // The status this call set: a thread settled in its own last turn still
         // runs until that turn ends (issue 3529); `running` says so.
-        "status": status.unwrap_or_else(|| crate::thread_status::current(session_id).as_str()),
-        "running": crate::thread_status::is_running(session_id),
+        "status": status.unwrap_or_else(|| crate::threads::status::current(session_id).as_str()),
+        "running": crate::threads::status::is_running(session_id),
         "snoozed_until": Value::Null,
         "not_applied": not_applied,
     });
@@ -365,7 +380,7 @@ fn update_own_session(session_id: &str, args: &Value) -> Value {
 /// Whether the user named the thread themselves: the engine's record of a
 /// `/change_title`, or the marker the app leaves beside it on a rename.
 fn user_titled(session_id: &str) -> bool {
-    crate::thread_status::user_titled(session_id)
+    crate::threads::status::user_titled(session_id)
 }
 
 /// The refusal for a call that sets only what needs the app, naming it.
@@ -423,7 +438,7 @@ pub(super) fn strip_own_host(id: &str) -> &str {
 
 /// Whether `args` targets a machine other than this computer (via `machine` or
 /// a `<host>/<session_id>` prefix).
-fn targets_remote_machine(args: &Value) -> bool {
+pub(super) fn targets_remote_machine(args: &Value) -> bool {
     if let Some(asked) = args
         .get("machine")
         .and_then(Value::as_str)
@@ -498,100 +513,6 @@ fn read_needs_approval(session_id: &str) -> bool {
     super::local_threads::read_needs_approval(session_id)
 }
 
-/// `list_sessions`: the caller's project's threads, or every project's, newest
-/// first and without transcripts.
-fn list_sessions(session_id: &str, args: &Value) -> Value {
-    if let Err(remote) = local_machine(args) {
-        return remote;
-    }
-    let all_projects = args
-        .get("all_projects")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    // The app refuses a whole-store read while its cross-project setting is
-    // off; a closed app must not widen that (#3422).
-    if all_projects && !read_across_projects() {
-        return error("not_allowed", reach_refused());
-    }
-    let words: Vec<String> = args
-        .get("query")
-        .and_then(Value::as_str)
-        .map(|query| {
-            query
-                .to_lowercase()
-                .split_whitespace()
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default();
-    let caller = crate::sessions::session_meta_by_id(session_id);
-    let caller_reach = caller.as_ref().map(|meta| reach_of(session_id, meta));
-    let mut rows: Vec<(String, Value)> = Vec::new();
-    for meta in crate::sessions::list_sessions() {
-        let Some(id) = crate::sessions::session_id_from_path(&meta.path) else {
-            continue;
-        };
-        if id == session_id {
-            continue;
-        }
-        if !all_projects {
-            let reach = reach_of(&id, &meta);
-            let started_by_caller = crate::sessions::load_session_parent(&id)
-                .and_then(|parent| parent.id)
-                .is_some_and(|parent| parent == session_id);
-            if !same_project(caller_reach.as_deref(), &reach) && !started_by_caller {
-                continue;
-            }
-        }
-        if !words
-            .iter()
-            .all(|word| meta.title.to_lowercase().contains(word))
-        {
-            continue;
-        }
-        let updated = updated_at(&meta);
-        let (status, working) = crate::thread_status::snapshot(&id);
-        let mut row = json!({
-            "session_id": id,
-            "title": meta.title.clone(),
-            "working": working,
-            "status": status.as_str(),
-            "harness": crate::harness::store::load(&id)
-                .map(|record| record.harness)
-                .unwrap_or_else(|| crate::harness::BUILTIN_ID.to_owned()),
-        });
-        if all_projects {
-            row["project"] = json!(project_of(&id, &meta));
-        }
-        if let Some(updated) = updated.as_ref() {
-            row["updated_at"] = json!(updated);
-        }
-        if let Some(worktree) = crate::worktrees::list_meta(&id) {
-            row["worktree"] = worktree;
-        }
-        rows.push((updated.unwrap_or_default(), row));
-    }
-    rows.sort_by(|left, right| right.0.cmp(&left.0));
-    let sessions: Vec<Value> = rows
-        .into_iter()
-        .take(MAX_SESSIONS)
-        .map(|(_, row)| row)
-        .collect();
-    json!({
-        "machine": local_name(),
-        "machine_id": LOCAL_MACHINE_ID,
-        "sessions": sessions,
-    })
-}
-
-/// The most projects `list_projects` returns, as the app's.
-const MAX_PROJECTS: usize = 50;
-/// The most threads `search_sessions` returns, as the app's.
-const MAX_SEARCH_HITS: usize = 30;
-
-/// `search_sessions`: threads whose title or text matches, newest first, with
-/// a snippet of what was said. Like `list_sessions`, it covers the caller's
-/// project unless `all_projects` is set, and a whole-store search follows the
 /// cross-project setting.
 async fn search_sessions(session_id: &str, args: &Value) -> Value {
     if let Err(remote) = local_machine(args) {
@@ -610,13 +531,13 @@ async fn search_sessions(session_id: &str, args: &Value) -> Value {
         .unwrap_or_default()
         .trim()
         .to_owned();
-    let request = crate::thread_index::SearchRequest {
+    let request = crate::threads::index::SearchRequest {
         query: query.clone(),
         limit: Some(100),
     };
     // The index is a convenience: a title match still answers without it.
     let said: HashMap<String, String> =
-        tokio::task::spawn_blocking(move || crate::thread_index::answer_search(&request))
+        tokio::task::spawn_blocking(move || crate::threads::index::answer_search(&request))
             .await
             .ok()
             .and_then(Result::ok)
@@ -663,7 +584,7 @@ async fn search_sessions(session_id: &str, args: &Value) -> Value {
         let mut row = json!({
             "session_id": id,
             "title": meta.title.clone(),
-            "status": crate::thread_status::current(&id).as_str(),
+            "status": crate::threads::status::current(&id).as_str(),
         });
         if all_projects {
             row["project"] = json!(project_of(&id, &meta));
@@ -686,48 +607,6 @@ async fn search_sessions(session_id: &str, args: &Value) -> Value {
     })
 }
 
-/// `list_projects`: the projects this computer has threads in, most recently
-/// updated first, with how many threads each has and whether one is running.
-/// The app also lists folders it registered before their first thread; with
-/// no app, only a project with a thread shows.
-fn list_projects(args: &Value) -> Value {
-    if let Err(remote) = local_machine(args) {
-        return remote;
-    }
-    let mut by_path: HashMap<String, (usize, bool, String)> = HashMap::new();
-    for meta in crate::sessions::list_sessions() {
-        let Some(id) = crate::sessions::session_id_from_path(&meta.path) else {
-            continue;
-        };
-        let path = project_of(&id, &meta);
-        if path.is_empty() || path == "/" {
-            continue;
-        }
-        let entry = by_path.entry(path).or_default();
-        entry.0 += 1;
-        entry.1 |= crate::thread_status::current(&id).as_str() == "running";
-        entry.2 = entry.2.clone().max(updated_at(&meta).unwrap_or_default());
-    }
-    let mut rows: Vec<(String, usize, bool, String)> = by_path
-        .into_iter()
-        .map(|(path, (threads, working, updated))| (path, threads, working, updated))
-        .collect();
-    rows.sort_by(|left, right| right.3.cmp(&left.3).then_with(|| left.0.cmp(&right.0)));
-    let projects: Vec<Value> = rows
-        .into_iter()
-        .take(MAX_PROJECTS)
-        .map(|(path, threads, working, _)| {
-            let name = Path::new(&path)
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_else(|| path.clone());
-            json!({ "path": path, "name": name, "threads": threads, "working": working })
-        })
-        .collect();
-    json!({ "projects": projects })
-}
-
-/// `read_session`: the last turns of one thread as text, paged by byte offset.
 fn read_session(caller: &str, args: &Value) -> Value {
     if let Err(remote) = local_machine(args) {
         return remote;
@@ -762,7 +641,7 @@ fn read_session(caller: &str, args: &Value) -> Value {
         );
     }
     let title = meta.title.clone();
-    let status = crate::thread_status::current(target).as_str().to_owned();
+    let status = crate::threads::status::current(target).as_str().to_owned();
     let project = project_of(target, &meta);
     let history = crate::sessions::load_session_file(&meta.path);
     let last_turns = args
@@ -925,17 +804,28 @@ async fn list_harnesses(args: &Value) -> Value {
             })
             .cloned()
             .collect();
-        rows = if by_id.is_empty() {
+        let field =
+            |row: &Value, key: &str| row.get(key).and_then(Value::as_str).map(str::to_owned);
+        let by_name = |exact: bool| -> Vec<Value> {
             rows.iter()
                 .filter(|row| {
-                    row.get("name")
-                        .and_then(Value::as_str)
-                        .is_some_and(|name| name.to_lowercase() == *asked)
+                    let (id, name) = (
+                        field(row, "id").unwrap_or_default(),
+                        field(row, "name").unwrap_or_default(),
+                    );
+                    if exact {
+                        name.to_lowercase() == *asked
+                    } else {
+                        crate::harness::config::loosely_names(asked, &id, &name)
+                    }
                 })
                 .cloned()
                 .collect()
-        } else {
-            by_id
+        };
+        rows = match (by_id.is_empty(), by_name(true)) {
+            (false, _) => by_id,
+            (true, exact) if !exact.is_empty() => exact,
+            (true, _) => by_name(false),
         };
         if rows.is_empty() {
             let known = snapshot
@@ -1145,7 +1035,8 @@ fn unknown_platform() -> String {
 /// (no token is sent): a machine with a route that answers is `reachable`,
 /// else `offline`. Reachable is not connected: pairing is only checked by the
 /// app.
-async fn list_machines(_args: &Value) -> Value {
+async fn list_machines(args: &Value) -> Value {
+    let with_stats = args.get("stats").and_then(Value::as_bool).unwrap_or(false);
     let mut local_row = json!({
         "id": LOCAL_MACHINE_ID,
         "name": local_name(),
@@ -1160,6 +1051,22 @@ async fn list_machines(_args: &Value) -> Value {
     if !host_id.is_empty() {
         local_row["host_id"] = json!(host_id);
     }
+    let now = chrono::Utc::now();
+    local_row["capacity"] = crate::fleet::capacity::Capacity::measure(now).row(now);
+    if with_stats {
+        local_row["stats"] = machines::local_stats();
+    }
+    let fleet = crate::config::get_config_dir()
+        .map(|dir| crate::fleet::Fleet::load(&dir))
+        .unwrap_or_default();
+    let reported = |id: &str| {
+        fleet
+            .entries
+            .iter()
+            .find(|entry| entry.host_id == id)
+            .and_then(|entry| entry.capacity)
+            .map(|capacity| capacity.row(now))
+    };
     let mut machines = vec![local_row];
     let saved = crate::config::get_config_dir()
         .and_then(|dir| std::fs::read_to_string(dir.join("machines.json")).ok())
@@ -1186,6 +1093,56 @@ async fn list_machines(_args: &Value) -> Value {
                 "no saved route answered a TCP connect"
             });
         }
+        if with_stats {
+            row["stats"] = if reachable {
+                machines::stats(
+                    "unauthenticated",
+                    "it answered a TCP connect and this engine sent no token, so its store was not read",
+                )
+            } else {
+                machines::stats(
+                    "unreachable",
+                    "it is not reachable, so its numbers are unknown",
+                )
+            };
+        }
+        let capacity = reported(&machine.host_id);
+        let route_facts: Vec<machines::RouteFacts> = machine
+            .routes
+            .iter()
+            .zip(routes.iter())
+            .map(|(saved_route, row)| machines::RouteFacts {
+                kind: saved_route.kind.as_str(),
+                address: saved_route.address.as_str(),
+                outcome: row["probe"]["result"].as_str(),
+                latency_ms: row["probe"]["latency_ms"].as_u64(),
+                tested_at: row["probe"]["tested_at"].as_str(),
+                last_connected_at: machine.last_connected_at.as_deref(),
+            })
+            .collect();
+        let facts = machines::MachineFacts {
+            listed: machines::Listed::Paired,
+            paused: machine.paused,
+            routes: route_facts,
+            probed: true,
+            last_connected_at: machine.last_connected_at.as_deref(),
+            capacity: None,
+        };
+        if let Value::Object(dimensions) = machines::dimensions(&facts, now) {
+            for (name, value) in dimensions {
+                row[name] = value;
+            }
+        }
+        if let Some(capacity) = capacity {
+            row["analytics"] = json!({
+                "state": if capacity["stale"] == json!(true) { "stale" } else { "fresh" },
+                "as_of": capacity["at"],
+                "age_secs": capacity["age_secs"],
+                "reason": "its own capacity report, which an unreachable machine cannot refresh",
+            });
+            row["capacity"] = capacity;
+        }
+        let _ = &machine.host_id;
         if machine.paused {
             row["paused"] = json!(true);
         }
@@ -1194,6 +1151,9 @@ async fn list_machines(_args: &Value) -> Value {
         }
         if let Some(last_connected) = machine.last_connected_at {
             row["last_connected"] = json!(last_connected);
+        }
+        if let Some(capacity) = reported(&machine.host_id) {
+            row["capacity"] = capacity;
         }
         machines.push(row);
     }
@@ -1222,6 +1182,22 @@ async fn list_machines(_args: &Value) -> Value {
                 "platform": peer.platform,
                 "state": "known",
             });
+            let last_seen = peer
+                .last_seen_at
+                .map(|seen| seen.to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
+            let facts = machines::MachineFacts {
+                listed: machines::Listed::FleetOnly,
+                paused: false,
+                routes: Vec::new(),
+                probed: false,
+                last_connected_at: last_seen.as_deref(),
+                capacity: None,
+            };
+            if let Value::Object(dimensions) = machines::dimensions(&facts, now) {
+                for (name, value) in dimensions {
+                    row[name] = value;
+                }
+            }
             if let Some(version) = peer.version {
                 row["version"] = json!(version);
             }
@@ -1231,8 +1207,20 @@ async fn list_machines(_args: &Value) -> Value {
             if let Some(via) = peer.via {
                 row["via"] = json!(via);
             }
+            if let Some(capacity) = peer.capacity {
+                row["capacity"] = capacity.row(now);
+            }
+            if with_stats {
+                row["stats"] = machines::stats(
+                    "unauthorized",
+                    "this computer has no pairing for it, so its store is not readable here",
+                );
+            }
             rows.push(row);
         }
+    }
+    if with_stats && let Some(rows) = answer["machines"].as_array() {
+        answer["fleet"] = machines::fleet(rows);
     }
     answer
 }
@@ -1450,7 +1438,7 @@ fn delegates(targets: &[String]) -> Value {
         .filter_map(|target| {
             let meta = crate::sessions::session_meta_by_id(target)?;
             let worktree = crate::worktrees::list_meta(target);
-            let (status, working) = crate::thread_status::snapshot(target);
+            let (status, working) = crate::threads::status::snapshot(target);
             let mut row = json!({
                 "session_id": target,
                 "title": meta.title,
@@ -1596,7 +1584,7 @@ async fn wait_session(caller: &str, cancel: &CancellationToken, args: &Value) ->
                 "status": "timeout",
                 "waited_until": waited_until(wait),
                 "links": current,
-                "note": "Still running. The RustCode app is not attached, so these are the link states it last recorded; open the app to keep them current. Anything that settles arrives as a wake while it is open; do not poll with sleeps.",
+                "note": "Still running. The RustCode app is not attached, so these are the link states it last recorded; open the app to keep them current. A link this engine runs wakes this thread when it settles; do not poll with sleeps.",
             });
         }
         tokio::select! {
@@ -1633,7 +1621,7 @@ fn link_result(link: &Value) -> Value {
     if let Some(files) = link.get("filesChanged").and_then(Value::as_i64) {
         row["files_changed"] = json!(files);
     }
-    row["thread_status"] = json!(crate::thread_status::current(target).as_str());
+    row["thread_status"] = json!(crate::threads::status::current(target).as_str());
     if state == "needs_user" {
         row["note"] = json!(
             "That thread is waiting for the user to answer it in the app, in its chat or the one above it."
@@ -1698,7 +1686,7 @@ pub(super) fn project_of(session_id: &str, meta: &crate::sessions::SessionMeta) 
 
 /// The reach of a thread's tools: its repository, where a worktree and its
 /// checkout meet, else its folder.
-pub(super) fn reach_of(session_id: &str, meta: &crate::sessions::SessionMeta) -> String {
+pub(crate) fn reach_of(session_id: &str, meta: &crate::sessions::SessionMeta) -> String {
     crate::worktrees::of_session(session_id)
         .map(|worktree| clean_path(&worktree.repo.to_string_lossy()))
         .or_else(|| {
@@ -1715,7 +1703,7 @@ fn same_project(left: Option<&str>, right: &str) -> bool {
 
 /// A project path as people write it: no Windows verbatim prefix, no trailing
 /// slash, and no macOS `/private` in front of `/tmp`, `/var` or `/etc`.
-pub(super) fn clean_path(path: &str) -> String {
+pub(crate) fn clean_path(path: &str) -> String {
     if path.is_empty() {
         return String::new();
     }
@@ -1749,7 +1737,7 @@ fn updated_at(meta: &crate::sessions::SessionMeta) -> Option<String> {
 }
 
 /// The name this computer reports, as the app's `list_machines` names it.
-fn local_name() -> String {
+pub(super) fn local_name() -> String {
     crate::fleet::own_name_override()
         .or_else(|| sysinfo::System::host_name().filter(|name| !name.trim().is_empty()))
         .unwrap_or_else(|| LOCAL_MACHINE_ID.to_owned())
@@ -1959,8 +1947,8 @@ mod tests {
         assert_eq!(answer["status"], "done", "{answer}");
         assert_eq!(answer["pinned"], true, "{answer}");
         assert_eq!(
-            crate::thread_status::current(&caller),
-            crate::thread_status::Status::Done
+            crate::threads::status::current(&caller),
+            crate::threads::status::Status::Done
         );
         // Naming itself explicitly is the same call.
         let answer = answer_json(
@@ -1982,8 +1970,8 @@ mod tests {
         assert_eq!(answer["status"], "done", "{answer}");
         assert_eq!(answer["not_applied"], json!(["unread"]), "{answer}");
         assert_eq!(
-            crate::thread_status::current(&caller),
-            crate::thread_status::Status::Done
+            crate::threads::status::current(&caller),
+            crate::threads::status::Status::Done
         );
         // A read mark on its own fails, naming the field.
         let answer = answer_json(
@@ -2048,6 +2036,9 @@ mod tests {
         let usage = call(super::super::THREAD_USAGE, json!({})).await;
         assert!(usage.get("error").is_none(), "{usage}");
         assert_eq!(usage["scope"], "every project", "{usage}");
+        assert_eq!(usage["machine_id"], "local", "{usage}");
+        assert!(usage["machine"].is_string(), "{usage}");
+        assert!(usage["not_recorded"].is_string(), "{usage}");
         let rows = call(
             super::super::QUERY_DATA,
             json!({"sql": "SELECT 1 AS one", "limit": 5}),
@@ -2055,6 +2046,7 @@ mod tests {
         .await;
         assert!(rows.get("error").is_none(), "{rows}");
         assert_eq!(rows["columns"], json!(["one"]), "{rows}");
+        assert_eq!(rows["machine_id"], "local", "{rows}");
         let write = call(
             super::super::QUERY_DATA,
             json!({"sql": "DELETE FROM turns"}),
@@ -2084,7 +2076,7 @@ mod tests {
         let child = super::super::local_threads::test_thread(elsewhere.path());
         let sibling = super::super::local_threads::test_thread(mine.path());
         let other = super::super::local_threads::test_thread(theirs.path());
-        crate::thread_parent::record(
+        crate::threads::parent::record(
             &child,
             &caller,
             rustcode_session::SessionRelationship::Delegate,
@@ -2344,6 +2336,64 @@ mod tests {
         )
         .await;
         assert_eq!(remote["error"]["code"], json!("unavailable"), "{remote}");
+    }
+
+    #[tokio::test]
+    async fn a_thread_list_counts_what_it_matched_and_pages_by_cursor() {
+        let caller = full_access_caller();
+        let target = crate::sessions::create_detached_session();
+        crate::sessions::save_session_history(
+            &target,
+            &vec![
+                ChatMessage::new("user", "settled work"),
+                ChatMessage::new("assistant", "done"),
+            ],
+        );
+        crate::sessions::flush_history();
+        crate::sessions::set_session_status(&target, "done").unwrap();
+        set_setting("read-across-projects", json!(true));
+
+        let listed = answer_json(
+            &caller,
+            &CancellationToken::new(),
+            super::super::LIST_SESSIONS,
+            &json!({"all_projects": true, "lifecycle": "settled", "limit": 1}),
+        )
+        .await;
+        assert_eq!(listed["returned"], json!(1), "{listed}");
+        assert_eq!(listed["counts"]["matching"], listed["total"], "{listed}");
+        assert!(
+            listed["counts"]["settled"].as_u64().unwrap_or(0) >= 1,
+            "{listed}"
+        );
+        assert_eq!(
+            listed["sessions"][0]["lifecycle"],
+            json!("settled"),
+            "{listed}"
+        );
+        assert!(listed["sessions"][0]["execution"].is_string(), "{listed}");
+
+        let outside = answer_json(
+            &caller,
+            &CancellationToken::new(),
+            super::super::LIST_SESSIONS,
+            &json!({"all_projects": true, "limit": 0}),
+        )
+        .await;
+        assert_eq!(outside["error"]["code"], json!("invalid"), "{outside}");
+        let stale = answer_json(
+            &caller,
+            &CancellationToken::new(),
+            super::super::LIST_SESSIONS,
+            &json!({"all_projects": true, "after": "no-such-thread"}),
+        )
+        .await;
+        assert_eq!(stale["error"]["code"], json!("invalid"), "{stale}");
+
+        for id in [caller, target] {
+            let _ = crate::sessions::get_active_session_dir(&id)
+                .map(|dir| std::fs::remove_dir_all(dir));
+        }
     }
 
     #[test]

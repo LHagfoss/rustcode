@@ -49,7 +49,7 @@ self-contained HTML fragment:
 - Bundled libraries: `<script src="rustcode-lib:chart.js"></script>` is
   replaced with Chart.js 4.4.7 inline before the page loads
   (`SmartUI.expandingLibraries`). The code ships in the app
-  (`macos/Sources/RustCodeKit/Vendor/ChartJS.swift`, MIT, with its license
+  (historically `macos/Sources/RustCodeKit/Vendor/ChartJS.swift` in the SwiftUI app removed in #2820; MIT, with its license
   and checksum). Nothing is fetched and the policy is unchanged. It loads once
   per page, even with several tags. It doesn't count against the 64 KB limit,
   which applies to the block as written. An unknown name stays as written, and
@@ -136,11 +136,11 @@ The catalog (`BLOCKS` in `shorthand.ts`; `CATALOG` in
 | `table`, `compare`, `heatmap` | `a \| b` rows, the first the heading | `.rc-table`; `compare` turns yes/no/partial into marks, `heatmap` shades numbers from smallest to largest |
 | `list`, `kv`, `cards` | `- Title \| detail \| value`, `- Key \| value`, `- Title \| body \| badge` | `.rc-list`, a key-value `dl.rc-kv`, `.rc-cards` |
 | `steps`, `timeline` | `- [x] text`, `- 10:02 \| event \| detail` | `.rc-steps`; a timeline's dot takes the item's tint |
-| `findings` | `- high \| where \| finding \| note` | `.rc-findings`; `{ok}` marks the note fixed |
+| `findings` | `- high \| where \| finding \| note` | `.rc-findings`; `{ok}` marks the note fixed; a finding with no note gets a **Fix** chip that sends it back, and two or more open ones a **Fix all open** chip, most urgent first |
 | `files`, `tags` | `- path \| +12 -3 \| note`, `- label` | `.rc-file` rows with coloured counts, a row of badges |
 | `term`, `code lang` | lines as written | `.rc-term`, `pre` |
 | `actions` | `- Label \| message` | `.rc-chip` follow-ups |
-| `form Message \| Button` | `- select\|choice\|text\|number\|date\|check\|range name \| Label \| extra` | a `form[data-rc-send]` of labelled fields; a slider shows its value |
+| `form Message \| Button` | `- select\|choice\|multi\|text\|number\|date\|check\|range name \| Label \| extra` | a `form[data-rc-send]` of labelled fields; a slider shows its value |
 | `sources` | `- Title \| url` | the folded sources |
 
 A `:: chart` writes its whole config into `canvas[data-rc-chart]` and the chart
@@ -240,24 +240,28 @@ sortable table keeps every row's text in place.
 
 ### Sending values back
 
-The controls a view draws are only worth something if their state can reach the
-thread. Two ways, and both go through `send`, so both carry the user's gesture,
-the rate limit and the thread's own message list:
+A Smart UI form sends its prompt followed by one `name: value` line per named,
+non-empty field. Unchecked boxes are omitted. Use `multi` for several
+choices and prefix each default with `*`. Selected options each get their own
+line. `select`, `choice` and `multi` each end with their own Other option:
+picking it opens a text field in that question (typing there picks it), and
+what is typed is sent as that field's `name: value` line, like any option.
+In HTML, mark the option `data-rc-other` and the text input beside it
+`data-rc-other-text` inside a `label.rc-other`. Catalog forms also offer **Add to
+draft**, which appends the same text to the open thread's composer for editing.
 
 ```html
 <form data-rc-send="Apply these filters">
   <select name="range"><option>7d</option><option>30d</option></select>
-  <button>Apply</button>
+  <button type="button" data-rc-send="Apply these filters">Apply</button>
+  <button type="button" data-rc-draft>Add to draft</button>
 </form>
 ```
 
-Submitting the form (its button, or Enter in a field) sends "Apply these filters", an empty line, then `range: 7d`: the
-prompt the view wrote, then one `name: value` line per named, non-empty field
-(unchecked boxes and unnamed controls are left out). A control with
-its own `data-rc-send` inside a form sends its text with that form's fields;
-a click anywhere else in the form sends nothing; a `data-rc-send` on a plain control outside a form
-sends its text alone, as before. The form never
-navigates: the runtime prevents it, and the policy would cancel it.
+Inside a form, a control with `data-rc-send` sends its own text with the fields.
+Outside a form it sends its text alone. A `button[data-rc-draft]` inside a
+`form[data-rc-send]` uses the form's text and fields. Both actions require a
+user gesture, and direct sends are rate-limited.
 
 From a script, the second argument of `send` is the structured form of the same
 thing:
@@ -284,6 +288,37 @@ Which client has what:
 The skill tells the agent to call `window.rustcode?.send(...)`, give each
 variable a fallback (`var(--rc-muted, GrayText)`) and keep the view readable
 without the classes, so one block works in both.
+
+## Live data
+
+A view cannot load anything, so live numbers come through the app. The page
+asks for a *source* by name; the app turns it into one read-only engine
+request (`apps/desktop/src/smartui/live.ts`, `LIVE_SOURCES`) on the engine of
+the computer the thread runs on, and posts the answer back.
+
+| Source | Params | Engine request | Answer |
+| --- | --- | --- | --- |
+| `query` | `{ sql, limit? }` (limit 1–500, default 100) | `_rustcode/data/query`, the guards `query_data` uses | `{ columns, rows, truncated }` |
+| `usage` | `{ groupBy?, since? }` | `_rustcode/data/usage`, as `thread_usage` | the usage report |
+
+From a script, `rustcode.live(source, params, (data, error) => …, everyMs)`
+returns a stop function, and `rustcode.read(source, params)` a promise. With
+no script, `data-rc-live="SQL"` on an element shows the first value of the
+first row, and on a `table` fills in a head and body from the result;
+`data-rc-every` is its interval in seconds and `data-rc-limit` its row cap.
+An element whose read failed gets `data-rc-live-error` and the reason as its
+`title`.
+
+Polling is the app's, not the page's (`LiveFeed`): a source refreshes every
+`everyMs` (default 5 s, never under 1 s), with at most one request in flight
+and eight sources per view. It asks only while the view is **active**: in or
+near the viewport, in the thread that is open, with the app's window shown.
+Otherwise nothing is asked, a pending read waits, and coming back refreshes
+every source at once. A view out of sight for 30 s is torn down anyway.
+Reads need "Let agents read threads in other projects" (Settings ›
+Delegation), as `query_data` does, because SQL is not limited to one project.
+Without it, each source answers with that reason. To add a source, add an
+adapter to `LIVE_SOURCES` that maps params to one read-only request.
 
 ## Teaching the agent
 
@@ -378,7 +413,7 @@ advertises `smartUi = 2`, and the engine offers root sessions a
 `smart_ui_preview` tool (`rustcode/engine/src/smart_ui.rs`) plus a short
 `# Smart UI preview` prompt hint. The tool forwards the block body as a
 `_rustcode/smartUi/preview` request. `SmartUIPreviewRenderer`
-(`macos/Sources/RustCode/SmartUIPreviewRenderer.swift`) loads it in the same
+(historically `macos/Sources/RustCode/SmartUIPreviewRenderer.swift` in the SwiftUI app removed in #2820) loads it in the same
 sandbox configuration as the live view, at `SmartUI.previewWidth` (560 pt) in
 a borderless window placed off every screen. It answers with:
 
@@ -483,7 +518,7 @@ Generated code is treated as untrusted, even when the assistant wrote it.
 | Network and files | CSP `default-src 'none'`, with only inline `script-src`/`style-src` and `data:` images and fonts. `connect-src`, `frame-src`, `worker-src`, `object-src`, `form-action` and `base-uri` are `'none'`. A content rule list also blocks every `http(s)`, `ws(s)`, `file`, `ftp` and `blob` load. A page's own CSP can only narrow the policy. |
 | Navigation | Only the initial `about:blank` document in the main frame. Links, redirects, forms, frames and downloads are cancelled. |
 | Windows and panels | `window.open` returns nothing. `alert`, `confirm` and `prompt` return at once without showing UI. File pickers return nothing, and camera, microphone and screen capture are denied. Fullscreen, AirPlay and media autoplay are off. |
-| Native bridge | macOS app: none. No script message handler is installed; the app reads the page's height and element count by evaluating one fixed expression every 0.5 s. Desktop app: `window.rustcode` is a `postMessage` to the host carrying a per-frame token the host checks, so another frame cannot speak for the view. `send` is accepted only during a user gesture (a click or key press) and is rate limited; it can only add a user message to its own thread, which the user sees like any other. `copy` writes text only. `open` opens an `http(s)` or `mailto:` address in the browser, only during a user gesture with focus in the view, at most once a second, like a link in a Markdown reply. |
+| Native bridge | macOS app: none. No script message handler is installed; the app reads the page's height and element count by evaluating one fixed expression every 0.5 s. Desktop app: `window.rustcode` is a `postMessage` to the host carrying a per-frame token the host checks, so another frame cannot speak for the view. `send` is accepted only during a user gesture (a click or key press) and is rate limited; it can only add a user message to its own thread, which the user sees like any other. `copy` writes text only. `open` opens an `http(s)` or `mailto:` address in the browser, only during a user gesture with focus in the view, at most once a second, like a link in a Markdown reply. `live` and `read` name a source from a fixed list (`query`, `usage`); the app makes the read-only engine request, needs the same cross-project setting as `query_data`, and polls only while the view is seen (see Live data). |
 | Runaway pages | The page is stopped and its source shown when it does not finish loading in 5 s, when the height poll goes 3 s without an answer (a busy loop), when it builds more than 5,000 elements, or when its WebContent process exits (WebKit's memory limit or a crash). |
 | Provenance | Blocks run only from assistant replies, with the explicit versioned info string, and only while the setting is on. While it is off, a block shows as a card with its title and a **Turn On Smart UI** button instead of its source (#2536). |
 

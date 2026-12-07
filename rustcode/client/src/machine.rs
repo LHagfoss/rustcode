@@ -924,14 +924,9 @@ impl Connector {
             // An SSH route is dialled through a bridge on this computer's
             // loopback (`crate::tunnel`); it lives until this attempt ends,
             // and the connection it carried keeps its own `ssh`.
-            let bridge = match &route.ssh {
-                Some(ssh) => Some(
-                    crate::tunnel::Bridge::open(ssh)
-                        .await
-                        .map_err(|error| DialFailure::unreachable(format!("{error:#}")))?,
-                ),
-                None => None,
-            };
+            let bridge = crate::relay::RouteBridge::open(&route, machine, tokens)
+                .await
+                .map_err(|error| DialFailure::unreachable(format!("{error:#}")))?;
             let address = bridge.as_ref().map_or_else(
                 || route.address.clone(),
                 |bridge| bridge.address().to_owned(),
@@ -1231,7 +1226,11 @@ impl Connector {
         if let Some(ssh) = &route.ssh {
             return self.probe_ssh_route(probe, ssh).await;
         }
-        let Ok(target) = crate::transport::dial_target(&route.address) else {
+        let target = match crate::relay::route_target(&route.address) {
+            Some(relay) => Ok(relay.to_owned()),
+            None => crate::transport::dial_target(&route.address),
+        };
+        let Ok(target) = target else {
             probe.detail = Some("not an address this client can dial".to_owned());
             return probe;
         };
@@ -1740,6 +1739,12 @@ impl Session {
     pub async fn hub_join(self, access: &str, ask: bool) -> Result<AcpChannel> {
         self.connection.hub_open(access, ask).await
     }
+
+    /// End this computer's pairing on the machine; see
+    /// [`crate::transport::Connection::unpair`].
+    pub async fn unpair(self, timeout: std::time::Duration) -> Result<bool> {
+        self.connection.unpair(timeout).await
+    }
 }
 
 /// The titles of the machine's threads, newest first as `session/list` lists
@@ -1760,6 +1765,23 @@ pub async fn thread_titles(channel: &mut AcpChannel) -> Result<Vec<String>> {
         .iter()
         .filter_map(|session| session["title"].as_str().map(str::to_owned))
         .collect())
+}
+
+/// Live load, memory, disk and pressure warnings for a paired machine.
+/// One ACP round trip: `initialize`, then `_rustcode/machine/stats`.
+pub async fn machine_stats(channel: &mut AcpChannel) -> Result<serde_json::Value> {
+    channel
+        .request(1, "initialize", serde_json::json!({"protocolVersion": 1}))
+        .await
+        .context("the machine refused the ACP handshake")?;
+    let answer = channel
+        .request(2, "_rustcode/machine/stats", serde_json::json!({}))
+        .await
+        .context("the machine refused _rustcode/machine/stats")?;
+    answer
+        .get("result")
+        .cloned()
+        .context("_rustcode/machine/stats answered without a result")
 }
 
 /// Turn a failure frame into an error a person can act on.

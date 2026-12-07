@@ -435,15 +435,18 @@ fn set_claude_option_if_absent(meta: &mut Value, key: &str, value: Value) {
 /// to a child that advertised `mcpCapabilities.http`, so one that cannot take it still starts; a
 /// workspace server named like the orchestrator gives way to it.
 fn mcp_servers(options: &StartOptions, http: bool) -> Value {
+    let injects_orchestrator = options
+        .orchestrator
+        .as_ref()
+        .is_some_and(|launch| !launch.cli_only);
     let mut servers: Vec<Value> = options
         .orchestrator
         .iter()
+        .filter(|launch| !launch.cli_only)
         .map(crate::orchestration::tool_socket::Launch::acp_server)
         .collect();
     for server in &options.mcp {
-        if options.orchestrator.is_some()
-            && server.name == crate::orchestration::tool_socket::SERVER_NAME
-        {
+        if injects_orchestrator && server.name == crate::orchestration::tool_socket::SERVER_NAME {
             crate::dbg_log!(
                 "harness MCP: '{}' is the orchestrator's name; skipped",
                 server.name
@@ -746,7 +749,7 @@ impl AcpAdapter {
         super::learn(&harness.id, |learned| {
             learned.resume = Some(load_session);
             learned.images = Some(images);
-            learned.steer = Some(steering);
+            learned.steer = Some(steering || antigravity);
             learned.effort = Some(has_effort);
             learned.error = None;
             // Only the model this thread runs has its own efforts here, so a
@@ -806,6 +809,7 @@ impl AcpAdapter {
             }
         }
 
+        let compact_command = super::compact_noop::is_compact_command(&prompt);
         let mut prompt = prompt;
         let started_activity = {
             let mut state = lock(&self.state);
@@ -814,7 +818,7 @@ impl AcpAdapter {
             // here instead: once, at the head of the first prompt (after a
             // leading slash command, which must stay first). The user's own
             // text is already recorded, so this never reaches history.
-            if let Some(reminder) = state.reminder.take() {
+            if !compact_command && let Some(reminder) = state.reminder.take() {
                 super::session::prepend_text(&mut prompt, reminder);
             }
             state.background.begin_prompt()
@@ -839,13 +843,25 @@ impl AcpAdapter {
         // first.
         self.peer.barrier().await;
         lock(&self.state).echo_pending.clear();
-        let answer = answer.map_err(|error| {
-            if self.antigravity {
-                prompt_error(&error)
-            } else {
-                error.describe()
+        let answer = match answer {
+            Ok(answer) => answer,
+            Err(error) => {
+                let described = error.describe();
+                if let Some(said) = compact_command
+                    .then(|| super::compact_noop::nothing_to_compact(&described))
+                    .flatten()
+                {
+                    let _ = self.out.send(Output::Update(said));
+                    prompt_guard.finish(true);
+                    return Ok(StopReason::EndTurn);
+                }
+                return Err(if self.antigravity {
+                    prompt_error(&error)
+                } else {
+                    described
+                });
             }
-        })?;
+        };
         let usage = {
             let mut state = lock(&self.state);
             self.prompt_usage
@@ -871,12 +887,23 @@ impl AcpAdapter {
             .notify("session/cancel", json!({"sessionId": self.native_id}));
     }
 
-    /// Add `text` to the running turn through the agent's `_session/steering`
-    /// extension. False when the agent has none or no turn is running (it
-    /// answers `promptRequired`), so the client sends it as the next prompt.
+    /// Add input to the running turn. Antigravity accepts an additional
+    /// `session/prompt` while a prompt is in flight. A rejected steer is queued
+    /// by the client.
     pub(crate) async fn steer(&self, prompt: &[ContentBlock]) -> bool {
         if !self.steering {
-            return false;
+            if !self.antigravity || !lock(&self.state).background.in_prompt() {
+                return false;
+            }
+            return self
+                .peer
+                .request_within(
+                    "session/prompt",
+                    json!({"sessionId": self.native_id, "prompt": prompt}),
+                    STEER_TIMEOUT,
+                )
+                .await
+                .is_ok();
         }
         let answer = self
             .peer

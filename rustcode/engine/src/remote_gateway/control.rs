@@ -21,6 +21,17 @@ use tokio::io::BufReader;
 
 pub const CONTROL_PROTOCOL_VERSION: u32 = 1;
 
+/// The level a [`ControlRequest::SetAcp`] asks for.
+pub fn requested_access(
+    allow: bool,
+    access: Option<super::access::Access>,
+) -> super::access::Access {
+    match (allow, access) {
+        (false, _) => super::access::Access::None,
+        (true, level) => level.unwrap_or(super::access::Access::Full),
+    }
+}
+
 /// Deadline for one control exchange, on both ends.
 pub const CONTROL_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -28,10 +39,13 @@ pub const CONTROL_TIMEOUT: Duration = Duration::from_secs(5);
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ControlRequest {
     Status,
-    /// Host owner grants or revokes full ACP control. Never a device frame.
+    /// Host owner sets a device's ACP ceiling: `access` when given, else
+    /// full for `allow` and none without. Never a device frame.
     SetAcp {
         device: String,
         allow: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        access: Option<super::access::Access>,
     },
     /// Issue a pairing challenge, replacing any outstanding one.
     Pair,
@@ -67,6 +81,12 @@ pub enum ControlRequest {
     },
     /// The hub's members, connected or not.
     HubMembers,
+    /// Open a streaming ACP channel through the hub to the connected member
+    /// `machine` names. After `ControlResponse::Ack`, the control socket
+    /// carries newline-delimited JSON-RPC frames both ways.
+    HubAcp {
+        machine: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -206,6 +226,14 @@ pub struct DeviceSummary {
     /// from an older gateway.
     #[serde(default)]
     pub signs_with_key: bool,
+    /// Its ACP ceiling; absent from an older gateway, which knew only all
+    /// or nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access: Option<super::access::Access>,
+    /// Unused past `[remote] idle_expiry_days` (#4404): refused until it
+    /// pairs again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub idle_expired: bool,
 }
 
 fn unknown_platform() -> String {
@@ -222,6 +250,8 @@ impl From<&DeviceRecord> for DeviceSummary {
             platform: device.platform.clone(),
             host_id: device.host_id.clone(),
             signs_with_key: device.has_key(),
+            access: Some(device.access_level()),
+            idle_expired: device.is_idle_now(),
         }
     }
 }
@@ -571,9 +601,50 @@ pub async fn request(socket_path: &Path, request: &ControlRequest) -> Result<Con
 pub fn timeout_for(request: &ControlRequest) -> Duration {
     match request {
         ControlRequest::HubCall { .. } => super::hub_link::HUB_CALL_TIMEOUT + CONTROL_TIMEOUT,
+        ControlRequest::HubAcp { .. } => super::hub_link::HUB_ACP_OPEN_TIMEOUT + CONTROL_TIMEOUT,
         _ => CONTROL_TIMEOUT,
     }
 }
+
+/// Open a streaming ACP channel to `machine` over the hub gateway's control
+/// socket. Returns the split socket ready for newline-delimited JSON-RPC lines.
+pub async fn open_hub_acp(
+    socket_path: &Path,
+    machine: &str,
+) -> Result<
+    (
+        BufReader<super::local_socket::LocalReadHalf>,
+        super::local_socket::LocalWriteHalf,
+    ),
+    String,
+> {
+    let request = ControlRequest::HubAcp {
+        machine: machine.to_owned(),
+    };
+    let timeout = timeout_for(&request);
+    let stream = tokio::time::timeout(timeout, super::local_socket::connect(socket_path))
+        .await
+        .map_err(|_| "the remote gateway did not answer in time".to_owned())?
+        .map_err(|error| format!("could not reach the remote gateway: {error}"))?;
+    let (reader, mut writer) = stream.into_split();
+    let mut reader = BufReader::new(reader);
+    tokio::time::timeout(timeout, write_async_frame(&mut writer, &request))
+        .await
+        .map_err(|_| "the remote gateway did not accept the ACP request".to_owned())?
+        .map_err(|error| format!("could not send ACP request to the remote gateway: {error}"))?;
+    let response: ControlResponse = tokio::time::timeout(timeout, read_async_frame(&mut reader))
+        .await
+        .map_err(|_| "timed out waiting for the machine to open ACP".to_owned())?
+        .map_err(|_| OLD_GATEWAY_ACP.to_owned())?;
+    match response {
+        ControlResponse::Ack => Ok((reader, writer)),
+        ControlResponse::Error { message } => Err(message),
+        other => Err(format!("unexpected hub ACP response: {other:?}")),
+    }
+}
+
+const OLD_GATEWAY_ACP: &str =
+    "the running remote gateway is from an older RustCode; restart it with `rc remote restart`";
 
 async fn request_within(
     socket_path: &Path,

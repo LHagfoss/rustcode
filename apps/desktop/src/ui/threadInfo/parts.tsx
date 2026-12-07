@@ -1,0 +1,110 @@
+import { useEffect } from "react";
+import { formatCost } from "../../state/pricing";
+import { onlyCachedPlan, planKeyFor, refreshPlanUsage, shownPlan, useApp } from "../../state/store";
+import { formatDuration, formatTokens } from "../../state/thread";
+import { isRemoteThread } from "../../state/threadKeys";
+import { cx } from "../primitives";
+import { costTotal } from "../threadTotals";
+import type { ThreadInfo } from "./useThreadInfo";
+
+export const fmt = { cost: formatCost, tokens: formatTokens, duration: formatDuration };
+
+/** The thread's plan usage as Activity shows it: its own report, else the account's cached one. */
+export function usePlan(threadId: string) {
+  const own = useApp((s) => s.planUsage[threadId]);
+  const cached = useApp((s) => {
+    if (isRemoteThread(threadId)) return undefined;
+    const key = planKeyFor(s, threadId);
+    return key ? s.planCache[key] : onlyCachedPlan(s.planCache);
+  });
+  useEffect(() => {
+    void refreshPlanUsage(threadId);
+  }, [threadId]);
+  return shownPlan(own, cached).plan;
+}
+
+export function costOf(info: ThreadInfo) {
+  return costTotal(info.totals, info.billing, formatCost);
+}
+
+export function contextOf(info: ThreadInfo) {
+  const usage = info.usage;
+  if (!usage?.size) return undefined;
+  const fraction = Math.min(1, usage.used / usage.size);
+  const compactAt = usage.context?.compactAt;
+  return { used: usage.used, size: usage.size, fraction, estimated: usage.estimated, compactAt };
+}
+
+export const percent = (fraction: number) =>
+  fraction > 0 && fraction < 0.01 ? "<1%" : `${Math.round(fraction * 100)}%`;
+
+function tintFor(fraction: number) {
+  return fraction < 0.8 ? "var(--rc-accent)" : fraction < 0.95 ? "var(--rc-warning)" : "var(--rc-danger)";
+}
+
+/** A thin horizontal meter on the panel's fill. */
+export function Meter({ fraction, className }: { fraction: number; className?: string }) {
+  return (
+    <div className={cx("h-1.5 overflow-hidden rounded-full bg-fill", className)}>
+      <div
+        className="h-full rounded-full"
+        style={{ width: `${Math.max(2, fraction * 100)}%`, background: tintFor(fraction) }}
+      />
+    </div>
+  );
+}
+
+/** A ring meter: the used share drawn as an arc around a muted track. */
+export function Ring({
+  fraction,
+  diameter = 92,
+  stroke = 8,
+}: {
+  fraction: number;
+  diameter?: number;
+  stroke?: number;
+}) {
+  const r = (diameter - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  return (
+    <svg
+      width={diameter}
+      height={diameter}
+      viewBox={`0 0 ${diameter} ${diameter}`}
+      className="shrink-0 -rotate-90"
+      aria-hidden
+    >
+      <circle
+        cx={diameter / 2}
+        cy={diameter / 2}
+        r={r}
+        fill="none"
+        stroke="var(--rc-fill)"
+        strokeWidth={stroke}
+      />
+      <circle
+        cx={diameter / 2}
+        cy={diameter / 2}
+        r={r}
+        fill="none"
+        stroke={tintFor(fraction)}
+        strokeWidth={stroke}
+        strokeLinecap="round"
+        strokeDasharray={`${Math.max(0.01, fraction) * c} ${c}`}
+      />
+    </svg>
+  );
+}
+
+/** A quiet link-like button for a section's way onward. */
+export function TextAction({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex h-6 items-center rounded-md px-1.5 text-caption text-fg-muted hover:bg-fill hover:text-fg"
+    >
+      {label}
+    </button>
+  );
+}

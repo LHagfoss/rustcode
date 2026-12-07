@@ -2,17 +2,21 @@ import { readStorage, writeStorage } from "../lib/storage";
 import { book, steeredLinks, wakeContext } from "./host";
 import { steeredIntoTurn } from "./hostLinkTurns";
 import { wakeStillOwed } from "./orchestration";
+import { reconcileQueuedPrompt } from "./promptRun";
+import { queueStorage, readQueueStorage, updateQueueStorage } from "./queueStorage";
 import {
+  mergeQueueChanges,
   parseQueueBook,
   pendingRows,
   persistable,
   QUEUES_KEY,
   type QueueBook,
   queueOf,
+  readQueueBook,
   withQueue,
 } from "./queues";
 import { type AppState, openThread, resumeQueue, toast, updateThread, useApp } from "./store";
-import { isLoaded, isLoading, isRunning, type QueuedPrompt } from "./thread";
+import { isLoaded, isLoading, isRunning, type QueuedPrompt, type ThreadState } from "./thread";
 
 // Keeping each thread's queue across restarts. Split out of host.ts, which re-exports it.
 
@@ -22,8 +26,8 @@ import { isLoaded, isLoading, isRunning, type QueuedPrompt } from "./thread";
  * A thread's queue is the app's memory, so a restart used to lose it: the messages a stopped turn
  * held, the follow-ups behind a running one, and a child's wake waiting for the parent's turn to
  * end. It is kept in app storage per thread id while the app runs and read back when a thread is
- * opened again (state/queues.ts), so a quit, a crash or an update does not take an instruction or a
- * child's result with it.
+ * opened again with any hold still in place (state/queues.ts), so a quit, a crash or an update does
+ * not take an instruction or a child's result with it.
  *
  * Nothing is written for a thread the app has not finished loading: opening a thread starts it
  * empty, and those empty frames are not the user deleting their queue.
@@ -33,6 +37,11 @@ import { isLoaded, isLoading, isRunning, type QueuedPrompt } from "./thread";
 export let queueBook: QueueBook | undefined;
 /** The book as storage last took it: a change that serialises the same is not written again. */
 let keptQueues: string | undefined;
+let queueDatabase: IDBDatabase | undefined;
+let readingQueues: Promise<void> | undefined;
+let queueWrite: Promise<boolean> | undefined;
+let lastSavedBook: QueueBook | undefined;
+let saveFailed = false;
 /** Putting a saved queue back changes the store, which notifies again: the nested pass is skipped. */
 let restoring = false;
 /** Whether this window is watching the store for queue changes: installed once, whatever reconnects. */
@@ -46,28 +55,65 @@ export function storedQueues(): string | null {
   return readStorage(QUEUES_KEY);
 }
 
-function keepQueues(text: string): void {
-  writeStorage(QUEUES_KEY, text);
+function keepQueues(after: QueueBook): void {
+  if (!queueDatabase) {
+    const text = JSON.stringify(persistable(after));
+    if (text !== keptQueues && writeStorage(QUEUES_KEY, text)) keptQueues = text;
+    return;
+  }
+  const database = queueDatabase;
+  queueWrite = (queueWrite ?? Promise.resolve()).then(async () => {
+    const legacy = storedQueues();
+    const kept = await updateQueueStorage(database, QUEUES_KEY, (stored) =>
+      persistable(
+        stored === undefined || !lastSavedBook
+          ? after
+          : mergeQueueChanges(readQueueBook(stored), lastSavedBook, after),
+      ),
+    );
+    if (kept) lastSavedBook = after;
+    if (!kept && !saveFailed)
+      toast("Could not save your queue on this device. Keep RustCode open to keep these messages.", "error");
+    saveFailed = !kept;
+    if (kept && legacy !== null && storedQueues() === legacy) writeStorage(QUEUES_KEY, null);
+    return kept;
+  });
+}
+
+export function loadQueueBook(): Promise<void> {
+  readingQueues ??= (async () => {
+    const database = await queueStorage();
+    if (database) {
+      try {
+        const saved = await readQueueStorage(database, QUEUES_KEY);
+        queueDatabase = database;
+        if (saved !== undefined) queueBook = readQueueBook(saved);
+      } catch {
+        toast("The saved queue could not be opened.", "error");
+      }
+    }
+    queueBook ??= parseQueueBook(storedQueues());
+    lastSavedBook = queueBook;
+    if (!watchingQueues) {
+      watchingQueues = true;
+      useApp.subscribe((state) => queuesChanged(state));
+    }
+  })();
+  return readingQueues;
 }
 
 /**
- * Takes the queues the last run left, and watches this one: called once at start-up, after the
+ * Takes the queues the last run left: called at start-up, after the
  * thread list is in (state/store.ts `connect`). A thread that kept a queue is opened, so its rows
- * are put back as it loads and, when the thread is idle, start running again — an instruction the
- * user queued before the restart is not left sitting in storage until they think to look.
+ * are put back as it loads and resume when the thread is idle and the queue is not held.
  */
 export function restoreQueuedThreads(): void {
-  if (!queueBook) queueBook = parseQueueBook(storedQueues());
-  if (!watchingQueues) {
-    watchingQueues = true;
-    // The state is read from the store, never diffed against a `previous` one: the store folds a run
-    // of engine lines into one notification, so the pair it is given can already hold the change.
-    useApp.subscribe((state) => queuesChanged(state));
-  }
+  const saved = queueBook;
+  if (!saved) return;
   const s = useApp.getState();
   const known = new Set(s.sessions.map((session) => session.id));
-  const waiting = Object.keys(queueBook.threads).filter(
-    (id) => known.has(id) && !isLoaded(s.threads[id]) && pendingRows(queueBook!, id).length > 0,
+  const waiting = Object.keys(saved.threads).filter(
+    (id) => known.has(id) && !isLoaded(s.threads[id]) && pendingRows(saved, id).length > 0,
   );
   for (const id of waiting.slice(0, RESTORE_MAX)) void openThread(id);
 }
@@ -76,6 +122,11 @@ export function restoreQueuedThreads(): void {
 export function resetQueues(): void {
   queueBook = undefined;
   keptQueues = undefined;
+  queueDatabase = undefined;
+  readingQueues = undefined;
+  queueWrite = undefined;
+  lastSavedBook = undefined;
+  saveFailed = false;
   restoring = false;
   restoredQueues.clear();
   watchedQueues.clear();
@@ -85,8 +136,18 @@ export function resetQueues(): void {
 
 /** The threads whose saved queue this window has already put back. */
 const restoredQueues = new Set<string>();
-/** The queue array each thread had when it was last written, to notice a change without a diff. */
-const watchedQueues = new Map<string, readonly QueuedPrompt[]>();
+/** The queue and hold each thread had when it was last restored or written. */
+const watchedQueues = new Map<string, Pick<ThreadState, "queue" | "queueHeld" | "queueDispatch">>();
+
+export async function savedQueueCanSend(id: string, dispatch: QueuedPrompt): Promise<boolean> {
+  if (queueDatabase && !(await queueWrite)) return false;
+  const book = queueDatabase
+    ? readQueueBook(await readQueueStorage(queueDatabase, QUEUES_KEY))
+    : parseQueueBook(storedQueues());
+  if (book.acked.includes(dispatch.id)) return false;
+  const saved = book.threads[id]?.find((row) => row.id === dispatch.id);
+  return queueDatabase ? saved?.dispatch_pending === true : !saved || saved.dispatch_pending === true;
+}
 
 /**
  * One state change: a thread that has just finished loading gets its queue back, and a queue that
@@ -110,21 +171,25 @@ function queuesChanged(state: AppState): void {
       watchedQueues.delete(id);
       continue;
     }
+    let current: ThreadState = thread;
     if (!restoredQueues.has(id)) {
       // First sight of it since it loaded: what it kept is put back beside anything queued meanwhile.
       restoredQueues.add(id);
-      const rows = restorable(id, thread.queue);
-      if (rows.length) {
+      const currentQueue = thread.queueDispatch ? [thread.queueDispatch, ...thread.queue] : thread.queue;
+      const rows = restorable(id, currentQueue);
+      const dispatch = [...thread.queue, ...rows].find((row) => row.dispatchPending);
+      if (rows.length || dispatch) {
         // A row whose pictures were too big to keep came back as its text alone: the queue waits
         // for the user rather than sending a message without what it was about.
         const back = new Set(rows.map((item) => item.id));
         const lost = pendingRows(loaded, id).some((row) => row.extrasLost && back.has(row.id));
+        const held = thread.queueHeld || lost || !!dispatch || loaded.heldThreads?.includes(id);
         restoring = true;
         try {
           updateThread(id, (t) => ({
             ...t,
             queue: [...t.queue, ...rows],
-            ...(lost ? { queueHeld: true } : {}),
+            queueHeld: held ? true : undefined,
           }));
         } finally {
           restoring = false;
@@ -134,22 +199,31 @@ function queuesChanged(state: AppState): void {
             "A queued message lost its attachments in the restart, so its queue is held: check it, then Resume.",
             "error",
           );
-        } else drain.push(id);
+        }
+        if (!held) drain.push(id);
+        if (dispatch) queueMicrotask(() => void reconcileQueuedPrompt(id, dispatch));
+        current = useApp.getState().threads[id] ?? thread;
       }
-      watchedQueues.set(id, useApp.getState().threads[id]?.queue ?? thread.queue);
-      continue;
+    } else {
+      const previous = watchedQueues.get(id);
+      if (
+        previous?.queue === thread.queue &&
+        previous.queueHeld === thread.queueHeld &&
+        previous.queueDispatch === thread.queueDispatch
+      )
+        continue;
+      const queue = thread.queueDispatch ? [thread.queueDispatch, ...thread.queue] : thread.queue;
+      next = withQueue(next, id, queue, now, thread.queueHeld, !!queueDatabase);
     }
-    if (watchedQueues.get(id) === thread.queue) continue;
-    watchedQueues.set(id, thread.queue);
-    next = withQueue(next, id, thread.queue, now);
+    watchedQueues.set(id, {
+      queue: current.queue,
+      queueHeld: current.queueHeld,
+      queueDispatch: current.queueDispatch,
+    });
   }
   if (next !== loaded) {
     queueBook = next;
-    const text = JSON.stringify(persistable(next));
-    if (text !== keptQueues) {
-      keptQueues = text;
-      keepQueues(text);
-    }
+    keepQueues(next);
   }
   // Started after this pass, not inside it: a turn changes the store, and that change is a new pass.
   for (const id of drain) queueMicrotask(() => drainQueue(id));

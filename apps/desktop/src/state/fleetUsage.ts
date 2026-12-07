@@ -62,9 +62,60 @@ function rowKey(row: UsageRow, groupBy: string): string {
  * day) added, a thread kept apart by the machine it ran on. Counts a machine
  * never reported stay absent unless another one reported them, as in one store.
  */
-export function mergeUsageReports(parts: readonly { host: string; report: UsageReport }[]): UsageReport {
+/** A machine the figures beside this report do not cover, and why. */
+export interface UncoveredMachine {
+  host: string;
+  reason: string;
+}
+
+/**
+ * What a fleet figure covers, machine by machine: the stores that answered,
+ * and each paired machine that did not, named with the reason its numbers are
+ * absent, so a total is never read as the whole fleet when it is not.
+ */
+export function coverageLine(input: {
+  covered: readonly string[];
+  missing: readonly UncoveredMachine[];
+  paired: readonly string[];
+  name: (host: string) => string;
+}): string | null {
+  const reason = (host: string) => input.missing.find((one) => one.host === host)?.reason;
+  const uncovered = input.paired
+    .filter((host) => !input.covered.includes(host))
+    .map((host) => ({ host, reason: whyAbsent(reason(host)) }));
+  if (!uncovered.length) return null;
+  const listed = input.covered.map((host) => (host ? input.name(host) : "this computer"));
+  const left = uncovered.map((one) => `${input.name(one.host)} is not included: it ${one.reason}.`);
+  return `Covers ${joinList(listed)}. ${left.join(" ")}`;
+}
+
+/**
+ * Why a machine's numbers are absent, as the rest of "it …": a reader learns
+ * what to do about it, not which call or method the app tried. The reason
+ * arrives as an error's own text (`readFleet`) and may name the protocol.
+ */
+function whyAbsent(reason: string | undefined): string {
+  if (!reason) return "is not connected";
+  if (NOT_FOUND.test(reason)) return "runs a RustCode version that cannot report usage";
+  if (/not connected/i.test(reason)) return "is not connected";
+  if (/timed? ?out|timeout|took too long/i.test(reason)) return "did not answer in time";
+  return "did not answer";
+}
+
+const NOT_FOUND = /not found|not permitted|does not answer|unknown method|-32601/i;
+
+/** `a`, `a and b`, `a, b and c`. */
+function joinList(items: readonly string[]): string {
+  if (items.length < 2) return items[0] ?? "no machine";
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+export function mergeUsageReports(
+  parts: readonly { host: string; report: UsageReport }[],
+  missing: readonly UncoveredMachine[] = [],
+): UsageReport {
   const [only] = parts;
-  if (parts.length === 1 && only && !only.host) return only.report;
+  if (parts.length === 1 && only && !only.host && missing.length === 0) return only.report;
   const groupBy = parts.find((part) => part.report.groupBy)?.report.groupBy ?? "";
   const rows = new Map<string, UsageRow>();
   let totals = emptyTotals();
@@ -80,7 +131,13 @@ export function mergeUsageReports(parts: readonly { host: string; report: UsageR
       }
       // Two machines' rows of one model or day: the same pair only while both agree.
       const modelHarness = known.modelHarness === row.modelHarness ? known.modelHarness : undefined;
-      rows.set(key, { ...known, ...addTotals(totalsOf(known), totalsOf(row)), modelHarness });
+      const longest = Math.max(known.longestTurnMs ?? -1, row.longestTurnMs ?? -1);
+      rows.set(key, {
+        ...known,
+        ...addTotals(totalsOf(known), totalsOf(row)),
+        modelHarness,
+        longestTurnMs: longest < 0 ? undefined : longest,
+      });
     }
   }
   return {
@@ -89,6 +146,10 @@ export function mergeUsageReports(parts: readonly { host: string; report: UsageR
     totals,
     truncated: parts.some((part) => part.report.truncated),
     parentsReported: parts.some((part) => part.report.parentsReported),
+    coverage: {
+      covered: parts.map((part) => part.host),
+      missing: missing.map((one) => ({ host: one.host, reason: one.reason })),
+    },
   };
 }
 

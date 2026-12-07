@@ -9,14 +9,14 @@ name: PR labels
 #   chore: …          -> chore
 #   feat(engine)!: …  -> feature + breaking
 #
-# pull_request_target so fork PRs get a token that can write labels. Safe here:
-# the job never checks out or runs PR code, it only reads the title.
+# Only same-repo PRs get a write token; fork PRs skip cleanly instead of
+# relying on pull_request_target (which started failing with startup_failure).
 #
 # No `synchronize`: labels come from the title, so a new push cannot change
 # them and the run was a no-op (about 20 of 34 weekly runs). `edited` still
 # covers a title change.
 on:
-    pull_request_target:
+    pull_request:
         types: [opened, edited, reopened]
 
 permissions:
@@ -26,10 +26,11 @@ permissions:
 
 jobs:
     label:
+        if: github.event.pull_request.head.repo.full_name == github.repository
         runs-on: ubuntu-latest
         steps:
             - name: Label from Conventional Commit prefix
-              uses: actions/github-script@v7
+              uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
               with:
                   script: |
                       const LABELS = {

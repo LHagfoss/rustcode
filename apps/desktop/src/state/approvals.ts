@@ -13,7 +13,8 @@ import {
 } from "../acp/types";
 import { approvalSubject, optionScope, resolvedLine } from "../lib/approval";
 import { type QuestionChoice, shapeQuestionAnswer } from "../lib/questionAnswer";
-import { parseGrants } from "./grants";
+import { syncAccess } from "./accessSync";
+import { browserGrantId, parseBrowserGrants, parseGrants } from "./grants";
 import { linkWaitEnded } from "./host";
 import { autoAnswer, type PermissionMode } from "./permissions";
 import { projectKey } from "./projectBook";
@@ -46,6 +47,7 @@ export interface ResolvedApproval {
   text: string;
   allowed: boolean;
   at: number;
+  leaving?: boolean;
 }
 
 /**
@@ -106,12 +108,13 @@ export function answerPermission(request: PermissionRequest, option: PermissionO
     settleLine(request, option ? `Answered: ${option.name}` : "Dismissed the question", !!option);
   if (!answered || request.question) return;
   settleApproval(request, option);
-  // An hour's grant is the engine's to keep: list it again so the panel shows it.
-  if (option && optionScope(option) === "hour") void refreshGrants();
+  // An hour's grant and a browser site grant are the engine's to keep: list them again to show them.
+  if (option && (optionScope(option) === "hour" || option.id === BROWSER_SITE_OPTION)) void refreshGrants();
 }
 
 /** How long an answered card stays as one settled line before it leaves. */
 export const RESOLVED_APPROVAL_MS = 1800;
+export const RESOLVED_EXIT_MS = 140;
 
 /**
  * The card an answer just closed folds into one line in place ("Allowed edit
@@ -136,13 +139,21 @@ function settleLine(request: PermissionRequest, text: string, allowed: boolean) 
     },
   }));
   const timer = setTimeout(() => {
-    resolvedTimers.delete(threadId);
     set((s) => {
       // A later answer replaced it: that one owns the line and its own timer.
-      if (s.resolvedApprovals[threadId]?.rpcId !== request.rpcId) return s;
-      const { [threadId]: _gone, ...rest } = s.resolvedApprovals;
-      return { resolvedApprovals: rest };
+      const current = s.resolvedApprovals[threadId];
+      if (current?.rpcId !== request.rpcId) return s;
+      return { resolvedApprovals: { ...s.resolvedApprovals, [threadId]: { ...current, leaving: true } } };
     });
+    const exit = setTimeout(() => {
+      resolvedTimers.delete(threadId);
+      set((s) => {
+        if (s.resolvedApprovals[threadId]?.rpcId !== request.rpcId) return s;
+        const { [threadId]: _gone, ...rest } = s.resolvedApprovals;
+        return { resolvedApprovals: rest };
+      });
+    }, RESOLVED_EXIT_MS);
+    resolvedTimers.set(threadId, exit);
   }, RESOLVED_APPROVAL_MS);
   resolvedTimers.set(threadId, timer);
 }
@@ -158,8 +169,9 @@ const resolvedTimers = new Map<string, ReturnType<typeof setTimeout>>();
 export async function refreshGrants(conn: AcpConnection | null = connectionFor("")): Promise<void> {
   if (!conn) return;
   try {
-    const grants = parseGrants(await conn.request(Method.permissions, {}, 10_000));
-    if (connectionFor("") === conn) set({ grants });
+    const answer = await conn.request(Method.permissions, {}, 10_000);
+    if (connectionFor("") === conn)
+      set({ grants: parseGrants(answer), browserGrants: parseBrowserGrants(answer) });
   } catch {
     // An older engine has none to list; what is known stays as it is.
   }
@@ -170,11 +182,30 @@ export async function revokeGrant(id: string): Promise<void> {
   const conn = connectionFor("");
   if (!conn) return;
   try {
-    const grants = parseGrants(await conn.request(Method.permissionsRevoke, { id }, 10_000));
-    if (connectionFor("") === conn) set({ grants });
+    const answer = await conn.request(Method.permissionsRevoke, { id }, 10_000);
+    if (connectionFor("") === conn)
+      set({ grants: parseGrants(answer), browserGrants: parseBrowserGrants(answer) });
   } catch (error) {
     toast(`Could not revoke it: ${errorText(error)}`, "error");
   }
+}
+
+/** The option id of a browser card's "Allow <host> for this thread" (engine computer_use/grants.rs). */
+const BROWSER_SITE_OPTION = "allow-site";
+
+/**
+ * Stop a thread's browser: the engine drops its site grants and closes the browser, and the
+ * browser cards still waiting are answered as declined.
+ */
+export async function stopBrowser(threadId: string): Promise<void> {
+  for (const request of get().threads[threadId]?.permissions ?? []) {
+    if (request.toolCallId.startsWith("computer-use-")) answerPermission(request, null);
+  }
+  set((s) => {
+    const { [threadId]: _gone, ...rest } = s.browserGrants;
+    return { browserGrants: rest };
+  });
+  await revokeGrant(browserGrantId(threadId));
 }
 
 /** Approve every approval the thread waits on (not questions), each with its "allow once" option. */
@@ -258,7 +289,7 @@ export function setProjectPermissionMode(
   set({ projectPermissionModes: modes });
   store(STORAGE.projectPermissionModes, JSON.stringify(modes));
   answerAllowedWaiting();
-  // The same project override Settings › Applying to › a project edits, on this machine's server,
+  // The same project override the Settings scope pill's project edits, on this machine's server,
   // so the engine resolves a thread's access through it too. Not echoed back when it came from there.
   if (!options.fromServer)
     void import("./settingsScope")
@@ -282,6 +313,7 @@ export function setPermissionMode(threadId: string | undefined, mode: Permission
   set({ permissionModes: modes });
   store(STORAGE.permissionModes, JSON.stringify(modes));
   answerWaiting(threadId);
+  syncAccess();
 }
 
 /** Drop the own access of every thread listed, so each follows its project's default again. */
@@ -309,6 +341,7 @@ function answerWaiting(threadId: string) {
 /** After a default changed: every waiting thread answers what its access now allows. */
 function answerAllowedWaiting() {
   for (const [id, thread] of Object.entries(get().threads)) if (thread.permissions.length) answerWaiting(id);
+  syncAccess();
 }
 
 /** Where a requested secret goes: a dotenv file, the thread's command environment, or both. */
@@ -334,12 +367,7 @@ export function answerSecret(request: PermissionRequest, value: string | null): 
       value === null
         ? "Declined"
         : `Secret ${request.secret.name}: ${secretTargets(request.secret).join("; ")}`;
-    set((s) => ({
-      resolvedApprovals: {
-        ...s.resolvedApprovals,
-        [request.sessionId]: { rpcId: request.rpcId, text, at: Date.now(), allowed: value !== null },
-      },
-    }));
+    settleLine(request, text, value !== null);
   }
   return answered;
 }

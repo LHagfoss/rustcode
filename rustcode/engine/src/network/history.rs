@@ -418,6 +418,8 @@ fn to_messages_with_scope(
     instructions: RequestInstructions<'_>,
     scope: RequestHistoryScope,
 ) -> Vec<serde_json::Value> {
+    let view = crate::harness::handoff::builtin::request_view(history);
+    let history: &[ChatMessage] = &view;
     let mut messages = vec![serde_json::json!({
         "role": "system",
         "content": instructions.base,
@@ -509,10 +511,18 @@ fn to_messages_with_scope(
         .flat_map(|(index, calls)| calls.iter().map(|call| (*index, call.id.clone())))
         .collect();
 
+    let stale_screenshots = super::image_fallback::stale_tool_screenshots(history, &included);
     for (index, message) in history.iter().enumerate() {
         if !included.contains(&index) {
             continue;
         }
+        let without_images;
+        let message = if stale_screenshots.contains(&index) {
+            without_images = super::image_fallback::without_tool_screenshots(message);
+            &without_images
+        } else {
+            message
+        };
         if message.conversation_recap {
             continue;
         }

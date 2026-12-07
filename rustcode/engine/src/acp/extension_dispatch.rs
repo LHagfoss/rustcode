@@ -99,7 +99,7 @@ pub(super) async fn dispatch_request(
         "_rustcode/session/replay" => {
             let request: session_replay::ReplaySessionRequest = parse_params(params)?;
 
-            match session_replay::replay_session(&request.session_id) {
+            match session_replay::replay_session(&request.session_id, request.cursor) {
                 Ok(answer) => responder.respond(answer),
                 Err(error) => responder.respond_with_error(error),
             }
@@ -949,14 +949,29 @@ pub(super) async fn dispatch_request(
                 Ok(())
             })
         }
+        "_rustcode/remote/revoke_machine" => {
+            let request: revoke_machine::RevokeMachineRequest = parse_params(params)?;
+
+            connection.spawn(async move {
+                responder.respond(revoke_machine::revoke_machine(request).await)?;
+                Ok(())
+            })
+        }
         "_rustcode/remote/revoke" => {
             let server = server.clone();
             let request: remote::RemoteRevokeRequest = parse_params(params)?;
-
-            let server = server.clone();
             connection.spawn(async move {
                 responder.respond(server.remote.revoke(&request.device_id).await)?;
                 Ok(())
+            })
+        }
+        "_rustcode/remote/access" => {
+            let request: remote_access::RemoteAccessRequest = parse_params(params)?;
+            connection.spawn(async move {
+                match remote_access::set(request).await {
+                    Ok(value) => responder.respond(value),
+                    Err(error) => responder.respond_with_error(error),
+                }
             })
         }
         // Harness detection runs commands and a model listing may start
@@ -1065,17 +1080,21 @@ pub(super) async fn dispatch_request(
         "_rustcode/session/harness" => {
             let server = server.clone();
             let request: harnesses::SwitchHarnessRequest = parse_params(params)?;
-
-            let server = server.clone();
             let peer = server.clients.peer(client_id, &connection);
             connection.spawn(async move {
+                if switch_to_builtin::wanted(&request) {
+                    return match switch_to_builtin::switch(&server, request).await {
+                        Ok(value) => responder.respond(value),
+                        Err(error) => responder.respond_with_error(error),
+                    };
+                }
                 let session_id = request.session_id.clone();
                 let builtin = if harnesses::get(&server.external, &session_id)
                     .await
                     .is_some()
                 {
                     None
-                } else if crate::thread_status::is_running(&session_id) {
+                } else if crate::threads::status::is_running(&session_id) {
                     return responder.respond_with_error(
                         agent_client_protocol::Error::invalid_params()
                             .data("stop the running turn before switching harness"),
@@ -1347,9 +1366,9 @@ pub(super) async fn dispatch_request(
                 })
         }
         "_rustcode/session/pin" => {
-            let request: crate::thread_status::PinRequest = parse_params(params)?;
+            let request: crate::threads::status::PinRequest = parse_params(params)?;
 
-            match crate::thread_status::set_pinned(&request.session_id, request.pinned) {
+            match crate::threads::status::set_pinned(&request.session_id, request.pinned) {
                 Ok(()) => responder.respond(serde_json::json!({})),
                 Err(message) => responder.respond_with_error(
                     agent_client_protocol::Error::invalid_params().data(message),
@@ -1413,9 +1432,9 @@ pub(super) async fn dispatch_request(
             })
         }
         "_rustcode/session/snooze" => {
-            let request: crate::thread_status::SnoozeRequest = parse_params(params)?;
+            let request: crate::threads::status::SnoozeRequest = parse_params(params)?;
 
-            match crate::thread_status::set_snoozed(&request.session_id, request.until) {
+            match crate::threads::status::set_snoozed(&request.session_id, request.until) {
                 Ok(()) => responder.respond(serde_json::json!({})),
                 Err(message) => responder.respond_with_error(
                     agent_client_protocol::Error::invalid_params().data(message),
@@ -1423,9 +1442,9 @@ pub(super) async fn dispatch_request(
             }
         }
         "_rustcode/session/title" => {
-            let request: crate::thread_status::SetTitleRequest = parse_params(params)?;
+            let request: crate::threads::status::SetTitleRequest = parse_params(params)?;
 
-            match crate::thread_status::set_title(&request) {
+            match crate::threads::status::set_title(&request) {
                 Ok(answer) => responder.respond(answer),
                 Err(message) => responder.respond_with_error(
                     agent_client_protocol::Error::invalid_params().data(message),
@@ -1433,9 +1452,9 @@ pub(super) async fn dispatch_request(
             }
         }
         "_rustcode/session/status" => {
-            let request: crate::thread_status::SetStatusRequest = parse_params(params)?;
+            let request: crate::threads::status::SetStatusRequest = parse_params(params)?;
 
-            match crate::thread_status::set(&request.session_id, &request.status) {
+            match crate::threads::status::set(&request.session_id, &request.status) {
                 Ok(()) => responder.respond(serde_json::json!({})),
                 Err(message) => responder.respond_with_error(
                     agent_client_protocol::Error::invalid_params().data(message),
@@ -1443,11 +1462,11 @@ pub(super) async fn dispatch_request(
             }
         }
         "_rustcode/threads/search" => {
-            let request: crate::thread_index::SearchRequest = parse_params(params)?;
+            let request: crate::threads::index::SearchRequest = parse_params(params)?;
 
             connection.spawn(async move {
                 let answer = tokio::task::spawn_blocking(move || {
-                    crate::thread_index::answer_search(&request)
+                    crate::threads::index::answer_search(&request)
                 })
                 .await;
                 match answer {
@@ -1535,7 +1554,7 @@ pub(super) async fn dispatch_request(
             let request: PullsRequest = parse_params(params)?;
 
             connection.spawn(async move {
-                let listed = crate::pull_requests::list(
+                let listed = crate::pull::requests::list(
                     &request.cwd,
                     request.state.as_deref().unwrap_or("open"),
                     request.search.as_deref(),
@@ -1553,7 +1572,7 @@ pub(super) async fn dispatch_request(
             let request: PullViewRequest = parse_params(params)?;
 
             connection.spawn(async move {
-                let viewed = crate::pull_requests::view(&request.cwd, request.number).await;
+                let viewed = crate::pull::requests::view(&request.cwd, request.number).await;
                 responder.respond(match viewed {
                     Ok(pull) => serde_json::json!({ "pull": pull }),
                     Err(error) => serde_json::json!({ "error": error }),
@@ -1566,7 +1585,7 @@ pub(super) async fn dispatch_request(
 
             connection.spawn(async move {
                 let prepared =
-                    crate::pull_requests::prepare_branch(&request.cwd, request.number).await;
+                    crate::pull::requests::prepare_branch(&request.cwd, request.number).await;
                 responder.respond(match prepared {
                     Ok(branch) => serde_json::json!({ "branch": branch }),
                     Err(error) => serde_json::json!({ "error": error }),
@@ -1579,7 +1598,7 @@ pub(super) async fn dispatch_request(
 
             connection.spawn(async move {
                     if let Some(number) = request.number {
-                        let answer = match crate::pull_requests::by_number(&request.cwd, number).await {
+                        let answer = match crate::pull::requests::by_number(&request.cwd, number).await {
                             Ok(Some(pull)) => serde_json::json!({ "branch": pull.branch.clone(), "pull": pull }),
                             Ok(None) => serde_json::json!({
                                 "branch": null,
@@ -1599,7 +1618,7 @@ pub(super) async fn dispatch_request(
                         None => {
                             let cwd = request.cwd.clone();
                             match tokio::task::spawn_blocking(move || {
-                                crate::pull_requests::current_branch(&cwd)
+                                crate::pull::requests::current_branch(&cwd)
                             })
                             .await
                             {
@@ -1620,7 +1639,7 @@ pub(super) async fn dispatch_request(
                             "error": { "code": "not_a_repository", "message": "the folder is not on a git branch" }
                         }));
                     };
-                    let answer = match crate::pull_requests::for_branch(&request.cwd, &branch).await {
+                    let answer = match crate::pull::requests::for_branch(&request.cwd, &branch).await {
                         Ok(pull) => serde_json::json!({ "branch": branch, "pull": pull }),
                         Err(error) => serde_json::json!({ "branch": branch, "error": error }),
                     };
@@ -1631,7 +1650,7 @@ pub(super) async fn dispatch_request(
         "_rustcode/pulls/merge/cancel" => {
             let request: PullMergeCancelRequest = parse_params(params)?;
 
-            let cancelled = crate::pull_requests::cancel_merge(&request.merge_id);
+            let cancelled = crate::pull::requests::cancel_merge(&request.merge_id);
             responder.respond(serde_json::json!({ "cancelled": cancelled }))
         }
         "_rustcode/pulls/merge" => {
@@ -1642,17 +1661,17 @@ pub(super) async fn dispatch_request(
             let cancel = request
                 .merge_id
                 .as_deref()
-                .map(crate::pull_requests::register_merge)
+                .map(crate::pull::requests::register_merge)
                 .unwrap_or_default();
             connection.spawn(async move {
-                let _tracked = crate::pull_requests::MergeGuard(request.merge_id.clone());
+                let _tracked = crate::pull::requests::MergeGuard(request.merge_id.clone());
                 let wait = std::time::Duration::from_millis(
                     request
                         .timeout_ms
-                        .unwrap_or(crate::pull_requests::MAX_MERGE_WAIT_SECS * 1000)
+                        .unwrap_or(crate::pull::requests::MAX_MERGE_WAIT_SECS * 1000)
                         .max(1000),
                 );
-                let answer = match crate::pull_requests::merge_branch_when_green(
+                let answer = match crate::pull::requests::merge_branch_when_green(
                     &request.cwd,
                     request.number,
                     request.branch.clone(),
@@ -1666,7 +1685,7 @@ pub(super) async fn dispatch_request(
                             (true, Some(session_id)) => {
                                 let number = outcome.number;
                                 tokio::task::spawn_blocking(move || {
-                                    crate::pull_watch::WatchStore::default_store()
+                                    crate::pull::watch::WatchStore::default_store()
                                         .and_then(|store| {
                                             store.claim_merge(&session_id, number).ok()
                                         })
@@ -1712,7 +1731,7 @@ pub(super) async fn dispatch_request(
             let request: PullDiffRequest = parse_params(params)?;
 
             connection.spawn(async move {
-                let diff = crate::pull_requests::diff(&request.cwd, request.number).await;
+                let diff = crate::pull::requests::diff(&request.cwd, request.number).await;
                 responder.respond(match diff {
                     Ok(diff) => serde_json::to_value(diff).unwrap_or_default(),
                     Err(error) => serde_json::json!({ "error": error }),
@@ -1724,7 +1743,7 @@ pub(super) async fn dispatch_request(
             let request: PullReferencesRequest = parse_params(params)?;
 
             connection.spawn(async move {
-                let read = crate::pull_requests::references(&request.cwd).await;
+                let read = crate::pull::requests::references(&request.cwd).await;
                 responder.respond(match read {
                     Ok(references) => serde_json::json!({ "references": references }),
                     Err(error) => serde_json::json!({ "error": error }),
@@ -1736,7 +1755,7 @@ pub(super) async fn dispatch_request(
             let request: PullThreadRequest = parse_params(params)?;
 
             connection.spawn(async move {
-                let done = crate::pull_requests::act_on_thread(
+                let done = crate::pull::requests::act_on_thread(
                     &request.cwd,
                     &request.repository,
                     request.number,
@@ -1754,14 +1773,14 @@ pub(super) async fn dispatch_request(
             let request: PullReviewRequest = parse_params(params)?;
 
             connection.spawn(async move {
-                let posted = match crate::pull_requests::review_payload(
+                let posted = match crate::pull::requests::review_payload(
                     &request.commit_id,
                     &request.event,
                     &request.body,
                     &request.comments,
                 ) {
                     Ok(payload) => {
-                        crate::pull_requests::post_review(
+                        crate::pull::requests::post_review(
                             &request.cwd,
                             &request.repository,
                             request.number,
@@ -1785,11 +1804,11 @@ pub(super) async fn dispatch_request(
                 .clients
                 .subscribe(client_id, clients::Topic::PullWatches);
             start_pull_watching(&server.clients);
-            let Some(store) = crate::pull_watch::WatchStore::default_store() else {
+            let Some(store) = crate::pull::watch::WatchStore::default_store() else {
                 return responder.respond(serde_json::json!({ "error": { "code": "failed", "message": "No config directory" } }));
             };
             let started = if request.link {
-                match crate::pull_requests::watch_view_on(
+                match crate::pull::requests::watch_view_on(
                     &request.cwd,
                     &request.repo,
                     request.number,
@@ -1816,7 +1835,7 @@ pub(super) async fn dispatch_request(
                 )
             };
             responder.respond(match started {
-                Ok(watch) => serde_json::json!({ "watch": watch }),
+                Ok(watch) => crate::pull::auto_merge::linked(watch),
                 Err(message) => {
                     serde_json::json!({ "error": { "code": "failed", "message": message } })
                 }
@@ -1825,7 +1844,7 @@ pub(super) async fn dispatch_request(
         "_rustcode/pulls/watch/stop" => {
             let request: PullWatchStopRequest = parse_params(params)?;
 
-            let stopped = crate::pull_watch::WatchStore::default_store()
+            let stopped = crate::pull::watch::WatchStore::default_store()
                 .and_then(|store| {
                     store
                         .stop(&request.session_id, request.number, request.remove)
@@ -1845,7 +1864,7 @@ pub(super) async fn dispatch_request(
             start_pull_watching(&server.clients);
             if let (Some(number), Some(session_id)) = (request.take, request.session_id.as_deref())
             {
-                let taken = crate::pull_watch::WatchStore::default_store()
+                let taken = crate::pull::watch::WatchStore::default_store()
                     .map(|store| store.take(session_id, number))
                     .transpose();
                 return responder.respond(match taken {
@@ -1877,8 +1896,24 @@ pub(super) async fn dispatch_request(
         }
         "_rustcode/workflows/resume" => {
             let request: workflows::WorkflowResumeRequest = parse_params(params)?;
-
-            responder.respond(workflows::resume(request))
+            let host = workflows::host(&server.clients, client_id, &request.session_id);
+            responder.respond(workflows::resume(request, host))
+        }
+        "_rustcode/workflows/saved" => {
+            let request: workflows::WorkflowSavedRequest = parse_params(params)?;
+            responder.respond(workflows::saved(&request))
+        }
+        "_rustcode/workflows/start" => {
+            let request: workflows::WorkflowStartRequest = parse_params(params)?;
+            match workflows::start(request) {
+                Ok(value) => responder.respond(value),
+                Err(error) => responder.respond_with_error(error),
+            }
+        }
+        "_rustcode/workflows/retry" => {
+            let request: workflows::WorkflowRetryRequest = parse_params(params)?;
+            let host = workflows::host(&server.clients, client_id, &request.session_id);
+            responder.respond(workflows::retry(request, host))
         }
         "_rustcode/workflows/wake" => {
             let request: workflows::WorkflowWakeRequest = parse_params(params)?;
@@ -1958,12 +1993,6 @@ pub(super) async fn dispatch_request(
             crate::connections::cancel_github_login();
             responder.respond(serde_json::Value::Null)
         }
-        _ => {
-            *unhandled = Some(agent_client_protocol::Dispatch::Request(
-                agent_client_protocol::UntypedMessage { method, params },
-                responder,
-            ));
-            Ok(())
-        }
+        _ => worktree_scripts::dispatch(method, params, responder, connection, unhandled),
     }
 }

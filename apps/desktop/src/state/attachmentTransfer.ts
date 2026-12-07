@@ -78,6 +78,7 @@ export async function readImage(
   path: string,
   /** The thread whose reply names the picture: the engine then serves one in its folders too. */
   sessionId?: string,
+  outside = false,
 ): Promise<{ mimeType: string; bytes: Uint8Array }> {
   const parts: Uint8Array[] = [];
   let offset = 0;
@@ -85,7 +86,7 @@ export async function readImage(
   for (let guard = 0; guard < 64; guard += 1) {
     const answer = await request(
       ATTACHMENT_READ,
-      { path, offset, ...(sessionId ? { sessionId } : {}) },
+      { path, offset, ...(sessionId ? { sessionId } : {}), ...(outside ? { outside } : {}) },
       30_000,
     );
     const data = field(answer, "data");

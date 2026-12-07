@@ -18,9 +18,9 @@ import { type Checkpoint, checkpointsByTurn } from "../acp/v2";
 import { observeSize } from "../lib/resize";
 import { flyInFromComposer, takesFlight } from "../lib/sendFlight";
 import { hasTimeline } from "../lib/trace";
+import { useSettledState } from "../lib/useSettledState";
 import { checkpointsByMessage } from "../state/attempts";
 import { type Branch, branchesOf } from "../state/branches";
-import { statusReply } from "../state/delegateStatus";
 import {
   collapseNotices,
   collapseRepeats,
@@ -37,6 +37,7 @@ import {
   turnChangeLine,
   turnFoldKey,
   turnItemsByEnd,
+  writingRow,
 } from "../state/fold";
 import { selectOption } from "../state/harness";
 import type { Link } from "../state/orchestration";
@@ -61,6 +62,7 @@ import {
   newDayMessages,
   noticeLine,
   type QueuedPrompt,
+  retriedStarts,
   splitSubagentSteps,
   startedLinks,
   subagentOf,
@@ -82,11 +84,11 @@ import { ArrowDown, ChevronDown, ChevronUp, RotateCw, Search, X } from "./icons"
 import { PlanCard } from "./PlanCard";
 import { cx, noTextHelpers } from "./primitives";
 import { LeavingQueuedRow, QueuedMessageRow, ResumeQueueRow } from "./QueuedMessages";
+import { QuoteSelection } from "./QuoteSelection";
 import {
   AssistantRow,
   CompletionCard,
   HandoffRow,
-  LiveActivityRow,
   NoticeRow,
   QuestionRow,
   SwitchRow,
@@ -105,7 +107,9 @@ import { useStuckFold } from "./StuckFold";
 import { plainPreview, type RailNode, TimelineRail, type Turn, turnTitle } from "./TimelineRail";
 import { TurnChanges } from "./TurnChanges";
 import { TurnTrace } from "./TurnTrace";
-import { estimatedRowHeight, rowGap } from "./transcriptHeight";
+import { paintMatches, searchable, selecting } from "./transcriptFind";
+import { estimatedRowHeight, flowRow, rowGap } from "./transcriptHeight";
+import { useNow, useTurnSettle } from "./transcriptTiming";
 import { UpdatesRow } from "./UpdatesRow";
 
 export { estimatedRowHeight, rowGap } from "./transcriptHeight";
@@ -116,17 +120,13 @@ export type Row = {
   /** How many of the same automatic message this row stands for (`collapseRepeats`). */
   repeats?: number;
   /** The running turn's header; on the moment it ends, `done` holds its check. */
-  working?: { done?: boolean; elapsedMs?: number };
+  working?: { done?: boolean; elapsedMs?: number; awaitingApproval?: boolean };
   /** Two or more subagents in a row, shown as one. */
   agents?: { items: Extract<TranscriptItem, { kind: "tool" }>[]; open: boolean };
   /** The threads a run of `start_session` calls started, shown as one row or card. */
   threads?: { links: Link[]; open: boolean };
   /** A fork or side chat opened from this thread: its lifecycle line (state/branches.ts). */
   branch?: Branch;
-  /** The running turn's foot: what it does now, when no row of its own shows it. */
-  activity?: string;
-  /** The turn ended while the foot was the live line: it settles on a check. */
-  activityDone?: boolean;
   /** The thread's background work, when no turn of its own runs (state/waiting.ts). */
   waiting?: Waiting;
   /** A request from a thread below this one, at the foot (state/pending.ts). */
@@ -193,42 +193,6 @@ function rememberSize(key: string, size: number) {
 // A finished turn's summary never changes: computed once per footer row, not per streamed chunk.
 const completionCache = new WeakMap<TranscriptItem, TurnCompletion | null>();
 
-function useNow(active: boolean) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    if (!active) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [active]);
-  return now;
-}
-
-/** How long the finished turn's live header holds its check before the fold replaces it. */
-const TURN_SETTLE_MS = 400;
-
-/**
- * The turn that just completed: its footer's id, for a moment after `running` falls and a new
- * footer appears, so its live header can settle on a check instead of vanishing. A thread switch,
- * the next turn, or a stop that added no footer clears it.
- */
-function useTurnSettle(threadId: string, running: boolean, endId: string | undefined): string | undefined {
-  const [settling, setSettling] = useState<string | undefined>(undefined);
-  const before = useRef({ threadId, running, endId });
-  useLayoutEffect(() => {
-    const previous = before.current;
-    before.current = { threadId, running, endId };
-    if (previous.threadId !== threadId || running) {
-      setSettling(undefined);
-      return;
-    }
-    if (!previous.running || !endId || endId === previous.endId) return;
-    setSettling(endId);
-    const timer = setTimeout(() => setSettling(undefined), TURN_SETTLE_MS);
-    return () => clearTimeout(timer);
-  }, [threadId, running, endId]);
-  return settling;
-}
-
 /**
  * The height a row starts at, before it is measured. `hidden` rows (a turn footer that renders
  * nothing) take no room: nothing mounts to measure them, so an estimate above zero would push every
@@ -276,57 +240,6 @@ export function queueRows(thread: ThreadState, links: readonly Link[]): Row[] {
   return out;
 }
 
-/** Whether the reader has text marked: following the stream would scroll it away. */
-function selecting(): boolean {
-  const s = window.getSelection();
-  return !!s && s.rangeCount > 0 && !s.isCollapsed;
-}
-
-function searchable(item: TranscriptItem): string {
-  switch (item.kind) {
-    case "user":
-    case "assistant":
-    case "thought":
-    case "notice":
-      return item.text;
-    case "status":
-      return statusReply(item.rows);
-    case "question":
-      return `${item.header ?? ""} ${item.text} ${item.answer}`;
-    case "tool":
-      return `${item.title} ${item.summary ?? ""} ${item.detail ?? ""} ${item.output ?? ""}`;
-    default:
-      return "";
-  }
-}
-
-/** Marks every visible occurrence of `query` with the CSS highlight `rc-find` (current one: `rc-find-current`). */
-function paintMatches(root: HTMLElement | null, query: string, current: HTMLElement | null) {
-  const highlights = (globalThis.CSS as unknown as { highlights?: Map<string, unknown> })?.highlights;
-  const HighlightCtor = (globalThis as unknown as { Highlight?: new (...r: Range[]) => unknown }).Highlight;
-  if (!highlights || !HighlightCtor) return;
-  highlights.delete("rc-find");
-  highlights.delete("rc-find-current");
-  if (!root || !query) return;
-  const all: Range[] = [];
-  const mine: Range[] = [];
-  const needle = query.toLowerCase();
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const text = node.nodeValue?.toLowerCase() ?? "";
-    let at = text.indexOf(needle);
-    while (at >= 0) {
-      const range = document.createRange();
-      range.setStart(node, at);
-      range.setEnd(node, at + needle.length);
-      (current?.contains(node) ? mine : all).push(range);
-      at = text.indexOf(needle, at + needle.length);
-    }
-  }
-  highlights.set("rc-find", new HighlightCtor(...all));
-  highlights.set("rc-find-current", new HighlightCtor(...mine));
-}
-
 /**
  * Rows ride left with the composer when the details card needs the lane's end.
  * The `translate` property, not `transform`: a row's own rise-in animation
@@ -364,8 +277,6 @@ const TurnFooter = memo(function TurnFooter({
   reply,
   completion,
   checkpoint,
-  items,
-  model,
   latest,
 }: {
   item: Extract<TranscriptItem, { kind: "turnEnd" }>;
@@ -375,8 +286,6 @@ const TurnFooter = memo(function TurnFooter({
   reply?: string;
   completion?: TurnCompletion;
   checkpoint?: Checkpoint;
-  items?: TranscriptItem[];
-  model?: string;
   latest?: boolean;
 }) {
   return (
@@ -389,7 +298,6 @@ const TurnFooter = memo(function TurnFooter({
       reply={reply}
       completion={completion}
       changes={checkpoint ? <TurnChanges threadId={threadId} checkpoint={checkpoint} /> : undefined}
-      trace={hasTimeline(item) ? <TurnTrace end={item} items={items} model={model} /> : undefined}
     />
   );
 });
@@ -413,7 +321,7 @@ export function Transcript({
   const scrollRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
-  const [showLatest, setShowLatest] = useState(false);
+  const [showLatest, setShowLatest] = useSettledState(false);
   // A paired engine can keep running a prompt this window did not send.
   const remoteBusy = useApp((s) => threadIsRemote(thread.id) && engineBusy(statusOf(s, thread.id)));
   const runningHere = isRunning(thread);
@@ -445,10 +353,11 @@ export function Transcript({
     return (searching ? ALL_OPEN : open).has(turnFoldKey(end.id)) ? undefined : end;
   }, [settlingId, running, thread.items, searching, open]);
   // A subagent's steps fold into its own row instead of filling the thread.
-  const { items: visible, steps: subagentSteps } = useMemo(
-    () => splitSubagentSteps(thread.items),
-    [thread.items],
-  );
+  const { items: visible, steps: subagentSteps } = useMemo(() => {
+    const split = splitSubagentSteps(thread.items);
+    const retried = retriedStarts(split.items);
+    return retried.size ? { ...split, items: split.items.filter((item) => !retried.has(item.id)) } : split;
+  }, [thread.items]);
   // The threads this one started, by the call that started them (its book of links).
   const links = useApp((s) => s.links.links);
   // No turn runs, but the threads it started or messaged still work: not finished, not working.
@@ -471,7 +380,7 @@ export function Transcript({
   // skips a streamed chunk (state/fold.ts keepUnchangedRows).
   const drawnRows = useRef<Row[]>([]);
   const showTools = useApp((s) => s.showToolCalls);
-  const recapOpen = useApp((s) => !peek && s.chatRecaps && s.chatRecap?.threadId === thread.id);
+  const recapOpen = useApp((s) => !peek && s.chatRecaps && !!s.recaps[thread.id]);
   // The messages that open a day keep their time in view: where a long thread's days begin.
   const newDays = useMemo(() => newDayMessages(visible), [visible]);
   const rows = useMemo<Row[]>(() => {
@@ -569,23 +478,12 @@ export function Transcript({
       }
       out.splice(at, 0, {
         key: "working",
-        working: { done: !running, elapsedMs: settleEnd?.elapsedMs },
+        working: {
+          done: !running,
+          elapsedMs: settleEnd?.elapsedMs,
+          awaitingApproval: thread.permissions.length > 0,
+        },
       });
-      // The foot says what it does now unless the last row already does (a call
-      // or thought still running, a reply streaming).
-      const last = out.filter((row) => row.item?.kind !== "turnEnd").at(-1)?.item;
-      const shows =
-        (last?.kind === "tool" && (last.status === "in_progress" || last.status === "pending")) ||
-        (last?.kind === "thought" && !last.done) ||
-        last?.kind === "assistant";
-      // With an approval waiting, the turn is not working: the row that asks is the foot.
-      const activity = workingLabel(visible);
-      if (!shows && !waiting && !(settleEnd && activity === "Working"))
-        out.push({
-          key: "activity",
-          activity,
-          activityDone: !!settleEnd,
-        });
     } else if (wait) out.push({ key: "waiting", waiting: wait });
     // What a thread below this one asks sits at the foot with the waiting line, oldest first; the
     // first one that can take the keyboard does, so a key never answers another thread's card too.
@@ -732,35 +630,13 @@ export function Transcript({
     return new Set(footerChangeTurns(ends, { last: lastEnd, folded }));
   }, [thread.items, lastEnd, foldedEnds, rows]);
 
-  // An older turn with steps draws its change line as the last row inside its own fold, so it
-  // appears only when that turn is opened.
-  const foldChanges = useMemo(() => {
-    const map = new Map<number, ReactNode>();
-    const ends = foldEnds(rows);
-    for (const item of thread.items) {
-      if (item.kind !== "turnEnd" || footerLines.has(item.id)) continue;
-      const at = ends[turnFoldKey(item.id)];
-      const line = changeLines[item.id];
-      if (at === undefined || !line) continue;
-      map.set(at, <ChangeLine threadId={thread.id} line={line} />);
-    }
-    return map;
-  }, [rows, thread.items, changeLines, footerLines, thread.id]);
-
-  // Those turns' lines as their footer's props: the completion card, else the checkpoint chip.
-  const footerLineOf = (id: string): { completion?: TurnCompletion; checkpoint?: Checkpoint } => {
-    const line = footerLines.has(id) ? changeLines[id] : undefined;
-    if (!line) return {};
-    return line.kind === "completion" ? { completion: line.completion } : { checkpoint: line.checkpoint };
-  };
-
   // The thread's model names its Trace's model calls (state/thread.ts TurnUsage).
   const model = useMemo(
     () => modelName(selectOption(thread.configOptions, "model")?.current),
     [thread.configOptions],
   );
 
-  // Each finished turn's own rows, for its Trace chip: everything since the
+  // Each finished turn's own rows, for its Trace: everything since the
   // turn before it, so a wake turn (which has no message of its own) comes out
   // whole. The trace keeps only what falls between its start and its end.
   // A finished turn keeps its array, so its memoised footer skips a streamed chunk.
@@ -769,6 +645,39 @@ export function Transcript({
     drawnTurnItems.current = turnItemsByEnd(thread.items, drawnTurnItems.current, running);
     return drawnTurnItems.current;
   }, [thread.items, running]);
+
+  // An older turn with steps draws its change line and its Trace as the last row inside its own
+  // fold, so they appear only when that turn is opened.
+  const foldChanges = useMemo(() => {
+    const map = new Map<number, ReactNode>();
+    const ends = foldEnds(rows);
+    for (const item of thread.items) {
+      if (item.kind !== "turnEnd") continue;
+      const at = ends[turnFoldKey(item.id)];
+      const line = footerLines.has(item.id) ? undefined : changeLines[item.id];
+      const traced = hasTimeline(item);
+      if (at === undefined || (!line && !traced)) continue;
+      map.set(
+        at,
+        <>
+          {line && <ChangeLine threadId={thread.id} line={line} />}
+          {traced && (
+            <div className="flex h-6 items-center">
+              <TurnTrace end={item} items={turnItems[item.id]} model={model} />
+            </div>
+          )}
+        </>,
+      );
+    }
+    return map;
+  }, [rows, thread.items, changeLines, footerLines, thread.id, turnItems, model]);
+
+  // Those turns' lines as their footer's props: the completion card, else the checkpoint chip.
+  const footerLineOf = (id: string): { completion?: TurnCompletion; checkpoint?: Checkpoint } => {
+    const line = footerLines.has(id) ? changeLines[id] : undefined;
+    if (!line) return {};
+    return line.kind === "completion" ? { completion: line.completion } : { checkpoint: line.checkpoint };
+  };
 
   // Turn footers that render nothing at all. Nothing measures a row that never mounts, so the
   // virtualizer has to estimate no height for it, or every row below drifts by a footer.
@@ -784,7 +693,6 @@ export function Transcript({
         reply: turnReply.byEnd[item.id]?.text,
         completion: line?.kind === "completion",
         changes: line?.kind === "checkpoint",
-        trace: hasTimeline(item),
         outcome: item.outcome,
       });
       if (hidden) set.add(item.id);
@@ -954,9 +862,9 @@ export function Transcript({
     setShowLatest(false);
     virtualizer.scrollToIndex(Math.max(0, rows.length - 1), { align: "end" });
     requestAnimationFrame(toBottom);
-  }, [turns.length, thread.id, rows.length, toBottom, virtualizer]);
-  const [readTurn, setReadTurn] = useState(0);
-  const [lastOnScreen, setLastOnScreen] = useState(0);
+  }, [turns.length, thread.id, rows.length, toBottom, virtualizer, setShowLatest]);
+  const [readTurn, setReadTurn] = useSettledState(0);
+  const [lastOnScreen, setLastOnScreen] = useSettledState(0);
   // How a turn was answered, read when the minimap asks: the rail does not redraw as a reply streams.
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
@@ -1017,7 +925,7 @@ export function Transcript({
       setShowLatest(true);
       virtualizer.scrollToIndex(row, { align: "start" });
     },
-    [virtualizer],
+    [virtualizer, setShowLatest],
   );
 
   const { updateStuck, stuckHeader } = useStuckFold({
@@ -1106,9 +1014,8 @@ export function Transcript({
       f && matches.length ? { ...f, index: (f.index + delta + matches.length) % matches.length } : f,
     );
 
-  // The last row that holds a transcript item: the streaming reply is that one, whatever follows
-  // it (the live foot, an approval, the plan).
-  const lastIndex = rows.findLastIndex((r) => !!r.item);
+  // The row the harness writes into now: the one holding the last item the turn appended.
+  const writingAt = writingRow(rows, thread.items, running);
   // The first render draws no rows: the virtualizer has no scroll element yet and would pick the
   // thread's first rows. `attachScroll` then puts the view at the end, and the second render
   // (still before the first paint) draws the last rows straight away.
@@ -1146,7 +1053,7 @@ export function Transcript({
     <div className="relative min-h-0 flex-1">
       {find && (
         <div
-          style={{ top: topInset + 8, right: "calc(1.75rem + var(--rc-panel-room, 0px))" }}
+          style={{ top: topInset + 8, right: "1.75rem" }}
           className="elevated absolute z-20 flex h-[32px] items-center gap-1 rounded-full pr-1 pl-3 rc-in"
         >
           <Search size={12} className="text-fg-muted" />
@@ -1222,12 +1129,6 @@ export function Transcript({
             {items.map((v) => {
               const row = rows[v.index]!;
               const item = row.item;
-              const prev = rows[v.index - 1];
-              // A divider (a wake, a notice) already draws the line a fold header would draw again.
-              const afterDivider =
-                (prev?.item?.kind === "notice" && prev.item.tone === "info") ||
-                (prev?.item?.kind === "user" && !!prev.item.wake) ||
-                (prev?.item?.kind === "user" && !!prev.item.continued);
               // The air above the row, from the same answer its estimate reads (`rowGap`), so a row
               // mounts at the size the transcript already reserved for it.
               const turnGap = rowGap(rows, v.index);
@@ -1238,7 +1139,7 @@ export function Transcript({
                       className={cx("mx-auto w-full max-w-[var(--rc-chat-content-max-width)]", LANE_MOTION)}
                       style={{ paddingTop: turnGap }}
                     >
-                      <TurnFoldRow fold={row.fold} onToggle={toggleFold} rule={!afterDivider} />
+                      <TurnFoldRow fold={row.fold} onToggle={toggleFold} />
                     </div>
                   </div>
                 );
@@ -1338,9 +1239,8 @@ export function Transcript({
                         now={now}
                         done={row.working.done}
                         elapsedMs={row.working.elapsedMs}
+                        awaitingApproval={row.working.awaitingApproval}
                       />
-                    ) : row.activity ? (
-                      <LiveActivityRow label={row.activity} done={row.activityDone} />
                     ) : item?.kind === "user" && item.text === RESUME_TEXT ? (
                       <div className="flex items-center gap-2 text-caption text-fg-faint">
                         <span className="h-px flex-1 bg-border" />
@@ -1364,10 +1264,11 @@ export function Transcript({
                       <AssistantRow
                         item={item}
                         threadId={thread.id}
-                        streaming={running && v.index === lastIndex}
+                        streaming={v.index === writingAt}
+                        interim={flowRow(rows[v.index + 1])}
                       />
                     ) : item?.kind === "thought" ? (
-                      <ThoughtRow item={item} live={running && !item.done && v.index === lastIndex} />
+                      <ThoughtRow item={item} live={!item.done && v.index === writingAt} />
                     ) : item?.kind === "tool" && (subagentOf(item) || subagentSteps.has(item.id)) ? (
                       <SubagentRow
                         item={item}
@@ -1394,8 +1295,6 @@ export function Transcript({
                         threadId={thread.id}
                         reply={turnReply.byEnd[item.id]?.text}
                         {...footerLineOf(item.id)}
-                        items={turnItems[item.id]}
-                        model={model}
                         latest={item.id === latestEndId && !!turnReply.byEnd[item.id]?.text}
                       />
                     ) : null}
@@ -1428,6 +1327,7 @@ export function Transcript({
         ) : null}
       </div>
       {stuckHeader}
+      {!peek && <QuoteSelection container={scrollRef} />}
       <TimelineRail
         turns={turns}
         current={railCurrent}
@@ -1455,15 +1355,15 @@ export function Transcript({
         className={cx(
           // The strip of threads above the composer and this pill are one surface (index.css
           // `.rc-glass-overlay`), so what floats over the transcript reads as one glass. It sits a
-          // gap above everything the stack holds (`bottomInset`), centred in the lane clear of the
-          // right panel (`rc-lane-center`), and above the composer's drawer when that opens up over
+          // gap above everything the stack holds (`bottomInset`), centred in the lane
+          // (`rc-lane-center`), and above the composer's drawer when that opens up over
           // the transcript (`--rc-composer-float`, set by ui/Composer.tsx).
           "rc-glass-overlay rc-lane-center absolute z-30 flex h-[30px] -translate-x-1/2 items-center gap-1.5 rounded-full px-3 font-medium text-callout text-fg transition-[opacity,translate,bottom] duration-200 ease-snappy",
           showLatest ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-1 opacity-0",
         )}
         style={{
           bottom: `max(${bottomInset - 8}px, calc(var(--rc-composer-float, 0px) + 8px))`,
-          maxWidth: "min(360px, calc(100% - var(--rc-panel-room, 0px) - 32px))",
+          maxWidth: "min(360px, calc(100% - 32px))",
         }}
       >
         <ArrowDown size={13} />

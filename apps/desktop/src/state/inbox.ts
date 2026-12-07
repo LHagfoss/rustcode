@@ -10,6 +10,7 @@
 // (state/inboxDismissed.ts).
 
 import type { PermissionRequest, SessionSummary } from "../acp/types";
+import { approvalSubject, assessApproval, commandOf } from "../lib/approval";
 import { type InboxDismissals, isDismissed } from "./inboxDismissed";
 import type { Link } from "./orchestration";
 
@@ -94,7 +95,9 @@ function projectOf(read: InboxRead, id: string): string {
 /** What a request asks for, in one line. */
 export function requestDetail(request: PermissionRequest): string {
   if (request.question) return request.question.text;
-  return `Wants to ${request.title}`;
+  const command = commandOf(request);
+  if (command) return `Wants to run ${command.split("\n")[0]!.trim()}`;
+  return `Wants to ${approvalSubject(request)}`;
 }
 
 /** One request as a row, with its place in the thread's approvals. */
@@ -207,7 +210,7 @@ export function deriveInbox(read: InboxRead, now = Date.now()): InboxItem[] {
     .sort((a, b) => b.at - a.at);
 }
 
-/** Consecutive rows from one thread, under the header that names it once. */
+/** All pending rows from one thread, under the header that names it once. */
 export interface InboxGroup {
   threadId: string;
   title: string;
@@ -216,19 +219,27 @@ export interface InboxGroup {
 }
 
 /**
- * The list as it is drawn: consecutive rows from the same thread share one header
- * ("Add the login form · 2 requests"). Only consecutive ones: a row that arrives
- * later sorts above the others, and the header says whose it is again.
+ * The list as it is drawn: all rows from the same thread share one header
+ * ("Add the login form · 2 requests"), ordered by each thread's newest item so
+ * interleaved arrivals never split one thread under repeated headers.
  */
 export function groupInbox(items: readonly InboxItem[]): InboxGroup[] {
+  const byThread = new Map<string, InboxGroup>();
   const groups: InboxGroup[] = [];
   for (const item of items) {
-    const last = groups[groups.length - 1];
-    if (last && last.threadId === item.threadId) {
-      last.items.push(item);
+    const existing = byThread.get(item.threadId);
+    if (existing) {
+      existing.items.push(item);
       continue;
     }
-    groups.push({ threadId: item.threadId, title: item.title, project: item.project, items: [item] });
+    const group: InboxGroup = {
+      threadId: item.threadId,
+      title: item.title,
+      project: item.project,
+      items: [item],
+    };
+    byThread.set(item.threadId, group);
+    groups.push(group);
   }
   return groups;
 }
@@ -281,4 +292,19 @@ export function foldDecided(
  */
 export function showsNeedsYou(items: readonly InboxItem[]): boolean {
   return items.length > 0;
+}
+
+/**
+ * The approvals waiting across every thread that only read: plainly read-only tools and commands
+ * (`assessApproval` says `safe`). Questions are not approvals, and anything unknown is not safe,
+ * so "Allow read-only" never answers a call that could change something.
+ */
+export function readOnlyApprovals(items: readonly InboxItem[]): InboxItem[] {
+  return items.filter(
+    (item) =>
+      item.kind === "approval" &&
+      !!item.request &&
+      !item.request.question &&
+      assessApproval(item.request, item.project).level === "safe",
+  );
 }

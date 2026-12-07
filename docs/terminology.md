@@ -35,7 +35,11 @@ repository depends on them.
 | **Harness** | What runs a thread's turns: RustCode's built-in harness or an external coding agent such as Codex or Claude Code. Chosen when the thread starts ([harnesses.md](harnesses.md)). | The new-thread picker, onboarding, Settings; `_meta.rustcode.harness` in ACP. |
 | **Provider** | A model API the built-in harness calls (OpenAI, Anthropic, Copilot, an OpenAI-compatible server). An external harness has its own models and sign-in, not RustCode's providers. | Settings → providers, `[[providers]]` in the config. |
 | **Machine** | A computer running RustCode that this app can run threads on: this computer, or one paired over a connect code, SSH or an address. Never *environment* ([Machine](#machine)). Code, the shell and the protocol say `machine` too (`Machine`, `machines_*`, `machines.json`, `machines.rs`, `?machines=`). | Settings › Machines, the new-thread Run on selector, the Add machine dialog, `list_machines`. |
-| **Job** | An automated agent prompt run once, on a schedule, manually, or from a webhook by the scheduler daemon ([daemon.md](daemon.md)). Each run starts a fresh thread (or reuses one chosen thread) on any harness, read-only by default. | The sidebar's *Jobs* row, `rc jobs …` (aliases `loops`, `cron`), MCP tools `list_jobs`, `create_job`, `update_job`, `run_job`, `delete_job` (aliases `*_loop`). |
+| **Workflow run** | One run of a workflow script that starts worker threads and keeps its place on disk ([workflows.md](workflows.md)). | The run card in the chat, `run_workflow`, `workflow_status`. |
+| **Objective** | A goal the user gives a workflow run: what to do, the checks that say it is done, a budget. It is the run's `args`, not an object of its own ([ADR 0009](adr/0009-objectives-and-coordination.md)). | Prose and the objective workflow template. |
+| **Coordinator thread** | The thread that started a workflow run; its workers are delegates nested under it. The only thing called a coordinator. *Swarm*, *team* and *crew* are not RustCode terms. | Docs and the run card. |
+| **Loop** (formerly Job) | An automated agent prompt run once, on a schedule, manually, or from a webhook by the scheduler daemon ([daemon.md](daemon.md)). Each run starts a fresh thread (or reuses one chosen thread) on any harness, read-only by default; a fresh-thread run is given the Loop notes of earlier runs. | The sidebar's *Loops* row, `rc jobs …` (aliases `loops`, `cron`), MCP tools `list_jobs`, `create_job`, `update_job`, `run_job`, `delete_job` (aliases `*_loop`). |
+| **Needs you** | A thread that waits on the user: an approval or a question. The sidebar section, the Board column, a thread's status (Thread info, the chat's recap) all say *Needs you*; a compact sidebar row names which, *Approval* or *Question*. The transcript's working line keeps *Waiting for approval*, since it says what the agent is doing. Not *Needs input* or *Waiting on you*. | Sidebar, Board, the Thread info header, the recap card. |
 | **Plan** | The agent's task list (`todo_write`): what it proposes to do, step by step. | The task plan; never proof that a step ran. |
 
 ## Harness, provider, agent
@@ -74,6 +78,11 @@ Where both words appear today they mean the same:
 | `/session` | (unchanged command name) | Slash commands keep their names |
 | `SessionStore`, `selectedSession`, `session_id` | (unchanged) | Internal code identifiers |
 
+## To-dos
+
+Use **to-dos** for the thread’s ordered list of work items. ACP calls the list a
+`plan`. The MCP tool is `thread_todos` and the CLI command is `rc threads todos`.
+
 ## Machine
 
 A computer a thread can run on is a **machine**, in the apps, the docs, the
@@ -91,7 +100,7 @@ read until the next rename writes `machine.json`.
 
 A machine's **name** is shared across the fleet: a rename on one computer
 is stamped and reaches every paired computer, and the newest rename wins
-([Machine names and the fleet](remote.md#machine-names-and-the-fleet)).
+([Machine names and the fleet](remote/machines.md#machine-names-and-the-fleet)).
 A machine this computer only *knows of* through a paired one is **known**,
 not paired: it is listed read-only until it is paired on its own. The code says
 `fleet` (`fleet.rs`, `fleet.json`, `state/fleet.ts`).

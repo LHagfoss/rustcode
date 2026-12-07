@@ -6,12 +6,13 @@
 import { Dialog } from "radix-ui";
 import { useEffect, useMemo } from "react";
 import { agentActive, agentElapsed, type SubagentInfo, spawnedAgentId } from "../acp/rustcode";
+import { isImeEvent } from "../lib/ime";
 import { useNow } from "../lib/useNow";
 import { runningAgents, runningSubagents, typicalRun } from "../state/delegates";
 import { linksOf, resolveGrant, stateOf, stopLink, verb } from "../state/host";
 import { type GrantAsk, type Link, type LinkState, linkStatusText } from "../state/orchestration";
 import { modeLabel } from "../state/permissions";
-import { openSettings, selectThread, setView, useApp } from "../state/store";
+import { selectThread, setView, useApp } from "../state/store";
 import { formatDuration } from "../state/thread";
 import { AgentRow, SubagentRow } from "./AgentViews";
 import { GrantWhy } from "./GrantWhy";
@@ -209,7 +210,7 @@ export function GrantDialog() {
   useEffect(() => {
     if (!grant) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") resolveGrant("deny");
+      if (e.key === "Escape" && !isImeEvent(e)) resolveGrant("deny");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -238,35 +239,39 @@ export function GrantDialog() {
                 <Laptop size={12} /> On {grant.machine}, not this computer
               </span>
             )}
+            {grant.fromMachine && (
+              <span className="flex items-center gap-1.5 text-warning">
+                <Laptop size={12} /> From {grant.fromMachine}, controlling this computer
+              </span>
+            )}
+            {grant.sensitive && <span className="text-warning">Sensitive apps ask every time.</span>}
             {grant.project && (
               <span className="flex items-center gap-1.5 text-warning">
                 <GitBranch size={12} /> In another project: {grant.project}
               </span>
             )}
           </div>
-          {!grant.onceOnly && (
-            <button
-              type="button"
-              className="text-left text-callout text-accent"
-              onClick={() => {
-                resolveGrant("deny");
-                openSettings("orchestration");
-              }}
-            >
-              Named account approval settings…
-            </button>
-          )}
           <pre className="selectable m-0 max-h-[180px] overflow-auto rounded-lg bg-fill-subtle p-3 font-sans text-callout whitespace-pre-wrap">
             {grant.detail}
           </pre>
           <div className="flex flex-wrap justify-end gap-2">
             <Pill onClick={() => resolveGrant("deny")}>{starts ? "Don’t Start" : "Don’t Allow"}</Pill>
             <Pill prominent={grant.onceOnly} onClick={() => resolveGrant("once")}>
-              {grant.onceOnly ? "Create loop" : starts ? "Start" : "Allow Once"}
+              {grant.onceOnly
+                ? grant.kind === "desktop"
+                  ? "Allow Once"
+                  : "Create loop"
+                : starts
+                  ? "Start"
+                  : "Allow Once"}
             </Pill>
             {!grant.onceOnly && (
               <Pill prominent autoFocus onClick={() => resolveGrant("always")}>
-                {starts ? "Start, and Allow for This Thread" : "Allow for This Thread"}
+                {grant.kind === "desktop"
+                  ? `Allow ${grant.target} for This Thread`
+                  : starts
+                    ? "Start, and Allow for This Thread"
+                    : "Allow for This Thread"}
               </Pill>
             )}
           </div>

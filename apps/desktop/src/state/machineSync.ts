@@ -6,6 +6,7 @@ import type { AcpConnection } from "../acp/jsonrpc";
 import { byActivity, type SessionSummary } from "../acp/types";
 import { type ThreadStatus, V2Method } from "../acp/v2";
 import { changesFor, type OutboxChange, pendingStatus, removeChange, resolveChange } from "./machineOutbox";
+import { useMachines } from "./machines";
 import {
   type AppState,
   connectionForThread,
@@ -20,6 +21,7 @@ import {
 } from "./store";
 import { splitThreadKey, threadKey } from "./threadKeys";
 import { isTombstoned, keptUnlisted } from "./threadListGuards";
+import { isPrimaryWindow } from "./windowRole";
 
 // Read through `useApp` at call time: store.ts imports this module, so `useApp` is not defined yet
 // while this one loads.
@@ -122,7 +124,7 @@ export async function flushMachineOutbox(
   conn: AcpConnection,
   rows: readonly SessionSummary[],
 ): Promise<void> {
-  if (flushingOutbox.has(host) || !changesFor(host).length) return;
+  if (!isPrimaryWindow() || flushingOutbox.has(host) || !changesFor(host).length) return;
   const byId = new Map(rows.map((row) => [row.id, row]));
   let overridden = 0;
   const toSend: OutboxChange[] = [];
@@ -187,7 +189,6 @@ export async function flushMachineOutbox(
  * the change stops covering it, until the machine's next list says the same.
  */
 async function keepSent(host: string, sessionId: string, change: OutboxChange): Promise<void> {
-  const { useMachines } = await import("./machines");
   useMachines.setState((state) => {
     const rows = state.sessions[host];
     if (!rows?.some((row) => row.id === sessionId)) return {};

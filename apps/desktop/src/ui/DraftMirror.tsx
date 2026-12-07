@@ -11,6 +11,15 @@ const styles = {
   code: "rounded-xs bg-fill-strong [box-decoration-break:clone]",
 } as const;
 
+/**
+ * A token's pill. The padding is paid back by an equal negative margin, so the pill gets air
+ * around its text while every character stays where the field's own transparent text puts it.
+ */
+const PILL = "-mx-[0.25em] rounded-sm px-[0.25em] py-[0.1em] [box-decoration-break:clone]";
+
+/** A whole fence, one block behind its lines: its line break after is the block's own edge. */
+const codeBlock = "block rounded-sm bg-fill-strong";
+
 const markdown = new RegExp(
   [
     /(?<code>^ {0,3}(?<fence>`{3,}|~{3,})[^\n]*(?:\n[\s\S]*?(?:^ {0,3}\k<fence>[ \t]*$|(?![\s\S]))))/.source,
@@ -63,6 +72,20 @@ function HeadingPreview({ source, label, level }: { source: string; label: strin
   );
 }
 
+function fenceRuns(block: string) {
+  const open = block.indexOf("\n");
+  if (open < 0) return <span className={styles.marker}>{block}</span>;
+  const close = /\n {0,3}(?:`{3,}|~{3,})[ \t]*$/.exec(block);
+  const bodyEnd = close && close.index >= open ? close.index : block.length;
+  return (
+    <>
+      <span className={styles.marker}>{block.slice(0, open)}</span>
+      {block.slice(open, bodyEnd)}
+      {bodyEnd < block.length && <span className={styles.marker}>{block.slice(bodyEnd)}</span>}
+    </>
+  );
+}
+
 export function listContinuation(text: string, start: number, end: number) {
   if (start !== end || (start < text.length && text[start] !== "\n")) return null;
   const lineStart = text.lastIndexOf("\n", start - 1) + 1;
@@ -99,11 +122,7 @@ export function draftMirror(
       return (
         <span
           key={start}
-          className={
-            part.url
-              ? "rounded-xs bg-accent/15 text-accent [box-decoration-break:clone]"
-              : "rounded-xs bg-fill-strong [box-decoration-break:clone]"
-          }
+          className={part.url ? `${PILL} bg-accent/15 text-accent` : `${PILL} bg-fill-strong`}
         >
           {value}
         </span>
@@ -140,6 +159,15 @@ export function draftMirror(
           cursor = to;
           continue;
         }
+      }
+      if (kind === "code" && from === match.index && to === end) {
+        runs.push(
+          <span key={from} className={codeBlock}>
+            {fenceRuns(text.slice(from, to))}
+          </span>,
+        );
+        cursor = to < offset && text[to] === "\n" ? to + 1 : to;
+        continue;
       }
       runs.push(
         <span key={from} className={styles[kind ?? "code"]}>

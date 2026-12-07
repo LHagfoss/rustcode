@@ -6,14 +6,8 @@
 // dropped notification missed. One card per item in the window's
 // bottom-right corner, like a device asking to connect.
 
-import { useEffect, useMemo } from "react";
-import {
-  answerOutsideCall,
-  forgetOutside,
-  OUTSIDE_POLL_MS,
-  refreshOutside,
-  useOutside,
-} from "../state/outside";
+import { useMemo } from "react";
+import { answerOutsideCall, useOutside } from "../state/outside";
 import { useScopeMachines } from "../state/settingsScope";
 import { useApp } from "../state/store";
 import { LOCAL_HOST } from "../state/threadKeys";
@@ -23,32 +17,12 @@ import { Action } from "./settingsKit";
 /** At most this many cards at once. */
 const SHOWN = 3;
 
-/** Without anything waiting, machines are asked rarely: they say when something starts. */
-const IDLE_POLL_MS = 30_000;
-
 export function OutsideApprovals() {
-  const engine = useApp((s) => s.engine.phase);
   const machines = useScopeMachines();
   const byHost = useOutside((s) => s.byHost);
   // Settings › Outside agents shows the same items in place; the corner would repeat them.
   const onPage = useApp((s) => s.settings === "outside");
   const online = useMemo(() => machines.filter((m) => m.online), [machines]);
-  const hosts = online.map((m) => m.host).join("\u0000");
-  const waiting = Object.values(byHost).some((s) => s.pending.length > 0 || s.signIns.length > 0);
-
-  useEffect(() => {
-    if (engine !== "ready") return;
-    const list = hosts.split("\u0000");
-    for (const host of Object.keys(useOutside.getState().byHost)) {
-      if (!list.includes(host)) forgetOutside(host);
-    }
-    const ask = () => {
-      for (const host of list) void refreshOutside(host);
-    };
-    ask();
-    const timer = setInterval(ask, waiting ? OUTSIDE_POLL_MS : IDLE_POLL_MS);
-    return () => clearInterval(timer);
-  }, [engine, hosts, waiting]);
 
   const names = new Map(online.map((m) => [m.host, m.name]));
   const cards = Object.entries(byHost).flatMap(([host, status]) => {

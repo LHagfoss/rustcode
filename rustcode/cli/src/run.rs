@@ -226,6 +226,11 @@ async fn run_remote_command(
             )
             .await?
         }
+        RemoteCommands::Relay {
+            bind,
+            port,
+            advertise,
+        } => rustcode::remote_relay::serve(&config_dir, bind, *port, advertise.as_deref()).await?,
         RemoteCommands::Pair => {
             let (_, _, config) = rustcode::config::load_config();
             let launcher = rustcode::remote_gateway::owner_client::Launcher {
@@ -255,15 +260,18 @@ async fn run_remote_command(
         RemoteCommands::Devices { json, command } => {
             if let Some(command) = command {
                 use crate::cli::RemoteDeviceCommands;
-                let (device, allow) = match command {
-                    RemoteDeviceCommands::Allow { device } => (device, true),
-                    RemoteDeviceCommands::Deny { device } => (device, false),
+                use rustcode::remote_gateway::access::Access;
+                let (device, level) = match command {
+                    RemoteDeviceCommands::Allow { device, access } => {
+                        (device, Access::parse(access).unwrap_or(Access::Full))
+                    }
+                    RemoteDeviceCommands::Deny { device } => (device, Access::None),
                 };
-                lifecycle.set_acp(device, allow).await?;
-                println!(
-                    "ACP access {} for {device}.",
-                    if allow { "allowed" } else { "denied" }
-                );
+                lifecycle.set_access(device, level).await?;
+                match level {
+                    Access::None => println!("ACP access denied for {device}."),
+                    level => println!("ACP access allowed for {device}: {}.", level.name()),
+                }
                 return Ok(());
             }
             let devices = lifecycle.devices()?;
@@ -396,7 +404,7 @@ fn run_storage_command(
                 eprintln!("Configuration directory is unavailable.");
                 std::process::exit(1);
             };
-            let status = rustcode::storage_migrations::status(&config_dir);
+            let status = rustcode::storage::migrations::status(&config_dir);
             if *json {
                 println!("{}", serde_json::to_string_pretty(&status)?);
             } else {
@@ -408,7 +416,7 @@ fn run_storage_command(
                 eprintln!("Configuration directory is unavailable.");
                 std::process::exit(1);
             };
-            let usage = rustcode::storage_report::usage(&config_dir);
+            let usage = rustcode::storage::report::usage(&config_dir);
             if *json {
                 println!("{}", serde_json::to_string_pretty(&usage)?);
             } else {
@@ -420,11 +428,11 @@ fn run_storage_command(
                 eprintln!("Configuration directory is unavailable.");
                 std::process::exit(1);
             };
-            let plan = rustcode::storage_cleanup::plan(
+            let plan = rustcode::storage::cleanup::plan(
                 &config_dir,
-                rustcode::storage_cleanup::Policy::default(),
+                rustcode::storage::cleanup::Policy::default(),
             );
-            let result = apply.then(|| rustcode::storage_cleanup::apply(&plan));
+            let result = apply.then(|| rustcode::storage::cleanup::apply(&plan));
             if *json {
                 println!(
                     "{}",
@@ -450,14 +458,19 @@ fn run_storage_command(
 /// With `prices`, an opt-in estimate (#3934) is added next to, never into,
 /// the reported cost.
 fn run_pull_request_usage_command(
+    since: Option<&str>,
     json: bool,
     prices: Option<&std::path::Path>,
 ) -> Result<(), String> {
+    let since = match since {
+        Some(value) => Some(rustcode::data_store::parse_since(value)?),
+        None => None,
+    };
     let prices = prices
         .map(crate::price_estimate::PriceTable::load)
         .transpose()?;
     rustcode::data_store::ensure_ready()?;
-    let mut answer = rustcode::data_store::pull_request_outcomes()?;
+    let mut answer = rustcode::data_store::pull_request_outcomes_since(since.as_deref())?;
     let priced = prices
         .as_ref()
         .map(|table| table.annotate(&mut answer.rows));
@@ -465,8 +478,8 @@ fn run_pull_request_usage_command(
         let mut body = serde_json::json!({ "rows": answer.rows });
         if let (Some(table), Some(priced)) = (&prices, priced) {
             body["estimate"] = serde_json::json!({
-                "source": table.source,
-                "as_of": table.as_of,
+                "source": table.source(),
+                "as_of": table.as_of(),
                 "models_priced": priced,
                 "note": "RustCode's estimate from this price file, not a cost the harness reported",
             });
@@ -524,13 +537,17 @@ fn run_pull_request_usage_command(
             cells
         })
         .collect();
-    println!("RustCode usage · linked pull requests per harness and model");
+    if let Some(day) = since.as_deref() {
+        println!("RustCode usage · linked pull requests per harness and model · since {day}");
+    } else {
+        println!("RustCode usage · linked pull requests per harness and model");
+    }
     println!("Cost is reported by the harness, blank when it reports none.");
     match &prices {
         Some(table) => println!(
             "Estimated cost (~$) is RustCode's estimate from {}, prices as of {}; it is not what the harness reported. A model the file does not price shows —.\n",
-            table.source.trim(),
-            table.as_of.trim()
+            table.source().trim(),
+            table.as_of().trim()
         ),
         None => println!(
             "RustCode does not price requests; pass --prices <file> for a labelled estimate.\n"
@@ -564,8 +581,12 @@ fn run_usage_command(since: Option<&str>, json: bool) -> Result<(), String> {
         None => None,
     };
     rustcode::data_store::ensure_ready()?;
-    let answer =
-        rustcode::data_store::usage(since.as_deref(), rustcode::data_store::GroupBy::Model, None)?;
+    let answer = rustcode::data_store::usage(
+        since.as_deref(),
+        rustcode::data_store::GroupBy::Model,
+        None,
+        0,
+    )?;
     let rows = answer
         .get("rows")
         .and_then(serde_json::Value::as_array)
@@ -958,6 +979,9 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         return Ok(());
     }
+    if let Some(crate::cli::Commands::Agent(command)) = cli_args.command.as_ref() {
+        std::process::exit(crate::agent_command::run(command).await);
+    }
     if let Some(crate::cli::Commands::McpConnect { token }) = cli_args.command.as_ref() {
         let token = token
             .clone()
@@ -989,7 +1013,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    rustcode::storage_migrations::run_at_startup();
+    rustcode::storage::migrations::run_at_startup();
     if heals_service_at_start(cli_args.command.as_ref()) {
         rustcode::service::server_service::heal_at_startup();
     }
@@ -999,10 +1023,13 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         json,
         pull_requests,
         prices,
+        limits,
     }) = cli_args.command.as_ref()
     {
-        let result = if *pull_requests {
-            run_pull_request_usage_command(*json, prices.as_deref())
+        let result = if *limits {
+            crate::usage_limits::run_limits_command(*json).await
+        } else if *pull_requests {
+            run_pull_request_usage_command(since.as_deref(), *json, prices.as_deref())
         } else {
             run_usage_command(since.as_deref(), *json)
         };
@@ -1124,6 +1151,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     rustcode::logger::rotate_if_oversized();
     rustcode::logger::install_panic_hook();
+    rustcode::sessions::report_history_write_failures();
     hydrate_shell_provider_keys();
 
     if cli_args.init || matches!(cli_args.command.as_ref(), Some(crate::cli::Commands::Init)) {
@@ -1149,6 +1177,12 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     if let Some(crate::cli::Commands::Sessions { command }) = cli_args.command.as_ref() {
         match command {
+            Some(crate::cli::SessionCommands::Todos { id, set }) => {
+                if let Err(error) = crate::thread_todos_command::run(id, set.as_deref()) {
+                    eprintln!("{error}");
+                    std::process::exit(1);
+                }
+            }
             Some(crate::cli::SessionCommands::Export { id, out }) => {
                 run_session_export(id.as_deref(), out.as_deref());
             }
@@ -1176,14 +1210,17 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     std::process::exit(1);
                 }
             }
-            Some(crate::cli::SessionCommands::Settle { ids }) => {
-                run_sessions_set_status(ids, ThreadStatusChange::Settle);
+            Some(crate::cli::SessionCommands::Settle { ids, self_thread }) => {
+                run_sessions_set_status(&with_self(ids, *self_thread), ThreadStatusChange::Settle);
             }
-            Some(crate::cli::SessionCommands::Unsettle { ids }) => {
-                run_sessions_set_status(ids, ThreadStatusChange::Unsettle);
+            Some(crate::cli::SessionCommands::Unsettle { ids, self_thread }) => {
+                run_sessions_set_status(
+                    &with_self(ids, *self_thread),
+                    ThreadStatusChange::Unsettle,
+                );
             }
-            Some(crate::cli::SessionCommands::Review { ids }) => {
-                run_sessions_set_status(ids, ThreadStatusChange::Review);
+            Some(crate::cli::SessionCommands::Review { ids, self_thread }) => {
+                run_sessions_set_status(&with_self(ids, *self_thread), ThreadStatusChange::Review);
             }
             Some(
                 command @ (crate::cli::SessionCommands::Move { .. }
@@ -1197,8 +1234,18 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     std::process::exit(1);
                 }
             }
-            Some(crate::cli::SessionCommands::List { all }) => {
-                run_sessions_list(*all || cli_args.all);
+            Some(crate::cli::SessionCommands::List {
+                all,
+                limit,
+                json,
+                fields,
+            }) => {
+                run_sessions_list(
+                    *all || cli_args.all,
+                    *limit,
+                    *json || fields.is_some(),
+                    fields.as_deref(),
+                );
             }
             Some(crate::cli::SessionCommands::Search {
                 query,
@@ -1209,10 +1256,19 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 run_sessions_search(query, *all || cli_args.all, *limit, *json);
             }
             Some(crate::cli::SessionCommands::Path { id }) => {
-                match rustcode::sessions::get_active_session_dir(id) {
+                let raw = id.as_deref().unwrap_or("self");
+                let saved = rustcode::sessions::session_ids();
+                let resolved = match resolve_thread_id(raw, &saved) {
+                    Ok(id) => id,
+                    Err(message) => {
+                        eprintln!("{message}");
+                        std::process::exit(1);
+                    }
+                };
+                match rustcode::sessions::get_active_session_dir(&resolved) {
                     Some(dir) if dir.is_dir() => println!("{}", dir.display()),
                     Some(_) => {
-                        eprintln!("No saved thread with id `{id}`.");
+                        eprintln!("No saved thread with id `{resolved}`.");
                         std::process::exit(1);
                     }
                     None => {
@@ -1221,11 +1277,22 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
             }
+            Some(crate::cli::SessionCommands::Agent(command)) => {
+                std::process::exit(crate::thread_agent_command::run(command).await);
+            }
             None => {
-                run_sessions_list(cli_args.all);
+                run_sessions_list(cli_args.all, 50, false, None);
             }
         }
         return Ok(());
+    }
+
+    if let Some(crate::cli::Commands::Status { json }) = cli_args.command.as_ref() {
+        std::process::exit(crate::status_command::run(*json));
+    }
+
+    if let Some(crate::cli::Commands::Feedback(args)) = cli_args.command.as_ref() {
+        std::process::exit(crate::feedback_command::run(args));
     }
 
     if let Some(crate::cli::Commands::Doctor { fix }) = cli_args.command.as_ref() {
@@ -1272,14 +1339,14 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         && let Some(op) = crate::manage_command::mcp_op(command)
     {
         if let Err(error) = crate::manage_command::capability(op, false).await {
-            eprintln!("rustcode mcp: {error}");
+            eprintln!("rc mcp: {error}");
             std::process::exit(1);
         }
         return Ok(());
     }
     if let Some(crate::cli::Commands::Mcp { command }) = cli_args.command.as_ref() {
         if let Err(error) = run_mcp_command(command, &std::env::current_dir()?) {
-            eprintln!("rustcode mcp: {error}");
+            eprintln!("rc mcp: {error}");
             std::process::exit(1);
         }
         return Ok(());
@@ -1395,6 +1462,12 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 println!(
                     "Sync repository setup complete! You can now run `rc config sync` anytime."
                 );
+            }
+            crate::cli::SyncAction::From(args) => {
+                if let Err(error) = crate::sync_from::run(&args).await {
+                    eprintln!("Sync from {} failed: {error:#}", args.machine);
+                    std::process::exit(1);
+                }
             }
             crate::cli::SyncAction::PullThenPush => {
                 println!(
@@ -1605,12 +1678,35 @@ fn run_sessions_set_status(ids: &[String], change: ThreadStatusChange) {
     }
 }
 
-/// A thread id, or a unique prefix of one, resolved against the saved threads.
+fn with_self(ids: &[String], self_thread: bool) -> Vec<String> {
+    let mut out = ids.to_vec();
+    if self_thread {
+        out.push("self".to_owned());
+    }
+    out
+}
+
+/// A thread id, `self`/`@self`, or a unique prefix of one, resolved against the saved threads.
 pub(crate) fn resolve_thread_id(raw: &str, saved: &[String]) -> Result<String, String> {
-    let wanted = raw.trim();
-    if wanted.is_empty() {
+    let raw_trimmed = raw.trim();
+    if raw_trimmed.is_empty() {
         return Err("A thread id is required.".to_owned());
     }
+    let expanded = if matches!(raw_trimmed, "self" | "@self") {
+        std::env::var(rustcode::cli_bridge::THREAD_ENV)
+            .ok()
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| {
+                format!(
+                    "`{raw_trimmed}` requires {} to be set (run from a RustCode thread shell).",
+                    rustcode::cli_bridge::THREAD_ENV
+                )
+            })?
+    } else {
+        raw_trimmed.to_owned()
+    };
+    let wanted = expanded.as_str();
     if let Some(id) = saved.iter().find(|id| id.as_str() == wanted) {
         return Ok(id.clone());
     }
@@ -1642,14 +1738,53 @@ pub(crate) fn resolve_thread_id(raw: &str, saved: &[String]) -> Result<String, S
     }
 }
 
-fn run_sessions_list(show_all: bool) {
-    const LIMIT: usize = 50;
+fn filter_thread_fields(row: serde_json::Value, fields: Option<&[String]>) -> serde_json::Value {
+    let Some(fields) = fields else {
+        return row;
+    };
+    let Some(map) = row.as_object() else {
+        return row;
+    };
+    let mut filtered = serde_json::Map::new();
+    for field in fields {
+        let key = field.trim();
+        if let Some(value) = map.get(key) {
+            filtered.insert(key.to_owned(), value.clone());
+        }
+    }
+    serde_json::Value::Object(filtered)
+}
+
+fn run_sessions_list(show_all: bool, limit: usize, json_output: bool, fields: Option<&[String]>) {
     let scope = if show_all {
         rustcode::sessions::SessionScope::All
     } else {
         rustcode::sessions::SessionScope::for_current_dir()
     };
-    let (sessions, truncated) = rustcode::sessions::list_sessions_in_scope(LIMIT, &scope);
+    let (sessions, truncated) = rustcode::sessions::list_sessions_in_scope(limit, &scope);
+    if json_output {
+        let rows: Vec<serde_json::Value> = sessions
+            .iter()
+            .map(|meta| {
+                let id = rustcode::sessions::session_id_from_path(&meta.path).unwrap_or_default();
+                let status = rustcode::sessions::session_status(&id);
+                let row = serde_json::json!({
+                    "id": id,
+                    "title": meta.title,
+                    "status": status,
+                    "messages": meta.message_count,
+                    "when": meta.when,
+                    "cwd": meta.workspace_cwd.as_ref().map(|cwd| cwd.display().to_string()),
+                });
+                filter_thread_fields(row, fields)
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&rows).unwrap_or_else(|_| "[]".to_owned())
+        );
+        return;
+    }
     if sessions.is_empty() {
         println!("No saved threads found.");
         return;
@@ -1674,7 +1809,7 @@ fn run_sessions_list(show_all: bool) {
         }
     }
     if truncated {
-        eprintln!("Showing the {LIMIT} most recent threads; use --all to see every workspace.");
+        eprintln!("Showing the {limit} most recent threads; use --all to see every workspace.");
     }
 }
 

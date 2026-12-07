@@ -207,6 +207,43 @@ never dials that machine in the clear. A long connect code (`rustcode://connect/
 carries the same `tls_fingerprint`. A client that ignores the field keeps
 plain WebSocket, as before. See `docs/remote-security.md` › Direct TLS.
 
+### Sealed connections
+
+A gateway that lists `sealed` in its `described` capabilities seals a
+connection end to end when the device asks, without TLS: for a client whose
+WebSocket cannot pin a certificate (the phone app) and for frames a relay
+copies. The pairing QR code and every `described` frame carry `sealed_key`,
+the gateway's static X25519 public key as unpadded base64url. Trust the QR
+code's key; a key first learnt from `described` is trusted on first use.
+
+The device's first frame is the initiator's first message of
+`Noise_NK_25519_ChaChaPoly_SHA256` (Noise revision 34), prologue
+`rustcode-remote-sealed-v1`, empty payload:
+
+```json
+{"type":"seal","protocol":"Noise_NK_25519_ChaChaPoly_SHA256","message":"<base64url>"}
+```
+
+The gateway answers with the responder's message, empty payload:
+
+```json
+{"type":"sealed","message":"<base64url>"}
+```
+
+From then on every text frame either way is the unpadded base64url of one
+Noise transport message (the initiator sends with the first key of `Split`).
+Its plaintext is the UTF-8 frame the plain protocol would carry, so
+`describe`, `pair`, `authenticate` and every session frame follow unchanged.
+Pings, pongs and close frames are not sealed; a binary frame or a frame that
+fails to authenticate closes the connection. Transport messages are not
+capped at 65535 bytes; the WebSocket frame carries the length. A handshake to
+another key is answered with an `invalid_frame` error and closed: the device
+holds another install's key and must pair again.
+
+The gateway keeps its key in `remote/sealed.json` (owner-only). The cacophony
+test vector for this protocol name is in `rustcode/engine/src/remote_gateway/noise.rs`;
+an implementation that matches it interoperates.
+
 ### Device keys
 
 A gateway that lists `key_auth` in its `described` capabilities lets a device
@@ -245,10 +282,22 @@ used again, and a signature cannot, because it is good for one socket only.
   have not registered a key. An older gateway ignores `public_key`, sends no
   `challenge`, and a device keeps its token there.
 
+### Ending a pairing from the device
+
+An authenticated device may send `{"type": "unpair"}` to end its own pairing.
+The gateway revokes the device record the socket signed in as (the frame names
+no device, so a device can end only its own), closes every connection of that
+record with the bare `error` frame `revoked`, and refuses its tokens and key
+from then on. As a first frame it is refused with `invalid_frame`. A gateway
+older than `unpair` does not answer it with `revoked`; a client that sees no
+`revoked` within its timeout must assume the pairing still stands.
+
 ### Rotating tokens, no expiry
 
 A device that names `"capabilities": ["token_rotation"]` in `pair` gets no
-static token and no `expires_at`: its pairing lasts until it is revoked. The
+static token and no `expires_at`: its pairing lasts until it is revoked or
+goes unused for the host's idle limit (90 days by default), after which
+`authenticate` answers `unauthorized` and the device pairs again. The
 host hands it a **refresh token**, which every reconnect replaces, and a
 short-lived **access token**, which reconnects inside its 15 minutes without
 replacing anything. A client that does not name the capability keeps the
@@ -322,7 +371,7 @@ reconnect <15m  → authenticate {device_id, access_token: A2}
 The pairing QR code encodes this JSON, as one line:
 
 ```json
-{"protocol_version": 1, "address": "100.92.13.44:17879", "gateway_id": "…", "credential": "…", "host_name": "studio", "alternates": ["192.168.1.20:17879"]}
+{"protocol_version": 1, "address": "100.92.13.44:17879", "gateway_id": "…", "credential": "…", "host_name": "studio", "alternates": ["192.168.1.20:17879"], "sealed_key": "…", "relay": "rustcode-relay://relay.example.com:17880"}
 ```
 
 `address` is `host:port` to dial. `host_name` is optional and cut to 24
@@ -336,6 +385,43 @@ pair with the same `credential` on the first that connects. Every address
 reaches the same gateway, so `gateway_id` is the same whichever answered.
 It is absent when the gateway listens on one specific address, and a client
 that does not know it ignores it.
+
+`relay` is optional: `rustcode-relay://host:port` of the relay the machine is
+registered with when the code was made. A device that reaches neither
+`address` nor an alternate dials the relay's HTTP entry (below) with
+`gateway_id` as the machine id. It is absent while the machine has no relay.
+
+### Through a relay
+
+A machine registered with a relay (`docs/adr/0013-machine-relay-and-nat-traversal.md`)
+is reachable on the relay's port with plain HTTP/1.1 and WebSocket, so a
+client with only `fetch` and `WebSocket` (React Native) can use it:
+
+1. `GET http://host:port/v1/challenge` answers `200` with
+   `{"challenge": "<base64url>", "relay_id": "<relay id>"}`. A challenge is
+   good for one dial within 30 seconds.
+2. Open a WebSocket to
+   `ws://host:port/v1/dial?machine=<gateway_id>&key=<public key>&challenge=<challenge>&signature=<signature>`.
+   `key` is the device's paired Ed25519 public key and `signature` the
+   signature of the bytes below, each unpadded base64url (as in Device keys).
+   Send the `Origin` header the gateway accepts (`rustcode-mobile://app`).
+3. The relay checks the signature, spends the challenge, asks the machine for
+   a pipe and writes the request head into it unchanged. The machine's
+   gateway answers the upgrade itself; from there the WebSocket runs end to
+   end and the relay copies bytes it cannot read.
+
+The signed bytes are, each followed by one zero byte:
+`rustcode-relay-v1`, `client`, the `relay_id`, the `challenge`, the machine
+id. A refusal before the upgrade is a plain HTTP status with
+`{"code": "…", "message": "…"}`: `400 bad_request`, `401 unauthorized`
+(a bad signature, or a challenge that is unknown, spent or expired), `403
+not_allowed` (the machine has not paired this key), `404 machine_offline`,
+`503 busy`, `504 timeout` (the machine opened no pipe in time).
+
+A connection through a relay must be sealed: its first frame is a seal hello
+to the QR code's `sealed_key` (Sealed connections), or it runs TLS pinned to
+the gateway's certificate. A plaintext first frame is answered with an
+`invalid_frame` error and closed, so no token crosses the relay readable.
 
 ### The bare `error` frame
 

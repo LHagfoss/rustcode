@@ -23,8 +23,8 @@ import { readImage } from "../state/attachmentTransfer";
 import { connectionForThread, useApp } from "../state/store";
 import { isRemoteThread, splitThreadKey } from "../state/threadKeys";
 import { CircleAlert, ImageOff } from "./icons";
-import { openLightbox } from "./Lightbox";
-import { cx, Pill } from "./primitives";
+import { openChatLightbox, openLightbox, picturesAttr } from "./Lightbox";
+import { Pill } from "./primitives";
 
 // ---------------------------------------------------------------- pictures
 
@@ -52,7 +52,7 @@ function remoteThread(): string | null {
 }
 
 function pictureKey(path: string, roots: string[]): string {
-  return `${remoteThread() ?? ""}\0${roots.join("\0")}\0${path}`;
+  return `${useApp.getState().selectedId ?? ""}\0${roots.join("\0")}\0${path}`;
 }
 
 function bytesUrl(mimeType: string, bytes: Uint8Array): string {
@@ -64,13 +64,14 @@ function bytesUrl(mimeType: string, bytes: Uint8Array): string {
 }
 
 /** A picture on the paired machine a thread runs on, read by that machine's engine. */
-async function remotePicture(thread: string, path: string): Promise<string> {
+async function remotePicture(thread: string, path: string, outside = false): Promise<string> {
   const conn = connectionForThread(thread);
   if (!conn) throw new Error("The computer this thread runs on is not connected.");
   const { mimeType, bytes } = await readImage(
     (method, params, timeout) => conn.request(method, params, timeout),
     path,
     splitThreadKey(thread).id,
+    outside,
   ).catch((e: unknown) => {
     // The engine says why in the error's data ("No such picture.", "outside the thread's folders…").
     const reason =
@@ -96,22 +97,24 @@ async function decode(url: string): Promise<Picture> {
   return { url, width: img.naturalWidth, height: img.naturalHeight };
 }
 
-function loadPicture(path: string, roots: string[]): Promise<Picture> {
+function loadPicture(path: string, roots: string[], outside = false): Promise<Picture> {
   const key = pictureKey(path, roots);
   let hit = pictures.get(key);
   if (!hit) {
     const remote = remoteThread();
     const local = useApp.getState().selectedId;
     const url = remote
-      ? remotePicture(remote, path)
-      : threadImage(path, roots)
+      ? remotePicture(remote, path, outside)
+      : threadImage(path, roots, outside)
           .then((f) => `data:${f.mimeType};base64,${f.data}`)
           .catch((e: unknown) => {
             // The engine also knows the folder the thread's harness keeps its own output in
             // (Antigravity's session folder), which the shell's folders do not cover.
             const reason = e instanceof Error ? e.message : String(e);
-            if (!local || !/^Outside the thread/.test(reason)) throw e;
-            return remotePicture(local, path);
+            if (outside || !local || !/^Outside the thread/.test(reason)) throw e;
+            return remotePicture(local, path).catch(() => {
+              throw e;
+            });
           });
     hit = url.then(decode).then((picture) => {
       decoded.set(key, picture);
@@ -153,7 +156,19 @@ export function picturePath(src: string): string | null {
 }
 
 /** A failed picture remains actionable, including when its file has disappeared. */
-export function BlockedImage({ path, reason, remote }: { path: string; reason: string; remote?: boolean }) {
+export function BlockedImage({
+  path,
+  reason,
+  remote,
+  onShow,
+  showing,
+}: {
+  path: string;
+  reason: string;
+  remote?: boolean;
+  onShow?: () => void;
+  showing?: boolean;
+}) {
   const reveal =
     appPlatform() === "windows"
       ? "Reveal in Explorer"
@@ -169,6 +184,11 @@ export function BlockedImage({ path, reason, remote }: { path: string; reason: s
       <span className="min-w-0 truncate text-fg-faint" title={reason}>
         {reason.split("\n")[0]}
       </span>
+      {onShow && (
+        <Pill size="sm" onClick={onShow} disabled={showing}>
+          {showing ? "Loading…" : "Show image"}
+        </Pill>
+      )}
       {/* A paired machine's file is not on this computer to open or reveal. */}
       {!remote && (
         <span className="flex shrink-0 items-center">
@@ -220,11 +240,37 @@ export function MarkdownImage({ src, alt }: { src?: string; alt?: string }) {
       live = false;
     };
   }, [path]);
-  const picture = state.picture;
+  const [approval, setApproval] = useState<{ key: string; picture?: Picture; error?: string }>();
+  const roots = threadRoots();
+  const key = path ? pictureKey(path, roots) : "";
+  const currentApproval = approval?.key === key ? approval : undefined;
+  const picture = currentApproval?.picture ?? state.picture;
   const url = direct ?? picture?.url;
-  if (state.error && path) {
-    const actionPath = isAbsolute(path) || path.startsWith("~/") ? path : join(threadRoots()[0] ?? "", path);
-    return <BlockedImage path={actionPath} reason={state.error} remote={!!remoteThread()} />;
+  if (!url && state.error && path) {
+    const actionPath = isAbsolute(path) || path.startsWith("~/") ? path : join(roots[0] ?? "", path);
+    const show = /^Outside the thread/.test(state.error)
+      ? () => {
+          setApproval({ key });
+          void loadPicture(path, roots, true).then(
+            (picture) => setApproval((pending) => (pending?.key === key ? { key, picture } : pending)),
+            (error: unknown) =>
+              setApproval((pending) =>
+                pending?.key === key
+                  ? { key, error: error instanceof Error ? error.message : String(error) }
+                  : pending,
+              ),
+          );
+        }
+      : undefined;
+    return (
+      <BlockedImage
+        path={actionPath}
+        reason={currentApproval?.error ?? state.error}
+        remote={!!remoteThread()}
+        onShow={show}
+        showing={!!currentApproval && !currentApproval.error}
+      />
+    );
   }
   if (!url) {
     if (!state.error && !src) return null;
@@ -249,7 +295,8 @@ export function MarkdownImage({ src, alt }: { src?: string; alt?: string }) {
   return (
     <button
       type="button"
-      onClick={() => openLightbox([{ src: url, alt: alt ?? "" }])}
+      {...picturesAttr([{ src: url, alt: alt ?? "" }])}
+      onClick={(e) => openChatLightbox(e.currentTarget, [{ src: url, alt: alt ?? "" }])}
       className="block max-w-full cursor-pointer rounded-xl"
       aria-label={alt ? `Open picture: ${alt}` : "Open picture"}
     >
@@ -323,7 +370,12 @@ function renderDiagram(code: string, key: string): Promise<string> {
   const cacheKey = `${key}\0${code}`;
   let hit = diagrams.get(cacheKey);
   if (!hit) {
-    mermaidLoad ??= import("mermaid").then((m) => m.default);
+    mermaidLoad ??= import("mermaid").then(({ default: mermaid }) => {
+      mermaid.registerIconPacks([
+        { name: "rc", loader: () => import("./mermaidIcons").then((m) => m.mermaidIcons) },
+      ]);
+      return mermaid;
+    });
     hit = mermaidLoad.then(async (mermaid) => {
       themeMermaid(mermaid, key);
       const { svg } = await mermaid.render(`rc-mermaid-${++renders}`, code);
@@ -337,16 +389,6 @@ function renderDiagram(code: string, key: string): Promise<string> {
 }
 
 /** A ```mermaid block: the diagram, or its code (with why) when it is too big or does not parse. */
-/** The smallest a diagram is drawn, against its own width, before its box scrolls instead. */
-const MERMAID_MIN_SCALE = 0.6;
-
-/** A rendered diagram's own width, from its viewBox. */
-export function svgWidth(svg: string): number | undefined {
-  const match = /<svg\b[^>]*\bviewBox="\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)/.exec(svg);
-  const width = match ? Number(match[1]) : Number.NaN;
-  return Number.isFinite(width) && width > 0 ? width : undefined;
-}
-
 export function MermaidBlock({ code, fallback }: { code: string; fallback: React.ReactNode }) {
   const themeKey = useApp((s) => `${s.theme}/${s.themeActive}/${s.themes ? 1 : 0}`);
   const [state, setState] = useState<{ svg?: string; error?: string; code?: string }>({});
@@ -383,11 +425,6 @@ export function MermaidBlock({ code, fallback }: { code: string; fallback: React
     );
   }
   const svg = state.svg;
-  // A wide diagram (a long left-to-right flow) used to shrink to the column until its
-  // labels were unreadable. It shrinks to at most 60% of its own width, then scrolls
-  // sideways in its box; a click still opens it whole in the lightbox.
-  const natural = svgWidth(svg);
-  const floor = natural ? `${Math.round(natural * MERMAID_MIN_SCALE)}px` : undefined;
   return (
     <button
       type="button"
@@ -395,10 +432,7 @@ export function MermaidBlock({ code, fallback }: { code: string; fallback: React
         openLightbox([{ src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, alt: "Diagram" }])
       }
       aria-label="Open diagram"
-      className={cx(
-        "rc-mermaid block max-h-[520px] w-full cursor-pointer overflow-auto rounded-lg bg-code-bg p-3 text-left",
-      )}
-      style={floor ? ({ "--mm-floor": floor } as CSSProperties) : undefined}
+      className="rc-mermaid block w-full min-w-0 cursor-zoom-in rounded-lg bg-code-bg p-3 text-left"
       // Mermaid's own output, rendered with securityLevel "strict" (no scripts, no click handlers).
       // biome-ignore lint/security/noDangerouslySetInnerHtml: sanitized by mermaid in strict mode
       dangerouslySetInnerHTML={{ __html: svg }}

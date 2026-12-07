@@ -287,6 +287,36 @@ describe("one row per model", () => {
     expect(modelDisplayName({ value: "luna", name: " GPT  6 Luna " })).toBe("GPT 6 Luna");
   });
 
+  test("a name does not repeat its provider", () => {
+    expect(
+      modelDisplayName({
+        value: "lithosai/deepseek-ai/DeepSeek-V4.1-Flash-ultra",
+        name: "DeepSeek V4.1 Flash Ultra (Lithos)",
+      }),
+    ).toBe("DeepSeek V4.1 Flash Ultra");
+    expect(modelDisplayName({ value: "colab-a100/inkling-2-mini", name: "Inkling 2 Mini (Colab G4)" })).toBe(
+      "Inkling 2 Mini (Colab G4)",
+    );
+    expect(
+      modelDisplayName({
+        value: "colab-qwen/inkling-2-mini-abliterated",
+        name: "colab-qwen/Inkling 2 Mini abliterated (Colab G4)",
+      }),
+    ).toBe("Inkling 2 Mini abliterated (Colab G4)");
+  });
+
+  test("the same model through two providers is told apart by the provider beside it", () => {
+    const models = dedupeModels([
+      model("colab-qwen/inkling-2-mini-abliterated", "colab-qwen/Inkling 2 Mini abliterated (Colab G4)"),
+      model("colab-a100/inkling-2-mini-abliterated", "colab-a100/Inkling 2 Mini abliterated (Colab G4)"),
+    ]);
+    expect(models.map((row) => modelDisplayName(row))).toEqual([
+      "Inkling 2 Mini abliterated (Colab G4)",
+      "Inkling 2 Mini abliterated (Colab G4)",
+    ]);
+    expect([...repeatedModelNames(models)]).toEqual(["inkling 2 mini abliterated (colab g4)"]);
+  });
+
   test("one name under two providers is two models, both listed", () => {
     // Pi and OpenCode list `provider/model`: the same model through two providers is two picks.
     const rows = dedupeModels([
@@ -456,6 +486,6 @@ describe("model picker navigation", () => {
     expect(movePickerIndex(2, 1, 3)).toBe(2);
     expect(pillLabel("Sonnet 5.5")).toBe("Sonnet 5.5");
     expect(pillLabel(null)).toBe("Model");
-    expect(pillLabel("claude-sonnet-5-5-long", true)).toBe("claude-sonnet…");
+    expect(pillLabel("tokmax-lhagfoss/Inkling 2 Mini")).toBe("Inkling 2 Mini");
   });
 });

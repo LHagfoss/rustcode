@@ -50,11 +50,16 @@ pub const GATEWAY_CAPABILITY_MACHINE_CODES: &str = "machine_codes";
 /// token. See [`super::device_key`].
 pub const GATEWAY_CAPABILITY_KEY_AUTH: &str = "key_auth";
 
+/// What a gateway lists when it takes a `seal` first frame and seals the
+/// connection end to end (see [`super::sealed`]).
+pub const GATEWAY_CAPABILITY_SEALED: &str = "sealed";
+
 /// Everything a `described` frame lists, in that order.
-pub const GATEWAY_CAPABILITIES: [&str; 3] = [
+pub const GATEWAY_CAPABILITIES: [&str; 4] = [
     GATEWAY_CAPABILITY_DESCRIBE,
     GATEWAY_CAPABILITY_MACHINE_CODES,
     GATEWAY_CAPABILITY_KEY_AUTH,
+    GATEWAY_CAPABILITY_SEALED,
 ];
 
 /// A pairing credential, manual code or device token. Serializes as a plain
@@ -221,6 +226,8 @@ pub enum HandshakeRequest {
     /// just received, so the host may retire the token before it. Only valid
     /// on an authenticated connection, never as a first frame.
     TokenAck(TokenAck),
+    /// End this device's own pairing, after authenticating: the host revokes the record the socket signed in as and closes it with `revoked`.
+    Unpair,
 }
 
 /// The body of a `token_ack` frame: which rotation the device stored.
@@ -247,6 +254,8 @@ pub enum SessionControl {
     NotAControl,
     /// The device acknowledged a rotation.
     TokenAck(TokenAck),
+    /// The device asked to end its own pairing.
+    Unpair,
     /// A frame tagged `token_ack` that does not carry what one must.
     Malformed,
 }
@@ -254,6 +263,14 @@ pub enum SessionControl {
 /// Read a frame that may be a `token_ack`. Only a frame whose tag says so is
 /// parsed, so the session path stays a pass-through.
 pub fn session_control(text: &str) -> SessionControl {
+    if text.contains("\"unpair\"")
+        && matches!(
+            serde_json::from_str::<HandshakeRequest>(text),
+            Ok(HandshakeRequest::Unpair)
+        )
+    {
+        return SessionControl::Unpair;
+    }
     if !text.contains("\"token_ack\"") {
         return SessionControl::NotAControl;
     }
@@ -317,7 +334,10 @@ impl HandshakeRequest {
             Self::Pair { wire_names, .. } | Self::Authenticate { wire_names, .. } => {
                 wire_names.as_deref() == Some(WIRE_NAMES_THREAD)
             }
-            Self::Describe { .. } | Self::ConnectRequest { .. } | Self::TokenAck(_) => false,
+            Self::Describe { .. }
+            | Self::ConnectRequest { .. }
+            | Self::TokenAck(_)
+            | Self::Unpair => false,
         }
     }
 
@@ -327,7 +347,10 @@ impl HandshakeRequest {
             Self::Pair { capabilities, .. } | Self::Authenticate { capabilities, .. } => {
                 capabilities
             }
-            Self::Describe { .. } | Self::ConnectRequest { .. } | Self::TokenAck(_) => {
+            Self::Describe { .. }
+            | Self::ConnectRequest { .. }
+            | Self::TokenAck(_)
+            | Self::Unpair => {
                 return false;
             }
         };
@@ -404,9 +427,10 @@ impl HandshakeRequest {
             ),
             // Neither says what the device is: an authenticated device was
             // recorded when it paired, and an acknowledgement says nothing.
-            Self::Describe { .. } | Self::Authenticate { .. } | Self::TokenAck(_) => {
-                DeviceProfile::default()
-            }
+            Self::Describe { .. }
+            | Self::Authenticate { .. }
+            | Self::TokenAck(_)
+            | Self::Unpair => DeviceProfile::default(),
         }
     }
 
@@ -480,6 +504,9 @@ pub enum HandshakeResponse {
         /// never plain `ws://` again (`docs/remote-security.md`).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tls_fingerprint: Option<String>,
+        /// The gateway's X25519 key for sealed connections, unpadded base64url.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sealed_key: Option<String>,
     },
     /// The connection request is in front of the host's owner. Wait on the
     /// same socket, sending nothing but pings, for the answer.
@@ -772,10 +799,11 @@ mod tests {
                 .collect(),
             challenge: None,
             tls_fingerprint: None,
+            sealed_key: None,
         };
         assert_eq!(
             described.to_text(),
-            r#"{"type":"described","protocol_version":1,"gateway_id":"gw","instance_id":"inst","host_name":"studio","platform":"macos","capabilities":["describe","machine_codes","key_auth"]}"#
+            r#"{"type":"described","protocol_version":1,"gateway_id":"gw","instance_id":"inst","host_name":"studio","platform":"macos","capabilities":["describe","machine_codes","key_auth","sealed"]}"#
         );
         // A connect code is `pair` with the machine method.
         let pair = HandshakeRequest::parse(
@@ -932,6 +960,26 @@ mod tests {
             HandshakeRequest::TokenAck(TokenAck {
                 rotation_id: "x".into()
             })
+        );
+    }
+
+    #[test]
+    fn an_unpair_is_a_session_control_frame_and_nothing_else_is() {
+        assert_eq!(
+            session_control(r#"{"type":"unpair"}"#),
+            SessionControl::Unpair
+        );
+        assert_eq!(
+            session_control(r#"{"type":"unpair","request_id":"r1"}"#),
+            SessionControl::Unpair
+        );
+        assert_eq!(
+            session_control(r#"{"type":"submit_prompt","text":"say \"unpair\""}"#),
+            SessionControl::NotAControl
+        );
+        assert_eq!(
+            serde_json::to_string(&HandshakeRequest::Unpair).unwrap(),
+            r#"{"type":"unpair"}"#
         );
     }
 

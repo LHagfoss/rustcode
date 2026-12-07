@@ -19,7 +19,6 @@ import { useEffect } from "react";
 import { projectName } from "../acp/types";
 import { suggestBranch, validBranch } from "../acp/v2";
 import { pickFolder } from "../lib/native";
-import { useMachines } from "../state/machines";
 import { modeLabel, PERMISSION_MODES, type PermissionMode } from "../state/permissions";
 import {
   cancelWait,
@@ -39,7 +38,6 @@ import {
 } from "../state/store";
 import { isRunning, type ThreadState } from "../state/thread";
 import { CardMenuItem, CardPopover, menuKeys } from "./cardPopover";
-import { threadMachine } from "./composerFooterLayout";
 import {
   Check,
   ChevronDown,
@@ -53,7 +51,6 @@ import {
   SquarePen,
   WifiOff,
 } from "./icons";
-import { DeviceGlyphIcon } from "./MachineGlyph";
 import { ProjectPicker, useMoveBlockedReason } from "./ProjectPicker";
 import { cx, MenuQuickActions, noTextHelpers, Pill, Tooltip } from "./primitives";
 
@@ -152,48 +149,6 @@ export function WorktreeToggle({ draft, compact }: { draft: string; compact?: bo
 }
 
 /**
- * Where an open thread runs, when that is a paired machine: its glyph and name before the folder,
- * a quiet label rather than a button (the machine is fixed once a thread exists). A thread on this
- * computer shows nothing, as in the sidebar. The name is the first label to give way under a
- * container width, and the glyph keeps the name for assistive tech.
- */
-export function ThreadMachineChip({ host }: { host: string }) {
-  const machines = useMachines((s) => s.machines);
-  const there = threadMachine(host, machines);
-  if (!there) return null;
-  return (
-    <Tooltip side="bottom" label={there.title}>
-      <span
-        role="img"
-        aria-label={there.title}
-        className="flex h-7 min-w-0 shrink items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-callout text-fg-muted"
-      >
-        <span className="relative flex shrink-0">
-          <DeviceGlyphIcon glyph={there.glyph} tint={there.tint} size={14} />
-          {there.away && (
-            <span className="-right-0.5 -top-0.5 absolute size-1.5 rounded-full bg-warning ring-2 ring-[var(--rc-composer-footer-bg)]" />
-          )}
-        </span>
-        <span className="min-w-0 max-w-[160px] truncate @max-lg/composer:max-w-[96px] @max-md/composer:hidden">
-          {there.name}
-        </span>
-      </span>
-    </Tooltip>
-  );
-}
-
-/**
- * Fallback label when no machines are paired anymore, so a remote thread from a removed machine
- * still identifies itself instead of looking local (while `MachineSelector` stays hidden).
- */
-export function OrphanThreadMachineChip({ host }: { host: string }) {
-  const hasMachines = useMachines((s) => s.machines.length > 0);
-  if (hasMachines) return null;
-  return <ThreadMachineChip host={host} />;
-}
-
-/**
-/**
  * The folder button under the composer: the project picker (ui/ProjectPicker.tsx), which starts a
  * new thread in a project or moves the open thread to another one.
  */
@@ -252,8 +207,11 @@ export function PermissionMenu({
   threadId,
   cwd,
   compact,
+  className,
 }: {
   threadId?: string;
+  /** Places the pill where it is used outside the strip, as Thread info's Access row does. */
+  className?: string;
   /** A new thread's folder, whose project may have its own default. */
   cwd?: string;
   compact?: boolean;
@@ -270,6 +228,7 @@ export function PermissionMenu({
     <CardPopover
       role="menu"
       label="Permissions"
+      side="top"
       tooltip={`${current.label} · ${current.detail}${own ? "" : " (the default)"}`}
       onKeyDown={menuKeys}
       className="w-[280px]"
@@ -281,6 +240,7 @@ export function PermissionMenu({
             footerButton,
             "shrink-0 data-[state=open]:bg-fill",
             mode === "full" && "text-warning hover:text-warning",
+            className,
           )}
         >
           <Icon size={14} />
@@ -384,7 +344,7 @@ export function PlusMenu({
         <button
           type="button"
           aria-label="Attach and more"
-          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-fill-subtle text-fg hover:bg-fill active:bg-fill-strong data-[state=open]:bg-fill-strong sm:size-8"
+          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-fill-subtle text-fg hover:bg-fill active:bg-fill-strong data-[state=open]:bg-fill-strong"
         >
           <PlusMark />
         </button>
@@ -395,20 +355,20 @@ export function PlusMenu({
         actions={[
           { label: "Attach", description: attachLabel, icon: <Paperclip />, onSelect: onAttach },
           {
-            label: "Later",
+            label: "Send later",
             description: sendLaterDisabled ? `Send later: ${sendLaterTip}` : "Send later…",
             icon: <Clock />,
             onSelect: onSendLater,
             disabled: sendLaterDisabled,
           },
           {
-            label: "New",
+            label: "New thread",
             description: `New Thread · ${formatBinding("mod+n")}`,
             icon: <SquarePen />,
             onSelect: () => startNewThread(),
           },
           {
-            label: "Folder",
+            label: "In folder",
             description: "New Thread in Folder…",
             icon: <Folder />,
             onSelect: () =>

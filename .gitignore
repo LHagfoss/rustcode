@@ -10,6 +10,13 @@ debug.log
 /clewdr_data/
 
 AGENTS.md
+!/apps/desktop/AGENTS.md
+!/apps/mobile/AGENTS.md
+!/rustcode/tui/AGENTS.md
+!/rustcode/cli/AGENTS.md
+!/rustcode/client/AGENTS.md
+!/rustcode/core/AGENTS.md
+!/rustcode/engine/AGENTS.md
 
 # superpowers local state
 .superpowers/
@@ -21,6 +28,9 @@ docs/superpowers/
 !/docs/remote-protocol/
 !/docs/architecture/
 !/docs/adr/
+!/docs/desktop/
+!/docs/orchestrator/
+!/docs/remote/
 
 # impeccable local state
 .impeccable/
@@ -51,3 +61,6 @@ docs/superpowers/
 # per-user agent skills live in ~/.agents/skills
 /.agents/
 /.claude/
+
+# PR screenshots belong in $TMPDIR, not the repo
+/shots/

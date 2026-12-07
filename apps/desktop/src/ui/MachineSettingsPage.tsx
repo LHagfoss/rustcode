@@ -5,15 +5,23 @@
 // and from Settings › Machines.
 //
 // The page never writes another machine's values in place: a row opens the
-// setting it belongs to with **Applying to** set to this machine, so the write
+// setting it belongs to with the scope pill set to this machine, so the write
 // goes through the same scope bar as every other server setting. A row set from
 // here waits for that machine's next launch, which the footer says.
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { AccessLevel } from "../acp/remote";
 import type { Harness } from "../acp/types";
 import { opError, opRunning, useOp } from "../lib/op";
 import { currentPlatform } from "../lib/platform";
-import { devicePlatform, deviceRoute, deviceStatus, machineAccess, versionLine } from "../state/deviceRows";
+import {
+  ACCESS_OPTIONS,
+  devicePlatform,
+  deviceRoute,
+  deviceStatus,
+  machineAccess,
+  versionLine,
+} from "../state/deviceRows";
 import { accountState } from "../state/harness";
 import { allowMachineBack, useMachineAccess } from "../state/machineAccess";
 import { addMachineRoute, removeMachineRoute, setMachineRouteOff } from "../state/machineRoutes";
@@ -42,8 +50,9 @@ import {
   useLocalIdentity,
   useMachines,
 } from "../state/machines";
-import { revokeRemoteDevice } from "../state/remoteAccess";
-import { setFollowsThisComputer, useSettingsFollow } from "../state/settingsFollow";
+import { revokeRemoteDevice, setDeviceAccess } from "../state/remoteAccess";
+import { pendingFor, revokeEverywhereAsk, usePendingRevocations } from "../state/revokeEverywhere";
+import { follows, setFollowsThisComputer, useSettingsFollow } from "../state/settingsFollow";
 import { SERVER_SETTINGS } from "../state/settingsRegistry";
 import {
   checkMachineHarnesses,
@@ -56,10 +65,14 @@ import {
 } from "../state/settingsScope";
 import { errorText, openSettings, toast, useApp } from "../state/store";
 import { LOCAL_HOST } from "../state/threadKeys";
-import { ArrowLeft, Trash2 } from "./icons";
+import { AutoSyncStatusGroup } from "./AutoSyncStatus";
+import { FollowFiles } from "./FollowFiles";
+import { ChevronLeft, Pencil, Settings, Trash2 } from "./icons";
 import { DeviceGlyphIcon } from "./MachineGlyph";
 import { MachineIdentityEditor } from "./MachineProfile";
 import { ChromeButton, cx, noTextHelpers, Segments, Spinner, Switch } from "./primitives";
+import { useSettingsBackShortcut } from "./SettingsSubpages";
+import { SshHostRows } from "./SshHostRows";
 import {
   Action,
   Chip,
@@ -68,6 +81,7 @@ import {
   Group,
   Row,
   SectionTitle,
+  Select,
   SettingsHeaderActions,
   useSettingsPageMeta,
 } from "./settingsKit";
@@ -85,7 +99,7 @@ export function MachineSettingsPage({ id }: { id: string }) {
           subtitle="It was removed on this computer. Back to Machines lists the others."
         >
           <Action onClick={() => openSettings("machines")}>
-            <ArrowLeft size={13} />
+            <ChevronLeft size={14} strokeWidth={2.25} />
             Machines
           </Action>
         </Row>
@@ -99,12 +113,14 @@ function LocalMachineSettings() {
   const identity = useLocalIdentity();
   const platform = currentPlatform();
   const name = selfName();
+  const back = useCallback(() => openSettings("machines"), []);
+  useSettingsBackShortcut(true, back);
   const meta = useMemo(
     () => ({
       title: name,
-      back: { label: "Machines", onClick: () => openSettings("machines") },
+      back: { label: "Machines", onClick: back },
     }),
-    [name],
+    [name, back],
   );
   useSettingsPageMeta(meta);
   return (
@@ -117,11 +133,19 @@ function LocalMachineSettings() {
           identity={identity}
           onName={(next) => setLocalIdentity({ displayName: next })}
           onIcon={(icon, tint) => setLocalIdentity({ icon, tint })}
-          trigger={<Action>Edit identity</Action>}
+          trigger={
+            <Action>
+              <Pencil size={14} />
+              Edit identity
+            </Action>
+          }
         />
       </Row>
       <Row title="Remote access" subtitle="Manage how other devices connect to this computer.">
-        <Action onClick={() => openSettings("remote")}>Remote access</Action>
+        <Action onClick={() => openSettings("remote")}>
+          <Settings size={14} />
+          Manage remote access
+        </Action>
       </Row>
     </Group>
   );
@@ -132,15 +156,22 @@ function MachineSettings({ machine }: { machine: Machine }) {
   const status = deviceStatus(machine);
   const name = machineName(machine);
   const online = machine.state === "connected";
+  const owed = pendingFor(
+    usePendingRevocations((state) => state.list),
+    machine.id,
+  );
   const skew = versionLine(name, machine.version, local, selfName());
+
+  const back = useCallback(() => openSettings("machines"), []);
+  useSettingsBackShortcut(true, back);
 
   const meta = useMemo(
     () => ({
       title: name,
       badge: <Chip tone={status.tone}>{status.label}</Chip>,
-      back: { label: "Machines", onClick: () => openSettings("machines") },
+      back: { label: "Machines", onClick: back },
     }),
-    [name, status.tone, status.label],
+    [name, status.tone, status.label, back],
   );
   useSettingsPageMeta(meta);
 
@@ -160,7 +191,6 @@ function MachineSettings({ machine }: { machine: Machine }) {
           </>
         ) : (
           <Action
-            prominent
             disabled={machine.state === "connecting" || machine.state === "needsPairing"}
             onClick={() => reconnectMachine(machine)}
           >
@@ -240,6 +270,27 @@ function MachineSettings({ machine }: { machine: Machine }) {
             Remove machine
           </Action>
         </Row>
+        <Row
+          title="Revoke everywhere"
+          subtitle="For a lost or stolen computer: ends its access to this computer and to every connected machine, then removes it here."
+        >
+          <Action
+            danger
+            onClick={() =>
+              revokeEverywhereAsk(machine, () => {
+                if (useApp.getState().settingsMachine === machine.id) openSettings("machines");
+              })
+            }
+          >
+            Revoke everywhere
+          </Action>
+        </Row>
+        {owed.length > 0 && (
+          <Row
+            title="Revocations waiting for this machine"
+            subtitle={`${owed.map((item) => item.name).join(", ")}: revoked here as soon as ${name} connects.`}
+          />
+        )}
       </Group>
       <Harnesses machine={machine} />
       <WhatSyncs machine={machine} online={online} />
@@ -285,6 +336,14 @@ function Access({ machine }: { machine: Machine }) {
             {back?.busy ? "Allowing…" : "Allow"}
           </Action>
         )}
+        {access.inbound?.access && (
+          <Select
+            label={`How much ${machineName(machine)} may do here`}
+            value={access.inbound.access}
+            options={ACCESS_OPTIONS}
+            onChange={(level) => void setDeviceAccess(access.inbound!.id, level as AccessLevel)}
+          />
+        )}
         {access.inbound && (
           <Action danger onClick={() => void revokeRemoteDevice(access.inbound!.id)}>
             Revoke
@@ -310,7 +369,7 @@ function Routes({ machine }: { machine: Machine }) {
       title="Routes"
       action={
         <div className="flex items-center gap-2">
-          <Action quiet size="sm" disabled={probing} onClick={() => void probeMachineRoutes(machine)}>
+          <Action size="sm" disabled={probing} onClick={() => void probeMachineRoutes(machine)}>
             {probing ? "Testing…" : "Test routes"}
           </Action>
           {!adding && (
@@ -392,14 +451,17 @@ function AddRoute({ machine, onDone }: { machine: Machine; onDone: () => void })
   const busy = opRunning(adding);
   const error = opError(adding);
   const portNumber = Number.parseInt(port, 10);
-  const add = async () => {
-    if (busy || !value.trim()) return;
+  const taken = machine.routes.flatMap((route) => (route.sshDestination ? [route.sshDestination] : []));
+  const add = async (destination = value) => {
+    const target = destination.trim();
+    if (busy || !target) return;
+    setValue(target);
     const added = await runAdd(async () => {
       const failed = await addMachineRoute(
         machine,
         method === "ssh"
-          ? { kind: "ssh", destination: value, gatewayPort: Number.isFinite(portNumber) ? portNumber : null }
-          : { kind: "address", address: value },
+          ? { kind: "ssh", destination: target, gatewayPort: Number.isFinite(portNumber) ? portNumber : null }
+          : { kind: "address", address: target },
       );
       if (failed) throw new Error(failed);
     });
@@ -460,6 +522,16 @@ function AddRoute({ machine, onDone }: { machine: Machine; onDone: () => void })
           Cancel
         </Action>
       </div>
+      {method === "ssh" && (
+        <SshHostRows
+          value={value}
+          taken={taken}
+          action="Add"
+          disabled={busy}
+          onPick={setValue}
+          onChoose={add}
+        />
+      )}
       {error && (
         <p role="alert" className="m-0 text-callout text-danger leading-normal">
           {error}
@@ -493,7 +565,7 @@ function Harnesses({ machine }: { machine: Machine }) {
     <Group
       title="Harnesses"
       action={
-        <Action quiet size="sm" disabled={!online || busy} onClick={() => void check()}>
+        <Action size="sm" disabled={!online || busy} onClick={() => void check()}>
           {busy ? "Checking…" : "Check"}
         </Action>
       }
@@ -548,11 +620,12 @@ function harnessStatus(harness: Harness): string {
 /**
  * What syncs, from the one registry: every Settings row in its column, with a
  * mark where this machine's value differs from this Mac's. A row opens its own
- * page with Applying to set to this machine.
+ * page with the scope pill set to this machine.
  */
 /** One switch: this machine takes this computer's shared settings and keeps them (state/settingsFollow.ts). */
 function FollowSettings({ machine, online }: { machine: Machine; online: boolean }) {
-  const follows = useSettingsFollow((state) => state.ids.includes(machine.id));
+  const all = useSettingsFollow((state) => state.all);
+  const followed = useSettingsFollow((state) => follows(state, machine.id));
   const name = machineName(machine);
   const here = selfName();
   const toggle = (next: boolean) => {
@@ -574,13 +647,21 @@ function FollowSettings({ machine, online }: { machine: Machine; online: boolean
       <Row
         title={`Use ${here}'s settings`}
         subtitle={
-          follows
-            ? `${name} uses ${here}'s shared settings. A change on ${name} itself is put back when it next connects.`
-            : `${name} keeps its own shared settings. Turn this on to copy ${here}'s to it now and keep them the same.`
+          all
+            ? `On for every machine (Settings › Machines › Same settings everywhere). A change on ${name} itself is put back when it next connects.`
+            : followed
+              ? `${name} uses ${here}'s shared settings. A change on ${name} itself is put back when it next connects.`
+              : `${name} keeps its own shared settings. Turn this on to copy ${here}'s to it now and keep them the same.`
         }
       >
-        <Switch label={`Use ${here}'s settings on ${name}`} checked={follows} onChange={toggle} />
+        <Switch
+          label={`Use ${here}'s settings on ${name}`}
+          checked={followed}
+          disabled={all}
+          onChange={toggle}
+        />
       </Row>
+      <FollowFiles machine={machine} online={online} follows={followed} />
     </Group>
   );
 }
@@ -607,6 +688,7 @@ function WhatSyncs({ machine, online }: { machine: Machine; online: boolean }) {
   return (
     <>
       <FollowSettings machine={machine} online={online} />
+      <AutoSyncStatusGroup id={machine.id} />
       <SectionTitle title="What syncs" />
       <div className="mb-6 overflow-hidden rounded-xl bg-surface">
         <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-x-4 border-border border-b px-4 py-2 font-medium text-caption text-fg-muted">

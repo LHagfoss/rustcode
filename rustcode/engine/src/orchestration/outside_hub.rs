@@ -344,6 +344,7 @@ mod tests {
                 access,
                 ask,
             }),
+            ..Default::default()
         }
         .save(dir)
         .unwrap();
@@ -393,7 +394,7 @@ mod tests {
         .await;
         assert!(!start.success);
         assert!(
-            start.content.contains("needs Delegate access")
+            start.content.contains("needs Threads access")
                 && start.content.contains("ChatGPT via the hub vps"),
             "{}",
             start.content
@@ -460,6 +461,7 @@ mod tests {
                 online: true,
                 last_seen_at: now,
                 queued: 0,
+                deliveries: Vec::new(),
             },
             crate::remote_gateway::hub_link::HubMember {
                 host_id: "laptop-id".into(),
@@ -469,6 +471,7 @@ mod tests {
                 online: false,
                 last_seen_at: now,
                 queued: 2,
+                deliveries: Vec::new(),
             },
         ];
         add_members(&mut listed, &members);

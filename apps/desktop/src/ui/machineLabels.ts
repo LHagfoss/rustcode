@@ -12,8 +12,10 @@ import {
   platformName,
   reasonLabel,
   routeLabel,
+  type SshConfigHost,
   type SshStep,
 } from "../state/machines";
+import type { RemoteUpdate } from "../state/machineUpdate";
 import { compareVersions } from "../state/updates";
 
 /** What a row's dot and chip say at a glance: the four states people tell apart. */
@@ -25,23 +27,70 @@ export interface MachineStatus {
   tone: "ok" | "warn" | "bad" | "idle";
 }
 
-/** Online, connecting, offline, or a state the user has to act on. */
-export function machineStatus(machine: Pick<Machine, "state" | "retryInSecs" | "reason">): MachineStatus {
+/**
+ * How long a machine may stay away while the app keeps retrying before its row calls it Offline
+ * rather than Reconnecting: a computer that is asleep or switched off for hours is not about to
+ * come back, and a chip that says Reconnecting all night reads as a connection that is stuck.
+ */
+export const AWAY_OFFLINE_MS = 10 * 60_000;
+
+/** Whether a machine the app keeps retrying has been away long enough to read as plainly offline. */
+export function longAway(
+  machine: Pick<Machine, "state"> & Partial<Pick<Machine, "lastConnectedAt" | "addedAt">>,
+  now: number,
+): boolean {
+  const seen = machine.lastConnectedAt ?? machine.addedAt;
+  if (machine.state !== "offline" || !seen) return false;
+  const since = Date.parse(seen);
+  return Number.isFinite(since) && now - since > AWAY_OFFLINE_MS;
+}
+
+/**
+ * Online, connecting, offline, or a state the user has to act on. With `now`, a machine away for
+ * longer than `AWAY_OFFLINE_MS` is Offline in a quiet tone even while the app keeps retrying it.
+ */
+export function machineStatus(
+  machine: Pick<Machine, "state" | "retryInSecs" | "reason"> &
+    Partial<Pick<Machine, "lastConnectedAt" | "addedAt">>,
+  now?: number,
+): MachineStatus {
   switch (machine.state) {
     case "connected":
       return { kind: "online", label: "Online", tone: "ok" };
     case "connecting":
       return { kind: "connecting", label: "Connecting", tone: "idle" };
     case "offline":
-      return machineReconnecting(machine)
-        ? { kind: "connecting", label: "Reconnecting", tone: "idle" }
-        : { kind: "offline", label: "Offline", tone: "warn" };
+      if (!machineReconnecting(machine)) return { kind: "offline", label: "Offline", tone: "warn" };
+      return now !== undefined && longAway(machine, now)
+        ? { kind: "offline", label: "Offline", tone: "idle" }
+        : { kind: "connecting", label: "Reconnecting", tone: "idle" };
     case "unavailable":
       return { kind: "attention", label: reasonLabel(machine.reason), tone: "warn" };
     case "needsPairing":
       return { kind: "attention", label: "Needs pairing", tone: "bad" };
     case "stopped":
       return { kind: "offline", label: "Not connected", tone: "idle" };
+  }
+}
+
+/**
+ * The chip of a machine that went away because an update started from here is installing or
+ * restarting it: the drop is the update working, so the row says so instead of Reconnecting or
+ * Offline. Null while it is connected, or when no such update runs.
+ */
+export function updatingStatus(
+  update: RemoteUpdate | undefined,
+  state: Machine["state"],
+): MachineStatus | null {
+  if (state === "connected" || state === "needsPairing") return null;
+  switch (update?.phase) {
+    case "checking":
+    case "installing":
+      return { kind: "connecting", label: "Updating", tone: "idle" };
+    case "restarting":
+      return { kind: "connecting", label: "Restarting", tone: "idle" };
+    default:
+      return null;
   }
 }
 
@@ -92,11 +141,6 @@ export function knownMachine(
     via,
     outdated: machineOutdated(entry.version, local),
   };
-}
-
-/** The address a machine is reached on (or tried first), or null before one is saved. */
-export function machineAddress(machine: Pick<Machine, "route" | "routes">): string | null {
-  return machine.route?.address ?? machine.routes[0]?.address ?? null;
 }
 
 /** `192.168.1.31:17879 · LAN · Unencrypted`: where it is, and how it travels. */
@@ -170,12 +214,18 @@ export function machineChoices(
     const status = machineStatus(machine);
     const paused = machine.paused === true;
     const available = machine.state === "connected" && !paused;
+    const latency =
+      available && machine.route?.probe?.latencyMs != null ? ` · ${machine.route.probe.latencyMs} ms` : "";
     return {
       id: machine.id,
       name: nameOf(machine),
       status,
       available,
-      detail: paused ? "Paused for new threads" : available ? machineRoute(machine) : status.label,
+      detail: paused
+        ? "Paused for new threads"
+        : available
+          ? `${machineRoute(machine)}${latency}`
+          : status.label,
     };
   });
   return [here, ...others];
@@ -290,6 +340,58 @@ export function addFailure(method: AddMethod, raw: string): AddFailure {
         hint: "Check the address and that RustCode is running there with remote access on. Away from home, use its Tailscale or VPN address.",
       };
   }
+}
+
+/** Format user, hostname, and non-default port for a discovered `~/.ssh/config` host. */
+export function formatSshConfigDetail(host: SshConfigHost): string {
+  const addr = host.hostname ?? host.alias;
+  const withUser = host.user ? `${host.user}@${addr}` : addr;
+  return host.port && host.port !== 22 ? `${withUser}:${host.port}` : withUser;
+}
+
+/** The SSH destinations of the saved machines' routes, lowercased. */
+export function sshDestinations(machines: readonly Pick<Machine, "routes" | "route">[]): string[] {
+  const saved: string[] = [];
+  for (const machine of machines) {
+    for (const route of [...machine.routes, ...(machine.route ? [machine.route] : [])]) {
+      if (route.sshDestination) saved.push(route.sshDestination.toLowerCase());
+    }
+  }
+  return saved;
+}
+
+/**
+ * Filter `~/.ssh/config` hosts against the destinations already saved and the current search
+ * query, ranking prefix matches ahead of substring matches (adapted from t3code, MIT).
+ */
+export function filterSshConfigHosts(
+  hosts: readonly SshConfigHost[],
+  taken: readonly string[],
+  query: string,
+): SshConfigHost[] {
+  const saved = new Set(taken.map((destination) => destination.toLowerCase()));
+  const needle = query.trim().toLowerCase();
+  const prefix: SshConfigHost[] = [];
+  const contains: SshConfigHost[] = [];
+  for (const host of hosts) {
+    const aliasLower = host.alias.toLowerCase();
+    const userAtHost = host.user && host.hostname ? `${host.user}@${host.hostname}`.toLowerCase() : "";
+    if (saved.has(aliasLower) || (userAtHost && saved.has(userAtHost))) continue;
+    if (!needle) {
+      prefix.push(host);
+      continue;
+    }
+    if (aliasLower.startsWith(needle)) {
+      prefix.push(host);
+    } else if (
+      aliasLower.includes(needle) ||
+      (host.hostname?.toLowerCase().includes(needle) ?? false) ||
+      (host.user?.toLowerCase().includes(needle) ?? false)
+    ) {
+      contains.push(host);
+    }
+  }
+  return [...prefix, ...contains];
 }
 
 /** The ids of the saved machines, for telling a new one from the ones already there. */

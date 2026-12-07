@@ -3,10 +3,11 @@
 // page: a schedule in words, a loop's state and last result, and what its runs left for the user.
 
 import { create } from "zustand";
-import { arr, bool, type Json, type JsonObject, obj, str } from "../acp/jsonrpc";
+import { arr, bool, type Json, type JsonObject, num, obj, str } from "../acp/jsonrpc";
 import { Method } from "../acp/types";
 import { connectionFor, request, useApp } from "./store";
 import { LOCAL_HOST, threadKey } from "./threadKeys";
+import { workflowParams } from "./workflowJobs";
 
 /** Failed runs in a row that pause a loop: the daemon's `LOOP_FAILURE_LIMIT`. */
 export const LOOP_FAILURE_LIMIT = 3;
@@ -25,6 +26,7 @@ export type LoopSchedule =
   | { kind: "manual" };
 
 export type LoopRunState = "claimed" | "running" | "succeeded" | "failed" | "cancelled" | "ambiguous";
+export type LoopRunOutcome = "clear" | "attention" | "blocked";
 
 export interface LoopRun {
   id: string;
@@ -37,6 +39,10 @@ export interface LoopRun {
   threadId?: string;
   /** The one-line verdict a non-quiet run opened with. */
   verdict?: string;
+  /** Structured classification of a finished run's verdict. */
+  outcome?: LoopRunOutcome;
+  /** The run's "Loop note:" line: what it covered, which later runs are given. */
+  note?: string;
   /** The run found nothing for the user, and its thread was archived. */
   quiet?: boolean;
   /** Why the run started nothing: the app was closed, or the loop's thread was busy. */
@@ -45,10 +51,17 @@ export interface LoopRun {
   silent?: boolean;
   /** The harness's login was signed out; `error` names the login and how to sign in. */
   signedOut?: boolean;
+  /** Total reported input + output tokens for the run's thread, if recorded. */
+  tokens?: number;
+  /** Total reported cost in USD for the run's thread, if recorded. */
+  costUsd?: number;
   /** A hub Loop: the machine the run was sent to; `threadId` is a thread there. */
   machine?: string;
   /** That machine was offline, so the hub holds the run until it connects again. */
   queued?: boolean;
+  /** A workflow job's run: the workflow run it started in `threadId`, and how that run ended. */
+  runId?: string;
+  workflowStatus?: string;
 }
 
 export interface Loop {
@@ -69,10 +82,18 @@ export interface Loop {
   threadId?: string;
   /** Script mode: run first; the agent wakes only when it prints something. */
   script?: string;
+  /** A Director: each run checks one stopped thread of the project, and none starts no turn. */
+  director?: boolean;
   /** Calling the loop's webhook URL starts a run (its URL is shown once, when made). */
   webhook: boolean;
+  /** The webhook events it takes (`check_suite`, `pull_request.opened`); none takes every delivery. */
+  webhookEvents?: string[];
   /** A hub Loop: each run goes to this member of the hub, and `workspace` is a folder there. */
   machine?: string;
+  /** A workflow job: the `.rustcode/workflows/<name>.js` each run starts, in place of the prompt. */
+  workflow?: string;
+  /** The workflow's `args`. */
+  args?: JsonObject;
   nextDueAt?: number;
   /** Newest first. */
   runs: LoopRun[];
@@ -133,11 +154,30 @@ function scheduleOf(value: Json | undefined): LoopSchedule {
   }
 }
 
+const RUN_OUTCOMES: readonly LoopRunOutcome[] = ["clear", "attention", "blocked"];
+
+/** Remove inline Markdown syntax from plain-text job verdicts, including legacy recorded runs. */
+export function stripInlineMarkdown(text: string): string {
+  return text
+    .replace(/\[([^\]]+)\]\([^)\n]+\)/g, "$1")
+    .replace(/\*\*|__|~~|`/g, "")
+    .replace(/(^|\s)\*(?=\S)|(?<=\S)\*(?=\s|$|[.,;:!?])/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function outcomeOf(value: unknown): LoopRunOutcome | undefined {
+  const raw = str(value) as LoopRunOutcome | undefined;
+  return raw && RUN_OUTCOMES.includes(raw) ? raw : undefined;
+}
+
 function runOf(value: Json): LoopRun | null {
   const raw = obj(value);
   const id = str(raw?.id);
   if (!raw || !id) return null;
   const state = str(raw.state) as LoopRunState | undefined;
+  const rawVerdict = str(raw.verdict);
+  const verdict = rawVerdict ? stripInlineMarkdown(rawVerdict) || undefined : undefined;
   return {
     id,
     state: state && RUN_STATES.includes(state) ? state : "failed",
@@ -146,13 +186,19 @@ function runOf(value: Json): LoopRun | null {
     finishedAt: time(raw.finishedAt),
     error: str(raw.error),
     threadId: str(raw.threadId),
-    verdict: str(raw.verdict),
+    verdict,
+    outcome: outcomeOf(raw.outcome),
+    note: str(raw.note) || undefined,
     quiet: bool(raw.quiet) ?? false,
     skipped: str(raw.skipped),
     silent: bool(raw.silent) ?? false,
     signedOut: bool(raw.signedOut) ?? false,
+    tokens: num(raw.tokens),
+    costUsd: num(raw.costUsd),
     machine: str(raw.machine),
     queued: bool(raw.queued) ?? false,
+    runId: str(raw.runId),
+    workflowStatus: str(raw.workflowStatus),
   };
 }
 
@@ -175,8 +221,12 @@ function loopOf(value: Json, host = LOCAL_HOST): Loop | null {
     readOnly: bool(raw.readOnly) ?? true,
     threadId: str(raw.threadId),
     script: str(raw.script),
+    director: bool(raw.director) ?? false,
     webhook: bool(raw.webhook) ?? false,
+    webhookEvents: arr(raw.webhookEvents).flatMap((event) => str(event) ?? []),
     machine: str(raw.machine),
+    workflow: str(raw.workflow),
+    args: obj(raw.args),
     nextDueAt: time(raw.nextDueAt),
     runs: arr(raw.runs).flatMap((run) => runOf(run) ?? []),
   };
@@ -310,7 +360,6 @@ export interface ScheduleForm {
 export const HOUR_STEPS = [1, 2, 3, 4, 6, 8, 12] as const;
 export const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
 export const WEEKDAYS = [1, 2, 3, 4, 5];
-export const WEEKENDS = [0, 6];
 /** Weekday names a cron reads the same in every implementation, unlike numbers. */
 const CRON_DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
@@ -564,29 +613,118 @@ export function loopState(loop: Loop): LoopState {
   return loop.paused ? "paused" : "active";
 }
 
-/** The last run, as the list says it. */
-export function lastResult(loop: Loop, now = Date.now()): { text: string; tone: "ok" | "bad" | "muted" } {
+export const isBlockedRun = (run: LoopRun | undefined): boolean =>
+  run?.state === "succeeded" && run.outcome === "blocked";
+
+/** Whether a job belongs in the Needs attention group and header counter. */
+export function loopNeedsAttention(loop: Loop): boolean {
+  return loopState(loop) === "failing" || (!loop.paused && isBlockedRun(loop.runs[0]));
+}
+
+/** The last run, as the list says it, with its relative age kept separate so clamping never clips it. */
+export function lastResult(
+  loop: Loop,
+  now = Date.now(),
+): { text: string; age?: string; tone: "ok" | "warn" | "bad" | "muted" } {
   const run = loop.runs[0];
   if (!run) return { text: "No runs yet", tone: "muted" };
   if (isActive(run)) return { text: "Running now", tone: "muted" };
-  const when = agoText(run.finishedAt ?? run.startedAt ?? run.scheduledAt, now);
+  const age = agoText(run.finishedAt ?? run.startedAt ?? run.scheduledAt, now);
   switch (run.state) {
     case "succeeded":
-      if (run.silent) return { text: `Script printed nothing ${when}`, tone: "ok" };
+      if (run.silent) return { text: run.verdict ?? "Script printed nothing", age, tone: "ok" };
       // A hub Loop's run ends once its machine has the thread (or the hub holds it for that machine).
       if (run.queued)
-        return { text: `Waiting for ${run.machine ?? "its machine"} (queued ${when})`, tone: "muted" };
-      if (run.machine) return { text: `Started on ${run.machine} ${when}`, tone: "ok" };
+        return { text: `Waiting for ${run.machine ?? "its machine"} (queued)`, age, tone: "muted" };
+      if (run.machine) return { text: `Started on ${run.machine}`, age, tone: "ok" };
+      if (run.outcome === "blocked") {
+        return {
+          text: run.verdict ? `Blocked: ${run.verdict}` : "Blocked",
+          age,
+          tone: "warn",
+        };
+      }
       return run.quiet
-        ? { text: `Nothing to report ${when}`, tone: "ok" }
+        ? { text: "Nothing to report", age, tone: "ok" }
         : run.verdict
-          ? { text: `${run.verdict} · ${when}`, tone: "ok" }
-          : { text: `Finished ${when}`, tone: "ok" };
+          ? { text: run.verdict, age, tone: "ok" }
+          : { text: "Finished", age, tone: "ok" };
     case "cancelled":
-      return { text: run.skipped ? `Skipped ${when}: ${run.skipped}` : `Stopped ${when}`, tone: "muted" };
+      return { text: run.skipped ? `Skipped: ${run.skipped}` : "Stopped", age, tone: "muted" };
     default:
-      return { text: `Failed ${when}${run.error ? `: ${run.error}` : ""}`, tone: "bad" };
+      return { text: `Failed${run.error ? `: ${run.error}` : ""}`, age, tone: "bad" };
   }
+}
+
+/** Count grouped review rows per job so card badges sum to the Review tab badge. */
+export function unreviewedCountByLoop(
+  groups: readonly ReviewGroup[],
+  keyOf: (loop: Loop) => string,
+): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const group of groups) {
+    const key = keyOf(group.item.loop);
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/** Average reported cost and tokens across runs that recorded them. */
+export function averageRunUsage(runs: readonly LoopRun[]): { avgCostUsd?: number; avgTokens?: number } {
+  let costSum = 0;
+  let costCount = 0;
+  let tokenSum = 0;
+  let tokenCount = 0;
+  for (const run of runs) {
+    if (typeof run.costUsd === "number" && Number.isFinite(run.costUsd) && run.costUsd >= 0) {
+      costSum += run.costUsd;
+      costCount += 1;
+    }
+    if (typeof run.tokens === "number" && Number.isFinite(run.tokens) && run.tokens > 0) {
+      tokenSum += run.tokens;
+      tokenCount += 1;
+    }
+  }
+  return {
+    ...(costCount > 0 ? { avgCostUsd: costSum / costCount } : {}),
+    ...(tokenCount > 0 ? { avgTokens: tokenSum / tokenCount } : {}),
+  };
+}
+
+const MACOS_PATH_RE = /(?:^|[\s"'`([=])(\/Users\/[^\s"'`),;]+)/;
+const LINUX_HOME_PATH_RE = /(?:^|[\s"'`([=])(\/home\/[^\s"'`),;]+)/;
+
+/** Warn when a prompt or pre-check script hardcodes a path from another OS than the target machine. */
+export function crossPlatformPathWarning({
+  platform,
+  workspace,
+  prompt,
+  script,
+}: {
+  platform?: string;
+  workspace: string;
+  prompt: string;
+  script?: string;
+}): string | null {
+  const combined = [prompt, script].filter(Boolean).join("\n");
+  if (!combined) return null;
+  const trimmedWorkspace = workspace.trim();
+  const isLinuxTarget =
+    platform === "linux" || trimmedWorkspace.startsWith("/home/") || trimmedWorkspace.startsWith("/root/");
+  if (isLinuxTarget) {
+    const match = MACOS_PATH_RE.exec(combined);
+    if (match?.[1]) {
+      return `This loop targets a Linux machine, but mentions macOS path ${match[1]}. Use a Linux path or a path relative to the project folder.`;
+    }
+  }
+  const isMacTarget = platform === "macos" || trimmedWorkspace.startsWith("/Users/");
+  if (isMacTarget) {
+    const match = LINUX_HOME_PATH_RE.exec(combined);
+    if (match?.[1]) {
+      return `This loop targets a macOS machine, but mentions Linux path ${match[1]}. Use a macOS path or a path relative to the project folder.`;
+    }
+  }
+  return null;
 }
 
 /** When the next run is, or why there is none. */
@@ -605,15 +743,17 @@ export interface ReviewItem {
   loop: Loop;
   run: LoopRun;
   /**
-   * "failed": the run's error; "open": its thread is still in the list, waiting for the user. A quiet
-   * run archived its thread, so it is never "open".
+   * "failed": the run's error; "blocked": a missing tool, MCP, path, or permission prevented the
+   * check; "open": its thread is still in the list, waiting for the user. Quiet and all-clear
+   * runs never enter Review.
    */
-  kind: "failed" | "open";
+  kind: "failed" | "blocked" | "open";
 }
 
 /**
- * What loops did on their own in the last week that the user has not looked at: failed runs, and
- * runs whose thread is still open (not archived). Marking one reviewed clears it. Newest first.
+ * What loops did on their own in the last week that the user has not looked at: failed runs,
+ * blocked runs, and runs whose thread is still open (not archived or all-clear). Marking one
+ * reviewed clears it. Newest first.
  */
 export function reviewItems(
   loops: readonly Loop[],
@@ -628,7 +768,8 @@ export function reviewItems(
       const at = run.finishedAt ?? run.startedAt ?? run.scheduledAt;
       if (at < since || reviewed.has(run.id) || isActive(run)) continue;
       if (isFailure(run)) items.push({ loop, run, kind: "failed" });
-      else if (run.state === "succeeded" && run.threadId && !run.machine) {
+      else if (isBlockedRun(run)) items.push({ loop, run, kind: "blocked" });
+      else if (run.state === "succeeded" && run.outcome !== "clear" && run.threadId && !run.machine) {
         const key = threadKey(loop.host ?? LOCAL_HOST, run.threadId);
         if (isOpen(key)) items.push({ loop, run, kind: "open" });
       }
@@ -649,7 +790,9 @@ export interface ReviewGroup {
 const reviewKey = ({ loop, run, kind }: ReviewItem) =>
   kind === "failed"
     ? `${loop.host ?? LOCAL_HOST}\u0000${loop.id}\u0000failed\u0000${run.error ?? ""}`
-    : `${loop.host ?? LOCAL_HOST}\u0000${loop.id}\u0000open\u0000${run.id}`;
+    : kind === "blocked"
+      ? `${loop.host ?? LOCAL_HOST}\u0000${loop.id}\u0000blocked\u0000${run.verdict ?? ""}`
+      : `${loop.host ?? LOCAL_HOST}\u0000${loop.id}\u0000open\u0000${run.id}`;
 
 /**
  * Fold the review list: a job that failed the same way on every run is one row with a count, not one
@@ -726,14 +869,22 @@ export interface LoopDraft {
   threadId?: string;
   /** Script mode: run first; the agent wakes only when it prints something. */
   script?: string;
+  /** A Director: each run checks one stopped thread of the project. */
+  director?: boolean;
   /** No schedule: the loop runs from Run now or its webhook. */
   manual?: boolean;
   /** Start a run when the loop's webhook URL is called. */
   webhook?: boolean;
   /** Replace the webhook's secret, so the old URL stops working. */
   rotateWebhook?: boolean;
+  /** The webhook events to take, as typed: separated by commas or spaces. */
+  webhookEvents?: string;
   /** On the hub: run each turn on this member instead of this computer. */
   machine?: string;
+  /** Set (even empty) for a workflow job: the saved workflow each run starts. */
+  workflow?: string;
+  /** The workflow's args as typed: a JSON object, or blank for none. */
+  args?: string;
 }
 
 /** A loop's webhook as saving it answers, once, when its secret is new. */
@@ -791,18 +942,26 @@ export function saveParams(draft: LoopDraft, timezone = draft.timezone ?? userTi
   if (draft.id) params.id = draft.id;
   if (draft.webhook) params.webhook = true;
   if (draft.webhook && draft.rotateWebhook) params.rotateWebhook = true;
+  if (draft.webhook) params.webhookEvents = webhookEventList(draft.webhookEvents);
   const machine = draft.machine?.trim();
   if (machine) params.machine = machine;
   // A script runs on this computer, so a Loop for another machine takes none.
   const script = machine ? undefined : draft.script?.trim();
   if (script) params.script = script;
+  if (draft.director && !machine) params.director = true;
   for (const key of draft.threadId
     ? (["threadId"] as const)
     : (["harness", "account", "model", "effort"] as const)) {
     const value = draft[key]?.trim();
     if (value) params[key] = value;
   }
-  return params;
+  return draft.workflow === undefined ? params : workflowParams(params, draft.workflow, draft.args);
+}
+
+/** The events a typed filter names, without blanks or repeats (issue 4386). */
+export function webhookEventList(text: string | undefined): string[] {
+  const events = (text ?? "").split(/[\s,]+/).filter(Boolean);
+  return [...new Set(events)];
 }
 
 /** The webhook a save answered with, when it made a new secret. */
@@ -839,11 +998,6 @@ export async function saveLoopResult(
   const answer = await loopRequest(host, Method.loopsSave, saveParams(draft), 30_000);
   const id = str(obj(obj(answer)?.loop)?.id);
   return { id, webhook: webhookOf(answer) };
-}
-
-/** Save a loop; answers its webhook when the save made a new URL, which is shown only then. */
-export async function saveLoop(draft: LoopDraft, host = LOCAL_HOST): Promise<LoopWebhook | null> {
-  return (await saveLoopResult(draft, host)).webhook;
 }
 
 export async function setLoopPaused(id: string, paused: boolean, host = LOCAL_HOST): Promise<void> {

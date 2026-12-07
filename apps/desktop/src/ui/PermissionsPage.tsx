@@ -31,9 +31,10 @@ import {
   setProjectPermissionMode,
   useApp,
 } from "../state/store";
-import { Check, Shield, ShieldCheck, ShieldOff } from "./icons";
+import { Check, Folder, Shield, ShieldAlert, ShieldCheck, ShieldOff } from "./icons";
 import { cx } from "./primitives";
-import { ScopedValue, SettingsScopeBar } from "./SettingsScope";
+import { ScopedValue, SettingsScopePill } from "./SettingsScope";
+import { SettingsSubpages } from "./SettingsSubpages";
 import { Action, Group, Row, Select } from "./settingsKit";
 
 const ICON: Record<PermissionMode, typeof Shield> = { ask: Shield, edits: ShieldCheck, full: ShieldOff };
@@ -46,29 +47,76 @@ const FOLLOW = "default";
 
 export function PermissionsPage() {
   useLoadScopeSettings();
+  const projectOverrides = useApp((s) => s.projectPermissionModes);
+  const threadOverrides = useApp((s) => s.permissionModes);
+  const timed = useApp((s) => s.grants);
+  const book = useApp((s) => s.links);
+  const sessions = useApp((s) => s.sessions);
+  const now = useNow(timed.length > 0);
+  const overrideCount =
+    Object.keys(projectOverrides).length +
+    sessions.filter((session) => threadOverrides[session.id] !== undefined).length;
+  const grantCount = activeGrants(timed, now).length + threadGrants(book, (id) => id).length;
   return (
     <>
-      <SettingsScopeBar />
-      <DefaultAccessGroup />
-      <ProjectAccessGroup />
-      <ThreadAccessGroup />
-      <RememberedGroup />
-      <Group
-        title="Still asks at Full access"
-        hint="Nothing else asks a Full-access thread. The card of each of these says why it appears."
+      <SettingsScopePill />
+      <SettingsSubpages
+        title="Permissions"
+        pages={[
+          {
+            title: "Access overrides",
+            description: "Set access for an individual project or thread.",
+            icon: Folder,
+            summary:
+              overrideCount === 0
+                ? "Default"
+                : overrideCount === 1
+                  ? "1 override"
+                  : `${overrideCount} overrides`,
+            content: (
+              <>
+                <ProjectAccessGroup />
+                <ThreadAccessGroup />
+              </>
+            ),
+          },
+          {
+            title: "Remembered approvals",
+            description: "Review and revoke permissions you granted.",
+            icon: ShieldCheck,
+            summary: grantCount === 0 ? "None" : `${grantCount} active`,
+            content: <RememberedGroup />,
+          },
+          {
+            title: "Approval rules",
+            description: "See when RustCode asks or blocks an action at any access level.",
+            icon: ShieldAlert,
+            summary: "Reference",
+            content: (
+              <>
+                <Group
+                  title="Still asks at Full access"
+                  hint="Nothing else asks a Full-access thread. The card of each of these says why it appears."
+                >
+                  {ALWAYS_ASKS.map((item) => (
+                    <Row key={item.title} title={item.title} subtitle={item.why} />
+                  ))}
+                </Group>
+                <Group
+                  title="Not controlled by access"
+                  hint="These can refuse at any access level, Full included. No card asks; the refusal names the place to change it."
+                >
+                  {NOT_ACCESS.map((item) => (
+                    <Row key={item.title} title={item.title} subtitle={item.why} />
+                  ))}
+                </Group>
+              </>
+            ),
+          },
+        ]}
       >
-        {ALWAYS_ASKS.map((item) => (
-          <Row key={item.title} title={item.title} subtitle={item.why} />
-        ))}
-      </Group>
-      <Group
-        title="Not controlled by access"
-        hint="These can refuse at any access level, Full included. No card asks; the refusal names the place to change it."
-      >
-        {NOT_ACCESS.map((item) => (
-          <Row key={item.title} title={item.title} subtitle={item.why} />
-        ))}
-      </Group>
+        <DefaultAccessGroup />
+      </SettingsSubpages>
     </>
   );
 }
@@ -89,7 +137,7 @@ function DefaultAccessGroup() {
         ) : undefined
       }
     >
-      <div role="radiogroup" aria-label="Default access" className="flex flex-col">
+      <div role="radiogroup" aria-label="Default access" className="rule-rows flex flex-col">
         {PERMISSION_MODES.map((mode) => {
           const Icon = ICON[mode.id];
           const checked = !setting.mixed && mode.id === value;
@@ -100,17 +148,17 @@ function DefaultAccessGroup() {
               role="radio"
               aria-checked={checked}
               onClick={() => void setting.set(mode.id)}
-              className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-fill-subtle"
+              className="flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left hover:bg-fill-subtle"
             >
               <Icon
                 size={16}
-                className={cx("mt-0.5 shrink-0", mode.id === "full" ? "text-warning" : "text-fg-muted")}
+                className={cx("shrink-0", mode.id === "full" ? "text-warning" : "text-fg-muted")}
               />
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="font-medium text-body text-fg">{mode.label}</span>
-                <span className="text-callout text-fg-muted">{mode.explain}</span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="flex min-h-6 items-center font-medium text-body text-fg">{mode.label}</span>
+                <span className="pt-1 text-callout text-fg-muted leading-normal">{mode.explain}</span>
               </span>
-              <Check size={16} className={cx("mt-0.5 shrink-0 text-accent", !checked && "invisible")} />
+              <Check size={16} className={cx("shrink-0 text-accent", !checked && "invisible")} />
             </button>
           );
         })}
@@ -229,7 +277,8 @@ function RememberedGroup() {
   const threads = useMemo(() => threadGrants(book, (id) => titles.get(id)), [book, titles]);
   return (
     <Group
-      title="Remembered approvals"
+      title="Active grants"
+      setting="Remembered approvals"
       hint="“Allow for 1 hour” on a command, and “Allow for This Thread” on a thread's request to start, message or change other threads."
       footer={
         <>
@@ -239,7 +288,7 @@ function RememberedGroup() {
             className="text-accent hover:underline"
             onClick={() => openSettings("orchestration")}
           >
-            “Let delegates use my named accounts without asking” in Orchestration
+            “Let delegates use my named accounts without asking” in Delegation
           </button>
         </>
       }

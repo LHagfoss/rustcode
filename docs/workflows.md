@@ -7,6 +7,9 @@ between) lives only in the orchestrating agent's context, and is lost to a
 restart or a compaction. A workflow run holds that plan in a script and in a
 folder instead (#3394).
 
+How an objective is run as a workflow, and who owns a run, is decided in
+[ADR 0009](adr/0009-objectives-and-coordination.md).
+
 An agent starts a run with `run_workflow`, reads it with `workflow_status` and
 ends it with `stop_workflow`. The desktop app shows it as a card in the chat, a
 row above the composer with Stop, and a list of its worker threads
@@ -43,11 +46,32 @@ return { reviews, verdict };
 
 | Global | What it does |
 | --- | --- |
-| `agent(prompt, options?)` | Starts a normal delegate thread with `prompt` and resolves to its reply. Options: `schema` (a JSON Schema: the worker is asked for JSON, and the reply is parsed and checked against it), `harness`, `model`, `effort`, `title`. Rejects when the worker fails or its reply breaks the schema, so a script can `try`/`catch` it. |
+| `agent(prompt, options?)` | Starts a normal delegate thread with `prompt` and resolves to its reply. Options: `schema` (a JSON Schema: the worker is asked for JSON, and the reply is parsed and checked against it), `harness`, `model`, `effort`, `title`, and what `start_session` takes for a delegate: `preset` (a saved delegate preset), `access` (`ask`, `edits` or `full`; it only lowers), `account`, `project` and `worktree`. Rejects when the worker fails or its reply breaks the schema, so a script can `try`/`catch` it. |
 | `parallel(items)` | `Promise.all` over an array of functions (called in order) or promises. Results come back in the array's order. The run's concurrency limit, not `parallel`, decides how many workers run at once. |
 | `phase(title)` | Names the step the next calls belong to. Phases and the workers in them are what the run reports. |
 | `log(...parts)` | Adds a line to the run's log (at most 200 are kept). |
+| `checkpoint(question, options)` | Asks the user of the thread that started the run, with the question card `ask_user_question` shows, and resolves to the option picked (2 to 4 non-empty strings; anything else rejects in the script). It is a recorded call (`harness: "checkpoint"` in `calls.jsonl`): a resumed or retried run answers it from the record without asking again, and it counts toward `call_budget`. While it waits it holds no worker slot, the run's status says `needs_user: true` and the app's run card says *Needs you*. Built-in threads register how to ask when they open, harness threads with their question channel; a thread nobody can ask (not open in any app) rejects the call. The run's time limit keeps counting while it waits. |
 | `args` | The JSON the run was started with. |
+
+### Roles
+
+A role is a delegate preset (Settings › Delegation › Delegate presets): its
+harness, model, effort, account, access, worktree and instructions. `agent()`
+expands `preset` the way `start_session` does, on the app's path and with no
+app, and an unknown name rejects the call with the saved names (#4384). A
+reviewer or verifier that must not edit runs at `access: "ask"`:
+
+```js
+const plan = await agent(args.goal, { preset: "planner", schema: PLAN });
+const done = await parallel(
+  plan.tasks.map((task) => () => agent(task.prompt, { preset: "implementer" })),
+);
+const review = await agent("Review these branches: " + JSON.stringify(done), {
+  preset: "reviewer",
+  access: "ask",
+  schema: VERDICT,
+});
+```
 
 Without a `schema` the resolved value is the worker's reply text. A worker's
 reply reaches the script cut at 8 KiB, like a `wait_session` answer, so ask for
@@ -140,6 +164,16 @@ they **nest under it**, count against its delegate slots (`delegates-per-thread`
 the agent starts by hand. When every slot is taken, the run waits and tries
 again rather than failing.
 
+**Retrying a run.** A run that ended `failed`, `timed_out` or `cancelled` can
+be retried (#4383): `run_workflow` with `retry_run_id` (and no `script`, `name`
+or `args`), or **Retry** on the run's card in the app
+(`_rustcode/workflows/retry`). The run goes back to `running` under the same id
+with its saved script; its finished calls are answered from `calls.jsonl` with
+no thread started and no budget spent, and only failed or missing calls start
+workers. `concurrency`, `call_budget` and `timeout_minutes` may lower its
+limits, the timeout counts from the retry, and the thread is told once when it
+ends. A `done` or still `running` run is refused.
+
 ## Durability
 
 Everything is under the starting thread's folder,
@@ -176,16 +210,35 @@ calls matched to their answers anyway.
 `timed_out`, `cancelled`), 20 unless `workflow-kept-runs` says otherwise; when
 a run starts, older settled runs' folders are removed. A run still `running` is never removed, since it may be resumed.
 
+**Who drives a run.** One engine process drives a run at a time, and stamps
+the run's `driver.json` every 10 seconds with its owner id (the one delegate
+links carry). A stamp younger than 45 seconds from another process means that
+process drives it, so the app's engine and the background server, which share
+one config folder, never drive the same run; a resume while it does is refused.
+`<config>/workflows/running/<run id>` names the thread of every run still
+`running`, so an engine finds them without reading every thread (#4387).
+
+**When the engine starts** it looks at those runs, then again every minute, and
+takes up each one no live process drives whose starting thread is at Full
+access, through its own orchestration answers, with no app and without the
+thread being opened. A run of a thread below Full access waits for its thread
+as before. After a sleep or a clock jump nothing is taken up until the next
+look.
+
 **When a run resumes.** The engine resumes the runs a thread left `running`
 when that thread registers with the engine's orchestrator hub (the thread is
 opened or started on a harness with the orchestration tools). Until then
 `workflow_status` reports the run as `running` with a note that it is not being
 driven. The workflow card and status row offer **Resume** while the run is undriven.
 Replay reads finished calls from disk and continues with the unfinished work.
+A run resumed from **Resume** starts its workers through the app that pressed
+it, with approval cards like any delegate the thread starts (#4380); the
+engine answers the calls itself only when no app hosts the thread's
+orchestration, and then only a thread at Full access starts workers.
 
 ## Limits
 
-Four settings, read when a run starts (server settings, `settings.json`, with
+Six settings, read when a run starts (server settings, `settings.json`, with
 the usual defaults when unset):
 
 | Setting | Default | Most | What it limits |
@@ -194,9 +247,16 @@ the usual defaults when unset):
 | `workflow-call-budget` | 40 | 500 | Distinct `agent()` calls in a run's whole life. A replayed call is not charged again. The call that goes over rejects in the script. |
 | `workflow-timeout-minutes` | 60 | 1440 | How long a run may take, counted from each (re)start. When it passes, the run is `timed_out`, its waits stop and its unfinished workers are interrupted. |
 | `workflow-kept-runs` | 20 | 200 | Settled runs a thread keeps. When a run starts, older settled runs past this count are deleted; running runs are always kept. A listing names the newest 20. |
+| `workflow-token-budget` | 0 (none) | 10,000,000,000 | Input plus output tokens the run's workers' harnesses reported (the data store's `turns`). Once reached, the next fresh `agent()` call rejects with "the run reached its token budget"; running workers finish, nothing is interrupted. |
+| `workflow-cost-budget-usd` | 0 (none) | 100,000 | The same for the USD the workers' harnesses reported. Nothing prices a turn: a harness that reports no cost adds nothing. |
 
-`run_workflow`'s `concurrency`, `call_budget` and `timeout_minutes` can lower a
-run's limits, never raise them past the settings.
+`run_workflow`'s `concurrency`, `call_budget`, `timeout_minutes`,
+`token_budget` and `cost_budget_usd` can lower a run's limits, never raise
+them past the settings; a budget the user left unset can be set by the call.
+Every `workflow_status` answer has `usage` (`tokens`, `cost_usd` when any
+worker reported one, `cost_reported_by` such as "1 of 3 workers") and
+`budget` (`tokens`, `cost_usd` and `reached`: `"tokens"`, `"cost"` or null);
+the run card shows the usage line.
 
 ## The app
 
@@ -209,6 +269,8 @@ The desktop app reads a run from the same record through these ACP messages
 | `_rustcode/workflows/changed` | A notification, `{sessionId, run}`, each time a run's record moves (a phase, a worker starting or ending, a log line, the end). The engine gathers changes for 300 ms and sends one summary per run. |
 | `_rustcode/workflows/stop` | `{sessionId, runId}`: `stop_workflow` for the Stop button. |
 | `_rustcode/workflows/resume` | `{sessionId, runId}`: resume one undriven run from its saved script and progress. |
+| `_rustcode/workflows/start` | `{sessionId, name, args?}`: start the project's named workflow on that thread (a job's `workflow` action, `docs/daemon.md`). Answers `{runId}`. |
+| `_rustcode/workflows/saved` | `{workspace}`: the names in that project's `.rustcode/workflows/`, for the Loops page's picker. Answers `{names}`. |
 | `_rustcode/workflows/wake` | `{sessionId, runId}`: claim the wake of a run that ended. Answers `{claimed}`, true once. |
 
 **Waking the starting thread.** When a run ends the app tells the thread that
@@ -220,8 +282,11 @@ whose agent already read the end (`workflow_status` on a settled run, or its
 own `stop_workflow`) is not woken for it. The app announces only a run that
 ended within the hour before it first saw it, so opening an old thread does not
 wake it for a run from last week; the agent can always read the run with
-`workflow_status`. With no app open nothing wakes the thread: the agent reads
-the run with `workflow_status` and `wait_ms`.
+`workflow_status`. With no app connected to the engine, the engine tells the thread itself
+(#4382): it claims the same `woken` mark, and runs the same note as the
+thread's next turn once its current turn ends, unless the thread is at Ask
+access, where nobody could approve that turn; then the agent reads the run
+with `workflow_status` and `wait_ms`.
 
 **Limits in Settings.** A Workflows group under Orchestration in Settings has
 the four settings in *Limits*, per machine like the delegate limits. A run

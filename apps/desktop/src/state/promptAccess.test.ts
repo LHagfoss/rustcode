@@ -48,8 +48,11 @@ describe("a prompt names the thread's access level", () => {
     setPermissionMode(id, "full");
     await runPrompt(id, "hello", emptyExtras);
     expect(access(0)?.access).toBe("full");
+    expect(access(0)?.accessUpdates).toBe(true);
 
     setPermissionMode(id, "ask");
+    const changes = transport.requests.filter((request) => request.method === Method.sessionAccess);
+    expect(changes.map((request) => request.params)).toEqual([{ sessionId: id, access: "ask" }]);
     // Ask may stop on an approval the mock raises, so the prompt is not awaited: what it sent is checked.
     void runPrompt(id, "thanks", emptyExtras);
     await until(() => transport.prompts().length === 2);

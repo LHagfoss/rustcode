@@ -22,7 +22,7 @@ import {
   updateThread,
   useApp,
 } from "./store";
-import { isRunning, localId } from "./thread";
+import { isRunning, newQueuedPromptId } from "./thread";
 import { askConfirm } from "./threadActions";
 import { splitThreadKey } from "./threadKeys";
 import { openThread } from "./threadOpen";
@@ -32,6 +32,20 @@ const get = () => useApp.getState();
 const set = (patch: Partial<AppState> | ((state: AppState) => Partial<AppState>)) => useApp.setState(patch);
 
 // ---------------------------------------------------------------- views and worktrees
+
+/**
+ * Whether the main column shows a page of its own (Dashboard, Jobs, Machines, the inbox, the board) rather
+ * than a thread, so the sidebar lights that page and no thread row beside it.
+ */
+export function showsPage(view: AppState["view"]): boolean {
+  return (
+    view.kind === "dashboard" ||
+    view.kind === "loops" ||
+    view.kind === "machines" ||
+    view.kind === "inbox" ||
+    view.kind === "board"
+  );
+}
 
 export function setView(view: AppState["view"]) {
   dismissOverlays();
@@ -134,7 +148,10 @@ export function sendFromView(id: string, text: string) {
   const thread = get().threads[id];
   if (!thread || !connection) return;
   if (isRunning(thread)) {
-    updateThread(id, (t) => ({ ...t, queue: [...t.queue, { id: localId("queued"), text, fromView: true }] }));
+    updateThread(id, (t) => ({
+      ...t,
+      queue: [...t.queue, { id: newQueuedPromptId(), text, fromView: true }],
+    }));
     toast("Queued: the view's message goes when this turn ends");
     return;
   }
@@ -182,7 +199,7 @@ function panelForThread(s: AppState, id: string | null): AppState["panel"] {
   if (kept === undefined && typeof window !== "undefined" && window.innerWidth > PANEL_SHEET_AT)
     return DEFAULT_PANEL;
   if (!kept) return null;
-  if (kept === "pulls" && !s.agent?.pullRequests) return null;
+  if ((kept === "pulls" || kept === "issues") && !s.agent?.pullRequests) return null;
   if (kept === "peek" && !s.peekId) return null;
   return kept;
 }
@@ -360,20 +377,52 @@ export function advertisedCommands(
 /**
  * Opens Settings on a page (null closes it). An id from an older build still
  * lands somewhere sensible, so a caller that names Harnesses or Engine works.
+ * A subpage title opens that subpage; without one, reopening Settings on the
+ * page it was closed on keeps its subpage and any other open shows the overview.
  */
 export function openSettings(
   section: SettingsSection | string | null = readStorage("rustcode.settingsSection") ?? "general",
+  subpage?: string | null,
 ) {
   dismissOverlays();
   const next = settingsSection(section);
   if (next) writeStorage("rustcode.settingsSection", next);
-  set({ settings: next, settingsMachine: null, switcherOpen: false });
+  const kept = get().settingsSubpage;
+  const reopening = get().settings === null && kept?.section === next;
+  set({
+    settings: next,
+    settingsMachine: null,
+    ...(next === null
+      ? {}
+      : {
+          settingsSubpage: subpage
+            ? { section: next, title: subpage }
+            : subpage === undefined && reopening
+              ? kept
+              : null,
+        }),
+    switcherOpen: false,
+  });
 }
 
-/** Opens Settings on a page and scrolls to one of its rows, named by its search-index title. */
-export function openSettingAt(section: SettingsSection, title: string) {
-  openSettings(section);
-  set({ settingsLanding: { section, title } });
+/** Opens or leaves (null) a subpage of the open Settings page. */
+export function setSettingsSubpage(title: string | null) {
+  const section = get().settings;
+  set({ settingsSubpage: section && title ? { section, title } : null });
+}
+
+/**
+ * Opens Settings on a page and scrolls to one of its rows, named by its
+ * search-index title, opening the subpage the row lives in first
+ * (`settingTarget` in ui/settingsIndex.ts says which).
+ */
+export function openSettingAt(
+  section: SettingsSection,
+  title: string,
+  { subpage, fallback }: { subpage?: string; fallback?: string } = {},
+) {
+  openSettings(section, subpage ?? null);
+  set({ settingsLanding: { section, title, ...(fallback ? { fallback } : {}) } });
 }
 
 /** The landing row was lit (or was not there): Settings forgets it. */

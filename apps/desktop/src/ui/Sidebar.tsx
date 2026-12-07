@@ -1,22 +1,24 @@
 import {
   Fragment,
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
-import type { SessionSummary } from "../acp/types";
+import { projectName, type SessionSummary } from "../acp/types";
 import type { ThreadStatus } from "../acp/v2";
+import { isImeEvent } from "../lib/ime";
 import { listCommandFor } from "../lib/keys";
 import { onFileDrop } from "../lib/native";
 import { appPlatform, primaryModifier } from "../lib/platform";
 import { readStorage, writeStorage } from "../lib/storage";
 import { useClock } from "../lib/useNow";
 import type { StackAgent } from "../state/agentStack";
-import { type BranchRow, branchRows } from "../state/branches";
+import { branchRows } from "../state/branches";
 import { type ChildInfo, childInfo } from "../state/children";
 import { type DelegateOrigin, detachedDelegates, originFrom } from "../state/delegateOrigin";
 import { sessionsListed } from "../state/engine";
@@ -61,6 +63,7 @@ import {
   isShelf,
   keepListed,
   listedPicks,
+  listSpread,
   nextRow,
   type OrderKey,
   type OrderRow,
@@ -105,28 +108,34 @@ import {
   threadCreatedAt,
   topLevel,
 } from "../state/topLevel";
+import { showsPage } from "../state/viewActions";
 import { useWaitingIds } from "../state/waiting";
 import { CustomSnooze } from "./CustomSnooze";
+import { Fold } from "./Fold";
 import { FOLDER_DROP_ATTR, overFolderDrop } from "./folderDropTarget";
-import { NeedsYouRow } from "./Inbox";
-import { ChevronDown, ChevronRight, CornerDownRight, FolderPlus, PanelLeft, Search } from "./icons";
+import { CornerDownRight, FolderPlus, PanelLeft, Search } from "./icons";
 import { SettingsButton } from "./MainHeader";
-import { HiddenDot, ProjectHeader } from "./ProjectHeader";
+import { NeedsYouRow } from "./NeedsYouRow";
+import { ProjectHeader } from "./ProjectHeader";
 import { Cluster, ClusterButton, cx, Pill, Skeleton, Tooltip } from "./primitives";
-import { RollingNumber } from "./RollingNumber";
-import { SettingsNav } from "./Settings";
+import { BranchRows, MAX_BRANCH_ROWS, SHELF_FIRST, SHELF_STEP, ShelfHeader, ShelfMore } from "./SidebarFolds";
+import { SidebarRowMotion } from "./SidebarRowMotion";
+import { SidebarSelection } from "./SidebarSelection";
 import { PendingRow, ROW_HEIGHT, ThreadRow } from "./SidebarThreadRow";
 import { SidebarToolbar, ThreadSectionLabel } from "./SidebarToolbar";
 import { useThreadDrag } from "./sidebarDrag";
+import { SIDEBAR_RULE } from "./sidebarRowStyle";
 import { LIGHTS_INSET, TitlebarRow } from "./Titlebar";
 import { UpdateRow } from "./Updates";
 
+const SettingsNav = lazy(() => import("./Settings").then((m) => ({ default: m.SettingsNav })));
+
 // The title row starts past the traffic lights and ends in the sidebar's toggle, so the sidebar
 // cannot be narrower than that row: the lights' inset, then room for the toggle.
-const MIN = LIGHTS_INSET + 144;
+const MIN = LIGHTS_INSET + 140;
 const MAX = 460;
 /** What the sidebar is wide before it is dragged, and what a double-click on its edge puts back. */
-const DEFAULT_WIDTH = 256;
+const DEFAULT_WIDTH = 288;
 
 function useSidebarWidth() {
   const [width, setWidth] = useState(() =>
@@ -163,42 +172,6 @@ interface Section {
 }
 
 /**
- * A section's rows, unfolding with a height transition. Folded rows are not
- * rendered at all, so a long Settled section costs nothing until opened.
- */
-function Fold({ open, children }: { open: boolean; children: React.ReactNode }) {
-  const [mounted, setMounted] = useState(open);
-  const [shown, setShown] = useState(open);
-  // Open and done unfolding.
-  const [still, setStill] = useState(open);
-  useEffect(() => {
-    if (open) {
-      setMounted(true);
-      const frame = requestAnimationFrame(() => setShown(true));
-      const t = setTimeout(() => setStill(true), 220);
-      return () => {
-        cancelAnimationFrame(frame);
-        clearTimeout(t);
-      };
-    }
-    setStill(false);
-    setShown(false);
-    const t = setTimeout(() => setMounted(false), 200);
-    return () => clearTimeout(t);
-  }, [open]);
-  if (!mounted) return null;
-  return (
-    <div
-      className="grid transition-[grid-template-rows,opacity] duration-200 ease-snappy"
-      style={{ gridTemplateRows: shown ? "1fr" : "0fr", opacity: shown ? 1 : 0 }}
-    >
-      {/* Clipped only while it folds: an open section lets a dragged row travel past its last row. */}
-      <div className={cx("min-h-0", !still && "overflow-hidden")}>{children}</div>
-    </div>
-  );
-}
-
-/**
  * The open delegated thread as an indented row directly under the row of the thread that started
  * it, and the chain of delegates under it. It unfolds in with the list's fold motion and folds
  * away when the user opens another thread or goes back, instead of vanishing: the last row and
@@ -225,93 +198,6 @@ function OpenChild({ row, deeper }: { row: React.ReactNode | null; deeper: React
         </div>
       )}
     </Fold>
-  );
-}
-
-/** The most forks and side chats drawn under one thread's row. */
-const MAX_BRANCH_ROWS = 6;
-
-/** The forks and side chats under a row, each indented by how deep it is, then "+N more". */
-function BranchRows({
-  under,
-  render,
-  onMore,
-}: {
-  under: { rows: BranchRow[]; more: number };
-  render: (session: SessionSummary) => React.ReactNode;
-  onMore: () => void;
-}) {
-  return (
-    <>
-      {under.rows.map(({ session, depth }) => (
-        <div key={session.id} className="relative" style={{ paddingLeft: depth * 16 }}>
-          <span
-            aria-hidden
-            className="pointer-events-none absolute inset-y-1 w-px bg-border"
-            style={{ left: (depth - 1) * 16 + 6 }}
-          />
-          {render(session)}
-        </div>
-      ))}
-      {under.more > 0 && (
-        <button
-          type="button"
-          onClick={onMore}
-          className="ml-4 rounded-sm px-2 py-1 text-left text-caption text-fg-muted hover:text-fg"
-        >
-          +{under.more} more
-        </button>
-      )}
-    </>
-  );
-}
-
-function SectionHeader({
-  section,
-  open,
-  onToggle,
-}: {
-  section: Section;
-  open: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-expanded={open}
-      className={cx(
-        "group/h flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left font-medium text-fg-muted text-body hover:bg-fill-subtle",
-      )}
-    >
-      <span className="min-w-0 flex-1 truncate">{section.label}</span>
-      {!open && <HiddenDot kind={section.hidden} />}
-      {/* One slot: an open section shows its count, and the chevron in its place on hover (macOS). */}
-      <span className="grid shrink-0 items-center justify-items-end">
-        <span
-          className={cx(
-            "font-normal text-fg-faint [grid-area:1/1]",
-            open && "group-hover/h:opacity-0 group-focus-visible/h:opacity-0",
-            !open && "hidden",
-          )}
-        >
-          <RollingNumber value={section.items.length} />
-        </span>
-        {!open && (
-          <span className="flex items-center gap-1.5 [grid-area:1/1]">
-            <RollingNumber value={section.items.length} className="font-normal text-fg-faint" />
-            <ChevronRight size={12} strokeWidth={2.5} className="shrink-0 text-fg-faint" />
-          </span>
-        )}
-        {open && (
-          <ChevronRight
-            size={12}
-            strokeWidth={2.5}
-            className="shrink-0 rotate-90 text-fg-faint opacity-0 [grid-area:1/1] group-hover/h:opacity-100 group-focus-visible/h:opacity-100"
-          />
-        )}
-      </span>
-    </button>
   );
 }
 
@@ -352,7 +238,7 @@ export function Sidebar() {
   // Loading until this computer's list is in; a restart keeps the rows it already shows.
   const listing = useApp((s) => !sessionsListed(s.engine) && !s.sessions.length);
   const selectedId = useApp((s) => s.selectedId);
-  const loopsOpen = useApp((s) => s.view.kind === "loops");
+  const pageOpen = useApp((s) => showsPage(s.view));
   // Which threads need you or work, as a string so a streamed chunk does not change it.
   const flags = useApp((s) =>
     Object.values(s.threads)
@@ -385,6 +271,13 @@ export function Sidebar() {
     return { askedAt, sentAt };
   }, [clocked]);
   const marks = useApp((s) => s.statusMarks ?? NO_MARKS);
+  const motionThreads = useMemo(() => {
+    const threads = new Map<string, boolean>();
+    for (const session of sessions) {
+      threads.set(session.id, (marks[session.id] ?? session.status) === "done");
+    }
+    return threads;
+  }, [marks, sessions]);
   const finished = useApp((s) => s.finished);
   const failed = useApp((s) => s.failed);
   const projectCwd = useApp((s) => s.projectCwd);
@@ -443,9 +336,10 @@ export function Sidebar() {
     writeStorage("rustcode.sidebar.childrenOpen", null);
   }, []);
   const [width, setWidth] = useSidebarWidth();
-  // The slot takes its new width at once, so the transcript reflows once per toggle, not every
-  // frame (docs/design.md › Motion). The column beside it then slides from where it was with a
-  // transform, in step with the sidebar's own slide, so the sidebar pushes the content along.
+  const [resizing, setResizing] = useState(false);
+  // Hiding or showing the sidebar glides its slot's width (`.rc-sidebar-slot`), like the right
+  // panel docking: the card beside it narrows with it, so the centred chat moves half as far and
+  // never re-centres in one frame (docs/design.md › Motion). A drag commits its width unanimated.
   const slot = useRef<HTMLElement>(null);
   // Folders dragged from the file manager onto the sidebar become projects (issue 3608). The drag
   // is the window's, not the list's: a thread row being reordered is a pointer drag inside the
@@ -467,22 +361,9 @@ export function Sidebar() {
       stop?.();
     };
   }, []);
-  const shown = useRef(!hidden);
-  useLayoutEffect(() => {
-    if (shown.current === !hidden) return;
-    shown.current = !hidden;
-    const column = slot.current?.nextElementSibling;
-    if (!column || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const from = hidden ? width : -width;
-    column.animate([{ transform: `translateX(${from}px)` }, { transform: "translateX(0)" }], {
-      duration: 200,
-      easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
-    });
-  }, [hidden, width]);
   const dragging = useRef(false);
   const now = useClock();
-  // Settled lists 5 threads, then 25 more at a time.
-  const [settledShown, setSettledShown] = useState(5);
+  const [settledShown, setSettledShown] = useState(SHELF_FIRST);
   // design-lint: allow (mask alpha, not a colour)
   const fade = "linear-gradient(to bottom, #000 calc(100% - 12px), transparent)";
 
@@ -492,6 +373,13 @@ export function Sidebar() {
         (s) => !onlyProject || !projectCwd || s.cwd === projectCwd || s.worktree?.repo === projectCwd,
       ),
     [sessions, onlyProject, projectCwd],
+  );
+  const spread = useMemo(
+    () =>
+      listSpread(
+        filtered.map((s) => ({ project: projectName(s.worktree?.repo || s.cwd || ""), host: s.host })),
+      ),
+    [filtered],
   );
   // The threads waiting on work they handed out, though no turn of theirs runs: the Threads list
   // holds them beside the ones running (state/waiting.ts).
@@ -1075,6 +963,7 @@ export function Sidebar() {
   // ↑ ↓ ⏎ Esc over the rows, and P/D to mark the row the keyboard is on; a section or group
   // control keeps its own keys, and a field inside the list (the rename box) keeps every key.
   const onListKey = (e: React.KeyboardEvent) => {
+    if (isImeEvent(e)) return;
     const target = e.target as HTMLElement | null;
     const editable = !!target?.closest("input, textarea, [contenteditable]");
     // ⌥↑/↓ arranges the row the keyboard is on in the list it is drawn in — the settings list's own
@@ -1172,11 +1061,13 @@ export function Sidebar() {
   // (`useSidebarWidth`); a double-click on that edge puts the default back.
   const onResize = (e: React.PointerEvent) => {
     dragging.current = true;
+    setResizing(true);
     const startX = e.clientX;
     const start = width;
     const move = (ev: PointerEvent) => setWidth(Math.min(MAX, Math.max(MIN, start + ev.clientX - startX)));
     const up = () => {
       dragging.current = false;
+      setResizing(false);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
     };
@@ -1184,11 +1075,11 @@ export function Sidebar() {
     window.addEventListener("pointerup", up);
   };
 
-  const rowFor = (s: SessionSummary, hint = true, nested = false) => (
+  const rowFor = (s: SessionSummary, hint = true, nested = false, inProject = false) => (
     <ThreadRow
       session={s}
-      selected={!loopsOpen && s.id === selectedId}
-      context={!loopsOpen && s.id === contextSelected && s.id !== selectedId}
+      selected={!pageOpen && s.id === selectedId}
+      context={!pageOpen && s.id === contextSelected && s.id !== selectedId}
       // A row being dragged shows no hover card and takes no pointer.
       dragging={drag.draggedId === s.id}
       pull={pullOf(s)}
@@ -1202,6 +1093,8 @@ export function Sidebar() {
       settleKey={settleKey}
       onClearSelection={clearSelection}
       compact={compact || nested}
+      oneProject={inProject || spread.oneProject}
+      oneMachine={spread.oneMachine}
     />
   );
   // The open delegate and its descendants, each an indented row under the one above it. The last
@@ -1219,25 +1112,32 @@ export function Sidebar() {
       />
     );
   };
-  const rows = (items: SessionSummary[]) => (
-    <div className={cx("flex flex-col", !compact && "gap-0.5")}>
+  const rows = (items: SessionSummary[], inProject = false) => (
+    <div className="flex flex-col gap-0.5">
       {items.map((s) => (
         <Fragment key={s.id}>
           {pendingById[s.id] ? (
             <PendingRow
               pending={pendingById[s.id]!}
-              selected={!loopsOpen && !selectedId && pending?.id === s.id}
+              selected={!pageOpen && !selectedId && pending?.id === s.id}
               navActive={s.id === currentId}
               compact={compact}
             />
           ) : (
-            rowFor(s)
+            rowFor(s, true, false, inProject)
           )}
           {openBelow(s.id)}
           <BranchRows
             under={branchesUnder(s.id)}
-            render={(kid) => rowFor(kid, false)}
+            render={(kid) => rowFor(kid, false, false, inProject)}
             onMore={() => setAllBranches((prev) => new Set(prev).add(s.id))}
+            onLess={() =>
+              setAllBranches((prev) => {
+                const next = new Set(prev);
+                next.delete(s.id);
+                return next;
+              })
+            }
           />
         </Fragment>
       ))}
@@ -1250,15 +1150,19 @@ export function Sidebar() {
       aria-label="Threads"
       data-focus-area="threads"
       // Not clipped: while it slides out of a slot already 0 wide, the column beside it covers it.
-      className="relative flex shrink-0 flex-col"
+      className={cx(
+        "relative flex shrink-0 flex-col",
+        !resizing && "rc-sidebar-slot",
+        hidden && "rc-edge-peek rc-edge-peek-left",
+      )}
       style={{ width: hidden ? 0 : width }}
-      aria-hidden={hidden}
     >
+      {hidden && <span aria-hidden className="rc-edge-peek-handle" />}
       <div
         {...{ [FOLDER_DROP_ATTR]: "" }}
         className={cx(
           "relative flex h-full flex-col bg-sidebar-glass transition-[translate] duration-200 ease-snappy",
-          hidden ? "-translate-x-full" : "translate-x-0",
+          hidden ? "rc-edge-peek-surface" : "translate-x-0",
         )}
         style={{ width, minWidth: width }}
       >
@@ -1273,11 +1177,11 @@ export function Sidebar() {
           </div>
         )}
         {/* macOS groups the controls after its lights; other platforms leave a drag gap. */}
-        <TitlebarRow className="pr-3">
+        <TitlebarRow className="mt-2 pr-3">
           <TitlebarControls className={mac ? "ml-auto shrink-0" : "contents"}>
             <ClusterButton
-              label="Hide sidebar"
-              tooltip={`Hide sidebar (${toggleKey})`}
+              label={hidden ? "Pin sidebar open" : "Hide sidebar"}
+              tooltip={`${hidden ? "Pin sidebar open" : "Hide sidebar"} (${toggleKey})`}
               onClick={toggleSidebar}
             >
               <PanelLeft size={14} />
@@ -1293,11 +1197,13 @@ export function Sidebar() {
             <SettingsButton />
           </TitlebarControls>
         </TitlebarRow>
-        <div className="relative flex min-h-0 flex-1 flex-col">
+        <div className={cx("relative flex min-h-0 flex-1 flex-col", mac && "pt-2")}>
           <div
-            className={cx("flex min-h-0 flex-1 flex-col", settingsOpen && "invisible")}
+            className={cx("relative flex min-h-0 flex-1 flex-col", settingsOpen && "invisible")}
             inert={settingsOpen}
           >
+            <SidebarSelection hover />
+            <SidebarSelection />
             <NeedsYouRow threadIds={new Set(filtered.map((s) => s.id))} />
             {toolbarOn && <SidebarToolbar />}
             <nav
@@ -1314,28 +1220,41 @@ export function Sidebar() {
                 projectDrag.start(e);
               }}
               aria-label="Thread list"
+              data-sidebar-scroll
               className="relative min-h-0 flex-1 overflow-y-auto px-3 pb-2"
               style={{ maskImage: fade, WebkitMaskImage: fade }}
             >
               {listing && <ThreadRowsSkeleton />}
-              <div className="flex min-h-full flex-col">
-                {sections.map((section) => {
+              <div className="relative flex min-h-full flex-col">
+                {sections.map((section, index) => {
                   const open = isOpen(section.id);
                   const shelf = isShelf(section.id, layoutMode);
+                  const previous = sections[index - 1];
+                  const afterShutShelf =
+                    shelf && !!previous && isShelf(previous.id, layoutMode) && !isOpen(previous.id);
                   return (
                     <Fragment key={section.id}>
                       {/* The shelves sit at the foot, under one hairline, apart from Pinned and Threads. */}
                       {section.id === firstShelf && (
-                        <div aria-hidden className="mt-2 min-h-2 flex-1 border-border border-b" />
+                        <div aria-hidden className={cx("mt-2 mb-1.5 min-h-2 flex-1", SIDEBAR_RULE)} />
                       )}
                       <section
-                        className={cx("mt-2 first:mt-0", section.id === firstShelf && "mt-0")}
+                        className={cx(
+                          section.id === firstShelf ? "mt-0" : afterShutShelf ? "mt-0.5" : "mt-2",
+                          "first:mt-0",
+                        )}
                         aria-label={section.label}
                         data-shelf={shelf ? section.id : undefined}
                       >
                         {/* Shelves fold. The Threads label also holds the list controls. */}
                         {shelf ? (
-                          <SectionHeader section={section} open={open} onToggle={() => toggle(section.id)} />
+                          <ShelfHeader
+                            label={section.label}
+                            count={section.items.length}
+                            hidden={section.hidden}
+                            open={open}
+                            onToggle={() => toggle(section.id)}
+                          />
                         ) : (
                           labelled(section.id) && (
                             <ThreadSectionLabel
@@ -1356,7 +1275,11 @@ export function Sidebar() {
                                 const projectOpen = isOpen(`project:${p.key}`);
                                 const onNew = p.project ? () => startNewThread(p.project) : undefined;
                                 return (
-                                  <div key={p.key} data-project-id={p.key} className="relative mb-1">
+                                  <div
+                                    key={p.key}
+                                    data-project-id={p.key}
+                                    className="relative mb-0.5 last:mb-0"
+                                  >
                                     <ProjectHeader
                                       label={p.label}
                                       count={p.items.length}
@@ -1372,10 +1295,11 @@ export function Sidebar() {
                                       open={projectOpen}
                                       onToggle={() => toggle(`project:${p.key}`)}
                                       onNew={onNew}
+                                      dragging={projectDrag.draggedId === p.key}
                                     />
                                     {/* Only delegates are indented; project threads keep the full row width. */}
                                     <Fold open={projectOpen}>
-                                      <div className={cx(!compact && "pt-0.5")}>{rows(p.items)}</div>
+                                      <div className="pt-0.5">{rows(p.items, true)}</div>
                                     </Fold>
                                   </div>
                                 );
@@ -1385,15 +1309,14 @@ export function Sidebar() {
                                   ? section.items.slice(0, settledLimit)
                                   : section.items,
                               )}
-                          {section.id === "settled" && section.items.length > settledLimit && (
-                            <button
-                              type="button"
-                              onClick={() => setSettledShown((n) => n + 25)}
-                              className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-callout text-fg-muted hover:bg-fill-subtle hover:text-fg"
-                            >
-                              <ChevronDown size={14} className="shrink-0" />
-                              Show {Math.min(25, section.items.length - settledShown)} more
-                            </button>
+                          {section.id === "settled" && (
+                            <ShelfMore
+                              total={section.items.length}
+                              shown={settledLimit}
+                              expanded={settledShown > SHELF_FIRST}
+                              onMore={() => setSettledShown(settledLimit + SHELF_STEP)}
+                              onLess={() => setSettledShown(SHELF_FIRST)}
+                            />
                           )}
                         </Fold>
                       </section>
@@ -1402,6 +1325,11 @@ export function Sidebar() {
                 })}
               </div>
             </nav>
+            <SidebarRowMotion
+              list={list}
+              threads={motionThreads}
+              ready={!listing && !hidden && !settingsOpen}
+            />
             {pickedSessions.length > 1 && (
               <div className="flex shrink-0 items-center gap-1 px-2 pb-1">
                 <span
@@ -1455,8 +1383,10 @@ export function Sidebar() {
             <UpdateRow />
           </div>
           {settingsOpen && (
-            <div className="absolute inset-0">
-              <SettingsNav />
+            <div className={cx("absolute inset-0", mac ? "pt-4" : "pt-2")}>
+              <Suspense fallback={null}>
+                <SettingsNav />
+              </Suspense>
             </div>
           )}
         </div>

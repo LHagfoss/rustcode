@@ -2,21 +2,32 @@
 // replies full width without a bubble, quiet thought disclosures, one-line
 // tool rows that open to their diff or output, and a turn footer.
 
-import { Fragment, memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  lazy,
+  memo,
+  type ReactNode,
+  Suspense,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { effortLabel, type HarnessDenial, modelName } from "../acp/types";
 import { type AnsiLine, ansiClass } from "../lib/ansi";
 import { displayCommand } from "../lib/command";
 import { openPath } from "../lib/native";
 import { observeSize } from "../lib/resize";
 import { type ArgRow, type ToolBody, toolBody } from "../lib/toolBody";
-import { hasTimeline } from "../lib/trace";
-import { splitReply } from "../smartui/parse";
-import { storedImage, storedImageNow } from "../state/attachmentImages";
+import { turnFlavor } from "../lib/workingMotion";
+import { splitReply } from "../smartui/splitReply";
 import { messageCollapses, splitImageMarkers, splitSlashCommand } from "../state/compose";
 import { foldLabel, inferToolKind, type ToolGroup, type TurnFold } from "../state/fold";
 import { stateOf } from "../state/host";
+import { mentionLinks } from "../state/mentionLinks";
 import { LINK_LABEL, parseDelivered } from "../state/orchestration";
 import { harnessDenialText } from "../state/permissions";
+import { type PullRequestEvent, pullRequestEvent } from "../state/pullRequestEvent";
 import {
   editMessage,
   forkThread,
@@ -46,6 +57,7 @@ import { formatToolRow } from "../state/toolRowFormat";
 import { type Waiting, waitingLabel, waitingNext, waitingTitle } from "../state/waiting";
 import { harnessId, wakeNotice } from "../state/wakeNotice";
 import { DiffView } from "./DiffView";
+import { Fold } from "./Fold";
 import { HarnessIcon } from "./HarnessIcon";
 import {
   ArrowRight,
@@ -60,12 +72,13 @@ import {
   ExternalLink,
   FileText,
   GitFork,
+  GitMerge,
   Globe,
   Hourglass,
   Image as ImageIcon,
-  ImageOff,
   Layers,
   MessageCircleQuestion,
+  MessageSquare,
   MessageSquareQuote,
   MessagesSquare,
   MoveRight,
@@ -80,94 +93,29 @@ import {
   Users,
   Wrench,
 } from "./icons";
-import { openLightbox } from "./Lightbox";
 import { LinkStateIcon } from "./Links";
 import { COMMAND_MARK, CopyButton, Markdown } from "./Markdown";
 import { McpAppSlot } from "./McpAppView";
+import { ImageUnavailable, MessageGallery, useStoredImages } from "./MessageGallery";
+import { NoticeShell } from "./NoticeShell";
 import { PasteChip } from "./PasteChip";
 import { Callout, cx, Pill, Spinner, Tooltip } from "./primitives";
 import { turnActions, turnFooterHidden } from "./replyActions";
-import { SmartUIView } from "./SmartUIView";
-import { VizView } from "./Viz";
 import { WorkflowCard } from "./WorkflowRuns";
+import { DotMatrix, WaveText, WaveWord } from "./WorkingIndicator";
+
+const SmartUIView = lazy(() => import("./SmartUIView").then((m) => ({ default: m.SmartUIView })));
+const VizView = lazy(() => import("./Viz").then((m) => ({ default: m.VizView })));
 
 type Item<K extends TranscriptItem["kind"]> = Extract<TranscriptItem, { kind: K }>;
 
 /** What a sent message reads as in Markdown: a leading command becomes the chip Markdown draws for it. */
 function messageMarkdown(text: string): string {
   const slash = splitSlashCommand(text);
-  return slash ? `\`${COMMAND_MARK}${slash.command}\` ${slash.rest}` : text;
+  return slash ? `\`${COMMAND_MARK}${slash.command}\` ${mentionLinks(slash.rest)}` : mentionLinks(text);
 }
 
 /** An image a message recorded whose file is not on the thread's computer (any more). */
-function ImageUnavailable() {
-  return (
-    <span
-      title="The image file is no longer on the computer this thread ran on"
-      className="flex h-[26px] items-center gap-1.5 rounded-full bg-fill-subtle px-2 text-callout text-fg-muted"
-    >
-      <ImageOff size={12} /> Image unavailable
-    </span>
-  );
-}
-
-/**
- * A sent picture's thumbnail. Its height is fixed, so the row is as tall while the picture loads
- * (the placeholder below), once it has decoded, and in `estimatedRowHeight` (ui/Transcript.tsx
- * `THUMBNAIL_ROW`): a picture that grew as it arrived pushed the end of a thread around as it
- * opened. The width follows the picture's shape up to 240px, and a wider one is cropped.
- */
-const THUMBNAIL = "h-[120px] w-auto max-w-[240px] cursor-zoom-in rounded-lg object-cover shadow-1";
-
-/**
- * A picture a replayed message names, read back from the computer the thread runs on. Clicking it
- * opens every picture of the message that has loaded.
- */
-function StoredImage({ threadId, path, all }: { threadId: string; path: string; all: readonly string[] }) {
-  const [src, setSrc] = useState<string | null | undefined>(() => storedImageNow(threadId, path));
-  useEffect(() => {
-    let live = true;
-    const now = storedImageNow(threadId, path);
-    if (now !== undefined) setSrc(now);
-    else void storedImage(threadId, path).then((url) => live && setSrc(url));
-    return () => {
-      live = false;
-    };
-  }, [threadId, path]);
-  const name = path.split(/[\\/]/).pop() || "Image";
-  if (src === null) return <ImageUnavailable />;
-  if (src === undefined) {
-    return (
-      <span
-        role="img"
-        aria-label={`Loading ${name}`}
-        className="flex h-[120px] w-[160px] items-center justify-center rounded-lg bg-fill-subtle text-fg-faint"
-      >
-        <ImageIcon size={16} />
-      </span>
-    );
-  }
-  return (
-    <button
-      type="button"
-      aria-label={`Open ${name}`}
-      className="rounded-lg"
-      onClick={() => {
-        const pictures = all.flatMap((p) => {
-          const url = storedImageNow(threadId, p);
-          return url ? [{ src: url, alt: p.split(/[\\/]/).pop() || "Image" }] : [];
-        });
-        openLightbox(
-          pictures,
-          pictures.findIndex((x) => x.src === src),
-        );
-      }}
-    >
-      <img src={src} alt={name} title={name} className={THUMBNAIL} />
-    </button>
-  );
-}
-
 /**
  * A message's Edit and Retry: shown on hover with Copy, and dimmed rather than removed while a
  * turn runs (`aria-disabled` keeps the tooltip that says why).
@@ -224,6 +172,14 @@ export const UserRow = memo(function UserRow({
   const sentHere = attachments.some((a) => a.kind === "image");
   const stored = sentHere ? [] : paths;
   const gone = sentHere ? 0 : lost;
+  const sentPictures = useMemo(
+    () =>
+      (item.attachments ?? []).flatMap((a) =>
+        a.kind === "image" && a.preview ? [{ src: a.preview, name: a.name }] : [],
+      ),
+    [item.attachments],
+  );
+  const storedPictures = useStoredImages(threadId ?? "", stored);
   // A turn the app woke the thread for (a delegate finished, or asks): a
   // divider row like a compaction, never a message that reads as the user's.
   if (item.wake) return <WakeRow text={item.text} flat />;
@@ -240,28 +196,10 @@ export const UserRow = memo(function UserRow({
             // panel opens the text itself. New messages carry the paste as their own text.
             a.kind === "text" ? (
               <PasteChip key={i} text={a.text ?? ""} />
-            ) : a.kind === "image" && a.preview ? (
-              <button
-                key={i}
-                type="button"
-                aria-label={`Open ${a.name}`}
-                className="rounded-lg"
-                onClick={() => {
-                  const pictures = attachments.flatMap((x) =>
-                    x.kind === "image" && x.preview ? [{ src: x.preview, alt: x.name }] : [],
-                  );
-                  openLightbox(
-                    pictures,
-                    pictures.findIndex((x) => x.src === a.preview),
-                  );
-                }}
-              >
-                <img src={a.preview} alt={a.name} title={a.name} className={THUMBNAIL} />
-              </button>
-            ) : (
+            ) : a.kind === "image" && a.preview ? null : (
               <span
                 key={i}
-                className="flex h-[26px] items-center gap-1.5 rounded-full bg-fill-subtle px-2 text-callout"
+                className="flex h-[26px] items-center gap-1.5 self-center rounded-full bg-fill-subtle px-2 text-callout"
               >
                 {a.kind === "image" ? (
                   <ImageIcon size={12} />
@@ -272,9 +210,7 @@ export const UserRow = memo(function UserRow({
               </span>
             ),
           )}
-          {stored.map((path, i) => (
-            <StoredImage key={`s${i}`} threadId={threadId ?? ""} path={path} all={stored} />
-          ))}
+          <MessageGallery pictures={sentHere ? sentPictures : storedPictures} />
           {Array.from({ length: gone }, (_, i) => (
             <ImageUnavailable key={`g${i}`} />
           ))}
@@ -466,14 +402,19 @@ function ReplySideChatButton({ threadId, reply }: { threadId: string; reply: str
   );
 }
 
+const INTERIM_NOTE = "text-callout! leading-chat-sub! text-fg-muted!";
+
 export const AssistantRow = memo(function AssistantRow({
   item,
   streaming = false,
   threadId,
+  interim = false,
 }: {
   item: Item<"assistant">;
   streaming?: boolean;
   threadId?: string;
+  /** A note written between steps of the work, not the answer: it reads one step quieter. */
+  interim?: boolean;
 }) {
   const segments = useMemo(() => splitReply(item.text, !streaming), [item.text, streaming]);
   const reveal = useApp((s) => s.animateStreaming);
@@ -481,7 +422,7 @@ export const AssistantRow = memo(function AssistantRow({
   // turn, at the foot of its last reply (`TurnEndRow`), and nothing else has any.
   if (segments.length === 1 && segments[0]!.kind === "markdown")
     return (
-      <div className="selectable">
+      <div className="selectable" data-quote-source>
         <Markdown
           text={item.text}
           streaming={streaming}
@@ -489,14 +430,14 @@ export const AssistantRow = memo(function AssistantRow({
           revealKey={item.id}
           // `.rc-stream` fades each block in. With the per-word reveal on, that would fade a block
           // again as it stops being the last one, so the reveal covers it instead.
-          className={streaming && !reveal ? "rc-stream" : undefined}
+          className={cx(streaming && !reveal && "rc-stream", interim && INTERIM_NOTE) || undefined}
         />
       </div>
     );
   // A view stands apart from the prose around it: 20px between segments, where 8px ran
   // the sentence after a view into its last row.
   return (
-    <div className="flex flex-col gap-5 selectable">
+    <div className="flex flex-col gap-5 selectable" data-quote-source>
       {segments.map((segment, i) =>
         segment.kind === "markdown" ? (
           <Markdown
@@ -507,15 +448,18 @@ export const AssistantRow = memo(function AssistantRow({
             revealKey={`${item.id}:${i}`}
           />
         ) : segment.kind === "ui" ? (
-          <SmartUIView
-            key={`ui${segment.index}`}
-            source={segment.source}
-            complete={segment.complete}
-            streaming={streaming}
-            threadId={threadId}
-          />
+          <Suspense key={`ui${segment.index}`} fallback={null}>
+            <SmartUIView
+              source={segment.source}
+              complete={segment.complete}
+              streaming={streaming}
+              threadId={threadId}
+            />
+          </Suspense>
         ) : (
-          <VizView key={`viz${segment.index}`} source={segment.source} complete={segment.complete} />
+          <Suspense key={`viz${segment.index}`} fallback={null}>
+            <VizView source={segment.source} complete={segment.complete} />
+          </Suspense>
         ),
       )}
     </div>
@@ -539,12 +483,12 @@ export const ThoughtRow = memo(function ThoughtRow({ item, live }: { item: Item<
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className="-mx-0.5 flex min-h-6 min-w-0 max-w-[calc(100%+4px)] items-center gap-1.5 rounded-chip px-0.5 text-left leading-chat text-fg-faint hover:bg-fill-subtle hover:text-fg-muted"
+          className="-mx-1 flex min-h-6 min-w-0 max-w-[calc(100%+8px)] items-center gap-1.5 rounded-chip px-1 text-left leading-chat text-fg-faint hover:bg-fill-subtle hover:text-fg-muted"
         >
           <span className="flex w-[18px] shrink-0 justify-center">
-            {live ? <Spinner size={12} /> : <Brain size={14} className="text-fg-faint" />}
+            <Brain size={14} className="text-fg-faint" />
           </span>
-          <span className="shrink-0">{label}</span>
+          {live ? <WaveWord word="Thinking" /> : <span className="shrink-0">{label}</span>}
           {!open && preview && (
             <>
               <span aria-hidden className="size-0.5 shrink-0 rounded-full bg-fg-faint" />
@@ -561,11 +505,11 @@ export const ThoughtRow = memo(function ThoughtRow({ item, live }: { item: Item<
         </button>
         {open && item.text.trim() && <CopyButton text={item.text} iconOnly label="Copy thinking" />}
       </div>
-      {open && (
+      <Fold open={open}>
         <div className="ml-[26px] pt-1.5 text-fg-muted">
           <Markdown text={item.text} streaming={live} className="gap-1.5 text-callout" />
         </div>
-      )}
+      </Fold>
     </div>
   );
 });
@@ -646,12 +590,10 @@ function TextBox({
 /** Output lines in their terminal colours, as theme tokens. */
 function StyledLines({ lines }: { lines: AnsiLine[] }) {
   return lines.map((line, i) => (
-    // biome-ignore lint/suspicious/noArrayIndexKey: lines have no identity but their place
     <Fragment key={i}>
       {i > 0 && "\n"}
       {line.map((span, j) => {
         const className = ansiClass(span.style);
-        // biome-ignore lint/suspicious/noArrayIndexKey: spans have no identity but their place
         return className ? (
           <span key={j} className={className}>
             {span.text}
@@ -816,11 +758,11 @@ export const ToolRow = memo(function ToolRow({
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className="-mx-0.5 flex min-h-6 w-fit max-w-[calc(100%+4px)] items-center gap-1.5 rounded-chip px-0.5 text-left leading-chat hover:bg-fill-subtle"
+          className="-mx-1 flex min-h-6 w-fit max-w-[calc(100%+8px)] items-center gap-1.5 rounded-chip px-1 text-left leading-chat hover:bg-fill-subtle"
         >
           <span className="flex w-[18px] shrink-0 justify-center">
             {running ? (
-              <Spinner size={14} />
+              <Icon size={16} className="rc-icon-pulse text-fg-muted" />
             ) : failed && exitCode === undefined ? (
               <CircleX size={16} className="text-danger" />
             ) : (
@@ -835,7 +777,7 @@ export const ToolRow = memo(function ToolRow({
                 : row.titleMono
                   ? "max-w-full shrink font-mono text-callout"
                   : row.summary || row.detail
-                    ? "max-w-[55%] shrink-0 text-body"
+                    ? "max-w-[40ch] shrink-0 text-body"
                     : "max-w-full shrink text-body",
             )}
             title={item.title}
@@ -875,7 +817,7 @@ export const ToolRow = memo(function ToolRow({
           )}
           {failed && exitCode === undefined && (
             <span
-              className="min-w-0 max-w-[45%] shrink truncate text-caption text-danger"
+              className="min-w-0 max-w-[48ch] shrink truncate text-callout leading-chat-sub text-danger"
               title={reason || undefined}
             >
               {reason || "Failed"}
@@ -927,11 +869,11 @@ export const ToolRow = memo(function ToolRow({
       {failed && item.denial && <HarnessDenialLine denial={item.denial} />}
       <McpAppSlot item={item} threadId={threadId} />
       {startedRun && threadId && <WorkflowCard threadId={threadId} runId={startedRun} />}
-      {open && (
-        <div className="rc-expand mt-1.5 mb-1 ml-[26px]">
+      <Fold open={open}>
+        <div className="mt-1.5 mb-1 ml-[26px]">
           <ToolDetail item={item} />
         </div>
-      )}
+      </Fold>
     </div>
   );
 });
@@ -996,25 +938,53 @@ export { HandoffRow } from "./HandoffRow";
  * Its words come from the text alone (`state/wakeNotice.ts`), so a thread
  * reloaded from history shows the row it showed live.
  */
+const WAKE_TIP_LIMIT = 5;
+const CHECK_TIP_LIMIT = 5;
+
+function WakeTip({ notice }: { notice: NonNullable<ReturnType<typeof wakeNotice>> }) {
+  const entries = [...notice.finished, ...notice.asking];
+  const shown = entries.slice(0, WAKE_TIP_LIMIT);
+  const hidden = entries.length - shown.length;
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="font-medium">{notice.label}</span>
+      {shown.length > 0 ? (
+        shown.map((d, i) => (
+          <span key={d.linkId ?? i} className="flex min-w-0 items-center gap-1.5 text-fg-muted">
+            <span className={cx("shrink-0", d.state === "failed" && "text-danger")}>
+              {d.state === "needs_user" ? "Needs you" : d.state === "failed" ? "Failed" : "Done"}
+            </span>
+            {d.title && <span className="min-w-0 flex-1 truncate">{d.title}</span>}
+            {d.worked && <span className="ml-auto shrink-0 text-fg-faint tabular">{d.worked}</span>}
+          </span>
+        ))
+      ) : notice.titles ? (
+        <span className="line-clamp-3 text-fg-muted">{notice.titles}</span>
+      ) : null}
+      {hidden > 0 && <span className="text-caption text-fg-faint">+{hidden} more</span>}
+    </div>
+  );
+}
+
 export function WakeRow({ text, flat }: { text: string; flat?: boolean }) {
   const notice = useMemo(() => wakeNotice(text), [text]);
   if (!notice) {
+    const line = wakeLine(text);
     return (
-      <NoticeRow flat={flat} item={{ kind: "notice", id: "wake", text: wakeLine(text), tone: "info" }} />
+      <NoticeRow
+        flat={flat}
+        event={pullRequestEvent(line)}
+        item={{ kind: "notice", id: "wake", text: line, tone: "info" }}
+      />
     );
   }
   const marks = notice.finished.filter((d) => d.harness).slice(0, 3);
   const askingMarks = notice.asking.filter((d) => d.harness).slice(0, 3);
   const icons = marks.length ? marks : askingMarks;
   return (
-    <Tooltip label={text}>
-      <div
-        role="separator"
-        aria-label={text}
-        className={cx("flex items-center gap-3 text-caption text-fg-muted", flat ? "py-0" : "py-1")}
-      >
-        <span className="h-px flex-1 bg-border" />
-        <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+    <Tooltip label={<WakeTip notice={notice} />}>
+      <NoticeShell label={notice.label} flat={flat}>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0">
           {icons.length ? (
             icons.map((d, i) => (
               <HarnessIcon key={d.linkId ?? i} id={harnessId(d.harness ?? "")} name={d.harness} size={13} />
@@ -1031,7 +1001,7 @@ export function WakeRow({ text, flat }: { text: string; flat?: boolean }) {
               <span aria-hidden className="text-fg-faint">
                 ·
               </span>
-              <span className="min-w-0 truncate">{notice.titles}</span>
+              <span className="min-w-0 break-words">{notice.titles}</span>
             </>
           )}
           {notice.harness && (
@@ -1051,8 +1021,7 @@ export function WakeRow({ text, flat }: { text: string; flat?: boolean }) {
             </>
           )}
         </span>
-        <span className="h-px flex-1 bg-border" />
-      </div>
+      </NoticeShell>
     </Tooltip>
   );
 }
@@ -1061,11 +1030,14 @@ export function NoticeRow({
   item,
   action,
   flat,
+  event,
 }: {
   item: Item<"notice">;
   action?: ReactNode;
   /** A wake divider sits in the transcript's own rhythm, without the padding a card needs. */
   flat?: boolean;
+  /** What a pull request did, so a merge and a failure do not look alike. */
+  event?: PullRequestEvent;
 }) {
   // Something that happened to the thread (it compacted), not a problem: a divider, like a switch.
   // Said many times in a row it is still one line, with the count on its end.
@@ -1074,27 +1046,29 @@ export function NoticeRow({
   );
   if (item.tone === "info")
     return (
-      <div
-        className={cx("flex items-center gap-3 text-caption text-fg-muted", flat ? "py-0" : "py-1")}
-        role="separator"
-      >
-        <span className="h-px flex-1 bg-border" />
-        <span className="flex min-w-0 items-center gap-1.5">
-          {item.progress ? <Spinner size={12} /> : <Layers size={12} className="shrink-0 text-fg-faint" />}
-          <span className="truncate">{item.text}</span>
-          {times}
-          {item.setting === "auto-compact" && (
-            <button
-              type="button"
-              onClick={() => openSettings("general")}
-              className="shrink-0 rounded-sm text-fg-faint underline-offset-2 hover:text-fg hover:underline"
-            >
-              Auto-compact setting
-            </button>
+      <NoticeShell flat={flat} strong={event === "failed"}>
+        <span
+          className={cx(
+            "flex flex-1 items-baseline gap-2",
+            item.setting ? "min-w-[min(100%,12rem)]" : "min-w-min",
           )}
+        >
+          <span className="flex h-5 shrink-0 items-center self-start">
+            {item.progress ? <Spinner size={12} /> : <NoticeIcon event={event} />}
+          </span>
+          <span className="min-w-0 [overflow-wrap:anywhere]">{item.text}</span>
+          {times}
         </span>
-        <span className="h-px flex-1 bg-border" />
-      </div>
+        {item.setting === "auto-compact" && (
+          <button
+            type="button"
+            onClick={() => openSettings("general")}
+            className="shrink-0 rounded-sm text-fg-faint underline-offset-2 hover:text-fg hover:underline"
+          >
+            Auto-compact setting
+          </button>
+        )}
+      </NoticeShell>
     );
   return (
     <Callout tone="warning" action={action}>
@@ -1103,15 +1077,21 @@ export function NoticeRow({
   );
 }
 
+function NoticeIcon({ event }: { event?: PullRequestEvent }) {
+  if (event === "merged") return <GitMerge size={12} className="shrink-0 text-success" />;
+  if (event === "failed") return <CircleX size={12} className="shrink-0 text-danger" />;
+  if (event === "comment") return <MessageSquare size={12} className="shrink-0 text-fg-faint" />;
+  return <Layers size={12} className="shrink-0 text-fg-faint" />;
+}
+
 /** What a finished turn changed and which checks it ran, completing the engine's checkpoint chip
  * (the two are never drawn for the same turn, state/fold.ts `turnChangeLine`). */
 export function CompletionCard({ completion }: { completion: TurnCompletion }) {
   const [open, setOpen] = useState(false);
   const failed = completion.checks.filter((c) => c.outcome === "failed");
-  const passed = completion.checks.length > 0 && completion.checks.every((c) => c.outcome === "passed");
   // The files are what RustCode's own tools edited. An external harness edits on its own, so an
   // empty list does not mean nothing changed (the turn's Changes chip says what did): say nothing.
-  if (!completion.files.length && !completion.checks.length) return null;
+  if (!completion.files.length && !failed.length) return null;
   return (
     // A pill at the left, as wide as what it says; the files open under it.
     <div className="mb-2 text-callout">
@@ -1133,27 +1113,35 @@ export function CompletionCard({ completion }: { completion: TurnCompletion }) {
             />
           </button>
         ) : null}
-        {completion.files.length > 0 && (failed.length > 0 || passed) && (
+        {completion.files.length > 0 && failed.length > 0 && (
           <span aria-hidden className="text-fg-faint">
             ·
           </span>
         )}
         {failed.length > 0 ? (
-          <Tooltip label={`Failed on its last run:\n${failed.map((c) => c.command).join("\n")}`}>
+          <Tooltip
+            label={
+              <span className="flex flex-col gap-0.5">
+                <span className="font-medium">Failed on its last run</span>
+                {failed.slice(0, CHECK_TIP_LIMIT).map((c) => (
+                  <span key={c.command} className="truncate font-mono text-caption text-fg-muted">
+                    {c.command}
+                  </span>
+                ))}
+                {failed.length > CHECK_TIP_LIMIT && (
+                  <span className="text-caption text-fg-faint">+{failed.length - CHECK_TIP_LIMIT} more</span>
+                )}
+              </span>
+            }
+          >
             <span className="flex items-center gap-1 font-medium text-caption text-danger">
               <CircleX size={12} />
               {failed.length === 1 ? "1 check failed" : `${failed.length} checks failed`}
             </span>
           </Tooltip>
-        ) : passed ? (
-          <Tooltip label={completion.checks.map((c) => c.command).join("\n")}>
-            <span className="flex items-center gap-1 font-medium text-caption text-success">
-              <CircleCheck size={12} /> Checks passed
-            </span>
-          </Tooltip>
         ) : null}
       </div>
-      {open && (
+      <Fold open={open}>
         <div className="mt-1 rounded-lg bg-fill-subtle px-3 py-1.5">
           {completion.files.map((f) => (
             <div key={f.path} className="flex h-[22px] items-center gap-2 text-caption">
@@ -1165,7 +1153,7 @@ export function CompletionCard({ completion }: { completion: TurnCompletion }) {
             </div>
           ))}
         </div>
-      )}
+      </Fold>
     </div>
   );
 }
@@ -1254,7 +1242,7 @@ export const ToolGroupRow = memo(function ToolGroupRow({
         aria-expanded={group.open}
         onClick={() => onToggle(group.key)}
         data-kind={group.kind}
-        className="group -mx-0.5 flex min-h-6 w-fit max-w-[calc(100%+4px)] items-center gap-1.5 rounded-chip px-0.5 text-left leading-chat hover:bg-fill-subtle"
+        className="group -mx-1 flex min-h-6 w-fit max-w-[calc(100%+8px)] items-center gap-1.5 rounded-chip px-1 text-left leading-chat hover:bg-fill-subtle"
       >
         <span className="flex w-[18px] shrink-0 justify-center">
           {(() => {
@@ -1286,7 +1274,6 @@ export function TurnEndRow({
   reply,
   completion,
   changes,
-  trace,
   folded,
   timeInFold,
   threadId,
@@ -1303,20 +1290,17 @@ export function TurnEndRow({
   completion?: TurnCompletion | null;
   /** The turn's checkpoint chip (Changes), when the harness reported no completion. */
   changes?: ReactNode;
-  /** The turn's Trace chip, when the app watched it run. */
-  trace?: ReactNode;
   /** The thread, so the footer's fork can copy its conversation. */
   threadId?: string;
   latest?: boolean;
 }) {
-  // The turn's only action row: outcome and time, copy and fork, then the changes chip. The newest
+  // The turn's only action row: outcome and time, the changes chip, then copy and fork. The newest
   // answer keeps its actions in view; an older turn's fade in under the pointer or focus, in room
   // the row always keeps (docs/design.md › Type).
   const row = turnActions({ text: reply, at: item.at, threadId });
   const sideChat = useApp(
     (s) => s.sessions.find((session) => session.id === threadId)?.parent?.relationship === "side_chat",
   );
-  const traced = hasTimeline(item) && !!trace;
   // An empty turn that folded its work: its header already says the time, and there is no reply
   // to copy or fork, so a footer row of icons would sit over nothing.
   if (
@@ -1325,7 +1309,6 @@ export function TurnEndRow({
       reply,
       completion: !!completion,
       changes: !!changes,
-      trace: traced,
       outcome: item.outcome,
     })
   )
@@ -1349,13 +1332,22 @@ export function TurnEndRow({
         )}
       >
         {item.outcome === "cancelled" && !folded && <SquareStop size={12} />}
-        {parts.length > 0 && <span className="tabular">{parts.join(" · ")}</span>}
+        {changes}
+        {parts.length > 0 && (
+          <span
+            className={cx(
+              "tabular",
+              !latest && item.outcome !== "cancelled" && item.outcome !== "failed" && FADE_UNTIL_HOVER,
+            )}
+          >
+            {parts.join(" · ")}
+          </span>
+        )}
         {(row.copy || row.fork || row.sideChat) && (
           <span
             className={cx(
               "flex items-center gap-2 [&>button]:size-6 [&>button]:rounded-chip [&>button]:text-fg-faint",
-              !latest &&
-                "opacity-0 transition-opacity duration-100 focus-within:opacity-100 group-hover/foot:opacity-100 pointer-coarse:opacity-100",
+              !latest && FADE_UNTIL_HOVER,
             )}
           >
             {row.copy && <CopyButton text={row.copy} iconOnly label="Copy reply" />}
@@ -1375,12 +1367,14 @@ export function TurnEndRow({
             {row.sideChat && row.copy && <ReplySideChatButton threadId={threadId!} reply={row.copy} />}
           </span>
         )}
-        {traced && trace}
-        {changes}
       </div>
     </div>
   );
 }
+
+/** An older turn's quiet parts: drawn only under the pointer or focus, in room the row keeps. */
+const FADE_UNTIL_HOVER =
+  "opacity-0 transition-opacity duration-100 focus-within:opacity-100 group-hover/foot:opacity-100 pointer-coarse:opacity-100";
 
 /** The live line under a running turn: what it does now and for how long, with a shimmer. */
 /**
@@ -1407,16 +1401,13 @@ export function WaitingRow({ wait }: { wait: Waiting }) {
 
 /**
  * The running turn's header, right under the message that started it:
- * `Working for 12s` over a hairline. When the turn ends it settles on a green check and
- * `Worked for 12s` for a moment (`Transcript` keeps it in place), before the fold's own
- * `Worked for 12s` divider replaces it. What the turn does now shows at the foot
- * ({@link LiveActivityRow}).
  */
 export function WorkingRow({
   startedAt,
   now,
   done,
   elapsedMs,
+  awaitingApproval,
 }: {
   startedAt?: number;
   now: number;
@@ -1424,32 +1415,33 @@ export function WorkingRow({
   done?: boolean;
   /** The finished turn's own duration, once `turnStartedAt` is gone. */
   elapsedMs?: number;
+  awaitingApproval?: boolean;
 }) {
   const elapsed = elapsedMs ?? (startedAt ? Math.max(0, now - startedAt) : undefined);
   const time = elapsed !== undefined ? formatDuration(Math.floor(elapsed / 1000) * 1000) : undefined;
+  const flavor = turnFlavor(startedAt);
   return (
-    <div
-      className="flex h-[34px] items-center gap-2 border-border/60 border-b pt-1 pb-2 text-body text-fg-muted tabular"
-      role="status"
-    >
-      {done && <CircleCheck size={13} className="shrink-0 text-success rc-dot-in" aria-hidden />}
-      {time ? `${done ? "Worked" : "Working"} for ${time}` : done ? "Worked" : "Working…"}
-    </div>
-  );
-}
-
-/** The running turn's foot while nothing else shows it working: what it does now, shimmering. */
-export function LiveActivityRow({ label, done }: { label: string; done?: boolean }) {
-  return (
-    <div className="flex min-h-6 items-center gap-2 text-body" role="status" aria-live="polite">
-      <span className="flex w-[18px] shrink-0 justify-center">
-        {done ? (
-          <CircleCheck size={14} className="text-success rc-dot-in" aria-hidden />
-        ) : (
-          <Spinner size={14} />
-        )}
-      </span>
-      <span className={done ? "truncate text-fg-muted" : "rc-shimmer truncate"}>{label}</span>
+    <div className="flex h-[34px] min-w-0 items-center gap-2 border-border/60 border-b pt-1 pb-2 text-body text-fg-muted tabular">
+      {done ? (
+        <>
+          <CircleCheck size={13} className="shrink-0 text-success rc-dot-in" aria-hidden />
+          <span>{time ? `Worked for ${time}` : "Worked"}</span>
+        </>
+      ) : (
+        <span className="flex shrink-0 items-center gap-2" role="status">
+          {!awaitingApproval && (
+            <DotMatrix pattern={flavor.pattern} size={16} cycle tone="spectrum" className="opacity-70" />
+          )}
+          {awaitingApproval ? (
+            "Waiting for approval"
+          ) : (
+            <WaveText
+              text={time ? `Working for ${time}` : "Working"}
+              className="rc-wave-quiet rc-wave-line"
+            />
+          )}
+        </span>
+      )}
     </div>
   );
 }

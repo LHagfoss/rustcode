@@ -7,6 +7,7 @@ import { AcpConnection, type JsonObject } from "../acp/jsonrpc";
 import { resetForTests, useApp, watchMachineConnection } from "./store";
 import { isLoaded, isRunning, isWoken } from "./thread";
 import { openThread } from "./threadOpen";
+import { isRejoined } from "./turn";
 
 const LINUX = "gw-7c1d9e4f2a8b6d30";
 const RAW_THREAD = "mock-linux-1";
@@ -87,4 +88,35 @@ test("keeps a turn the engine runs working, timed from its start, across paired 
   const startedAt = useApp.getState().threads[THREAD]?.enginePhase?.startedAt;
   expect(startedAt).toBeGreaterThanOrEqual(before - 90_000);
   expect(startedAt).toBeLessThanOrEqual(Date.now() - 90_000);
+});
+
+test("a turn that ran through a disconnect is taken up again, then ends with the engine's phase", async () => {
+  const idle = { state: "idle", background: 0 };
+  watchMachineConnection(LINUX, machineConnection(idle, { phase: "tool", turnAgeMs: 90_000 }));
+  await openThread(THREAD);
+  watchMachineConnection(LINUX, null);
+  expect(useApp.getState().threads[THREAD]?.error).toBeUndefined();
+
+  const phase: JsonObject = { phase: "tool", turnAgeMs: 120_000 };
+  const back = machineConnection(idle, phase);
+  watchMachineConnection(LINUX, back);
+  await openThread(THREAD);
+  const running = useApp.getState().threads[THREAD];
+  expect(isRejoined(running)).toBe(true);
+  expect(running?.turn?.startedAt).toBeLessThanOrEqual(Date.now() - 120_000);
+  expect(running?.items.some((item) => item.kind === "turnEnd" || item.kind === "notice")).toBe(false);
+
+  phase.phase = null;
+  back.receive(
+    JSON.stringify({
+      jsonrpc: "2.0",
+      method: "_rustcode/session/turnPhase",
+      params: { sessionId: RAW_THREAD, phase: null },
+    }),
+  );
+  await openThread(THREAD);
+  const ended = useApp.getState().threads[THREAD];
+  expect(isRunning(ended)).toBe(false);
+  expect(isLoaded(ended)).toBe(true);
+  expect(ended?.error).toBeUndefined();
 });

@@ -1,8 +1,9 @@
-import { isLoading, openError } from "../state/thread";
+import { isLoading, openError, shownWhileLoading } from "../state/thread";
+import { BrowserGrantChip } from "./BrowserGrantChip";
 // The chat view: the header (project / title, plan, usage, panels), then one row
 // holding the chat column — transcript and composer stack with error and
 // approval cards — and the right panel docked beside it (ui/RightPanel.tsx). A
-// new thread centres the composer and places its optional overview below it.
+// new thread centres the composer.
 
 import { Popover } from "radix-ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -14,7 +15,6 @@ import { composedText, emptyExtras, sentAttachments } from "../state/compose";
 import { contextPercent } from "../state/details";
 import { chooseFolder } from "../state/folders";
 import type { HeaderButtonId } from "../state/headerButtons";
-import { offlineNotice } from "../state/machineCache";
 import { hasPendingChange, useOutbox } from "../state/machineOutbox";
 import { offlineSinceLabel, useMachineReconnecting, useMachines } from "../state/machines";
 import { heldSetup, type PendingSetup, pendingStatus } from "../state/setup";
@@ -33,19 +33,19 @@ import {
   useMachineOfThread,
   useShortcutHint,
   useThreadOffline,
+  worktreeOf,
 } from "../state/store";
 import { formatClock, isRunning, type ThreadState } from "../state/thread";
 import { retryStalledFirstMessage, retryThread } from "../state/threadActions";
 import { splitThreadKey } from "../state/threadKeys";
 import { failureHarness, turnErrorAdvice } from "../state/turnError";
-import { overviewExpanded, setOverviewExpanded } from "../state/widgets";
 import { AttentionCard, ResolvedApprovalBar } from "./AttentionCards";
 import { OriginChip } from "./Branches";
 import { NewThreadLight, ThreadLight } from "./ChatLight";
 import { Composer } from "./Composer";
 import { DelegateStatusPanel } from "./DelegateStatus";
 import {
-  ChevronDown,
+  CircleAlert,
   CircleCheck,
   CircleDashed,
   CircleDot,
@@ -55,20 +55,21 @@ import {
 } from "./icons";
 import { JobRunBar, useJobRun } from "./JobRunBar";
 import { LinkedThreads } from "./Links";
+import { MachineConnectionNotice } from "./MachineConnectionNotice";
 import { HEADER_HEIGHT, MainHeader } from "./MainHeader";
 import { NewThreadBanner } from "./NewThreadBanner";
-import { NEW_THREAD_WIDGETS_MIN_HEIGHT, NewThreadWidgets } from "./NewThreadWidgets";
 import { boundTips } from "./newThreadTips";
-import { PANEL_TOGGLE_LABEL, PanelToggle, useCardOverHeader } from "./PanelToggle";
+import { PANEL_TOGGLE_LABEL, PanelToggle } from "./PanelToggle";
 import { ProjectMark } from "./ProjectMark";
 import { ProjectPicker, useMoveBlockedReason } from "./ProjectPicker";
 import { Callout, cx, Kbd, Pill, Skeleton, Spinner, surfaceCollisionPadding, Tooltip } from "./primitives";
-import { RemoteThreadIndicator } from "./RemoteAccessPage";
+import { RemoteThreadIndicator } from "./RemoteThreadIndicator";
 import { ReportPanel } from "./ReportPanel";
 import { RightPanel } from "./RightPanel";
 import { RollingNumber } from "./RollingNumber";
 import { UserRow } from "./Rows";
 import { useThreadStatus } from "./Status";
+import { ThreadPortsChip } from "./ThreadPorts";
 import { ThreadTitle } from "./ThreadTitle";
 import { FIRST_ROW_PAD, Transcript } from "./Transcript";
 
@@ -111,11 +112,18 @@ function PlanButton({ thread }: { thread: ThreadState }) {
                   <CircleCheck size={14} className="mt-px shrink-0 text-success" />
                 ) : entry.status === "in_progress" ? (
                   <CircleDot size={14} className="mt-px shrink-0 text-accent" />
+                ) : entry.status === "blocked" ? (
+                  <CircleAlert size={14} className="mt-px shrink-0 text-warning" />
                 ) : (
                   <CircleDashed size={14} className="mt-px shrink-0 text-fg-faint" />
                 )}
-                <span className={cx("text-body", entry.status === "completed" && "text-fg-muted")}>
-                  {entry.content}
+                <span className="min-w-0">
+                  <span className={cx("block text-body", entry.status === "completed" && "text-fg-muted")}>
+                    {entry.content}
+                  </span>
+                  {entry.status === "blocked" && entry.blockedReason && (
+                    <span className="block text-caption text-fg-muted">{entry.blockedReason}</span>
+                  )}
                 </span>
               </li>
             ))}
@@ -143,19 +151,9 @@ function PlanHeaderButton({ thread }: { thread?: ThreadState }) {
   return thread ? <PlanButton thread={thread} /> : null;
 }
 
-/**
- * The side panel's toggle, "Thread info". While the panel is open the card rises over the header
- * and carries the toggle itself (ui/PanelToggle.tsx), so the header leaves it out.
- */
-function DetailsHeaderButton() {
-  const open = useApp((s) => !!s.panel);
-  const overHeader = useCardOverHeader();
-  return open && overHeader ? null : <PanelToggle />;
-}
-
 export const HEADER_BUTTONS: Record<HeaderButtonId, HeaderButtonEntry> = {
   plan: { label: "Plan", icon: ListChecks, Button: PlanHeaderButton },
-  details: { label: PANEL_TOGGLE_LABEL, icon: PanelRight, Button: DetailsHeaderButton },
+  details: { label: PANEL_TOGGLE_LABEL, icon: PanelRight, Button: PanelToggle },
 };
 
 function Header({
@@ -176,6 +174,8 @@ function Header({
   const machineHost = thread ? splitThreadKey(thread.id).host : "";
   const title = pending?.title ?? (thread ? (thread.title ?? listed ?? "New thread") : "New thread");
   const cwd = pending?.cwd ?? thread?.cwd ?? projectCwd;
+  const repo = useApp((s) => (thread && !pending ? worktreeOf(s, thread.id)?.repo : undefined));
+  const project = projectName(repo || cwd);
   const newThreadHost = useApp((s) => s.newThreadHost);
   const moveBlocked = useMoveBlockedReason(pending ? undefined : thread);
   // The buttons the user keeps, with the panel's toggle last: the panel is the last thing beside
@@ -210,11 +210,11 @@ function Header({
               trigger={
                 <button
                   type="button"
-                  aria-label={`Project: ${projectName(cwd)}`}
-                  className="-mx-1 flex h-7 max-w-[220px] shrink-0 items-center gap-1.5 rounded-sm px-2 text-body text-fg-muted hover:bg-fill-subtle hover:text-fg data-[state=open]:bg-fill-subtle data-[state=open]:text-fg"
+                  aria-label={`Project: ${project}`}
+                  className="-mx-1 flex h-7 max-w-[220px] shrink-0 items-center gap-2 rounded-sm px-2 text-body text-fg-muted hover:bg-fill-subtle hover:text-fg data-[state=open]:bg-fill-subtle data-[state=open]:text-fg"
                 >
-                  <ProjectMark name={projectName(cwd)} />
-                  <span className="min-w-0 truncate">{projectName(cwd)}</span>
+                  <ProjectMark name={project} />
+                  <span className="min-w-0 truncate">{project}</span>
                 </button>
               }
             />
@@ -229,6 +229,8 @@ function Header({
           {thread && <OriginChip threadId={thread.id} />}
           {/* A paired device is attached, or the thread is shared with them (RemoteAccessPage.tsx). */}
           <RemoteThreadIndicator sessionId={thread?.id} />
+          {thread && <BrowserGrantChip threadId={thread.id} />}
+          {thread && !machineHost && <ThreadPortsChip cwd={thread.cwd} />}
         </>
       }
       right={right.length ? right : undefined}
@@ -303,7 +305,7 @@ function signedOutText(thread: ThreadState): string | undefined {
  * while a turn runs.
  */
 function ErrorFixes({ thread }: { thread: ThreadState }) {
-  if (isRunning(thread)) return null;
+  if (isRunning(thread) || thread.queue[0]?.dispatchPending) return null;
   const { fixes } = turnErrorAdvice(
     thread.errorDetail ?? openError(thread) ?? thread.error,
     contextPercent(thread.usage),
@@ -541,7 +543,7 @@ function NewThreadHeading({
   return (
     <div
       className={cx(
-        "relative isolate flex min-w-0 max-w-full flex-col items-center gap-2 pb-2 text-center",
+        "relative isolate flex min-w-0 max-w-full flex-col items-start gap-1 px-4 pb-2 text-left",
         banner && "rc-heading-over-image",
       )}
     >
@@ -574,7 +576,7 @@ function NewThreadHeading({
         // Over a picture the tip reads in `fg`, not muted: a muted line lands near what a dark
         // photo leaves under the scrim, and the halo alone cannot make that difference up.
         <p className={cx("text-caption", banner ? "rc-text-over-image-small text-fg" : "text-fg-muted")}>
-          Tip: {tip.text} with <Kbd>{shortcut}</Kbd>
+          {tip.text} with <Kbd>{shortcut}</Kbd>
         </p>
       )}
     </div>
@@ -589,25 +591,6 @@ export function ChatView() {
   const thread = useApp((s) => (s.selectedId ? s.threads[s.selectedId] : undefined));
   const stackRef = useRef<HTMLDivElement>(null);
   const [stackHeight, setStackHeight] = useState(140);
-  const [overview, setOverview] = useState(overviewExpanded);
-  // The overview stays mounted for the length of its exit, so closing fades and drops it instead of
-  // cutting it; once hidden it unmounts and costs nothing. `leaving` picks the exit over the entry.
-  const [overviewMounted, setOverviewMounted] = useState(overviewExpanded);
-  const [overviewLeaving, setOverviewLeaving] = useState(false);
-  const toggleOverview = () => {
-    const next = !overview;
-    setOverviewExpanded(next);
-    setOverview(next);
-    if (next) {
-      setOverviewLeaving(false);
-      setOverviewMounted(true);
-    } else if (motionAllowed()) {
-      setOverviewLeaving(true);
-    } else {
-      // Nothing to play where motion is off: the overview is simply gone.
-      setOverviewMounted(false);
-    }
-  };
   const [dismissed, setDismissed] = useState<string | undefined>();
   const [width, setWidth] = useState(1000);
   const [height, setHeight] = useState(800);
@@ -676,11 +659,13 @@ export function ChatView() {
   // message and the composer sits at the foot, where the thread's own will be.
   const showsPending = !!setup && (!selectedId || !!held);
   const isNew = !selectedId && !showsPending;
-  // A thread whose computer is away: read-only, and the lane says so before the field does.
   const offline = useThreadOffline(thread?.id);
+  const offHost = thread ? splitThreadKey(thread.id).host : "";
+  const offMachineRecord = useMachines((s) =>
+    offHost ? s.machines.find((entry) => entry.id === offHost) : undefined,
+  );
   const offMachine = useMachineOfThread(thread?.id);
-  // Away but already on its supervisor's retry clock: read-only still, and coming back by itself.
-  const offReconnecting = useMachineReconnecting(thread ? splitThreadKey(thread.id).host : undefined);
+  const offReconnecting = useMachineReconnecting(offHost || undefined);
   // When it went away, and whether this computer holds a copy of the thread to read meanwhile.
   // A settle or pin made here meanwhile, waiting for the machine (state/machineOutbox.ts).
   const offUnsynced = useOutbox((o) => !!thread && hasPendingChange(o.byHost, thread.id));
@@ -743,13 +728,11 @@ export function ChatView() {
       {!showsBanner && (isNew || (showsPending && !thread)) && <NewThreadLight />}
       <Header thread={thread} pending={showsPending ? setup : undefined} overBanner={showsBanner} />
       {/*
-        The right panel's card floats over the chat's row: the column keeps the row's whole
-        width, so the transcript's scrollbar stays at the window's edge, and the lane pads by
-        the room the card takes (`--rc-panel-room`) and re-centres in what is left.
-        The header floats above both, over the row.
+        The right panel draws as a card of its own beside this one (ui/RightPanel.tsx), so the
+        column keeps its card's whole width. The header floats above it, over the row.
       */}
       <div className="relative flex min-h-0 min-w-0 flex-1">
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="rc-chat-column relative flex min-h-0 min-w-0 flex-1 flex-col">
           {/* The part of the column that is the lane's, for its width and centre. */}
           <div
             ref={laneRef}
@@ -763,11 +746,11 @@ export function ChatView() {
             // Preferred over the thread: while its message is still arriving, the screen that has it
             // is this one, and the row it draws is the row the transcript draws (`FIRST_ROW_PAD`).
             <PendingSetupView pending={setup} />
-          ) : thread && !isLoading(thread) ? (
+          ) : thread && (!isLoading(thread) || shownWhileLoading(thread)) ? (
             // Keyed: each thread gets a fresh virtualizer that starts at its end (Transcript.tsx).
             <Transcript
               key={thread.id}
-              thread={thread}
+              thread={shownWhileLoading(thread) ?? thread}
               bottomInset={stackHeight + 32}
               topInset={HEADER_HEIGHT}
             />
@@ -776,9 +759,8 @@ export function ChatView() {
           ) : (
             <div className="flex-1" />
           )}
-          {/* The transcript fades out at the column's bottom edge, behind the composer: the
-              card's glass blurs the text behind it, while this short fade stops text reading
-              against the window's very edge. */}
+          {/* Fade the transcript under the header and behind the floating composer. */}
+          {!isNew && <div className="rc-chat-top-fade pointer-events-none absolute inset-x-0 top-0" />}
           {!isNew && <div className="rc-composer-fade pointer-events-none absolute inset-x-0 bottom-0" />}
           <div
             ref={stackRef}
@@ -795,34 +777,19 @@ export function ChatView() {
             )}
           >
             <div className="mx-auto flex w-full max-w-[var(--rc-chat-content-max-width)] flex-col gap-2">
-              {isNew && (
-                <NewThreadHeading
-                  project={projectCwd}
-                  banner={showsBanner}
-                  // The overview's cards scroll in the room below the field and never move it, so
-                  // the tip above the field has its height either way: it stays while it is open.
-                  showTip={height >= NEW_THREAD_WIDGETS_MIN_HEIGHT}
-                />
-              )}
+              {isNew && <NewThreadHeading project={projectCwd} banner={showsBanner} showTip />}
               {stalled && thread && !offline && <StalledFirstMessage thread={thread} />}
               {thread && offline && (
                 <LaneItem over>
-                  <Callout floating>
-                    {/* The shell retries a machine that went away on its own, so a reconnecting
-                        machine reads as coming back, not as a failure the user has to fix. */}
-                    {offlineNotice({
-                      machine: offMachine,
-                      since: offSince,
-                      reconnecting: offReconnecting,
-                      hasCopy: !!thread.items.length,
-                      unsynced: offUnsynced,
-                    })}
-                    {ownRequest
-                      ? ownRequest.question
-                        ? " It is waiting for your answer there."
-                        : " It is waiting for your approval there."
-                      : ""}
-                  </Callout>
+                  <MachineConnectionNotice
+                    machine={offMachineRecord}
+                    machineLabel={offMachine}
+                    since={offSince}
+                    reconnecting={offReconnecting}
+                    hasCopy={!!thread.items.length}
+                    unsynced={offUnsynced}
+                    waitingFor={ownRequest ? (ownRequest.question ? "question" : "approval") : undefined}
+                  />
                 </LaneItem>
               )}
               {error && (
@@ -885,59 +852,13 @@ export function ChatView() {
                 <Composer
                   thread={thread}
                   compact={width < 600}
-                  className={isNew ? "rc-composer-over" : undefined}
+                  className={
+                    isNew ? cx("rc-composer-over", showsBanner && "rc-composer-over-image") : undefined
+                  }
                 />
               </LaneItem>
             </div>
           </div>
-          {isNew && height >= NEW_THREAD_WIDGETS_MIN_HEIGHT && (
-            <div
-              className="rc-lane-inset absolute bottom-0 mx-auto flex max-w-[1100px] flex-col items-center gap-2 pt-2"
-              style={{ top: `calc(50% + ${Math.round(stackHeight / 2)}px)` }}
-            >
-              <button
-                type="button"
-                aria-expanded={overview}
-                aria-controls="new-thread-overview"
-                className={cx(
-                  "flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-caption text-fg-muted",
-                  // Over a picture the label needs the floating pills' glass to read.
-                  showsBanner ? "rc-glass hover:text-fg" : "hover:bg-fill-subtle",
-                )}
-                onClick={toggleOverview}
-              >
-                <ChevronDown
-                  size={14}
-                  aria-hidden
-                  className={cx("transition-transform duration-200 ease-snappy", overview && "rotate-180")}
-                />
-                {overview ? "Hide overview" : "Show overview"}
-              </button>
-              {overviewMounted && (
-                <div
-                  id="new-thread-overview"
-                  aria-hidden={!overview}
-                  // Nothing on this box animates: it holds the cards' glass, and a fade or a slide
-                  // here would take the blur with it. The classes pick the motion their contents
-                  // play (index.css, `rc-overview`).
-                  className={cx(
-                    "min-h-0 w-full overflow-y-auto pb-3",
-                    overviewLeaving ? "rc-overview-out" : "rc-overview-in",
-                  )}
-                  onAnimationEnd={(event) => {
-                    // The motion runs inside the cards, whose animation ends here (index.css,
-                    // `rc-overview`): only the exit's own end unmounts the box, and a widget's own
-                    // animation is filtered out by its name.
-                    if (!overviewLeaving || !event.animationName.startsWith("rc-overview")) return;
-                    setOverviewLeaving(false);
-                    setOverviewMounted(false);
-                  }}
-                >
-                  <NewThreadWidgets project={projectCwd} />
-                </div>
-              )}
-            </div>
-          )}
         </div>
         <RightPanel />
       </div>

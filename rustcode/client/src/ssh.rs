@@ -106,6 +106,18 @@ impl SshTarget {
         })
     }
 
+    /// The saved route this target becomes: an SSH route with the gateway's port there.
+    pub fn route(&self, gateway_port: Option<u16>) -> Route {
+        Route::ssh(SshRoute {
+            destination: self.destination.clone(),
+            port: self.port,
+            identity: self.identity.clone(),
+            gateway_port: gateway_port
+                .filter(|port| *port != 0)
+                .unwrap_or(crate::transport::DEFAULT_PORT),
+        })
+    }
+
     /// The host part, for messages: `box` of `lars@box`.
     pub fn host(&self) -> &str {
         self.destination

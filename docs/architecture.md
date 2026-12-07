@@ -4,7 +4,7 @@ This repository is a Rust workspace with a root application crate and small
 domain crates. The extracted crates keep frequently edited functionality from
 forcing unrelated heavyweight dependencies to rebuild. The product is the orchestrator app in `apps/desktop` paired with the lean `rc`
 CLI/sidecar in `rustcode/cli`; the standalone terminal harness (`rustcode`)
-lives separately under top-level `harness/`.
+lives separately under `rustcode/tui/`.
 
 ## Repository layout
 
@@ -28,7 +28,7 @@ rustcode/
                 harness orchestration, config, session state, daemon, controller,
                 and the opt-in built-in agent loop.
 
-harness/        `rustcode-harness`, the standalone terminal harness. Owns the
+rustcode/tui/   `rustcode-harness`, the standalone terminal harness. Owns the
                 `rustcode` binary (interactive TUI, `-p`/`--loop`, standalone
                 ACP mode); depends on the root library, never the reverse.
 ```
@@ -40,7 +40,7 @@ runs the `rc` sidecar over ACP. The SwiftUI macOS app it replaced was removed;
 The root `Cargo.toml` is both the workspace manifest and the `rustcode`
 package manifest; the engine lives in `rustcode/engine/src` and is declared
 with `[lib] path`. There are no Cargo features left: the terminal stack
-(ratatui, crossterm, syntect, pulldown-cmark) lives only in `harness/`.
+(ratatui, crossterm, syntect, pulldown-cmark) lives only in `rustcode/tui/`.
 Nothing under `rustcode/core`, `rustcode/engine`, or `rustcode/cli` may reference
 it; `cargo tree -p rustcode-cli -i ratatui` must match nothing. See
 `docs/frontends.md` for the frontend contract and `docs/mobile.md` for the
@@ -148,9 +148,14 @@ Use [`scripts/bench-build-boundaries.md`](../scripts/bench-build-boundaries.md)
 to measure clean, warm, and focused-edit Cargo rebuild costs without cleaning a
 shared target directory.
 
+## Thread state
+
+Which process owns each file in a thread's folder, when it is on disk and
+what a restart rebuilds it from: [ADR 0010](adr/0010-thread-state-ownership.md).
+
 ## Thread index
 
-`~/.config/rustcode/index.sqlite` (`engine/src/thread_index.rs`) indexes the
+`~/.config/rustcode/index.sqlite` (`engine/src/threads/index.rs`) indexes the
 thread folders: a `threads` table (title,
 folder, message count, folder mtime) and an FTS5 trigram index over user and
 assistant messages (each capped at 6,000 characters). The folders stay the

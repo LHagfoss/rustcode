@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { catalogModelTitle, modelTitle } from "./modelNames";
+import { catalogModelTitle, modelTitle, withoutProviderTag } from "./modelNames";
 
 describe("modelTitle", () => {
   test("reads Claude ids and aliases as their family and version", () => {
@@ -35,9 +35,52 @@ describe("modelTitle", () => {
     expect(catalogModelTitle(undefined, harness)).toBeUndefined();
   });
 
+  test("names DeepSeek ids with the family's casing", () => {
+    expect(modelTitle("deepseek-v4.1-flash")).toBe("DeepSeek V4.1 Flash");
+    expect(modelTitle("deepseek-flash")).toBe("DeepSeek Flash");
+    expect(modelTitle("deepseek-chat")).toBe("DeepSeek Chat");
+  });
+
   test("keeps other names and meaningful hyphens", () => {
     expect(modelTitle("gpt-oss-120b")).toBe("gpt-oss-120b");
-    expect(modelTitle("deepseek-v4.1-flash")).toBe("deepseek-v4.1-flash");
     expect(modelTitle("default")).toBe("default");
+  });
+
+  test("drops a provider tag the id already names", () => {
+    const id = "lithosai/deepseek-ai/DeepSeek-V4.1-Flash-ultra";
+    const harness = { id: "pi", models: [{ id, name: "DeepSeek V4.1 Flash Ultra (Lithos)" }] };
+    expect(withoutProviderTag("DeepSeek V4.1 Flash Ultra (Lithos)", id)).toBe("DeepSeek V4.1 Flash Ultra");
+    expect(catalogModelTitle(id, harness)).toBe("DeepSeek V4.1 Flash Ultra");
+  });
+
+  test("drops a provider path the id repeats", () => {
+    expect(
+      withoutProviderTag("colab-a100/Inkling 2 Mini abliterated", "colab-a100/inkling-2-mini-abliterated"),
+    ).toBe("Inkling 2 Mini abliterated");
+    expect(
+      withoutProviderTag(
+        "lithosai/deepseek-ai/DeepSeek V4.1 Flash Ultra",
+        "lithosai/deepseek-ai/DeepSeek-V4.1-Flash",
+      ),
+    ).toBe("DeepSeek V4.1 Flash Ultra");
+    expect(withoutProviderTag("deepseek/DeepSeek V4 Pro", "deepseek/deepseek-v4-pro")).toBe(
+      "DeepSeek V4 Pro",
+    );
+  });
+
+  test("keeps a path the id does not name", () => {
+    expect(withoutProviderTag("Qwen/Inkling 2 Mini", "colab-a100/inkling-2-mini")).toBe(
+      "Qwen/Inkling 2 Mini",
+    );
+    expect(withoutProviderTag("Inkling 2 Mini", undefined)).toBe("Inkling 2 Mini");
+  });
+
+  test("keeps a parenthetical the id does not name", () => {
+    const id = "colab-a100/inkling-2-mini-abliterated";
+    expect(withoutProviderTag("Inkling 2 Mini abliterated (Colab G4)", id)).toBe(
+      "Inkling 2 Mini abliterated (Colab G4)",
+    );
+    expect(withoutProviderTag("Something (Local)", "gpt-6")).toBe("Something (Local)");
+    expect(withoutProviderTag("Something (Recommended)", undefined)).toBe("Something (Recommended)");
   });
 });

@@ -86,11 +86,26 @@ const startOfDay = (at: number) => {
 /** The time a card says in full: "today at 6:00 PM", "tomorrow at 9:00 AM", else a dated one. */
 export function whenText(due: number, now = Date.now()): string {
   const at = new Date(due);
-  const time = at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const time = clockTime().format(at);
   const days = Math.round((startOfDay(due) - startOfDay(now)) / 86_400_000);
   if (days === 0) return `today at ${time}`;
   if (days === 1) return `tomorrow at ${time}`;
-  return `${at.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}, ${time}`;
+  return `${shortDate().format(at)}, ${time}`;
+}
+
+/** Built once: `toLocaleTimeString` makes a formatter per call, and a card asks on every draw. */
+const formatters: { time?: Intl.DateTimeFormat; date?: Intl.DateTimeFormat } = {};
+function clockTime(): Intl.DateTimeFormat {
+  formatters.time ??= new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+  return formatters.time;
+}
+function shortDate(): Intl.DateTimeFormat {
+  formatters.date ??= new Intl.DateTimeFormat(undefined, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+  return formatters.date;
 }
 
 /** What the card shows of the message: its first line, or what rides above an empty one. */

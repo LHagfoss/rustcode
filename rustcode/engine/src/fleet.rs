@@ -28,6 +28,9 @@ use std::path::{Path, PathBuf};
 
 use crate::daemon::private_files::{publish_private_json, read_private_json};
 
+pub(crate) mod capacity;
+use capacity::Capacity;
+
 /// The most computers one fleet file keeps; the least recently seen go first.
 const MAX_ENTRIES: usize = 256;
 /// The longest name kept, in characters.
@@ -36,6 +39,15 @@ const MAX_FIELD_CHARS: usize = 64;
 const MAX_FILE_BYTES: u64 = 512 * 1024;
 /// A computer nobody has seen for this long is forgotten.
 const FORGET_AFTER_DAYS: i64 = 90;
+/// How far ahead of this computer's clock a rename time may be. A later one
+/// (a clock that is ahead) is taken as this far ahead, so it cannot outrank
+/// every rename after it for as long as that clock is wrong.
+pub(crate) const MAX_CLOCK_SKEW_MINUTES: i64 = 5;
+
+/// `stamp`, no later than [`MAX_CLOCK_SKEW_MINUTES`] after `now`.
+pub(crate) fn bounded_stamp(stamp: DateTime<Utc>, now: DateTime<Utc>) -> DateTime<Utc> {
+    stamp.min(now + Duration::minutes(MAX_CLOCK_SKEW_MINUTES))
+}
 
 const OWN_NAME_FILE: &str = "machine.json";
 /// Where versions before the rename to "machine" kept this computer's name.
@@ -66,6 +78,9 @@ pub(crate) struct FleetEntry {
     /// computer itself. Set by the receiver; whatever a sender writes is ignored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via: Option<String>,
+    /// How busy the computer was at its last report about itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capacity: Option<Capacity>,
 }
 
 fn unknown_platform() -> String {
@@ -89,6 +104,7 @@ impl FleetEntry {
                 .filter(|version| !version.is_empty()),
             last_seen_at: self.last_seen_at,
             via: None,
+            capacity: self.capacity.map(|capacity| capacity.cleaned(Utc::now())),
         }
     }
 }
@@ -123,6 +139,13 @@ fn merge_entry(current: &mut FleetEntry, incoming: &FleetEntry) -> bool {
     {
         current.name = incoming.name.clone();
         current.name_updated_at = incoming.name_updated_at;
+        changed = true;
+    }
+    if incoming
+        .capacity
+        .is_some_and(|newer| current.capacity.is_none_or(|known| newer.at > known.at))
+    {
+        current.capacity = incoming.capacity;
         changed = true;
     }
     if incoming.last_seen_at > current.last_seen_at {
@@ -172,8 +195,14 @@ impl Fleet {
         now: DateTime<Utc>,
     ) -> bool {
         let mut changed = false;
+        for known in &mut self.entries {
+            let bounded = known.name_updated_at.map(|stamp| bounded_stamp(stamp, now));
+            changed |= bounded != known.name_updated_at;
+            known.name_updated_at = bounded;
+        }
         for entry in incoming {
             let mut entry = entry.cleaned();
+            entry.name_updated_at = entry.name_updated_at.map(|stamp| bounded_stamp(stamp, now));
             if entry.host_id.is_empty() || entry.host_id == own_id {
                 continue;
             }
@@ -269,15 +298,29 @@ pub(crate) fn apply_own_name(
 
 // -------------------------------------------------------------------- views
 
-/// The gateway id of this computer, or empty while no gateway ever ran here.
+/// The id this computer is known by: the gateway's, else the `machines/host-id`
+/// the client keeps, else empty while neither exists yet.
 pub(crate) fn own_id(dir: &Path) -> String {
     #[derive(Deserialize)]
     struct Identity {
         #[serde(default)]
         gateway_id: String,
     }
+    #[derive(Deserialize)]
+    struct StoredId {
+        #[serde(default)]
+        id: String,
+    }
     read_private_json::<Identity>(&dir.join("remote").join("gateway.json"), 4 * 1024)
+        .ok()
         .map(|identity| identity.gateway_id)
+        .filter(|id| !id.trim().is_empty())
+        .or_else(|| {
+            read_private_json::<StoredId>(&dir.join("machines").join("host-id"), 4 * 1024)
+                .ok()
+                .map(|stored| stored.id)
+                .filter(|id| !id.trim().is_empty())
+        })
         .unwrap_or_default()
 }
 
@@ -296,6 +339,7 @@ pub(crate) fn host_entry(dir: &Path, now: DateTime<Utc>) -> FleetEntry {
         version: Some(crate::remote_gateway::gateway::host_version()),
         last_seen_at: Some(now),
         via: None,
+        capacity: Some(Capacity::measure(now)),
     }
 }
 
@@ -352,6 +396,7 @@ pub(crate) fn paired_entries(dir: &Path) -> Vec<FleetEntry> {
                 version: machine.version,
                 last_seen_at: machine.last_connected_at,
                 via: None,
+                capacity: None,
             }
             .cleaned()
         })
@@ -380,11 +425,17 @@ pub(crate) fn sync(
     now: DateTime<Utc>,
 ) -> anyhow::Result<FleetView> {
     let me = own_id(dir);
+    if let Some(own) = own_name(dir)
+        && bounded_stamp(own.updated_at, now) != own.updated_at
+    {
+        let updated_at = bounded_stamp(own.updated_at, now);
+        publish_private_json(&dir.join(OWN_NAME_FILE), &OwnName { updated_at, ..own })?;
+    }
     // A report about this computer is a rename if it is newer than ours.
     for entry in incoming {
         let about_us = !me.is_empty() && entry.host_id == me;
         if about_us && let Some(stamp) = entry.name_updated_at {
-            apply_own_name(dir, &entry.name, stamp)?;
+            apply_own_name(dir, &entry.name, bounded_stamp(stamp, now))?;
         }
     }
     let mut fleet = Fleet::load(dir);
@@ -395,7 +446,10 @@ pub(crate) fn sync(
     // own rename of one of them (its stamp is in `machines.json`) takes part
     // in the same last-writer-wins as any other.
     let mut combined = fleet;
-    let direct = paired_entries(dir);
+    let mut direct = paired_entries(dir);
+    for entry in &mut direct {
+        entry.name_updated_at = entry.name_updated_at.map(|stamp| bounded_stamp(stamp, now));
+    }
     for entry in &direct {
         match combined
             .entries
@@ -450,6 +504,7 @@ mod tests {
             version: Some("1.33.0".into()),
             last_seen_at: seen.map(at),
             via: None,
+            capacity: None,
         }
     }
 
@@ -599,6 +654,23 @@ mod tests {
     }
 
     #[test]
+    fn own_id_falls_back_to_the_client_host_id_without_a_gateway() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(own_id(dir.path()), "");
+        std::fs::create_dir_all(dir.path().join("machines")).unwrap();
+        std::fs::write(
+            dir.path().join("machines").join("host-id"),
+            r#"{"id":"0123456789abcdef0123456789abcdef"}"#,
+        )
+        .unwrap();
+        assert_eq!(own_id(dir.path()), "0123456789abcdef0123456789abcdef");
+        write_identity(dir.path(), "");
+        assert_eq!(own_id(dir.path()), "0123456789abcdef0123456789abcdef");
+        write_identity(dir.path(), "gateway-id");
+        assert_eq!(own_id(dir.path()), "gateway-id");
+    }
+
+    #[test]
     fn a_rename_announced_about_this_computer_is_adopted_and_spreads_on() {
         let dir = tempfile::tempdir().unwrap();
         write_identity(dir.path(), "b");
@@ -655,11 +727,105 @@ mod tests {
         assert!(Fleet::load(dir.path()).get("c").is_some());
     }
 
+    const TEN_YEARS: i64 = 10 * 365 * 24 * 60;
+
+    #[test]
+    fn a_rename_from_a_clock_that_is_ahead_cannot_outrank_the_next_one() {
+        let mut fleet = Fleet::default();
+        let skewed = [entry("c", "Wrong", Some(TEN_YEARS), Some(1))];
+        assert!(fleet.merge("b", &skewed, "a", at(10)));
+        assert_eq!(
+            fleet.get("c").unwrap().name_updated_at,
+            Some(at(10 + MAX_CLOCK_SKEW_MINUTES))
+        );
+        let right = [entry("c", "Right", Some(20), Some(2))];
+        assert!(fleet.merge("c", &right, "a", at(20)));
+        assert_eq!(fleet.get("c").unwrap().name, "Right");
+    }
+
+    #[test]
+    fn a_future_stamp_already_stored_is_bounded_on_the_next_merge() {
+        let mut fleet = Fleet {
+            entries: vec![entry("c", "Wrong", Some(TEN_YEARS), Some(1))],
+        };
+        assert!(fleet.merge("b", &[], "a", at(10)));
+        assert_eq!(
+            fleet.get("c").unwrap().name_updated_at,
+            Some(at(10 + MAX_CLOCK_SKEW_MINUTES))
+        );
+        assert!(!fleet.merge("b", &[], "a", at(10)));
+    }
+
+    #[test]
+    fn this_computers_own_name_is_bounded_too() {
+        let dir = tempfile::tempdir().unwrap();
+        write_identity(dir.path(), "b");
+        let view = sync(
+            dir.path(),
+            "a",
+            &[entry("b", "Wrong", Some(TEN_YEARS), Some(5))],
+            at(6),
+        )
+        .unwrap();
+        assert_eq!(view.host.name, "Wrong");
+        assert_eq!(
+            view.host.name_updated_at,
+            Some(at(6 + MAX_CLOCK_SKEW_MINUTES))
+        );
+        let view = sync(
+            dir.path(),
+            "a",
+            &[entry("b", "Right", Some(30), Some(30))],
+            at(30),
+        )
+        .unwrap();
+        assert_eq!(view.host.name, "Right");
+    }
+
+    #[test]
+    fn a_future_own_name_on_disk_is_bounded_at_the_next_sync() {
+        let dir = tempfile::tempdir().unwrap();
+        write_identity(dir.path(), "b");
+        apply_own_name(dir.path(), "Wrong", at(TEN_YEARS)).unwrap();
+        sync(dir.path(), "a", &[], at(6)).unwrap();
+        assert_eq!(
+            own_name(dir.path()).unwrap().updated_at,
+            at(6 + MAX_CLOCK_SKEW_MINUTES)
+        );
+    }
+
     #[test]
     fn an_old_fleet_file_or_none_reads_as_empty() {
         let dir = tempfile::tempdir().unwrap();
         assert!(Fleet::load(dir.path()).entries.is_empty());
         std::fs::write(dir.path().join(FLEET_FILE), "not json").unwrap();
         assert!(Fleet::load(dir.path()).entries.is_empty());
+    }
+
+    #[test]
+    fn capacity_travels_newest_first_and_an_entry_without_it_still_parses() {
+        let old: FleetEntry =
+            serde_json::from_str(r#"{"hostId":"gw-1","name":"Studio","platform":"macos"}"#)
+                .unwrap();
+        assert!(old.capacity.is_none());
+        let report = |minutes: i64, turns: u32| Capacity {
+            cores: 10,
+            load1_hundredths: 50,
+            memory_free_mb: 8_000,
+            on_battery: Some(false),
+            running_turns: turns,
+            at: at(minutes),
+        };
+        let mut current = entry("gw-1", "Studio", None, Some(0));
+        let mut newer = entry("gw-1", "Studio", None, Some(0));
+        newer.capacity = Some(report(5, 2));
+        assert!(merge_entry(&mut current, &newer));
+        assert_eq!(current.capacity.unwrap().running_turns, 2);
+        let mut older = entry("gw-1", "Studio", None, Some(0));
+        older.capacity = Some(report(1, 7));
+        assert!(!merge_entry(&mut current, &older));
+        assert_eq!(current.capacity.unwrap().running_turns, 2);
+        let json = serde_json::to_value(&current).unwrap();
+        assert_eq!(json["capacity"]["runningTurns"], 2);
     }
 }

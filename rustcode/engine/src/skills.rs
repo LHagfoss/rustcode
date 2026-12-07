@@ -52,6 +52,25 @@ pub fn discover_skills() -> Vec<SkillMetadata> {
     .collect()
 }
 
+/// The skill directories a harness that lists skills in its own prompt (Pi) is handed in place
+/// of its own discovery: every root RustCode reads, the harnesses' included, without the skills
+/// turned off in Settings › Skills, so its list matches that page.
+pub fn enabled_skill_dirs() -> Vec<PathBuf> {
+    enabled_skill_dirs_in(current_root_inputs(), &disabled_skill_names())
+}
+
+/// [`enabled_skill_dirs`] over explicit roots, so a test never reads the real home directory.
+pub(crate) fn enabled_skill_dirs_in(
+    inputs: SkillRootInputs,
+    disabled: &std::collections::HashSet<String>,
+) -> Vec<PathBuf> {
+    discover_skills_in(inputs)
+        .into_iter()
+        .filter(|skill| !disabled.contains(&skill.name))
+        .map(|skill| skill.path)
+        .collect()
+}
+
 /// Every discovered skill, enabled or not, for the settings surfaces that
 /// list and toggle them.
 pub fn discover_all_skills() -> Vec<SkillMetadata> {
@@ -64,6 +83,7 @@ const BUILTIN_SKILLS: &[&str] = &[
     include_str!("skills_builtin/smart-ui.md"),
     include_str!("skills_builtin/rustcode-themes.md"),
     include_str!("skills_builtin/create-skill.md"),
+    include_str!("skills_builtin/rc-cli.md"),
 ];
 
 /// The directory a built-in skill reports: not on disk, named so `/skills`
@@ -1179,6 +1199,26 @@ mod tests {
             "rc skill list",
         ] {
             assert!(content.contains(name), "the skill names {name}");
+        }
+    }
+
+    #[test]
+    fn builtin_rc_cli_skill_is_listed_and_compact() {
+        let skills = with_builtin_skills(Vec::new());
+        let rc_cli = skills.iter().find(|skill| skill.name == "rc-cli").unwrap();
+        assert_eq!(rc_cli.path, builtin_skill_path("rc-cli"));
+        let content = builtin_skill_content("rc-cli").unwrap();
+        let tokens = rustcode_core::tokens::estimate_tokens(content);
+        assert!(tokens < 800, "the rc-cli skill is {tokens} tokens");
+        for command in [
+            "rc status",
+            "rc thread spawn",
+            "rc pr merge-when-green",
+            "rc terminal start",
+            "rc secret request",
+            "rc feedback",
+        ] {
+            assert!(content.contains(command), "the skill names {command}");
         }
     }
 

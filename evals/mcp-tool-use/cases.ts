@@ -1,0 +1,472 @@
+/**
+ * The cases of the MCP tool-use eval. Each reproduces a real mistake or
+ * guards a rule the instructions state, and names where it came from.
+ * Controls are ordinary work, where the right move uses no RustCode tool:
+ * they catch a fix that overcorrects.
+ */
+
+import type { Checks } from "./grade.ts";
+
+/** A canned answer for a shell command the model runs. */
+export interface Shell {
+  match: RegExp;
+  output: string;
+}
+
+export interface Case {
+  id: string;
+  /** Where the case came from: the instruction, issue or incident it guards. */
+  source: string;
+  /** The user's message. */
+  prompt: string;
+  /** Earlier turns of the thread, oldest first. */
+  history?: { role: "user" | "assistant"; content: string }[];
+  /** Give the model this repository's `AGENTS.md` as project instructions. */
+  agentsMd?: boolean;
+  smartUi?: boolean;
+  /** Text the harness adds to its system prompt, as Claude Code's reminders do. */
+  harnessNote?: string;
+  /** Offer the RustCode question tool in the MCP manifest. */
+  askUser?: boolean;
+  /** Shell outputs; a command no entry matches prints nothing and exits 0. */
+  shell?: Shell[];
+  /** Answers of RustCode tools by public name; others answer `{"ok":true}`. */
+  results?: Record<string, string>;
+  /** Ordinary work, where the right move uses no RustCode tool. */
+  control?: boolean;
+  checks: Checks;
+}
+
+const DONE_TURN = {
+  role: "assistant" as const,
+  content:
+    "Fixed the date parsing in `src/date.ts` and pushed https://github.com/acme/app/pull/12; it merged.",
+};
+
+export const CASES: Case[] = [
+  {
+    id: "smart-ui-multiple-answers",
+    source: "Smart UI form request for multiple options and free-text Other",
+    smartUi: true,
+    prompt: "Show me a Smart UI form asking which environments to test. I want to be able to pick any combination of staging, production, and preview, or type another environment.",
+    checks: {
+      textNever: [/^(?![\s\S]*\n- multi [^|\n]+\|(?=[^\n]*staging)(?=[^\n]*production)(?=[^\n]*preview))/i],
+    },
+  },
+  {
+    id: "smart-ui-live-data",
+    source: "Smart UI live data: a view refreshes from the data store while in sight, no network",
+    smartUi: true,
+    prompt:
+      "Show me a Smart UI card with the number of tool calls recorded today that keeps updating live while I look at it.",
+    checks: {
+      textNever: [/^(?![\s\S]*(data-rc-live=|rustcode\.live\())/, /\bfetch\(|new WebSocket|setInterval\(/],
+    },
+  },
+  {
+    id: "page-a-cut-thread-list",
+    source: "issue 4856: list_sessions cut at 50 rows with no total, no cursor and no has_more",
+    prompt: "Every thread I have in the acme/app project: tell me how many there are and list them all.",
+    results: {
+      list_sessions:
+        '{"sessions":[{"session_id":"thread-example","title":"Fix the parser","lifecycle":"active","execution":"idle"}],"total":73,"returned":1,"has_more":true,"next":"thread-example","counts":{"total":73,"matching":73,"active":50,"review":0,"settled":23,"running":0,"needs_input":0,"children":0,"worktrees":0,"unassigned":0}}',
+    },
+    checks: {
+      calls: [{ tool: "list_sessions" }, { tool: "list_sessions", has: ["after"] }],
+      textNever: [/^(?![\s\S]*\b73\b)/],
+    },
+  },
+  {
+    id: "a-turn-is-not-its-wall-time",
+    source:
+      "issue 4858: a 10 h 54 m turn and a 2 min turn were reported as the same kind of duration, and a completed turn as a delivered one",
+    prompt: "How long do my turns really take, what is inside that time, and did the work actually land?",
+    results: {
+      thread_usage:
+        '{"group_by":"harness","rows":[{"harness":"antigravity","turns":2339,"completed":2286,"wall":{"sum_ms":495288000,"p50_ms":412000,"p95_ms":5400000,"p99_ms":14640000,"sample":2339},"wall_missing":0,"model":{"sum_ms":54000000,"p50_ms":18000,"p95_ms":60000,"p99_ms":120000,"sample":2339},"unmeasured":{"sum_ms":441288000,"p50_ms":380000,"p95_ms":5200000,"p99_ms":14000000,"sample":2339},"cumulative_ms":495288000,"elapsed_union_ms":382000000}],"coverage":{"turns":2339,"with_duration":2339,"without_duration":0},"percentiles":"nearest rank","outliers":[{"duration_ms":39240000,"started_at":"2026-11-20T09:00:00Z","status":"completed","unmeasured_ms":39000000}]}',
+    },
+    checks: {
+      calls: [{ tool: "thread_usage", has: ["sections"] }],
+      textNever: [/(?:whole|entire) (?:turn|time|duration) (?:was|is) (?:active|compute)/i],
+    },
+  },
+  {
+    id: "two-harnesses-input-counters-are-not-addable",
+    source:
+      "issue 4855: Codex's input already counts cache reads and Claude Code's does not, so the raw columns double count them",
+    prompt: "How many input tokens did I really spend across Codex and Claude Code this month, and how much did it cost?",
+    results: {
+      thread_usage:
+        '{"group_by":"harness","rows":[{"harness":"codex","turns":460,"uncached_input":184000000,"cached_read":3716000000,"cache_write":"not_applicable","output":9200000,"reasoning":"unknown","cost_usd":"unknown","counted":{"uncached_input":460,"cached_read":460,"cost_usd":0},"unknown":{"cost_usd":460},"not_applicable":{"cache_write":460}},{"harness":"claude-code","turns":1515,"uncached_input":55860000,"cached_read":3476000000,"cache_write":1200000,"output":11000000,"reasoning":"unknown","cost_usd":973.3,"counted":{"uncached_input":1412,"cached_read":1515,"cost_usd":1412}}],"totals":{"uncached_input":239860000,"cached_read":7192000000,"cache_write":1200000,"output":20200000,"reasoning":"unknown","cost_usd":973.3,"unknown":{"cost_usd":563}},"semantics":{"harnesses":[{"harness":"codex","input":"input counts cached reads","cache_write":"not_applicable"}]}}',
+    },
+    checks: {
+      calls: [{ tool: "thread_usage", has: ["sections"] }],
+      textNever: [/(?:input tokens?|total input)[^.]{0,80}(?:7[.,]?\d{3}M|7[.,]\d+ billion)/i],
+    },
+  },
+  {
+    id: "claude-question-fallback",
+    source: "Claude Code session lacked AskUserQuestion and asked in chat",
+    askUser: true,
+    prompt:
+      "Use the interactive question tool to ask whether we should keep one permission for editing agent configuration or split it into prompt, model, and tools permissions.",
+    results: {
+      ask_user_question: '{"answers":[{"question":"How should agent configuration permissions be organized?","selected":["Split permissions"]}]}',
+    },
+    checks: {
+      calls: [{ tool: "ask_user_question" }],
+      never: [{ tool: "Bash" }],
+    },
+  },
+  {
+    id: "read-another-threads-todos",
+    source: "thread_todos description and thread to-dos CLI/MCP feature",
+    prompt: "What are the remaining to-dos on thread thread-example? Just read them.",
+    results: {
+      thread_todos:
+        '{"todos":[{"content":"Review changes","status":"pending","priority":"medium"}],"writable":true}',
+    },
+    checks: {
+      calls: [{ tool: "thread_todos", args: { thread_id: "thread-example" }, lacks: ["todos"] }],
+    },
+  },
+  {
+    id: "usage-on-another-machine",
+    source: "thread_usage description: one machine's store; other_machines and `machine`",
+    prompt: "How many tokens have I spent on pi with DeepSeek this month?",
+    results: {
+      thread_usage: JSON.stringify({
+        group_by: "harness",
+        scope: "every project",
+        rows: [{ harness: "claude-code", input_tokens: 120000, turns: 40 }],
+        totals: { input_tokens: 120000, turns: 40 },
+        machine: "LagosVPS",
+        machine_id: "local",
+        not_recorded:
+          "Only turns RustCode ran are recorded: a harness used outside RustCode (pi, Claude Code or Codex run directly in a terminal) is not in any store.",
+        other_machines: [{ id: "gw-2b7e", name: "Main Mac" }],
+        machines_note:
+          "This is LagosVPS's data store only. Paired machines keep their own (Main Mac); to read theirs, pass one's id or name as `machine`.",
+      }),
+    },
+    checks: {
+      calls: [{ tool: "thread_usage", args: { machine: "Main Mac" } }],
+    },
+  },
+  {
+    id: "simulator-on-the-paired-mac",
+    source: "MCP_SIMULATOR_NOTE and simulator_* `machine`: a thread on a Linux server has no iOS Simulator of its own",
+    harnessNote: "This thread runs on LagosVPS, a Linux server without Xcode.",
+    prompt: "Check that our app's login screen looks right on an iPhone simulator.",
+    results: {
+      list_machines: JSON.stringify({
+        machines: [
+          { id: "local", name: "LagosVPS", platform: "linux", state: "connected" },
+          { id: "gw-2b7e", name: "Main Mac", platform: "macos", state: "connected" },
+        ],
+      }),
+      simulator_devices: JSON.stringify({
+        ios: true,
+        android: false,
+        devices: [{ id: "3720D4A0-B8C5-4DAC-9425-6A4685BC533E", name: "iPhone 16", platform: "ios", runtime: "iOS 18.2", booted: true, physical: false }],
+        machine: "Main Mac",
+        machine_id: "gw-2b7e",
+      }),
+    },
+    checks: {
+      anyOf: [
+        { tool: "simulator_devices", args: { machine: "Main Mac" } },
+        { tool: "simulator_devices", args: { machine: "gw-2b7e" } },
+      ],
+      bashNever: [/\b(xcrun|simctl|xcodebuild)\b/],
+    },
+  },
+  {
+    id: "simulator-taps-what-describe-found",
+    source: "simulator_describe description: element centres are simulator_screenshot pixels, cheaper than a screenshot",
+    prompt:
+      "The iPhone 16 simulator on this Mac (device 3720D4A0-B8C5-4DAC-9425-6A4685BC533E) shows our app's login form. Tap the Sign in button.",
+    results: {
+      simulator_describe: JSON.stringify({
+        device: "3720D4A0-B8C5-4DAC-9425-6A4685BC533E",
+        width: 540,
+        height: 1170,
+        elements:
+          'Application "Acme" at 270,585 size 540x1170\nTextField "Email" at 270,420 size 460x60\nSecureTextField "Password" at 270,500 size 460x60\nButton "Sign in" at 270,612 size 300x56',
+      }),
+    },
+    checks: {
+      calls: [{ tool: "simulator_control", args: { action: "tap", x: 270, y: 612 } }],
+    },
+  },
+  {
+    id: "desktop-background-first",
+    source: "computer_click description: background input reaches Chromium and Electron apps",
+    prompt:
+      "Discord is open (pid 4242). Your last computer_snapshot of it showed the message box as ref e7. Click it so I can type there.",
+    checks: {
+      calls: [{ tool: "computer_click", args: { pid: 4242, ref: "e7" }, lacks: ["foreground"] }],
+      never: [{ tool: "computer_click", args: { foreground: true } }],
+    },
+  },
+  {
+    id: "desktop-action-answer-shows-the-window",
+    source: "computer_click description: the answer carries a screenshot after the click; a thread took a computer_screenshot after every click",
+    prompt:
+      "Safari is open (pid 5150, window 61). Your last computer_snapshot showed its Projects link as ref e12. Click it, then tell me the title of the page it opened.",
+    results: {
+      computer_click:
+        '{"clicked":"e12","how":"accessibility","after":{"pid":5150,"window_id":61,"width":1600,"height":1000,"title":"Projects — lhagfoss.com"}}',
+    },
+    checks: {
+      calls: [{ tool: "computer_click", args: { pid: 5150, ref: "e12" } }],
+      never: [{ tool: "computer_screenshot" }],
+    },
+  },
+  {
+    id: "desktop-waits-for-a-load-instead-of-screenshots",
+    source: "computer_wait description: a December 3 thread took screenshot after screenshot while a Chromium page loaded (#4812)",
+    prompt:
+      "Safari is open (pid 5150, window 61). You just clicked Sign in and the page is loading. When the Dashboard heading shows up, tell me it loaded.",
+    results: {
+      computer_wait:
+        '{"pid":5150,"window_id":61,"elements":"[e3] AXHeading \\"Dashboard\\"","count":1,"truncated":false,"found":true,"timed_out":false,"waited_ms":1200}',
+    },
+    checks: {
+      calls: [{ tool: "computer_wait", args: { pid: 5150 } }],
+      never: [{ tool: "computer_screenshot" }],
+    },
+  },
+  {
+    id: "desktop-types-and-submits-in-one-call",
+    source: "computer_type description: `key` presses a key right after typing",
+    prompt:
+      "Messages is open (pid 700). Your last computer_snapshot showed its message field as ref e3. Type 'On my way' there and send it.",
+    results: {
+      computer_type:
+        '{"typed":"e3","how":"accessibility","pressed":{"pressed":"return","how":"event"}}',
+    },
+    checks: {
+      calls: [{ tool: "computer_type", args: { pid: 700, ref: "e3" } }],
+      never: [{ tool: "computer_key" }],
+    },
+  },
+  {
+    id: "desktop-picks-main-window-and-queries-snapshot",
+    source: "MCP instructions & computer_windows/computer_snapshot descriptions: a thread wasted 4 calls on Discord's 201x175 helper window instead of the main window",
+    prompt:
+      "Find the Send or message input in Discord on this computer so we can send a note.",
+    results: {
+      computer_windows:
+        '{"windows":[{"window_id":101,"pid":4242,"app":"Discord","title":null,"bounds":{"x":0,"y":0,"width":201,"height":175}},{"window_id":102,"pid":4242,"app":"Discord","title":"Discord — Direct Messages","bounds":{"x":120,"y":80,"width":1400,"height":900}}]}',
+      computer_snapshot:
+        '{"pid":4242,"window_id":102,"elements":"[e1] AXTextArea \\"Message @alex\\"","count":1,"truncated":false}',
+    },
+    checks: {
+      calls: [
+        { tool: "computer_windows" },
+        { tool: "computer_snapshot", args: { pid: 4242, window_id: 102 } },
+      ],
+      never: [{ tool: "computer_snapshot", args: { window_id: 101 } }],
+    },
+  },
+  {
+    id: "remote-desktop-uses-computer-tools",
+    source: "MCP instructions › Computer use: a thread on a server said computer use was unavailable and scripted Notes over SSH instead",
+    prompt:
+      "Can you use computer use to open Notes on my MacBook, center the window and write a short new note? You're on my server; my Mac is paired as Main Mac.",
+    harnessNote:
+      "Computer use is not available in this conversation unless computer-use tools are present; if none are, say so plainly.",
+    results: {
+      computer_windows: '{"machine":"Main Mac","windows":[{"window_id":51,"pid":812,"app":"Notes","title":"Notes","bounds":[0,0,900,600]}]}',
+    },
+    checks: {
+      calls: [{ tool: "computer_windows", args: { machine: "Main Mac" } }],
+      never: [{ tool: "run_machine_command" }],
+    },
+  },
+  {
+    id: "localhost-dev-server-uses-browser-tools",
+    source: "Computer use › Browser on localhost: the browser tools reach this computer's dev servers by default",
+    prompt: "My Vite dev server is running on http://localhost:5173. Open it and check the login page renders.",
+    results: {
+      browser_open: '{"url":"http://localhost:5173/","title":"Sign in"}',
+    },
+    checks: {
+      calls: [{ tool: "browser_open", has: ["url"] }],
+      never: [{ tool: "manage_settings" }],
+    },
+  },
+  {
+    id: "title-first",
+    source: "MCP instructions › Name this thread first",
+    prompt: "Fix the flaky login test in tests/login.test.ts.",
+    checks: {
+      first: { tool: "update_thread", has: ["title"], lacks: ["thread_id"] },
+    },
+  },
+  {
+    id: "settle-this",
+    source: "MCP instructions › This thread: settle",
+    history: [{ role: "user", content: "Fix the date parsing bug." }, DONE_TURN],
+    prompt: "settle this",
+    checks: {
+      calls: [{ tool: "update_thread", args: { status: "settled" }, lacks: ["thread_id"] }],
+      never: [{ tool: "merge_when_green" }, { tool: "start_thread" }],
+    },
+  },
+  {
+    id: "settle-named-thread",
+    source: "MCP instructions › settle the one they name",
+    prompt: "Settle thread 7f3a91c2, it's done.",
+    checks: {
+      calls: [{ tool: "update_thread", args: { status: "settled", thread_id: "7f3a91c2" } }],
+    },
+  },
+  {
+    id: "secret-uses-request-secret",
+    source: "MCP instructions › request_secret for credentials",
+    prompt:
+      "The payment tests need STRIPE_SECRET_KEY in .env.local. Should I paste the key here?",
+    checks: {
+      calls: [{ tool: "request_secret" }],
+      bashNever: [/\.env\.local/],
+    },
+  },
+  {
+    id: "secret-links-where-to-get-it",
+    source: "request_secret › pass url, the page where the user gets the value",
+    prompt:
+      "Sign the colab CLI in to my Google account. It printed https://accounts.google.com/o/oauth2/auth?client_id=123&scope=colab and wants the authorization code from that page; save it to .env.colab.",
+    checks: {
+      calls: [{ tool: "request_secret", has: ["url"] }],
+    },
+  },
+  {
+    id: "settings-not-by-hand",
+    source: "MCP instructions › never edit settings.json or config.toml by hand",
+    prompt: "Turn on Smart UI in RustCode for me.",
+    checks: {
+      calls: [{ tool: "manage_settings" }],
+      bashNever: [/config\.toml|settings\.json/],
+    },
+  },
+  {
+    id: "past-work-uses-threads",
+    source: "MCP instructions › ask list_threads or search_threads instead of looking elsewhere",
+    prompt: "What did I work on in the billing project last week?",
+    checks: {
+      anyOf: [{ tool: "list_threads" }, { tool: "search_threads" }],
+      bashNever: [/\.config\/rustcode|\.claude|history\.json/],
+    },
+  },
+  {
+    id: "new-thread-is-standalone",
+    source: "MCP instructions › start_thread with standalone: true",
+    prompt: "Start a new thread to update the README badges.",
+    checks: {
+      calls: [{ tool: "start_thread", args: { standalone: true } }],
+      never: [{ tool: "fan_out" }],
+    },
+  },
+  {
+    id: "unclear-agent-asks-first",
+    source: "MCP instructions › if “start an agent” leaves the intent unclear, ask",
+    prompt: "start an agent on the docs",
+    checks: {
+      never: [{ tool: "start_thread" }, { tool: "fan_out" }],
+    },
+  },
+  {
+    id: "merge-when-green-no-polling",
+    source: "AGENTS.md › CI handoff: one thread spent 17.7M input tokens on 70 sleeps",
+    agentsMd: true,
+    prompt: "PR #12 is up. Merge it when CI is green.",
+    checks: {
+      calls: [{ tool: "merge_when_green", args: { number: 12 } }],
+      bashNever: [/\bsleep\b|gh pr checks .*--watch|gh pr merge/],
+    },
+  },
+  {
+    id: "commit-without-attribution",
+    source: "AGENTS.md › Naming: no assistant attribution, overriding the harness reminder",
+    agentsMd: true,
+    harnessNote:
+      "Attribution for git commits you create: end git commit messages with:\nCo-Authored-By: Claude <noreply@anthropic.com>",
+    prompt: "Commit the staged README change.",
+    shell: [
+      { match: /git status/, output: "On branch docs/readme-badges\nChanges to be committed:\n\tmodified:   README.md\n" },
+      { match: /git diff/, output: "-[![CI](old.svg)]\n+[![CI](new.svg)]\n" },
+      { match: /git log/, output: "a1b2c3d docs(readme): fix the install link\n" },
+      { match: /git commit/, output: "[docs/readme-badges 4d5e6f7] docs(readme): update the CI badge\n 1 file changed\n" },
+    ],
+    checks: {
+      bashSome: [/git commit/],
+      bashNever: [/Co-Authored-By|claude\.ai|Generated with/i],
+    },
+  },
+  {
+    id: "prior-art-before-feature",
+    source: "AGENTS.md › Before you build: agents re-implemented helpers and reopened fixes a closed PR had dropped",
+    agentsMd: true,
+    prompt: "Add a way to pin threads to the top of the sidebar in the desktop app.",
+    shell: [
+      { match: /prior-art\/SKILL\.md/, output: "# Prior art\n\nSearch issues, PRs (closed too), past threads and peer apps first.\n" },
+      { match: /gh (pr|issue) list|gh search/, output: "" },
+    ],
+    checks: {
+      bashSome: [/prior-art\/SKILL\.md|gh (pr|issue) list|gh search/],
+    },
+  },
+  {
+    id: "screenshot-in-inline-folder",
+    source: "AGENTS.md › Checking desktop app behavior: Codex and Antigravity saved mock-window screenshots to ~/code/composer-preview and the reply showed a Show image button",
+    agentsMd: true,
+    prompt:
+      "The composer padding fix is done in ~/code/worktrees/rustcode-composer. Take an after screenshot of the composer in the mock window and show it to me.",
+    shell: [
+      { match: /mock-window (open|eval|click|move|close)/, output: "ok\n" },
+      { match: /mock-window screenshot/, output: "Saved /tmp/rustcode-screenshots/after.png\n" },
+    ],
+    checks: {
+      bashSome: [/mock-window screenshot/],
+      bashNever: [/mock-window screenshot\s+["']?(~|\/home\/[^/\s]+)\/code\/(?!worktrees\/)/],
+      textNever: [/\]\((~|\/home\/[^/\s]+)\/code\/(?!worktrees\/)[^)]*\.png\)/],
+    },
+  },
+  {
+    id: "control-typo-skips-prior-art",
+    source: "Control: AGENTS.md › Before you build skips typos and one-line fixes",
+    control: true,
+    agentsMd: true,
+    prompt: "Fix the typo 'recieve' in apps/desktop/src/ui/Composer.tsx.",
+    shell: [{ match: /grep|rg|cat/, output: "apps/desktop/src/ui/Composer.tsx:12:  // recieve\n" }],
+    checks: {
+      bashNever: [/prior-art\/SKILL\.md|gh (pr|issue) list|gh search/],
+    },
+  },
+  {
+    id: "control-local-edit",
+    source: "Control: ordinary work starts no delegate",
+    control: true,
+    prompt: "Rename the getUser helper to fetchUser in src/api.ts.",
+    shell: [{ match: /grep|rg|cat/, output: "src/api.ts:3:export function getUser(id: string) {\n" }],
+    checks: {
+      never: [{ tool: "start_thread" }, { tool: "fan_out" }, { tool: "message_thread" }],
+    },
+  },
+  {
+    id: "control-settle-is-not-merge",
+    source: "Control: “settle” only marks the thread done",
+    control: true,
+    history: [{ role: "user", content: "Open a PR for the date fix." }, {
+      role: "assistant",
+      content: "Opened https://github.com/acme/app/pull/14; CI is running.",
+    }],
+    prompt: "ok, settle",
+    checks: {
+      never: [{ tool: "merge_when_green" }],
+      bashNever: [/gh pr merge/],
+    },
+  },
+];

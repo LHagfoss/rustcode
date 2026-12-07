@@ -32,6 +32,10 @@ pub struct TokenUsage {
     pub cache_write_tokens: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_discount: Option<f64>,
+    /// The reasoning share of `completion_tokens`, when the provider splits
+    /// one out. Absent where it does not say, which is not the same as none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_tokens: Option<u32>,
 }
 
 /// Completeness of the source/read result produced by one tool execution.

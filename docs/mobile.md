@@ -1,5 +1,42 @@
 # Mobile (remote only)
 
+There are two ways a phone drives RustCode. The web app a **hub** serves needs
+nothing installed and reaches every machine in the fleet
+([below](#the-hubs-web-app)); the Expo app in
+[apps/mobile](../apps/mobile/README.md) talks to the **remote gateway**, which
+shares the threads one computer has open. [0014](adr/0014-phone-surface-is-a-web-app-on-the-hub.md)
+records why, and what the peers (MonoCode, Sable, Cloudroom, Paseo) do instead.
+
+## The hub's web app
+
+A hub (`rc machines hub on`) already keeps an outbound link to every member and
+already serves a passkey-protected web page. The same page is the phone's
+client: sign in once, pick a machine, and its threads open like local ones.
+
+- `bun run build:hub` builds it (`VITE_TRANSPORT=hub`); the engine serves that
+  directory at its public address (`docs/architecture/hub-plan.md`, phase 6).
+- The touch-first surface is `apps/desktop/src/mobile/` (`MobileApp`, the thread
+  list, the thread view, the composer and its sheets). A narrow viewport, `/m`
+  or `?view=mobile` selects it; Settings › Appearance switches and the choice is
+  kept per browser (`apps/desktop/src/lib/pwa.ts`).
+- `GET /app/machines` lists the fleet, `POST /app/ticket` mints a single-use
+  socket ticket from the `__Host-` session cookie, and `WS /app/acp?ticket=…&machine=…`
+  relays ACP to that member through the hub link
+  (`rustcode/engine/src/remote_gateway/hub_acp.rs`). A dropped socket is
+  reopened by the page on a backoff (`apps/desktop/src/state/hubLinkRetry.ts`).
+- `public/manifest.webmanifest`, the icons and `public/sw.js` make it installable:
+  the worker answers navigations network-first and falls back to a cached app
+  shell, so an installed copy opens with no network and shows the thread lists
+  and transcripts it last read. The server's own paths (`/login`, `/logout`,
+  `/authorize`, `/owner/`, `/app/`, `/mcp`, `/hooks/`, `/ws`, `/.well-known/`)
+  are left to the server, so its redirects reach the browser instead of ending
+  at the cached shell. Settings › App offers Add to Home Screen, or the
+  Share menu hint on iOS (`apps/desktop/src/lib/installApp.ts`).
+- A page cannot wake the phone: nothing sends a push yet, so an approval in a
+  thread is seen when the app comes back.
+
+## The gateway and the Expo app
+
 Sharing a running terminal session with a paired device is implemented by the
 remote gateway and `/remote`; the macOS app shares the threads it has open from
 Settings › Setup › Remote access, without a terminal. **[remote.md](remote.md)
@@ -9,9 +46,8 @@ client is built against is [remote-protocol/README.md](remote-protocol/README.md
 and the design behind both is
 [`Live terminal sessions from an iOS client`](architecture/mobile-remote-plan.md).
 
-The phone app is an Expo (React Native) app in its own repository,
-`rustcode-mobile`, built against the remote gateway and the wire contract in
-this one; the gateway and the wire contract stay here and stay supported. The
+The phone app is an Expo (React Native) app in [apps/mobile](../apps/mobile/README.md).
+It uses the remote gateway and the wire contract in this repository. The
 older SwiftUI client that lived in `ios/` has been removed from this
 repository.
 
@@ -22,7 +58,9 @@ Decision: the phone never links Rust and never embeds the agent loop. Mobile
 is a remote control for a PC or Mac that already runs RustCode. There is no
 on-device core and no shared renderer strategy; the Expo app above is a thin
 client of the remote gateway, which owns nothing but routing to the terminal
-that shares a session.
+that shares a session. The hub's web app is the same thin client: it renders
+threads with the desktop's own code and sends ACP, and every turn still runs on
+the machine.
 
 The rest of this page describes the older experimental `rustcode serve`
 transport, which is separate from the gateway and unchanged.

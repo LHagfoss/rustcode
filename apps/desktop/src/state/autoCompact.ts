@@ -3,62 +3,41 @@
 // comes out. autoCompactRun.ts owns the timers and the prompt, so this file stays
 // testable without React, the engine or a model turn.
 //
-// Two rules, as the issue proposes:
-//   1. right after a turn, while the prompt cache is warm, when the context is
-//      above the size threshold;
-//   2. shortly before the prompt cache expires, when the thread is above a
-//      smaller threshold, so the next turn writes a small context instead of
-//      the whole thread.
-// Rule 1 is the default. Rule 2 is the opt-in one: it was the default and it
-// compacted threads four and a half minutes after an answer the reader had not
-// come back to, which read as the answer going missing.
+// One rule: right after a turn ends above the size threshold, while the prompt
+// cache is warm. Never later: opening an old thread, a restart or a settings
+// change must not compact a thread the reader is looking at, nor pay a cold
+// cache to summarise it. A chain of turns (a queued message, a delegate's wake)
+// compacts between two of them, so long work carries on with a small context.
 
 import type { ThreadStatus } from "../acp/v2";
 
-export type AutoCompactMode = "off" | "size" | "cache";
+export type AutoCompactMode = "off" | "size";
 
-/** How a harness's own compaction and prompt cache behave. */
+/** How a harness's own compaction behaves. */
 export interface AutoCompactPolicy {
-  /** Rule 1: compact when the context passes the size threshold. */
+  /** RustCode compacts the thread when a turn ends above the size threshold. */
   size: boolean;
-  /** Rule 2: compact before the prompt cache expires. */
-  cache: boolean;
 }
 
 export interface AutoCompactSettings {
   mode: AutoCompactMode;
-  /** The context size in harness tokens at which rule 1 fires. */
+  /** The context size in harness tokens at which the rule fires. */
   threshold: number;
 }
 
 export const AUTO_COMPACT_MODES: { value: AutoCompactMode; label: string }[] = [
   { value: "off", label: "Off" },
-  { value: "size", label: "When context passes" },
-  { value: "cache", label: "Also before the cache expires" },
+  { value: "size", label: "After a turn" },
 ];
 
 export const AUTO_COMPACT_DEFAULT_THRESHOLD = 150_000;
 export const AUTO_COMPACT_MIN_THRESHOLD = 20_000;
 export const AUTO_COMPACT_MAX_THRESHOLD = 500_000;
-/** Rule 2 has its own, smaller threshold: a cache rewrite is worth avoiding before the window is full. */
-export const AUTO_COMPACT_CACHE_THRESHOLD = 60_000;
-/** Claude Code's prompt cache expires after about five minutes; 4.5 leaves room for the request. */
-export const AUTO_COMPACT_CACHE_IDLE_MS = 4.5 * 60_000;
-/**
- * Rule 2 is a window, not "any time after the deadline": a restart, a wake
- * from sleep or an old thread opened later must not compact with a cold cache.
- */
-export const AUTO_COMPACT_CACHE_WINDOW_MS = 60_000;
-/**
- * Rule 2 pays one cache-warm read and a summary. A thread nobody has followed
- * up for an hour is finished in practice, so it does not pay for that summary.
- */
-export const AUTO_COMPACT_FOLLOW_UP_MS = 60 * 60_000;
+/** Claude Code's prompt cache expires after about five minutes; past this a compaction re-reads the whole thread cold. */
+export const AUTO_COMPACT_AFTER_TURN_MS = 4.5 * 60_000;
 
 export const DEFAULT_AUTO_COMPACT: AutoCompactSettings = {
-  // Off: RustCode compacts only when the user turned it on in Settings. A compaction nobody
-  // asked for takes a thread's answer away from a reader who has not come back to it, and it
-  // reads as the harness's doing. The threshold below is what "When context passes" starts at.
+  // Off: RustCode compacts only when the user turned it on in Settings.
   mode: "off",
   threshold: AUTO_COMPACT_DEFAULT_THRESHOLD,
 };
@@ -68,8 +47,10 @@ export function clampAutoCompactThreshold(value: number): number {
   return Math.min(AUTO_COMPACT_MAX_THRESHOLD, Math.max(AUTO_COMPACT_MIN_THRESHOLD, Math.round(value)));
 }
 
+/** `cache` is the retired "Also before the cache expires" mode: it reads as the size rule now. */
 export function parseAutoCompactMode(value: unknown): AutoCompactMode {
-  return value === "off" || value === "size" || value === "cache" ? value : DEFAULT_AUTO_COMPACT.mode;
+  if (value === "cache") return "size";
+  return value === "off" || value === "size" ? value : DEFAULT_AUTO_COMPACT.mode;
 }
 
 /** The setting as app storage has it: a JSON object, or an older plain mode string. */
@@ -96,17 +77,14 @@ export function parseAutoCompactSettings(raw: string | null): AutoCompactSetting
 }
 
 /**
- * What each harness gets by default. Claude Code is the one the issue is about:
- * both rules. Codex already compacts inside a turn, so only the cache rule.
- * The built-in harness compacts before a request on its own and has no harness
- * cache to expire here, so RustCode leaves it alone. Any other ACP agent that
- * advertises `/compact` gets the size rule only: its cache expiry is unknown.
+ * Whether RustCode compacts threads of this harness. The built-in harness
+ * compacts before a request on its own, so RustCode leaves it alone; every
+ * other harness that can compact (Claude Code, Codex, an ACP agent with
+ * `/compact`) gets the size rule.
  */
 export function autoCompactPolicy(harnessId: string, kind?: string): AutoCompactPolicy {
-  if (harnessId === "claude-code") return { size: true, cache: true };
-  if (harnessId === "codex" || kind === "codex") return { size: false, cache: true };
-  if (kind === "builtin" || harnessId === "rustcode") return { size: false, cache: false };
-  return { size: true, cache: false };
+  if (kind === "builtin" || harnessId === "rustcode") return { size: false };
+  return { size: true };
 }
 
 export interface AutoCompactInput {
@@ -130,12 +108,6 @@ export interface AutoCompactInput {
   limitWaiting: boolean;
   /** The thread was snoozed by the user. */
   snoozed: boolean;
-  /**
-   * The thread's last answer is still unread: the row is flagged Done (or
-   * Failed) until the user opens it. Compacting then would rewrite the
-   * transcript of an answer they have not read yet, so it waits.
-   */
-  unread: boolean;
   /** The user has started typing in the thread since it went idle. */
   typing: boolean;
   /** An automatic compaction already ran in this idle period. */
@@ -146,66 +118,44 @@ export interface AutoCompactInput {
   orchestratorTalking: boolean;
 }
 
-export type AutoCompactDecision =
-  | { action: "none"; reason: string }
-  | { action: "compact"; rule: "size" | "cache"; before: number }
-  | { action: "wait"; rule: "cache"; at: number; before: number };
+export type AutoCompactDecision = { action: "none"; reason: string } | { action: "compact"; before: number };
 
 const NONE = (reason: string): AutoCompactDecision => ({ action: "none", reason });
 
-/** The one place the two rules and their guards are decided. */
+/** The one place the rule and its guards are decided. */
 export function autoCompactDecision(input: AutoCompactInput): AutoCompactDecision {
-  const { mode } = input.settings;
-  if (mode === "off") return NONE("off");
+  if (input.settings.mode === "off") return NONE("off");
   if (!input.canCompact) return NONE("harness cannot compact");
-  if (!input.policy.size && !input.policy.cache) return NONE("nothing to do on this harness");
+  if (!input.policy.size) return NONE("nothing to do on this harness");
   if (input.running || input.status === "running") return NONE("turn running");
   if (input.status === "needs_input" || input.approvals > 0) return NONE("approval pending");
   if (input.queued > 0) return NONE("message queued");
   if (input.waiting) return NONE("background task running");
   if (input.limitWaiting) return NONE("usage limit wait pending");
   if (input.snoozed) return NONE("thread snoozed");
-  // A thread the reader has not opened since its turn ended keeps its answer as it is.
-  if (input.unread) return NONE("the last answer is unread");
   if (input.typing) return NONE("user typing");
   if (input.status === "done") return NONE("thread settled");
   if (input.delegated && !input.orchestratorTalking) return NONE("orchestrator is not talking to it");
   if (input.compactedThisIdle) return NONE("already compacted this idle period");
+  if (input.idleSince === undefined) return NONE("no turn ended");
+  if (input.now - input.idleSince > AUTO_COMPACT_AFTER_TURN_MS) return NONE("the turn ended too long ago");
 
   const before = input.usedTokens;
   if (before === undefined || before <= 0) return NONE("no context measured");
-
-  if (input.policy.size && before >= input.settings.threshold) {
-    return { action: "compact", rule: "size", before };
-  }
-
-  if (mode === "cache" && input.policy.cache) {
-    const cacheThreshold = Math.min(input.settings.threshold, AUTO_COMPACT_CACHE_THRESHOLD);
-    if (before < cacheThreshold) return NONE("below the cache threshold");
-    if (input.idleSince === undefined) return NONE("no idle clock");
-    // A thread nobody followed up within the hour does not pay for a summary.
-    if (input.now - input.idleSince > AUTO_COMPACT_FOLLOW_UP_MS) return NONE("no follow-up within the hour");
-    const at = input.idleSince + AUTO_COMPACT_CACHE_IDLE_MS;
-    if (input.now < at) return { action: "wait", rule: "cache", at, before };
-    if (input.now > at + AUTO_COMPACT_CACHE_WINDOW_MS) return NONE("cache window passed");
-    return { action: "compact", rule: "cache", before };
-  }
-
-  return NONE("below the threshold");
+  if (before < input.settings.threshold) return NONE("below the threshold");
+  return { action: "compact", before };
 }
 
 /** What the "Compacting context…" divider says when RustCode started the compaction. */
-export function autoCompactingText(rule: "size" | "cache", threshold: number): string {
-  const k = `${Math.round(threshold / 1_000)}k`;
-  return rule === "size"
-    ? `Compacting context (auto, over ${k})…`
-    : "Compacting context (auto, before the cache expires)…";
+export function autoCompactingText(threshold: number): string {
+  return `Compacting context (auto, over ${Math.round(threshold / 1_000)}k)…`;
 }
 
 /** The card a compaction leaves says it ran on its own, not that the user asked. */
 export function automaticCompactionText(text: string): string {
   const clean = text.replace(/^🧹\s*/, "").trim();
   if (/^compacted automatically\b/i.test(clean)) return clean;
+  if (/^(history|context) compacted\.?$/i.test(clean)) return "Compacted automatically.";
   const rest = clean.replace(/^(history|context) compacted\b[:\s-]*/i, "").trim();
   return rest ? `Compacted automatically: ${rest}` : "Compacted automatically.";
 }
@@ -269,7 +219,7 @@ export function shouldContinueAfterCompaction(input: ContinueAfterCompactionInpu
   return input.workInFlight;
 }
 
-/** The threshold the context bar marks, when rule 1 applies to this thread's harness. */
+/** The threshold the context bar marks, when the rule applies to this thread's harness. */
 export function autoCompactMark(
   settings: AutoCompactSettings,
   policy: AutoCompactPolicy,

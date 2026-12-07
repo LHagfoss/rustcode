@@ -7,16 +7,12 @@ import {
   failureSummary,
   mcpCopy,
   missingSettingValues,
-  pageHasServerSettings,
-  pageIsMachineOnly,
   rowKind,
   runOnMachines,
   type ScopedMachine,
   scopeBreakdown,
-  scopedMachines,
   scopeValuesMixed,
   secretTargetReason,
-  writableMachines,
 } from "./settingsRegistry";
 
 const LOCAL: ScopedMachine = { host: "", name: "This machine", online: true, local: true };
@@ -34,25 +30,11 @@ describe("setting kinds", () => {
     expect(rowKind("orchestration", "Delegation")).toBe("server");
     expect(rowKind("voice", "Voice")).toBe("machine");
     expect(rowKind("voice", "Computer use")).toBe("machine");
-    expect(rowKind("capabilities", "MCP servers")).toBe("server");
+    expect(rowKind("mcp", "MCP servers")).toBe("server");
+    expect(rowKind("skills", "Skills")).toBe("server");
     expect(rowKind("connections", "GitHub")).toBe("machine");
     expect(rowKind("general", "Default project folder")).toBe("machine");
     expect(rowKind("remote", "Gateway address")).toBe("machine");
-  });
-
-  test("only pages with server rows show the Applying to selector", () => {
-    expect(pageHasServerSettings("general")).toBe(true);
-    expect(pageHasServerSettings("agents")).toBe(true);
-    expect(pageHasServerSettings("orchestration")).toBe(true);
-    expect(pageIsMachineOnly("voice")).toBe(true);
-    expect(pageHasServerSettings("capabilities")).toBe(true);
-    expect(pageHasServerSettings("appearance")).toBe(false);
-    expect(pageHasServerSettings("chat")).toBe(false);
-    expect(pageHasServerSettings("connections")).toBe(false);
-    expect(pageIsMachineOnly("connections")).toBe(true);
-    expect(pageIsMachineOnly("remote")).toBe(true);
-    expect(pageIsMachineOnly("machines")).toBe(true);
-    expect(pageIsMachineOnly("general")).toBe(false);
   });
 });
 
@@ -92,22 +74,6 @@ describe("Mixed and All machines", () => {
         { ...LINUX, value: undefined },
       ]),
     ).toBe(false);
-  });
-
-  test("this machine, one machine, and all machines", () => {
-    const machines = [LOCAL, LINUX, STUDIO];
-    expect(scopedMachines({ mode: "this" }, machines)).toEqual([LOCAL]);
-    expect(scopedMachines({ mode: "machine", host: LINUX.host }, machines)).toEqual([LINUX]);
-    expect(scopedMachines({ mode: "all" }, machines)).toEqual(machines);
-  });
-
-  test("All machines writes only to the connected machines", () => {
-    const machines = [LOCAL, LINUX, STUDIO];
-    expect(writableMachines({ mode: "all" }, machines).map((machine) => machine.host)).toEqual([
-      LOCAL.host,
-      LINUX.host,
-    ]);
-    expect(writableMachines({ mode: "machine", host: STUDIO.host }, machines)).toEqual([]);
   });
 });
 

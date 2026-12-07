@@ -1,0 +1,129 @@
+import type { Page } from "@playwright/test";
+import { expect, send, test } from "./fixtures";
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("aside").getByText("Bump the bun lockfile")).toBeVisible();
+});
+
+async function sendAndApprove(page: Page, prompt: string) {
+  await send(page, prompt);
+  const main = page.locator("main");
+  await expect(main.getByText("Allow edit src/app.ts?")).toBeVisible();
+  await main.getByRole("button", { name: /^Approve/ }).click();
+}
+
+test("searches Settings, toggles Light and Dark mode, and closes with Escape", async ({ page }) => {
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const nav = page.getByRole("navigation", { name: "Settings sections" });
+  await expect(nav).toBeVisible();
+
+  const search = page.getByRole("textbox", { name: "Search settings" });
+  await search.fill("Light or dark");
+  await page.getByRole("option", { name: /Light or dark/ }).click();
+  await expect(page.getByRole("heading", { name: "Appearance", exact: true })).toBeVisible();
+
+  await page.getByRole("radio", { name: "Light", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+
+  await page.reload();
+  await expect(page.locator("aside").getByText("Bump the bun lockfile")).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Settings sections" })
+    .getByRole("button", { name: "Appearance" })
+    .click();
+  await page.getByRole("radio", { name: "Dark", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+
+  await page.getByRole("textbox", { name: "Search settings" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("navigation", { name: "Settings sections" })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+});
+
+test("renders a lazy-loaded Smart UI table view in a sandboxed frame and switches tabs", async ({ page }) => {
+  await sendAndApprove(page, "show table");
+
+  const group = page.getByRole("group", { name: "Open gaps" });
+  const frame = group.locator("iframe");
+  await expect(frame).toBeVisible();
+  await expect(frame).toHaveAttribute("sandbox", "allow-scripts");
+
+  const view = group.frameLocator("iframe");
+  await expect(view.getByText("Files in question answers")).toBeVisible();
+  await expect(async () => {
+    await view.getByRole("tab", { name: "Closed" }).click();
+    await expect(view.getByText("Nothing closed yet")).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+});
+
+test("adds Smart UI form answers to the existing draft for editing", async ({ page }) => {
+  await sendAndApprove(page, "catalog form");
+  await expect(page.locator("main").getByText(/^Worked for /)).toBeVisible();
+
+  const composer = page.getByRole("textbox", { name: "Message", exact: true });
+  const view = page.frameLocator("main iframe");
+  await composer.fill("Please keep this note.");
+  const europe = view.getByRole("checkbox", { name: "Europe", exact: true });
+  const other = view.getByRole("textbox", { name: "Regions — Other" });
+  await expect(async () => {
+    if (!(await europe.isChecked())) await europe.press("Space");
+    await expect(europe).toBeChecked({ timeout: 1_000 });
+    await other.fill("Africa");
+    await expect(other).toHaveValue("Africa", { timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
+  const draft =
+    /^Please keep this note\.\n\nGo with these answers\n\n[\s\S]*who: delegate waves[\s\S]*region: Europe\nregion: North America\nregion: Africa\n/;
+  await expect(async () => {
+    if ((await composer.inputValue()) === "Please keep this note.") {
+      await view.getByRole("button", { name: "Add to draft" }).click();
+    }
+    await expect(composer).toHaveValue(draft, { timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
+  await expect(composer).toBeFocused();
+});
+
+test("shows an image outside the thread folders only after a click", async ({ page }) => {
+  await page.getByRole("button", { name: /^Review agent screenshots/ }).click();
+  const image = page.getByRole("img", { name: "Blocked screenshot", exact: true });
+  const show = page.getByRole("button", { name: "Show image", exact: true });
+  await expect(show).toBeVisible();
+  await expect(image).toHaveCount(0);
+  await show.click();
+  await expect(image).toBeVisible();
+});
+
+test("renders lazy-loaded VizView charts and checklists", async ({ page }) => {
+  await sendAndApprove(page, "show charts");
+
+  const main = page.locator("main");
+  await expect(main.getByText("Test time by crate").first()).toBeVisible();
+  await expect(main.getByText("Orchestrator v2")).toBeVisible();
+  await expect(main.getByText("Worktrees")).toBeVisible();
+  await expect(main.getByText("Fan-out compare")).toBeVisible();
+});
+
+test("renders Markdown code blocks and GFM tables in replies", async ({ page }) => {
+  await sendAndApprove(page, "Update the greeting");
+
+  const main = page.locator("main");
+  await expect(main.getByText("Done. I updated the greeting in src/app.ts")).toBeVisible();
+  await expect(main.locator("pre").filter({ hasText: 'const greeting = "hello, world";' })).toBeVisible();
+  await expect(main.locator("table").getByText("24 pass")).toBeVisible();
+});
+
+test("dismisses the command palette with Escape without changing the open thread", async ({ page }) => {
+  await page.locator("aside").getByText("Bump the bun lockfile").click();
+  const main = page.locator("main");
+  await expect(main.getByText("Worked for 9s")).toBeVisible();
+
+  await page.getByRole("button", { name: "Search threads", exact: true }).click();
+  const palette = page.getByRole("dialog");
+  await expect(palette).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(palette).toHaveCount(0);
+  await expect(main.getByText("Worked for 9s")).toBeVisible();
+});

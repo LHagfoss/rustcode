@@ -1,0 +1,88 @@
+diff --git a/dist/index.js b/dist/index.js
+index 16093978940f31b3c2e0947caf971b764f0ca454..abb8e7f6a4d44a976a96170c22b7c3c058ce0fd2 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -118,25 +118,28 @@ var usePopperScope = (0, import_react_popper.createPopperScope)();
+ var useRovingFocusGroupScope = (0, import_react_roving_focus.createRovingFocusGroupScope)();
+ var [MenuProvider, useMenuContext] = createMenuContext(MENU_NAME);
+ var [MenuRootProvider, useMenuRootContext] = createMenuContext(MENU_NAME);
++var sharedKeyboardRef = { current: false };
++var sharedKeyboardUsers = 0;
++var sharedHandlePointer = /* @__PURE__ */ __name(() => sharedKeyboardRef.current = false, "sharedHandlePointer");
++var sharedHandleKeyDown = /* @__PURE__ */ __name(() => {
++  sharedKeyboardRef.current = true;
++  document.addEventListener("pointerdown", sharedHandlePointer, { capture: true, once: true });
++  document.addEventListener("pointermove", sharedHandlePointer, { capture: true, once: true });
++}, "sharedHandleKeyDown");
+ var Menu = /* @__PURE__ */ __name((props) => {
+   const { __scopeMenu, open = false, children, dir, onOpenChange, modal = true } = props;
+   const popperScope = usePopperScope(__scopeMenu);
+   const [content, setContent] = React.useState(null);
+-  const isUsingKeyboardRef = React.useRef(false);
++  const isUsingKeyboardRef = sharedKeyboardRef;
+   const handleOpenChange = (0, import_react_use_callback_ref.useCallbackRef)(onOpenChange);
+   const direction = (0, import_react_direction.useDirection)(dir);
+   React.useEffect(() => {
+-    const handleKeyDown = /* @__PURE__ */ __name(() => {
+-      isUsingKeyboardRef.current = true;
+-      document.addEventListener("pointerdown", handlePointer, { capture: true, once: true });
+-      document.addEventListener("pointermove", handlePointer, { capture: true, once: true });
+-    }, "handleKeyDown");
+-    const handlePointer = /* @__PURE__ */ __name(() => isUsingKeyboardRef.current = false, "handlePointer");
+-    document.addEventListener("keydown", handleKeyDown, { capture: true });
++    if (sharedKeyboardUsers++ === 0) document.addEventListener("keydown", sharedHandleKeyDown, { capture: true });
+     return () => {
+-      document.removeEventListener("keydown", handleKeyDown, { capture: true });
+-      document.removeEventListener("pointerdown", handlePointer, { capture: true });
+-      document.removeEventListener("pointermove", handlePointer, { capture: true });
++      if (--sharedKeyboardUsers > 0) return;
++      document.removeEventListener("keydown", sharedHandleKeyDown, { capture: true });
++      document.removeEventListener("pointerdown", sharedHandlePointer, { capture: true });
++      document.removeEventListener("pointermove", sharedHandlePointer, { capture: true });
+     };
+   }, []);
+   React.useEffect(() => {
+diff --git a/dist/index.mjs b/dist/index.mjs
+index 10ac48bd44116ba4ce0f131020b7d13a3a65cb0e..e1395bc4e7c08795c99817b56e4754444849e180 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -57,25 +57,28 @@ var usePopperScope = createPopperScope();
+ var useRovingFocusGroupScope = createRovingFocusGroupScope();
+ var [MenuProvider, useMenuContext] = createMenuContext(MENU_NAME);
+ var [MenuRootProvider, useMenuRootContext] = createMenuContext(MENU_NAME);
++var sharedKeyboardRef = { current: false };
++var sharedKeyboardUsers = 0;
++var sharedHandlePointer = /* @__PURE__ */ __name(() => sharedKeyboardRef.current = false, "sharedHandlePointer");
++var sharedHandleKeyDown = /* @__PURE__ */ __name(() => {
++  sharedKeyboardRef.current = true;
++  document.addEventListener("pointerdown", sharedHandlePointer, { capture: true, once: true });
++  document.addEventListener("pointermove", sharedHandlePointer, { capture: true, once: true });
++}, "sharedHandleKeyDown");
+ var Menu = /* @__PURE__ */ __name((props) => {
+   const { __scopeMenu, open = false, children, dir, onOpenChange, modal = true } = props;
+   const popperScope = usePopperScope(__scopeMenu);
+   const [content, setContent] = React.useState(null);
+-  const isUsingKeyboardRef = React.useRef(false);
++  const isUsingKeyboardRef = sharedKeyboardRef;
+   const handleOpenChange = useCallbackRef(onOpenChange);
+   const direction = useDirection(dir);
+   React.useEffect(() => {
+-    const handleKeyDown = /* @__PURE__ */ __name(() => {
+-      isUsingKeyboardRef.current = true;
+-      document.addEventListener("pointerdown", handlePointer, { capture: true, once: true });
+-      document.addEventListener("pointermove", handlePointer, { capture: true, once: true });
+-    }, "handleKeyDown");
+-    const handlePointer = /* @__PURE__ */ __name(() => isUsingKeyboardRef.current = false, "handlePointer");
+-    document.addEventListener("keydown", handleKeyDown, { capture: true });
++    if (sharedKeyboardUsers++ === 0) document.addEventListener("keydown", sharedHandleKeyDown, { capture: true });
+     return () => {
+-      document.removeEventListener("keydown", handleKeyDown, { capture: true });
+-      document.removeEventListener("pointerdown", handlePointer, { capture: true });
+-      document.removeEventListener("pointermove", handlePointer, { capture: true });
++      if (--sharedKeyboardUsers > 0) return;
++      document.removeEventListener("keydown", sharedHandleKeyDown, { capture: true });
++      document.removeEventListener("pointerdown", sharedHandlePointer, { capture: true });
++      document.removeEventListener("pointermove", sharedHandlePointer, { capture: true });
+     };
+   }, []);
+   React.useEffect(() => {

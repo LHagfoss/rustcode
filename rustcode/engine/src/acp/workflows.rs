@@ -7,6 +7,7 @@
 //! a run, and claims the one wake that tells the starting thread the run ended.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -43,6 +44,41 @@ pub(crate) struct WorkflowStopRequest {
     pub run_id: String,
 }
 
+/// Start the named workflow of the thread's project on the thread (a job's
+/// `workflow` action). Answers `{runId}` or an error.
+#[derive(
+    Debug, Clone, serde::Serialize, serde::Deserialize, agent_client_protocol::JsonRpcRequest,
+)]
+#[request(method = "_rustcode/workflows/start", response = serde_json::Value)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WorkflowStartRequest {
+    pub session_id: String,
+    pub name: String,
+    #[serde(default)]
+    pub args: Value,
+}
+
+pub(crate) fn start(request: WorkflowStartRequest) -> Result<Value, agent_client_protocol::Error> {
+    crate::workflow::start_named(&request.session_id, &request.name, request.args)
+        .map(|run_id| json!({ "runId": run_id }))
+        .map_err(|message| agent_client_protocol::Error::invalid_params().data(message))
+}
+
+/// `_rustcode/workflows/saved`: the workflows in a project's
+/// `.rustcode/workflows/`, for the Jobs page's picker. Answers `{names}`.
+#[derive(
+    Debug, Clone, serde::Serialize, serde::Deserialize, agent_client_protocol::JsonRpcRequest,
+)]
+#[request(method = "_rustcode/workflows/saved", response = serde_json::Value)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WorkflowSavedRequest {
+    pub workspace: String,
+}
+
+pub(crate) fn saved(request: &WorkflowSavedRequest) -> Value {
+    json!({ "names": super::loops::saved_workflows(&request.workspace) })
+}
+
 /// Resume one saved workflow from its first unfinished call.
 #[derive(
     Debug, Clone, serde::Serialize, serde::Deserialize, agent_client_protocol::JsonRpcRequest,
@@ -54,8 +90,54 @@ pub(crate) struct WorkflowResumeRequest {
     pub run_id: String,
 }
 
-pub(crate) fn resume(request: WorkflowResumeRequest) -> Value {
-    match crate::workflow::resume_run(&request.session_id, &request.run_id) {
+pub(crate) fn resume(
+    request: WorkflowResumeRequest,
+    host: Option<(Arc<dyn crate::preview::PreviewClient>, u8)>,
+) -> Value {
+    let (client, version) = match host {
+        Some((client, version)) => (Some(client), version),
+        None => (None, 0),
+    };
+    match crate::workflow::resume_run(&request.session_id, &request.run_id, client, version) {
+        Ok(run) => json!({ "run": run }),
+        Err(message) => json!({ "error": { "code": "failed", "message": message } }),
+    }
+}
+
+/// The orchestration host a resume or retry asked by `client_id` starts its
+/// workers through: that client's, when it advertised orchestration v2 or up.
+pub(crate) fn host(
+    clients: &Clients,
+    client_id: super::clients::ClientId,
+    session_id: &str,
+) -> Option<(Arc<dyn crate::preview::PreviewClient>, u8)> {
+    let asker = clients.info(client_id).orchestration;
+    (asker >= 2)
+        .then(|| super::preview::orchestration_client_for(true, &clients.session(session_id)))
+        .flatten()
+        .map(|client| (client, asker))
+}
+
+/// Retry one failed, timed-out or stopped run from its finished calls (#4383).
+#[derive(
+    Debug, Clone, serde::Serialize, serde::Deserialize, agent_client_protocol::JsonRpcRequest,
+)]
+#[request(method = "_rustcode/workflows/retry", response = serde_json::Value)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WorkflowRetryRequest {
+    pub session_id: String,
+    pub run_id: String,
+}
+
+pub(crate) fn retry(
+    request: WorkflowRetryRequest,
+    host: Option<(Arc<dyn crate::preview::PreviewClient>, u8)>,
+) -> Value {
+    let (client, version) = match host {
+        Some((client, version)) => (Some(client), version),
+        None => (None, 0),
+    };
+    match crate::workflow::retry_run(&request.session_id, &request.run_id, client, version) {
         Ok(run) => json!({ "run": run }),
         Err(message) => json!({ "error": { "code": "failed", "message": message } }),
     }

@@ -3,23 +3,16 @@
 // tone; the × shows on hover or focus. At rest the cards behind the front one take its height and
 // hide their text, so only their edges peek past it. Info and success leave after 2.5 s, errors
 // after 5 s. The pointer or focus on the stack, a drag, or the window in the background stops the
-// clock. A click on the card, ×, Escape, or a drag toward the card's own edge past 48px (or a quick
-// flick that way) dismisses; a drag never selects text anywhere.
+// clock. A click on the card, ×, Escape, or a horizontal drag past 48px (or a quick
+// horizontal flick) dismisses; a drag never selects text anywhere.
 
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { isImeEvent } from "../lib/ime";
 import { observeSize } from "../lib/resize";
-import {
-  dragOpacity,
-  dragState,
-  holdSelection,
-  isClick,
-  startsDrag,
-  TOAST_DRAG_MS,
-  toastExit,
-} from "../lib/toastDrag";
+import { dragOpacity, dragState, holdSelection, isClick, startsDrag, TOAST_DRAG_MS } from "../lib/toastDrag";
 import { dismissToast, expireToasts, setToastsPaused, type Toast, useApp } from "../state/store";
-import { type ToastPosition, toastFromTop, toastSwipeSign, useToastPosition } from "../state/toastPosition";
-import { nextExpiry } from "../state/toasts";
+import { type ToastPosition, toastFromTop, useToastPosition } from "../state/toastPosition";
+import { nextExpiry, TOAST_EXIT_MS } from "../state/toasts";
 import { X } from "./icons";
 import { cx, Spinner } from "./primitives";
 
@@ -48,8 +41,8 @@ interface DragSession {
   y: number;
   /** When the press began, for a flick. */
   at: number;
-  dx: number;
-  dy: number;
+  offset: number;
+  moved: boolean;
   /** Puts the document back; safe to call twice. */
   release: () => void;
 }
@@ -57,15 +50,12 @@ interface DragSession {
 function ToastCard({
   toast,
   compactHeight,
-  sign,
   fromTop,
   onDrag,
 }: {
   toast: Toast;
   /** A card behind the front one at rest: drawn at the front card's height with its text hidden. */
   compactHeight?: number;
-  /** The side a swipe dismisses toward: 1 right, -1 left. */
-  sign: 1 | -1;
   /** Anchored at the top: it drops in from above. */
   fromTop: boolean;
   onDrag: (dragging: boolean) => void;
@@ -89,20 +79,20 @@ function ToastCard({
         el.releasePointerCapture(session.pointerId);
       }
       if (flyOut && session && el) {
-        el.style.transition = `transform ${TOAST_DRAG_MS}ms var(--ease-snappy), opacity ${TOAST_DRAG_MS}ms ease-out`;
-        el.style.transform = toastExit(sign);
+        el.style.transition = `translate ${TOAST_EXIT_MS}ms var(--ease-snappy), opacity ${TOAST_EXIT_MS}ms var(--ease-snappy)`;
+        el.style.translate = `${(Number.parseFloat(el.style.translate) || 0) - 64}px`;
         el.style.opacity = "0";
         setFlung(true);
         dismissToast(toast.id);
         return;
       }
       if (el) {
-        el.style.transition = `transform ${TOAST_DRAG_MS}ms var(--ease-snappy), opacity ${TOAST_DRAG_MS}ms ease-out`;
-        el.style.transform = "";
+        el.style.transition = `translate ${TOAST_DRAG_MS}ms var(--ease-snappy), opacity ${TOAST_DRAG_MS}ms var(--ease-snappy)`;
+        el.style.translate = "";
         el.style.opacity = "";
       }
     },
-    [onDrag, sign, toast.id],
+    [onDrag, toast.id],
   );
   useEffect(() => () => end(false), [end]);
 
@@ -114,20 +104,26 @@ function ToastCard({
   }, [dragging, end]);
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || !startsDrag(e.target as HTMLElement)) return;
+    if (e.button !== 0 || drag.current || toast.leaving || !startsDrag(e.target as HTMLElement)) return;
     // No native drag and no text selection, even where the platform would
     // start one despite the document's `user-select: none`.
     e.preventDefault();
     window.getSelection()?.removeAllRanges();
     const el = e.currentTarget;
+    const style = getComputedStyle(el);
+    const offset = Number.parseFloat(style.translate) || 0;
+    const opacity = style.opacity;
+    el.style.transition = "none";
+    el.style.translate = `${offset}px`;
+    el.style.opacity = opacity;
     el.setPointerCapture(e.pointerId);
     drag.current = {
       pointerId: e.pointerId,
       x: e.clientX,
       y: e.clientY,
       at: e.timeStamp,
-      dx: 0,
-      dy: 0,
+      offset,
+      moved: false,
       release: holdSelection(document),
     };
     setDragging(true);
@@ -138,29 +134,30 @@ function ToastCard({
     const session = drag.current;
     const el = ref.current;
     if (!session || !el || session.pointerId !== e.pointerId) return;
-    session.dx = e.clientX - session.x;
-    session.dy = e.clientY - session.y;
-    const state = dragState(session.dx, session.dy, Number.POSITIVE_INFINITY, sign);
-    el.style.transition = "none";
-    el.style.transform = `translate(${state.dx}px, ${state.dy}px)`;
+    const dx = e.clientX - session.x;
+    session.moved ||= !isClick(dx, e.clientY - session.y);
+    const state = dragState(dx + session.offset);
+    el.style.translate = `${state.dx}px`;
     el.style.opacity = String(dragOpacity(state.away));
   };
 
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     const session = drag.current;
     if (!session || session.pointerId !== e.pointerId) return;
-    session.dx = e.clientX - session.x;
-    session.dy = e.clientY - session.y;
-    if (isClick(session.dx, session.dy)) {
+    const dx = e.clientX - session.x;
+    const dy = e.clientY - session.y;
+    if (!session.moved && isClick(dx, dy)) {
       // A click on the card's body (not its buttons, which never start a drag) dismisses it.
       end(false);
       dismissToast(toast.id);
       return;
     }
-    end(dragState(session.dx, session.dy, e.timeStamp - session.at, sign).dismiss);
+    end(dragState(dx, e.timeStamp - session.at).dismiss);
   };
 
-  const onPointerCancel = () => end(false);
+  const onPointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (drag.current?.pointerId === e.pointerId) end(false);
+  };
   const onLostPointerCapture = () => {
     if (drag.current) end(false);
   };
@@ -266,14 +263,14 @@ function ToastActionButton({ toast, compact }: { toast: Toast; compact: boolean 
 }
 
 /** The stack's place in the window for a position. */
-function anchorStyle(position: ToastPosition): CSSProperties {
+export function toastAnchorStyle(position: ToastPosition): CSSProperties {
   switch (position) {
     case "bottom-left":
       return { left: TOAST_INSET, bottom: TOAST_INSET };
     case "top-right":
       return { right: TOAST_INSET, top: TOAST_TOP };
     case "top-center":
-      return { left: "50%", top: TOAST_TOP, transform: "translateX(-50%)" };
+      return { left: "50%", top: TOAST_TOP, translate: "-50%" };
     default:
       return { right: TOAST_INSET, bottom: TOAST_INSET };
   }
@@ -284,7 +281,6 @@ export function Toaster() {
   const [position] = useToastPosition();
   const fromTop = toastFromTop(position);
   const away = fromTop ? 1 : -1;
-  const sign = toastSwipeSign(position);
   const section = useRef<HTMLElement>(null);
   const [hovering, setHovering] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -348,10 +344,10 @@ export function Toaster() {
   }, [expiry]);
 
   // Escape dismisses the front toast, after the field's own handler (a draft
-  // clears first) and after an open popover or dialog has taken the key.
+  // clears, or a turn's stop is armed) and after an open popover or dialog.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented || aboveToasts()) return;
+      if (e.key !== "Escape" || e.defaultPrevented || aboveToasts() || isImeEvent(e)) return;
       const front = useApp.getState().toasts.find((t) => !t.leaving);
       if (!front) return;
       e.preventDefault();
@@ -367,7 +363,7 @@ export function Toaster() {
       aria-label="Notifications"
       data-position={position}
       className="pointer-events-none fixed z-50 flex w-[340px] max-w-[calc(100vw-32px)] flex-col items-stretch"
-      style={anchorStyle(position)}
+      style={toastAnchorStyle(position)}
       onPointerEnter={() => setHovering(true)}
       onPointerLeave={() => setHovering(false)}
       onFocus={() => setFocused(true)}
@@ -403,7 +399,6 @@ export function Toaster() {
           >
             <ToastCard
               toast={toast}
-              sign={sign}
               fromTop={fromTop}
               compactHeight={!expanded && index > 0 ? heights[toasts[0]?.id ?? ""] : undefined}
               onDrag={setDragging}

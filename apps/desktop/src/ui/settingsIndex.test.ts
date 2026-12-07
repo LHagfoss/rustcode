@@ -13,6 +13,7 @@ describe("settings search", () => {
       section: "general",
       title: "Trackpad haptics",
       keywords: "haptic tap feedback force touch",
+      subpage: "This computer",
     });
     // Every word must match, in any order: the row's keywords carry the words
     // its title does not.
@@ -68,7 +69,10 @@ describe("settings search", () => {
     // The Harnesses page kept its old `agents` id and Engine became Advanced;
     // nothing else moved.
     expect(settingsSection("harnesses")).toBe("agents");
-    expect(settingsSection("engine")).toBe("advanced");
+    expect(settingsSection("engine")).toBe("diagnostics");
+    expect(settingsSection("capabilities")).toBe("mcp");
+    expect(settingsSection("skills")).toBe("skills");
+    expect(settingsSection("advanced")).toBe("diagnostics");
     expect(settingsSection("usage")).toBe("usage");
     expect(settingsSection("orchestration")).toBe("orchestration");
     expect(settingsSection("voice")).toBe("voice");

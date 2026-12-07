@@ -1,10 +1,10 @@
 // What the thread is waiting on: an approval is a row in the transcript (ApprovalRow) saying what
-// it wants, answered from one slim bar over the composer (ApprovalNotice), which owns the buttons
-// and the keys (when no text field has focus): 1–9 pick an option in the engine's order reject → hour → always → allow once, and ⏎ approves
-// while esc declines. An answered approval settles into one line where the bar was
-// (ResolvedApprovalBar), so the answer has a visible result instead of the card vanishing.
-// A question keeps its form in the bar, because the answer is a choice, and
-// leaves a row in the transcript once it is answered (Rows.tsx QuestionRow). A request from a
+// it wants, answered from the one bar over the composer (ApprovalNotice) that owns the buttons and
+// the keys (when no text field has focus): 1–9 pick an option in the engine's order reject → hour → always → allow once, and ⏎ approves
+// while esc declines. The row is read-only, so a batch never shows a second Approve beside it. An
+// answered approval settles into one line where the bar was (ResolvedApprovalBar), so the answer
+// has a visible result instead of the card vanishing. A question keeps its form in the bar, because
+// the answer is a choice, and leaves a row once answered (Rows.tsx QuestionRow). A request from a
 // thread below this one (ChildRequestCard) uses the same cards, under a header naming it.
 
 import { DropdownMenu } from "radix-ui";
@@ -23,8 +23,10 @@ import {
   type RiskAssessment,
   showsRawInput,
 } from "../lib/approval";
+import { isImeEvent } from "../lib/ime";
 import { onFileDrop, pickFiles } from "../lib/native";
 import { answerOptions, takesFiles } from "../lib/questionAnswer";
+import { useAutoAnimate } from "../lib/useAutoAnimate";
 import type { Attachment } from "../state/compose";
 import { type QuestionDraft, questionDraft, saveQuestionDraft } from "../state/questionDrafts";
 import {
@@ -49,6 +51,7 @@ import {
   Clock,
   CornerDownRight,
   Hand,
+  KeyRound,
   ListChecks,
   MessageCircleQuestion,
   Paperclip,
@@ -87,6 +90,7 @@ function useDigitKeys(count: number, pick: (index: number) => void) {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target?.closest("input, textarea, [contenteditable]") || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isImeEvent(e)) return;
       const n = Number.parseInt(e.key, 10);
       if (n >= 1 && n <= count) {
         e.preventDefault();
@@ -160,10 +164,13 @@ function ApprovalActions({
   request,
   pending = 1,
   answers,
+  keys = true,
 }: {
   request: PermissionRequest;
   pending?: number;
   answers: ReturnType<typeof useApproval>;
+  /** Whether these buttons answer the keys: a later approval's buttons are answered by click only. */
+  keys?: boolean;
 }) {
   const { options, pick, decline, allow, hour, always, other, plan } = answers;
   const grants = [hour, always].filter((o): o is PermissionOption => !!o);
@@ -184,14 +191,14 @@ function ApprovalActions({
               <DropdownMenu.Item onSelect={() => pick(options.indexOf(hour))} className={menuItem}>
                 <Clock size={13} className="shrink-0 text-fg-muted" />
                 <span className="min-w-0 flex-1">1 hour</span>
-                <MenuShortcut>{digit(hour)}</MenuShortcut>
+                {keys && <MenuShortcut>{digit(hour)}</MenuShortcut>}
               </DropdownMenu.Item>
             )}
             {always && (
               <DropdownMenu.Item onSelect={() => pick(options.indexOf(always))} className={menuItem}>
                 <CheckCheck size={13} className="shrink-0 text-fg-muted" />
                 <span className="min-w-0 flex-1">Always allow</span>
-                <MenuShortcut>{digit(always)}</MenuShortcut>
+                {keys && <MenuShortcut>{digit(always)}</MenuShortcut>}
               </DropdownMenu.Item>
             )}
             {grants.length > 0 && (other.length > 0 || pending > 1) && (
@@ -200,7 +207,7 @@ function ApprovalActions({
             {other.map((o) => (
               <DropdownMenu.Item key={o.id} onSelect={() => pick(options.indexOf(o))} className={menuItem}>
                 <span className="min-w-0 flex-1 break-words">{o.name}</span>
-                <MenuShortcut>{digit(o)}</MenuShortcut>
+                {keys && <MenuShortcut>{digit(o)}</MenuShortcut>}
               </DropdownMenu.Item>
             ))}
             {pending > 1 && (
@@ -212,16 +219,16 @@ function ApprovalActions({
         </DropdownMenu.Root>
       )}
       {decline && (
-        <Tooltip label={`${decline.name} (${digit(decline)})`}>
+        <Tooltip label={keys ? `${decline.name} (${digit(decline)})` : decline.name}>
           <Pill size="sm" onClick={() => pick(options.indexOf(decline))}>
-            {plan ? "Keep planning" : "Decline"} <Kbd>esc</Kbd>
+            {plan ? "Keep planning" : "Decline"} {keys && <Kbd>esc</Kbd>}
           </Pill>
         </Tooltip>
       )}
       {allow && (
-        <Tooltip label={`${allow.name} (${digit(allow)})`}>
+        <Tooltip label={keys ? `${allow.name} (${digit(allow)})` : allow.name}>
           <Pill size="sm" prominent onClick={() => pick(options.indexOf(allow))}>
-            {plan ? "Build" : "Approve"} <Kbd>⏎</Kbd>
+            {plan ? "Build" : "Approve"} {keys && <Kbd>⏎</Kbd>}
           </Pill>
         </Tooltip>
       )}
@@ -236,7 +243,7 @@ const RISK_TONE: Record<RiskAssessment["level"], { icon: string; badge: string }
   destructive: { icon: "text-danger", badge: "bg-danger/12 text-danger" },
 };
 
-function RiskBadge({ risk }: { risk: RiskAssessment }) {
+export function RiskBadge({ risk }: { risk: RiskAssessment }) {
   return (
     <span
       className={cx("shrink-0 rounded-xs px-1.5 font-medium text-caption", RISK_TONE[risk.level].badge)}
@@ -302,9 +309,9 @@ function PlanProposal({ plan }: { plan: string }) {
 /**
  * An approval as a row in the transcript, at the call it is about: how risky it is, then the
  * key–value facts of exactly what it would run — command, paths, folder, and an edit's size —
- * and any change it wants to make (at most 160px, then it scrolls). The bar over the composer
- * answers the first one waiting, so only a later approval, which the bar does not show yet, has
- * its own buttons here.
+ * and any change it wants to make (at most 160px, then it scrolls). It carries no answers of its
+ * own: the bar over the composer answers the requests in turn, and a button here would ask which
+ * of the two a click means.
  */
 export function ApprovalRow({
   request,
@@ -320,8 +327,6 @@ export function ApprovalRow({
   project?: string;
 }) {
   const risk = assessApproval(request, project);
-  const answers = useApproval(request, risk);
-  const inBar = number === 1;
   const rows = approvalPreview(request);
   const note = field(request.input, "reason");
   const tone = RISK_TONE[risk.level];
@@ -344,11 +349,20 @@ export function ApprovalRow({
         <div className="ml-[26px]">
           <PlanProposal plan={plan} />
         </div>
-        {!inBar && (
-          <div className="ml-[26px] flex items-center gap-1.5">
-            <ApprovalActions request={request} pending={pending} answers={answers} />
-          </div>
-        )}
+      </div>
+    );
+  }
+  if (request.secret) {
+    return (
+      <div className="flex min-w-0 items-center gap-2" role="group" aria-label="Secret requested">
+        <span className="flex w-[18px] shrink-0 justify-center">
+          <KeyRound size={16} className="text-warning" />
+        </span>
+        <span className="shrink-0 font-medium text-body text-warning">Waiting for a secret</span>
+        <span className="shrink-0 font-mono text-callout text-fg">{request.secret.name}</span>
+        <span className="min-w-0 truncate text-callout text-fg-muted" title={request.secret.reason}>
+          {request.secret.reason}
+        </span>
       </div>
     );
   }
@@ -363,9 +377,11 @@ export function ApprovalRow({
         </span>
         <span className="shrink-0 font-medium text-body text-warning">Waiting for approval</span>
         <RiskBadge risk={risk} />
-        <span className="min-w-0 truncate font-mono text-callout text-fg-muted" title={request.title}>
-          {approvalSubject(request)}
-        </span>
+        {!showBody && (
+          <span className="min-w-0 truncate font-mono text-callout text-fg-muted" title={request.title}>
+            {approvalSubject(request)}
+          </span>
+        )}
         {pending > 1 && (
           <span className="shrink-0 text-caption text-fg-muted tabular">
             {number} of {pending}
@@ -390,11 +406,6 @@ export function ApprovalRow({
         <div className={cx("ml-[26px] flex items-center gap-1.5 text-callout", tone.icon)}>
           <ShieldAlert size={13} className="shrink-0" />
           <span className="min-w-0 truncate">{note ?? risk.why}</span>
-        </div>
-      )}
-      {!inBar && (
-        <div className="ml-[26px] flex items-center gap-1.5">
-          <ApprovalActions request={request} pending={pending} answers={answers} />
         </div>
       )}
     </div>
@@ -484,19 +495,27 @@ export function ApprovalNotice({
 /**
  * What an answered approval leaves where its card was: one line, tinted by
  * whether it was allowed or declined, held for a moment (state/store.ts
- * `RESOLVED_APPROVAL_MS`) so the answer has a visible result.
+ * `RESOLVED_APPROVAL_MS`) so the answer has a visible result, then faded out
+ * over `RESOLVED_EXIT_MS` before it goes.
  */
 export function ResolvedApprovalBar({ approval }: { approval: ResolvedApproval }) {
   return (
     <section
       aria-label="Answer sent"
-      className="elevated rc-resolve flex min-h-[34px] items-center gap-2 rounded-2xl px-2 py-1"
+      className={cx(
+        "elevated flex min-h-[34px] items-center gap-2 rounded-2xl px-2 py-1",
+        approval.leaving ? "rc-resolve-out" : "rc-resolve",
+      )}
     >
       <span className="ml-1 flex w-[14px] shrink-0 justify-center">
         {approval.allowed ? (
-          <CircleCheck size={14} className="text-success" />
+          <span key="allowed" className="rc-icon-pop">
+            <CircleCheck size={14} className="text-success" />
+          </span>
         ) : (
-          <Hand size={14} className="text-fg-muted" />
+          <span key="declined" className="rc-icon-pop">
+            <Hand size={14} className="text-fg-muted" />
+          </span>
         )}
       </span>
       <span className="min-w-0 flex-1 truncate text-callout text-fg-muted">{approval.text}</span>
@@ -575,6 +594,7 @@ export function QuestionCard({
   };
   const fileInput = useRef<HTMLInputElement>(null);
   const card = useRef<HTMLElement>(null);
+  const answersListRef = useAutoAnimate<HTMLDivElement>({ duration: 180 });
   const textId = useId();
   const headId = useId();
   const [dropping, setDropping] = useState(false);
@@ -691,6 +711,7 @@ export function QuestionCard({
         {q.text}
       </div>
       <div
+        ref={answersListRef}
         role="group"
         aria-label="Answers"
         className={cx("flex flex-col", q.multiple ? "gap-1.5" : "gap-1")}

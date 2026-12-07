@@ -17,7 +17,9 @@
 //! Machines lists them, and the server is what runs on each one.
 
 use crate::engine::EngineEvent;
+use crate::machine_link::Link;
 use anyhow::Error;
+use lifecycle::{joins, stop};
 use rustcode_client::machine::{machine_from_pairing, normalize_code, Connector};
 use rustcode_client::tokens::{self as token_store, STORE_TIMEOUT};
 use rustcode_client::{
@@ -34,6 +36,12 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::ipc::Channel;
 use tokio::sync::Notify;
+
+#[path = "machine_attempts.rs"]
+mod attempts;
+#[path = "machine_lifecycle.rs"]
+mod lifecycle;
+use attempts::{lasted, Repeats};
 
 /// How long Bonjour listens when Settings › Machines asks for the machines on
 /// this network.
@@ -315,6 +323,8 @@ struct Live {
     /// connection, and what is left in it when the next one opens is thrown
     /// away: those lines belong to the connection that ended.
     outbox: Option<tokio::sync::mpsc::Sender<String>>,
+    /// The windows this machine's connection is relayed to.
+    link: Arc<Link>,
     /// Aborted when the app asks for the machine to be connected again or
     /// disconnected; dropping it closes the socket.
     task: Option<tauri::async_runtime::JoinHandle<()>>,
@@ -350,6 +360,7 @@ impl Live {
     fn new() -> Self {
         Self {
             outbox: None,
+            link: Arc::default(),
             task: None,
             state: MachineState::Stopped,
             route: None,
@@ -476,9 +487,16 @@ impl Machines {
             .collect()
     }
 
-    /// Start (or restart) one machine's supervisor. The webview calls this
-    /// with a channel of its own, so a page that reloads gets a fresh one.
-    fn connect(self: &Arc<Self>, id: &str, channel: Channel<EngineEvent>) -> Result<(), String> {
+    /// Attach a window to one machine's connection. A window that joins a
+    /// machine another window keeps connected shares it; the window that
+    /// asked before (a page that reloaded) starts a fresh supervisor, and the
+    /// other windows see it connect again.
+    fn connect(
+        self: &Arc<Self>,
+        id: &str,
+        window: &str,
+        channel: Channel<EngineEvent>,
+    ) -> Result<(), String> {
         let config_dir = config_dir()?;
         let registry = MachineRegistry::load(&config_dir).map_err(chain)?;
         let machine = registry
@@ -486,37 +504,51 @@ impl Machines {
             .ok_or("That machine is no longer saved.")?
             .clone();
         let (outbox, inbox) = tokio::sync::mpsc::channel::<String>(256);
-        let wake = {
+        let (wake, link) = {
             let mut live = self.live.lock().unwrap();
             let entry = live.entry(id.to_owned()).or_insert_with(Live::new);
-            if let Some(task) = entry.task.take() {
-                task.abort();
+            if joins(entry, window) {
+                entry.link.attach(window, channel);
+                return Ok(());
             }
+            if entry.task.is_some() {
+                emit_closed(&entry.link, "Connecting again.");
+            }
+            stop(entry);
+            entry.link.attach(window, channel);
             entry.outbox = Some(outbox);
             entry.state = MachineState::Connecting;
-            entry.route = None;
-            entry.answered = None;
-            entry.cause = None;
-            entry.detail = None;
-            entry.hint = None;
-            entry.retry_in_secs = None;
             // A fresh wake: a permit left by a wake nobody waited for must not
             // cut the new supervisor's first backoff short.
             entry.wake = Arc::new(Notify::new());
-            Arc::clone(&entry.wake)
+            (Arc::clone(&entry.wake), Arc::clone(&entry.link))
         };
         let machines = Arc::clone(self);
         let target = id.to_owned();
         let task = tauri::async_runtime::spawn({
             let target = target.clone();
             async move {
-                supervise(machines, target, machine, channel, inbox, wake).await;
+                supervise(machines, target, machine, link, inbox, wake).await;
             }
         });
         if let Some(entry) = self.live.lock().unwrap().get_mut(&target) {
             entry.task = Some(task);
         }
         Ok(())
+    }
+
+    /// A window leaves one machine, or every machine when it closed. A
+    /// machine no window is left on is stopped.
+    pub fn detach_window(&self, window: &str, id: Option<&str>) {
+        let mut live = self.live.lock().unwrap();
+        for (_, entry) in live
+            .iter_mut()
+            .filter(|(key, _)| id.is_none_or(|id| id == key.as_str()))
+        {
+            if entry.link.detach(window) {
+                stop(entry);
+            }
+        }
     }
 }
 
@@ -629,7 +661,7 @@ async fn supervise(
     machines: Arc<Machines>,
     id: String,
     machine: Machine,
-    channel: Channel<EngineEvent>,
+    channel: Arc<Link>,
     mut inbox: tokio::sync::mpsc::Receiver<String>,
     wake: Arc<Notify>,
 ) {
@@ -653,6 +685,7 @@ async fn supervise(
     // runs, so it does not flicker away every few seconds.
     let mut stalled: Option<Stalled> = None;
     let mut took_over_forward_once = false;
+    let mut repeats = Repeats::default();
     loop {
         set_state(
             &machines,
@@ -661,7 +694,7 @@ async fn supervise(
             stalled.as_ref().map(|stalled| stalled.advice.clone()),
             None,
         );
-        let started = Instant::now();
+        let started = (Instant::now(), SystemTime::now());
         // Why this attempt did not stay up, in the words the row shows. The
         // countdown is the chip (`retryInSecs`), never the detail, so a reason
         // is not replaced by "Retrying in N s" (#3341).
@@ -737,17 +770,20 @@ async fn supervise(
                     (cause, answered, message)
                 }
             };
-        crate::update_log::record_connection(
-            "machine.disconnected",
-            &format!(
-                "{} after {} s ({}): {reason}",
-                machine.name,
-                started.elapsed().as_secs(),
-                cause.as_str()
-            ),
-        );
+        let lasted = lasted(started);
+        if let Some(line) = repeats.line(cause, &reason) {
+            crate::update_log::record_connection(
+                "machine.disconnected",
+                &format!(
+                    "{} after {} s ({}): {line}",
+                    machine.name,
+                    lasted.as_secs(),
+                    cause.as_str()
+                ),
+            );
+        }
         // A connection that worked for a while deserves a fresh schedule.
-        if started.elapsed() >= STABLE_AFTER {
+        if lasted >= STABLE_AFTER {
             attempt = 0;
         }
         let delay = backoff_delay_for(attempt, jitter(), machines.foreground());
@@ -929,7 +965,7 @@ fn network_moved(network: &mut tokio::sync::watch::Receiver<Vec<IpAddr>>) -> boo
 async fn wait_out(
     machines: &Arc<Machines>,
     id: &str,
-    channel: &Channel<EngineEvent>,
+    channel: &Link,
     wake: &Notify,
     delay: Duration,
 ) {
@@ -974,7 +1010,7 @@ async fn relay_once(
     machines: &Arc<Machines>,
     config_dir: &Path,
     id: &str,
-    channel: &Channel<EngineEvent>,
+    channel: &Link,
     inbox: &mut tokio::sync::mpsc::Receiver<String>,
 ) -> End {
     // Read again every attempt: a machine removed while we waited is gone, and
@@ -1127,6 +1163,15 @@ async fn relay_once(
                 let (started, wall) = clocks;
                 clocks = (Instant::now(), SystemTime::now());
                 let walled = clocks.1.duration_since(wall).unwrap_or_default();
+                if rustcode_client::slept_past_gateway_idle(started.elapsed(), walled) {
+                    return End::Failed(
+                        anyhow::anyhow!(
+                            "this computer slept for {} s, longer than the machine keeps a quiet connection",
+                            walled.as_secs()
+                        ),
+                        Some(route.clone()),
+                    );
+                }
                 let woke = rustcode_client::slept(started.elapsed(), walled);
                 let moved = network_moved(&mut network);
                 if (woke || moved || idle >= rustcode_client::IDLE_PROBE_AFTER) && pinged.is_none()
@@ -1376,13 +1421,13 @@ fn set_stalled(machines: &Arc<Machines>, id: &str, stalled: Option<Stalled>) {
     }
 }
 
-fn emit_closed(channel: &Channel<EngineEvent>, reason: &str) {
+fn emit_closed(channel: &Link, reason: &str) {
     let _ = channel.send(EngineEvent::Closed {
         reason: reason.to_owned(),
     });
 }
 
-fn emit_log(channel: &Channel<EngineEvent>, line: String) {
+fn emit_log(channel: &Link, line: String) {
     let _ = channel.send(EngineEvent::Log { line });
 }
 
@@ -1922,8 +1967,9 @@ pub fn machines_cancel(
     Ok(())
 }
 
-/// Forget a machine and its token. It still lists this computer until it is
-/// revoked there.
+/// Forget a machine and its token, after asking the machine to end this
+/// computer's pairing there. Answers what to tell the owner, which says when
+/// the machine could not be asked and still lists this computer.
 ///
 /// The credential goes first: a machine whose token could not be deleted stays
 /// listed, with a plain reason, instead of becoming a row that can never pair
@@ -1932,14 +1978,26 @@ pub fn machines_cancel(
 pub async fn machines_remove(
     machines: tauri::State<'_, Arc<Machines>>,
     id: String,
-) -> Result<(), String> {
+) -> Result<String, String> {
     let config_dir = config_dir()?;
     let mut registry = MachineRegistry::load(&config_dir).map_err(chain)?;
     let machine = registry
         .get(&id)
         .ok_or("That machine is no longer saved.")?
         .clone();
+    if let Some(mut entry) = machines.live.lock().unwrap().remove(&machine.host_id) {
+        if let Some(task) = entry.task.take() {
+            task.abort();
+        }
+    }
     let tokens = machines.tokens(&config_dir).await?;
+    let unpaired = rustcode_client::unpair_machine(
+        &Machines::connector(&config_dir)?,
+        &machine,
+        &tokens,
+        rustcode_client::UNPAIR_TIMEOUT,
+    )
+    .await;
     let host_id = machine.host_id.clone();
     token_store::bounded("deleting the pairing token", STORE_TIMEOUT, move || {
         tokens.remove(&host_id)
@@ -1960,12 +2018,10 @@ pub async fn machines_remove(
             machine.name
         ));
     }
-    if let Some(mut entry) = machines.live.lock().unwrap().remove(&machine.host_id) {
-        if let Some(task) = entry.task.take() {
-            task.abort();
-        }
-    }
-    Ok(())
+    Ok(rustcode_client::removal_message(
+        machine.display_name.as_deref().unwrap_or(&machine.name),
+        Some(unpaired),
+    ))
 }
 
 /// Rename a machine. The name is stamped with the time, so the machine
@@ -2111,14 +2167,7 @@ fn ssh_route(
         .map(PathBuf::from);
     let target =
         rustcode_client::ssh::SshTarget::parse(destination, ssh_port, identity).map_err(chain)?;
-    Ok(Route::ssh(rustcode_client::SshRoute {
-        destination: target.destination,
-        port: target.port,
-        identity: target.identity,
-        gateway_port: gateway_port
-            .filter(|port| *port != 0)
-            .unwrap_or(rustcode_client::DEFAULT_PORT),
-    }))
+    Ok(target.route(gateway_port))
 }
 
 /// Let RustCode manage the tunnel behind a forwarded port (`address`): test
@@ -2281,17 +2330,19 @@ pub fn machines_retry(
 /// Connect to one machine and relay its ACP to this page.
 #[tauri::command(async)]
 pub fn machine_connect(
+    window: tauri::WebviewWindow,
     machines: tauri::State<'_, Arc<Machines>>,
     id: String,
     on_event: Channel<EngineEvent>,
 ) -> Result<(), String> {
-    machines.inner().connect(&id, on_event)
+    machines.inner().connect(&id, window.label(), on_event)
 }
 
 /// One ACP line for a machine, exactly as the webview writes it to the local
 /// engine.
 #[tauri::command(async)]
 pub fn machine_send(
+    window: tauri::WebviewWindow,
     machines: tauri::State<'_, Arc<Machines>>,
     id: String,
     line: String,
@@ -2304,9 +2355,23 @@ pub fn machine_send(
         .outbox
         .as_ref()
         .ok_or("That machine is not connected yet.")?;
+    let Some(line) = entry.link.outbound(window.label(), &line) else {
+        return Ok(());
+    };
     outbox
         .try_send(line)
         .map_err(|_| "The machine is not keeping up; the line was dropped.".to_string())
+}
+
+/// This page is done with one machine's connection: it leaves it, and the
+/// connection ends once no window is left on it.
+#[tauri::command(async)]
+pub fn machine_detach(
+    window: tauri::WebviewWindow,
+    machines: tauri::State<'_, Arc<Machines>>,
+    id: String,
+) {
+    machines.detach_window(window.label(), Some(&id));
 }
 
 /// Stop trying to reach one machine. Nothing is forgotten: connecting again
@@ -2318,17 +2383,8 @@ pub fn machine_disconnect(
 ) -> Result<(), String> {
     let mut live = machines.live.lock().unwrap();
     if let Some(entry) = live.get_mut(&id) {
-        if let Some(task) = entry.task.take() {
-            task.abort();
-        }
-        entry.outbox = None;
-        entry.state = MachineState::Stopped;
-        entry.route = None;
-        entry.answered = None;
-        entry.cause = None;
-        entry.detail = None;
-        entry.hint = None;
-        entry.retry_in_secs = None;
+        stop(entry);
+        emit_closed(&entry.link, "Disconnected.");
     }
     Ok(())
 }

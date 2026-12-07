@@ -197,6 +197,7 @@ export function shortAge(at: number | undefined, now = Date.now()): string {
 }
 
 export function formatTokens(n: number): string {
+  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(n >= 10_000_000_000 ? 0 : 1)}B`;
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1)}M`;
   if (n >= 1000) return `${Math.round(n / 1000)}k`;
   return String(n);
@@ -291,6 +292,16 @@ export function splitSubagentSteps(items: TranscriptItem[]): {
     } else rest.push(item);
   }
   return { items: rest, steps };
+}
+
+/**
+ * Whether an open subagent row shows its whole answer: always when it has no
+ * steps, so a refused call's one-line reason does not leave the panel empty,
+ * and otherwise when the row's own line cannot hold it.
+ */
+export function subagentAnswerUnfolds(answer: string | undefined, steps: number, rowLine?: string): boolean {
+  if (!answer) return false;
+  return steps === 0 || answer.includes("\n") || rowLine !== answer.trim();
 }
 
 export type ToolItem = Extract<TranscriptItem, { kind: "tool" }>;
@@ -483,6 +494,31 @@ export function startedLinks(items: readonly TranscriptItem[], links: readonly L
     out.set(item.id, link);
     claimed.add(link.id);
   }
+  return out;
+}
+
+/**
+ * The failed `start_session` calls a later call retried with the same prompt or title and
+ * started: the thread they meant to start has its own card, so the failure says nothing more.
+ */
+export function retriedStarts(items: readonly TranscriptItem[]): Set<string> {
+  const starts = items.filter(
+    (item): item is ToolItem => item.kind === "tool" && orchestrationTool(item.title) === "start_session",
+  );
+  const asked = (item: ToolItem): string[] => {
+    const input =
+      item.input && typeof item.input === "object" && !Array.isArray(item.input) ? item.input : {};
+    return [input.prompt, input.title].filter((v): v is string => typeof v === "string" && v.trim() !== "");
+  };
+  const out = new Set<string>();
+  starts.forEach((item, i) => {
+    if (item.status !== "failed") return;
+    const keys = asked(item);
+    const retried = starts
+      .slice(i + 1)
+      .some((later) => later.status !== "failed" && asked(later).some((k) => keys.includes(k)));
+    if (retried) out.add(item.id);
+  });
   return out;
 }
 

@@ -5,8 +5,22 @@
 // request; the app checks these rules, asks the user, and carries it out
 // (state/host.ts). Pure: no store, no engine.
 
-import { bytes, type Failure, failure } from "./orchestrationCalls";
+import { bytes, type Failure, failure, failureJson } from "./orchestrationCalls";
 import { type LinkActivity, mergeEvents } from "./orchestrationWake";
+import {
+  countsJson,
+  countsOf,
+  type Execution,
+  entryOf,
+  type InventoryEntry,
+  type InventoryFilter,
+  isPageError,
+  type Lifecycle,
+  limitOf,
+  matches,
+  newestFirst,
+  pageBy,
+} from "./threadInventory";
 
 export {
   type ActivityItem,
@@ -70,8 +84,12 @@ import { formatDuration } from "./thread";
  * Version 20 adds `compact_session`.
  * Version 21 adds `update_loop`.
  * Version 22 adds `run_machine_command` across all connected machines.
+ * Version 23 adds cross-machine desktop control (`computer_*` with `machine`).
+ * Version 24 adds `machine` to `thread_usage`: the engine answers this
+ * computer's usage itself and sends a call naming another machine here.
+ * Version 25 adds `simulator_*` with `machine`, run on that machine's engine.
  */
-export const CAPABILITY_VERSION = 22;
+export const CAPABILITY_VERSION = 25;
 /** The most of a child's answer `wait_session` carries; beyond it, `read_session` pages the rest. */
 export const MAX_BYTES = 8 * 1024;
 /** One `read_session` page. */
@@ -79,7 +97,7 @@ export const READ_BYTES = 16 * 1024;
 export const MAILBOX = 32;
 /**
  * The default number of delegates one thread may have working for it at once
- * (Settings › Orchestration). A message to a thread it already has a link to is a
+ * (Settings › Delegation). A message to a thread it already has a link to is a
  * follow-up, not another slot.
  */
 export const DEFAULT_DELEGATES_PER_THREAD = 8;
@@ -87,7 +105,7 @@ export const MIN_DELEGATES_PER_THREAD = 2;
 export const MAX_DELEGATES_PER_THREAD = 32;
 /**
  * The default number of delegates that may run at once across this app
- * instance (Settings › Orchestration), whichever thread started them. A delegate
+ * instance (Settings › Delegation), whichever thread started them. A delegate
  * takes one slot whether it is a child this thread started or a thread it
  * messaged.
  */
@@ -333,48 +351,6 @@ export function linkGroupStatus(counts: LinkCounts): string {
   return counts.failed ? `${counts.failed} failed` : "done";
 }
 
-/**
- * The links the strip above the composer shows: everything still working,
- * because that is the live control (Stop lives there), and a settled link with
- * no row of its own in the transcript — a thread this one started reads there,
- * a thread it only messaged reads here. `states` is what each link shows now
- * ({@link liveState}, `state/host.ts` `stateOf`), so a link a restart marked
- * `interrupted` whose thread kept working still has its live row here.
- */
-export function stripLinks(
-  links: readonly Link[],
-  shown: ReadonlySet<string>,
-  states?: readonly LinkState[],
-): Link[] {
-  return links.filter((link, i) => isActive(states?.[i] ?? link.state) || !shown.has(link.target));
-}
-
-/** How many settled delegates the strip's popover lists under "Done"; the rest are one count. */
-export const DONE_SHOWN = 10;
-
-/**
- * The delegates of `orchestrator` that settled, one row per thread (a follow-up
- * is the same delegate), newest first, and how many more there are than `cap`.
- * The strip has one line for the live work; this is the history it unfolds
- * under "Done", without a day of delegating turned into 34 rows.
- */
-export function doneLinks(
-  links: readonly Link[],
-  orchestrator: string,
-  cap = DONE_SHOWN,
-): { shown: Link[]; more: number } {
-  const settledAt = (link: Link) => link.settledAt ?? link.createdAt;
-  const newest = new Map<string, Link>();
-  for (const link of links) {
-    if (link.orchestrator !== orchestrator || isActive(link.state)) continue;
-    const seen = newest.get(link.target);
-    if (!seen || settledAt(link) > settledAt(seen)) newest.set(link.target, link);
-  }
-  const all = [...newest.values()].sort((one, other) => settledAt(other) - settledAt(one));
-  const most = Math.max(0, cap);
-  return { shown: all.slice(0, most), more: Math.max(0, all.length - most) };
-}
-
 /** One thread in a thread's links: the link that speaks for it now, and every message. */
 export interface LinkThread {
   /** The thread the row opens. */
@@ -597,38 +573,76 @@ export function checkManage(caller: RuleThread, target: RuleThread | undefined):
 
 /**
  * `list_sessions`: the other threads, newest first, metadata only. The caller's
- * project unless `allProjects`, where every entry names its project.
+ * project unless `allProjects`, where every entry names its project. One page at
+ * a time with the counts behind it, so nothing is cut at fifty without saying so
+ * (issue 4856); lifecycle and execution are separate fields, never one status.
  */
 export function listSessions(
   threads: RuleThread[],
   caller: RuleThread,
   query: string,
   allProjects = false,
+  page: SessionPage = {},
 ): JsonObject {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = threads
-    .filter((t) => t.id !== caller.id)
-    .filter((t) => allProjects || reachesThread(caller, t))
-    .filter((t) => words.every((w) => t.title.toLowerCase().includes(w)))
-    .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
-    .slice(0, 50);
-  return {
-    sessions: shown.map((t) => {
-      const entry: JsonObject = {
-        session_id: t.id,
-        title: t.title,
-        working: t.running,
-        status: t.status ?? (t.running ? "running" : "idle"),
-        harness: t.harness ?? "rustcode",
-      };
-      // Across projects, which project a thread is in is what tells them apart.
-      if (allProjects) entry.project = projectOf(t);
-      if (t.updatedAt) entry.updated_at = new Date(t.updatedAt).toISOString();
-      if (t.worktree)
-        entry.worktree = { path: t.worktree.path, branch: t.worktree.branch, repo: t.worktree.repo };
-      return entry;
-    }),
+  const limit = limitOf(page.limit);
+  if (typeof limit !== "number") return failureJson(failure("invalid", limit.error));
+  const filter: InventoryFilter = {
+    words: query.toLowerCase().split(/\s+/).filter(Boolean),
+    lifecycle: page.lifecycle,
+    execution: page.execution,
+    children: page.includeChildren !== false,
+    worktrees: page.includeWorktrees !== false,
+    unassigned: page.includeUnassigned !== false,
   };
+  const scope = threads
+    .filter((t) => t.id !== caller.id && (allProjects || reachesThread(caller, t)))
+    .map((t) => entryOf(t, projectOf(t)));
+  newestFirst(scope);
+  const counts = countsOf(scope, filter);
+  const matching = scope.filter((entry) => matches(filter, entry));
+  const paged = pageBy(matching, (entry) => entry.id, page.after, limit);
+  if (isPageError(paged)) return failureJson(failure("invalid", paged.error));
+  const sessions = matching.slice(paged.start, paged.end).map((entry) => {
+    const row: JsonObject = {
+      session_id: entry.id,
+      title: entry.title,
+      working: entry.execution === "running" || entry.execution === "needs_input",
+      lifecycle: entry.lifecycle,
+      execution: entry.execution,
+      status: mergedStatus(entry),
+      harness: entry.harness,
+    };
+    if (allProjects) row.project = entry.project;
+    if (entry.updatedAt) row.updated_at = entry.updatedAt;
+    if (entry.thread.worktree) {
+      const { path, branch, repo } = entry.thread.worktree;
+      row.worktree = { path, branch, repo };
+    }
+    return row;
+  });
+  return {
+    sessions,
+    total: counts.matching,
+    returned: sessions.length,
+    has_more: paged.hasMore,
+    ...(paged.next ? { next: paged.next } : {}),
+    counts: countsJson(counts),
+  };
+}
+
+/** `status` as the tools stated it before lifecycle and execution were told apart. */
+const mergedStatus = (entry: InventoryEntry) =>
+  entry.lifecycle === "settled" ? "done" : entry.lifecycle === "review" ? "review" : entry.execution;
+
+/** What a `list_sessions` call narrows and pages by. */
+export interface SessionPage {
+  limit?: number;
+  after?: string;
+  lifecycle?: Lifecycle;
+  execution?: Execution;
+  includeChildren?: boolean;
+  includeWorktrees?: boolean;
+  includeUnassigned?: boolean;
 }
 
 /**

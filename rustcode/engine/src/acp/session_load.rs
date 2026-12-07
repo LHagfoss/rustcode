@@ -70,14 +70,14 @@ pub(super) fn session_info(
         info = info.updated_at(timestamp.to_rfc3339());
     }
     // Orchestrator v2: the thread's status and worktree (`docs/orchestrator.md`).
-    let status = crate::thread_status::current(&session_id).as_str();
+    let status = crate::threads::status::current(&session_id).as_str();
     extra = crate::worktrees::merge_rustcode_meta(Some(extra), "status", status.into());
     extra = crate::worktrees::merge_rustcode_meta(
         Some(extra),
         "snoozedUntil",
-        serde_json::json!(crate::thread_status::snoozed_until(&session_id)),
+        serde_json::json!(crate::threads::status::snoozed_until(&session_id)),
     );
-    let pinned = crate::thread_status::pinned(&session_id);
+    let pinned = crate::threads::status::pinned(&session_id);
     extra = crate::worktrees::merge_rustcode_meta(Some(extra), "pinned", pinned.into());
     if let Some(worktree) = crate::worktrees::list_meta(&session_id) {
         extra = crate::worktrees::merge_rustcode_meta(Some(extra), "worktree", worktree);
@@ -101,7 +101,7 @@ pub(super) fn session_info(
         extra = crate::worktrees::merge_rustcode_meta(Some(extra), "scheduledJob", job.into());
     }
     // The thread an agent started this one from, kept in its own metadata so a
-    // pruned link cannot turn it into a top-level thread (`thread_parent.rs`).
+    // pruned link cannot turn it into a top-level thread (`threads/parent.rs`).
     if let Some(parent) = metadata.and_then(|metadata| metadata.parent) {
         let mut value = serde_json::Map::new();
         if let Some(id) = parent.id {
@@ -237,6 +237,13 @@ pub(super) fn replay_history_updates_with_compaction(
     let mut updates = Vec::new();
     for (index, message) in history.iter().enumerate() {
         match message.role.as_str() {
+            role if role == crate::harness::compaction::ROLE => {
+                updates.push(super::usage::compaction_card(
+                    None,
+                    None,
+                    Some(message.content.clone()),
+                ));
+            }
             role if role == crate::harness::handoff::ROLE => {
                 updates.extend(crate::harness::handoff::divider(message));
             }
@@ -453,9 +460,9 @@ pub(super) async fn create_builtin_session(
     crate::sessions::save_requested_title(&session_id, request.meta.as_ref());
     // Who started this thread, from the `_meta.rustcode.parent` its
     // caller gave: kept in the thread's own metadata, not only in
-    // the link book the app prunes (`thread_parent.rs`).
-    if let Some((parent, relationship)) = crate::thread_parent::requested(request.meta.as_ref()) {
-        crate::thread_parent::record(&session_id, &parent, relationship);
+    // the link book the app prunes (`threads/parent.rs`).
+    if let Some((parent, relationship)) = crate::threads::parent::requested(request.meta.as_ref()) {
+        crate::threads::parent::record(&session_id, &parent, relationship);
     }
     // A scheduled job's run: its thread lives in the job's view, not the list.
     if let Some(job) = crate::sessions::requested_scheduled_job(request.meta.as_ref()) {
@@ -650,6 +657,7 @@ pub(super) async fn acp_load_session(
         // restarted, or it was closed): the transcript replaces what it has.
         let reset = cursor::requested_cursor(&request).is_some();
         let mut snapshot = replay;
+        snapshot.extend(super::thread_todos::snapshot(&session_id));
         if !meta.title.trim().is_empty() {
             snapshot.push(SessionUpdate::SessionInfoUpdate(
                 SessionInfoUpdate::new().title(meta.title.clone()),
@@ -744,7 +752,12 @@ pub(super) async fn attach_open_builtin(
         &session_id,
         cursor::requested_cursor(request),
         || agent.history(),
-        |history| replay_history_updates_with_compaction(history, Some(&cwd), compaction.as_ref()),
+        |history| {
+            let mut updates =
+                replay_history_updates_with_compaction(history, Some(&cwd), compaction.as_ref());
+            updates.extend(super::thread_todos::snapshot(&session_id));
+            updates
+        },
     )
     .await?;
     let super::builtin::AttachSnapshot {

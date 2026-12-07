@@ -790,7 +790,45 @@ fn previous_builtin(filename: &str, content: &str) -> bool {
             "rustcode.toml",
             include_str!("builtin/previous/rustcode.toml"),
         ),
+        (
+            "rustcode.toml",
+            include_str!("builtin/previous/rustcode-graphite.toml"),
+        ),
         ("nord.toml", include_str!("builtin/previous/nord.toml")),
+        (
+            "rustcode.toml",
+            include_str!("builtin/previous/v2-rustcode.toml"),
+        ),
+        ("oled.toml", include_str!("builtin/previous/v2-oled.toml")),
+        ("light.toml", include_str!("builtin/previous/v2-light.toml")),
+        (
+            "catppuccin-mocha.toml",
+            include_str!("builtin/previous/v2-catppuccin-mocha.toml"),
+        ),
+        (
+            "cozy-rain.toml",
+            include_str!("builtin/previous/v2-cozy-rain.toml"),
+        ),
+        (
+            "default.toml",
+            include_str!("builtin/previous/v2-default.toml"),
+        ),
+        (
+            "dracula.toml",
+            include_str!("builtin/previous/v2-dracula.toml"),
+        ),
+        ("nord.toml", include_str!("builtin/previous/v2-nord.toml")),
+        ("rain.toml", include_str!("builtin/previous/v2-rain.toml")),
+        ("sky.toml", include_str!("builtin/previous/v2-sky.toml")),
+        (
+            "tokyo-night.toml",
+            include_str!("builtin/previous/v2-tokyo-night.toml"),
+        ),
+        (
+            "rustcode.toml",
+            include_str!("builtin/previous/v3-rustcode.toml"),
+        ),
+        ("light.toml", include_str!("builtin/previous/v3-light.toml")),
     ];
     PREVIOUS_BUILTINS
         .iter()
@@ -811,7 +849,7 @@ fn sync_builtins(dir: &Path) {
                 let stale = legacy_builtin(content) == Some(existing.as_str())
                     || previous_builtin(filename, &existing);
                 if stale {
-                    let _ = crate::worktrees::write_atomic(&path, content.as_bytes());
+                    let _ = crate::atomic_file::write_atomic(&path, content.as_bytes());
                 }
             }
             Err(_) => {

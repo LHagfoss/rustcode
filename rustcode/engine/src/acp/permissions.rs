@@ -1,7 +1,7 @@
 use super::clients::SessionClients;
 use agent_client_protocol::schema::v1::{
     PermissionOption, PermissionOptionKind, RequestPermissionOutcome, RequestPermissionRequest,
-    ToolCallUpdate, ToolCallUpdateFields,
+    RequestPermissionResponse, ToolCallUpdate, ToolCallUpdateFields,
 };
 use std::sync::Arc;
 #[derive(Debug, PartialEq, Eq)]
@@ -249,12 +249,26 @@ pub(crate) fn grants_snapshot(config: &crate::config::AppConfig) -> serde_json::
             })
         })
         .collect();
-    serde_json::json!({ "grants": grants })
+    serde_json::json!({
+        "grants": grants,
+        "browser": crate::computer_use::grants::snapshot(),
+        "desktop": crate::computer_use::desktop::snapshot(),
+    })
 }
 
 /// `_rustcode/permissions/revoke`: drop one timed approval and answer with the
-/// list as it stands now. An id that is not there changes nothing.
+/// list as it stands now. An id that is not there changes nothing. A browser
+/// grant's id (`browser:<thread>`) drops the thread's site grants and closes
+/// its browser.
 pub(crate) fn revoke_grant(config: &mut crate::config::AppConfig, id: &str) -> serde_json::Value {
+    if let Some(session_id) = id.strip_prefix(crate::computer_use::grants::ID_PREFIX) {
+        crate::computer_use::unregister(session_id);
+        return grants_snapshot(config);
+    }
+    if let Some(session_id) = id.strip_prefix(crate::computer_use::desktop::ID_PREFIX) {
+        crate::computer_use::desktop::unregister(session_id);
+        return grants_snapshot(config);
+    }
     let before = config.timed_command_approvals.len();
     config
         .timed_command_approvals
@@ -316,6 +330,20 @@ fn confirmation_response(
     }
 }
 
+/// Approve `tool`: by the thread's access where that covers it, else by asking.
+/// A tool that always asks is never covered by the access.
+async fn ask_for_tool(
+    clients: &SessionClients,
+    tool: &str,
+    request: RequestPermissionRequest,
+) -> Result<RequestPermissionResponse, agent_client_protocol::Error> {
+    if crate::tools::always_asks(tool) {
+        clients.request_approval(request).await
+    } else {
+        clients.approve_tool(request).await
+    }
+}
+
 /// Asks the client to approve a call that runs outside the turn policy, such
 /// as a subagent's tool call, through `session/request_permission`. The
 /// terminal shows these in its approval modal; an ACP client never sees that
@@ -348,14 +376,14 @@ pub(crate) fn external_tool_approver(
                             .map_or_else(|| call.arguments.clone(), |approval| approval.arguments),
                     ),
             );
-            let _waiting = crate::thread_status::waiting(&session_id);
+            let _waiting = crate::threads::status::waiting(&session_id);
             let request = RequestPermissionRequest::new(
                 session_id.clone(),
                 tool_call,
                 permission_options(&call),
             );
             let started = std::time::Instant::now();
-            let response = clients.request_approval(request).await;
+            let response = ask_for_tool(&clients, &call.name, request).await;
             let choice = response
                 .as_ref()
                 .map_or(PermissionChoice::Reject, |response| {
@@ -403,7 +431,11 @@ impl crate::network::policy::TurnPolicy for AcpPolicy {
             {
                 return false;
             }
-            if auto_approve {
+            if auto_approve
+                && !tool_calls
+                    .iter()
+                    .any(|call| crate::tools::always_asks(&call.name))
+            {
                 return true;
             }
 
@@ -412,7 +444,7 @@ impl crate::network::policy::TurnPolicy for AcpPolicy {
                     &call.name,
                     &call.arguments,
                     mode,
-                    false,
+                    auto_approve,
                     false,
                 ) {
                     crate::tools::AuthorizationDecision::Allow => continue,
@@ -462,8 +494,8 @@ impl crate::network::policy::TurnPolicy for AcpPolicy {
                     .await
                     .begin_user_wait(std::time::Instant::now());
                 let wait_started = std::time::Instant::now();
-                let waiting = crate::thread_status::waiting(&session_id);
-                let response = clients.request_approval(request).await;
+                let waiting = crate::threads::status::waiting(&session_id);
+                let response = ask_for_tool(&clients, &call.name, request).await;
                 drop(waiting);
                 let wait = wait_started.elapsed();
                 record_approval_wait(&mut *state.lock().await, wait);

@@ -6,9 +6,9 @@ import {
   contextRow,
   hiddenKind,
   isNestedKey,
-  isShelf,
   keepListed,
   listedPicks,
+  listSpread,
   nestedKey,
   nextRow,
   type OrderKey,
@@ -22,9 +22,7 @@ import {
   SHELF_DEFAULT_OPEN,
   sectionLabelled,
   sectionsOf,
-  shelfKey,
   shelfOpen,
-  shelvesOf,
   sortSection,
   visibleRows,
 } from "./sidebarRows";
@@ -317,37 +315,10 @@ describe("the shelves' fold state", () => {
     expect(SHELF_DEFAULT_OPEN).toEqual({ working: true, snoozed: false, settled: false });
   });
 
-  test("every shelf folds and unfolds on the user's choice, not only Settled", () => {
-    for (const id of shelvesOf("shelf")) {
-      expect(shelfOpen(id, true)).toBe(true);
-      expect(shelfOpen(id, false)).toBe(false);
-    }
-  });
-
   test("a search shows every shelf, and the delegate chain opens the shelf it hangs in", () => {
     expect(shelfOpen("snoozed", false, { searching: true })).toBe(true);
     expect(shelfOpen("settled", false, { forced: true })).toBe(true);
     expect(shelfOpen("working", false, {})).toBe(false);
-  });
-
-  test("each shelf keeps its own key, Settled's the one older releases wrote", () => {
-    expect(shelfKey("settled")).toBe("rustcode.sidebar.settledOpen");
-    expect(new Set(shelvesOf("shelf").map(shelfKey)).size).toBe(shelvesOf("shelf").length);
-  });
-
-  test("the default layout folds only the foot shelves: Working leads it", () => {
-    expect(shelvesOf("top")).toEqual(["snoozed", "settled"]);
-    expect(shelvesOf("shelf")).toEqual(["working", "snoozed", "settled"]);
-  });
-
-  test("only the shelves fold, and which ones depends on the layout", () => {
-    expect(shelvesOf("shelf").every((id) => isShelf(id, "shelf"))).toBe(true);
-    expect(isShelf("working", "top")).toBe(false);
-    expect(isShelf("working", "shelf")).toBe(true);
-    expect(isShelf("pinned", "shelf")).toBe(false);
-    expect(isShelf("needs", "top")).toBe(false);
-    expect(isShelf("threads", "top")).toBe(false);
-    expect(isShelf("project:/code/app", "top")).toBe(false);
   });
 });
 
@@ -615,16 +586,42 @@ describe("the order a section keeps", () => {
 describe("the compact row's leading mark", () => {
   test("flags what asks for you, works, failed or finished unseen, from the detailed row's chip", () => {
     const request = { title: "Run tests" };
-    expect(compactMark(rowStatus({ request, running: true }))).toBe("needs");
+    expect(compactMark(rowStatus({ request, running: true }))).toBe("approval");
+    const question = { title: "Which runner?", question: { text: "Which test runner?" } };
+    expect(compactMark(rowStatus({ request: question, running: false }))).toBe("question");
     expect(compactMark(rowStatus({ running: true, failed: true }))).toBe("working");
     expect(compactMark(rowStatus({ running: false, failed: true, fresh: true }))).toBe("failed");
     expect(compactMark(rowStatus({ running: false, fresh: true }))).toBe("unread");
+    expect(compactMark(rowStatus({ running: false, back: true }))).toBe("back");
   });
 
-  test("leaves waiting, review and quiet rows without a dot", () => {
+  test("a thread back from a snooze says Back, under anything newer it has to say", () => {
+    expect(rowStatus({ running: false, back: true, review: true })).toMatchObject({
+      kind: "back",
+      label: "Back",
+    });
+    expect(rowStatus({ running: false, back: true, fresh: true })?.kind).toBe("completed");
+    expect(rowStatus({ running: true, back: true })?.kind).toBe("working");
+  });
+
+  test("leads a waiting row with its own mark, and review and quiet rows with none", () => {
     const waiting = { label: "1 delegate", title: "" };
-    expect(compactMark(rowStatus({ running: false, waiting }))).toBeUndefined();
+    expect(compactMark(rowStatus({ running: false, waiting }))).toBe("waiting");
     expect(compactMark(rowStatus({ running: false, review: true }))).toBeUndefined();
     expect(compactMark(rowStatus({ running: false }))).toBeUndefined();
+  });
+
+  test("a list of one project and one machine lets rows drop both", () => {
+    expect(listSpread([])).toEqual({ oneProject: true, oneMachine: true });
+    expect(
+      listSpread([
+        { project: "rustcode", host: "vps" },
+        { project: "rustcode", host: "vps" },
+      ]),
+    ).toEqual({ oneProject: true, oneMachine: true });
+    expect(listSpread([{ project: "rustcode", host: "vps" }, { project: "paral-x" }])).toEqual({
+      oneProject: false,
+      oneMachine: false,
+    });
   });
 });

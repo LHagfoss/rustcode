@@ -9,25 +9,53 @@ import { primaryModifier } from "../lib/platform";
 // draft a comment; the drafts go to the agent as one message, or to the pull
 // request as one review with line comments (`_rustcode/pulls/review`).
 
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { type MouseEvent, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import type { JsonObject } from "../acp/jsonrpc";
 import { type PullRequest, parsePullError, pullErrorTitle, repositoryOf } from "../acp/rustcode";
 import { Method } from "../acp/types";
 import { clip } from "../lib/clip";
 import { setDiffMode, useDiffLayout, useDiffWidth } from "../lib/diffMode";
 import { comparisonBase, shortRef } from "../lib/gitRef";
-import { gitChanges } from "../lib/native";
+import { isImeEvent } from "../lib/ime";
+import { type GitCommit, gitChanges, gitCommitChanges, gitCommits, openInEditor } from "../lib/native";
 import { opError, opRunning, useOp } from "../lib/op";
+import { hasShell } from "../lib/shell";
 import { type Piece, runWordMarks } from "../lib/wordDiff";
 import {
   fileTree,
   type PatchLine,
   parsePatch,
   type ReviewComment,
+  rangeLines,
   reviewMessage,
   splitRows,
 } from "../state/diff";
 import { loadPullDiff, prefetchPullDiff, usePullList } from "../state/pullQueries";
+import { pullDiffFiles } from "../state/pullReview";
+import {
+  draftCounts,
+  EMPTY_DRAFT,
+  type ReviewDraft,
+  reviewDraftKey,
+  setReviewDraft,
+  useReviewDrafts,
+} from "../state/reviewDrafts";
+import {
+  diffLineEditorTarget,
+  diffRootForReview,
+  orderedReviewComments,
+  reviewCommentKeyMap,
+  stepTarget,
+} from "../state/reviewNav";
+import {
+  patchHash,
+  setViewed,
+  stepFile,
+  useReviewViewed,
+  viewedKey,
+  viewedState,
+} from "../state/reviewViewed";
 import {
   featureMissing,
   refreshCheckpoints,
@@ -39,29 +67,53 @@ import {
   useApp,
   worktreeOf,
 } from "../state/store";
+import { splitThreadKey } from "../state/threadKeys";
 import { StatusMark, splitUnifiedDiff } from "./ChangesPanel";
 import { Fragments, useMarkedFragments } from "./DiffView";
-import { ChevronDown, ChevronRight, FileDiff, Folder, MessageSquarePlus, RefreshCw, Send, X } from "./icons";
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  ExternalLink,
+  FileDiff,
+  Folder,
+  MessageSquare,
+  MessageSquarePlus,
+  RefreshCw,
+  Send,
+  X,
+} from "./icons";
 import { ViewHeader } from "./MainHeader";
 import { cx, noTextHelpers, Pill, Segments, Select, Skeleton, Spinner, Tooltip } from "./primitives";
 import { DiffCount } from "./Rows";
 
 interface ReviewFile {
   path: string;
+  /** The path before a rename. */
+  oldPath?: string;
   status: string;
   added: number;
   removed: number;
   lines: PatchLine[];
+  binary?: boolean;
 }
 
 type Source =
   | { kind: "uncommitted" }
   | { kind: "branch" }
   | { kind: "turn"; turn: number }
-  | { kind: "pull"; pull: PullRequest };
+  | { kind: "pull"; pull: PullRequest }
+  | { kind: "commit"; sha: string };
 
 const sourceKey = (s: Source) =>
-  s.kind === "turn" ? `turn:${s.turn}` : s.kind === "pull" ? `pull:${s.pull.number}` : s.kind;
+  s.kind === "turn"
+    ? `turn:${s.turn}`
+    : s.kind === "pull"
+      ? `pull:${s.pull.number}`
+      : s.kind === "commit"
+        ? `commit:${s.sha}`
+        : s.kind;
 
 function sourceLabel(s: Source, branch?: string): string {
   switch (s.kind) {
@@ -73,7 +125,15 @@ function sourceLabel(s: Source, branch?: string): string {
       return `turn ${s.turn}`;
     case "pull":
       return `pull request #${s.pull.number}`;
+    case "commit":
+      return `commit ${shortRef(s.sha)}`;
   }
+}
+
+/** A commit in the picker: its short sha and subject, a merge named as one. */
+export function commitLabel(c: Pick<GitCommit, "sha" | "subject" | "parents">): string {
+  const merge = c.parents > 1 && !/^merge\b/i.test(c.subject) ? "Merge: " : "";
+  return `${shortRef(c.sha)} · ${merge}${clip(c.subject, 40)}`;
 }
 
 const STATUS_LETTER: Record<string, string> = { added: "A", deleted: "D", renamed: "R", modified: "M" };
@@ -118,21 +178,24 @@ interface LineProps {
   line: PatchLine;
   html: string | null | undefined;
   side: "LEFT" | "RIGHT";
-  onComment: () => void;
+  onComment: (extend: boolean) => void;
   commented: boolean;
+  /** Inside the range a comment is being written on. */
+  picked?: boolean;
 }
 
-function Gutter({ line, side, onComment, commented }: Omit<LineProps, "html">) {
+function Gutter({ line, side, onComment, commented, picked }: Omit<LineProps, "html">) {
   const n = side === "LEFT" ? line.old : line.new;
   return (
     <button
       type="button"
-      onClick={onComment}
+      onClick={(e) => onComment(e.shiftKey)}
       disabled={n === undefined}
       aria-label={n === undefined ? undefined : `Comment on line ${n}`}
       className={cx(
         "group/g relative w-[6ch] shrink-0 pr-1.5 text-right text-fg-faint tabular enabled:hover:bg-accent/20 enabled:hover:text-accent",
         commented && "text-accent",
+        picked && "bg-accent/20 text-accent",
       )}
     >
       <span className="group-hover/g:invisible">{n ?? ""}</span>
@@ -174,16 +237,27 @@ const FileDiffView = memo(function FileDiffView({
   file,
   mode,
   comments,
+  commentIds,
+  activeCommentId,
   onAdd,
   onRemove,
+  onOpenLine,
 }: {
   file: ReviewFile;
   mode: "unified" | "split";
   comments: ReviewComment[];
+  commentIds: ReadonlyMap<ReviewComment, string>;
+  activeCommentId: string | null;
   onAdd: (c: ReviewComment) => void;
   onRemove: (c: ReviewComment) => void;
+  onOpenLine?: (line: PatchLine) => void;
 }) {
-  const [editing, setEditing] = useState<{ side: "LEFT" | "RIGHT"; line: number; code: string } | null>(null);
+  const [editing, setEditing] = useState<{
+    side: "LEFT" | "RIGHT";
+    line: number;
+    startLine?: number;
+    code: string;
+  } | null>(null);
   // Every line highlighted once, split around the words that changed on it.
   const texts = useMemo(() => file.lines.map((line) => line.text), [file.lines]);
   const marks = useMemo(() => runWordMarks(file.lines), [file.lines]);
@@ -193,39 +267,87 @@ const FileDiffView = memo(function FileDiffView({
     const i = where.get(line) ?? 0;
     return <Code pieces={pieces[i]!} html={html} start={starts[i]!} tint={wordTint(line.kind)} />;
   };
+  const canOpen = (line: PatchLine) =>
+    Boolean(onOpenLine && file.status !== "D" && line.kind !== "del" && line.new !== undefined);
+  const openOnDoubleClick = (e: MouseEvent, line: PatchLine) => {
+    if (!onOpenLine || !canOpen(line)) return;
+    if ((e.target as HTMLElement | null)?.closest("button")) return;
+    onOpenLine(line);
+  };
+  const openButton = (line: PatchLine) =>
+    onOpenLine && canOpen(line) ? (
+      <Tooltip label="Open in editor">
+        <button
+          type="button"
+          aria-label={`Open line ${line.new} in editor`}
+          onClick={() => onOpenLine(line)}
+          className="ml-2 flex size-[18px] shrink-0 items-center justify-center rounded-xs text-fg-faint opacity-0 hover:bg-fill hover:text-fg group-hover/line:opacity-100 focus-visible:opacity-100"
+        >
+          <ExternalLink size={12} />
+        </button>
+      </Tooltip>
+    ) : null;
   const at = (side: "LEFT" | "RIGHT", n?: number) =>
     n === undefined ? [] : comments.filter((c) => c.side === side && c.line === n);
-  const start = (line: PatchLine, side: "LEFT" | "RIGHT") => {
+  const start = (line: PatchLine, side: "LEFT" | "RIGHT", extend = false) => {
     const n = side === "LEFT" ? line.old : line.new;
-    if (n !== undefined) setEditing({ side, line: n, code: line.text });
+    if (n === undefined) return;
+    const anchor = editing?.side === side ? (editing.startLine ?? editing.line) : undefined;
+    const range = extend && anchor !== undefined ? rangeLines(file.lines, side, anchor, n) : null;
+    if (range && range.length > 1) {
+      const first = Math.min(anchor!, n);
+      const last = Math.max(anchor!, n);
+      setEditing({ side, line: last, startLine: first, code: range.map((l) => l.text).join("\n") });
+    } else setEditing({ side, line: n, code: line.text });
   };
+  const picked = (side: "LEFT" | "RIGHT", n?: number) =>
+    n !== undefined &&
+    editing?.side === side &&
+    editing.startLine !== undefined &&
+    n >= editing.startLine &&
+    n <= editing.line;
   const after = (line: PatchLine | undefined, side: "LEFT" | "RIGHT") => {
     if (!line) return null;
     const n = side === "LEFT" ? line.old : line.new;
     const saved = at(side, n);
     return (
       <>
-        {saved.map((c, i) => (
-          <div
-            key={i}
-            className="my-1 mr-3 ml-[8ch] flex items-start gap-2 rounded-lg bg-accent/10 px-2 py-1.5 font-sans text-callout rc-in"
-          >
-            <span className="selectable flex-1 whitespace-pre-wrap">{c.body}</span>
-            <button
-              type="button"
-              aria-label="Remove comment"
-              onClick={() => onRemove(c)}
-              className="text-fg-faint hover:text-fg"
+        {saved.map((c, i) => {
+          const id = commentIds.get(c);
+          const active = id !== undefined && id === activeCommentId;
+          return (
+            <div
+              key={id ?? i}
+              data-review-comment={id}
+              className={cx(
+                "my-1 mr-3 ml-[8ch] flex items-start gap-2 rounded-lg px-2 py-1.5 font-sans text-callout rc-in",
+                active ? "bg-accent/15 ring-1 ring-accent" : "bg-accent/10",
+              )}
             >
-              <X size={12} />
-            </button>
-          </div>
-        ))}
+              <span className="selectable flex-1 whitespace-pre-wrap">{c.body}</span>
+              <button
+                type="button"
+                aria-label="Remove comment"
+                onClick={() => onRemove(c)}
+                className="text-fg-faint hover:text-fg"
+              >
+                <X size={12} />
+              </button>
+            </div>
+          );
+        })}
         {editing && editing.side === side && editing.line === n && (
           <CommentBox
             onCancel={() => setEditing(null)}
             onSave={(body) => {
-              onAdd({ path: file.path, line: editing.line, side, body, code: editing.code });
+              onAdd({
+                path: file.path,
+                line: editing.line,
+                ...(editing.startLine !== undefined ? { startLine: editing.startLine } : {}),
+                side,
+                body,
+                code: editing.code,
+              });
               setEditing(null);
             }}
           />
@@ -244,18 +366,23 @@ const FileDiffView = memo(function FileDiffView({
                 </div>
               ) : (
                 <div key={i}>
-                  <div className={cx("flex", tint(line.kind))}>
+                  <div
+                    onDoubleClick={(e) => openOnDoubleClick(e, line)}
+                    className={cx("group/line flex pr-1.5", tint(line.kind))}
+                  >
                     <Gutter
                       line={line}
                       side="LEFT"
-                      onComment={() => start(line, "LEFT")}
+                      onComment={(extend) => start(line, "LEFT", extend)}
                       commented={at("LEFT", line.old).length > 0}
+                      picked={picked("LEFT", line.old)}
                     />
                     <Gutter
                       line={line}
                       side="RIGHT"
-                      onComment={() => start(line, line.kind === "del" ? "LEFT" : "RIGHT")}
+                      onComment={(extend) => start(line, line.kind === "del" ? "LEFT" : "RIGHT", extend)}
                       commented={at("RIGHT", line.new).length > 0}
+                      picked={picked("RIGHT", line.new)}
                     />
                     <span
                       className={cx(
@@ -266,6 +393,7 @@ const FileDiffView = memo(function FileDiffView({
                       {line.kind === "add" ? "+" : line.kind === "del" ? "−" : " "}
                     </span>
                     {code(line)}
+                    {openButton(line)}
                   </div>
                   {after(line, line.kind === "del" ? "LEFT" : "RIGHT")}
                   {line.kind === "ctx" && after(line, "LEFT")}
@@ -287,16 +415,26 @@ const FileDiffView = memo(function FileDiffView({
                         : undefined;
                     return (
                       <div key={side} className={cx("min-w-0", side === "RIGHT" && "border-border border-l")}>
-                        <div className={cx("flex", shown && shown.kind !== "ctx" && tint(shown.kind))}>
+                        <div
+                          onDoubleClick={
+                            side === "RIGHT" && shown ? (e) => openOnDoubleClick(e, shown) : undefined
+                          }
+                          className={cx(
+                            "group/line flex pr-1.5",
+                            shown && shown.kind !== "ctx" && tint(shown.kind),
+                          )}
+                        >
                           {shown ? (
                             <>
                               <Gutter
                                 line={shown}
                                 side={side}
-                                onComment={() => start(shown, side)}
+                                onComment={(extend) => start(shown, side, extend)}
                                 commented={at(side, side === "LEFT" ? shown.old : shown.new).length > 0}
+                                picked={picked(side, side === "LEFT" ? shown.old : shown.new)}
                               />
                               {code(shown)}
+                              {side === "RIGHT" && openButton(shown)}
                             </>
                           ) : (
                             <span className="h-[18px] flex-1 bg-fill-subtle/50" />
@@ -327,18 +465,66 @@ export function Review({ threadId }: { threadId: string }) {
   // The diff column's own width decides: the file tree takes its share of the window.
   const [diffRef, diffWidth] = useDiffWidth<HTMLElement>();
   const { mode, wide } = useDiffLayout(diffWidth);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState<boolean | null>(null);
   // A diff for a source already left is dropped, not drawn over the one chosen after it.
   const [diff, runLoad] = useOp<ReviewFile[]>();
   const files = diff.data ?? null;
   const error = opError(diff);
   const loading = opRunning(diff);
   const [selected, setSelected] = useState<string | null>(null);
-  const [comments, setComments] = useState<ReviewComment[]>([]);
-  const [note, setNote] = useState("");
+  const [commits, setCommits] = useState<GitCommit[] | null>(null);
+  useEffect(() => {
+    setCommits(null);
+    if (!wt?.path || !wt.base) return;
+    let live = true;
+    gitCommits(wt.path, wt.base).then(
+      (list) => live && setCommits(list),
+      () => live && setCommits(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [wt?.path, wt?.base]);
+  const draftKey = reviewDraftKey(threadId, sourceKey(source));
+  const draft = useReviewDrafts((s) => s.book[draftKey]) ?? EMPTY_DRAFT;
+  const counts = useReviewDrafts(useShallow((s) => draftCounts(s.book, threadId)));
+  const { comments, note } = draft;
+  const writeDraft = (next: Partial<ReviewDraft>) => setReviewDraft(draftKey, { ...draft, ...next });
+  const setComments = (update: (all: ReviewComment[]) => ReviewComment[]) =>
+    writeDraft({ comments: update(comments) });
+  const setNote = (text: string) => writeDraft({ note: text });
+  const discard = () => {
+    const kept = draft;
+    setReviewDraft(draftKey, EMPTY_DRAFT);
+    toast("Review draft discarded", "info", {
+      action: { label: "Undo", run: () => setReviewDraft(draftKey, kept) },
+    });
+  };
   const [event, setEvent] = useState<"COMMENT" | "APPROVE" | "REQUEST_CHANGES">("COMMENT");
   const [post, runPost] = useOp();
   const posting = opRunning(post);
+
+  const local = !splitThreadKey(threadId).host;
+  const editorRoot = diffRootForReview(source.kind, cwd, wt?.path);
+  const canOpenLine = local && hasShell() && Boolean(editorRoot);
+  const openLineInEditor = useCallback(
+    (filePath: string, fileStatus: string, line: PatchLine) => {
+      if (!canOpenLine) return;
+      const target = diffLineEditorTarget(editorRoot, filePath, line, { local, fileStatus });
+      if (!target) return;
+      openInEditor(target.path, target.line).catch((e) =>
+        toast(e instanceof Error ? e.message : String(e), "error"),
+      );
+    },
+    [canOpenLine, editorRoot, local],
+  );
+  const [activeComment, setActiveComment] = useState<{ scope: string; id: string; tick: number } | null>(
+    null,
+  );
+  const activeCommentId = activeComment?.scope === draftKey ? activeComment.id : null;
+  const activeCommentTick = activeComment?.scope === draftKey ? activeComment.tick : 0;
+  const pendingScrollComment = useRef<string | null>(null);
+  const keepOpenForPath = useRef<string | null>(null);
 
   useEffect(() => {
     void refreshCheckpoints(threadId);
@@ -347,7 +533,13 @@ export function Review({ threadId }: { threadId: string }) {
   // A folded file opens again for the next one, and for another source.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a fold belongs to one file of one source
   useEffect(() => {
-    setCollapsed(false);
+    if (keepOpenForPath.current && keepOpenForPath.current === selected) {
+      keepOpenForPath.current = null;
+      setCollapsed(false);
+      return;
+    }
+    keepOpenForPath.current = null;
+    setCollapsed(null);
   }, [selected, sourceKey(source)]);
 
   // The branch's pull request, from the pull store the panel and the sidebar
@@ -377,26 +569,29 @@ export function Review({ threadId }: { threadId: string }) {
             if (answer.error) {
               throw new Error(`${pullErrorTitle(answer.error.code)}: ${answer.error.message}`);
             }
-            const chunks = splitUnifiedDiff(answer.diff ?? "");
-            out = Object.entries(chunks).map(([path, lines]) => {
-              const parsed = parsePatch(lines);
-              return {
-                path,
-                status: "M",
-                added: parsed.filter((l) => l.kind === "add").length,
-                removed: parsed.filter((l) => l.kind === "del").length,
-                lines: parsed,
-              };
-            });
+            out = pullDiffFiles(answer.diff ?? "").map((f) => ({
+              path: f.path,
+              ...(f.oldPath ? { oldPath: f.oldPath } : {}),
+              status: f.status,
+              added: f.added,
+              removed: f.removed,
+              lines: f.lines,
+              binary: f.binary,
+            }));
           } else {
-            const folder = source.kind === "branch" && wt ? wt.path : cwd;
-            const changes = await gitChanges(folder, source.kind === "branch" ? wt?.base : undefined);
+            const folder = (source.kind === "branch" || source.kind === "commit") && wt ? wt.path : cwd;
+            const changes =
+              source.kind === "commit"
+                ? await gitCommitChanges(folder, source.sha)
+                : await gitChanges(folder, source.kind === "branch" ? wt?.base : undefined);
             if (!changes)
               throw new Error("Reading changes needs the desktop app: git runs in its native shell.");
             const chunks = splitUnifiedDiff(changes.diff);
             out = changes.files.map((f) => ({
               path: f.path,
+              ...(f.oldPath ? { oldPath: f.oldPath } : {}),
               status: f.status,
+              binary: f.binary,
               added: f.added,
               removed: f.removed,
               lines: parsePatch(chunks[f.path] ?? []),
@@ -418,25 +613,104 @@ export function Review({ threadId }: { threadId: string }) {
     void load();
   }, [load]);
   const tree = useMemo(() => fileTree((files ?? []).map((f) => f.path)), [files]);
+  const order = useMemo(() => tree.flatMap((group) => group.files), [tree]);
+  const commentIds = useMemo(() => reviewCommentKeyMap(comments), [comments]);
+  const orderedComments = useMemo(() => orderedReviewComments(comments, order), [comments, order]);
+  const activeCommentIndex =
+    activeCommentId === null ? -1 : orderedComments.findIndex((entry) => entry.id === activeCommentId);
+  const jumpComment = (step: 1 | -1) => {
+    const next = stepTarget(orderedComments, activeCommentId, step);
+    if (!next) return;
+    setActiveComment((prev) => ({
+      scope: draftKey,
+      id: next.item.id,
+      tick: (prev?.scope === draftKey ? prev.tick : 0) + 1,
+    }));
+    pendingScrollComment.current = next.item.id;
+    if (selected !== next.item.path) {
+      keepOpenForPath.current = next.item.path;
+      setSelected(next.item.path);
+    } else {
+      setCollapsed(false);
+    }
+  };
+  const viewedBook = useReviewViewed((s) => s.book);
+  const hashes = useMemo(() => new Map((files ?? []).map((f) => [f.path, patchHash(f.lines)])), [files]);
+  const viewedOf = (path: string) =>
+    viewedState(viewedBook, viewedKey(threadId, sourceKey(source), path), hashes.get(path) ?? "");
+  const viewedCount = order.filter((path) => viewedOf(path) === "viewed").length;
+  const toggleViewed = (path: string) => {
+    const hash = hashes.get(path);
+    if (hash === undefined) return;
+    const marking = viewedOf(path) !== "viewed";
+    setViewed(viewedKey(threadId, sourceKey(source), path), marking ? hash : null);
+    setCollapsed(null);
+    if (!marking) return;
+    const next = stepFile(order, path, 1, (p) => p === path || viewedOf(p) === "viewed", true);
+    if (next) setSelected(next);
+  };
+  const keys = useRef<(e: KeyboardEvent) => void>(() => undefined);
+  keys.current = (e) => {
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (isImeEvent(e)) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("input, textarea, select, [contenteditable='true'], [role='dialog'], [role='menu']"))
+      return;
+    if ((e.key === "j" || e.key === "k") && order.length) {
+      const next = stepFile(order, selected, e.key === "j" ? 1 : -1);
+      if (next) setSelected(next);
+    } else if (e.key === "v" && selected) toggleViewed(selected);
+    else if ((e.key === "n" || e.key === "p") && orderedComments.length > 0) {
+      jumpComment(e.key === "n" ? 1 : -1);
+    } else return;
+    e.preventDefault();
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keys.current(e);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const file = files?.find((f) => f.path === selected);
+  const folded = collapsed ?? (file ? viewedOf(file.path) === "viewed" : false);
+  useEffect(() => {
+    const targetId = pendingScrollComment.current;
+    if (!targetId || targetId !== activeCommentId || activeCommentTick === 0 || !selected || folded) return;
+    const frame = requestAnimationFrame(() => {
+      const root = diffRef.current;
+      if (!root) return;
+      const el = Array.from(root.querySelectorAll<HTMLElement>("[data-review-comment]")).find(
+        (node) => node.getAttribute("data-review-comment") === targetId,
+      );
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      pendingScrollComment.current = null;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [activeCommentId, activeCommentTick, selected, folded, diffRef]);
   const label = sourceLabel(source, wt?.branch);
   // The branch's counts compare against the base its worktree was made from; the
   // other scopes name their comparison themselves (HEAD, a turn, a pull request).
-  const base = source.kind === "branch" ? comparisonBase(wt) : undefined;
+  const base =
+    source.kind === "branch"
+      ? comparisonBase(wt)
+      : source.kind === "commit"
+        ? `${shortRef(source.sha)}^`
+        : undefined;
+  const counted = (key: string, label: string) => (counts[key] ? `${label} · ${counts[key]}` : label);
   const sources: { value: string; label: string }[] = [
-    { value: "uncommitted", label: "Uncommitted" },
-    ...(wt ? [{ value: "branch", label: "Branch" }] : []),
-    ...(pull ? [{ value: `pull:${pull.number}`, label: `PR #${pull.number}` }] : []),
+    { value: "uncommitted", label: counted("uncommitted", "Uncommitted") },
+    ...(wt ? [{ value: "branch", label: counted("branch", "Branch") }] : []),
+    ...(pull
+      ? [{ value: `pull:${pull.number}`, label: counted(`pull:${pull.number}`, `PR #${pull.number}`) }]
+      : []),
   ];
 
   const sendToAgent = () => {
     if (!comments.length && !note.trim()) return;
     selectThread(threadId);
+    const key = draftKey;
     void submit(reviewMessage(label, comments, note)).then((sent) => {
-      if (sent) {
-        setComments([]);
-        setNote("");
-      }
+      if (sent) setReviewDraft(key, EMPTY_DRAFT);
     });
   };
 
@@ -444,6 +718,7 @@ export function Review({ threadId }: { threadId: string }) {
     if (source.kind !== "pull") return;
     const repository = repositoryOf(source.pull.url);
     if (!repository) return;
+    const key = draftKey;
     await runPost(async () => {
       try {
         const r = (await request(
@@ -455,7 +730,13 @@ export function Review({ threadId }: { threadId: string }) {
             commitId: source.pull.headSha,
             event,
             body: note,
-            comments: comments.map((c) => ({ path: c.path, line: c.line, side: c.side, body: c.body })),
+            comments: comments.map((c) => ({
+              path: c.path,
+              line: c.line,
+              side: c.side,
+              body: c.body,
+              ...(c.startLine !== undefined ? { start_line: c.startLine, start_side: c.side } : {}),
+            })),
           },
           60_000,
         )) as JsonObject;
@@ -463,8 +744,7 @@ export function Review({ threadId }: { threadId: string }) {
         if (err) toast(`${pullErrorTitle(err.code)}: ${err.message}`, "error");
         else {
           toast("Review posted", "success");
-          setComments([]);
-          setNote("");
+          setReviewDraft(key, EMPTY_DRAFT);
         }
       } catch (e) {
         toast(`Could not post the review: ${e instanceof Error ? e.message : String(e)}`, "error");
@@ -477,7 +757,7 @@ export function Review({ threadId }: { threadId: string }) {
       <ViewHeader title={`Review · ${title}`}>
         <Segments
           label="Changes"
-          value={source.kind === "turn" ? "turn" : sourceKey(source)}
+          value={source.kind === "turn" ? "turn" : source.kind === "commit" ? "commit" : sourceKey(source)}
           onChange={(v) => {
             if (v === "uncommitted" || v === "branch") setSource({ kind: v });
             else if (v.startsWith("pull:") && pull) setSource({ kind: "pull", pull });
@@ -486,9 +766,35 @@ export function Review({ threadId }: { threadId: string }) {
           // click draws the files instead of waiting for `gh`.
           onIntent={(v) => v.startsWith("pull:") && prefetchPullDiff(cwd, Number(v.slice(5)))}
           options={
-            source.kind === "turn" ? [...sources, { value: "turn", label: `Turn ${source.turn}` }] : sources
+            source.kind === "turn"
+              ? [...sources, { value: "turn", label: counted(`turn:${source.turn}`, `Turn ${source.turn}`) }]
+              : source.kind === "commit"
+                ? [
+                    ...sources,
+                    {
+                      value: "commit",
+                      label: counted(`commit:${source.sha}`, `Commit ${shortRef(source.sha)}`),
+                    },
+                  ]
+                : sources
           }
         />
+        {commits && commits.length > 1 && (
+          <Select
+            label="One commit's changes"
+            size="sm"
+            className="max-w-[220px]"
+            value={source.kind === "commit" ? source.sha : ""}
+            onChange={(sha) => sha && setSource({ kind: "commit", sha })}
+            options={[
+              { value: "", label: "Commit…" },
+              ...commits.map((c) => ({
+                value: c.sha,
+                label: counted(`commit:${c.sha}`, commitLabel(c)),
+              })),
+            ]}
+          />
+        )}
         {checkpoints && checkpoints.length > 0 ? (
           <Select
             label="A turn's changes"
@@ -500,7 +806,7 @@ export function Review({ threadId }: { threadId: string }) {
               { value: "", label: "Turn…" },
               ...checkpoints.map((c) => ({
                 value: String(c.turn),
-                label: `${c.turn}. ${clip(c.prompt, 40)}`,
+                label: counted(`turn:${c.turn}`, `${c.turn}. ${clip(c.prompt, 40)}`),
               })),
             ]}
           />
@@ -510,6 +816,36 @@ export function Review({ threadId }: { threadId: string }) {
               <span className="text-caption text-fg-faint">No turn diffs</span>
             </Tooltip>
           )
+        )}
+        {orderedComments.length > 0 && (
+          <div className="flex items-center gap-0.5 rounded-full bg-fill-subtle px-1 py-0.5 text-caption text-fg-muted">
+            <MessageSquare size={12} className="ml-1 shrink-0" />
+            <span className="px-1 tabular">
+              {activeCommentIndex >= 0
+                ? `${activeCommentIndex + 1} of ${orderedComments.length}`
+                : `${orderedComments.length}`}
+            </span>
+            <Tooltip label="Previous comment (P)">
+              <button
+                type="button"
+                aria-label="Previous comment"
+                onClick={() => jumpComment(-1)}
+                className="flex size-5 items-center justify-center rounded-full hover:bg-fill hover:text-fg"
+              >
+                <ChevronUp size={12} />
+              </button>
+            </Tooltip>
+            <Tooltip label="Next comment (N)">
+              <button
+                type="button"
+                aria-label="Next comment"
+                onClick={() => jumpComment(1)}
+                className="flex size-5 items-center justify-center rounded-full hover:bg-fill hover:text-fg"
+              >
+                <ChevronDown size={12} />
+              </button>
+            </Tooltip>
+          </div>
         )}
         <Tooltip label={wide ? "Unified or side by side" : "Side by side needs a wider view"}>
           <span>
@@ -544,6 +880,13 @@ export function Review({ threadId }: { threadId: string }) {
           <div className="flex h-9 items-center gap-2 px-2">
             <span className="shrink-0 font-semibold text-body">Files</span>
             <span className="shrink-0 text-caption text-fg-faint tabular">{files?.length ?? 0}</span>
+            {files && files.length > 0 && (
+              <Tooltip label="J and K move between files, V marks one viewed">
+                <span className="shrink-0 text-caption text-fg-faint tabular">
+                  · {viewedCount} of {files.length} viewed
+                </span>
+              </Tooltip>
+            )}
             {base && (
               <Tooltip label={base}>
                 <span className="min-w-0 truncate text-caption text-fg-faint">vs {shortRef(base)}</span>
@@ -566,8 +909,13 @@ export function Review({ threadId }: { threadId: string }) {
               {group.files.map((path) => {
                 const f = files?.find((x) => x.path === path);
                 const n = comments.filter((c) => c.path === path).length;
+                const seen = viewedOf(path);
                 return (
-                  <Tooltip key={path} label={path} side="right">
+                  <Tooltip
+                    key={path}
+                    label={`${f?.oldPath ? `${f.oldPath} → ${path}` : path}${seen === "changed" ? " · changed since you viewed it" : ""}`}
+                    side="right"
+                  >
                     <button
                       type="button"
                       onClick={() => setSelected(path)}
@@ -575,6 +923,7 @@ export function Review({ threadId }: { threadId: string }) {
                       className={cx(
                         "flex w-full items-center gap-1.5 rounded-md px-2 py-[5px] text-left",
                         selected === path ? "bg-fill" : "hover:bg-fill-subtle",
+                        seen === "viewed" && selected !== path && "text-fg-muted",
                       )}
                     >
                       {f ? <StatusMark status={f.status} /> : <span className="size-4 shrink-0" />}
@@ -584,7 +933,16 @@ export function Review({ threadId }: { threadId: string }) {
                       {n > 0 && (
                         <span className="rounded-full bg-accent/20 px-1.5 text-caption text-accent">{n}</span>
                       )}
-                      {f && <DiffCount added={f.added} removed={f.removed} />}
+                      {seen === "changed" && (
+                        <span className="size-1.5 shrink-0 rounded-full bg-accent">
+                          <span className="sr-only">Changed since viewed</span>
+                        </span>
+                      )}
+                      {seen === "viewed" ? (
+                        <Check size={12} aria-label="Viewed" className="shrink-0 text-success" />
+                      ) : (
+                        f && <DiffCount added={f.added} removed={f.removed} />
+                      )}
                     </button>
                   </Tooltip>
                 );
@@ -603,7 +961,7 @@ export function Review({ threadId }: { threadId: string }) {
                 onChange={setSelected}
                 options={files.map((f) => ({
                   value: f.path,
-                  label: `${f.path} +${f.added} −${f.removed}`,
+                  label: `${viewedOf(f.path) === "viewed" ? "✓ " : ""}${f.path} +${f.added} −${f.removed}`,
                 }))}
               />
             </div>
@@ -615,37 +973,57 @@ export function Review({ threadId }: { threadId: string }) {
                 <div className="sticky top-0 z-10 flex items-center gap-2 bg-bg px-4 py-2 text-callout">
                   <button
                     type="button"
-                    aria-expanded={!collapsed}
-                    aria-label={collapsed ? `Expand ${file.path}` : `Collapse ${file.path}`}
-                    onClick={() => setCollapsed(!collapsed)}
+                    aria-expanded={!folded}
+                    aria-label={folded ? `Expand ${file.path}` : `Collapse ${file.path}`}
+                    onClick={() => setCollapsed(!folded)}
                     className="-ml-1.5 flex size-6 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg"
                   >
-                    {collapsed ? (
+                    {folded ? (
                       <ChevronRight size={13} strokeWidth={2.5} />
                     ) : (
                       <ChevronDown size={13} strokeWidth={2.5} />
                     )}
                   </button>
                   <FileDiff size={13} className="shrink-0 text-fg-muted" />
-                  <span className="selectable min-w-0 truncate font-mono">{file.path}</span>
+                  <span className="selectable min-w-0 truncate font-mono">
+                    {file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}
+                  </span>
                   <DiffCount added={file.added} removed={file.removed} />
                   <span className="flex-1" />
-                  <span className="shrink-0 text-caption text-fg-faint max-[1099px]:hidden">
-                    Click a line number to comment
+                  <span className="shrink-0 text-caption text-fg-faint max-[1300px]:hidden">
+                    Click a line number to comment, Shift-click another to cover a range
                   </span>
+                  <Tooltip label="Mark viewed (V)">
+                    <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-caption text-fg-muted hover:text-fg">
+                      <input
+                        type="checkbox"
+                        className="shrink-0 accent-[var(--rc-accent)]"
+                        checked={viewedOf(file.path) === "viewed"}
+                        onChange={() => toggleViewed(file.path)}
+                      />
+                      Viewed
+                    </label>
+                  </Tooltip>
                 </div>
                 <div className="px-4 pb-4">
-                  {collapsed ? null : file.lines.length ? (
+                  {folded ? null : file.lines.length ? (
                     <FileDiffView
                       key={`${sourceKey(source)}|${file.path}`}
                       file={file}
                       mode={mode}
                       comments={comments.filter((c) => c.path === file.path)}
+                      commentIds={commentIds}
+                      activeCommentId={activeCommentId}
                       onAdd={(c) => setComments((all) => [...all, c])}
                       onRemove={(c) => setComments((all) => all.filter((x) => x !== c))}
+                      onOpenLine={
+                        canOpenLine ? (line) => openLineInEditor(file.path, file.status, line) : undefined
+                      }
                     />
                   ) : (
-                    <p className="text-callout text-fg-muted">No text diff (binary or untracked file).</p>
+                    <p className="text-callout text-fg-muted">
+                      {file.binary ? "A binary file: no lines to show." : "No text diff to show."}
+                    </p>
                   )}
                 </div>
               </>
@@ -672,7 +1050,7 @@ export function Review({ threadId }: { threadId: string }) {
                 className="resize-y rounded-lg bg-fill-subtle px-2 py-1.5 text-callout outline-none hover:bg-fill focus:bg-fill"
               />
               <div className="flex flex-wrap items-center justify-end gap-2">
-                <Pill onClick={() => setComments([])}>Discard</Pill>
+                <Pill onClick={discard}>Discard</Pill>
                 {source.kind === "pull" && (
                   <>
                     <Segments

@@ -3,6 +3,7 @@ import {
   agentStack,
   delegateCount,
   liveSubagents,
+  runningSubagentCalls,
   STACK_VISIBLE,
   type StackAgent,
   type StackState,
@@ -138,6 +139,14 @@ describe("a thread's own subagents", () => {
   test("other tools are not agents, and a turn that ended has none", () => {
     expect(liveSubagents([call("a", "in_progress", "Read")], [], true, "claude-code")).toEqual([]);
     expect(liveSubagents([call("a", "in_progress")], [], false, "claude-code")).toEqual([]);
+  });
+
+  test("a streamed reply that starts no subagent keeps the row's list the same array", () => {
+    const reply = { kind: "assistant", id: "m", text: "Working on it" } as unknown as TranscriptItem;
+    const done = [call("a", "completed"), reply];
+    expect(runningSubagentCalls(done)).toBe(runningSubagentCalls([...done, reply]));
+    const working = call("a", "in_progress");
+    expect(runningSubagentCalls([working, call("b", "in_progress", "Read")]).map((c) => c.id)).toEqual(["a"]);
   });
 });
 

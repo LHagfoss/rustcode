@@ -35,4 +35,15 @@ describe("a group with a feature switch", () => {
     expect(html).not.toContain('role="switch"');
     expect(html).toContain("Rows");
   });
+
+  test("an untitled group does not render an empty heading", () => {
+    const html = renderToStaticMarkup(
+      <Group setting="Workflows">
+        <div>Rows</div>
+      </Group>,
+    );
+    expect(html).not.toContain("<h2");
+    expect(html).toContain('data-setting="Workflows"');
+    expect(html).toContain("Rows");
+  });
 });

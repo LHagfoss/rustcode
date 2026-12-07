@@ -25,8 +25,10 @@ import {
   setLocalIdentity,
   useMachines,
 } from "./machines";
+import { deliverPendingRevocations } from "./revokeEverywhere";
 import { connectionFor } from "./store";
 import { LOCAL_HOST } from "./threadKeys";
+import { isPrimaryWindow } from "./windowRole";
 
 /**
  * The wire name of the machine sync. It keeps the word "environment" on purpose: older paired
@@ -46,6 +48,8 @@ export interface FleetEntry {
   lastSeenAt: string | null;
   /** The computer this one was learned through, when it did not tell us itself. */
   via: string | null;
+  /** How busy it was at its last report about itself, as the engine sent it (`fleet/capacity.rs`). */
+  capacity?: JsonObject;
 }
 
 /** What a sync answers: the computer itself and everything it knows of the others. */
@@ -69,6 +73,7 @@ export function parseFleetEntry(value: Json | undefined): FleetEntry | null {
     version: str(entry.version) ?? null,
     lastSeenAt: str(entry.lastSeenAt) ?? null,
     via: str(entry.via) ?? null,
+    ...(obj(entry.capacity) ? { capacity: obj(entry.capacity) } : {}),
   };
 }
 
@@ -87,6 +92,7 @@ export function parseFleetView(value: Json | undefined): FleetView | null {
       version: str(host.version) ?? null,
       lastSeenAt: str(host.lastSeenAt) ?? null,
       via: null,
+      ...(obj(host.capacity) ? { capacity: obj(host.capacity) } : {}),
     },
     osName: str(root.osName) ?? null,
     entries: arr(root.entries)
@@ -101,6 +107,7 @@ export function wireEntry(entry: FleetEntry): JsonObject {
   if (entry.nameUpdatedAt) wire.nameUpdatedAt = entry.nameUpdatedAt;
   if (entry.version) wire.version = entry.version;
   if (entry.lastSeenAt) wire.lastSeenAt = entry.lastSeenAt;
+  if (entry.capacity) wire.capacity = entry.capacity;
   return wire;
 }
 
@@ -264,10 +271,133 @@ async function ask(connection: AcpConnection | null, params: JsonObject): Promis
   return parseFleetView(await connection.request<Json>(FLEET_SYNC_METHOD, params, SYNC_TIMEOUT_MS));
 }
 
+/**
+ * This computer's fleet id: the one the last sync learned, else asked of its engine now, for work
+ * that starts before the first sync has answered.
+ */
+export async function ownHostId(
+  askLocal: () => Promise<FleetView | null> = () => ask(connectionFor(LOCAL_HOST), {}),
+): Promise<string | undefined> {
+  const known = useFleet.getState().host?.hostId;
+  if (known) return known;
+  const view = await askLocal().catch(() => null);
+  return view?.host.hostId || undefined;
+}
+
+function syncParams(view: FleetView): JsonObject {
+  return { from: wireEntry(view.host), entries: view.entries.map(wireEntry) };
+}
+
+function entryWireKey(entry: FleetEntry): string {
+  return JSON.stringify(wireEntry(entry));
+}
+
+function entriesByHost(view: FleetView, includeHost = false): Map<string, string> {
+  const map = new Map<string, string>();
+  if (includeHost && view.host.hostId) map.set(view.host.hostId, entryWireKey(view.host));
+  for (const entry of view.entries) {
+    map.set(entry.hostId, entryWireKey(entry));
+  }
+  return map;
+}
+
+function hostNameChanged(before: FleetView, after: FleetView): boolean {
+  return (
+    Boolean(after.host.hostId) &&
+    (after.host.name !== before.host.name || after.host.nameUpdatedAt !== before.host.nameUpdatedAt)
+  );
+}
+
+function viewChanged(before: FleetView, after: FleetView): boolean {
+  if (hostNameChanged(before, after)) return true;
+  const previous = entriesByHost(before);
+  for (const entry of after.entries) {
+    if (previous.get(entry.hostId) !== entryWireKey(entry)) return true;
+  }
+  return false;
+}
+
+function peerMissedUpdates(
+  remote: FleetView,
+  latest: FleetView,
+  changedEntries: readonly [string, string][],
+  relayHostName: boolean,
+): boolean {
+  const known = entriesByHost(remote, true);
+  if (changedEntries.some(([hostId, key]) => known.get(hostId) !== key)) return true;
+  if (!relayHostName) return false;
+  const seenHost =
+    remote.host.hostId === latest.host.hostId
+      ? remote.host
+      : remote.entries.find((entry) => entry.hostId === latest.host.hostId);
+  return (
+    !seenHost || seenHost.name !== latest.host.name || seenHost.nameUpdatedAt !== latest.host.nameUpdatedAt
+  );
+}
+
+/**
+ * Send `view` to every connected peer at once and merge each answer into this computer's engine as
+ * it arrives, one merge at a time. A peer that is slow or away holds up only its own answer: the
+ * others are merged without waiting for it. An answer from a computer that is not the one saved
+ * under that id is not merged. After the round, any reachable peer that missed entries merged from
+ * the others receives the updated view in a second concurrent round. Answers the view after the
+ * last merge.
+ */
+export async function exchangeWithPeers<C>(
+  peers: readonly { id: string; connection: C }[],
+  view: FleetView,
+  askPeer: (connection: C, params: JsonObject) => Promise<FleetView | null>,
+  merge: (remote: FleetView) => Promise<FleetView | null>,
+): Promise<FleetView> {
+  const params = syncParams(view);
+  let latest = view;
+  let merging: Promise<void> = Promise.resolve();
+  const answered: { id: string; connection: C; remote: FleetView }[] = [];
+  const contributed = new Set<string>();
+  await Promise.allSettled(
+    peers.map(async ({ id, connection }) => {
+      const remote = await askPeer(connection, params);
+      if (!remote || (remote.host.hostId && remote.host.hostId !== id)) return;
+      answered.push({ id, connection, remote });
+      merging = merging.then(async () => {
+        const before = latest;
+        const next = await merge(remote).catch(() => null);
+        if (!next) return;
+        if (viewChanged(before, next)) contributed.add(id);
+        latest = next;
+      });
+      await merging;
+    }),
+  );
+  if (latest === view || contributed.size === 0 || answered.length < 2) return latest;
+  const initialEntries = entriesByHost(view);
+  const changedEntries: [string, string][] = [];
+  for (const entry of latest.entries) {
+    const key = entryWireKey(entry);
+    if (initialEntries.get(entry.hostId) !== key) changedEntries.push([entry.hostId, key]);
+  }
+  const relayHostName = hostNameChanged(view, latest);
+  if (changedEntries.length === 0 && !relayHostName) return latest;
+  const targets = answered.filter(
+    ({ id, remote }) =>
+      (contributed.size > 1 || !contributed.has(id)) &&
+      peerMissedUpdates(remote, latest, changedEntries, relayHostName),
+  );
+  if (targets.length === 0) return latest;
+  const nextParams = syncParams(latest);
+  await Promise.allSettled(targets.map(({ connection }) => askPeer(connection, nextParams)));
+  return latest;
+}
+
 async function syncOnce(): Promise<void> {
   const local = connectionFor(LOCAL_HOST);
   let view = await ask(local, {});
   if (!view) return;
+  if (!isPrimaryWindow()) {
+    useFleet.setState({ host: view.host, entries: view.entries, syncedAt: Date.now() });
+    return;
+  }
+  await deliverPendingRevocations();
 
   // This computer's own rename goes to its engine first, so every peer below hears it.
   const step = reconcileLocalName(useMachines.getState().local, view);
@@ -275,21 +405,12 @@ async function syncOnce(): Promise<void> {
     view = (await ask(local, { entries: [wireEntry(step.entry)] })) ?? view;
   }
 
-  for (const link of machineLinks()) {
-    if (!link.connection) continue;
-    try {
-      const remote = await ask(link.connection, {
-        from: wireEntry(view.host),
-        entries: view.entries.map(wireEntry),
-      });
-      // An answer from a computer that is not the one saved under this id is not merged.
-      if (!remote || (remote.host.hostId && remote.host.hostId !== link.machine.id)) continue;
-      view =
-        (await ask(local, { from: wireEntry(remote.host), entries: remote.entries.map(wireEntry) })) ?? view;
-    } catch {
-      // Away, older than this protocol, or slow: caught up at the next sync.
-    }
-  }
+  const peers = machineLinks().flatMap((link) =>
+    link.connection ? [{ id: link.machine.id, connection: link.connection }] : [],
+  );
+  view = await exchangeWithPeers(peers, view, ask, (remote) =>
+    ask(local, { from: wireEntry(remote.host), entries: remote.entries.map(wireEntry) }),
+  );
 
   const machines = useMachines.getState().machines;
   if (hasShell()) {
@@ -348,4 +469,28 @@ export function startFleetSync(): void {
   });
   setInterval(() => void syncFleet(), SYNC_EVERY_MS);
   soon();
+}
+
+/** A report older than this is stale (`fleet/capacity.rs` `FRESH_SECS`). */
+const CAPACITY_FRESH_SECS = 180;
+
+/**
+ * A machine's capacity as `list_machines` shows it, with its age and whether it is stale, or null
+ * when it never reported one.
+ */
+export function capacityRow(capacity: JsonObject | undefined, now = Date.now()): JsonObject | null {
+  const at = Date.parse(str(capacity?.at) ?? "");
+  if (!capacity || !Number.isFinite(at)) return null;
+  const age = Math.max(0, Math.round((now - at) / 1000));
+  const count = (value: Json | undefined) => (typeof value === "number" && value >= 0 ? value : 0);
+  return {
+    cores: count(capacity.cores),
+    load1: count(capacity.load1Hundredths) / 100,
+    memory_free_mb: count(capacity.memoryFreeMb),
+    on_battery: typeof capacity.onBattery === "boolean" ? capacity.onBattery : null,
+    running_turns: count(capacity.runningTurns),
+    at: str(capacity.at) ?? null,
+    age_secs: age,
+    stale: age > CAPACITY_FRESH_SECS,
+  };
 }

@@ -34,6 +34,7 @@ import {
   PULL_LIMIT,
   type PullListState,
   prefetchPullDetail,
+  pullScope,
   readPullList,
   usePullDetail,
   usePullList,
@@ -77,6 +78,7 @@ import {
 } from "./icons";
 import { Markdown } from "./Markdown";
 import { addFeedbackToThread, PullDiff } from "./PullDiff";
+import { PullGuide } from "./PullGuide";
 import {
   Callout,
   ClusterButton,
@@ -462,10 +464,11 @@ function ChecksSection({ runs }: { runs: PullDetail["checkRuns"] }) {
 function PullView({ cwd, host, number }: { cwd: string; host: string; number: number }) {
   // The row the list already read draws the header at once; the body, the
   // files and the activity come from the detail read behind it.
-  const { detail, summary, error, live } = usePullDetail(cwd, number);
+  const scope = pullScope(host, cwd) ?? cwd;
+  const { detail, summary, error, live } = usePullDetail(scope, number);
   const [reviewing, setReviewing] = useState(false);
   const [working, setWorking] = useState(false);
-  const [tab, setTab] = useState<"details" | "diff">("details");
+  const [tab, setTab] = useState<"details" | "guide" | "diff">("details");
   const merges = !!summary && !host && mergeControl(summary, detail?.checkRuns).kind !== "none";
   const askAgent = (pull: PullRequest) => {
     startNewThread(cwd, host || undefined);
@@ -571,6 +574,7 @@ function PullView({ cwd, host, number }: { cwd: string; host: string; number: nu
             onChange={setTab}
             options={[
               { value: "details", label: "Details" },
+              { value: "guide", label: "Guide" },
               { value: "diff", label: `Diff · ${summary.changedFiles}` },
             ]}
           />
@@ -578,7 +582,12 @@ function PullView({ cwd, host, number }: { cwd: string; host: string; number: nu
       )}
       {tab === "diff" && summary && (
         <div className="mt-3">
-          <PullDiff cwd={cwd} pull={summary} detail={detail} />
+          <PullDiff cwd={cwd} scope={scope} local={!host} pull={summary} detail={detail} />
+        </div>
+      )}
+      {tab === "guide" && summary && (
+        <div className="mt-3">
+          <PullGuide cwd={cwd} scope={scope} pull={summary} body={detail?.body ?? ""} />
         </div>
       )}
       {tab === "details" && detail && (
@@ -729,21 +738,22 @@ export function PullsPanel() {
   const setViewing = (number: number | null) => setOpened(number === null ? null : { scope, number });
   // The panel paints the last answer for this state at once and refreshes
   // behind it; the skeleton is only for a first read with nothing saved.
-  const { data: pulls, error } = usePullList(cwd, state, { limit: PULL_LIMIT });
+  const source = pullScope(host, cwd);
+  const { data: pulls, error } = usePullList(source, state, { limit: PULL_LIMIT });
   // Only a reload the user asked for spins: a background refresh shows nothing.
   const [asked, setAsked] = useState(false);
-  const intent = useRowIntent(cwd);
+  const intent = useRowIntent(source);
 
   const reload = useCallback(() => {
-    if (!cwd) return;
+    if (!source) return;
     setAsked(true);
-    void readPullList(cwd, state, { limit: PULL_LIMIT, force: true }).finally(() => setAsked(false));
-  }, [cwd, state]);
+    void readPullList(source, state, { limit: PULL_LIMIT, force: true }).finally(() => setAsked(false));
+  }, [source, state]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* The panel's tab already says "Pull requests": the bar holds the state filter or the way back. */}
-      <div className="flex h-9 shrink-0 items-center gap-2 px-3">
+      <div className="flex min-h-12 shrink-0 items-center gap-2 px-4">
         {viewing !== null && cwd ? (
           <button
             type="button"
@@ -758,7 +768,7 @@ export function PullsPanel() {
             value={state}
             onChange={setState}
             // A rest on a state reads it: choosing it then draws rows at once.
-            onIntent={(next) => cwd && void readPullList(cwd, next, { limit: PULL_LIMIT })}
+            onIntent={(next) => source && void readPullList(source, next, { limit: PULL_LIMIT })}
             options={[
               { value: "open", label: "Open" },
               { value: "merged", label: "Merged" },
@@ -775,7 +785,7 @@ export function PullsPanel() {
       {viewing !== null && cwd ? (
         <PullView key={`${scope}#${viewing}`} cwd={cwd} host={host} number={viewing} />
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
           {error && <ErrorView error={error} />}
           {!error && pulls?.length === 0 && (
             <p className="px-2 py-2 text-callout text-fg-muted">No pull requests.</p>

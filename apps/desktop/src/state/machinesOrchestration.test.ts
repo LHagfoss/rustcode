@@ -351,6 +351,99 @@ describe("list_machines routes", () => {
     });
     expect(routes[1]).toMatchObject({ address: "100.90.16.237:17879", probe: null });
   });
+
+  test("registration, reachability, authentication, actionability and freshness stay apart", async () => {
+    const { conn } = recordingConnection();
+    watchMachineConnection(LINUX, conn);
+    const answer = await answerOrchestration({ sessionId: CALLER, tool: "list_machines", args: {} });
+    const machine = (answer.machines as JsonObject[])[1]!;
+    expect(machine).toMatchObject({
+      registration: { state: "paired", source: "machines.json" },
+      reachability: { state: "reachable", reason: "its connection to this app is open" },
+      authentication: { state: "authenticated" },
+      actionable: { state: true },
+      analytics: { state: "unknown", as_of: expect.any(String) },
+    });
+    expect((answer.machines as JsonObject[])[0]).toMatchObject({
+      registration: { state: "this_computer" },
+      actionable: { state: true },
+    });
+  });
+
+  test("a machine with no saved route is unknown rather than down, and not actionable", async () => {
+    watchMachineConnection(LINUX, null);
+    const saved = useMachines.getState().machines;
+    useMachines.setState({
+      machines: saved.map((m) => (m.id === LINUX ? { ...m, state: "offline", routes: [] } : m)),
+    });
+    try {
+      const answer = await answerOrchestration({ sessionId: CALLER, tool: "list_machines", args: {} });
+      const machine = (answer.machines as JsonObject[])[1]!;
+      expect(machine.reachability).toMatchObject({ state: "unknown" });
+      expect(String((machine.reachability as JsonObject).reason)).toContain("not evidence");
+      expect(machine.authentication).toMatchObject({ state: "unknown" });
+      expect((machine.actionable as JsonObject).state).toBeNull();
+      expect(String((machine.actionable as JsonObject).needs)).toContain("connection open");
+    } finally {
+      useMachines.setState({ machines: saved });
+    }
+  });
+
+  test("with stats, each machine says what it covers and an unreadable one is not a zero", async () => {
+    watchMachineConnection(LINUX, null);
+    const saved = useMachines.getState().machines;
+    useMachines.setState({
+      machines: saved.map((m) => (m.id === LINUX ? { ...m, state: "offline", routes: [] } : m)),
+    });
+    try {
+      const answer = await answerOrchestration({
+        sessionId: CALLER,
+        tool: "list_machines",
+        args: { stats: true },
+      });
+      const machines = answer.machines as JsonObject[];
+      expect(machines[0]!.stats).toMatchObject({
+        coverage: "unauthorized",
+        turns: "unknown",
+        cost_usd: "unknown",
+      });
+      expect(machines[1]!.stats).toMatchObject({
+        coverage: "unreachable",
+        threads: "unknown",
+        turns: "unknown",
+        cost_usd: "unknown",
+      });
+      expect(answer.fleet).toMatchObject({ machines: 2, included: 0, unreachable: 1, unauthorized: 1 });
+      expect(String((answer.fleet as JsonObject).note)).toContain("unknown rather than 0");
+    } finally {
+      useMachines.setState({ machines: saved });
+    }
+  });
+
+  test("stats are not read unless asked for", async () => {
+    const { conn } = recordingConnection();
+    watchMachineConnection(LINUX, conn);
+    const answer = await answerOrchestration({ sessionId: CALLER, tool: "list_machines", args: {} });
+    expect((answer.machines as JsonObject[])[1]!.stats).toBeUndefined();
+    expect(answer.fleet).toBeUndefined();
+  });
+
+  test("a machine that refused its pairing is unauthenticated and cannot be acted on", async () => {
+    watchMachineConnection(LINUX, null);
+    const saved = useMachines.getState().machines;
+    useMachines.setState({
+      machines: saved.map((m) => (m.id === LINUX ? { ...m, state: "needsPairing" } : m)),
+    });
+    try {
+      const answer = await answerOrchestration({ sessionId: CALLER, tool: "list_machines", args: {} });
+      const machine = (answer.machines as JsonObject[])[1]!;
+      expect(machine.authentication).toMatchObject({ state: "unauthenticated" });
+      expect(machine.actionable).toMatchObject({ state: false, needs: "pairing it again" });
+      expect(machine.state).toBe("revoked");
+    } finally {
+      useMachines.setState({ machines: saved });
+    }
+  });
 });
 
 describe("list_machines says why a machine is not connected", () => {
@@ -888,6 +981,42 @@ describe("the rest of the thread tools on another machine (orchestration 16)", (
     expect(asked).toMatchObject({ sessionId: "remote-1" });
   });
 
+  test("thread_usage with machine reads that machine's store and names it", async () => {
+    const { sent } = withRemotes(
+      {},
+      {
+        "_rustcode/data/usage": () => ({
+          group_by: "model",
+          rows: [{ harness: "pi", model: "deepseek-chat", input_tokens: 1200 }],
+          totals: { input_tokens: 1200 },
+        }),
+      },
+    );
+    useApp.setState({ readAcrossProjects: true });
+    const usage = await answerOrchestration({
+      sessionId: CALLER,
+      tool: "thread_usage",
+      args: { group_by: "model", since: "2026-11", machine: LINUX_NAME },
+    });
+    expect(usage.error).toBeUndefined();
+    expect(usage).toMatchObject({
+      machine: LINUX_NAME,
+      machine_id: LINUX,
+      scope: "every project",
+      rows: [{ harness: "pi", model: "deepseek-chat" }],
+    });
+    expect(String(usage.not_recorded)).toContain("outside RustCode");
+    const asked = sent().find((frame) => frame.method === "_rustcode/data/usage")?.params;
+    expect(asked).toEqual({ since: "2026-11", groupBy: "model" });
+    useApp.setState({ readAcrossProjects: false });
+    const refused = await answerOrchestration({
+      sessionId: CALLER,
+      tool: "thread_usage",
+      args: { machine: LINUX_NAME },
+    });
+    expect(refused.error).toMatchObject({ code: "not_allowed" });
+  });
+
   test("manage_queue and update_session reach a keyed thread; its machine renames it", async () => {
     const { sent } = withRemotes(
       {},
@@ -1075,5 +1204,41 @@ describe("fleet access from remote threads and remote command execution", () => 
     const answer = await pending;
     expect(answer.error).toBeUndefined();
     expect(answer).toMatchObject({ success: true, output: "ok", machine_id: LINUX });
+  });
+});
+
+describe("merge_when_green from a thread on another machine", () => {
+  test("waits and merges on that machine, in its folder, never on this computer (issue 4565)", async () => {
+    const { resolveGrant } = await import("./host");
+    const pull = {
+      number: 4562,
+      title: "Add rc tools",
+      state: "open",
+      branch: "feat/cli-rc-tools",
+      ci: "pending",
+    };
+    const { conn, sent } = recordingConnection("remote-1", {
+      "_rustcode/pulls/state": () => ({ branch: "feat/cli-rc-tools", pull }),
+      "_rustcode/pulls/merge": (params) => ({
+        number: params.number,
+        state: "merged",
+        merged: true,
+        waitedSecs: 1,
+      }),
+    });
+    watchMachineConnection(LINUX, conn);
+    withRemoteThread();
+    const pending = answerOrchestration(
+      { sessionId: "remote-1", tool: "merge_when_green", args: { number: 4562 } },
+      LINUX,
+    );
+    for (let i = 0; i < 100 && useApp.getState().grant === null; i++) await sleep(10);
+    resolveGrant("once");
+    expect(await pending).toMatchObject({ number: 4562, state: "watching" });
+    for (let i = 0; i < 100 && !sent().some((f) => f.method === "_rustcode/pulls/merge"); i++)
+      await sleep(10);
+    const merge = sent().find((frame) => frame.method === "_rustcode/pulls/merge");
+    expect(merge?.params).toMatchObject({ cwd: LINUX_PROJECT, number: 4562 });
+    expect(connectionFor(LOCAL_HOST)).toBeNull();
   });
 });

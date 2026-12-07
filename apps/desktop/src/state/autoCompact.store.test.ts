@@ -6,7 +6,7 @@ import { isLoaded } from "./thread";
 import { beforeEach, describe, expect, test } from "bun:test";
 import { MockTransport } from "../acp/mock";
 import type { SessionSummary, SessionUsage } from "../acp/types";
-import { DEFAULT_AUTO_COMPACT } from "./autoCompact";
+import { DEFAULT_AUTO_COMPACT, parseAutoCompactMode } from "./autoCompact";
 import {
   requestCompaction,
   scheduleAutoCompact,
@@ -116,6 +116,36 @@ describe("requested compaction", () => {
     expect(compact).toBeGreaterThan(end);
     expect(isRunning(thread)).toBe(false);
   });
+
+  test("a queued turn that runs after a requested compaction can request the next one", async () => {
+    const id = await openClaudeThread(10);
+    const first = runPrompt(id, "yolo, finish this task first", emptyExtras);
+    expect(requestCompaction(id, false)).toBe(true);
+    void runPrompt(id, "yolo, the queued wake", emptyExtras);
+    await until(
+      () =>
+        isRunning(useApp.getState().threads[id]) &&
+        (useApp
+          .getState()
+          .threads[id]?.items.some((item) => item.kind === "user" && item.text === "yolo, the queued wake") ??
+          false),
+      10_000,
+    );
+
+    expect(requestCompaction(id, true)).toBe(true);
+    await first;
+    const thread = useApp.getState().threads[id]!;
+    const compactions = thread.items.filter(
+      (item) => item.kind === "notice" && item.text.startsWith("Context compacted"),
+    );
+    expect(compactions).toHaveLength(2);
+    await until(
+      () =>
+        useApp.getState().threads[id]?.items.some((item) => item.kind === "user" && item.continued) ?? false,
+      10_000,
+    );
+    await cancel(id);
+  }, 30_000);
 
   test("continues once when requested", async () => {
     const id = await openClaudeThread(10);
@@ -229,20 +259,19 @@ describe("auto-compaction in the store", () => {
     expect(id in useApp.getState().snoozed).toBe(true);
   });
 
-  test("rule 2 fires only inside its window after the idle deadline", async () => {
+  test("a thread opened after its turn's warm window is never compacted", async () => {
     const id = await openClaudeThread();
-    setAutoCompactMode("cache");
-    setAutoCompactThreshold(150_000);
-    const now = Date.now();
+    setAutoCompactMode(parseAutoCompactMode("cache"));
+    setAutoCompactThreshold(60_000);
 
-    // The deadline passed more than a minute ago: a restart or a wake from
-    // sleep must not compact with a cold cache.
-    endedTurn(id, now - 4.5 * 60_000 - 2 * 60_000, 80_000);
+    // Opened, restarted or woken from sleep later: compacting now would re-read the thread cold.
+    endedTurn(id, Date.now() - 4.5 * 60_000 - 10_000, 80_000);
     scheduleAutoCompact(id);
     await settle(80);
     expect(compacted(id)).toBe(false);
 
-    endedTurn(id, Date.now() - 4.5 * 60_000 - 10_000, 80_000);
+    // The retired cache mode reads as the after-turn rule: inside the window, it compacts.
+    endedTurn(id, Date.now() - 60_000, 80_000);
     scheduleAutoCompact(id);
     await until(() => compacted(id));
     expect(compactPrompt(id)).toBe(false);
@@ -291,20 +320,38 @@ describe("auto-compaction in the store", () => {
     await until(() => compacted(id));
   });
 
-  test("a thread whose last answer is unread is left alone", async () => {
+  test("an unread answer is compacted right after its turn, not when the reader opens it", async () => {
     const id = await openClaudeThread();
     endedTurn(id, Date.now(), 30_000);
-    // Done until the user opens it: the answer is not read yet.
     markUnread(id);
 
     scheduleAutoCompact(id);
-    await settle(80);
-    expect(compacted(id)).toBe(false);
-
-    // Read: the size rule may run.
-    clearFinished(id);
-    scheduleAutoCompact(id);
     await until(() => compacted(id));
+  });
+
+  test("a turn over the threshold compacts before the queued message behind it", async () => {
+    const id = await openClaudeThread(10);
+    const first = runPrompt(id, "yolo, the long task");
+    await until(() => isRunning(useApp.getState().threads[id]));
+    void runPrompt(id, "yolo, the queued follow-up");
+    await first;
+    await until(() => compacted(id), 5000);
+    await until(() => {
+      const items = useApp.getState().threads[id]!.items;
+      const at = items.findIndex((item) => item.kind === "user" && item.text.includes("queued follow-up"));
+      return at >= 0 && items.slice(at).some((item) => item.kind === "turnEnd");
+    }, 5000);
+
+    const items = useApp.getState().threads[id]!.items;
+    const notice = items.findIndex(
+      (item) => item.kind === "notice" && item.text.startsWith("Compacted automatically"),
+    );
+    const followUp = items.findIndex(
+      (item) => item.kind === "user" && item.text.includes("queued follow-up"),
+    );
+    expect(notice).toBeGreaterThanOrEqual(0);
+    expect(followUp).toBeGreaterThan(notice);
+    expect(compactPrompt(id)).toBe(false);
   });
 
   test("the per-thread off switch and a trashed thread leave no scheduler state", async () => {

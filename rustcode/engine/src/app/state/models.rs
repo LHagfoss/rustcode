@@ -1159,7 +1159,7 @@ mod prompt_cache_snapshot_tests {
     }
 }
 
-pub(super) const MAX_LIVE_TOOL_OUTPUT_BYTES: usize = 32 * 1024;
+pub(in crate::app::state) const MAX_LIVE_TOOL_OUTPUT_BYTES: usize = 32 * 1024;
 
 impl LiveToolCall {
     pub fn new(

@@ -42,16 +42,16 @@ files and the engine snapshot the names use underscores (`surface_2`,
 
 | Token | Use | Default dark | Default light |
 |---|---|---|---|
-| `bg` | The chat and main panes | `#0b0b0c` | `#ffffff` |
-| `sidebar` | The sidebar | `#151517` | `#f7f7f8` |
-| `surface` | Resting cards: composer, settings groups, error cards | `#1d1d20` | `#eaeaea` |
-| `surface-2` | Raised: popovers, menus, dialogs, tooltips, toasts | `#242428` | `#ffffff` |
-| `surface-3` | Raised over raised: kbd, a hover label or a tooltip drawn on a popover | `#2a2a2e` | `#e4e4e6` |
-| `border` | Hairlines and the edge ring of raised surfaces | `#ffffff0a` | `#0000000a` |
-| `border-strong` | A line that must read: a chart marker, a dashed outline, the knob's ring | `#ffffff1c` | `#0000001f` |
-| `text` | Primary text and icons | `#ededed` | `#171717` |
-| `text-muted` | Secondary text, idle icons | `#a1a1a1` | `#5c5c5c` |
-| `text-faint` | Metadata, placeholders, disabled | `#6b6b6b` | `#9a9a9a` |
+| `bg` | The main panel: an inset, rounded card over the window (`.rc-main-panel`) | `#111113` | `#ffffff` |
+| `sidebar` | The window and the sidebar on it, a step darker than `bg` in dark | `#09090b` | `#f6f6f8` |
+| `surface` | Resting cards: composer, settings groups, error cards | `#18181b` | `#f4f4f6` |
+| `surface-2` | Raised: popovers, menus, dialogs, tooltips, toasts | `#202024` | `#ffffff` |
+| `surface-3` | Raised over raised: kbd, a hover label or a tooltip drawn on a popover | `#2a2a30` | `#eaeaee` |
+| `border` | Hairlines and the edge ring of raised surfaces | `#ffffff0a` | `#00000008` |
+| `border-strong` | A line that must read: a chart marker, a dashed outline, the knob's ring | `#ffffff17` | `#0000001a` |
+| `text` | Primary text and icons | `#f2f1ee` | `#171717` |
+| `text-muted` | Secondary text, idle icons | `#b6b5b0` | `#525256` |
+| `text-faint` | Metadata, placeholders, disabled | `#8e8d89` | `#67676c` |
 | `accent` | Links, toggles on, progress, selection marks | `#93a3e8` | `#2f6fe4` |
 | `accent-text` | Text and icons drawn on `accent` | `#0b0b0c` | `#ffffff` |
 | `danger` | Errors, destructive actions | `#f26d6d` | `#d93d3d` |
@@ -59,7 +59,7 @@ files and the engine snapshot the names use underscores (`surface_2`,
 | `warning` | Needs you, warnings | `#e5a54b` | `#b7791f` |
 | `focus` | The keyboard focus ring (drawn at 40%) | `#93a3e8` | `#2f6fe4` |
 | `selection` | Selected text | `#93a3e84d` | `#2f6fe433` |
-| `code-bg` | Code blocks, diffs, terminal | `#111113` | `#f6f6f7` |
+| `code-bg` | Code blocks, diffs, terminal | `#0c0c0e` | `#f6f6f7` |
 | `scrollbar` | Scrollbar thumb | `#ffffff26` | `#00000026` |
 
 The surfaces step evenly in lightness (CIE L\*): dark `bg` 3.0, `sidebar`
@@ -217,7 +217,7 @@ Knobs answer the press, not just the release:
   press never draws a ring or a border. Tab itself is never taken over. A component's own focus
   mark uses the `keyboard:` variant (`keyboard:focus-visible:ring-2`); fills and reveals on
   `focus-visible` (a menu row's `bg-fill`, a row's hidden button) need no gate.
-- Clicking into the composer changes its fill only (`--rc-composer-bg-focus`); tabbing into it
+- Clicking into the composer leaves its fill as it is; tabbing into it
   draws the ring on its card. Its text field has no separate outline.
 - `outline-none` is allowed only on a text field whose container already
   shows focus (the composer, a search capsule).
@@ -316,14 +316,18 @@ and Esc closes the drawer. Everything in the card starts on one left edge: the f
 the thumbnails and the hint rows at 20px (`px-5`); the tray at 12px (`px-3`), because its round
 controls carry 8px of their own, which puts their icons on that same edge.
 
+The first Escape shows "Esc again to stop" beside the Stop button and keeps focus in the message
+field. A line under the hint counts down the two-second window (hidden under reduced motion).
+A second Escape within that window stops the turn. The hint clears when its window expires or the
+turn ends.
+
 The composer takes the shared glass in the sidebar's own hue: `--rc-glass-alpha` of
-`--rc-sidebar` behind the shared filter, a step denser while focused or over a
+`--rc-sidebar` behind the shared filter, a step denser over a
 new thread's picture, so what it floats over shows through instead of stopping
 at a slab. It has no edge of its own: the lift under it
 (`0 3px 12px -4px` of `--rc-shadow-soft`) says it floats, and the only rim it
 ever draws is the keyboard's focus-within ring, `focus` at 40%. The strip under
-it uses the same fill with a 4% lift of the text colour
-(`--rc-composer-footer-bg`), and no ring either. The new thread's picture cards
+a new thread's card has no fill and no ring. The new thread's picture cards
 stay the see-through step (`.rc-glass-faint`) and everything becomes solid under
 Reduce transparency.
 
@@ -360,7 +364,7 @@ all start on the same 16px line, so the surfaces agree at their edges:
   16px line as a settings row's.
 - **Settings:** the nav column keeps `px-2` rows; the page column is `px-4`, so
   the breadcrumb, the first section title and the rows under it start on one
-  line. A section is `mb-6` from the next, a title `mb-2` above its card, and a
+  line. A section is `mb-8` from the next, a title `mb-2` above its card, and a
   row is `rowInset` (`min-h-12`, the control stacks under the text when the row
   is narrow). The page column is `pt-4` under its 48px header and `pb-24`.
 - **Popovers and menus:** the surface is `menuInset` with rows at `px-2 py-1`;
@@ -417,7 +421,9 @@ title, a 2px dot and a `text-callout` summary in `fg-faint`, on one line; a
 failed command keeps its title grey and ends on a neutral capsule with a red
 dot and the exit code, which never truncates. The footer's actions stay in view
 on the newest turn when it ends in a reply; an older turn's fade in (100ms) on
-hover or focus in room the row keeps, and stay visible on touch.
+hover or focus in room the row keeps, and stay visible on touch. They come
+last in the row, after the Trace and Changes chips, so hidden actions never
+leave a gap before a chip.
 
 Weights: 400 body, 500 controls and selected rows, 600 titles. Numbers
 that change use `tabular`.
@@ -448,8 +454,14 @@ that change use `tabular`.
   one is open.
 - Opening: popovers, menus, tooltips 160ms `--ease-snappy` (fade + 4px);
   closing 120ms `ease-in`. Dialogs 180ms.
+- A screen the sidebar or a shortcut opens (Settings, the inbox, the board,
+  the dashboard, Jobs, Machines, a review, a comparison) enters with `rc-in`
+  (200ms `--ease-snappy`, fade + 4px), keyed on the kind of view in
+  `App.tsx`. Switching threads does not animate: the new-thread hand-over
+  must move nothing, and a thread you flip between should be there at once.
 - Nothing animates layout on hover. Height transitions only for folding
-  sections, and for the composer's field, which grows and shrinks with its
+  sections (`ui/Fold.tsx`: the sidebar's sections, a Settings row's details,
+  an inline add form, a card a feature switch turns on), and for the composer's field, which grows and shrinks with its
   lines over 150ms `--ease-snappy` instead of jumping between them; the
   transcript stays pinned to its end as the card rises, so the last line never
   goes under it mid-animation.
@@ -457,7 +469,9 @@ that change use `tabular`.
   matter of course: every frame of it reflows the transcript, so a slot's
   `width`, `height`, `top` or grid rows only change on the one animation that
   is about the slot opening or closing — the right panel docking in and out,
-  which runs 200ms `--ease-snappy` (`ui/RightPanel.tsx`), and the composer's
+  which runs 200ms `--ease-snappy` (`ui/RightPanel.tsx`), the sidebar hiding
+  and showing (220ms, `.rc-sidebar-slot`, in step with its surface's slide and
+  the header's inset, so the chat glides with it), and the composer's
   field gaining or losing a line, which the pinned transcript follows. Every
   other width a panel takes — a tab switching it, the window resizing it down,
   the end of a drag — is committed with the transition off in the same frame,
@@ -553,7 +567,7 @@ first render is already that platform.
 
 The in-app glass is the same on every platform: Windows (WebView2) blurs it
 like macOS, and Linux does wherever WebKitGTK composites, turning it solid
-elsewhere. The window material and the decorative blurs are macOS's alone. The chat background's Blur setting is not
+elsewhere. The window material is macOS's and Windows 11's; the decorative blurs are macOS's alone. The chat background's Blur setting is not
 painted there either: the effects worker bakes it into the picture once
 (`boxBlur` in `lib/bannerEffects.ts`).
 
@@ -563,7 +577,7 @@ painted there either: the effects worker bakes it into the picture once
 | Mono (`--font-mono`) | SF Mono, Menlo | Cascadia Mono, Consolas | JetBrains Mono, DejaVu Sans Mono |
 | Font smoothing | `antialiased` | system (ClearType) | system |
 | Glass | the recipe above | the recipe above | the recipe above; solid `surface-2` without compositing |
-| Window material | `sidebar` vibrancy, through the sidebar's tint | none (opaque window) | none |
+| Window material | `sidebar` vibrancy, through the sidebar's tint | Mica on Windows 11, through the sidebar's tint; none on Windows 10 | none |
 | Word reveal | fade + 4px blur | fade only | fade only |
 | Popovers, toasts, What's New open | scale + fade | scale + fade | slide/fade, no scale |
 
@@ -576,11 +590,16 @@ painted there either: the effects worker bakes it into the picture once
   `glass-filter` in `index.css`). The streaming reveal drops its 4px blur, and
   the new thread's banner turns its own blur and its glow off
   (`ui/NewThreadBanner.tsx`): the decorative blurs stay macOS's.
-- Windows' window is opaque (`"transparent": false` in
-  `tauri.windows.conf.json`): it has no material. The shell used to apply Mica
-  when it built the window, and the page showed it through the sidebar alone;
-  both are gone, since a material behind a solid page bought nothing and the
-  transparent window only added a fallback of its own. Windows has no native
+- Windows' window is transparent (`"transparent": true` in
+  `tauri.windows.conf.json`) and the shell applies Mica when it builds it
+  (`apply_material` in `src-tauri/src/webview.rs`, through
+  `window_vibrancy::apply_mica`, whose result is the real answer; tauri's
+  `set_effects` reports success on Windows 10 too). The page asks
+  `window_material` and only then sets `data-material`, so the sidebar shows
+  Mica in Settings › Appearance › Transparency, like macOS's vibrancy, and the
+  slider appears. Windows 10 has no Mica: the answer is `none` and the page
+  stays opaque over the transparent window. `window_theme` gives the window
+  the app's light or dark mode, so Mica is tinted to match. Windows has no native
   decorations either, so the shell draws the window's own minimize,
   maximize/restore and close at its top right (ui/WindowControls.tsx); Linux
   keeps its native title bar. Linux has no window material
@@ -601,27 +620,40 @@ painted there either: the effects worker bakes it into the picture once
 
 One `Tooltip` (`ui/primitives.tsx`) and one `HoverCard` recipe, both timed by
 `lib/hover.ts`: the pointer rests **300 ms** before a tip appears, a tip the
-pointer has left keeps its place **80 ms** (a slip off and back changes
-nothing), and a target entered while a tip is open — or within **400 ms** of
-one closing — takes the tip over **at once**, so reading along a row of
-buttons never waits. A press, Escape, a scroll, a resize, the window losing
-focus or the target going away puts the tip out, and nothing brings it back
-on its own: a click's own focus is not a reason for a tip, and the next one
-waits for a fresh pointer enter. The keyboard opens tips too, under
+pointer has left keeps its place **80 ms** for tooltips (**140 ms** for hover
+cards, so crossing the gap onto an interactive card never drops it), and a
+target entered while a tip is open — or within **400 ms** of one closing —
+takes the tip over **at once**, so reading along a row of buttons never waits.
+A press, Escape, a scroll, a resize, the window losing focus or the target
+going away puts the tip out (whether open or still waiting), and nothing brings
+it back on its own: a click's own focus is not a reason for a tip, and the next
+one waits for a fresh pointer enter. The keyboard opens tips too, under
 `data-keyboard-nav` like every focus ring.
 
-A tooltip and a hover card never close each other: they are one behaviour
-on two tracks, so a tooltip on a control inside the usage card (its context
-tiles) shows over the card instead of taking the card out from under the
-pointer. Only one tip of a track is ever on screen.
+Tooltips and hover cards mount lazily (`TipAnchor` in `ui/primitives.tsx`) and
+subscribe per tip ID (`lib/hover.ts`), so unhovered views carry zero Radix
+tooltip/popper roots and hover transitions notify only the tips whose state
+changed without remounting any control.
 
-Both sit on `tipSurface` (`elevated rounded-xl text-callout text-fg`, the
-`xl` radius) and share `surfaceCollisionPadding` (8px from the window's
-edges). A tooltip adds `pointer-events-none px-2 py-1 max-w-80`, opens on
-top by default, 8px from its trigger, and flips when there is no room; a
-hover card adds `p-3` and its own width, and takes the pointer only when it
-has controls in it. Controls in the composer open theirs below, clear of the
-box. Inside a popover, hints are secondary text, not tooltips.
+A tooltip and a hover card never close each other: they are one behaviour
+on two tracks, so a tooltip on a control inside a hover card shows over the
+card instead of taking the card out from under the pointer. Only one tip of a
+track is ever on screen.
+
+Both share `elevated` glass and `surfaceCollisionPadding` (8px from the
+window's edges). A tooltip sits on `rounded-lg text-sub leading-snug text-fg`,
+adds `pointer-events-none px-3 py-1.5 max-w-72 max-h-60 overflow-hidden
+wrap-anywhere`, opens on top by default, 8px from its trigger, and flips when
+there is no room; plain-string labels preserve newlines (`whitespace-pre-line`)
+and clamp at five lines (`line-clamp-5`) so no tooltip can grow into an
+unreadable wall of text. A hover card sits on `tipSurface` (`elevated
+rounded-xl text-callout text-fg`), adds `p-3` and its own width, and takes the
+pointer only when it has controls in it. Controls in the composer open theirs
+below, clear of the box. Inside a popover, hints are secondary text, not
+tooltips. A tooltip's line stops at 288px and a word wider than that breaks
+inside itself (`wrap-anywhere`) rather than running out of the panel: the
+labels here are paths, branch names and `folder · reason` pairs, and a path has
+no space to break at.
 
 The enter and exit are the popper rule in `index.css` (160 ms
 `--ease-snappy` in, 120 ms `ease-in` out), one motion for every tip: no tip
@@ -637,10 +669,9 @@ the default arrow on static text; the text cursor only in fields and
 ## Icons
 
 Hugeicons' free stroke-rounded set at stroke 1.5 (2.5 for chevrons at 10–12px),
-imported from `ui/icons.tsx` under the Lucide names, with Lucide's props; never
-import `lucide-react` directly. The four shapes the set has no match for (the
-raised hand, `CircleDot`, `SunMoon`, `GitBranchPlus`) are Lucide drawn at the
-same weight in that file. Sizes, and no others
+imported from `ui/icons.tsx` under the existing icon names. The four shapes the
+set has no match for (the raised hand, `CircleDot`, `SunMoon`, `GitBranchPlus`)
+are inlined at the same weight in that file. Sizes, and no others
 (`design.test.ts` checks every `size={n}` in `ui/`): 10 for a glyph inside a
 status dot and a spinner in a caption line, 12 inside chips and caption rows,
 13 in menus, 14 in toolbar and composer buttons, 16 in page headers and tool
@@ -752,9 +783,9 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   action), not to repeat what the screen already shows (no pin, archive,
   theme, harness-switch or steering notice); an error about a thread's turn
   stays an error card over the composer. No banners.
-- **Title row:** the window's title row is one row (44px on macOS, 36px elsewhere) with no brand in it:
-  the traffic lights (`trafficLightPosition` x 20, y 30, centred on the row) and the
-  sidebar's toggle with **Settings** beside it (the same two buttons, in the same place, whether the sidebar is open or hidden; Settings shows a small amber dot while a paired machine is not connected); the main column's header shares its
+- **Title row:** the window's title row is one row (48px on macOS, 36px elsewhere) with no brand in it:
+  the traffic lights (`trafficLightPosition` x 27, y 34, centred on the row) and the
+  sidebar's toggle with **Settings** beside it (the same two buttons, in the same place, whether the sidebar is open or hidden; Settings shows a small amber dot while a paired machine is not connected); on macOS the sidebar's row sits 8px down, the main panel's top margin, so it shares the main column's header's
   height and line (`ui/Titlebar.tsx`). The app's name and version live in
   Settings › About.
 - **Sidebar sections:** one Threads list, always open, under Pinned when
@@ -826,8 +857,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   Approval, Input, Waiting, Failed, Done, Review), then always a time: the running turn's
   clock, else its age. The hover actions take the state's place. Line 2 starts where the
   title does: where it runs (`state/sidebarGroups.ts` `rowWhere`: a worktree's branch, a
-  branch off the default one, or a subfolder), cut in the middle at its real width
-  (`ui/MiddleTruncate.tsx`, adapted from T3 Code), else the computer it runs on; then
+  branch off the default one, or a subfolder), cut at its real width, else the computer it runs on; then
   delegates, the pull request, a remote computer's glyph, and against the edge the harness
   mark with its model name, never cut. The Threads label carries no count and sits close
   above its rows. Each line
@@ -861,6 +891,22 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   passes aside to open the place it would land in, and near the list's top or
   bottom edge the list scrolls (`ui/sidebarDrag.tsx`). Logic:
   `state/sidebarRows.ts` `rowStatus`.
+  A compact row is one 34px line, 8px in on the left and 11px on the right, so its
+  14px status mark and its age sit the same distance from the row's edges. Under a
+  project header, or when the list is one project, it leads with a status ring
+  (`ui/SidebarThreadRow.tsx` `StatusRing`) and never with an empty slot. A
+  neutral ring says the thread wants nothing: faint while idle, dashed and turning
+  in `status-working` while it works (every row in step), muted and turning
+  slowly while it waits on delegates. A ring in a state's colour, a glyph
+  inside it, says it has something for you: `!` an approval and `?` a
+  question in `status-needs`, `×` a failure in `status-failed`, `✓` a finish
+  you have not seen in `status-done`, a clock a thread back from a snooze.
+  In a list that spans projects the
+  project's mark leads, with the state as a steady corner dot. The `status-*`
+  colours are the theme's accent, warning, danger and success, lifted 20%
+  toward the text colour on a dark theme so a 14px mark reads at a glance;
+  a light theme takes the tokens as they are. Logic: `state/sidebarRows.ts`
+  `compactMark`.
 - **Delegated threads:** a thread an agent started has no row of its own while
   its parent exists, and it is nested from its first frame: the parent
   is recorded on the thread when it is created (`_meta.rustcode.parent`, carried
@@ -949,53 +995,65 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   that has a header uses this one (the chat, new or open); the Settings
   panel brings its own. On Windows it keeps the window's own controls
   (`ui/WindowControls.tsx`) their room at the window's right edge.
-- **Settings:** a floating panel over the app, not a page of it: a centred
-  `max-w-[80rem] max-h-[60rem]` panel inside `p-1 sm:p-6 lg:p-10` (about a
-  hundred px in from the sides at 1512×945, a small inset in a narrow
-  window), `rounded-2xl bg-bg` over our raised shadow, which draws its edge,
-  on a `bg-bg/60` scrim; the shell stays mounted and inert behind it. A press
-  on the scrim, Esc, ⌘, or the header's close button puts you back where you
-  were. The panel takes focus when it opens, never its first control. A
-  240px nav column in `bg-sidebar` — its own step over the page, no divider
-  at its end edge — holds a 32px search field, then the pages under short
-  `text-callout` headings (`Setup`, `App`, `System`), or the results while
-  there is a query. Nav rows are `h-8 rounded-md px-2` with a `size-4` icon,
-  `text-body`; the open one is `bg-fill` in `fg`, the others muted and filled
-  on hover. The nav is flat: one row per page, in every state, with no list
-  of that page's sections under it (a page's sections are its headings, in
-  the content), so a page switch never moves the rows around it. The content
-  has its own 48px header — the breadcrumb `Settings / General` (the first
-  part muted) at its start, "Restore defaults" and the close button at its
-  end — with a hairline under it, and the page scrolls beneath. One page
-  shows at a time in a centred `max-w-[760px]` column, `pt-4`, its rows
-  keeping the `px-4` inset the section titles share.
-  "Restore defaults" shows only while a row on that page differs from its
-  default, and puts back every changed row at once with one toast. Picking a
-  result opens its page and lights the row it found (`rc-setting-hit`, a
-  `fill` fading out over 1.2s).
+- **Settings:** the sidebar keeps its window controls and swaps the thread
+  list for Settings navigation. The main pane shows the selected page. The
+  sidebar holds a 32px search field, then a flat list of pages under
+  `text-callout` group labels. Each group has 12px above it. Nav rows
+  share the sidebar's 34px height, 20px centered icon column, 8px gap and
+  `text-callout` labels. The open page uses `bg-fill` and foreground text.
+  Hover uses `bg-fill-subtle`. The page scrolls in a centered 760px column.
+  Its large title holds scope and page actions. When it scrolls out of view,
+  the floating header takes over. Restore defaults is available when the page
+  has changed settings and resets them together.
+- **Settings subpages:** a busy page keeps its everyday controls on the
+  overview and groups related settings behind rows with an icon, title,
+  description, live summary and chevron. Picking a row slides its detail into
+  the same pane and moves focus to its title. A tactile `< Parent` back pill
+  (in the title row, and in the floating header on scroll), `Esc`, `⌘[` /
+  `Alt+←`, or clicking the active sidebar section returns to the overview and
+  restores its scroll and focus. The sidebar selection stays on the parent
+  page. Search opens the matching subpage and highlights the setting with
+  `rc-setting-hit`.
 - **Settings section and row:** a section is its name in `text-base
   font-semibold text-fg`, `px-4`, `mb-2` above one group card,
-  `mb-6` below it before the next section. The card is `rounded-xl
+  `mb-8` below it before the next section. The card is `rounded-xl
   bg-surface`, one step over the page and no border, its rows divided by a
-  `border` hairline. A row is `rowInset` (`px-4 py-3`): its title `text-sm font-medium`,
-  its description `text-callout leading-normal text-fg-muted`, its control at
-  the right, and the control stacks under the text when the row's own
-  container is narrow; wide controls can be stacked below the description at any width.
+  `border` hairline. A row is `rowInset` (`px-4 py-3`, `min-h-12`): its title
+  `text-sm font-medium`, its description `text-callout leading-normal
+  text-fg-muted` at the row's full width, its control at the right. The same
+  `Row` draws every two-line row (General, Connections, Harnesses, MCP
+  servers), so the title-to-description rhythm and the row height do not
+  change from card to card. The control stays on the right at the page's
+  width and stacks under the text only when the row's own container is
+  narrow; a card whose controls are wide (a column of switches) may stack
+  them at any width.
   Buttons and segmented tracks and items are pill-rounded; controls use `h-7` (28px)
   and `bg-fill` over the card (hover and focus
   `bg-fill-strong`), with no edge, so the same control reads at every nesting
   depth; switches keep their own shape.
+- **Settings footnotes:** the one line under a card is `Group`'s `footer`
+  (`text-caption text-fg-muted`, `mt-2 px-4`, `max-w-[70ch]`), the same size
+  and inset everywhere. A longer tip belongs in the group's `hint`, not under
+  the card.
 - **Settings titles, two levels:** a section that holds several named cards (an
   account under its harness in Usage, a source under Skills) names each card
   with `minor` on `Group` or `SectionTitle`: `text-body font-medium
   text-fg-muted`, an `h3`. Two `text-title3` titles never stack.
-- **Settings buttons, by place:** a section header's actions are `size="sm"`:
-  the one that adds to the section ("Add server", "New skill", "Add machine")
-  takes the default fill, its companions ("Edit config", "Check all") are
-  `quiet`, and none is `prominent`. In a row, `prominent` is for the one thing
-  the page waits on (a restart to apply, the pairing code); a repeated row's
-  action ("Sign in", "Revoke", "Check") is the default fill, so a list never
-  shows a column of white pills. Labels are sentence case ("Restart server").
+- **Settings buttons, by place:** a page has at most one primary action
+  (`prominent`, `bg-fg text-bg`), and only when it creates or pairs
+  something: "Add machine", "Pair device". Every other page-header action is
+  the secondary pill ("Add harness", "Add account", "Refresh", "Copy
+  report", "Restore defaults"), so a page never shows two white pills. A
+  section header's actions are `size="sm"` pills, the one that adds to the
+  section ("Add server", "New skill") and its companions ("Edit config",
+  "Create with agent", "Manage servers") alike: a pill is never a `quiet`
+  text button beside another pill. The same action reads the same
+  everywhere: "Restart server" is the secondary pill in `RestartToApply` and
+  in Diagnostics, not a primary. A page has one refresh, in its header; a row
+  that can fail by itself (a harness check, an MCP reconnect) keeps its own
+  icon action, revealed on hover or in the row's menu. A repeated row's
+  action ("Sign in", "Revoke") is the default fill, so a list never shows a
+  column of white pills. Labels are sentence case ("Restart server").
 - **Settings choice tiles:** a pick between a few large options (the hosted
   agent to connect) is told by fill, never by an outline: `bg-fill-subtle` at
   rest, `bg-fill` on hover, `bg-fill-strong` for the picked one.
@@ -1111,12 +1169,11 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   that happens on top of the glass: opening and closing fades each card's own fill and moves what
   is inside it, and never touches the surface or its blur, which would drop for the length of the
   animation and snap back at the end.
-- **Composer strip:** what the thread works in and what it is allowed to do
-  hang off the card's bottom edge instead of sitting in its glass: a 36px strip
-  (`.rc-composer-footer`) inset 12px each side, its top edge tucked 8px behind
-  the card so the two read as one stack, its own corners round only at the
-  bottom, no ring (the step in fill separates it) and `--rc-composer-footer-bg`
-  (the card's fill with a 4% lift of the text colour); `text-callout` in `fg-muted`, 14px icons, `gap-4`
+- **Composer strip:** where a new thread will work and what it is allowed to do
+  sit under the card instead of in its glass (`.rc-composer-footer`), as plain controls with no
+  fill. An open thread has no strip: the composer is only its card, and Thread info holds the
+  thread's Machine (hover for live stats, press to move it to another paired machine), Project
+  (the project picker), Access and Branch rows. `text-callout` in `fg-muted`, 14px icons, `gap-4`
   between the groups. The thread's folder, its worktree toggle and its branch chip are on
   the left, the permissions mode and the usage meter on the right; every one of
   them is a pill whose panel opens off the pill itself, 8px away from it,
@@ -1345,24 +1402,20 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   requests, Thread). Overview uses a 280px card sized to its contents, with workspace actions,
   branch, Changes, delegates and context usage. It previews up to three active delegates, with
   the remaining agents available on demand. The detailed sections are under More thread details.
-  The other views use a card **floating** over the chat view's row at the window's
-  right edge (`ui/ChatView.tsx`), so it is never drawn over the board, the review or
-  the compare view. Every view draws on one surface, the Details card's: the chat's
-  own `bg-bg` with a hairline `border-border` and `rounded-2xl`, inset 12px from the
-  window's top, right and bottom edges: it rises over the header's right end and
-  carries the panel's toggle ("Thread info", `ui/PanelToggle.tsx`) at its top right,
-  and runs the window's whole height. The chat column keeps the row's whole
-  width, so the transcript's scrollbar stays at the window's edge; the card
-  publishes the room it takes as `--rc-panel-room` on the row, and the lane pads by
-  it (`.rc-lane-pad` on a scroller, `.rc-lane-inset` on an absolute box, index.css),
-  so the lane re-centres in the room that is left. The header floats above both,
-  and the card draws above the header's glass (`z-20` against the header's
-  `z-10`). The header's controls stand clear of it by `--rc-panel-room`, published on the
-  column that holds both. Where the window draws its own controls at the header's right
-  (Windows) and on a sheet, the card stays below the header and the toggle in it. The
-  dock around the card takes no pointer, so the chat under it still scrolls.
-  A pane's header row is a 44px band: "Properties" on Details, a back button and the
-  view's name on the views it opens (Changes, Pull requests, Thread), and the toggle;
+  The other views use a **second card beside the chat's**, Sable-style: the chat
+  view renders it into the slot after the main card (`PANEL_SLOT_ID`, `App.tsx`), so
+  the chat's card narrows as it opens (its width eases over 200ms) instead of being
+  drawn over, and it is never beside the board, the review or the compare view.
+  Every view draws on the chat card's own surface (`.rc-panel-card`: `bg-bg`, the
+  `--rc-separator` hairline and `--rc-radius-xl`), 8px from the window's top, right
+  and bottom edges and from the chat's card, the window's whole height. Where the
+  window draws its own controls at the top right (Windows) the card starts under the
+  header's row. The chat lane always has its card's whole width.
+  A pane's header row is a 44px band of tabs (`role="tablist"`): Thread info,
+  Changes, Pull requests, Issues and Preview, plus the beside thread while it shows,
+  each a quiet icon `Pill` with the open one filled and named. The panel's toggle
+  ("Thread info", `ui/PanelToggle.tsx`) sits in the chat header. A sheet or a panel
+  with the header toggle hidden provides a close control at the right end of its tabs.
   a view adds one slim toolbar (`h-9`):
   Changes says the file count and `+/−` lines, the Unified/Split switch when the
   pane is wide enough for split, the git button (commit, push, pull, open a pull
@@ -1371,8 +1424,18 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   less the 360px the chat column always keeps, nor narrower than 320; it is
   fitted down when the window or the row cannot hold what was asked and comes back
   when it can. One width is kept for every tab and thread. Details is one card with no
-  tabs: the properties (with a Changes row that opens the diff), Pull requests,
-  Activity, then Turns, which takes the height left: every turn newest first with its
+  tabs: a header (the harness mark, the title, then status · model · age), the
+  properties (Account, Machine, Project, Branch), To-dos while the agent keeps a
+  plan, This thread (a context ring with Compact, then three boxes — Cost,
+  Worked and Tokens — and under them, in dimmer text and no box, the rates that
+  explain them: Speed, the tokens a turn read, and the share of those the
+  harness served from its cache, over the thread's message and tool counts).
+  Speed is the output tokens the model wrote per second of its own time, read
+  from the turns this window timed, so a thread replayed from history reads `–`
+  there while its prompt and cache share, taken from what the thread reported
+  for the whole of it, still read. Then
+  Plan limits, Changes (the first files, Review opens the diff), Pull requests,
+  then Turns, which takes the height left: every turn newest first with its
   Trace chip, and a press opens its event log (`ui/TurnEvents.tsx`), every message,
   thought and tool call laid flat with a strip of its shape; View all opens every
   turn's. Opening and closing animate the
@@ -1436,17 +1499,19 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   tall that scrolls: for a command, the key–value preview (Command, Folder,
   Path), then the change it would make (`DiffView`), then its reason when it
   has one. An edit has no block: its diff header already names the file and
-  its `+N −M`, and a `why` repeating the path is not drawn. Then its answers
-  as 24px pills: Decline `esc`, Approve `⏎` (once), and a Grant menu — *Allow
-  for* *1 hour* or *Always allow*, the engine's other answers, and *Allow all
-  N waiting*. A *Destructive* call offers no grant, here or in the bar or the
-  inbox, whatever the engine listed; it is answered once or declined. It sits
-  2px from the call above it, like the tool rows do. An approval whose call is
-  not on screen yet (or is folded away) goes to the foot of the transcript,
-  where it can still be answered.
+  its `+N −M`, and a `why` repeating the path is not drawn. The row carries no
+  buttons: with a batch waiting, one set of pills in the row and another in the
+  bar under it cannot say which request each answers, so the bar alone answers
+  them, in turn. A *Destructive* call offers no grant, here or in the bar or
+  the inbox, whatever the engine listed; it is answered once or declined. It
+  sits 2px from the call above it, like the tool rows do. An approval whose
+  call is not on screen yet (or is folded away) goes to the foot of the
+  transcript, where it is read.
 - **Approval bar:** the card over the composer keeps one slim line for the
-  same approval — `Waiting for approval · <subject>`, its risk badge (the
-  icon carries the risk in a tip) and the same answers (`elevated
+  approval it answers — `Waiting for approval · <subject>`, its risk badge (the
+  icon carries the risk in a tip) and the answers as 24px pills: Decline `esc`,
+  Approve `⏎` (once), and a Grant menu — *Allow for* *1 hour* or *Always
+  allow*, the engine's other answers, and *Allow all N waiting* (`elevated
   rounded-2xl`, `min-h-[34px]`, `py-1`) — because it is the target for the
   keys: 1–9 pick a visible answer in the engine's order (reject, hour,
   always, allow once; a destructive call has only reject and once), `⏎`
@@ -1459,8 +1524,9 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   `success` for an allow or the `Hand` in `text-fg-muted` for a decline, then
   `Allowed edit src/app.ts · once`, `Allowed cargo test --lib · 1 hour` or
   `Declined git push --force`. It stays `RESOLVED_APPROVAL_MS` (1.8 s) and
-  leaves, so an answer has a visible result instead of a card vanishing under
-  the pointer.
+  then drops away over `RESOLVED_EXIT_MS` (140 ms, `rc-resolve-out`, fade and
+  4px down, `ease-in` as a closing surface is), so an answer has a visible
+  result instead of a card vanishing under the pointer.
 - **Question panel:** a question waiting on the user is a panel over the
   composer (`ui/AttentionCards.tsx` `QuestionCard`, `rc-composer-card px-5 py-4`,
   `rc-in`), sharing the composer's surface, glass, shadow and `--rc-composer-radius`
@@ -1493,8 +1559,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   Copy button and Implement (a prominent 24px pill that sends `Implement the
   plan.` as an ordinary message; it is only there while the plan waits on
   you). Its steps are one line each, `text-body` with a 6px status dot
-  (`success` done, `accent` now, `fill-strong` next) and done steps in
-  `text-fg-muted`. A step carries its clock at the right in `text-caption
+  (`success` done, `accent` now, `warning` blocked, `fill-strong` next) and
+  done steps in `text-fg-muted`. A step the agent marked blocked says
+  `Blocked · <reason>` under it in `text-caption`, the word in `warning`, and
+  a blocked step counts as left rather than done. A step carries its clock at the right in `text-caption
   text-fg-faint tabular`: the time it has run while the turn is on it, its
   whole time once it is done, and nothing when the app did not see it start
   (`state/steer.ts`). Under the step the turn was on sits each steering note
@@ -1505,7 +1573,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   works through the plan — live, with the running step's clock — and once the
   thread waits on you with something left; an all-done plan still draws it
   while it holds a note, and otherwise leaves no card. The header's popover
-  and the composer's meter are unchanged.
+  remains available. Thread info draws the plan as To-dos, with context under This
+  thread and plan usage under Plan limits.
 - **Steering note:** a message sent into a running turn says where the turn
   read it. The plan card marks it on the step that was active then; a thread
   with no plan, or a plan rewritten past that step, gets a quiet row in the
@@ -1560,3 +1629,11 @@ Retired class names (failing `design.test.ts`): `fg-2`, `fg-3`, `fg-4`,
 `attention`, `info`, the `surface` utility (now `elevated`), `shadow-float`,
 `shadow-panel`. Off-scale spacing (`p-3.5`, `px-2.5`, `gap-7` and the like) is
 held by the spacing scale's test, not this list.
+
+## Mermaid diagrams
+
+Diagrams fit the chat column and use the transcript's scroll. Click a
+diagram to open it in the lightbox for a closer look. Use
+`A@{ icon: "rc:brain", label: "Orchestrator", form: "rounded" }` in a
+flowchart to draw a bundled icon node. The `rc` pack includes `book`,
+`brain`, `check`, `display`, `download`, `edit`, `message`, `search`, and `tools`.

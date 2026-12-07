@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import type { SessionSummary } from "../acp/types";
+import { closeNewProject, useNewProjectDialog } from "../state/newProject";
 import { PREF, readPref, writePref } from "../state/sidebarPrefs";
 import { shelfKey } from "../state/sidebarRows";
 import { shortcutHint, useApp } from "../state/store";
@@ -123,6 +124,17 @@ describe("the buttons the sidebar's header and foot lost to ⌘K", () => {
     // Nothing typed keeps the order the palette lists: the actions as the app draws them.
     expect(ranked(actions(), "").map((a) => a.id)).toEqual(actions().map((a) => a.id));
   });
+
+  test("each settings page is listed once, by its short name, and only for a search", () => {
+    const pages = actions().filter((a) => a.id.startsWith("settings-") && a.id !== "settings-general");
+    expect(pages.every((a) => a.searchOnly)).toBe(true);
+    expect(pages.map((a) => a.id)).not.toContain("settings-usage");
+    expect(pages.map((a) => a.id)).not.toContain("settings-statistics");
+    const permissions = pages.find((a) => a.id === "settings-permissions")!;
+    expect(permissions.label).toBe("Settings: Permissions");
+    expect(matches(found(permissions), "remembered approvals")).toBe(true);
+    expect(actions().find((a) => a.id === "settings-general")?.searchOnly).toBeUndefined();
+  });
 });
 
 describe("the actions the sidebar's buttons and filter left for ⌘K", () => {
@@ -137,6 +149,7 @@ describe("the actions the sidebar's buttons and filter left for ⌘K", () => {
   test("add project, pull requests, usage, statistics and the view options are all there", () => {
     expect(ids()).toEqual(
       expect.arrayContaining([
+        "new-project",
         "add-project",
         "pulls",
         "usage",
@@ -148,6 +161,20 @@ describe("the actions the sidebar's buttons and filter left for ⌘K", () => {
         "settled-open",
       ]),
     );
+  });
+
+  test("new project is searchable and opens the New project dialog", () => {
+    closeNewProject();
+    useApp.setState({ switcherOpen: true });
+    const action = actions().find((a) => a.id === "new-project");
+    expect(action).toBeDefined();
+    expect(action?.label).toBe("New project");
+    expect(matches(found(action!), "new project")).toBe(true);
+    expect(matches(found(action!), "create project")).toBe(true);
+    action!.run();
+    expect(useNewProjectDialog.getState().request).not.toBeNull();
+    expect(useApp.getState().switcherOpen).toBe(false);
+    closeNewProject();
   });
 
   test("pin and snooze are offered for the open thread only", () => {

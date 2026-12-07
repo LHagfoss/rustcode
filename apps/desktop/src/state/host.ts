@@ -15,6 +15,7 @@ import {
   sessionsOnMachine,
   startOnMachine,
   threadNamedOn,
+  threadUsageOn,
   waitMachine,
 } from "./hostMachines";
 
@@ -47,6 +48,7 @@ import { type Json, type JsonObject, obj, RpcError } from "../acp/jsonrpc";
 import { delegateParent, Method } from "../acp/types";
 import { readStorage, writeStorage } from "../lib/storage";
 import { cleanupWorktree, handoffWorktree, mergeWhenGreen, worktreeStatus } from "./hostDelegates";
+import { runDesktopControl } from "./hostDesktop";
 import {
   answerRequest,
   compactSession,
@@ -80,6 +82,7 @@ import {
   threadStatus,
   updateLoop,
 } from "./hostSchedule";
+import { runSimulatorTool } from "./hostSimulator";
 import { activityFrom, fanOut, start, wait } from "./hostStart";
 import {
   accountsNeedApproval,
@@ -329,7 +332,7 @@ export function forgetThreadGrant(caller: string, key: string) {
   setBook((b) => revokeThreadGrant(b, caller, key));
 }
 
-/** The two delegate limits (Settings › Orchestration): one thread's own, and the machine's total. */
+/** The two delegate limits (Settings › Delegation): one thread's own, and the machine's total. */
 export const delegateLimits = (): DelegateLimits => ({
   perThread: useApp.getState().threadLimit,
   total: useApp.getState().totalLimit,
@@ -460,7 +463,7 @@ export function ruleThread(s: AppState, id: string): RuleThread | undefined {
 let resolveAsk: ((choice: GrantChoice) => void) | null = null;
 
 /** Ask once; a second request while one waits is refused, and the agent can try again. */
-function ask(question: GrantAsk, call?: Droppable): Promise<GrantChoice> | Failure {
+export function askUserGrant(question: GrantAsk, call?: Droppable): Promise<GrantChoice> | Failure {
   if (useApp.getState().grant) return failure("busy", "another thread's request is waiting for the user");
   // The grant dialog names the caller and the request; a toast under it would repeat them.
   return new Promise((resolve) => {
@@ -508,6 +511,8 @@ export function verb(q: GrantAsk): string {
       return q.onceOnly ? `create the loop “${q.target}”` : `change the loop “${q.target}”`;
     case "exec":
       return `run a command on ${q.target}`;
+    case "desktop":
+      return `control ${q.target} on this computer`;
   }
 }
 
@@ -536,6 +541,7 @@ const TOOL_OF_KIND: Record<GrantAsk["kind"], string> = {
   project: "update_project",
   schedule: "schedule_task",
   exec: "run_machine_command",
+  desktop: "computer_click",
 };
 
 /** What the app did on the thread's behalf, when its call's row is not in flight to say it. */
@@ -555,6 +561,7 @@ const ALLOWED_NOTICE: Record<GrantAsk["kind"], string> = {
   project: "Changed a project",
   schedule: "Changed loops",
   exec: "Ran a machine command",
+  desktop: "Controlled an app",
 };
 
 export async function permitted(
@@ -597,7 +604,7 @@ export async function permitted(
     // The call's row and its notice above are the record; no toast repeats an allowed call.
     return null;
   }
-  const asked = ask(question, call);
+  const asked = askUserGrant(question, call);
   if (isFailure(asked)) return asked;
   const choice = await asked;
   // Answered after the call was dropped: the card is gone or was answered too late, and neither
@@ -770,7 +777,7 @@ export function reachRefused(): JsonObject {
   return failureJson(
     failure(
       "not_allowed",
-      "reading across projects is off; turn on “Let agents read threads in other projects” in Settings › Orchestration",
+      "reading across projects is off; turn on “Let agents read threads in other projects” in Settings › Delegation",
     ),
   );
 }
@@ -796,7 +803,7 @@ async function perform(
       if (machine.host) {
         const down = machineUnavailable(machine);
         if (down) return failureJson(down);
-        return sessionsOnMachine(machine, caller, call.query, call.allProjects);
+        return sessionsOnMachine(machine, caller, call.query, call.allProjects, call);
       }
       if (call.allProjects && !acrossProjects()) return reachRefused();
       const listed = listSessions(
@@ -804,9 +811,12 @@ async function perform(
         caller,
         call.query,
         call.allProjects || callerHost !== LOCAL_HOST,
+        call,
       );
+      if (listed.error) return listed;
       return {
         ...machineFields(machine),
+        ...listed,
         sessions: (Array.isArray(listed.sessions) ? listed.sessions : []).map((entry) => ({
           ...(obj(entry) ?? {}),
           ...machineFields(machine),
@@ -879,12 +889,22 @@ async function perform(
       return answer.error ? answer : { ...answer, ...machineFields(machine) };
     }
     case "list_machines":
-      return listMachines(call.probe, callerHost);
+      return listMachines(call.probe, callerHost, call.stats);
     case "run_machine_command": {
       const machine = checkedMachine(call.machine, callerHost);
       if (isFailure(machine)) return failureJson(machine);
       return runMachineCommand(machine, caller, call);
     }
+    case "thread_usage": {
+      const machine = checkedMachine(call.machine, callerHost);
+      if (isFailure(machine)) return failureJson(machine);
+      if (!acrossProjects()) return reachRefused();
+      return threadUsageOn(machine, call);
+    }
+    case "computer_desktop":
+      return runDesktopControl(caller, call, callerHost);
+    case "simulator":
+      return runSimulatorTool(call, callerHost);
     case "search_sessions": {
       const machine = checkedMachine(call.machine, callerHost);
       if (isFailure(machine)) return failureJson(machine);
@@ -902,7 +922,7 @@ async function perform(
     case "list_projects": {
       const machine = checkedMachine(call.machine, callerHost);
       if (isFailure(machine)) return failureJson(machine);
-      return await projectsOnMachine(machine);
+      return await projectsOnMachine(machine, call);
     }
     case "read_project": {
       const machine = checkedMachine(call.machine, callerHost);

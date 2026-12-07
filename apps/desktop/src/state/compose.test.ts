@@ -81,6 +81,10 @@ describe("compose", () => {
     expect(promptBlocks("to staging", extras, options)).toEqual([
       { type: "text", text: "Use the deploy skill. to staging" },
     ]);
+    const prefixed = { ...command, name: "/skill:Deploy", action: "skill" };
+    expect(promptBlocks("to staging", { ...emptyExtras, command: prefixed }, options)).toEqual([
+      { type: "text", text: "Use the Deploy skill. to staging" },
+    ]);
   });
 
   test("a typed /name that is no command of RustCode's reaches the harness as typed", () => {
@@ -196,6 +200,12 @@ describe("compose", () => {
       images: 2,
       paths: ["/c/attachments/b.png"],
       lost: 1,
+    });
+    expect(splitImageMarkers("  plain text, no pictures  ")).toEqual({
+      text: "  plain text, no pictures  ",
+      images: 0,
+      paths: [],
+      lost: 0,
     });
     // `[image]` inside a sentence is the writer's own text.
     expect(splitImageMarkers("an [image] tag")).toEqual({

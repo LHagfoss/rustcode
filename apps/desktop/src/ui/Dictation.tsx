@@ -27,6 +27,7 @@ import {
   type VoiceSettings,
   voiceSettingsSnapshot,
 } from "../lib/dictation";
+import { isImeEvent } from "../lib/ime";
 import { checkMicrophone, micBlocked, micBlockedNotice, openMicrophoneSettings } from "../lib/nativeAccess";
 import { openSettings, request, shortcutHint, toast } from "../state/store";
 import { Loader2, Mic, MicOff, Square, X } from "./icons";
@@ -87,7 +88,7 @@ async function voiceOverrideFor(project: string | null): Promise<VoiceOverride |
 
 /** This machine's Voice settings, read again whenever Settings writes them. */
 export function useVoiceSettings(): VoiceSettings {
-  return useSyncExternalStore(subscribeVoiceSettings, voiceSettingsSnapshot);
+  return useSyncExternalStore(subscribeVoiceSettings, voiceSettingsSnapshot, voiceSettingsSnapshot);
 }
 
 /**
@@ -274,7 +275,7 @@ export function useDictation(
   useEffect(() => {
     if (state.kind !== "recording" && state.kind !== "starting") return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || isImeEvent(e)) return;
       e.preventDefault();
       e.stopPropagation();
       discard();

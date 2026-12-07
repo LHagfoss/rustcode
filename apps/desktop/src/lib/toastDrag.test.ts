@@ -11,34 +11,26 @@ import {
 } from "./toastDrag";
 
 describe("toast drag", () => {
-  test("only a drag right past 48px dismisses", () => {
-    expect(dragState(TOAST_DISMISS_PX, 0).dismiss).toBe(false);
-    expect(dragState(TOAST_DISMISS_PX + 1, 0).dismiss).toBe(true);
-    expect(dragState(-200, 0).dismiss).toBe(false);
-    expect(dragState(0, 200).dismiss).toBe(false);
-    expect(dragState(0, -200).dismiss).toBe(false);
+  test("left swipes dismiss past 48px", () => {
+    expect(dragState(-TOAST_DISMISS_PX).dismiss).toBe(false);
+    expect(dragState(-(TOAST_DISMISS_PX + 1)).dismiss).toBe(true);
+    expect(dragState(-40)).toMatchObject({ dx: -40, away: 40 });
   });
 
-  test("a quick flick right dismisses short of 48px, a slow or tiny one does not", () => {
-    expect(dragState(30, 0, 40).dismiss).toBe(true);
-    expect(dragState(30, 0, 400).dismiss).toBe(false);
-    expect(dragState(TOAST_FLICK_PX - 1, 0, 5).dismiss).toBe(false);
-    expect(dragState(-30, 0, 40).dismiss).toBe(false);
+  test("a fast left flick dismisses", () => {
+    expect(dragState(-30, 40).dismiss).toBe(true);
+    expect(dragState(-30, 400).dismiss).toBe(false);
+    expect(dragState(-(TOAST_FLICK_PX - 1), 5).dismiss).toBe(false);
   });
 
-  test("right follows fully, every other way resists at a sixth", () => {
-    expect(dragState(40, 0)).toMatchObject({ dx: 40, dy: 0, away: 40 });
-    expect(dragState(-60, 0)).toMatchObject({ dx: -10, away: 0 });
-    expect(dragState(0, 60).dy).toBe(10);
-    expect(dragState(0, -60).dy).toBe(-10);
+  test("right swipes and flicks leave the toast in place", () => {
+    expect(dragState(100)).toEqual({ dx: 0, away: 0, dismiss: false });
+    expect(dragState(30, 40)).toEqual({ dx: 0, away: 0, dismiss: false });
   });
 
-  test("in the left corner the card swipes left instead", () => {
-    expect(dragState(-(TOAST_DISMISS_PX + 1), 0, Number.POSITIVE_INFINITY, -1).dismiss).toBe(true);
-    expect(dragState(TOAST_DISMISS_PX + 1, 0, Number.POSITIVE_INFINITY, -1).dismiss).toBe(false);
-    expect(dragState(-30, 0, 40, -1).dismiss).toBe(true);
-    expect(dragState(-40, 0, Number.POSITIVE_INFINITY, -1)).toMatchObject({ dx: -40, away: 40 });
-    expect(dragState(60, 0, Number.POSITIVE_INFINITY, -1)).toMatchObject({ dx: 10, away: 0 });
+  test("no horizontal travel leaves the toast in place", () => {
+    expect(dragState(0, 5)).toEqual({ dx: 0, away: 0, dismiss: false });
+    expect(isClick(0, 60)).toBe(false);
   });
 
   test("the card fades as it travels but never below a fifth", () => {

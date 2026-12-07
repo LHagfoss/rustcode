@@ -1,7 +1,7 @@
 /**
  * Settings › Machines › Map: the machines and how this computer reaches each one, drawn as a graph
- * (`ui/machinesMapLayout.ts` builds and lays it out). Selecting a node shows that machine's list row
- * under the map, with the same actions the list has.
+ * (`ui/machinesMapLayout.ts` builds and lays it out). Pressing a node calls `onSelect`: the page opens
+ * a paired machine's settings, and shows a machine only seen by another as its list row under the map.
  */
 
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -191,7 +191,7 @@ export function MachinesMap({
               const box = layout.machines.get(node.id);
               if (!box) return null;
               const name = machineName(node.machine);
-              const status = machineStatus(node.machine);
+              const status = machineStatus(node.machine, Date.now());
               return (
                 <Node
                   key={node.id}
@@ -324,9 +324,9 @@ function Node({
       aria-pressed={selected}
       onClick={onClick}
       className={cx(
-        "absolute flex items-center gap-2 rounded-lg border bg-surface-2 px-3 text-left transition-opacity hover:bg-fill",
-        dashed ? "border-dashed border-border" : "border-border",
-        selected && "border-accent ring-2 ring-accent/20",
+        "absolute flex items-center gap-2 rounded-xl bg-surface-2 px-3 text-left transition-opacity hover:bg-fill",
+        dashed ? "border border-dashed border-border-strong" : "shadow-1",
+        selected && "ring-2 ring-accent/40",
         dimmed && "opacity-30",
       )}
       style={{ left: box.x, top: box.y, width: box.w, height: box.h }}

@@ -110,6 +110,17 @@ describe("shorthand catalog", () => {
     const heat = expandShorthand(":: heatmap\nday | 0h | 6h\nMon | 3 | 12");
     expect(heat).toContain('style="--rc-heat:52%">12</td>');
     expect(heat).toContain('style="--rc-heat:6%">3</td>');
+    const inlineCompare = expandShorthand(":: compare Feature | A | B\nStreaming | yes | partial slow");
+    expect(inlineCompare).toBe(
+      '<table class="rc-table rc-compare"><thead><tr><th>Feature</th><th>A</th><th>B</th></tr></thead><tbody>' +
+        '<tr><td><b>Streaming</b></td><td><span class="rc-mark rc-ok" aria-label="yes">✓</span></td><td><span class="rc-mark rc-warn" aria-label="partial">◐</span> <span class="rc-muted">slow</span></td></tr>' +
+        "</tbody></table>",
+    );
+    const inlineHeat = expandShorthand(":: heatmap day | 0h | 6h\nMon | 3 | 12");
+    expect(inlineHeat).toContain(
+      '<thead><tr><th>day</th><th class="rc-num">0h</th><th class="rc-num">6h</th></tr></thead>',
+    );
+    expect(inlineHeat).not.toContain("<h3>");
     expect(expandShorthand(":: timeline\n- 10:02 | Deploy | started {info}")).toBe(
       '<ol class="rc-steps rc-timeline"><li class="rc-step rc-info"><span class="rc-time">10:02</span><b>Deploy</b><p>started</p></li></ol>',
     );
@@ -118,6 +129,23 @@ describe("shorthand catalog", () => {
     ).toBe(
       '<div class="rc-findings"><div class="rc-finding" data-severity="high"><div><code>a.ts:21</code> · Codex</div><p>The limiter runs late.</p><p class="rc-finding-note rc-ok">Fixed</p></div></div>',
     );
+    const review = expandShorthand(
+      [
+        ":: findings",
+        "- Low | `b.ts:4` · Gemini | Flaky timer.",
+        "- High | `a.ts:21` · Codex | The limiter runs **late**.",
+        "- Medium | `c.ts:9` | Shared bucket. | Set aside: by design",
+        "- High | `d.ts:1` | Done already. | Fixed {ok}",
+      ].join("\n"),
+    );
+    expect(review).toContain(
+      '<div class="rc-finding-fix"><button class="rc-chip" data-rc-send="Fix this finding: a.ts:21 — The limiter runs late.">Fix</button></div>',
+    );
+    expect(review.match(/>Fix<\/button>/g)).toHaveLength(2);
+    expect(review).toContain(
+      'data-rc-send="Fix these open findings:\n- high · a.ts:21: The limiter runs late.\n- low · b.ts:4: Flaky timer.">Fix all open</button>',
+    );
+    expect(expandShorthand(":: findings\n- High | `a.ts:1` | One.")).not.toContain("Fix all open");
     expect(expandShorthand(":: files\n- src/a.ts | +12 -3 | new")).toContain(
       '<span><span class="rc-add">+12</span> <span class="rc-del">−3</span></span>',
     );
@@ -152,6 +180,55 @@ describe("shorthand catalog", () => {
     expect(expandShorthand(":: tab One\n:: p First")).toContain('data-rc-tab="t1-0">One</button></div>');
   });
 
+  test("adjacent :: tab blocks separated by :: end stay in one tab set", () => {
+    const out = expandShorthand(
+      [
+        ":: tab How DSH Works",
+        ":: p First",
+        ":: end",
+        "",
+        ":: tab DSH vs RustCode",
+        ":: p Second",
+        ":: end",
+        "",
+        ":: tab What To Add",
+        ":: p Third",
+        ":: end",
+        "",
+        ":: p After",
+      ].join("\n"),
+    );
+    expect(out).toBe(
+      [
+        '<div class="rc-tabs"><div role="tablist"><button role="tab" data-rc-tab="t1-0">How DSH Works</button><button role="tab" data-rc-tab="t1-1">DSH vs RustCode</button><button role="tab" data-rc-tab="t1-2">What To Add</button></div>',
+        '<section data-rc-panel="t1-0">',
+        "<p>First</p>",
+        "</section>",
+        '<section data-rc-panel="t1-1">',
+        "<p>Second</p>",
+        "</section>",
+        '<section data-rc-panel="t1-2">',
+        "<p>Third</p>",
+        "</section></div>",
+        "",
+        "<p>After</p>",
+      ].join("\n"),
+    );
+    const separate = expandShorthand(
+      [
+        ":: tab One",
+        ":: p First",
+        ":: end",
+        "",
+        ":: h Next section",
+        ":: tab Two",
+        ":: p Second",
+        ":: end",
+      ].join("\n"),
+    );
+    expect(separate.match(/class="rc-tabs"/g)).toHaveLength(2);
+  });
+
   test("a form sends its message with its named fields", () => {
     const out = expandShorthand(
       ":: form Apply these filters | Apply\n- select range | Range | 7d, *30d, 90d\n- choice kind | Kind | all, failed\n- check flaky | Only flaky | on\n- range n | Threshold | 0-100 = 40\n- text q | Filter | name",
@@ -162,15 +239,39 @@ describe("shorthand catalog", () => {
     expect(out).toContain('<input type="checkbox" name="flaky" checked>');
     expect(out).toContain('min="0" max="100" value="40" data-rc-out><output class="rc-num">40</output>');
     expect(out).toContain('type="text" name="q" placeholder="name"');
-    expect(out).toContain("<button data-primary>Apply</button></div></form>");
-    expect(out).toContain('<div class="rc-choice">');
+    expect(out).toContain('data-primary data-rc-send="Apply these filters">Apply</button>');
+    expect(out).toContain('<button type="button" data-rc-draft>Add to draft</button>');
+    expect(out).toContain(
+      '<option value="" data-rc-other>Other…</option></select><input type="text" name="range" data-rc-other-text hidden disabled',
+    );
+    expect(out).toContain(
+      '<span>failed</span></label><label class="rc-other"><input type="radio" name="kind" value="" data-rc-other',
+    );
+    expect(out).toContain(
+      'data-rc-other-text placeholder="Your answer" aria-label="Kind — Other"></label></div></div>',
+    );
+    expect(out).not.toContain("(other)");
+    expect(out).toContain('<div class="rc-choice" role="radiogroup"');
+  });
+
+  test("a multi-select preselects every starred option and offers Other", () => {
+    const out = expandShorthand(":: form Go | Start\n- multi teams | Teams | *Core, Release, *Infra");
+    expect(out).toContain('<input type="checkbox" name="teams" value="Core" checked>');
+    expect(out).toContain('<input type="checkbox" name="teams" value="Release">');
+    expect(out).toContain('<input type="checkbox" name="teams" value="Infra" checked>');
+    expect(out).toContain(
+      '<span>Infra</span></label><label class="rc-other"><input type="checkbox" name="teams" value="" data-rc-other',
+    );
+    expect(out).toContain(
+      'data-rc-other-text placeholder="Other" aria-label="Teams — Other"></label></div></div>',
+    );
   });
 
   test("a choice with long options is a list and keeps commas inside parentheses", () => {
     const out = expandShorthand(
       ":: form Go | Start\n- choice who | Who | *delegate waves (faster, more usage), only this thread (the default)",
     );
-    expect(out).toContain('<div class="rc-choice rc-choice-list">');
+    expect(out).toContain('<div class="rc-choice rc-choice-list" role="radiogroup"');
     expect(out).toContain('value="delegate waves (faster, more usage)" checked>');
     expect(out).toContain('value="only this thread (the default)">');
   });
@@ -178,6 +279,62 @@ describe("shorthand catalog", () => {
   test("details fold a list or a paragraph", () => {
     expect(expandShorthand(":: details Caveats | 2\nThe numbers are from CI only.")).toBe(
       '<details class="rc-details"><summary><span>Caveats</span><span class="rc-muted">2</span></summary><p>The numbers are from CI only.</p></details>',
+    );
+  });
+
+  test("details keep immediately following HTML, sources and :: end blocks inside the fold", () => {
+    const htmlSources = expandShorthand(
+      [
+        ":: details Kilder",
+        '<ol class="rc-sources">',
+        '<li><a href="https://www.shopify.com/no/pricing">Shopify</a></li>',
+        "</ol>",
+        "",
+        ":: p After",
+      ].join("\n"),
+    );
+    expect(htmlSources).toBe(
+      [
+        '<details class="rc-details"><summary><span>Kilder</span></summary>',
+        '<ol class="rc-sources">',
+        '<li><a href="https://www.shopify.com/no/pricing">Shopify</a></li>',
+        "</ol>",
+        "</details>",
+        "",
+        "<p>After</p>",
+      ].join("\n"),
+    );
+
+    const blankBeforeHtml = expandShorthand(
+      [":: details Kilder", "", "<ol>", '<li><a href="https://example.com">One</a></li>', "</ol>"].join("\n"),
+    );
+    expect(blankBeforeHtml).toBe(
+      [
+        '<details class="rc-details"><summary><span>Kilder</span></summary>',
+        "<ol>",
+        '<li><a href="https://example.com">One</a></li>',
+        "</ol>",
+        "</details>",
+      ].join("\n"),
+    );
+
+    const mergedSources = expandShorthand(
+      [":: details Kilder", ":: sources", "- Docs | https://example.com/docs"].join("\n"),
+    );
+    expect(mergedSources).toBe(
+      '<details class="rc-details rc-sources"><summary>Kilder</summary><ol><li><a href="https://example.com/docs">Docs</a></li></ol></details>',
+    );
+
+    const nestedWithEnd = expandShorthand(
+      [":: details More", ":: list", "- One | detail", ":: end", ":: p Outside"].join("\n"),
+    );
+    expect(nestedWithEnd).toBe(
+      [
+        '<details class="rc-details"><summary><span>More</span></summary>',
+        '<ul class="rc-list"><li class="rc-item"><b>One</b><p>detail</p></li></ul>',
+        "</details>",
+        "<p>Outside</p>",
+      ].join("\n"),
     );
   });
 

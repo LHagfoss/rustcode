@@ -311,7 +311,7 @@ impl ClientSink for AcpClientSink {
     fn request_permission(&self, mut request: RequestPermissionRequest) -> PermissionFuture {
         request.session_id = self.clients.session_id().to_owned().into();
         let clients = self.clients.clone();
-        let waiting = crate::thread_status::waiting(clients.session_id());
+        let waiting = crate::threads::status::waiting(clients.session_id());
         // What kind of tool is asking and what each option means, never the
         // call's title or arguments, which can hold a command or a path.
         let tool_kind = request
@@ -334,7 +334,7 @@ impl ClientSink for AcpClientSink {
             let _waiting = waiting;
             let started = std::time::Instant::now();
             let asked = chrono::Utc::now();
-            let answer = clients.request_approval(request).await;
+            let answer = clients.approve_tool(request).await;
             let decision = match &answer {
                 Ok(response) => match &response.outcome {
                     RequestPermissionOutcome::Selected(selected) => option_kinds
@@ -420,15 +420,16 @@ pub(crate) async fn new_session(
     // The name the thread was made with, from the app that made it (issue 3524).
     crate::sessions::save_requested_title(&session_id, request.meta.as_ref());
     // The thread that started this one, kept in its metadata so a pruned link
-    // cannot turn it into a top-level thread (`thread_parent.rs`).
-    if let Some((parent, relationship)) = crate::thread_parent::requested(request.meta.as_ref()) {
-        crate::thread_parent::record(&session_id, &parent, relationship);
+    // cannot turn it into a top-level thread (`threads/parent.rs`).
+    if let Some((parent, relationship)) = crate::threads::parent::requested(request.meta.as_ref()) {
+        crate::threads::parent::record(&session_id, &parent, relationship);
     }
     // A scheduled job's run: its thread lives in the job's view, not the list.
     if let Some(job) = crate::sessions::requested_scheduled_job(request.meta.as_ref()) {
         crate::sessions::save_session_scheduled_job(&session_id, &job);
     }
     let mut record = store::HarnessRecord::new(&resolved.id, cwd.clone());
+    record.title = crate::sessions::load_session_title(&session_id);
     record.account = account.as_ref().map(|account| account.id.clone());
     record.model = model;
     record.effort = effort;
@@ -524,12 +525,19 @@ async fn set_launch(
     ask_user: bool,
     defer_tools: bool,
 ) -> bool {
+    crate::workflow::checkpoint::register(&session.id, session.question_asker());
     let channel = launch.is_some()
         && crate::orchestration::tool_socket::set_questions(&session.id, session.question_asker())
             .await;
     crate::orchestration::tool_socket::set_secret_workspace(&session.id, session.cwd.clone()).await;
     let ask_user = ask_user && channel;
-    let launch = launch.map(|launch| launch.with_ask_user(ask_user).with_defer_tools(defer_tools));
+    let cli_only = crate::orchestration::uses_cli_only();
+    let launch = launch.map(|launch| {
+        launch
+            .with_ask_user(ask_user)
+            .with_defer_tools(defer_tools)
+            .with_cli_only(cli_only)
+    });
     let attached = launch.is_some();
     session.set_orchestrator(launch);
     attached
@@ -748,7 +756,7 @@ fn switch_origin(
 
 /// A handoff must read the transcript independently of listing/resume filters.
 /// Refuse a damaged file before changing the harness record or closing a thread.
-fn handoff_history(
+pub(super) fn handoff_history(
     session_id: &str,
 ) -> Result<Vec<rustcode_core::ChatMessage>, agent_client_protocol::Error> {
     crate::sessions::flush_history();
@@ -767,7 +775,7 @@ fn handoff_history(
 
 /// Why a thread cannot change harness or account now: its turn is running.
 fn switch_refusal(session_id: &str) -> Option<&'static str> {
-    crate::thread_status::is_running(session_id)
+    crate::threads::status::is_running(session_id)
         .then_some("stop the running turn before switching harness")
 }
 
@@ -792,12 +800,6 @@ pub(crate) async fn switch(
     let session_id = request.session_id.clone();
     let reason = request.reason.clone();
     let to = request.harness.trim().to_owned();
-    if to == harness::BUILTIN_ID {
-        return Err(failure(
-            "RustCode cannot take over a thread from another harness yet; start a new thread on it"
-                .to_owned(),
-        ));
-    }
     if let Some(reason) = switch_refusal(&session_id) {
         return Err(failure(reason.to_owned()));
     }
@@ -1082,7 +1084,7 @@ mod tests {
         let id = "switch-refusal-test";
         assert_eq!(switch_refusal(id), None);
         {
-            let _turn = crate::thread_status::turn(id);
+            let _turn = crate::threads::status::turn(id);
             assert_eq!(
                 switch_refusal(id),
                 Some("stop the running turn before switching harness")

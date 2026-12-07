@@ -45,6 +45,10 @@ pub enum RouteKind {
     /// connection (`crate::tunnel`): works with any host this computer signs
     /// in to, the gateway there listening on its own loopback only.
     Ssh,
+    /// `rustcode-relay://host:port`, a relay the machine is registered with
+    /// (ADR 0013): dialled with the machine's TLS pin and this install's
+    /// device key, so the relay carries bytes it cannot read.
+    Relay,
 }
 
 impl RouteKind {
@@ -55,6 +59,7 @@ impl RouteKind {
             Self::Tailscale => "tailscale",
             Self::Public => "public",
             Self::Ssh => "ssh",
+            Self::Relay => "relay",
         }
     }
 
@@ -64,7 +69,7 @@ impl RouteKind {
     /// a public address never does, and an address nothing is known about is
     /// a public one. SSH is a tunnel of its own.
     pub fn is_encrypted(self) -> bool {
-        matches!(self, Self::Vpn | Self::Tailscale | Self::Ssh)
+        matches!(self, Self::Vpn | Self::Tailscale | Self::Ssh | Self::Relay)
     }
 
     /// The race order: LAN first, then an overlay, then SSH (a process and a
@@ -74,7 +79,8 @@ impl RouteKind {
             Self::Lan => 0,
             Self::Vpn | Self::Tailscale => 1,
             Self::Ssh => 2,
-            Self::Public => 3,
+            Self::Relay => 3,
+            Self::Public => 4,
         }
     }
 }
@@ -215,6 +221,7 @@ impl Route {
     pub fn may_send_secrets(&self) -> bool {
         match self.kind {
             RouteKind::Ssh => self.ssh.is_some(),
+            RouteKind::Relay => crate::relay::route_target(&self.address).is_some(),
             _ => may_send_secrets(&self.address),
         }
     }
@@ -249,6 +256,7 @@ impl Route {
         let provider = provider.and_then(OverlayProvider::from_wire);
         match kind {
             "lan" => Self::with_kind(RouteKind::Lan, address),
+            "relay" => Self::with_kind(RouteKind::Relay, address),
             // `vpn` is what a gateway before the overlay kind reported.
             "overlay" | "vpn" => {
                 let provider = provider.or_else(|| match classify_address(&address) {
@@ -292,6 +300,7 @@ impl Route {
             None if self.kind == RouteKind::Tailscale => "Tailscale".to_owned(),
             None if self.kind == RouteKind::Vpn => "the VPN".to_owned(),
             None if self.kind == RouteKind::Ssh => "SSH".to_owned(),
+            None if self.kind == RouteKind::Relay => "the relay".to_owned(),
             None if self.is_tls() => "the public address".to_owned(),
             None => "the LAN".to_owned(),
         }
@@ -701,6 +710,9 @@ fn find_machine<'a>(machines: &'a mut [Machine], host_id: &str) -> Result<&'a mu
         .ok_or_else(|| anyhow::anyhow!("no saved machine has host id {host_id}"))
 }
 
+/// How far ahead of this computer's clock a fleet rename time may be.
+pub const MAX_CLOCK_SKEW_MINUTES: i64 = 5;
+
 /// The saved machines, loaded once and written through.
 #[derive(Debug)]
 pub struct MachineRegistry {
@@ -965,7 +977,8 @@ impl MachineRegistry {
         })
     }
 
-    /// Rename a machine, now. A blank name clears it, so the reported name is
+    /// Rename a machine, now. The stamp is after any it already has, so a
+    /// rename always wins over one a clock that is ahead made. A blank name clears it, so the reported name is
     /// shown again. The rename is stamped, so the machine sync carries it
     /// to the machine and the rest of the fleet; pairing again keeps it.
     pub fn set_display_name(&mut self, host_id: &str, display_name: Option<&str>) -> Result<()> {
@@ -991,7 +1004,10 @@ impl MachineRegistry {
                 bail!("no saved machine has host id {host_id}");
             };
             machine.display_name = display_name;
-            machine.name_updated_at = Some(now);
+            let after_known = machine
+                .name_updated_at
+                .map(|known| known + chrono::Duration::milliseconds(1));
+            machine.name_updated_at = Some(after_known.map_or(now, |after| after.max(now)));
             Ok(())
         })
     }
@@ -1006,6 +1022,20 @@ impl MachineRegistry {
         name: &str,
         updated_at: DateTime<Utc>,
     ) -> Result<bool> {
+        self.apply_fleet_name_at(host_id, name, updated_at, Utc::now())
+    }
+
+    /// [`Self::apply_fleet_name`] at a given time. A stamp more than
+    /// [`MAX_CLOCK_SKEW_MINUTES`] ahead of `now` is taken as that far ahead,
+    /// so a computer whose clock is ahead cannot pin a name.
+    pub fn apply_fleet_name_at(
+        &mut self,
+        host_id: &str,
+        name: &str,
+        updated_at: DateTime<Utc>,
+        now: DateTime<Utc>,
+    ) -> Result<bool> {
+        let updated_at = updated_at.min(now + chrono::Duration::minutes(MAX_CLOCK_SKEW_MINUTES));
         let name = name.trim().to_owned();
         if name.is_empty() {
             return Ok(false);
@@ -2293,6 +2323,31 @@ mod tests {
                 .unwrap()
         );
         assert_eq!(store.machines().len(), 1);
+    }
+
+    #[test]
+    fn a_rename_from_a_clock_that_is_ahead_is_bounded_and_the_next_rename_wins() {
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let mut store = load(dir.path());
+        store
+            .insert(machine("gw-a", "studio.local", "10.0.0.2:17879"))
+            .unwrap();
+        let ten_years = minutes(10 * 365 * 24 * 60);
+        assert!(
+            store
+                .apply_fleet_name_at("gw-a", "Wrong", ten_years, minutes(10))
+                .unwrap()
+        );
+        assert_eq!(
+            store.machines()[0].name_updated_at,
+            Some(minutes(10 + MAX_CLOCK_SKEW_MINUTES))
+        );
+        store
+            .set_display_name_at("gw-a", Some("Right"), minutes(11))
+            .unwrap();
+        let renamed = store.machines()[0].name_updated_at.unwrap();
+        assert!(renamed > minutes(10 + MAX_CLOCK_SKEW_MINUTES));
+        assert_eq!(store.machines()[0].display(), "Right");
     }
 
     #[test]

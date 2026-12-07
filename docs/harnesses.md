@@ -95,6 +95,9 @@ All methods are on the client's existing `rustcode --acp` connection.
     "installed": true,          // command resolves on PATH
     "version": "0.162.1",       // when cheaply known
     "auth": "ok" | "needs_login" | "unknown",
+    // How the default login is billed, from its sign-in file: a claude.ai or
+    // ChatGPT sign-in is "subscription" (not billed per token), an API key "api"
+    "billing": "subscription" | "api" | "unknown",
     "login_command": ["codex", "login"],   // run in a terminal by the client
     "install_hint": "brew install codex",
     "capabilities": { /* see above */ },
@@ -106,7 +109,8 @@ All methods are on the client's existing `rustcode --acp` connection.
     "accounts": [{              // named logins of this harness; [] for most
       "id": "paral-2", "name": "Paral 2",
       "config_dir": "~/.claude-paral-2", "auth": "ok" | "needs_login" | "unknown",
-      "own_dir": false          // true for the Mac's own login, ~/.claude or ~/.codex
+      "own_dir": false,         // true for the Mac's own login, ~/.claude or ~/.codex
+      "billing": "subscription" | "api" | "unknown"   // as above, for this login
     }],
     // How a client adds and signs in a named login, from the engine; null for
     // a harness without named logins (Claude Code and Codex have them).
@@ -252,6 +256,11 @@ starts where the user last left that harness. It never changes which harness
 new threads start on; that stays `[harness_defaults].harness`. A known
 harness without an entry gets one with `enabled = false` (as it was);
 `rustcode` gets an entry of its own. An unknown harness is `invalid_params`.
+
+Claude Code threads with RustCode tools enabled can use `ask_user_question`
+when Claude Code omits `AskUserQuestion`. The MCP tool and the thread-scoped
+`rc tools call ask_user_question` command both open the existing question
+card and return the user's answer to the agent.
 
 ### Named accounts (Claude Code and Codex)
 
@@ -557,8 +566,9 @@ What each part does for an external thread:
   input itself, so RustCode writes nothing into that pipe — the child's stdin
   is the ACP channel, and a raw stream-json line there would break it. An
   agent that advertises no steering waits for the next turn instead (Gemini
-  CLI, OpenCode, and `pi-acp` 0.0.34, which queues a prompt sent mid-turn
-  behind the running one even though Pi itself has steering modes). The same
+  CLI and OpenCode). RustCode adds the steering extension to its pinned
+  `pi-acp` adapter at launch and forwards live input through Pi’s native
+  `steer` RPC. The same
   wait applies to the built-in harness for a message with pictures, and to it
   alone while an approval or a question waits on the user: it reads a steer
   between steps only, where Codex and an ACP agent take one with the card up.
@@ -602,7 +612,7 @@ harness delivers it, because adapters differ:
   audio and other binary blocks are left out.
 
 `read_session` still gives a thread's turns without tool output, and the
-search index (`thread_index.rs`) still indexes only user and assistant
+search index (`threads/index.rs`) still indexes only user and assistant
 messages, so neither grows with this.
 
 ## Switching a thread's harness
@@ -611,14 +621,25 @@ messages, so neither grows with this.
 → `{ "configOptions", "_meta" }` moves a thread to another external harness
 (`harness/handoff.rs`). The old harness
 stops; `harness.json` names the new one, without a native session, with
-`handoff_from` set. Its first prompt carries the conversation so far, newest
-back to about 16k tokens (tool results cut short), as
+`handoff_from` set. Its first prompt carries the conversation so far: the
+user's first message (cut to 4 KB) and the latest compaction summary always,
+then the rest newest first back to about 16k tokens (tool results cut short).
+When messages are left out it names `rc threads path <id>`, whose
+`history.json` holds the whole conversation. The context goes as
 `<context>…</context>\n\nUser message:\n` before the user's text; then
 `handoff_from` clears. The history gets a `handoff` message, which replays as
 an `agent_message_chunk` with `_meta.rustcode.kind == "handoff"` (`from`,
 `to`, `model`) and is never sent to a model; the app draws it as a divider.
-A built-in RustCode thread can move to an external harness; moving one to
-RustCode is not supported yet. A running turn must stop first. In the app,
+A built-in RustCode thread can move to an external harness, and an external
+thread can move to RustCode (`acp/switch_to_builtin.rs`): its harness stops,
+`harness.json` is removed so the thread opens as a built-in one, and the
+`handoff` message carries the same `<context>` preamble in a `context` field.
+Built-in requests then start at that message: the earlier external
+transcript stays in `history.json` for display, but its display-only tool
+calls are never replayed as provider messages; the preamble goes once,
+ahead of the first user message after the switch
+(`harness/handoff/builtin.rs`). The app opens the thread again after the
+switch. A running turn must stop first. In the app,
 the composer's model picker › Harness switches an open thread.
 
 ## Compaction
@@ -627,22 +648,20 @@ Each harness compacts its own context with its own command; the desktop app
 decides when to ask, but it never writes the summary itself. `/compact` on its
 own asks for a compaction now: the Codex adapter calls Codex's `thread/compact/start`
 instead of sending the text to the model, and an ACP harness (Claude Code,
-OpenCode) gets `/compact` as its prompt and runs its own command. Codex's
-`contextCompaction` item, whether asked for or automatic mid-turn, becomes
-the engine's compaction card (`_meta.rustcode.kind = "compaction"`), which
-the desktop app shows as one quiet "Context compacted" row. The context
-panel has *Compact now*, which sends `/compact`.
+OpenCode, Pi) gets `/compact` as its prompt and runs its own command. The
+context panel has *Compact now*, which sends `/compact`.
 
-A compaction shows while it runs, not only after (#3251). The same chunk
-carries `_meta.rustcode.phase`: `started` ("Compacting context…") when the
-summarizer begins, then `completed` (the card; the default when a harness sends
-no phase) or `failed` with the reason as its text. The desktop app draws one
-row for it and the card or the failure takes that row's place. The built-in
-harness sends `started` for `/compact` and for its automatic compaction, and
-`failed` when a summary ends without compacting; Codex's `item/started`
-`contextCompaction` is `started`. No start notice from Claude Code or another ACP agent is mapped (their
-adapters send none that RustCode reads), so for them the row comes from the
-app's own `/compact`, shown the moment the app sends it.
+RustCode, Codex, Claude Code and Pi report compaction through the same desktop
+transcript row. It says "Compacting context…" while the harness runs and is
+replaced by the result. Pi keeps the generated summary in its own context.
+A completed compaction still appears after reopening the thread.
+
+The ACP update uses `_meta.rustcode.kind = "compaction"` and
+`_meta.rustcode.phase` of `started`, `completed`, `failed` or `skipped`.
+For a terminal failure or no-op, the text gives the reason. A client can
+also read the chunk's text directly. For other harnesses that do not report
+these events, RustCode's own auto-compaction still uses the context gauge to
+confirm that context shrank.
 
 The desktop app can also decide to compact on its own (#3170): after a turn
 above its size threshold, and in the minute after a prompt cache is due to
@@ -839,6 +858,36 @@ Add a scenario there for a regression that crosses the engine and a harness
 process; the in-process fake in `harness/acp_child_tests.rs` stays the place
 for adapter details.
 
+### Replay fixtures
+
+`harness/replay_tests.rs` replays each file in
+`rustcode/engine/src/fixtures/harness/` into a thread's transcript and checks
+the history it records against the file's last line. A fixture is JSONL, one
+frame per line:
+
+- a header, `{"adapter", "recorded", "source"}`
+- `{"dir": "client", "method": "session/prompt" | "session/cancel", "params"}`
+- `{"dir": "agent", "method": "session/update" | "session/request_permission", "params"}`
+- `{"dir": "agent", "response": "session/prompt", "result"}`, which ends the turn
+- `{"expect": [...], "permissions": n}`: per message its `role` and, where it
+  matters, `contains`, `calls`, `tool`, `success`, `pending`, `exit_code`,
+  `error_kind` and `command`
+
+The fixtures for `claude-agent-acp` and Pi are written by hand from the shapes
+this page and `harness/transcript.rs` describe (`"recorded": false`). To
+replace one with a recording, or to refresh it after an adapter upgrade:
+
+1. Turn on *Harness messages* (Settings › Diagnostics › Record request
+   bodies) and run the scenario
+   on that harness in a scratch project: a reply, a shell command, a file
+   edit with its approval, and a cancelled turn.
+2. Export the thread's frames in order:
+   `rc data query "SELECT direction, method, payload_json FROM harness_rpc_messages WHERE thread_id = '<id>' ORDER BY id"`.
+3. Rewrite them as fixture lines, replacing every path, id, prompt and output
+   with neutral text: the test refuses home paths, tokens and email
+   addresses. Keep the keys, kinds, statuses and `_meta` exactly as sent.
+4. Set `"recorded": true` with the adapter's version, and update `expect`.
+
 ## MCP servers and skills
 
 A thread on an external harness runs with the workspace's MCP servers: the
@@ -871,6 +920,11 @@ turn. A Claude Code thread is told only about the roots RustCode owns: it loads
 its own `.claude/skills` roots with its own Skill tool, so those are never
 named to it, but a skill of those roots that is turned off in RustCode is named
 as turned off, and with nothing to name it gets no note at all.
+
+When the thread's project has saved memory facts, the note ends with one more
+line (at most 240 bytes): how many facts there are and that `recall_memory`,
+`remember` and `forget_memory` on the `rustcode` MCP server read and change
+them ([orchestrator.md](orchestrator.md)). Fact bodies are never put there.
 
 How the note reaches each harness:
 
@@ -911,3 +965,14 @@ transport, with [`agent --version`](https://cursor.com/docs/cli/installation)
 for detection. `agent login` signs in. The documented status command's output
 contract has not been verified, so sign-in status remains unknown until an ACP
 check succeeds. This integration does not use the Cursor SDK.
+
+## Thread to-dos
+
+| Harness | Read from outside the agent | Replace from outside the agent |
+| --- | --- | --- |
+| RustCode | The thread's saved to-dos | Yes. Replacements update the same list that `todo_write` edits. |
+| Codex | Latest recorded ACP plan from Codex's plan updates | Read-only. Codex owns the plan it updates with `update_plan`. |
+| Claude Code | Latest recorded ACP plan, if the adapter reports one | Read-only. Claude Code owns its `TodoWrite` list. |
+| Gemini CLI, OpenCode, Pi, and other ACP harnesses | Latest recorded ACP plan, if the adapter reports one | Read-only. ACP does not expose a plan replacement request for these harnesses. |
+
+An external harness that has reported no plan returns an empty list.

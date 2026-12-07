@@ -20,6 +20,7 @@ import {
   useShortcutHint,
 } from "../state/store";
 import { Settings as Gear, PanelLeft, Search } from "./icons";
+import { useCardOverHeader } from "./PanelToggle";
 import { Cluster, ClusterButton, cx } from "./primitives";
 import { TITLEBAR_HEIGHT, useLightsInset } from "./Titlebar";
 import { onTitleRowDoubleClick, windowControlsInset } from "./WindowControls";
@@ -60,7 +61,7 @@ export const HEADER_HEIGHT = TITLEBAR_HEIGHT;
 export function SidebarCluster() {
   const toggleKey = useShortcutHint("toggle-sidebar");
   return (
-    <Cluster>
+    <Cluster className="rc-cluster-in">
       <ClusterButton label="Show sidebar" tooltip={`Show sidebar (${toggleKey})`} onClick={toggleSidebar}>
         <PanelLeft size={14} />
       </ClusterButton>
@@ -82,7 +83,7 @@ export function ViewHeader({ title, children }: { title?: ReactNode; children?: 
     <header
       data-tauri-drag-region
       onDoubleClick={maximizes ? onTitleRowDoubleClick : undefined}
-      className={cx("flex shrink-0 items-center gap-2 pr-2", !sidebarHidden && "pl-4")}
+      className={cx("rc-header-inset flex shrink-0 items-center gap-2 pr-4", !sidebarHidden && "pl-4")}
       style={{
         height: HEADER_HEIGHT,
         ...(sidebarHidden ? { paddingLeft: lightsInset } : null),
@@ -116,7 +117,9 @@ export function MainHeader({
 }) {
   const sidebarHidden = useApp((s) => s.sidebarHidden);
   const lightsInset = useLightsInset();
-  const controlsInset = windowControlsInset(appPlatform());
+  const panelOpen = useApp((s) => !!s.panel);
+  const cardOverHeader = useCardOverHeader();
+  const controlsInset = panelOpen && cardOverHeader ? 0 : windowControlsInset(appPlatform());
   const underLights = lights || sidebarHidden;
   // A double-click on the title row maximizes on Windows, which has no native title bar to do
   // it; macOS gets it from the window's own title bar, and Linux has native decorations.
@@ -127,14 +130,14 @@ export function MainHeader({
       onDoubleClick={maximizes ? onTitleRowDoubleClick : undefined}
       className={cx(
         // Glass over the content, which scrolls under it (docs/design.md, Header).
-        "rc-header-glass absolute inset-x-0 top-0 z-10 flex items-center gap-2 pr-2",
+        "rc-header-glass rc-header-inset absolute inset-x-0 top-0 z-10 flex items-center gap-2 pr-2",
         !underLights && "pl-2",
         className,
       )}
       style={{
         height: HEADER_HEIGHT,
         ...(underLights ? { paddingLeft: lightsInset } : null),
-        paddingRight: controlsInset || "calc(0.5rem + var(--rc-panel-room, 0px))",
+        ...(controlsInset ? { paddingRight: controlsInset } : null),
       }}
     >
       {sidebarHidden && !lights && <SidebarCluster />}

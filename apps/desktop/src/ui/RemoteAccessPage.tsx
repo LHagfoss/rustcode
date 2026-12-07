@@ -15,7 +15,6 @@ import {
   connectionRouteLabel,
   connectionRouteTone,
   distinctConnectionRoutes,
-  heldBackReason,
   type RemoteOffer,
   type RemotePairing,
   type RemoteRefusedConnection,
@@ -23,14 +22,7 @@ import {
 } from "../acp/remote";
 import { encodeQr } from "../lib/qr";
 import { deviceLabel, lastSeenLabel } from "../state/connectRequests";
-import {
-  gatewayLine,
-  installServer,
-  refreshMachines,
-  refreshServerService,
-  serverLine,
-  useMachines,
-} from "../state/machines";
+import { installServer, refreshMachines, refreshServerService, useMachines } from "../state/machines";
 import { expiredCodeCopy, refusalAgo, refusalCopy } from "../state/refusals";
 import {
   dismissRemoteChallenge,
@@ -40,13 +32,14 @@ import {
   tickRemotePairing,
 } from "../state/remoteAccess";
 import { remainingPairingSeconds } from "../state/remotePairing";
+import { remoteSummary } from "../state/remoteSummary";
 import { askConfirm, errorText, toast, useApp } from "../state/store";
-import { connectionDirection, peerOutbound } from "./connectionDirection";
-import { Smartphone, WifiOff } from "./icons";
+import { Globe } from "./icons";
 import { copyText, cx, Spinner, Switch } from "./primitives";
 import { ConnectRequestsGroup, RevokeDeviceAction } from "./RemoteConnect";
 import { ServerProblems } from "./ServerProblems";
-import { Action, Chip, Group, Row, SettingsHeaderActions, withCode } from "./settingsKit";
+import { SettingsSubpages } from "./SettingsSubpages";
+import { Action, Chip, Group, Row, SettingsHeaderActions } from "./settingsKit";
 
 /** The page keeps itself current while it is open: pairing counts down in the engine. */
 const POLL_MS = 2500;
@@ -90,7 +83,6 @@ export function RemoteAccessPage() {
     return () => clearInterval(timer);
   }, []);
 
-  const machines = useMachines((s) => s.machines);
   const devices = remote?.devices ?? [];
   const refused = remote?.refusedConnections ?? [];
   const gateway = remote?.gateway;
@@ -102,7 +94,6 @@ export function RemoteAccessPage() {
   const pending = phonePairing.phase === "asking";
   const expired = phonePairing.phase === "expired";
   const pairingError = phonePairing.phase === "failed" ? phonePairing.error : undefined;
-  const ended = remote?.error;
 
   useEffect(() => {
     tickRemotePairing(now);
@@ -121,6 +112,24 @@ export function RemoteAccessPage() {
     }
   };
 
+  const offerInstallThen = (proceed: () => void, action: string) => {
+    const current = useMachines.getState().server;
+    const isInstalling = () => useMachines.getState().serverInstall.status === "running";
+    if (current === null) {
+      void refreshServerService().then(() => {
+        const refreshed = useMachines.getState().server;
+        if (!refreshed || refreshed.installed || isInstalling()) proceed();
+        else askInstallThenTurnOn(proceed, action);
+      });
+      return;
+    }
+    if (current.installed || isInstalling()) {
+      proceed();
+      return;
+    }
+    askInstallThenTurnOn(proceed, action);
+  };
+
   /**
    * Turning network access on also makes sure the RustCode server is
    * installed: it stays up when the app closes, so the threads that live in it
@@ -132,39 +141,34 @@ export function RemoteAccessPage() {
       void run("toggle", () => setRemoteAccess(false));
       return;
     }
-    const turnOn = () => void run("toggle", () => setRemoteAccess(true));
-    const server = useMachines.getState().server;
-    if (server === null) {
-      void refreshServerService().then(() => {
-        if (useMachines.getState().server?.installed) turnOn();
-        else askInstallThenTurnOn(turnOn);
-      });
-      return;
-    }
-    if (server.installed) {
-      turnOn();
-      return;
-    }
-    askInstallThenTurnOn(turnOn);
+    offerInstallThen(() => void run("toggle", () => setRemoteAccess(true)), "Turn on and install");
   };
 
-  const pair = () => {
+  const startPair = () => {
     void pairRemoteDevice().then(() => refresh());
   };
 
-  const sharedCount = gateway?.sessions ?? 0;
-  const status =
-    remote === null
-      ? "Checking remote access…"
-      : unavailable
-        ? "Remote access is not available on this host."
-        : ended
-          ? ended
-          : enabled
-            ? sharedCount > 0
-              ? `Sharing ${sharedCount === 1 ? "one thread" : `${sharedCount} threads`} with paired devices.`
-              : "Remote access is on for this computer. Every thread on it is listed for paired devices."
-            : "Nothing is shared from this app.";
+  /**
+   * The engine switches remote access on first when it is off; offer to install
+   * the background server on the way when it is not installed yet.
+   */
+  const pair = () => {
+    if (enabled) {
+      startPair();
+      return;
+    }
+    offerInstallThen(startPair, "Pair and install");
+  };
+
+  const summary = remoteSummary(remote, server, remoteError);
+
+  const routesSummary = server?.installed
+    ? server.running
+      ? "Server running"
+      : "Server stopped"
+    : enabled
+      ? "Gateway on"
+      : "Off";
 
   return (
     <>
@@ -174,212 +178,201 @@ export function RemoteAccessPage() {
           Pair device
         </Action>
       </SettingsHeaderActions>
-      {remoteError && (
-        <p className="mb-6 text-callout text-warning">Could not read the gateway: {remoteError}</p>
-      )}
-
-      <Group>
-        <Row
-          title="Network access"
-          subtitle="Let paired devices reach every thread on this computer."
-          hint="Starts the gateway, across all projects, not only the ones open here. Off stops remote access for this computer, including a share a terminal started; paired devices stay paired."
-          status={status}
-        >
-          <Switch
-            label="Network access"
-            checked={enabled}
-            disabled={unavailable || busy !== null || pending}
-            onChange={toggle}
-          />
-        </Row>
-        <Row
-          title="RustCode server"
-          subtitle="Keeps this computer reachable with the app closed. Starts when you log in."
-          hint="A background service that runs the remote gateway. Threads that live in it keep running; the threads this app starts still run in its own engine and end with it. Turning network access on installs it when it is not installed."
-          status={
-            <>
-              {server && !server.installed ? <span className="tabular">{serverLine(server)}</span> : null}
-              {server?.gateway.remoteEnabled || server?.gateway.running ? (
-                <span className="block">Gateway: {gatewayLine(server.gateway, server.installed)}</span>
-              ) : null}
-              <ServerProblems problems={server?.problems} />
-            </>
-          }
-        >
-          {server === null ? null : server.installed ? (
-            <Chip tone={server.running ? "ok" : "warn"}>{server.running ? "Running" : "Not running"}</Chip>
-          ) : (
-            <Action disabled={busy !== null || pending || installing} onClick={() => void installServer()}>
-              {installing ? <Spinner /> : null}
-              Install
-            </Action>
-          )}
-        </Row>
-        <Row
-          title={
-            <>
-              Gateway address
-              <Chip tone={gateway?.connected ? "ok" : enabled ? "warn" : "idle"}>
-                {gateway?.connected ? "Connected" : enabled ? "Starting" : "Off"}
-              </Chip>
-            </>
-          }
-          subtitle="What a phone on this network dials."
-          hint={withCode("The terminal's `/remote status` shows the same address.")}
-          status={
-            gateway?.advertisedAddress ? (
-              <span>
-                <span className="font-mono">{gateway.advertisedAddress}</span>
-                {gateway.connected && gateway.connectedDevices.length > 0
-                  ? ` · ${gateway.connectedDevices.length} device${gateway.connectedDevices.length === 1 ? "" : "s"} connected`
-                  : ""}
-                {gateway.loopbackOnly ? " · this computer only" : ""}
-              </span>
-            ) : enabled ? (
-              "The gateway has not announced an address yet."
-            ) : (
-              "The gateway is not running."
-            )
-          }
-        >
-          {gateway?.advertisedAddress && (
-            <Action
-              aria-label="Copy the gateway address"
-              onClick={() => void copyText(gateway.advertisedAddress!)}
-            >
-              Copy
-            </Action>
-          )}
-        </Row>
-        {(unavailable || expired) && (
-          <Row
-            title="Pair a device"
-            subtitle={
-              unavailable
-                ? "Remote access needs the remote gateway, which this host does not build."
-                : expiredCodeCopy(pairing?.lastChallengeReached, gateway?.advertisedAddress)
-            }
-          />
-        )}
-      </Group>
-
-      {phonePairing.phase === "paired" ? (
-        <Group title="Pairing">
-          <div className="flex flex-wrap items-center gap-3 px-4 py-4">
-            <Chip tone="ok">Paired</Chip>
-            <p className="m-0 min-w-0 flex-1 text-callout text-fg">
-              <span className="font-medium">{phonePairing.name}</span> can now open the shared threads.
-            </p>
-            <Action disabled={busy !== null} onClick={pair}>
-              Pair device
-            </Action>
-          </div>
-        </Group>
-      ) : (
-        (offer || pending || pairingError) && (
-          <Group title="Pairing">
-            <PairingCard
-              offer={offer}
-              pairing={pairing}
-              // The request itself can wait for the gateway: say so from the press.
-              pending={pending}
-              error={pairingError}
-              now={now}
-              expiresAt={active?.expiresAt}
-              overdue={phonePairing.phase === "asking" && now - phonePairing.askedAt > PAIR_DEADLINE_MS}
-              busy={pending}
-              onRenew={pair}
-              onStop={() => toggle(false)}
-              onDismiss={dismissRemoteChallenge}
-            />
-          </Group>
-        )
-      )}
-
-      <ConnectRequestsGroup />
-
-      {refused.length > 0 && <RefusedConnectionsGroup refused={refused} />}
-
-      <Group
-        title={`Paired devices · ${devices.length}`}
-        hint="A pairing stays until you revoke it here, so a device does not have to pair again. Revoke disconnects it at once."
-      >
-        {devices.length ? (
-          devices.map((device) => (
-            <Row
-              key={device.id}
-              title={
-                <>
-                  {device.name}
-                  <Chip tone={device.connected ? "ok" : "idle"}>
-                    {device.connected ? "Connected" : "Paired"}
-                  </Chip>
-                  {device.connected &&
-                    distinctConnectionRoutes(device.routes).map((route) => (
-                      <Chip
-                        key={`${route.localAddress}-${route.path}`}
-                        tone={connectionRouteTone(route)}
-                        title={`${device.name} connects inbound to this computer at ${route.localAddress}`}
-                      >
-                        {connectionRouteLabel(route)}
-                      </Chip>
-                    ))}
-                </>
-              }
-              subtitle={`${deviceLabel(device.kind, device.platform)} · ${lastSeenLabel(device, now)}`}
-              hint={connectionDirection(
-                peerOutbound(device.hostId, machines),
-                device.connected === true,
-                device.name,
-              )}
-            >
-              <RevokeDeviceAction device={device} />
-            </Row>
-          ))
-        ) : (
-          <Row
-            title="No devices paired yet"
-            subtitle="Scan the QR code or enter the eight-digit code on your phone to pair it."
-          />
-        )}
-      </Group>
-
-      <Group
-        title="Routes"
-        hint="Your phone tries these addresses in order and keeps using the first that answers. It learns them here, so pairing once is enough to reconnect on another network. Plain LAN traffic is authenticated but not encrypted: prefer the VPN or host name away from a trusted network."
-      >
-        {gateway?.routes && gateway.routes.length > 0 ? (
-          gateway.routes.map((route) => (
-            <Row
-              key={route.address}
-              title={
-                <>
-                  {routeLabel(route)}
-                  {route.address === gateway.advertisedAddress && <Chip tone="ok">Advertised</Chip>}
-                </>
-              }
-              subtitle={routeHint(route)}
-              status={<span className="font-mono">{route.address}</span>}
-            >
-              <Action
-                aria-label={`Copy the route ${route.address}`}
-                onClick={() => void copyText(route.address)}
+      <SettingsSubpages
+        title="Remote access"
+        pages={[
+          {
+            title: "Server & routes",
+            description: "Background server status, gateway address and network routes.",
+            icon: Globe,
+            summary: routesSummary,
+            content: (
+              <Group
+                title="Routes"
+                hint="Your phone tries these addresses in order and keeps using the first that answers. Plain LAN traffic is authenticated but not encrypted: prefer the VPN or host name."
               >
-                Copy
-              </Action>
-            </Row>
-          ))
-        ) : (
+                <Row
+                  title="RustCode server"
+                  subtitle="Keeps this computer reachable with the app closed. Starts when you log in."
+                  status={<ServerProblems problems={server?.problems} />}
+                >
+                  {server === null ? null : server.installed ? (
+                    <Chip tone={server.running ? "ok" : "warn"}>
+                      {server.running ? "Running" : "Not running"}
+                    </Chip>
+                  ) : (
+                    <Action
+                      disabled={busy !== null || pending || installing}
+                      onClick={() => void installServer()}
+                    >
+                      {installing ? <Spinner /> : null}
+                      Install
+                    </Action>
+                  )}
+                </Row>
+                <Row
+                  title="Gateway address"
+                  subtitle="What a phone on this network dials. The terminal's /remote status shows it too."
+                  status={
+                    gateway?.advertisedAddress ? (
+                      <span>
+                        <span className="font-mono">{gateway.advertisedAddress}</span>
+                        {gateway.connected && gateway.connectedDevices.length > 0
+                          ? ` · ${gateway.connectedDevices.length} device${gateway.connectedDevices.length === 1 ? "" : "s"} connected`
+                          : ""}
+                        {gateway.loopbackOnly ? " · this computer only" : ""}
+                      </span>
+                    ) : enabled ? (
+                      "The gateway has not announced an address yet."
+                    ) : (
+                      "The gateway is not running."
+                    )
+                  }
+                />
+                {gateway?.routes && gateway.routes.length > 0 ? (
+                  gateway.routes.map((route) => (
+                    <Row
+                      key={route.address}
+                      title={
+                        <>
+                          {routeLabel(route)}
+                          {route.address === gateway.advertisedAddress && <Chip tone="ok">Advertised</Chip>}
+                        </>
+                      }
+                      subtitle={routeHint(route)}
+                      status={<span className="font-mono">{route.address}</span>}
+                    >
+                      <Action
+                        aria-label={`Copy the route ${route.address}`}
+                        onClick={() => void copyText(route.address)}
+                      >
+                        Copy
+                      </Action>
+                    </Row>
+                  ))
+                ) : (
+                  <Row
+                    title="No route yet"
+                    subtitle={
+                      enabled
+                        ? "The gateway has not announced an address a phone can dial. Give it a LAN or NetBird address (docs/remote.md › Automatic address selection)."
+                        : "Pair a device to start the gateway and announce this computer's addresses."
+                    }
+                  />
+                )}
+              </Group>
+            ),
+          },
+        ]}
+      >
+        <Group title="This computer">
           <Row
-            title="No route yet"
-            subtitle={
-              enabled
-                ? "The gateway has not announced an address a phone can dial. Give it a LAN or NetBird address (docs/remote.md › Automatic address selection)."
-                : "Turn network access on to start the gateway and announce this computer's addresses."
-            }
-          />
+            title={summary.title}
+            subtitle={summary.detail}
+            badge={<Chip tone={summary.tone}>{summary.label}</Chip>}
+          >
+            {summary.address && (
+              <Action aria-label="Copy the gateway address" onClick={() => void copyText(summary.address!)}>
+                Copy address
+              </Action>
+            )}
+            {remote !== null && (
+              <Switch
+                label="Remote access"
+                checked={enabled}
+                disabled={unavailable || busy !== null || pending}
+                onChange={toggle}
+              />
+            )}
+          </Row>
+          {(unavailable || expired) && (
+            <Row
+              title={unavailable ? "Remote access is not available here" : "The pairing code expired"}
+              subtitle={
+                unavailable
+                  ? "This host does not build the remote gateway."
+                  : expiredCodeCopy(pairing?.lastChallengeReached, gateway?.advertisedAddress)
+              }
+            />
+          )}
+        </Group>
+
+        {phonePairing.phase === "paired" ? (
+          <Group title="Pairing">
+            <div className="flex flex-wrap items-center gap-3 px-4 py-4">
+              <Chip tone="ok">Paired</Chip>
+              <p className="m-0 min-w-0 flex-1 text-callout text-fg">
+                <span className="font-medium">{phonePairing.name}</span> can now open the shared threads.
+              </p>
+              <Action disabled={busy !== null} onClick={pair}>
+                Pair device
+              </Action>
+            </div>
+          </Group>
+        ) : (
+          (offer || pending || pairingError) && (
+            <Group title="Pairing">
+              <PairingCard
+                offer={offer}
+                pairing={pairing}
+                // The request itself can wait for the gateway: say so from the press.
+                pending={pending}
+                error={pairingError}
+                now={now}
+                expiresAt={active?.expiresAt}
+                overdue={phonePairing.phase === "asking" && now - phonePairing.askedAt > PAIR_DEADLINE_MS}
+                busy={pending}
+                onRenew={startPair}
+                onStop={() => toggle(false)}
+                onDismiss={dismissRemoteChallenge}
+              />
+            </Group>
+          )
         )}
-      </Group>
+
+        <ConnectRequestsGroup />
+
+        {refused.length > 0 && <RefusedConnectionsGroup refused={refused} />}
+
+        <Group
+          title={`Paired devices · ${devices.length}`}
+          hint="A pairing stays until you revoke it here, so a device does not have to pair again. Revoke disconnects it at once."
+        >
+          {devices.length ? (
+            devices.map((device) => (
+              <Row
+                key={device.id}
+                title={
+                  <>
+                    {device.name}
+                    <Chip tone={device.connected ? "ok" : "idle"}>
+                      {device.connected ? "Connected" : "Paired"}
+                    </Chip>
+                    {device.connected &&
+                      distinctConnectionRoutes(device.routes).map((route) => (
+                        <Chip
+                          key={`${route.localAddress}-${route.path}`}
+                          tone={connectionRouteTone(route)}
+                          title={`${device.name} connects inbound to this computer at ${route.localAddress}`}
+                        >
+                          {connectionRouteLabel(route)}
+                        </Chip>
+                      ))}
+                  </>
+                }
+                subtitle={`${deviceLabel(device.kind, device.platform)} · ${lastSeenLabel(device, now)}`}
+              >
+                <RevokeDeviceAction device={device} />
+              </Row>
+            ))
+          ) : (
+            <Row
+              title="No devices paired yet"
+              subtitle="Scan the QR code or enter the eight-digit code on your phone to pair it."
+            />
+          )}
+        </Group>
+      </SettingsSubpages>
     </>
   );
 }
@@ -389,14 +382,14 @@ export function RemoteAccessPage() {
  * in the words that explain it. A failed install does not stop network access:
  * the reason is a message of its own.
  */
-function askInstallThenTurnOn(turnOn: () => void) {
+function askInstallThenTurnOn(proceed: () => void, action: string) {
   askConfirm({
     title: "Install the RustCode server too?",
     message:
       "Network access lets paired devices reach this computer's threads. RustCode also installs its server as a background service: it stays up when the app closes and starts when you log in, so the threads that live in it keep running and paired devices still reach this computer. The threads this app starts itself still run in its own engine and end with it, until RustCode uses the server. Threads, settings and pairings stay as they are. Network access turns on either way.",
-    action: "Turn on and install",
+    action,
     run: () => {
-      turnOn();
+      proceed();
       void installServer();
     },
   });
@@ -462,6 +455,8 @@ function routeLabel(route: RemoteRoute): string {
       return "Host name";
     case "public":
       return "Public";
+    case "relay":
+      return "Relay";
     default:
       return "Address";
   }
@@ -481,6 +476,8 @@ function routeHint(route: RemoteRoute): string {
       return "A name that follows this computer when its address changes.";
     case "public":
       return "Reachable from the internet. Plain LAN traffic is not encrypted: avoid it.";
+    case "relay":
+      return "A relay this computer is registered with, reachable from any network. Encrypted by RustCode; the relay cannot read it.";
     default:
       return "An address the gateway reports.";
   }
@@ -677,42 +674,4 @@ function QrCode({ payload, rows }: { payload: string; rows?: string[] }) {
   );
 }
 
-/**
- * A thread's own share, in its header: a small chip while the thread is shared
- * (with the number of devices attached to it), and a muted one saying the
- * host cannot share this thread right now.
- *
- * It polls the thread's own status, so it does not depend on Settings being
- * open to learn that remote access was switched on in a terminal.
- */
-export function RemoteThreadIndicator({ sessionId }: { sessionId?: string }) {
-  const remote = useApp((s) => (sessionId ? s.remoteByThread[sessionId] : undefined));
-  useEffect(() => {
-    if (!sessionId) return;
-    void refreshRemote(sessionId);
-    const timer = setInterval(() => void refreshRemote(sessionId), POLL_MS);
-    return () => clearInterval(timer);
-  }, [sessionId]);
-  if (!sessionId || !remote) return null;
-  if (!remote.shared) {
-    const reason = heldBackReason(remote);
-    if (!reason) return null;
-    return (
-      <Chip tone="warn" title={`Not shared with paired devices: ${reason}`}>
-        <WifiOff size={12} />
-        <span className="sr-only">Not shared with paired devices: {reason}</span>
-      </Chip>
-    );
-  }
-  const count = remote.gateway?.attachedDevices.length ?? 0;
-  const label =
-    count === 0
-      ? "Shared with paired devices"
-      : `${count} ${count === 1 ? "device" : "devices"} attached to this thread`;
-  return (
-    <Chip tone={count > 0 ? "ok" : "idle"} title={label}>
-      <Smartphone size={12} />
-      {count > 0 ? count : <span className="sr-only">{label}</span>}
-    </Chip>
-  );
-}
+export { RemoteThreadIndicator } from "./RemoteThreadIndicator";

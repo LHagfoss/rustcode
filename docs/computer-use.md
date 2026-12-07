@@ -10,47 +10,362 @@ approval channels, denial and cancellation fail closed.
 
 ## Enable
 
-This preview is **off by default**. Open **Settings → Voice & computer use** on
-this machine, turn on the switch in the **Computer use** title (Browser tools)
-and add allowed domains. The section
-reports when Chrome/Chromium needs installing. Every action asks for approval.
+**Browser on localhost** is on by default: every harness gets the browser
+tools (Claude Code, Codex and the others over MCP),
+and they open this computer's own servers (`localhost`, `127.0.0.1`, `::1`, any
+port), so an agent can check the dev server it started. Turn it off in
+**Settings → Voice & computer use** (`localhost = false` under `[computer_use]`).
+The built-in harness loads the browser and desktop tools on demand: they are
+not in its fixed tool list but in its MCP menu, as server `rustcode`, so the
+conversation (a request to open a page or use an app), a `list_mcp_tools`
+lookup or an earlier call brings them in without spending the fixed list's
+byte budget.
+
+Other sites are **off by default**. In the same page, turn on the switch in the
+**Computer use** title (Browser tools) and add allowed domains. The section
+reports when Chrome/Chromium needs installing. Every action asks for approval
+unless the thread holds a site grant (below).
 Only headless mode is currently supported. You can also edit your user
 `~/.config/rustcode/config.toml` (or `RUSTCODE_CONFIG_DIR/config.toml`), add:
 
 ```toml
 [computer_use]
+localhost = true
 enabled = true
 allowed_domains = ["example.com", "*.example.org"]
-# Optional, when Chrome/Chromium is not in a standard macOS/Linux location:
+# Optional, when Chrome/Chromium (or Edge on Windows) is not in a standard location:
 # executable = "/path/to/chromium"
 ```
 
 Start a new thread after changing the setting. Ask it to open
 an allowed URL, approve the action in RustCode, then read, click a CSS selector,
 or type into a CSS selector. Each step asks for approval, including reads and
-screenshots. Turn `enabled` off to refuse subsequent calls. No browser is
+screenshots, until you allow the site for the thread. Auto-approve does not skip these cards on any harness,
+and a headless `rc` run, which has nobody to ask, refuses the tools. Plan mode
+refuses `browser_open`, `browser_click` and `browser_type`; reads and
+screenshots still ask. Turn `enabled` and `localhost` off to refuse subsequent calls. No browser is
 installed or launched until the first approved action.
+
+### Allowing a site for a thread
+
+When the card knows the page's site, it also offers **Allow staging.example.com
+for this thread**. After that, in that thread, `browser_read`,
+`browser_screenshot` and `browser_open` on the same origin (scheme, host and
+port) run without a card. `browser_click` and `browser_type` still ask unless
+**Also allow clicks and typing on granted sites** is on
+(`grant_covers_actions = true` under `[computer_use]`). Another origin, another
+thread or a restarted engine asks again: grants are kept in memory only and end
+when the thread closes.
+
+While a thread holds a grant, its header shows a **Browser: staging.example.com**
+chip. Clicking it is the stop control. The grant ends, the thread's browser
+closes, and a browser card still waiting is answered as revoked. The same grants
+are listed by `_rustcode/permissions` under `browser`, and
+`_rustcode/permissions/revoke` with `id: "browser:<thread id>"` revokes one.
+The grant covers calls through RustCode's MCP hub (Codex, Claude Code and the
+other external harnesses). The built-in harness still asks on every call.
 
 Exact domain entries match only that host; `*.example.org` matches subdomains,
 not the apex. HTTP and HTTPS only; credentials in URLs are refused. Empty lists
-allow nothing. Redirects and page requests, including third-party resources,
-are intercepted using Chrome's [Fetch domain](https://chromedevtools.github.io/devtools-protocol/tot/Fetch/)
-and checked against the current setting. Add resource hosts explicitly if a
-page needs them. This is a browser request policy, not an OS network sandbox.
+allow nothing. Every connection the browser makes, including page loads, third-party
+resources, WebSockets, workers and iframes, goes through a proxy RustCode runs
+on a loopback port for that browser (Chrome's `--proxy-server`, with the
+implicit localhost bypass removed). It opens a connection only to a host on the
+current list, so turning `enabled` off or removing a host takes effect on the
+next connection; a connection already open stays open. WebRTC is limited to
+proxied connections. The page target's requests are also checked by URL with
+Chrome's [Fetch domain](https://chromedevtools.github.io/devtools-protocol/tot/Fetch/),
+which refuses other schemes and URLs with credentials. Add resource hosts
+explicitly if a page needs them. This is a browser request policy, not an OS
+network sandbox: hosts are matched by name, so a listed name that resolves to a
+private address is still reached.
 
 ## Isolation and limits
 
 Chrome runs headless with a separate random profile for each thread below
 `<config>/computer-use/`; it never attaches to an everyday browser. Browser
-state stays within that profile. Profiles are removed when the browser exits
-normally; crashes may leave a directory that can be deleted when RustCode is
-stopped. Screenshots are returned in memory as PNG data, not saved to disk by
-this feature. Typed values are redacted from the engine's approval preview;
+state stays within that profile. A thread's browser closes after 10 minutes
+without a browser call, and when the thread is closed or deleted; the next call
+starts a fresh one with a new profile, so sign-ins do not carry over. Profiles
+are removed when the browser exits. A profile left behind by an engine that
+crashed or was killed is removed the next time any thread starts a browser. External harnesses receive a screenshot as an MCP image. On the
+built-in harness the tool result is a short note, and the image is saved with
+the thread's attachments and shown to the model after the tool batch, like a
+pasted image (a model without image input gets it described by the configured
+`vision_model`). Each request carries the latest three tool screenshots in
+full; older ones are sent as a one-line note, left out five at a time so the
+provider's prompt cache is not invalidated on every screenshot. Typed values are redacted from the engine's approval preview;
 the harness may retain its own tool arguments in its transcript.
 
-This first slice supports one page per thread, standard macOS/Linux Chrome
-locations, visible text capped at 32000 characters, CSS click and text insertion.
-Navigation may return before a page finishes loading; read again after a slow
-page settles. Calls time out, and a failed or cancelled call closes that
-thread's browser. Popups are blocked. No arbitrary JavaScript tool, desktop
-control, uploads, downloads UI, Windows integration is provided.
+`browser_read` returns the URL, the title, the visible text (capped at 32000
+characters) and up to 100 interactive elements from Chrome's accessibility
+tree, each with a ref such as `e12`, a role, a name and states like `disabled`
+or `checked`. Text fields' contents are never listed, so a password is not
+returned. The page's text and elements are wrapped as untrusted content, with a
+note telling the model not to follow instructions in them. `browser_click` and
+`browser_type` take a `ref` from the latest read (preferred) or a CSS
+`selector`. A click is a real mouse press and release at the element's center
+after scrolling it into view, so the page sees trusted input. A ref that is no
+longer on the page fails with a message to read again. Every script RustCode
+runs in the page runs in an isolated world, so the page's own scripts can
+neither see nor change it. `browser_open` waits up to 15 s for the page's load
+event and says when it had not finished.
+
+This slice supports one page per thread and standard Chrome locations: on
+Windows, Chrome or Chromium under Program Files or `%LOCALAPPDATA%`, else
+Microsoft Edge. Calls time out, and a failed or cancelled call closes that thread's
+browser. Popups are blocked. No arbitrary JavaScript tool, desktop control,
+uploads or downloads UI is provided.
+
+## Desktop control
+
+Desktop control lets any harness see and use this computer's own apps with
+eight tools from the same `rustcode` MCP server: `computer_windows`,
+`computer_snapshot`, `computer_wait`, `computer_screenshot`, `computer_click`, `computer_type`,
+`computer_key` and `computer_scroll`. It runs on **macOS 14 or later**,
+**Windows 10 or later** and **Linux on an X11 session**; Wayland follows
+([ADR 0011](adr/0011-os-computer-use.md)).
+The built-in harness offers them too, loaded on demand (see Enable), with the same
+per-app approval card; it drives this computer only, never another machine's.
+Windows and Linux differ from macOS where noted under [On Windows](#on-windows)
+and [On Linux](#on-linux).
+
+### Enable
+
+On by default, per machine; turn it off under **Settings → Voice & computer
+use** › **Desktop control** on the Mac itself. Nothing runs until macOS grants
+**Accessibility** (to read apps and act on them) and **Screen Recording** (for
+window screenshots). The section shows each one with **Open System
+Settings** for the exact Privacy & Security list, and **Ask macOS** shows the
+prompts, as does the **Allow desktop control** step under **Settings › System
+setup**. While a permission is off the section checks again every two seconds,
+and a grant applies without restarting anything. While the app is open it hosts the worker, so macOS checks RustCode's
+own grants and lists them as **RustCode**. With the app closed the engine
+starts its own worker, which macOS treats as the bare `rc` binary (that
+Settings names) with grants of its own. Or set it in `config.toml`:
+
+```toml
+[desktop_control]
+enabled = false
+max_actions_per_turn = 200          # app actions one turn may make (1 to 10,000)
+sensitive_apps = ["com.example.Vault"]  # bundle ids (macOS) or executable names such as "vault.exe" (Windows) or "vault" (Linux) that ask on every action
+keep_screenshots = false            # save each computer_screenshot in the thread's folder
+```
+
+Start a new thread after changing `enabled`. With desktop control on, the
+section also sets **Actions per turn**: once a turn has made that many
+`computer_*` calls on apps (listing windows does not count), the next one is
+refused with `action_limit` and nothing runs until you send another message.
+Once a turn has used four fifths of the cap, each answer carries an
+`action_limit` field with what is left, so the agent can wrap up first.
+**Always ask in these apps** adds bundle ids to the fixed list of password
+managers and system settings that ask on every action, whatever the thread
+was allowed.
+
+### On Windows
+
+- **No permissions to grant.** Settings shows no Accessibility or Screen
+  Recording rows. Windows does keep a normal process from sending input to
+  an app that runs as administrator (UIPI): those actions fail with a message
+  to hand the app to the user. The secure desktop (UAC prompts,
+  Ctrl+Alt+Del) is never automated.
+- **Apps are named by their executable.** The app key that grants and
+  **Always ask in these apps** match is the executable's file name in lower
+  case, such as `chrome.exe`; the card shows its file description ("Google
+  Chrome"). Store apps hosted by `ApplicationFrameHost.exe` are listed under
+  their own process. Windows Settings, the credential prompt, UAC's
+  `consent.exe` and the common password managers (1Password, Bitwarden,
+  KeePass, KeePassXC, LastPass, Dashlane) always ask.
+- **Background input is posted to the window.** `computer_snapshot` reads UI
+  Automation. A click on a ref uses the element's Invoke, Toggle,
+  SelectionItem or ExpandCollapse pattern; typing into a ref appends to its
+  Value pattern; scrolling a ref uses its Scroll pattern. Otherwise clicks,
+  scrolls, keys and typing are posted to the window's child under the point
+  (or its focused control) as window messages, so the user's pointer and
+  focus stay theirs. Key combos with modifiers are best effort this way:
+  apps that read the live keyboard state ignore them. `foreground: true`
+  brings the window to the front and sends the input through `SendInput`.
+  `cmd` in a combo means Ctrl; `win` is the Windows key.
+- **Screenshots** use `PrintWindow`, which draws a covered window too;
+  minimized windows are not listed. Pixels are physical (the worker is
+  per-monitor DPI aware), longest side 1600 px.
+- **No agent cursor yet**, and the app does not host the worker: the engine
+  starts `rc computer-worker` itself on the first desktop call (log:
+  `<config>/computer-use/desktop-worker.log`) and stops it after two idle
+  minutes.
+
+### On Linux
+
+- **X11 sessions only for now.** The engine needs `DISPLAY` from a desktop
+  session; on Wayland (`XDG_SESSION_TYPE=wayland`) and on a server without a
+  desktop, Settings says why and the tools are not offered. No permissions
+  to grant.
+- **Apps are named by their executable**, such as `firefox`. GNOME Settings,
+  KDE System Settings, Seahorse, KeePassXC, 1Password, Bitwarden and the
+  polkit password prompt always ask.
+- **Background actions go through AT-SPI2.** `computer_snapshot` reads the
+  accessibility bus (RustCode turns `org.a11y.Status.IsEnabled` on, so apps
+  started afterwards expose their tree; Chromium and Electron apps may still
+  need `--force-renderer-accessibility`). A click on a ref runs the element's
+  click, press, activate or toggle action, and typing into a ref inserts the
+  text at the end of an editable field, both behind the user's windows.
+- **Everything else needs `foreground: true`.** X11 has no way to send
+  input to a background window that apps accept, so pixel clicks, scrolls,
+  keys and typing without a ref answer with a message to pass
+  `foreground: true`. That brings the window to the front (`_NET_ACTIVE_WINDOW`)
+  and sends the input through XTEST; a click or scroll puts the pointer back
+  where it was. Characters the keyboard map lacks are typed through a spare
+  keycode mapped for the moment. `cmd` in a combo means Ctrl; `super` (or
+  `win`) is the Super key.
+- **Screenshots** read the window with `GetImage`, cut to the screen. Under
+  a compositing window manager a covered window captures whole; without one
+  the covered parts show what covers them. Minimized windows are not listed.
+- **No agent cursor**, and the engine starts the worker itself, as on Windows.
+
+### Action record
+
+Every `computer_*` call on an app is recorded for its thread as a
+`computer_use.action` event: the tool, the app's bundle id, `ok` or `failed`,
+how long the action took (`action_ms`) and the capture after it (`after_ms`),
+and the machine that asked when another one did. Typed text and other
+arguments are never recorded. Read it back with `read_activity` or
+`rc data query` ([data-store.md](data-store.md)); the
+`computer_use_actions_daily` view sums actions, failures and timings per day,
+tool and app. **Keep screenshots** (off by
+default) also saves each window screenshot an agent takes under the thread's
+`artifacts/computer/` (`rc threads path <id>` prints the thread's folder) and
+names the file in the event's `screenshot` field. Screenshots a paired
+machine asks for are not kept on the computer that took them.
+
+### How an agent works
+
+1. `computer_windows` lists on-screen windows with their `window_id` and `pid`.
+   On macOS it omits WindowManager icon and gesture overlays and windows
+   smaller than two points on either side.
+2. `computer_snapshot` reads one window's accessibility tree (defaulting to
+   the app's main or largest window when `window_id` is omitted). Each element
+   gets a ref such as `e12`. Pass `query` for a case-insensitive substring
+   filter on role, label or value when a large browser or Electron window
+   truncates. Password fields are marked and their values never listed;
+   everything read is wrapped as untrusted screen content.
+3. `computer_click`, `computer_type` and `computer_scroll` act on a ref, and
+   the app works behind the user's windows: the user's pointer, keyboard focus
+   and front window stay theirs. A click presses the element through
+   Accessibility when it can (falling back to a background click if `AXPress`
+   is unsupported, or noting when an element vanished mid-press so a closed
+   sheet is not clicked twice). When `computer_type` targets a ref whose
+   `AXFocused` attribute does not take in Chromium or Electron, it clicks the
+   element in the background first to move focus there. Otherwise clicks, keys
+   and typing are posted to the app's process through WindowServer
+   (`SLEventPostToPid`), after its window is made key without being raised;
+   keyboard events carry the authentication message Chromium asks for, and a
+   left click is preceded by a move and an off-screen press, so Chromium and
+   Electron apps (Discord, Slack, Chrome, VS Code) take it as a real gesture.
+   `computer_type` and `computer_key` also accept an optional `window_id` to
+   keep focus and the `after` capture on that window. If the target brings
+   itself to the front anyway, the app the user was in goes back in front.
+   This is Cua Driver's recipe (MIT) on private interfaces; when they are
+   missing the public per-process post is used. Only when an app still ignores
+   the input does the agent pass `foreground: true`, which brings the app to
+   the front and sends the input through the system's own input stream (it
+   takes focus; a click or scroll moves the user's pointer for the moment and
+   puts it back where it was). Foreground input is approved separately from
+   background control of the same app.
+4. The answer to `computer_click`, `computer_type`, `computer_key` and
+   `computer_scroll` carries `after` when the window can be captured. It uses
+   the action's window when available, the app's main window for macOS
+   keyboard actions when Accessibility identifies it, or the largest listed
+   window for that app. Capture starts 60 ms after the action and samples
+   the window every 150 ms until frames have agreed for 300 ms or the
+   three-second deadline is reached. Frames are compared on a 64-pixel
+   grayscale thumbnail, so a blinking caret or a small spinner does not keep
+   the window from settling. The latest
+   successful frame supplies the pixels for the next action. On macOS,
+   `computer_type` also reports the role and label Accessibility exposed
+   for the element focused just before typing.
+   Pass `after: false` to skip that capture when the next step does not
+   depend on what the window shows, and `key` on `computer_type` (such as
+   `return`) to press it right after the text is in, in the same call.
+5. `computer_screenshot` captures one window (ScreenCaptureKit, longest side
+   1600 px). Pixel coordinates for `computer_click` and `computer_scroll`
+   (`x`, `y` with `window_id`) are pixels of the latest screenshot of that
+   window, for canvases and custom views without a usable tree. If macOS
+   reports that the window moved or resized, take a fresh screenshot and
+   retry the click or scroll before sending input that depends on it.
+6. `computer_wait` waits for an element matching `query` to appear (or, with
+   `gone: true`, to disappear) in a window, checking its accessibility tree
+   every 300 ms for up to `timeout_ms` (default 5 s, at most 20 s). It
+   answers like `computer_snapshot`, with refs, plus `found`, `timed_out`
+   and `waited_ms`, so a page load or an opening sheet takes one call
+   instead of a screenshot after every guess. It is approved like a
+   snapshot.
+
+Before each action the **agent's cursor**, a rounded arrow in RustCode's
+colour, glides to where it is about to act and stays there afterwards. It is
+drawn by RustCode in a click-through window that screen captures leave out.
+
+### Approval
+
+- The first action on an app in a thread asks: **Allow ‹App› for this thread**,
+  **Allow once** or **Deny**. Listing windows does not ask.
+- Password managers (1Password, Bitwarden, LastPass, Dashlane, Passwords,
+  Keychain Access) and System Settings ask on every action.
+- `computer_type` refuses password fields: hand those to the user.
+- One thread drives an app at a time; another thread gets `app_busy` until
+  the controlling thread's turn ends, or for two minutes after its last
+  action when no turn of it is running (a call from a paired machine).
+- Typed text is redacted on the card. Each action is logged as the
+  `computer_use.action` operational event (thread, tool, app, outcome).
+
+### Stop
+
+The agent's cursor glides to each target on a short eased arc (longer moves
+take longer, up to about 0.4 s), starting from the user's pointer the first
+time, and eases through a brief press on each click. It then floats smoothly
+at 60 fps inside a layer-backed overlay for about 12 seconds before settling
+onto its resting point. Moving your own pointer or typing does not dismiss it.
+After the app restarts it stays hidden until the agent acts again, then glides
+from where it last rested (`<config>/run/cursor-position`). Its outline is Cua
+Driver's default cursor (MIT). Nothing is added to the menu bar.
+Turning the switch off, closing the thread, or revoking `desktop:<thread>`
+through `_rustcode/permissions/revoke` also ends a thread's grants. The worker
+(`rc computer-worker`) runs as a child of the RustCode app, listening on
+`<config>/run/computer-worker.sock` for the engine (the same `rc` binary, or
+one with the same stable signature, so an engine started before an update
+still connects), and starts again if it exits. When a check finds a
+permission missing, the worker asks a fresh copy of itself every three seconds
+for 15 minutes and starts over in place once the user has granted it, so a
+grant in System Settings applies without restarting the app; its log is
+`<config>/computer-use/hosted-worker.log`. With the app closed, the engine
+starts a worker of its own on the first desktop call, which exits after two
+idle minutes; its log is `<config>/computer-use/desktop-worker.log`.
+
+### Across paired machines
+
+Every `computer_*` tool accepts an optional `machine` argument (the machine id
+or name from `list_machines`). A thread running on another paired computer—for
+example a headless Linux server—can control your Mac's desktop while the
+RustCode desktop app is open on the Mac and Desktop control is switched on
+there:
+
+- On machines where desktop control is off or unsupported locally, the eight
+  `computer_*` tools are still listed to every harness (Claude Code, Codex
+  and the others) whenever an app supporting orchestration version 23 or
+  newer is attached; a harness given the short deferred list finds them with
+  `tool_search` (`computer`). The MCP instructions tell the agent to use them
+  for any request to work in the user's apps, with `machine` when the user's
+  computer is not the one the thread runs on, even when its harness has no
+  computer-use tools of its own.
+- The call routes from the remote thread's engine through the RustCode app on
+  the controlled computer to that computer's local engine
+  (`_rustcode/desktop/call`).
+- `_rustcode/desktop/call` is never exposed over remote ACP (`acp_relay.rs`),
+  and remote `_rustcode/settings/set` cannot enable `desktop-control`: no
+  paired device can turn desktop control on or drive a desktop without the app
+  open on that computer.
+- The approval dialog opens on the controlled computer, names the remote
+  machine and thread, redacts typed text, and is never auto-approved by Full
+  access.
+- Remote `computer_screenshot` results that exceed 600 KiB as PNG are
+  re-encoded as JPEG at the same pixel dimensions so they stay inside the
+  remote ACP frame limit without shifting click coordinates.

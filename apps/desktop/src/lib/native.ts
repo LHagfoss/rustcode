@@ -15,6 +15,16 @@ export function openExternal(url: string): void {
   else window.open(url, "_blank", "noopener");
 }
 
+/** Opens an additional RustCode window connected to the same local engine. */
+export async function openNewWindow(): Promise<string | null> {
+  if (isTauri()) return invoke<string>("open_new_window");
+  if (typeof window !== "undefined") {
+    window.open(window.location.href, "_blank", "noopener");
+    return "browser";
+  }
+  return null;
+}
+
 /** A folder picker; in the browser, a prompt for a path. */
 export async function pickFolder(start?: string): Promise<string | null> {
   if (isTauri()) {
@@ -30,6 +40,13 @@ export async function pickFolder(start?: string): Promise<string | null> {
 export async function openInTerminal(command: string[], env?: [string, string][]): Promise<boolean> {
   if (!isTauri()) return false;
   await invoke("open_login_terminal", { command, env: env ?? null });
+  return true;
+}
+
+/** Runs a harness's install hint in a terminal; the shell refuses anything but a known harness install. */
+export async function installInTerminal(command: string[]): Promise<boolean> {
+  if (!isTauri()) return false;
+  await invoke("open_install_terminal", { command });
   return true;
 }
 
@@ -71,6 +88,28 @@ export async function gitChanges(
     if (!isTauri() && /does not run|Unknown command/.test(String(error))) return null;
     throw error;
   }
+}
+
+export interface GitCommit {
+  sha: string;
+  subject: string;
+  author: string;
+  /** Seconds since the epoch. */
+  time: number;
+  /** More than one for a merge. */
+  parents: number;
+}
+
+/** The commits HEAD made since it left `base`, newest first; null outside the desktop app. */
+export async function gitCommits(cwd: string, base: string): Promise<GitCommit[] | null> {
+  if (!isTauri() && !hasShell()) return null;
+  return invoke<GitCommit[]>("git_commits", { cwd, base });
+}
+
+/** One commit's changes against its first parent; null outside the desktop app. */
+export async function gitCommitChanges(cwd: string, sha: string): Promise<GitChanges | null> {
+  if (!isTauri() && !hasShell()) return null;
+  return invoke<GitChanges>("git_commit_changes", { cwd, sha });
 }
 
 /**
@@ -148,8 +187,8 @@ export async function readImage(path: string): Promise<ImageFile> {
  * `roots` (thread, worktree and project). The shell adds OS temporary roots
  * and validates the resolved path, image signature and size.
  */
-export async function threadImage(path: string, roots: string[]): Promise<ImageFile> {
-  return invoke<ImageFile>("thread_image", { path, roots });
+export async function threadImage(path: string, roots: string[], outside = false): Promise<ImageFile> {
+  return invoke<ImageFile>("thread_image", { path, roots, outside });
 }
 
 /**

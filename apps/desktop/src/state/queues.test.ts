@@ -1,17 +1,21 @@
-import { isLoaded } from "./thread";
+import { beginTurn, finishTurn, isLoaded } from "./thread";
 // The queue a thread keeps across a restart (state/queues.ts, wired in state/host.ts): the round trip
 // through storage, the bounds, the ids that were sent so nothing is delivered twice, and a restart
 // that puts a thread's queue back and runs it.
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { MockTransport } from "../acp/mock";
+import type { TransportEvent } from "../acp/transport";
+import { Method } from "../acp/types";
 import { resetQueues } from "./host";
+import { PULL_WATCHES } from "./pullWatch";
 import {
   MAX_ACKED,
   MAX_ROW_EXTRAS,
   MAX_ROW_TEXT,
   MAX_ROWS,
   MAX_THREADS,
+  mergeQueueChanges,
   parseQueueBook,
   pendingRows,
   persistable,
@@ -20,7 +24,16 @@ import {
   queueOf,
   withQueue,
 } from "./queues";
-import { connect, openThread, resetForTests, updateThread, useApp } from "./store";
+import {
+  connect,
+  engine,
+  openThread,
+  resetForTests,
+  resumeQueue,
+  retryThread,
+  updateThread,
+  useApp,
+} from "./store";
 import type { QueuedPrompt } from "./thread";
 
 const item = (id: string, extra: Partial<QueuedPrompt> = {}): QueuedPrompt => ({
@@ -157,11 +170,26 @@ describe("a row that was sent is never sent again", () => {
   });
 
   test("a thread with nothing left keeps no rows, and its saved queue is gone", () => {
-    const book = withQueue({ threads: {}, acked: [] }, "t1", [item("a")], now);
+    const book = withQueue({ threads: {}, acked: [] }, "t1", [item("a")], now, true);
     const emptied = withQueue(book, "t1", [], now);
     expect(emptied.threads.t1).toBeUndefined();
+    expect(emptied.heldThreads).toBeUndefined();
     expect(pendingRows(emptied, "t1")).toEqual([]);
     expect(roundTrip(emptied).acked).toEqual(["a"]);
+  });
+
+  test("saving from a second window keeps other threads and does not restore an acknowledged row", () => {
+    const queued = withQueue({ threads: {}, acked: [] }, "t1", [item("a"), item("b")], now, true);
+    const sent = withQueue(queued, "t1", [item("b")], now);
+    const saved = withQueue(sent, "t2", [item("c")], now, true);
+    const stale = withQueue(queued, "t1", [item("a"), item("b"), item("d")], now);
+
+    const merged = mergeQueueChanges(saved, queued, stale);
+
+    expect(merged.acked).toEqual(["a"]);
+    expect(merged.heldThreads).toEqual(["t2"]);
+    expect(ids(queueOf(pendingRows(merged, "t1")))).toEqual(["b", "d"]);
+    expect(ids(queueOf(pendingRows(merged, "t2")))).toEqual(["c"]);
   });
 });
 
@@ -193,6 +221,90 @@ const withStorage = async (book: unknown, run: () => Promise<void>) => {
     delete scope.localStorage;
   }
 };
+
+class QueueTransport extends MockTransport {
+  readonly queuesRestored = Promise.withResolvers<void>();
+
+  override send(line: string): void {
+    super.send(line);
+    if (JSON.parse(line).method === PULL_WATCHES) this.queuesRestored.resolve();
+  }
+}
+
+async function connectWithQueues(transport = new QueueTransport({ delayMs: 0 })) {
+  await connect(transport);
+  await transport.queuesRestored.promise;
+}
+
+type ReceiptStatus = "ready" | "claimed" | "finished";
+
+class ReceiptTransport extends QueueTransport {
+  private emit!: (event: TransportEvent) => void;
+  private initializeId?: number;
+  readonly attempted = Promise.withResolvers<string>();
+  sentCount = 0;
+
+  constructor(
+    private readonly receipts: Map<string, ReceiptStatus>,
+    private readonly dropped?: ReceiptStatus,
+  ) {
+    super({ delayMs: 0 });
+  }
+
+  override start(emit: (event: TransportEvent) => void): Promise<void> {
+    this.emit = emit;
+    return super.start((event) => {
+      if (event.type !== "line" || this.initializeId === undefined) return emit(event);
+      const message = JSON.parse(event.line);
+      if (message.id !== this.initializeId || !message.result) return emit(event);
+      this.initializeId = undefined;
+      const capabilities = message.result.agentCapabilities;
+      capabilities._meta = { rustcode: { ...capabilities._meta?.rustcode, queuedPromptReceipts: 1 } };
+      emit({ type: "line", line: JSON.stringify(message) });
+    });
+  }
+
+  override send(line: string): void {
+    const request = JSON.parse(line);
+    if (request.method === Method.initialize) this.initializeId = request.id;
+    if (request.method === Method.queuedPromptReceipt) {
+      const { deliveryId, prepare } = request.params;
+      if (prepare && !this.receipts.has(deliveryId)) this.receipts.set(deliveryId, "ready");
+      queueMicrotask(() =>
+        this.emit({
+          type: "line",
+          line: JSON.stringify({
+            jsonrpc: "2.0",
+            id: request.id,
+            result: { status: this.receipts.get(deliveryId) ?? "missing" },
+          }),
+        }),
+      );
+      return;
+    }
+    if (request.method === Method.sessionPrompt) {
+      const deliveryId = request.params._meta?.rustcode?.queuedPromptDeliveryId;
+      this.sentCount++;
+      expect(this.receipts.get(deliveryId)).toBe("ready");
+      this.receipts.set(deliveryId, this.dropped ?? "finished");
+      this.attempted.resolve(deliveryId);
+      if (this.dropped) return;
+    }
+    super.send(line);
+  }
+}
+
+function whenQueuedRowLeaves(id: string, rowId: string): Promise<void> {
+  const left = Promise.withResolvers<void>();
+  const unsubscribe = useApp.subscribe(() => {
+    const thread = useApp.getState().threads[id];
+    if (!isLoaded(thread) || thread.queue.some((row) => row.id === rowId)) return;
+    if (!parseQueueBook(data.get(QUEUES_KEY) ?? null).acked.includes(rowId)) return;
+    unsubscribe();
+    left.resolve();
+  });
+  return left.promise;
+}
 
 describe("a restart puts a thread's queue back", () => {
   beforeEach(() => {
@@ -227,6 +339,123 @@ describe("a restart puts a thread's queue back", () => {
       expect(written.acked).toContain("q1");
     });
   });
+
+  test.each(["cancelled", "failed"] as const)(
+    "a %s turn keeps its queue held after restart",
+    async (outcome) => {
+      const id = "mock-thread-1";
+      const pending = item("q1", { text: "yolo follow-up" });
+      await withStorage(undefined, async () => {
+        await connectWithQueues();
+        expect(await openThread(id)).toBeNull();
+        updateThread(id, (thread) => ({ ...beginTurn(thread, "initial message"), queue: [pending] }));
+        updateThread(id, (thread) => finishTurn(thread, outcome));
+        expect(useApp.getState().threads[id]?.queueHeld).toBe(true);
+        expect(parseQueueBook(data.get(QUEUES_KEY) ?? null).heldThreads).toEqual([id]);
+
+        resetForTests();
+        resetQueues();
+        await connectWithQueues();
+        expect(await openThread(id)).toBeNull();
+        const restored = useApp.getState().threads[id]!;
+        expect(restored.queueHeld).toBe(true);
+        expect(restored.queue).toEqual([pending]);
+        expect(restored.items).not.toContainEqual(
+          expect.objectContaining({ kind: "user", text: pending.text }),
+        );
+
+        expect(await resumeQueue(id)).toBe(true);
+        const resumed = useApp.getState().threads[id]!;
+        expect(resumed.queueHeld).toBeUndefined();
+        expect(resumed.queue).toEqual([]);
+        expect(resumed.items).toContainEqual(expect.objectContaining({ kind: "user", text: pending.text }));
+      });
+    },
+  );
+
+  test("Resume keeps an unsent message held when the connection is closed", async () => {
+    const id = "mock-thread-1";
+    const pending = item("q1", { text: "yolo follow-up" });
+    await withStorage(undefined, async () => {
+      await connectWithQueues();
+      expect(await openThread(id)).toBeNull();
+      updateThread(id, (thread) => ({ ...thread, queue: [pending], queueHeld: true }));
+      engine().close("The server disconnected.");
+
+      expect(await resumeQueue(id)).toBe(false);
+      expect(useApp.getState().threads[id]).toMatchObject({ queue: [pending], queueHeld: true });
+      const saved = parseQueueBook(data.get(QUEUES_KEY) ?? null);
+      expect(saved.heldThreads).toEqual([id]);
+      expect(queueOf(pendingRows(saved, id))).toEqual([pending]);
+
+      resetForTests();
+      resetQueues();
+      await connectWithQueues();
+      expect(await openThread(id)).toBeNull();
+      expect(useApp.getState().threads[id]).toMatchObject({ queue: [pending], queueHeld: true });
+
+      expect(await resumeQueue(id)).toBe(true);
+      const thread = useApp.getState().threads[id]!;
+      expect(thread.items.filter((row) => row.kind === "user" && row.text === pending.text)).toHaveLength(1);
+      expect(thread.queue).toEqual([]);
+      expect(parseQueueBook(data.get(QUEUES_KEY) ?? null).acked).toContain(pending.id);
+    });
+  });
+
+  test.each(["finished", "claimed", "ready"] as const)(
+    "a dropped prompt reply with a %s receipt preserves delivery across restart",
+    async (status) => {
+      const id = "mock-thread-1";
+      const pending = item("q1", { text: "yolo follow-up" });
+      const second = item("q2");
+      await withStorage(undefined, async () => {
+        const receipts = new Map<string, ReceiptStatus>();
+        const before = new ReceiptTransport(receipts, status);
+        await connectWithQueues(before);
+        expect(await openThread(id)).toBeNull();
+        updateThread(id, (thread) => ({ ...thread, queue: [pending, second], queueHeld: true }));
+        const sending = resumeQueue(id);
+        const dispatchId = await before.attempted.promise;
+        const active = parseQueueBook(data.get(QUEUES_KEY) ?? null);
+        expect(queueOf(pendingRows(active, id))).toEqual([{ ...pending, dispatchPending: true }, second]);
+        expect(active.acked).not.toContain(pending.id);
+
+        engine().close("The prompt reply was lost.");
+        await sending;
+        expect(useApp.getState().threads[id]).toMatchObject({
+          queue: [{ ...pending, dispatchPending: true }, second],
+          queueHeld: true,
+        });
+        expect(useApp.getState().threads[id]?.items).not.toContainEqual(
+          expect.objectContaining({ kind: "user", text: pending.text }),
+        );
+
+        resetForTests();
+        resetQueues();
+        const after = new ReceiptTransport(receipts);
+        const removed = status === "finished" ? whenQueuedRowLeaves(id, pending.id) : undefined;
+        await connectWithQueues(after);
+        expect(await openThread(id)).toBeNull();
+        await removed;
+        expect(after.sentCount).toBe(0);
+        const restored = useApp.getState().threads[id]!;
+        expect(restored.queueHeld).toBe(true);
+        if (status === "finished") {
+          expect(restored.queue).toEqual([second]);
+          expect(parseQueueBook(data.get(QUEUES_KEY) ?? null).acked).toContain(pending.id);
+        } else if (status === "claimed") {
+          await retryThread(id);
+          expect(after.sentCount).toBe(0);
+          expect(restored.queue).toEqual([{ ...pending, dispatchPending: true }, second]);
+        } else {
+          updateThread(id, (thread) => ({ ...thread, queue: thread.queue.slice(0, 1) }));
+          expect(await resumeQueue(id)).toBe(true);
+          expect(after.sentCount).toBe(1);
+          expect(receipts.get(dispatchId)).toBe("finished");
+        }
+      });
+    },
+  );
 
   test("a message that lost its attachments in the restart holds its queue instead of sending", async () => {
     const big = {

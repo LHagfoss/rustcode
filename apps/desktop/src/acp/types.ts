@@ -2,7 +2,7 @@
 // SwiftUI app's RustCodeKit (ACPTypes.swift, FileDiff.swift, SessionUsage.swift).
 
 import { isMcpApp, type McpApp, toolCallApp } from "../lib/mcpApp";
-import { modelTitle } from "../lib/modelNames";
+import { MODEL_ALIASES, modelTitle } from "../lib/modelNames";
 import { basename, shortenHome } from "../lib/paths";
 import { stripOutputFence } from "../lib/toolOutput";
 import { arr, bool, type Json, type JsonObject, num, obj, rustcodeMeta, str } from "./jsonrpc";
@@ -25,6 +25,7 @@ export const Method = {
   sessionRemove: "_rustcode/session/remove",
   sessionTurnPhase: "_rustcode/session/turnPhase",
   sessionActivity: "_rustcode/session/activity",
+  queuedPromptReceipt: "_rustcode/session/queuedPromptReceipt",
   /** What the processes a harness started do while its turn runs (CPU), sampled by the engine. */
   sessionChildActivity: "_rustcode/session/childActivity",
   /** A thread the engine started because a paired device asked for one. */
@@ -41,6 +42,8 @@ export const Method = {
   requestPermission: "session/request_permission",
   warm: "_rustcode/warm",
   steer: "_rustcode/steer",
+  /** What a thread may do without asking changed; applies to the turn already running. */
+  sessionAccess: "_rustcode/session/access",
   /** Read or call through the MCP App of a tool call (built-in harness). */
   mcpApp: "_rustcode/mcp/app",
   agents: "_rustcode/agents",
@@ -97,7 +100,11 @@ export const Method = {
   githubCancel: "_rustcode/connections/github/cancel",
   githubLogout: "_rustcode/connections/github/logout",
   accountLogout: "_rustcode/connections/account/logout",
+  accountRefresh: "_rustcode/connections/account/refresh",
   pulls: "_rustcode/pulls",
+  issues: "_rustcode/issues",
+  portsList: "_rustcode/ports/list",
+  portsKill: "_rustcode/ports/kill",
   /** The timed approvals still in force ("Allow for 1 hour"), and revoking one. */
   permissions: "_rustcode/permissions",
   permissionsRevoke: "_rustcode/permissions/revoke",
@@ -112,19 +119,24 @@ export const Method = {
   projectClone: "_rustcode/project/clone",
   /** Run a shell command on a machine in the fleet (`engine/src/acp/machine_exec.rs`). */
   machineExec: "_rustcode/machine/exec",
+  /** Run one desktop-control tool on this computer (`engine/src/acp/desktop_call.rs`). */
+  desktopCall: "_rustcode/desktop/call",
   /**
    * Update RustCode on a machine when another asks (`engine/src/acp/machine_update.rs`): `start`,
    * `status`, and `claim` for the app on that machine.
    */
   machineUpdate: "_rustcode/machine/update",
+  /** A machine's live CPU, memory, disk and network (`engine/src/acp/machine_stats.rs`). */
+  machineStats: "_rustcode/machine/stats",
   /** The scheduler daemon's work, as `rc cron` asks it (`docs/daemon.md`). */
   scheduledList: "_rustcode/scheduled/list",
   scheduledCreate: "_rustcode/scheduled/create",
   scheduledDelete: "_rustcode/scheduled/delete",
   scheduledRun: "_rustcode/scheduled/run",
-  /** Jobs: scheduled, one-off, manual and webhook agent runs (`docs/daemon.md` › Jobs). */
+  /** Jobs: scheduled, one-off, manual and webhook agent runs (`docs/daemon.md` › Loops). */
   loopsList: "_rustcode/loops/list",
   loopsSave: "_rustcode/loops/save",
+  workflowsSaved: "_rustcode/workflows/saved",
   loopsSetPaused: "_rustcode/loops/set_paused",
   loopsRun: "_rustcode/loops/run",
   loopsCancel: "_rustcode/loops/cancel",
@@ -270,6 +282,7 @@ export interface SessionSummary {
   account?: string;
   /** Engine-reported status (`_meta.rustcode.status`). */
   status?: ThreadStatus;
+  waitingCommands?: number;
   /** Pinned in the engine (`_meta.rustcode.pinned`). */
   pinned?: boolean;
   /**
@@ -317,6 +330,11 @@ export const relationshipOf = (parent: ThreadParent): ThreadRelationship => pare
 export const delegateParent = (parent?: ThreadParent): ThreadParent | undefined =>
   parent && relationshipOf(parent) === "delegate" ? parent : undefined;
 
+export function activityWaitingCommands(params: JsonObject): number | undefined {
+  const count = num(params.background);
+  return params.state === "waiting" && count !== undefined && count > 0 ? count : undefined;
+}
+
 export function parseSessionList(result: Json): { sessions: SessionSummary[]; nextCursor?: string } {
   const root = obj(result);
   const sessions: SessionSummary[] = [];
@@ -337,6 +355,7 @@ export function parseSessionList(result: Json): { sessions: SessionSummary[]; ne
       repo: str(rc?.repo),
       remote: str(rc?.remote),
       status: parseStatus(rc?.status),
+      waitingCommands: num(rc?.waitingCommands),
       pinned: bool(rc?.pinned),
       workspaceUnknown: bool(rc?.workspaceUnknown),
       snoozedUntil: rc?.snoozedUntil === null ? null : num(rc?.snoozedUntil),
@@ -386,15 +405,27 @@ export function displayPath(path: string): string {
  * path is split on both separators; a drive or share root names itself (`C:`, `share`).
  */
 export function projectName(cwd: string): string {
+  if (!cwd) return "";
+  const known = projectNames.get(cwd);
+  if (known !== undefined) return known;
   // The path inside `\\?\C:\code\app` (or `\\?\UNC\server\share`), whose own `\` and `?` are
   // separators and prefix, not folders.
-  const plain = plainPath(cwd);
-  return cwd ? basename(plain) || cwd : "";
+  const name = basename(plainPath(cwd)) || cwd;
+  if (projectNames.size >= PROJECT_NAMES_MAX) projectNames.clear();
+  projectNames.set(cwd, name);
+  return name;
 }
 
-/** `provider/model` reads as just the model, and a Claude id or alias as `Opus 5.5`. */
+/**
+ * Names already worked out, by path: every thread row, palette row and header asks for its
+ * folder's name on each draw, and the threads share a few folders.
+ */
+const projectNames = new Map<string, string>();
+const PROJECT_NAMES_MAX = 2000;
+
+/** `provider/model` reads as just the model (an alias such as `deepseek/flash` first stands for its model), and a Claude id or alias as `Opus 5.5`. */
 export function modelName(model: string | undefined): string | undefined {
-  const name = model?.split("/").pop();
+  const name = (model && (MODEL_ALIASES[model.toLowerCase()] ?? model))?.split("/").pop();
   return name ? modelTitle(name) : name;
 }
 
@@ -605,8 +636,10 @@ export interface TurnTiming {
 
 export interface PlanEntry {
   content: string;
-  status: "pending" | "in_progress" | "completed";
+  status: "pending" | "in_progress" | "completed" | "blocked";
   priority?: string;
+  /** Why a blocked step cannot go on (`_meta.rustcode.blockedReason`). */
+  blockedReason?: string;
 }
 
 export interface SlashCommand {
@@ -619,7 +652,7 @@ export interface SlashCommand {
 }
 
 /** Where a compaction is: running, done, or ended without compacting. */
-export type CompactionPhase = "started" | "completed" | "failed";
+export type CompactionPhase = "started" | "completed" | "failed" | "skipped";
 
 /** One `session/update`, reduced to what the transcript renders. */
 export type SessionUpdate =
@@ -630,7 +663,7 @@ export type SessionUpdate =
   /**
    * The harness compacts the conversation (`_meta.rustcode.kind == "compaction"`): `started` while
    * the summary is written, then `completed` (the card, the default for a harness that sends no
-   * phase) or `failed` with the reason in `text`.
+   * phase), `failed`, or `skipped` for a no-op.
    */
   | { kind: "compaction"; text: string; phase?: CompactionPhase }
   /** The thread moved to another harness or machine here (`_meta.rustcode.kind == "handoff"`). */
@@ -639,6 +672,8 @@ export type SessionUpdate =
       from: string;
       to: string;
       model?: string;
+      fromAccount?: string;
+      toAccount?: string;
       fromMachine?: string;
       toMachine?: string;
       resumedNative?: boolean;
@@ -772,7 +807,7 @@ export function parseSessionUpdate(params: JsonObject): SessionUpdate {
         return {
           kind: "compaction",
           text: contentText(update.content),
-          phase: phase === "started" || phase === "failed" ? phase : "completed",
+          phase: phase === "started" || phase === "failed" || phase === "skipped" ? phase : "completed",
         };
       }
       if (str(meta?.kind) === "handoff") {
@@ -784,6 +819,8 @@ export function parseSessionUpdate(params: JsonObject): SessionUpdate {
           from: str(meta?.from) ?? "",
           to: str(meta?.to) ?? "",
           model: str(meta?.model),
+          fromAccount: str(meta?.from_account),
+          toAccount: str(meta?.to_account),
           ...(fromMachine ? { fromMachine } : {}),
           ...(toMachine ? { toMachine } : {}),
           ...(resumedNative ? { resumedNative } : {}),
@@ -867,11 +904,18 @@ export function parseSessionUpdate(params: JsonObject): SessionUpdate {
           const content = str(entry?.content);
           if (!content) return [];
           const status = str(entry?.status);
+          const meta = obj(obj(entry?._meta)?.rustcode);
           return [
             {
               content,
-              status: status === "completed" || status === "in_progress" ? status : "pending",
+              status:
+                bool(meta?.blocked) || status === "blocked"
+                  ? "blocked"
+                  : status === "completed" || status === "in_progress"
+                    ? status
+                    : "pending",
               priority: str(entry?.priority),
+              blockedReason: str(meta?.blockedReason),
             },
           ];
         }),
@@ -955,7 +999,7 @@ export interface PermissionRequest {
   options: PermissionOption[];
   question?: Question;
   /** `destination` is the dotenv file the value is saved to; `env` passes it to the thread's later commands. */
-  secret?: { name: string; reason: string; destination?: string; env: boolean };
+  secret?: { name: string; reason: string; destination?: string; env: boolean; url?: string };
   diffs: FileDiff[];
   /** When the app received it, so several waiting requests can read oldest first. */
   at?: number;
@@ -1007,11 +1051,17 @@ export function parsePermissionRequest(rpcId: number | string, params: JsonObjec
             reason: str(i?.reason) ?? "",
             destination: str(i?.destination),
             env: bool(i?.env) ?? false,
+            url: webLink(str(i?.url)),
           }
         : undefined,
     question,
     diffs: parseDiffs(toolCall.content),
   };
+}
+
+/** Only an http(s) link reaches a secret card's "Get it" button. */
+export function webLink(url: string | undefined): string | undefined {
+  return url && /^https?:\/\/\S+$/i.test(url) ? url : undefined;
 }
 
 /** What a question's `_meta.rustcode` says about its answer beyond the choices: files, and its place in a set. */
@@ -1100,6 +1150,13 @@ export interface HarnessModel {
   default_effort?: string;
 }
 
+/** How a login is billed: a plan (Claude Pro/Max, ChatGPT) is not billed per token. */
+export type Billing = "subscription" | "api" | "unknown";
+
+/** `billing` as the engine sent it; anything else is `unknown`. */
+export const parseBilling = (value: unknown): Billing =>
+  value === "subscription" || value === "api" ? value : "unknown";
+
 /** A named login of a harness: a config directory of its own (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`). */
 export interface HarnessAccount {
   id: string;
@@ -1113,6 +1170,7 @@ export interface HarnessAccount {
   auth: "ok" | "needs_login" | "unknown";
   /** True for the Mac's own login (`~/.claude`, `~/.codex`), whatever path it was written as. */
   own_dir?: boolean;
+  billing?: Billing;
 }
 
 /** A login directory found on this Mac that no account names yet. */
@@ -1147,6 +1205,8 @@ export interface Harness {
   last?: HarnessLast | null;
   /** Named logins of this harness (`[[harness_accounts]]`); empty for most harnesses. */
   accounts?: HarnessAccount[];
+  /** How the harness's default login is billed. */
+  billing?: Billing;
   /**
    * The variable naming a named login's directory (`CLAUDE_CONFIG_DIR`,
    * `CODEX_HOME`), and the harness's own command that signs one in. Both are
@@ -1266,6 +1326,7 @@ export function parseHarnessAccounts(value: Json | undefined): HarnessAccount[] 
         config_dir: str(o.config_dir) ?? "",
         auth: auth === "ok" ? "ok" : auth === "needs_login" ? "needs_login" : "unknown",
         own_dir: bool(o.own_dir) ?? false,
+        billing: parseBilling(o.billing),
       },
     ];
   });
@@ -1338,6 +1399,7 @@ export function parseHarnessSnapshot(value: Json): HarnessSnapshot {
         models: parseHarnessModels(o.models),
         last: parseHarnessLast(o.last),
         accounts: parseHarnessAccounts(o.accounts),
+        billing: parseBilling(o.billing),
         account_env: str(o.account_env) ?? null,
         account_login_command: Array.isArray(o.account_login_command)
           ? arr(o.account_login_command).flatMap((c) => (typeof c === "string" ? [c] : []))

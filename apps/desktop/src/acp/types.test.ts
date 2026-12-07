@@ -84,6 +84,7 @@ describe("ACP types", () => {
             model: "chatgpt/gpt-6-luna",
             rustcode: {
               harness: "codex",
+              waitingCommands: 2,
               parent: { sessionId: "p", title: "Parent" },
             },
           },
@@ -102,6 +103,7 @@ describe("ACP types", () => {
       id: "a",
       model: "chatgpt/gpt-6-luna",
       harness: "codex",
+      waitingCommands: 2,
       parent: { id: "p", title: "Parent", relationship: "delegate" },
     });
     expect(sessions[1]!.parent).toEqual({
@@ -331,6 +333,33 @@ describe("ACP types", () => {
       },
     });
     expect(update).toMatchObject({ kind: "toolCallUpdate", backgrounded: true });
+  });
+
+  test("a blocked plan step keeps the reason it stopped", () => {
+    const update = parseSessionUpdate({
+      sessionId: "s",
+      update: {
+        sessionUpdate: "plan",
+        entries: [
+          {
+            content: "Publish",
+            status: "pending",
+            priority: "high",
+            _meta: { rustcode: { blocked: true, blockedReason: "needs a fixture" } },
+          },
+          { content: "Review", status: "pending", _meta: { rustcode: { blocked: true } } },
+          { content: "Ship", status: "in_progress" },
+        ],
+      },
+    });
+    expect(update).toEqual({
+      kind: "plan",
+      entries: [
+        { content: "Publish", status: "blocked", priority: "high", blockedReason: "needs a fixture" },
+        { content: "Review", status: "blocked", priority: undefined, blockedReason: undefined },
+        { content: "Ship", status: "in_progress", priority: undefined, blockedReason: undefined },
+      ],
+    });
   });
 
   test("a resumable notice is not reply text", () => {

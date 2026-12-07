@@ -80,23 +80,43 @@ export {
   createConnectCode,
   dismissSsh,
   followConnectCode,
+  listSshConfigHosts,
   pairBackNotice,
   parseConnectOffer,
   SSH_DEADLINE_MS,
+  type SshConfigHost,
   type SshRun,
   type SshStep,
 } from "./machineConnect";
 
 import { create } from "zustand";
 import { AcpConnection, type JsonObject, obj, str } from "../acp/jsonrpc";
-import { isTauri, MachineTransport } from "../acp/transport";
+import { fetchHubMachines, isTauri, MachineTransport } from "../acp/transport";
 import { Method, parseSessionList, type SessionSummary } from "../acp/types";
 import type { Op } from "../lib/op";
-import { hasShell, shellCall, shellCallWithin } from "../lib/shell";
+import { hasMachines, hasShell, isHubTransport, shellCall, shellCallWithin } from "../lib/shell";
+import { startHubLinkRetry } from "./hubLinkRetry";
 import { forgetMachineCache, forgetTranscript, loadThreadList, saveThreadList } from "./machineCache";
 import { type LinkState, LinkTable, linkConnection, linkMachineState } from "./machineLink";
 import { loadMirroredList, mirrorThreadList, withMirroredRows } from "./machineMirror";
 import { forgetMachineOutbox, forgetThreadOutbox } from "./machineOutbox";
+import type {
+  AskView,
+  DiscoveredMachine,
+  Discovery,
+  GatewayService,
+  Machine,
+  MachineForward,
+  MachineReason,
+  MachineRoute,
+  MachineRouteChange,
+  MachineState,
+  Pairing,
+  PathRustcode,
+  RouteProbe,
+  ServerService,
+} from "./machineTypes";
+import { configureQueuedPromptReceipts } from "./queuedPromptReceipt";
 import {
   askConfirm,
   deferAnnouncement,
@@ -112,233 +132,22 @@ import {
 } from "./store";
 import { splitThreadKey, threadKey } from "./threadKeys";
 
-/**
- * Where a machine stands, as the shell reports it. `unavailable` is a machine a route reached
- * that would not serve this computer (its server is not running, another protocol version, this
- * device not allowed): `reason` says which, and the shell keeps trying.
- */
-export type MachineState =
-  | "connecting"
-  | "connected"
-  | "offline"
-  | "unavailable"
-  | "needsPairing"
-  | "stopped";
-
-/**
- * Why a machine is not connected, as the shell names it: `unreachable` (no route answered),
- * `rejected_token`, `version_mismatch`, `not_allowed`, `server_not_running`, `busy`, `rejected`,
- * or `dropped` (it was up and the connection ended).
- */
-export type MachineReason =
-  | "unreachable"
-  | "rejected_token"
-  | "version_mismatch"
-  | "not_allowed"
-  | "server_not_running"
-  | "busy"
-  | "rejected"
-  | "dropped";
-
-/** One way to reach a machine: a LAN address, Tailscale, a VPN, SSH, or public. */
-export interface MachineRoute {
-  /** `lan`, `netbird`, `tailscale`, `zerotier`, `vpn`, `ssh` or `public`. */
-  kind: string;
-  address: string;
-  /** The mesh product the address is on (`netbird`, `tailscale`, `zerotier`), when the machine named it. */
-  provider?: string | null;
-  /** The network encrypts the traffic (Tailscale, a VPN); a LAN route does not. */
-  encrypted: boolean;
-  /** What the last test of this route found, or null if it was never tested. */
-  probe?: RouteProbe | null;
-  /** Turned off in its settings: shown, never dialled. */
-  off?: boolean;
-  /** Added by hand, so removing it is final; one the machine reports comes back. */
-  manual?: boolean;
-  /** An SSH route's `user@host` or alias, and RustCode's port there. */
-  sshDestination?: string | null;
-  sshGatewayPort?: number | null;
-}
-
-/** The last plain connect to one route: whether it answered and how fast. */
-export interface RouteProbe {
-  outcome: "reachable" | "refused" | "timeout" | "unreachable";
-  /** Milliseconds to connect, or to be turned away; null for a timeout. */
-  latencyMs: number | null;
-  detail: string | null;
-  at: string;
-}
-
-/** A machine that moved to another kind of network while this app held it. */
-export interface MachineRouteChange {
-  seq: number;
-  from: MachineRoute;
-  to: MachineRoute;
-  /** From a tunnel to a network that does not encrypt. */
-  downgrade: boolean;
-}
-
-/** A saved machine, as `machines_list` reports it. */
-export interface Machine {
-  id: string;
-  /** The name the machine reports. */
-  name: string;
-  /** The name this app shows, or null while the reported one is shown. */
-  displayName?: string | null;
-  /** The glyph this app draws, or null for the platform's own. */
-  icon?: string | null;
-  /** The series tint of that glyph, `1`..`8`. */
-  iconTint?: string | null;
-  /** `macos`, `windows`, `linux`, or `unknown`. */
-  platform: string;
-  /** The RustCode version it reported when it last answered, or null. */
-  version: string | null;
-  /** New threads are not started here from this app; its connection stays. */
-  paused?: boolean;
-  routes: MachineRoute[];
-  /** The route in use, or the one it will try first. */
-  route: MachineRoute | null;
-  /**
-   * The latest time this app reached the machine over another kind of network than before (the
-   * LAN where it was a tunnel). `seq` counts them, so each is told once.
-   */
-  routeChange?: MachineRouteChange | null;
-  state: MachineState;
-  /** Why it is not connected, or null while it is (or has not tried yet). */
-  reason?: MachineReason | null;
-  detail: string | null;
-  /**
-   * What to check when the machine is reachable one way and not another, e.g.
-   * the LAN works while the NetBird address does not. Set by the shell; the
-   * page may show it next to `detail`.
-   */
-  hint: string | null;
-  /** Seconds until the next attempt, while it waits. */
-  retryInSecs: number | null;
-  /**
-   * A forwarded port whose tunnel, run outside RustCode (`ssh -L`), is why the machine is away:
-   * the row offers to let RustCode manage that tunnel. Null when there is nothing to offer.
-   */
-  forward?: MachineForward | null;
-  addedAt: string;
-  lastConnectedAt: string | null;
-}
-
-/** The forwarded-port route of a machine whose tunnel is down (`ForwardView` in the shell). */
-export interface MachineForward {
-  /** The forwarded route, e.g. `127.0.0.1:17880`. */
-  address: string;
-  /** The host that `ssh -L` signs in to, when the shell found it running; null asks for it. */
-  ssh: string | null;
-  sshPort: number | null;
-  identity: string | null;
-  /** The gateway's port on that host, where the forward pointed. */
-  gatewayPort: number;
-}
-
-/**
- * A machine the Add sheet can list without an address typed, as
- * `machines_discover` reports it: one Bonjour found on this network, or one
- * whose own handshake reported an overlay address (NetBird, Tailscale) that
- * this app saved for it.
- */
-export interface DiscoveredMachine {
-  name: string;
-  /** `bonjour` for a machine announcing itself here, `overlay` for a saved one reached over a tunnel. */
-  source?: "bonjour" | "overlay";
-  address: string | null;
-  addresses: string[];
-  gatewayId: string | null;
-  /** The machine's platform, when it is saved and has said. */
-  platform?: string | null;
-  /** The RustCode version it runs, when it is saved and has answered. */
-  version?: string | null;
-  /** `lan`, `netbird`, `tailscale`, `zerotier`, `vpn` or `public`. */
-  routeKind?: string;
-  /** What to check when one kind of route does not answer (PR 3402). */
-  hint?: string | null;
-  /** This app already has it saved. */
-  saved: boolean;
-}
-
-/**
- * What `machines_discover` answers: the rows, and what to say when the local
- * search failed — the overlay rows come from this app's registry and are in
- * `rows` either way.
- */
-export interface Discovery {
-  rows: DiscoveredMachine[];
-  notice: string | null;
-}
-
-/** This computer's remote gateway, as `server status` reports it (`docs/remote.md`). */
-export interface GatewayService {
-  /** Remote access is on for this computer. */
-  remoteEnabled: boolean;
-  /** A gateway answers now, so paired devices can reach this computer. */
-  running: boolean;
-  /** What devices dial, while it runs. */
-  address: string | null;
-  advertised: string | null;
-  /** Who started it: the server (it outlives the app), the app, or a terminal. */
-  owner: "server" | "app" | "terminal" | null;
-  version: string | null;
-  pid: number | null;
-  pairedDevices: number;
-  /** The port it starts on from its recorded settings, while it runs not. */
-  port: number | null;
-}
-
-/** The `rustcode` a shell finds first on `PATH`; an older copy is issue 3411. */
-export interface PathRustcode {
-  path: string;
-  version: string | null;
-}
-
-/** The RustCode server as this computer runs it in the background (`server status`). */
-export interface ServerService {
-  /** A service is in place, so the server starts when you log in. */
-  installed: boolean;
-  /** A server answers on its socket now. */
-  running: boolean;
-  /** The running server's version. */
-  version: string | null;
-  /** The version of the `rustcode` that answered. */
-  cliVersion: string | null;
-  /** The remote gateway: whether this computer stays reachable with the app closed. */
-  gateway: GatewayService;
-  /** The `rustcode` on `PATH`, when it is another engine than this app's. */
-  pathRustcode: PathRustcode | null;
-  /** `linger-disabled`, `version-mismatch`, `path-version-mismatch` and the rest, as `server status` words them. */
-  problems: { code: string; message: string }[];
-  /** Why the status could not be read, when it could not. */
-  error: string | null;
-}
-
-/** An accepted connection request, waiting for the code the machine shows. */
-export interface AskView {
-  askId: string;
-  codeLength: number;
-  expiresInSecs: number;
-}
-
-/**
- * Where the Add machine flow stands. `askId` is this page's own name for the
- * request, made before anything is dialled, so Cancel can drop it at any
- * point — even while the other machine's owner is still deciding. `since` is
- * when the stage began, so the page can say when nothing is coming back.
- */
-export type Pairing =
-  | { stage: "waiting"; address: string; host: string; askId: string; since: number }
-  | {
-      stage: "code";
-      address: string;
-      host: string;
-      askId: string;
-      codeLength: number;
-      expiresAt: number;
-    }
-  | { stage: "pairing"; address: string; host: string; askId: string; since: number };
+export type {
+  AskView,
+  DiscoveredMachine,
+  Discovery,
+  GatewayService,
+  Machine,
+  MachineForward,
+  MachineReason,
+  MachineRoute,
+  MachineRouteChange,
+  MachineState,
+  Pairing,
+  PathRustcode,
+  RouteProbe,
+  ServerService,
+};
 
 /**
  * How long the shell may take to check the code with the machine before the
@@ -446,6 +255,8 @@ const links = new LinkTable();
 
 /** Hear when a machine's connection opens or drops, so the store can route its threads there. */
 const linkListeners = new Set<(id: string, connection: AcpConnection | null) => void>();
+/** A hub-served app's own attempts at a dropped link, one per machine. */
+const hubRetries = new Map<string, () => void>();
 /** Hear when a machine connection completes its initial thread-list read. */
 const threadsReadyListeners = new Set<(id: string, connection: AcpConnection) => void>();
 const threadsReadConnections = new WeakSet<AcpConnection>();
@@ -503,7 +314,7 @@ export async function readUntilAnswering(
  * soon as one read answers.
  */
 export async function startMachines(): Promise<void> {
-  if (started || !hasShell()) return;
+  if (started || !hasMachines()) return;
   started = true;
   await readUntilAnswering(async () => {
     await refreshMachines();
@@ -526,9 +337,11 @@ export const PROBE_MS = 45_000;
 
 /** Read the machines and their live state from the shell. */
 export async function refreshMachines(): Promise<void> {
-  if (!hasShell()) return;
+  if (!hasMachines()) return;
   try {
-    const machines = await shellCallWithin<Machine[]>(SHELL_READ_MS, "machines_list");
+    const machines = isHubTransport()
+      ? await fetchHubMachines()
+      : await shellCallWithin<Machine[]>(SHELL_READ_MS, "machines_list");
     const now = Date.now();
     const since = { ...useMachines.getState().offlineSince };
     // A machine that was removed leaves nothing behind.
@@ -581,7 +394,15 @@ export async function refreshMachines(): Promise<void> {
     for (const machine of machines) {
       if (machine.state !== "connected" && !pendingConnect(machine)) void drawMirrored(machine.id);
     }
-    for (const machine of machines) void attach(machine);
+    for (const machine of machines) {
+      if (!isHubTransport()) void attach(machine);
+      else if (machine.state === "connected") {
+        const link = links.get(machine.id);
+        if (link?.phase === "closed") {
+          if (!hubRetries.has(machine.id)) void link.transport.restart();
+        } else void attach(machine);
+      }
+    }
     for (const [id, link] of links.entries()) {
       if (link.phase !== "removed" && !machines.some((machine) => machine.id === id)) detach(id);
     }
@@ -715,6 +536,30 @@ export function patchMachineSession(host: string, sessionId: string, patch: Part
 }
 
 /**
+ * Keep a hub-served app's dropped link to a member trying on its own: no supervisor in a page
+ * restarts it, and the Machines page's poll is not open on a phone (`state/hubLinkRetry.ts`).
+ */
+function keepHubLinkUp(id: string): void {
+  if (!isHubTransport() || hubRetries.has(id)) return;
+  const retry = startHubLinkRetry({
+    restart: async () => {
+      const link = links.get(id);
+      if (link && link.phase !== "removed") await link.transport.restart();
+    },
+    stillWanted: () => links.get(id)?.phase === "closed",
+    onDone: () => {
+      if (hubRetries.get(id) === retry) hubRetries.delete(id);
+    },
+  });
+  hubRetries.set(id, retry);
+}
+
+function stopHubLinkRetry(id: string): void {
+  hubRetries.get(id)?.();
+  hubRetries.delete(id);
+}
+
+/**
  * Give one machine a channel of its own. The supervisor inside the shell keeps
  * retrying on that channel, so it is made once and kept while the machine is
  * saved, whatever state it is in.
@@ -727,6 +572,7 @@ async function attach(machine: Machine): Promise<void> {
   try {
     await transport.start((event) => {
       if (event.type === "open") {
+        stopHubLinkRetry(machine.id);
         const connection = new AcpConnection((line) => transport.send(line));
         // Keep the list cache current too: another machine's list refresh must not
         // overwrite a status/deadline just broadcast by this owner, and a thread
@@ -794,6 +640,7 @@ async function attach(machine: Machine): Promise<void> {
           delete counts[machine.id];
           return { counts };
         });
+        keepHubLinkUp(machine.id);
       }
     });
     links.step(machine.id, { type: "started", transport });
@@ -814,15 +661,26 @@ async function attach(machine: Machine): Promise<void> {
 function markMachine(id: string, link: LinkState | undefined, detail: string | null): void {
   const state = linkMachineState(link);
   if (!state) return;
-  useMachines.setState((current) => ({
-    machines: current.machines.map((machine) => {
+  const now = Date.now();
+  useMachines.setState((current) => {
+    let dropped = false;
+    const machines = current.machines.map((machine) => {
       if (machine.id !== id) return machine;
       if (state === "connected")
-        return { ...machine, state, detail: null, lastConnectedAt: new Date().toISOString() };
+        return { ...machine, state, detail: null, lastConnectedAt: new Date(now).toISOString() };
       if (machine.state !== "connected") return machine;
-      return { ...machine, state: "offline", detail: detail ?? machine.detail };
-    }),
-  }));
+      dropped = true;
+      return { ...machine, state: "offline" as const, detail: detail ?? machine.detail };
+    });
+    if (state === "connected") {
+      if (!(id in current.offlineSince)) return { machines };
+      const offlineSince = { ...current.offlineSince };
+      delete offlineSince[id];
+      return { machines, offlineSince };
+    }
+    if (dropped) return { machines, offlineSince: { ...current.offlineSince, [id]: now } };
+    return { machines };
+  });
 }
 
 /**
@@ -838,6 +696,8 @@ export function resetMachinesForTests(): void {
     announce(id, null);
   }
   links.clear();
+  for (const stop of hubRetries.values()) stop();
+  hubRetries.clear();
   for (const timer of copyHolds.values()) clearTimeout(timer);
   copyHolds.clear();
   linkListeners.clear();
@@ -865,6 +725,7 @@ export function resetMachinesForTests(): void {
 
 /** Stop a machine's channel: the shell stops its supervisor with it. */
 function detach(id: string): void {
+  stopHubLinkRetry(id);
   // A machine that is removed leaves nothing of its threads on this computer, and nothing waits
   // to be sent to it.
   forgetMachineCache(id);
@@ -898,7 +759,8 @@ async function readThreads(id: string, connection: AcpConnection): Promise<void>
     if (!(link?.phase === "ready" && link.connection === connection)) {
       // A machine's server announces its threads to the clients that list them
       // (`_rustcode/threads/created`, docs/desktop.md › Several machines).
-      await connection.request("initialize", machineInitializeParams(), 10_000);
+      const initialization = await connection.request("initialize", machineInitializeParams(), 10_000);
+      configureQueuedPromptReceipts(connection, initialization);
       // Only this connection is marked: an answer from one a reconnect replaced is dropped.
       links.step(id, { type: "initialized", connection });
     }
@@ -1009,6 +871,10 @@ let lastRetryAt = 0;
  * connecting or needs pairing is left alone.
  */
 export async function retryMachines(id?: string): Promise<string[]> {
+  if (isHubTransport()) {
+    await refreshMachines();
+    return [];
+  }
   if (!hasShell()) return [];
   try {
     const woken = await shellCallWithin<string[]>(SHELL_READ_MS, "machines_retry", id ? { id } : {});
@@ -1031,7 +897,7 @@ function anyWaiting(): boolean {
 if (typeof window !== "undefined") {
   const wake = () => {
     const now = Date.now();
-    if (!started || !anyWaiting() || now - lastRetryAt < RETRY_GAP_MS) return;
+    if (!started || (!isHubTransport() && !anyWaiting()) || now - lastRetryAt < RETRY_GAP_MS) return;
     lastRetryAt = now;
     void retryMachines();
   };
@@ -1341,22 +1207,31 @@ export function removeMachine(machine: Machine, onRemoved?: () => void): void {
     title: `Remove ${name}?`,
     message:
       `${name} is forgotten on this computer: its pairing token and routes are deleted, and its threads are no longer listed here. ` +
-      "It keeps listing this computer until you revoke it there.",
+      `Access ends both ways: ${name} can no longer reach this computer, and this computer's access there ends when it can be reached.`,
     action: "Remove",
     destructive: true,
     run: () => {
-      void shellCall("machines_remove", { id: machine.id }).then(
-        async () => {
-          detach(machine.id);
-          void import("./settingsFollow").then((follow) => follow.forgetFollower(machine.id));
-          toast(`Removed ${name}.`, "success");
-          await refreshMachines();
+      void forgetMachine(machine).then(
+        (message) => {
+          toast(message, "success");
           onRemoved?.();
         },
         (error) => toast(errorText(error), "error"),
       );
     },
   });
+}
+
+/** Forget a machine without asking (the caller did): answers what to tell the owner. */
+export async function forgetMachine(machine: Machine): Promise<string> {
+  const message = await shellCall<string | null>("machines_remove", { id: machine.id });
+  detach(machine.id);
+  void import("./settingsFollow").then((follow) => follow.forgetFollower(machine.id));
+  const revoke = await import("./revokeEverywhere");
+  const here = await revoke.revokeHere(machine.id);
+  void import("./remoteAccess").then((remote) => remote.refreshRemote().catch(() => null));
+  await refreshMachines();
+  return revoke.removedBothWays(machineName(machine), message, here);
 }
 
 /** A probe in words: `Reachable · 4 ms`, `Refused · 2 ms`, `Timed out`, `Not tested`. */
@@ -1465,6 +1340,9 @@ export function reconnectMachine(machine: Pick<Machine, "id">): void {
         machines: state.machines.map((entry) =>
           entry.id === machine.id ? { ...entry, state: "offline", detail: errorText(error) } : entry,
         ),
+        ...(state.offlineSince[machine.id] === undefined
+          ? { offlineSince: { ...state.offlineSince, [machine.id]: Date.now() } }
+          : {}),
       }));
     });
 }

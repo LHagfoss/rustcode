@@ -154,6 +154,24 @@ export interface SshRun {
 /** SSH deadline: a ten-minute install on the other computer, plus sign-in, start and pairing. */
 export const SSH_DEADLINE_MS = 15 * 60_000;
 
+/** One concrete `Host` alias discovered from `~/.ssh/config`. */
+export interface SshConfigHost {
+  alias: string;
+  hostname: string | null;
+  user: string | null;
+  port: number | null;
+}
+
+/** Read concrete host aliases from `~/.ssh/config` via the desktop shell. */
+export async function listSshConfigHosts(): Promise<SshConfigHost[]> {
+  try {
+    const hosts = await shellCallWithin<SshConfigHost[]>(5_000, "machines_ssh_hosts");
+    return Array.isArray(hosts) ? hosts : [];
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Connect over SSH: install RustCode on `target` at this version when allowed and needed, start
  * its server and pair with it. The steps are polled while it runs.

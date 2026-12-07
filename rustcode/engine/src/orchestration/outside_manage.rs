@@ -5,7 +5,7 @@
 //! The app hosts these for a thread because it holds the thread's worktree,
 //! pull request and card. An outside agent has no thread and no app behind
 //! it, so the engine runs them itself on the same operations the app asks of
-//! it: `thread_status`, `pull_requests::merge_branch_when_green` and
+//! it: `threads::status`, `pull::requests::merge_branch_when_green` and
 //! `worktrees::cleanup_resolving_rename` (the bodies of `_rustcode/pulls/merge`
 //! and `_rustcode/worktrees/cleanup`), and the loopback `session/cancel` the
 //! app's stop button sends. The grant's scope and the user's approval are
@@ -157,6 +157,8 @@ async fn create_loop(caller: &str, args: &Value) -> Value {
     }
     let request = crate::acp::loops::LoopsSaveRequest {
         id: None,
+        workflow: None,
+        args: serde_json::Value::Null,
         name: field("name").unwrap_or_default(),
         workspace,
         prompt: field("prompt").unwrap_or_default(),
@@ -168,8 +170,10 @@ async fn create_loop(caller: &str, args: &Value) -> Value {
         read_only: args["read_only"].as_bool().unwrap_or(true),
         thread_id,
         script: None,
+        director: false,
         // A webhook is turned on in the app, where its URL is shown once.
         webhook: false,
+        webhook_events: Vec::new(),
         rotate_webhook: false,
         machine: machine.clone(),
     };
@@ -296,9 +300,9 @@ async fn run_loop(args: &Value) -> Value {
 
 /// The status words `update_session` speaks, from what the engine stores.
 fn status_word(session_id: &str) -> &'static str {
-    match crate::thread_status::current(session_id) {
-        crate::thread_status::Status::Review => "review",
-        crate::thread_status::Status::Done => "settled",
+    match crate::threads::status::current(session_id) {
+        crate::threads::status::Status::Review => "review",
+        crate::threads::status::Status::Done => "settled",
         _ => "active",
     }
 }
@@ -323,7 +327,7 @@ fn update_session(caller: &str, args: &Value) -> Value {
         crate::sessions::save_session_title(&target, title);
     }
     if let Some(pinned) = args.get("pinned").and_then(Value::as_bool)
-        && let Err(reason) = crate::thread_status::set_pinned(&target, pinned)
+        && let Err(reason) = crate::threads::status::set_pinned(&target, pinned)
     {
         return error("failed", format!("the pin was not changed: {reason}"));
     }
@@ -333,14 +337,14 @@ fn update_session(caller: &str, args: &Value) -> Value {
             "review" => "review",
             _ => "idle",
         };
-        if let Err(reason) = crate::thread_status::set(&target, stored) {
+        if let Err(reason) = crate::threads::status::set(&target, stored) {
             return error("failed", format!("the status was not changed: {reason}"));
         }
     }
     json!({
         "session_id": target,
         "title": crate::sessions::load_session_title(&target).unwrap_or_default(),
-        "pinned": crate::thread_status::pinned(&target),
+        "pinned": crate::threads::status::pinned(&target),
         "status": status_word(&target),
     })
 }
@@ -381,11 +385,34 @@ fn worktree_of(target: &str) -> Result<(std::path::PathBuf, String), Value> {
     }
 }
 
+/// What `merge_when_green` tells an outside agent, which merges a named
+/// thread's pull request: the thread's own wording (a bare `number`, "wakes
+/// this thread") had every call ChatGPT made refused.
+const MERGE_DESCRIPTION: &str = "Squash-merge the pull request of the thread named by thread_id (the branch of its worktree) once its checks pass, and delete the branch. Waits up to timeout_ms (default and most 25 minutes). Returns merged, failing (with the failing checks), closed, no_checks or pending.";
+
+/// Rewrites a thread's `merge_when_green` entry for an outside agent: the
+/// thread is required, and the schema has no top-level `oneOf`, which OpenAI
+/// refuses in a tool's parameters.
+pub(super) fn outside_merge_entry(entry: &mut Value) {
+    entry["description"] = json!(MERGE_DESCRIPTION);
+    entry["inputSchema"] = json!({
+        "type": "object",
+        "properties": {
+            "session_id": {"type": "string", "minLength": 1, "description": "The thread whose pull request to merge"},
+            "number": {"type": "integer", "minimum": 1, "description": "Optional: the pull request number, checked against the thread's branch"},
+            "timeout_ms": {"type": "integer", "minimum": 1, "maximum": super::MAX_MERGE_WAIT_MS, "description": "How long to wait for checks; at most and by default 25 minutes"}
+        },
+        "required": ["session_id"],
+        "additionalProperties": false
+    });
+}
+
 async fn merge_when_green(caller: &str, cancel: &CancellationToken, args: &Value) -> Value {
-    if args.get("number").is_some() {
+    let number = args.get("number").and_then(Value::as_u64);
+    if number.is_some() && args.get("session_id").is_none() {
         return error(
             "invalid",
-            "an outside agent merges the pull request of a thread: give session_id",
+            "an outside agent merges the pull request of a thread: give session_id, the thread whose pull request to merge, and leave out number",
         );
     }
     let target = match target_of(caller, args) {
@@ -406,13 +433,34 @@ async fn merge_when_green(caller: &str, cancel: &CancellationToken, args: &Value
     // the delegate renamed to after the worktree was recorded.
     let now_on = {
         let probe = path.clone();
-        tokio::task::spawn_blocking(move || crate::pull_requests::current_branch(&probe))
+        tokio::task::spawn_blocking(move || crate::pull::requests::current_branch(&probe))
             .await
             .ok()
             .flatten()
     };
     let asked = now_on.or(Some(branch).filter(|branch| !branch.is_empty()));
-    match crate::pull_requests::merge_branch_when_green(&path, None, asked, wait, cancel).await {
+    if let (Some(number), Some(branch)) = (number, asked.as_deref()) {
+        match crate::pull::requests::for_branch(&path, branch).await {
+            Ok(Some(pull)) if pull.number == number => {}
+            Ok(Some(pull)) => {
+                return error(
+                    "not_allowed",
+                    format!(
+                        "that thread's pull request is #{}, not #{number}; leave out number to merge it",
+                        pull.number
+                    ),
+                );
+            }
+            Ok(None) => {
+                return error(
+                    "not_found",
+                    format!("that thread has no pull request on {branch}"),
+                );
+            }
+            Err(why) => return error(why.code, why.message),
+        }
+    }
+    match crate::pull::requests::merge_branch_when_green(&path, None, asked, wait, cancel).await {
         Ok(outcome) => {
             let mut answer = json!({
                 "session_id": target,
@@ -454,12 +502,12 @@ async fn cleanup_worktree(caller: &str, args: &Value) -> Value {
     // the branch the worktree is on now, so a squash merge is not mistaken
     // for lost work. When it cannot be read, cleanup decides from git alone.
     let probe = path.clone();
-    let now_on = tokio::task::spawn_blocking(move || crate::pull_requests::current_branch(&probe))
+    let now_on = tokio::task::spawn_blocking(move || crate::pull::requests::current_branch(&probe))
         .await
         .ok()
         .flatten()
         .unwrap_or_else(|| branch.clone());
-    let pull = crate::pull_requests::for_branch(&path, &now_on)
+    let pull = crate::pull::requests::for_branch(&path, &now_on)
         .await
         .ok()
         .flatten();
@@ -484,7 +532,7 @@ async fn cleanup_worktree(caller: &str, args: &Value) -> Value {
     };
     answer["session_id"] = json!(target);
     let settle = args.get("settle").and_then(Value::as_bool).unwrap_or(true);
-    if settle && crate::thread_status::set(&target, "done").is_ok() {
+    if settle && crate::threads::status::set(&target, "done").is_ok() {
         answer["settled"] = json!(true);
     }
     answer
@@ -515,6 +563,51 @@ mod tests {
         }
     }
 
+    #[test]
+    fn hosted_clients_accept_every_listed_schema() {
+        for scope in [
+            super::super::outside::Scope::ReadOnly,
+            super::super::outside::Scope::Delegate,
+            super::super::outside::Scope::Manage,
+            super::super::outside::Scope::Admin,
+        ] {
+            for tool in super::super::outside::tools_for(scope) {
+                let schema = &tool["inputSchema"];
+                assert_eq!(schema["type"], "object", "{}", tool["name"]);
+                for keyword in ["oneOf", "anyOf", "allOf", "not", "enum"] {
+                    assert!(
+                        schema.get(keyword).is_none(),
+                        "{} has a top-level {keyword}",
+                        tool["name"]
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_outside_merge_names_its_thread() {
+        let tools = super::super::outside::tools_for(super::super::outside::Scope::Manage);
+        let merge = tools
+            .iter()
+            .find(|tool| tool["name"] == "merge_when_green")
+            .unwrap();
+        assert_eq!(merge["inputSchema"]["required"], json!(["thread_id"]));
+        assert!(
+            merge["inputSchema"]["properties"]
+                .get("thread_id")
+                .is_some()
+        );
+        assert!(
+            merge["inputSchema"]["properties"]
+                .get("session_id")
+                .is_none()
+        );
+        let description = merge["description"].as_str().unwrap();
+        assert!(description.contains("thread_id"), "{description}");
+        assert!(!description.contains("wakes this thread"), "{description}");
+    }
+
     #[tokio::test]
     async fn a_merge_by_number_alone_is_refused() {
         let answer = merge_when_green(
@@ -524,6 +617,17 @@ mod tests {
         )
         .await;
         assert_eq!(failure(&answer), Some("invalid"));
+    }
+
+    #[tokio::test]
+    async fn a_merge_by_number_with_a_thread_goes_on_to_the_thread() {
+        let answer = merge_when_green(
+            "outside:abcd1234",
+            &CancellationToken::new(),
+            &json!({"number": 12, "session_id": "no-such-thread-0000"}),
+        )
+        .await;
+        assert_eq!(failure(&answer), Some("not_found"));
     }
 
     #[tokio::test]

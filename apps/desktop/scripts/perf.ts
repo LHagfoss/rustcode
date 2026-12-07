@@ -7,6 +7,7 @@
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { overBudget } from "./perfBudget";
 
 const args = process.argv.slice(2);
 const mode = args.find((a) => a === "dev" || a === "prod") ?? "prod";
@@ -23,6 +24,7 @@ const REPLAY =
     ? args[args.indexOf("--replay") + 1]
     : undefined;
 const JSON_OUT = args.includes("--json");
+const BUDGET = args.includes("--budget") ? args[args.indexOf("--budget") + 1] : undefined;
 
 const root = join(import.meta.dir, "..");
 const children: { kill(): void }[] = [];
@@ -83,14 +85,23 @@ const base = `http://localhost:${PORT}`;
 await waitFor(base);
 
 // ---------------------------------------------------------------- browser
-const chromePath = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-if (!existsSync(chromePath)) throw new Error("Google Chrome is needed for bun run perf.");
+const CHROME_PATHS = [
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/usr/bin/google-chrome-stable",
+  "/usr/bin/google-chrome",
+  "/usr/bin/chromium",
+  "/usr/bin/chromium-browser",
+];
+const chromePath = process.env.CHROME_PATH || CHROME_PATHS.find((path) => existsSync(path));
+if (!chromePath)
+  throw new Error("Google Chrome or Chromium is needed for bun run perf (or set CHROME_PATH).");
 const profile = join(tmpdir(), `rustcode-perf-chrome-${CDP_PORT}`);
 children.push(
   Bun.spawn(
     [
       chromePath,
       "--headless=new",
+      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
       `--remote-debugging-port=${CDP_PORT}`,
       `--user-data-dir=${profile}`,
       "--no-first-run",
@@ -344,14 +355,14 @@ async function openThread(id: string, label: string) {
     window.__rustcode.selectThread(${JSON.stringify(id)});
     await window.__perf.until(() => {
       const t = window.__rustcode.useApp.getState().threads[${JSON.stringify(id)}];
-      return t?.loaded && document.querySelectorAll('[role=log] [data-index]').length > 3;
+      return t?.load?.phase === "loaded" && document.querySelectorAll('[role=log] [data-index]').length > 3;
     }, ${OPEN_TIMEOUT_MS}).catch(() => -1);
     await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
     return performance.now() - t0;
   })()`),
   ).then((ms) => ms);
   const timedOut = await evaluate<boolean>(
-    `!window.__rustcode.useApp.getState().threads[${JSON.stringify(id)}]?.loaded`,
+    `window.__rustcode.useApp.getState().threads[${JSON.stringify(id)}]?.load?.phase !== "loaded"`,
   );
   await Bun.sleep(1000);
   const p = await probe();
@@ -376,16 +387,18 @@ await evaluate("window.__perf.reset()");
   );
   const start = Date.now();
   let n = 0;
-  while (Date.now() - start < 3000) {
-    await cdp("Input.dispatchMouseEvent", {
-      type: "mouseWheel",
-      x: box.x,
-      y: box.y,
-      deltaX: 0,
-      deltaY: n++ < 90 ? -120 : 120,
-    });
-    await Bun.sleep(16);
-  }
+  await profiled("scroll", async () => {
+    while (Date.now() - start < 3000) {
+      await cdp("Input.dispatchMouseEvent", {
+        type: "mouseWheel",
+        x: box.x,
+        y: box.y,
+        deltaX: 0,
+        deltaY: n++ < 90 ? -120 : 120,
+      });
+      await Bun.sleep(16);
+    }
+  });
   const p = await probe();
   const f = frameStats(p.frames, 3);
   put("scroll.fps", f.fps);
@@ -396,7 +409,7 @@ await evaluate("window.__perf.reset()");
 // ---------------------------------------------------------------- streaming + typing
 await evaluate(`window.__rustcode.selectThread("perf-stream")`);
 await evaluate(
-  `window.__perf.until(() => window.__rustcode.useApp.getState().threads["perf-stream"]?.loaded)`,
+  `window.__perf.until(() => window.__rustcode.useApp.getState().threads["perf-stream"]?.load?.phase === "loaded")`,
 );
 await Bun.sleep(500);
 await evaluate("window.__perf.reset()");
@@ -439,18 +452,59 @@ await profiled("stream", async () => {
   put("stream.backlogAfterEndMs", ended ? performance.now() - t : ">120000");
 }
 
+const domCounters = async () =>
+  (await cdp("Memory.getDOMCounters")) as { documents: number; nodes: number; jsEventListeners: number };
+async function showThread(id: string) {
+  await evaluate(`(async () => {
+    window.__rustcode.selectThread(${JSON.stringify(id)});
+    await window.__perf.until(() => window.__rustcode.useApp.getState().threads[${JSON.stringify(id)}]?.load?.phase === "loaded", 60000);
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 50)));
+  })()`);
+}
+const LEAK_CYCLE = ["perf-long", "perf-1", "perf-stream", "perf-2"];
+const LEAK_ROUNDS = flag("leak-rounds", 10);
+const LEAK_SETTLE_SAMPLES = 3;
+for (const id of LEAK_CYCLE) await showThread(id);
+await Bun.sleep(500);
+const leakHeapBefore = await heapMb();
+const leakDomBefore = await domCounters();
+for (let round = 0; round < LEAK_ROUNDS; round++) for (const id of LEAK_CYCLE) await showThread(id);
+let leakHeapAfter = Number.POSITIVE_INFINITY;
+let leakDomAfter = {
+  documents: Number.POSITIVE_INFINITY,
+  nodes: Number.POSITIVE_INFINITY,
+  jsEventListeners: Number.POSITIVE_INFINITY,
+};
+for (let settle = 0; settle < LEAK_SETTLE_SAMPLES; settle++) {
+  await Bun.sleep(settle ? 1000 : 500);
+  leakHeapAfter = Math.min(leakHeapAfter, await heapMb());
+  const dom = await domCounters();
+  leakDomAfter = {
+    documents: Math.min(leakDomAfter.documents, dom.documents),
+    nodes: Math.min(leakDomAfter.nodes, dom.nodes),
+    jsEventListeners: Math.min(leakDomAfter.jsEventListeners, dom.jsEventListeners),
+  };
+}
+put("leak.switches", LEAK_ROUNDS * LEAK_CYCLE.length);
+put("leak.heapGrowthMb", leakHeapAfter - leakHeapBefore);
+put("leak.domNodeGrowth", leakDomAfter.nodes - leakDomBefore.nodes);
+put("leak.listenerGrowth", leakDomAfter.jsEventListeners - leakDomBefore.jsEventListeners);
+put("leak.documentGrowth", leakDomAfter.documents - leakDomBefore.documents);
+
 // ---------------------------------------------------------------- ⌘K switcher over 500 threads
 await evaluate(`window.__rustcode.setSwitcher(true)`);
 await evaluate(
   `window.__perf.until(() => document.querySelector('input[aria-label="Search threads and actions"]'))`,
 );
 await evaluate("window.__perf.reset()");
-for (const key of "thread 4") {
-  await cdp("Input.dispatchKeyEvent", { type: "keyDown", key, text: key });
-  await cdp("Input.dispatchKeyEvent", { type: "keyUp", key });
-  await Bun.sleep(80);
-}
-await Bun.sleep(300);
+await profiled("switcher", async () => {
+  for (const key of "thread 4") {
+    await cdp("Input.dispatchKeyEvent", { type: "keyDown", key, text: key });
+    await cdp("Input.dispatchKeyEvent", { type: "keyUp", key });
+    await Bun.sleep(80);
+  }
+  await Bun.sleep(300);
+});
 {
   const p = await probe();
   put("switcher.keyToFrameP95Ms", stat(p.keys).p95);
@@ -490,4 +544,9 @@ await Bun.sleep(1500);
 
 if (JSON_OUT) console.log(JSON.stringify({ mode, ...results }));
 ws.close();
+if (BUDGET) {
+  const breaches = overBudget(results, await Bun.file(BUDGET).json());
+  for (const line of breaches) console.error(line);
+  process.exit(breaches.length ? 1 : 0);
+}
 process.exit(0);

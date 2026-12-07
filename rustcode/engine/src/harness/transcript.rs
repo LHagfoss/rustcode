@@ -75,15 +75,6 @@ pub(crate) struct Transcript {
     pub usage_revision: u64,
 }
 
-/// Whether a message chunk is a compaction that is running or failed, shown
-/// while it happens and never kept (`acp/usage.rs` › `compaction_progress_card`).
-fn live_compaction_line(meta: Option<&Meta>) -> bool {
-    meta.and_then(|meta| meta.get("rustcode"))
-        .filter(|rustcode| rustcode.get("kind").and_then(Value::as_str) == Some("compaction"))
-        .and_then(|rustcode| rustcode.get("phase")?.as_str())
-        .is_some_and(|phase| matches!(phase, "started" | "failed"))
-}
-
 impl Transcript {
     pub(crate) fn usage_since(&self, revision: u64) -> Option<serde_json::Value> {
         (self.usage_revision != revision)
@@ -101,12 +92,18 @@ impl Transcript {
     pub(crate) fn observe(&mut self, update: &SessionUpdate) {
         match update {
             SessionUpdate::AgentMessageChunk(chunk) => {
-                // "Compacting context…" and a compaction failure are live lines
-                // (`_meta.rustcode.phase`), not part of the reply.
-                if live_compaction_line(chunk.meta.as_ref()) {
-                    return;
-                }
+                let phase = super::compaction::phase(chunk.meta.as_ref());
                 if let ContentBlock::Text(text) = &chunk.content {
+                    if phase == Some("completed") {
+                        let reply = self.take_reply();
+                        self.history.extend(reply);
+                        self.history
+                            .push(ChatMessage::new(super::compaction::ROLE, text.text.clone()));
+                        return;
+                    }
+                    if phase.is_some() {
+                        return;
+                    }
                     self.reply.push_str(&text.text);
                 }
             }
@@ -366,6 +363,11 @@ impl Transcript {
         self.history.push(ChatMessage::new("user", text.to_owned()));
     }
 
+    /// Whether a prompt turn is in flight: from its prompt until its reply ends.
+    pub(crate) fn is_live(&self) -> bool {
+        self.live
+    }
+
     /// Whether the turn in flight is the user's `/compact` command (with or
     /// without instructions after it). A harness's compaction report does not
     /// always say what started it, and a failed one never does.
@@ -452,20 +454,45 @@ impl Transcript {
     }
 
     fn take_reply(&mut self) -> Option<ChatMessage> {
+        let reply = self.reply_so_far();
+        self.reply.clear();
+        self.thought.clear();
+        reply
+    }
+
+    fn reply_so_far(&self) -> Option<ChatMessage> {
         if self.reply.is_empty() && self.thought.is_empty() {
             return None;
         }
         let content = if self.thought.trim().is_empty() {
-            std::mem::take(&mut self.reply)
+            self.reply.clone()
         } else {
-            format!(
-                "<think>{}</think>{}",
-                std::mem::take(&mut self.thought),
-                std::mem::take(&mut self.reply)
-            )
+            format!("<think>{}</think>{}", self.thought, self.reply)
         };
-        self.thought.clear();
         Some(ChatMessage::new("assistant", content))
+    }
+
+    /// The history as it would read if the turn stopped now: the reply so far
+    /// appended and every call still running marked interrupted. What a
+    /// thread reopened after the engine died mid-turn shows. The live
+    /// transcript is left as it is.
+    pub(crate) fn checkpoint(&self) -> Vec<ChatMessage> {
+        let mut history = self.history.clone();
+        for slot in self.tools.values() {
+            if let Some(record) = history
+                .get_mut(slot.result)
+                .and_then(|message| message.tool_result.as_mut())
+                && record.pending
+            {
+                record.pending = false;
+                record.success = false;
+                record
+                    .error_kind
+                    .get_or_insert_with(|| "interrupted".to_owned());
+            }
+        }
+        history.extend(self.reply_so_far());
+        history
     }
 }
 
@@ -835,6 +862,13 @@ pub(crate) fn without_startup_banner(history: &[ChatMessage]) -> &[ChatMessage] 
     }
 }
 
+pub(crate) fn latest_plan(history: &[ChatMessage]) -> Option<Plan> {
+    history.iter().rev().find_map(|message| {
+        let record = message.tool_result.as_ref()?;
+        (record.tool_name == PLAN_TOOL).then(|| parse_checklist(&message.content))
+    })
+}
+
 /// The updates that show a recorded external transcript again: text as the
 /// built-in replay sends it, each tool call as one finished card, each plan
 /// as a `plan`.
@@ -845,7 +879,8 @@ pub(crate) fn replay(history: &[ChatMessage], cwd: Option<&std::path::Path>) -> 
         .map(|call| (call.id.as_str(), call))
         .collect::<HashMap<_, _>>();
     let mut updates = Vec::new();
-    for message in without_startup_banner(history) {
+    let history = without_startup_banner(history);
+    for (index, message) in history.iter().enumerate() {
         match (
             message.role.as_str(),
             &message.tool_result,
@@ -858,6 +893,19 @@ pub(crate) fn replay(history: &[ChatMessage], cwd: Option<&std::path::Path>) -> 
             }
             ("tool", Some(record), Some(id)) => {
                 let reference = titles.get(id.as_str());
+                if record.tool_name == "think"
+                    && super::compaction::is_compaction_tool(
+                        None,
+                        reference.map(|call| call.name.as_str()),
+                    )
+                {
+                    if record.success && !record.pending {
+                        updates.push(super::compaction::completed_notice());
+                    } else {
+                        updates.push(super::compaction::failed_notice(Some(&message.content)));
+                    }
+                    continue;
+                }
                 let mut call = ToolCall::new(
                     id.clone(),
                     reference.map_or_else(|| "Tool".to_owned(), |call| call.name.clone()),
@@ -903,6 +951,15 @@ pub(crate) fn replay(history: &[ChatMessage], cwd: Option<&std::path::Path>) -> 
                 }
                 updates.push(SessionUpdate::ToolCall(call));
             }
+            ("assistant", _, _)
+                if history[..index].last().is_some_and(|previous| {
+                    previous.role == "user"
+                        && previous.content.split_whitespace().next() == Some("/compact")
+                }) && message.tool_calls.is_empty()
+                    && super::compaction::is_legacy_pi_reply(&message.content) =>
+            {
+                updates.push(super::compaction::completed_notice());
+            }
             ("assistant", _, _) if !message.tool_calls.is_empty() => {
                 if !message.content.is_empty() {
                     let mut text = message.clone();
@@ -918,6 +975,10 @@ pub(crate) fn replay(history: &[ChatMessage], cwd: Option<&std::path::Path>) -> 
     }
     updates
 }
+
+#[cfg(test)]
+#[path = "replay_tests.rs"]
+mod replay_tests;
 
 #[cfg(test)]
 mod tests {

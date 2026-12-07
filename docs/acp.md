@@ -71,6 +71,15 @@ Terminal statuses reflect the real outcome: completed, failed, or cancelled.
 The generated RustCode task ID remains an internal task-management identifier
 and is not substituted for the provider call ID in ACP updates.
 
+## Thread access
+
+A prompt's `_meta.rustcode.access` (`ask`, `edits` or `full`) says what the
+thread may do without asking. With `accessUpdates: true` beside it, the client
+promises to send `_rustcode/session/access` `{ "sessionId", "access" }` when
+the user changes it during a turn, and the engine answers the approvals the
+access covers without sending `session/request_permission`. Without it every
+approval goes to the client. Questions, secrets and plan reviews always do.
+
 ## Questions
 
 ACP v1 has no method for asking the user a question, so a pending
@@ -93,6 +102,9 @@ questions to the client as this same `session/request_permission` request, one
 at a time, so a client that renders `ask_question` renders these too.
 
 ## Localhost preview
+
+No current client advertises this capability (the SwiftUI app that did was
+removed in #2820; see #4370).
 
 A client that sends `clientCapabilities._meta.rustcode.preview` (version 1) at
 initialize gets the `localhost_preview` tool in its sessions; no other client
@@ -199,6 +211,10 @@ worktree thread); a status or pin change is sent as `session/update`
 `session_info_update` with `_meta.rustcode.status` or
 `_meta.rustcode.pinned`.
 
+`session/list` includes `_meta.rustcode.waitingCommands` when a thread is
+parked on background commands. Clients that list threads receive
+`_rustcode/session/activity` changes even before attaching to the transcript.
+
 ## Replay cursor
 
 Every update of a session's stream (what its turns, tools and title changes
@@ -247,6 +263,34 @@ prompt shown to the session's other clients is logged too, but not sent to the
 connection that sent it, so that connection's cursors skip it; if it drops
 before the next update it gets its own prompt again on resume.
 
+## Queued prompt delivery
+
+`_rustcode/session/queuedPromptReceipt` takes
+`{"sessionId", "deliveryId", "prepare"?: bool}` and returns
+`{"status": "missing" | "ready" | "claimed" | "finished"}`. The client uses a
+stable ID for the queued row. Preparing it on an open session creates a
+durable receipt with status `ready`. Repeated preparation leaves the
+receipt unchanged. The receipt belongs to the engine on this computer, and
+a paired app prepares and reads it over the relay as it does
+`_rustcode/session/pin` (threads access).
+
+Send the prepared ID in `session/prompt` at
+`_meta.rustcode.queuedPromptDeliveryId`. Only one request can claim a ready
+receipt, even across connections. After the prompt returns, including on an
+error, the engine records `finished` before answering. The client can clear its
+copy after a response or after reading a finished receipt. A receipt records
+the delivery state and does not store prompt text or attachments.
+
+The engine advertises `queuedPromptReceipts: 1` in
+`initialize.agentCapabilities._meta.rustcode`.
+
+After an interrupted connection, a lookup with `prepare` omitted can confirm
+that a prompt finished or is still ready for submission. `claimed` can mean
+the prompt is running or that the engine stopped before recording its result.
+A previously prepared `missing` receipt can have expired or been pruned.
+Keep the row for review in either case. Older engines respond with method
+not found, and a client can use the original prompt flow for new deliveries.
+
 ## Slash commands
 
 A session's commands arrive as `session/update` `available_commands_update`
@@ -274,6 +318,17 @@ desktop token resolved; `_rustcode/themes/set` (`{"name", "cwd"?}`) makes a
 theme active and answers the same; `_rustcode/themes/changed` carries the
 same snapshot when a theme file or the active theme changes (debounced
 200 ms). See [themes.md](themes.md).
+
+## Machine stats
+
+`_rustcode/machine/stats` (`{}`) returns a point-in-time sample of the host's
+live load: `hostName`, `uptimeSecs`, `load` (`[1m, 5m, 15m]`), `cores`,
+`cpuPercent`, `memoryUsedBytes`, `memoryTotalBytes`, `diskUsedBytes`,
+`diskTotalBytes`, `networkReceivedBytes`, `networkSentBytes`,
+`engineMemoryBytes`, `engineLagMs`, `sampledAtMs`, plus `pressure`
+(`"ok" | "warn" | "high"`) and `warnings` (`[{ kind, severity, summary,
+detail }]` for `memory`, `disk`, `cpu` and `engine_lag`). Read-only, so a
+paired device at `read` access may query it.
 
 ## Failure behavior
 

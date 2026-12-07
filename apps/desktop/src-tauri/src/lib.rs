@@ -4,43 +4,72 @@
 //! Diagnostics page). Every argument from the webview is validated here.
 
 mod banner;
+mod computer_worker_host;
 mod crash_report;
 mod diagnostics;
 mod engine;
+mod engine_mux;
+mod git_review;
 mod hub;
+mod install;
 mod issue_report;
 mod links;
+mod machine_link;
 mod machines;
 mod microphone;
 mod native;
 mod notify;
 mod process;
 mod service;
+mod shell_hardening;
+mod sidecar_swap;
 mod smartui;
+mod ssh_hosts;
 mod system_setup;
 mod threads;
 mod update_log;
+mod update_windows;
 mod updater;
 mod url_scheme;
 mod webview;
 mod webview_watch;
+mod win_path;
 
 use engine::{Engine, EngineEvent};
+pub use shell_hardening::prepare_process;
 use std::sync::Arc;
 use tauri::ipc::Channel;
-use tauri::{Manager, RunEvent, State};
+use tauri::{Emitter, Manager, RunEvent, State};
 use tauri_plugin_deep_link::DeepLinkExt;
 
 type EngineState = Arc<Engine>;
 
+/// Event emitted when any window answers an in-flight permission prompt.
+const PERMISSION_RESOLVED_EVENT: &str = "rustcode:permission-resolved";
+
 #[tauri::command(async)]
-fn engine_start(engine: State<'_, EngineState>, on_event: Channel<EngineEvent>) {
-    engine.start(on_event);
+fn engine_start(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    engine: State<'_, EngineState>,
+    on_event: Channel<EngineEvent>,
+) {
+    if let Some(primary) = engine.start(window.label(), on_event) {
+        let _ = app.emit(webview::PRIMARY_WINDOW_EVENT, primary);
+    }
 }
 
 #[tauri::command(async)]
-fn engine_send(engine: State<'_, EngineState>, line: String) -> Result<(), String> {
-    engine.send(&line)
+fn engine_send(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    engine: State<'_, EngineState>,
+    line: String,
+) -> Result<(), String> {
+    if let Some(rpc_id) = engine.send(window.label(), &line)? {
+        let _ = app.emit(PERMISSION_RESOLVED_EVENT, rpc_id);
+    }
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -56,14 +85,23 @@ fn engine_stop(engine: State<'_, EngineState>) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     crash_report::install_panic_hook();
-    let app = tauri::Builder::default()
+    win_path::refresh_process_path();
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+    let mut builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder
+            .on_web_content_process_terminate(shell_hardening::on_web_content_process_terminate);
+    }
+    let builder = builder
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             webview::show_main_window(app);
         }))
         .plugin(tauri_plugin_deep_link::init())
-        .plugin(tauri_plugin_dialog::init())
-        // Notifications for a thread that needs the user (src/notify.rs).
-        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init());
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.plugin(tauri_plugin_notification::init());
+    let app = builder
         .manage(Arc::new(Engine::default()) as EngineState)
         .manage(Arc::new(machines::Machines::default()))
         .manage(links::LinkCache::default())
@@ -84,6 +122,7 @@ pub fn run() {
             machines::machines_connect_ssh,
             machines::machines_pair_back,
             machines::machines_ssh_progress,
+            ssh_hosts::machines_ssh_hosts,
             machines::machines_cancel,
             machines::machines_remove,
             machines::machines_probe,
@@ -99,6 +138,7 @@ pub fn run() {
             machines::machine_connect,
             machines::machine_send,
             machines::machine_disconnect,
+            machines::machine_detach,
             issue_report::issue_report_options,
             issue_report::issue_report_submit,
             issue_report::issue_report_save_image,
@@ -106,7 +146,10 @@ pub fn run() {
             native::open_url,
             native::reveal_path,
             native::open_login_terminal,
+            install::open_install_terminal,
             native::git_changes,
+            git_review::git_commits,
+            git_review::git_commit_changes,
             native::project_files,
             native::read_image,
             native::clipboard_image,
@@ -122,10 +165,10 @@ pub fn run() {
             native::haptic,
             microphone::microphone_access,
             microphone::open_microphone_settings,
+            computer_worker_host::open_desktop_control_settings,
             url_scheme::url_scheme_status,
             url_scheme::claim_url_scheme,
             notify::notify_show,
-            notify::notify_permission,
             notify::notify_badge,
             banner::banner_save,
             banner::banner_read,
@@ -141,6 +184,7 @@ pub fn run() {
             service::server_service_status,
             service::server_service_install,
             service::server_link_path,
+            service::server_service_restart,
             hub::hub_status,
             hub::hub_set,
             system_setup::system_setup_status,
@@ -156,6 +200,9 @@ pub fn run() {
             webview::display_info,
             webview::webview_blur,
             webview::window_theme,
+            webview::window_material,
+            webview::open_new_window,
+            webview::primary_window_label,
             crash_report::crash_report_status,
             crash_report::crash_report_set_enabled,
             crash_report::crash_report_send,
@@ -170,13 +217,21 @@ pub fn run() {
                 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 
                 const MINIMIZE_ID: &str = "minimize-window";
+                const NEW_WINDOW_ID: &str = "new-window";
                 let menu = Menu::default(app.handle())?;
                 let close_text = PredefinedMenuItem::close_window(app, None)?.text()?;
                 let minimize_text = PredefinedMenuItem::minimize(app, None)?.text()?;
                 let minimize =
                     MenuItem::with_id(app, MINIMIZE_ID, &minimize_text, true, None::<&str>)?;
+                let new_window =
+                    MenuItem::with_id(app, NEW_WINDOW_ID, "New Window", true, None::<&str>)?;
+                let mut added_new_window = false;
                 for item in menu.items()? {
                     if let Some(submenu) = item.as_submenu() {
+                        if submenu.text().ok().as_deref() == Some("File") {
+                            submenu.insert(&new_window, 0)?;
+                            added_new_window = true;
+                        }
                         for (position, child) in submenu.items()?.into_iter().enumerate().rev() {
                             if let Some(predefined) = child.as_predefined_menuitem() {
                                 let text = predefined.text()?;
@@ -190,18 +245,36 @@ pub fn run() {
                         }
                     }
                 }
+                if !added_new_window {
+                    for item in menu.items()? {
+                        let Some(submenu) = item.as_submenu() else {
+                            continue;
+                        };
+                        if submenu.text().ok().as_deref() == Some("Window") {
+                            submenu.insert(&new_window, 0)?;
+                            break;
+                        }
+                    }
+                }
                 app.set_menu(menu)?;
                 app.on_menu_event(|app, event| {
+                    if event.id() == NEW_WINDOW_ID {
+                        let _ = webview::create_window(app);
+                        return;
+                    }
                     if event.id() != MINIMIZE_ID {
                         return;
                     }
-                    if let Some(window) = app.get_webview_window("main") {
+                    if let Some(window) = webview::primary_window(app) {
                         let _ = window.minimize();
                     }
                 });
             }
+            shell_hardening::harden_webview_data_dir(app.handle());
             // The engine starts with the app, in parallel with the webview loading the UI.
+            sidecar_swap::settle_after_update();
             app.state::<EngineState>().prestart();
+            computer_worker_host::start();
             webview_watch::spawn(app.handle().clone());
             // An AppImage's bundled binary lives in a mount that goes away with the app, so the
             // copy a service runs is refreshed here; the copies outside the app catch up with the

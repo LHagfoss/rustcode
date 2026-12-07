@@ -29,12 +29,8 @@ export function estimatedRowHeight(row: Row | undefined, hidden = false): number
   if (row.queued) return 96;
   if (row.resume) return 30;
   if (row.branch) return 24;
-  if (row.queueWake || row.queueNotice) return 26;
-  // The turn's own lines: `Working for 12s` is `h-[34px]` over its hairline, and the live activity
-  // is `min-h-6`. Left at a generic 24 they measured 39px taller a frame after mounting, and the
-  // pinned view took that back in one step — the message just sent jumped with it.
+  if (row.queueWake || row.queueNotice || isWakeRow(row)) return 28;
   if (row.working) return 35;
-  if (row.activity) return 24;
   const item = row.item;
   if (!item) return 24;
   if (item.kind === "tool" || item.kind === "turnEnd") return 26;
@@ -50,12 +46,9 @@ export function estimatedRowHeight(row: Row | undefined, hidden = false): number
     const body = lines(item.text, 60) * BODY_LINE;
     const text = messageCollapses(body) ? COLLAPSED_MESSAGE_HEIGHT + SHOW_FULL_PILL : body;
     const sent = item.attachments ?? [];
-    const pictures = sent.some((a) => a.kind === "image") || splitImageMarkers(item.text).paths.length > 0;
-    const above = pictures
-      ? THUMBNAIL_ROW
-      : sent.length || splitImageMarkers(item.text).lost
-        ? ATTACHMENT_CHIPS
-        : 0;
+    const markers = splitImageMarkers(item.text);
+    const pictures = sent.some((a) => a.kind === "image") || markers.paths.length > 0;
+    const above = pictures ? THUMBNAIL_ROW : sent.length || markers.lost ? ATTACHMENT_CHIPS : 0;
     return above + BUBBLE_PADDING * 2 + text + META_LINE;
   }
   const text = "text" in item ? item.text : "";
@@ -77,7 +70,7 @@ const FOOTER_GAP = 16;
 const TURN_GAP = 28;
 
 /** A step of the work: one line of the turn's process, not its answer. */
-function flowRow(row: Row | undefined): boolean {
+export function flowRow(row: Row | undefined): boolean {
   if (!row) return false;
   if (row.group || row.agents || row.threads) return true;
   return row.item?.kind === "tool" || row.item?.kind === "thought";
@@ -90,13 +83,19 @@ function flowRow(row: Row | undefined): boolean {
  * leaves this out measures a gap taller a frame later — and the pinned transcript takes that
  * difference back in one step, moving every row above it, the message just sent included.
  */
+/** A divider the app woke the thread with: a run of them reads as one list. */
+export function isWakeRow(row: Row | undefined): boolean {
+  return row?.item?.kind === "user" && !!row.item.wake;
+}
+
 export function rowGap(rows: readonly Row[], index: number): number {
   if (index <= 0) return 0;
+  if (isWakeRow(rows[index]) && isWakeRow(rows[index - 1])) return FLOW_GAP;
   const item = rows[index]?.item;
   const prev = rows[index - 1]?.item;
   if (flowRow(rows[index]) && (flowRow(rows[index - 1]) || rows[index - 1]?.fold)) return FLOW_GAP;
   if (rows[index - 1]?.fold) return FOLD_GAP;
   if (item?.kind === "turnEnd" && prev?.kind === "assistant") return FOOTER_GAP;
   if ((prev?.kind === "notice" && prev.tone === "info") || prev?.kind === "user") return ITEM_GAP;
-  return item?.kind === "user" ? TURN_GAP : ITEM_GAP;
+  return item?.kind === "user" && !isWakeRow(rows[index]) ? TURN_GAP : ITEM_GAP;
 }
