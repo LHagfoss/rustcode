@@ -1,5 +1,5 @@
 import { type ContextMenu, DropdownMenu } from "radix-ui";
-import { copyThreadLink } from "../state/deepLinks";
+import { copyThreadId } from "../state/deepLinks";
 import {
   clearFinished,
   markUnread,
@@ -48,9 +48,9 @@ export function ThreadQuickActions({
         },
         {
           label: "Copy",
-          description: "Copy Link",
+          description: "Copy Thread ID",
           icon: <Copy />,
-          onSelect: () => copyThreadLink(threadId),
+          onSelect: () => copyThreadId(threadId),
         },
       ]}
     />

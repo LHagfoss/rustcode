@@ -12,7 +12,7 @@ import { delegateCount, liveSubagents, runningSubagentCalls, type StackAgent } f
 import { autoCompactOffFor, setAutoCompactForThread } from "../state/autoCompactRun";
 import { branchKindOf } from "../state/branches";
 import { useCheckoutBranch } from "../state/checkoutBranch";
-import { copyThreadId } from "../state/deepLinks";
+import { copyThreadLink } from "../state/deepLinks";
 import { type DelegateOrigin, delegateOriginOf, originText } from "../state/delegateOrigin";
 import { hasPendingChange, useOutbox } from "../state/machineOutbox";
 import {
@@ -441,8 +441,8 @@ export function ThreadMenuItems({
             <Item className={menuItem} onSelect={() => setAutoCompactForThread(session.id, autoCompactOff)}>
               <Sparkles size={13} /> {autoCompactOff ? "Turn On Auto-compact" : "Turn Off Auto-compact"}
             </Item>
-            <Item className={menuItem} onSelect={() => copyThreadId(session.id)}>
-              <Copy size={13} /> Copy Thread ID
+            <Item className={menuItem} onSelect={() => copyThreadLink(session.id)}>
+              <Copy size={13} /> Copy Thread Link
             </Item>
             {!remote && (
               <Item
