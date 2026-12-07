@@ -15,14 +15,18 @@ export const MAX_BRANCH_ROWS = 6;
 export const SHELF_FIRST = 5;
 export const SHELF_STEP = 25;
 
+/** An open shelf's header and foot stay in view while its rows scroll, over the sidebar's own fill. */
+const SHELF_STUCK = "sticky z-10 bg-sidebar-glass glass-filter";
+const SHELF_STUCK_TOP = cx(SHELF_STUCK, "top-0");
+
 const REVEAL_MS = 220;
 const REVEAL_STAGGER_MS = 18;
 const REVEAL_STAGGER_ROWS = 12;
 
 /**
  * A shelf's header: the label, a dot for what a folded shelf hides, its count, and one chevron
- * that turns as the shelf opens. An open shelf shows its chevron on hover only (macOS), in the
- * same place, so the count never shifts when the shelf folds.
+ * that turns as the shelf opens. An open shelf's header sticks to the top of the list while its
+ * rows scroll under it, so folding it again is one press wherever the list is scrolled.
  */
 export function ShelfHeader({
   label,
@@ -44,6 +48,7 @@ export function ShelfHeader({
       aria-expanded={open}
       className={cx(
         "group/h flex h-[34px] w-full items-center gap-2 px-2 rounded-lg text-left hover:bg-fill-subtle hover:text-fg",
+        open && SHELF_STUCK_TOP,
         SIDEBAR_SECTION_LABEL,
       )}
     >
@@ -51,10 +56,7 @@ export function ShelfHeader({
         <ChevronRight
           size={12}
           strokeWidth={2.5}
-          className={cx(
-            "transition-[transform,opacity] duration-200 ease-snappy",
-            open && "rotate-90 opacity-0 group-hover/h:opacity-100 group-focus-visible/h:opacity-100",
-          )}
+          className={cx("transition-transform duration-200 ease-snappy", open && "rotate-90")}
         />
       </span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
@@ -108,7 +110,8 @@ const footButton =
 
 /**
  * The foot of a long shelf: "Show N more" while rows are left, and "Show less" once it lists
- * more than its first few, which folds it back and keeps its header on screen.
+ * more than its first few, which folds it back and keeps its header on screen. It sticks to the
+ * bottom of the list while the shelf's rows run past it, so neither needs a scroll to the end.
  */
 export function ShelfMore({
   total,
@@ -129,7 +132,7 @@ export function ShelfMore({
   const canLess = expanded;
   if (left <= 0 && !canLess) return null;
   return (
-    <div ref={foot} className="mt-1 flex items-center gap-1 pb-1">
+    <div ref={foot} className={cx(SHELF_STUCK, "bottom-0 mt-1 flex items-center gap-1 pt-1 pb-3")}>
       {left > 0 && (
         <button
           type="button"
