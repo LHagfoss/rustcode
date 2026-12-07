@@ -13,8 +13,6 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
 
-/// The longest side of a screenshot, in pixels, so it fits a model's image input.
-const MAX_SIDE: u32 = 1600;
 /// `PW_RENDERFULLCONTENT`: draw DirectComposition and GPU content too.
 const RENDER_FULL_CONTENT: u32 = 2;
 
@@ -38,8 +36,8 @@ impl Shot {
     }
 }
 
-/// Capture one window's visible frame, scaled to fit `MAX_SIDE`.
-pub fn screenshot(hwnd: HWND) -> Result<Shot, String> {
+/// Capture one window's visible frame, scaled to fit `max_side`.
+pub fn screenshot(hwnd: HWND, max_side: u32) -> Result<Shot, String> {
     let outer = listing::outer(hwnd).ok_or("That window is gone; list windows again")?;
     let bounds = listing::frame(hwnd).unwrap_or(outer);
     let width = outer.right - outer.left;
@@ -59,8 +57,8 @@ pub fn screenshot(hwnd: HWND) -> Result<Shot, String> {
     let mut image =
         image::imageops::crop(&mut image, left, top, crop_width, crop_height).to_image();
     let longest = crop_width.max(crop_height);
-    if longest > MAX_SIDE {
-        let scale = f64::from(MAX_SIDE) / f64::from(longest);
+    if longest > max_side {
+        let scale = f64::from(max_side) / f64::from(longest);
         let scaled_width = ((f64::from(crop_width) * scale).round() as u32).max(1);
         let scaled_height = ((f64::from(crop_height) * scale).round() as u32).max(1);
         image = image::imageops::resize(

@@ -280,9 +280,13 @@ machine asks for are not kept on the computer that took them.
    three-second deadline is reached. Frames are compared on a 64-pixel
    grayscale thumbnail, so a blinking caret or a small spinner does not keep
    the window from settling. The latest
-   successful frame supplies the pixels for the next action. On macOS,
-   `computer_type` also reports the role and label Accessibility exposed
-   for the element focused just before typing.
+   successful frame supplies the pixels for the next action. That capture is
+   scaled to 1024 px on its longest side, smaller than a
+   `computer_screenshot`'s 1600, so it costs fewer image tokens: the worker
+   scales the window itself and keys the next `x` and `y` to that capture's
+   size, so a click or scroll that follows still lands where it aimed. On
+   macOS, `computer_type` also reports the role and label Accessibility
+   exposed for the element focused just before typing.
    Pass `after: false` to skip that capture when the next step does not
    depend on what the window shows, and `key` on `computer_type` (such as
    `return`) to press it right after the text is in, in the same call.

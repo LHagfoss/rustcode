@@ -33,6 +33,21 @@ pub const ACTIONS: [&str; 4] = [
     "computer_scroll",
 ];
 
+/// The longest side of the `after` capture: smaller than a
+/// `computer_screenshot`'s, since it only has to show what the action did.
+/// The worker scales the capture itself and keys the next x and y to its
+/// size, so a click or scroll that follows still lands where it aimed.
+pub const AFTER_SIDE: u32 = 1024;
+
+/// The request that captures the window one action went to.
+fn capture_op(pid: i32, window_id: u32) -> Op {
+    Op::Screenshot {
+        pid,
+        window_id,
+        max_side: Some(AFTER_SIDE),
+    }
+}
+
 /// Whether `tool`'s answer may carry a screenshot under `after`: a desktop
 /// action's, or any simulator tool's.
 pub fn carries_image(tool: &str) -> bool {
@@ -67,8 +82,7 @@ pub(super) async fn attach(op: &Op, result: &mut Value, cancel: &CancellationTok
         loop {
             let wait = if latest.is_none() { FIRST } else { POLL };
             tokio::time::sleep(wait).await;
-            let Ok(shot) =
-                desktop_worker::call(Op::Screenshot { pid, window_id }, LIMIT, cancel).await
+            let Ok(shot) = desktop_worker::call(capture_op(pid, window_id), LIMIT, cancel).await
             else {
                 return;
             };
@@ -277,6 +291,23 @@ mod tests {
     fn undecodable_frames_match_only_when_identical() {
         assert!(frame("same", 1).matches(&frame("same", 1)));
         assert!(!frame("first", 1).matches(&frame("next", 1)));
+    }
+
+    #[test]
+    fn the_capture_after_an_action_asks_for_the_smaller_side() {
+        assert_eq!(
+            capture_op(9, 21),
+            Op::Screenshot {
+                pid: 9,
+                window_id: 21,
+                max_side: Some(AFTER_SIDE),
+            }
+        );
+        assert_eq!(
+            crate::computer_worker::side_limit(Some(AFTER_SIDE)),
+            AFTER_SIDE
+        );
+        assert!(AFTER_SIDE < crate::computer_worker::MAX_SIDE);
     }
 
     #[test]
