@@ -33,6 +33,73 @@ fn browser_tools_ask_even_with_auto_approve() {
 }
 
 #[test]
+fn a_site_grant_skips_the_card_for_reads_on_the_origin_it_covered() {
+    let thread = "browser-approval-grant";
+    let origin = "https://staging.example.com";
+    let open = json!({ "url": "https://staging.example.com/login?x=1" });
+    let decision = |name: &str, args: &serde_json::Value| {
+        authorize_tool_with_args(name, args, AgentMode::Build, true, false)
+    };
+    crate::tools::set_active_session_id(Some(thread.to_owned()));
+    assert_eq!(
+        decision("browser_open", &open),
+        AuthorizationDecision::RequireConfirmation
+    );
+    assert_eq!(
+        decision("browser_read", &json!({})),
+        AuthorizationDecision::RequireConfirmation,
+        "no page is known yet, so the card stays"
+    );
+    crate::computer_use::grant_site(thread, origin);
+    assert_eq!(
+        decision("browser_open", &open),
+        AuthorizationDecision::Allow
+    );
+    assert_eq!(
+        decision("browser_read", &json!({})),
+        AuthorizationDecision::RequireConfirmation,
+        "a read needs the page it would read"
+    );
+    crate::computer_use::note_page(thread, "https://staging.example.com/dashboard");
+    assert_eq!(
+        decision("browser_read", &json!({})),
+        AuthorizationDecision::Allow
+    );
+    assert_eq!(
+        decision("browser_screenshot", &json!({})),
+        AuthorizationDecision::Allow
+    );
+    let actions = if crate::computer_use::Settings::load().grant_covers_actions {
+        AuthorizationDecision::Allow
+    } else {
+        AuthorizationDecision::RequireConfirmation
+    };
+    assert_eq!(decision("browser_click", &json!({ "ref": "e12" })), actions);
+    assert_eq!(
+        decision(
+            "browser_open",
+            &json!({ "url": "https://elsewhere.example.org" })
+        ),
+        AuthorizationDecision::RequireConfirmation,
+        "another origin is not covered"
+    );
+    crate::computer_use::note_page(thread, "https://sso.example.org/authorize");
+    assert_eq!(
+        decision("browser_read", &json!({})),
+        AuthorizationDecision::RequireConfirmation,
+        "a redirect to another origin asks again"
+    );
+    crate::tools::set_active_session_id(Some("browser-approval-other".to_owned()));
+    assert_eq!(
+        decision("browser_open", &open),
+        AuthorizationDecision::RequireConfirmation,
+        "a grant belongs to one thread"
+    );
+    crate::tools::set_active_session_id(None);
+    crate::computer_use::unregister(thread);
+}
+
+#[test]
 fn plan_mode_refuses_browser_actions_but_still_asks_for_reads() {
     for name in ["browser_open", "browser_click", "browser_type"] {
         assert!(!allowed_in_plan_mode(name), "{name}");

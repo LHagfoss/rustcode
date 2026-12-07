@@ -31,6 +31,21 @@ pub const WORKER_ARG: &str = "computer-worker";
 /// The most elements one snapshot lists.
 pub const MAX_ELEMENTS: usize = 1000;
 
+/// The longest side of a screenshot, in pixels, so it fits a model's image
+/// input.
+pub const MAX_SIDE: u32 = 1600;
+
+/// The shortest longest side a capture is scaled to, so no request can shrink
+/// a screenshot past what a click can aim at.
+pub const MIN_SIDE: u32 = 320;
+
+/// The longest side to capture at: `max_side` when given, within
+/// [`MIN_SIDE`]..=[`MAX_SIDE`]. Coordinates an action takes are pixels of the
+/// capture the engine asked for, so the worker scales rather than the engine.
+pub fn side_limit(max_side: Option<u32>) -> u32 {
+    max_side.unwrap_or(MAX_SIDE).clamp(MIN_SIDE, MAX_SIDE)
+}
+
 /// Wait until `ready` holds, checking every `step`, for at most `limit`;
 /// answer whether it held. Used instead of a fixed sleep after raising a
 /// window, so foreground input goes out as soon as the window is in front.
@@ -87,6 +102,8 @@ pub enum Op {
     Screenshot {
         pid: i32,
         window_id: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_side: Option<u32>,
     },
     Snapshot {
         pid: i32,
@@ -398,6 +415,28 @@ mod tests {
         );
         let status: Request = serde_json::from_str(r#"{"id":1,"op":"status"}"#).unwrap();
         assert_eq!(status.op, Op::Status);
+        let shot: Request =
+            serde_json::from_str(r#"{"id":11,"op":"screenshot","pid":42,"window_id":7}"#).unwrap();
+        assert_eq!(
+            shot.op,
+            Op::Screenshot {
+                pid: 42,
+                window_id: 7,
+                max_side: None,
+            }
+        );
+        let small: Request = serde_json::from_str(
+            r#"{"id":12,"op":"screenshot","pid":42,"window_id":7,"max_side":1024}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            small.op,
+            Op::Screenshot {
+                pid: 42,
+                window_id: 7,
+                max_side: Some(1024),
+            }
+        );
         let snap: Request =
             serde_json::from_str(r#"{"id":8,"op":"snapshot","pid":42,"query":"Accept"}"#).unwrap();
         assert_eq!(
@@ -434,6 +473,14 @@ mod tests {
                 foreground: false,
             }
         );
+    }
+
+    #[test]
+    fn a_capture_side_defaults_to_1600_and_stays_within_its_limits() {
+        assert_eq!(side_limit(None), MAX_SIDE);
+        assert_eq!(side_limit(Some(1024)), 1024);
+        assert_eq!(side_limit(Some(0)), MIN_SIDE);
+        assert_eq!(side_limit(Some(4000)), MAX_SIDE);
     }
 
     #[test]

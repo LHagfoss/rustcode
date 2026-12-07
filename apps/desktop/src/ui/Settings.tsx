@@ -804,7 +804,7 @@ export function SettingsPage() {
                   </Pill>
                 )}
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                  <div className="flex min-w-0 items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <h1
                       tabIndex={-1}
                       className="min-w-0 truncate font-semibold text-fg text-title tracking-tight"

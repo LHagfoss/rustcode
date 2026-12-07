@@ -10,7 +10,7 @@ mod keys;
 mod listing;
 mod uia;
 
-use super::{MAX_ELEMENTS, Op};
+use super::{MAX_ELEMENTS, Op, side_limit};
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -65,7 +65,11 @@ pub fn handle(op: Op) -> Result<Value, String> {
             "windows": listing::windows().iter().map(listing::Window::json).collect::<Vec<_>>(),
         })),
         Op::App { pid } => app(pid),
-        Op::Screenshot { pid, window_id } => screenshot(pid, window_id),
+        Op::Screenshot {
+            pid,
+            window_id,
+            max_side,
+        } => screenshot(pid, window_id, side_limit(max_side)),
         Op::Snapshot {
             pid,
             window_id,
@@ -219,9 +223,9 @@ fn window_of(pid: i32, window_id: Option<u32>) -> Result<HWND, String> {
     }
 }
 
-fn screenshot(pid: i32, window_id: u32) -> Result<Value, String> {
+fn screenshot(pid: i32, window_id: u32, max_side: u32) -> Result<Value, String> {
     let window = window_of(pid, Some(window_id))?;
-    let shot = capture::screenshot(window)?;
+    let shot = capture::screenshot(window, max_side)?;
     STATE.with(|state| {
         state.borrow_mut().shots.insert(
             (pid, window_id),

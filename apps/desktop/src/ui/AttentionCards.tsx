@@ -378,11 +378,11 @@ export function ApprovalRow({
       role="group"
       aria-label="Approval needed"
     >
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="flex w-[18px] shrink-0 justify-center">
           <Hand size={14} className={tone.icon} fill="currentColor" fillOpacity={0.2} />
         </span>
-        <span className="shrink-0 font-medium text-callout text-warning">Waiting for approval</span>
+        <span className="min-w-0 truncate font-medium text-callout text-warning">Waiting for approval</span>
         <RiskBadge risk={risk} />
         {!showBody && (
           <span className="min-w-0 truncate font-mono text-callout text-fg-muted" title={request.title}>
@@ -455,44 +455,53 @@ export function ApprovalNotice({
   return (
     <section
       aria-label="Approval needed"
-      className="elevated flex min-h-[34px] items-center gap-2 rounded-2xl px-2 py-1 rc-in"
+      className="elevated flex min-h-[34px] flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl px-2 py-1 rc-in"
     >
-      {plan !== undefined ? (
-        <ListChecks size={14} className="ml-1 shrink-0 text-accent" aria-hidden />
-      ) : (
-        <Tooltip label={`${risk.label}${risk.why ? `: ${risk.why}` : ""}`}>
-          <Hand size={14} className={cx("ml-1 shrink-0", tone.icon)} fill="currentColor" fillOpacity={0.2} />
-        </Tooltip>
-      )}
-      {from && <span className="max-w-[30%] shrink-0 truncate text-callout text-fg-muted">From {from}</span>}
-      {plan !== undefined ? (
-        // Plan mode asks whether to start building, not whether a tool may run.
-        <span className="min-w-0 flex-1 truncate text-callout text-fg-muted">
-          Plan ready
-          {planTitle(plan) && (
-            <>
-              {": "}
-              <span className="font-medium text-body text-fg">{planTitle(plan)}</span>
-            </>
-          )}
-          . Start building?
-        </span>
-      ) : (
-        <span className="min-w-0 flex-1 truncate text-callout text-fg-muted">
-          Allow{" "}
-          <span className="font-medium text-body text-fg" title={request.title}>
-            {approvalSubject(request)}
+      <span className="flex min-w-[11rem] flex-1 items-center gap-2">
+        {plan !== undefined ? (
+          <ListChecks size={14} className="ml-1 shrink-0 text-accent" aria-hidden />
+        ) : (
+          <Tooltip label={`${risk.label}${risk.why ? `: ${risk.why}` : ""}`}>
+            <Hand
+              size={14}
+              className={cx("ml-1 shrink-0", tone.icon)}
+              fill="currentColor"
+              fillOpacity={0.2}
+            />
+          </Tooltip>
+        )}
+        {from && (
+          <span className="max-w-[30%] shrink-0 truncate text-callout text-fg-muted">From {from}</span>
+        )}
+        {plan !== undefined ? (
+          // Plan mode asks whether to start building, not whether a tool may run.
+          <span className="min-w-0 flex-1 truncate text-callout text-fg-muted">
+            Plan ready
+            {planTitle(plan) && (
+              <>
+                {": "}
+                <span className="font-medium text-body text-fg">{planTitle(plan)}</span>
+              </>
+            )}
+            . Start building?
           </span>
-          ?
-        </span>
-      )}
-      {plan === undefined && <RiskBadge risk={risk} />}
-      {pending > 1 && (
-        <span className="shrink-0 text-caption text-fg-muted tabular">
-          {number} of {pending}
-        </span>
-      )}
-      <span className="flex shrink-0 items-center gap-1">
+        ) : (
+          <span className="min-w-0 flex-1 truncate text-callout text-fg-muted">
+            Allow{" "}
+            <span className="font-medium text-body text-fg" title={request.title}>
+              {approvalSubject(request)}
+            </span>
+            ?
+          </span>
+        )}
+        {plan === undefined && <RiskBadge risk={risk} />}
+        {pending > 1 && (
+          <span className="shrink-0 text-caption text-fg-muted tabular">
+            {number} of {pending}
+          </span>
+        )}
+      </span>
+      <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
         <ApprovalActions request={request} pending={pending} answers={answers} />
       </span>
     </section>

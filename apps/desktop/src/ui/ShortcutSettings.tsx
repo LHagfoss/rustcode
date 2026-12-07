@@ -6,9 +6,8 @@
 //
 // One row records at a time, and while it does the page takes the keyboard
 // before anything else: no shortcut fires, and the settings search does not
-// see the keys either.
-//
-// The composer's own keys are listed below, unchangeable in this pass.
+// see the keys either. The composer's fixed editing keys stay on the "While
+// typing" subpage.
 
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -28,7 +27,7 @@ import { SettingsSubpages } from "./SettingsSubpages";
 import { fieldClass, Group, HintTip, Row } from "./settingsKit";
 import { filterShortcuts } from "./shortcutFilter";
 
-const REMAPPABLE_GROUPS: readonly ShortcutGroup[] = ["Threads", "App", "View", "Text"];
+const REMAPPABLE_GROUPS: readonly ShortcutGroup[] = ["Threads", "App", "View", "Text", "Composer"];
 
 export function ShortcutsPage() {
   const overrides = useApp((s) => s.shortcuts);

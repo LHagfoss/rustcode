@@ -969,6 +969,7 @@ export function expandShorthand(source: string): string {
   let tabSets = 0;
   let detailsHtml: string[] | null = null;
   let openDetails = 0;
+  let implicitDetails = false;
   const closeTabs = () => {
     const set = tabs;
     if (!set) return;
@@ -986,6 +987,10 @@ export function expandShorthand(source: string): string {
   const flush = () => {
     if (block) out.push(render(block));
     block = null;
+    if (implicitDetails) {
+      out.push("</details>");
+      implicitDetails = false;
+    }
   };
   const lines = source.split("\n");
   for (let i = 0; i < lines.length; i++) {
@@ -1029,16 +1034,17 @@ export function expandShorthand(source: string): string {
           continue;
         }
       }
-      if (
-        emptyDetails &&
-        name !== "tab" &&
-        name !== "end" &&
-        name !== "title" &&
-        countTrailingEnds(lines, i + 1) > (tabs ? 1 : 0) + openDetails
-      ) {
-        out.push(detailsOpen(block!.arg));
-        openDetails++;
-        block = null;
+      const canFollowDetails = name !== "tab" && name !== "end" && name !== "title";
+      if (emptyDetails && canFollowDetails && !implicitDetails) {
+        const hasEnd = countTrailingEnds(lines, i + 1) > (tabs ? 1 : 0) + openDetails;
+        if (hasEnd || name !== "details") {
+          out.push(detailsOpen(block!.arg));
+          block = null;
+          if (hasEnd) openDetails++;
+          else implicitDetails = true;
+        } else {
+          flush();
+        }
       } else {
         flush();
       }
@@ -1075,8 +1081,8 @@ export function expandShorthand(source: string): string {
         continue;
       }
       const next: Block = { name, arg, items: [], text: [] };
-      if (LINE_BLOCKS.has(next.name)) out.push(render(next));
-      else block = next;
+      block = next;
+      if (LINE_BLOCKS.has(next.name)) flush();
       continue;
     }
     const current = block as Block | null;
@@ -1096,7 +1102,9 @@ export function expandShorthand(source: string): string {
         const nextDirective = DIRECTIVE.exec(nextLine);
         if (
           HTML_OPEN_LINE.test(nextLine) ||
-          (nextDirective && nextDirective[1] === "sources" && !nextDirective[2]!.trim())
+          (nextDirective &&
+            BLOCKS.has(nextDirective[1]!) &&
+            !["tab", "end", "title"].includes(nextDirective[1]!))
         ) {
           continue;
         }

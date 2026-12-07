@@ -12,7 +12,7 @@ pub mod signature;
 mod skylight;
 mod ui;
 
-use super::{MAX_ELEMENTS, Op, keys};
+use super::{MAX_ELEMENTS, Op, keys, side_limit};
 use ffi::{CGPoint, CGRect};
 use objc2::msg_send;
 use objc2::rc::{Retained, autoreleasepool};
@@ -55,7 +55,11 @@ fn dispatch(op: Op) -> Result<Value, String> {
             "windows": capture::windows().iter().filter(|window| window.is_listable()).map(capture::Window::json).collect::<Vec<_>>(),
         })),
         Op::App { pid } => app(pid),
-        Op::Screenshot { pid, window_id } => screenshot(pid, window_id),
+        Op::Screenshot {
+            pid,
+            window_id,
+            max_side,
+        } => screenshot(pid, window_id, side_limit(max_side)),
         Op::Snapshot {
             pid,
             window_id,
@@ -219,7 +223,7 @@ fn app(pid: i32) -> Result<Value, String> {
     }
 }
 
-fn screenshot(pid: i32, window_id: u32) -> Result<Value, String> {
+fn screenshot(pid: i32, window_id: u32, max_side: u32) -> Result<Value, String> {
     let listed = capture::windows()
         .into_iter()
         .find(|window| window.window_id == window_id)
@@ -227,7 +231,7 @@ fn screenshot(pid: i32, window_id: u32) -> Result<Value, String> {
     if listed.pid != pid {
         return Err(format!("Window {window_id} belongs to another app"));
     }
-    let shot = capture::screenshot(window_id)?;
+    let shot = capture::screenshot(window_id, f64::from(max_side))?;
     STATE.with(|state| {
         state.borrow_mut().shots.insert(
             (pid, window_id),

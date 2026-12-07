@@ -63,7 +63,11 @@ closes, and a browser card still waiting is answered as revoked. The same grants
 are listed by `_rustcode/permissions` under `browser`, and
 `_rustcode/permissions/revoke` with `id: "browser:<thread id>"` revokes one.
 The grant covers calls through RustCode's MCP hub (Codex, Claude Code and the
-other external harnesses). The built-in harness still asks on every call.
+other external harnesses) and calls the built-in harness makes through the
+desktop app's approval card. That card offers the same site option once it
+knows the page's origin; a call whose origin is still unknown (no browser open
+yet) asks once with only **Allow once**. A redirect lands on another origin and
+that one asks again.
 
 Exact domain entries match only that host; `*.example.org` matches subdomains,
 not the apex. HTTP and HTTPS only; credentials in URLs are refused. Empty lists
@@ -280,9 +284,13 @@ machine asks for are not kept on the computer that took them.
    three-second deadline is reached. Frames are compared on a 64-pixel
    grayscale thumbnail, so a blinking caret or a small spinner does not keep
    the window from settling. The latest
-   successful frame supplies the pixels for the next action. On macOS,
-   `computer_type` also reports the role and label Accessibility exposed
-   for the element focused just before typing.
+   successful frame supplies the pixels for the next action. That capture is
+   scaled to 1024 px on its longest side, smaller than a
+   `computer_screenshot`'s 1600, so it costs fewer image tokens: the worker
+   scales the window itself and keys the next `x` and `y` to that capture's
+   size, so a click or scroll that follows still lands where it aimed. On
+   macOS, `computer_type` also reports the role and label Accessibility
+   exposed for the element focused just before typing.
    Pass `after: false` to skip that capture when the next step does not
    depend on what the window shows, and `key` on `computer_type` (such as
    `return`) to press it right after the text is in, in the same call.

@@ -10,8 +10,6 @@ use x11rb::protocol::xproto::{
 };
 use x11rb::rust_connection::RustConnection;
 
-const MAX_SIDE: u32 = 1600;
-
 x11rb::atom_manager! {
     pub Atoms: AtomsCookie {
         _NET_CLIENT_LIST_STACKING,
@@ -268,9 +266,9 @@ impl Shot {
 }
 
 /// Capture the part of one window that is on screen, scaled to fit
-/// `MAX_SIDE`. Covered parts show the window's own pixels only under a
+/// `max_side`. Covered parts show the window's own pixels only under a
 /// compositing window manager; without one they show what covers it.
-pub fn screenshot(window: XWindow) -> Result<Shot, String> {
+pub fn screenshot(window: XWindow, max_side: u32) -> Result<Shot, String> {
     let display = display()?;
     let outer = display
         .bounds(window)
@@ -333,8 +331,8 @@ pub fn screenshot(window: XWindow) -> Result<Shot, String> {
         }
     });
     let longest = width.max(height);
-    if longest > MAX_SIDE {
-        let scale = f64::from(MAX_SIDE) / f64::from(longest);
+    if longest > max_side {
+        let scale = f64::from(max_side) / f64::from(longest);
         image = image::imageops::resize(
             &image,
             ((f64::from(width) * scale).round() as u32).max(1),
