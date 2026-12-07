@@ -162,6 +162,31 @@ const NON_INTERACTIVE_ENV: [(&str, &str); 6] = [
     ("GIT_MERGE_AUTOEDIT", "no"),
 ];
 
+/// Claude Code keeps its checklist tools (`TodoWrite`, `TaskCreate` and the
+/// rest of the Task tools) for models it lists by name and hides them from
+/// newer ones unless this is set. The adapter reports the checklist as an ACP
+/// plan, which is the thread's to-do list, so without it a Claude Code
+/// thread on a current model never has one.
+const CLAUDE_CODE_TODO_TOOLS: (&str, &str) = ("CLAUDE_CODE_ENABLE_TODO_TOOLS", "1");
+
+/// The variables `harness_id` gets by default, unless the user's environment
+/// or the harness's own settings already name them.
+fn harness_default_env(
+    harness_id: &str,
+    inherited: impl Fn(&str) -> bool,
+    env: &[(String, String)],
+) -> Vec<(&'static str, &'static str)> {
+    let defaults: &[(&str, &str)] = match harness_id {
+        "claude-code" => &[CLAUDE_CODE_TODO_TOOLS],
+        _ => &[],
+    };
+    defaults
+        .iter()
+        .filter(|(name, _)| !inherited(name) && !env.iter().any(|(set, _)| set == name))
+        .copied()
+        .collect()
+}
+
 /// Start `command` in `cwd`. `log_session` names the thread whose debug log
 /// receives the child's stderr. `env` adds variables; `remove` drops ones the
 /// login shell brought in, so a chosen harness account is not overridden.
@@ -277,6 +302,11 @@ pub(crate) fn spawn_with(
         env,
     );
     builder.envs(NON_INTERACTIVE_ENV);
+    builder.envs(harness_default_env(
+        harness_id,
+        |name| std::env::var_os(name).is_some(),
+        env,
+    ));
     builder.envs(env.iter().map(|(name, value)| (name, value)));
     #[cfg(unix)]
     builder.process_group(0);
@@ -339,6 +369,25 @@ pub(crate) fn spawn_with(
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn claude_code_gets_its_todo_tools_unless_already_chosen() {
+        let todo = CLAUDE_CODE_TODO_TOOLS.0;
+        let chosen = vec![(todo.to_owned(), "0".to_owned())];
+        for (harness, inherited, explicit, expected) in [
+            ("claude-code", false, vec![], vec![CLAUDE_CODE_TODO_TOOLS]),
+            ("claude-code", true, vec![], vec![]),
+            ("claude-code", false, chosen.clone(), vec![]),
+            ("codex", false, vec![], vec![]),
+            ("pi", false, vec![], vec![]),
+        ] {
+            assert_eq!(
+                harness_default_env(harness, |name| inherited && name == todo, &explicit),
+                expected,
+                "harness={harness}, inherited={inherited}, explicit={explicit:?}"
+            );
+        }
+    }
 
     #[test]
     fn codex_drops_only_missing_inherited_certificate_directories() {
