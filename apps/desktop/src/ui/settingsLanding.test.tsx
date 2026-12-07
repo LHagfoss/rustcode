@@ -78,8 +78,19 @@ const stubbed = ["window", "document", "getComputedStyle"] as const;
 const initial = { ...useApp.getInitialState() };
 
 beforeAll(() => {
-  globals.window = { devicePixelRatio: 2, innerWidth: 1512, innerHeight: 945 };
-  globals.document = { documentElement: { dataset: {} }, createElement: () => ({ getContext: () => null }) };
+  globals.window = {
+    devicePixelRatio: 2,
+    innerWidth: 1512,
+    innerHeight: 945,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  globals.document = {
+    documentElement: { dataset: {} },
+    createElement: () => ({ getContext: () => null }),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
   globals.getComputedStyle = () => ({ getPropertyValue: () => "" });
 });
 
