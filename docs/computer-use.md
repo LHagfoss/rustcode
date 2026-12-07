@@ -63,7 +63,11 @@ closes, and a browser card still waiting is answered as revoked. The same grants
 are listed by `_rustcode/permissions` under `browser`, and
 `_rustcode/permissions/revoke` with `id: "browser:<thread id>"` revokes one.
 The grant covers calls through RustCode's MCP hub (Codex, Claude Code and the
-other external harnesses). The built-in harness still asks on every call.
+other external harnesses) and calls the built-in harness makes through the
+desktop app's approval card. That card offers the same site option once it
+knows the page's origin; a call whose origin is still unknown (no browser open
+yet) asks once with only **Allow once**. A redirect lands on another origin and
+that one asks again.
 
 Exact domain entries match only that host; `*.example.org` matches subdomains,
 not the apex. HTTP and HTTPS only; credentials in URLs are refused. Empty lists
