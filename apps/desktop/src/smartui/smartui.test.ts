@@ -1299,12 +1299,16 @@ describe("smart ui", () => {
     );
   });
 
-  test("sources open as a rounded panel with numbered badges", () => {
+  test("sources open as numbered tiles whose whole surface is the link", () => {
     expect(BASE_CSS).toMatch(/\.rc-sources > summary \{[^}]*border-radius: var\(--rc-radius-pill\)/);
     expect(BASE_CSS).toMatch(
-      /\.rc-sources :is\(ol, ul\) \{[^}]*counter-reset: rc-source;[^}]*border-radius: var\(--rc-radius\)/,
+      /\.rc-sources :is\(ol, ul\) \{[^}]*grid-template-columns:[^}]*counter-reset: rc-source;/,
     );
-    expect(BASE_CSS).toMatch(/\.rc-sources li::before \{ content: counter\(rc-source\);/);
+    expect(BASE_CSS).toMatch(/\.rc-sources li \{ position: relative;[^}]*border-radius: var\(--rc-radius\)/);
+    expect(BASE_CSS).toContain('.rc-sources a::after { content: ""; position: absolute; inset: 0;');
+    expect(BASE_CSS).toMatch(
+      /\.rc-sources li::before \{ content: counter\(rc-source\);[^}]*border-radius: 50%/,
+    );
   });
 
   test("sources fold quietly and charts answer the pointer at once", () => {
