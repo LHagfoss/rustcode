@@ -1292,6 +1292,21 @@ describe("smart ui", () => {
     expect(script).toContain("rcCodeParts(");
   });
 
+  test("a tinted one-line item leads with a dot like every other tint, never a coloured bar", () => {
+    expect(BASE_CSS).not.toMatch(/box-shadow: inset 2px 0[^;]*--rc-tint/);
+    expect(BASE_CSS).toMatch(
+      /\.rc-item\.rc-prose:is\(\.rc-ok, \.rc-warn, \.rc-bad, \.rc-info\)::before \{[^}]*border-radius: 50%/,
+    );
+  });
+
+  test("sources open as a rounded panel with numbered badges", () => {
+    expect(BASE_CSS).toMatch(/\.rc-sources > summary \{[^}]*border-radius: var\(--rc-radius-pill\)/);
+    expect(BASE_CSS).toMatch(
+      /\.rc-sources :is\(ol, ul\) \{[^}]*counter-reset: rc-source;[^}]*border-radius: var\(--rc-radius\)/,
+    );
+    expect(BASE_CSS).toMatch(/\.rc-sources li::before \{ content: counter\(rc-source\);/);
+  });
+
   test("sources fold quietly and charts answer the pointer at once", () => {
     expect(BASE_CSS).toContain(".rc-sources { border-bottom: 0;");
     expect(BASE_CSS).toContain(".rc-sources-host {");

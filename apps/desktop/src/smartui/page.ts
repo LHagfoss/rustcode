@@ -341,8 +341,8 @@ tr:is([data-rc-send], [data-rc-copy]):hover > td { background: color-mix(in srgb
 .rc-item > :is(b, strong):first-child { font-weight: 500; }
 .rc-item > .rc-item-value { margin-left: auto; color: var(--rc-tint, var(--rc-muted)); font-size: var(--rc-text-size-sm);
   font-variant-numeric: tabular-nums; white-space: nowrap; }
-.rc-item.rc-prose:is(.rc-ok, .rc-warn, .rc-bad, .rc-info) { padding-left: 10px;
-  box-shadow: inset 2px 0 color-mix(in srgb, var(--rc-tint) 70%, transparent); }
+.rc-item.rc-prose:is(.rc-ok, .rc-warn, .rc-bad, .rc-info)::before { content: ""; display: inline-block; width: 6px; height: 6px;
+  margin: 0 8px 1px 0; border-radius: 50%; background: var(--rc-tint); vertical-align: middle; }
 /* An item written as a sentence (bold lead, words, code) reads as one paragraph: as flex items,
    each bold, code and run of text became its own box, spread across the row. The runtime marks
    any item with bare text in it. A titled point (a <b>, then a <p>) puts its body under the title. */
@@ -397,18 +397,27 @@ details > summary:hover::before { border-color: var(--rc-text); }
 .rc-tree .rc-details { border-bottom: 0; }
 .rc-tree .rc-details > :not(summary) { margin: 0 0 0 5px; padding-left: 12px; border-left: 1px solid var(--rc-separator); }
 .rc-sources { border-bottom: 0; font-size: var(--rc-text-size-sm); }
-.rc-sources > summary { width: fit-content; gap: 6px; padding: 4px 0; font-weight: 400; color: var(--rc-muted); }
+.rc-sources > summary { width: fit-content; gap: 6px; margin: 2px 0; padding: 4px 10px 4px 9px; font-weight: 500; color: var(--rc-muted);
+  background: var(--rc-surface); border-radius: var(--rc-radius-pill); box-shadow: inset 0 0 0 1px var(--rc-separator);
+  transition: color 120ms ease-out, background-color 120ms ease-out; }
 .rc-sources > summary::before { width: 5px; height: 5px; }
 details > summary:focus-visible { outline: 2px solid var(--rc-accent); outline-offset: 2px; }
-.rc-sources > summary:hover, .rc-sources[open] > summary { color: var(--rc-text); }
-.rc-sources > summary > .rc-sources-count { min-width: 18px; padding: 0 5px; font-size: var(--rc-text-size-xs); line-height: 16px; text-align: center;
-  color: var(--rc-muted); font-variant-numeric: tabular-nums; border-radius: var(--rc-radius-pill); background: color-mix(in srgb, var(--rc-text) 9%, transparent); }
-.rc-sources :is(ol, ul) { display: grid; gap: 4px; margin: 2px 0 4px; padding-left: 24px; color: var(--rc-muted); }
+.rc-sources > summary:hover, .rc-sources[open] > summary { color: var(--rc-text);
+  background: color-mix(in srgb, var(--rc-text) 6%, var(--rc-surface)); }
+.rc-sources > summary > .rc-sources-count { min-width: 18px; padding: 0 5px; font-size: var(--rc-text-size-xs); font-weight: 600; line-height: 16px;
+  text-align: center; color: var(--rc-muted); font-variant-numeric: tabular-nums; border-radius: var(--rc-radius-pill);
+  background: color-mix(in srgb, var(--rc-text) 9%, transparent); }
+.rc-sources :is(ol, ul) { display: grid; gap: 2px; margin: 6px 0 4px; padding: 6px; list-style: none; counter-reset: rc-source;
+  background: var(--rc-surface); border-radius: var(--rc-radius); box-shadow: inset 0 0 0 1px var(--rc-separator); }
 details:not([open]) > :not(summary) { display: none; }
-.rc-sources li::marker { font-variant-numeric: tabular-nums; color: var(--rc-faint); }
-.rc-sources a { text-decoration: none; overflow-wrap: anywhere; }
-.rc-sources a:hover { text-decoration: underline; }
-.rc-sources-host { margin-left: 6px; font-size: var(--rc-text-size-xs); color: var(--rc-faint); }
+.rc-sources li { display: flex; align-items: baseline; gap: 10px; min-width: 0; padding: 6px 8px; counter-increment: rc-source;
+  border-radius: var(--rc-radius-sm); color: var(--rc-muted); } .rc-sources li:hover { background: color-mix(in srgb, var(--rc-text) 5%, transparent); }
+.rc-sources li::before { content: counter(rc-source); flex: none; align-self: center; box-sizing: border-box; min-width: 20px; padding: 0 5px; line-height: 20px;
+  text-align: center; font-size: var(--rc-text-size-xs); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--rc-muted);
+  border-radius: var(--rc-radius-pill); background: color-mix(in srgb, var(--rc-text) 9%, transparent); }
+.rc-sources a { min-width: 0; font-weight: 500; text-decoration: none; overflow-wrap: anywhere; }
+.rc-sources a:hover, .rc-sources a:focus-visible { text-decoration: underline; }
+.rc-sources-host { flex: none; margin-left: auto; padding-left: 8px; font-size: var(--rc-text-size-xs); color: var(--rc-faint); }
 .rc-file { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; font: var(--rc-text-size-sm)/18px var(--rc-mono); }
 .rc-file > :last-child:not(:first-child) { flex: none; color: var(--rc-muted); }
 
