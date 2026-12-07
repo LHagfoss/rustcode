@@ -39,6 +39,7 @@ import {
   mergePlans,
   newThreadChoice,
   onlyCachedPlan,
+  onSessionActivity,
   openSideChat,
   openThread,
   PLAN_CACHE_MAX_AGE_MS,
@@ -193,6 +194,26 @@ describe("a thread that sleeps through its work", () => {
     await running;
     // The row this test left behind is not the next one's to start from storage.
     updateThread(a.id, (t) => ({ ...t, queue: [] }));
+  });
+
+  test("a message queued behind a turn the engine woke starts when that turn ends", async () => {
+    const { a } = await background();
+    onSessionActivity({ sessionId: a.id, state: "running" });
+    expect(isRunning(useApp.getState().threads[a.id])).toBe(true);
+    updateThread(a.id, (t) => ({
+      ...t,
+      queue: [{ id: "after-wake", text: "how fast is it", queuedAt: Date.now() }],
+    }));
+    onSessionActivity({ sessionId: a.id, state: "idle" });
+    await until(
+      () =>
+        useApp
+          .getState()
+          .threads[a.id]?.items.some((item) => item.kind === "user" && item.text === "how fast is it") ??
+        false,
+    );
+    expect(useApp.getState().threads[a.id]?.queue).toEqual([]);
+    await cancel(a.id);
   });
 
   test("the next message of the queue is not a new send, and lets it sleep", async () => {
