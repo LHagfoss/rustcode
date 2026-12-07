@@ -743,6 +743,34 @@ export function Switch({
   );
 }
 
+/**
+ * The option an arrow key moves a radio group's pick to, wrapping at either end, and skipping
+ * disabled options; any other key, and a group with nothing enabled, leaves the pick where it was.
+ */
+export function steppedSegment(index: number, key: string, disabled: readonly boolean[]): number {
+  const count = disabled.length;
+  const from = (start: number, step: number): number => {
+    for (let i = 1; i <= count; i += 1) {
+      const at = (((start + step * i) % count) + count) % count;
+      if (!disabled[at]) return at;
+    }
+    return index;
+  };
+  switch (key) {
+    case "ArrowRight":
+    case "ArrowDown":
+    case "ArrowUp":
+    case "ArrowLeft":
+      return from(index, key === "ArrowRight" || key === "ArrowDown" ? 1 : -1);
+    case "Home":
+      return from(count - 1, 1);
+    case "End":
+      return from(0, -1);
+    default:
+      return index;
+  }
+}
+
 /** The knob's offset for a pointer at `x` that went down at `start`, clamped to the track. */
 function knobAt(x: number, start: number, checked: boolean): number {
   return Math.min(SWITCH_TRAVEL, Math.max(0, (checked ? SWITCH_TRAVEL : 0) + x - start));
@@ -756,6 +784,7 @@ function knobAt(x: number, start: number, checked: boolean): number {
  * thumb on the soft fill instead of the white knob, so a secondary surface does not outshine the chat.
  * On a track (not a tab strip) a press swells the thumb, which follows the pointer across the
  * segments and picks the one it is over on release; a click from the keyboard picks at once.
+ * A track is one Tab stop and an arrow key moves the pick along it, as a radio group does.
  */
 export function Segments<T extends string>({
   value,
@@ -802,6 +831,10 @@ export function Segments<T extends string>({
       setThumb(on ? { left: on.offsetLeft, width: on.offsetWidth } : null);
     });
   }, []);
+  const chosen = Math.max(
+    0,
+    options.findIndex((o) => o.value === value),
+  );
   const optionAt = (x: number): T | undefined => {
     const buttons = group.current?.querySelectorAll<HTMLButtonElement>("button[data-value]") ?? [];
     let best: { value: T; distance: number } | undefined;
@@ -834,6 +867,18 @@ export function Segments<T extends string>({
       ref={group}
       {...{ role: tabs ? "tablist" : "radiogroup", "aria-label": label }}
       {...(!tabs && {
+        onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => {
+          const at = steppedSegment(
+            chosen,
+            e.key,
+            options.map((o) => Boolean(o.disabled)),
+          );
+          const next = options[at];
+          if (at === chosen || !next) return;
+          e.preventDefault();
+          group.current?.querySelectorAll<HTMLButtonElement>("button[data-value]")[at]?.focus();
+          onChange(next.value);
+        },
         onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
           const at = e.button === 0 ? optionAt(e.clientX) : undefined;
           if (at === undefined) return;
@@ -875,7 +920,7 @@ export function Segments<T extends string>({
           data-on={o.value === shown || undefined}
           {...(tabs
             ? { role: "tab", "aria-selected": o.value === value, "aria-controls": tabs.controls }
-            : { role: "radio", "aria-checked": o.value === value })}
+            : { role: "radio", "aria-checked": o.value === value, tabIndex: o.value === value ? 0 : -1 })}
           disabled={o.disabled}
           onClick={(e) => {
             if (tabs || e.detail === 0) onChange(o.value);
