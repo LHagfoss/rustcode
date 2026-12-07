@@ -265,6 +265,35 @@ export function RowResets({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * Rows inside it count toward the page's "Restore defaults" only while it is
+ * `active`, so the header restores what is on screen: the overview, or the
+ * open subpage (SettingsSubpages.tsx).
+ */
+export function ResetRegion({ active, children }: { active: boolean; children: ReactNode }) {
+  const parent = useContext(RegisterResetContext);
+  const [runs, setRuns] = useState<ReadonlyMap<number, () => void>>(() => new Map());
+  const register = useCallback<RegisterReset>((run) => {
+    nextResetId += 1;
+    const id = nextResetId;
+    setRuns((prev) => new Map(prev).set(id, run));
+    return () =>
+      setRuns((prev) => {
+        const next = new Map(prev);
+        next.delete(id);
+        return next;
+      });
+  }, []);
+  useEffect(() => {
+    if (!active || !parent) return;
+    const forwarded = [...runs.values()].map((run) => parent(run));
+    return () => {
+      for (const stop of forwarded) stop();
+    };
+  }, [active, parent, runs]);
+  return <RegisterResetContext value={register}>{children}</RegisterResetContext>;
+}
+
 /** The page's resettable rows, for the panel header's "Restore defaults". */
 export function useRowResets(): RowResetsState {
   return useContext(RowResetsContext);
