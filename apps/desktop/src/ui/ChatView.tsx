@@ -211,7 +211,7 @@ function Header({
                 <button
                   type="button"
                   aria-label={`Project: ${project}`}
-                  className="-mx-1 flex h-7 max-w-[220px] shrink-0 items-center gap-2 rounded-sm px-2 text-body text-fg-muted hover:bg-fill-subtle hover:text-fg data-[state=open]:bg-fill-subtle data-[state=open]:text-fg"
+                  className="flex h-7 min-w-0 max-w-[min(35%,220px)] items-center gap-2 rounded-sm px-2 text-body text-fg-muted hover:bg-fill-subtle hover:text-fg data-[state=open]:bg-fill-subtle data-[state=open]:text-fg"
                 >
                   <ProjectMark name={project} />
                   <span className="min-w-0 truncate">{project}</span>
@@ -220,7 +220,7 @@ function Header({
             />
           )}
           {cwd && (
-            <span aria-hidden className="text-body text-fg-faint">
+            <span aria-hidden className="shrink-0 text-body text-fg-faint">
               /
             </span>
           )}
