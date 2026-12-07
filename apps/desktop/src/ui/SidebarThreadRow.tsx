@@ -128,7 +128,6 @@ import {
   menuSurface,
   noTextHelpers,
   Skeleton,
-  Spinner,
   surfaceCollisionPadding,
   Tooltip,
 } from "./primitives";
@@ -658,10 +657,12 @@ const MARK_DOT: Record<Exclude<CompactMark, "working" | "waiting">, string> = {
 /** The ring every bare row leads with: 14px, the size of the icons that take its place. */
 const RING = { size: 14, r: 6, stroke: 1.5 } as const;
 const RING_LENGTH = 2 * Math.PI * RING.r;
+/** Dashes on a turning ring: few and short, as round caps add the stroke's width to each. */
+const RING_DASHES = 8;
 /** One turn of the working arc, in step on every row: each starts from the wall clock. */
-const RING_TURN_MS = 1600;
+const RING_TURN_MS = 2400;
 /** One turn of the dashed ring of a thread waiting on its delegates: slower, as it is not working itself. */
-const WAITING_TURN_MS = 6000;
+const WAITING_TURN_MS = 8000;
 
 function RingCircle({
   className,
@@ -749,7 +750,7 @@ function StatusRing({ mark }: { mark?: CompactMark }) {
       </svg>
     );
   }
-  const dashes = `${(RING_LENGTH / 10) * 0.45} ${(RING_LENGTH / 10) * 0.55}`;
+  const dashes = `${(RING_LENGTH / RING_DASHES) * 0.2} ${(RING_LENGTH / RING_DASHES) * 0.8}`;
   return (
     <svg width={RING.size} height={RING.size} viewBox={`0 0 ${RING.size} ${RING.size}`} aria-hidden>
       {mark === "working" ? (
@@ -1425,7 +1426,11 @@ export const PendingRow = memo(function PendingRow({
           {/* The thread row's grid, so a thread being set up is the height and shape it will have. */}
           <span className={cx(ROW_LINE, compact && "col-span-full")}>
             <span className={ROW_LEFT}>
-              <ProjectMark name={project} size={14} className={rowMarkTint(selected || !!failure)} />
+              <RowIcon
+                mark={failure ? "failed" : "working"}
+                project={project}
+                className={rowMarkTint(selected || !!failure)}
+              />
               <span className={rowTitleTint(!!compact, selected)}>{pending.title}</span>
             </span>
             {/* Dismiss sits over the slot's end when the setup failed, so the words keep its room. */}
@@ -1436,10 +1441,7 @@ export const PendingRow = memo(function PendingRow({
                   <span className="font-medium text-danger">Failed</span>
                 </>
               ) : (
-                <>
-                  <Spinner size={10} />
-                  <Elapsed since={pending.startedAt} />
-                </>
+                <Elapsed since={pending.startedAt} />
               )}
             </span>
           </span>
