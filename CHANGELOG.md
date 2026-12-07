@@ -1,3 +1,11 @@
+## [v1.64.1](https://github.com/LHagfoss/rustcode/releases/tag/v1.64.1) - 2026-12-07
+
+### Fixes
+- Organize Settings into focused subpages with row-level search and rebindable composer shortcuts.
+- Improve chat and composer layout, keyboard focus, and approval controls in narrow windows.
+- Send queued messages after engine-triggered turns and keep remote chats steady across reconnects and machine sleep.
+- Honor browser site grants in the built-in harness and restore to-do tools for Claude Code threads.
+- Keep Smart UI inside disclosures and let users copy thread IDs from the thread menu.
 ## [v1.64.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.64.0) - 2026-12-05
 
 ### Features
