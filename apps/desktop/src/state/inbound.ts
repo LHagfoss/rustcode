@@ -32,7 +32,9 @@ import {
 import { lostTurnStatus } from "./lostTurns";
 import { notifyThread } from "./notify";
 import { autoAnswer } from "./permissions";
+import { startQueuedPrompt } from "./promptRun";
 import { createdPull, deliverPullWatch, PULL_WATCH } from "./pullWatch";
+import { nextQueued } from "./queue";
 import { turnPhaseEnded } from "./rejoinedTurns";
 import { threadCreated } from "./sessionSync";
 import { connection, updateThread, useApp } from "./store";
@@ -89,9 +91,18 @@ export function onSessionActivity(params: unknown) {
   // The turn a thread woke itself for ended: the one finish worth announcing, when nothing it
   // started is still going (a turn that ended on "waiting on the tests" said nothing).
   if (wokenEnd) announceFinished(id);
-  const wokenTurnIdle = wokenEnd && state === "idle";
-  if (wokenTurnIdle) void runRequestedCompaction(id).catch(() => undefined);
+  if (wokenEnd) void runQueueAfterWokenTurn(id, state === "idle").catch(() => undefined);
   if (state !== "running") scheduleAutoCompact(id);
+}
+
+/**
+ * A woken turn ends here rather than in `runPrompt`, so the queue it held back starts here: a
+ * message typed while the engine's own turn ran waited behind it with nothing left to send it.
+ */
+async function runQueueAfterWokenTurn(id: string, idle: boolean): Promise<void> {
+  if (idle) await runRequestedCompaction(id);
+  const thread = get().threads[id];
+  if (thread && nextQueued(thread.queue, thread)) await startQueuedPrompt(id);
 }
 
 function onTurnPhase(params: unknown) {
