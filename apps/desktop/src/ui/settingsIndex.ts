@@ -561,7 +561,6 @@ export const SETTINGS_INDEX: SettingEntry[] = [
       title: command.label,
       keywords: `shortcut keyboard keys ${commandHint(command.binding, command)}`.toLowerCase(),
       ...(command.remappable ? {} : { subpage: "While typing" }),
-      ...(command.group === "Composer" && command.remappable ? { landOn: "Keyboard" } : {}),
     }),
   ),
 
