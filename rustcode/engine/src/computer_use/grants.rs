@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 /// The option id of the thread-wide site grant on a browser card.
-pub(super) const SITE_OPTION: &str = "allow-site";
+pub const SITE_OPTION: &str = "allow-site";
 
 /// The prefix of a browser grant's id in `_rustcode/permissions`.
 pub const ID_PREFIX: &str = "browser:";
@@ -23,6 +23,7 @@ pub const ID_PREFIX: &str = "browser:";
 #[derive(Default)]
 struct Thread {
     origins: BTreeSet<String>,
+    page: Option<String>,
     revoked: CancellationToken,
 }
 
@@ -42,7 +43,7 @@ pub(super) fn origin(address: &str) -> Option<String> {
 }
 
 /// The host a grant's card names: "staging.example.com".
-pub(super) fn host(origin: &str) -> Option<String> {
+pub fn host(origin: &str) -> Option<String> {
     url::Url::parse(origin).ok()?.host_str().map(str::to_owned)
 }
 
@@ -62,6 +63,17 @@ pub(super) fn has_origin(session_id: &str, origin: &str) -> bool {
         .is_some_and(|thread| thread.origins.contains(origin))
 }
 
+/// Remember the origin the thread's browser shows now: after a redirect that
+/// is the page it landed on, not the URL that was asked for.
+pub(super) fn note_page(session_id: &str, address: &str) {
+    all().entry(session_id.to_owned()).or_default().page = origin(address);
+}
+
+/// The origin the thread's browser showed last, when the engine saw it.
+pub(super) fn page_origin(session_id: &str) -> Option<String> {
+    all().get(session_id).and_then(|thread| thread.page.clone())
+}
+
 /// Whether `session_id` has an active site grant covering `host`.
 pub(super) fn has_host(session_id: &str, target_host: &str) -> bool {
     let target = target_host.to_ascii_lowercase();
@@ -75,7 +87,8 @@ pub(super) fn has_host(session_id: &str, target_host: &str) -> bool {
 }
 
 /// Whether a call on `origin` runs without a card under the thread's grant.
-/// Clicks and typing need `actions_too`; an unknown origin never does.
+/// Clicks and typing need `actions_too`; an unknown origin, a tool that is not
+/// a browser tool, and an ungranted origin never skip.
 pub(super) fn skips_card(
     session_id: &str,
     tool: &str,
@@ -86,7 +99,8 @@ pub(super) fn skips_card(
         return false;
     };
     let reads = matches!(tool, "browser_open" | "browser_read" | "browser_screenshot");
-    (reads || actions_too)
+    let acts = matches!(tool, "browser_click" | "browser_type");
+    (reads || (acts && actions_too))
         && all()
             .get(session_id)
             .is_some_and(|thread| thread.origins.contains(origin))
@@ -174,11 +188,46 @@ mod tests {
             false
         ));
         assert!(!skips_card(thread, "browser_read", None, true));
+        assert!(
+            !skips_card(thread, "write_to_file", Some(site), true),
+            "a grant is about the browser, not every tool"
+        );
         assert!(!skips_card(
             "grant-test-other",
             "browser_read",
             Some(site),
             true
+        ));
+        revoke(thread);
+    }
+
+    #[test]
+    fn a_redirect_leaves_the_grant_on_the_origin_it_landed_on() {
+        let thread = "grant-test-redirect";
+        let asked = "https://staging.example.com";
+        grant(thread, asked);
+        note_page(thread, "https://staging.example.com/login");
+        assert_eq!(page_origin(thread).as_deref(), Some(asked));
+        assert!(skips_card(
+            thread,
+            "browser_read",
+            page_origin(thread).as_deref(),
+            false
+        ));
+        note_page(thread, "https://sso.example.test/authorize");
+        assert!(!skips_card(
+            thread,
+            "browser_read",
+            page_origin(thread).as_deref(),
+            false
+        ));
+        note_page(thread, "about:blank");
+        assert_eq!(page_origin(thread), None);
+        assert!(!skips_card(
+            thread,
+            "browser_read",
+            page_origin(thread).as_deref(),
+            false
         ));
         revoke(thread);
     }
