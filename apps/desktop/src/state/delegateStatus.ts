@@ -105,10 +105,10 @@ export function pullText(pull: StatusPull | undefined): string {
   }
 }
 
-/** How long a working delegate has shown nothing: `idle 2m`, or `active` inside the first minute. */
+/** How long a working delegate has shown nothing: `idle 2m`, or nothing inside the first minute. */
 export function idleText(idleMs: number | undefined): string {
-  if (idleMs === undefined) return "";
-  return idleMs < 60_000 ? "active" : `idle ${formatDuration(idleMs)}`;
+  if (idleMs === undefined || idleMs < 60_000) return "";
+  return `idle ${formatDuration(idleMs)}`;
 }
 
 /** The model and the account it runs on, `opus · work`; either alone, or empty. */
@@ -117,18 +117,29 @@ export function runsOn(row: Pick<DelegateStatusRow, "harness" | "model" | "accou
   return [what, row.account].filter(Boolean).join(" · ");
 }
 
+/** The pieces of `2 working · 1 needs you · 3 done`, each with the state it counts. */
+export function statusParts(rows: readonly DelegateStatusRow[]): { text: string; state: AgentState }[] {
+  const count = (state: AgentState) => rows.filter((row) => row.state === state).length;
+  const parts: { text: string; state: AgentState }[] = [];
+  const add = (state: AgentState, text: (n: number) => string) => {
+    const n = count(state);
+    if (n) parts.push({ text: text(n), state });
+  };
+  add("working", (n) => `${n} working`);
+  add("needs", (n) => `${n} ${n === 1 ? "needs" : "need"} you`);
+  add("failed", (n) => `${n} failed`);
+  add("done", (n) => `${n} done`);
+  add("stopped", (n) => `${n} stopped`);
+  return parts;
+}
+
 /** `2 working · 1 needs you · 3 done`: the panel's header, and the reply's first line. */
 export function statusSummary(rows: readonly DelegateStatusRow[]): string {
-  const count = (state: AgentState) => rows.filter((row) => row.state === state).length;
-  const needs = count("needs");
-  const parts = [
-    count("working") ? `${count("working")} working` : "",
-    needs ? `${needs} ${needs === 1 ? "needs" : "need"} you` : "",
-    count("failed") ? `${count("failed")} failed` : "",
-    count("done") ? `${count("done")} done` : "",
-    count("stopped") ? `${count("stopped")} stopped` : "",
-  ].filter(Boolean);
-  return parts.join(" · ") || "no delegates";
+  return (
+    statusParts(rows)
+      .map((part) => part.text)
+      .join(" · ") || "no delegates"
+  );
 }
 
 /** The reply to `status`, as Markdown: one line a delegate, in the same words as the panel. */
@@ -158,15 +169,15 @@ export function canStop(row: Pick<DelegateStatusRow, "state">): boolean {
  * the line reads the same whatever the states; it is `statusSummary` after it.
  */
 export function panelLabel(rows: readonly DelegateStatusRow[]): string {
-  const count = `${rows.length} ${rows.length === 1 ? "delegate" : "delegates"}`;
-  return rows.length ? `${count} · ${statusSummary(rows)}` : count;
+  return panelLabelParts(rows)
+    .map((part) => part.text)
+    .join(" · ");
 }
 
-/** What needs the reader first, so the collapsed line can say it in its own tint. */
-export function panelAttention(rows: readonly DelegateStatusRow[]): "needs" | "failed" | undefined {
-  if (rows.some((row) => row.state === "needs")) return "needs";
-  if (rows.some((row) => row.state === "failed")) return "failed";
-  return undefined;
+/** `panelLabel` in pieces, so the header can tint only the count that needs the reader. */
+export function panelLabelParts(rows: readonly DelegateStatusRow[]): { text: string; state?: AgentState }[] {
+  const count = `${rows.length} ${rows.length === 1 ? "delegate" : "delegates"}`;
+  return [{ text: count }, ...statusParts(rows)];
 }
 
 /** The harness marks the collapsed panel draws: the delegates working or waiting, one icon each. */
