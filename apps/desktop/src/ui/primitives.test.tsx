@@ -9,7 +9,13 @@ import type {
 import { renderToStaticMarkup } from "react-dom/server";
 import { CardMenuItem } from "./cardPopover";
 import { Copy, Pin } from "./icons";
-import { composeTipTrigger, MenuQuickActions, Tooltip as UiTooltip } from "./primitives";
+import {
+  composeTipTrigger,
+  MenuQuickActions,
+  Segments,
+  steppedSegment,
+  Tooltip as UiTooltip,
+} from "./primitives";
 
 function render(actions: ComponentProps<typeof MenuQuickActions>["actions"]) {
   return renderToStaticMarkup(
@@ -136,5 +142,53 @@ describe("lazy tooltip", () => {
       {} as Parameters<NonNullable<ButtonHTMLAttributes<HTMLButtonElement>["onPointerLeave"]>>[0],
     );
     expect(order).toEqual(["child", "tip-click", "leave-child", "tip-leave"]);
+  });
+});
+
+describe("a segmented control", () => {
+  const options = [
+    { value: "system", label: "System" },
+    { value: "light", label: "Light" },
+    { value: "dark", label: "Dark" },
+  ];
+  const html = (value: string) =>
+    renderToStaticMarkup(<Segments value={value} label="Appearance" options={options} onChange={() => {}} />);
+
+  test("is one Tab stop, on the segment that is picked", () => {
+    expect(html("light").match(/tabindex="0"/g)).toHaveLength(1);
+    expect(html("light")).toContain('data-value="light"');
+    expect(html("light")).toMatch(/data-value="light"[^>]*aria-checked="true"[^>]*tabindex="0"/);
+  });
+
+  test("reads as a radio group of radios", () => {
+    expect(html("dark")).toContain('role="radiogroup"');
+    expect(html("dark")).toContain('role="radio"');
+  });
+});
+
+describe("stepping a segmented control with an arrow key", () => {
+  const all = [false, false, false];
+
+  test("moves one way and wraps at either end", () => {
+    expect(steppedSegment(0, "ArrowRight", all)).toBe(1);
+    expect(steppedSegment(2, "ArrowRight", all)).toBe(0);
+    expect(steppedSegment(0, "ArrowLeft", all)).toBe(2);
+    expect(steppedSegment(1, "ArrowDown", all)).toBe(2);
+    expect(steppedSegment(1, "ArrowUp", all)).toBe(0);
+  });
+
+  test("goes to the ends on Home and End", () => {
+    expect(steppedSegment(1, "Home", all)).toBe(0);
+    expect(steppedSegment(1, "End", all)).toBe(2);
+  });
+
+  test("skips a disabled segment and lands on the next one that is not", () => {
+    expect(steppedSegment(0, "ArrowRight", [false, true, false])).toBe(2);
+    expect(steppedSegment(2, "Home", [false, true, false])).toBe(0);
+  });
+
+  test("holds the pick when nothing else is enabled or the key is not an arrow", () => {
+    expect(steppedSegment(1, "ArrowRight", [true, false, true])).toBe(1);
+    expect(steppedSegment(1, "Enter", all)).toBe(1);
   });
 });
