@@ -9,6 +9,7 @@
 //! the engine already approved. Stopping it is a
 //! kill; a closed stdin ends it.
 
+pub mod cursor_dismiss;
 pub mod cursor_image;
 pub mod cursor_motion;
 #[cfg(unix)]

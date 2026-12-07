@@ -1,17 +1,19 @@
 //! What the user sees while an agent drives this Mac: the agent's own cursor,
 //! which glides to each element before it acts, floats smoothly while idle,
 //! and then rests where it last acted. Moving your own pointer or typing does
-//! not dismiss it. After a restart of the app it stays hidden until the agent
+//! not dismiss it; hovering it shows a close button that hides it until the
+//! agent acts again. After a restart of the app it stays hidden until the agent
 //! acts again, and its next glide starts from where it last rested. Desktop
 //! control stops from Settings, or when the app quits.
 
 use super::ffi::{self, CGPoint, CGRect, CGSize};
-use crate::computer_worker::cursor_image;
 use crate::computer_worker::cursor_motion::{
     CursorMetrics, FLOAT_HOLD_SECS, FLOAT_PADDING, FLOAT_TOTAL_SECS, FRAMES_PER_SECOND, Glide,
-    IDLE_FRAMES_PER_SECOND, PRESS_TOTAL_MS, Point, ease_in_out, float_offset, place_cursor,
-    press_scale,
+    IDLE_FRAMES_PER_SECOND, PRESS_TOTAL_MS, Point, WindowPlacement, ease_in_out, float_offset,
+    place_cursor, press_scale,
 };
+use crate::computer_worker::{cursor_dismiss, cursor_image};
+use block2::RcBlock;
 use dispatch2::DispatchQueue;
 use objc2::msg_send;
 use objc2::rc::{Allocated, Retained, autoreleasepool};
@@ -27,8 +29,11 @@ const CURSOR_POINTS: f64 = 24.0;
 const FADE_IN_MS: f64 = 140.0;
 const SETTLE: Duration = Duration::from_millis(30);
 const RESTING_POLL: Duration = Duration::from_millis(250);
+const HOVER_POLL: Duration = Duration::from_millis(33);
 const ACCESSORY_POLICY: isize = 1;
 const BORDERLESS: usize = 0;
+const NONACTIVATING_PANEL: usize = 1 << 7;
+const LEFT_MOUSE_DOWN_MASK: u64 = 1 << 1;
 const BUFFERED: usize = 2;
 const SCREEN_SAVER_LEVEL: isize = 1000;
 const ALL_SPACES_STATIONARY_IGNORES_CYCLE: usize = 1 | 16 | 64 | 256;
@@ -38,9 +43,19 @@ const SCALE_PROPORTIONALLY_UP_OR_DOWN: usize = 3;
 struct Ui {
     window: Retained<AnyObject>,
     image: Retained<AnyObject>,
+    dismiss: Retained<AnyObject>,
+    _click_monitor: Option<Retained<AnyObject>>,
     metrics: CursorMetrics,
+    window_size: Point,
     window_origin: Option<Point>,
+    placement: Option<WindowPlacement>,
     shown: bool,
+    /// Whether the window takes clicks: only while the user's pointer is
+    /// over it and the agent is not acting, so the agent's clicks pass through.
+    interactive: bool,
+    /// How far the close button has appeared, 0 to 1.
+    reveal: f64,
+    last_hover_tick: Option<Instant>,
 }
 
 thread_local! {
@@ -54,6 +69,7 @@ static DRAWN: Mutex<Option<CGPoint>> = Mutex::new(None);
 /// When it last came to rest, which starts its idle float.
 static RESTED: Mutex<Option<Instant>> = Mutex::new(None);
 static MOVING: AtomicBool = AtomicBool::new(false);
+static SHOWN: AtomicBool = AtomicBool::new(false);
 static BEND_LEFT: AtomicBool = AtomicBool::new(true);
 
 fn class(name: &str) -> &'static AnyClass {
@@ -81,6 +97,7 @@ pub fn run_main_thread(restore: bool) -> ! {
                 *lock(&DRAWN) = Some(point);
             }
             std::thread::spawn(float);
+            std::thread::spawn(hover);
             let _: () = msg_send![&app, run];
         }
     });
@@ -104,14 +121,15 @@ unsafe fn build() -> Ui {
     };
     // SAFETY: the caller is on the main thread; every selector is AppKit's.
     unsafe {
-        let allocated: Allocated<AnyObject> = msg_send![class("NSWindow"), alloc];
+        let allocated: Allocated<AnyObject> = msg_send![class("NSPanel"), alloc];
         let window: Retained<AnyObject> = msg_send![
             allocated,
             initWithContentRect: CGRect { origin: CGPoint::default(), size: window_size },
-            styleMask: BORDERLESS,
+            styleMask: BORDERLESS | NONACTIVATING_PANEL,
             backing: BUFFERED,
             defer: false
         ];
+        let _: () = msg_send![&window, setHidesOnDeactivate: false];
         let clear: Retained<AnyObject> = msg_send![class("NSColor"), clearColor];
         let _: () = msg_send![&window, setOpaque: false];
         let _: () = msg_send![&window, setBackgroundColor: &*clear];
@@ -145,10 +163,14 @@ unsafe fn build() -> Ui {
         };
         let _: () = msg_send![&view, setFrame: image_frame];
         let _: () = msg_send![&content, addSubview: &*view];
+        let dismiss = dismiss_button(scale);
+        let _: () = msg_send![&content, addSubview: &*dismiss];
 
         Ui {
             window,
             image: view,
+            dismiss,
+            _click_monitor: watch_clicks(),
             metrics: CursorMetrics {
                 size: Point {
                     x: cursor_size.width,
@@ -157,8 +179,16 @@ unsafe fn build() -> Ui {
                 tip: cursor_tip,
                 padding: FLOAT_PADDING,
             },
+            window_size: Point {
+                x: window_size.width,
+                y: window_size.height,
+            },
             window_origin: None,
+            placement: None,
             shown: false,
+            interactive: false,
+            reveal: 0.0,
+            last_hover_tick: None,
         }
     }
 }
@@ -293,6 +323,8 @@ fn place_with_scale(point: CGPoint, scale: f64) {
             unsafe {
                 let _: () = msg_send![&ui.image, setFrame: frame];
             }
+            ui.placement = Some(placement);
+            show_reveal(ui);
         });
     });
 }
@@ -320,6 +352,9 @@ fn appear(point: CGPoint) {
             let Some(ui) = slot.as_mut() else {
                 return false;
             };
+            set_interactive(ui, false);
+            ui.reveal = 0.0;
+            show_reveal(ui);
             if ui.shown {
                 // SAFETY: this runs on the main thread, which owns the window.
                 unsafe {
@@ -333,6 +368,7 @@ fn appear(point: CGPoint) {
                 let _: () = msg_send![&ui.window, orderFrontRegardless];
             }
             ui.shown = true;
+            SHOWN.store(true, Ordering::SeqCst);
             true
         });
         let _ = sender.send(fresh);
@@ -401,6 +437,174 @@ fn float() {
         } else {
             next = now + frame;
         }
+    }
+}
+
+unsafe fn dismiss_button(scale: f64) -> Retained<AnyObject> {
+    let drawn = cursor_dismiss::draw(scale);
+    let side = f64::from(drawn.pixels) / scale;
+    // SAFETY: the caller is on the main thread; every selector is AppKit's.
+    unsafe {
+        let data: Retained<AnyObject> = msg_send![
+            class("NSData"),
+            dataWithBytes: drawn.png.as_ptr().cast::<c_void>(),
+            length: drawn.png.len()
+        ];
+        let allocated: Allocated<AnyObject> = msg_send![class("NSImage"), alloc];
+        let image: Retained<AnyObject> = msg_send![allocated, initWithData: &*data];
+        let _: () = msg_send![&image, setSize: CGSize { width: side, height: side }];
+        let view: Retained<AnyObject> =
+            msg_send![class("NSImageView"), imageViewWithImage: &*image];
+        let _: () = msg_send![&view, setWantsLayer: true];
+        let _: () = msg_send![&view, setImageScaling: SCALE_PROPORTIONALLY_UP_OR_DOWN];
+        let _: () = msg_send![&view, setAlphaValue: 0.0f64];
+        view
+    }
+}
+
+/// Dismiss the cursor when a left press lands on its close button, and keep
+/// that press from reaching anything else.
+unsafe fn watch_clicks() -> Option<Retained<AnyObject>> {
+    let handler = RcBlock::new(|event: *mut AnyObject| -> *mut AnyObject {
+        let pressed = UI.with(|slot| {
+            let mut slot = slot.borrow_mut();
+            let Some(ui) = slot.as_mut() else {
+                return false;
+            };
+            if !ui.interactive || ui.reveal <= 0.0 {
+                return false;
+            }
+            // SAFETY: AppKit hands the monitor a live NSEvent on the main thread.
+            let on_button = unsafe {
+                let window: *mut AnyObject = msg_send![event, window];
+                let at: CGPoint = msg_send![event, locationInWindow];
+                let frame: CGRect = msg_send![&ui.dismiss, frame];
+                std::ptr::eq(window, Retained::as_ptr(&ui.window)) && contains(frame, at)
+            };
+            if on_button {
+                dismiss(ui);
+            }
+            on_button
+        });
+        if pressed { std::ptr::null_mut() } else { event }
+    });
+    // SAFETY: the selector and block signature match NSEvent's declaration.
+    unsafe {
+        msg_send![
+            class("NSEvent"),
+            addLocalMonitorForEventsMatchingMask: LEFT_MOUSE_DOWN_MASK,
+            handler: &*handler
+        ]
+    }
+}
+
+fn contains(rect: CGRect, point: CGPoint) -> bool {
+    point.x >= rect.origin.x
+        && point.x <= rect.origin.x + rect.size.width
+        && point.y >= rect.origin.y
+        && point.y <= rect.origin.y + rect.size.height
+}
+
+fn set_interactive(ui: &mut Ui, interactive: bool) {
+    if ui.interactive == interactive {
+        return;
+    }
+    // SAFETY: this runs on the main thread, which owns the window.
+    unsafe {
+        let _: () = msg_send![&ui.window, setIgnoresMouseEvents: !interactive];
+    }
+    ui.interactive = interactive;
+}
+
+fn show_reveal(ui: &Ui) {
+    let Some(placement) = ui.placement else {
+        return;
+    };
+    let (alpha, scale) = cursor_dismiss::reveal_look(ui.reveal);
+    let (origin, side) = cursor_dismiss::button_frame(&placement, ui.window_size, scale);
+    let frame = CGRect {
+        origin: CGPoint {
+            x: origin.x,
+            y: origin.y,
+        },
+        size: CGSize {
+            width: side,
+            height: side,
+        },
+    };
+    // SAFETY: this runs on the main thread, which owns the view.
+    unsafe {
+        let _: () = msg_send![&ui.dismiss, setFrame: frame];
+        let _: () = msg_send![&ui.dismiss, setAlphaValue: alpha];
+    }
+}
+
+/// Hide the cursor until the agent acts again, and forget where it rested so
+/// a restart does not bring it back.
+fn dismiss(ui: &mut Ui) {
+    set_interactive(ui, false);
+    ui.reveal = 0.0;
+    show_reveal(ui);
+    // SAFETY: this runs on the main thread, which owns the window.
+    unsafe {
+        let _: () = msg_send![&ui.window, orderOut: std::ptr::null::<AnyObject>()];
+    }
+    ui.shown = false;
+    SHOWN.store(false, Ordering::SeqCst);
+    *lock(&POSITION) = None;
+    *lock(&DRAWN) = None;
+    *lock(&RESTED) = None;
+    if let Some(path) = position_file() {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+/// One step of the close button: shown while the user's pointer is over the
+/// resting cursor. Answers whether it is still animating.
+fn hover_tick() -> bool {
+    UI.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let Some(ui) = slot.as_mut() else {
+            return false;
+        };
+        let now = Instant::now();
+        let elapsed = ui.last_hover_tick.map_or(0.0, |last| {
+            now.duration_since(last).min(HOVER_POLL).as_secs_f64() * 1000.0
+        });
+        ui.last_hover_tick = Some(now);
+        let hovered = ui.shown && !MOVING.load(Ordering::SeqCst) && {
+            // SAFETY: this runs on the main thread; both are plain getters.
+            let (pointer, frame): (CGPoint, CGRect) = unsafe {
+                (
+                    msg_send![class("NSEvent"), mouseLocation],
+                    msg_send![&ui.window, frame],
+                )
+            };
+            contains(frame, pointer)
+        };
+        set_interactive(ui, hovered);
+        let reveal = cursor_dismiss::step_reveal(ui.reveal, hovered, elapsed);
+        if reveal != ui.reveal {
+            ui.reveal = reveal;
+            show_reveal(ui);
+        }
+        reveal > 0.0 && reveal < 1.0
+    })
+}
+
+fn hover() {
+    let frame = Duration::from_secs_f64(1.0 / FRAMES_PER_SECOND);
+    loop {
+        if !SHOWN.load(Ordering::SeqCst) {
+            std::thread::sleep(RESTING_POLL);
+            continue;
+        }
+        let (sender, receiver) = std::sync::mpsc::channel();
+        DispatchQueue::main().exec_async(move || {
+            let _ = sender.send(hover_tick());
+        });
+        let animating = receiver.recv().unwrap_or(false);
+        std::thread::sleep(if animating { frame } else { HOVER_POLL });
     }
 }
 
