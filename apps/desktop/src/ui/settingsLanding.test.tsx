@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Tooltip } from "radix-ui";
 import { prerender } from "react-dom/static";
+import { CHANGEABLE_COMMANDS } from "../lib/keys";
 import { type SettingsSection, useApp } from "../state/store";
 import { SettingsPage } from "./Settings";
 import { SETTINGS_INDEX, settingTarget } from "./settingsIndex";
@@ -58,7 +59,7 @@ function visibleRows(html: string): string[] {
   return rows;
 }
 
-async function rowsOn(section: SettingsSection, subpage?: string): Promise<string[]> {
+async function pageHtml(section: SettingsSection, subpage?: string): Promise<string> {
   Object.assign(useApp.getInitialState(), {
     settings: section,
     settingsSubpage: subpage ? { section, title: subpage } : null,
@@ -68,7 +69,11 @@ async function rowsOn(section: SettingsSection, subpage?: string): Promise<strin
       <SettingsPage />
     </Tooltip.Provider>,
   );
-  return visibleRows(await new Response(prelude).text());
+  return await new Response(prelude).text();
+}
+
+async function rowsOn(section: SettingsSection, subpage?: string): Promise<string[]> {
+  return visibleRows(await pageHtml(section, subpage));
 }
 
 const lands = (rows: string[], title: string) => rows.some((row) => row === title || row.startsWith(title));
@@ -102,6 +107,25 @@ describe("settings search landings", () => {
       }
     }
     expect(missing).toEqual([]);
+  });
+
+  test("Settings › Keyboard lists every changeable command with a key to change", async () => {
+    const rows = await rowsOn("keyboard");
+    const html = await pageHtml("keyboard");
+    const missing = CHANGEABLE_COMMANDS.filter((command) => !rows.includes(command.label));
+    expect(missing.map((command) => command.id)).toEqual([]);
+    const cannotChange = CHANGEABLE_COMMANDS.filter(
+      (command) => !html.includes(`aria-label="${command.label}: `),
+    );
+    expect(cannotChange.map((command) => command.id)).toEqual([]);
+  });
+
+  test("the composer's changeable shortcuts are rows, not search fallbacks", async () => {
+    const rows = await rowsOn("keyboard");
+    const composer = CHANGEABLE_COMMANDS.filter((command) => command.group === "Composer");
+    expect(composer.map((command) => command.id)).toEqual(["toggle-model-picker", "dictate"]);
+    for (const command of composer) expect(rows).toContain(command.label);
+    expect(SETTINGS_INDEX.filter((entry) => entry.section === "keyboard" && entry.landOn)).toEqual([]);
   });
 
   test("a page that waits for the server still draws its title to land on", async () => {
