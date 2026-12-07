@@ -24,6 +24,7 @@ export function MachineConnectionNotice({
   hasCopy,
   unsynced,
   waitingFor,
+  onContinue,
 }: {
   machine?: Machine;
   machineLabel?: string;
@@ -32,6 +33,8 @@ export function MachineConnectionNotice({
   hasCopy: boolean;
   unsynced: boolean;
   waitingFor?: "question" | "approval";
+  /** Continue the thread on this computer from the copy it kept (`state/threadTakeover.ts`). */
+  onContinue?: () => void;
 }) {
   const name = machine ? machineName(machine) : machineLabel;
   const recovery = machine ? machineRecovery(machine) : null;
@@ -96,6 +99,11 @@ export function MachineConnectionNotice({
       </div>
       {machine && (
         <div className="flex shrink-0 items-center gap-1.5">
+          {onContinue && (
+            <Pill size="sm" prominent onClick={onContinue}>
+              Continue here
+            </Pill>
+          )}
           {buttonLabel && (
             <Pill
               size="sm"

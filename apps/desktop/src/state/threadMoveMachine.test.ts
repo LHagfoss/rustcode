@@ -31,6 +31,7 @@ import {
   resetMoveMachineForTests,
   resolveTargetHarness,
 } from "./threadMoveMachine";
+import { moveOrTakeOver } from "./threadTakeover";
 
 function pairConnection(machine: MockMachine): AcpConnection {
   let conn!: AcpConnection;
@@ -218,6 +219,15 @@ describe("moveMachineBlockedReason", () => {
       }),
     ).toContain("VPS is offline");
     expect(
+      moveMachineBlockedReason({
+        running: true,
+        sourceHost: "gw-vps",
+        sourceConnected: false,
+        sourceMachineName: "VPS",
+        hasCopy: true,
+      }),
+    ).toBeUndefined();
+    expect(
       moveMachineBlockedReason({ running: false, sourceHost: "", sourceConnected: true, moving: true }),
     ).toContain("Moving");
     expect(
@@ -369,6 +379,21 @@ describe("moveThreadToMachine end-to-end", () => {
     const moved = await moveThreadToMachine(localSession.id, STUDIO_ID);
     expect(moved).toBeNull();
     expect(useApp.getState().sessions.some((s) => s.id === localSession.id)).toBe(true);
+  });
+
+  test("continues a thread whose machine went offline on this computer from the copy it kept", async () => {
+    const studioKey = `${STUDIO_ID}/mock-studio-1`;
+    selectThread(studioKey);
+    await openThread(studioKey);
+    expect(useApp.getState().threads[studioKey]?.items.length).toBeGreaterThan(0);
+    watchMachineConnection(STUDIO_ID, null);
+
+    const taken = await moveOrTakeOver(studioKey, "");
+    expect(taken).not.toBeNull();
+    expect(taken).not.toBe("mock-studio-1");
+    expect(useApp.getState().selectedId).toBe(taken);
+    expect(useApp.getState().sessions.some((s) => s.id === taken && !s.host)).toBe(true);
+    expect(useApp.getState().sessions.some((s) => s.id === studioKey)).toBe(true);
   });
 
   test("handles multi-chunk export and import transparently", async () => {

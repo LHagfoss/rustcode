@@ -1,7 +1,8 @@
 // Shared controls for project folders and sidebar row actions.
+import { ContextMenu } from "radix-ui";
 import type { HiddenKind } from "../state/sidebarRows";
-import { ChevronDown, Folder, FolderOpen, SquarePen } from "./icons";
-import { cx, Tooltip } from "./primitives";
+import { ChevronDown, Eye, EyeOff, Folder, FolderOpen, SquarePen } from "./icons";
+import { ContextMenuSurface, cx, menuItem, Tooltip } from "./primitives";
 import { RollingNumber } from "./RollingNumber";
 import { SIDEBAR_MARK_COLUMN, SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 
@@ -69,6 +70,8 @@ export function ProjectHeader({
   hidden,
   onToggle,
   onNew,
+  hiddenHere = false,
+  onHide,
   dragging = false,
 }: {
   label: string;
@@ -77,10 +80,14 @@ export function ProjectHeader({
   hidden?: HiddenKind;
   onToggle: () => void;
   onNew?: () => void;
+  /** The folder is hidden on this computer and drawn only because "Show hidden" is on. */
+  hiddenHere?: boolean;
+  /** Hide the folder on this computer (true) or show it again (false), from its context menu. */
+  onHide?: (hide: boolean) => void;
   /** Being dragged to another place: the shared hover fill lets it go. */
   dragging?: boolean;
 }) {
-  return (
+  const header = (
     <div
       className="group/p relative flex h-[34px] items-center"
       data-sidebar-hover={dragging ? undefined : ""}
@@ -131,5 +138,19 @@ export function ProjectHeader({
         </span>
       )}
     </div>
+  );
+  if (!onHide) return header;
+  return (
+    <ContextMenu.Root>
+      <ContextMenu.Trigger asChild>
+        <div className={cx(hiddenHere && "opacity-60")}>{header}</div>
+      </ContextMenu.Trigger>
+      <ContextMenuSurface className="w-[240px]">
+        <ContextMenu.Item className={menuItem} onSelect={() => onHide(!hiddenHere)}>
+          {hiddenHere ? <Eye size={13} /> : <EyeOff size={13} />}
+          {hiddenHere ? "Show on This Computer" : "Hide on This Computer"}
+        </ContextMenu.Item>
+      </ContextMenuSurface>
+    </ContextMenu.Root>
   );
 }

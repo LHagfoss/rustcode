@@ -13,6 +13,9 @@ export const PREF = {
   density: "rustcode.sidebar.density",
   toolbar: "rustcode.sidebar.toolbar",
   settleAfterDays: "rustcode.sidebar.settleAfterDays",
+  hiddenThreads: "rustcode.sidebar.hiddenThreads",
+  hiddenFolders: "rustcode.sidebar.hiddenFolders",
+  showHidden: "rustcode.sidebar.showHidden",
 } as const;
 
 export type SidebarSort = "manual" | "activity" | "recent" | "title";

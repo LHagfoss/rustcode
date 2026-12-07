@@ -156,6 +156,7 @@ export function sidebarActions(now = Date.now()): PaletteAction[] {
   const only = readPref(PREF.onlyProject, false);
   const compact = sidebarDensity(readPref(PREF.density, "compact")) === "compact";
   const toolbar = readPref(PREF.toolbar, true);
+  const showHidden = readPref(PREF.showHidden, false);
   const sort = sidebarSort();
   const open = s.selectedId ? s.sessions.find((x) => x.id === s.selectedId) : undefined;
   const pinned = open ? s.pinned.includes(open.id) : false;
@@ -287,6 +288,14 @@ export function sidebarActions(now = Date.now()): PaletteAction[] {
       icon: Rows3,
       words: "view density dense detailed one line thread rows list",
       run: () => writePref(PREF.density, compact ? "detailed" : "compact"),
+    },
+    {
+      id: "sidebar-show-hidden",
+      label: "Sidebar: Show hidden on this computer",
+      detail: state(showHidden),
+      icon: Filter,
+      words: "view hidden unhide threads folders projects machine",
+      run: () => writePref(PREF.showHidden, !showHidden),
     },
     {
       id: "settled-open",

@@ -27,6 +27,8 @@ import {
 import { registeredProjects } from "../state/projectBook";
 import { pullState } from "../state/pulls";
 import type { PendingSetup } from "../state/setup";
+import { hideThreadsHere } from "../state/sidebarHidden";
+import { PREF, usePref } from "../state/sidebarPrefs";
 import {
   type CompactMark,
   compactMark,
@@ -46,7 +48,6 @@ import {
   harnessesOn,
   markUnread,
   moveMachineBlockedReason,
-  moveThreadToMachine,
   planMachineMoveDestination,
   removeWorktree,
   renameThread,
@@ -69,6 +70,7 @@ import {
 } from "../state/store";
 import { formatClock, isRunning, shortAge, type TranscriptItem } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
+import { canTakeOver, moveOrTakeOver } from "../state/threadTakeover";
 import { useWaiting, waitingLabel, waitingTitle } from "../state/waiting";
 import { HarnessIcon } from "./HarnessIcon";
 import {
@@ -86,6 +88,7 @@ import {
   CornerUpLeft,
   Ellipsis,
   Eye,
+  EyeOff,
   FileDiff,
   FileText,
   FolderOpen,
@@ -180,6 +183,7 @@ export function ThreadMenuItems({
   const host = session.host ?? "";
   const rawId = splitThreadKey(session.id).id;
   const movingTo = useMovingMachine(session.id);
+  const hiddenHere = usePref<string[]>(PREF.hiddenThreads, NOT_HIDDEN)[0].includes(session.id);
   const threadRunning = useApp(
     (s) => isRunning(s.threads[session.id]) || statusOf(s, session.id) === "running",
   );
@@ -189,6 +193,7 @@ export function ThreadMenuItems({
     sourceConnected: !host || machineEntry?.state === "connected",
     sourceMachineName: machineNameText,
     moving: !!movingTo,
+    hasCopy: remote && machineEntry?.state !== "connected" && canTakeOver(session.id),
   });
   const localProjects = useMemo(() => (machines.length ? registeredProjects() : []), [machines.length]);
   const platform = appPlatform();
@@ -282,7 +287,8 @@ export function ThreadMenuItems({
       {machines.length > 0 && (
         <Menu.Sub>
           <Menu.SubTrigger className={menuItem}>
-            <Laptop size={13} /> Move to Machine
+            <Laptop size={13} />{" "}
+            {remote && machineEntry?.state !== "connected" ? "Continue on Machine" : "Move to Machine"}
             <ChevronRight size={12} strokeWidth={2.5} className="ml-auto text-fg-faint" />
           </Menu.SubTrigger>
           <Menu.Portal>
@@ -326,7 +332,7 @@ export function ThreadMenuItems({
                       key={target.id || "local"}
                       className={cx(menuItem, "gap-2")}
                       disabled={!!moveBlocked || !target.reachable}
-                      onSelect={() => void moveThreadToMachine(session.id, target.id)}
+                      onSelect={() => void moveOrTakeOver(session.id, target.id)}
                     >
                       <DeviceGlyphIcon glyph={target.glyph} tint={target.tint} size={13} />
                       <span className="flex min-w-0 flex-1 flex-col">
@@ -463,25 +469,47 @@ export function ThreadMenuItems({
           </Menu.SubContent>
         </Menu.Portal>
       </Menu.Sub>
+      <Separator className={menuSeparator} />
+      <Item
+        className={menuItem}
+        onSelect={() => hideThreadsHere(bulk?.length ? bulk.map((x) => x.id) : [session.id], !hiddenHere)}
+      >
+        {hiddenHere ? <Eye size={13} /> : <EyeOff size={13} />}
+        {hiddenHere ? "Show on This Computer" : "Hide on This Computer"}
+      </Item>
+      {remote && machineEntry?.state === "connected" && machineNameText && (
+        <Item
+          className={cx(menuItem, menuItemDanger)}
+          onSelect={() =>
+            askConfirm({
+              title: `Delete this thread on ${machineNameText}?`,
+              message: `"${session.title || "New thread"}" and its history are deleted on ${machineNameText}. This cannot be undone.`,
+              action: "Delete",
+              destructive: true,
+              run: () =>
+                void import("../state/threadTakeoverRun").then((m) => m.deleteRemoteThread(session.id)),
+            })
+          }
+        >
+          <Trash2 size={13} /> Delete on {machineNameText}
+        </Item>
+      )}
       {!remote && (
-        <>
-          <Separator className={menuSeparator} />
-          <Item
-            className={cx(menuItem, menuItemDanger)}
-            disabled={!canFiles}
-            onSelect={() =>
-              askConfirm({
-                title: `Move this thread to the ${trashName()}?`,
-                message: `"${session.title || "New thread"}" and its history move to the ${trashName()}, where you can still get them back.`,
-                action: `Move to ${trashName()}`,
-                destructive: true,
-                run: () => void trashThread(session.id),
-              })
-            }
-          >
-            <Trash2 size={13} /> Move to {trashName()}
-          </Item>
-        </>
+        <Item
+          className={cx(menuItem, menuItemDanger)}
+          disabled={!canFiles}
+          onSelect={() =>
+            askConfirm({
+              title: `Move this thread to the ${trashName()}?`,
+              message: `"${session.title || "New thread"}" and its history move to the ${trashName()}, where you can still get them back.`,
+              action: `Move to ${trashName()}`,
+              destructive: true,
+              run: () => void trashThread(session.id),
+            })
+          }
+        >
+          <Trash2 size={13} /> Move to {trashName()}
+        </Item>
       )}
       {remote && machineNameText && (
         <div className="px-2 pt-1 pb-0.5 text-caption text-fg-faint">
@@ -491,6 +519,8 @@ export function ThreadMenuItems({
     </>
   );
 }
+
+const NOT_HIDDEN: string[] = [];
 
 /** A row's element wherever it is drawn: the list, a project's group, the settled shelf. */
 function rowElement(id: string): HTMLElement | null {

@@ -37,7 +37,8 @@ import {
 } from "../state/store";
 import { formatClock, isRunning, type ThreadState } from "../state/thread";
 import { retryStalledFirstMessage, retryThread } from "../state/threadActions";
-import { splitThreadKey } from "../state/threadKeys";
+import { LOCAL_HOST, splitThreadKey } from "../state/threadKeys";
+import { canTakeOver, moveOrTakeOver } from "../state/threadTakeover";
 import { failureHarness, turnErrorAdvice } from "../state/turnError";
 import { AttentionCard, ResolvedApprovalBar } from "./AttentionCards";
 import { OriginChip } from "./Branches";
@@ -789,6 +790,9 @@ export function ChatView() {
                     hasCopy={!!thread.items.length}
                     unsynced={offUnsynced}
                     waitingFor={ownRequest ? (ownRequest.question ? "question" : "approval") : undefined}
+                    onContinue={
+                      canTakeOver(thread.id) ? () => void moveOrTakeOver(thread.id, LOCAL_HOST) : undefined
+                    }
                   />
                 </LaneItem>
               )}

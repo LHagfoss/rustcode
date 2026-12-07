@@ -231,12 +231,16 @@ export function moveMachineBlockedReason(args: {
   sourceConnected: boolean;
   sourceMachineName?: string;
   moving?: boolean;
+  /** This computer kept a copy of the thread, so it can be taken over while its machine is away. */
+  hasCopy?: boolean;
 }): string | undefined {
   if (args.moving) return "Moving to another machine…";
-  if (args.running) return "Stop the running turn before moving this thread.";
   if (args.sourceHost && !args.sourceConnected) {
-    return `${args.sourceMachineName ?? "That machine"} is offline. Reconnect it to move this thread.`;
+    return args.hasCopy
+      ? undefined
+      : `${args.sourceMachineName ?? "That machine"} is offline and this computer has no copy of this thread.`;
   }
+  if (args.running) return "Stop the running turn before moving this thread.";
   return undefined;
 }
 

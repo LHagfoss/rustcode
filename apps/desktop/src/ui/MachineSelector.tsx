@@ -24,7 +24,6 @@ import {
 import { registeredProjects } from "../state/projectBook";
 import {
   moveMachineBlockedReason,
-  moveThreadToMachine,
   openSettings,
   planMachineMoveDestination,
   setNewThreadHost,
@@ -33,6 +32,7 @@ import {
 } from "../state/store";
 import { isRunning, type ThreadState } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
+import { canTakeOver, moveOrTakeOver } from "../state/threadTakeover";
 import { CardMenuItem, CardPopover, type CardTriggerProps, menuKeys } from "./cardPopover";
 import { Check, ChevronDown, Plus, Settings2 } from "./icons";
 import { DeviceGlyphIcon } from "./MachineGlyph";
@@ -134,15 +134,23 @@ export function MachineSelectorView({
         sourceConnected: !away,
         sourceMachineName: label,
         moving: !!movingTo,
+        hasCopy: away && canTakeOver(thread.id),
       })
     : undefined;
+  const takeover = !!thread && away && !blocked;
 
   const sessionId = thread ? splitThreadKey(thread.id).id : "";
-  const menuHeading = thread ? "Move this thread to" : "Run on";
+  const menuHeading = takeover
+    ? `${label} is offline · continue on`
+    : thread
+      ? "Move this thread to"
+      : "Run on";
   const triggerTooltip = thread
     ? blocked
       ? `Runs on ${label} · ${blocked}`
-      : `Runs on ${label} · click to move to another machine`
+      : takeover
+        ? `${label} is offline · click to continue on another machine`
+        : `Runs on ${label} · click to move to another machine`
     : `Run on ${label}`;
 
   const defaultTrigger = (
@@ -211,7 +219,11 @@ export function MachineSelectorView({
                   sessions,
                   localProjects,
                 });
-                detail = dest.returning ? `Returns to ${dest.displayFolder}` : dest.displayFolder;
+                detail = takeover
+                  ? `From this computer's copy · ${dest.displayFolder}`
+                  : dest.returning
+                    ? `Returns to ${dest.displayFolder}`
+                    : dest.displayFolder;
               }
             }
 
@@ -266,7 +278,7 @@ export function MachineSelectorView({
                 aria-checked={selected}
                 disabled={!canSelect}
                 onSelect={() => {
-                  if (thread) void moveThreadToMachine(thread.id, choice.id);
+                  if (thread) void moveOrTakeOver(thread.id, choice.id);
                   else void setNewThreadHost(choice.id);
                 }}
                 className={cx(
