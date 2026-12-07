@@ -56,6 +56,7 @@ import { failureReason, orchestrationTool, printedExitCode, runIdOf, sessionIdOf
 import { formatToolRow } from "../state/toolRowFormat";
 import { type Waiting, waitingLabel, waitingNext, waitingTitle } from "../state/waiting";
 import { harnessId, wakeNotice } from "../state/wakeNotice";
+import { CompletionCard, CompletionChip, CompletionFiles } from "./CompletionCard";
 import { DiffView } from "./DiffView";
 import { Fold } from "./Fold";
 import { HarnessIcon } from "./HarnessIcon";
@@ -77,6 +78,7 @@ import {
   Hourglass,
   Image as ImageIcon,
   Layers,
+  ListChecks,
   MessageCircleQuestion,
   MessageSquare,
   MessageSquareQuote,
@@ -87,6 +89,7 @@ import {
   RefreshCw,
   Search,
   Shield,
+  SlidersHorizontal,
   SquareStop,
   Terminal,
   Trash2,
@@ -101,6 +104,13 @@ import { NoticeShell } from "./NoticeShell";
 import { PasteChip } from "./PasteChip";
 import { Callout, cx, Pill, Spinner, Tooltip } from "./primitives";
 import { turnActions, turnFooterHidden } from "./replyActions";
+import {
+  MessagedThreadCard,
+  messageOf,
+  ThreadTargetMark,
+  targetSummary,
+  useThreadTargets,
+} from "./ThreadToolTarget";
 import { WorkflowCard } from "./WorkflowRuns";
 import { DotMatrix, WaveText, WaveWord } from "./WorkingIndicator";
 
@@ -498,7 +508,7 @@ export const ThoughtRow = memo(function ThoughtRow({ item, live }: { item: Item<
           <ChevronRight
             size={12}
             className={cx(
-              "shrink-0 transition-[transform,opacity] duration-200",
+              "shrink-0 transition-[transform,opacity] duration-200 ease-snappy",
               open ? "rotate-90" : "opacity-60 group-hover:opacity-100",
             )}
           />
@@ -532,6 +542,9 @@ export const KIND_ICON: Record<string, typeof Wrench> = {
   message: MessagesSquare,
   read_thread: MessagesSquare,
   list_thread: MessagesSquare,
+  find_thread: Search,
+  manage_thread: SlidersHorizontal,
+  lookup: ListChecks,
   wait: Hourglass,
   other: Wrench,
 };
@@ -675,16 +688,19 @@ function CommandBody({ body }: { body: Extract<ToolBody, { kind: "command" }> })
 export function ToolDetail({
   item,
   className,
+  hideSingleDiffHeader = false,
 }: {
   item: Item<"tool">;
   /** Padding around the detail, for a host that draws its own indent. */
   className?: string;
+  hideSingleDiffHeader?: boolean;
 }) {
   const body = useMemo(() => toolBody(item, inferToolKind(item)), [item]);
+  const showDiffHeader = !hideSingleDiffHeader || item.diffs.length > 1;
   return (
     <div className={cx("flex flex-col gap-2", className)}>
       {body.kind === "diff" ? (
-        item.diffs.map((diff, i) => <DiffView key={i} diff={diff} />)
+        item.diffs.map((diff, i) => <DiffView key={i} diff={diff} header={showDiffHeader} />)
       ) : body.kind === "command" ? (
         <CommandBody body={body} />
       ) : (
@@ -736,7 +752,10 @@ export const ToolRow = memo(function ToolRow({
   const running = toolInFlight(item.status, turnRunning);
   const failed = item.status === "failed";
   // MCP calls come named `mcp__server__tool`: the row says what they did instead.
-  const row = formatToolRow(item, kind, cwd);
+  const targets = useThreadTargets(item.title, item.input);
+  const formatted = formatToolRow(item, kind, cwd);
+  const row =
+    targets.length && !formatted.summary ? { ...formatted, summary: targetSummary(targets) } : formatted;
   const startedId = orchestrationTool(item.title) === "start_session" ? sessionIdOf(item.output) : undefined;
   const startedRun = orchestrationTool(item.title) === "run_workflow" ? runIdOf(item.output) : undefined;
   const link = useApp((s) => (startedId ? s.links.links.find((l) => l.target === startedId) : undefined));
@@ -751,6 +770,9 @@ export const ToolRow = memo(function ToolRow({
         ? failureReason(item.output)
         : "";
   const counts = useMemo(() => diffCounts(item.diffs), [item.diffs]);
+  const sentTo =
+    orchestrationTool(item.title) === "message_session" && item.status === "completed" && targets[0];
+  if (sentTo) return <MessagedThreadCard target={sentTo} message={messageOf(item.input)} />;
   return (
     <div>
       <div className={cx("group flex items-center gap-0.5", open && "rc-sticky-head")}>
@@ -762,23 +784,25 @@ export const ToolRow = memo(function ToolRow({
         >
           <span className="flex w-[18px] shrink-0 justify-center">
             {running ? (
-              <Icon size={16} className="rc-icon-pulse text-fg-muted" />
+              <Icon size={14} className="rc-icon-pulse text-fg-muted" />
             ) : failed && exitCode === undefined ? (
-              <CircleX size={16} className="text-danger" />
+              <CircleX size={14} className="text-danger" />
+            ) : targets[0] ? (
+              <ThreadTargetMark target={targets[0]} />
             ) : (
-              <Icon size={16} className="text-fg-muted" />
+              <Icon size={14} className="text-fg-muted" />
             )}
           </span>
           <span
             className={cx(
-              "min-w-0 truncate text-fg-muted",
+              "min-w-0 truncate text-callout text-fg-muted",
               row.pathFile
-                ? "shrink-0 text-body"
+                ? "shrink-0"
                 : row.titleMono
-                  ? "max-w-full shrink font-mono text-callout"
+                  ? "max-w-full shrink font-mono"
                   : row.summary || row.detail
-                    ? "max-w-[40ch] shrink-0 text-body"
-                    : "max-w-full shrink text-body",
+                    ? "max-w-[40ch] shrink-0"
+                    : "max-w-full shrink",
             )}
             title={item.title}
           >
@@ -848,7 +872,7 @@ export const ToolRow = memo(function ToolRow({
           <ChevronRight
             size={12}
             className={cx(
-              "shrink-0 text-fg-faint transition-[transform,opacity] duration-200",
+              "shrink-0 text-fg-faint transition-[transform,opacity] duration-200 ease-snappy",
               open ? "rotate-90" : "opacity-0 group-hover:opacity-100",
             )}
           />
@@ -871,7 +895,7 @@ export const ToolRow = memo(function ToolRow({
       {startedRun && threadId && <WorkflowCard threadId={threadId} runId={startedRun} />}
       <Fold open={open}>
         <div className="mt-1.5 mb-1 ml-[26px]">
-          <ToolDetail item={item} />
+          <ToolDetail item={item} hideSingleDiffHeader={Boolean(row.pathFile)} />
         </div>
       </Fold>
     </div>
@@ -939,7 +963,8 @@ export { HandoffRow } from "./HandoffRow";
  * reloaded from history shows the row it showed live.
  */
 const WAKE_TIP_LIMIT = 5;
-const CHECK_TIP_LIMIT = 5;
+
+export { CompletionCard };
 
 function WakeTip({ notice }: { notice: NonNullable<ReturnType<typeof wakeNotice>> }) {
   const entries = [...notice.finished, ...notice.asking];
@@ -1084,80 +1109,6 @@ function NoticeIcon({ event }: { event?: PullRequestEvent }) {
   return <Layers size={12} className="shrink-0 text-fg-faint" />;
 }
 
-/** What a finished turn changed and which checks it ran, completing the engine's checkpoint chip
- * (the two are never drawn for the same turn, state/fold.ts `turnChangeLine`). */
-export function CompletionCard({ completion }: { completion: TurnCompletion }) {
-  const [open, setOpen] = useState(false);
-  const failed = completion.checks.filter((c) => c.outcome === "failed");
-  // The files are what RustCode's own tools edited. An external harness edits on its own, so an
-  // empty list does not mean nothing changed (the turn's Changes chip says what did): say nothing.
-  if (!completion.files.length && !failed.length) return null;
-  return (
-    // A pill at the left, as wide as what it says; the files open under it.
-    <div className="mb-2 text-callout">
-      <div className="inline-flex h-7 items-center gap-2 rounded-full bg-fill-subtle px-3">
-        {completion.files.length ? (
-          <button
-            type="button"
-            aria-expanded={open}
-            onClick={() => setOpen(!open)}
-            className="-mx-1 flex items-center gap-1.5 rounded-sm px-1 py-0.5 hover:bg-fill-subtle"
-          >
-            <span className="font-medium">
-              {completion.files.length} file{completion.files.length === 1 ? "" : "s"} changed
-            </span>
-            <DiffCount added={completion.added} removed={completion.removed} />
-            <ChevronRight
-              size={12}
-              className={cx("text-fg-faint transition-transform duration-200", open && "rotate-90")}
-            />
-          </button>
-        ) : null}
-        {completion.files.length > 0 && failed.length > 0 && (
-          <span aria-hidden className="text-fg-faint">
-            ·
-          </span>
-        )}
-        {failed.length > 0 ? (
-          <Tooltip
-            label={
-              <span className="flex flex-col gap-0.5">
-                <span className="font-medium">Failed on its last run</span>
-                {failed.slice(0, CHECK_TIP_LIMIT).map((c) => (
-                  <span key={c.command} className="truncate font-mono text-caption text-fg-muted">
-                    {c.command}
-                  </span>
-                ))}
-                {failed.length > CHECK_TIP_LIMIT && (
-                  <span className="text-caption text-fg-faint">+{failed.length - CHECK_TIP_LIMIT} more</span>
-                )}
-              </span>
-            }
-          >
-            <span className="flex items-center gap-1 font-medium text-caption text-danger">
-              <CircleX size={12} />
-              {failed.length === 1 ? "1 check failed" : `${failed.length} checks failed`}
-            </span>
-          </Tooltip>
-        ) : null}
-      </div>
-      <Fold open={open}>
-        <div className="mt-1 rounded-lg bg-fill-subtle px-3 py-1.5">
-          {completion.files.map((f) => (
-            <div key={f.path} className="flex h-[22px] items-center gap-2 text-caption">
-              <FileText size={12} className="shrink-0 text-fg-muted" />
-              <span className="min-w-0 flex-1 truncate text-left font-mono" dir="rtl">
-                <bdi>{f.path}</bdi>
-              </span>
-              <DiffCount added={f.added} removed={f.removed} />
-            </div>
-          ))}
-        </div>
-      </Fold>
-    </div>
-  );
-}
-
 /**
  * A finished turn's work, folded (state/fold.ts):
  * `Worked for 1m 3s ›` over a hairline, and the steps as they streamed under
@@ -1180,8 +1131,8 @@ export const TurnFoldRow = memo(function TurnFoldRow({
     return (
       <div
         className={cx(
-          "flex w-full items-center gap-1.5 pt-0 pb-2 text-body leading-chat text-fg-faint",
-          rule && "border-border/60 border-b",
+          "flex w-full items-center gap-1.5 text-callout leading-chat text-fg-faint",
+          rule && "border-border border-b pb-2",
         )}
       >
         {fold.stopped && <SquareStop size={12} className="shrink-0" aria-hidden />}
@@ -1200,8 +1151,8 @@ export const TurnFoldRow = memo(function TurnFoldRow({
       aria-expanded={fold.open}
       onClick={() => onToggle(fold.key)}
       className={cx(
-        "group flex w-full items-center gap-1.5 pt-0 pb-2 text-left text-body leading-chat text-fg-faint hover:text-fg-muted",
-        rule && "border-border/60 border-b",
+        "group flex w-full items-center gap-1.5 text-left text-callout leading-chat text-fg-faint hover:text-fg-muted",
+        rule && "border-border border-b pb-2",
       )}
     >
       {fold.stopped && <SquareStop size={12} className="shrink-0" aria-hidden />}
@@ -1213,7 +1164,10 @@ export const TurnFoldRow = memo(function TurnFoldRow({
       {fold.failedTurn && <CircleX size={12} className="shrink-0 text-danger" aria-label="The turn failed" />}
       <ChevronRight
         size={12}
-        className={cx("shrink-0 text-fg-faint transition-transform duration-100", fold.open && "rotate-90")}
+        className={cx(
+          "shrink-0 text-fg-faint transition-transform duration-200 ease-snappy",
+          fold.open && "rotate-90",
+        )}
       />
     </button>
   );
@@ -1260,7 +1214,7 @@ export const ToolGroupRow = memo(function ToolGroupRow({
         <ChevronRight
           size={12}
           className={cx(
-            "shrink-0 text-fg-faint transition-transform duration-200",
+            "shrink-0 text-fg-faint transition-transform duration-200 ease-snappy",
             group.open && "rotate-90",
           )}
         />
@@ -1297,6 +1251,7 @@ export function TurnEndRow({
   // The turn's only action row: outcome and time, the changes chip, then copy and fork. The newest
   // answer keeps its actions in view; an older turn's fade in under the pointer or focus, in room
   // the row always keeps (docs/design.md › Type).
+  const [filesOpen, setFilesOpen] = useState(false);
   const row = turnActions({ text: reply, at: item.at, threadId });
   const sideChat = useApp(
     (s) => s.sessions.find((session) => session.id === threadId)?.parent?.relationship === "side_chat",
@@ -1324,14 +1279,15 @@ export function TurnEndRow({
   ].filter(Boolean);
   return (
     <div>
-      {completion && <CompletionCard completion={completion} />}
-      <div
-        className={cx(
-          "group/foot flex h-6 items-center gap-2 text-callout text-fg-faint",
-          completion && "mt-1",
-        )}
-      >
+      <div className="group/foot flex h-6 items-center gap-2 text-caption text-fg-faint">
         {item.outcome === "cancelled" && !folded && <SquareStop size={12} />}
+        {completion && (
+          <CompletionChip
+            completion={completion}
+            open={filesOpen}
+            onToggle={() => setFilesOpen(!filesOpen)}
+          />
+        )}
         {changes}
         {parts.length > 0 && (
           <span
@@ -1346,7 +1302,7 @@ export function TurnEndRow({
         {(row.copy || row.fork || row.sideChat) && (
           <span
             className={cx(
-              "flex items-center gap-2 [&>button]:size-6 [&>button]:rounded-chip [&>button]:text-fg-faint",
+              "flex items-center gap-0.5 [&>button]:size-6 [&>button]:rounded-chip [&>button]:text-fg-faint",
               !latest && FADE_UNTIL_HOVER,
             )}
           >
@@ -1368,13 +1324,14 @@ export function TurnEndRow({
           </span>
         )}
       </div>
+      {completion && <CompletionFiles completion={completion} open={filesOpen} />}
     </div>
   );
 }
 
 /** An older turn's quiet parts: drawn only under the pointer or focus, in room the row keeps. */
 const FADE_UNTIL_HOVER =
-  "opacity-0 transition-opacity duration-100 focus-within:opacity-100 group-hover/foot:opacity-100 pointer-coarse:opacity-100";
+  "opacity-0 transition-opacity duration-150 ease-snappy focus-within:opacity-100 group-hover/foot:opacity-100 pointer-coarse:opacity-100";
 
 /** The live line under a running turn: what it does now and for how long, with a shimmer. */
 /**
@@ -1421,16 +1378,16 @@ export function WorkingRow({
   const time = elapsed !== undefined ? formatDuration(Math.floor(elapsed / 1000) * 1000) : undefined;
   const flavor = turnFlavor(startedAt);
   return (
-    <div className="flex h-[34px] min-w-0 items-center gap-2 border-border/60 border-b pt-1 pb-2 text-body text-fg-muted tabular">
+    <div className="flex h-[32px] min-w-0 items-center gap-2 border-border border-b pt-1 pb-2 text-callout text-fg-muted tabular">
       {done ? (
         <>
-          <CircleCheck size={13} className="shrink-0 text-success rc-dot-in" aria-hidden />
+          <CircleCheck size={14} className="shrink-0 text-success rc-dot-in" aria-hidden />
           <span>{time ? `Worked for ${time}` : "Worked"}</span>
         </>
       ) : (
         <span className="flex shrink-0 items-center gap-2" role="status">
           {!awaitingApproval && (
-            <DotMatrix pattern={flavor.pattern} size={16} cycle tone="spectrum" className="opacity-70" />
+            <DotMatrix pattern={flavor.pattern} size={14} cycle tone="spectrum" className="opacity-70" />
           )}
           {awaitingApproval ? (
             "Waiting for approval"

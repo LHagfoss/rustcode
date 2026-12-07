@@ -121,7 +121,7 @@ export function CodeBlock({ code, lang }: { code: string; lang?: string }) {
     // The code surface is `code-bg`, the same one diffs, terminals and diagrams use, so a
     // fenced block reads as code rather than as a lighter card in the prose.
     <div className="overflow-hidden rounded-block bg-code-bg">
-      <div className="flex items-center justify-between pt-1.5 pr-1.5 pl-4">
+      <div className="flex items-center justify-between border-border border-b py-1.5 pr-2 pl-4">
         <span className="font-mono text-caption text-fg-muted">{lang || "code"}</span>
         <span className="flex items-center gap-0.5">
           {canWrap && (
@@ -143,7 +143,7 @@ export function CodeBlock({ code, lang }: { code: string; lang?: string }) {
         <div
           data-wrap={wrap || undefined}
           className={cx(
-            "selectable overflow-x-auto px-4 pt-1 pb-3 font-mono text-callout leading-[20px] [&_pre]:m-0",
+            "selectable overflow-x-auto px-4 py-3 font-mono text-callout leading-[20px] [&_pre]:m-0",
             wrap && "[&_pre]:whitespace-pre-wrap [&_pre]:break-words",
           )}
           // Shiki escapes the code; the HTML holds only spans with colour variables.
@@ -154,7 +154,7 @@ export function CodeBlock({ code, lang }: { code: string; lang?: string }) {
         <pre
           data-wrap={wrap || undefined}
           className={cx(
-            "selectable m-0 overflow-x-auto px-4 pt-1 pb-3 font-mono text-callout leading-[20px]",
+            "selectable m-0 overflow-x-auto px-4 py-3 font-mono text-callout leading-[20px]",
             wrap && "whitespace-pre-wrap break-words",
           )}
         >

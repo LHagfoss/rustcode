@@ -9,7 +9,7 @@ import { unwrapShell } from "../lib/command";
 import { splitImageMarkers } from "./compose";
 import type { Link } from "./orchestration";
 import type { TranscriptItem } from "./thread";
-import { displayTool, orchestrationTool, sessionIdOf, usefulSummary } from "./toolNames";
+import { displayTool, linkIdOf, orchestrationTool, sessionIdOf, usefulSummary } from "./toolNames";
 
 export interface TurnCompletion {
   files: { path: string; added: number; removed: number }[];
@@ -464,6 +464,8 @@ function clipLabel(text: string, max: number): string {
  * the answer does, so its row knows the thread while the thread still starts.
  * One link is one row: a start row takes the link that started that thread (a
  * follow-up message to it is not one), and never a link another call already shows.
+ * A `message_session` call is the same card: the link its answer names, or while it still runs,
+ * the newest unclaimed link to that thread with the message it sent.
  */
 export function startedLinks(items: readonly TranscriptItem[], links: readonly Link[]): Map<string, Link> {
   const out = new Map<string, Link>();
@@ -490,6 +492,22 @@ export function startedLinks(items: readonly TranscriptItem[], links: readonly L
     if (!prompt) continue;
     // The newest unclaimed one: a prompt repeated later takes the later link.
     const link = [...links].reverse().find((l) => l.started && l.message === prompt && !claimed.has(l.id));
+    if (!link) continue;
+    out.set(item.id, link);
+    claimed.add(link.id);
+  }
+  for (const item of items) {
+    if (item.kind !== "tool" || orchestrationTool(item.title) !== "message_session") continue;
+    const id = linkIdOf(item.output);
+    const input =
+      item.input && typeof item.input === "object" && !Array.isArray(item.input) ? item.input : {};
+    const target = [input.session_id, input.thread_id].find((v): v is string => typeof v === "string");
+    const message = typeof input.message === "string" ? input.message : "";
+    const link = id
+      ? links.find((l) => l.id === id && !claimed.has(l.id))
+      : [...links]
+          .reverse()
+          .find((l) => !l.started && l.target === target && l.message === message && !claimed.has(l.id));
     if (!link) continue;
     out.set(item.id, link);
     claimed.add(link.id);
