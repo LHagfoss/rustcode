@@ -1186,8 +1186,14 @@
 }
 
 /* Rows that open (tool calls, thoughts, completion cards): their body slides in. */
+@keyframes rc-expand-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
 .rc-expand {
-  animation: rc-in 160ms var(--ease-snappy);
+  animation: rc-expand-in 180ms var(--ease-snappy) both;
 }
 
 /*
@@ -2221,17 +2227,23 @@
   z-index: 5;
   isolation: isolate;
 }
+@keyframes rc-stuck-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
 .rc-stuck,
 .rc-sticky-head[data-stuck]::before {
-  border-radius: 10px;
-  background: var(--rc-sidebar);
+  border-radius: var(--radius-row);
+  background: var(--rc-surface);
   box-shadow:
-    0 3px 12px -4px var(--rc-shadow-soft),
+    0 4px 16px -4px var(--rc-shadow-soft),
     0 0 0 1px var(--rc-separator);
 }
 .rc-stuck {
   margin-inline: -12px;
-  padding-inline: 12px;
+  animation: rc-stuck-in 160ms var(--ease-snappy) both;
 }
 .rc-sticky-head[data-stuck]::before {
   content: "";

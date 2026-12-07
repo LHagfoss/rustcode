@@ -228,7 +228,7 @@ function ApprovalActions({
       {allow && (
         <Tooltip label={keys ? `${allow.name} (${digit(allow)})` : allow.name}>
           <Pill size="sm" prominent onClick={() => pick(options.indexOf(allow))}>
-            {plan ? "Build" : "Approve"} {keys && <Kbd>⏎</Kbd>}
+            {plan ? "Build" : "Approve"} {keys && <Kbd inverted>⏎</Kbd>}
           </Pill>
         </Tooltip>
       )}
@@ -257,7 +257,7 @@ export function RiskBadge({ risk }: { risk: RiskAssessment }) {
 /** The key–value facts of a request: command, folder, paths and an edit's size. */
 function Preview({ rows }: { rows: PreviewRow[] }) {
   return (
-    <div className="flex flex-col gap-1 rounded-md bg-fill-subtle p-2">
+    <div className="flex flex-col gap-1 rounded-row bg-code-bg px-3 py-2">
       {rows.map((row) => (
         <div key={`${row.label}:${row.value}`} className="flex gap-2">
           <span className="w-[58px] shrink-0 pt-px text-caption text-fg-muted">{row.label}</span>
@@ -336,9 +336,9 @@ export function ApprovalRow({
       <div className="flex flex-col gap-1.5" role="group" aria-label="Plan ready">
         <div className="flex items-center gap-2">
           <span className="flex w-[18px] shrink-0 justify-center">
-            <ListChecks size={16} className="text-accent" />
+            <ListChecks size={14} className="text-accent" />
           </span>
-          <span className="shrink-0 font-medium text-accent text-body">Plan ready</span>
+          <span className="shrink-0 font-medium text-accent text-callout">Plan ready</span>
           <span className="min-w-0 truncate text-callout text-fg-muted">{planTitle(plan)}</span>
           {pending > 1 && (
             <span className="shrink-0 text-caption text-fg-muted tabular">
@@ -356,9 +356,9 @@ export function ApprovalRow({
     return (
       <div className="flex min-w-0 items-center gap-2" role="group" aria-label="Secret requested">
         <span className="flex w-[18px] shrink-0 justify-center">
-          <KeyRound size={16} className="text-warning" />
+          <KeyRound size={14} className="text-warning" />
         </span>
-        <span className="shrink-0 font-medium text-body text-warning">Waiting for a secret</span>
+        <span className="shrink-0 font-medium text-callout text-warning">Waiting for a secret</span>
         <span className="shrink-0 font-mono text-callout text-fg">{request.secret.name}</span>
         <span className="min-w-0 truncate text-callout text-fg-muted" title={request.secret.reason}>
           {request.secret.reason}
@@ -370,12 +370,19 @@ export function ApprovalRow({
   const showBody = rows.length > 0 || request.diffs.length > 0;
   const showInput = rows.length === 0 && showsRawInput(request);
   return (
-    <div className="flex flex-col gap-1.5" role="group" aria-label="Approval needed">
+    <div
+      className={cx(
+        "flex flex-col gap-2 bg-surface rc-in",
+        showBody || showInput || note || risk.why ? "rounded-block px-4 py-3" : "rounded-row px-3 py-2",
+      )}
+      role="group"
+      aria-label="Approval needed"
+    >
       <div className="flex items-center gap-2">
         <span className="flex w-[18px] shrink-0 justify-center">
-          <Hand size={16} className={tone.icon} fill="currentColor" fillOpacity={0.2} />
+          <Hand size={14} className={tone.icon} fill="currentColor" fillOpacity={0.2} />
         </span>
-        <span className="shrink-0 font-medium text-body text-warning">Waiting for approval</span>
+        <span className="shrink-0 font-medium text-callout text-warning">Waiting for approval</span>
         <RiskBadge risk={risk} />
         {!showBody && (
           <span className="min-w-0 truncate font-mono text-callout text-fg-muted" title={request.title}>
@@ -383,17 +390,17 @@ export function ApprovalRow({
           </span>
         )}
         {pending > 1 && (
-          <span className="shrink-0 text-caption text-fg-muted tabular">
+          <span className="ml-auto shrink-0 text-caption text-fg-muted tabular">
             {number} of {pending}
           </span>
         )}
       </div>
       {(showBody || showInput) && (
         // One body, at most 160px: what it would run and the change it would make, then it scrolls.
-        <div className="ml-[26px] flex max-h-[160px] flex-col gap-2 overflow-y-auto">
+        <div className="flex max-h-[160px] flex-col gap-2 overflow-y-auto">
           {rows.length > 0 && <Preview rows={rows} />}
           {showInput && (
-            <pre className="selectable m-0 rounded-md bg-fill-subtle p-2 font-mono text-caption">
+            <pre className="selectable m-0 rounded-row bg-code-bg px-3 py-2 font-mono text-caption">
               {JSON.stringify(request.input, null, 2)}
             </pre>
           )}
@@ -403,8 +410,8 @@ export function ApprovalRow({
         </div>
       )}
       {(note || risk.why) && (
-        <div className={cx("ml-[26px] flex items-center gap-1.5 text-callout", tone.icon)}>
-          <ShieldAlert size={13} className="shrink-0" />
+        <div className={cx("flex items-center gap-1.5 text-caption", tone.icon)}>
+          <ShieldAlert size={12} className="shrink-0" />
           <span className="min-w-0 truncate">{note ?? risk.why}</span>
         </div>
       )}

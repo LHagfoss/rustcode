@@ -1179,6 +1179,24 @@ describe("the threads a run of start_session calls started", () => {
     expect([...startedLinks(items, [followUp, start]).values()][0]!.id).toBe("o/t1");
   });
 
+  test("a message to another thread takes its own link, as a start does", () => {
+    const start = started("t1", "Map the code");
+    const message: Link = { ...start, id: "o/m1", target: "t2", message: "Rename it", started: false };
+    const items: TranscriptItem[] = [
+      call("c1", { prompt: "Map the code" }, '{"session_id":"t1","link_id":"o/t1"}'),
+      {
+        ...call("m1", { session_id: "t2", message: "Rename it" }),
+        title: "mcp__rustcode__message_thread",
+      } as TranscriptItem,
+    ];
+    expect(targets(items, [start, message])).toEqual([
+      ["c1", "t1"],
+      ["m1", "t2"],
+    ]);
+    const answered = { ...items[1]!, status: "completed", output: '{"link_id":"o/m1"}' } as TranscriptItem;
+    expect(targets([answered], [start, message])).toEqual([["m1", "t2"]]);
+  });
+
   test("one link is one row: a second call naming the same thread shows none", () => {
     const links = [started("t1", "Map the code")];
     const items = [

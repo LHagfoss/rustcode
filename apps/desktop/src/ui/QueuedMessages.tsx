@@ -71,7 +71,7 @@ const QueuedAttachments = memo(function QueuedAttachments({ list }: { list: Atta
     a.kind === "image" ? [{ src: `data:${a.mimeType};base64,${a.data}`, alt: a.name }] : [],
   );
   return (
-    <div ref={listRef} className="mb-1.5 flex max-w-[80%] flex-wrap justify-end gap-1.5">
+    <div ref={listRef} className="mb-1.5 flex max-w-[70%] flex-wrap justify-end gap-1.5">
       {list.map((a) =>
         a.kind === "image" ? (
           <button
@@ -129,7 +129,7 @@ const QueuedBubble = memo(function QueuedBubble({
       {attachments.length > 0 && <QueuedAttachments list={attachments} />}
       <div
         className={cx(
-          "max-w-[80%] rounded-2xl border border-border-strong border-dashed bg-message/40 p-3 text-fg",
+          "max-w-[70%] rounded-bubble border border-border-strong border-dashed bg-message/40 px-4 py-2 text-fg",
           editing && "border-accent/50",
         )}
       >

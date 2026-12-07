@@ -363,9 +363,9 @@ export function AgentRow({
                 className="mr-1 flex size-[22px] shrink-0 items-center justify-center rounded-sm text-fg-faint hover:bg-fill hover:text-fg active:bg-fill-strong"
               >
                 <ChevronRight
-                  size={14}
+                  size={12}
                   aria-hidden
-                  className={cx("transition-transform duration-200", expanded && "rotate-90")}
+                  className={cx("transition-transform duration-200 ease-snappy", expanded && "rotate-90")}
                 />
               </button>
             </Tooltip>

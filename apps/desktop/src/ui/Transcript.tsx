@@ -662,7 +662,7 @@ export function Transcript({
         <>
           {line && <ChangeLine threadId={thread.id} line={line} />}
           {traced && (
-            <div className="flex h-6 items-center">
+            <div className="mt-1.5 flex h-6 items-center">
               <TurnTrace end={item} items={turnItems[item.id]} model={model} />
             </div>
           )}

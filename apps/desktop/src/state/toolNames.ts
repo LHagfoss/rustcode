@@ -447,6 +447,13 @@ export function sessionIdOf(output: string | undefined): string | undefined {
   return match?.[1];
 }
 
+/** The `link_id` a `message_session` (or `start_session`) call answered with: the link its card shows. */
+export function linkIdOf(output: string | undefined): string | undefined {
+  if (!output) return undefined;
+  const match = /"link_id"\s*:\s*"([^"]+)"/.exec(output);
+  return match?.[1];
+}
+
 /** The `run_id` a `run_workflow` call answered with, for the card that follows the run. */
 export function runIdOf(output: string | undefined): string | undefined {
   if (!output) return undefined;
@@ -469,13 +476,32 @@ export function printedExitCode(output: string | undefined): number | undefined 
 }
 
 /**
+ * The words of an error a tool answered as JSON (`{"error":{"code":"not_found","message":"…"}}`),
+ * so the row reads the message instead of the object around it.
+ */
+function jsonErrorMessage(line: string): string | undefined {
+  if (!line.startsWith("{")) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(line);
+    const record = (v: unknown) =>
+      v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
+    const top = record(parsed);
+    const error = top?.error;
+    const message = typeof error === "string" ? error : (record(error)?.message ?? top?.message);
+    return typeof message === "string" && message.trim() ? message.trim() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Why a call failed, as one line for its row: the first line of what it printed, unwrapped. A harness
  * says `Error calling tool (name):` and nothing after it when the tool gave it no reason; that is
  * said plainly instead of leaving the row's reason empty.
  */
 export function failureReason(output: string | undefined, max = 120): string {
   const first = (unwrapToolError(output) ?? "").split("\n").find((line) => line.trim()) ?? "";
-  const line = first.trim();
+  const line = jsonErrorMessage(first.trim()) ?? first.trim();
   if (!line) return "";
   const bare = /^Error calling tool(?: \([^)]*\))?:?$/i.test(line);
   return bare ? "The tool gave no reason" : clip(line, max);
