@@ -227,7 +227,9 @@ Harnesses, MCP Servers and Skills — carries a scope pill beside its title
 All machines, and the choice persists across pages
 (`src/state/settingsScope.ts`). The pill reads the current choice and opens one
 menu with both dimensions, and it shows only when there is a choice to make —
-a second project or machine, or a scope other than the default. A row whose connected machines disagree
+a second project or machine, or a scope other than the default. The pill keeps its
+width and wraps under the title when the window is too narrow for both, so the
+page's title is never cut short. A row whose connected machines disagree
 shows **Mixed** with a layers mark; its hover card lists each machine's value.
 Picking a value under All machines writes it to every connected machine, and
 an offline machine is listed as keeping its value rather than being changed.
