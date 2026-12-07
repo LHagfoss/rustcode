@@ -399,7 +399,7 @@ details > summary:hover::before { border-color: var(--rc-text); }
 .rc-sources { border-bottom: 0; font-size: var(--rc-text-size-sm); }
 .rc-sources > summary { width: fit-content; gap: 6px; padding: 4px 0; font-weight: 400; color: var(--rc-muted); }
 .rc-sources > summary::before { width: 5px; height: 5px; }
-.rc-sources > summary:focus-visible { outline: 2px solid var(--rc-accent); outline-offset: 2px; }
+details > summary:focus-visible { outline: 2px solid var(--rc-accent); outline-offset: 2px; }
 .rc-sources > summary:hover, .rc-sources[open] > summary { color: var(--rc-text); }
 .rc-sources > summary > .rc-sources-count { min-width: 18px; padding: 0 5px; font-size: var(--rc-text-size-xs); line-height: 16px; text-align: center;
   color: var(--rc-muted); font-variant-numeric: tabular-nums; border-radius: var(--rc-radius-pill); background: color-mix(in srgb, var(--rc-text) 9%, transparent); }

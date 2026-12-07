@@ -338,6 +338,24 @@ describe("shorthand catalog", () => {
     );
   });
 
+  test("an unclosed details directive folds one following block", () => {
+    for (const gap of ["", "\n"]) {
+      expect(
+        expandShorthand(`:: details Left as is\n${gap}:: list\n- Internal names | Kept\n:: p Outside`),
+      ).toBe(
+        [
+          '<details class="rc-details"><summary><span>Left as is</span></summary>',
+          '<ul class="rc-list"><li class="rc-item"><b>Internal names</b><p>Kept</p></li></ul>',
+          "</details>",
+          "<p>Outside</p>",
+        ].join("\n"),
+      );
+    }
+    expect(expandShorthand(":: details Notes\n:: p Inside\n:: p Outside")).toContain(
+      "<p>Inside</p>\n</details>\n<p>Outside</p>",
+    );
+  });
+
   test("the catalog the skill and smart_ui_check name", () => {
     expect([...BLOCKS].sort()).toEqual(
       [
