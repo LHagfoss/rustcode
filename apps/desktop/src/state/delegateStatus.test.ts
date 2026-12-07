@@ -6,8 +6,8 @@ import {
   canStop,
   idleText,
   isStatusQuery,
-  panelAttention,
   panelLabel,
+  panelLabelParts,
   panelMarks,
   pullText,
   runsOn,
@@ -106,7 +106,7 @@ describe("what a row says", () => {
 
   test("idle time and what it runs on", () => {
     expect(idleText(undefined)).toBe("");
-    expect(idleText(20_000)).toBe("active");
+    expect(idleText(20_000)).toBe("");
     expect(idleText(125_000)).toBe("idle 2m 5s");
     expect(runsOn({ harness: "claude-code", model: "opus", account: "work" })).toBe("opus · work");
     expect(runsOn({ harness: "codex" })).toBe("codex");
@@ -172,10 +172,14 @@ describe("the collapsed panel", () => {
     expect(panelLabel([])).toBe("0 delegates");
   });
 
-  test("puts what needs the reader first, then what failed", () => {
-    expect(panelAttention(rows)).toBe("needs");
-    expect(panelAttention(rows.filter((row) => row.state !== "needs"))).toBe("failed");
-    expect(panelAttention(rows.filter((row) => row.state === "working"))).toBeUndefined();
+  test("tags each count with its state, so only what needs the reader is tinted", () => {
+    expect(panelLabelParts(rows)).toEqual([
+      { text: "4 delegates" },
+      { text: "1 working", state: "working" },
+      { text: "1 needs you", state: "needs" },
+      { text: "1 failed", state: "failed" },
+      { text: "1 done", state: "done" },
+    ]);
   });
 
   test("draws one harness mark per live delegate, what needs you first, and none for the settled", () => {
