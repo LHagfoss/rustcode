@@ -7,8 +7,7 @@ import {
   canStop,
   type DelegateStatusRow,
   idleText,
-  panelAttention,
-  panelLabel,
+  panelLabelParts,
   panelMarks,
   pullText,
   runsOn,
@@ -46,7 +45,7 @@ function detailOf(row: DelegateStatusRow, compact: boolean): string {
     !compact && row.lastTool ? `last tool ${row.lastTool}` : "",
     runsOn(row),
     row.branch ?? "",
-    row.pull ? pullText(row.pull) : "",
+    row.pull && !(compact && row.pull.pull === null) ? pullText(row.pull) : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -67,43 +66,99 @@ function StatusLine({
   stop?: (row: DelegateStatusRow) => void;
 }) {
   const idle = idleText(row.idleMs);
-  const detail = detailOf(row, stop !== undefined);
-  return (
-    <div className="flex min-w-0 items-center gap-0.5">
-      <Tooltip label={`Open ${row.title}`}>
+  const compact = stop !== undefined;
+  const detail = detailOf(row, compact);
+  if (compact) {
+    return (
+      <div className="flex min-w-0 items-center gap-0.5">
         <button
           type="button"
           onClick={() => onOpen(row.id)}
-          className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-lg px-2 py-1 text-left hover:bg-fill-subtle active:bg-fill-strong"
+          className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left text-caption hover:bg-fill-subtle active:bg-fill-strong"
         >
-          <span className="flex min-w-0 items-center gap-2 text-callout">
-            <span aria-hidden className={cx("size-1.5 shrink-0 rounded-full", TINT[row.state])} />
-            <span className="min-w-0 truncate">{row.title}</span>
-            <span
-              className={cx(
-                "ml-auto shrink-0 text-caption",
-                row.state === "needs" ? "text-warning" : "text-fg-muted",
-              )}
-            >
-              {AGENT_WORD[row.state]}
-              {idle ? ` · ${idle}` : ""}
-            </span>
+          <span aria-hidden className="flex size-3 shrink-0 items-center justify-center">
+            <span className={cx("size-1.5 rounded-full", TINT[row.state])} />
           </span>
-          {detail && <span className="truncate pl-4 text-caption text-fg-faint">{detail}</span>}
+          <span className="min-w-0 shrink truncate text-fg">{row.title}</span>
+          {detail && <span className="min-w-0 shrink-[2] truncate text-fg-faint">{detail}</span>}
+          <StateWord row={row} idle={idle} />
         </button>
-      </Tooltip>
-      {stop && canStop(row) && (
-        <Tooltip label="Stop this work in that thread">
-          <button
-            type="button"
-            aria-label={`Stop ${row.title}`}
-            onClick={() => stop(row)}
-            className="flex size-[22px] shrink-0 items-center justify-center rounded-sm text-fg-faint hover:bg-fill hover:text-fg active:bg-fill-strong"
-          >
-            <X size={12} strokeWidth={2.5} />
-          </button>
-        </Tooltip>
+        {canStop(row) ? (
+          <StopButton row={row} stop={stop} />
+        ) : (
+          <span aria-hidden className="size-6 shrink-0" />
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="flex min-w-0 items-center gap-0.5">
+      <button
+        type="button"
+        onClick={() => onOpen(row.id)}
+        className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-lg px-2 py-1 text-left hover:bg-fill-subtle active:bg-fill-strong"
+      >
+        <span className="flex min-w-0 items-center gap-2 text-callout">
+          <span aria-hidden className={cx("size-1.5 shrink-0 rounded-full", TINT[row.state])} />
+          <span className="min-w-0 truncate">{row.title}</span>
+          <StateWord row={row} idle={idle} />
+        </span>
+        {detail && <span className="truncate pl-4 text-caption text-fg-faint">{detail}</span>}
+      </button>
+    </div>
+  );
+}
+
+function StateWord({ row, idle }: { row: DelegateStatusRow; idle: string }) {
+  return (
+    <span
+      className={cx(
+        "ml-auto shrink-0 text-caption",
+        row.state === "needs" ? "text-warning" : row.state === "failed" ? "text-danger" : "text-fg-muted",
       )}
+    >
+      {AGENT_WORD[row.state]}
+      {idle ? ` · ${idle}` : ""}
+    </span>
+  );
+}
+
+function StopButton({ row, stop }: { row: DelegateStatusRow; stop: (row: DelegateStatusRow) => void }) {
+  return (
+    <Tooltip label="Stop this work in that thread">
+      <button
+        type="button"
+        aria-label={`Stop ${row.title}`}
+        onClick={() => stop(row)}
+        className="flex size-6 shrink-0 items-center justify-center rounded-md text-fg-faint hover:bg-fill hover:text-fg active:bg-fill-strong"
+      >
+        <X size={12} strokeWidth={2.5} />
+      </button>
+    </Tooltip>
+  );
+}
+
+/**
+ * The panel when the thread has one delegate: that delegate is the header, on one line, so the
+ * panel does not need a "1 delegate · 1 working" summary and a fold to reach the only row.
+ */
+function SingleDelegate({ row, stop }: { row: DelegateStatusRow; stop: (row: DelegateStatusRow) => void }) {
+  const idle = idleText(row.idleMs);
+  const detail = detailOf(row, true);
+  return (
+    <div className="flex min-w-0 items-center gap-0.5">
+      <button
+        type="button"
+        onClick={() => selectThread(row.id)}
+        className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left text-caption hover:bg-fill-subtle active:bg-fill-strong"
+      >
+        <AgentMarks agents={panelMarks([row])} size="sidebar" tone="surface" live={false} />
+        <span className="min-w-0 shrink truncate text-fg">{row.title}</span>
+        {detail && <span className="min-w-0 shrink-[2] truncate text-fg-faint">{detail}</span>}
+        <StateWord row={row} idle={idle} />
+        {row.state === "working" && <Spinner size={10} className="shrink-0 text-accent" />}
+      </button>
+      {canStop(row) && <StopButton row={row} stop={stop} />}
     </div>
   );
 }
@@ -157,7 +212,7 @@ export function DelegateStatusPanel({ threadId }: { threadId: string }) {
     return () => clearInterval(timer);
   }, [live, open]);
   if (!live && !active.length) return null;
-  const attention = panelAttention(rows);
+  const only = rows.length === 1 ? rows[0] : undefined;
   const rowsId = `delegate-status-${threadId}`;
   return (
     <section
@@ -173,7 +228,8 @@ export function DelegateStatusPanel({ threadId }: { threadId: string }) {
       {active.map((run) => (
         <WorkflowStatusRow key={run.id} run={run} threadId={threadId} />
       ))}
-      {live && (
+      {live && only && <SingleDelegate row={only} stop={(r) => void stopDelegate(threadId, r.id)} />}
+      {live && !only && (
         <>
           <button
             ref={header}
@@ -192,14 +248,19 @@ export function DelegateStatusPanel({ threadId }: { threadId: string }) {
               )}
             />
             <AgentMarks agents={panelMarks(rows)} size="sidebar" tone="surface" live={false} />
-            <span
-              className={cx(
-                "min-w-0 truncate",
-                attention === "needs" && "text-warning",
-                attention === "failed" && "text-danger",
-              )}
-            >
-              {panelLabel(rows)}
+            <span className="min-w-0 truncate">
+              {panelLabelParts(rows).map((part, i) => (
+                <span
+                  key={part.text}
+                  className={cx(
+                    part.state === "needs" && "text-warning",
+                    part.state === "failed" && "text-danger",
+                  )}
+                >
+                  {i > 0 && <span className="text-fg-faint"> · </span>}
+                  {part.text}
+                </span>
+              ))}
             </span>
             {rows.some((row) => row.state === "working") && <Spinner size={10} className="text-accent" />}
           </button>
