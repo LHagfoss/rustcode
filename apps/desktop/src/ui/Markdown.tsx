@@ -30,7 +30,7 @@ import { toast, useApp } from "../state/store";
 import { Check, Copy, TextWrap } from "./icons";
 import { LinkChip } from "./LinkChip";
 import { MarkdownImage, MermaidBlock } from "./MarkdownMedia";
-import { INLINE_PAD, isAppLink, mentionChip } from "./MentionChips";
+import { INLINE_PAD, isAppLink, mentionChip, remarkThreadMentions } from "./MentionChips";
 import { copyText, cx, Pill, Tooltip } from "./primitives";
 
 export function CopyButton({
@@ -467,7 +467,7 @@ const components: Components = {
   },
 };
 
-const plugins = [remarkGfm, remarkMoneySafeMath, remarkMathAsCode];
+const plugins = [remarkGfm, remarkMoneySafeMath, remarkMathAsCode, remarkThreadMentions];
 
 /** react-markdown's safe URLs, plus `file://` and `data:image/` for pictures (MarkdownMedia.tsx checks them). */
 export function urlTransform(url: string, key: string): string {

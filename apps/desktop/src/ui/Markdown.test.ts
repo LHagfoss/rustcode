@@ -77,6 +77,16 @@ describe("the inline pills in a reply", () => {
 });
 
 describe("links in a reply", () => {
+  test("a sent thread mention keeps its hash inside the clickable chip", () => {
+    const out = drawn("See #[Installers and CI/CD](rustcode://thread/42), then continue.");
+    expect(out).toContain("See <button");
+    expect(out).toContain("#Installers and CI/CD</span></button>, then continue.");
+  });
+
+  test("a hash beside a regular link still renders as text", () => {
+    expect(drawn("See #[the docs](https://example.com).")).toContain("See #<a");
+  });
+
   test("a named link stays underlined on hover", () => {
     const out = drawn("[the docs](https://example.com/page)");
     expect(out).toContain("cursor-pointer text-accent underline");
