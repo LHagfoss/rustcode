@@ -1506,7 +1506,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   the inbox, whatever the engine listed; it is answered once or declined. It
   sits 2px from the call above it, like the tool rows do. An approval whose
   call is not on screen yet (or is folded away) goes to the foot of the
-  transcript, where it is read.
+  transcript, where it is read. Its header wraps in a narrow column, so the
+  `N of M` counter it carries stays inside the card.
 - **Approval bar:** the card over the composer keeps one slim line for the
   approval it answers — `Waiting for approval · <subject>`, its risk badge (the
   icon carries the risk in a tip) and the answers as 24px pills: Decline `esc`,
@@ -1518,7 +1519,11 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   approves and `esc` declines, whenever no field, menu or dialog has the
   keyboard. The body is not repeated there; it is read in the row. A message
   sent from the composer meanwhile declines it and tells the agent what to do
-  instead.
+  instead. The bar is as wide as the chat column, so a narrow window (the app
+  opens at 640px) wraps its answers onto a row of their own inside the same
+  background, right-aligned, rather than painting them past the bar: the
+  question truncates, the risk badge and the `N of M` counter stay on the
+  first line, and no answer leaves the bar.
 - **Answered approval:** the bar folds into one settled line where the card
   was (`ResolvedApprovalBar`, `rc-resolve`, 180 ms): a `CircleCheck` in
   `success` for an allow or the `Hand` in `text-fg-muted` for a decline, then
