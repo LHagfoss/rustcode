@@ -20,7 +20,6 @@ import {
   SIDEBAR_ROW_RADIUS,
   SIDEBAR_RULE,
   SIDEBAR_SECTION_LABEL,
-  SIDEBAR_TEXT_COLUMN,
 } from "./sidebarRowStyle";
 
 const TOOL_BUTTON =
@@ -132,7 +131,7 @@ export function SidebarToolbar() {
   );
 }
 
-/** The heading of Pinned or Threads: it names the group, sits close to its rows, and never folds. */
+/** The heading of Pinned or Threads: it names the group from the row inset, sits close to its rows, and never folds. */
 export function ThreadSectionLabel({
   label,
   threads,
@@ -143,9 +142,7 @@ export function ThreadSectionLabel({
   filtering: boolean;
 }) {
   return (
-    <div
-      className={cx("flex h-7 w-full items-center gap-2 pr-2", SIDEBAR_TEXT_COLUMN, SIDEBAR_SECTION_LABEL)}
-    >
+    <div className={cx("flex h-7 w-full items-center gap-2 px-2", SIDEBAR_SECTION_LABEL)}>
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {threads && (
         <>

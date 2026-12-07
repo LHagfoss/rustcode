@@ -698,6 +698,7 @@ export function Sidebar() {
       const open = isOpen(id);
       setShelfShutFor(open ? chainParent : null);
       setSettledStored(!open);
+      if (open) setSettledShown(SHELF_FIRST);
     } else setFolded(folded.includes(id) ? folded.filter((x) => x !== id) : [...folded, id]);
   };
   const settledLimit = Math.max(settledShown, settledAt + 1);
