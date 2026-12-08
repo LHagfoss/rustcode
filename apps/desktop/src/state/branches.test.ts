@@ -1,6 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import type { SessionSummary } from "../acp/types";
-import { branchesOf, branchKindOf, branchLine, branchRows, isBranch, originLine, originOf } from "./branches";
+import {
+  branchesOf,
+  branchKindOf,
+  branchLine,
+  branchRails,
+  branchRows,
+  isBranch,
+  originLine,
+  originOf,
+} from "./branches";
 
 const session = (id: string, over: Partial<SessionSummary> = {}): SessionSummary => ({
   id,
@@ -128,5 +137,21 @@ describe("the branches drawn under a row", () => {
       6,
     );
     expect(loop.rows.map((r) => r.session.id)).toEqual(["a", "c", "root2"]);
+  });
+});
+
+describe("the tree lines under a row", () => {
+  const rails = (depths: number[]) => branchRails(depths.map((depth) => ({ depth })));
+
+  test("the rail runs down to the last sibling and stops at its elbow", () => {
+    expect(rails([1, 1, 1])).toEqual([[true], [true], [false]]);
+  });
+
+  test("a parent's rail runs past its child's rows to its next sibling", () => {
+    expect(rails([1, 2, 2, 1])).toEqual([[true], [true, true], [true, false], [false]]);
+  });
+
+  test("a last sibling's children draw no rail for the level it closed", () => {
+    expect(rails([1, 1, 2, 3])).toEqual([[true], [false], [false, false], [false, false, false]]);
   });
 });

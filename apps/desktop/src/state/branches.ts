@@ -122,3 +122,20 @@ export function branchRows(
   );
   return { rows: all.filter((row) => newest.has(row.session.id)), more: all.length - max };
 }
+
+/**
+ * The tree lines each nested row draws, one per level from 1 to its depth: whether that level's
+ * line goes on below the row, because a later row sits at that level before the tree steps out of
+ * it. The row's own level ends at its elbow when nothing at its depth follows.
+ */
+export function branchRails(rows: readonly Pick<BranchRow, "depth">[]): boolean[][] {
+  const out: boolean[][] = [];
+  const open: boolean[] = [];
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const depth = rows[i]!.depth;
+    open.length = Math.min(open.length, depth + 1);
+    out[i] = Array.from({ length: depth }, (_, level) => !!open[level + 1]);
+    open[depth] = true;
+  }
+  return out;
+}
