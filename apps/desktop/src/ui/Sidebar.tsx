@@ -1060,6 +1060,9 @@ export function Sidebar() {
           <BranchRows
             under={branchesUnder(s.id)}
             render={(kid) => rowFor(kid, false, false, inProject)}
+            compact={compact}
+            activeId={pageOpen ? undefined : (selectedId ?? undefined)}
+            parentId={s.id}
             onMore={() => setAllBranches((prev) => new Set(prev).add(s.id))}
             onLess={() =>
               setAllBranches((prev) => {
