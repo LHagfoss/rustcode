@@ -369,7 +369,11 @@ all start on the same 16px line, so the surfaces agree at their edges:
   inset hairline dividers between groups; the page column is `px-4`, opening
   with a centered hero header card (`rounded-xl bg-surface`, `size-12` icon
   badge, title, balanced description, and page actions) flush with the grouped
-  cards below. A section is `mb-8` from the next, a title `mb-2` above its
+  cards below. The hero is the same height on every page and sub-page: the
+  description keeps two lines whether or not the page fills them, a
+  sub-page's back pill sits in the card's top-left corner and the page's
+  actions and save status in its top-right, so nothing moves between pages. Settings closes from its
+  own toolbar button, which shows an X while Settings is open. A section is `mb-8` from the next, a title `mb-2` above its
   card, and a row is `rowInset` (`min-h-12`, the control stacks under the text
   when the row is narrow). The page column is `pt-4` under its 48px header and
   `pb-24`.

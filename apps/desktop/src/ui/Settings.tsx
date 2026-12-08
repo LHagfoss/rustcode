@@ -102,7 +102,7 @@ const OutsideAgentsPage = lazy(() =>
 );
 const PermissionsPage = lazy(() => import("./PermissionsPage").then((m) => ({ default: m.PermissionsPage })));
 
-import { ChromeButton, cx, Kbd, MenuSearchField, noTextHelpers, Pill, Spinner, Switch } from "./primitives";
+import { cx, Kbd, MenuSearchField, noTextHelpers, Pill, Spinner, Switch } from "./primitives";
 import { RemoteAccessPage } from "./RemoteAccessPage";
 import { ScopedHarnessList } from "./ScopedHarnesses";
 import { MixedChip, SettingsScopePill, SourceChip } from "./SettingsScope";
@@ -892,26 +892,25 @@ export function SettingsPage() {
                 data-hidden={scrolled ? "true" : "false"}
                 className="rc-settings-page-title mb-6"
               >
-                {pageMeta?.back && (
-                  <Pill
-                    size="sm"
-                    quiet
-                    tabIndex={scrolled ? -1 : 0}
-                    onClick={pageMeta.back.onClick}
-                    className="mb-3 bg-fill-subtle pr-3 pl-2 text-fg-muted enabled:hover:text-fg active:scale-[0.97]"
-                  >
-                    <ChevronLeft size={14} strokeWidth={2.25} />
-                    {pageMeta.back.label}
-                  </Pill>
-                )}
-                <div className="flex flex-col items-center rounded-xl bg-surface px-6 py-6 text-center">
+                <div className="relative flex flex-col items-center rounded-xl bg-surface px-6 py-6 text-center">
+                  {pageMeta?.back && (
+                    <Pill
+                      quiet
+                      tabIndex={scrolled ? -1 : 0}
+                      onClick={pageMeta.back.onClick}
+                      className="absolute top-3 left-3 max-w-[calc(50%-3rem)] pr-3 pl-2 active:scale-[0.97]"
+                    >
+                      <ChevronLeft size={14} strokeWidth={2.25} className="shrink-0" />
+                      <span className="min-w-0 truncate">{pageMeta.back.label}</span>
+                    </Pill>
+                  )}
                   <div
                     aria-hidden
-                    className="mb-3 flex size-12 items-center justify-center rounded-xl bg-surface-2 text-fg shadow-1"
+                    className="mb-3 flex size-12 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-fg shadow-1"
                   >
                     <HeroIcon size={24} strokeWidth={1.6} />
                   </div>
-                  <div className="flex max-w-full flex-wrap items-center justify-center gap-2">
+                  <div className="flex h-[29px] max-w-full shrink-0 items-center justify-center gap-2">
                     <h1
                       tabIndex={-1}
                       className="min-w-0 truncate font-semibold text-fg text-title tracking-tight"
@@ -920,12 +919,10 @@ export function SettingsPage() {
                     </h1>
                     {pageMeta?.badge}
                   </div>
-                  {heroDescription && (
-                    <p className="mt-1.5 max-w-[52ch] text-balance text-callout text-fg-muted leading-normal">
-                      {heroDescription}
-                    </p>
-                  )}
-                  <div className="flex flex-wrap items-center justify-center gap-2 has-[button,[role=status]:not(.sr-only)]:mt-4">
+                  <p className="mt-1.5 min-h-10 max-w-[52ch] text-balance text-callout text-fg-muted leading-5">
+                    {heroDescription}
+                  </p>
+                  <div className="absolute top-3 right-3 flex max-w-[calc(50%-3rem)] flex-wrap items-center justify-end gap-2">
                     <div ref={setMetaSlot} className="flex shrink-0 items-center gap-2 empty:hidden" />
                     <PageActions slotRef={setTitleSlot} active={!scrolled} />
                   </div>
@@ -1070,14 +1067,6 @@ function PanelHeader({
           </span>
         </div>
         <PageActions slotRef={onSlotRef} active={scrolled} />
-      </div>
-      <div
-        className="absolute top-1/2 z-20 -translate-y-1/2"
-        style={{ right: controlsInset ? controlsInset + 8 : 12 }}
-      >
-        <ChromeButton label="Close settings" onClick={() => openSettings(null)}>
-          <X size={14} />
-        </ChromeButton>
       </div>
     </header>
   );
