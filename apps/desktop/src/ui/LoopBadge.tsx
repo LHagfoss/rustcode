@@ -41,10 +41,10 @@ export function useLoopBadges(ready: boolean): void {
 }
 
 /** A sidebar row's badges before its title: working for another thread, and run by a loop. */
-export function RowBadges({ threadId }: { threadId: string }) {
+export function RowBadges({ threadId, nested }: { threadId: string; nested?: boolean }) {
   return (
     <>
-      <LinkBadge threadId={threadId} />
+      {!nested && <LinkBadge threadId={threadId} />}
       <LoopBadge threadId={threadId} />
     </>
   );

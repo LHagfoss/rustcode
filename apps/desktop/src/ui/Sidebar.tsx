@@ -1098,6 +1098,7 @@ export function Sidebar() {
       settleKey={settleKey}
       onClearSelection={clearSelection}
       compact={compact || nested}
+      nested={nested}
       oneProject={inProject || spread.oneProject}
       oneMachine={spread.oneMachine}
     />

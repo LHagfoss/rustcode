@@ -944,6 +944,7 @@ export const ThreadRow = memo(function ThreadRow({
   settleKey,
   onClearSelection,
   compact,
+  nested,
   oneProject,
   oneMachine,
 }: {
@@ -975,6 +976,8 @@ export const ThreadRow = memo(function ThreadRow({
   onClearSelection?: () => void;
   /** The sidebar's compact density: one line, the rest on the hover card. */
   compact?: boolean;
+  /** Drawn indented under the thread that started it: its place already says whom it works for. */
+  nested?: boolean;
   /** The list names the project (a header above, or one project in it): no project mark. */
   oneProject?: boolean;
   /** Every listed thread runs on one machine: the detailed row does not name it. */
@@ -1226,7 +1229,7 @@ export const ThreadRow = memo(function ThreadRow({
                         {branch === "fork" ? <GitFork size={12} /> : <MessageSquareQuote size={12} />}
                       </span>
                     )}
-                    <RowBadges threadId={session.id} />
+                    <RowBadges threadId={session.id} nested={nested} />
                     {fromText && (
                       <Tooltip label={`Started ${fromText}`}>
                         <CornerUpLeft
@@ -1281,7 +1284,7 @@ export const ThreadRow = memo(function ThreadRow({
                           {branch === "fork" ? <GitFork size={12} /> : <MessageSquareQuote size={12} />}
                         </span>
                       )}
-                      <RowBadges threadId={session.id} />
+                      <RowBadges threadId={session.id} nested={nested} />
                       <span className={cx(titleTint, renaming && "invisible")}>
                         {session.title || "New thread"}
                       </span>
