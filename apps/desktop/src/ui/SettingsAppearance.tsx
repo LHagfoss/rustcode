@@ -32,7 +32,8 @@ import {
   useApp,
 } from "../state/store";
 import { ChatBackgroundGroup } from "./ChatBackgroundGroup";
-import { Check, Image, Minus, Palette, Plus, Sparkles, TextWrap } from "./icons";
+import { Check, Minus, Plus, Sparkles } from "./icons";
+import { Image, Palette, TextWrap } from "./iconsExtra";
 import { LiveBackgroundGroup } from "./LiveBackgroundGroup";
 import { cx, noTextHelpers, Switch } from "./primitives";
 import { SettingsSubpages } from "./SettingsSubpages";

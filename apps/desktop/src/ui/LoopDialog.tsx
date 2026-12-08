@@ -50,11 +50,13 @@ import { LOCAL_HOST, splitThreadKey } from "../state/threadKeys";
 import { openSettings } from "../state/viewActions";
 import { workflowArgsProblem } from "../state/workflowJobs";
 import { CopyButton } from "./CopyButton";
-import { ChevronDown, ChevronRight, Trash2, Webhook } from "./icons";
+import { ChevronDown, ChevronRight, Trash2 } from "./icons";
+import { Webhook } from "./iconsExtra";
 import { RunList } from "./JobRuns";
 import { LoopWorkflowFields } from "./LoopWorkflowFields";
 import { MachineFolderBrowser } from "./MachineFolderBrowser";
-import { Callout, cx, inputClass, noTextHelpers, Pill, Segments, Select, Switch } from "./primitives";
+import { Callout, cx, inputClass, noTextHelpers, Pill, Segments, Switch } from "./primitives";
+import { Select } from "./Select";
 
 const EFFORTS = ["low", "medium", "high"];
 

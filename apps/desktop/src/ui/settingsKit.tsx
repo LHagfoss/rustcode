@@ -50,7 +50,8 @@ import {
 } from "../state/pageCache";
 import { connectionFor, request, useApp } from "../state/store";
 import { Fold } from "./Fold";
-import { Check, ChevronDown, ChevronRight, Info, RotateCcw } from "./icons";
+import { Check, ChevronDown, ChevronRight, Info } from "./icons";
+import { RotateCcw } from "./iconsExtra";
 import { cx, menuItem, Pill, rowInset, Segments, Skeleton, Switch, Tooltip } from "./primitives";
 
 /**

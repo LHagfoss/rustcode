@@ -32,7 +32,8 @@ import { readPullList, usePullList } from "../state/pullQueries";
 import { request, toast } from "../state/store";
 import type { ThreadState } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
-import { GitBranch, GitCommitHorizontal, GitPullRequest, RefreshCw } from "./icons";
+import { GitBranch, GitPullRequest, RefreshCw } from "./icons";
+import { GitCommitHorizontal } from "./iconsExtra";
 import {
   ClusterButton,
   cx,

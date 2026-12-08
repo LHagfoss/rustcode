@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { storedImage, storedImageNow } from "../state/attachmentImages";
-import { Image as ImageIcon, ImageOff } from "./icons";
+import { Image as ImageIcon, ImageOff } from "./iconsExtra";
 import { type LightboxImage, openChatLightbox, picturesAttr } from "./Lightbox";
 import { cx } from "./primitives";
 

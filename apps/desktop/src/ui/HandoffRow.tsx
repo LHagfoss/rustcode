@@ -4,7 +4,7 @@ import { modelName } from "../acp/types";
 import { useApp } from "../state/store";
 import type { TranscriptItem } from "../state/thread";
 import { HarnessIcon } from "./HarnessIcon";
-import { ArrowRight } from "./icons";
+import { ArrowRight } from "./iconsExtra";
 import { Tooltip } from "./primitives";
 
 type HandoffItem = Extract<TranscriptItem, { kind: "handoff" }>;

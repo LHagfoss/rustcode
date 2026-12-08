@@ -26,7 +26,7 @@ import {
 } from "../lib/banner";
 import { toast } from "../state/store";
 import { NewThreadBanner } from "./NewThreadBanner";
-import { Select } from "./primitives";
+import { Select } from "./Select";
 import { Action, Choice, Group, Row, Slider } from "./settingsKit";
 
 const EFFECTS: { value: BannerStyle; label: string }[] = [

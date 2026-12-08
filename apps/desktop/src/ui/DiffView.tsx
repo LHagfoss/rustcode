@@ -9,7 +9,8 @@ import { useHighlightedLines } from "../lib/useHighlightedLines";
 import { markedPieces, type Piece, runWordMarks, type WordRange } from "../lib/wordDiff";
 import { type PatchLine, splitRows } from "../state/diff";
 import { diffCounts, diffLines } from "../state/thread";
-import { FilePlus, FileText } from "./icons";
+import { FileText } from "./icons";
+import { FilePlus } from "./iconsExtra";
 import { cx } from "./primitives";
 import { DiffCount } from "./Rows";
 

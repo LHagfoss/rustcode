@@ -4,7 +4,6 @@
 import {
   ContextMenu as RadixContextMenu,
   DropdownMenu as RadixDropdownMenu,
-  Select as RadixSelect,
   Tooltip as RadixTooltip,
 } from "radix-ui";
 import {
@@ -28,7 +27,7 @@ import { useIntentRest } from "../lib/intent";
 import { quickActionTarget } from "../lib/menuNavigation";
 import { observeSize } from "../lib/resize";
 import { errorText, toast } from "../state/store";
-import { Check, ChevronDown, CircleAlert, Search, TriangleAlert, X } from "./icons";
+import { CircleAlert, Search, TriangleAlert, X } from "./icons";
 
 export function cx(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(" ");
@@ -577,82 +576,7 @@ export const noTextHelpers = {
 export const inputClass =
   "h-8 rounded-md bg-fill-subtle px-3 text-callout text-fg placeholder:text-fg-faint hover:bg-fill focus:bg-fill";
 
-export interface SelectOption {
-  value: string;
-  label: string;
-  disabled?: boolean;
-}
-
-// Radix keeps the empty string for "nothing selected", so an option for "" travels under this.
-const EMPTY_OPTION = "__empty__";
-
-/** One choice from a list: every picker that is not a `Segments` or the composer's own. */
-export function Select({
-  label,
-  value,
-  options,
-  onChange,
-  disabled,
-  size = "md",
-  className,
-}: {
-  label: string;
-  value: string;
-  options: SelectOption[];
-  onChange: (value: string) => void;
-  disabled?: boolean;
-  size?: "sm" | "md";
-  className?: string;
-}) {
-  return (
-    <RadixSelect.Root
-      value={value || EMPTY_OPTION}
-      disabled={disabled}
-      onValueChange={(next) => onChange(next === EMPTY_OPTION ? "" : next)}
-    >
-      <RadixSelect.Trigger
-        aria-label={label}
-        className={cx(
-          "inline-flex max-w-[260px] min-w-0 items-center gap-1.5 rounded-full bg-fill font-medium text-callout text-fg outline-none enabled:hover:bg-fill-strong disabled:opacity-40 data-[state=open]:bg-fill-strong",
-          size === "sm" ? "h-6 pr-2 pl-2" : "h-[26px] pr-2 pl-3",
-          className,
-        )}
-      >
-        <span className="min-w-0 truncate">
-          <RadixSelect.Value />
-        </span>
-        <RadixSelect.Icon className="shrink-0 text-fg-faint">
-          <ChevronDown size={12} strokeWidth={2.5} />
-        </RadixSelect.Icon>
-      </RadixSelect.Trigger>
-      <RadixSelect.Portal>
-        <RadixSelect.Content
-          position="popper"
-          align="end"
-          sideOffset={6}
-          collisionPadding={8}
-          className="elevated rounded-2xl z-[60] max-h-[min(360px,var(--radix-select-content-available-height))] max-w-[380px] min-w-[var(--radix-select-trigger-width)] overflow-hidden p-2"
-        >
-          <RadixSelect.Viewport>
-            {options.map((o) => (
-              <RadixSelect.Item
-                key={o.value}
-                value={o.value || EMPTY_OPTION}
-                disabled={o.disabled}
-                className={menuItem}
-              >
-                <RadixSelect.ItemText>{o.label}</RadixSelect.ItemText>
-                <RadixSelect.ItemIndicator className="ml-auto shrink-0 text-fg-muted">
-                  <Check size={13} />
-                </RadixSelect.ItemIndicator>
-              </RadixSelect.Item>
-            ))}
-          </RadixSelect.Viewport>
-        </RadixSelect.Content>
-      </RadixSelect.Portal>
-    </RadixSelect.Root>
-  );
-}
+export type { SelectOption } from "./Select";
 
 export function Kbd({ children, inverted }: { children: ReactNode; inverted?: boolean }) {
   return (

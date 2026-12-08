@@ -44,19 +44,17 @@ import { AttachmentStrip, attachmentsFromFiles, attachmentsFromPaths } from "./A
 import { overQuestionDrop, QUESTION_DROP_ATTR } from "./folderDropTarget";
 import {
   ArrowUpRight,
-  CheckCheck,
   ChevronDown,
-  CircleArrowUp,
   CircleCheck,
   Clock,
   CornerDownRight,
   Hand,
-  KeyRound,
   ListChecks,
   MessageCircleQuestion,
   Paperclip,
   ShieldAlert,
 } from "./icons";
+import { CheckCheck, CircleArrowUp, KeyRound } from "./iconsExtra";
 import { CopyButton, Markdown } from "./Markdown";
 import {
   cx,

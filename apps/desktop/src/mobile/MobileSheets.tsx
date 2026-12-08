@@ -23,20 +23,19 @@ import type { ThreadState } from "../state/thread";
 import { ChangesPanel } from "../ui/ChangesPanel";
 import { inboxActions } from "../ui/Inbox";
 import {
-  Archive,
   Check,
   CircleAlert,
   CircleCheck,
   CircleDashed,
   CircleDot,
   FolderOpen,
-  LogOut,
   Monitor,
   Pin,
   PinOff,
   RefreshCw,
   Smartphone,
 } from "../ui/icons";
+import { Archive, LogOut } from "../ui/iconsExtra";
 import { ProjectMark } from "../ui/ProjectMark";
 import { cx, Pill, Switch } from "../ui/primitives";
 import { MobileSheet } from "./MobileSheet";

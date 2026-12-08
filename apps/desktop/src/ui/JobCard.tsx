@@ -22,21 +22,8 @@ import {
 import { selfName, useLocalIdentity, useMachines } from "../state/machines";
 import { openSettings, setHarnessEnabled } from "../state/store";
 import { selectThread } from "../state/threadOpen";
-import {
-  ArrowUpRight,
-  Clock,
-  Copy,
-  Ellipsis,
-  Folder,
-  Pause,
-  Pencil,
-  Play,
-  ShieldAlert,
-  SquareStop,
-  Terminal,
-  Trash2,
-  Webhook,
-} from "./icons";
+import { ArrowUpRight, Clock, Copy, Ellipsis, Folder, Pencil, ShieldAlert, Trash2 } from "./icons";
+import { Pause, Play, SquareStop, Terminal, Webhook } from "./iconsExtra";
 import { FULL_RUN_FORMAT, RunHistory } from "./JobRuns";
 import {
   cx,

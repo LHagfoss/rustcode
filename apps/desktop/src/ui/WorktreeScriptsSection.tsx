@@ -17,7 +17,8 @@ import {
   WorktreeScriptMethod,
   type WorktreeScriptsState,
 } from "../state/worktreeScripts";
-import { ChevronDown, CircleCheck, CircleX, Play, RefreshCw, ShieldAlert, Square, Terminal } from "./icons";
+import { ChevronDown, CircleCheck, CircleX, RefreshCw, ShieldAlert, Square } from "./icons";
+import { Play, Terminal } from "./iconsExtra";
 import { cx, Pill, Spinner, Tooltip } from "./primitives";
 
 /** Renders project worktree scripts for `cwd`, or nothing when unconfigured. */

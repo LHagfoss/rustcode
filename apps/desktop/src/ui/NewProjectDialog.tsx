@@ -21,7 +21,8 @@ import { useApp } from "../state/store";
 import { LOCAL_HOST } from "../state/threadKeys";
 import { Folder, FolderGit2, FolderOpen, X } from "./icons";
 import { MachineFolderBrowser } from "./MachineFolderBrowser";
-import { inputClass, noTextHelpers, Pill, Select, Spinner, Switch } from "./primitives";
+import { inputClass, noTextHelpers, Pill, Spinner, Switch } from "./primitives";
+import { Select } from "./Select";
 
 /** Mounts the New project dialog whenever an entry point opens it. */
 export function NewProjectDialogHost() {

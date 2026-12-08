@@ -27,16 +27,8 @@ import {
 } from "../state/store";
 import { relativeAge } from "../state/thread";
 import { LOCAL_HOST, splitThreadKey } from "../state/threadKeys";
-import {
-  ArrowLeft,
-  ChevronDown,
-  CircleDot,
-  ExternalLink,
-  GitBranchPlus,
-  RefreshCw,
-  Search,
-  X,
-} from "./icons";
+import { ChevronDown, CircleDot, ExternalLink, GitBranchPlus, RefreshCw, Search, X } from "./icons";
+import { ArrowLeft } from "./iconsExtra";
 import { Markdown } from "./Markdown";
 import {
   Callout,

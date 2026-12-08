@@ -13,7 +13,8 @@ import { type Attempt, attemptTurns, transcriptTurns } from "../state/attempts";
 import { returnToAttempt, useApp } from "../state/store";
 import type { TranscriptItem } from "../state/thread";
 import { StatusReplyRow } from "./DelegateStatus";
-import { History, TriangleAlert } from "./icons";
+import { TriangleAlert } from "./icons";
+import { History } from "./iconsExtra";
 import { Pill, Tooltip } from "./primitives";
 import {
   AssistantRow,

@@ -19,7 +19,8 @@ import {
   shortTokens,
 } from "../state/activityProfile";
 import { formatDuration } from "../state/threadFormat";
-import { ChevronDown, Flame } from "./icons";
+import { ChevronDown } from "./icons";
+import { Flame } from "./iconsExtra";
 import { MorphDisclosure, MotionRoot } from "./motion";
 import { cx, Pill, Skeleton, Tooltip } from "./primitives";
 import { Chip, Choice, Group } from "./settingsKit";

@@ -79,14 +79,14 @@ import {
   FileDiff,
   Folder,
   MessageSquare,
-  MessageSquarePlus,
   RefreshCw,
-  Send,
   X,
 } from "./icons";
+import { MessageSquarePlus, Send } from "./iconsExtra";
 import { ViewHeader } from "./MainHeader";
-import { cx, noTextHelpers, Pill, Segments, Select, Skeleton, Spinner, Tooltip } from "./primitives";
+import { cx, noTextHelpers, Pill, Segments, Skeleton, Spinner, Tooltip } from "./primitives";
 import { DiffCount } from "./Rows";
+import { Select } from "./Select";
 
 interface ReviewFile {
   path: string;

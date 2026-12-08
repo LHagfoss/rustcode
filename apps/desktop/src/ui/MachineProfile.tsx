@@ -15,7 +15,7 @@ import {
   type MachineTint,
   platformIcon,
 } from "../state/machines";
-import { RotateCcw } from "./icons";
+import { RotateCcw } from "./iconsExtra";
 import { DeviceGlyphIcon } from "./MachineGlyph";
 import { noTextHelpers } from "./primitives";
 import { Action, fieldClass } from "./settingsKit";

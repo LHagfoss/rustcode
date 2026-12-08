@@ -1,7 +1,8 @@
 /** A workflow job's fields in the job editor (issue 4443): the saved workflow and its args. */
 import { useEffect, useState } from "react";
 import { savedWorkflows, workflowArgsProblem } from "../state/workflowJobs";
-import { noTextHelpers, Select } from "./primitives";
+import { noTextHelpers } from "./primitives";
+import { Select } from "./Select";
 
 function Labeled({ label, children }: { label: string; children: React.ReactNode }) {
   return (

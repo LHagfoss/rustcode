@@ -61,21 +61,19 @@ import {
 import { relativeAge } from "../state/thread";
 import { splitThreadKey, threadKey } from "../state/threadKeys";
 import {
-  ArrowLeft,
   Bot,
   ChevronDown,
   ChevronRight,
   CircleCheck,
   CircleDashed,
-  CirclePlus,
   CircleX,
   ExternalLink,
   GitBranchPlus,
   GitMerge,
   MessageSquare,
-  MoreHorizontal,
   RefreshCw,
 } from "./icons";
+import { ArrowLeft, CirclePlus, MoreHorizontal } from "./iconsExtra";
 import { Markdown } from "./Markdown";
 import { addFeedbackToThread, PullDiff } from "./PullDiff";
 import { PullGuide } from "./PullGuide";

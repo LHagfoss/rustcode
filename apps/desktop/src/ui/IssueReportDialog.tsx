@@ -14,7 +14,8 @@ import {
   reportOptions,
   transitionReport,
 } from "../state/issueReport";
-import { Bug, ChevronDown, ExternalLink, Image, MessageSquarePlus, X } from "./icons";
+import { ChevronDown, ExternalLink, X } from "./icons";
+import { Bug, Image, MessageSquarePlus } from "./iconsExtra";
 import { Pill } from "./primitives";
 
 const repository = "https://github.com/lhagfoss/rustcode";

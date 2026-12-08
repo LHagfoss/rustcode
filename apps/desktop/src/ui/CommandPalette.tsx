@@ -39,21 +39,16 @@ import {
 import { isRunning, relativeAge } from "../state/thread";
 import { createSkillWithAgent, startNewThreadFromContext, triageIssueWithAgent } from "../state/threadOpen";
 import {
-  Bug,
   CircleCheck,
   CircleDashed,
-  Columns3,
-  CornerDownLeft,
   ExternalLink,
   Eye,
   FileDiff,
-  Gauge,
   Settings as Gear,
   GitBranch,
   Hand,
   LayoutGrid,
   MessageSquare,
-  Moon,
   PanelLeft,
   PanelRight,
   RefreshCw,
@@ -62,10 +57,10 @@ import {
   Server,
   Sparkles,
   SquarePen,
-  Sun,
   SunMoon,
   Zap,
 } from "./icons";
+import { Bug, Columns3, CornerDownLeft, Gauge, Moon, Sun } from "./iconsExtra";
 import { LayoutGroup, MotionRoot, SpringHighlight } from "./motion";
 import {
   matches,

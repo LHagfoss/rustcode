@@ -3,7 +3,8 @@ import type { PermissionRequest } from "../acp/types";
 import { openExternal } from "../lib/native";
 import { answerSecret, secretTargets, useApp } from "../state/store";
 import { isRemoteThread } from "../state/threadKeys";
-import { ExternalLink, KeyRound } from "./icons";
+import { ExternalLink } from "./icons";
+import { KeyRound } from "./iconsExtra";
 import { Pill, Tooltip } from "./primitives";
 
 /** The host a secret's link opens, as the card names it. */

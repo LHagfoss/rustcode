@@ -35,15 +35,8 @@ import { readStorage, writeStorage } from "../lib/storage";
 import { setBrowserPreviewWide, useBrowserPreview } from "../state/browserPreview";
 import { setPanel, showPanel, useApp } from "../state/store";
 import { PANEL_SHEET_AT } from "../state/viewActions";
-import {
-  CircleDot,
-  GitCompareArrows,
-  GitPullRequest,
-  Globe,
-  Info,
-  MessagesSquare,
-  Smartphone,
-} from "./icons";
+import { CircleDot, GitPullRequest, Globe, Info, Smartphone } from "./icons";
+import { GitCompareArrows, MessagesSquare } from "./iconsExtra";
 import { HEADER_HEIGHT } from "./MainHeader";
 import { type PanelKind, type PanelTab, PanelTabs } from "./PanelTabs";
 import { PanelToggle, useCardOverHeader } from "./PanelToggle";

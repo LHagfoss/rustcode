@@ -52,7 +52,8 @@ import { expandShorthand } from "../smartui/shorthand";
 import { appendToComposer } from "../state/composerInsert";
 import { sendFromView, setSmartUi, toast, useApp } from "../state/store";
 import { connectionForThread } from "../state/threadMachines";
-import { Check, Code, Copy, Download, Maximize2, Play, Square, X } from "./icons";
+import { Check, Code, Copy, Square, X } from "./icons";
+import { Download, Maximize2, Play } from "./iconsExtra";
 import { CodeBlock } from "./Markdown";
 import { copyText, cx, Pill, Tooltip } from "./primitives";
 

@@ -27,7 +27,8 @@ import {
 import { Card, Nothing, useShownRows } from "./DashboardCard";
 import { ColumnsSkeleton, FigureTileSkeleton, SharesSkeleton, SplitSkeleton } from "./DashboardSkeletons";
 import { HarnessIcon } from "./HarnessIcon";
-import { Bot, CalendarDays, Layers, Sun } from "./icons";
+import { Bot, Layers } from "./icons";
+import { CalendarDays, Sun } from "./iconsExtra";
 import { ModelIcon } from "./ModelIcon";
 import { cx, Tooltip } from "./primitives";
 import { RollingNumber } from "./RollingNumber";

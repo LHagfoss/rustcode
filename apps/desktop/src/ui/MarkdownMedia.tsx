@@ -22,7 +22,8 @@ import { hasShell } from "../lib/shell";
 import { readImage } from "../state/attachmentTransfer";
 import { connectionForThread, useApp } from "../state/store";
 import { isRemoteThread, splitThreadKey } from "../state/threadKeys";
-import { CircleAlert, ImageOff } from "./icons";
+import { CircleAlert } from "./icons";
+import { ImageOff } from "./iconsExtra";
 import { openChatLightbox, openLightbox, picturesAttr } from "./Lightbox";
 import { Pill } from "./primitives";
 

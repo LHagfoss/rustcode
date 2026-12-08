@@ -28,7 +28,8 @@ import { advance, newRevealState, type RevealState, rehypeReveal } from "../lib/
 import { hasShell } from "../lib/shell";
 import { toast, useApp } from "../state/store";
 import { CopyButton } from "./CopyButton";
-import { Check, Copy, TextWrap } from "./icons";
+import { Check, Copy } from "./icons";
+import { TextWrap } from "./iconsExtra";
 import { LinkChip } from "./LinkChip";
 import { MarkdownImage, MermaidBlock } from "./MarkdownMedia";
 import { INLINE_PAD, isAppLink, mentionChip, remarkThreadMentions } from "./MentionChips";

@@ -26,24 +26,8 @@ import { openSettings } from "../state/store";
 import { formatTokens } from "../state/thread";
 import { selectThread } from "../state/threadOpen";
 import { CopyButton } from "./CopyButton";
-import {
-  ArrowUpRight,
-  Clock,
-  Copy,
-  Folder,
-  History,
-  Pause,
-  Pencil,
-  Play,
-  Server,
-  Shield,
-  ShieldAlert,
-  SquareStop,
-  Terminal,
-  Trash2,
-  Webhook,
-  X,
-} from "./icons";
+import { ArrowUpRight, Clock, Copy, Folder, Pencil, Server, Shield, ShieldAlert, Trash2, X } from "./icons";
+import { History, Pause, Play, SquareStop, Terminal, Webhook } from "./iconsExtra";
 import { averageRunDuration, FULL_RUN_FORMAT, isFailedRun, RunList, RunTimelineStrip } from "./JobRuns";
 import { Callout, cx, Pill, Segments, Spinner, Tooltip } from "./primitives";
 

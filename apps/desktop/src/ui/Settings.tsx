@@ -47,35 +47,37 @@ import {
 import { ConfigIssueNotice } from "./ConfigIssueNotice";
 import { AddHarnessPanel } from "./HarnessCatalog";
 import {
-  Blocks,
-  BookOpen,
-  Brain,
-  ChartColumn,
   Check,
   ChevronLeft,
-  Columns3,
-  Gauge,
   Settings as Gear,
   Globe,
   Info,
-  Keyboard,
-  KeyRound,
   Laptop,
   Layers,
   MessageSquare,
   Mic,
   Monitor,
-  Network,
-  Palette,
-  Plug,
   Search,
   ShieldCheck,
   Smartphone,
   Sparkles,
-  Stethoscope,
   Wrench,
   X,
 } from "./icons";
+import {
+  Blocks,
+  BookOpen,
+  Brain,
+  ChartColumn,
+  Columns3,
+  Gauge,
+  Keyboard,
+  KeyRound,
+  Network,
+  Palette,
+  Plug,
+  Stethoscope,
+} from "./iconsExtra";
 import { HEADER_HEIGHT, SidebarCluster } from "./MainHeader";
 import { RestartToApply } from "./RestartToApply";
 import { AboutPage } from "./SettingsAbout";

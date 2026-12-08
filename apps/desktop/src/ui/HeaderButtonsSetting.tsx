@@ -23,7 +23,8 @@ import {
 } from "../state/headerButtons";
 import { setHeaderButtons, useApp } from "../state/store";
 import { HEADER_BUTTONS } from "./ChatView";
-import { GripVertical, type LucideIcon } from "./icons";
+import type { LucideIcon } from "./icons";
+import { GripVertical } from "./iconsExtra";
 import { cx, Switch } from "./primitives";
 import { Row } from "./settingsKit";
 

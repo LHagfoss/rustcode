@@ -19,7 +19,8 @@ import {
   startNewThread,
   useApp,
 } from "../state/store";
-import { FolderOpen, Settings as Gear, GitMerge, GitPullRequest, Keyboard } from "./icons";
+import { FolderOpen, Settings as Gear, GitMerge, GitPullRequest } from "./icons";
+import { Keyboard } from "./iconsExtra";
 import { matches, type PaletteAction, ranked } from "./paletteActions";
 import { SETTINGS_INDEX, settingTarget } from "./settingsIndex";
 

@@ -21,7 +21,8 @@ import { PULL_LIMIT, pullScope, usePullList } from "../state/pullQueries";
 import { showPanel, useApp } from "../state/store";
 import { formatDuration, type TranscriptItem } from "../state/thread";
 import { type TurnCompletion, turnCompletion } from "../state/threadFormat";
-import { ChevronDown, ChevronRight, CircleCheck, CircleSlash, CircleX } from "./icons";
+import { ChevronDown, ChevronRight, CircleCheck, CircleX } from "./icons";
+import { CircleSlash } from "./iconsExtra";
 import { PullRow } from "./OverviewPulls";
 import {
   pullsForBranches,

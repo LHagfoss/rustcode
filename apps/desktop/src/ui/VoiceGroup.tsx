@@ -13,7 +13,8 @@ import {
 } from "../lib/dictation";
 import { openSettings, request } from "../state/store";
 import { useVoiceSettings } from "./Dictation";
-import { inputClass, Segments, Select, Switch } from "./primitives";
+import { inputClass, Segments, Switch } from "./primitives";
+import { Select } from "./Select";
 import { Action, Group, Row } from "./settingsKit";
 
 type Generator = { id: string; provider: string; model: string; baseUrl: string | null };

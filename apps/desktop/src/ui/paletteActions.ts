@@ -37,15 +37,11 @@ import {
 } from "../state/store";
 import { idleSettled } from "../state/thread";
 import {
-  Archive,
   ArrowDownUp,
-  BarChart3,
   CircleDot,
   Clock,
-  Filter,
   FolderOpen,
   FolderPlus,
-  Gauge,
   GitPullRequest,
   Globe,
   Layers,
@@ -56,6 +52,7 @@ import {
   Search,
   Smartphone,
 } from "./icons";
+import { Archive, BarChart3, Filter, Gauge } from "./iconsExtra";
 
 export interface PaletteAction {
   id: string;
