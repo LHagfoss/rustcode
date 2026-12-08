@@ -43,7 +43,7 @@ import {
   untombstoneThread,
   useApp,
 } from "./store";
-import { isRunning, type ThreadState } from "./thread";
+import { isRunning, shownWhileLoading, type ThreadState } from "./thread";
 import { LOCAL_HOST, splitThreadKey, threadKey } from "./threadKeys";
 
 const get = () => useApp.getState();
@@ -264,6 +264,20 @@ function harnessDisplayName(host: string, harnessId: string): string {
 }
 
 /**
+ * The copy the chat keeps drawing under the moved thread's new key until the destination's replay
+ * arrives (`openThread` shows it while loading), so the move never blanks the transcript.
+ */
+export function stillShownAfterMove(
+  thread: ThreadState | undefined,
+  newKey: string,
+  cwd: string,
+): ThreadState | undefined {
+  const shown = shownWhileLoading(thread) ?? thread;
+  if (!shown?.items.length) return undefined;
+  return { ...shown, id: newKey, cwd, load: { phase: "idle" } };
+}
+
+/**
  * Move an idle thread from its current machine to `toHost` (`LOCAL_HOST` for this computer,
  * or a paired machine's id). Returns the thread's new key (`threadKey(toHost, sessionId)`)
  * on success, or `null` if refused or failed.
@@ -477,9 +491,10 @@ export async function moveThreadToMachine(id: string, toHost: string): Promise<s
       permissionModes[newKey] = permissionModes[id]!;
       delete permissionModes[id];
     }
-    const { [id]: _oldThread, ...remainingThreads } = before.threads;
+    const { [id]: oldThread, ...remainingThreads } = before.threads;
+    const onScreen = wasSelected ? stillShownAfterMove(oldThread, newKey, importedCwd) : undefined;
     set((curr) => ({
-      threads: remainingThreads,
+      threads: onScreen ? { ...remainingThreads, [newKey]: onScreen } : remainingThreads,
       drafts,
       extras,
       queuedEdits,
@@ -521,6 +536,11 @@ export async function moveThreadToMachine(id: string, toHost: string): Promise<s
         };
       });
     }
+    // 5. Open the moved thread on its new machine so the transcript & move divider show immediately.
+    if (wasSelected) {
+      selectThread(newKey);
+      await openThread(newKey);
+    }
     let removeWarning = false;
     try {
       await fromConn.request(Method.sessionRemove, { sessionId }, 15_000);
@@ -528,11 +548,6 @@ export async function moveThreadToMachine(id: string, toHost: string): Promise<s
       removeWarning = true;
     }
 
-    // 5. Open the moved thread on its new machine so the transcript & move divider show immediately.
-    if (wasSelected) {
-      selectThread(newKey);
-      await openThread(newKey);
-    }
     if (fromHost === LOCAL_HOST || toHost === LOCAL_HOST) {
       void refreshSessions({ quiet: true });
     }

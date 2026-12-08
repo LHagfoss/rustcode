@@ -22,6 +22,7 @@ import {
   useApp,
   watchMachineConnection,
 } from "./store";
+import { shownWhileLoading } from "./thread";
 import {
   moveMachineBlockedReason,
   moveThreadToMachine,
@@ -356,6 +357,29 @@ describe("moveThreadToMachine end-to-end", () => {
     expect(localItems.some((item) => item.kind === "handoff" && item.fromMachine === MOCK_STUDIO.name)).toBe(
       true,
     );
+  });
+
+  test("keeps the transcript on screen while the moved thread opens on its new machine", async () => {
+    const localSession = useApp.getState().sessions.find((s) => !s.host);
+    const origId = localSession!.id;
+    selectThread(origId);
+    await openThread(origId);
+    expect(useApp.getState().threads[origId]?.items.length).toBeGreaterThan(0);
+
+    const newKey = `${STUDIO_ID}/${origId}`;
+    const blankFrames: string[] = [];
+    const unsubscribe = useApp.subscribe((state) => {
+      if (state.selectedId !== newKey) return;
+      const thread = state.threads[newKey];
+      const drawn = shownWhileLoading(thread) ?? thread;
+      if (!drawn?.items.length) blankFrames.push(thread?.load.phase ?? "missing");
+    });
+    try {
+      expect(await moveThreadToMachine(origId, STUDIO_ID)).toBe(newKey);
+    } finally {
+      unsubscribe();
+    }
+    expect(blankFrames).toEqual([]);
   });
 
   test("moves directly between two paired machines (Studio -> Linux) with harness fallback", async () => {
