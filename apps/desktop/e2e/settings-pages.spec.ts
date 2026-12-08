@@ -121,7 +121,7 @@ test("revokes a remembered approval", async ({ page }) => {
   await expect(main.getByText("bun test")).toHaveCount(0);
 });
 
-test("opens a settings subpage and restores focus on return", async ({ page }) => {
+test("opens a settings subpage, restores focus on return and closes Settings with one Esc", async ({ page }) => {
   await openSection(page, "General");
   const link = page.getByRole("button", { name: /^Context & cleanup/ });
   await link.click();
@@ -134,7 +134,12 @@ test("opens a settings subpage and restores focus on return", async ({ page }) =
 
   await link.click();
   await expect(detail.getByRole("heading", { name: "Context & cleanup" })).toBeFocused();
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("Alt+ArrowLeft");
   await expect(link).toBeFocused();
   await expect(page.getByRole("navigation", { name: "Settings sections" })).toBeVisible();
+
+  await link.click();
+  await expect(detail.getByRole("heading", { name: "Context & cleanup" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("navigation", { name: "Settings sections" })).not.toBeVisible();
 });
