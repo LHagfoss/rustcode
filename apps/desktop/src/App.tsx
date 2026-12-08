@@ -85,6 +85,7 @@ function useTheme() {
         s.textSize !== prev.textSize ||
         s.reduceTransparency !== prev.reduceTransparency ||
         s.transparency !== prev.transparency ||
+        s.windowTransparency !== prev.windowTransparency ||
         s.chatWidth !== prev.chatWidth
       )
         paintAppearance();
@@ -321,7 +322,7 @@ export function App() {
         <WindowControls />
         <div data-tauri-drag-region className="flex h-full w-full overflow-hidden bg-sidebar-glass">
           <Sidebar />
-          <div className="rc-main-panel relative flex min-w-0 flex-1 overflow-hidden bg-bg">
+          <div className="rc-main-panel relative flex min-w-0 flex-1 overflow-hidden bg-main">
             {/*
               The view and the terminal under it. The chat view's right panel draws
               as a card of its own in the slot after this one (ui/RightPanel.tsx),

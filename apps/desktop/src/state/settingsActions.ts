@@ -197,6 +197,11 @@ export function setTransparency(percent: number) {
   store(STORAGE.transparency, String(percent));
 }
 
+export function setWindowTransparency(percent: number) {
+  set({ windowTransparency: percent });
+  store(STORAGE.windowTransparency, String(percent));
+}
+
 export function setChatWidth(width: ChatWidth) {
   set({ chatWidth: width });
   store(STORAGE.chatWidth, width);

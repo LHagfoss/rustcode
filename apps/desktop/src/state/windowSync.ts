@@ -121,6 +121,11 @@ export function applyStorageChange(key: string | null, newValue: string | null):
     case STORAGE.transparency:
       patch = { transparency: parseIntClamped(newValue, SETTINGS_DEFAULTS.transparency, 0, 100) };
       break;
+    case STORAGE.windowTransparency:
+      patch = {
+        windowTransparency: parseIntClamped(newValue, SETTINGS_DEFAULTS.windowTransparency, 0, 100),
+      };
+      break;
     case STORAGE.chatWidth:
       patch = { chatWidth: parseChatWidth(newValue) };
       break;

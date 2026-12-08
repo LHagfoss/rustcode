@@ -329,6 +329,8 @@ export interface AppState {
   reduceTransparency: boolean;
   /** How much of the window shows through the sidebar, in percent (Settings › Appearance). */
   transparency: number;
+  /** How much of the window shows through the main pane, in percent (Settings › Appearance). */
+  windowTransparency: number;
   /** How wide the chat lane grows, transcript and composer alike (Settings › Chat). */
   chatWidth: ChatWidth;
   /** A turn shows its tool calls (Settings › Chat); off, only its "Worked for" line and the reply. */
@@ -511,6 +513,7 @@ export const STORAGE = {
   animateStreaming: "rustcode.animateStreaming",
   reduceTransparency: "rustcode.reduceTransparency",
   transparency: "rustcode.transparency",
+  windowTransparency: "rustcode.windowTransparency",
   chatWidth: "rustcode.chatWidth",
   showToolCalls: "rustcode.showToolCalls",
   headerButtons: "rustcode.headerButtons",
@@ -556,6 +559,7 @@ export const SETTINGS_DEFAULTS = {
   animateStreaming: true,
   reduceTransparency: false,
   transparency: 28,
+  windowTransparency: 0,
   chatWidth: CHAT_WIDTH_DEFAULT,
   showToolCalls: true,
   headerButtons: DEFAULT_HEADER_BUTTONS,
@@ -599,6 +603,11 @@ function storedNumber(key: string, fallback: number, min: number, max: number): 
 /** Settings › Appearance › Transparency, kept to the slider's 0..100. */
 export function storedTransparency(): number {
   return storedNumber(STORAGE.transparency, SETTINGS_DEFAULTS.transparency, 0, 100);
+}
+
+/** Settings › Appearance › Window transparency, kept to the slider's 0..100. */
+export function storedWindowTransparency(): number {
+  return storedNumber(STORAGE.windowTransparency, SETTINGS_DEFAULTS.windowTransparency, 0, 100);
 }
 
 /** A thread's own delegate limit, kept to 2..32. */
