@@ -294,6 +294,28 @@ Use Conventional Commits for branch names, commit messages and PR titles:
 - Summary: imperative, under ~72 characters, no period. No `wip:` prefix on a
   PR; use a draft PR instead.
 
+## Tool calls
+
+Every tool call resends the whole context, so the number of calls drives
+cost more than their size. Over two weeks of this repo's Claude Code threads,
+a turn of 50+ calls cost $3.42 and one of up to 5 cost $0.16, and a third of
+all calls were single-file reads (`sed -n`, `cat`, `rg`). Split a step only
+where the next command depends on what the last one printed.
+
+- Batch independent work: read several files or ranges in one command
+  (`sed -n '1,80p' a.rs; sed -n '40,120p' b.rs`, `rg -n -C3 pat dir1 dir2`)
+  and send independent tool calls in one parallel block. Read a file once,
+  in one wide range, rather than in several small peeks.
+- Script multi-step work: several `rc data query`, `gh api` or log scans go
+  in one shell function or temporary script under `$TMPDIR` that prints a
+  compact summary; edits repeated across files go in one `python3` or `sed`
+  pass.
+- Chain a step with its check and trim output at the source:
+  `cargo fmt --all && cargo check --workspace --tests 2>&1 | tail -40`,
+  `git add -A && git commit -m … && git push -u origin HEAD`. A truncated
+  result usually costs a second call.
+- Load deferred tools in one `ToolSearch` (`select:a,b,c`).
+
 ## Search
 
 Search in layers, from intent to exact match, and look for existing behavior

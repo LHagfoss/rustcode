@@ -34,6 +34,8 @@ export interface Checks {
   bashNever?: RegExp[];
   /** Some `Bash` command must match each pattern. */
   bashSome?: RegExp[];
+  /** At most this many `Bash` calls. */
+  maxBash?: number;
   /** The final text may not match these patterns. */
   textNever?: RegExp[];
 }
@@ -106,6 +108,9 @@ export function grade(sample: Sample, checks: Checks): string[] {
   }
   for (const pattern of checks.bashSome ?? []) {
     if (!ran.some((command) => pattern.test(command))) failures.push(`ran nothing matching ${pattern}`);
+  }
+  if (checks.maxBash !== undefined && ran.length > checks.maxBash) {
+    failures.push(`ran ${ran.length} shell commands, wanted at most ${checks.maxBash}`);
   }
   for (const pattern of checks.textNever ?? []) {
     if (pattern.test(sample.text)) failures.push(`answer matches ${pattern}`);
