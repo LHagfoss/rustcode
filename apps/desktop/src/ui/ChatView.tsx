@@ -40,6 +40,7 @@ import { formatClock, isRunning, type ThreadState } from "../state/thread";
 import { retryStalledFirstMessage, retryThread } from "../state/threadActions";
 import { LOCAL_HOST, splitThreadKey } from "../state/threadKeys";
 import { canTakeOver, moveOrTakeOver } from "../state/threadTakeover";
+import { isTriageDraft } from "../state/triage";
 import { failureHarness, turnErrorAdvice } from "../state/turnError";
 import { OriginChip } from "./Branches";
 import { NewThreadLight, ThreadLight } from "./ChatLight";
@@ -550,6 +551,30 @@ function NewThreadHeading({
     return tips[Math.floor(Math.random() * tips.length)];
   });
   const shortcut = useShortcutHint(tip?.command ?? "");
+  const triage = useApp((s) => isTriageDraft(s.drafts.new));
+  if (triage) {
+    return (
+      <div
+        className={cx(
+          "relative isolate flex min-w-0 max-w-full flex-col items-start gap-1 px-4 pb-2 text-left",
+          banner && "rc-heading-over-image",
+        )}
+      >
+        <h2
+          className={cx(
+            "min-w-0 max-w-full font-semibold text-title tracking-tight",
+            banner && "rc-text-over-image",
+          )}
+        >
+          What went wrong?
+        </h2>
+        <p className={cx("text-caption", banner ? "rc-text-over-image-small text-fg" : "text-fg-muted")}>
+          Describe the issue or paste screenshots — the agent reads local logs and asks before changing
+          anything or filing an issue.
+        </p>
+      </div>
+    );
+  }
   return (
     <div
       className={cx(

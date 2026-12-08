@@ -248,21 +248,7 @@ export function createSkillWithAgent(host?: string) {
   setDraft("new", CREATE_SKILL_PROMPT);
 }
 
-/**
- * The draft "Triage a RustCode issue" starts a thread with (command palette). It points the agent
- * at RustCode's own `rc` telemetry, logs and feedback log so the issue carries real evidence.
- */
-export function triageIssuePrompt(threadId?: string | null): string {
-  const context = threadId ? ` Inspect thread \`${threadId}\` (\`rc thread path ${threadId}\`) first.` : "";
-  return `Triage a RustCode issue and prepare a concise diagnosis or GitHub issue with evidence.${context} Check \`rc status --json\`, recent failures in \`rc data query "SELECT * FROM tool_failure_rates ORDER BY day DESC, failures DESC LIMIT 20"\`, \`rc feedback list\`, and relevant thread logs before proposing a root cause.\n\nWhat went wrong: `;
-}
-
-/** A new thread whose draft asks an agent to diagnose a RustCode issue using local logs and data. */
-export function triageIssueWithAgent(threadId?: string | null) {
-  const sourceId = threadId ?? get().selectedId;
-  startNewThread();
-  setDraft("new", triageIssuePrompt(sourceId));
-}
+export { isTriageDraft, type TriageContext, triageIssuePrompt, triageIssueWithAgent } from "./triage";
 
 /** The folder of the new thread being written (⌘O there, the composer footer's folder menu). */
 export function setProjectCwd(cwd: string) {

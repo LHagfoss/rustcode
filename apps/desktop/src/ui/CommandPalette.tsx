@@ -242,9 +242,9 @@ export function baseActions(): PaletteAction[] {
     {
       id: "triage-issue",
       label: "Triage a RustCode issue",
-      detail: "Starts a thread that inspects logs, tool failures and feedback",
+      detail: "Investigate logs, failures and status with an agent and draft a report",
       icon: Bug,
-      words: "bug diagnose report log failure feedback issue triage",
+      words: "bug broken crash debug diagnose error feedback help issue log report support triage",
       run: () => triageIssueWithAgent(s.selectedId),
     },
     {
