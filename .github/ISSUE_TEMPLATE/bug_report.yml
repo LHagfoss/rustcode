@@ -26,6 +26,11 @@ body:
               message you sent. Screenshots help people, but an agent fixing the
               issue cannot see them.
           render: text
+    - type: textarea
+      id: screenshots
+      attributes:
+          label: Screenshots or recording
+          description: For a visual bug, attach the affected view and note the theme and window size if relevant. Crop out private content.
     - type: input
       id: version
       attributes:

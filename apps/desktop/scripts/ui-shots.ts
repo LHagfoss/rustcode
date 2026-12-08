@@ -1,9 +1,8 @@
 /**
  * `bun scripts/ui-shots.ts capture <url> <dir>` photographs fixed views of the
  * mock build served at `<url>` (light and dark) into `<dir>/<view>.png`.
- * `bun scripts/ui-shots.ts compare <before> <after> <imageBase>` prints the
- * pull request comment for the views whose pictures differ, linking each pair
- * under `<imageBase>/{before,after}/`, and deletes the pictures that did not
+ * `bun scripts/ui-shots.ts compare <before> <after>` prints the
+ * workflow summary for the views whose pictures differ and deletes the pictures that did not
  * change so only the pairs worth publishing are left. CI runs both on UI pull requests
  * (`.github/workflows/ui-screenshots.yml`), the base build as "before".
  */
@@ -11,7 +10,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Page } from "@playwright/test";
-import { changedShots, commentFor, countDiffering, TOLERANCE } from "./uiShots";
+import { changedShots, summaryFor, countDiffering, TOLERANCE } from "./uiShots";
 
 const CHROME_PATHS = [
   "/usr/bin/google-chrome-stable",
@@ -184,7 +183,7 @@ if (import.meta.main) {
   const [command, ...rest] = process.argv.slice(2);
   if (command === "capture" && rest.length === 2) {
     await capture(rest[0] as string, rest[1] as string);
-  } else if (command === "compare" && rest.length === 3) {
+  } else if (command === "compare" && rest.length === 2) {
     const before = shots(rest[0] as string);
     const after = shots(rest[1] as string);
     const total = new Set([...before.keys(), ...after.keys()]).size;
@@ -200,10 +199,10 @@ if (import.meta.main) {
         if (!changed.includes(file)) rmSync(join(dir as string, file));
       }
     }
-    process.stdout.write(commentFor(changed, total, rest[2] as string));
+    process.stdout.write(summaryFor(changed, total));
   } else {
     console.error(
-      "usage: ui-shots.ts capture <url> <dir> | compare <before-dir> <after-dir> <image-base-url>",
+      "usage: ui-shots.ts capture <url> <dir> | compare <before-dir> <after-dir>",
     );
     process.exit(2);
   }

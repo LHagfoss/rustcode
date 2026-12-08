@@ -1,7 +1,3 @@
-/** Pure parts of `ui-shots.ts`: which views changed and the comment that shows them. */
-
-export const MARKER = "<!-- rustcode-ui-screenshots -->";
-
 /** A channel may move this much (of 255) without counting: blur and dithering stay under it. */
 export const TOLERANCE = 16;
 /** A view counts as changed past this many moved pixels, so a stray edge pixel does not. */
@@ -38,23 +34,13 @@ export async function changedShots(
   return changed;
 }
 
-/** The comment body: a before/after table per changed view, or a one-line all-clear. */
-export function commentFor(changed: string[], total: number, imageBase: string): string {
-  if (changed.length === 0) {
-    return `${MARKER}\n**UI screenshots**: none of the ${total} captured views changed.\n`;
-  }
-  const image = (side: string, file: string) => `<img src="${imageBase}/${side}/${file}" width="420">`;
-  const rows = changed.map((file) => {
-    const label = file.replace(/\.png$/, "");
-    return `| **${label}** | ${image("before", file)} | ${image("after", file)} |`;
-  });
+export function summaryFor(changed: string[], total: number): string {
+  if (total === 0) return "No UI screenshots were captured. See the capture step log.\n";
+  if (changed.length === 0) return `None of the ${total} captured UI views changed.\n`;
   return [
-    MARKER,
-    `**UI screenshots**: ${changed.length} of ${total} views changed (mock build, 1512×945).`,
+    `**UI screenshots**: ${changed.length} of ${total} captured views changed (mock build, 1512×945).`,
     "",
-    "| View | Before | After |",
-    "| --- | --- | --- |",
-    ...rows,
+    ...changed.map((file) => `- ${file.replace(/\.png$/, "")}`),
     "",
   ].join("\n");
 }

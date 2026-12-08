@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { changedShots, commentFor, countDiffering, MARKER, MIN_PIXELS } from "./uiShots";
+import { changedShots, summaryFor, countDiffering, MIN_PIXELS } from "./uiShots";
 
 const png = (text: string) => Buffer.from(text);
 
@@ -34,19 +34,15 @@ describe("changedShots", () => {
   });
 });
 
-describe("commentFor", () => {
-  test("says nothing changed in one line", () => {
-    expect(commentFor([], 8, "https://x")).toBe(
-      `${MARKER}\n**UI screenshots**: none of the 8 captured views changed.\n`,
-    );
+describe("summaryFor", () => {
+  test("distinguishes no captures from no changes", () => {
+    expect(summaryFor([], 0)).toContain("No UI screenshots were captured");
+    expect(summaryFor([], 8)).toBe("None of the 8 captured UI views changed.\n");
   });
 
-  test("puts each changed view's before and after side by side", () => {
-    const body = commentFor(["thread-light.png"], 8, "https://raw/pr-1/abc");
-    expect(body.startsWith(MARKER)).toBe(true);
-    expect(body).toContain("1 of 8 views changed");
-    expect(body).toContain(
-      '| **thread-light** | <img src="https://raw/pr-1/abc/before/thread-light.png" width="420"> | <img src="https://raw/pr-1/abc/after/thread-light.png" width="420"> |',
-    );
+  test("lists the changed views for the artifact download", () => {
+    const body = summaryFor(["thread-light.png"], 8);
+    expect(body).toContain("1 of 8 captured views changed");
+    expect(body).toContain("- thread-light");
   });
 });

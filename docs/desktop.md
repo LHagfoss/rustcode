@@ -376,13 +376,26 @@ browser pane in the user's terminal; WebKit
 app. End-to-end: `bun run e2e` in `apps/desktop` runs the Playwright flows in
 `e2e/` against a mock production build in the installed Chrome (`E2E_CHROME`
 names another binary); Desktop CI runs them in a job of their own. Add a flow
-for a user path a unit test cannot reach, not for each component. A pull
-request that changes the UI gets a "UI screenshots" comment
-(`.github/workflows/ui-screenshots.yml`): the mock at the base and at the head,
-photographed in the same views in light and dark by `scripts/ui-shots.ts`, with
-the views that changed side by side; the pictures are kept on the unmerged
-`ui-screenshots` branch. Add a view to `VIEWS` there when a screen matters for
-review and the mock reaches it. Releases:
+for a user path a unit test cannot reach, not for each component. For a desktop UI PR, open **Checks → UI screenshots → Summary** to see
+which mock views changed in light and dark. Download the before/after PNGs
+from the summary when changes are detected. The download is available for
+30 days. Add a view to `VIEWS` in `scripts/ui-shots.ts` when the mock can
+reproduce a screen that matters for review.
+
+Attach a screenshot of the affected view to a visual bug report and include
+the steps, theme, platform, and relevant text. For a visual PR, capture the
+same state on the base and proposed builds. Embed the focused before/after
+pair in the PR description. Upload in the GitHub editor or use
+`scripts/pr-screenshots.sh <pr-number> <image>...` and paste its Markdown into
+the description.
+
+To keep workflow results on GitHub and stop workflow emails, go to
+[GitHub notification settings](https://github.com/settings/notifications)
+and set **System → Actions** to **On GitHub** without **Email**. For email
+about issue and PR conversations, use the **Watching** and **Participating**
+settings on the same page.
+
+Releases:
 `scripts/release-notes.sh > notes.md`, edit, then
 `scripts/release.sh --version X --notes-file notes.md --yes`.
 
