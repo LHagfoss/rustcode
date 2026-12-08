@@ -7,7 +7,7 @@
 // is as tall as the longest list it can show, up to the room the window has, and only the lists
 // scroll. What the thread's harness cannot do is greyed out with the reason, from capability flags.
 
-import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { harnessPlanKey, leftPercent, shownWindow } from "../acp/rustcode";
 import {
   type ConfigOption,
@@ -17,22 +17,7 @@ import {
   type HarnessModel,
   modelName,
 } from "../acp/types";
-import {
-  modelKey,
-  readModelHistory,
-  recentModels,
-  rememberModel,
-  toggleFavourite,
-  writeModelHistory,
-} from "../lib/modelHistory";
-import {
-  bareModelId,
-  modelIconHarness,
-  modelTitle,
-  usageModelId,
-  withoutProviderTag,
-} from "../lib/modelNames";
-import { matchModels } from "../lib/modelSearch";
+import { bareModelId, modelTitle, usageModelId, withoutProviderTag } from "../lib/modelNames";
 import {
   concreteModels,
   controlDisabledReason,
@@ -59,7 +44,6 @@ import {
   refreshAllHarnessModels,
   refreshHarnesses,
   setConfigOption,
-  shortcutFor,
   shownPlan,
   switchThreadAccount,
   switchThreadHarness,
@@ -69,12 +53,15 @@ import {
 import type { ThreadState } from "../state/thread";
 import { isRunning } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
-import { CardMenuItem, CardPopover, menuKeys } from "./cardPopover";
+import { CardPopover } from "./cardPopover";
 import { HarnessIcon } from "./HarnessIcon";
-import { Check, ChevronUp, Lock, RefreshCw, Star, UserRound, Zap } from "./icons";
-import { cx, MenuSearchField, menuLabel, menuSeparator, Skeleton, Switch, Tooltip } from "./primitives";
+import { ChevronUp, Zap } from "./icons";
+import { cx, Skeleton } from "./primitives";
 
-interface Choice {
+const loadModelPickerBody = () => import("./ModelPickerBody");
+const ModelPickerBody = lazy(() => loadModelPickerBody().then((m) => ({ default: m.ModelPickerBody })));
+
+export interface Choice {
   value: string;
   name: string;
   description?: string;
@@ -91,7 +78,7 @@ const EFFORT_ORDER = ["off", "none", "default", "minimal", "low", "medium", "hig
  * under the pill. 360 keeps it as tall as it is wide; the 16px is the panel's own padding, which
  * the window's room already counts.
  */
-const CARD_MAX = "min(360px, calc(var(--radix-popper-available-height, 360px) - 16px))";
+export const CARD_MAX = "min(360px, calc(var(--radix-popper-available-height, 360px) - 16px))";
 
 /** The reason note under a list that cannot be changed: its 14px line, 16px of padding, a 1px rule. */
 const NOTE_PX = 31;
@@ -203,11 +190,6 @@ export function shownAccounts(chips: AccountChip[]): AccountChip[] {
   return chips.length > 1 ? chips : [];
 }
 
-/** Whether a chip can be pressed: not while a turn runs, not a login that is gone or signed out. */
-function chipPressable(chip: AccountChip, disabled: boolean): boolean {
-  return !disabled && !chip.gone && !chip.signedOut;
-}
-
 function catalogModelName(model: Choice): string {
   return (model.name || model.value).trim().replace(/\s+/g, " ") || model.value;
 }
@@ -274,7 +256,7 @@ export function repeatedModelNames(models: Choice[]): Set<string> {
 }
 
 /** One harness's models in the list, with what the list needs to offer them. */
-interface ModelGroup {
+export interface ModelGroup {
   harness: Harness;
   /** Why none of them can be chosen now: not installed, or a running turn keeps its harness. */
   blocked?: string;
@@ -321,589 +303,6 @@ const RAIL_CHROME_PX = 8;
 export function panelHeight(groups: { models: unknown[] }[]): number {
   const rows = Math.max(1, ...groups.map((group) => group.models.length));
   return Math.max(LIST_CHROME_PX + rows * ROW_PX, RAIL_CHROME_PX + groups.length * RAIL_ITEM_PX, COLUMN_PX);
-}
-
-/**
- * The card's right column: the current model's effort levels from lowest to highest with the
- * Fast mode when the model has it, and the harness's logins with what is
- * left of each one's plan. It sits beside the model list, so the model, its effort and its account
- * are chosen in one card with no step between them. A harness without an effort control says why in
- * the levels' place. ↑↓ walk its rows, ← returns to the search, and a printed character goes back to
- * the search to filter (the card's `onKeyDown`).
- */
-function TraitsColumn({
-  model,
-  levels,
-  effort,
-  effortReason,
-  effortIsRequested,
-  fast,
-  fastOn,
-  accounts,
-  accountsDisabled,
-  onEffort,
-  onFast,
-  onPickAccount,
-  onSearch,
-  focusAsk,
-  askTick,
-}: {
-  model: string;
-  levels: string[];
-  effort?: string | null;
-  effortReason?: string;
-  effortIsRequested: boolean;
-  fast: boolean;
-  fastOn: boolean;
-  accounts: AccountChip[];
-  accountsDisabled: boolean;
-  onEffort: (effort: string) => void;
-  onFast: (on: boolean) => void;
-  onPickAccount: (id: string | null) => void;
-  /** Hands the keyboard back to the model search. */
-  onSearch: () => void;
-  /** Set while a model was just picked: focus follows the checked level as it settles. */
-  focusAsk: RefObject<boolean>;
-  /** Changes with every model pick, so picking the model already run asks again. */
-  askTick: number;
-}) {
-  const column = useRef<HTMLDivElement>(null);
-  const showLevels = !effortReason && levels.length > 0;
-  const choosable = accounts.length > 1;
-  const empty = !showLevels && !effortReason && !fast && accounts.length === 0;
-  // The card hands the keyboard to the column's checked row (or its first) after a model pick, and
-  // again when the level settles a render later (a model brings the level it was last left on).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: refocus when the model or level changes
-  useEffect(() => {
-    if (!focusAsk.current) return;
-    const root = column.current;
-    const row =
-      root?.querySelector<HTMLElement>("[data-menu-row][aria-checked='true']:not([disabled])") ??
-      root?.querySelector<HTMLElement>("[data-menu-row]:not([disabled])");
-    row?.focus({ preventScroll: true });
-  }, [model, effort, askTick]);
-  return (
-    <div
-      ref={column}
-      role="group"
-      aria-label={`Effort and account for ${model}`}
-      data-traits=""
-      onKeyDown={(event) => {
-        if (event.altKey || event.ctrlKey || event.metaKey) return;
-        if (event.key === "ArrowLeft") {
-          event.preventDefault();
-          onSearch();
-        } else if (event.key.length === 1 && event.key !== " ") {
-          // Type to filter: the character lands in the search the focus moves to.
-          onSearch();
-        } else menuKeys(event);
-      }}
-      className="my-1 me-1 ms-1 flex w-[208px] shrink-0 flex-col rounded-lg bg-fill-subtle max-sm:w-[160px]"
-    >
-      <div className="scroll-stable min-h-0 flex-1 overscroll-contain p-3">
-        {(showLevels || effortReason) && (
-          <div className={cx(menuLabel, "flex items-baseline gap-1.5")}>
-            <span>{effortIsRequested ? "Requested effort" : "Effort"}</span>
-            <span className="min-w-0 truncate text-fg-muted">{model}</span>
-          </div>
-        )}
-        {effortReason && (
-          <p data-menu-static className="flex items-start gap-1.5 px-2 pb-1 text-caption text-fg-faint">
-            <Lock size={10} className="mt-[2px] shrink-0" />
-            <span>{effortReason}</span>
-          </p>
-        )}
-        {showLevels && effortIsRequested && (
-          <p data-menu-static className="px-2 pb-1 text-caption text-fg-muted">
-            Your model and provider determine which levels apply. Some models still think with Off selected.
-          </p>
-        )}
-        {showLevels &&
-          levels.map((level) => (
-            <CardMenuItem
-              key={level}
-              role="menuitemradio"
-              aria-checked={level === effort}
-              close={false}
-              onSelect={() => onEffort(level)}
-            >
-              <span className="min-w-0 flex-1 truncate">{effortLabel(level)}</span>
-              <Check
-                size={13}
-                strokeWidth={2.5}
-                className={cx("shrink-0 text-accent", level !== effort && "invisible")}
-              />
-            </CardMenuItem>
-          ))}
-        {fast && (
-          <div data-menu-static className="flex min-h-7 items-center gap-2 px-2 py-1 text-body">
-            <Zap size={13} className="shrink-0 text-fg-muted" />
-            <span className="min-w-0 flex-1 truncate">Fast mode</span>
-            <Switch checked={fastOn} onChange={onFast} label="Fast mode" />
-          </div>
-        )}
-        {accounts.length > 0 && (
-          <>
-            {(showLevels || effortReason || fast) && <div className={menuSeparator} />}
-            <div className={cx(menuLabel, "flex items-baseline gap-1.5")}>
-              <span>Account</span>
-              {accountsDisabled && choosable && (
-                <span className="ms-auto min-w-0 truncate">Stop the turn to switch</span>
-              )}
-            </div>
-            {accounts.map((chip) => {
-              const pressable = choosable && chipPressable(chip, accountsDisabled);
-              const row = (
-                <>
-                  <UserRound size={12} strokeWidth={1.75} className="shrink-0 text-fg-muted" />
-                  <span title={chip.name} className="min-w-0 flex-1 truncate">
-                    {chip.name}
-                  </span>
-                  {chip.signedOut ? (
-                    <span className="shrink-0 text-caption text-fg-faint">Signed out</span>
-                  ) : (
-                    chip.left != null && (
-                      <span
-                        className={cx(
-                          "shrink-0 text-caption tabular",
-                          chip.left < 20 ? "text-warning" : "text-fg-faint",
-                        )}
-                      >
-                        {chip.left}% left
-                      </span>
-                    )
-                  )}
-                  {choosable && (
-                    <Check
-                      size={13}
-                      strokeWidth={2.5}
-                      className={cx("shrink-0 text-accent", !chip.selected && "invisible")}
-                    />
-                  )}
-                </>
-              );
-              // One login is a line of the card, not a choice to make.
-              if (!choosable)
-                return (
-                  <div
-                    key={chip.id ?? chip.name}
-                    data-menu-static
-                    className="flex min-h-7 items-center gap-2 px-2 py-1 text-body"
-                  >
-                    {row}
-                  </div>
-                );
-              return (
-                <CardMenuItem
-                  key={chip.id ?? chip.name}
-                  role="menuitemradio"
-                  aria-checked={chip.selected}
-                  aria-label={chip.signedOut ? `${chip.name} (not signed in)` : undefined}
-                  close={false}
-                  disabled={!pressable}
-                  onSelect={() => {
-                    if (chip.id !== undefined) onPickAccount(chip.id);
-                  }}
-                  className={cx(
-                    "disabled:cursor-default",
-                    !pressable && !chip.selected && "opacity-40",
-                    chip.signedOut && "text-fg-faint",
-                    chip.gone && "italic",
-                  )}
-                >
-                  {row}
-                </CardMenuItem>
-              );
-            })}
-          </>
-        )}
-        {empty && (
-          <p data-menu-static className="px-2 py-1.5 text-caption text-fg-faint">
-            Nothing to set for this model.
-          </p>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/**
- * The card: a rail of harness icons (each names its harness on hover, the browsed one filled and
- * marked) and beside it a search that opens focused over that harness's models, the current model
- * checked; typing searches every harness. ↑↓ move the highlight (the current model until the user
- * moves), ⏎ picks it, ← at the start of the search moves to the rail, where ↑↓ move between
- * harnesses and → returns to the search; → at the end of the search moves to the effort column.
- */
-function ModelPanel({
-  groups,
-  current,
-  onPick,
-  onColumn,
-  keepFocus,
-  onSearchFocus,
-  fieldRef,
-  maxHeight = CARD_MAX,
-  onRefresh,
-  refreshing = false,
-}: {
-  groups: ModelGroup[];
-  current?: string | null;
-  onPick: (group: ModelGroup, value: string) => void;
-  /** Moves the keyboard to the effort column; absent when the card has none. */
-  onColumn?: () => void;
-  /** A model was just picked: the card's focus is in the effort column and stays there. */
-  keepFocus: RefObject<boolean>;
-  /** The search took the keyboard: nothing is waiting for the effort column any more. */
-  onSearchFocus: () => void;
-  /** The search field, so the effort column can hand the keyboard back to it. */
-  fieldRef: RefObject<HTMLInputElement | null>;
-  /** The card's ceiling: less the note under it when the list has one. */
-  maxHeight?: string;
-  /** Lists every harness's models again, past the engine's model cache. */
-  onRefresh?: () => void;
-  /** A Refresh models runs. */
-  refreshing?: boolean;
-}) {
-  const [filter, setFilter] = useState("");
-  const [favourites, setFavourites] = useState(() => readModelHistory("favourites"));
-  const [recents, setRecents] = useState(() => readModelHistory("recents"));
-  const toggleStar = (harness: string, model: string) => {
-    const next = toggleFavourite(favourites, { harness, model });
-    writeModelHistory("favourites", next);
-    setFavourites(next);
-  };
-  const choose = (group: ModelGroup, value: string) => {
-    const next = rememberModel(recents, { harness: group.harness.id, model: value });
-    writeModelHistory("recents", next);
-    setRecents(next);
-    onPick(group, value);
-  };
-  // The harness the user is browsing, until a switch makes another one current.
-  const [browsed, setBrowsed] = useState<string | null>(null);
-  // The row the user moved to, named rather than numbered: the rows change under it when the
-  // provider, the filter or the current harness changes.
-  const [picked, setPicked] = useState<{ harness: string; model: string } | null>(null);
-  const field = fieldRef;
-  const scroller = useRef<HTMLDivElement>(null);
-  const rail = useRef<HTMLDivElement>(null);
-  const searching = !!filter.trim();
-  const provider = groups.some((g) => g.harness.id === browsed)
-    ? (browsed as string)
-    : (groups[0]?.harness.id ?? "");
-  const rows = useMemo(() => {
-    const normal = filterModelRows(groups, provider, filter);
-    if (searching) return normal.map((row) => ({ ...row, section: "" }));
-    const saved = (choices: typeof favourites, section: string) =>
-      choices.flatMap((choice) => {
-        const group = groups.find((g) => g.harness.id === choice.harness);
-        const model = group?.models.find((m) => m.value === choice.model);
-        return group && model ? [{ group, model, section }] : [];
-      });
-    const pinned = new Set([...favourites, ...recentModels(recents, favourites)].map(modelKey));
-    return [
-      ...saved(favourites, "Favourites"),
-      ...saved(recentModels(recents, favourites), "Recent"),
-      ...normal
-        .filter((row) => !pinned.has(modelKey({ harness: row.group.harness.id, model: row.model.value })))
-        .map((row) => ({
-          ...row,
-          section: groups.find((g) => g.harness.id === provider)?.harness.name ?? "Models",
-        })),
-    ];
-  }, [groups, provider, filter, searching, favourites, recents]);
-  // A name two providers share: its rows say which provider they come from in their tip.
-  const shared = useMemo(
-    () => new Map(groups.map((group) => [group.harness.id, repeatedModelNames(group.models)])),
-    [groups],
-  );
-  // Until the user moves, the list highlights the model the picker's owner runs; a highlight the
-  // current rows no longer hold (another harness browsed) falls back to the first row.
-  const marker = picked ?? (current ? { harness: groups[0]?.harness.id ?? "", model: current } : null);
-  const found = marker
-    ? rows.findIndex((r) => r.group.harness.id === marker.harness && r.model.value === marker.model)
-    : -1;
-  const active = Math.max(found, 0);
-  const row = rows[active];
-  // The card opens with the search focused, unless a model pick just remounted the list (another
-  // harness's model) and the keyboard belongs to the levels it brought.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on mount only
-  useEffect(() => {
-    if (!keepFocus.current) field.current?.focus();
-  }, []);
-  useEffect(() => {
-    scroller.current?.querySelector(`[id="model-row-${active}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [active]);
-  const highlight = (at: number) => {
-    const next = rows[at];
-    if (next) setPicked({ harness: next.group.harness.id, model: next.model.value });
-  };
-  const browse = (id: string) => {
-    setBrowsed(id);
-    setFilter("");
-    setPicked(null);
-  };
-  // ← leaves the search for the rail only from the caret's first place, so it still edits text.
-  const caretAtStart = () => {
-    const input = field.current;
-    if (!input || document.activeElement !== input) return true;
-    return input.selectionStart === 0 && input.selectionEnd === 0;
-  };
-  const railButtons = () => [...(rail.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
-  return (
-    <div
-      className="flex min-h-0 min-w-0 flex-1 flex-col"
-      style={{ minHeight: `min(${panelHeight(groups)}px, ${maxHeight})` }}
-    >
-      <div className="flex min-h-0 flex-1">
-        <div
-          ref={rail}
-          role="toolbar"
-          aria-orientation="vertical"
-          aria-label="Providers"
-          className="flex w-11 shrink-0 flex-col gap-1 overflow-y-auto overscroll-contain p-1 [scrollbar-width:none]"
-          onKeyDown={(e) => {
-            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-              e.preventDefault();
-              const buttons = railButtons();
-              const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
-              buttons[movePickerIndex(at, e.key === "ArrowDown" ? 1 : -1, buttons.length)]?.focus();
-            } else if (e.key === "ArrowRight") {
-              e.preventDefault();
-              field.current?.focus();
-            }
-          }}
-        >
-          {groups.map((g) => {
-            const selected = provider === g.harness.id && !searching;
-            return (
-              <Tooltip
-                key={g.harness.id}
-                label={g.blocked ? `${g.harness.name}: ${g.blocked}` : g.harness.name}
-                side="left"
-              >
-                <button
-                  type="button"
-                  aria-label={g.harness.name}
-                  aria-pressed={selected}
-                  onClick={() => browse(g.harness.id)}
-                  className={cx(
-                    "relative flex size-9 shrink-0 items-center justify-center rounded-lg hover:bg-fill focus-visible:bg-fill",
-                    selected && "bg-fill",
-                    g.blocked && "opacity-45",
-                  )}
-                >
-                  <HarnessIcon id={g.harness.id} name={g.harness.name} size={18} />
-                  {selected && (
-                    <span
-                      aria-hidden
-                      className="rc-icon-pop absolute inset-y-2 -right-1 w-0.5 rounded-full bg-accent"
-                    />
-                  )}
-                </button>
-              </Tooltip>
-            );
-          })}
-        </div>
-        <div
-          className="flex min-h-0 min-w-0 flex-1 flex-col"
-          onFocus={(e) => {
-            if (e.target === field.current) onSearchFocus();
-          }}
-          onKeyDown={(e) => {
-            if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "d") {
-              if (shortcutFor(e) === "toggle-model-picker") return;
-              e.preventDefault();
-              e.stopPropagation();
-              if (row) toggleStar(row.group.harness.id, row.model.value);
-            } else if (e.key === "ArrowLeft") {
-              if (!caretAtStart()) return;
-              e.preventDefault();
-              const buttons = railButtons();
-              (buttons.find((b) => b.getAttribute("aria-pressed") === "true") ?? buttons[0])?.focus();
-            } else if (e.key === "ArrowRight") {
-              // → from the end of the typed text leaves the list for the effort column.
-              const input = field.current;
-              const atEnd =
-                !input ||
-                document.activeElement !== input ||
-                (input.selectionStart === input.value.length && input.selectionEnd === input.value.length);
-              if (onColumn && atEnd) {
-                e.preventDefault();
-                onColumn();
-              }
-            } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-              e.preventDefault();
-              highlight(movePickerIndex(active, e.key === "ArrowDown" ? 1 : -1, rows.length));
-            } else if (e.key === "Enter") {
-              if (row && !row.group.blocked) {
-                e.preventDefault();
-                choose(row.group, row.model.value);
-              }
-            }
-          }}
-        >
-          <div className="flex items-center gap-1 p-1">
-            <MenuSearchField
-              value={filter}
-              onChange={setFilter}
-              placeholder="Search models"
-              label="Search models"
-              inputRef={field}
-              controls="model-list"
-              activeDescendant={rows[active] ? `model-row-${active}` : undefined}
-              className="flex-1"
-            />
-            {onRefresh && (
-              <Tooltip label={refreshing ? "Refreshing models…" : "Refresh models"}>
-                <button
-                  type="button"
-                  aria-label="Refresh models"
-                  aria-busy={refreshing}
-                  aria-disabled={refreshing}
-                  // Not `disabled`: a disabled button drops the focus out of the card.
-                  onClick={refreshing ? undefined : onRefresh}
-                  className="flex size-8 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg aria-disabled:cursor-default"
-                >
-                  <RefreshCw size={13} className={cx(refreshing && "animate-spin")} />
-                </button>
-              </Tooltip>
-            )}
-          </div>
-          <div
-            ref={scroller}
-            id="model-list"
-            role="listbox"
-            aria-label="Models"
-            className="scroll-stable min-h-0 min-w-0 flex-1 overscroll-contain p-1"
-          >
-            {rows.map((item, i) => {
-              const name = modelDisplayName(item.model);
-              const iconHarness = modelIconHarness(item.model.value);
-              // A name the list holds twice is told apart by its provider, which the tip says.
-              const providerName = shared.get(item.group.harness.id)?.has(name.toLowerCase())
-                ? modelProviderOf(item.model.value)
-                : null;
-              const starred = favourites.some(
-                (choice) =>
-                  modelKey(choice) === modelKey({ harness: item.group.harness.id, model: item.model.value }),
-              );
-              const selected =
-                item.group.harness.id === groups[0]?.harness.id && item.model.value === current;
-              return (
-                <div role="presentation" key={`${item.section}:${item.group.harness.id}:${item.model.value}`}>
-                  {item.section && item.section !== rows[i - 1]?.section && (
-                    <div role="presentation" className={menuLabel}>
-                      {item.section}
-                    </div>
-                  )}
-                  <div
-                    id={`model-row-${i}`}
-                    role="option"
-                    tabIndex={-1}
-                    aria-selected={selected}
-                    aria-disabled={!!item.group.blocked}
-                    onMouseEnter={() => highlight(i)}
-                    onClick={() => !item.group.blocked && choose(item.group, item.model.value)}
-                    className={cx(
-                      "group/model flex min-h-7 cursor-pointer items-center gap-2 rounded-xl px-2 py-1",
-                      i === active && "bg-fill",
-                      item.group.blocked && "opacity-45",
-                    )}
-                  >
-                    <HarnessIcon
-                      id={iconHarness ?? item.group.harness.id}
-                      name={iconHarness ? undefined : item.group.harness.name}
-                      size={14}
-                    />
-                    <Tooltip label={providerName ? `${name} · ${providerName}` : undefined}>
-                      <span className="min-w-0 flex-1 truncate text-body">{name}</span>
-                    </Tooltip>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <Tooltip label={`${starred ? "Unstar" : "Star"} model (⌘D / Ctrl+D)`}>
-                        <button
-                          type="button"
-                          aria-label={`${starred ? "Remove" : "Add"} ${name} ${starred ? "from" : "to"} favourites`}
-                          aria-pressed={starred}
-                          onFocus={() => highlight(i)}
-                          onKeyDown={(event) => {
-                            if (event.key === "Enter" || event.key === " ") event.stopPropagation();
-                          }}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            toggleStar(item.group.harness.id, item.model.value);
-                            field.current?.focus();
-                          }}
-                          className={cx(
-                            "flex size-5 shrink-0 items-center justify-center rounded-inline text-fg-muted hover:text-fg focus-visible:opacity-100 group-hover/model:opacity-100 group-focus-within/model:opacity-100",
-                            starred || i === active ? "opacity-100" : "opacity-0",
-                          )}
-                        >
-                          <span key={starred ? "on" : "off"} className="rc-icon-pop">
-                            <Star size={12} fill={starred ? "currentColor" : "none"} />
-                          </span>
-                        </button>
-                      </Tooltip>
-                      <Check
-                        size={13}
-                        strokeWidth={2.5}
-                        aria-hidden
-                        className={cx("shrink-0 text-accent", !selected && "invisible")}
-                      />
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-            {!rows.length &&
-              (searching ? (
-                <div role="presentation" className="px-3 py-6 text-center">
-                  <p className="text-callout text-fg">No models match “{filter.trim()}”</p>
-                  <p className="mt-1 text-caption text-fg-faint">
-                    Search every harness, by name or provider.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFilter("");
-                      // The button goes with the empty list: the field it cleared takes the caret.
-                      field.current?.focus();
-                    }}
-                    className="mt-2 rounded-md px-2 py-1 text-callout text-accent hover:bg-fill focus-visible:bg-fill"
-                  >
-                    Clear search
-                  </button>
-                </div>
-              ) : (
-                <div role="presentation" className="px-2 py-3 text-center text-callout text-fg-muted">
-                  {groups.find((g) => g.harness.id === provider)?.blocked ?? "No models listed"}
-                </div>
-              ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export function movePickerIndex(index: number, delta: number, count: number): number {
-  return Math.min(Math.max(index + delta, 0), Math.max(count - 1, 0));
-}
-
-export function filterModelRows(groups: ModelGroup[], provider: string, filter: string) {
-  const searching = !!filter.trim();
-  return groups.flatMap((group) =>
-    searching || group.harness.id === provider
-      ? // The id is searched beside the name: on a harness whose models are `provider/model`, the
-        // provider is only in the id, and that is what the user types to narrow the list.
-        (searching
-          ? matchModels(
-              filter,
-              group.models.map((model) => ({ name: modelDisplayName(model), id: model.value, model })),
-            ).shown.map(({ model }) => model)
-          : group.models
-        ).map((model) => ({ group, model }))
-      : [],
-  );
 }
 
 export function pillLabel(model?: string | null): string {
@@ -1308,6 +707,8 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
         <button
           type="button"
           aria-label="Model"
+          onPointerEnter={() => void loadModelPickerBody()}
+          onFocus={() => void loadModelPickerBody()}
           className="flex h-8 min-w-0 items-center gap-1.5 rounded-full px-3 text-callout text-fg hover:bg-fill data-[state=open]:bg-fill-strong"
         >
           <HarnessIcon id={harness?.id ?? "rustcode"} name={harness?.name} size={14} />
@@ -1324,56 +725,39 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
         </button>
       }
     >
-      <div
-        style={{ maxHeight: CARD_MAX }}
-        className={cx(
-          "flex min-h-0 flex-col overflow-hidden",
-          hasTraits ? "w-[min(560px,calc(100vw-32px))]" : "w-[min(360px,calc(100vw-32px))]",
-        )}
-      >
-        <div className="flex min-h-0 flex-1">
-          <ModelPanel
-            key={providerId}
+      {open && (
+        <Suspense fallback={null}>
+          <ModelPickerBody
+            cardMax={cardMax}
+            hasTraits={hasTraits}
+            providerId={providerId}
             groups={groups}
-            current={model}
-            onPick={pickModel}
-            onColumn={focusColumn}
-            keepFocus={columnFocus}
-            onSearchFocus={() => {
-              columnFocus.current = false;
-            }}
-            fieldRef={field}
-            maxHeight={cardMax}
-            onRefresh={engineReady ? refreshModels : undefined}
+            model={model}
+            pickModel={pickModel}
+            focusColumn={focusColumn}
+            columnFocus={columnFocus}
+            field={field}
+            refreshModels={engineReady ? refreshModels : undefined}
             refreshing={refreshing}
+            displayName={displayName}
+            label={label}
+            efforts={efforts}
+            effort={effort}
+            effortReason={effortReason}
+            effortIsRequested={(isNew ? effective.harness : thread?.harness?.id) === "pi"}
+            fast={!!fast}
+            fastOn={!!fast?.currentBool}
+            allAccounts={allAccounts}
+            accountsDisabled={accountBlocked || (!!harness && !!unavailableReason(harness))}
+            pickEffort={pickEffort}
+            onFast={(on) => thread && void setConfigOption(thread.id, "fast", on)}
+            pickAccount={pickAccount}
+            focusSearch={focusSearch}
+            columnAsk={columnAsk}
+            modelReason={modelReason}
           />
-          {hasTraits && (
-            <TraitsColumn
-              model={displayName ?? label}
-              levels={efforts}
-              effort={effort}
-              effortReason={effortReason}
-              effortIsRequested={(isNew ? effective.harness : thread?.harness?.id) === "pi"}
-              fast={!!fast}
-              fastOn={!!fast?.currentBool}
-              accounts={allAccounts}
-              accountsDisabled={accountBlocked || (!!harness && !!unavailableReason(harness))}
-              onEffort={pickEffort}
-              onFast={(on) => thread && void setConfigOption(thread.id, "fast", on)}
-              onPickAccount={pickAccount}
-              onSearch={focusSearch}
-              focusAsk={columnFocus}
-              askTick={columnAsk}
-            />
-          )}
-        </div>
-        {modelReason && (
-          <p className="rule-t [--rc-rule-inset:0.75rem] flex shrink-0 items-start gap-1.5 px-3 py-2 text-caption text-fg-faint">
-            <Lock size={10} className="mt-[2px] shrink-0" />
-            <span>{modelReason}</span>
-          </p>
-        )}
-      </div>
+        </Suspense>
+      )}
     </CardPopover>
   );
 }

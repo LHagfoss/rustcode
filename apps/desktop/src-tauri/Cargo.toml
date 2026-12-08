@@ -88,4 +88,7 @@ tokio = { version = "1", features = ["macros", "rt", "test-util"] }
 # Symbols out of the shipped binary: the Linux build kept them, 40 MB where
 # 29 MB runs the same. The root workspace's release profile strips too.
 [profile.release]
+opt-level = 2
+lto = "thin"
+codegen-units = 1
 strip = true
