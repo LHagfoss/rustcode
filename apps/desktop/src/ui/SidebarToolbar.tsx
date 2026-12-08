@@ -1,6 +1,7 @@
 import { DropdownMenu } from "radix-ui";
 import { type ReactNode, useEffect } from "react";
 import { projectName } from "../acp/types";
+import { useLoopThreads } from "../state/loops";
 import { useMachines } from "../state/machines";
 import {
   hasUnseenAttention,
@@ -68,6 +69,20 @@ function NavRow({
 
 const NO_IDS: string[] = [];
 
+function LoopsNavStatus() {
+  const paused = useLoopThreads((s) => s.pausedLoops);
+  if (paused.length === 0) return null;
+  const label = paused.map((loop) => `${loop.name}: ${loop.reason}`).join("\n");
+  return (
+    <Tooltip label={label}>
+      <span className="flex shrink-0 items-center gap-1.5 font-medium text-caption text-danger tabular">
+        <span aria-hidden className="size-1.5 rounded-full bg-danger" />
+        <span>{paused.length} paused</span>
+      </span>
+    </Tooltip>
+  );
+}
+
 function MachinesNavStatus() {
   const machines = useMachines((s) => s.machines);
   const engineReady = useApp((s) => s.engine.phase === "ready");
@@ -110,7 +125,12 @@ export function SidebarToolbar() {
         >
           <LayoutGrid size={14} />
         </NavRow>
-        <NavRow label="Loops" current={view === "loops"} onClick={() => setView({ kind: "loops" })}>
+        <NavRow
+          label="Loops"
+          current={view === "loops"}
+          trailing={<LoopsNavStatus />}
+          onClick={() => setView({ kind: "loops" })}
+        >
           <RefreshDot size={14} />
         </NavRow>
         <NavRow

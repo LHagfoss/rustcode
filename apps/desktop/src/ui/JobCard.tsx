@@ -11,6 +11,7 @@ import {
   cancelLoopRun,
   isBlockedRun,
   type Loop,
+  type LoopPriority,
   lastResult,
   loopState,
   nextRunText,
@@ -25,6 +26,7 @@ import { selectThread } from "../state/threadOpen";
 import { ArrowUpRight, Clock, Copy, Ellipsis, Folder, Pencil, ShieldAlert, Trash2 } from "./icons";
 import { Pause, Play, SquareStop, Terminal, Webhook } from "./iconsExtra";
 import { FULL_RUN_FORMAT, RunHistory } from "./JobRuns";
+import { LoopPriorityMenu } from "./LoopOrbit";
 import {
   cx,
   MenuContent,
@@ -34,6 +36,7 @@ import {
   Pill,
   Skeleton,
   Spinner,
+  Switch,
   Tooltip,
 } from "./primitives";
 
@@ -135,6 +138,8 @@ export function JobCard({
   onEdit,
   onDuplicate,
   onDelete,
+  onFix,
+  onPriorityChange,
   act,
 }: {
   loop: Loop;
@@ -150,6 +155,8 @@ export function JobCard({
   onEdit: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  onFix?: (reason: string) => void;
+  onPriorityChange?: (priority: LoopPriority) => void;
   act: (what: string, run: () => Promise<void>) => void;
 }) {
   const machines = useMachines((s) => s.machines);
@@ -176,12 +183,107 @@ export function JobCard({
       if (paused) await setLoopPaused(loop.id, false, loop.host);
     });
 
+  const menu = (
+    <DropdownMenu.Root modal={false}>
+      <DropdownMenu.Trigger asChild>
+        <button
+          type="button"
+          aria-label={`More for ${loop.name}`}
+          className="inline-flex size-7 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill"
+        >
+          <Ellipsis size={14} />
+        </button>
+      </DropdownMenu.Trigger>
+      <MenuContent align="end">
+        <DropdownMenu.Item className={menuItem} onSelect={togglePause}>
+          {loop.paused ? (
+            <Play size={13} className="text-fg-muted" />
+          ) : (
+            <Pause size={13} className="text-fg-muted" />
+          )}
+          {loop.paused ? "Resume" : "Pause"}
+        </DropdownMenu.Item>
+        <DropdownMenu.Item className={menuItem} onSelect={onEdit}>
+          <Pencil size={13} className="text-fg-muted" /> Edit
+        </DropdownMenu.Item>
+        <DropdownMenu.Item className={menuItem} onSelect={onDuplicate}>
+          <Copy size={13} className="text-fg-muted" /> Duplicate
+        </DropdownMenu.Item>
+        {lastThread && (
+          <DropdownMenu.Item className={menuItem} onSelect={() => selectThread(lastThread)}>
+            <ArrowUpRight size={13} className="text-fg-muted" /> Open last run
+          </DropdownMenu.Item>
+        )}
+        <DropdownMenu.Separator className={menuSeparator} />
+        <DropdownMenu.Item className={cx(menuItem, menuItemDanger)} onSelect={onDelete}>
+          <Trash2 size={13} /> Delete
+        </DropdownMenu.Item>
+      </MenuContent>
+    </DropdownMenu.Root>
+  );
+
+  if (reason) {
+    const retryIn =
+      loop.autoRetryAt && loop.autoRetryAt > now
+        ? nextRunLine(loop.autoRetryAt, now).replace(/^Next /, "Auto-retries ")
+        : null;
+    return (
+      <li
+        data-loop={loopKey(loop)}
+        className="group/job relative flex min-w-0 flex-col gap-2 rounded-xl border border-danger/35 bg-surface px-4 pt-4 pb-3 hover:border-danger/55 hover:bg-surface-2"
+      >
+        <div className="flex items-start gap-2">
+          <button
+            type="button"
+            onClick={onOpen}
+            className="min-w-0 flex-1 text-left font-semibold text-title3 text-fg after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-1 focus-visible:after:ring-accent"
+          >
+            <span className="line-clamp-1">{loop.name}</span>
+          </button>
+          <div className="relative -mt-1 -mr-1.5 flex shrink-0 items-center opacity-0 transition-opacity group-focus-within/job:opacity-100 group-hover/job:opacity-100">
+            {menu}
+          </div>
+        </div>
+        <p title={reason} className="line-clamp-2 text-callout font-medium text-danger">
+          {reason}
+        </p>
+        <div className="mt-auto flex items-center justify-between gap-2 pt-2">
+          <span className="truncate text-caption text-fg-faint">
+            {retryIn ?? (projectName(loop.workspace) || "Paused")}
+          </span>
+          <div className="relative flex shrink-0 items-center gap-1.5">
+            {offHarness ? (
+              <Pill size="sm" prominent onClick={() => turnOn(offHarness)}>
+                Turn on {offHarness.name}
+              </Pill>
+            ) : latest?.signedOut ? (
+              <Pill size="sm" prominent onClick={() => openSettings("agents")}>
+                Sign in
+              </Pill>
+            ) : (
+              <>
+                <Pill size="sm" quiet onClick={togglePause}>
+                  <Play size={12} /> Resume
+                </Pill>
+                {onFix && (
+                  <Pill size="sm" prominent onClick={() => onFix(reason)}>
+                    Fix
+                  </Pill>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </li>
+    );
+  }
+
   return (
     <li
       data-loop={loopKey(loop)}
       className={cx(
-        "group/job relative flex min-w-0 flex-col gap-2 rounded-xl bg-surface p-4 hover:bg-surface-2",
-        loop.paused && !reason && "opacity-75",
+        "group/job relative flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-surface px-4 pt-4 pb-3 hover:border-border-strong hover:bg-surface-2",
+        loop.paused && "opacity-65",
       )}
     >
       <div className="flex items-start gap-2">
@@ -192,18 +294,7 @@ export function JobCard({
         >
           <span className="line-clamp-2">{loop.name}</span>
         </button>
-        {unreviewedCount > 0 && (
-          <Tooltip
-            label={`${unreviewedCount} unreviewed ${unreviewedCount === 1 ? "item" : "items"} in Review`}
-          >
-            <span className="relative inline-flex shrink-0 items-center gap-1 rounded-full bg-accent/14 px-2 py-0.5 font-medium text-accent text-caption">
-              <span aria-hidden className="size-1.5 rounded-full bg-accent" />
-              {unreviewedCount}
-            </span>
-          </Tooltip>
-        )}
-        <StatusChip loop={loop} waiting={waiting} />
-        <div className="relative -mt-1 -mr-2 flex shrink-0 items-center">
+        <div className="relative -mt-0.5 flex shrink-0 items-center gap-1">
           {running ? (
             <IconAction
               label="Stop running loop"
@@ -224,69 +315,57 @@ export function JobCard({
               </span>
             )
           )}
-          <DropdownMenu.Root modal={false}>
-            <DropdownMenu.Trigger asChild>
-              <button
-                type="button"
-                aria-label={`More for ${loop.name}`}
-                className="inline-flex size-7 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill"
-              >
-                <Ellipsis size={14} />
-              </button>
-            </DropdownMenu.Trigger>
-            <MenuContent align="end">
-              <DropdownMenu.Item className={menuItem} onSelect={togglePause}>
-                {loop.paused ? (
-                  <Play size={13} className="text-fg-muted" />
-                ) : (
-                  <Pause size={13} className="text-fg-muted" />
-                )}
-                {loop.paused ? "Resume" : "Pause"}
-              </DropdownMenu.Item>
-              <DropdownMenu.Item className={menuItem} onSelect={onEdit}>
-                <Pencil size={13} className="text-fg-muted" /> Edit
-              </DropdownMenu.Item>
-              <DropdownMenu.Item className={menuItem} onSelect={onDuplicate}>
-                <Copy size={13} className="text-fg-muted" /> Duplicate
-              </DropdownMenu.Item>
-              {lastThread && (
-                <DropdownMenu.Item className={menuItem} onSelect={() => selectThread(lastThread)}>
-                  <ArrowUpRight size={13} className="text-fg-muted" /> Open last run
-                </DropdownMenu.Item>
-              )}
-              <DropdownMenu.Separator className={menuSeparator} />
-              <DropdownMenu.Item className={cx(menuItem, menuItemDanger)} onSelect={onDelete}>
-                <Trash2 size={13} /> Delete
-              </DropdownMenu.Item>
-            </MenuContent>
-          </DropdownMenu.Root>
+          <span className="opacity-0 transition-opacity group-focus-within/job:opacity-100 group-hover/job:opacity-100">
+            {menu}
+          </span>
+          <Switch
+            checked={!loop.paused}
+            label={`${loop.paused ? "Enable" : "Pause"} ${loop.name}`}
+            onChange={(enabled) =>
+              act(enabled ? "Resumed" : "Paused", () => setLoopPaused(loop.id, !enabled, loop.host))
+            }
+          />
         </div>
       </div>
 
-      {reason ? (
-        <div className="relative flex items-center gap-2 pt-0.5">
-          <p title={reason} className="line-clamp-2 min-w-0 flex-1 text-callout text-danger">
-            {reason}
-          </p>
-          {offHarness ? (
-            <Pill size="sm" onClick={() => turnOn(offHarness)}>
-              Turn on
-            </Pill>
-          ) : latest?.signedOut ? (
-            <Pill size="sm" onClick={() => openSettings("agents")}>
-              Sign in
-            </Pill>
-          ) : (
-            <Pill size="sm" onClick={togglePause}>
-              <Play size={12} /> Resume
-            </Pill>
-          )}
-        </div>
-      ) : hasRuns ? (
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        {agent && (
+          <span
+            title={agent}
+            className="inline-flex max-w-full min-w-0 items-center truncate rounded-full border border-border bg-fill-subtle px-2 py-0.5 font-medium text-[11.5px] text-fg-muted"
+          >
+            <span className="truncate">{agent}</span>
+          </span>
+        )}
+        {onPriorityChange && (
+          <LoopPriorityMenu priority={loop.priority} name={loop.name} onChange={onPriorityChange} />
+        )}
+        {unreviewedCount > 0 && (
+          <Tooltip
+            label={`${unreviewedCount} unreviewed ${unreviewedCount === 1 ? "item" : "items"} in Review`}
+          >
+            <span className="relative inline-flex shrink-0 items-center gap-1 rounded-full bg-warning/14 px-2 py-0.5 font-medium text-warning text-caption">
+              <span aria-hidden className="size-1.5 rounded-full bg-warning" />
+              {unreviewedCount} {unreviewedCount === 1 ? "needs you" : "need you"}
+            </span>
+          </Tooltip>
+        )}
+        <StatusChip loop={loop} waiting={waiting} />
+        {!loop.readOnly && (
+          <Tooltip label="Runs with full access (can edit files, commit, and push)">
+            <span className="relative inline-flex shrink-0 items-center gap-1 text-caption text-warning">
+              <ShieldAlert size={12} />
+              Full access
+            </span>
+          </Tooltip>
+        )}
+      </div>
+
+      {hasRuns ? (
         <p
           title={result.text}
           className={cx(
-            "line-clamp-2 pt-0.5 text-callout",
+            "line-clamp-2 text-callout",
             result.tone === "bad"
               ? "text-danger"
               : result.tone === "warn"
@@ -299,88 +378,59 @@ export function JobCard({
           {result.text}
         </p>
       ) : (
-        <p title={promptPreview || undefined} className="line-clamp-2 pt-0.5 text-callout text-fg-muted">
+        <p title={promptPreview || undefined} className="line-clamp-2 text-callout text-fg-muted">
           {promptPreview || "No prompt set"}
         </p>
       )}
 
-      {(agent || !loop.readOnly || result.age) && (
-        <div className="flex min-w-0 items-center justify-between gap-2 text-caption text-fg-faint">
-          <div className="flex min-w-0 items-center gap-2">
-            {agent && (
-              <span title={agent} className="min-w-0 truncate">
-                {agent}
+      <div className="mt-auto flex flex-col gap-2 pt-1 text-caption text-fg-muted">
+        <div className="flex min-w-0 items-center gap-1.5 text-fg-faint">
+          <Clock size={12} className="shrink-0" />
+          <span className="truncate">{scheduleInWords(loop.schedule)}</span>
+          {loop.script && (
+            <Tooltip label="Runs a pre-check script first">
+              <span className="relative inline-flex shrink-0">
+                <Terminal size={12} />
               </span>
-            )}
-            {!loop.readOnly && (
-              <Tooltip label="Runs with full access (can edit files, commit, and push)">
-                <span className="relative inline-flex shrink-0 items-center gap-1 text-warning">
-                  <ShieldAlert size={12} />
-                  Full access
-                </span>
-              </Tooltip>
-            )}
-          </div>
-          {result.age && lastAt !== undefined && (
-            <time
-              dateTime={new Date(lastAt).toISOString()}
-              title={`Last run ${FULL_RUN_FORMAT.format(lastAt)}`}
-              className="tabular shrink-0 text-fg-muted"
-            >
-              {result.age}
-            </time>
+            </Tooltip>
           )}
-        </div>
-      )}
-
-      <div className="mt-auto flex flex-col gap-1.5 border-t border-border pt-3 text-caption text-fg-muted">
-        <div className="flex min-w-0 items-center justify-between gap-2">
-          <span className="flex min-w-0 items-center gap-1.5 truncate">
-            <Folder size={12} className="shrink-0 text-fg-faint" />
+          {loop.webhook && loop.schedule.kind !== "manual" && (
+            <Tooltip label="Webhook trigger enabled">
+              <span className="relative inline-flex shrink-0">
+                <Webhook size={12} />
+              </span>
+            </Tooltip>
+          )}
+          <span aria-hidden className="text-border-strong">
+            ·
+          </span>
+          <span className="flex min-w-0 items-center gap-1 truncate">
+            <Folder size={12} className="shrink-0" />
             <span className="truncate">
               {projectName(loop.workspace)}
               {(machineLabel || loop.machine) && ` · ${machineLabel || loop.machine}`}
             </span>
           </span>
-          {next !== undefined ? (
+        </div>
+        <div className="flex min-w-0 items-center justify-between gap-2 border-t border-border pt-2">
+          <span className="flex shrink-0 items-center gap-1.5 text-fg-faint">
+            <RunHistory runs={loop.runs} onOpen={onOpen} />
+          </span>
+          {running ? (
+            <span className="shrink-0 font-medium text-accent">Running</span>
+          ) : next !== undefined ? (
             <time
               dateTime={new Date(next).toISOString()}
               title={`${nextRunText(loop, now)} · ${FULL_RUN_FORMAT.format(next)}`}
-              className="tabular shrink-0 text-fg-faint"
+              className="tabular shrink-0 font-mono text-[11.5px] text-fg-muted"
             >
               {nextRunLine(next, now)}
             </time>
           ) : (
-            <span className="shrink-0 text-fg-faint">{nextRunText(loop, now)}</span>
+            <span className="shrink-0 font-mono text-[11.5px] text-fg-faint">
+              {result.age && lastAt !== undefined ? result.age : nextRunText(loop, now)}
+            </span>
           )}
-        </div>
-        <div className="flex min-w-0 items-center justify-between gap-2">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <Clock size={12} className="shrink-0 text-fg-faint" />
-            <span className="truncate">{scheduleInWords(loop.schedule)}</span>
-            {loop.script && (
-              <Tooltip label="Runs a pre-check script first">
-                <span className="relative inline-flex shrink-0 text-fg-faint">
-                  <Terminal size={12} />
-                </span>
-              </Tooltip>
-            )}
-            {loop.webhook && loop.schedule.kind !== "manual" && (
-              <Tooltip label="Webhook trigger enabled">
-                <span className="relative inline-flex shrink-0 text-fg-faint">
-                  <Webhook size={12} />
-                </span>
-              </Tooltip>
-            )}
-          </span>
-          <span className="flex shrink-0 items-center gap-1.5 text-fg-faint">
-            <RunHistory runs={loop.runs} onOpen={onOpen} />
-            {hasRuns && (
-              <span className="tabular">
-                {loop.runs.length} {loop.runs.length === 1 ? "run" : "runs"}
-              </span>
-            )}
-          </span>
         </div>
       </div>
     </li>

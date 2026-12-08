@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import {
   agoText,
   averageRunUsage,
+  boardReviewItems,
   cronInWords,
   cronOfForm,
   cronProblem,
@@ -22,9 +23,12 @@ import {
   loopRunThreads,
   loopState,
   loopThreadNames,
+  loopToDraft,
   nextRunText,
+  normalizePriority,
   parseLoops,
   pauseReason,
+  rememberLoops,
   reviewDayLabel,
   reviewItems,
   runDurationText,
@@ -34,6 +38,7 @@ import {
   stripInlineMarkdown,
   timeZoneChoices,
   unreviewedCountByLoop,
+  useLoopThreads,
   webhookOf,
   withRunAccount,
 } from "./loops";
@@ -52,6 +57,7 @@ function loop(extra: Partial<Loop> = {}): Loop {
     host: "",
     name: "CI watch",
     paused: false,
+    priority: 3,
     schedule: { kind: "cron", expression: "0 */4 * * *" },
     workspace: "/code/app",
     prompt: "Check CI on main",
@@ -771,5 +777,69 @@ describe("triage and observability helpers", () => {
         prompt: "Inspect ./docs/prod-deploy-watch.log",
       }),
     ).toBeNull();
+  });
+
+  test("normalizePriority clamps to P1-P4 and defaults to P3", () => {
+    expect(normalizePriority(undefined)).toBe(3);
+    expect(normalizePriority(0)).toBe(1);
+    expect(normalizePriority(1)).toBe(1);
+    expect(normalizePriority(2)).toBe(2);
+    expect(normalizePriority(9)).toBe(4);
+  });
+
+  test("loopToDraft preserves priority and schedule for instant-apply edits", () => {
+    const draft = loopToDraft(loop({ priority: 1, schedule: { kind: "cron", expression: "0 9 * * 1-5" } }));
+    expect(draft.priority).toBe(1);
+    expect(draft.cron).toBe("0 9 * * 1-5");
+    expect(saveParams(draft).priority).toBe(1);
+  });
+
+  test("boardReviewItems maps runs into needs-you, running, done, and failed", () => {
+    const items = boardReviewItems(
+      [
+        loop({
+          runs: [
+            run("r-running", "running", 0),
+            run("r-open", "succeeded", 1, { threadId: "t-1", verdict: "Check CI" }),
+            run("r-done", "succeeded", 2, { quiet: true }),
+            run("r-failed", "failed", 3, { error: "timeout" }),
+          ],
+        }),
+      ],
+      (id) => id === "t-1",
+      new Set(["r-done"]),
+      NOW,
+    );
+    expect(items.map((item) => [item.run.id, item.status, item.reviewed])).toEqual([
+      ["r-running", "running", false],
+      ["r-open", "needs-you", false],
+      ["r-done", "done", true],
+      ["r-failed", "failed", false],
+    ]);
+  });
+
+  test("rememberLoops tracks failure-paused loops for the sidebar indicator", () => {
+    rememberLoops([
+      loop({
+        id: "loop-paused",
+        name: "Nightly audit",
+        paused: true,
+        runs: [
+          run("f3", "failed", 1, { error: "network down" }),
+          run("f2", "failed", 2, { error: "network down" }),
+          run("f1", "failed", 3, { error: "network down" }),
+        ],
+      }),
+    ]);
+    expect(useLoopThreads.getState().pausedLoops).toEqual([
+      {
+        key: "loop-paused",
+        id: "loop-paused",
+        host: "",
+        name: "Nightly audit",
+        reason: "Paused after 3 failed runs: network down",
+        signedOut: false,
+      },
+    ]);
   });
 });

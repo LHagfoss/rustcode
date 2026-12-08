@@ -251,9 +251,86 @@ impl JobStore {
             .map_err(storage)?;
         let mut job = get_job(&tx, id)?;
         job.paused = paused;
+        job.auto_retry_at = None;
+        job.auto_retry_count = 0;
         job.updated_at = now;
         save_job(&tx, &job)?;
         tx.commit().map_err(storage)
+    }
+
+    /// Pause a loop after consecutive failures. When `allow_auto_retry` is true,
+    /// schedule an automatic retry with stepped backoff (1h, 6h, then 24h).
+    pub fn pause_for_failure(
+        &mut self,
+        id: &str,
+        now: DateTime<Utc>,
+        allow_auto_retry: bool,
+    ) -> Result<()> {
+        let tx = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(storage)?;
+        let mut job = get_job(&tx, id)?;
+        job.paused = true;
+        if allow_auto_retry {
+            let delay = match job.auto_retry_count {
+                0 => chrono::Duration::hours(1),
+                1 => chrono::Duration::hours(6),
+                _ => chrono::Duration::hours(24),
+            };
+            job.auto_retry_at = Some(now + delay);
+            job.auto_retry_count = job.auto_retry_count.saturating_add(1);
+        } else {
+            job.auto_retry_at = None;
+        }
+        job.updated_at = now;
+        save_job(&tx, &job)?;
+        tx.commit().map_err(storage)
+    }
+
+    /// Reset failure auto-retry backoff after a run succeeds.
+    pub fn clear_auto_retry(&mut self, id: &str) -> Result<()> {
+        let tx = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(storage)?;
+        let mut job = get_job(&tx, id)?;
+        if job.auto_retry_at.is_some() || job.auto_retry_count > 0 {
+            job.auto_retry_at = None;
+            job.auto_retry_count = 0;
+            save_job(&tx, &job)?;
+        }
+        tx.commit().map_err(storage)
+    }
+
+    /// Wake failure-paused loops whose automatic retry time has arrived.
+    pub fn due_auto_retries(&mut self, now: DateTime<Utc>) -> Result<Vec<String>> {
+        let tx = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(storage)?;
+        let mut stmt = tx
+            .prepare("SELECT payload FROM jobs ORDER BY id")
+            .map_err(storage)?;
+        let jobs: Vec<JobRecord> = stmt
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(storage)?
+            .map(|r| decode(r.map_err(storage)?))
+            .collect::<Result<_>>()?;
+        drop(stmt);
+        let mut resumed = Vec::new();
+        for mut job in jobs {
+            if job.paused && job.auto_retry_at.is_some_and(|at| at <= now) {
+                job.paused = false;
+                job.auto_retry_at = None;
+                job.next_due_at = now;
+                job.updated_at = now;
+                save_job(&tx, &job)?;
+                resumed.push(job.id);
+            }
+        }
+        tx.commit().map_err(storage)?;
+        Ok(resumed)
     }
 
     /// Replace a job's name, schedule, action and workspace, keeping its id,
@@ -284,6 +361,9 @@ impl JobStore {
         job.action = edit.action;
         job.workspace = edit.workspace;
         job.retry_policy = edit.retry_policy;
+        if edit.priority.is_some() {
+            job.priority = edit.priority;
+        }
         job.validate()?;
         job.schedule_revision = job
             .schedule_revision
@@ -652,6 +732,14 @@ impl JobStore {
                     .is_some_and(|s| sessions.contains(s))
             {
                 Some(job.next_due_at)
+            } else if job.paused
+                && capacity
+                && !job
+                    .target_session
+                    .as_ref()
+                    .is_some_and(|s| sessions.contains(s))
+            {
+                job.auto_retry_at
             } else {
                 None
             };
@@ -844,6 +932,9 @@ mod tests {
             created_at: at(-10),
             updated_at: at(-10),
             pending_input: None,
+            priority: None,
+            auto_retry_at: None,
+            auto_retry_count: 0,
         }
     }
 
@@ -1561,5 +1652,41 @@ mod tests {
                 "daemon schema index `{index}` has no EXPLAIN QUERY PLAN check"
             );
         }
+    }
+
+    #[test]
+    fn failure_pause_schedules_stepped_auto_retry_and_wakes() {
+        let mut store = JobStore::in_memory().unwrap();
+        let t0 = at(0);
+        store.create(job("loop-1", t0)).unwrap();
+
+        store.pause_for_failure("loop-1", t0, true).unwrap();
+        let j1 = store.get("loop-1").unwrap();
+        assert!(j1.paused);
+        assert_eq!(j1.auto_retry_count, 1);
+        assert_eq!(j1.auto_retry_at, Some(t0 + chrono::Duration::hours(1)));
+
+        let resumed = store
+            .due_auto_retries(t0 + chrono::Duration::hours(1))
+            .unwrap();
+        assert_eq!(resumed, vec!["loop-1"]);
+        let j2 = store.get("loop-1").unwrap();
+        assert!(!j2.paused);
+        assert_eq!(j2.auto_retry_at, None);
+        assert_eq!(j2.auto_retry_count, 1);
+
+        let t1 = t0 + chrono::Duration::hours(1);
+        store.pause_for_failure("loop-1", t1, true).unwrap();
+        let j3 = store.get("loop-1").unwrap();
+        assert_eq!(j3.auto_retry_count, 2);
+        assert_eq!(j3.auto_retry_at, Some(t1 + chrono::Duration::hours(6)));
+
+        store.pause_for_failure("loop-1", t1, false).unwrap();
+        let j4 = store.get("loop-1").unwrap();
+        assert!(j4.paused);
+        assert_eq!(j4.auto_retry_at, None);
+
+        store.clear_auto_retry("loop-1").unwrap();
+        assert_eq!(store.get("loop-1").unwrap().auto_retry_count, 0);
     }
 }

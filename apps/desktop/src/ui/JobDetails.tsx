@@ -1,79 +1,78 @@
 /**
- * Job overview dialog: a roomy two-column summary of one scheduled job — its live status, quick
- * actions (run, stop, pause/resume, edit, duplicate, delete), schedule, configuration, prompt,
- * pre-check script, health metrics, and full clickable run history.
+ * Unified two-pane loop workspace dialog: borderless live-editable prompt on the left (⌘S/Ctrl+S),
+ * instant-apply inspector on the right (active toggle, countdown, schedule presets, priority,
+ * recent runs, Run now / Stop / Fix).
  */
 
-import { Dialog } from "radix-ui";
-import { useEffect, useRef, useState } from "react";
+import { Dialog, DropdownMenu } from "radix-ui";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { projectName } from "../acp/types";
 import { runThreadKey } from "../state/fleetLoops";
 import {
-  averageRunUsage,
   cancelLoopRun,
-  isBlockedRun,
+  LOOP_PRIORITIES,
   type Loop,
+  type LoopPriority,
   loopState,
+  loopToDraft,
   nextRunText,
   pauseReason,
   runLoopNow,
+  saveLoopResult,
   scheduleInWords,
   setLoopPaused,
 } from "../state/loops";
 import { selfName, useLocalIdentity, useMachines } from "../state/machines";
-import { formatCost } from "../state/pricing";
 import { openSettings } from "../state/store";
-import { formatTokens } from "../state/thread";
 import { selectThread } from "../state/threadOpen";
 import { CopyButton } from "./CopyButton";
-import { ArrowUpRight, Clock, Copy, Folder, Pencil, Server, Shield, ShieldAlert, Trash2, X } from "./icons";
-import { History, Pause, Play, SquareStop, Terminal, Webhook } from "./iconsExtra";
-import { averageRunDuration, FULL_RUN_FORMAT, isFailedRun, RunList, RunTimelineStrip } from "./JobRuns";
-import { Callout, cx, Pill, Segments, Spinner, Tooltip } from "./primitives";
+import {
+  ArrowUpRight,
+  Check,
+  Copy,
+  Ellipsis,
+  Folder,
+  Pencil,
+  Server,
+  Shield,
+  ShieldAlert,
+  Trash2,
+  X,
+} from "./icons";
+import { Play, SquareStop, Terminal, Webhook } from "./iconsExtra";
+import { FULL_RUN_FORMAT, RunList, RunTimelineStrip } from "./JobRuns";
+import { PriorityDot } from "./LoopOrbit";
+import {
+  Callout,
+  cx,
+  Kbd,
+  MenuContent,
+  menuItem,
+  menuItemDanger,
+  menuSeparator,
+  Pill,
+  Spinner,
+  Switch,
+} from "./primitives";
+import { Select } from "./Select";
 
-type RunFilter = "all" | "failed";
+const SCHEDULE_PRESETS = [
+  { value: "*/30 * * * *", label: "Every 30 minutes" },
+  { value: "0 * * * *", label: "Every hour" },
+  { value: "0 */4 * * *", label: "Every 4 hours" },
+  { value: "0 9 * * *", label: "Daily at 09:00" },
+  { value: "0 9 * * 1-5", label: "Weekdays at 09:00" },
+  { value: "0 8 * * 1", label: "Weekly on Monday" },
+] as const;
 
-function OverviewStatusChip({ loop }: { loop: Loop }) {
-  const state = loopState(loop);
-  const base = "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 font-medium text-caption";
-  if (state === "running") {
-    return (
-      <span className={cx(base, "bg-accent/14 text-accent")}>
-        <Spinner size={10} />
-        Running
-      </span>
-    );
-  }
-  if (state === "failing") {
-    return <span className={cx(base, "bg-danger/12 text-danger")}>Needs attention</span>;
-  }
-  if (state === "paused") {
-    return <span className={cx(base, "bg-fill text-fg-muted")}>Paused</span>;
-  }
-  if (isBlockedRun(loop.runs[0])) {
-    return <span className={cx(base, "bg-warning/14 text-warning")}>Blocked</span>;
-  }
-  if (loop.schedule.kind === "manual" && loop.webhook) {
-    return (
-      <span className={cx(base, "bg-fill text-fg-muted")}>
-        <Webhook size={10} />
-        Webhook
-      </span>
-    );
-  }
+const IS_MAC = typeof navigator !== "undefined" && /mac/i.test(navigator.platform);
+const SAVE_KEY = IS_MAC ? "⌘S" : "Ctrl+S";
+
+function SettingRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <span className={cx(base, "bg-success/12 text-success")}>
-      <span aria-hidden className="size-1.5 rounded-full bg-success" />
-      Active
-    </span>
-  );
-}
-
-function ConfigRow({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="grid grid-cols-[6rem_minmax(0,1fr)] items-baseline gap-2 py-1.5 text-callout">
+    <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-2 py-1.5 text-callout">
       <dt className="text-caption text-fg-faint">{label}</dt>
-      <dd className="min-w-0 text-fg">{children}</dd>
+      <dd className="flex min-w-0 items-center text-fg">{children}</dd>
     </div>
   );
 }
@@ -87,6 +86,8 @@ export function JobDetails({
   onEdit,
   onDuplicate,
   onDelete,
+  onFix,
+  onOpenReview,
   onRunOpened,
   act,
 }: {
@@ -98,17 +99,24 @@ export function JobDetails({
   onEdit: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  onFix?: (reason: string) => void;
+  onOpenReview?: () => void;
   onRunOpened?: (runId: string) => void;
   act: (what: string, run: () => Promise<void>) => void;
 }) {
   const returnFocus = useRef<HTMLElement | null>(null);
   const runsRef = useRef<HTMLDivElement>(null);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [runFilter, setRunFilter] = useState<RunFilter>("all");
   const [highlightedRunId, setHighlightedRunId] = useState<string | null>(null);
+  const [prompt, setPrompt] = useState(loop.prompt);
+  const [savingPrompt, setSavingPrompt] = useState(false);
   const machines = useMachines((s) => s.machines);
   const local = useLocalIdentity();
   const localName = local.displayName ?? selfName();
+
+  useEffect(() => {
+    setPrompt(loop.prompt);
+  }, [loop.prompt]);
 
   useEffect(
     () => () => {
@@ -123,23 +131,60 @@ export function JobDetails({
   const latest = loop.runs[0];
   const latestThread = running ? undefined : runThreadKey(loop, latest, machines, localName);
   const next = !loop.paused && loop.schedule.kind !== "manual" ? loop.nextDueAt : undefined;
-  const timezone = "timezone" in loop.schedule ? loop.schedule.timezone : undefined;
+  const trimmedPrompt = prompt.trim();
+  const promptDirty = !loop.workflow && trimmedPrompt !== loop.prompt.trim();
 
-  const succeededCount = loop.runs.filter((run) => run.state === "succeeded").length;
-  const failedCount = loop.runs.filter(isFailedRun).length;
-  const avgDuration = averageRunDuration(loop.runs);
-  const usage = averageRunUsage(loop.runs);
-  const hasUsageStat = usage.avgCostUsd !== undefined || usage.avgTokens !== undefined;
+  const currentCron = loop.schedule.kind === "cron" ? loop.schedule.expression : null;
+  const scheduleOptions =
+    currentCron && !SCHEDULE_PRESETS.some((preset) => preset.value === currentCron)
+      ? [{ value: currentCron, label: scheduleInWords(loop.schedule) }, ...SCHEDULE_PRESETS]
+      : [...SCHEDULE_PRESETS];
 
-  const showFilter = failedCount > 0 && loop.runs.length > failedCount;
-  const effectiveFilter: RunFilter = showFilter ? runFilter : "all";
-  const visibleRuns = effectiveFilter === "failed" ? loop.runs.filter(isFailedRun) : loop.runs;
+  const savePrompt = async () => {
+    if (!promptDirty || !trimmedPrompt || savingPrompt) return;
+    setSavingPrompt(true);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        act("Prompt saved", async () => {
+          try {
+            await saveLoopResult({ ...loopToDraft(loop), prompt: trimmedPrompt }, loop.host);
+            resolve();
+          } catch (error) {
+            reject(error);
+            throw error;
+          }
+        });
+      });
+    } catch {
+      return;
+    } finally {
+      setSavingPrompt(false);
+    }
+  };
+
+  const applySchedule = (cron: string) => {
+    act("Schedule updated", async () => {
+      await saveLoopResult({ ...loopToDraft(loop), cron, manual: false, once: undefined }, loop.host);
+    });
+  };
+
+  const applyPriority = (priority: LoopPriority) => {
+    act(`Priority set to P${priority}`, async () => {
+      await saveLoopResult({ ...loopToDraft(loop), priority }, loop.host);
+    });
+  };
+
+  const toggleEnabled = (enabled: boolean) =>
+    act(enabled ? "Resumed" : "Paused", () => setLoopPaused(loop.id, !enabled, loop.host));
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+      event.preventDefault();
+      void savePrompt();
+    }
+  };
 
   const jumpToRun = (runId: string) => {
-    const targetRun = loop.runs.find((run) => run.id === runId);
-    if (effectiveFilter === "failed" && targetRun && !isFailedRun(targetRun)) {
-      setRunFilter("all");
-    }
     setHighlightedRunId(runId);
     if (highlightTimer.current) clearTimeout(highlightTimer.current);
     highlightTimer.current = setTimeout(() => setHighlightedRunId(null), 2_200);
@@ -150,17 +195,10 @@ export function JobDetails({
     });
   };
 
-  const togglePause = () =>
-    act(loop.paused ? "Resumed" : "Paused", () => setLoopPaused(loop.id, !loop.paused, loop.host));
-
-  const triggerLabel =
-    loop.schedule.kind === "manual"
-      ? loop.webhook
-        ? "Webhook or manual"
-        : "Manual only"
-      : loop.webhook
-        ? "Schedule + webhook"
-        : "Schedule";
+  const retryNote =
+    reason && loop.autoRetryAt && loop.autoRetryAt > now
+      ? `Auto-retries ${nextRunText({ ...loop, paused: false, nextDueAt: loop.autoRetryAt }, now)}`
+      : null;
 
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
@@ -168,359 +206,336 @@ export function JobDetails({
         <Dialog.Overlay className="rc-overlay fixed inset-0 z-50 bg-bg/60" />
         <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-4">
           <Dialog.Content
-            onOpenAutoFocus={() => {
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
               returnFocus.current =
                 document.activeElement instanceof HTMLElement ? document.activeElement : null;
+              (event.currentTarget as HTMLElement).focus({ preventScroll: true });
             }}
             onCloseAutoFocus={(event) => {
               event.preventDefault();
               if (document.activeElement === document.body) returnFocus.current?.focus();
             }}
-            className="elevated pointer-events-auto flex max-h-[min(780px,calc(100vh-48px))] w-[min(900px,calc(100vw-48px))] flex-col overflow-hidden"
+            onKeyDown={onKeyDown}
+            tabIndex={-1}
+            className="elevated pointer-events-auto flex max-h-[min(720px,calc(100vh-40px))] w-[min(960px,calc(100vw-32px))] flex-col overflow-hidden outline-none md:h-[min(680px,calc(100vh-40px))] md:flex-row"
           >
-            <header className="shrink-0 border-b border-border px-6 pt-5 pb-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Dialog.Title className="break-words font-semibold text-title2 text-fg">
-                      {loop.name}
-                    </Dialog.Title>
-                    <OverviewStatusChip loop={loop} />
+            <section className="flex min-h-0 min-w-0 flex-1 flex-col px-7 pt-6">
+              <div className="flex items-center gap-1.5 text-caption text-fg-faint">
+                <Folder size={12} className="shrink-0" />
+                <span className="truncate">{projectName(loop.workspace) || "Project"}</span>
+                <span aria-hidden>/</span>
+                <span className="shrink-0">Loops</span>
+              </div>
+              <Dialog.Title className="mt-2 break-words font-semibold text-[22px] leading-snug tracking-tight text-fg">
+                {loop.name}
+              </Dialog.Title>
+              <Dialog.Description className="sr-only">
+                Loop workspace for {loop.name}. {scheduleInWords(loop.schedule)}.
+              </Dialog.Description>
+
+              {loop.workflow ? (
+                <div className="mt-5 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pb-4">
+                  <div className="flex items-center gap-2 text-caption font-medium text-fg-muted">
+                    <span>Workflow</span>
+                    <span aria-hidden className="h-px flex-1 bg-border" />
                   </div>
-                  <Dialog.Description className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-callout text-fg-muted">
-                    <Tooltip label={loop.workspace || undefined}>
-                      <span className="inline-flex min-w-0 items-center gap-1.5">
-                        <Folder size={12} className="shrink-0 text-fg-faint" />
-                        <span className="truncate">{projectName(loop.workspace) || "No project"}</span>
-                      </span>
-                    </Tooltip>
-                    <span className="inline-flex shrink-0 items-center gap-1.5">
-                      <Server size={12} className="shrink-0 text-fg-faint" />
-                      <span>{machine}</span>
-                    </span>
-                    <span className="inline-flex shrink-0 items-center gap-1.5">
-                      <Clock size={12} className="shrink-0 text-fg-faint" />
-                      <span>
-                        {scheduleInWords(loop.schedule)}
-                        {timezone ? ` (${timezone})` : ""}
-                      </span>
-                    </span>
-                  </Dialog.Description>
+                  <div className="rounded-xl border border-border bg-fill-subtle p-4 font-mono text-callout text-fg">
+                    .rustcode/workflows/{loop.workflow}.js
+                  </div>
+                  {loop.args && Object.keys(loop.args).length > 0 && (
+                    <pre className="overflow-x-auto rounded-xl bg-code-bg p-3 font-mono text-caption text-fg">
+                      {JSON.stringify(loop.args, null, 2)}
+                    </pre>
+                  )}
                 </div>
+              ) : (
+                <>
+                  <div className="mt-5 flex items-center gap-2 text-caption font-medium text-fg-muted">
+                    <span>Prompt</span>
+                    <span aria-hidden className="h-px flex-1 bg-border" />
+                    {prompt && <CopyButton text={prompt} label="Copy prompt" />}
+                  </div>
+                  <textarea
+                    value={prompt}
+                    onChange={(event) => setPrompt(event.target.value)}
+                    aria-label="Loop prompt"
+                    disabled={savingPrompt || running}
+                    placeholder="Describe what this loop should check…"
+                    className="mt-2 min-h-36 flex-1 resize-none border-0 bg-transparent p-0 text-[14.5px] leading-relaxed text-fg outline-none placeholder:text-fg-faint disabled:opacity-70"
+                  />
+                  {loop.script && (
+                    <div className="mt-3 flex flex-col gap-1.5 border-t border-border pt-3">
+                      <div className="flex items-center justify-between gap-2 text-caption text-fg-muted">
+                        <span className="inline-flex items-center gap-1.5 font-medium">
+                          <Terminal size={12} />
+                          Pre-check script
+                        </span>
+                        <CopyButton text={loop.script} label="Copy script" />
+                      </div>
+                      <pre className="max-h-24 overflow-y-auto rounded-lg bg-code-bg p-3 font-mono text-caption text-fg whitespace-pre-wrap break-words">
+                        {loop.script}
+                      </pre>
+                    </div>
+                  )}
+                  <div className="mt-2 flex h-12 shrink-0 items-center gap-2 border-t border-border text-caption text-fg-faint">
+                    {promptDirty || savingPrompt ? (
+                      <>
+                        <span className="text-fg">{savingPrompt ? "Saving…" : "Unsaved prompt changes"}</span>
+                        <span className="flex-1" />
+                        <Pill size="sm" quiet disabled={savingPrompt} onClick={() => setPrompt(loop.prompt)}>
+                          Discard
+                        </Pill>
+                        <Pill
+                          size="sm"
+                          prominent
+                          disabled={savingPrompt || !trimmedPrompt}
+                          onClick={() => void savePrompt()}
+                        >
+                          Save <span className="opacity-70">{SAVE_KEY}</span>
+                        </Pill>
+                      </>
+                    ) : (
+                      <>
+                        <Check size={13} className="text-success" />
+                        <span className="text-fg-muted">Saved</span>
+                        <span aria-hidden>·</span>
+                        <span className="truncate">Settings apply right away</span>
+                        <span className="flex-1" />
+                        <Kbd>{SAVE_KEY}</Kbd>
+                        <span className="hidden sm:inline">saves prompt</span>
+                      </>
+                    )}
+                  </div>
+                </>
+              )}
+            </section>
+
+            <aside className="flex w-full shrink-0 flex-col border-t border-border bg-fill-subtle/50 md:min-h-0 md:w-[348px] md:border-t-0 md:border-l">
+              <div className="flex items-center gap-2 px-5 pt-4 pb-2">
+                <Switch
+                  checked={!loop.paused}
+                  label={`${loop.paused ? "Resume" : "Pause"} ${loop.name}`}
+                  onChange={toggleEnabled}
+                />
+                <span className="font-medium text-callout text-fg">
+                  {running ? "Running" : !loop.paused ? "Active" : reason ? "Paused" : "Off"}
+                </span>
+                <span className="flex-1" />
+                <DropdownMenu.Root modal={false}>
+                  <DropdownMenu.Trigger asChild>
+                    <button
+                      type="button"
+                      aria-label="More loop actions"
+                      className="inline-flex size-7 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg"
+                    >
+                      <Ellipsis size={14} />
+                    </button>
+                  </DropdownMenu.Trigger>
+                  <MenuContent align="end">
+                    <DropdownMenu.Item className={menuItem} onSelect={onEdit}>
+                      <Pencil size={13} className="text-fg-muted" /> Advanced settings…
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item className={menuItem} onSelect={onDuplicate}>
+                      <Copy size={13} className="text-fg-muted" /> Duplicate
+                    </DropdownMenu.Item>
+                    {latestThread && (
+                      <DropdownMenu.Item
+                        className={menuItem}
+                        onSelect={() => {
+                          if (latest) onRunOpened?.(latest.id);
+                          onClose();
+                          selectThread(latestThread);
+                        }}
+                      >
+                        <ArrowUpRight size={13} className="text-fg-muted" /> Open latest run
+                      </DropdownMenu.Item>
+                    )}
+                    <DropdownMenu.Separator className={menuSeparator} />
+                    <DropdownMenu.Item className={cx(menuItem, menuItemDanger)} onSelect={onDelete}>
+                      <Trash2 size={13} /> Delete loop
+                    </DropdownMenu.Item>
+                  </MenuContent>
+                </DropdownMenu.Root>
                 <Dialog.Close asChild>
                   <button
                     type="button"
                     aria-label="Close"
-                    className="-mt-1 -mr-2 inline-flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg"
+                    className="inline-flex size-7 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg"
                   >
                     <X size={14} />
                   </button>
                 </Dialog.Close>
               </div>
 
-              <div className="mt-4 flex flex-wrap items-center gap-2">
+              <div
+                ref={runsRef}
+                className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pt-2 pb-4"
+              >
+                <div>
+                  <div className="text-caption text-fg-faint">
+                    {running ? "Status" : reason ? "Paused by failures" : "Next run"}
+                  </div>
+                  <div className="mt-1 tabular font-semibold text-[24px] leading-tight tracking-tight text-fg">
+                    {running
+                      ? "Running now"
+                      : reason
+                        ? "Needs attention"
+                        : next !== undefined
+                          ? nextRunText(loop, now)
+                          : nextRunText(loop, now)}
+                  </div>
+                  {reason ? (
+                    <div className="mt-2">
+                      <Callout
+                        tone="danger"
+                        action={
+                          latest?.signedOut ? (
+                            <Pill
+                              size="sm"
+                              onClick={() => {
+                                onClose();
+                                openSettings("agents");
+                              }}
+                            >
+                              Sign in
+                            </Pill>
+                          ) : undefined
+                        }
+                      >
+                        {reason}
+                        {retryNote ? ` · ${retryNote}` : ""}
+                      </Callout>
+                    </div>
+                  ) : (
+                    <div className="mt-0.5 truncate text-caption text-fg-faint">
+                      {next !== undefined ? FULL_RUN_FORMAT.format(next) : scheduleInWords(loop.schedule)}
+                    </div>
+                  )}
+                </div>
+
+                <dl className="flex flex-col border-t border-border pt-2">
+                  <SettingRow label="Schedule">
+                    {loop.schedule.kind === "cron" ? (
+                      <Select
+                        label="Schedule"
+                        value={loop.schedule.expression}
+                        options={scheduleOptions}
+                        onChange={applySchedule}
+                        className="h-7 max-w-full rounded-md bg-transparent px-1.5 hover:bg-fill"
+                      />
+                    ) : (
+                      <span className="flex items-center gap-1.5 text-callout text-fg">
+                        {loop.webhook && <Webhook size={12} className="text-fg-faint" />}
+                        {scheduleInWords(loop.schedule)}
+                      </span>
+                    )}
+                  </SettingRow>
+                  <SettingRow label="Priority">
+                    <Select
+                      label="Priority"
+                      value={String(loop.priority)}
+                      options={LOOP_PRIORITIES.map((level) => ({
+                        value: String(level),
+                        label: `P${level} · ${level === 1 ? "Essential" : level === 2 ? "High" : level === 3 ? "Normal" : "Niche"}`,
+                      }))}
+                      onChange={(value) => applyPriority(Number(value) as LoopPriority)}
+                      className="h-7 max-w-full rounded-md bg-transparent px-1.5 hover:bg-fill"
+                    />
+                  </SettingRow>
+                  <SettingRow label="Agent">
+                    <span className="inline-flex min-w-0 items-center gap-1.5 truncate text-callout text-fg">
+                      <PriorityDot priority={loop.priority} />
+                      <span className="truncate">{agent || "Default harness"}</span>
+                    </span>
+                  </SettingRow>
+                  <SettingRow label="Machine">
+                    <span className="inline-flex min-w-0 items-center gap-1.5 truncate text-fg-muted">
+                      <Server size={12} className="shrink-0 text-fg-faint" />
+                      <span className="truncate">{machine}</span>
+                    </span>
+                  </SettingRow>
+                  <SettingRow label="Access">
+                    {loop.readOnly ? (
+                      <span className="inline-flex items-center gap-1.5 text-fg-muted">
+                        <Shield size={12} className="shrink-0" />
+                        Read-only
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 text-warning">
+                        <ShieldAlert size={12} className="shrink-0" />
+                        Full access
+                      </span>
+                    )}
+                  </SettingRow>
+                </dl>
+
+                <div className="flex flex-col gap-2 border-t border-border pt-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-caption text-fg-muted">
+                      Recent runs · {loop.runs.length}
+                    </span>
+                    {onOpenReview && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenReview();
+                        }}
+                        className="text-caption text-accent hover:underline"
+                      >
+                        Open Review
+                      </button>
+                    )}
+                  </div>
+                  <RunTimelineStrip runs={loop.runs} now={now} onSelectRun={jumpToRun} />
+                  <RunList
+                    runs={loop.runs.slice(0, 8)}
+                    now={now}
+                    highlightedRunId={highlightedRunId}
+                    threadOf={(run) => runThreadKey(loop, run, machines, localName)}
+                    onOpenThread={(runId) => {
+                      onRunOpened?.(runId);
+                      onClose();
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 border-t border-border px-5 py-3">
+                {reason && onFix && !latest?.signedOut && (
+                  <Pill
+                    prominent
+                    className="flex-1 justify-center"
+                    onClick={() => {
+                      onClose();
+                      onFix(reason);
+                    }}
+                  >
+                    Fix in chat
+                  </Pill>
+                )}
                 {running ? (
                   <Pill
                     danger
-                    size="sm"
+                    className="flex-1 justify-center"
                     onClick={() => act("Stopped run", () => cancelLoopRun(loop.id, loop.host))}
                   >
-                    <SquareStop size={12} />
+                    <SquareStop size={13} />
                     Stop run
                   </Pill>
                 ) : (
                   <Pill
-                    prominent
-                    size="sm"
+                    prominent={!reason}
+                    className="flex-1 justify-center"
                     onClick={() => act("Started a run", () => runLoopNow(loop.id, loop.host))}
                   >
-                    <Play size={12} />
+                    {running ? <Spinner size={12} /> : <Play size={13} />}
                     Run now
                   </Pill>
                 )}
-                {(!reason || latest?.signedOut) && (
-                  <Pill size="sm" onClick={togglePause}>
-                    {loop.paused ? <Play size={12} /> : <Pause size={12} />}
-                    {loop.paused ? "Resume" : "Pause"}
-                  </Pill>
-                )}
-                <Pill size="sm" onClick={onEdit}>
-                  <Pencil size={12} />
-                  Edit
-                </Pill>
-                <Pill size="sm" quiet onClick={onDuplicate}>
-                  <Copy size={12} />
-                  Duplicate
-                </Pill>
-                {latestThread && (
-                  <Pill
-                    size="sm"
-                    quiet
-                    onClick={() => {
-                      if (latest) onRunOpened?.(latest.id);
-                      onClose();
-                      selectThread(latestThread);
-                    }}
-                  >
-                    <ArrowUpRight size={12} />
-                    Open latest run
-                  </Pill>
-                )}
               </div>
-
-              {reason && (
-                <div className="mt-3">
-                  <Callout
-                    tone="danger"
-                    action={
-                      latest?.signedOut ? (
-                        <Pill
-                          size="sm"
-                          onClick={() => {
-                            onClose();
-                            openSettings("agents");
-                          }}
-                        >
-                          Sign in
-                        </Pill>
-                      ) : (
-                        <Pill size="sm" onClick={togglePause}>
-                          <Play size={12} />
-                          Resume
-                        </Pill>
-                      )
-                    }
-                  >
-                    {reason}
-                  </Callout>
-                </div>
-              )}
-            </header>
-
-            <div className="grid min-h-0 flex-1 grid-cols-1 divide-y divide-border overflow-y-auto min-[760px]:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] min-[760px]:divide-x min-[760px]:divide-y-0 min-[760px]:overflow-hidden">
-              <div className="flex min-h-0 flex-col gap-4 p-6 min-[760px]:overflow-y-auto">
-                <section aria-label="Next run" className="rounded-xl bg-fill-subtle p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-caption text-fg-muted">Next run</span>
-                    {loop.webhook && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-fill px-2 py-0.5 text-caption text-fg-muted">
-                        <Webhook size={10} />
-                        Webhook
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-1 font-semibold text-title3 text-fg">
-                    {running
-                      ? "Running now"
-                      : next !== undefined
-                        ? FULL_RUN_FORMAT.format(next)
-                        : nextRunText(loop, now)}
-                  </p>
-                  <p className="mt-0.5 text-caption text-fg-muted">
-                    {running
-                      ? "A run is in progress."
-                      : next !== undefined
-                        ? `Starts ${nextRunText(loop, now)} · ${scheduleInWords(loop.schedule)}`
-                        : scheduleInWords(loop.schedule)}
-                  </p>
-                </section>
-
-                <section aria-label="Prompt" className="flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-medium text-caption text-fg-muted">Prompt</h3>
-                    {loop.prompt && <CopyButton text={loop.prompt} label="Copy prompt" />}
-                  </div>
-                  <div className="max-h-48 overflow-y-auto rounded-xl bg-fill-subtle p-3 text-callout text-fg whitespace-pre-wrap break-words">
-                    {loop.prompt || <span className="text-fg-faint">No prompt configured.</span>}
-                  </div>
-                </section>
-
-                {loop.script && (
-                  <section aria-label="Pre-check script" className="flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 font-medium text-caption text-fg-muted">
-                        <Terminal size={12} />
-                        Pre-check script
-                      </span>
-                      <CopyButton text={loop.script} label="Copy script" />
-                    </div>
-                    <pre className="max-h-32 overflow-y-auto rounded-xl bg-code-bg p-3 font-mono text-caption text-fg whitespace-pre-wrap break-words">
-                      {loop.script}
-                    </pre>
-                  </section>
-                )}
-
-                <section aria-label="Configuration" className="rounded-xl bg-fill-subtle px-4 py-2">
-                  <dl className="divide-y divide-border">
-                    <ConfigRow label="Agent">
-                      <span className="break-words">{agent || "Default harness"}</span>
-                    </ConfigRow>
-                    <ConfigRow label="Project">
-                      <Tooltip label={loop.workspace || undefined}>
-                        <span className="block truncate font-mono text-caption text-fg-muted">
-                          {loop.workspace || "—"}
-                        </span>
-                      </Tooltip>
-                    </ConfigRow>
-                    <ConfigRow label="Machine">{machine}</ConfigRow>
-                    <ConfigRow label="Access">
-                      {loop.readOnly ? (
-                        <span className="inline-flex items-center gap-1.5 text-fg-muted">
-                          <Shield size={12} className="shrink-0" />
-                          Read-only
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 text-warning">
-                          <ShieldAlert size={12} className="shrink-0" />
-                          Full access
-                        </span>
-                      )}
-                    </ConfigRow>
-                    <ConfigRow label="Runs in">
-                      {loop.threadId ? "Existing thread" : "New thread each run"}
-                    </ConfigRow>
-                    <ConfigRow label="Triggers">{triggerLabel}</ConfigRow>
-                  </dl>
-                </section>
-              </div>
-
-              <div ref={runsRef} className="flex min-h-0 flex-col gap-4 p-6 min-[760px]:overflow-y-auto">
-                <section
-                  aria-label="Run statistics"
-                  className="flex flex-col gap-3 rounded-xl bg-fill-subtle p-4"
-                >
-                  <dl
-                    className={cx(
-                      "grid grid-cols-2 gap-3",
-                      hasUsageStat ? "sm:grid-cols-5" : "sm:grid-cols-4",
-                    )}
-                  >
-                    <div className="flex flex-col-reverse">
-                      <dt className="text-caption text-fg-muted">Runs</dt>
-                      <dd className="tabular font-semibold text-title2 text-fg">{loop.runs.length}</dd>
-                    </div>
-                    <div className="flex flex-col-reverse">
-                      <dt className="text-caption text-fg-muted">Succeeded</dt>
-                      <dd
-                        className={cx(
-                          "tabular font-semibold text-title2",
-                          succeededCount > 0 ? "text-success" : "text-fg",
-                        )}
-                      >
-                        {succeededCount}
-                      </dd>
-                    </div>
-                    <div className="flex flex-col-reverse">
-                      <dt className="text-caption text-fg-muted">Failed</dt>
-                      <dd
-                        className={cx(
-                          "tabular font-semibold text-title2",
-                          failedCount > 0 ? "text-danger" : "text-fg",
-                        )}
-                      >
-                        {failedCount}
-                      </dd>
-                    </div>
-                    <div className="flex flex-col-reverse">
-                      <dt className="text-caption text-fg-muted">Avg time</dt>
-                      <dd className="tabular font-semibold text-title2 text-fg">{avgDuration ?? "—"}</dd>
-                    </div>
-                    {hasUsageStat && (
-                      <Tooltip
-                        label={
-                          usage.avgCostUsd !== undefined && usage.avgTokens !== undefined
-                            ? `Average ${formatTokens(Math.round(usage.avgTokens))} tokens per run`
-                            : undefined
-                        }
-                      >
-                        <div className="flex flex-col-reverse">
-                          <dt className="text-caption text-fg-muted">
-                            {usage.avgCostUsd !== undefined ? "Avg cost" : "Avg tokens"}
-                          </dt>
-                          <dd className="tabular font-semibold text-title2 text-fg">
-                            {usage.avgCostUsd !== undefined
-                              ? formatCost(usage.avgCostUsd)
-                              : formatTokens(Math.round(usage.avgTokens ?? 0))}
-                          </dd>
-                        </div>
-                      </Tooltip>
-                    )}
-                  </dl>
-                  {loop.runs.length > 0 && (
-                    <div className="border-t border-border pt-3">
-                      <RunTimelineStrip runs={loop.runs} now={now} onSelectRun={jumpToRun} />
-                    </div>
-                  )}
-                </section>
-
-                <section aria-label="Run history" className="flex min-h-0 flex-1 flex-col gap-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="font-semibold text-body text-fg">
-                      Run history
-                      {loop.runs.length > 0 && (
-                        <span className="ml-1.5 font-normal text-caption text-fg-faint">
-                          {visibleRuns.length}
-                        </span>
-                      )}
-                    </h3>
-                    {showFilter && (
-                      <Segments
-                        label="Filter runs"
-                        value={effectiveFilter}
-                        options={[
-                          { value: "all", label: `All ${loop.runs.length}` },
-                          { value: "failed", label: `Failed ${failedCount}` },
-                        ]}
-                        onChange={setRunFilter}
-                      />
-                    )}
-                  </div>
-                  {visibleRuns.length > 0 ? (
-                    <RunList
-                      detailed
-                      runs={visibleRuns}
-                      now={now}
-                      highlightedRunId={highlightedRunId}
-                      threadOf={(run) => runThreadKey(loop, run, machines, localName)}
-                      onOpenThread={(runId) => {
-                        onRunOpened?.(runId);
-                        onClose();
-                      }}
-                    />
-                  ) : (
-                    <div className="flex flex-col items-center gap-2 rounded-xl bg-fill-subtle px-4 py-8 text-center">
-                      <span className="inline-flex size-8 items-center justify-center rounded-full bg-fill text-fg-muted">
-                        <History size={16} />
-                      </span>
-                      <p className="font-medium text-callout text-fg">No runs recorded yet</p>
-                      <p className="max-w-xs text-caption text-fg-muted">
-                        {next !== undefined
-                          ? `Scheduled for ${FULL_RUN_FORMAT.format(next)}. Use Run now to try it right away.`
-                          : "Use Run now above whenever you want to run this loop."}
-                      </p>
-                      {!running && (
-                        <div className="pt-1">
-                          <Pill
-                            size="sm"
-                            onClick={() => act("Started a run", () => runLoopNow(loop.id, loop.host))}
-                          >
-                            <Play size={12} />
-                            Run now
-                          </Pill>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </section>
-              </div>
-            </div>
-
-            <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-border px-6 py-3">
-              <Pill danger size="sm" onClick={onDelete}>
-                <Trash2 size={12} />
-                Delete
-              </Pill>
-            </footer>
+            </aside>
           </Dialog.Content>
         </div>
       </Dialog.Portal>

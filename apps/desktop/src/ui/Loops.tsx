@@ -1,15 +1,13 @@
 /**
- * Jobs (issues 3892, 3937): prompts the scheduler daemon runs once, on a schedule, manually, or
- * from a webhook, each run in a fresh thread or one chosen thread (docs/daemon.md › Loops). Reached
- * from the sidebar's Jobs row. Jobs live across the entire paired machine network: every connected
- * computer's scheduler is read and managed directly over ACP, and a hub's members remain reachable
- * too. Each job is a card with its agent, last result, schedule and next run; the card opens one
- * dialog with its run history and a link to edit the job. Jobs paused by failures lead. Review is a timeline by
- * day of failed runs and open threads, a repeated failure folded into one row.
+ * Loops: live control room for scheduled, one-off, manual, and webhook agent runs across local and
+ * paired machines. Leads with the LoopOrbit hero banner, repo sidebar with an Off bucket, search
+ * and sort, chat-first New menu, Paused + P1-P4 priority groups, unified live-edit dialog,
+ * Review Timeline/Board, and 1-click Templates.
  */
 
+import { DropdownMenu } from "radix-ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { HarnessSnapshot } from "../acp/types";
+import { type HarnessSnapshot, projectName } from "../acp/types";
 import { catalogModelTitle } from "../lib/modelNames";
 import {
   fetchFleetLoops,
@@ -22,42 +20,74 @@ import {
 import { lastAccountFor } from "../state/harnessActions";
 import { newThreadAccountOn } from "../state/logins";
 import {
+  boardReviewItems,
   deleteLoop,
   groupReview,
+  LOOP_PRIORITIES,
   type Loop,
   type LoopHubMember,
+  type LoopPriority,
   loadReviewed,
   loopNeedsAttention,
   loopState,
+  loopToDraft,
   rememberLoops,
   reviewItems,
+  saveLoopResult,
   saveReviewed,
   startScheduler,
   unreviewedCountByLoop,
   useLoopThreads,
 } from "../state/loops";
 import { machineName, selfName, useLocalIdentity, useMachines } from "../state/machines";
-import { askConfirm, errorText, loadMachineHarnesses, toast, useApp } from "../state/store";
+import { askConfirm, errorText, loadMachineHarnesses, setDraft, toast, useApp } from "../state/store";
 import { LOCAL_HOST } from "../state/threadKeys";
+import { startNewThread } from "../state/threadOpen";
 import { setThreadStatus, statusOf } from "../state/threadStatus";
-import { Plus, Repeat } from "./icons";
-import { CheckCheck } from "./iconsExtra";
+import { Clock, Folder, LayoutGrid, Plus, Search } from "./icons";
+import { CheckCheck, Pause, Webhook } from "./iconsExtra";
 import { JobCard, JobCardsSkeleton, listening } from "./JobCard";
 import { JobDetails } from "./JobDetails";
-import { JobReview } from "./JobReview";
+import { JobReview, type ReviewFilter, type ReviewLayout } from "./JobReview";
 import { showJob } from "./JobRunBar";
 import { LoopDialog } from "./LoopDialog";
+import { LoopGroupDivider, LoopOrbit } from "./LoopOrbit";
+import { EmptyLoopsOverview, LoopTemplatesView } from "./LoopTemplates";
 import { ViewHeader } from "./MainHeader";
-import { Callout, cx, Pill, Segments, Spinner } from "./primitives";
+import { Callout, cx, MenuContent, menuItem, menuSeparator, Pill, Segments, Spinner } from "./primitives";
 import { Select } from "./Select";
 import { Loading } from "./settingsKit";
 
-/** Poll quickly while a run is active; rest at 30s when idle. */
 const IDLE_REFRESH_MS = 30_000;
 const RUNNING_REFRESH_MS = 5_000;
 const ALL_MACHINES = "all";
 
-type Tab = "jobs" | "review";
+type Tab = "jobs" | "review" | "templates";
+type RepoScope = "all" | "off" | `repo:${string}`;
+type SortMode = "next" | "alpha" | "project";
+
+const NEW_LOOP_CHAT_OPTIONS = [
+  {
+    label: "On a schedule",
+    description: "Every hour, every weekday at 9…",
+    prompt: "Create a new loop that runs on a schedule to ",
+  },
+  {
+    label: "Once",
+    description: "At a time, or in 30 minutes",
+    prompt: "Create a new loop that runs once to ",
+  },
+  {
+    label: "On a webhook",
+    description: "Runs when a URL gets a POST",
+    prompt: "Create a new loop that runs on a webhook to ",
+  },
+  {
+    label: "Describe it in chat",
+    description: "An agent sets it up for you",
+    prompt: "Create a new loop to ",
+  },
+] as const;
 
 export { showJob };
 
@@ -87,7 +117,6 @@ function jobAgent(
     .join(" · ");
 }
 
-/** The local harness a job runs on when it is turned off in Settings, so the card can turn it back on. */
 function offHarnessOf(
   loop: Loop,
   harnesses: HarnessSnapshot | null,
@@ -105,6 +134,7 @@ export function Loops() {
   const remoteHarnesses = useApp((s) => s.remoteHarnesses);
   const signedOut = useApp((s) => s.signedOutLogins);
   const statusMarks = useApp((s) => s.statusMarks);
+  const projectCwd = useApp((s) => s.projectCwd);
   const machines = useMachines((s) => s.machines);
   const local = useLocalIdentity();
   const localName = local.displayName ?? selfName();
@@ -112,7 +142,12 @@ export function Loops() {
   const [byHost, setByHost] = useState<Record<string, HostLoopsState> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [scopeHost, setScopeHost] = useState<string>(ALL_MACHINES);
+  const [repoScope, setRepoScope] = useState<RepoScope>("all");
+  const [query, setQuery] = useState("");
+  const [sortMode, setSortMode] = useState<SortMode>("next");
   const [tab, setTab] = useState<Tab>("jobs");
+  const [reviewLayout, setReviewLayout] = useState<ReviewLayout>("list");
+  const [reviewFilter, setReviewFilter] = useState<ReviewFilter>("to-review");
   const [detailsKey, setDetailsKey] = useState<string | null>(null);
   const [editing, setEditing] = useState<Loop | null>(null);
   const [duplicating, setDuplicating] = useState(false);
@@ -172,7 +207,7 @@ export function Loops() {
         ? ALL_MACHINES
         : LOCAL_HOST;
 
-  const loops = useMemo(
+  const hostLoops = useMemo(
     () =>
       effectiveScope === ALL_MACHINES ? allLoops : allLoops.filter((loop) => loop.host === effectiveScope),
     [allLoops, effectiveScope],
@@ -207,7 +242,26 @@ export function Loops() {
     setDialogOpen(true);
   }, []);
 
-  /** Opened from one of a job's runs: that job's dialog, matched by key, id or name. */
+  const openChatWithPrompt = useCallback(
+    (prompt: string, workspace?: string) => {
+      startNewThread(workspace || projectCwd || undefined, LOCAL_HOST);
+      setDraft("new", prompt);
+    },
+    [projectCwd],
+  );
+
+  const fixLoopInChat = useCallback(
+    (loop: Loop, reason: string) => {
+      const prompt = [
+        `Fix my paused loop "${loop.name}" (id: ${loop.id}).`,
+        `It paused with error: ${reason}`,
+        `Inspect its configuration and recent run history, diagnose why it failed, and propose or apply the fix.`,
+      ].join("\n\n");
+      openChatWithPrompt(prompt, loop.workspace);
+    },
+    [openChatWithPrompt],
+  );
+
   const reveal = useLoopThreads((s) => s.reveal);
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -217,6 +271,7 @@ export function Loops() {
     );
     if (!match) return;
     setTab("jobs");
+    setRepoScope("all");
     if (effectiveScope !== ALL_MACHINES && effectiveScope !== match.host) setScopeHost(ALL_MACHINES);
     useLoopThreads.setState({ reveal: null });
     setDetailsKey(loopKey(match));
@@ -227,28 +282,87 @@ export function Loops() {
     );
   }, [reveal, byHost, allLoops, effectiveScope]);
 
-  const attention: Loop[] = [];
-  const upcoming: Loop[] = [];
-  const inactive: Loop[] = [];
-  for (const loop of loops) {
-    if (loopNeedsAttention(loop)) attention.push(loop);
-    else if (
-      loopState(loop) === "running" ||
-      (!loop.paused && loop.nextDueAt !== undefined) ||
-      listening(loop)
-    )
-      upcoming.push(loop);
-    else inactive.push(loop);
-  }
-  const byName = (a: Loop, b: Loop) => a.name.localeCompare(b.name);
-  attention.sort(byName);
-  upcoming.sort((a, b) => (a.nextDueAt ?? Infinity) - (b.nextDueAt ?? Infinity) || byName(a, b));
-  inactive.sort((a, b) => Number(b.paused) - Number(a.paused) || byName(a, b));
-  const groups = [
-    { title: "Needs attention", loops: attention },
-    { title: "Active", loops: upcoming },
-    { title: "Paused & inactive", loops: inactive },
-  ].filter((group) => group.loops.length > 0);
+  const repoBuckets = useMemo(() => {
+    const map = new Map<string, { label: string; count: number }>();
+    let offCount = 0;
+    for (const loop of hostLoops) {
+      const isOff = loop.paused && !loopNeedsAttention(loop);
+      if (isOff) {
+        offCount += 1;
+        continue;
+      }
+      const label = projectName(loop.workspace) || "Other";
+      const existing = map.get(label);
+      if (existing) existing.count += 1;
+      else map.set(label, { label, count: 1 });
+    }
+    const repos = [...map.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+    return { repos, offCount, activeTotal: repos.reduce((sum, r) => sum + r.count, 0) };
+  }, [hostLoops]);
+
+  const activeRepoScope: RepoScope =
+    repoScope === "all" ||
+    repoScope === "off" ||
+    repoBuckets.repos.some((repo) => `repo:${repo.label}` === repoScope)
+      ? repoScope
+      : "all";
+
+  const normalizedQuery = query.trim().toLowerCase();
+  const filteredLoops = useMemo(() => {
+    return hostLoops.filter((loop) => {
+      if (activeRepoScope === "off") {
+        if (!(loop.paused && !loopNeedsAttention(loop))) return false;
+      } else {
+        if (loop.paused && !loopNeedsAttention(loop)) return false;
+        if (
+          activeRepoScope.startsWith("repo:") &&
+          `repo:${projectName(loop.workspace) || "Other"}` !== activeRepoScope
+        ) {
+          return false;
+        }
+      }
+      if (!normalizedQuery) return true;
+      return (
+        loop.name.toLowerCase().includes(normalizedQuery) ||
+        loop.prompt.toLowerCase().includes(normalizedQuery) ||
+        (projectName(loop.workspace) ?? "").toLowerCase().includes(normalizedQuery)
+      );
+    });
+  }, [hostLoops, activeRepoScope, normalizedQuery]);
+
+  const sortLoops = useCallback(
+    (list: Loop[]) => {
+      const byName = (a: Loop, b: Loop) => a.name.localeCompare(b.name);
+      if (sortMode === "alpha") return [...list].sort(byName);
+      if (sortMode === "project") {
+        return [...list].sort(
+          (a, b) =>
+            (projectName(a.workspace) || "").localeCompare(projectName(b.workspace) || "") || byName(a, b),
+        );
+      }
+      return [...list].sort((a, b) => (a.nextDueAt ?? Infinity) - (b.nextDueAt ?? Infinity) || byName(a, b));
+    },
+    [sortMode],
+  );
+
+  const pausedLoops = useMemo(
+    () => sortLoops(filteredLoops.filter((loop) => loopNeedsAttention(loop))),
+    [filteredLoops, sortLoops],
+  );
+  const activeLoops = useMemo(
+    () =>
+      sortLoops(
+        filteredLoops.filter(
+          (loop) =>
+            !loopNeedsAttention(loop) && (loopState(loop) === "running" || !loop.paused || listening(loop)),
+        ),
+      ),
+    [filteredLoops, sortLoops],
+  );
+  const offLoops = useMemo(
+    () => (activeRepoScope === "off" ? sortLoops(filteredLoops) : []),
+    [activeRepoScope, filteredLoops, sortLoops],
+  );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: statusMarks is what statusOf reads
   const open = useMemo(() => {
@@ -256,15 +370,52 @@ export function Loops() {
     const state = useApp.getState();
     return (id: string) => listed.has(id) && statusOf(state, id) !== "done";
   }, [sessions, statusMarks]);
+
   const review = useMemo(
-    () => groupReview(reviewItems(loops, open, reviewed, now)),
-    [loops, open, reviewed, now],
+    () => groupReview(reviewItems(hostLoops, open, reviewed, now)),
+    [hostLoops, open, reviewed, now],
+  );
+  const boardItems = useMemo(
+    () => boardReviewItems(hostLoops, open, reviewed, now),
+    [hostLoops, open, reviewed, now],
   );
   const unreviewedByLoop = useMemo(() => unreviewedCountByLoop(review, loopKey), [review]);
+
+  const startOfToday = new Date(now).setHours(0, 0, 0, 0);
+  const failedToday = useMemo(
+    () =>
+      boardItems.filter((item) => item.status === "failed" && !item.reviewed && item.at >= startOfToday)
+        .length,
+    [boardItems, startOfToday],
+  );
+  const needsYouTotal = useMemo(
+    () => boardItems.filter((item) => item.status === "needs-you" && !item.reviewed).length,
+    [boardItems],
+  );
+
+  const knownProjects = useMemo(() => {
+    const set = new Set<string>();
+    if (projectCwd) set.add(projectCwd);
+    for (const loop of allLoops) {
+      if (loop.workspace) set.add(loop.workspace);
+    }
+    for (const session of sessions) {
+      if (session.cwd) set.add(session.cwd);
+    }
+    return [...set];
+  }, [projectCwd, allLoops, sessions]);
 
   const markReviewed = (runIds: readonly string[]) => {
     const next = new Set(reviewed);
     for (const id of runIds) next.add(id);
+    setReviewed(next);
+    saveReviewed(next);
+  };
+
+  const toggleReviewed = (runId: string, isReviewed: boolean) => {
+    const next = new Set(reviewed);
+    if (isReviewed) next.add(runId);
+    else next.delete(runId);
     setReviewed(next);
     saveReviewed(next);
   };
@@ -374,38 +525,55 @@ export function Loops() {
     ];
   }, [hasPeers, localName, machines]);
 
-  const showToolbar = Boolean(byHost && (hasPeers || (anyDaemonRunning && loops.length > 0)));
+  const showToolbar = Boolean(byHost && (anyDaemonRunning || hasPeers));
   const canCreate = Boolean(byHost && (anyDaemonRunning || hasPeers));
-
   const details = allLoops.find((loop) => loopKey(loop) === detailsKey);
+
+  const renderCard = (loop: Loop) => {
+    const loopHarnesses = loop.host ? (remoteHarnesses[loop.host] ?? harnesses) : harnesses;
+    return (
+      <JobCard
+        key={loopKey(loop)}
+        loop={loop}
+        now={now}
+        agent={jobAgent(loop, loopHarnesses, signedOut)}
+        unreviewedCount={unreviewedByLoop[loopKey(loop)] ?? 0}
+        offHarness={offHarnessOf(loop, harnesses)}
+        machineLabel={
+          showMachineTag || loop.machine ? loopMachineLabel(loop, machines, localName) : undefined
+        }
+        onOpen={() => setDetailsKey(loopKey(loop))}
+        onEdit={() => openJob(loop)}
+        onDuplicate={() => openJob(loop, true)}
+        onDelete={() => confirmDelete(loop)}
+        onFix={(reason) => fixLoopInChat(loop, reason)}
+        onPriorityChange={(priority: LoopPriority) =>
+          act(`Priority set to P${priority}`, async () => {
+            await saveLoopResult({ ...loopToDraft(loop), priority }, loop.host);
+          })
+        }
+        act={act}
+      />
+    );
+  };
 
   return (
     <main className="flex min-h-0 flex-1 flex-col" aria-label="Loops" data-focus-area="main">
       <ViewHeader />
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-6 pt-2 pb-8">
-          <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
-            <h1 className="font-semibold text-title tracking-tight text-fg">Loops</h1>
-            {loops.length > 0 && (
-              <p className="text-callout text-fg-muted">
-                {loops.length} {loops.length === 1 ? "loop" : "loops"} · {upcoming.length} active ·{" "}
-                {attention.length} {attention.length === 1 ? "needs" : "need"} attention
-              </p>
-            )}
-          </div>
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-6 pt-2 pb-10">
           {showToolbar && (
-            <div className="flex flex-wrap items-center gap-2 pb-1">
-              {(loops.length > 0 || tab === "review") && (
-                <Segments
-                  label="Show"
-                  value={tab}
-                  options={[
-                    { value: "jobs", label: "Loops" },
-                    { value: "review", label: review.length ? `Review ${review.length}` : "Review" },
-                  ]}
-                  onChange={setTab}
-                />
-              )}
+            <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+              <Segments
+                label="View"
+                value={tab}
+                options={[
+                  { value: "jobs", label: hostLoops.length ? `Overview ${hostLoops.length}` : "Overview" },
+                  { value: "review", label: review.length ? `Review ${review.length}` : "Review" },
+                  { value: "templates", label: "Templates" },
+                ]}
+                onChange={setTab}
+              />
               {hasPeers && (
                 <Select
                   label="Machine"
@@ -415,20 +583,98 @@ export function Loops() {
                 />
               )}
               <span className="flex-1" />
-              {tab === "review" && review.length > 0 && (
-                <Pill quiet onClick={() => markReviewed(review.flatMap((group) => group.runIds))}>
-                  <CheckCheck size={13} />
-                  Mark all reviewed
-                </Pill>
+              {tab === "jobs" && hostLoops.length > 0 && (
+                <>
+                  <div className="relative w-44 sm:w-52">
+                    <Search
+                      size={13}
+                      className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-fg-faint"
+                    />
+                    <input
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="Search loops"
+                      aria-label="Search loops"
+                      className="h-8 w-full rounded-lg border border-border bg-fill-subtle pr-3 pl-8 text-callout text-fg outline-none placeholder:text-fg-faint focus:border-accent"
+                    />
+                  </div>
+                  <Select
+                    label="Sort"
+                    value={sortMode}
+                    options={[
+                      { value: "next", label: "Next run" },
+                      { value: "alpha", label: "Loop name" },
+                      { value: "project", label: "Project" },
+                    ]}
+                    onChange={(v) => setSortMode(v as SortMode)}
+                  />
+                </>
+              )}
+              {tab === "review" && (
+                <>
+                  <Segments
+                    label="Review filter"
+                    value={reviewFilter}
+                    options={[
+                      { value: "to-review", label: "To review" },
+                      { value: "all", label: "All" },
+                    ]}
+                    onChange={setReviewFilter}
+                  />
+                  <Segments
+                    label="Review layout"
+                    value={reviewLayout}
+                    options={[
+                      { value: "list", label: "List" },
+                      { value: "board", label: "Board" },
+                    ]}
+                    onChange={setReviewLayout}
+                  />
+                  {review.length > 0 && (
+                    <Pill quiet onClick={() => markReviewed(review.flatMap((group) => group.runIds))}>
+                      <CheckCheck size={13} />
+                      Mark all
+                    </Pill>
+                  )}
+                </>
               )}
               {canCreate && (
-                <Pill prominent onClick={openNew}>
-                  <Plus size={13} />
-                  New loop
-                </Pill>
+                <DropdownMenu.Root modal={false}>
+                  <DropdownMenu.Trigger asChild>
+                    <Pill prominent>
+                      <Plus size={13} />
+                      New
+                    </Pill>
+                  </DropdownMenu.Trigger>
+                  <MenuContent align="end" className="w-64">
+                    {NEW_LOOP_CHAT_OPTIONS.map((option) => (
+                      <DropdownMenu.Item
+                        key={option.label}
+                        className={cx(menuItem, "items-start py-2")}
+                        onSelect={() => openChatWithPrompt(option.prompt)}
+                      >
+                        {option.label === "On a webhook" ? (
+                          <Webhook size={13} className="mt-0.5 shrink-0 text-fg-muted" />
+                        ) : (
+                          <Clock size={13} className="mt-0.5 shrink-0 text-fg-muted" />
+                        )}
+                        <span className="flex min-w-0 flex-col">
+                          <span className="font-medium text-callout text-fg">{option.label}</span>
+                          <span className="text-caption text-fg-faint">{option.description}</span>
+                        </span>
+                      </DropdownMenu.Item>
+                    ))}
+                    <DropdownMenu.Separator className={menuSeparator} />
+                    <DropdownMenu.Item className={menuItem} onSelect={openNew}>
+                      <Plus size={13} className="text-fg-muted" />
+                      Configure manually…
+                    </DropdownMenu.Item>
+                  </MenuContent>
+                </DropdownMenu.Root>
               )}
             </div>
           )}
+
           {!byHost ? (
             error ? (
               <Loading error={error} onRetry={() => void reload()} />
@@ -476,82 +722,168 @@ export function Loops() {
                   </Callout>
                 );
               })}
-              {loops.length === 0 ? (
-                (anyDaemonRunning || hasPeers) && (
-                  <div className="flex flex-col items-center gap-3 py-16 text-center">
-                    <span className="inline-flex size-10 items-center justify-center rounded-full bg-fill text-fg-muted">
-                      <Repeat size={18} />
-                    </span>
-                    <h2 className="font-semibold text-title3 text-fg">
-                      {effectiveScope === ALL_MACHINES
-                        ? "No loops yet"
-                        : `No loops on ${hostLabel(effectiveScope)}`}
-                    </h2>
-                    <p className="max-w-sm text-callout text-fg-muted">
-                      A loop runs a prompt once, on a schedule, manually, or from a webhook—like “every 4
-                      hours, check CI on main”—each run in a fresh thread that stays out of your thread list.
-                    </p>
-                    <Pill prominent onClick={openNew}>
-                      New loop
-                    </Pill>
-                  </div>
-                )
+
+              {tab === "templates" ? (
+                <LoopTemplatesView
+                  projects={knownProjects}
+                  host={defaultDialogHost}
+                  onCreated={(name) => {
+                    toast(`Turned on "${name}"`, "success");
+                    setTab("jobs");
+                    void reload();
+                  }}
+                  onError={(e) => toast(errorText(e), "error")}
+                />
               ) : tab === "review" ? (
                 <JobReview
-                  groups={review}
+                  items={boardItems}
+                  layout={reviewLayout}
+                  filter={reviewFilter}
                   now={now}
                   showMachine={showMachineTag}
-                  onReviewed={markReviewed}
+                  onToggleReviewed={toggleReviewed}
                   onReviewAndSettle={reviewAndSettle}
                   onEditJob={(loop) => openJob(loop)}
                 />
+              ) : hostLoops.length === 0 ? (
+                (anyDaemonRunning || hasPeers) && (
+                  <EmptyLoopsOverview
+                    projects={knownProjects}
+                    host={defaultDialogHost}
+                    onCreated={(name) => {
+                      toast(`Turned on "${name}"`, "success");
+                      void reload();
+                    }}
+                    onError={(e) => toast(errorText(e), "error")}
+                    onNewChat={() => openChatWithPrompt("Create a new loop to ")}
+                    onNewManual={openNew}
+                  />
+                )
               ) : (
-                groups.map((group) => (
-                  <section key={group.title} aria-label={group.title} className="flex flex-col gap-2 pb-3">
-                    {groups.length > 1 && (
-                      <h2
-                        className={cx(
-                          "px-1 font-medium text-caption",
-                          group.loops === attention ? "text-danger" : "text-fg-muted",
+                <div className="grid items-start gap-6 lg:grid-cols-[11rem_minmax(0,1fr)]">
+                  <nav aria-label="Projects" className="flex flex-row gap-1 overflow-x-auto lg:flex-col">
+                    <span className="hidden px-2 pb-1 font-semibold text-[11px] uppercase tracking-wider text-fg-faint lg:block">
+                      Repos
+                    </span>
+                    <Pill
+                      size="sm"
+                      quiet={activeRepoScope !== "all"}
+                      onClick={() => setRepoScope("all")}
+                      className="w-full justify-start"
+                    >
+                      <LayoutGrid size={13} className="shrink-0 text-fg-faint" />
+                      <span className="truncate">All</span>
+                      <span className="tabular ml-auto text-caption text-fg-faint">
+                        {repoBuckets.activeTotal}
+                      </span>
+                    </Pill>
+                    {repoBuckets.repos.map((repo) => {
+                      const id: RepoScope = `repo:${repo.label}`;
+                      return (
+                        <Pill
+                          key={id}
+                          size="sm"
+                          quiet={activeRepoScope !== id}
+                          onClick={() => setRepoScope(id)}
+                          className="w-full justify-start"
+                        >
+                          <Folder size={13} className="shrink-0 text-fg-faint" />
+                          <span className="truncate">{repo.label}</span>
+                          <span className="tabular ml-auto text-caption text-fg-faint">{repo.count}</span>
+                        </Pill>
+                      );
+                    })}
+                    <div aria-hidden className="my-1 hidden h-px bg-border lg:block" />
+                    <Pill
+                      size="sm"
+                      quiet={activeRepoScope !== "off"}
+                      onClick={() => setRepoScope("off")}
+                      className="w-full justify-start"
+                    >
+                      <Pause size={13} className="shrink-0 text-fg-faint" />
+                      <span className="truncate">Off</span>
+                      <span className="tabular ml-auto text-caption text-fg-faint">
+                        {repoBuckets.offCount}
+                      </span>
+                    </Pill>
+                  </nav>
+
+                  <div className="flex min-w-0 flex-col gap-3">
+                    {activeRepoScope === "off" ? (
+                      offLoops.length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-border px-4 py-8 text-center text-callout text-fg-muted">
+                          {normalizedQuery ? `No off loops match "${query}".` : "No loops are turned off."}
+                        </div>
+                      ) : (
+                        <section aria-label="Off" className="flex flex-col gap-2">
+                          <LoopGroupDivider label="Off" count={offLoops.length} tone="muted" />
+                          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                            {offLoops.map(renderCard)}
+                          </ul>
+                        </section>
+                      )
+                    ) : (
+                      <>
+                        <LoopOrbit
+                          activeLoops={activeLoops}
+                          allLoops={hostLoops}
+                          needsYou={needsYouTotal}
+                          failedToday={failedToday}
+                          now={now}
+                          onOpenReview={() => setTab("review")}
+                        />
+                        {pausedLoops.length > 0 && (
+                          <section aria-label="Paused" className="flex flex-col gap-2">
+                            <LoopGroupDivider label="Paused" count={pausedLoops.length} tone="danger" />
+                            <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                              {pausedLoops.map(renderCard)}
+                            </ul>
+                          </section>
                         )}
-                      >
-                        {group.title} · {group.loops.length}
-                      </h2>
+                        {activeLoops.length === 0 ? (
+                          <div className="rounded-xl border border-dashed border-border px-4 py-8 text-center text-callout text-fg-muted">
+                            {normalizedQuery ? `No loops match "${query}".` : "No active loops in this view."}
+                          </div>
+                        ) : (
+                          LOOP_PRIORITIES.map((priority) => {
+                            const group = activeLoops.filter((loop) => loop.priority === priority);
+                            if (!group.length) return null;
+                            return (
+                              <section
+                                key={priority}
+                                aria-label={`Priority ${priority}`}
+                                className="flex flex-col gap-2"
+                              >
+                                <LoopGroupDivider
+                                  label={`P${priority}`}
+                                  count={group.length}
+                                  tone={
+                                    priority === 1
+                                      ? "danger"
+                                      : priority === 2
+                                        ? "warning"
+                                        : priority === 3
+                                          ? "accent"
+                                          : "muted"
+                                  }
+                                />
+                                <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                                  {group.map(renderCard)}
+                                </ul>
+                              </section>
+                            );
+                          })
+                        )}
+                      </>
                     )}
-                    <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3">
-                      {group.loops.map((loop) => {
-                        const loopHarnesses = loop.host
-                          ? (remoteHarnesses[loop.host] ?? harnesses)
-                          : harnesses;
-                        return (
-                          <JobCard
-                            key={loopKey(loop)}
-                            loop={loop}
-                            now={now}
-                            agent={jobAgent(loop, loopHarnesses, signedOut)}
-                            unreviewedCount={unreviewedByLoop[loopKey(loop)] ?? 0}
-                            offHarness={offHarnessOf(loop, harnesses)}
-                            machineLabel={
-                              showMachineTag || loop.machine
-                                ? loopMachineLabel(loop, machines, localName)
-                                : undefined
-                            }
-                            onOpen={() => setDetailsKey(loopKey(loop))}
-                            onEdit={() => openJob(loop)}
-                            onDuplicate={() => openJob(loop, true)}
-                            onDelete={() => confirmDelete(loop)}
-                            act={act}
-                          />
-                        );
-                      })}
-                    </ul>
-                  </section>
-                ))
+                  </div>
+                </div>
               )}
             </>
           )}
         </div>
       </div>
+
       {details && (
         <JobDetails
           loop={details}
@@ -576,10 +908,13 @@ export function Loops() {
               setDetailsKey(null);
             })
           }
+          onFix={(reason) => fixLoopInChat(details, reason)}
+          onOpenReview={() => setTab("review")}
           onRunOpened={(runId) => markReviewed([runId])}
           act={act}
         />
       )}
+
       <LoopDialog
         open={dialogOpen}
         loop={editing}

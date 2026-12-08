@@ -245,12 +245,18 @@ login while named accounts exist.
   policy: runs missed while the computer slept coalesce into one.
 - **No overlapping runs.** The scheduler never claims a job with a run still
   active, so a run waits for the previous one to end.
-- **Three failures pause it.** When the last three settled runs all failed
-  (or ended ambiguous), the scheduler pauses the job; the page shows the last
-  error as the reason. Resuming starts counting again.
+- **Three failures pause it, with automatic retry.** When the last three settled
+  runs all failed (or ended ambiguous), the scheduler pauses the job; the page
+  shows the last error as the reason and schedules automatic retries with stepped
+  backoff (1 hour, 6 hours, then daily). Resuming manually or a succeeding run
+  resets the backoff counter.
 - **A signed-out login pauses it at once.** A run whose harness answers that
   it is not signed in fails with an error naming the login, its folder and
-  the command that signs it in, and the job pauses after that one run.
+  the command that signs it in, and the job pauses after that one run without
+  auto-retry until the user signs in.
+- **Priorities (P1–P4).** Each Loop carries a priority tier (`1` essential to
+  `4` niche, default `3`), persisted on the daemon job and editable from the
+  Loops page and unified loop dialog.
 - A run's agent turn may take 25 minutes before it is stopped.
 
 ### Director

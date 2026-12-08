@@ -58,7 +58,7 @@ pub(super) fn job_from(
     let schedule_json =
         serde_json::to_string(&schedule).map_err(|error| format!("schedule: {error}"))?;
     let action_json = serde_json::to_string(&action).map_err(|error| format!("action: {error}"))?;
-    create_job(
+    let mut job = create_job(
         id,
         &name,
         &request.workspace,
@@ -67,7 +67,9 @@ pub(super) fn job_from(
         None,
         None,
     )
-    .map_err(|error| error.message)
+    .map_err(|error| error.message)?;
+    job.priority = request.priority.map(|p| p.clamp(1, 4));
+    Ok(job)
 }
 
 /// A workflow job as the page shows it. `None` for any other job.
@@ -108,6 +110,8 @@ pub(super) fn json_with_usage(
         "readOnly": false,
         "webhook": webhook.is_some(),
         "webhookEvents": webhook_events,
+        "priority": job.priority.unwrap_or(3),
+        "autoRetryAt": job.auto_retry_at,
         "nextDueAt": (!manual).then_some(job.next_due_at),
         "createdAt": job.created_at,
         "runs": runs
