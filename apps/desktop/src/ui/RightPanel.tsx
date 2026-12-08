@@ -79,8 +79,11 @@ const KEY = "rustcode.rightPanelWidth";
 const CARD_GAP = 8;
 /** The surface the right panel's card is drawn on, whichever tab it shows: the chat card's own. */
 const CARD_SURFACE = "rc-panel-card";
-/** The element after the main card the docked panel renders into (App.tsx). */
-export const PANEL_SLOT_ID = "rc-panel-slot";
+
+import { PANEL_SLOT_ID } from "./panelSlot";
+
+export { PANEL_SLOT_ID };
+
 /**
  * A sheet is opaque: it opens over a scrim that is already blurred, and one filter never stacks on
  * another. It sits on the chat's own `bg-bg`, as the settings panel does, so a card or a picture

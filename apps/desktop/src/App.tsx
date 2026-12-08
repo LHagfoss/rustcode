@@ -39,8 +39,8 @@ import { ConnectRequests } from "./ui/ConnectRequests";
 import { Lightbox } from "./ui/Lightbox";
 import { GrantDialog } from "./ui/Links";
 import { useLoopBadges } from "./ui/LoopBadge";
+import { PANEL_SLOT_ID } from "./ui/panelSlot";
 import { cx, Pill } from "./ui/primitives";
-import { PANEL_SLOT_ID } from "./ui/RightPanel";
 import { Sidebar } from "./ui/Sidebar";
 import { Toaster } from "./ui/Toaster";
 import { WindowControls } from "./ui/WindowControls";
@@ -282,6 +282,7 @@ export function App() {
   useLoopBadges(useApp((s) => sessionsListed(s.engine)));
   useEffect(() => {
     const warm = () => {
+      void import("./ui/Transcript");
       void loadSettings();
       void loadCommandPalette();
     };

@@ -16,9 +16,9 @@ import {
 import { useScope } from "../state/settingsScope";
 import { askConfirm, errorText, request, toast } from "../state/store";
 import { ConnectorGallery } from "./Connectors";
+import { CopyButton } from "./CopyButton";
 import { HarnessIcon } from "./HarnessIcon";
 import { Blocks, ExternalLink, Github, LogOut, RefreshCw } from "./icons";
-import { CopyButton } from "./Markdown";
 import { cx, Spinner, Tooltip } from "./primitives";
 import { SettingsScopePill } from "./SettingsScope";
 import { SettingsSubpages } from "./SettingsSubpages";

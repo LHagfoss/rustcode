@@ -6,7 +6,7 @@
 // above the composer as the delegates (`ui/Links.tsx`), not in a surface of its
 // own.
 
-import { type ReactNode, useEffect, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 import { agentActive, agentElapsed, type SubagentInfo, spawnedAgentId } from "../acp/rustcode";
 import { modelName } from "../acp/types";
 import { useNow } from "../lib/useNow";
@@ -41,8 +41,9 @@ import {
 import { AgentStack } from "./AgentStack";
 import { HarnessIcon } from "./HarnessIcon";
 import { Bot, Check, ChevronDown, ChevronRight, CircleX, Minus, PanelRight, X } from "./icons";
-import { Markdown } from "./Markdown";
 import { cx, Skeleton, Spinner, Tooltip } from "./primitives";
+
+const Markdown = lazy(() => import("./Markdown").then((m) => ({ default: m.Markdown })));
 
 const EMPTY: SubagentInfo[] = [];
 const NO_STEPS: ToolItem[] = [];
@@ -595,7 +596,9 @@ export function SubagentRow({
                 failed && "text-danger",
               )}
             >
-              <Markdown text={output ?? ""} className="text-callout" />
+              <Suspense fallback={null}>
+                <Markdown text={output ?? ""} className="text-callout" />
+              </Suspense>
             </div>
           )}
         </div>

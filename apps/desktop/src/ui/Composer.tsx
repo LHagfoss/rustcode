@@ -122,7 +122,7 @@ import { LinkChip } from "./LinkChip";
 import { ModelPicker } from "./ModelPicker";
 import { useMachineMentions } from "./machineMentions";
 import { cx, noTextHelpers, Pill, Spinner, Tooltip } from "./primitives";
-import { QueuedAnnouncer } from "./QueuedMessages";
+import { QueuedAnnouncer } from "./QueuedAnnouncer";
 import { ScheduledMessages } from "./ScheduledMessages";
 import { SendLaterDialog } from "./SendLaterDialog";
 import { StopConfirmHint } from "./StopConfirmHint";

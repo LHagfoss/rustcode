@@ -36,7 +36,7 @@ export interface BundleReport {
  */
 export const DEFAULT_BUNDLE_BUDGET: BundleBudget = {
   maxEntryJsGzipBytes: 225 * 1024,
-  maxStartupJsGzipBytes: 632 * 1024,
+  maxStartupJsGzipBytes: 515 * 1024,
   maxStartupCssGzipBytes: 26 * 1024,
   forbiddenStartupPatterns: [
     /^Settings-/i,
@@ -44,6 +44,10 @@ export const DEFAULT_BUNDLE_BUDGET: BundleBudget = {
     /^LiveBackdrop-/i,
     /^CommandPalette-/i,
     /^IssueReportDialog-/i,
+    /^Markdown-/i,
+    /^Transcript-/i,
+    /^Rows-/i,
+    /^RightPanel-/i,
     /^Viz-/i,
     /mermaid/i,
     /katex/i,
@@ -51,7 +55,16 @@ export const DEFAULT_BUNDLE_BUDGET: BundleBudget = {
     /cytoscape/i,
     /^elk-/i,
   ],
-  requiredLazyChunks: ["Settings-", "SmartUIView-", "LiveBackdrop-", "CommandPalette-", "IssueReportDialog-"],
+  requiredLazyChunks: [
+    "Settings-",
+    "SmartUIView-",
+    "LiveBackdrop-",
+    "CommandPalette-",
+    "IssueReportDialog-",
+    "Markdown-",
+    "Transcript-",
+    "RightPanel-",
+  ],
   maxChunkRawBytes: 800 * 1024,
   oversizedLazyChunks: [{ prefix: "elk-", maxRawBytes: 1500 * 1024 }],
   forbiddenAssetPatterns: [/\.(?:woff|ttf)$/i],

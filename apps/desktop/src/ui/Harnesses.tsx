@@ -59,10 +59,10 @@ import {
 } from "../state/store";
 import { LOCAL_HOST } from "../state/threadKeys";
 import { HarnessCommandFields } from "./AddHarness";
+import { CopyButton } from "./CopyButton";
 import { Fold } from "./Fold";
 import { HarnessIcon } from "./HarnessIcon";
 import { Check, Minus, Plus, RefreshCw, X } from "./icons";
-import { CopyButton } from "./Markdown";
 import { cx, noTextHelpers, Skeleton, Spinner, Switch, Tooltip } from "./primitives";
 import { Action, Chip, Choice, ErrorDetails, PathText, Row, Select, type SelectOption } from "./settingsKit";
 

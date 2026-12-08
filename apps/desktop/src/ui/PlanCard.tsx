@@ -13,8 +13,8 @@ import { useNow } from "../lib/useNow";
 import { type PlanClocks, planClock, type SteerNote, steerMarks, stepElapsed } from "../state/steer";
 import { runPrompt } from "../state/store";
 import { formatDuration } from "../state/thread";
+import { CopyButton } from "./CopyButton";
 import { ChevronDown, ListChecks } from "./icons";
-import { CopyButton } from "./Markdown";
 import { cx, Pill, Tooltip } from "./primitives";
 import { SteerMark } from "./SteerMark";
 

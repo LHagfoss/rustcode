@@ -6,7 +6,7 @@ import { BrowserGrantChip } from "./BrowserGrantChip";
 // new thread centres the composer.
 
 import { Popover } from "radix-ui";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { displayPath, projectName } from "../acp/types";
 import { darkenOverlay, useBanner } from "../lib/banner";
 import { observeSize } from "../lib/resize";
@@ -28,6 +28,7 @@ import {
   runPrompt,
   seeFailure,
   setThreadStatus,
+  shortcutFor,
   statusOf,
   useApp,
   useMachineOfThread,
@@ -40,7 +41,6 @@ import { retryStalledFirstMessage, retryThread } from "../state/threadActions";
 import { LOCAL_HOST, splitThreadKey } from "../state/threadKeys";
 import { canTakeOver, moveOrTakeOver } from "../state/threadTakeover";
 import { failureHarness, turnErrorAdvice } from "../state/turnError";
-import { AttentionCard, ResolvedApprovalBar } from "./AttentionCards";
 import { OriginChip } from "./Branches";
 import { NewThreadLight, ThreadLight } from "./ChatLight";
 import { Composer } from "./Composer";
@@ -63,16 +63,23 @@ import { boundTips } from "./newThreadTips";
 import { PANEL_TOGGLE_LABEL, PanelToggle } from "./PanelToggle";
 import { ProjectMark } from "./ProjectMark";
 import { ProjectPicker, useMoveBlockedReason } from "./ProjectPicker";
+import { FIRST_ROW_PAD } from "./panelSlot";
 import { Callout, cx, Kbd, Pill, Skeleton, Spinner, surfaceCollisionPadding, Tooltip } from "./primitives";
 import { RemoteThreadIndicator } from "./RemoteThreadIndicator";
-import { ReportPanel } from "./ReportPanel";
-import { RightPanel } from "./RightPanel";
 import { RollingNumber } from "./RollingNumber";
-import { UserRow } from "./Rows";
 import { useThreadStatus } from "./Status";
 import { ThreadPortsChip } from "./ThreadPorts";
 import { ThreadTitle } from "./ThreadTitle";
-import { FIRST_ROW_PAD, Transcript } from "./Transcript";
+
+const loadTranscript = () => import("./Transcript");
+const Transcript = lazy(() => loadTranscript().then((m) => ({ default: m.Transcript })));
+const PendingUserRow = lazy(() => import("./Rows").then((m) => ({ default: m.UserRow })));
+const ReportPanel = lazy(() => import("./ReportPanel").then((m) => ({ default: m.ReportPanel })));
+const RightPanel = lazy(() => import("./RightPanel").then((m) => ({ default: m.RightPanel })));
+const AttentionCard = lazy(() => import("./AttentionCards").then((m) => ({ default: m.AttentionCard })));
+const ResolvedApprovalBar = lazy(() =>
+  import("./AttentionCards").then((m) => ({ default: m.ResolvedApprovalBar })),
+);
 
 function PlanButton({ thread }: { thread: ThreadState }) {
   if (!thread.plan.length) return null;
@@ -450,14 +457,16 @@ function PendingSetupView({ pending }: { pending: PendingSetup }) {
         className="rc-send-in mx-auto flex w-full max-w-[var(--rc-chat-content-max-width)] flex-col gap-3"
         style={{ paddingTop: FIRST_ROW_PAD + HEADER_HEIGHT }}
       >
-        <UserRow
-          item={{
-            kind: "user",
-            id: pending.id,
-            text: shown || pending.title,
-            attachments: attachments.length ? attachments : undefined,
-          }}
-        />
+        <Suspense fallback={null}>
+          <PendingUserRow
+            item={{
+              kind: "user",
+              id: pending.id,
+              text: shown || pending.title,
+              attachments: attachments.length ? attachments : undefined,
+            }}
+          />
+        </Suspense>
         {pending.failure ? (
           <Callout
             action={
@@ -640,7 +649,23 @@ export function ChatView() {
     // Nothing to wait for where motion is off: the entry is instant, so the thread may be too.
     entryTimer.current = setTimeout(() => setArrived(true), motionAllowed() ? PENDING_ENTRY_MS : 0);
   }, [pending?.id]);
+  const [findTrigger, setFindTrigger] = useState(0);
   useEffect(() => () => clearTimeout(entryTimer.current), []);
+  useEffect(() => {
+    if (selectedId) void loadTranscript();
+    setFindTrigger(0);
+  }, [selectedId]);
+  useEffect(() => {
+    if (!selectedId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (shortcutFor(e) === "find-in-thread") {
+        e.preventDefault();
+        setFindTrigger((n) => n + 1);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedId]);
   // Which thread the setup became: the one selected as the setup went. A later selection (the reader
   // picking another thread in the sidebar) ends any hold at once, so the screen never keeps a thread
   // the reader has left.
@@ -749,12 +774,15 @@ export function ChatView() {
             <PendingSetupView pending={setup} />
           ) : thread && (!isLoading(thread) || shownWhileLoading(thread)) ? (
             // Keyed: each thread gets a fresh virtualizer that starts at its end (Transcript.tsx).
-            <Transcript
-              key={thread.id}
-              thread={shownWhileLoading(thread) ?? thread}
-              bottomInset={stackHeight + 32}
-              topInset={HEADER_HEIGHT}
-            />
+            <Suspense fallback={<TranscriptSkeleton />}>
+              <Transcript
+                key={thread.id}
+                thread={shownWhileLoading(thread) ?? thread}
+                bottomInset={stackHeight + 32}
+                topInset={HEADER_HEIGHT}
+                findTrigger={findTrigger}
+              />
+            </Suspense>
           ) : isLoading(thread) ? (
             <TranscriptSkeleton />
           ) : (
@@ -828,21 +856,27 @@ export function ChatView() {
               )}
               {report && report.threadId === thread?.id && (
                 <LaneItem over>
-                  <ReportPanel text={report.text} />
+                  <Suspense fallback={null}>
+                    <ReportPanel text={report.text} />
+                  </Suspense>
                 </LaneItem>
               )}
               {ownRequest && !offline && (
                 <LaneItem over>
-                  <AttentionCard
-                    request={ownRequest}
-                    pending={thread?.permissions.filter((p) => !p.question).length ?? 1}
-                    project={thread?.cwd}
-                  />
+                  <Suspense fallback={null}>
+                    <AttentionCard
+                      request={ownRequest}
+                      pending={thread?.permissions.filter((p) => !p.question).length ?? 1}
+                      project={thread?.cwd}
+                    />
+                  </Suspense>
                 </LaneItem>
               )}
               {!ownRequest && resolved && (
                 <LaneItem over>
-                  <ResolvedApprovalBar approval={resolved} />
+                  <Suspense fallback={null}>
+                    <ResolvedApprovalBar approval={resolved} />
+                  </Suspense>
                 </LaneItem>
               )}
               {thread && (
@@ -864,8 +898,20 @@ export function ChatView() {
             </div>
           </div>
         </div>
-        <RightPanel />
+        <RightPanelHost />
       </div>
     </main>
+  );
+}
+
+function RightPanelHost() {
+  const panelOpen = useApp((s) => s.panel !== null);
+  const [loaded, setLoaded] = useState(panelOpen);
+  if (panelOpen && !loaded) setLoaded(true);
+  if (!loaded) return null;
+  return (
+    <Suspense fallback={null}>
+      <RightPanel />
+    </Suspense>
   );
 }

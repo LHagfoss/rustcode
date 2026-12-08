@@ -512,7 +512,7 @@
 28 apps/desktop/src/ui/MachinesPage.tsx
 15 apps/desktop/src/ui/MainHeader.tsx
 7 apps/desktop/src/ui/Markdown.test.ts
-50 apps/desktop/src/ui/Markdown.tsx
+49 apps/desktop/src/ui/Markdown.tsx
 30 apps/desktop/src/ui/MarkdownMedia.tsx
 9 apps/desktop/src/ui/McpAppView.tsx
 2 apps/desktop/src/ui/MergeButton.test.tsx
@@ -532,7 +532,7 @@
 20 apps/desktop/src/ui/ProjectPicker.tsx
 13 apps/desktop/src/ui/PullDiff.tsx
 20 apps/desktop/src/ui/PullRequests.tsx
-20 apps/desktop/src/ui/QueuedMessages.tsx
+18 apps/desktop/src/ui/QueuedMessages.tsx
 4 apps/desktop/src/ui/Recover.tsx
 16 apps/desktop/src/ui/RemoteAccessPage.tsx
 3 apps/desktop/src/ui/RemoteConnect.tsx
@@ -577,7 +577,7 @@
 156 apps/desktop/src/ui/Transcript.tsx
 9 apps/desktop/src/ui/TurnChanges.tsx
 27 apps/desktop/src/ui/TurnTrace.tsx
-6 apps/desktop/src/ui/Updates.tsx
+4 apps/desktop/src/ui/Updates.tsx
 4 apps/desktop/src/ui/UsagePage.test.ts
 60 apps/desktop/src/ui/UsagePage.tsx
 5 apps/desktop/src/ui/Viz.tsx

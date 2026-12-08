@@ -248,7 +248,9 @@ export function queueRows(thread: ThreadState, links: readonly Link[]): Row[] {
 const LANE_MOTION = "transition-[translate] duration-200 ease-snappy";
 
 /** The air above the transcript's first row, under the glass header. */
-export const FIRST_ROW_PAD = 20;
+import { FIRST_ROW_PAD } from "./panelSlot";
+
+export { FIRST_ROW_PAD };
 
 /**
  * How far past the live end the view rests when an earlier attempt sits below it: enough for that
@@ -307,6 +309,7 @@ export function Transcript({
   bottomInset,
   topInset = 0,
   peek = false,
+  findTrigger = 0,
 }: {
   thread: ThreadState;
   /** Room the floating composer stack takes at the foot. */
@@ -315,8 +318,12 @@ export function Transcript({
   topInset?: number;
   /** Shown beside another thread (ui/ThreadPeek.tsx): it reads, and leaves ⌘F and editing to the open thread. */
   peek?: boolean;
+  /** Monotonic counter incremented by ChatView on ⌘F so the shortcut works even before Transcript mounts. */
+  findTrigger?: number;
 }) {
-  const [find, setFind] = useState<{ query: string; index: number } | null>(null);
+  const [find, setFind] = useState<{ query: string; index: number } | null>(() =>
+    findTrigger > 0 ? { query: "", index: 0 } : null,
+  );
   const findField = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
@@ -980,6 +987,12 @@ export function Transcript({
     return rows.flatMap((row, i) => (row.item && searchable(row.item).toLowerCase().includes(q) ? [i] : []));
   }, [rows, find?.query]);
   const currentRow = find && matches.length ? matches[Math.min(find.index, matches.length - 1)] : undefined;
+
+  useEffect(() => {
+    if (peek || findTrigger === 0) return;
+    setFind((f) => f ?? { query: "", index: 0 });
+    requestAnimationFrame(() => findField.current?.select());
+  }, [peek, findTrigger]);
 
   // Find in this thread, on the key Settings › Keyboard binds to it; Esc closes it.
   useEffect(() => {

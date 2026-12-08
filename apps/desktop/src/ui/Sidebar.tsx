@@ -127,7 +127,7 @@ import { SidebarToolbar, ThreadSectionLabel } from "./SidebarToolbar";
 import { useThreadDrag } from "./sidebarDrag";
 import { SIDEBAR_RULE } from "./sidebarRowStyle";
 import { LIGHTS_INSET, TitlebarRow } from "./Titlebar";
-import { UpdateRow } from "./Updates";
+import { UpdateRow } from "./UpdateRow";
 
 const SettingsNav = lazy(() => import("./Settings").then((m) => ({ default: m.SettingsNav })));
 
