@@ -61,7 +61,7 @@ import {
   Zap,
 } from "./icons";
 import { Bug, Columns3, CornerDownLeft, Gauge, Moon, Sun } from "./iconsExtra";
-import { LayoutGroup, MotionRoot, SpringHighlight } from "./motion";
+import { LayoutGroup, MotionRoot, SPRING_POINTER, SpringHighlight } from "./motion";
 import {
   matches,
   type PaletteAction,
@@ -593,7 +593,11 @@ export function CommandPalette() {
                             )}
                           >
                             {selected && (
-                              <SpringHighlight layoutId="palette-active-row" className="rounded-lg bg-fill" />
+                              <SpringHighlight
+                                layoutId="palette-active-row"
+                                transition={SPRING_POINTER}
+                                className="rounded-lg bg-fill"
+                              />
                             )}
                             {r.kind === "thread" ? (
                               <>
