@@ -143,7 +143,7 @@ export function ThreadSectionLabel({
 }) {
   return (
     <div className={cx("flex h-7 w-full items-center gap-2 px-2", SIDEBAR_SECTION_LABEL)}>
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="min-w-0 flex-1 truncate text-fg-muted">{label}</span>
       {threads && (
         <>
           <SortMenu />

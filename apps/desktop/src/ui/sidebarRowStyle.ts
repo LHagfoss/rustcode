@@ -40,7 +40,7 @@ export const SIDEBAR_ROW_LIFTED = "shadow-1";
  */
 export function rowTitleTint(compact: boolean, lit: boolean): string {
   return compact
-    ? cx("min-w-0 flex-1 truncate text-callout", lit ? "text-fg" : "text-fg-muted group-hover:text-fg")
+    ? cx("min-w-0 flex-1 truncate text-callout", lit ? "text-fg" : "text-fg/85 group-hover:text-fg")
     : "min-w-0 flex-1 truncate text-body font-medium text-fg";
 }
 

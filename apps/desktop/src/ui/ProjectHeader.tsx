@@ -102,7 +102,7 @@ export function ProjectHeader({
         aria-expanded={open}
         aria-description={!open && containsCurrent ? "Contains the open thread" : undefined}
         className={cx(
-          "flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left font-medium text-callout text-fg/90",
+          "flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left font-semibold text-callout text-fg",
           SIDEBAR_ROW_RADIUS,
           "active:bg-fill-strong active:glass-filter",
         )}
@@ -129,7 +129,7 @@ export function ProjectHeader({
         <ChevronDown
           size={12}
           className={cx(
-            "shrink-0 text-fg-faint transition-transform duration-200 ease-snappy",
+            "shrink-0 text-fg-muted transition-transform duration-200 ease-snappy",
             !open && "-rotate-90",
           )}
         />

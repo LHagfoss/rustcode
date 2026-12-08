@@ -1283,7 +1283,7 @@ export function Sidebar() {
                                   <div
                                     key={p.key}
                                     data-project-id={p.key}
-                                    className="relative mb-0.5 last:mb-0"
+                                    className="relative mb-2 last:mb-0"
                                   >
                                     <ProjectHeader
                                       label={p.label}
@@ -1309,9 +1309,7 @@ export function Sidebar() {
                                       dragging={projectDrag.draggedId === p.key}
                                     />
                                     {/* Only delegates are indented; project threads keep the full row width. */}
-                                    <Fold open={projectOpen}>
-                                      <div className="pt-0.5">{rows(p.items, true)}</div>
-                                    </Fold>
+                                    <Fold open={projectOpen}>{rows(p.items, true)}</Fold>
                                   </div>
                                 );
                               })
