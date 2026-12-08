@@ -105,7 +105,6 @@ import {
   listedSinceOf,
   openChain,
   parentOf as parentOfThread,
-  type SubRow,
   threadCreatedAt,
   topLevel,
 } from "../state/topLevel";
@@ -114,7 +113,7 @@ import { useWaitingIds } from "../state/waiting";
 import { CustomSnooze } from "./CustomSnooze";
 import { Fold } from "./Fold";
 import { FOLDER_DROP_ATTR, overFolderDrop } from "./folderDropTarget";
-import { CornerDownRight, FolderPlus, PanelLeft, Search } from "./icons";
+import { FolderPlus, PanelLeft, Search } from "./icons";
 import { SettingsButton } from "./MainHeader";
 import { NeedsYouRow } from "./NeedsYouRow";
 import { ProjectHeader } from "./ProjectHeader";
@@ -170,36 +169,6 @@ interface Section {
   hidden?: HiddenKind;
   /** Threads, split by project when there are several, and by machine when one is paired. */
   projects?: ProjectGroup[];
-}
-
-/**
- * The open delegated thread as an indented row directly under the row of the thread that started
- * it, and the chain of delegates under it. It unfolds in with the list's fold motion and folds
- * away when the user opens another thread or goes back, instead of vanishing: the last row and
- * what hung under it are held for the fold.
- */
-function OpenChild({ row, deeper }: { row: React.ReactNode | null; deeper: React.ReactNode }) {
-  const held = useRef({ row, deeper });
-  if (row) held.current = { row, deeper };
-  return (
-    <Fold open={!!row}>
-      {held.current.row && (
-        // `rc-row-in` is the list's own arrival motion: the fold above it starts open, so the row
-        // would otherwise appear in place when the thread is opened.
-        <div className="rc-row-in relative pl-4">
-          {/* A short, fine elbow points into the delegate instead of spanning its row. */}
-          <CornerDownRight
-            aria-hidden
-            size={12}
-            strokeWidth={0.75}
-            className="pointer-events-none absolute top-2 left-0.5 text-fg-faint"
-          />
-          {held.current.row}
-          {held.current.deeper}
-        </div>
-      )}
-    </Fold>
-  );
 }
 
 const NO_MARKS: Record<string, ThreadStatus> = {};
@@ -453,24 +422,14 @@ export function Sidebar() {
     () => new Set(filtered.filter((s) => !parentOf.has(s.id)).map((s) => s.id)),
     [filtered, parentOf],
   );
-  // The open delegated thread and the threads between it and its row of its own: drawn as indented
-  // rows under the parent, and folded away when the user opens another thread or goes back.
   const chain = useMemo(() => openChain(selectedId, parentOf, topRows), [selectedId, parentOf, topRows]);
+  const openRoot = chain.at(-1)?.parent;
   // A nested thread the filter left with no drawn row above it: it keeps a row of its own rather
   // than going missing, saying which thread it belongs under.
   const orphanOpen =
     selectedId && parentOf.has(selectedId) && !chain.length && filtered.some((s) => s.id === selectedId)
       ? selectedId
       : undefined;
-  // Each open delegate by the row it hangs under. The chain is one path, so a parent has one child.
-  const subOf = useMemo(() => {
-    const map = new Map<string, SubRow>();
-    for (const sub of chain) map.set(sub.parent, sub);
-    return map;
-  }, [chain]);
-  // The last delegate drawn under each row, kept while it folds away: an unmount would skip the
-  // animation, and the session is no longer in the chain by then.
-  const lastSubs = useRef(new Map<string, SessionSummary>());
   // A parent still shows the delegates it started in another project, nested as usual.
   const kin = sessions;
   const childrenByParent = useMemo(() => {
@@ -484,22 +443,19 @@ export function Sidebar() {
     return map;
   }, [kin, parentOf]);
 
-  // The forks and side chats below a row, drawn as indented rows so they can be found again (a
-  // delegate is not drawn: it is the agent's, and shows as its parent's stack). Branches of
-  // branches and of delegates come too, and the open one is drawn by the chain. Capped to the
-  // newest few, with a "+N more" row that opens the rest.
+  // The forks, side chats and delegates below a row, drawn as indented rows so a thread that handed
+  // out work shows it without being opened. Capped to the newest few, with a "+N more" row that
+  // opens the rest; the row holding the open thread shows all, so the open one is always drawn.
   const [allBranches, setAllBranches] = useState<ReadonlySet<string>>(new Set());
-  // The open chain is drawn by itself, and a detached thread is a row of its own already.
-  const chainIds = useMemo(() => new Set([...chain.map((c) => c.id), ...detached]), [chain, detached]);
   const branchesUnder = useCallback(
     (rootId: string) =>
       branchRows(
         rootId,
         (id) => childrenByParent[id] ?? [],
-        chainIds,
-        allBranches.has(rootId) ? Number.POSITIVE_INFINITY : MAX_BRANCH_ROWS,
+        detached,
+        allBranches.has(rootId) || rootId === openRoot ? Number.POSITIVE_INFINITY : MAX_BRANCH_ROWS,
       ),
-    [childrenByParent, chainIds, allBranches],
+    [childrenByParent, detached, allBranches, openRoot],
   );
 
   // The projects whose branches a pull request could name: a thread in a worktree has one to look
@@ -840,18 +796,13 @@ export function Sidebar() {
       snoozed: !snoozedOpen,
       settled: !settledShelfOpen,
     };
-    // A row with the open delegate under it draws its chain next: ↑ ↓ and the tab stop reach the
-    // sub-rows, because the list draws them.
+    // A row's nested rows come next: ↑ ↓ and the tab stop reach them, because the list draws them.
     const toOrder = (items: SessionSummary[]): OrderRow[] => {
       const rows: OrderRow[] = [];
-      const add = (s: SessionSummary, depth: number) => {
+      for (const s of items) {
         rows.push({ id: s.id });
-        const sub = subOf.get(s.id);
-        const child = sub && depth < 8 ? byId.get(sub.id) : undefined;
-        if (child) add(child, depth + 1);
-        if (depth === 0) for (const kid of branchesUnder(s.id).rows) rows.push({ id: kid.session.id });
-      };
-      for (const s of items) add(s, 0);
+        for (const kid of branchesUnder(s.id).rows) rows.push({ id: kid.session.id });
+      }
       return rows;
     };
     return sections.map((section) =>
@@ -871,18 +822,7 @@ export function Sidebar() {
             limit: section.id === "settled" ? settledLimit : undefined,
           },
     );
-  }, [
-    branchesUnder,
-    byId,
-    folded,
-    sections,
-    settledLimit,
-    workingOpen,
-    snoozedOpen,
-    settledShelfOpen,
-    subOf,
-    layoutMode,
-  ]);
+  }, [branchesUnder, folded, sections, settledLimit, workingOpen, snoozedOpen, settledShelfOpen, layoutMode]);
   const orderIds = useMemo(() => visibleRows(order), [order]);
 
   // The row the keyboard is on: where it was left, else the open thread, else the first row. A
@@ -1103,21 +1043,6 @@ export function Sidebar() {
       oneMachine={spread.oneMachine}
     />
   );
-  // The open delegate and its descendants, each an indented row under the one above it. The last
-  // one drawn under a row is kept while it folds away (`OpenChild` holds it for the animation).
-  const openBelow = (parentId: string, depth = 0): React.ReactNode => {
-    const sub = subOf.get(parentId);
-    const current = sub ? byId.get(sub.id) : undefined;
-    if (current && sub) lastSubs.current.set(parentId, current);
-    const child = current ?? lastSubs.current.get(parentId);
-    if (!child || depth > 8) return null;
-    return (
-      <OpenChild
-        row={current ? rowFor(current, false, true) : null}
-        deeper={openBelow(child.id, depth + 1)}
-      />
-    );
-  };
   const rows = (items: SessionSummary[], inProject = false) => (
     <div className="flex flex-col gap-0.5">
       {items.map((s) => (
@@ -1132,7 +1057,6 @@ export function Sidebar() {
           ) : (
             rowFor(s, true, false, inProject)
           )}
-          {openBelow(s.id)}
           <BranchRows
             under={branchesUnder(s.id)}
             render={(kid) => rowFor(kid, false, false, inProject)}
