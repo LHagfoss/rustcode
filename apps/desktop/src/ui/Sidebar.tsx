@@ -1309,9 +1309,7 @@ export function Sidebar() {
                                       dragging={projectDrag.draggedId === p.key}
                                     />
                                     {/* Only delegates are indented; project threads keep the full row width. */}
-                                    <Fold open={projectOpen}>
-                                      {rows(p.items, true)}
-                                    </Fold>
+                                    <Fold open={projectOpen}>{rows(p.items, true)}</Fold>
                                   </div>
                                 );
                               })
