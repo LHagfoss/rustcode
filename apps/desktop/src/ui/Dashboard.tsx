@@ -20,7 +20,7 @@ export function Dashboard() {
   const version = useUpdates((s) => s.info?.current ?? s.version ?? APP_VERSION);
   useEffect(() => () => setWidgetsEditing(false), []);
   return (
-    <main className="flex min-h-0 flex-1 flex-col bg-bg" aria-label="Dashboard" data-focus-area="main">
+    <main className="flex min-h-0 flex-1 flex-col" aria-label="Dashboard" data-focus-area="main">
       <ViewHeader />
       <div className="flex min-h-0 flex-1 flex-col px-6 pt-2 pb-6">
         <div className="mx-auto flex min-h-0 w-full max-w-[1400px] flex-1 flex-col gap-3">

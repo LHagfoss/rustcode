@@ -390,7 +390,7 @@ export function MachinesView() {
   );
 
   return (
-    <main className="flex min-h-0 flex-1 flex-col bg-bg" aria-label="Machines" data-focus-area="main">
+    <main className="flex min-h-0 flex-1 flex-col" aria-label="Machines" data-focus-area="main">
       <ViewHeader />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-6 pt-2 pb-8">

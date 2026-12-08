@@ -412,6 +412,21 @@ describe("design system", () => {
     }
   });
 
+  test("only the main card's fill lies between the main pane and the window material", () => {
+    const css = readFileSync(join(SRC, "index.css"), "utf8");
+    const app = readFileSync(join(SRC, "App.tsx"), "utf8");
+    const sidebar = readFileSync(join(SRC, "ui/Sidebar.tsx"), "utf8");
+    const start = css.indexOf(".rc-main-panel {");
+    const panel = css.slice(start, css.indexOf("}", start));
+    expect(panel).toContain("0 0 0 100vmax var(--rc-sidebar-bg)");
+    const shell = app.split("\n").find((line) => line.includes("<div data-tauri-drag-region"));
+    expect(shell).toBeDefined();
+    expect(shell).not.toMatch(/\bbg-/);
+    expect(sidebar).not.toContain("bg-sidebar-glass");
+    for (const view of files(join(SRC, "ui")))
+      expect(readFileSync(view, "utf8"), relative(SRC, view)).not.toMatch(/flex-1 flex-col bg-bg\b/);
+  });
+
   test("Windows and Linux keep the glass, and only macOS and Windows have a window material", () => {
     const css = readFileSync(join(SRC, "index.css"), "utf8");
     // The solid fallback is Reduce transparency's alone: Windows (WebView2) blurs like macOS, and
