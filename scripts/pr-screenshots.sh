@@ -17,10 +17,11 @@ remote="$(git remote get-url origin)"
 store="$(mktemp -d "${TMPDIR:-/tmp}/pr-screenshots.XXXXXX")"
 trap 'rm -rf "$store"' EXIT
 
-if ! git clone -q --depth 1 --branch ui-screenshots "$remote" "$store" 2>/dev/null; then
-  git init -q "$store"
-  git -C "$store" checkout -q --orphan ui-screenshots
-  git -C "$store" remote add origin "$remote"
+ref="refs/screenshots/ui"
+git init -q "$store"
+git -C "$store" remote add origin "$remote"
+if git -C "$store" fetch -q --depth 1 origin "$ref" 2>/dev/null; then
+  git -C "$store" checkout -q --detach FETCH_HEAD
 fi
 
 folder="pr-$pr/manual"
@@ -29,9 +30,10 @@ cp "$@" "$store/$folder/"
 git -C "$store" add -A
 git -C "$store" commit -q -m "screenshots for #$pr"
 for attempt in 1 2 3 4 5; do
-  git -C "$store" push -q origin HEAD:ui-screenshots && break
-  [ "$attempt" -eq 5 ] && { echo "push to ui-screenshots failed" >&2; exit 1; }
-  git -C "$store" pull -q --rebase origin ui-screenshots
+  git -C "$store" push -q origin "HEAD:$ref" && break
+  [ "$attempt" -eq 5 ] && { echo "push to $ref failed" >&2; exit 1; }
+  git -C "$store" fetch -q --depth 1 origin "$ref"
+  git -C "$store" rebase -q FETCH_HEAD
 done
 
 sha="$(git -C "$store" rev-parse HEAD)"
