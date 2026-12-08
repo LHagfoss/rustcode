@@ -261,6 +261,10 @@ impl ScheduleSpec {
     }
 }
 
+fn is_zero_u8(value: &u8) -> bool {
+    *value == 0
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JobRecord {
     pub id: String,
@@ -279,6 +283,15 @@ pub struct JobRecord {
     /// onto that run when it is claimed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_input: Option<String>,
+    /// Priority tier (1..=4, default 3) shown on the Loops page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<u8>,
+    /// When a failure-paused loop will automatically try again (1h, 6h, then daily).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_retry_at: Option<DateTime<Utc>>,
+    /// Number of consecutive failure-pause auto-retries scheduled since the last success or manual resume.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub auto_retry_count: u8,
 }
 
 impl JobRecord {

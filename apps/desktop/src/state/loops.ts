@@ -64,12 +64,40 @@ export interface LoopRun {
   workflowStatus?: string;
 }
 
+export type LoopPriority = 1 | 2 | 3 | 4;
+export const LOOP_PRIORITIES: readonly LoopPriority[] = [1, 2, 3, 4];
+export const DEFAULT_LOOP_PRIORITY: LoopPriority = 3;
+
+export function normalizePriority(value: unknown): LoopPriority {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const rounded = Math.round(value);
+    if (rounded <= 1) return 1;
+    if (rounded === 2) return 2;
+    if (rounded === 3) return 3;
+    return 4;
+  }
+  return DEFAULT_LOOP_PRIORITY;
+}
+
+export interface PausedLoopSummary {
+  key: string;
+  id: string;
+  host: string;
+  name: string;
+  reason: string;
+  signedOut: boolean;
+}
+
 export interface Loop {
   id: string;
   /** The machine whose scheduler owns this job (`""` for this computer, else a paired machine id). */
   host: string;
   name: string;
   paused: boolean;
+  /** Priority tier (P1 essential to P4 niche, default P3). */
+  priority: LoopPriority;
+  /** When a failure-paused loop will automatically retry (1h, 6h, then daily). */
+  autoRetryAt?: number;
   schedule: LoopSchedule;
   workspace: string;
   prompt: string;
@@ -211,6 +239,8 @@ function loopOf(value: Json, host = LOCAL_HOST): Loop | null {
     host,
     name: str(raw.name) || id,
     paused: bool(raw.paused) ?? false,
+    priority: normalizePriority(raw.priority),
+    autoRetryAt: time(raw.autoRetryAt),
     schedule: scheduleOf(raw.schedule),
     workspace: str(raw.workspace) ?? "",
     prompt: str(raw.prompt) ?? "",
@@ -779,6 +809,66 @@ export function reviewItems(
   return items.sort((a, b) => at(b) - at(a));
 }
 
+export type BoardItemStatus = "needs-you" | "running" | "done" | "failed";
+
+export interface BoardReviewItem {
+  id: string;
+  loop: Loop;
+  run: LoopRun;
+  status: BoardItemStatus;
+  at: number;
+  reviewed: boolean;
+}
+
+/** All loop runs in the last week mapped to Cloudroom-style Review statuses (Needs you, Running, Done, Failed). */
+export function boardReviewItems(
+  loops: readonly Loop[],
+  isOpen: (threadId: string) => boolean,
+  reviewed: ReadonlySet<string>,
+  now = Date.now(),
+): BoardReviewItem[] {
+  const since = now - REVIEW_DAYS * DAY;
+  const items: BoardReviewItem[] = [];
+  for (const loop of loops) {
+    for (const run of loop.runs) {
+      const at = run.finishedAt ?? run.startedAt ?? run.scheduledAt;
+      if (at < since) continue;
+      if (run.state === "cancelled" && run.skipped) continue;
+      let status: BoardItemStatus;
+      if (isActive(run)) {
+        status = "running";
+      } else if (isFailure(run)) {
+        status = "failed";
+      } else if (isBlockedRun(run)) {
+        status = "needs-you";
+      } else if (
+        run.state === "succeeded" &&
+        run.outcome !== "clear" &&
+        !run.quiet &&
+        !run.silent &&
+        run.threadId &&
+        !run.machine &&
+        isOpen(threadKey(loop.host ?? LOCAL_HOST, run.threadId))
+      ) {
+        status = "needs-you";
+      } else if (run.state === "succeeded") {
+        status = "done";
+      } else {
+        continue;
+      }
+      items.push({
+        id: `${loop.host ?? LOCAL_HOST}/${loop.id}/${run.id}`,
+        loop,
+        run,
+        status,
+        at,
+        reviewed: reviewed.has(run.id),
+      });
+    }
+  }
+  return items.sort((a, b) => b.at - a.at);
+}
+
 /** Review items that say the same thing: one job's failures with one error, or its open threads. */
 export interface ReviewGroup {
   /** The newest of them, which the row shows and opens. */
@@ -885,6 +975,56 @@ export interface LoopDraft {
   workflow?: string;
   /** The workflow's args as typed: a JSON object, or blank for none. */
   args?: string;
+  /** Priority tier (P1..P4). */
+  priority?: LoopPriority;
+}
+
+/** Convert an existing `Loop` into a `LoopDraft` for instant-apply edits (prompt, schedule, priority). */
+export function loopToDraft(loop: Loop): LoopDraft {
+  const schedule = loop.schedule;
+  let cron = "0 */4 * * *";
+  let timezone: string | undefined;
+  let once: Date | undefined;
+  let manual = false;
+  if (schedule.kind === "cron") {
+    cron = schedule.expression;
+    timezone = schedule.timezone;
+  } else if (schedule.kind === "daily") {
+    cron = `${schedule.minute} ${schedule.hour} * * *`;
+    timezone = schedule.timezone;
+  } else if (schedule.kind === "monthly") {
+    cron = `${schedule.minute} ${schedule.hour} ${schedule.day} * *`;
+    timezone = schedule.timezone;
+  } else if (schedule.kind === "once") {
+    const parsed = Date.parse(schedule.at);
+    if (Number.isFinite(parsed)) once = new Date(parsed);
+  } else if (schedule.kind === "manual") {
+    manual = true;
+  }
+  return {
+    id: loop.id,
+    name: loop.name,
+    workspace: loop.workspace,
+    prompt: loop.prompt,
+    cron,
+    timezone,
+    once,
+    manual,
+    harness: loop.harness,
+    account: loop.account,
+    model: loop.model,
+    effort: loop.effort,
+    readOnly: loop.readOnly,
+    threadId: loop.threadId,
+    script: loop.script,
+    director: loop.director,
+    webhook: loop.webhook,
+    webhookEvents: loop.webhookEvents?.join(", "),
+    machine: loop.machine,
+    workflow: loop.workflow,
+    args: loop.args ? JSON.stringify(loop.args) : undefined,
+    priority: loop.priority,
+  };
 }
 
 /** A loop's webhook as saving it answers, once, when its secret is new. */
@@ -940,6 +1080,7 @@ export function saveParams(draft: LoopDraft, timezone = draft.timezone ?? userTi
     readOnly: draft.readOnly,
   };
   if (draft.id) params.id = draft.id;
+  if (draft.priority !== undefined) params.priority = normalizePriority(draft.priority);
   if (draft.webhook) params.webhook = true;
   if (draft.webhook && draft.rotateWebhook) params.rotateWebhook = true;
   if (draft.webhook) params.webhookEvents = webhookEventList(draft.webhookEvents);
@@ -1031,12 +1172,15 @@ export const useLoopThreads = create<{
   runs: Record<string, true>;
   /** The job id (or `host/id` for a remote job) each run's thread belongs to, so a run thread can lead back to its job. */
   loopOf: Record<string, string>;
+  /** Failure-paused loops across connected hosts, for the sidebar paused indicator. */
+  pausedLoops: PausedLoopSummary[];
   /** The job the Jobs view opens on: shown expanded, once. */
   reveal: string | null;
 }>(() => ({
   byThread: {},
   runs: {},
   loopOf: {},
+  pausedLoops: [],
   reveal: null,
 }));
 
@@ -1114,16 +1258,30 @@ export function loopIdsByThread(
   return byThread;
 }
 
-/** Keep the sidebar's Loop badges in step with a list the page or a refresh read. */
+/** Keep the sidebar's Loop badges and paused indicator in step with a list the page or a refresh read. */
 export function rememberLoops(
   snapshot: LoopsSnapshot | readonly Loop[],
   resolveRunThread: RunThreadResolver = defaultRunThread,
 ): void {
   const loops = "loops" in snapshot ? snapshot.loops : snapshot;
+  const pausedLoops: PausedLoopSummary[] = [];
+  for (const loop of loops) {
+    const reason = pauseReason(loop);
+    if (!reason) continue;
+    pausedLoops.push({
+      key: loop.host ? `${loop.host}/${loop.id}` : loop.id,
+      id: loop.id,
+      host: loop.host,
+      name: loop.name,
+      reason,
+      signedOut: Boolean(loop.runs[0]?.signedOut),
+    });
+  }
   useLoopThreads.setState({
     byThread: loopThreadNames(loops, resolveRunThread),
     runs: loopRunThreads(loops, resolveRunThread),
     loopOf: loopIdsByThread(loops, resolveRunThread),
+    pausedLoops,
   });
 }
 

@@ -150,6 +150,7 @@ impl Scheduler {
             let now = self.clock.now();
             let deadline = {
                 let mut store = self.store.lock().unwrap();
+                store.due_auto_retries(now)?;
                 let mut reserved = sessions.clone();
                 let claims = store.claim_due_matching(
                     now,
@@ -248,18 +249,22 @@ impl Scheduler {
     }
 
     fn settle(&self, run: &JobRunRecord, outcome: RunOutcome) -> Result<()> {
+        let succeeded = matches!(outcome, RunOutcome::Succeeded { .. });
         let result = self.settle_outcome(run, outcome);
         if result.is_ok() {
-            self.pause_failing_loop(&run.job_id);
+            if succeeded {
+                let _ = self.store.lock().unwrap().clear_auto_retry(&run.job_id);
+            } else {
+                self.pause_failing_loop(&run.job_id);
+            }
         }
         result
     }
 
     /// A Loop whose last [`LOOP_FAILURE_LIMIT`] runs all failed is paused, so
     /// a broken prompt or harness stops spending runs until the user looks.
-    /// A run on a signed-out login pauses it at once: every run fails the same
-    /// way until the user signs in, and the run's error says which login.
-    /// The failed runs stay in its history and say why.
+    /// A run on a signed-out login pauses it at once without auto-retry; other
+    /// failure pauses automatically retry after 1h, 6h, then daily.
     fn pause_failing_loop(&self, job_id: &str) {
         let mut store = self.store.lock().unwrap();
         let Ok(job) = store.get(job_id) else {
@@ -273,11 +278,14 @@ impl Scheduler {
         {
             return;
         }
-        let failing = store.last_run_signed_out(job_id).unwrap_or(false)
+        let signed_out = store.last_run_signed_out(job_id).unwrap_or(false);
+        let failing = signed_out
             || store
                 .failed_in_a_row(job_id, super::model::LOOP_FAILURE_LIMIT)
                 .unwrap_or(false);
-        if failing && let Err(error) = store.set_paused(job_id, true, self.clock.now()) {
+        if failing
+            && let Err(error) = store.pause_for_failure(job_id, self.clock.now(), !signed_out)
+        {
             crate::dbg_log!("[daemon] could not pause failing loop {job_id}: {error}");
         }
     }
@@ -478,6 +486,9 @@ mod tests {
             created_at: at(-10),
             updated_at: at(-10),
             pending_input: None,
+            priority: None,
+            auto_retry_at: None,
+            auto_retry_count: 0,
         }
     }
 

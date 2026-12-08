@@ -18,13 +18,13 @@ test("opens the Dashboard with activity and pull requests", async ({ page }) => 
   await expect(page.getByRole("region", { name: "Pull requests" })).toBeVisible();
 });
 
-test("opens Loops with the loops that need attention", async ({ page }) => {
+test("opens Loops with the Orbit hero, paused group, and priority groups", async ({ page }) => {
   await sidebar(page)
     .getByRole("button", { name: /^Loops/ })
     .click();
-  await expect(page.getByRole("heading", { name: "Loops", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Needs attention" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Active" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Loops at a glance" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Paused" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Priority 1" })).toBeVisible();
 });
 
 test("answers a question from Needs you", async ({ page }) => {

@@ -152,6 +152,9 @@ fn list_and_history_are_compact_and_bounded() {
             created_at: due,
             updated_at: due,
             pending_input: None,
+            priority: None,
+            auto_retry_at: None,
+            auto_retry_count: 0,
         })
         .collect();
     let (list_client, _) = client(DaemonResponse::Jobs { jobs });

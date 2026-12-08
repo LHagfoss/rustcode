@@ -109,6 +109,9 @@ pub(crate) struct LoopsSaveRequest {
     /// then that machine's folder, and the Loop takes no script.
     #[serde(default)]
     pub machine: Option<String>,
+    /// Priority tier (1..=4, default 3).
+    #[serde(default)]
+    pub priority: Option<u8>,
 }
 
 fn read_only_default() -> bool {
@@ -283,6 +286,8 @@ pub(crate) fn loop_json_with_usage(
         "webhook": webhook.is_some(),
         "webhookEvents": webhook_events,
         "machine": machine,
+        "priority": job.priority.unwrap_or(3),
+        "autoRetryAt": job.auto_retry_at,
         // A Loop run only by hand or by its webhook is never due.
         "nextDueAt": (!manual).then_some(job.next_due_at),
         "createdAt": job.created_at,
@@ -542,7 +547,7 @@ pub(crate) fn job_from(
     let schedule_json =
         serde_json::to_string(&schedule).map_err(|error| format!("schedule: {error}"))?;
     let action_json = serde_json::to_string(&action).map_err(|error| format!("action: {error}"))?;
-    create_job(
+    let mut job = create_job(
         id,
         &name,
         &request.workspace,
@@ -551,7 +556,9 @@ pub(crate) fn job_from(
         None,
         None,
     )
-    .map_err(|error| error.message)
+    .map_err(|error| error.message)?;
+    job.priority = request.priority.map(|p| p.clamp(1, 4));
+    Ok(job)
 }
 
 pub(crate) async fn save(request: LoopsSaveRequest) -> Result<Value, String> {
@@ -850,6 +857,7 @@ pub(crate) async fn patch(
             webhook_events: old_webhook_events,
             rotate_webhook: false,
             machine: old_machine,
+            priority: existing.priority,
         };
         save_with(&client, request).await?;
     }
@@ -944,6 +952,7 @@ mod tests {
             webhook_events: Vec::new(),
             rotate_webhook: false,
             machine: None,
+            priority: None,
         }
     }
 

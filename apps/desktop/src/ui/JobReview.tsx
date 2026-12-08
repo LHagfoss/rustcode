@@ -1,66 +1,121 @@
 /**
- * The Jobs page's Review tab: what jobs did on their own that the user has not looked at, as one
- * timeline by day. A job that failed the same way again and again is one row with a count; a row
- * opens its run's thread, and its check marks it reviewed.
+ * The Loops page's Review tab: what loops did on their own in the last 7 days, shown as a
+ * day-grouped Timeline list or a 4-column Kanban Board (Needs you, Running, Done, Failed),
+ * with a To review / All filter and visible "Looks good" toggle on every item.
  */
 
 import { loopMachineLabel, runThreadKey } from "../state/fleetLoops";
-import { type Loop, REVIEW_DAYS, type ReviewGroup, reviewAt, reviewDayLabel } from "../state/loops";
+import {
+  type BoardItemStatus,
+  type BoardReviewItem,
+  type Loop,
+  REVIEW_DAYS,
+  reviewDayLabel,
+} from "../state/loops";
 import { selfName, useLocalIdentity, useMachines } from "../state/machines";
 import { useApp } from "../state/store";
 import { selectThread } from "../state/threadOpen";
 import { Check, Pencil } from "./icons";
 import { Archive } from "./iconsExtra";
-import { cx, Tooltip } from "./primitives";
+import { runText } from "./JobRuns";
+import { cx, Pill, Spinner, Tooltip } from "./primitives";
+
+export type ReviewLayout = "list" | "board";
+export type ReviewFilter = "to-review" | "all";
 
 const TIME = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hour12: false });
 
-function ReviewRow({
-  group,
+const STATUS_META: Record<BoardItemStatus, { label: string; dot: string; text: string }> = {
+  "needs-you": { label: "Needs you", dot: "bg-warning", text: "text-warning" },
+  running: { label: "Running", dot: "bg-accent", text: "text-accent" },
+  done: { label: "Done", dot: "bg-success", text: "text-success" },
+  failed: { label: "Failed", dot: "bg-danger", text: "text-danger" },
+};
+
+const BOARD_COLUMNS: readonly BoardItemStatus[] = ["needs-you", "running", "done", "failed"];
+
+function itemSummary(item: BoardReviewItem, threadTitle?: string): string {
+  if (item.status === "failed") return item.run.error ?? "Run failed";
+  if (item.status === "running") return "Running…";
+  if (item.status === "needs-you") {
+    return item.run.verdict ?? threadTitle ?? "Finished, and left its thread open for you";
+  }
+  return item.run.verdict ?? runText(item.run);
+}
+
+function ReviewedButton({
+  item,
+  onToggle,
+}: {
+  item: BoardReviewItem;
+  onToggle: (runId: string, reviewed: boolean) => void;
+}) {
+  if (item.status === "running") return null;
+  return (
+    <Pill
+      size="sm"
+      quiet={!item.reviewed}
+      onClick={(event) => {
+        event.stopPropagation();
+        onToggle(item.run.id, !item.reviewed);
+      }}
+      className={cx("shrink-0", item.reviewed && "text-success")}
+    >
+      <Check size={12} />
+      {item.reviewed ? "Reviewed" : "Looks good"}
+    </Pill>
+  );
+}
+
+function ReviewTimelineRow({
+  item,
   showMachine,
-  onReviewed,
+  onToggleReviewed,
   onReviewAndSettle,
   onEditJob,
 }: {
-  group: ReviewGroup;
+  item: BoardReviewItem;
   showMachine: boolean;
-  onReviewed: (runIds: string[]) => void;
+  onToggleReviewed: (runId: string, reviewed: boolean) => void;
   onReviewAndSettle?: (runIds: string[], threadId?: string) => void;
   onEditJob?: (loop: Loop) => void;
 }) {
-  const { loop, run, kind } = group.item;
   const machines = useMachines((s) => s.machines);
   const local = useLocalIdentity();
   const localName = local.displayName ?? selfName();
-  const threadId = runThreadKey(loop, run, machines, localName);
-  const machineLabel = showMachine || loop.machine ? loopMachineLabel(loop, machines, localName) : null;
+  const threadId = runThreadKey(item.loop, item.run, machines, localName);
+  const machineLabel =
+    showMachine || item.loop.machine ? loopMachineLabel(item.loop, machines, localName) : null;
   const title = useApp((s) =>
     threadId ? s.sessions.find((session) => session.id === threadId)?.title : undefined,
   );
-  const failed = kind === "failed";
-  const blocked = kind === "blocked";
-  const dotClass = failed ? "bg-danger" : blocked ? "bg-warning" : "bg-accent";
-  const text = failed
-    ? (run.error ?? "Run failed")
-    : blocked
-      ? (run.verdict ?? "Blocked")
-      : (run.verdict ?? title ?? "Finished, and left its thread open for you");
-  const count = group.runIds.length;
+  const meta = STATUS_META[item.status];
+  const text = itemSummary(item, title);
   const openRun = () => {
     if (!threadId) return;
-    onReviewed(group.runIds);
+    if (!item.reviewed) onToggleReviewed(item.run.id, true);
     selectThread(threadId);
   };
+
   return (
-    <li className="group/row relative grid grid-cols-[3rem_1rem_minmax(0,1fr)_auto] items-start gap-x-2 rounded-md py-2 pr-1 hover:bg-fill-subtle">
+    <li
+      className={cx(
+        "group/row relative grid grid-cols-[3.2rem_1rem_minmax(0,1fr)_auto] items-start gap-x-2 rounded-lg py-2 pr-2 hover:bg-fill-subtle",
+        item.reviewed && "opacity-60",
+      )}
+    >
       <time
-        dateTime={new Date(reviewAt(group.item)).toISOString()}
-        className="tabular pt-0.5 text-right text-caption text-fg-faint"
+        dateTime={new Date(item.at).toISOString()}
+        className="tabular pt-0.5 text-right font-mono text-caption text-fg-faint"
       >
-        {TIME.format(reviewAt(group.item))}
+        {TIME.format(item.at)}
       </time>
-      <span className="flex justify-center pt-[7px]">
-        <span aria-hidden className={cx("size-1.5 rounded-full", dotClass)} />
+      <span className="flex justify-center pt-[6px]">
+        {item.status === "running" ? (
+          <Spinner size={10} />
+        ) : (
+          <span aria-hidden className={cx("size-2 rounded-full", meta.dot)} />
+        )}
       </span>
       <div className="flex min-w-0 flex-col gap-0.5">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -68,119 +123,226 @@ function ReviewRow({
             <button
               type="button"
               onClick={openRun}
-              className="truncate text-left font-medium text-callout text-fg after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-1 focus-visible:after:ring-accent"
+              className="truncate text-left font-medium text-callout text-fg after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-1 focus-visible:after:ring-accent"
             >
-              {loop.name}
+              {item.loop.name}
             </button>
           ) : (
-            <span className="truncate font-medium text-callout text-fg">{loop.name}</span>
+            <span className="truncate font-medium text-callout text-fg">{item.loop.name}</span>
           )}
-          {failed && (
-            <span className="inline-flex shrink-0 items-center rounded-full bg-danger/12 px-1.5 py-0.2 font-medium text-[11px] text-danger">
-              Failed
-            </span>
-          )}
-          {blocked && (
-            <span className="inline-flex shrink-0 items-center rounded-full bg-warning/14 px-1.5 py-0.2 font-medium text-[11px] text-warning">
-              Blocked
-            </span>
-          )}
+          <span className={cx("shrink-0 text-caption font-medium", meta.text)}>{meta.label}</span>
           {machineLabel && <span className="shrink-0 text-caption text-fg-faint">{machineLabel}</span>}
         </div>
         <p
           className={cx(
             "line-clamp-2 text-caption",
-            failed ? "text-danger" : blocked ? "text-warning" : "text-fg-muted",
+            item.status === "failed"
+              ? "text-danger"
+              : item.status === "needs-you"
+                ? "text-fg-muted"
+                : "text-fg-faint",
           )}
         >
           {text}
-          {count > 1 && <span className="text-fg-faint"> · {count} runs</span>}
         </p>
       </div>
-      <div className="relative z-10 flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100">
-        {(failed || blocked) && onEditJob && (
+      <div className="relative z-10 flex shrink-0 items-center gap-1">
+        {item.status === "failed" && onEditJob && (
           <Tooltip label="Edit loop">
             <button
               type="button"
-              aria-label={`Edit ${loop.name}`}
-              onClick={() => onEditJob(loop)}
-              className="inline-flex size-7 items-center justify-center rounded-md text-fg-faint hover:bg-fill hover:text-fg"
+              aria-label={`Edit ${item.loop.name}`}
+              onClick={() => onEditJob(item.loop)}
+              className="inline-flex size-7 items-center justify-center rounded-md text-fg-faint opacity-0 transition-opacity hover:bg-fill hover:text-fg focus-within:opacity-100 group-hover/row:opacity-100"
             >
               <Pencil size={13} />
             </button>
           </Tooltip>
         )}
-        {kind === "open" && threadId && onReviewAndSettle && (
+        {item.status === "needs-you" && threadId && onReviewAndSettle && (
           <Tooltip label="Mark reviewed and settle thread">
             <button
               type="button"
               aria-label="Mark reviewed and settle thread"
-              onClick={() => onReviewAndSettle(group.runIds, threadId)}
-              className="inline-flex size-7 items-center justify-center rounded-md text-fg-faint hover:bg-fill hover:text-fg"
+              onClick={() => onReviewAndSettle([item.run.id], threadId)}
+              className="inline-flex size-7 items-center justify-center rounded-md text-fg-faint opacity-0 transition-opacity hover:bg-fill hover:text-fg focus-within:opacity-100 group-hover/row:opacity-100"
             >
               <Archive size={13} />
             </button>
           </Tooltip>
         )}
-        <Tooltip label={count > 1 ? `Mark ${count} runs reviewed` : "Mark reviewed"}>
-          <button
-            type="button"
-            aria-label="Mark reviewed"
-            onClick={() => onReviewed(group.runIds)}
-            className="inline-flex size-7 items-center justify-center rounded-md text-fg-faint hover:bg-fill hover:text-fg"
-          >
-            <Check size={14} />
-          </button>
-        </Tooltip>
+        <ReviewedButton item={item} onToggle={onToggleReviewed} />
       </div>
     </li>
   );
 }
 
+function ReviewBoardCard({
+  item,
+  now,
+  onToggleReviewed,
+}: {
+  item: BoardReviewItem;
+  now: number;
+  onToggleReviewed: (runId: string, reviewed: boolean) => void;
+}) {
+  const machines = useMachines((s) => s.machines);
+  const local = useLocalIdentity();
+  const localName = local.displayName ?? selfName();
+  const threadId = runThreadKey(item.loop, item.run, machines, localName);
+  const title = useApp((s) =>
+    threadId ? s.sessions.find((session) => session.id === threadId)?.title : undefined,
+  );
+  const day = reviewDayLabel(item.at, now);
+  const when = day === "Today" ? TIME.format(item.at) : `${day} ${TIME.format(item.at)}`;
+  const text = itemSummary(item, title);
+  const openRun = () => {
+    if (!threadId) return;
+    if (!item.reviewed) onToggleReviewed(item.run.id, true);
+    selectThread(threadId);
+  };
+
+  return (
+    <li
+      className={cx(
+        "relative flex flex-col gap-1.5 rounded-xl border border-border bg-surface p-3",
+        threadId && "hover:border-border-strong hover:bg-surface-2",
+        item.reviewed && "opacity-60",
+      )}
+    >
+      <div className="flex items-center justify-between gap-2 text-caption text-fg-faint">
+        {threadId ? (
+          <button
+            type="button"
+            onClick={openRun}
+            className="min-w-0 truncate text-left font-medium text-callout text-fg after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-1 focus-visible:after:ring-accent"
+          >
+            {item.loop.name}
+          </button>
+        ) : (
+          <span className="min-w-0 truncate font-medium text-callout text-fg">{item.loop.name}</span>
+        )}
+        <span className="tabular shrink-0 font-mono text-[11px]">{when}</span>
+      </div>
+      <p
+        className={cx(
+          "line-clamp-3 text-caption",
+          item.status === "failed" ? "text-danger" : "text-fg-muted",
+        )}
+      >
+        {text}
+      </p>
+      {item.status !== "running" && (
+        <div className="relative z-10 mt-1 flex justify-end">
+          <ReviewedButton item={item} onToggle={onToggleReviewed} />
+        </div>
+      )}
+    </li>
+  );
+}
+
 export function JobReview({
-  groups,
+  items,
+  layout,
+  filter,
   now,
   showMachine = false,
-  onReviewed,
+  onToggleReviewed,
   onReviewAndSettle,
   onEditJob,
 }: {
-  groups: readonly ReviewGroup[];
+  items: readonly BoardReviewItem[];
+  layout: ReviewLayout;
+  filter: ReviewFilter;
   now: number;
   showMachine?: boolean;
-  onReviewed: (runIds: string[]) => void;
+  onToggleReviewed: (runId: string, reviewed: boolean) => void;
   onReviewAndSettle?: (runIds: string[], threadId?: string) => void;
   onEditJob?: (loop: Loop) => void;
 }) {
-  if (!groups.length) {
+  const visible =
+    filter === "all"
+      ? items
+      : items.filter(
+          (item) =>
+            !item.reviewed &&
+            (item.status === "needs-you" || item.status === "failed" || item.status === "running"),
+        );
+
+  if (!visible.length) {
     return (
-      <p className="py-8 text-center text-callout text-fg-muted">
-        All caught up. Failed runs, blocked checks, and threads loops left open in the last {REVIEW_DAYS} days
-        show here.
+      <p className="py-12 text-center text-callout text-fg-muted">
+        {filter === "to-review"
+          ? `All caught up. Failed runs, blocked checks, and threads loops left open in the last ${REVIEW_DAYS} days show here.`
+          : `No loop runs recorded in the last ${REVIEW_DAYS} days.`}
       </p>
     );
   }
-  const days: { label: string; groups: ReviewGroup[] }[] = [];
-  for (const group of groups) {
-    const label = reviewDayLabel(reviewAt(group.item), now);
-    const day = days.at(-1);
-    if (day?.label === label) day.groups.push(group);
-    else days.push({ label, groups: [group] });
+
+  if (layout === "board") {
+    return (
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+        {BOARD_COLUMNS.map((status) => {
+          const column = visible.filter((item) => item.status === status);
+          const meta = STATUS_META[status];
+          return (
+            <section
+              key={status}
+              aria-label={meta.label}
+              className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-fill-subtle/40 p-3"
+            >
+              <header className="flex items-center gap-2 px-1 py-0.5">
+                {status === "running" ? (
+                  <Spinner size={10} />
+                ) : (
+                  <span aria-hidden className={cx("size-2 rounded-full", meta.dot)} />
+                )}
+                <span className={cx("font-semibold text-caption", meta.text)}>{meta.label}</span>
+                <span className="tabular ml-auto text-caption text-fg-faint">{column.length}</span>
+              </header>
+              {column.length === 0 ? (
+                <p className="px-2 py-6 text-center text-caption text-fg-faint">None</p>
+              ) : (
+                <ul className="flex flex-col gap-2">
+                  {column.map((item) => (
+                    <ReviewBoardCard
+                      key={item.id}
+                      item={item}
+                      now={now}
+                      onToggleReviewed={onToggleReviewed}
+                    />
+                  ))}
+                </ul>
+              )}
+            </section>
+          );
+        })}
+      </div>
+    );
   }
+
+  const days: { label: string; items: BoardReviewItem[] }[] = [];
+  for (const item of visible) {
+    const label = reviewDayLabel(item.at, now);
+    const day = days.at(-1);
+    if (day?.label === label) day.items.push(item);
+    else days.push({ label, items: [item] });
+  }
+
   return (
     <div className="flex flex-col gap-4">
       {days.map((day) => (
         <section key={day.label} aria-label={day.label}>
-          <h2 className="pb-1 pl-[5rem] font-medium text-caption text-fg-muted">
-            {day.label} · {day.groups.length}
+          <h2 className="pb-1 pl-[5rem] font-semibold text-caption uppercase tracking-wider text-fg-faint">
+            {day.label} · {day.items.length}
           </h2>
-          <ol className="relative flex flex-col before:absolute before:top-3 before:bottom-3 before:left-[calc(4rem-0.5px)] before:w-px before:bg-border">
-            {day.groups.map((group) => (
-              <ReviewRow
-                key={`${group.item.loop.host}/${group.item.run.id}`}
-                group={group}
+          <ol className="relative flex flex-col before:absolute before:top-3 before:bottom-3 before:left-[calc(4.2rem-0.5px)] before:w-px before:bg-border">
+            {day.items.map((item) => (
+              <ReviewTimelineRow
+                key={item.id}
+                item={item}
                 showMachine={showMachine}
-                onReviewed={onReviewed}
+                onToggleReviewed={onToggleReviewed}
                 onReviewAndSettle={onReviewAndSettle}
                 onEditJob={onEditJob}
               />

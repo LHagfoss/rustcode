@@ -325,6 +325,9 @@ fn context(action: JobAction) -> JobRunContext {
             created_at: now,
             updated_at: now,
             pending_input: None,
+            priority: None,
+            auto_retry_at: None,
+            auto_retry_count: 0,
         },
         run: JobRunRecord {
             id: "run-4".into(),

@@ -176,6 +176,7 @@ async fn create_loop(caller: &str, args: &Value) -> Value {
         webhook_events: Vec::new(),
         rotate_webhook: false,
         machine: machine.clone(),
+        priority: args["priority"].as_u64().map(|p| p.clamp(1, 4) as u8),
     };
     match crate::acp::loops::save(request).await {
         Ok(value) => {

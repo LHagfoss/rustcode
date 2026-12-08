@@ -83,7 +83,7 @@ function detailedRunText(run: LoopRun): string {
   return runText(run);
 }
 
-const HISTORY_DOTS = 5;
+const HISTORY_DOTS = 10;
 const STRIP_RUNS = 14;
 
 /** The last few runs as dots, oldest first. */
