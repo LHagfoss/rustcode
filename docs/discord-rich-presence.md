@@ -60,6 +60,15 @@ engine reads the setting again at every turn, so a change made with
 `rustcode discord` applies from the next turn. Presence clears when the app
 quits, and the panel says so when Discord's desktop app is not running.
 
+Below the switch, a card shows how the activity looks on the user's Discord
+profile: the details, state, elapsed timer and `Visit repo` button, marked
+Live once Discord has accepted it and Preview otherwise. The name, handle and
+avatar come from the `READY` reply to the IPC handshake, which names the
+account signed in to Discord's desktop app. That needs no OAuth scope and is
+read-only: RustCode cannot read anything else from the profile, and it keeps
+the user only in memory. The avatar loads from `cdn.discordapp.com`, the one
+remote image host the app's content security policy allows.
+
 ## Discord application assets
 
 The built-in RustCode application/client ID is used for the IPC handshake.

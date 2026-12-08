@@ -104,6 +104,23 @@ impl Presence {
         json!({
             "enabled": enabled_for(self.project().as_deref()),
             "discordDetected": crate::discord_rpc::ipc_socket_detected(),
+            "preview": self.preview(),
+        })
+    }
+
+    /// What Discord shows, or would show once connected, for Settings' card.
+    fn preview(&self) -> Value {
+        let (working, project, view) = match self.0.lock() {
+            Ok(state) => (
+                !state.running.is_empty(),
+                workspace_basename(state.project.as_deref()),
+                state.worker.as_ref().map(DiscordRpcWorker::view),
+            ),
+            Err(_) => (false, workspace_basename(None), None),
+        };
+        view.unwrap_or_default().preview(|| {
+            let total = crate::data_store::total_reported_tokens().ok().flatten();
+            DiscordPresence::for_project(working, &project).with_release_metadata(total)
         })
     }
 

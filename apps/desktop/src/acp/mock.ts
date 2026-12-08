@@ -110,6 +110,23 @@ export class MockEngine {
   private orchestration = 0;
   /** Discord Rich Presence (docs/discord-rich-presence.md), as `discord_rpc_enabled` holds it. */
   private presence = true;
+  private readonly presenceStartedAt = Math.floor(Date.now() / 1000) - 754;
+  private presenceStatus(): JsonObject {
+    return {
+      enabled: this.presence,
+      discordDetected: true,
+      preview: {
+        name: "RustCode",
+        details: "rustcode",
+        state: "v1.0.0 · 4.2m tokens recorded",
+        imageText: "RustCode — GitHub repository",
+        button: { label: "Visit repo", url: "https://github.com/LHagfoss/rustcode" },
+        startedAt: this.presence ? this.presenceStartedAt : null,
+        live: this.presence,
+        user: { id: "1", username: "lagos", displayName: "Lagos", avatarUrl: null },
+      },
+    };
+  }
   /** The server settings of this machine (`_rustcode/settings`, docs/configuration.md). */
   private projectSettings: Record<string, JsonObject> = {};
   private serverSettings: JsonObject = {
@@ -1068,10 +1085,10 @@ export class MockEngine {
         }
       }
       case "_rustcode/presence":
-        return { enabled: this.presence, discordDetected: true };
+        return this.presenceStatus();
       case "_rustcode/presence/set":
         this.presence = params.enabled === true;
-        return { enabled: this.presence, discordDetected: true };
+        return this.presenceStatus();
       case "_rustcode/settings/get": {
         this.serverSettings["computer-use"] ??= {
           enabled: false,
