@@ -67,7 +67,7 @@ import { errorText, openSettings, toast, useApp } from "../state/store";
 import { LOCAL_HOST } from "../state/threadKeys";
 import { AutoSyncStatusGroup } from "./AutoSyncStatus";
 import { FollowFiles } from "./FollowFiles";
-import { ChevronLeft, Pencil, Settings, Trash2 } from "./icons";
+import { ChevronLeft, Pencil, RefreshCw, Settings, Trash2, Zap } from "./icons";
 import { DeviceGlyphIcon } from "./MachineGlyph";
 import { MachineIdentityEditor } from "./MachineProfile";
 import { ChromeButton, cx, noTextHelpers, Segments, Spinner, Switch } from "./primitives";
@@ -79,6 +79,7 @@ import {
   ErrorDetails,
   fieldClass,
   Group,
+  IconAction,
   Row,
   SectionTitle,
   Select,
@@ -186,16 +187,20 @@ function MachineSettings({ machine }: { machine: Machine }) {
       <SettingsHeaderActions>
         {online ? (
           <>
-            <Action onClick={() => reconnectMachine(machine)}>Reconnect</Action>
+            <IconAction label="Reconnect" onClick={() => reconnectMachine(machine)}>
+              <RefreshCw size={14} />
+            </IconAction>
             <Action danger onClick={() => void disconnectMachine(machine)}>
               Disconnect
             </Action>
           </>
         ) : (
           <Action
+            prominent
             disabled={machine.state === "connecting" || machine.state === "needsPairing"}
             onClick={() => reconnectMachine(machine)}
           >
+            {machine.state === "stopped" ? <Zap size={14} /> : <RefreshCw size={14} />}
             {machine.state === "stopped" ? "Connect" : "Reconnect"}
           </Action>
         )}

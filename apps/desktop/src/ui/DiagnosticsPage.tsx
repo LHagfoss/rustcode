@@ -50,7 +50,7 @@ import { useClock } from "../lib/useNow";
 import { engineDetail } from "../state/engine";
 import { errorText, request, restartEngine, SERVER_LOG_LINES, toast, useApp } from "../state/store";
 import { triageIssueWithAgent } from "../state/triage";
-import { Wrench } from "./icons";
+import { Copy, FileText, Sparkles, Wrench } from "./icons";
 import { Cpu, Terminal } from "./iconsExtra";
 import { cx, noTextHelpers, rowInset, Tooltip } from "./primitives";
 import { CaptureAndSetupGroups } from "./SettingsAbout";
@@ -60,6 +60,7 @@ import {
   ErrorDetails,
   fieldClass,
   Group,
+  IconAction,
   Literal,
   PathText,
   Row,
@@ -255,14 +256,25 @@ export function DiagnosticsPage() {
     <>
       <SettingsHeaderActions>
         <Tooltip label="Start a thread that inspects local logs, tool failures and status with an agent.">
-          <Action onClick={() => triageIssueWithAgent()}>Triage with agent</Action>
+          <Action onClick={() => triageIssueWithAgent()}>
+            <Sparkles size={14} />
+            Triage with agent
+          </Action>
         </Tooltip>
-        <Tooltip label={reportTip}>
-          <Action onClick={() => void saveReport()}>Save</Action>
-        </Tooltip>
-        <Tooltip label={reportTip}>
-          <Action onClick={() => void copyReport()}>Copy report</Action>
-        </Tooltip>
+        <IconAction
+          label="Save report"
+          tooltip={`Save report: ${reportTip}`}
+          onClick={() => void saveReport()}
+        >
+          <FileText size={14} />
+        </IconAction>
+        <IconAction
+          label="Copy report"
+          tooltip={`Copy report: ${reportTip}`}
+          onClick={() => void copyReport()}
+        >
+          <Copy size={14} />
+        </IconAction>
       </SettingsHeaderActions>
 
       <SettingsSubpages

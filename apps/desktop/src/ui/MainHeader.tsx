@@ -19,7 +19,7 @@ import {
   useApp,
   useShortcutHint,
 } from "../state/store";
-import { Settings as Gear, PanelLeft, Search } from "./icons";
+import { Settings as Gear, PanelLeft, Search, X } from "./icons";
 import { useCardOverHeader } from "./PanelToggle";
 import { Cluster, ClusterButton, cx } from "./primitives";
 import { TITLEBAR_HEIGHT, useLightsInset } from "./Titlebar";
@@ -36,21 +36,25 @@ export function SettingsButton() {
   const reasons = Object.values(attention).join(" · ");
   return (
     <ClusterButton
-      label="Settings"
+      label={open ? "Close Settings" : "Settings"}
       tooltip={open ? "Close Settings (Esc)" : `Settings (${key})${reasons ? ` · ${reasons}` : ""}`}
-      on={open}
+      aria-expanded={open}
       onClick={() => openSettings(open ? null : (first ?? "general"))}
     >
-      <span className="relative flex">
-        <Gear size={14} />
-        {first && (
-          <span
-            aria-hidden
-            data-testid="machines-away-dot"
-            className="-top-0.5 -right-0.5 absolute size-1.5 rounded-full bg-warning"
-          />
-        )}
-      </span>
+      {open ? (
+        <X size={14} />
+      ) : (
+        <span className="relative flex">
+          <Gear size={14} />
+          {first && (
+            <span
+              aria-hidden
+              data-testid="machines-away-dot"
+              className="-top-0.5 -right-0.5 absolute size-1.5 rounded-full bg-warning"
+            />
+          )}
+        </span>
+      )}
     </ClusterButton>
   );
 }
