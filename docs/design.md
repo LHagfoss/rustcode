@@ -365,11 +365,14 @@ all start on the same 16px line, so the surfaces agree at their edges:
   rows, and a section header, a menu row and a toolbar button take the same 8px
   inset; the header floats at `px-2` above the pane. A menu's item text lands on the same
   16px line as a settings row's.
-- **Settings:** the nav column keeps `px-2` rows; the page column is `px-4`, so
-  the breadcrumb, the first section title and the rows under it start on one
-  line. A section is `mb-8` from the next, a title `mb-2` above its card, and a
-  row is `rowInset` (`min-h-12`, the control stacks under the text when the row
-  is narrow). The page column is `pt-4` under its 48px header and `pb-24`.
+- **Settings:** the nav column keeps `px-2` rows with `size-6` icon badges and
+  inset hairline dividers between groups; the page column is `px-4`, opening
+  with a centered hero header card (`rounded-xl bg-surface`, `size-12` icon
+  badge, title, balanced description, and page actions) flush with the grouped
+  cards below. A section is `mb-8` from the next, a title `mb-2` above its
+  card, and a row is `rowInset` (`min-h-12`, the control stacks under the text
+  when the row is narrow). The page column is `pt-4` under its 48px header and
+  `pb-24`.
 - **Popovers and menus:** the surface is `menuInset` with rows at `px-2 py-1`;
   a content popover (`popoverSurface`) is 12px, its own sections 8px apart.
 - **Cards:** `cardInset` (16) for a card that holds content; a compact tile or

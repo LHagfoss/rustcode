@@ -2,6 +2,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { appPlatform } from "../lib/platform";
 import { ComputerUseGroup } from "./ComputerUseGroup";
 import { DesktopControlGroup } from "./DesktopControlGroup";
+import { useVoiceSettings } from "./Dictation";
 import { ProjectGenerators } from "./ProjectGenerators";
 import { ProjectMemory } from "./ProjectMemory";
 import { GeneralPage } from "./SettingsGeneral";
@@ -548,6 +549,7 @@ function AgentsPage() {
 /** Dictation in the composer and the browser tools: both kept by this machine, each behind a switch. */
 function VoicePage() {
   const { scope, machines } = useScope();
+  const voice = useVoiceSettings();
   const remote =
     scope.mode === "machine"
       ? machines.find((machine) => machine.host === scope.host && !machine.local)
@@ -570,6 +572,7 @@ function VoicePage() {
               title: "Dictation",
               description: "Use your voice in the composer.",
               icon: Mic,
+              summary: voice.generator ? "On" : "Off",
               content: <VoiceGroup />,
             },
             {
