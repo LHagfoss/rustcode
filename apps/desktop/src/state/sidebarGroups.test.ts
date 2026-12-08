@@ -3,7 +3,7 @@
 
 import { expect, test } from "bun:test";
 import type { SessionSummary } from "../acp/types";
-import { byProjectName, filteredNeedsCount, hostOf, sidebarProjects } from "./sidebarGroups";
+import { byProjectName, filteredNeedsCount, hostOf, projectDrop, sidebarProjects } from "./sidebarGroups";
 import { LOCAL_HOST } from "./threadKeys";
 
 const LINUX = "gw-7c1d9e4f2a8b6d30";
@@ -52,4 +52,20 @@ test("needs-you count includes only filtered threads and counts each once", () =
   expect(filteredNeedsCount(items, new Set([local.id]))).toBe(1);
   expect(filteredNeedsCount(items, new Set([local.id, linux.id]))).toBe(2);
   expect(filteredNeedsCount(items, new Set())).toBe(0);
+});
+
+test("a thread dropped on another project's group moves to that project's folder on its own computer", () => {
+  const [notes, rustcode] = [sidebarProjects([local, studio])[0]!, sidebarProjects([linux])[0]!];
+  const localSite = thread("local-2", "/Users/you/code/site");
+  expect(projectDrop(notes, localSite)).toEqual({ kind: "move", path: "/Users/you/code/notes" });
+  expect(projectDrop(notes, thread("mock-studio-2", "/Users/lars/code/site", STUDIO))).toEqual({
+    kind: "move",
+    path: "/Users/lars/code/notes",
+  });
+  expect(projectDrop(notes, { ...local, cwd: "/Users/you/code/notes/" })).toEqual({ kind: "none" });
+  expect(projectDrop(rustcode, localSite)).toEqual({
+    kind: "blocked",
+    reason: "That project has no folder on this thread's computer.",
+  });
+  expect(projectDrop({ items: [thread("bare", "")] }, localSite)).toEqual({ kind: "none" });
 });

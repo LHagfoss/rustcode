@@ -20,7 +20,14 @@ import { advanceDrag, type DragPhase, startDrag, swallowsClick } from "../state/
 export interface DragHome {
   key: string;
   ids: readonly string[];
+  /** The rows follow a sort, not a hand-made order: a drag here can only go into another project. */
+  fixed?: boolean;
 }
+
+/** Marks a project's group a thread can be dropped into, with the group's key. */
+export const DROP_ZONE_ATTR = "data-project-id";
+/** Set on the group the pointer would drop the thread into. */
+export const DROP_INTO_ATTR = "data-drop-into";
 
 /** How close to the list's top or bottom edge the pointer scrolls it, and how fast at the edge. */
 const EDGE = 40;
@@ -49,6 +56,11 @@ interface Press {
   capture: Element;
   /** The list's scroll when the press began, so the row stays under the pointer as it scrolls. */
   scroll0: number;
+  /** The project group the row is drawn in, if any: dropping it there arranges, not moves. */
+  homeZone: string | null;
+  /** Another project's group the pointer is over: the drop moves the thread there. */
+  zone?: HTMLElement;
+  lastX: number;
   /** The pointer's last height, for the edge scroll that moves the list without a pointer move. */
   lastY: number;
   /** The edge scroll's frame, while one runs. */
@@ -66,7 +78,10 @@ export function useThreadDrag({
   drop,
   rowAttribute = "data-row-id",
   handleSelector,
+  dropInto,
 }: {
+  /** A drop on another project's group (its `data-project-id`): the thread moves there. */
+  dropInto?: (id: string, zone: string) => void;
   rowAttribute?: "data-row-id" | "data-project-id";
   handleSelector?: string;
   /** The list's scrolling element: row boxes and the drop rule are read against it. */
@@ -130,11 +145,42 @@ export function useThreadDrag({
     });
   };
 
+  /** Another project's group under the pointer, looking past the row being carried. */
+  const zoneAt = (p: Press) => {
+    if (!dropInto) return undefined;
+    const under = document.elementsFromPoint(p.lastX, p.lastY).find((el) => !p.el.contains(el));
+    const zone = under?.closest<HTMLElement>(`[${DROP_ZONE_ATTR}]`) ?? undefined;
+    return zone && zone.getAttribute(DROP_ZONE_ATTR) !== p.homeZone ? zone : undefined;
+  };
+
+  const setZone = (p: Press, zone: HTMLElement | undefined) => {
+    if (p.zone === zone) return;
+    p.zone?.removeAttribute(DROP_INTO_ATTR);
+    p.zone = zone;
+    zone?.setAttribute(DROP_INTO_ATTR, "");
+  };
+
+  /** Over another project the rows close up again: the drop moves, it does not arrange. */
+  const aim = (p: Press) => {
+    const zone = zoneAt(p);
+    setZone(p, zone);
+    if (zone || p.home.fixed) {
+      if (p.index === null) return;
+      p.index = null;
+      for (const row of p.others ?? []) {
+        row.el.style.transition = SLIDE;
+        row.el.style.transform = "";
+      }
+      return;
+    }
+    place(p, p.lastY);
+  };
+
   /** Carry the row with the pointer, the list's scroll since the press included. */
   const follow = (p: Press) => {
     const scrolled = (list.current?.scrollTop ?? p.scroll0) - p.scroll0;
     p.el.style.transform = `translateY(${p.lastY - p.drag.y + scrolled}px)`;
-    place(p, p.lastY);
+    aim(p);
   };
 
   /** Near the list's top or bottom edge, scroll it a step a frame, faster the closer it is. */
@@ -187,6 +233,7 @@ export function useThreadDrag({
     window.removeEventListener("blur", abort);
     p.capture.removeEventListener("lostpointercapture", abort);
     if (p.frame !== undefined) cancelAnimationFrame(p.frame);
+    p.zone?.removeAttribute(DROP_INTO_ATTR);
     // The rows that slid aside go back without sliding: the drop redraws them in their new order.
     for (const row of p.others ?? []) {
       row.el.style.transition = "";
@@ -213,6 +260,7 @@ export function useThreadDrag({
     if (step.began) lift(p);
     if (!swallowsClick(p.drag)) return;
     if (e.cancelable) e.preventDefault();
+    p.lastX = e.clientX;
     p.lastY = e.clientY;
     follow(p);
     if (p.frame === undefined) p.frame = requestAnimationFrame(() => edgeScroll(p));
@@ -222,9 +270,12 @@ export function useThreadDrag({
     const p = press.current;
     if (!p || e.pointerId !== p.pointerId) return;
     const index = p.index;
+    const zone = p.zone?.getAttribute(DROP_ZONE_ATTR);
     const dragged = swallowsClick(p.drag);
     release(p, dragged);
-    if (dragged && index !== null) drop(p.home, p.id, index);
+    if (!dragged) return;
+    if (zone) dropInto?.(p.id, zone);
+    else if (index !== null && !p.home.fixed) drop(p.home, p.id, index);
   };
 
   const abort = () => {
@@ -255,7 +306,7 @@ export function useThreadDrag({
     const id = row.getAttribute(rowAttribute);
     if (!id) return;
     const home = homeOf(id);
-    if (!home || home.ids.length < 2) return;
+    if (!home || ((home.ids.length < 2 || home.fixed) && !dropInto)) return;
 
     const drawn = home.ids.filter((other) => other === id || rowOf(other));
     press.current = {
@@ -269,6 +320,8 @@ export function useThreadDrag({
       el: row,
       capture: handle ?? row,
       scroll0: list.current?.scrollTop ?? 0,
+      homeZone: row.parentElement?.closest(`[${DROP_ZONE_ATTR}]`)?.getAttribute(DROP_ZONE_ATTR) ?? null,
+      lastX: e.clientX,
       lastY: e.clientY,
     };
     // The row keeps the pointer wherever it goes, a release outside the window included: without

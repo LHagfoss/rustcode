@@ -36,7 +36,7 @@ import {
   subscribePulls,
 } from "../state/pulls";
 import { pendingSummary } from "../state/setup";
-import { byProjectName, type ProjectGroup, sidebarProjects } from "../state/sidebarGroups";
+import { byProjectName, type ProjectGroup, projectDrop, sidebarProjects } from "../state/sidebarGroups";
 import { hideFolderHere, withoutHidden } from "../state/sidebarHidden";
 import {
   applyOrder,
@@ -84,6 +84,7 @@ import {
   visibleRows,
 } from "../state/sidebarRows";
 import {
+  moveThread,
   selectThread,
   setPinned,
   setSectionOrder,
@@ -123,7 +124,7 @@ import { SidebarRowMotion } from "./SidebarRowMotion";
 import { SidebarSelection } from "./SidebarSelection";
 import { PendingRow, ROW_HEIGHT, ThreadRow } from "./SidebarThreadRow";
 import { SidebarToolbar, ThreadSectionLabel } from "./SidebarToolbar";
-import { useThreadDrag } from "./sidebarDrag";
+import { type DragHome, useThreadDrag } from "./sidebarDrag";
 import { SIDEBAR_RULE } from "./sidebarRowStyle";
 import { LIGHTS_INSET, TitlebarRow } from "./Titlebar";
 import { UpdateRow } from "./UpdateRow";
@@ -663,21 +664,21 @@ export function Sidebar() {
   // inside the one list it was drawn in — a section, or one project's run of rows under its heading
   // — and nowhere else (state/sidebarOrder.ts `reorder`).
   const homes = useMemo(() => {
-    const homes = new Map<string, { key: string; ids: string[] }>();
+    const homes = new Map<string, DragHome>();
     // Only threads with a session: the row a message shows before the engine has it is not one to
     // arrange, and it leaves the list as soon as the session exists.
-    const add = (key: string, items: SessionSummary[]) => {
+    const add = (key: string, items: SessionSummary[], fixed: boolean) => {
       const ids = items.map((s) => s.id).filter((id) => byId.has(id));
-      for (const id of ids) homes.set(id, { key, ids });
+      for (const id of ids) homes.set(id, { key, ids, fixed });
     };
     for (const section of sections) {
       // Settled draws a slice of its rows, and a folded section draws none: the rows on screen are
       // the ones a drag can move.
-      if (section.id === "threads" && sort !== "manual") continue;
+      const fixed = section.id === "threads" && sort !== "manual";
       const items = section.id === "settled" ? section.items.slice(0, settledLimit) : section.items;
       if (section.projects) {
-        for (const p of section.projects) add(sectionOrderKey(section.id, p.key), p.items);
-      } else add(section.id, items);
+        for (const p of section.projects) add(sectionOrderKey(section.id, p.key), p.items, fixed);
+      } else add(section.id, items, fixed);
     }
     return homes;
   }, [byId, sections, settledLimit, sort]);
@@ -706,6 +707,14 @@ export function Sidebar() {
     enabled: true,
     drop: (home, id, index) =>
       setSectionOrder(home.key, reorder(layout[home.key] ?? [], home.ids, id, index)),
+    dropInto: (id, key) => {
+      const group = sections.flatMap((section) => section.projects ?? []).find((p) => p.key === key);
+      const thread = byId.get(id);
+      if (!group || !thread) return;
+      const move = projectDrop(group, thread);
+      if (move.kind === "move") void moveThread(id, move.path);
+      else if (move.kind === "blocked") toast(move.reason);
+    },
   });
   const projectIds = sections.flatMap((section) => section.projects?.map((p) => p.key) ?? []);
   const projectDrag = useThreadDrag({
@@ -1217,7 +1226,7 @@ export function Sidebar() {
                                   <div
                                     key={p.key}
                                     data-project-id={p.key}
-                                    className="relative mb-2 last:mb-0"
+                                    className="relative mb-2 rounded-lg last:mb-0 data-[drop-into]:bg-accent/10 data-[drop-into]:outline-2 data-[drop-into]:outline-accent data-[drop-into]:outline-dashed"
                                   >
                                     <ProjectHeader
                                       label={p.label}
