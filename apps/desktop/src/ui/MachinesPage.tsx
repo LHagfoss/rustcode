@@ -71,7 +71,7 @@ import { AddMachineDialog } from "./AddMachineDialog";
 import { connectionDirection, peerInbound } from "./connectionDirection";
 import { ForwardTakeover } from "./ForwardTakeover";
 import { HubGroup } from "./HubGroup";
-import { RefreshCw, Server, Settings } from "./icons";
+import { Plus, RefreshCw, Server, Settings } from "./icons";
 import { Activity } from "./iconsExtra";
 import { DeviceGlyphIcon } from "./MachineGlyph";
 import { MachineStatsPopover } from "./MachineStatsCard";
@@ -161,10 +161,14 @@ export function MachinesPage() {
     <>
       <SettingsHeaderActions>
         {outdated.length > 1 && (
-          <Action onClick={() => updateMachines(outdated)}>Update all ({outdated.length})</Action>
+          <Action onClick={() => updateMachines(outdated)}>
+            <RefreshCw size={14} />
+            Update all ({outdated.length})
+          </Action>
         )}
         {hasShell() && (
           <Action prominent onClick={() => setAddMachineOpen(true)}>
+            <Plus size={14} />
             Add machine
           </Action>
         )}

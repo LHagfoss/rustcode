@@ -372,7 +372,10 @@ all start on the same 16px line, so the surfaces agree at their edges:
   cards below. The hero is the same height on every page and sub-page: the
   description keeps two lines whether or not the page fills them, a
   sub-page's back pill sits in the card's top-left corner and the page's
-  actions and save status in its top-right, so nothing moves between pages. Settings closes from its
+  actions and save status in its top-right, so nothing moves between pages. Every hero button is the
+  same `h-7` pill with a 14px leading icon (a spinner takes the icon's place
+  while busy); the page's add action (Add machine, Add harness, Pair device)
+  is the one `prominent` button, and the back pill is a plain secondary pill. Settings closes from its
   own toolbar button, which shows an X while Settings is open. A section is `mb-8` from the next, a title `mb-2` above its
   card, and a row is `rowInset` (`min-h-12`, the control stacks under the text
   when the row is narrow). The page column is `pt-4` under its 48px header and

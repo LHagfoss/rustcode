@@ -58,6 +58,8 @@ import {
   MessageSquare,
   Mic,
   Monitor,
+  Plus,
+  RefreshCw,
   Search,
   ShieldCheck,
   Smartphone,
@@ -431,10 +433,11 @@ function AgentsPage() {
             </span>
           )}
           <Action onClick={() => void runAllHarnessChecks()} disabled={checking} aria-busy={checking}>
-            {checking ? <Spinner size={12} /> : null}
+            {checking ? <Spinner size={14} /> : <RefreshCw size={14} />}
             Refresh
           </Action>
           <Action
+            prominent
             onClick={() => {
               setAdding(true);
               requestAnimationFrame(() =>
@@ -443,6 +446,7 @@ function AgentsPage() {
             }}
             disabled={adding}
           >
+            <Plus size={14} />
             Add harness
           </Action>
         </SettingsHeaderActions>
@@ -895,10 +899,9 @@ export function SettingsPage() {
                 <div className="relative flex flex-col items-center rounded-xl bg-surface px-6 py-6 text-center">
                   {pageMeta?.back && (
                     <Pill
-                      quiet
                       tabIndex={scrolled ? -1 : 0}
                       onClick={pageMeta.back.onClick}
-                      className="absolute top-3 left-3 max-w-[calc(50%-3rem)] pr-3 pl-2 active:scale-[0.97]"
+                      className="absolute top-3 left-3 max-w-[calc(50%-3rem)] pr-3 pl-2"
                     >
                       <ChevronLeft size={14} strokeWidth={2.25} className="shrink-0" />
                       <span className="min-w-0 truncate">{pageMeta.back.label}</span>
@@ -1038,15 +1041,9 @@ function PanelHeader({
         <div className="flex min-w-0 flex-1 items-center gap-1.5" data-tauri-drag-region>
           {back ? (
             <>
-              <Pill
-                size="sm"
-                quiet
-                tabIndex={scrolled ? 0 : -1}
-                onClick={back.onClick}
-                className="-ml-1 bg-fill-subtle pr-3 pl-2 text-fg-muted enabled:hover:text-fg active:scale-[0.97]"
-              >
-                <ChevronLeft size={14} strokeWidth={2.25} />
-                {back.label}
+              <Pill tabIndex={scrolled ? 0 : -1} onClick={back.onClick} className="-ml-1 max-w-48 pr-3 pl-2">
+                <ChevronLeft size={14} strokeWidth={2.25} className="shrink-0" />
+                <span className="min-w-0 truncate">{back.label}</span>
               </Pill>
               <span aria-hidden className="shrink-0 text-body text-fg-faint" data-tauri-drag-region>
                 /

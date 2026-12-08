@@ -55,6 +55,7 @@ import {
   watchUsageRefresh,
 } from "../state/usagePage";
 import { HarnessIcon } from "./HarnessIcon";
+import { RefreshCw } from "./icons";
 import { Skeleton, Spinner, Tooltip } from "./primitives";
 import { Action, Chip, Choice, Group, Row, SectionTitle, SettingsHeaderActions } from "./settingsKit";
 import { PlanWindow } from "./ThreadUsage";
@@ -366,7 +367,7 @@ export function UsagePage() {
     <>
       <SettingsHeaderActions>
         <Action onClick={refreshAll} disabled={busy}>
-          {busy ? <Spinner size={12} /> : null}
+          {busy ? <Spinner size={14} /> : <RefreshCw size={14} />}
           Refresh
         </Action>
       </SettingsHeaderActions>

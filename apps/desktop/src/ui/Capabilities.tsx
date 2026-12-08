@@ -167,7 +167,8 @@ export function CapabilitiesPage({ section }: { section: CapabilitySection }) {
   return (
     <>
       <SettingsHeaderActions>
-        <Action onClick={() => bump((n) => n + 1)} aria-label="Refresh">
+        <Action onClick={() => bump((n) => n + 1)}>
+          <RefreshCw size={14} />
           Refresh
         </Action>
       </SettingsHeaderActions>

@@ -49,7 +49,7 @@ import { hasShell } from "../lib/shell";
 import { useClock } from "../lib/useNow";
 import { engineDetail } from "../state/engine";
 import { errorText, request, restartEngine, SERVER_LOG_LINES, toast, useApp } from "../state/store";
-import { Wrench } from "./icons";
+import { Copy, FileText, Wrench } from "./icons";
 import { Cpu, Terminal } from "./iconsExtra";
 import { cx, noTextHelpers, rowInset, Tooltip } from "./primitives";
 import { CaptureAndSetupGroups } from "./SettingsAbout";
@@ -254,10 +254,16 @@ export function DiagnosticsPage() {
     <>
       <SettingsHeaderActions>
         <Tooltip label={reportTip}>
-          <Action onClick={() => void saveReport()}>Save</Action>
+          <Action onClick={() => void saveReport()}>
+            <FileText size={14} />
+            Save report
+          </Action>
         </Tooltip>
         <Tooltip label={reportTip}>
-          <Action onClick={() => void copyReport()}>Copy report</Action>
+          <Action onClick={() => void copyReport()}>
+            <Copy size={14} />
+            Copy report
+          </Action>
         </Tooltip>
       </SettingsHeaderActions>
 

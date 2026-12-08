@@ -34,7 +34,7 @@ import {
 import { remainingPairingSeconds } from "../state/remotePairing";
 import { remoteSummary } from "../state/remoteSummary";
 import { askConfirm, errorText, toast, useApp } from "../state/store";
-import { Globe } from "./icons";
+import { Globe, Plus } from "./icons";
 import { copyText, cx, Spinner, Switch } from "./primitives";
 import { ConnectRequestsGroup, RevokeDeviceAction } from "./RemoteConnect";
 import { ServerProblems } from "./ServerProblems";
@@ -174,7 +174,7 @@ export function RemoteAccessPage() {
     <>
       <SettingsHeaderActions>
         <Action prominent disabled={unavailable || busy !== null || pending} onClick={pair}>
-          {pending ? <Spinner size={12} /> : null}
+          {pending ? <Spinner size={14} /> : <Plus size={14} />}
           Pair device
         </Action>
       </SettingsHeaderActions>
