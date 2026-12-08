@@ -118,6 +118,7 @@ function LocalMachineSettings() {
   const meta = useMemo(
     () => ({
       title: name,
+      description: "Manage this computer's display identity and remote access settings.",
       back: { label: "Machines", onClick: back },
     }),
     [name, back],
@@ -168,6 +169,7 @@ function MachineSettings({ machine }: { machine: Machine }) {
   const meta = useMemo(
     () => ({
       title: name,
+      description: "Inspect connection routes, harness status, and settings sync for this machine.",
       badge: <Chip tone={status.tone}>{status.label}</Chip>,
       back: { label: "Machines", onClick: back },
     }),
