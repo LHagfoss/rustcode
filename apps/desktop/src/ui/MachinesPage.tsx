@@ -161,10 +161,7 @@ export function MachinesPage() {
     <>
       <SettingsHeaderActions>
         {outdated.length > 1 && (
-          <Action onClick={() => updateMachines(outdated)}>
-            <RefreshCw size={14} />
-            Update all ({outdated.length})
-          </Action>
+          <Action onClick={() => updateMachines(outdated)}>Update all ({outdated.length})</Action>
         )}
         {hasShell() && (
           <Action prominent onClick={() => setAddMachineOpen(true)}>

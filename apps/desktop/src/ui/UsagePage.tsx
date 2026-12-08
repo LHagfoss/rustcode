@@ -57,7 +57,7 @@ import {
 import { HarnessIcon } from "./HarnessIcon";
 import { RefreshCw } from "./icons";
 import { Skeleton, Spinner, Tooltip } from "./primitives";
-import { Action, Chip, Choice, Group, Row, SectionTitle, SettingsHeaderActions } from "./settingsKit";
+import { Chip, Choice, Group, IconAction, Row, SectionTitle, SettingsHeaderActions } from "./settingsKit";
 import { PlanWindow } from "./ThreadUsage";
 
 /** One page read, optionally bypassing the cache as an explicit look. */
@@ -366,10 +366,9 @@ export function UsagePage() {
   return (
     <>
       <SettingsHeaderActions>
-        <Action onClick={refreshAll} disabled={busy}>
+        <IconAction label="Refresh" onClick={refreshAll} disabled={busy} aria-busy={busy}>
           {busy ? <Spinner size={14} /> : <RefreshCw size={14} />}
-          Refresh
-        </Action>
+        </IconAction>
       </SettingsHeaderActions>
       {hasConnected && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4">

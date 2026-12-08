@@ -33,6 +33,7 @@ import {
   ErrorDetails,
   fieldClass,
   Group,
+  IconAction,
   Loading,
   PathText,
   Row,
@@ -167,10 +168,9 @@ export function CapabilitiesPage({ section }: { section: CapabilitySection }) {
   return (
     <>
       <SettingsHeaderActions>
-        <Action onClick={() => bump((n) => n + 1)}>
+        <IconAction label="Refresh" onClick={() => bump((n) => n + 1)}>
           <RefreshCw size={14} />
-          Refresh
-        </Action>
+        </IconAction>
       </SettingsHeaderActions>
       <SettingsScopePill />
       <div className="mb-6 flex items-center gap-2">

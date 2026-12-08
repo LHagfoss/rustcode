@@ -546,6 +546,34 @@ export function Action({
   return <Pill size={size} {...rest} />;
 }
 
+/**
+ * A page's secondary action in the Settings hero corner: a round icon button that names itself in
+ * a tooltip, so the corner keeps one labelled button (the page's primary action) and stays quiet.
+ */
+export function IconAction({
+  label,
+  tooltip,
+  className,
+  children,
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; tooltip?: ReactNode }) {
+  return (
+    <Tooltip label={tooltip ?? label}>
+      <button
+        type="button"
+        aria-label={label}
+        className={cx(
+          "inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-fill text-fg-muted enabled:hover:bg-fill-strong enabled:hover:text-fg disabled:opacity-40",
+          className,
+        )}
+        {...rest}
+      >
+        {children}
+      </button>
+    </Tooltip>
+  );
+}
+
 /** A menu's options arrive as `{ value, label }`; `""` is a real choice here. */
 export interface SelectOption {
   value: string;

@@ -121,6 +121,7 @@ import {
   Chip,
   Choice,
   Group,
+  IconAction,
   Loading,
   Row,
   RowResets,
@@ -432,10 +433,15 @@ function AgentsPage() {
               Checking {Math.min(checkingAll.done + 1, checkingAll.total)} of {checkingAll.total}…
             </span>
           )}
-          <Action onClick={() => void runAllHarnessChecks()} disabled={checking} aria-busy={checking}>
+          <IconAction
+            label="Refresh"
+            tooltip="Check every harness again"
+            onClick={() => void runAllHarnessChecks()}
+            disabled={checking}
+            aria-busy={checking}
+          >
             {checking ? <Spinner size={14} /> : <RefreshCw size={14} />}
-            Refresh
-          </Action>
+          </IconAction>
           <Action
             prominent
             onClick={() => {
@@ -897,16 +903,19 @@ export function SettingsPage() {
                 className="rc-settings-page-title mb-6"
               >
                 <div className="relative flex flex-col items-center rounded-xl bg-surface px-6 py-6 text-center">
-                  {pageMeta?.back && (
-                    <Pill
-                      tabIndex={scrolled ? -1 : 0}
-                      onClick={pageMeta.back.onClick}
-                      className="absolute top-3 left-3 max-w-[calc(50%-3rem)] pr-3 pl-2"
-                    >
-                      <ChevronLeft size={14} strokeWidth={2.25} className="shrink-0" />
-                      <span className="min-w-0 truncate">{pageMeta.back.label}</span>
-                    </Pill>
-                  )}
+                  <div className="absolute top-3 left-3 flex max-w-[calc(50%-3rem)] items-center gap-2">
+                    {pageMeta?.back && (
+                      <Pill
+                        tabIndex={scrolled ? -1 : 0}
+                        onClick={pageMeta.back.onClick}
+                        className="min-w-0 pr-3 pl-2"
+                      >
+                        <ChevronLeft size={14} strokeWidth={2.25} className="shrink-0" />
+                        <span className="min-w-0 truncate">{pageMeta.back.label}</span>
+                      </Pill>
+                    )}
+                    <div ref={setMetaSlot} className="flex min-w-0 items-center gap-2 empty:hidden" />
+                  </div>
                   <div
                     aria-hidden
                     className="mb-3 flex size-12 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-fg shadow-1"
@@ -925,8 +934,7 @@ export function SettingsPage() {
                   <p className="mt-1.5 min-h-10 max-w-[52ch] text-balance text-callout text-fg-muted leading-5">
                     {heroDescription}
                   </p>
-                  <div className="absolute top-3 right-3 flex max-w-[calc(50%-3rem)] flex-wrap items-center justify-end gap-2">
-                    <div ref={setMetaSlot} className="flex shrink-0 items-center gap-2 empty:hidden" />
+                  <div className="absolute top-3 right-3 flex max-w-[calc(50%-3rem)] items-center justify-end gap-2">
                     <PageActions slotRef={setTitleSlot} active={!scrolled} />
                   </div>
                 </div>

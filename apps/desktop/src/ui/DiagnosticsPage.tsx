@@ -51,7 +51,7 @@ import { engineDetail } from "../state/engine";
 import { errorText, request, restartEngine, SERVER_LOG_LINES, toast, useApp } from "../state/store";
 import { Copy, FileText, Wrench } from "./icons";
 import { Cpu, Terminal } from "./iconsExtra";
-import { cx, noTextHelpers, rowInset, Tooltip } from "./primitives";
+import { cx, noTextHelpers, rowInset } from "./primitives";
 import { CaptureAndSetupGroups } from "./SettingsAbout";
 import { SettingsSubpages } from "./SettingsSubpages";
 import {
@@ -59,6 +59,7 @@ import {
   ErrorDetails,
   fieldClass,
   Group,
+  IconAction,
   Literal,
   PathText,
   Row,
@@ -253,18 +254,20 @@ export function DiagnosticsPage() {
   return (
     <>
       <SettingsHeaderActions>
-        <Tooltip label={reportTip}>
-          <Action onClick={() => void saveReport()}>
-            <FileText size={14} />
-            Save report
-          </Action>
-        </Tooltip>
-        <Tooltip label={reportTip}>
-          <Action onClick={() => void copyReport()}>
-            <Copy size={14} />
-            Copy report
-          </Action>
-        </Tooltip>
+        <IconAction
+          label="Save report"
+          tooltip={`Save report: ${reportTip}`}
+          onClick={() => void saveReport()}
+        >
+          <FileText size={14} />
+        </IconAction>
+        <IconAction
+          label="Copy report"
+          tooltip={`Copy report: ${reportTip}`}
+          onClick={() => void copyReport()}
+        >
+          <Copy size={14} />
+        </IconAction>
       </SettingsHeaderActions>
 
       <SettingsSubpages
