@@ -64,3 +64,27 @@ test("keeps an open thread's composer to its card and its details in Thread info
   await info.getByRole("button", { name: /rustcode$/ }).click();
   await expect(page.getByRole("menu", { name: "Project: rustcode" })).toBeVisible();
 });
+
+test("collapses the open thread's project and keeps its place in the sidebar", async ({ page }) => {
+  await page.evaluate(() => {
+    localStorage.setItem("rustcode.sidebar.groupByProject", "true");
+  });
+  await page.reload();
+  const project = page.locator('[data-project-id="name:rustcode"]');
+  const folder = project.locator("[data-project-handle]");
+  const title = "Give the settings panel a search field";
+  const thread = project.getByRole("button", { name: new RegExp(`^${title}`) });
+  await thread.click();
+  const conversation = page.getByRole("main").getByRole("heading", { name: title });
+
+  await folder.locator("svg").last().click();
+  await expect(folder).toHaveAttribute("aria-expanded", "false");
+  await expect(folder).toHaveAccessibleDescription("Contains the open thread");
+  await expect(thread).toHaveCount(0);
+  await expect(conversation).toBeVisible();
+
+  await folder.press("Enter");
+  await expect(folder).toHaveAttribute("aria-expanded", "true");
+  await expect(thread).toBeVisible();
+  await expect(conversation).toBeVisible();
+});
