@@ -720,8 +720,8 @@ const MARK_TONE: Record<keyof typeof MARK_GLYPH, string> = {
 
 /**
  * The leading mark of a row under a project's header, one family of 14px circles. A neutral ring says
- * the thread wants nothing: faint while idle, dashed and turning in `status-working` while it works,
- * muted and turning slowly while it waits on delegates. A ring in a state's colour, with a glyph
+ * the thread wants nothing: faint while idle, dashed and turning in `status-working` while it works
+ * or waits on background work, with a slower turn while waiting. A ring in a state's colour, with a glyph
  * inside, says it has something for you: `!` an approval, `?` a question, `×` a failure, `✓` a finish you have
  * not seen, a clock a thread back from a snooze.
  */
@@ -761,7 +761,7 @@ function StatusRing({ mark }: { mark?: CompactMark }) {
           style={turning(RING_TURN_MS, phase)}
         />
       ) : mark === "waiting" ? (
-        <RingCircle dash={dashes} className="text-fg-muted" style={turning(WAITING_TURN_MS, phase)} />
+        <RingCircle dash={dashes} className="text-status-working" style={turning(WAITING_TURN_MS, phase)} />
       ) : (
         <RingCircle className="text-fg-faint opacity-50" />
       )}
