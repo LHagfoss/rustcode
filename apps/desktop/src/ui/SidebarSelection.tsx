@@ -98,6 +98,8 @@ export function SidebarSelection({ hover = false }: { hover?: boolean }) {
       attributeFilter: ["data-sidebar-current", "data-sidebar-hover", "data-fold"],
     });
     list.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    list.addEventListener("animationend", scheduleMeasure);
+    list.addEventListener("transitionend", scheduleMeasure);
     if (hover) {
       list.addEventListener("pointerover", onPointer);
       list.addEventListener("pointerout", onPointer);
@@ -106,6 +108,8 @@ export function SidebarSelection({ hover = false }: { hover?: boolean }) {
     return () => {
       if (frame) cancelAnimationFrame(frame);
       list.removeEventListener("scroll", onScroll, { capture: true });
+      list.removeEventListener("animationend", scheduleMeasure);
+      list.removeEventListener("transitionend", scheduleMeasure);
       if (hover) {
         list.removeEventListener("pointerover", onPointer);
         list.removeEventListener("pointerout", onPointer);
