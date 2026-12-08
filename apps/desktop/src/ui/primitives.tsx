@@ -277,7 +277,7 @@ export const Pill = forwardRef<
     prominent?: boolean;
     danger?: boolean;
     quiet?: boolean;
-    size?: "sm" | "md" | "lg";
+    size?: "sm" | "md" | "lg" | "icon";
   }
 >(function Pill({ prominent, danger, quiet, size = "md", className, children, ...rest }, ref) {
   return (
@@ -287,7 +287,13 @@ export const Pill = forwardRef<
       data-prominent={prominent ? "" : undefined}
       className={cx(
         "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full font-medium text-callout whitespace-nowrap disabled:opacity-40",
-        size === "lg" ? "h-[30px] px-4" : size === "sm" ? "h-6 px-3" : "h-7 px-3",
+        size === "lg"
+          ? "h-[30px] px-4"
+          : size === "sm"
+            ? "h-6 px-3"
+            : size === "icon"
+              ? "size-7"
+              : "h-7 px-3",
         prominent
           ? "bg-fg text-bg enabled:hover:bg-fg/90 enabled:active:bg-fg/80"
           : danger

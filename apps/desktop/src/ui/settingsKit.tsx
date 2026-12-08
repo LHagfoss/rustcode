@@ -553,23 +553,11 @@ export function Action({
 export function IconAction({
   label,
   tooltip,
-  className,
-  children,
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; tooltip?: ReactNode }) {
   return (
     <Tooltip label={tooltip ?? label}>
-      <button
-        type="button"
-        aria-label={label}
-        className={cx(
-          "inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-fill text-fg-muted enabled:hover:bg-fill-strong enabled:hover:text-fg disabled:opacity-40",
-          className,
-        )}
-        {...rest}
-      >
-        {children}
-      </button>
+      <Pill size="icon" aria-label={label} {...rest} />
     </Tooltip>
   );
 }
