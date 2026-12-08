@@ -2,7 +2,6 @@ import type { ComponentType } from "react";
 import type { SettingsSection } from "../state/appState";
 import { LayoutGroup, MotionRoot, SpringHighlight } from "./motion";
 import { cx, Tooltip } from "./primitives";
-import { SIDEBAR_MARK_COLUMN } from "./sidebarRowStyle";
 
 export interface SettingsNavPage {
   id: SettingsSection;
@@ -35,10 +34,13 @@ export function SettingsSectionList({
     <MotionRoot>
       <LayoutGroup id="settings-nav">
         <div className="relative flex flex-col gap-3">
-          {groups.map((group) => (
-            <div key={group.heading ?? group.pages[0]?.id} className="flex flex-col gap-0.5">
+          {groups.map((group, index) => (
+            <div
+              key={group.heading ?? group.pages[0]?.id}
+              className={cx("flex flex-col gap-0.5", index > 0 && "rule-t pt-3 [--rc-rule-inset:0.5rem]")}
+            >
               {group.heading && (
-                <div className="px-2 font-medium text-callout text-fg-muted">{group.heading}</div>
+                <div className="px-2 pb-1 font-medium text-caption text-fg-faint">{group.heading}</div>
               )}
               {group.pages.map((s) => {
                 const current = s.id === section;
@@ -51,8 +53,8 @@ export function SettingsSectionList({
                       aria-description={attention[s.id]}
                       onClick={() => onOpen(s.id)}
                       className={cx(
-                        "relative flex h-[34px] items-center gap-2 rounded-lg px-2 text-left text-callout",
-                        current ? "text-fg" : "text-fg-muted hover:bg-fill-subtle hover:text-fg",
+                        "group/nav relative flex h-9 items-center gap-2 rounded-lg px-2 text-left text-callout",
+                        current ? "font-medium text-fg" : "text-fg-muted hover:bg-fill-subtle hover:text-fg",
                       )}
                     >
                       {current && (
@@ -62,8 +64,16 @@ export function SettingsSectionList({
                           className="rounded-lg bg-fill"
                         />
                       )}
-                      <span className={cx("relative z-10", SIDEBAR_MARK_COLUMN)}>
-                        <s.icon size={16} strokeWidth={1.85} />
+                      <span
+                        aria-hidden
+                        className={cx(
+                          "relative z-10 flex size-6 shrink-0 items-center justify-center rounded-md",
+                          current
+                            ? "bg-surface-2 text-fg shadow-1"
+                            : "bg-fill-subtle text-fg-muted group-hover/nav:bg-fill group-hover/nav:text-fg",
+                        )}
+                      >
+                        <s.icon size={14} strokeWidth={1.8} />
                       </span>
                       <span className="relative z-10 min-w-0 flex-1 truncate">{s.label}</span>
                       {attention[s.id] && (

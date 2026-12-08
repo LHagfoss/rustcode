@@ -162,7 +162,7 @@ export function SettingsSubpages({
                   {Icon && (
                     <span
                       aria-hidden
-                      className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-fill-subtle text-fg-muted group-hover/sub:bg-fill group-hover/sub:text-fg"
+                      className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-fg-muted shadow-1 group-hover/sub:text-fg"
                     >
                       <Icon size={16} strokeWidth={1.75} />
                     </span>
