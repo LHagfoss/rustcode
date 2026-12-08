@@ -25,6 +25,7 @@
 import { Select as RadixSelect } from "radix-ui";
 import {
   type ButtonHTMLAttributes,
+  type ComponentType,
   createContext,
   type ReactNode,
   useCallback,
@@ -302,6 +303,8 @@ export function useRowResets(): RowResetsState {
 /** Optional page-level title metadata for sub-pages (e.g. one machine's name and back link). */
 export interface SettingsPageMeta {
   title: ReactNode;
+  description?: ReactNode;
+  icon?: ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
   badge?: ReactNode;
   back?: { label: string; onClick: () => void };
 }

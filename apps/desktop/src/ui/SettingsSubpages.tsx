@@ -98,9 +98,20 @@ export function SettingsSubpages({
 
   useSettingsBackShortcut(active !== null, back);
 
+  const activePage = active ? pages.find((page) => page.title === active) : undefined;
+  const activeDescription = activePage?.description;
+  const activeIcon = activePage?.icon;
   const meta = useMemo(
-    () => (active ? { title: active, back: { label: title, onClick: back } } : null),
-    [active, back, title],
+    () =>
+      active
+        ? {
+            title: active,
+            description: activeDescription,
+            icon: activeIcon,
+            back: { label: title, onClick: back },
+          }
+        : null,
+    [active, activeDescription, activeIcon, back, title],
   );
   useSettingsPageMeta(meta);
 

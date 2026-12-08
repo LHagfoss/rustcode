@@ -137,41 +137,135 @@ type Page = SettingsNavPage;
 const NAV: { heading?: string; pages: Page[] }[] = [
   {
     pages: [
-      { id: "general", label: "General", icon: Gear },
-      { id: "chat", label: "Chat", icon: MessageSquare },
-      { id: "permissions", label: "Permissions", icon: ShieldCheck },
-      { id: "appearance", label: "Appearance", icon: Palette },
-      { id: "keyboard", label: "Keyboard", icon: Keyboard },
+      {
+        id: "general",
+        label: "General",
+        description:
+          "Manage your default project folder, thread recovery, notifications, and computer preferences.",
+        icon: Gear,
+      },
+      {
+        id: "chat",
+        label: "Chat",
+        description:
+          "Configure chat layout, tool call visibility, Smart UI, link previews, and header actions.",
+        icon: MessageSquare,
+      },
+      {
+        id: "permissions",
+        label: "Permissions",
+        description: "Control sandbox defaults, command approvals, and what agents can run on their own.",
+        icon: ShieldCheck,
+      },
+      {
+        id: "appearance",
+        label: "Appearance",
+        description: "Customize themes, light or dark mode, typography, transparency, and backgrounds.",
+        icon: Palette,
+      },
+      {
+        id: "keyboard",
+        label: "Keyboard",
+        description: "View and rebind keyboard shortcuts for threads, navigation, and the composer.",
+        icon: Keyboard,
+      },
     ],
   },
   {
     // What runs a thread and what it can reach.
     heading: "Agents",
     pages: [
-      { id: "agents", label: "Harnesses", icon: Layers },
-      { id: "orchestration", label: "Delegation", icon: Network },
-      { id: "mcp", label: "MCP Servers", icon: Blocks },
-      { id: "skills", label: "Skills", icon: BookOpen },
-      { id: "connections", label: "Connections", icon: KeyRound },
-      { id: "voice", label: "Voice & computer use", icon: Mic },
+      {
+        id: "agents",
+        label: "Harnesses",
+        description:
+          "Choose default harnesses and models, manage accounts, and configure text generation and memory.",
+        icon: Layers,
+      },
+      {
+        id: "orchestration",
+        label: "Delegation",
+        description:
+          "Configure thread delegation, worker limits, workflow budgets, presets, and fallback rules.",
+        icon: Network,
+      },
+      {
+        id: "mcp",
+        label: "MCP Servers",
+        description: "Connect and manage Model Context Protocol servers available to your threads.",
+        icon: Blocks,
+      },
+      {
+        id: "skills",
+        label: "Skills",
+        description: "Browse, enable, and manage reusable instruction skills across your projects.",
+        icon: BookOpen,
+      },
+      {
+        id: "connections",
+        label: "Connections",
+        description: "Manage GitHub sign-ins, saved model accounts, and connected third-party apps.",
+        icon: KeyRound,
+      },
+      {
+        id: "voice",
+        label: "Voice & computer use",
+        description: "Configure voice dictation, browser automation tools, and desktop control.",
+        icon: Mic,
+      },
     ],
   },
   {
     // Other computers, phones and agents that work with this app.
     heading: "Devices & access",
     pages: [
-      { id: "machines", label: "Machines", icon: Laptop },
-      { id: "remote", label: "Remote access", icon: Smartphone },
-      { id: "outside", label: "Outside agents", icon: Plug },
+      {
+        id: "machines",
+        label: "Machines",
+        description: "Pair computers, check connection status, and sync settings across your machines.",
+        icon: Laptop,
+      },
+      {
+        id: "remote",
+        label: "Remote access",
+        description: "Pair phones and browsers to reach your threads and approvals from anywhere.",
+        icon: Smartphone,
+      },
+      {
+        id: "outside",
+        label: "Outside agents",
+        description: "Let external tools and editors connect to RustCode over ACP or MCP.",
+        icon: Plug,
+      },
     ],
   },
   {
     heading: "System",
     pages: [
-      { id: "usage", label: "Usage", icon: Gauge },
-      { id: "statistics", label: "Statistics", icon: ChartColumn },
-      { id: "diagnostics", label: "Diagnostics", icon: Stethoscope },
-      { id: "about", label: "About", icon: Info },
+      {
+        id: "usage",
+        label: "Usage",
+        description: "Inspect token consumption, active quotas, and reported cost across harnesses.",
+        icon: Gauge,
+      },
+      {
+        id: "statistics",
+        label: "Statistics",
+        description: "Review activity trends, response times, and workspace metrics over time.",
+        icon: ChartColumn,
+      },
+      {
+        id: "diagnostics",
+        label: "Diagnostics",
+        description: "Inspect server health, system checks, and thread logs for troubleshooting.",
+        icon: Stethoscope,
+      },
+      {
+        id: "about",
+        label: "About",
+        description: "Check your RustCode version, manage updates, and review system setup.",
+        icon: Info,
+      },
     ],
   },
 ];
@@ -699,6 +793,8 @@ export function SettingsPage() {
   const titleRef = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
   const displayTitle = pageMeta?.title ?? fallbackLabel;
+  const heroDescription = pageMeta ? pageMeta.description : current.description;
+  const HeroIcon = pageMeta?.icon ?? current.icon;
   const pageAriaLabel = typeof displayTitle === "string" ? displayTitle : fallbackLabel;
   // The row to land on, set when a result is picked (in the nav or in ⌘K) and cleared once it is lit.
   const landing = useApp((s) => s.settingsLanding);
@@ -789,7 +885,7 @@ export function SettingsPage() {
                 ref={titleRef}
                 data-setting={typeof displayTitle === "string" ? displayTitle : undefined}
                 data-hidden={scrolled ? "true" : "false"}
-                className="rc-settings-page-title mb-6 px-4"
+                className="rc-settings-page-title mb-6"
               >
                 {pageMeta?.back && (
                   <Pill
@@ -797,14 +893,20 @@ export function SettingsPage() {
                     quiet
                     tabIndex={scrolled ? -1 : 0}
                     onClick={pageMeta.back.onClick}
-                    className="mb-3 -ml-1 bg-fill-subtle pr-3 pl-2 text-fg-muted enabled:hover:text-fg active:scale-[0.97]"
+                    className="mb-3 bg-fill-subtle pr-3 pl-2 text-fg-muted enabled:hover:text-fg active:scale-[0.97]"
                   >
                     <ChevronLeft size={14} strokeWidth={2.25} />
                     {pageMeta.back.label}
                   </Pill>
                 )}
-                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <div className="flex flex-col items-center rounded-xl bg-surface px-6 py-6 text-center">
+                  <div
+                    aria-hidden
+                    className="mb-3 flex size-12 items-center justify-center rounded-xl bg-surface-2 text-fg shadow-1"
+                  >
+                    <HeroIcon size={24} strokeWidth={1.6} />
+                  </div>
+                  <div className="flex max-w-full flex-wrap items-center justify-center gap-2">
                     <h1
                       tabIndex={-1}
                       className="min-w-0 truncate font-semibold text-fg text-title tracking-tight"
@@ -812,9 +914,16 @@ export function SettingsPage() {
                       {displayTitle}
                     </h1>
                     {pageMeta?.badge}
-                    <div ref={setMetaSlot} className="flex shrink-0 items-center gap-2 empty:hidden" />
                   </div>
-                  <PageActions slotRef={setTitleSlot} active={!scrolled} />
+                  {heroDescription && (
+                    <p className="mt-1.5 max-w-[52ch] text-balance text-callout text-fg-muted leading-normal">
+                      {heroDescription}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center justify-center gap-2 has-[button,[role=status]:not(.sr-only)]:mt-4">
+                    <div ref={setMetaSlot} className="flex shrink-0 items-center gap-2 empty:hidden" />
+                    <PageActions slotRef={setTitleSlot} active={!scrolled} />
+                  </div>
                 </div>
               </div>
               <ConfigIssueNotice />
