@@ -139,6 +139,12 @@ export function GeneralPage() {
       : `${compactLabel(autoCompactValue)} · ${Math.round(autoCompactThresholdValue / 1_000)}k`;
   const notificationsSummary = !notifications ? "Off" : notificationSound ? "Alerts & sound" : "Alerts only";
   const recapSummary = recap ? `After ${recapMinutesLabel(recapMinutes)}` : "Off";
+  const computerFeatures = [
+    tabFocus ? "Tab focus" : null,
+    currentPlatform() === "mac" && haptics ? "Haptics" : null,
+    crashReports ? "Crash reports" : null,
+  ].filter(Boolean);
+  const computerSummary = computerFeatures.length > 0 ? computerFeatures.join(" · ") : "Off";
 
   return (
     <>
@@ -428,6 +434,7 @@ export function GeneralPage() {
             title: "This computer",
             description: "Presence, keyboard focus, trackpad haptics and crash reporting.",
             icon: Laptop,
+            summary: computerSummary,
             content: (
               <Group>
                 <PresenceRow />
