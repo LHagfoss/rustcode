@@ -58,7 +58,7 @@ docs/superpowers/
 # Thread-tools eval transcripts (each run writes one).
 /evals/thread-tools/runs/
 
-# PR screenshots go on the ui-screenshots branch (scripts/pr-screenshots.sh).
+# PR screenshots go on the refs/screenshots/ui ref (scripts/pr-screenshots.sh).
 /.pr-screenshots/
 
 # per-user agent skills live in ~/.agents/skills
