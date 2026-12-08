@@ -1158,6 +1158,7 @@ export function Sidebar() {
       // Not clipped: while it slides out of a slot already 0 wide, the column beside it covers it.
       className={cx(
         "relative flex shrink-0 flex-col",
+        !hidden && "z-1",
         !resizing && "rc-sidebar-slot",
         hidden && "rc-edge-peek rc-edge-peek-left",
       )}
@@ -1167,7 +1168,7 @@ export function Sidebar() {
       <div
         {...{ [FOLDER_DROP_ATTR]: "" }}
         className={cx(
-          "relative flex h-full flex-col bg-sidebar-glass transition-[translate] duration-200 ease-snappy",
+          "relative flex h-full flex-col transition-[translate] duration-200 ease-snappy",
           hidden ? "rc-edge-peek-surface" : "translate-x-0",
         )}
         style={{ width, minWidth: width }}

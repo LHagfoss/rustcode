@@ -297,10 +297,15 @@
   --rc-chat-content-max-width: 46rem;
 }
 
+/* The card's outer shadow is the sidebar's tint and fills everything around it (the sidebar, the
+   gutters), so the card's own fill is the only layer between the main pane and the window's
+   material: Window transparency reaches the desktop instead of the sidebar's tint. */
 .rc-main-panel {
   margin: 8px 8px 8px 0;
   border-radius: var(--rc-radius-xl);
-  box-shadow: 0 0 0 1px var(--rc-separator);
+  box-shadow:
+    0 0 0 1px var(--rc-separator),
+    0 0 0 100vmax var(--rc-sidebar-bg);
 }
 
 .rc-edge-peek-left + .rc-main-panel {
