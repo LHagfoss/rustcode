@@ -63,7 +63,7 @@ import { CopyButton } from "./CopyButton";
 import { Fold } from "./Fold";
 import { HarnessIcon } from "./HarnessIcon";
 import { Check, Minus, Plus, RefreshCw, X } from "./icons";
-import { cx, noTextHelpers, Skeleton, Spinner, Switch, Tooltip } from "./primitives";
+import { cx, noTextHelpers, Spinner, Switch, Tooltip } from "./primitives";
 import { Action, Chip, Choice, ErrorDetails, PathText, Row, Select, type SelectOption } from "./settingsKit";
 
 /** Where a card's title starts: past the row's chevron and its 24px mark. */
@@ -652,24 +652,6 @@ export function HarnessCard({ harness }: { harness: Harness }) {
 
 function SectionLabel({ children }: { children: ReactNode }) {
   return <span className="font-medium text-caption text-fg-muted">{children}</span>;
-}
-
-/** Where the cards will be: each one's icon, name and status line, and its switch. */
-export function HarnessListSkeleton({ rows = 3 }: { rows?: number }) {
-  return (
-    <div role="status" aria-label="Loading" className="rule-rows">
-      {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="flex items-center gap-3 px-4 py-3">
-          <Skeleton className="size-8 shrink-0 rounded-lg" />
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <Skeleton className="h-3" style={{ width: `${[34, 46, 30][i % 3]}%` }} />
-            <Skeleton className="h-2 w-2/5" />
-          </div>
-          <Skeleton className="h-5 w-9 shrink-0 rounded-full" />
-        </div>
-      ))}
-    </div>
-  );
 }
 
 export function HarnessList({ snapshot, query = "" }: { snapshot: HarnessSnapshot; query?: string }) {

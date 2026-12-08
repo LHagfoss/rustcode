@@ -20,7 +20,6 @@ export const SIDEBAR_RULE = "rule-b [--rc-rule-inset:0.25rem]";
  * 20px mark, an 8px gap, then the text. A row's own 8px inset puts the mark 20px from the edge.
  */
 export const SIDEBAR_MARK_COLUMN = "flex size-5 shrink-0 items-center justify-center";
-export const SIDEBAR_TEXT_COLUMN = "pl-9";
 
 /** A section's heading: Pinned, Threads, Snoozed and Settled read alike. */
 export const SIDEBAR_SECTION_LABEL = "font-medium text-sub text-fg-faint";
