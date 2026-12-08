@@ -309,8 +309,7 @@ export function Transcript({
   bottomInset,
   topInset = 0,
   peek = false,
-  initialFind = false,
-  onFindReady,
+  findTrigger = 0,
 }: {
   thread: ThreadState;
   /** Room the floating composer stack takes at the foot. */
@@ -319,12 +318,11 @@ export function Transcript({
   topInset?: number;
   /** Shown beside another thread (ui/ThreadPeek.tsx): it reads, and leaves ⌘F and editing to the open thread. */
   peek?: boolean;
-  /** Open the find bar on mount when the user pressed ⌘F while the transcript chunk was loading. */
-  initialFind?: boolean;
-  onFindReady?: () => void;
+  /** Monotonic counter incremented by ChatView on ⌘F so the shortcut works even before Transcript mounts. */
+  findTrigger?: number;
 }) {
   const [find, setFind] = useState<{ query: string; index: number } | null>(() =>
-    initialFind ? { query: "", index: 0 } : null,
+    findTrigger > 0 ? { query: "", index: 0 } : null,
   );
   const findField = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -991,11 +989,10 @@ export function Transcript({
   const currentRow = find && matches.length ? matches[Math.min(find.index, matches.length - 1)] : undefined;
 
   useEffect(() => {
-    if (!initialFind) return;
+    if (peek || findTrigger === 0) return;
     setFind((f) => f ?? { query: "", index: 0 });
     requestAnimationFrame(() => findField.current?.select());
-    onFindReady?.();
-  }, [initialFind, onFindReady]);
+  }, [peek, findTrigger]);
 
   // Find in this thread, on the key Settings › Keyboard binds to it; Esc closes it.
   useEffect(() => {

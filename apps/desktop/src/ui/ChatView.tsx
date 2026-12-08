@@ -71,12 +71,7 @@ import { useThreadStatus } from "./Status";
 import { ThreadPortsChip } from "./ThreadPorts";
 import { ThreadTitle } from "./ThreadTitle";
 
-let transcriptReady = false;
-const loadTranscript = () =>
-  import("./Transcript").then((m) => {
-    transcriptReady = true;
-    return m;
-  });
+const loadTranscript = () => import("./Transcript");
 const Transcript = lazy(() => loadTranscript().then((m) => ({ default: m.Transcript })));
 const PendingUserRow = lazy(() => import("./Rows").then((m) => ({ default: m.UserRow })));
 const ReportPanel = lazy(() => import("./ReportPanel").then((m) => ({ default: m.ReportPanel })));
@@ -654,19 +649,18 @@ export function ChatView() {
     // Nothing to wait for where motion is off: the entry is instant, so the thread may be too.
     entryTimer.current = setTimeout(() => setArrived(true), motionAllowed() ? PENDING_ENTRY_MS : 0);
   }, [pending?.id]);
-  const [pendingFind, setPendingFind] = useState(false);
+  const [findTrigger, setFindTrigger] = useState(0);
   useEffect(() => () => clearTimeout(entryTimer.current), []);
   useEffect(() => {
     if (selectedId) void loadTranscript();
-    setPendingFind(false);
+    setFindTrigger(0);
   }, [selectedId]);
   useEffect(() => {
-    if (!selectedId || transcriptReady) return;
+    if (!selectedId) return;
     const onKey = (e: KeyboardEvent) => {
-      if (transcriptReady) return;
       if (shortcutFor(e) === "find-in-thread") {
         e.preventDefault();
-        setPendingFind(true);
+        setFindTrigger((n) => n + 1);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -786,8 +780,7 @@ export function ChatView() {
                 thread={shownWhileLoading(thread) ?? thread}
                 bottomInset={stackHeight + 32}
                 topInset={HEADER_HEIGHT}
-                initialFind={pendingFind}
-                onFindReady={() => setPendingFind(false)}
+                findTrigger={findTrigger}
               />
             </Suspense>
           ) : isLoading(thread) ? (
