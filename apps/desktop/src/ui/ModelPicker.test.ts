@@ -5,11 +5,9 @@ import {
   accountLeft,
   clampEffort,
   dedupeModels,
-  filterModelRows,
   modelDisplayName,
   modelProviderOf,
   modelThreadWrites,
-  movePickerIndex,
   orderEfforts,
   panelHeight,
   pickerModels,
@@ -19,6 +17,7 @@ import {
   traitsLabel,
   writeModelPick,
 } from "./ModelPicker";
+import { filterModelRows, movePickerIndex } from "./ModelPickerBody";
 
 const harness = (efforts: string[]): Harness => ({
   id: "codex",
