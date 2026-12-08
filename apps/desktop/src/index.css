@@ -43,6 +43,8 @@
   --color-current: currentColor;
   --color-inherit: inherit;
   --color-bg: var(--rc-bg);
+  /* The main pane's fill (`bg-main`): the theme's bg, except over a window material. */
+  --color-main: var(--rc-main-bg, var(--rc-bg));
   --color-sidebar: var(--rc-sidebar);
   /* The shell's own sidebar fill (`bg-sidebar-glass`): opaque, except over a window material. */
   --color-sidebar-glass: var(--rc-sidebar-bg);
@@ -1450,6 +1452,7 @@
   /* Settings › Appearance › Transparency (lib/transparency.ts sets it on <html>): how much of the
      window shows through the sidebar. The glass keeps its designed 72% whatever the slider says. */
   --rc-transparency: 28%;
+  --rc-window-transparency: 0%;
   --rc-glass-alpha: 72%;
   /* The composer's hue: the sidebar's, lifted by a touch of white so the box reads a step lighter
      than the surface it floats on, in every theme. Its glass and solid fills both take it. */
@@ -2017,8 +2020,8 @@
  * The window's own material behind the sidebar: macOS's `sidebar` vibrancy (tauri.conf.json) or
  * Windows 11's Mica, the system's real blur of what is behind the window. `data-material` on <html>
  * (lib/material.ts) is set only where the shell has one, so a browser and Linux keep it opaque. The
- * page itself stays transparent there, the main pane keeps its opaque `bg`, and the sidebar takes
- * Settings › Appearance › Transparency, which applies to it alone. Reduce transparency makes it solid again (the rule above,
+ * page itself stays transparent there; the sidebar takes Settings › Appearance › Sidebar
+ * transparency and the main pane Window transparency, each over its theme colour. Reduce transparency makes it solid again (the rule above,
  * which this one's `:not` defers to).
  */
 :root[data-material]:not(.reduce-transparency) {
@@ -2026,6 +2029,11 @@
   --rc-sidebar-bg: color-mix(
     in srgb,
     var(--rc-sidebar) calc(100% - 0.92 * var(--rc-transparency)),
+    transparent
+  );
+  --rc-main-bg: color-mix(
+    in srgb,
+    var(--rc-bg) calc(100% - 0.92 * var(--rc-window-transparency)),
     transparent
   );
 }

@@ -1405,31 +1405,18 @@ pub(super) async fn dispatch_request(
             // A client that lists themes restyles when they change.
             server.clients.subscribe(client_id, clients::Topic::Themes);
             themes::start_watching(&server.clients);
-            connection.spawn(async move {
-                match tokio::task::spawn_blocking(move || themes::answer(request)).await {
-                    Ok(answer) => responder.respond(answer)?,
-                    Err(error) => responder.respond_with_error(
-                        agent_client_protocol::Error::internal_error().data(error.to_string()),
-                    )?,
-                }
-                Ok(())
-            })
+            themes::respond_blocking(&connection, responder, move || Ok(themes::answer(request)))
         }
-        "_rustcode/themes/set" => {
-            let request: themes::SetThemeRequest = parse_params(params)?;
+        "_rustcode/themes/set" | "_rustcode/themes/new" => {
+            let change = if method == "_rustcode/themes/new" {
+                themes::ThemeChange::New(parse_params(params)?)
+            } else {
+                themes::ThemeChange::Set(parse_params(params)?)
+            };
 
             server.clients.subscribe(client_id, clients::Topic::Themes);
             themes::start_watching(&server.clients);
-            connection.spawn(async move {
-                match tokio::task::spawn_blocking(move || themes::answer_set(request)).await {
-                    Ok(Ok(answer)) => responder.respond(answer)?,
-                    Ok(Err(error)) => responder.respond_with_error(error)?,
-                    Err(error) => responder.respond_with_error(
-                        agent_client_protocol::Error::internal_error().data(error.to_string()),
-                    )?,
-                }
-                Ok(())
-            })
+            themes::respond_blocking(&connection, responder, move || change.answer())
         }
         "_rustcode/session/snooze" => {
             let request: crate::threads::status::SnoozeRequest = parse_params(params)?;

@@ -92,9 +92,17 @@ export function installReduceTransparency() {
 export const TRANSPARENCY_MIN = 0;
 export const TRANSPARENCY_MAX = 100;
 
-/** Sets `--rc-transparency` on <html> (index.css), kept to the slider's range. */
-export function paintTransparency(percent: number) {
+function clampTransparency(percent: number): number {
+  return Math.min(TRANSPARENCY_MAX, Math.max(TRANSPARENCY_MIN, Math.round(percent)));
+}
+
+/**
+ * Sets `--rc-transparency` (the sidebar) and `--rc-window-transparency` (the main pane) on <html>
+ * (index.css), each kept to the slider's range.
+ */
+export function paintTransparency(sidebar: number, window = 0) {
   if (typeof document === "undefined") return;
-  const value = Math.min(TRANSPARENCY_MAX, Math.max(TRANSPARENCY_MIN, Math.round(percent)));
-  document.documentElement.style.setProperty("--rc-transparency", `${value}%`);
+  const style = document.documentElement.style;
+  style.setProperty("--rc-transparency", `${clampTransparency(sidebar)}%`);
+  style.setProperty("--rc-window-transparency", `${clampTransparency(window)}%`);
 }

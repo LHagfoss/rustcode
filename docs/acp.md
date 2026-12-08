@@ -315,7 +315,9 @@ that text as a prompt rather than reading it as an unknown command, and
 `_rustcode/themes` (`{"cwd"?}`) answers `{"active", "themes": [{"name",
 "description", "source", "path"?, "mode", "tokens", "radius"}]}` with every
 desktop token resolved; `_rustcode/themes/set` (`{"name", "cwd"?}`) makes a
-theme active and answers the same; `_rustcode/themes/changed` carries the
+theme active and answers the same; `_rustcode/themes/new` (`{"name",
+"from"?, "cwd"?}`) writes a user theme copied from `from` and answers
+`{"path"}`; `_rustcode/themes/changed` carries the
 same snapshot when a theme file or the active theme changes (debounced
 200 ms). See [themes.md](themes.md).
 

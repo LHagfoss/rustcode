@@ -270,8 +270,11 @@ Headers use the same filter tinted with the pane instead of a surface
 banner), through `.rc-header-glass`. Panes, cards and rows stay opaque. The
 sidebar is opaque too, except in the macOS app: there `lib/material.ts` sets
 `data-material` on `<html>`, the page goes transparent, and the sidebar is
-tinted at the same Transparency over the window's native `sidebar` vibrancy
-(the system's own blur). The window takes the app's light or dark mode
+tinted at Settings › Appearance › Sidebar transparency over the window's native
+`sidebar` vibrancy (the system's own blur). The main pane (`bg-main`) stays
+opaque by default; Window transparency (`--rc-window-transparency`, default 0%)
+lets the same material show through its `bg` too, keeping 8% of the colour at
+the maximum. The window takes the app's light or dark mode
 (`window_theme`) so the material matches the tint. Reduce transparency makes it
 solid.
 
@@ -596,7 +599,7 @@ painted there either: the effects worker bakes it into the picture once
   `window_vibrancy::apply_mica`, whose result is the real answer; tauri's
   `set_effects` reports success on Windows 10 too). The page asks
   `window_material` and only then sets `data-material`, so the sidebar shows
-  Mica in Settings › Appearance › Transparency, like macOS's vibrancy, and the
+  Mica in Settings › Appearance › Sidebar transparency, like macOS's vibrancy, and the
   slider appears. Windows 10 has no Mica: the answer is `none` and the page
   stays opaque over the transparent window. `window_theme` gives the window
   the app's light or dark mode, so Mica is tinted to match. Windows has no native

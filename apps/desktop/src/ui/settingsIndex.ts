@@ -500,9 +500,16 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   },
   {
     section: "appearance",
-    title: "Transparency",
-    keywords: "opacity see through translucent sidebar window alpha",
+    title: "Sidebar transparency",
+    keywords: "opacity see through translucent sidebar alpha",
     subpage: "Effects & layout",
+  },
+  {
+    section: "appearance",
+    title: "Window transparency",
+    keywords: "opacity see through translucent window main pane chat background alpha whole app",
+    subpage: "Effects & layout",
+    landOn: "Reduce transparency",
   },
   {
     section: "appearance",

@@ -27,6 +27,7 @@ import {
   setTextSize,
   setTheme,
   setTransparency,
+  setWindowTransparency,
   toast,
   useApp,
 } from "../state/store";
@@ -119,6 +120,7 @@ function NewTheme({ base, onDone }: { base: string; onDone: () => void }) {
         setCli(`rc theme new ${name} --from ${base}`);
         return;
       }
+      await setActiveTheme(name);
       toast(path ? `Created ${path}` : "Theme created", "success");
       onDone();
     } catch (e) {
@@ -196,6 +198,7 @@ export function AppearancePage() {
   const animateStreaming = useApp((s) => s.animateStreaming);
   const reduceTransparency = useApp((s) => s.reduceTransparency);
   const transparency = useApp((s) => s.transparency);
+  const windowTransparency = useApp((s) => s.windowTransparency);
   const active = useApp((s) => s.themeActive);
   const snapshot = useApp((s) => s.themes);
   const supported = useApp((s) => s.features.themes);
@@ -353,7 +356,7 @@ export function AppearancePage() {
               </Row>
               {(paintsBlur() || hasMaterial()) && !reduceTransparency && (
                 <Row
-                  title="Transparency"
+                  title="Sidebar transparency"
                   reset={
                     transparency !== SETTINGS_DEFAULTS.transparency
                       ? () => setTransparency(SETTINGS_DEFAULTS.transparency)
@@ -361,13 +364,34 @@ export function AppearancePage() {
                   }
                 >
                   <Slider
-                    label="Transparency"
+                    label="Sidebar transparency"
                     value={transparency}
                     min={TRANSPARENCY_MIN}
                     max={TRANSPARENCY_MAX}
                     step={2}
                     unit="%"
                     onChange={setTransparency}
+                  />
+                </Row>
+              )}
+              {hasMaterial() && !reduceTransparency && (
+                <Row
+                  title="Window transparency"
+                  subtitle="How much of the desktop shows through the main pane, behind its theme colour."
+                  reset={
+                    windowTransparency !== SETTINGS_DEFAULTS.windowTransparency
+                      ? () => setWindowTransparency(SETTINGS_DEFAULTS.windowTransparency)
+                      : undefined
+                  }
+                >
+                  <Slider
+                    label="Window transparency"
+                    value={windowTransparency}
+                    min={TRANSPARENCY_MIN}
+                    max={TRANSPARENCY_MAX}
+                    step={2}
+                    unit="%"
+                    onChange={setWindowTransparency}
                   />
                 </Row>
               )}

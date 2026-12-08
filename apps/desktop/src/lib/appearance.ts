@@ -23,5 +23,5 @@ export function paintAppearance(): void {
   root.dataset.textSize = s.textSize;
   root.dataset.chatWidth = s.chatWidth;
   setUserReduceTransparency(s.reduceTransparency);
-  paintTransparency(s.transparency);
+  paintTransparency(s.transparency, s.windowTransparency);
 }

@@ -149,10 +149,14 @@ rc theme path [<name>]                # user directory, or the theme's file
 - `_rustcode/themes/set` (`{"name", "cwd"?}`): writes `theme` to the user
   config (as `/theme` does) and answers with the snapshot; an unknown name is
   `invalid_params`.
+- `_rustcode/themes/new` (`{"name", "from"?, "cwd"?}`): writes a user theme
+  copied from `from` (the default theme when absent), as `rc theme new` does,
+  and answers `{"path"}`; a taken or invalid name is `invalid_params`.
+  Settings › Appearance › New theme sends it and then makes the copy active.
 - `_rustcode/themes/changed` (notification, params = the snapshot): sent when
   a theme file in the user or project directory, or the user config, changed
   and then held still for 200 ms. It starts once the client first sends
-  `_rustcode/themes` or `_rustcode/themes/set`.
+  `_rustcode/themes`, `_rustcode/themes/set` or `_rustcode/themes/new`.
 
 ```json
 {
