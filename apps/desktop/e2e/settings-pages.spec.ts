@@ -142,6 +142,12 @@ test("opens a settings subpage, restores focus on return and closes Settings wit
 
   await link.click();
   await expect(detail.getByRole("heading", { name: "Context & cleanup" })).toBeFocused();
+  const toasts = page.locator("[data-toast]:not([class*=rc-toast-out])");
+  for (let left = await toasts.count(); left > 0; left--) {
+    await page.keyboard.press("Escape");
+    await expect(toasts).toHaveCount(left - 1);
+  }
+  await expect(detail.getByText("Auto-compact", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("navigation", { name: "Settings sections" })).not.toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Settings sections" })).toHaveCount(0);
 });
