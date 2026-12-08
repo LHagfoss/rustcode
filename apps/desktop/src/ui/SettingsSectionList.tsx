@@ -69,7 +69,7 @@ export function SettingsSectionList({
                         className={cx(
                           "relative z-10 flex size-6 shrink-0 items-center justify-center rounded-md",
                           current
-                            ? "bg-surface-2 text-fg shadow-1"
+                            ? "bg-fill-strong text-fg"
                             : "bg-fill-subtle text-fg-muted group-hover/nav:bg-fill group-hover/nav:text-fg",
                         )}
                       >
