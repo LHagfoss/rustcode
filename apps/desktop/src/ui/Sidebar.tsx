@@ -1128,7 +1128,7 @@ export function Sidebar() {
             <SettingsButton />
           </TitlebarControls>
         </TitlebarRow>
-        <div className={cx("relative flex min-h-0 flex-1 flex-col", mac && "pt-2")}>
+        <div className="relative flex min-h-0 flex-1 flex-col">
           <div
             className={cx("relative flex min-h-0 flex-1 flex-col", settingsOpen && "invisible")}
             inert={settingsOpen}
