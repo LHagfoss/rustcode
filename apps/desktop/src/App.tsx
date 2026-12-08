@@ -282,6 +282,7 @@ export function App() {
   useLoopBadges(useApp((s) => sessionsListed(s.engine)));
   useEffect(() => {
     const warm = () => {
+      void import("./ui/Transcript");
       void loadSettings();
       void loadCommandPalette();
     };

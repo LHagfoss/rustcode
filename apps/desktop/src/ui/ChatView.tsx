@@ -28,6 +28,7 @@ import {
   runPrompt,
   seeFailure,
   setThreadStatus,
+  shortcutFor,
   statusOf,
   useApp,
   useMachineOfThread,
@@ -70,7 +71,12 @@ import { useThreadStatus } from "./Status";
 import { ThreadPortsChip } from "./ThreadPorts";
 import { ThreadTitle } from "./ThreadTitle";
 
-const loadTranscript = () => import("./Transcript");
+let transcriptReady = false;
+const loadTranscript = () =>
+  import("./Transcript").then((m) => {
+    transcriptReady = true;
+    return m;
+  });
 const Transcript = lazy(() => loadTranscript().then((m) => ({ default: m.Transcript })));
 const PendingUserRow = lazy(() => import("./Rows").then((m) => ({ default: m.UserRow })));
 const ReportPanel = lazy(() => import("./ReportPanel").then((m) => ({ default: m.ReportPanel })));
@@ -648,9 +654,23 @@ export function ChatView() {
     // Nothing to wait for where motion is off: the entry is instant, so the thread may be too.
     entryTimer.current = setTimeout(() => setArrived(true), motionAllowed() ? PENDING_ENTRY_MS : 0);
   }, [pending?.id]);
+  const [pendingFind, setPendingFind] = useState(false);
   useEffect(() => () => clearTimeout(entryTimer.current), []);
   useEffect(() => {
     if (selectedId) void loadTranscript();
+    setPendingFind(false);
+  }, [selectedId]);
+  useEffect(() => {
+    if (!selectedId || transcriptReady) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (transcriptReady) return;
+      if (shortcutFor(e) === "find-in-thread") {
+        e.preventDefault();
+        setPendingFind(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [selectedId]);
   // Which thread the setup became: the one selected as the setup went. A later selection (the reader
   // picking another thread in the sidebar) ends any hold at once, so the screen never keeps a thread
@@ -766,6 +786,8 @@ export function ChatView() {
                 thread={shownWhileLoading(thread) ?? thread}
                 bottomInset={stackHeight + 32}
                 topInset={HEADER_HEIGHT}
+                initialFind={pendingFind}
+                onFindReady={() => setPendingFind(false)}
               />
             </Suspense>
           ) : isLoading(thread) ? (
