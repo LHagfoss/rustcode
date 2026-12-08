@@ -323,8 +323,9 @@ jobs:
                   debs="$HOME/webkit-debs"
                   mkdir -p "$debs/partial"
                   if compgen -G "$debs/*.deb" >/dev/null; then
-                      sudo dpkg --force-unsafe-io --force-depends -i "$debs"/*.deb || true
+                      sudo dpkg --force-unsafe-io --auto-deconfigure --force-depends -i "$debs"/*.deb || true
                       libraries_missing || exit 0
+                      sudo apt-get -f install -y -o DPkg::Options::="--force-unsafe-io" || true
                   fi
                   sudo tee /etc/apt/apt.conf.d/99lean-ci >/dev/null <<EOF
                   Acquire::Retries "3";
