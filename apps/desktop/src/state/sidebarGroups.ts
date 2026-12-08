@@ -35,6 +35,32 @@ export function sidebarProjects(items: readonly SessionSummary[]): ProjectGroup[
   return [...projects.values()];
 }
 
+/** What dropping a thread on a project's group does: move it there, nothing, or why it cannot. */
+export type ProjectDrop =
+  | { kind: "move"; path: string }
+  | { kind: "none" }
+  | { kind: "blocked"; reason: string };
+
+const folderOf = (s: Pick<SessionSummary, "cwd" | "worktree">) =>
+  (s.worktree?.repo || s.cwd || "").replace(/\/+$/, "");
+
+/**
+ * A thread dropped on a project's group moves to that project's folder on the thread's own
+ * machine: a group shares a name across computers, and a thread cannot change machine by a drop.
+ */
+export function projectDrop(
+  group: Pick<ProjectGroup, "items">,
+  thread: Pick<SessionSummary, "host" | "cwd" | "worktree">,
+): ProjectDrop {
+  const host = hostOf(thread);
+  const there = group.items.map((s) => (hostOf(s) === host ? folderOf(s) : "")).find(Boolean);
+  if (!there) {
+    if (!group.items.some((s) => folderOf(s))) return { kind: "none" };
+    return { kind: "blocked", reason: "That project has no folder on this thread's computer." };
+  }
+  return there === folderOf(thread) ? { kind: "none" } : { kind: "move", path: there };
+}
+
 /**
  * The folders A–Z by name, whatever the rows' sort: a folder never jumps when one of its threads
  * starts or finishes. Names with equal sort order keep a fixed order by key.
