@@ -67,6 +67,7 @@ export function ProjectHeader({
   label,
   count,
   open,
+  containsCurrent = false,
   hidden,
   onToggle,
   onNew,
@@ -77,6 +78,7 @@ export function ProjectHeader({
   label: string;
   count: number;
   open: boolean;
+  containsCurrent?: boolean;
   hidden?: HiddenKind;
   onToggle: () => void;
   onNew?: () => void;
@@ -91,12 +93,14 @@ export function ProjectHeader({
     <div
       className="group/p relative flex h-[34px] items-center"
       data-sidebar-hover={dragging ? undefined : ""}
+      data-sidebar-current={!open && containsCurrent && !dragging ? "" : undefined}
     >
       <button
         type="button"
         onClick={onToggle}
         data-project-handle
         aria-expanded={open}
+        aria-description={!open && containsCurrent ? "Contains the open thread" : undefined}
         className={cx(
           "flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left font-medium text-callout text-fg/90",
           SIDEBAR_ROW_RADIUS,

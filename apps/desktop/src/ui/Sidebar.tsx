@@ -1298,6 +1298,10 @@ export function Sidebar() {
                                               : undefined
                                       }
                                       open={projectOpen}
+                                      containsCurrent={
+                                        !pageOpen &&
+                                        p.items.some((x) => x.id === (chain[0]?.parent ?? selectedId))
+                                      }
                                       onToggle={() => toggle(`project:${p.key}`)}
                                       onNew={onNew}
                                       hiddenHere={hiddenFolders.includes(p.key)}
