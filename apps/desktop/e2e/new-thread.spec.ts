@@ -66,10 +66,9 @@ test("keeps an open thread's composer to its card and its details in Thread info
 });
 
 test("collapses the open thread's project and keeps its place in the sidebar", async ({ page }) => {
-  await page.evaluate(() => {
-    localStorage.setItem("rustcode.sidebar.groupByProject", "true");
-  });
-  await page.reload();
+  await page.getByRole("button", { name: "Filter threads" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Group by project" }).click();
+  await page.keyboard.press("Escape");
   const project = page.locator('[data-project-id="name:rustcode"]');
   const folder = project.locator("[data-project-handle]");
   const title = "Give the settings panel a search field";
