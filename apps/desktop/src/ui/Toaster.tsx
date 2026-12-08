@@ -397,16 +397,18 @@ export function Toaster({ children }: { children?: ReactNode }) {
           <div className="relative w-full">
             {/* Covers the fan plus a margin, so the stack does not fold on the way up to a card
             behind it or when the pointer brushes past its edge. */}
-            <span
-              className={cx("pointer-events-auto absolute", fromTop ? "top-0" : "bottom-0")}
-              style={{
-                left: -TOAST_HOVER_SLOP,
-                right: -TOAST_HOVER_SLOP,
-                height: (expanded ? stackHeight : (heights[toasts[0]?.id ?? ""] ?? 0)) + 2 * TOAST_HOVER_SLOP,
-                translate: `0 ${-away * TOAST_HOVER_SLOP}px`,
-              }}
-              aria-hidden
-            />
+            {expanded && stackHeight > 0 && (
+              <span
+                className={cx("pointer-events-auto absolute", fromTop ? "top-0" : "bottom-0")}
+                style={{
+                  left: -TOAST_HOVER_SLOP,
+                  right: -TOAST_HOVER_SLOP,
+                  height: stackHeight + 2 * TOAST_HOVER_SLOP,
+                  translate: `0 ${-away * TOAST_HOVER_SLOP}px`,
+                }}
+                aria-hidden
+              />
+            )}
             {toasts.map((toast, index) => (
               <ToastSlot
                 key={toast.id}
