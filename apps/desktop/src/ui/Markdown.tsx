@@ -264,6 +264,58 @@ const Formula = memo(function Formula({ tex, display }: { tex: string; display: 
 // they share the padding, in em units so it scales with the text around them.
 const PILL = `rounded-inline ${INLINE_PAD}`;
 
+type AnchorProps = ComponentProps<"a">;
+
+/** A link whose words are the text's own: underlined in the accent, never a chip. */
+function TextLink({ href, children }: AnchorProps) {
+  return (
+    <a
+      href={href}
+      // A press-and-drag over a link picks the words up; without this the engine starts a
+      // link drag instead, and the words in the reply cannot be selected through it.
+      draggable={false}
+      onClick={(e) => {
+        e.preventDefault();
+        if (!href) return;
+        // A relative link names a file in the thread's folder, not a page.
+        const ref = parseLinkRef(href);
+        if (ref) openRef(ref);
+        else openExternal(href);
+      }}
+      className={cx(
+        "rounded-sm px-[0.15em] py-[0.25em] [box-decoration-break:clone]",
+        "cursor-pointer text-accent underline decoration-accent/60 underline-offset-[3px] hover:bg-accent/12 hover:decoration-current",
+      )}
+    >
+      {href ? shortUrl(href, children) : children}
+    </a>
+  );
+}
+
+/**
+ * A reply's link: a bare URL and a GitHub reference become a chip, a labelled link is its words.
+ */
+function linkInReply({ href, children }: AnchorProps) {
+  // A thread, model or machine the message points at (`state/compose.ts` `mentionText`).
+  const chip = href ? mentionChip(href, children) : null;
+  if (chip) return chip;
+  // GitHub references use their chip even when Markdown gives the link a label.
+  return href && (githubRefOf(href) || (/^https?:\/\//i.test(href) && children === href)) ? (
+    <LinkChip url={href} />
+  ) : (
+    <TextLink href={href}>{children}</TextLink>
+  );
+}
+
+/**
+ * The user's own message: a link keeps the words they wrote, so the bubble's text is theirs and
+ * every link on the line sits on the text's own baseline and padding.
+ */
+function linkAsText({ href, children }: AnchorProps) {
+  const chip = href ? mentionChip(href, children) : null;
+  return chip ?? <TextLink href={href}>{children}</TextLink>;
+}
+
 const components: Components = {
   // A heading takes more air above it than the blocks' own gap gives it, so it groups with
   // the text it heads rather than floating between two paragraphs.
@@ -305,36 +357,7 @@ const components: Components = {
       </li>
     );
   },
-  a: ({ href, children }) => {
-    // A thread, model or machine the message points at (`state/compose.ts` `mentionText`).
-    const chip = href ? mentionChip(href, children) : null;
-    if (chip) return chip;
-    // GitHub references use their chip even when Markdown gives the link a label.
-    return href && (githubRefOf(href) || (/^https?:\/\//i.test(href) && children === href)) ? (
-      <LinkChip url={href} />
-    ) : (
-      <a
-        href={href}
-        // A press-and-drag over a link picks the words up; without this the engine starts a
-        // link drag instead, and the words in the reply cannot be selected through it.
-        draggable={false}
-        onClick={(e) => {
-          e.preventDefault();
-          if (!href) return;
-          // A relative link names a file in the thread's folder, not a page.
-          const ref = parseLinkRef(href);
-          if (ref) openRef(ref);
-          else openExternal(href);
-        }}
-        className={cx(
-          "rounded-sm px-[0.15em] py-[0.25em] [box-decoration-break:clone]",
-          "cursor-pointer text-accent underline decoration-accent/60 underline-offset-[3px] hover:bg-accent/12 hover:decoration-current",
-        )}
-      >
-        {href ? shortUrl(href, children) : children}
-      </a>
-    );
-  },
+  a: linkInReply,
   blockquote: ({ children }) => (
     <blockquote className="relative rounded-md bg-fill-subtle py-2 pr-3 pl-[21px] text-fg/85 before:absolute before:top-2 before:bottom-2 before:left-2 before:w-[3px] before:rounded-full before:bg-accent/70">
       {children}
@@ -421,6 +444,9 @@ const components: Components = {
   },
 };
 
+/** What a message the user typed renders its links with (`Markdown`'s `links`). */
+const plainComponents: Components = { ...components, a: linkAsText };
+
 const plugins = [remarkGfm, remarkMoneySafeMath, remarkMathAsCode, remarkThreadMentions];
 
 /** react-markdown's safe URLs, plus `file://` and `data:image/` for pictures (MarkdownMedia.tsx checks them). */
@@ -437,16 +463,22 @@ export function urlTransform(url: string, key: string): string {
 const rendered = new Map<string, ReactElement>();
 export const RENDERED_MAX = 800;
 
-export function renderBlock(text: string): ReactElement {
-  const hit = rendered.get(text);
+export function renderBlock(text: string, links: Links = "chip"): ReactElement {
+  const key = links === "plain" ? `plain\u0000${text}` : text;
+  const hit = rendered.get(key);
   if (hit) {
     // Most recently used goes last; the oldest is evicted first.
-    rendered.delete(text);
-    rendered.set(text, hit);
+    rendered.delete(key);
+    rendered.set(key, hit);
     return hit;
   }
-  const element = ReactMarkdown({ children: text, remarkPlugins: plugins, components, urlTransform });
-  rendered.set(text, element);
+  const element = ReactMarkdown({
+    children: text,
+    remarkPlugins: plugins,
+    components: links === "plain" ? plainComponents : components,
+    urlTransform,
+  });
+  rendered.set(key, element);
   if (rendered.size > RENDERED_MAX) rendered.delete(rendered.keys().next().value as string);
   return element;
 }
@@ -488,14 +520,17 @@ export function renderLive(text: string, stateKey: string): ReactElement {
   });
 }
 
+/** Which links a text draws: a reply chips a bare URL, a message the user typed keeps its words. */
+export type Links = "chip" | "plain";
+
 /**
  * One block of a reply. Every block, the one being written included, is this
  * component, so when the tail finishes (or the reply ends) React keeps its
  * elements: a code block keeps its highlighting, a diagram is not drawn again,
  * and a selection inside it survives.
  */
-const Block = memo(function Block({ text, live }: { text: string; live?: string }) {
-  return live ? renderLive(text, live) : renderBlock(text);
+const Block = memo(function Block({ text, live, links }: { text: string; live?: string; links: Links }) {
+  return live ? renderLive(text, live) : renderBlock(text, links);
 });
 
 /** The birth each word span's animation was last pinned to: `getAnimations` flushes style, so a span is only asked again when React reused it for a later word. */
@@ -529,6 +564,7 @@ export const Markdown = memo(function Markdown({
   streaming,
   reveal = false,
   revealKey,
+  links = "chip",
 }: {
   text: string;
   className?: string;
@@ -538,6 +574,8 @@ export const Markdown = memo(function Markdown({
   reveal?: boolean;
   /** Which reply this is, so the reveal survives the row remounting; one per component without it. */
   revealKey?: string;
+  /** A message the user typed passes `plain`: its links keep the words they wrote. */
+  links?: Links;
 }) {
   // A finished text is one block (one parse, cached by its text); a streaming one is split so the
   // blocks above the one being written keep their elements. Splitting costs a parser per block.
@@ -571,7 +609,12 @@ export const Markdown = memo(function Markdown({
       )}
     >
       {blocks.map((block, i) => (
-        <Block key={i} text={block} live={live && i === tail ? `${key}\u0000${i}` : undefined} />
+        <Block
+          key={i}
+          text={block}
+          live={live && i === tail ? `${key}\u0000${i}` : undefined}
+          links={links}
+        />
       ))}
     </div>
   );

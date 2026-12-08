@@ -115,6 +115,37 @@ describe("links in a reply", () => {
   });
 });
 
+describe("a message the user typed", () => {
+  const typed = (text: string) =>
+    renderToStaticMarkup(createElement(Tooltip.Provider, null, renderBlock(text, "plain")));
+
+  test("keeps each link as the words the user wrote, never a chip", () => {
+    const pull = "https://github.com/acme/app/pull/12";
+    for (const url of [pull, "https://example.com/page"]) {
+      const out = typed(`Look at ${url} please`);
+      expect(out).toContain(`href="${url}"`);
+      expect(out).toContain("text-accent underline");
+      expect(out).not.toContain("group/link");
+    }
+  });
+
+  test("is not what a reply with the same text draws, even after a cache hit", () => {
+    const text = "See https://example.com/page";
+    const first = renderBlock(text, "plain");
+    expect(renderBlock(text, "plain")).toBe(first);
+    expect(renderBlock(text)).not.toBe(first);
+    const reply = renderBlock(text);
+    expect(renderBlock(text, "plain")).toBe(first);
+    expect(renderBlock(text)).toBe(reply);
+  });
+
+  test("still draws a thread mention as its chip", () => {
+    const out = typed("Ask #[Deploy](rustcode://thread/t1) about it");
+    expect(out).toContain("<button");
+    expect(out).toContain("rounded-chip");
+  });
+});
+
 describe("pictures in replies", () => {
   test("file paths go to the shell; web and data pictures do not; other schemes are refused", async () => {
     const { picturePath } = await import("./MarkdownMedia");

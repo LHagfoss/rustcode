@@ -1292,7 +1292,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   needs no `Worked for 2s`, and its footer says only the time.
   What stays visible: the message sent (a `rounded-2xl bg-message` bubble at
   most 80% wide, `p-3`; consecutive messages soften the corners they share,
-  `rounded-tr-md` / `rounded-br-md`; its time and actions on hover, 12px,
+  `rounded-tr-md` / `rounded-br-md`; a link in it keeps the words that were
+  sent, underlined in the accent, never a chip, so the bubble's text is the
+  user's own and every link sits on the line's own padding; its time and
+  actions on hover, 12px,
   clipped to the bubble, the actions before the time so a steer's kept badge and
   time end flush with the bubble rather than before their empty room; the first message of a day
   keeps its time in view, with the day, `yesterday at 12:33` or `today at 09:10`, so a thread that
