@@ -1611,7 +1611,7 @@
 }
 
 /*
- * The composer is a solid card one step off the pane, with a hairline and no lift. Its corner is
+ * The composer is a frosted card one step off the pane, with a hairline and a soft lift. Its corner is
  * its own step (`--rc-composer-radius`), and its drawer is tucked behind that edge, so the two
  * read as one card. The tray is a row inside the card, and the line under it is plain text on the
  * pane (`.rc-composer-footer`).
@@ -1625,11 +1625,15 @@
     0 0 0 1px var(--rc-separator);
   transition: background-color 160ms ease-out;
 }
-/* The composer and the question panel over it share the solid fill, the hairline and the corner. */
+/* The composer and the question panel over it share the glass, the hairline, the lift and the corner. */
 .rc-composer-card,
 .rc-composer {
-  background: var(--rc-composer-hue, var(--rc-sidebar));
-  box-shadow: 0 0 0 1px var(--rc-separator);
+  background: var(--rc-composer-bg, var(--rc-composer-hue, var(--rc-sidebar)));
+  @apply glass-filter;
+  box-shadow:
+    0 0 0 1px var(--rc-separator),
+    0 12px 32px -8px var(--rc-shadow-soft),
+    0 2px 8px -2px var(--rc-shadow-soft);
   border-radius: var(--rc-composer-radius);
   overflow: hidden;
   transition: background-color 160ms ease-out;
@@ -1771,8 +1775,13 @@
   transition: bottom 500ms var(--ease-snappy);
 }
 .rc-composer-fade {
-  height: 92px;
-  background: linear-gradient(to bottom, transparent, var(--rc-bg) calc(100% - 60px));
+  height: 140px;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    color-mix(in srgb, var(--rc-bg) 85%, transparent) 55%,
+    var(--rc-bg)
+  );
 }
 .rc-chat-top-fade {
   height: 56px;
