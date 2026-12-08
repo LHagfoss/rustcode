@@ -121,7 +121,9 @@ test("revokes a remembered approval", async ({ page }) => {
   await expect(main.getByText("bun test")).toHaveCount(0);
 });
 
-test("opens a settings subpage, restores focus on return and closes Settings with one Esc", async ({ page }) => {
+test("opens a settings subpage, restores focus on return and closes Settings with one Esc", async ({
+  page,
+}) => {
   await openSection(page, "General");
   const link = page.getByRole("button", { name: /^Context & cleanup/ });
   await link.click();
