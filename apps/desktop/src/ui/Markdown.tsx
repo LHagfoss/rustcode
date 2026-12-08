@@ -27,61 +27,14 @@ import { openExternal, openInEditor } from "../lib/native";
 import { advance, newRevealState, type RevealState, rehypeReveal } from "../lib/reveal";
 import { hasShell } from "../lib/shell";
 import { toast, useApp } from "../state/store";
+import { CopyButton } from "./CopyButton";
 import { Check, Copy, TextWrap } from "./icons";
 import { LinkChip } from "./LinkChip";
 import { MarkdownImage, MermaidBlock } from "./MarkdownMedia";
 import { INLINE_PAD, isAppLink, mentionChip, remarkThreadMentions } from "./MentionChips";
 import { copyText, cx, Pill, Tooltip } from "./primitives";
 
-export function CopyButton({
-  text,
-  label = "Copy",
-  iconOnly,
-  size = "sm",
-}: {
-  text: string;
-  label?: string;
-  iconOnly?: boolean;
-  size?: "sm" | "md";
-}) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 1500);
-    return () => clearTimeout(t);
-  }, [copied]);
-  // The label it says, on the button and for a screen reader: "Copied" for a moment.
-  const said = copied ? "Copied" : label;
-  const copy = () => void copyText(text).then(() => setCopied(true));
-  const iconSize = iconOnly && size === "md" ? 14 : 12;
-  const icon = (
-    <span key={copied ? "copied" : "copy"} className="rc-icon-pop">
-      {copied ? <Check size={iconSize} className="text-success" /> : <Copy size={iconSize} />}
-    </span>
-  );
-  if (iconOnly)
-    return (
-      <Tooltip label={label}>
-        <button
-          type="button"
-          aria-label={said}
-          onClick={copy}
-          className={cx(
-            "inline-flex items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg",
-            size === "md" ? "size-7" : "size-[22px]",
-          )}
-        >
-          {icon}
-        </button>
-      </Tooltip>
-    );
-  return (
-    <Pill quiet size="sm" aria-label={said} onClick={copy}>
-      {icon}
-      {said}
-    </Pill>
-  );
-}
+export { CopyButton };
 
 export function CodeBlock({ code, lang }: { code: string; lang?: string }) {
   // Highlighted before (the row remounted, or the same snippet): show it in the first frame.

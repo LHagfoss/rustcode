@@ -248,7 +248,9 @@ export function queueRows(thread: ThreadState, links: readonly Link[]): Row[] {
 const LANE_MOTION = "transition-[translate] duration-200 ease-snappy";
 
 /** The air above the transcript's first row, under the glass header. */
-export const FIRST_ROW_PAD = 20;
+import { FIRST_ROW_PAD } from "./panelSlot";
+
+export { FIRST_ROW_PAD };
 
 /**
  * How far past the live end the view rests when an earlier attempt sits below it: enough for that

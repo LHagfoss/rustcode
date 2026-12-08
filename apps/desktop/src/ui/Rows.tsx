@@ -549,16 +549,9 @@ export const KIND_ICON: Record<string, typeof Wrench> = {
   other: Wrench,
 };
 
-export function DiffCount({ added, removed }: { added: number; removed: number }) {
-  if (!added && !removed) return null;
-  return (
-    <span className="shrink-0 font-medium font-mono text-caption tabular">
-      {added > 0 && <span className="text-success">+{added}</span>}
-      {added > 0 && removed > 0 && " "}
-      {removed > 0 && <span className="text-danger">−{removed}</span>}
-    </span>
-  );
-}
+import { DiffCount } from "./DiffCount";
+
+export { DiffCount };
 
 function TextBox({
   text,

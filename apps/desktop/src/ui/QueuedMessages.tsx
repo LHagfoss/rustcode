@@ -5,15 +5,12 @@
 // Held at rest, with Resume under it. The composer edits a queued message in place (its pencil, or
 // ↑), so a row never opens a field of its own.
 
-import { memo, useEffect, useRef, useState } from "react";
-import { useShallow } from "zustand/react/shallow";
+import { memo } from "react";
 import { useAutoAnimate } from "../lib/useAutoAnimate";
 import { type Attachment, splicePastes } from "../state/compose";
 import {
   isOwnQueued,
   QUEUE_REASON,
-  queuedAnnouncement,
-  queueView,
   type SteeringCapabilities,
   sendDecision,
   type TurnState,
@@ -27,13 +24,13 @@ import {
   startQueuedEdit,
   useApp,
 } from "../state/store";
-import { type QueuedPrompt, stripMarks, wakeLine } from "../state/thread";
+import { type QueuedPrompt, stripMarks } from "../state/thread";
 import { ArrowUp, ChevronDown, ChevronUp, Clock, FileText, Pencil, RotateCw, X } from "./icons";
 import { openLightbox } from "./Lightbox";
 import { Markdown } from "./Markdown";
 import { cx, Pill, Tooltip } from "./primitives";
 
-const EMPTY_QUEUE: QueuedPrompt[] = [];
+export { QueuedAnnouncer } from "./QueuedAnnouncer";
 
 /** One shape for every icon button in the status row: quiet, and the row's own 22px. */
 function RowAction({
@@ -335,26 +332,3 @@ export const ResumeQueueRow = memo(function ResumeQueueRow({
  * Says what changed in the queue, for a reader who cannot see the rows appear: polite, and only
  * after the first look (a queue that was already there when the thread opened is not news).
  */
-export function QueuedAnnouncer({ threadId }: { threadId: string }) {
-  const queue = useApp(useShallow((s) => s.threads[threadId]?.queue ?? EMPTY_QUEUE));
-  const held = useApp((s) => !!s.threads[threadId]?.queueHeld);
-  const editId = useApp((s) => s.queuedEdits[threadId]?.queuedId);
-  const editing = !!editId && queue.some((item) => item.id === editId);
-  const [line, setLine] = useState("");
-  const last = useRef<string | null>(null);
-  useEffect(() => {
-    const view = queueView({ queue, queueHeld: held });
-    // A folded wake keeps its row id while its summary grows: the line is part of what changed.
-    const sig = `${queue.map((q) => (q.wake ? `${q.id}:${wakeLine(q.text)}` : q.id)).join(",")}|${held}|${editing}`;
-    if (last.current === sig) return;
-    const first = last.current === null;
-    last.current = sig;
-    // The first render is where the queue already was, not a change to it.
-    if (!first) setLine(queuedAnnouncement(view, editing));
-  }, [queue, held, editing]);
-  return (
-    <p className="sr-only" aria-live="polite" aria-atomic="true">
-      {line}
-    </p>
-  );
-}

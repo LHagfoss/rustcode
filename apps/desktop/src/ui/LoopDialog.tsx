@@ -49,11 +49,11 @@ import { harnessesOn, loadMachineHarnesses, useApp } from "../state/store";
 import { LOCAL_HOST, splitThreadKey } from "../state/threadKeys";
 import { openSettings } from "../state/viewActions";
 import { workflowArgsProblem } from "../state/workflowJobs";
+import { CopyButton } from "./CopyButton";
 import { ChevronDown, ChevronRight, Trash2, Webhook } from "./icons";
 import { RunList } from "./JobRuns";
 import { LoopWorkflowFields } from "./LoopWorkflowFields";
 import { MachineFolderBrowser } from "./MachineFolderBrowser";
-import { CopyButton } from "./Markdown";
 import { Callout, cx, inputClass, noTextHelpers, Pill, Segments, Select, Switch } from "./primitives";
 
 const EFFORTS = ["low", "medium", "high"];

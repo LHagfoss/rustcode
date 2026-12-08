@@ -25,6 +25,7 @@ import { formatCost } from "../state/pricing";
 import { openSettings } from "../state/store";
 import { formatTokens } from "../state/thread";
 import { selectThread } from "../state/threadOpen";
+import { CopyButton } from "./CopyButton";
 import {
   ArrowUpRight,
   Clock,
@@ -44,7 +45,6 @@ import {
   X,
 } from "./icons";
 import { averageRunDuration, FULL_RUN_FORMAT, isFailedRun, RunList, RunTimelineStrip } from "./JobRuns";
-import { CopyButton } from "./Markdown";
 import { Callout, cx, Pill, Segments, Spinner, Tooltip } from "./primitives";
 
 type RunFilter = "all" | "failed";

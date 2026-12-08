@@ -25,8 +25,8 @@ import {
   workDuration,
 } from "../lib/trace";
 import { formatDuration, formatTokens, type TranscriptItem } from "../state/thread";
+import { CopyButton } from "./CopyButton";
 import { Activity, Brain, CircleX, Users, Wrench } from "./icons";
-import { CopyButton } from "./Markdown";
 import { cx, Segments, Tooltip } from "./primitives";
 import { ToolDetail } from "./Rows";
 import { traceCalls, traceText } from "./traceInput";

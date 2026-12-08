@@ -22,10 +22,10 @@ import {
 } from "../state/onboardingFlow";
 import { errorText, setHarnessEnabled, toast } from "../state/store";
 import { LOCAL_HOST } from "../state/threadKeys";
+import { CopyButton } from "./CopyButton";
 import { isOwnLoginDir } from "./Harnesses";
 import { HarnessIcon } from "./HarnessIcon";
 import { RefreshCw } from "./icons";
-import { CopyButton } from "./Markdown";
 import { cx, Pill, Skeleton, Spinner, Switch, Tooltip } from "./primitives";
 
 export interface SetupWaits {

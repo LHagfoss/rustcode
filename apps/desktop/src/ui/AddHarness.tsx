@@ -22,8 +22,8 @@ import {
   toast,
   useApp,
 } from "../state/store";
+import { CopyButton } from "./CopyButton";
 import { ExternalLink, Plus, X } from "./icons";
-import { CopyButton } from "./Markdown";
 import { cx, noTextHelpers, Spinner } from "./primitives";
 import { Action } from "./settingsKit";
 
