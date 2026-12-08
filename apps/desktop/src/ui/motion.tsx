@@ -13,6 +13,14 @@ export const SPRING_SNAPPY: Transition = {
   mass: 0.8,
 };
 
+/** Near-instant spring for a highlight that follows the pointer across a list. */
+export const SPRING_POINTER: Transition = {
+  type: "spring",
+  stiffness: 1400,
+  damping: 52,
+  mass: 0.5,
+};
+
 /** Smooth spring for card morphs, layout shifts, and Kanban card travel. */
 export const SPRING_MORPH: Transition = {
   type: "spring",
@@ -51,17 +59,19 @@ export function SpringHighlight({
   layoutId,
   className,
   testId,
+  transition = SPRING_SNAPPY,
 }: {
   layoutId: string;
   className?: string;
   testId?: string;
+  transition?: Transition;
 }) {
   return (
     <m.span
       layoutId={layoutId}
       aria-hidden
       data-testid={testId}
-      transition={SPRING_SNAPPY}
+      transition={transition}
       className={cx("pointer-events-none absolute inset-0", className)}
     />
   );
