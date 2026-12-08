@@ -1216,7 +1216,7 @@ export const ThreadRow = memo(function ThreadRow({
                   <RowIcon
                     mark={compactMark(chip)}
                     project={project}
-                    bare={oneProject}
+                    bare={pinned || oneProject}
                     className={markTint}
                   />
                   <span className={ROW_LEFT}>
@@ -1268,7 +1268,7 @@ export const ThreadRow = memo(function ThreadRow({
                       <RowIcon
                         mark={compactMark(chip)}
                         project={project}
-                        bare={oneProject}
+                        bare={pinned || oneProject}
                         className={markTint}
                       />
                       {pinned && <Pin size={12} className="shrink-0 rotate-45 text-fg-faint" />}
