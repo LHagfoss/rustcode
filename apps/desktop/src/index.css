@@ -48,6 +48,7 @@
   --color-sidebar: var(--rc-sidebar);
   /* The shell's own sidebar fill (`bg-sidebar-glass`): opaque, except over a window material. */
   --color-sidebar-glass: var(--rc-sidebar-bg);
+  --color-shelf-stuck: var(--rc-shelf-fill, var(--rc-sidebar-bg));
   --color-surface: var(--rc-surface);
   --color-surface-2: var(--rc-surface-2);
   --color-surface-3: var(--rc-surface-3);
@@ -2022,6 +2023,8 @@
     var(--rc-bg) calc(100% - 0.92 * var(--rc-window-transparency)),
     transparent
   );
+  --rc-shelf-position: static;
+  --rc-shelf-fill: transparent;
 }
 :root[data-material]:not(.reduce-transparency) body {
   background: transparent;

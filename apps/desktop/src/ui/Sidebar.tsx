@@ -1237,17 +1237,25 @@ export function Sidebar() {
                   const open = isOpen(section.id);
                   const shelf = isShelf(section.id, layoutMode);
                   const previous = sections[index - 1];
-                  const afterShutShelf =
-                    shelf && !!previous && isShelf(previous.id, layoutMode) && !isOpen(previous.id);
+                  const afterShelf = shelf && !!previous && isShelf(previous.id, layoutMode);
+                  const afterShutShelf = afterShelf && !isOpen(previous.id);
+                  const afterOpenShelf = afterShelf && isOpen(previous.id) && previous.items.length > 0;
                   return (
                     <Fragment key={section.id}>
                       {/* The shelves sit at the foot, under one hairline, apart from Pinned and Threads. */}
                       {section.id === firstShelf && (
                         <div aria-hidden className={cx("mt-2 mb-1.5 min-h-2 flex-1", SIDEBAR_RULE)} />
                       )}
+                      {afterOpenShelf && (
+                        <div aria-hidden className={cx("mt-2 mb-1.5 min-h-2", SIDEBAR_RULE)} />
+                      )}
                       <section
                         className={cx(
-                          section.id === firstShelf ? "mt-0" : afterShutShelf ? "mt-0.5" : "mt-2",
+                          section.id === firstShelf || afterOpenShelf
+                            ? "mt-0"
+                            : afterShutShelf
+                              ? "mt-0.5"
+                              : "mt-2",
                           "first:mt-0",
                         )}
                         aria-label={section.label}

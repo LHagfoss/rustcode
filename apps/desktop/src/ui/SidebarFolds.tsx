@@ -15,9 +15,12 @@ export const MAX_BRANCH_ROWS = 6;
 export const SHELF_FIRST = 5;
 export const SHELF_STEP = 25;
 
-/** An open shelf's header and foot stay in view while its rows scroll, over the sidebar's own fill. */
-const SHELF_STUCK = "sticky z-10 bg-sidebar-glass glass-filter";
-const SHELF_STUCK_TOP = cx(SHELF_STUCK, "top-0");
+/**
+ * An open shelf's header stays in view while its rows scroll under it, where the sidebar's fill
+ * hides them. Over a window material the fill is see-through and the rows would read through the
+ * header, so there it scrolls with its shelf (`--rc-shelf-position`, index.css).
+ */
+const SHELF_STUCK_TOP = "[position:var(--rc-shelf-position,sticky)] top-0 z-10 bg-shelf-stuck";
 
 const REVEAL_MS = 220;
 const REVEAL_STAGGER_MS = 18;
@@ -106,12 +109,14 @@ function useRevealNewRows(anchor: React.RefObject<HTMLElement | null>, shown: nu
 }
 
 const footButton =
-  "flex h-7 items-center gap-2 rounded-md px-2 text-sub text-fg-muted hover:bg-fill-subtle hover:text-fg";
+  "flex h-7 min-w-0 items-center gap-2 rounded-md px-2 text-sub text-fg-muted hover:bg-fill-subtle hover:text-fg";
 
 /**
- * The foot of a long shelf: "Show N more" while rows are left, and "Show less" once it lists
- * more than its first few, which folds it back and keeps its header on screen. It sticks to the
- * bottom of the list while the shelf's rows run past it, so neither needs a scroll to the end.
+ * The foot of a long shelf, after its last row: "Show N more" while rows are left, and "Show
+ * less" once it lists more than its first few, which folds it back and keeps its header on
+ * screen. It is part of the list, never over it: a bar pinned above the rows let them read
+ * through it wherever the sidebar is see-through. The two share the row in equal halves, as
+ * "Show more" and "Show less": the count of what is left needs the whole row.
  */
 export function ShelfMore({
   total,
@@ -129,24 +134,28 @@ export function ShelfMore({
   const foot = useRef<HTMLDivElement>(null);
   const mark = useRevealNewRows(foot, shown);
   const left = total - shown;
+  const canMore = left > 0;
   const canLess = expanded;
-  if (left <= 0 && !canLess) return null;
+  if (!canMore && !canLess) return null;
+  const both = canMore && canLess;
+  const step = Math.min(SHELF_STEP, left);
   return (
-    <div ref={foot} className={cx(SHELF_STUCK, "bottom-0 mt-1 flex items-center gap-1 pt-1 pb-3")}>
-      {left > 0 && (
+    <div ref={foot} className="mt-1 grid grid-cols-2 gap-1">
+      {canMore && (
         <button
           type="button"
           onClick={() => {
             mark();
             onMore();
           }}
-          className={footButton}
+          aria-label={`Show ${step} more, ${left} left`}
+          className={cx(footButton, !both && "col-span-2")}
         >
           <span className="flex size-5 shrink-0 items-center justify-center">
             <ChevronDown size={12} strokeWidth={2.5} />
           </span>
-          Show {Math.min(SHELF_STEP, left)} more
-          <span className="text-fg-faint tabular">· {left} left</span>
+          <span className="truncate">{both ? "Show more" : `Show ${step} more`}</span>
+          {!both && <span className="shrink-0 text-fg-faint tabular">· {left} left</span>}
         </button>
       )}
       {canLess && (
@@ -158,12 +167,12 @@ export function ShelfMore({
               foot.current?.closest("section")?.scrollIntoView({ block: "nearest", behavior: "smooth" }),
             );
           }}
-          className={cx(footButton, left > 0 && "ml-auto")}
+          className={cx(footButton, !both && "col-span-2")}
         >
           <span className="flex size-5 shrink-0 items-center justify-center">
             <ChevronUp size={12} strokeWidth={2.5} />
           </span>
-          Show less
+          <span className="truncate">Show less</span>
         </button>
       )}
     </div>
