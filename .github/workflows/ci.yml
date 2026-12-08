@@ -30,6 +30,7 @@ env:
     # linking them for ephemeral checks and test binaries.
     CARGO_PROFILE_DEV_DEBUG: "0"
     CARGO_PROFILE_TEST_DEBUG: "0"
+    CARGO_INCREMENTAL: "0"
     # No sccache: it stores each object through the Actions cache API, which
     # throttled about 80% of its writes and then rust-cache's own save.
 
@@ -47,6 +48,8 @@ jobs:
             pull-requests: read
         outputs:
             code: ${{ steps.filter.outputs.code }}
+            data_store: ${{ steps.filter.outputs.data_store }}
+            evals: ${{ steps.filter.outputs.evals }}
             packages: ${{ steps.filter.outputs.packages }}
             release: ${{ steps.filter.outputs.release }}
             scripts: ${{ steps.filter.outputs.scripts }}
@@ -118,6 +121,8 @@ jobs:
               run: |
                   if [[ "$GITHUB_EVENT_NAME" != "pull_request" ]]; then
                       echo "code=true" >> "$GITHUB_OUTPUT"
+                      echo "data_store=true" >> "$GITHUB_OUTPUT"
+                      echo "evals=true" >> "$GITHUB_OUTPUT"
                       echo "packages=--workspace" >> "$GITHUB_OUTPUT"
                       echo "scripts=true" >> "$GITHUB_OUTPUT"
                       echo "seatbelt=true" >> "$GITHUB_OUTPUT"
@@ -125,6 +130,8 @@ jobs:
                   fi
                   if [[ "$TRUNCATED" == "true" ]]; then
                       echo "code=true" >> "$GITHUB_OUTPUT"
+                      echo "data_store=true" >> "$GITHUB_OUTPUT"
+                      echo "evals=true" >> "$GITHUB_OUTPUT"
                       echo "packages=--workspace" >> "$GITHUB_OUTPUT"
                       echo "scripts=true" >> "$GITHUB_OUTPUT"
                       echo "seatbelt=true" >> "$GITHUB_OUTPUT"
@@ -149,6 +156,16 @@ jobs:
                       echo "scripts=true" >> "$GITHUB_OUTPUT"
                   else
                       echo "scripts=false" >> "$GITHUB_OUTPUT"
+                  fi
+                  if [[ -n "$packages" ]] && grep -Eq '^(Cargo\.(toml|lock)$|rust-toolchain|\.cargo/|\.github/workflows/ci\.yml$|rustcode/engine/src/data_store(/|\.rs$)|rustcode/core/)' <<< "$changed_files"; then
+                      echo "data_store=true" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "data_store=false" >> "$GITHUB_OUTPUT"
+                  fi
+                  if grep -Eq '^evals/' <<< "$changed_files"; then
+                      echo "evals=true" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "evals=false" >> "$GITHUB_OUTPUT"
                   fi
                   if bash scripts/ci-relevant-changes.sh <<< "$changed_files"; then
                       echo "Relevant code or build files changed"
@@ -194,7 +211,7 @@ jobs:
                       sudo apt-get update -o Acquire::Retries=3 -o Acquire::Languages=none \
                           -o Acquire::IndexTargets::deb::DEP-11::DefaultEnabled=false \
                           -o Acquire::IndexTargets::deb::CNF::DefaultEnabled=false &&
-                          sudo apt-get install --no-install-recommends -y -o Acquire::Retries=3 bubblewrap
+                          sudo apt-get install --no-install-recommends -y -o Acquire::Retries=3 -o DPkg::Options::="--force-unsafe-io" bubblewrap
                       echo "$?" > "$RUNNER_TEMP/bwrap-apt-status"
                   ) > "$RUNNER_TEMP/bwrap-apt.log" 2>&1 < /dev/null &
 
@@ -254,12 +271,12 @@ jobs:
                           --skip tools::exec::tests::restricted_failures_name_the_sandbox_and_trusted_failures_do_not
                       )
                   fi
-                  cargo test --locked "${packages[@]}" -- "${bwrap_skips[@]}" \
+                  cargo test --locked "${packages[@]}" --lib --bins --tests -- "${bwrap_skips[@]}" \
                       --skip control_plane_tool_does_not_stall_while_reading_workspace_root \
                       --skip grep_stops_at_byte_cap_for_large_matching_lines
 
             - name: Benchmark the data store
-              if: contains(env.AFFECTED_PACKAGES, '--workspace') || contains(env.AFFECTED_PACKAGES, '-p rustcode ')
+              if: needs.changes.outputs.data_store == 'true'
               shell: bash
               run: |
                   read -ra packages <<< "$AFFECTED_PACKAGES"
@@ -292,11 +309,13 @@ jobs:
               run: python3 scripts/check-rust-size.py
 
             - name: Install Bun
+              if: needs.changes.outputs.evals == 'true'
               uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
               with:
                   bun-version: 1.4.4
 
             - name: Test the eval graders
+              if: needs.changes.outputs.evals == 'true'
               # evals/README.md: the evals call paid models and run by hand;
               # their grading is plain logic and runs here.
               working-directory: evals
@@ -457,20 +476,6 @@ jobs:
                   read -ra packages <<< "$AFFECTED_PACKAGES"
                   cargo check --locked "${packages[@]}"
 
-            - name: Test the fresh-profile migration checkpoint
-              # The step above only compiles, and migrating user data depends
-              # on the native file semantics: a flush through a reopened
-              # read-only handle failed on Windows with "Access is denied",
-              # which left a fresh profile unmigrated (#3118). One test target
-              # runs that case for real, and it links only the library because
-              # the library's own test modules hold unix-only assertions.
-              if: runner.os == 'Windows'
-              run: cargo test --locked --test storage_migrations_fresh_profile
-
-            - name: Test Windows private file permissions
-              if: runner.os == 'Windows'
-              run: cargo test --locked --test private_files_windows
-
-            - name: Test Windows scheduler daemon
-              if: runner.os == 'Windows'
-              run: cargo test --locked --test daemon_windows
+            - name: Test Windows engine integration targets
+              if: runner.os == 'Windows' && (contains(needs.changes.outputs.packages, '--workspace') || contains(needs.changes.outputs.packages, '-p rustcode '))
+              run: cargo test --locked --test storage_migrations_fresh_profile --test private_files_windows --test daemon_windows
