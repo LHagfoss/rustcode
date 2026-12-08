@@ -29,8 +29,29 @@ export function turnCost(
 }
 
 /**
+ * The session's running token totals at list price, so a harness that prices nothing (Codex,
+ * Antigravity) shows a cost that moves while the turn works, and one replayed from history has one
+ * before any turn is matched to the store.
+ */
+function sessionEstimate(
+  usage: SessionUsage | undefined,
+  harness: string | undefined,
+  model: string | undefined,
+): number | undefined {
+  if (!usage || !harness) return undefined;
+  return estimateUsd(harness, model, {
+    input: usage.inputTokens,
+    output: usage.outputTokens,
+    cached: usage.cachedTokens,
+  });
+}
+
+/**
  * The thread's own reported cost when it has one in dollars, else the sum of its turns' costs.
- * `liveMs` is how long the turn still running has gone so far, so the clock moves while it works.
+ * When no turn reported a cost either, the larger of that sum and the session's live totals at
+ * list price: a harness restart starts the session's totals again, and the finished turns miss the
+ * one still running. `liveMs` is how long the turn still running has gone so far, so the clock
+ * moves while it works.
  */
 export function threadTotals(
   turns: readonly TurnEntry[],
@@ -51,6 +72,10 @@ export function threadTotals(
     usd = (usd ?? 0) + cost.usd;
     estimated ||= cost.estimated;
   }
+  const live = turns.some((turn) => turn.cost !== undefined)
+    ? undefined
+    : sessionEstimate(usage, harness, model);
+  if (live !== undefined && live > (usd ?? 0)) return { usd: live, estimated: true, workedMs, tokens };
   return { usd, estimated, workedMs, tokens };
 }
 

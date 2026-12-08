@@ -273,6 +273,8 @@ export interface TurnEntry {
   tokens?: number;
   /** Its token counts, so a turn the harness did not price can be estimated at list price. */
   counts?: TraceUsage;
+  /** How long its model calls ran, as the engine stored it, for a turn the app has no timeline of. */
+  modelMs?: number;
 }
 
 /** What the log's stats row adds up (docs/design.md › the panel's rates). */

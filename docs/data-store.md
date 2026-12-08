@@ -837,4 +837,7 @@ available. Session-load replay is not timed. Shell command names retain only
 the first program (peeling shell, environment and priority wrappers), never
 arguments. `tool_command_time_daily` groups calls and time by command name;
 older calls keep NULL durations and names. A turn's `tool_time_ms` is recorded
-when the caller measured it.
+when the caller measured it. For an external harness it is the union of its tool
+calls' spans (overlapping calls count once) and `model_time_ms` is the rest of
+the turn's `duration_ms`, which the Thread info panel divides output tokens by
+for a turn it did not watch; both stay NULL when a call has no start or end.

@@ -237,6 +237,8 @@ impl ExternalSession {
             }
         }
         let finished_at = chrono::Utc::now();
+        let duration_ms = (finished_at - started_at).num_milliseconds().max(0);
+        let split = super::turn_timing::turn_split(duration_ms, &tool_calls);
         let context_tokens = usage
             .as_ref()
             .and_then(|usage| usage.get("used"))
@@ -285,10 +287,10 @@ impl ExternalSession {
                     Ok(_) => "completed".to_owned(),
                     Err(_) => "failed".to_owned(),
                 },
-                duration_ms: Some((finished_at - started_at).num_milliseconds().max(0)),
+                duration_ms: Some(duration_ms),
                 time_to_first_token_ms: None,
-                model_time_ms: None,
-                tool_time_ms: None,
+                model_time_ms: split.map(|(model, _)| model),
+                tool_time_ms: split.map(|(_, tool)| tool),
                 context_tokens,
                 context_window,
                 stop_reason: Some(stop_reason.to_owned()),
