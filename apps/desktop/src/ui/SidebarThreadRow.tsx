@@ -1245,7 +1245,7 @@ export const ThreadRow = memo(function ThreadRow({
                     className={cx(
                       ROW_RIGHT,
                       AGE_COLUMN,
-                      "text-sub text-fg-faint",
+                      "text-sub text-fg-muted",
                       ACTIONS_ROOM,
                       SWAPPED_ON_HOVER,
                     )}
