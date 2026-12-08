@@ -7,17 +7,35 @@ export const TOAST_FLICK_PX = 12;
 /** Less travel than this, end to end, is a click on the card rather than a drag. */
 export const TOAST_CLICK_PX = 4;
 export const TOAST_DRAG_MS = 200;
+/** The farthest a left pull can carry the card: it resists more the farther it goes. */
+export const TOAST_PULL_MAX = 120;
+/** Pulled this far, the toast tears off and leaves without waiting for the release. */
+export const TOAST_TEAR_PX = 160;
+/** A pull to the right only gives this much, then springs back. */
+export const TOAST_RIGHT_GIVE = 16;
 
-export function dragState(dx: number, ms = Number.POSITIVE_INFINITY) {
-  dx = Math.min(0, dx);
-  const away = Math.abs(dx);
-  const flick = away >= TOAST_FLICK_PX && away / Math.max(ms, 1) > TOAST_FLICK_SPEED;
-  return { dx, away, dismiss: away > TOAST_DISMISS_PX || flick };
+/** Where the card sits for a pull of `pull` px: elastic, never past its limit either way. */
+export function stretch(pull: number): number {
+  if (pull < 0) return -TOAST_PULL_MAX * (1 - Math.exp(pull / TOAST_PULL_MAX));
+  return TOAST_RIGHT_GIVE * (1 - Math.exp(-pull / TOAST_RIGHT_GIVE));
 }
 
-/** Opacity while dragging: it fades as it travels, never below 0.2. */
+/** The pull that puts the card at `offset`, so a press mid-spring-back picks up where it is. */
+export function unstretch(offset: number): number {
+  if (offset < 0) return TOAST_PULL_MAX * Math.log(1 + Math.max(offset, 1 - TOAST_PULL_MAX) / TOAST_PULL_MAX);
+  return -TOAST_RIGHT_GIVE * Math.log(1 - Math.min(offset, TOAST_RIGHT_GIVE - 1) / TOAST_RIGHT_GIVE);
+}
+
+export function dragState(pull: number, ms = Number.POSITIVE_INFINITY) {
+  const away = Math.max(0, -pull);
+  const flick = away >= TOAST_FLICK_PX && away / Math.max(ms, 1) > TOAST_FLICK_SPEED;
+  const tornOff = away >= TOAST_TEAR_PX;
+  return { dx: stretch(pull), away, dismiss: away > TOAST_DISMISS_PX || flick || tornOff, tornOff };
+}
+
+/** Opacity while dragging: it fades as it is pulled, to 0.2 where it tears off. */
 export function dragOpacity(away: number): number {
-  return Math.max(0.2, 1 - away / 200);
+  return Math.max(0.2, 1 - (0.8 * away) / TOAST_TEAR_PX);
 }
 
 /** A press and release this close together is a click on the card: it dismisses. */
