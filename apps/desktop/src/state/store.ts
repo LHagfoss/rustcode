@@ -676,6 +676,7 @@ export async function connect(next: Transport): Promise<void> {
   watchEngine();
   try {
     await next.start((event) => {
+      if (transport !== next) return;
       if (event.type === "line") inbound.push(event.line);
       else if (event.type === "lines") for (const line of event.lines) inbound.push(line);
       else if (event.type === "log") logs.push(event.line);
