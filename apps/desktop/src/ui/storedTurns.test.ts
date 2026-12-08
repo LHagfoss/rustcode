@@ -53,6 +53,26 @@ describe("stored turns", () => {
     expect(withStoredTurns(turnEntries(replayed), early).every((turn) => turn.cost === undefined)).toBe(true);
   });
 
+  test("a replayed turn takes its tokens and model time from the store", () => {
+    const stored = parseStoredTurns({
+      rows: [
+        {
+          started_at: "2026-11-25T10:00:00.200Z",
+          duration_ms: 9_000,
+          input_tokens: 1_000,
+          output_tokens: 200,
+          cached_tokens: 800,
+          model_time_ms: 4_000,
+        },
+      ],
+    });
+    const [turn] = withStoredTurns(turnEntries(replayed), stored);
+    expect(turn?.tokens).toBe(1_200);
+    expect(turn?.counts).toMatchObject({ inputTokens: 1_000, outputTokens: 200, cachedTokens: 800 });
+    expect(turn?.modelMs).toBe(4_000);
+    expect(turn?.cost).toBeUndefined();
+  });
+
   test("the query quotes the thread id", () => {
     expect(storedTurnsSql("a'b")).toContain("thread_id = 'a''b'");
   });

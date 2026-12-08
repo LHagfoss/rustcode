@@ -16,6 +16,7 @@ pub(crate) mod test_support;
 #[cfg(test)]
 mod tests;
 mod turn;
+mod turn_timing;
 mod usage;
 
 pub(crate) use adapter::{Adapter, list_models, offline_config_options};

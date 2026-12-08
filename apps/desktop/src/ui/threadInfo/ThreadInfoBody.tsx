@@ -302,7 +302,7 @@ function ActivitySection({ info, folded, onToggle }: SectionProps) {
       "Speed",
       speed,
       speed === "–"
-        ? "How fast the model wrote needs a turn this window watched: a turn replayed from history has no timing of its calls"
+        ? "How fast the model wrote needs a turn with its output tokens and the time its model calls took; the harness reported neither yet"
         : `${over}: output tokens the model wrote per second of model time. Tool calls and approvals are not in it.`,
       speed === "–" ? undefined : "tok/s",
     ],
