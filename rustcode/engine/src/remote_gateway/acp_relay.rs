@@ -10,7 +10,10 @@ use serde_json::{Value, json};
 use std::{
     collections::VecDeque,
     path::Path,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
     time::Duration,
 };
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
@@ -22,6 +25,9 @@ use super::transport::Socket;
 
 const OUTBOUND_FRAMES: usize = 1024;
 const OUTBOUND_BYTES: usize = 16 * 1024 * 1024;
+const CONTROL_MESSAGES: usize = 64;
+const WRITE_BATCH_FRAMES: usize = 32;
+const WRITE_BATCH_BYTES: usize = 64 * 1024;
 
 // The permit travels with each frame, covering queued and in-flight writes.
 struct OutboundFrame {
@@ -30,31 +36,63 @@ struct OutboundFrame {
 }
 
 struct OutboundQueue {
-    sender: tokio::sync::mpsc::Sender<OutboundFrame>,
+    priority: tokio::sync::mpsc::Sender<OutboundFrame>,
+    stream: tokio::sync::mpsc::Sender<OutboundFrame>,
     bytes: Arc<tokio::sync::Semaphore>,
     control: Arc<ConnectionControl>,
 }
 
+struct OutboundReceiver {
+    priority: tokio::sync::mpsc::Receiver<OutboundFrame>,
+    stream: tokio::sync::mpsc::Receiver<OutboundFrame>,
+}
+
+impl OutboundReceiver {
+    async fn recv(&mut self) -> Option<OutboundFrame> {
+        tokio::select! {
+            biased;
+            frame = self.priority.recv() => frame,
+            frame = self.stream.recv() => frame,
+        }
+    }
+
+    fn try_recv(&mut self) -> Option<OutboundFrame> {
+        self.priority
+            .try_recv()
+            .ok()
+            .or_else(|| self.stream.try_recv().ok())
+    }
+}
+
 impl OutboundQueue {
-    fn new(control: Arc<ConnectionControl>) -> (Self, tokio::sync::mpsc::Receiver<OutboundFrame>) {
-        let (sender, receiver) = tokio::sync::mpsc::channel(OUTBOUND_FRAMES);
+    fn new(control: Arc<ConnectionControl>) -> (Self, OutboundReceiver) {
+        let (priority_tx, priority_rx) = tokio::sync::mpsc::channel(OUTBOUND_FRAMES);
+        let (stream_tx, stream_rx) = tokio::sync::mpsc::channel(OUTBOUND_FRAMES);
         (
             Self {
-                sender,
+                priority: priority_tx,
+                stream: stream_tx,
                 bytes: Arc::new(tokio::sync::Semaphore::new(OUTBOUND_BYTES)),
                 control,
             },
-            receiver,
+            OutboundReceiver {
+                priority: priority_rx,
+                stream: stream_rx,
+            },
         )
     }
 
-    fn send(&self, text: String) -> Result<(), ErrorCode> {
+    fn send(&self, text: String, priority: bool) -> Result<(), ErrorCode> {
         let permit = u32::try_from(text.len())
             .ok()
             .and_then(|length| Arc::clone(&self.bytes).try_acquire_many_owned(length).ok());
         if let Some(permit) = permit {
-            if self
-                .sender
+            let sender = if priority {
+                &self.priority
+            } else {
+                &self.stream
+            };
+            if sender
                 .try_send(OutboundFrame {
                     text,
                     _bytes: permit,
@@ -81,6 +119,13 @@ pub(super) struct PendingRequests(Mutex<VecDeque<String>>);
 
 impl PendingRequests {
     pub(super) fn remember(&self, frame: &str) {
+        let _ = self.inspect(frame);
+    }
+
+    /// Inspect an engine frame once: remember server-to-client request ids and
+    /// report whether the frame carries a JSON-RPC `id` (response or request)
+    /// so it jumps ahead of bulk streaming notifications on slow links.
+    fn inspect(&self, frame: &str) -> bool {
         // Every frame the server sends passes here, most of them transcript
         // chunks: read the two fields that decide and skip the rest unbuilt.
         #[derive(serde::Deserialize)]
@@ -90,25 +135,23 @@ impl PendingRequests {
             #[serde(default)]
             id: Option<Value>,
         }
-        let Ok(Head {
-            method: Some(_),
-            id: Some(id),
-        }) = serde_json::from_str::<Head>(frame)
-        else {
-            return;
+        let Ok(Head { method, id }) = serde_json::from_str::<Head>(frame) else {
+            return false;
         };
-        if !(id.is_string() || id.is_number()) {
-            return;
+        let Some(id) = id.filter(|id| id.is_string() || id.is_number()) else {
+            return false;
+        };
+        if method.is_some() {
+            let id = id.to_string();
+            let mut pending = self.0.lock().unwrap();
+            if !pending.contains(&id) {
+                if pending.len() >= MAX_PENDING_REQUESTS {
+                    pending.pop_front();
+                }
+                pending.push_back(id);
+            }
         }
-        let id = id.to_string();
-        let mut pending = self.0.lock().unwrap();
-        if pending.contains(&id) {
-            return;
-        }
-        if pending.len() >= MAX_PENDING_REQUESTS {
-            pending.pop_front();
-        }
-        pending.push_back(id);
+        true
     }
 
     pub(super) fn answer(&self, id: &Value) -> bool {
@@ -387,7 +430,10 @@ pub(super) async fn relay(
     }
     let (server_read, mut server_write) = tokio::io::split(stream);
     let (sink, mut queue) = OutboundQueue::new(Arc::clone(&control));
+    let (control_tx, mut control_rx) = tokio::sync::mpsc::channel::<Message>(CONTROL_MESSAGES);
     let pending = PendingRequests::default();
+    let started = tokio::time::Instant::now();
+    let last_heard_ms = Arc::new(AtomicU64::new(0));
     let produce = async {
         let mut server = BufReader::new(server_read);
         loop {
@@ -410,60 +456,131 @@ pub(super) async fn relay(
             let Ok(text) = String::from_utf8(bytes) else {
                 return Some(ErrorCode::InvalidFrame);
             };
-            pending.remember(&text);
+            let priority = pending.inspect(&text);
             if sink
-                .send(text.trim_end_matches(['\r', '\n']).to_owned())
+                .send(text.trim_end_matches(['\r', '\n']).to_owned(), priority)
                 .is_err()
             {
                 return Some(ErrorCode::SlowConsumer);
             }
         }
     };
-    let consume = async {
+    let inbound_heard = Arc::clone(&last_heard_ms);
+    let inbound = async {
+        loop {
+            let message = reader.next().await;
+            inbound_heard.store(
+                started.elapsed().as_millis().min(u64::MAX as u128) as u64,
+                Ordering::Relaxed,
+            );
+            match message {
+                Some(Ok(Message::Text(text))) => {
+                    let Ok(value) = serde_json::from_str::<Value>(&text) else {
+                        return Some(ErrorCode::InvalidFrame);
+                    };
+                    match evaluate_inbound_value(control.access(), &pending, value) {
+                        InboundDecision::Forward(value) => {
+                            // Forward the same parsed object that was authorized, avoiding
+                            // duplicate-key parser differences. Resume metadata is opaque.
+                            let line = value.to_string() + "\n";
+                            if !matches!(
+                                tokio::time::timeout(
+                                    write_timeout,
+                                    server_write.write_all(line.as_bytes()),
+                                )
+                                .await,
+                                Ok(Ok(()))
+                            ) {
+                                return None;
+                            }
+                        }
+                        InboundDecision::Reply(error) => {
+                            if control_tx
+                                .try_send(Message::text(error.to_string()))
+                                .is_err()
+                            {
+                                control.close(ErrorCode::SlowConsumer);
+                                return Some(ErrorCode::SlowConsumer);
+                            }
+                        }
+                        InboundDecision::Ignore => continue,
+                        InboundDecision::Invalid => return Some(ErrorCode::InvalidFrame),
+                    }
+                }
+                Some(Ok(Message::Ping(payload))) => {
+                    if control_tx.try_send(Message::Pong(payload)).is_err() {
+                        control.close(ErrorCode::SlowConsumer);
+                        return Some(ErrorCode::SlowConsumer);
+                    }
+                }
+                Some(Ok(Message::Pong(_) | Message::Frame(_))) => {}
+                Some(Ok(Message::Binary(_))) => return Some(ErrorCode::InvalidFrame),
+                _ => return None,
+            }
+        }
+    };
+    let outbound = async {
         let mut ping =
             tokio::time::interval_at(tokio::time::Instant::now() + ping_interval, ping_interval);
-        let mut last_heard = tokio::time::Instant::now();
         loop {
             tokio::select! {
+                biased;
+                control_msg = control_rx.recv() => {
+                    let msg = control_msg?;
+                    if !matches!(tokio::time::timeout(write_timeout, writer.send(msg)).await, Ok(Ok(()))) {
+                        return None;
+                    }
+                }
                 frame = queue.recv() => {
-                    let OutboundFrame { text, _bytes } = frame?;
-                    if !matches!(tokio::time::timeout(write_timeout, writer.send(Message::text(text))).await, Ok(Ok(()))) { return None; }
+                    let first = frame?;
+                    let mut batch_bytes = first.text.len();
+                    let mut frames = vec![first];
+                    while frames.len() < WRITE_BATCH_FRAMES
+                        && batch_bytes < WRITE_BATCH_BYTES
+                        && control_rx.is_empty()
+                    {
+                        let Some(next) = queue.try_recv() else {
+                            break;
+                        };
+                        batch_bytes += next.text.len();
+                        frames.push(next);
+                    }
+                    let mut permits = Vec::with_capacity(frames.len());
+                    let write_batch = async {
+                        for OutboundFrame { text, _bytes } in frames {
+                            permits.push(_bytes);
+                            writer.feed(Message::text(text)).await?;
+                        }
+                        writer.flush().await
+                    };
+                    if !matches!(tokio::time::timeout(write_timeout, write_batch).await, Ok(Ok(()))) {
+                        return None;
+                    }
+                    drop(permits);
                 }
                 _ = ping.tick() => {
-                    if last_heard.elapsed() >= idle_timeout { return Some(ErrorCode::IdleTimeout); }
-                    if !matches!(tokio::time::timeout(write_timeout, writer.send(Message::Ping(Default::default()))).await, Ok(Ok(()))) { return None; }
-                }
-                message = reader.next() => {
-                    last_heard = tokio::time::Instant::now();
-                    match message {
-                    Some(Ok(Message::Text(text))) => {
-                        let Ok(value) = serde_json::from_str::<Value>(&text) else { return Some(ErrorCode::InvalidFrame); };
-                        match evaluate_inbound_value(control.access(), &pending, value) {
-                            InboundDecision::Forward(value) => {
-                                // Forward the same parsed object that was authorized, avoiding
-                                // duplicate-key parser differences. Resume metadata is opaque.
-                                let line = value.to_string() + "\n";
-                                if !matches!(tokio::time::timeout(write_timeout, server_write.write_all(line.as_bytes())).await, Ok(Ok(()))) { return None; }
-                            }
-                            InboundDecision::Reply(error) => {
-                                if !matches!(tokio::time::timeout(write_timeout, writer.send(Message::text(error.to_string()))).await, Ok(Ok(()))) { return None; }
-                            }
-                            InboundDecision::Ignore => continue,
-                            InboundDecision::Invalid => return Some(ErrorCode::InvalidFrame),
-                        }
+                    let elapsed_ms = started.elapsed().as_millis().min(u64::MAX as u128) as u64;
+                    let silent = Duration::from_millis(
+                        elapsed_ms.saturating_sub(last_heard_ms.load(Ordering::Relaxed)),
+                    );
+                    if silent >= idle_timeout {
+                        return Some(ErrorCode::IdleTimeout);
                     }
-                    Some(Ok(Message::Ping(payload))) => {
-                        if !matches!(tokio::time::timeout(write_timeout, writer.send(Message::Pong(payload))).await, Ok(Ok(()))) { return None; }
-                    }
-                    Some(Ok(Message::Pong(_) | Message::Frame(_))) => {}
-                    Some(Ok(Message::Binary(_))) => return Some(ErrorCode::InvalidFrame),
-                    _ => return None,
+                    if !matches!(
+                        tokio::time::timeout(write_timeout, writer.send(Message::Ping(Default::default()))).await,
+                        Ok(Ok(()))
+                    ) {
+                        return None;
                     }
                 }
             }
         }
     };
-    tokio::select! { result = produce => result, result = consume => result }
+    tokio::select! {
+        result = produce => result,
+        result = inbound => result,
+        result = outbound => result,
+    }
 }
 
 /// The web app's ACP socket (`orchestration/outside_web.rs`), already
@@ -507,7 +624,7 @@ pub(crate) async fn serve_browser(
             &mut writer,
             &mut reader,
             Arc::clone(&control),
-            Duration::from_secs(10),
+            Duration::from_secs(30),
             Duration::from_secs(30),
             Duration::from_secs(90),
         ) => match ended {
@@ -559,7 +676,7 @@ mod tests {
         ));
         let (sink, mut queue) = OutboundQueue::new(Arc::clone(&control));
         for _ in 0..16 {
-            sink.send("x".repeat(1024 * 1024)).unwrap();
+            sink.send("x".repeat(1024 * 1024), false).unwrap();
         }
         assert_eq!(sink.bytes.available_permits(), 0);
         let frame = queue.recv().await.unwrap();
@@ -569,10 +686,52 @@ mod tests {
             "in-flight frame still counts"
         );
         drop(frame);
-        sink.send("x".repeat(1024 * 1024)).unwrap();
-        assert_eq!(sink.send("x".into()), Err(ErrorCode::SlowConsumer));
+        sink.send("x".repeat(1024 * 1024), false).unwrap();
+        assert_eq!(sink.send("x".into(), false), Err(ErrorCode::SlowConsumer));
         assert!(control.cancel.is_cancelled());
         assert_eq!(control.reason(), ErrorCode::SlowConsumer);
+    }
+
+    #[tokio::test]
+    async fn outbound_queue_delivers_priority_control_frames_before_stream_backlog() {
+        let control = Arc::new(ConnectionControl::new(
+            tokio_util::sync::CancellationToken::new(),
+        ));
+        let (sink, mut queue) = OutboundQueue::new(control);
+        sink.send(
+            r#"{"jsonrpc":"2.0","method":"session/update"}"#.into(),
+            false,
+        )
+        .unwrap();
+        sink.send(
+            r#"{"jsonrpc":"2.0","method":"session/update"}"#.into(),
+            false,
+        )
+        .unwrap();
+        sink.send(
+            r#"{"jsonrpc":"2.0","id":7,"result":{"accepted":true}}"#.into(),
+            true,
+        )
+        .unwrap();
+        let first = queue.recv().await.unwrap();
+        assert!(first.text.contains(r#""accepted":true"#));
+        let second = queue.try_recv().unwrap();
+        assert!(second.text.contains("session/update"));
+        let third = queue.try_recv().unwrap();
+        assert!(third.text.contains("session/update"));
+        assert!(queue.try_recv().is_none());
+    }
+
+    #[test]
+    fn pending_requests_inspect_classifies_control_frames_vs_notifications() {
+        let pending = PendingRequests::default();
+        assert!(!pending.inspect(r#"{"jsonrpc":"2.0","method":"session/update","params":{}}"#));
+        assert!(pending.inspect(r#"{"jsonrpc":"2.0","id":42,"result":{"accepted":true}}"#));
+        assert!(!pending.answer(&json!(42)));
+        assert!(
+            pending.inspect(r#"{"jsonrpc":"2.0","id":9,"method":"session/request_permission"}"#)
+        );
+        assert!(pending.answer(&json!(9)));
     }
 
     #[test]

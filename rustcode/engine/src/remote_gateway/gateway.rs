@@ -89,7 +89,7 @@ impl Default for Limits {
             max_unauthenticated_per_ip: 4,
             max_authenticated: 32,
             outbound_queue: 64,
-            write_timeout: Duration::from_secs(10),
+            write_timeout: Duration::from_secs(30),
             ping_interval: Duration::from_secs(30),
             idle_timeout: Duration::from_secs(90),
             replan_interval: Duration::from_secs(5),
