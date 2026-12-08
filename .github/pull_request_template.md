@@ -11,4 +11,7 @@
 
 <!-- How did you check it works? Commands you ran, things you tried by hand. -->
 
+<!-- For UI changes, embed focused before/after screenshots of the same view
+     and state here. Label the platform and theme if relevant. -->
+
 Closes #
