@@ -1,7 +1,13 @@
 import { DropdownMenu } from "radix-ui";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { projectName } from "../acp/types";
 import { useMachines } from "../state/machines";
+import {
+  hasUnseenAttention,
+  nextSeenAttention,
+  SEEN_ATTENTION_PREF,
+  sameIds,
+} from "../state/machinesAttention";
 import {
   applySidebarSort,
   DEFAULT_SIDEBAR_SORT,
@@ -60,13 +66,21 @@ function NavRow({
   );
 }
 
+const NO_IDS: string[] = [];
+
 function MachinesNavStatus() {
   const machines = useMachines((s) => s.machines);
   const engineReady = useApp((s) => s.engine.phase === "ready");
+  const viewing = useApp((s) => s.view.kind === "machines");
+  const [seen, setSeen] = usePref<string[]>(SEEN_ATTENTION_PREF, NO_IDS);
+  useEffect(() => {
+    const next = nextSeenAttention(machines, seen, viewing);
+    if (!sameIds(next, seen)) setSeen(next);
+  }, [machines, seen, viewing, setSeen]);
   if (machines.length === 0) return null;
   const online = machines.filter((machine) => machine.state === "connected").length + (engineReady ? 1 : 0);
   const total = machines.length + 1;
-  const attention = machines.some((machine) => machine.state !== "connected" && machine.state !== "stopped");
+  const attention = hasUnseenAttention(machines, seen);
   return (
     <span className="flex shrink-0 items-center gap-1.5 text-caption text-fg-faint tabular">
       {attention && <span aria-hidden className="size-1.5 rounded-full bg-warning" />}
