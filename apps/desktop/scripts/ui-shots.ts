@@ -10,7 +10,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Page } from "@playwright/test";
-import { changedShots, summaryFor, countDiffering, TOLERANCE } from "./uiShots";
+import { changedShots, countDiffering, summaryFor, TOLERANCE } from "./uiShots";
 
 const CHROME_PATHS = [
   "/usr/bin/google-chrome-stable",
@@ -201,9 +201,7 @@ if (import.meta.main) {
     }
     process.stdout.write(summaryFor(changed, total));
   } else {
-    console.error(
-      "usage: ui-shots.ts capture <url> <dir> | compare <before-dir> <after-dir>",
-    );
+    console.error("usage: ui-shots.ts capture <url> <dir> | compare <before-dir> <after-dir>");
     process.exit(2);
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { changedShots, summaryFor, countDiffering, MIN_PIXELS } from "./uiShots";
+import { changedShots, countDiffering, MIN_PIXELS, summaryFor } from "./uiShots";
 
 const png = (text: string) => Buffer.from(text);
 
