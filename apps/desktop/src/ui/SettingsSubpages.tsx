@@ -50,7 +50,18 @@ export function focusSetting(target: HTMLElement) {
   target.focus({ preventScroll: true });
 }
 
-/** Shared back-shortcut handler for Settings detail pages (Esc, ⌘[, Alt+←). */
+/**
+ * ⌘[ or Alt+← steps back out of a Settings detail page. Esc is not one of them:
+ * it closes Settings from any depth (App.tsx), so one press is always enough.
+ */
+export function isSettingsBackKey(event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey">) {
+  return (
+    (event.altKey && !event.metaKey && !event.ctrlKey && event.key === "ArrowLeft") ||
+    (event.metaKey && !event.altKey && !event.ctrlKey && event.key === "[")
+  );
+}
+
+/** Shared back-shortcut handler for Settings detail pages (⌘[, Alt+←). */
 export function useSettingsBackShortcut(active: boolean, onBack: () => void) {
   useEffect(() => {
     if (!active) return;
@@ -58,11 +69,7 @@ export function useSettingsBackShortcut(active: boolean, onBack: () => void) {
       if (event.defaultPrevented || isImeEvent(event)) return;
       const target = event.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
-      const isEsc = event.key === "Escape" && !event.metaKey && !event.ctrlKey && !event.altKey;
-      const isBack =
-        (event.altKey && !event.metaKey && !event.ctrlKey && event.key === "ArrowLeft") ||
-        (event.metaKey && !event.altKey && !event.ctrlKey && event.key === "[");
-      if (!isEsc && !isBack) return;
+      if (!isSettingsBackKey(event)) return;
       event.preventDefault();
       onBack();
     };
