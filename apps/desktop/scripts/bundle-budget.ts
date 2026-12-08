@@ -10,6 +10,8 @@ export interface BundleBudget {
   requiredLazyChunks: readonly string[];
   maxChunkRawBytes: number;
   oversizedLazyChunks: readonly { prefix: string; maxRawBytes: number }[];
+  forbiddenAssetPatterns?: readonly RegExp[];
+  uniqueChunkPrefixes?: readonly string[];
 }
 
 export interface BundleAssetStat {
@@ -52,6 +54,8 @@ export const DEFAULT_BUNDLE_BUDGET: BundleBudget = {
   requiredLazyChunks: ["Settings-", "SmartUIView-", "LiveBackdrop-", "CommandPalette-", "IssueReportDialog-"],
   maxChunkRawBytes: 800 * 1024,
   oversizedLazyChunks: [{ prefix: "elk-", maxRawBytes: 1500 * 1024 }],
+  forbiddenAssetPatterns: [/\.(?:woff|ttf)$/i],
+  uniqueChunkPrefixes: ["katex-"],
 };
 
 /** Every JS chunk in `assetsDir` above its raw-size ceiling: `maxChunkRawBytes`, or its `oversizedLazyChunks` entry. */
@@ -169,6 +173,22 @@ export function evaluateBundleBudget(
   }
 
   violations.push(...oversizedChunks(assetsDir, budget));
+
+  for (const pattern of budget.forbiddenAssetPatterns ?? []) {
+    const matches = allAssetFiles.filter((file) => pattern.test(file));
+    if (matches.length > 0) {
+      violations.push(
+        `Forbidden asset(s) matching ${pattern} emitted in dist/assets: ${matches.slice(0, 5).join(", ")}${matches.length > 5 ? ` (+${matches.length - 5} more)` : ""}`,
+      );
+    }
+  }
+
+  for (const prefix of budget.uniqueChunkPrefixes ?? []) {
+    const matches = allAssetFiles.filter((file) => file.startsWith(prefix) && file.endsWith(".js"));
+    if (matches.length > 1) {
+      violations.push(`Duplicate JS chunks matching "${prefix}*.js" in dist/assets: ${matches.join(", ")}`);
+    }
+  }
 
   return {
     assets,

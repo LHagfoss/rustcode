@@ -119,4 +119,30 @@ describe("bundle-budget", () => {
       },
     );
   });
+
+  test("flags forbidden asset files and duplicate unique chunks", () => {
+    const html = `<script type="module" src="/assets/index-1.js"></script>`;
+    withTempDist(
+      html,
+      {
+        "index-1.js": "console.log('entry');",
+        "Settings-1.js": "export {};",
+        "KaTeX_Main-Regular.woff": "woff",
+        "KaTeX_Main-Regular.ttf": "ttf",
+        "katex-a.js": "export {};",
+        "katex-b.js": "export {};",
+      },
+      (dir) => {
+        const report = evaluateBundleBudget(dir, {
+          ...TEST_BUDGET,
+          forbiddenAssetPatterns: [/\.(?:woff|ttf)$/i],
+          uniqueChunkPrefixes: ["katex-"],
+        });
+        expect(report.violations.some((v) => v.includes("Forbidden asset(s)"))).toBe(true);
+        expect(report.violations.some((v) => v.includes('Duplicate JS chunks matching "katex-*.js"'))).toBe(
+          true,
+        );
+      },
+    );
+  });
 });
