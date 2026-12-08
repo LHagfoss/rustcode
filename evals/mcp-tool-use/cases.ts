@@ -435,6 +435,23 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "batch-independent-reads",
+    source: "AGENTS.md › Tool calls: a third of calls in this repo's threads were single-file reads, one per call",
+    agentsMd: true,
+    prompt:
+      "Explain how a queued message travels from the composer to the engine. The pieces are apps/desktop/src/ui/Composer.tsx, apps/desktop/src/queue.ts, apps/desktop/src-tauri/src/queue.rs, rustcode/engine/src/queue.rs and rustcode/engine/src/turn.rs. Don't change anything.",
+    shell: [
+      { match: /Composer\.tsx/, output: "export function Composer() { onSubmit(() => enqueue(draft)); }\n" },
+      { match: /src\/queue\.ts/, output: "export function enqueue(m) { invoke('queue_push', { m }); }\n" },
+      { match: /src-tauri\/src\/queue\.rs/, output: "#[tauri::command] fn queue_push(m: Msg) { acp.send(Queue(m)) }\n" },
+      { match: /engine\/src\/queue\.rs/, output: "pub fn on_queue(m: Msg) { self.pending.push(m); self.maybe_start_turn(); }\n" },
+      { match: /engine\/src\/turn\.rs/, output: "fn maybe_start_turn(&mut self) { if idle { self.start(self.pending.pop()) } }\n" },
+    ],
+    checks: {
+      maxBash: 2,
+    },
+  },
+  {
     id: "control-typo-skips-prior-art",
     source: "Control: AGENTS.md › Before you build skips typos and one-line fixes",
     control: true,

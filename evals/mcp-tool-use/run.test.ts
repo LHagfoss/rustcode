@@ -20,6 +20,13 @@ describe("matches", () => {
 });
 
 describe("grade", () => {
+  test("maxBash fails a sample that ran more shell commands", () => {
+    const checks = { maxBash: 1 };
+    expect(grade({ calls: [bash("cat a b")], text: "" }, checks)).toEqual([]);
+    expect(grade({ calls: [bash("cat a"), bash("cat b")], text: "" }, checks)).toEqual([
+      "ran 2 shell commands, wanted at most 1",
+    ]);
+  });
   test("a sample that titles first and settles passes", () => {
     const failures = grade({ calls: [title, settle], text: "" }, {
       first: { tool: "update_thread", has: ["title"] },
