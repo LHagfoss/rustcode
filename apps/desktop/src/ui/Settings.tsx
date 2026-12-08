@@ -871,7 +871,7 @@ export function SettingsPage() {
   }, [landing, section]);
 
   return (
-    <section aria-label="Settings" data-tab-free className="relative flex min-w-0 flex-1 flex-col bg-bg">
+    <section aria-label="Settings" data-tab-free className="relative flex min-w-0 flex-1 flex-col">
       <RowResets>
         <SettingsHeaderProvider
           titleSlot={titleSlot}

@@ -1,14 +1,21 @@
 import { useEffect, useState } from "react";
 import { Method } from "../acp/types";
+import type { TraceUsage } from "../lib/trace";
+import { rowTokens } from "../lib/trace";
 import { splitThreadKey } from "../state/threadKeys";
 import { connectionFor } from "../state/threadMachines";
 import type { TurnEntry } from "./overview";
 
-/** One turn the engine recorded in its data store: when it began, how long it ran, what it cost. */
+/** One turn the engine recorded in its data store: when it began, how long it ran, what it cost and used. */
 export interface StoredTurn {
   startedAt: number;
   durationMs?: number;
   cost?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  cachedTokens?: number;
+  /** How long its model calls ran: the turn less its tool calls, when the engine measured them. */
+  modelMs?: number;
 }
 
 /**
@@ -24,7 +31,7 @@ const NO_STORED_TURNS: readonly StoredTurn[] = [];
 /** The thread's recorded turns, oldest first. */
 export function storedTurnsSql(threadId: string): string {
   const id = threadId.replaceAll("'", "''");
-  return `SELECT started_at, duration_ms, cost_usd FROM turns WHERE thread_id = '${id}' ORDER BY started_at`;
+  return `SELECT started_at, duration_ms, cost_usd, input_tokens, output_tokens, cached_tokens, model_time_ms FROM turns WHERE thread_id = '${id}' ORDER BY started_at`;
 }
 
 const finite = (value: unknown): number | undefined =>
@@ -39,20 +46,34 @@ export function parseStoredTurns(answer: unknown): StoredTurn[] {
     const record = row as Record<string, unknown> | null;
     const startedAt = typeof record?.started_at === "string" ? Date.parse(record.started_at) : Number.NaN;
     if (!Number.isFinite(startedAt)) continue;
-    turns.push({ startedAt, durationMs: finite(record?.duration_ms), cost: finite(record?.cost_usd) });
+    turns.push({
+      startedAt,
+      durationMs: finite(record?.duration_ms),
+      cost: finite(record?.cost_usd),
+      inputTokens: finite(record?.input_tokens),
+      outputTokens: finite(record?.output_tokens),
+      cachedTokens: finite(record?.cached_tokens),
+      modelMs: finite(record?.model_time_ms),
+    });
   }
   return turns.sort((a, b) => a.startedAt - b.startedAt);
 }
 
+type StoredSum = { durationMs?: number; modelMs?: number; counts: TraceUsage };
+
+const plus = (sum: number | undefined, value: number | undefined) =>
+  value === undefined ? sum : (sum ?? 0) + value;
+
 /**
- * Fills in the time and cost of turns the app did not watch run (a replay after a restart, or an
- * old thread opened again) from the turns the engine stored. A stored turn belongs to the last
- * turn whose message was sent before it began; several (a steer, a retry) add up. What the app
- * measured itself is kept.
+ * Fills in the time, cost, tokens and model time of turns the app did not watch run (a replay after
+ * a restart, or an old thread opened again) from the turns the engine stored, so a harness that
+ * prices nothing still gets an estimate and a speed. A stored turn belongs to the last turn whose
+ * message was sent before it began; several (a steer, a retry) add up. What the app measured itself
+ * is kept.
  */
 export function withStoredTurns(entries: readonly TurnEntry[], stored: readonly StoredTurn[]): TurnEntry[] {
   if (stored.length === 0) return [...entries];
-  const found = new Map<number, { durationMs?: number; cost?: number }>();
+  const found = new Map<number, StoredSum>();
   for (const turn of stored) {
     let owner = -1;
     for (let i = 0; i < entries.length; i++) {
@@ -60,18 +81,28 @@ export function withStoredTurns(entries: readonly TurnEntry[], stored: readonly 
       if (at !== undefined && at <= turn.startedAt + START_SLACK_MS) owner = i;
     }
     if (owner < 0) continue;
-    const sum = found.get(owner) ?? {};
-    if (turn.durationMs !== undefined) sum.durationMs = (sum.durationMs ?? 0) + turn.durationMs;
-    if (turn.cost !== undefined) sum.cost = (sum.cost ?? 0) + turn.cost;
+    const sum = found.get(owner) ?? { counts: {} };
+    sum.durationMs = plus(sum.durationMs, turn.durationMs);
+    sum.modelMs = plus(sum.modelMs, turn.modelMs);
+    sum.counts = {
+      inputTokens: plus(sum.counts.inputTokens, turn.inputTokens),
+      outputTokens: plus(sum.counts.outputTokens, turn.outputTokens),
+      cachedTokens: plus(sum.counts.cachedTokens, turn.cachedTokens),
+      cost: plus(sum.counts.cost, turn.cost),
+    };
     found.set(owner, sum);
   }
   return entries.map((entry, i) => {
     const sum = found.get(i);
     if (!sum) return entry;
+    const counts = entry.counts ?? (rowTokens(sum.counts) === undefined ? undefined : sum.counts);
     return {
       ...entry,
       elapsedMs: entry.elapsedMs ?? sum.durationMs,
-      cost: entry.cost ?? sum.cost,
+      cost: entry.cost ?? sum.counts.cost,
+      tokens: entry.tokens ?? rowTokens(sum.counts),
+      counts,
+      modelMs: entry.modelMs ?? sum.modelMs,
     };
   });
 }

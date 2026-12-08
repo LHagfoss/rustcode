@@ -1,18 +1,21 @@
 //! What the user sees while an agent drives this Mac: the agent's own cursor,
 //! which glides to each element before it acts, floats smoothly while idle,
 //! and then rests where it last acted. Moving your own pointer or typing does
-//! not dismiss it; hovering it shows a close button that hides it until the
-//! agent acts again. After a restart of the app it stays hidden until the agent
-//! acts again, and its next glide starts from where it last rested. Desktop
-//! control stops from Settings, or when the app quits.
+//! not dismiss it; pressing it pops it away (it swells, blurs and fades) until
+//! the agent acts again, and after resting untouched for
+//! `cursor_dismiss::AUTO_HIDE_SECS` it fades away on its own. After a restart
+//! of the app it stays hidden until the agent acts again, and its next glide
+//! starts from where it last rested. Desktop control stops from Settings, or
+//! when the app quits.
 
 use super::ffi::{self, CGPoint, CGRect, CGSize};
+use crate::computer_worker::cursor_dismiss::{self, Exit};
+use crate::computer_worker::cursor_image;
 use crate::computer_worker::cursor_motion::{
     CursorMetrics, FLOAT_HOLD_SECS, FLOAT_PADDING, FLOAT_TOTAL_SECS, FRAMES_PER_SECOND, Glide,
     IDLE_FRAMES_PER_SECOND, PRESS_TOTAL_MS, Point, WindowPlacement, ease_in_out, float_offset,
     place_cursor, press_scale,
 };
-use crate::computer_worker::{cursor_dismiss, cursor_image};
 use block2::RcBlock;
 use dispatch2::DispatchQueue;
 use objc2::msg_send;
@@ -22,7 +25,7 @@ use std::cell::RefCell;
 use std::ffi::{CString, c_void};
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 const CURSOR_POINTS: f64 = 24.0;
@@ -43,7 +46,8 @@ const SCALE_PROPORTIONALLY_UP_OR_DOWN: usize = 3;
 struct Ui {
     window: Retained<AnyObject>,
     image: Retained<AnyObject>,
-    dismiss: Retained<AnyObject>,
+    /// A blurred copy of the cursor, seen only while it leaves.
+    blur: Retained<AnyObject>,
     _click_monitor: Option<Retained<AnyObject>>,
     metrics: CursorMetrics,
     window_size: Point,
@@ -53,9 +57,6 @@ struct Ui {
     /// Whether the window takes clicks: only while the user's pointer is
     /// over it and the agent is not acting, so the agent's clicks pass through.
     interactive: bool,
-    /// How far the close button has appeared, 0 to 1.
-    reveal: f64,
-    last_hover_tick: Option<Instant>,
 }
 
 thread_local! {
@@ -71,6 +72,9 @@ static RESTED: Mutex<Option<Instant>> = Mutex::new(None);
 static MOVING: AtomicBool = AtomicBool::new(false);
 static SHOWN: AtomicBool = AtomicBool::new(false);
 static BEND_LEFT: AtomicBool = AtomicBool::new(true);
+/// Bumped when the cursor starts to leave or comes back, so a stale exit
+/// animation stops drawing.
+static EXIT_GENERATION: AtomicU64 = AtomicU64::new(0);
 
 fn class(name: &str) -> &'static AnyClass {
     let name = CString::new(name).expect("class names have no NUL");
@@ -142,18 +146,11 @@ unsafe fn build() -> Ui {
         let content: Retained<AnyObject> = msg_send![&window, contentView];
         let _: () = msg_send![&content, setWantsLayer: true];
 
-        let data: Retained<AnyObject> = msg_send![
-            class("NSData"),
-            dataWithBytes: cursor.png.as_ptr().cast::<c_void>(),
-            length: cursor.png.len()
-        ];
-        let allocated: Allocated<AnyObject> = msg_send![class("NSImage"), alloc];
-        let image: Retained<AnyObject> = msg_send![allocated, initWithData: &*data];
-        let _: () = msg_send![&image, setSize: cursor_size];
-        let view: Retained<AnyObject> =
-            msg_send![class("NSImageView"), imageViewWithImage: &*image];
-        let _: () = msg_send![&view, setWantsLayer: true];
-        let _: () = msg_send![&view, setImageScaling: SCALE_PROPORTIONALLY_UP_OR_DOWN];
+        let view = image_view(&cursor.png, cursor_size);
+        let soft = cursor_dismiss::blurred(&cursor.png, cursor_dismiss::BLUR_SIGMA)
+            .unwrap_or_else(|| cursor.png.clone());
+        let blur = image_view(&soft, cursor_size);
+        let _: () = msg_send![&blur, setAlphaValue: 0.0f64];
         let image_frame = CGRect {
             origin: CGPoint {
                 x: FLOAT_PADDING,
@@ -162,14 +159,14 @@ unsafe fn build() -> Ui {
             size: cursor_size,
         };
         let _: () = msg_send![&view, setFrame: image_frame];
+        let _: () = msg_send![&blur, setFrame: image_frame];
         let _: () = msg_send![&content, addSubview: &*view];
-        let dismiss = dismiss_button(scale);
-        let _: () = msg_send![&content, addSubview: &*dismiss];
+        let _: () = msg_send![&content, addSubview: &*blur];
 
         Ui {
             window,
             image: view,
-            dismiss,
+            blur,
             _click_monitor: watch_clicks(),
             metrics: CursorMetrics {
                 size: Point {
@@ -187,9 +184,27 @@ unsafe fn build() -> Ui {
             placement: None,
             shown: false,
             interactive: false,
-            reveal: 0.0,
-            last_hover_tick: None,
         }
+    }
+}
+
+/// An image view showing `png` at `size` points.
+unsafe fn image_view(png: &[u8], size: CGSize) -> Retained<AnyObject> {
+    // SAFETY: the caller is on the main thread; every selector is AppKit's.
+    unsafe {
+        let data: Retained<AnyObject> = msg_send![
+            class("NSData"),
+            dataWithBytes: png.as_ptr().cast::<c_void>(),
+            length: png.len()
+        ];
+        let allocated: Allocated<AnyObject> = msg_send![class("NSImage"), alloc];
+        let image: Retained<AnyObject> = msg_send![allocated, initWithData: &*data];
+        let _: () = msg_send![&image, setSize: size];
+        let view: Retained<AnyObject> =
+            msg_send![class("NSImageView"), imageViewWithImage: &*image];
+        let _: () = msg_send![&view, setWantsLayer: true];
+        let _: () = msg_send![&view, setImageScaling: SCALE_PROPORTIONALLY_UP_OR_DOWN];
+        view
     }
 }
 
@@ -324,7 +339,6 @@ fn place_with_scale(point: CGPoint, scale: f64) {
                 let _: () = msg_send![&ui.image, setFrame: frame];
             }
             ui.placement = Some(placement);
-            show_reveal(ui);
         });
     });
 }
@@ -353,8 +367,8 @@ fn appear(point: CGPoint) {
                 return false;
             };
             set_interactive(ui, false);
-            ui.reveal = 0.0;
-            show_reveal(ui);
+            EXIT_GENERATION.fetch_add(1, Ordering::SeqCst);
+            reset_exit_look(ui);
             if ui.shown {
                 // SAFETY: this runs on the main thread, which owns the window.
                 unsafe {
@@ -414,6 +428,20 @@ fn float() {
             continue;
         }
         let since = rested.elapsed().as_secs_f64();
+        if cursor_dismiss::idle_expired(since) {
+            DispatchQueue::main().exec_async(move || {
+                UI.with(|slot| {
+                    let mut slot = slot.borrow_mut();
+                    let Some(ui) = slot.as_mut() else { return };
+                    if ui.shown && *lock(&RESTED) == Some(rested) {
+                        leave(ui, Exit::Idle);
+                    }
+                });
+            });
+            std::thread::sleep(RESTING_POLL);
+            next = Instant::now() + frame;
+            continue;
+        }
         if since > FLOAT_TOTAL_SECS {
             if still_since != Some(rested) {
                 place(base);
@@ -440,30 +468,8 @@ fn float() {
     }
 }
 
-unsafe fn dismiss_button(scale: f64) -> Retained<AnyObject> {
-    let drawn = cursor_dismiss::draw(scale);
-    let side = f64::from(drawn.pixels) / scale;
-    // SAFETY: the caller is on the main thread; every selector is AppKit's.
-    unsafe {
-        let data: Retained<AnyObject> = msg_send![
-            class("NSData"),
-            dataWithBytes: drawn.png.as_ptr().cast::<c_void>(),
-            length: drawn.png.len()
-        ];
-        let allocated: Allocated<AnyObject> = msg_send![class("NSImage"), alloc];
-        let image: Retained<AnyObject> = msg_send![allocated, initWithData: &*data];
-        let _: () = msg_send![&image, setSize: CGSize { width: side, height: side }];
-        let view: Retained<AnyObject> =
-            msg_send![class("NSImageView"), imageViewWithImage: &*image];
-        let _: () = msg_send![&view, setWantsLayer: true];
-        let _: () = msg_send![&view, setImageScaling: SCALE_PROPORTIONALLY_UP_OR_DOWN];
-        let _: () = msg_send![&view, setAlphaValue: 0.0f64];
-        view
-    }
-}
-
-/// Dismiss the cursor when a left press lands on its close button, and keep
-/// that press from reaching anything else.
+/// Pop the cursor away when a left press lands on it, and keep that press
+/// from reaching anything else.
 unsafe fn watch_clicks() -> Option<Retained<AnyObject>> {
     let handler = RcBlock::new(|event: *mut AnyObject| -> *mut AnyObject {
         let pressed = UI.with(|slot| {
@@ -471,20 +477,20 @@ unsafe fn watch_clicks() -> Option<Retained<AnyObject>> {
             let Some(ui) = slot.as_mut() else {
                 return false;
             };
-            if !ui.interactive || ui.reveal <= 0.0 {
+            if !ui.interactive || !ui.shown {
                 return false;
             }
             // SAFETY: AppKit hands the monitor a live NSEvent on the main thread.
-            let on_button = unsafe {
+            let on_cursor = unsafe {
                 let window: *mut AnyObject = msg_send![event, window];
                 let at: CGPoint = msg_send![event, locationInWindow];
-                let frame: CGRect = msg_send![&ui.dismiss, frame];
+                let frame: CGRect = msg_send![&ui.image, frame];
                 std::ptr::eq(window, Retained::as_ptr(&ui.window)) && contains(frame, at)
             };
-            if on_button {
-                dismiss(ui);
+            if on_cursor {
+                leave(ui, Exit::Pop);
             }
-            on_button
+            on_cursor
         });
         if pressed { std::ptr::null_mut() } else { event }
     });
@@ -516,62 +522,116 @@ fn set_interactive(ui: &mut Ui, interactive: bool) {
     ui.interactive = interactive;
 }
 
-fn show_reveal(ui: &Ui) {
+/// Put the sharp cursor back and hide its blurred copy.
+fn reset_exit_look(ui: &Ui) {
+    // SAFETY: this runs on the main thread, which owns the views.
+    unsafe {
+        let _: () = msg_send![&ui.image, setAlphaValue: 1.0f64];
+        let _: () = msg_send![&ui.blur, setAlphaValue: 0.0f64];
+    }
+}
+
+/// Draw one frame of the cursor leaving, scaled about its centre.
+fn show_exit_look(ui: &Ui, look: cursor_dismiss::ExitLook) {
     let Some(placement) = ui.placement else {
         return;
     };
-    let (alpha, scale) = cursor_dismiss::reveal_look(ui.reveal);
-    let (origin, side) = cursor_dismiss::button_frame(&placement, ui.window_size, scale);
+    let (origin, size) = cursor_dismiss::scaled_about_centre(
+        placement.image_origin,
+        placement.image_size,
+        look.scale,
+    );
     let frame = CGRect {
         origin: CGPoint {
             x: origin.x,
             y: origin.y,
         },
         size: CGSize {
-            width: side,
-            height: side,
+            width: size.x,
+            height: size.y,
         },
     };
-    // SAFETY: this runs on the main thread, which owns the view.
+    // SAFETY: this runs on the main thread, which owns the views.
     unsafe {
-        let _: () = msg_send![&ui.dismiss, setFrame: frame];
-        let _: () = msg_send![&ui.dismiss, setAlphaValue: alpha];
+        let _: () = msg_send![&ui.image, setFrame: frame];
+        let _: () = msg_send![&ui.blur, setFrame: frame];
+        let _: () = msg_send![&ui.image, setAlphaValue: look.sharp_alpha];
+        let _: () = msg_send![&ui.blur, setAlphaValue: look.blur_alpha];
     }
 }
 
-/// Hide the cursor until the agent acts again, and forget where it rested so
-/// a restart does not bring it back.
-fn dismiss(ui: &mut Ui) {
+/// Send the cursor away until the agent acts again. A press also forgets
+/// where it rested, so a restart does not bring it back; an idle exit keeps
+/// it, so the next glide starts where the cursor was.
+fn leave(ui: &mut Ui, exit: Exit) {
     set_interactive(ui, false);
-    ui.reveal = 0.0;
-    show_reveal(ui);
-    // SAFETY: this runs on the main thread, which owns the window.
-    unsafe {
-        let _: () = msg_send![&ui.window, orderOut: std::ptr::null::<AnyObject>()];
-    }
     ui.shown = false;
     SHOWN.store(false, Ordering::SeqCst);
-    *lock(&POSITION) = None;
-    *lock(&DRAWN) = None;
     *lock(&RESTED) = None;
-    if let Some(path) = position_file() {
-        let _ = std::fs::remove_file(path);
+    if exit == Exit::Pop {
+        *lock(&POSITION) = None;
+        *lock(&DRAWN) = None;
+        if let Some(path) = position_file() {
+            let _ = std::fs::remove_file(path);
+        }
     }
+    let generation = EXIT_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    std::thread::spawn(move || animate_exit(exit, generation));
 }
 
-/// One step of the close button: shown while the user's pointer is over the
-/// resting cursor. Answers whether it is still animating.
-fn hover_tick() -> bool {
+fn animate_exit(exit: Exit, generation: u64) {
+    let current = move || EXIT_GENERATION.load(Ordering::SeqCst) == generation;
+    let started = Instant::now();
+    let frame = Duration::from_secs_f64(1.0 / FRAMES_PER_SECOND);
+    let mut next = started + frame;
+    loop {
+        if !current() {
+            return;
+        }
+        let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+        if elapsed_ms >= exit.millis() {
+            break;
+        }
+        let look = cursor_dismiss::exit_look(exit, elapsed_ms);
+        DispatchQueue::main().exec_async(move || {
+            UI.with(|slot| {
+                let slot = slot.borrow();
+                if let Some(ui) = slot.as_ref().filter(|_| current()) {
+                    show_exit_look(ui, look);
+                }
+            });
+        });
+        let now = Instant::now();
+        if let Some(wait) = next.checked_duration_since(now) {
+            std::thread::sleep(wait);
+            next += frame;
+        } else {
+            next = now + frame;
+        }
+    }
+    DispatchQueue::main().exec_async(move || {
+        UI.with(|slot| {
+            let slot = slot.borrow();
+            let Some(ui) = slot.as_ref().filter(|_| current()) else {
+                return;
+            };
+            // SAFETY: this runs on the main thread, which owns the window.
+            unsafe {
+                let _: () = msg_send![&ui.window, orderOut: std::ptr::null::<AnyObject>()];
+            }
+            reset_exit_look(ui);
+        });
+    });
+}
+
+/// Let the window take clicks while the user's pointer is over the resting
+/// cursor, so a press can pop it.
+fn hover_tick() {
     UI.with(|slot| {
         let mut slot = slot.borrow_mut();
         let Some(ui) = slot.as_mut() else {
-            return false;
+            return;
         };
-        let now = Instant::now();
-        let elapsed = ui.last_hover_tick.map_or(0.0, |last| {
-            now.duration_since(last).min(HOVER_POLL).as_secs_f64() * 1000.0
-        });
-        ui.last_hover_tick = Some(now);
         let hovered = ui.shown && !MOVING.load(Ordering::SeqCst) && {
             // SAFETY: this runs on the main thread; both are plain getters.
             let (pointer, frame): (CGPoint, CGRect) = unsafe {
@@ -583,28 +643,17 @@ fn hover_tick() -> bool {
             contains(frame, pointer)
         };
         set_interactive(ui, hovered);
-        let reveal = cursor_dismiss::step_reveal(ui.reveal, hovered, elapsed);
-        if reveal != ui.reveal {
-            ui.reveal = reveal;
-            show_reveal(ui);
-        }
-        reveal > 0.0 && reveal < 1.0
     })
 }
 
 fn hover() {
-    let frame = Duration::from_secs_f64(1.0 / FRAMES_PER_SECOND);
     loop {
         if !SHOWN.load(Ordering::SeqCst) {
             std::thread::sleep(RESTING_POLL);
             continue;
         }
-        let (sender, receiver) = std::sync::mpsc::channel();
-        DispatchQueue::main().exec_async(move || {
-            let _ = sender.send(hover_tick());
-        });
-        let animating = receiver.recv().unwrap_or(false);
-        std::thread::sleep(if animating { frame } else { HOVER_POLL });
+        DispatchQueue::main().exec_async(hover_tick);
+        std::thread::sleep(HOVER_POLL);
     }
 }
 

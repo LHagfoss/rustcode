@@ -320,7 +320,7 @@ export function App() {
           native title bar draw themselves.
         */}
         <WindowControls />
-        <div data-tauri-drag-region className="flex h-full w-full overflow-hidden bg-sidebar-glass">
+        <div data-tauri-drag-region className="flex h-full w-full overflow-hidden">
           <Sidebar />
           <div className="rc-main-panel relative flex min-w-0 flex-1 overflow-hidden bg-main">
             {/*
@@ -333,7 +333,7 @@ export function App() {
                 {view.kind === "chat" ? (
                   <ChatView />
                 ) : (
-                  <Suspense fallback={<div className="flex-1 bg-bg" />}>
+                  <Suspense fallback={<div className="flex-1" />}>
                     {view.kind === "inbox" && <Inbox />}
                     {view.kind === "board" && <Board />}
                     {view.kind === "loops" && <Loops />}
@@ -347,13 +347,13 @@ export function App() {
             </div>
             {settings && (
               <div className="rc-in absolute inset-0 flex">
-                <Suspense fallback={<div className="flex-1 bg-bg" />}>
+                <Suspense fallback={<div className="flex-1" />}>
                   <SettingsPage />
                 </Suspense>
               </div>
             )}
           </div>
-          <div id={PANEL_SLOT_ID} className={cx("flex min-h-0 shrink-0", settings && "hidden")} />
+          <div id={PANEL_SLOT_ID} className={cx("z-1 flex min-h-0 shrink-0", settings && "hidden")} />
         </div>
       </div>
       {switcherOpen && (

@@ -209,8 +209,8 @@
 23 apps/desktop/src/state/autoCompact.ts
 28 apps/desktop/src/state/autoCompactRun.ts
 9 apps/desktop/src/state/batch.ts
-2 apps/desktop/src/state/branches.test.ts
-6 apps/desktop/src/state/branches.ts
+1 apps/desktop/src/state/branches.test.ts
+5 apps/desktop/src/state/branches.ts
 2 apps/desktop/src/state/checkoutBranch.ts
 7 apps/desktop/src/state/checkpointActions.ts
 3 apps/desktop/src/state/children.ts
@@ -555,7 +555,7 @@
 6 apps/desktop/src/ui/SettingsOrchestration.tsx
 5 apps/desktop/src/ui/SettingsScope.tsx
 13 apps/desktop/src/ui/ShortcutSettings.tsx
-176 apps/desktop/src/ui/Sidebar.tsx
+163 apps/desktop/src/ui/Sidebar.tsx
 2 apps/desktop/src/ui/SidebarDensitySetting.tsx
 54 apps/desktop/src/ui/SidebarThreadRow.tsx
 2 apps/desktop/src/ui/SidebarToolbar.tsx

@@ -331,7 +331,10 @@ The agent's cursor glides to each target on a short eased arc (longer moves
 take longer, up to about 0.4 s), starting from the user's pointer the first
 time, and eases through a brief press on each click. It then floats smoothly
 at 60 fps inside a layer-backed overlay for about 12 seconds before settling
-onto its resting point. Moving your own pointer or typing does not dismiss it.
+onto its resting point. Moving your own pointer or typing does not dismiss it;
+pressing it pops it away (it swells, blurs and fades in about a quarter of a
+second), and after 30 seconds untouched it fades away on its own. Either way
+it comes back when the agent acts again.
 After the app restarts it stays hidden until the agent acts again, then glides
 from where it last rested (`<config>/run/cursor-position`). Its outline is Cua
 Driver's default cursor (MIT). Nothing is added to the menu bar.

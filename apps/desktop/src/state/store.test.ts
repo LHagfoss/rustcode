@@ -2864,6 +2864,20 @@ describe("a turn that stopped on something other than a limit", () => {
   });
 });
 
+/** A transport whose engine can still print after the app has moved on to another one. */
+class LingeringTransport extends HeldSessionLoadTransport {
+  private printLine: ((event: TransportEvent) => void) | null = null;
+
+  override start(onEvent: (event: TransportEvent) => void): Promise<void> {
+    this.printLine = onEvent;
+    return super.start(onEvent);
+  }
+
+  print(message: JsonObject): void {
+    this.printLine?.({ type: "line", line: JSON.stringify(message) });
+  }
+}
+
 describe("a delegate whose turn failed", () => {
   const ready = async () => {
     const transport = new HeldSessionLoadTransport({ delayMs: 0 });
@@ -2883,6 +2897,32 @@ describe("a delegate whose turn failed", () => {
       tool: "message_session",
       args: { session_id: target, message, return_to: "me" },
     });
+
+  test("an engine the app has moved on from no longer writes into its threads", async () => {
+    const stale = new LingeringTransport({ delayMs: 0 });
+    await connect(stale);
+    await until(() => useApp.getState().engine.phase === "ready" && useApp.getState().sessions.length > 1);
+    resetForTests();
+    const { target } = await ready();
+    stale.print({
+      jsonrpc: "2.0",
+      method: "session/update",
+      params: {
+        sessionId: target,
+        update: {
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: "from the old engine" },
+        },
+      },
+    });
+    await request("_rustcode/presence", {});
+    const said = useApp
+      .getState()
+      .threads[target]!.items.some(
+        (item) => item.kind === "assistant" && item.text.includes("from the old engine"),
+      );
+    expect(said).toBe(false);
+  });
 
   test("an interrupted delegate runs the next message as a new turn", async () => {
     const { caller, target, transport } = await ready();

@@ -171,15 +171,19 @@ windows = { version = "0.62", features = [
 opt-level = 2
 
 [profile.release]
-opt-level = 2
-# Crate-local ThinLTO (`lto = false`) keeps per-crate optimization without
-# re-optimizing all cached dependency bitcode on every release link.
-codegen-units = 16
+opt-level = 1
+# Crate-local codegen without cross-crate LTO; workspace crates compile fast at
+# opt-level = 1 while cached dependencies stay at opt-level = 2 below.
+codegen-units = 64
 lto = false
 strip = true
 incremental = false
 debug = false
 overflow-checks = false
+
+[profile.release.package."*"]
+opt-level = 2
+codegen-units = 16
 
 [dev-dependencies]
 tokio = { version = "1.52.3", features = ["test-util"] }

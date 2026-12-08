@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { type Json, type JsonObject, obj } from "../acp/jsonrpc";
+import type { Json, JsonObject } from "../acp/jsonrpc";
 import {
   CRASH_REPORTS_DEFAULT,
   crashReportsEnabled,
@@ -16,6 +16,7 @@ import {
   AUTO_COMPACT_MODES,
   parseAutoCompactMode,
 } from "../state/autoCompact";
+import { type PresenceStatus, parsePresenceStatus } from "../state/discordPresence";
 import { RECAP_MINUTE_OPTIONS, recapMinutesLabel } from "../state/recap";
 import { useLoadScopeSettings, useScopedSetting } from "../state/settingsScope";
 import {
@@ -32,6 +33,7 @@ import {
   setSystemNotifications,
   useApp,
 } from "../state/store";
+import { DiscordPresenceCard } from "./DiscordPresenceCard";
 import { Laptop, RefreshCw } from "./icons";
 import { Bell, MessageSquareText, SlidersHorizontal } from "./iconsExtra";
 import { Switch } from "./primitives";
@@ -43,42 +45,40 @@ import { SettleAfterSetting } from "./SidebarDensitySetting";
 import { Action, boolLabel, Choice, Group, Row, Select, Slider } from "./settingsKit";
 import { ToastPositionSetting } from "./ToastPositionSetting";
 
+/** How often Settings rereads presence: the user shows up once the engine reaches Discord. */
+const PRESENCE_REFRESH_MS = 10_000;
+
 /**
  * Discord Rich Presence (docs/discord-rich-presence.md): the engine publishes the open project's
- * folder name and whether a turn runs.
+ * folder name and whether a turn runs; the card shows how that looks on the user's profile.
  */
 function PresenceRow() {
   const projectCwd = useApp((s) => s.projectCwd || s.defaultCwd);
   const status = useApp((s) => s.engine.phase);
-  const [state, setState] = useState<{ enabled: boolean; discordDetected: boolean } | null>(null);
+  const [state, setState] = useState<PresenceStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
-    const show = (value: Json) => {
-      const root = obj(value);
-      setState({
-        enabled: root?.enabled === true,
-        discordDetected: root?.discordDetected === true,
-      });
-      setError(null);
-    };
     try {
       const params: JsonObject = {};
       if (projectCwd) params.cwd = projectCwd;
-      show(await request("_rustcode/presence", params, STATUS_READ_MS));
+      setState(parsePresenceStatus(await request("_rustcode/presence", params, STATUS_READ_MS)));
+      setError(null);
     } catch (e) {
       setError(errorText(e));
     }
   }, [projectCwd]);
   useEffect(() => {
-    if (status === "ready") void load();
+    if (status !== "ready") return;
+    void load();
+    const id = window.setInterval(() => void load(), PRESENCE_REFRESH_MS);
+    return () => window.clearInterval(id);
   }, [status, load]);
   const setEnabled = (enabled: boolean) => {
     const params: JsonObject = { enabled };
     if (projectCwd) params.cwd = projectCwd;
     void request("_rustcode/presence/set", params).then(
       (value) => {
-        const root = obj(value);
-        setState({ enabled: root?.enabled === true, discordDetected: root?.discordDetected === true });
+        setState(parsePresenceStatus(value));
         setError(null);
       },
       (e) => setError(errorText(e)),
@@ -95,8 +95,14 @@ function PresenceRow() {
           : "Shares the project folder's name and whether a turn runs. Discord is not running.";
   const reset = state?.enabled ? () => setEnabled(false) : undefined;
   return (
-    <Row title="Discord Rich Presence" subtitle={subtitle} reset={reset}>
-      {state && <Switch label="Discord Rich Presence" checked={state.enabled} onChange={setEnabled} />}
+    <Row
+      title="Discord Rich Presence"
+      subtitle={subtitle}
+      reset={reset}
+      stacked={!!state?.preview}
+      badge={state && <Switch label="Discord Rich Presence" checked={state.enabled} onChange={setEnabled} />}
+    >
+      {state?.preview && <DiscordPresenceCard preview={state.preview} enabled={state.enabled} />}
     </Row>
   );
 }

@@ -48,6 +48,7 @@
   --color-sidebar: var(--rc-sidebar);
   /* The shell's own sidebar fill (`bg-sidebar-glass`): opaque, except over a window material. */
   --color-sidebar-glass: var(--rc-sidebar-bg);
+  --color-shelf-stuck: var(--rc-shelf-fill, var(--rc-sidebar-bg));
   --color-surface: var(--rc-surface);
   --color-surface-2: var(--rc-surface-2);
   --color-surface-3: var(--rc-surface-3);
@@ -297,10 +298,15 @@
   --rc-chat-content-max-width: 46rem;
 }
 
+/* The card's outer shadow is the sidebar's tint and fills everything around it (the sidebar, the
+   gutters), so the card's own fill is the only layer between the main pane and the window's
+   material: Window transparency reaches the desktop instead of the sidebar's tint. */
 .rc-main-panel {
   margin: 8px 8px 8px 0;
   border-radius: var(--rc-radius-xl);
-  box-shadow: 0 0 0 1px var(--rc-separator);
+  box-shadow:
+    0 0 0 1px var(--rc-separator),
+    0 0 0 100vmax var(--rc-sidebar-bg);
 }
 
 .rc-edge-peek-left + .rc-main-panel {
@@ -1605,7 +1611,7 @@
 }
 
 /*
- * The composer is a solid card one step off the pane, with a hairline and no lift. Its corner is
+ * The composer is a frosted card one step off the pane, with a hairline and a soft lift. Its corner is
  * its own step (`--rc-composer-radius`), and its drawer is tucked behind that edge, so the two
  * read as one card. The tray is a row inside the card, and the line under it is plain text on the
  * pane (`.rc-composer-footer`).
@@ -1619,11 +1625,15 @@
     0 0 0 1px var(--rc-separator);
   transition: background-color 160ms ease-out;
 }
-/* The composer and the question panel over it share the solid fill, the hairline and the corner. */
+/* The composer and the question panel over it share the glass, the hairline, the lift and the corner. */
 .rc-composer-card,
 .rc-composer {
-  background: var(--rc-composer-hue, var(--rc-sidebar));
-  box-shadow: 0 0 0 1px var(--rc-separator);
+  background: var(--rc-composer-bg, var(--rc-composer-hue, var(--rc-sidebar)));
+  @apply glass-filter;
+  box-shadow:
+    0 0 0 1px var(--rc-separator),
+    0 12px 32px -8px var(--rc-shadow-soft),
+    0 2px 8px -2px var(--rc-shadow-soft);
   border-radius: var(--rc-composer-radius);
   overflow: hidden;
   transition: background-color 160ms ease-out;
@@ -1765,8 +1775,13 @@
   transition: bottom 500ms var(--ease-snappy);
 }
 .rc-composer-fade {
-  height: 92px;
-  background: linear-gradient(to bottom, transparent, var(--rc-bg) calc(100% - 60px));
+  height: 140px;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    color-mix(in srgb, var(--rc-bg) 85%, transparent) 55%,
+    var(--rc-bg)
+  );
 }
 .rc-chat-top-fade {
   height: 56px;
@@ -2017,6 +2032,8 @@
     var(--rc-bg) calc(100% - 0.92 * var(--rc-window-transparency)),
     transparent
   );
+  --rc-shelf-position: static;
+  --rc-shelf-fill: transparent;
 }
 :root[data-material]:not(.reduce-transparency) body {
   background: transparent;

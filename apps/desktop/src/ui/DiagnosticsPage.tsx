@@ -49,9 +49,10 @@ import { hasShell } from "../lib/shell";
 import { useClock } from "../lib/useNow";
 import { engineDetail } from "../state/engine";
 import { errorText, request, restartEngine, SERVER_LOG_LINES, toast, useApp } from "../state/store";
-import { Copy, FileText, Wrench } from "./icons";
+import { triageIssueWithAgent } from "../state/triage";
+import { Copy, FileText, Sparkles, Wrench } from "./icons";
 import { Cpu, Terminal } from "./iconsExtra";
-import { cx, noTextHelpers, rowInset } from "./primitives";
+import { cx, noTextHelpers, rowInset, Tooltip } from "./primitives";
 import { CaptureAndSetupGroups } from "./SettingsAbout";
 import { SettingsSubpages } from "./SettingsSubpages";
 import {
@@ -254,6 +255,12 @@ export function DiagnosticsPage() {
   return (
     <>
       <SettingsHeaderActions>
+        <Tooltip label="Start a thread that inspects local logs, tool failures and status with an agent.">
+          <Action onClick={() => triageIssueWithAgent()}>
+            <Sparkles size={14} />
+            Triage with agent
+          </Action>
+        </Tooltip>
         <IconAction
           label="Save report"
           tooltip={`Save report: ${reportTip}`}

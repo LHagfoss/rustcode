@@ -61,7 +61,7 @@ import {
   Zap,
 } from "./icons";
 import { Bug, Columns3, CornerDownLeft, Gauge, Moon, Sun } from "./iconsExtra";
-import { LayoutGroup, MotionRoot, SpringHighlight } from "./motion";
+import { LayoutGroup, MotionRoot, SPRING_POINTER, SpringHighlight } from "./motion";
 import {
   matches,
   type PaletteAction,
@@ -242,9 +242,9 @@ export function baseActions(): PaletteAction[] {
     {
       id: "triage-issue",
       label: "Triage a RustCode issue",
-      detail: "Starts a thread that inspects logs, tool failures and feedback",
+      detail: "Investigate logs, failures and status with an agent and draft a report",
       icon: Bug,
-      words: "bug diagnose report log failure feedback issue triage",
+      words: "bug broken crash debug diagnose error feedback help issue log report support triage",
       run: () => triageIssueWithAgent(s.selectedId),
     },
     {
@@ -593,7 +593,11 @@ export function CommandPalette() {
                             )}
                           >
                             {selected && (
-                              <SpringHighlight layoutId="palette-active-row" className="rounded-lg bg-fill" />
+                              <SpringHighlight
+                                layoutId="palette-active-row"
+                                transition={SPRING_POINTER}
+                                className="rounded-lg bg-fill"
+                              />
                             )}
                             {r.kind === "thread" ? (
                               <>

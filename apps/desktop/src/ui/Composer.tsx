@@ -46,6 +46,7 @@ import { isLongPaste, pastedImages } from "../lib/paste";
 import { observeSize } from "../lib/resize";
 import { fadeClearedField } from "../lib/sendFlight";
 import { escapeStop, STOP_CONFIRM_MS } from "../lib/stopConfirm";
+import { withComposerAppCommands } from "../state/commands";
 import {
   type Attachment,
   type ComposeExtras,
@@ -99,6 +100,7 @@ import {
 import { isLoaded, isRunning, localId, type ThreadState } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
 import { doublesTokenSpace } from "../state/tokenSpace";
+import { triageIssueWithAgent } from "../state/triage";
 import { AttachmentStrip, attachmentsFromFiles, attachmentsFromPaths } from "./Attachments";
 import { ComposerDrawer } from "./ComposerDrawer";
 import { LimitWaitRow, PlusMenu } from "./ComposerFooter";
@@ -260,16 +262,7 @@ export const Composer = memo(function Composer({
   const list = useMemo(() => {
     if (commandQuery === null) return [];
     if (slash?.start !== 0 || queuedEdit) return commandSuggestions(commandQuery, commands);
-    return commandSuggestions(commandQuery, [
-      {
-        name: "/report",
-        description: "Report a bug or suggest a feature on GitHub",
-        takesArguments: false,
-        report: false,
-        action: "issue_report",
-      },
-      ...commands.filter((command) => command.name !== "/report"),
-    ]);
+    return commandSuggestions(commandQuery, withComposerAppCommands(commands));
   }, [commandQuery, commands, queuedEdit, slash?.start]);
   // `@`: one drawer for agents, threads and the project's files, narrowed by a keyword (`@agents`,
   // `@threads`, `@files`); `#` opens it straight on the threads. The project's file list is read when
@@ -662,9 +655,17 @@ export const Composer = memo(function Composer({
     update("");
     setReportOpen(true);
   };
+  const startTriage = () => {
+    if (thread) update("");
+    triageIssueWithAgent(thread?.id);
+  };
   const send = (steer: boolean) => {
     if (!queuedEdit && !extras.command && draft.trim().toLowerCase() === "/report") {
       openIssueReport();
+      return;
+    }
+    if (!queuedEdit && !extras.command && draft.trim().toLowerCase() === "/triage") {
+      startTriage();
       return;
     }
     if (offline) return;
@@ -741,6 +742,8 @@ export const Composer = memo(function Composer({
     if (slash.start === 0 && slash.start + 1 + slash.query.length === draft.length) {
       if (command.action === "issue_report") {
         openIssueReport();
+      } else if (command.action === "triage_issue") {
+        startTriage();
       } else if (
         run &&
         !offline &&

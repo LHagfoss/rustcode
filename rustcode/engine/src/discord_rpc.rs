@@ -7,6 +7,8 @@
 use crate::app::TokenUsage;
 use crate::app::activity::{ActivityKind, ActivitySnapshot};
 use discord_rich_presence::{DiscordIpc, DiscordIpcClient, activity};
+use serde::Serialize;
+use serde_json::{Value, json};
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -81,7 +83,7 @@ impl DiscordPresence {
         }
     }
 
-    fn with_release_metadata(&self, total_tokens: Option<u64>) -> Self {
+    pub(crate) fn with_release_metadata(&self, total_tokens: Option<u64>) -> Self {
         let activity = if self.state == "Idle" {
             String::new()
         } else {
@@ -98,6 +100,78 @@ impl DiscordPresence {
             state: sanitize(&state),
             details: self.details.clone(),
         }
+    }
+}
+
+/// The Discord account signed in to the desktop client, as its IPC `READY`
+/// handshake reports it. Read-only: the handshake needs no OAuth scope and
+/// RustCode never stores it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscordUser {
+    pub id: String,
+    pub username: String,
+    pub display_name: Option<String>,
+    pub avatar_url: Option<String>,
+}
+
+impl DiscordUser {
+    pub(crate) fn from_ready(ready: &Value) -> Option<Self> {
+        let user = ready.get("data")?.get("user")?;
+        let id = user
+            .get("id")?
+            .as_str()
+            .filter(|id| !id.is_empty() && id.chars().all(|c| c.is_ascii_digit()))?;
+        let username = sanitize(user.get("username")?.as_str()?);
+        if username.is_empty() {
+            return None;
+        }
+        let display_name = user
+            .get("global_name")
+            .and_then(Value::as_str)
+            .map(sanitize)
+            .filter(|name| !name.is_empty());
+        let avatar_url = user
+            .get("avatar")
+            .and_then(Value::as_str)
+            .filter(|hash| {
+                !hash.is_empty() && hash.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            })
+            .map(|hash| format!("https://cdn.discordapp.com/avatars/{id}/{hash}.png?size=128"));
+        Some(Self {
+            id: id.to_owned(),
+            username,
+            display_name,
+            avatar_url,
+        })
+    }
+}
+
+/// What the worker last saw: the signed-in user, the activity Discord
+/// accepted, and when the activity's elapsed timer started.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct DiscordPresenceView {
+    pub user: Option<DiscordUser>,
+    pub published: Option<DiscordPresence>,
+    pub started_at: u64,
+}
+
+impl DiscordPresenceView {
+    /// The card Settings draws: the published activity, else `fallback`
+    /// (what would publish), with the same name, image text and button.
+    pub(crate) fn preview(&self, fallback: impl FnOnce() -> DiscordPresence) -> Value {
+        let live = self.published.is_some();
+        let shown = self.published.clone().unwrap_or_else(fallback);
+        json!({
+            "name": DISCORD_ACTIVITY_NAME,
+            "details": shown.details,
+            "state": shown.state,
+            "imageText": DISCORD_LARGE_IMAGE_TEXT,
+            "button": { "label": DISCORD_REPOSITORY_BUTTON_LABEL, "url": DISCORD_REPOSITORY_URL },
+            "startedAt": (live && self.started_at > 0).then_some(self.started_at),
+            "live": live,
+            "user": self.user,
+        })
     }
 }
 
@@ -283,17 +357,34 @@ struct DiscordRpcHandler {
     client: Option<DiscordIpcClient>,
     start_time: u64,
     enabled: bool,
+    view: Arc<Mutex<DiscordPresenceView>>,
 }
 
 impl DiscordRpcHandler {
+    #[cfg(test)]
     fn new() -> Self {
+        Self::with_view(Arc::default())
+    }
+
+    fn with_view(view: Arc<Mutex<DiscordPresenceView>>) -> Self {
+        let start_time = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.as_secs())
+            .unwrap_or(0);
+        if let Ok(mut view) = view.lock() {
+            view.started_at = start_time;
+        }
         Self {
             client: None,
-            start_time: SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map(|duration| duration.as_secs())
-                .unwrap_or(0),
+            start_time,
             enabled: false,
+            view,
+        }
+    }
+
+    fn change_view(&self, change: impl FnOnce(&mut DiscordPresenceView)) {
+        if let Ok(mut view) = self.view.lock() {
+            change(&mut view);
         }
     }
 
@@ -302,12 +393,14 @@ impl DiscordRpcHandler {
             return self.client.is_some();
         }
         let mut client = DiscordIpcClient::new(DISCORD_CLIENT_ID);
-        if client.connect().is_ok() {
-            self.client = Some(client);
-            true
-        } else {
-            false
+        let Some(ready) = handshake(&mut client) else {
+            return false;
+        };
+        if let Some(user) = DiscordUser::from_ready(&ready) {
+            self.change_view(|view| view.user = Some(user));
         }
+        self.client = Some(client);
+        true
     }
 
     fn set_activity(&mut self, presence: &DiscordPresence) -> bool {
@@ -322,6 +415,7 @@ impl DiscordRpcHandler {
         };
         let payload = activity_payload(presence, self.start_time);
         if client.set_activity(payload).is_ok() {
+            self.change_view(|view| view.published = Some(presence.clone()));
             true
         } else {
             self.disconnect();
@@ -330,12 +424,14 @@ impl DiscordRpcHandler {
     }
 
     fn clear_activity(&mut self) {
+        self.change_view(|view| view.published = None);
         if let Some(client) = &mut self.client {
             let _ = client.clear_activity();
         }
     }
 
     fn disconnect(&mut self) {
+        self.change_view(|view| view.published = None);
         if let Some(mut client) = self.client.take() {
             let _ = client.close();
         }
@@ -359,6 +455,15 @@ impl DiscordRpcHandler {
     }
 }
 
+/// `DiscordIpc::connect` with the `READY` reply kept: it names the user.
+fn handshake(client: &mut DiscordIpcClient) -> Option<Value> {
+    client.connect_ipc().ok()?;
+    client
+        .send(json!({ "v": 1, "client_id": DISCORD_CLIENT_ID }), 0)
+        .ok()?;
+    client.recv().ok().map(|(_, ready)| ready)
+}
+
 impl Drop for DiscordRpcHandler {
     fn drop(&mut self) {
         self.shutdown();
@@ -376,6 +481,7 @@ enum Command {
 pub struct DiscordRpcWorker {
     sender: Sender<Command>,
     last_presence: Arc<Mutex<Option<DiscordPresence>>>,
+    view: Arc<Mutex<DiscordPresenceView>>,
     enabled: AtomicBool,
     thread: Option<JoinHandle<()>>,
 }
@@ -383,13 +489,16 @@ pub struct DiscordRpcWorker {
 impl DiscordRpcWorker {
     pub fn new(enabled: bool) -> Self {
         let (sender, receiver) = mpsc::channel();
+        let view = Arc::new(Mutex::new(DiscordPresenceView::default()));
+        let handler_view = Arc::clone(&view);
         let thread = thread::Builder::new()
             .name("rustcode-discord-rpc".to_owned())
-            .spawn(move || run_worker(receiver, enabled))
+            .spawn(move || run_worker(receiver, enabled, handler_view))
             .expect("Discord RPC worker thread should start");
         Self {
             sender,
             last_presence: Arc::new(Mutex::new(None)),
+            view,
             enabled: AtomicBool::new(enabled),
             thread: Some(thread),
         }
@@ -404,6 +513,13 @@ impl DiscordRpcWorker {
         }
         *last_presence = Some(presence.clone());
         let _ = self.sender.send(Command::Update(presence));
+    }
+
+    pub(crate) fn view(&self) -> DiscordPresenceView {
+        self.view
+            .lock()
+            .map(|view| view.clone())
+            .unwrap_or_default()
     }
 
     pub fn set_enabled(&self, enabled: bool) {
@@ -429,8 +545,12 @@ impl Drop for DiscordRpcWorker {
     }
 }
 
-fn run_worker(receiver: mpsc::Receiver<Command>, initially_enabled: bool) {
-    let mut handler = DiscordRpcHandler::new();
+fn run_worker(
+    receiver: mpsc::Receiver<Command>,
+    initially_enabled: bool,
+    view: Arc<Mutex<DiscordPresenceView>>,
+) {
+    let mut handler = DiscordRpcHandler::with_view(view);
     handler.enabled = initially_enabled;
     let mut desired = None;
     let mut retry_at = Instant::now();
@@ -528,6 +648,7 @@ mod tests {
         let worker = DiscordRpcWorker {
             sender,
             last_presence: Arc::new(Mutex::new(None)),
+            view: Arc::default(),
             enabled: AtomicBool::new(false),
             thread: None,
         };
@@ -673,6 +794,53 @@ mod tests {
         assert!(!handler.enabled);
         assert!(handler.client.is_none());
         assert_eq!(retry_delay, INITIAL_RETRY_DELAY);
+    }
+
+    #[test]
+    fn the_ready_handshake_names_the_user_without_trusting_its_text() {
+        let ready = json!({"cmd": "DISPATCH", "evt": "READY", "data": {"v": 1, "user": {
+            "id": "80351110224678912", "username": "nelly", "global_name": "Nelly\n",
+            "avatar": "8342729096ea3675442027381ff50dfe", "discriminator": "0"}}});
+        assert_eq!(
+            DiscordUser::from_ready(&ready),
+            Some(DiscordUser {
+                id: "80351110224678912".into(),
+                username: "nelly".into(),
+                display_name: Some("Nelly".into()),
+                avatar_url: Some(
+                    "https://cdn.discordapp.com/avatars/80351110224678912/8342729096ea3675442027381ff50dfe.png?size=128"
+                        .into()
+                ),
+            })
+        );
+        let no_avatar = json!({"data": {"user": {"id": "1", "username": "a", "avatar": null}}});
+        let user = DiscordUser::from_ready(&no_avatar).unwrap();
+        assert_eq!((user.display_name, user.avatar_url), (None, None));
+        let odd_id = json!({"data": {"user": {"id": "1/../x", "username": "a"}}});
+        assert_eq!(DiscordUser::from_ready(&odd_id), None);
+        let odd_hash = json!({"data": {"user": {"id": "1", "username": "a", "avatar": "x/../y"}}});
+        assert_eq!(DiscordUser::from_ready(&odd_hash).unwrap().avatar_url, None);
+        assert_eq!(DiscordUser::from_ready(&json!({"evt": "ERROR"})), None);
+    }
+
+    #[test]
+    fn the_preview_shows_what_discord_accepted_else_what_would_publish() {
+        let mut view = DiscordPresenceView {
+            started_at: 1_700_000_000,
+            ..DiscordPresenceView::default()
+        };
+        let pending = view.preview(|| DiscordPresence::for_project(false, "app"));
+        assert_eq!(pending["details"], "app");
+        assert_eq!(pending["live"], false);
+        assert_eq!(pending["startedAt"], Value::Null);
+        assert_eq!(pending["button"]["url"], DISCORD_REPOSITORY_URL);
+
+        view.published = Some(DiscordPresence::for_project(true, "web"));
+        let live = view.preview(|| unreachable!("the published activity wins"));
+        assert_eq!(live["details"], "web");
+        assert_eq!(live["state"], "Working");
+        assert_eq!(live["startedAt"], 1_700_000_000);
+        assert_eq!(live["user"], Value::Null);
     }
 
     #[test]

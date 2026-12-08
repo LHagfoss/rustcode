@@ -19,8 +19,9 @@ const timedTurns = new WeakMap<TranscriptItem, TimedTurn>();
 
 /**
  * A thread's writing speed, prompt size and cache share. The speed needs the
- * model time of each turn, which only a turn this window watched has: its Trace
- * gives the stretches its model calls ran for (`lib/trace.ts`).
+ * model time of each turn: a turn this window watched has a Trace that gives the
+ * stretches its model calls ran for (`lib/trace.ts`), and one replayed from
+ * history has the model time the engine stored for it.
  */
 export function useThreadRates(info: ThreadInfo | undefined): ThreadRates | undefined {
   const items = useApp((s) => (info ? s.threads[info.id]?.items : undefined)) ?? NO_ITEMS;
@@ -33,8 +34,10 @@ export function useThreadRates(info: ThreadInfo | undefined): ThreadRates | unde
     const timed: TimedTurn[] = [];
     for (const turn of turns.slice(-RATE_TURNS)) {
       const rows = byEnd[turn.id];
-      if (!rows || turn.startedAt === undefined || turn.at === undefined || turn.at <= turn.startedAt)
+      if (!rows || turn.startedAt === undefined || turn.at === undefined || turn.at <= turn.startedAt) {
+        if (turn.modelMs) timed.push({ outputTokens: turn.counts?.outputTokens, modelMs: turn.modelMs });
         continue;
+      }
       const footer = rows.at(-1);
       const kept = footer ? timedTurns.get(footer) : undefined;
       if (kept) {

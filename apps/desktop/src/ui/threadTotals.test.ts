@@ -32,6 +32,22 @@ describe("threadTotals", () => {
     expect(totals).toEqual({ usd: 0.75, estimated: false, workedMs: 9_000, tokens: 15 });
   });
 
+  test("prices the session's live totals when the harness reports no cost", () => {
+    const usage = {
+      used: 1,
+      size: 2,
+      estimated: false,
+      inputTokens: 1_000_000,
+      outputTokens: 100_000,
+      cachedTokens: 0,
+    };
+    const live = threadTotals([], usage, "codex", "gpt-6.1-sol");
+    expect(live.estimated).toBe(true);
+    expect(live.usd).toBeCloseTo(3);
+    const reported = threadTotals([turn({ cost: 0.1 })], usage, "codex", "gpt-6.1-sol");
+    expect(reported).toMatchObject({ usd: 0.1, estimated: false });
+  });
+
   test("knows no cost when no turn has one", () => {
     expect(threadTotals([turn({})], undefined, undefined, undefined).usd).toBeUndefined();
   });

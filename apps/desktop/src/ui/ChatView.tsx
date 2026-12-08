@@ -40,6 +40,7 @@ import { formatClock, isRunning, type ThreadState } from "../state/thread";
 import { retryStalledFirstMessage, retryThread } from "../state/threadActions";
 import { LOCAL_HOST, splitThreadKey } from "../state/threadKeys";
 import { canTakeOver, moveOrTakeOver } from "../state/threadTakeover";
+import { isTriageDraft } from "../state/triage";
 import { failureHarness, turnErrorAdvice } from "../state/turnError";
 import { OriginChip } from "./Branches";
 import { NewThreadLight, ThreadLight } from "./ChatLight";
@@ -550,6 +551,30 @@ function NewThreadHeading({
     return tips[Math.floor(Math.random() * tips.length)];
   });
   const shortcut = useShortcutHint(tip?.command ?? "");
+  const triage = useApp((s) => isTriageDraft(s.drafts.new));
+  if (triage) {
+    return (
+      <div
+        className={cx(
+          "relative isolate flex min-w-0 max-w-full flex-col items-start gap-1 px-4 pb-2 text-left",
+          banner && "rc-heading-over-image",
+        )}
+      >
+        <h2
+          className={cx(
+            "min-w-0 max-w-full font-semibold text-title tracking-tight",
+            banner && "rc-text-over-image",
+          )}
+        >
+          What went wrong?
+        </h2>
+        <p className={cx("text-caption", banner ? "rc-text-over-image-small text-fg" : "text-fg-muted")}>
+          Describe the issue or paste screenshots — the agent reads local logs and asks before changing
+          anything or filing an issue.
+        </p>
+      </div>
+    );
+  }
   return (
     <div
       className={cx(
@@ -713,7 +738,7 @@ export function ChatView() {
 
   return (
     <main
-      className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg"
+      className="relative flex min-h-0 min-w-0 flex-1 flex-col"
       aria-label="Chat"
       onMouseDown={releaseComposer}
     >
@@ -778,7 +803,7 @@ export function ChatView() {
               <Transcript
                 key={thread.id}
                 thread={shownWhileLoading(thread) ?? thread}
-                bottomInset={stackHeight + 32}
+                bottomInset={stackHeight + 40}
                 topInset={HEADER_HEIGHT}
                 findTrigger={findTrigger}
               />
@@ -799,7 +824,7 @@ export function ChatView() {
             // ease its `right` with the rest of the lane.
             style={isNew ? { bottom: `max(16px, calc(50% - ${Math.round(stackHeight / 2)}px))` } : undefined}
             className={cx(
-              "rc-lane-inset rc-lane-stack absolute bottom-4 mx-auto flex flex-col gap-2",
+              "rc-lane-inset rc-lane-stack absolute bottom-6 mx-auto flex flex-col gap-2",
               // An empty thread's cards are a dashboard, not a lane: they take the wider measure
               // (up to 1100px) while the field and everything over it keep the chat's own.
               isNew ? "max-w-[1100px]" : "max-w-[var(--rc-chat-content-max-width)]",

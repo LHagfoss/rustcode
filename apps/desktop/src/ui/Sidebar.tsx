@@ -36,7 +36,7 @@ import {
   subscribePulls,
 } from "../state/pulls";
 import { pendingSummary } from "../state/setup";
-import { byProjectName, type ProjectGroup, sidebarProjects } from "../state/sidebarGroups";
+import { byProjectName, type ProjectGroup, projectDrop, sidebarProjects } from "../state/sidebarGroups";
 import { hideFolderHere, withoutHidden } from "../state/sidebarHidden";
 import {
   applyOrder,
@@ -84,6 +84,7 @@ import {
   visibleRows,
 } from "../state/sidebarRows";
 import {
+  moveThread,
   selectThread,
   setPinned,
   setSectionOrder,
@@ -105,7 +106,6 @@ import {
   listedSinceOf,
   openChain,
   parentOf as parentOfThread,
-  type SubRow,
   threadCreatedAt,
   topLevel,
 } from "../state/topLevel";
@@ -114,7 +114,7 @@ import { useWaitingIds } from "../state/waiting";
 import { CustomSnooze } from "./CustomSnooze";
 import { Fold } from "./Fold";
 import { FOLDER_DROP_ATTR, overFolderDrop } from "./folderDropTarget";
-import { CornerDownRight, FolderPlus, PanelLeft, Search } from "./icons";
+import { FolderPlus, PanelLeft, Search } from "./icons";
 import { SettingsButton } from "./MainHeader";
 import { NeedsYouRow } from "./NeedsYouRow";
 import { ProjectHeader } from "./ProjectHeader";
@@ -124,7 +124,7 @@ import { SidebarRowMotion } from "./SidebarRowMotion";
 import { SidebarSelection } from "./SidebarSelection";
 import { PendingRow, ROW_HEIGHT, ThreadRow } from "./SidebarThreadRow";
 import { SidebarToolbar, ThreadSectionLabel } from "./SidebarToolbar";
-import { useThreadDrag } from "./sidebarDrag";
+import { type DragHome, useThreadDrag } from "./sidebarDrag";
 import { SIDEBAR_RULE } from "./sidebarRowStyle";
 import { LIGHTS_INSET, TitlebarRow } from "./Titlebar";
 import { UpdateRow } from "./UpdateRow";
@@ -170,36 +170,6 @@ interface Section {
   hidden?: HiddenKind;
   /** Threads, split by project when there are several, and by machine when one is paired. */
   projects?: ProjectGroup[];
-}
-
-/**
- * The open delegated thread as an indented row directly under the row of the thread that started
- * it, and the chain of delegates under it. It unfolds in with the list's fold motion and folds
- * away when the user opens another thread or goes back, instead of vanishing: the last row and
- * what hung under it are held for the fold.
- */
-function OpenChild({ row, deeper }: { row: React.ReactNode | null; deeper: React.ReactNode }) {
-  const held = useRef({ row, deeper });
-  if (row) held.current = { row, deeper };
-  return (
-    <Fold open={!!row}>
-      {held.current.row && (
-        // `rc-row-in` is the list's own arrival motion: the fold above it starts open, so the row
-        // would otherwise appear in place when the thread is opened.
-        <div className="rc-row-in relative pl-4">
-          {/* A short, fine elbow points into the delegate instead of spanning its row. */}
-          <CornerDownRight
-            aria-hidden
-            size={12}
-            strokeWidth={0.75}
-            className="pointer-events-none absolute top-2 left-0.5 text-fg-faint"
-          />
-          {held.current.row}
-          {held.current.deeper}
-        </div>
-      )}
-    </Fold>
-  );
 }
 
 const NO_MARKS: Record<string, ThreadStatus> = {};
@@ -453,24 +423,14 @@ export function Sidebar() {
     () => new Set(filtered.filter((s) => !parentOf.has(s.id)).map((s) => s.id)),
     [filtered, parentOf],
   );
-  // The open delegated thread and the threads between it and its row of its own: drawn as indented
-  // rows under the parent, and folded away when the user opens another thread or goes back.
   const chain = useMemo(() => openChain(selectedId, parentOf, topRows), [selectedId, parentOf, topRows]);
+  const openRoot = chain.at(-1)?.parent;
   // A nested thread the filter left with no drawn row above it: it keeps a row of its own rather
   // than going missing, saying which thread it belongs under.
   const orphanOpen =
     selectedId && parentOf.has(selectedId) && !chain.length && filtered.some((s) => s.id === selectedId)
       ? selectedId
       : undefined;
-  // Each open delegate by the row it hangs under. The chain is one path, so a parent has one child.
-  const subOf = useMemo(() => {
-    const map = new Map<string, SubRow>();
-    for (const sub of chain) map.set(sub.parent, sub);
-    return map;
-  }, [chain]);
-  // The last delegate drawn under each row, kept while it folds away: an unmount would skip the
-  // animation, and the session is no longer in the chain by then.
-  const lastSubs = useRef(new Map<string, SessionSummary>());
   // A parent still shows the delegates it started in another project, nested as usual.
   const kin = sessions;
   const childrenByParent = useMemo(() => {
@@ -484,22 +444,19 @@ export function Sidebar() {
     return map;
   }, [kin, parentOf]);
 
-  // The forks and side chats below a row, drawn as indented rows so they can be found again (a
-  // delegate is not drawn: it is the agent's, and shows as its parent's stack). Branches of
-  // branches and of delegates come too, and the open one is drawn by the chain. Capped to the
-  // newest few, with a "+N more" row that opens the rest.
+  // The forks, side chats and delegates below a row, drawn as indented rows so a thread that handed
+  // out work shows it without being opened. Capped to the newest few, with a "+N more" row that
+  // opens the rest; the row holding the open thread shows all, so the open one is always drawn.
   const [allBranches, setAllBranches] = useState<ReadonlySet<string>>(new Set());
-  // The open chain is drawn by itself, and a detached thread is a row of its own already.
-  const chainIds = useMemo(() => new Set([...chain.map((c) => c.id), ...detached]), [chain, detached]);
   const branchesUnder = useCallback(
     (rootId: string) =>
       branchRows(
         rootId,
         (id) => childrenByParent[id] ?? [],
-        chainIds,
-        allBranches.has(rootId) ? Number.POSITIVE_INFINITY : MAX_BRANCH_ROWS,
+        detached,
+        allBranches.has(rootId) || rootId === openRoot ? Number.POSITIVE_INFINITY : MAX_BRANCH_ROWS,
       ),
-    [childrenByParent, chainIds, allBranches],
+    [childrenByParent, detached, allBranches, openRoot],
   );
 
   // The projects whose branches a pull request could name: a thread in a worktree has one to look
@@ -707,21 +664,21 @@ export function Sidebar() {
   // inside the one list it was drawn in — a section, or one project's run of rows under its heading
   // — and nowhere else (state/sidebarOrder.ts `reorder`).
   const homes = useMemo(() => {
-    const homes = new Map<string, { key: string; ids: string[] }>();
+    const homes = new Map<string, DragHome>();
     // Only threads with a session: the row a message shows before the engine has it is not one to
     // arrange, and it leaves the list as soon as the session exists.
-    const add = (key: string, items: SessionSummary[]) => {
+    const add = (key: string, items: SessionSummary[], fixed: boolean) => {
       const ids = items.map((s) => s.id).filter((id) => byId.has(id));
-      for (const id of ids) homes.set(id, { key, ids });
+      for (const id of ids) homes.set(id, { key, ids, fixed });
     };
     for (const section of sections) {
       // Settled draws a slice of its rows, and a folded section draws none: the rows on screen are
       // the ones a drag can move.
-      if (section.id === "threads" && sort !== "manual") continue;
+      const fixed = section.id === "threads" && sort !== "manual";
       const items = section.id === "settled" ? section.items.slice(0, settledLimit) : section.items;
       if (section.projects) {
-        for (const p of section.projects) add(sectionOrderKey(section.id, p.key), p.items);
-      } else add(section.id, items);
+        for (const p of section.projects) add(sectionOrderKey(section.id, p.key), p.items, fixed);
+      } else add(section.id, items, fixed);
     }
     return homes;
   }, [byId, sections, settledLimit, sort]);
@@ -750,6 +707,14 @@ export function Sidebar() {
     enabled: true,
     drop: (home, id, index) =>
       setSectionOrder(home.key, reorder(layout[home.key] ?? [], home.ids, id, index)),
+    dropInto: (id, key) => {
+      const group = sections.flatMap((section) => section.projects ?? []).find((p) => p.key === key);
+      const thread = byId.get(id);
+      if (!group || !thread) return;
+      const move = projectDrop(group, thread);
+      if (move.kind === "move") void moveThread(id, move.path);
+      else if (move.kind === "blocked") toast(move.reason);
+    },
   });
   const projectIds = sections.flatMap((section) => section.projects?.map((p) => p.key) ?? []);
   const projectDrag = useThreadDrag({
@@ -840,18 +805,13 @@ export function Sidebar() {
       snoozed: !snoozedOpen,
       settled: !settledShelfOpen,
     };
-    // A row with the open delegate under it draws its chain next: ↑ ↓ and the tab stop reach the
-    // sub-rows, because the list draws them.
+    // A row's nested rows come next: ↑ ↓ and the tab stop reach them, because the list draws them.
     const toOrder = (items: SessionSummary[]): OrderRow[] => {
       const rows: OrderRow[] = [];
-      const add = (s: SessionSummary, depth: number) => {
+      for (const s of items) {
         rows.push({ id: s.id });
-        const sub = subOf.get(s.id);
-        const child = sub && depth < 8 ? byId.get(sub.id) : undefined;
-        if (child) add(child, depth + 1);
-        if (depth === 0) for (const kid of branchesUnder(s.id).rows) rows.push({ id: kid.session.id });
-      };
-      for (const s of items) add(s, 0);
+        for (const kid of branchesUnder(s.id).rows) rows.push({ id: kid.session.id });
+      }
       return rows;
     };
     return sections.map((section) =>
@@ -871,18 +831,7 @@ export function Sidebar() {
             limit: section.id === "settled" ? settledLimit : undefined,
           },
     );
-  }, [
-    branchesUnder,
-    byId,
-    folded,
-    sections,
-    settledLimit,
-    workingOpen,
-    snoozedOpen,
-    settledShelfOpen,
-    subOf,
-    layoutMode,
-  ]);
+  }, [branchesUnder, folded, sections, settledLimit, workingOpen, snoozedOpen, settledShelfOpen, layoutMode]);
   const orderIds = useMemo(() => visibleRows(order), [order]);
 
   // The row the keyboard is on: where it was left, else the open thread, else the first row. A
@@ -1103,21 +1052,6 @@ export function Sidebar() {
       oneMachine={spread.oneMachine}
     />
   );
-  // The open delegate and its descendants, each an indented row under the one above it. The last
-  // one drawn under a row is kept while it folds away (`OpenChild` holds it for the animation).
-  const openBelow = (parentId: string, depth = 0): React.ReactNode => {
-    const sub = subOf.get(parentId);
-    const current = sub ? byId.get(sub.id) : undefined;
-    if (current && sub) lastSubs.current.set(parentId, current);
-    const child = current ?? lastSubs.current.get(parentId);
-    if (!child || depth > 8) return null;
-    return (
-      <OpenChild
-        row={current ? rowFor(current, false, true) : null}
-        deeper={openBelow(child.id, depth + 1)}
-      />
-    );
-  };
   const rows = (items: SessionSummary[], inProject = false) => (
     <div className="flex flex-col gap-0.5">
       {items.map((s) => (
@@ -1132,7 +1066,6 @@ export function Sidebar() {
           ) : (
             rowFor(s, true, false, inProject)
           )}
-          {openBelow(s.id)}
           <BranchRows
             under={branchesUnder(s.id)}
             render={(kid) => rowFor(kid, false, false, inProject)}
@@ -1158,6 +1091,7 @@ export function Sidebar() {
       // Not clipped: while it slides out of a slot already 0 wide, the column beside it covers it.
       className={cx(
         "relative flex shrink-0 flex-col",
+        !hidden && "z-1",
         !resizing && "rc-sidebar-slot",
         hidden && "rc-edge-peek rc-edge-peek-left",
       )}
@@ -1167,7 +1101,7 @@ export function Sidebar() {
       <div
         {...{ [FOLDER_DROP_ATTR]: "" }}
         className={cx(
-          "relative flex h-full flex-col bg-sidebar-glass transition-[translate] duration-200 ease-snappy",
+          "relative flex h-full flex-col transition-[translate] duration-200 ease-snappy",
           hidden ? "rc-edge-peek-surface" : "translate-x-0",
         )}
         style={{ width, minWidth: width }}
@@ -1203,7 +1137,7 @@ export function Sidebar() {
             <SettingsButton />
           </TitlebarControls>
         </TitlebarRow>
-        <div className={cx("relative flex min-h-0 flex-1 flex-col", mac && "pt-2")}>
+        <div className="relative flex min-h-0 flex-1 flex-col">
           <div
             className={cx("relative flex min-h-0 flex-1 flex-col", settingsOpen && "invisible")}
             inert={settingsOpen}
@@ -1236,17 +1170,25 @@ export function Sidebar() {
                   const open = isOpen(section.id);
                   const shelf = isShelf(section.id, layoutMode);
                   const previous = sections[index - 1];
-                  const afterShutShelf =
-                    shelf && !!previous && isShelf(previous.id, layoutMode) && !isOpen(previous.id);
+                  const afterShelf = shelf && !!previous && isShelf(previous.id, layoutMode);
+                  const afterShutShelf = afterShelf && !isOpen(previous.id);
+                  const afterOpenShelf = afterShelf && isOpen(previous.id) && previous.items.length > 0;
                   return (
                     <Fragment key={section.id}>
                       {/* The shelves sit at the foot, under one hairline, apart from Pinned and Threads. */}
                       {section.id === firstShelf && (
                         <div aria-hidden className={cx("mt-2 mb-1.5 min-h-2 flex-1", SIDEBAR_RULE)} />
                       )}
+                      {afterOpenShelf && (
+                        <div aria-hidden className={cx("mt-2 mb-1.5 min-h-2", SIDEBAR_RULE)} />
+                      )}
                       <section
                         className={cx(
-                          section.id === firstShelf ? "mt-0" : afterShutShelf ? "mt-0.5" : "mt-2",
+                          section.id === firstShelf || afterOpenShelf
+                            ? "mt-0"
+                            : afterShutShelf
+                              ? "mt-0.5"
+                              : "mt-2",
                           "first:mt-0",
                         )}
                         aria-label={section.label}
@@ -1284,7 +1226,7 @@ export function Sidebar() {
                                   <div
                                     key={p.key}
                                     data-project-id={p.key}
-                                    className="relative mb-2 last:mb-0"
+                                    className="relative mb-2 rounded-lg last:mb-0 data-[drop-into]:bg-accent/10 data-[drop-into]:outline-2 data-[drop-into]:outline-accent data-[drop-into]:outline-dashed"
                                   >
                                     <ProjectHeader
                                       label={p.label}

@@ -16,6 +16,30 @@ export const COMMANDS_PER_HARNESS_MAX = 200;
 /** Each harness's last advertised commands, by harness id. */
 export type HarnessCommands = Record<string, SlashCommand[]>;
 
+/** Local slash commands the desktop composer handles directly without a round-trip. */
+export const COMPOSER_APP_COMMANDS: readonly SlashCommand[] = [
+  {
+    name: "/report",
+    description: "Report a bug or suggest a feature on GitHub",
+    takesArguments: false,
+    report: false,
+    action: "issue_report",
+  },
+  {
+    name: "/triage",
+    description: "Investigate a RustCode issue with an agent using local logs and data",
+    takesArguments: false,
+    report: false,
+    action: "triage_issue",
+  },
+];
+
+/** Prepends the desktop composer's built-in app commands (`/report`, `/triage`). */
+export function withComposerAppCommands(commands: SlashCommand[]): SlashCommand[] {
+  const names = new Set(COMPOSER_APP_COMMANDS.map((c) => c.name));
+  return [...COMPOSER_APP_COMMANDS, ...commands.filter((c) => !names.has(c.name))];
+}
+
 /** A command's name without the slash a client writes and the `skill:` a harness prefixes. */
 function bareName(name: string): string {
   return name
