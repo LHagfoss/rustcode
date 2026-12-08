@@ -1,3 +1,26 @@
+## [v1.65.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.65.0) - 2026-12-08
+
+### Features
+- Settings pages open with a centered hero header, subpage rows carry their own badges, and Machine Settings explains each hero action.
+- Voice dictation gets a summary row in Settings.
+- Continue a thread on an offline machine from the app, and hide that computer's rows while it is away. (#4958)
+- Create themes from the app and give the window transparency. (#4977)
+
+### Fixes
+- Keep a sent message's links as the words it was sent with. (#4983)
+- Toasts hold their hover slop against the fanned-out stack, pull elastically, and tear off past 160px. (#4973, #4974)
+- Match the waiting and working ring colours and lead sidebar rows with the spinner. (#4962, #4966)
+- Align the open delegate's highlight and drop its extra arrow. (#4971)
+- Show a thread's status icon when it is pinned, and keep the thread sidebar readable at its narrowest. (#4965, #4969)
+- Keep the open thread's collapsed project in view and its shelf controls in reach. (#4963, #4964)
+- Show Smart UI sources as numbered link tiles with dots in place of tint bars. (#4960, #4961)
+- Let the user dismiss the agent's cursor on macOS. (#4959)
+- Keep the hash inside thread mention chips and normalize the chat header's breadcrumb spacing. (#4955, #4957)
+- Keep startup toasts clear of the release notes. (#4956)
+- Store PR screenshots under a non-branch ref and publish screenshot diffs without PR comments. (#4968, #4972)
+
+### Performance
+- Load the transcript, Markdown, right panel, icons, Select, agent views, the send-later dialog and the model picker off startup, deduplicate KaTeX, and trim the Tauri release profile. (#4975, #4976, #4979, #4984)
 ## [v1.64.1](https://github.com/LHagfoss/rustcode/releases/tag/v1.64.1) - 2026-12-07
 
 ### Fixes
