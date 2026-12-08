@@ -262,6 +262,7 @@ export const UserRow = memo(function UserRow({
         >
           <Markdown
             text={markdown}
+            links="plain"
             className="text-fg [&>:is(h1,h2,h3,h4):first-child]:mt-0 [&_li]:whitespace-pre-wrap [&_p]:whitespace-pre-wrap"
           />
         </div>

@@ -148,7 +148,11 @@ const QueuedBubble = memo(function QueuedBubble({
           </div>
         )}
         {body ? (
-          <Markdown text={body} className="text-fg [&_li]:whitespace-pre-wrap [&_p]:whitespace-pre-wrap" />
+          <Markdown
+            text={body}
+            links="plain"
+            className="text-fg [&_li]:whitespace-pre-wrap [&_p]:whitespace-pre-wrap"
+          />
         ) : (
           <p className="text-callout text-fg-muted">Attachments only</p>
         )}
