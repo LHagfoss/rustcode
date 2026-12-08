@@ -75,22 +75,22 @@ export function originLine(origin: Pick<Origin, "kind" | "title">): { label: str
   return { label: origin.kind === "fork" ? "Forked from" : "Side chat on", title: origin.title };
 }
 
-/** One fork or side chat drawn under a row, and how far in. */
+/** One fork, side chat or delegate drawn under a row, and how far in. */
 export interface BranchRow {
   session: SessionSummary;
-  /** 1 for a branch of the row itself; a branch of a branch is one deeper. */
+  /** 1 for a child of the row itself; a child of a child is one deeper. */
   depth: number;
 }
 
-/** The deepest a branch of a branch is indented; anything below shares the last level. */
+/** The deepest a nested row is indented; anything below shares the last level. */
 const MAX_BRANCH_DEPTH = 4;
 
 /**
- * The forks and side chats to draw under the row of `rootId`: every branch below it, however it is
- * reached — a fork of a fork, a side chat of a side chat, or one opened from a delegate the list
- * does not draw (its row is the root's). `childrenOf` is the nested children of a thread; `skip`
- * holds the rows drawn another way (the open chain). Past `max` the newest stay (ids sort by age)
- * and `more` counts the rest. A loop in the records is cut by the seen set.
+ * The threads to draw under the row of `rootId`: every fork, side chat and delegate below it,
+ * however deep, so a thread that handed out work shows it without being opened. `childrenOf` is
+ * the nested children of a thread; `skip` holds the rows drawn another way (a detached delegate
+ * has a row of its own), and what hangs below one is drawn at its level. Past `max` the newest
+ * stay (ids sort by age) and `more` counts the rest. A loop in the records is cut by the seen set.
  */
 export function branchRows(
   rootId: string,
@@ -104,11 +104,10 @@ export function branchRows(
     for (const child of childrenOf(id)) {
       if (seen.has(child.id)) continue;
       seen.add(child.id);
-      if (isBranch(child) && !skip.has(child.id)) {
+      if (!skip.has(child.id)) {
         all.push({ session: child, depth });
         walk(child.id, Math.min(depth + 1, MAX_BRANCH_DEPTH));
       } else {
-        // A delegate (or the open row) has no row here: what hangs below it is drawn at this level.
         walk(child.id, depth);
       }
     }

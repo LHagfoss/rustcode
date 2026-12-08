@@ -94,17 +94,17 @@ describe("the branches drawn under a row", () => {
     expect(more).toBe(0);
   });
 
-  test("a side chat of a side chat, and one opened from a delegate the list does not draw", () => {
+  test("a delegate is drawn under its parent, with what was opened from it one level in", () => {
     const s1 = side("s1", "root");
     const s2 = side("s2", "s1");
     const d = delegate("d1", "root");
     const sd = side("s3", "d1");
     const { rows } = branchRows("root", kids({ root: [s1, d], s1: [s2], d1: [sd] }), new Set(), 6);
-    // The delegate has no row; what was opened from it hangs from the same row.
     expect(rows.map((r) => [r.session.id, r.depth])).toEqual([
       ["s1", 1],
       ["s2", 2],
-      ["s3", 1],
+      ["d1", 1],
+      ["s3", 2],
     ]);
   });
 
@@ -116,7 +116,7 @@ describe("the branches drawn under a row", () => {
     expect(branchRows("root", kids({ root: list }), new Set(), Number.POSITIVE_INFINITY).more).toBe(0);
   });
 
-  test("the open chain is drawn another way, and a loop in the records ends", () => {
+  test("a row drawn another way is skipped, and a loop in the records ends", () => {
     const a = fork("a", "root");
     const b = fork("b", "a");
     const { rows } = branchRows("root", kids({ root: [a], a: [b] }), new Set(["a"]), 6);
