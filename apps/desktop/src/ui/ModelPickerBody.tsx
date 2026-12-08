@@ -582,8 +582,7 @@ export function filterModelRows(groups: ModelGroup[], provider: string, filter: 
   const searching = !!filter.trim();
   return groups.flatMap((group) =>
     searching || group.harness.id === provider
-      ? // The id is searched beside the name: on a harness whose models are `provider/model`, the
-        (searching
+      ? (searching
           ? matchModels(
               filter,
               group.models.map((model) => ({ name: modelDisplayName(model), id: model.value, model })),
