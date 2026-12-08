@@ -648,6 +648,7 @@ mod tests {
         let worker = DiscordRpcWorker {
             sender,
             last_presence: Arc::new(Mutex::new(None)),
+            view: Arc::default(),
             enabled: AtomicBool::new(false),
             thread: None,
         };
