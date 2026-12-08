@@ -3,13 +3,21 @@
 // tone; the × shows on hover or focus. At rest the cards behind the front one take its height and
 // hide their text, so only their edges peek past it. Info and success leave after 2.5 s, errors
 // after 5 s. The pointer or focus on the stack, a drag, or the window in the background stops the
-// clock. A click on the card, ×, Escape, or a horizontal drag past 48px (or a quick
-// horizontal flick) dismisses; a drag never selects text anywhere.
+// clock. A click, ×, Escape, or an elastic left pull past 48px (or a flick) dismisses; at 160px the
+// pull tears the card off before the release. A drag never selects text anywhere.
 
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { isImeEvent } from "../lib/ime";
 import { observeSize } from "../lib/resize";
-import { dragOpacity, dragState, holdSelection, isClick, startsDrag, TOAST_DRAG_MS } from "../lib/toastDrag";
+import {
+  dragOpacity,
+  dragState,
+  holdSelection,
+  isClick,
+  startsDrag,
+  TOAST_DRAG_MS,
+  unstretch,
+} from "../lib/toastDrag";
 import { dismissToast, expireToasts, setToastsPaused, type Toast, useApp } from "../state/store";
 import { type ToastPosition, toastFromTop, useToastPosition } from "../state/toastPosition";
 import { nextExpiry, TOAST_EXIT_MS } from "../state/toasts";
@@ -23,6 +31,8 @@ const TOAST_SHRINK = 0.04;
 const TOAST_INSET = 16;
 /** At the top, the stack clears the window's header. */
 const TOAST_TOP = 52;
+/** The hover area reaches this far past the stack, so brushing its edge does not fold it. */
+const TOAST_HOVER_SLOP = 12;
 /** The 8px between fanned-out cards. */
 const TOAST_GAP = 8;
 /** A quiet settle on the check after a spinner finishes. */
@@ -41,7 +51,8 @@ interface DragSession {
   y: number;
   /** When the press began, for a flick. */
   at: number;
-  offset: number;
+  /** The pull the card already had when pressed (mid spring-back), in pointer px. */
+  pull: number;
   moved: boolean;
   /** Puts the document back; safe to call twice. */
   release: () => void;
@@ -122,7 +133,7 @@ function ToastCard({
       x: e.clientX,
       y: e.clientY,
       at: e.timeStamp,
-      offset,
+      pull: unstretch(offset),
       moved: false,
       release: holdSelection(document),
     };
@@ -136,7 +147,11 @@ function ToastCard({
     if (!session || !el || session.pointerId !== e.pointerId) return;
     const dx = e.clientX - session.x;
     session.moved ||= !isClick(dx, e.clientY - session.y);
-    const state = dragState(dx + session.offset);
+    const state = dragState(dx + session.pull);
+    if (state.tornOff) {
+      end(true);
+      return;
+    }
     el.style.translate = `${state.dx}px`;
     el.style.opacity = String(dragOpacity(state.away));
   };
@@ -152,7 +167,7 @@ function ToastCard({
       dismissToast(toast.id);
       return;
     }
-    end(dragState(dx, e.timeStamp - session.at).dismiss);
+    end(dragState(dx + session.pull, e.timeStamp - session.at).dismiss);
   };
 
   const onPointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -380,15 +395,18 @@ export function Toaster({ children }: { children?: ReactNode }) {
           }}
         >
           <div className="relative w-full">
-            {/* The fan leaves the section's own box; this keeps the pointer inside it on the way
-            up to a card behind, so the stack does not fold before it is reached. */}
-            {expanded && stackHeight > 0 && (
-              <span
-                className={cx("pointer-events-auto absolute inset-x-0", fromTop ? "top-0" : "bottom-0")}
-                style={{ height: stackHeight }}
-                aria-hidden
-              />
-            )}
+            {/* Covers the fan plus a margin, so the stack does not fold on the way up to a card
+            behind it or when the pointer brushes past its edge. */}
+            <span
+              className={cx("pointer-events-auto absolute", fromTop ? "top-0" : "bottom-0")}
+              style={{
+                left: -TOAST_HOVER_SLOP,
+                right: -TOAST_HOVER_SLOP,
+                height: (expanded ? stackHeight : (heights[toasts[0]?.id ?? ""] ?? 0)) + 2 * TOAST_HOVER_SLOP,
+                translate: `0 ${-away * TOAST_HOVER_SLOP}px`,
+              }}
+              aria-hidden
+            />
             {toasts.map((toast, index) => (
               <ToastSlot
                 key={toast.id}
