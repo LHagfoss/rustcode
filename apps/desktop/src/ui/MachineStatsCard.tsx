@@ -18,7 +18,8 @@ import {
   STATS_HISTORY,
   useMachineStats,
 } from "../state/machineStats";
-import { ArrowDown, ArrowUp, Cpu, HardDrive, MemoryStick, TriangleAlert } from "./icons";
+import { ArrowUp, TriangleAlert } from "./icons";
+import { ArrowDown, Cpu, HardDrive, MemoryStick } from "./iconsExtra";
 import { Spinner, surfaceCollisionPadding, Tooltip } from "./primitives";
 
 const BAR = 4;

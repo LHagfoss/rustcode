@@ -46,7 +46,8 @@ import {
   type WidgetSlot,
   widgetName,
 } from "../state/widgetLayout";
-import { Check, Expand, GripVertical, Layers, Pencil, Plus, RotateCcw, X } from "./icons";
+import { Check, Layers, Pencil, Plus, X } from "./icons";
+import { Expand, GripVertical, RotateCcw } from "./iconsExtra";
 import { MenuContent, menuItem, menuLabel, Pill, Tooltip } from "./primitives";
 import { StackContext, type StackState } from "./WidgetStack";
 

@@ -25,18 +25,8 @@ import {
 import { formatPortLabel, useListeningPorts } from "../state/ports";
 import { useApp } from "../state/store";
 import { splitThreadKey } from "../state/threadKeys";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Expand,
-  Globe,
-  Monitor,
-  RotateCw,
-  Shrink,
-  Smartphone,
-  SquareMousePointer,
-  Tablet,
-} from "./icons";
+import { Globe, Monitor, RotateCw, Smartphone } from "./icons";
+import { ArrowLeft, ArrowRight, Expand, Shrink, SquareMousePointer, Tablet } from "./iconsExtra";
 import { useCardOverHeader } from "./PanelToggle";
 import { Callout, cx, Pill, Segments, Spinner, Tooltip } from "./primitives";
 

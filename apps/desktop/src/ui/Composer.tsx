@@ -124,8 +124,10 @@ import { useMachineMentions } from "./machineMentions";
 import { cx, noTextHelpers, Pill, Spinner, Tooltip } from "./primitives";
 import { QueuedAnnouncer } from "./QueuedAnnouncer";
 import { ScheduledMessages } from "./ScheduledMessages";
-import { SendLaterDialog } from "./SendLaterDialog";
 import { StopConfirmHint } from "./StopConfirmHint";
+
+const SendLaterDialog = lazy(() => import("./SendLaterDialog").then((m) => ({ default: m.SendLaterDialog })));
+
 import { useMentionSources } from "./useMentionSources";
 
 export { PermissionMenu } from "./ComposerFooter";
@@ -1466,13 +1468,15 @@ export const Composer = memo(function Composer({
           />
         </Suspense>
       )}
-      {thread && (
-        <SendLaterDialog
-          open={sendLater}
-          onOpenChange={setSendLater}
-          preview={scheduledSummary(draft, extras)}
-          onSchedule={schedule}
-        />
+      {thread && sendLater && (
+        <Suspense fallback={null}>
+          <SendLaterDialog
+            open={sendLater}
+            onOpenChange={setSendLater}
+            preview={scheduledSummary(draft, extras)}
+            onSchedule={schedule}
+          />
+        </Suspense>
       )}
     </div>
   );

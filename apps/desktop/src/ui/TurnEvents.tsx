@@ -11,7 +11,8 @@ import {
   type TurnEventKind,
   turnEvents,
 } from "../state/turnEvents";
-import { ChevronRight, CircleCheck, CircleSlash, CircleX, Copy, X } from "./icons";
+import { ChevronRight, CircleCheck, CircleX, Copy, X } from "./icons";
+import { CircleSlash } from "./iconsExtra";
 import { cx, Pill, Segments, Tooltip } from "./primitives";
 
 /** One turn of the log: the message that opened it, how it ended, and its rows. */

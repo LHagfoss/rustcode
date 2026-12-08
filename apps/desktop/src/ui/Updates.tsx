@@ -6,20 +6,8 @@ import { useMemo } from "react";
 import { openExternal } from "../lib/native";
 import { parseReleaseNotes, splitPullRefs } from "../lib/releaseNotes";
 import type { WhatsNew } from "../state/updates";
-import {
-  BookOpen,
-  Bug,
-  FlaskConical,
-  Gauge,
-  GitCompareArrows,
-  Hammer,
-  type LucideIcon,
-  Paintbrush,
-  Sparkles,
-  Tag,
-  TriangleAlert,
-  Wrench,
-} from "./icons";
+import { type LucideIcon, Sparkles, TriangleAlert, Wrench } from "./icons";
+import { BookOpen, Bug, FlaskConical, Gauge, GitCompareArrows, Hammer, Paintbrush, Tag } from "./iconsExtra";
 import { Markdown } from "./Markdown";
 import { cx, Skeleton } from "./primitives";
 

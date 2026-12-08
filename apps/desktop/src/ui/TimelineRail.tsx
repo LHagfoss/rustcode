@@ -17,7 +17,8 @@
 import { type MouseEvent, memo, type ReactNode, useEffect, useRef, useState } from "react";
 import type { Checkpoint } from "../acp/v2";
 import { clip } from "../lib/clip";
-import { ChevronDown, ChevronUp, History } from "./icons";
+import { ChevronDown, ChevronUp } from "./icons";
+import { History } from "./iconsExtra";
 import { cx, Pill, Tooltip } from "./primitives";
 import { rewindNote } from "./TurnChanges";
 

@@ -6,7 +6,8 @@
 
 import type { ReactNode } from "react";
 import { useAutoAnimate } from "../lib/useAutoAnimate";
-import { type LucideIcon, Maximize2 } from "./icons";
+import type { LucideIcon } from "./icons";
+import { Maximize2 } from "./iconsExtra";
 import { m, SPRING_MORPH } from "./motion";
 import { cx, Tooltip } from "./primitives";
 import {

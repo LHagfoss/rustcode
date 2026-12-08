@@ -61,9 +61,6 @@ import { DiffView } from "./DiffView";
 import { Fold } from "./Fold";
 import { HarnessIcon } from "./HarnessIcon";
 import {
-  ArrowRight,
-  Book,
-  Brain,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -75,27 +72,32 @@ import {
   GitFork,
   GitMerge,
   Globe,
-  Hourglass,
-  Image as ImageIcon,
   Layers,
   ListChecks,
   MessageCircleQuestion,
   MessageSquare,
   MessageSquareQuote,
-  MessagesSquare,
-  MoveRight,
   Paperclip,
   Pencil,
   RefreshCw,
   Search,
   Shield,
+  Trash2,
+  Wrench,
+} from "./icons";
+import {
+  ArrowRight,
+  Book,
+  Brain,
+  Hourglass,
+  Image as ImageIcon,
+  MessagesSquare,
+  MoveRight,
   SlidersHorizontal,
   SquareStop,
   Terminal,
-  Trash2,
   Users,
-  Wrench,
-} from "./icons";
+} from "./iconsExtra";
 import { LinkStateIcon } from "./Links";
 import { COMMAND_MARK, CopyButton, Markdown } from "./Markdown";
 import { McpAppSlot } from "./McpAppView";

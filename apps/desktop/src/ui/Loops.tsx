@@ -40,14 +40,16 @@ import { machineName, selfName, useLocalIdentity, useMachines } from "../state/m
 import { askConfirm, errorText, loadMachineHarnesses, toast, useApp } from "../state/store";
 import { LOCAL_HOST } from "../state/threadKeys";
 import { setThreadStatus, statusOf } from "../state/threadStatus";
-import { CheckCheck, Plus, Repeat } from "./icons";
+import { Plus, Repeat } from "./icons";
+import { CheckCheck } from "./iconsExtra";
 import { JobCard, JobCardsSkeleton, listening } from "./JobCard";
 import { JobDetails } from "./JobDetails";
 import { JobReview } from "./JobReview";
 import { showJob } from "./JobRunBar";
 import { LoopDialog } from "./LoopDialog";
 import { ViewHeader } from "./MainHeader";
-import { Callout, cx, Pill, Segments, Select, Spinner } from "./primitives";
+import { Callout, cx, Pill, Segments, Spinner } from "./primitives";
+import { Select } from "./Select";
 import { Loading } from "./settingsKit";
 
 /** Poll quickly while a run is active; rest at 30s when idle. */

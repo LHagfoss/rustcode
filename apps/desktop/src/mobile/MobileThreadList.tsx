@@ -14,7 +14,6 @@ import {
   CircleCheck,
   GitBranch,
   Hand,
-  MoreHorizontal,
   Pin,
   Plus,
   RefreshCw,
@@ -22,6 +21,7 @@ import {
   Settings,
   X,
 } from "../ui/icons";
+import { MoreHorizontal } from "../ui/iconsExtra";
 import { ProjectMark } from "../ui/ProjectMark";
 import { cx, Pill, Skeleton, Spinner } from "../ui/primitives";
 import { ALL_MACHINES, type MobileMachineOption, partitionMobileSessions } from "./mobileState";

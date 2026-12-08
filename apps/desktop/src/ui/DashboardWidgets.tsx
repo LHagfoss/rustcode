@@ -71,20 +71,16 @@ import { DashboardFigures, HarnessesCard, ModelsCard, RhythmCard, TodayCard } fr
 import { DashboardInspector, type InspectableCard } from "./DashboardInspector";
 import { ActivitySkeleton, RowsSkeleton, SpendSkeleton, useThreadsListing } from "./DashboardSkeletons";
 import {
-  Activity,
   CircleCheck,
   FileText,
-  Flame,
-  Gauge,
   GitMerge,
   GitPullRequest,
   GitPullRequestArrow,
   GitPullRequestClosed,
   GitPullRequestDraft,
   Hand,
-  History,
-  Play,
 } from "./icons";
+import { Activity, Flame, Gauge, History, Play } from "./iconsExtra";
 import { cx, Pill, Tooltip } from "./primitives";
 import { RollingNumber } from "./RollingNumber";
 import { TrendPill } from "./StatisticsCharts";

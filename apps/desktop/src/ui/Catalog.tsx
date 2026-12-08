@@ -23,11 +23,11 @@ import {
   noTextHelpers,
   Pill,
   Segments,
-  Select,
   Skeleton,
   Spinner,
   Switch,
 } from "./primitives";
+import { Select } from "./Select";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (

@@ -17,7 +17,8 @@ import {
   useLocalIdentity,
 } from "../state/machines";
 import { useApp } from "../state/store";
-import { Maximize2, Minus, Plus, Search } from "./icons";
+import { Minus, Plus, Search } from "./icons";
+import { Maximize2 } from "./iconsExtra";
 import { DeviceGlyphIcon } from "./MachineGlyph";
 import { machineStatus } from "./machineLabels";
 import {

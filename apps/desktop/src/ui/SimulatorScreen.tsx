@@ -16,7 +16,8 @@ import {
   setSimulatorStream,
   shutdownSimulator,
 } from "../state/simulators";
-import { ArrowLeft, Download, House, Layers, List, Lock, SquareStop } from "./icons";
+import { House, Layers, Lock } from "./icons";
+import { ArrowLeft, Download, List, SquareStop } from "./iconsExtra";
 import { ChromeButton, Spinner } from "./primitives";
 import { fitPhone, gestureFor, keyInputFor, type ScreenPoint, screenFraction } from "./simulatorGestures";
 

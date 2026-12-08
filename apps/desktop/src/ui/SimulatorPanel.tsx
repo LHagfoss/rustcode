@@ -13,8 +13,10 @@ import {
 } from "../state/simulators";
 import { useApp } from "../state/store";
 import { LOCAL_HOST, splitThreadKey } from "../state/threadKeys";
-import { Copy, Play, RotateCw, Smartphone, SquareStop } from "./icons";
-import { ChromeButton, copyText, Pill, Select, Spinner } from "./primitives";
+import { Copy, RotateCw, Smartphone } from "./icons";
+import { Play, SquareStop } from "./iconsExtra";
+import { ChromeButton, copyText, Pill, Spinner } from "./primitives";
+import { Select } from "./Select";
 import { SimulatorScreen } from "./SimulatorScreen";
 
 /** Why this machine shows no devices, in the user's terms. */

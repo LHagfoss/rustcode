@@ -4,7 +4,7 @@
 // asks the user before a thread reaches another one.
 
 import { Dialog } from "radix-ui";
-import { useEffect, useMemo } from "react";
+import { lazy, Suspense, useEffect, useMemo } from "react";
 import { agentActive, agentElapsed, type SubagentInfo, spawnedAgentId } from "../acp/rustcode";
 import { isImeEvent } from "../lib/ime";
 import { useNow } from "../lib/useNow";
@@ -14,8 +14,11 @@ import { type GrantAsk, type Link, type LinkState, linkStatusText } from "../sta
 import { modeLabel } from "../state/permissions";
 import { selectThread, setView, useApp } from "../state/store";
 import { formatDuration } from "../state/thread";
-import { AgentRow, SubagentRow } from "./AgentViews";
 import { GrantWhy } from "./GrantWhy";
+
+const AgentRow = lazy(() => import("./AgentViews").then((m) => ({ default: m.AgentRow })));
+const SubagentRow = lazy(() => import("./AgentViews").then((m) => ({ default: m.SubagentRow })));
+
 import {
   CircleCheck,
   CircleX,
@@ -107,12 +110,20 @@ export function LinkedThreads({ threadId }: { threadId: string }) {
               ))}
             </div>
           )}
-          {natives.map(({ item, steps }) => (
-            <SubagentRow key={item.id} item={item} steps={steps} threadId={threadId} />
-          ))}
-          {builtins.map((agent) => (
-            <BuiltinAgentRow key={agent.id} agent={agent} threadId={threadId} />
-          ))}
+          {natives.length > 0 && (
+            <Suspense fallback={null}>
+              {natives.map(({ item, steps }) => (
+                <SubagentRow key={item.id} item={item} steps={steps} threadId={threadId} />
+              ))}
+            </Suspense>
+          )}
+          {builtins.length > 0 && (
+            <Suspense fallback={null}>
+              {builtins.map((agent) => (
+                <BuiltinAgentRow key={agent.id} agent={agent} threadId={threadId} />
+              ))}
+            </Suspense>
+          )}
         </div>
       )}
     </div>

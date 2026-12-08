@@ -62,16 +62,8 @@ import { toast } from "../state/store";
 import { relativeAge } from "../state/thread";
 import { StatusMark } from "./ChangesPanel";
 import { Fragments, useMarkedFragments } from "./DiffView";
-import {
-  ChevronDown,
-  ChevronRight,
-  ChevronUp,
-  CircleCheck,
-  CirclePlus,
-  ExternalLink,
-  MessageSquare,
-  MessageSquarePlus,
-} from "./icons";
+import { ChevronDown, ChevronRight, ChevronUp, CircleCheck, ExternalLink, MessageSquare } from "./icons";
+import { CirclePlus, MessageSquarePlus } from "./iconsExtra";
 import { Markdown } from "./Markdown";
 import { Callout, cx, noTextHelpers, Pill, Skeleton, Tooltip } from "./primitives";
 import { DiffCount } from "./Rows";

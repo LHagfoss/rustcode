@@ -32,7 +32,8 @@ import {
   setSystemNotifications,
   useApp,
 } from "../state/store";
-import { Bell, Laptop, MessageSquareText, RefreshCw, SlidersHorizontal } from "./icons";
+import { Laptop, RefreshCw } from "./icons";
+import { Bell, MessageSquareText, SlidersHorizontal } from "./iconsExtra";
 import { Switch } from "./primitives";
 import { SchemeWarning } from "./SchemeWarning";
 import { STATUS_READ_MS } from "./SettingsAbout";

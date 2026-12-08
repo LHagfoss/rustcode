@@ -10,7 +10,8 @@ import { DEFAULT_TRANSCRIPTION_MODEL, readVoiceSettings, TRANSCRIBING_PROVIDERS 
 import { type ProjectOverride, patchProjectOverride } from "../state/settingsRegistry";
 import type { ProjectRowState } from "../state/settingsScope";
 import { request, toast } from "../state/store";
-import { inputClass, Select } from "./primitives";
+import { inputClass } from "./primitives";
+import { Select } from "./Select";
 import { ScopedValue } from "./SettingsScope";
 import { Choice, Group, Row } from "./settingsKit";
 

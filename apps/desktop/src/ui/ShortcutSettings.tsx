@@ -21,7 +21,8 @@ import {
   type ShortcutGroup,
 } from "../lib/keys";
 import { resetShortcut, setShortcut, toast, useApp } from "../state/store";
-import { Keyboard, Search } from "./icons";
+import { Search } from "./icons";
+import { Keyboard } from "./iconsExtra";
 import { cx, Kbd, noTextHelpers } from "./primitives";
 import { SettingsSubpages } from "./SettingsSubpages";
 import { fieldClass, Group, HintTip, Row } from "./settingsKit";

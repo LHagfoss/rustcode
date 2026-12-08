@@ -11,7 +11,8 @@
 import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { count } from "../lib/plural";
 import { type DayPoint, sparklinePath, sparklineSeries, type Trend } from "../state/period";
-import { ArrowDown, ArrowUp } from "./icons";
+import { ArrowUp } from "./icons";
+import { ArrowDown } from "./iconsExtra";
 import { cx, Tooltip } from "./primitives";
 import { RollingNumber } from "./RollingNumber";
 import { Choice } from "./settingsKit";

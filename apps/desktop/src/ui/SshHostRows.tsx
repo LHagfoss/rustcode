@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { listSshConfigHosts, type SshConfigHost } from "../state/machines";
-import { Terminal } from "./icons";
+import { Terminal } from "./iconsExtra";
 import { filterSshConfigHosts, formatSshConfigDetail } from "./machineLabels";
 import { cx } from "./primitives";
 import { Action } from "./settingsKit";

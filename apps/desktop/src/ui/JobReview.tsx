@@ -9,7 +9,8 @@ import { type Loop, REVIEW_DAYS, type ReviewGroup, reviewAt, reviewDayLabel } fr
 import { selfName, useLocalIdentity, useMachines } from "../state/machines";
 import { useApp } from "../state/store";
 import { selectThread } from "../state/threadOpen";
-import { Archive, Check, Pencil } from "./icons";
+import { Check, Pencil } from "./icons";
+import { Archive } from "./iconsExtra";
 import { cx, Tooltip } from "./primitives";
 
 const TIME = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hour12: false });

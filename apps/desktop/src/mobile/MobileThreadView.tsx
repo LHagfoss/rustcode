@@ -18,7 +18,8 @@ import {
 import { isLoading, openError, type ThreadState } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
 import { AttentionCard, ResolvedApprovalBar } from "../ui/AttentionCards";
-import { ChevronLeft, FileDiff, ListChecks, MoreHorizontal } from "../ui/icons";
+import { ChevronLeft, FileDiff, ListChecks } from "../ui/icons";
+import { MoreHorizontal } from "../ui/iconsExtra";
 import { ProjectMark } from "../ui/ProjectMark";
 import { Callout, Pill, Skeleton } from "../ui/primitives";
 import { Transcript } from "../ui/Transcript";

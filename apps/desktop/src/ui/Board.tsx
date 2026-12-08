@@ -14,7 +14,8 @@ import { selectThread, setThreadStatus, settleThread, statusOf, useApp } from ".
 import { relativeAge } from "../state/thread";
 import { RiskBadge } from "./AttentionCards";
 import { DelegateTree, useDelegateCosts } from "./DelegateTree";
-import { CircleCheck, Eye, GitBranch, Undo2 } from "./icons";
+import { CircleCheck, Eye, GitBranch } from "./icons";
+import { Undo2 } from "./iconsExtra";
 import { ViewHeader } from "./MainHeader";
 import { AnimatePresence, LayoutGroup, MotionRoot, m, SPRING_MORPH } from "./motion";
 import { cx, Pill, Tooltip } from "./primitives";
