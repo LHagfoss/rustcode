@@ -75,13 +75,6 @@ export interface InventoryFilter {
   unassigned: boolean;
 }
 
-export const everyThread: InventoryFilter = {
-  words: [],
-  children: true,
-  worktrees: true,
-  unassigned: true,
-};
-
 export function matches(filter: InventoryFilter, entry: InventoryEntry): boolean {
   const title = entry.title.toLowerCase();
   if (!filter.words.every((word) => title.includes(word))) return false;
@@ -201,15 +194,6 @@ export interface ProjectInput {
   /** RFC 3339, empty when nothing recorded one. */
   updatedAt: string;
 }
-
-/** One thread as a project listing needs it. */
-export const projectInputOf = (entry: InventoryEntry): ProjectInput => ({
-  project: entry.project,
-  worktree: entry.worktree,
-  child: entry.child,
-  running: entry.execution === "running",
-  updatedAt: entry.updatedAt,
-});
 
 export function projectsOf(entries: ProjectInput[]): Projects {
   const byPath = new Map<string, ProjectEntry>();

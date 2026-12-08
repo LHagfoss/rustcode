@@ -1797,25 +1797,6 @@
 .rc-toast-out {
   animation: rc-toast-out 140ms ease-in forwards;
 }
-/* At a top position it drops in from above and lifts away. */
-@keyframes rc-toast-in-top {
-  from {
-    opacity: 0;
-    transform: translateY(-10px) scale(0.98);
-  }
-}
-@keyframes rc-toast-out-top {
-  to {
-    opacity: 0;
-    transform: translateY(-8px);
-  }
-}
-.rc-toast-in-top {
-  animation: rc-toast-in-top 220ms var(--ease-snappy);
-}
-.rc-toast-out-top {
-  animation: rc-toast-out-top 140ms ease-in forwards;
-}
 /*
  * The stack: only the front card is in flow, so the stack is one card tall; the cards behind
  * it are absolute, 6px higher and a touch smaller each, so they peek over its top edge and
@@ -2053,12 +2034,6 @@
     transform: translateY(10px);
   }
 }
-@keyframes rc-toast-in-top-flat {
-  from {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-}
 /* The decorative blurs are macOS's alone: on Windows and Linux the reveal fades without its 4px. */
 :root:is([data-platform="windows"], [data-platform="linux"]) .rc-reveal {
   animation-name: rc-fade;
@@ -2069,9 +2044,6 @@
 }
 :root[data-platform="linux"] .rc-toast-in {
   animation-name: rc-toast-in-flat;
-}
-:root[data-platform="linux"] .rc-toast-in-top {
-  animation-name: rc-toast-in-top-flat;
 }
 
 /* Mermaid diagrams in replies (ui/MarkdownMedia.tsx): fit the column, flat like the rest of the chat. */

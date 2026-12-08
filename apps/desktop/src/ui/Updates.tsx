@@ -84,29 +84,6 @@ function Note({ item }: { item: string }) {
   );
 }
 
-/**
- * The header's picture: a dot grid in the accent that fades out toward the
- * notes, over a soft accent wash, drawn in SVG so it follows the theme.
- */
-export function ReleaseBanner() {
-  return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 text-accent">
-      <div className="absolute inset-0 bg-linear-to-b from-accent/18 to-transparent" />
-      <svg
-        className="absolute inset-0 size-full [mask-image:radial-gradient(120%_100%_at_100%_0%,black,transparent_70%)]"
-        role="presentation"
-      >
-        <defs>
-          <pattern id="rc-whatsnew-dots" width="12" height="12" patternUnits="userSpaceOnUse">
-            <circle cx="2" cy="2" r="1" fill="currentColor" opacity="0.6" />
-          </pattern>
-        </defs>
-        <rect width="100%" height="100%" fill="url(#rc-whatsnew-dots)" />
-      </svg>
-    </div>
-  );
-}
-
 /** The notes on their way: five lines of the shape they will take, sweeping once. */
 function NotesSkeleton() {
   return (
