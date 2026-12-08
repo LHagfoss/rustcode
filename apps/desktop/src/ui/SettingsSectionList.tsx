@@ -7,6 +7,7 @@ import { SIDEBAR_MARK_COLUMN } from "./sidebarRowStyle";
 export interface SettingsNavPage {
   id: SettingsSection;
   label: string;
+  description: string;
   icon: ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
 }
 
