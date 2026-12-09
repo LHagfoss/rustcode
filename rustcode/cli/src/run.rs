@@ -20,19 +20,14 @@ fn hydrate_shell_provider_keys() {
 async fn run_daemon_or_cron_command(
     cli_args: &crate::cli::Cli,
 ) -> Result<bool, Box<dyn std::error::Error>> {
-    use rustcode::daemon::{
-        client::DaemonClient,
-        create_job, format_response,
-        lifecycle::DaemonLifecycle,
-        protocol::{DaemonRequest, DaemonResponse},
-    };
+    use rustcode::daemon::{format_response, lifecycle::DaemonLifecycle, protocol::DaemonResponse};
 
     let Some(command) = cli_args.command.as_ref() else {
         return Ok(false);
     };
     if !matches!(
         command,
-        crate::cli::Commands::Daemon { .. } | crate::cli::Commands::Jobs { .. }
+        crate::cli::Commands::Daemon { .. } | crate::cli::Commands::Loops { .. }
     ) {
         return Ok(false);
     }
@@ -79,89 +74,8 @@ async fn run_daemon_or_cron_command(
                 }
             }
         },
-        crate::cli::Commands::Jobs { command } => {
-            let (operation, request, json) = match command {
-                crate::cli::CronCommands::Add {
-                    id,
-                    name,
-                    workspace,
-                    schedule,
-                    action,
-                    target_session,
-                    retry_policy,
-                    json,
-                } => (
-                    "add",
-                    DaemonRequest::Create {
-                        job: create_job(
-                            id,
-                            name,
-                            workspace,
-                            schedule,
-                            action,
-                            target_session.as_deref(),
-                            retry_policy.as_deref(),
-                        )?,
-                    },
-                    *json,
-                ),
-                crate::cli::CronCommands::List { json } => ("list", DaemonRequest::List, *json),
-                crate::cli::CronCommands::Pause { job_id, json } => (
-                    "pause",
-                    DaemonRequest::SetPaused {
-                        job_id: job_id.clone(),
-                        paused: true,
-                    },
-                    *json,
-                ),
-                crate::cli::CronCommands::Resume { job_id, json } => (
-                    "resume",
-                    DaemonRequest::SetPaused {
-                        job_id: job_id.clone(),
-                        paused: false,
-                    },
-                    *json,
-                ),
-                crate::cli::CronCommands::Run { job_id, json } => (
-                    "run",
-                    DaemonRequest::RunNow {
-                        job_id: job_id.clone(),
-                        input: None,
-                    },
-                    *json,
-                ),
-                crate::cli::CronCommands::Stop { job_id, json } => (
-                    "stop",
-                    DaemonRequest::Cancel {
-                        job_id: job_id.clone(),
-                    },
-                    *json,
-                ),
-                crate::cli::CronCommands::History {
-                    job_id,
-                    limit,
-                    json,
-                } => (
-                    "history",
-                    DaemonRequest::History {
-                        job_id: job_id.clone(),
-                        limit: *limit,
-                    },
-                    *json,
-                ),
-                crate::cli::CronCommands::Delete { job_id, json } => (
-                    "delete",
-                    DaemonRequest::Delete {
-                        job_id: job_id.clone(),
-                    },
-                    *json,
-                ),
-            };
-            let response = DaemonClient::new(lifecycle.socket_path())
-                .request(request)
-                .await
-                .map_err(|error| format!("daemon unavailable: {error}"))?;
-            println!("{}", format_response(operation, &response, json)?);
+        crate::cli::Commands::Loops { command } => {
+            crate::loops_command::run(command, &lifecycle).await?;
         }
         _ => unreachable!(),
     }

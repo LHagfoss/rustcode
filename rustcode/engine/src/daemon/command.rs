@@ -139,19 +139,19 @@ pub fn format_response(
             status.database_path
         ),
         DaemonResponse::Ack => match operation {
-            "pause" => "Job paused.".into(),
-            "resume" => "Job resumed.".into(),
-            "stop" => "Job run stopped.".into(),
-            "delete" => "Job deleted.".into(),
+            "pause" => "Loop paused.".into(),
+            "resume" => "Loop resumed.".into(),
+            "stop" => "Loop run stopped.".into(),
+            "delete" => "Loop deleted.".into(),
             _ => "Command completed.".into(),
         },
         DaemonResponse::Job { job } => format!(
-            "Job '{}' ({}) created; next due {}.",
+            "Loop '{}' ({}) created; next due {}.",
             job.id, job.name, job.next_due_at
         ),
         DaemonResponse::Jobs { jobs } => {
             if jobs.is_empty() {
-                "No jobs.".into()
+                "No loops.".into()
             } else {
                 let mut rows = jobs
                     .iter()

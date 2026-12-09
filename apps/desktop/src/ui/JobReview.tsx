@@ -24,6 +24,7 @@ export type ReviewLayout = "list" | "board";
 export type ReviewFilter = "to-review" | "all";
 
 const TIME = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hour12: false });
+const SHORT_DATE = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 
 const STATUS_META: Record<BoardItemStatus, { label: string; dot: string; text: string }> = {
   "needs-you": { label: "Needs you", dot: "bg-warning", text: "text-warning" },
@@ -194,7 +195,12 @@ function ReviewBoardCard({
     threadId ? s.sessions.find((session) => session.id === threadId)?.title : undefined,
   );
   const day = reviewDayLabel(item.at, now);
-  const when = day === "Today" ? TIME.format(item.at) : `${day} ${TIME.format(item.at)}`;
+  const when =
+    day === "Today"
+      ? TIME.format(item.at)
+      : day === "Yesterday"
+        ? `Yest ${TIME.format(item.at)}`
+        : `${SHORT_DATE.format(item.at)}, ${TIME.format(item.at)}`;
   const text = itemSummary(item, title);
   const openRun = () => {
     if (!threadId) return;
@@ -205,8 +211,8 @@ function ReviewBoardCard({
   return (
     <li
       className={cx(
-        "relative flex flex-col gap-1.5 rounded-xl border border-border bg-surface p-3",
-        threadId && "hover:border-border-strong hover:bg-surface-2",
+        "relative flex flex-col gap-1.5 rounded-xl bg-surface p-3",
+        threadId && "hover:bg-surface-2",
         item.reviewed && "opacity-60",
       )}
     >
@@ -289,7 +295,7 @@ export function JobReview({
             <section
               key={status}
               aria-label={meta.label}
-              className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-fill-subtle/40 p-3"
+              className="flex min-w-0 flex-col gap-2 rounded-xl bg-fill-subtle/60 p-3"
             >
               <header className="flex items-center gap-2 px-1 py-0.5">
                 {status === "running" ? (
