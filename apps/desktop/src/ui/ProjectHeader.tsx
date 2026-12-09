@@ -91,7 +91,11 @@ export function ProjectHeader({
 }) {
   const header = (
     <div
-      className="group/p relative flex h-[34px] items-center"
+      className={cx(
+        "group/p relative flex h-[34px] items-center",
+        SIDEBAR_ROW_RADIUS,
+        !dragging && !(!open && containsCurrent) && "hover:bg-fill",
+      )}
       data-sidebar-hover={dragging ? undefined : ""}
       data-sidebar-current={!open && containsCurrent && !dragging ? "" : undefined}
     >
@@ -119,7 +123,7 @@ export function ProjectHeader({
           <span
             className={cx(
               "flex shrink-0 items-center gap-2",
-              onNew && "group-hover/p:invisible group-has-[:focus-visible]/p:invisible",
+              onNew && "group-hover/p:invisible group-focus-within/p:invisible",
             )}
           >
             <HiddenDot kind={hidden} />
@@ -135,7 +139,7 @@ export function ProjectHeader({
         />
       </button>
       {onNew && (
-        <span className="absolute right-7 hidden group-hover/p:flex group-has-[:focus-visible]/p:flex">
+        <span className="absolute right-7 hidden group-hover/p:flex group-focus-within/p:flex">
           <RowAction label={`New thread in ${label}`} onClick={onNew}>
             <SquarePen size={12} />
           </RowAction>

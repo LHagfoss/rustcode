@@ -1,6 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import type { Link, LinkState } from "./orchestration";
-import { type Waiting, waitingIds, waitingLabel, waitingNext, waitingOn, waitingTitle } from "./waiting";
+import {
+  type Waiting,
+  waitingIds,
+  waitingLabel,
+  waitingMap,
+  waitingNext,
+  waitingOn,
+  waitingTitle,
+} from "./waiting";
 
 const link = (id: string, orchestrator: string, target: string, state: LinkState): Link => ({
   id,
@@ -149,6 +157,26 @@ describe("the threads the list draws with the ones that work", () => {
     expect(wait([], { parked: { r: 2 } })).toEqual(["r"]);
     expect(wait([], { parked: { p: 0 } })).toEqual([]);
     expect(wait([link("p/1", "p", "a", "done")])).toEqual([]);
+  });
+
+  test("waitingMap returns the per-thread Waiting details in one pass", () => {
+    const links = [
+      { ...link("p/1", "p", "a", "done"), createdAt: 1, settledAt: 2 },
+      { ...link("p/2", "p", "a", "working"), createdAt: 3 },
+      link("q/1", "q", "b", "working"),
+    ];
+    const map = waitingMap({
+      ids,
+      running: new Set(["q"]),
+      parked: new Map([["r", 2]]),
+      links,
+      state: (l) => l.state,
+      quiet: (target) => target !== "a",
+      quietBelow: (target) => target !== "a",
+    });
+    expect([...map.keys()]).toEqual(["p", "r"]);
+    expect(map.get("p")?.links.map((l) => l.id)).toEqual(["p/2"]);
+    expect(map.get("r")).toEqual({ links: [], commands: 2 });
   });
 });
 

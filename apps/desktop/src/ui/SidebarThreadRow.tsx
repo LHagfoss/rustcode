@@ -11,7 +11,6 @@ import { hasShell } from "../lib/shell";
 import { delegateCount, liveSubagents, runningSubagentCalls, type StackAgent } from "../state/agentStack";
 import { autoCompactOffFor, setAutoCompactForThread } from "../state/autoCompactRun";
 import { branchKindOf } from "../state/branches";
-import { useCheckoutBranch } from "../state/checkoutBranch";
 import { copyThreadLink } from "../state/deepLinks";
 import { type DelegateOrigin, delegateOriginOf, originText } from "../state/delegateOrigin";
 import { hasPendingChange, useOutbox } from "../state/machineOutbox";
@@ -71,7 +70,7 @@ import {
 import { formatClock, isRunning, shortAge, type TranscriptItem } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
 import { canTakeOver, moveOrTakeOver } from "../state/threadTakeover";
-import { useWaiting, waitingLabel, waitingTitle } from "../state/waiting";
+import { type Waiting, waitingLabel, waitingTitle } from "../state/waiting";
 import { HarnessIcon } from "./HarnessIcon";
 import {
   AlarmClock,
@@ -582,29 +581,6 @@ function RowStatusLabel({ status }: { status: RowStatus }) {
   );
 }
 
-/**
- * Hovering swaps the row's trailing state for its actions: Pin, Settle (or Unsettle) and the menu,
- * three 24px buttons in the slot the state held. The slot widens to hold them while they show
- * (`ACTIONS_ROOM`), so nothing is drawn over text.
- * The actions themselves sit beside the row's button (a button cannot hold buttons), placed on the
- * slot's line and fading in as the state fades out.
- */
-/**
- * The slot's width while the actions show: their 76px, and only then. At rest the slot is as wide
- * as its icon or age, so the title takes the rest; on hover the title gives the actions room.
- */
-const ACTIONS_ROOM = cx(
-  "group-hover:min-w-[76px]",
-  "group-has-[:focus-visible]:min-w-[76px]",
-  "group-has-[[data-state=open]]:min-w-[76px]",
-);
-/** The state's slot while the actions show: its own state hidden under them. */
-const SWAPPED_ON_HOVER = cx(
-  "group-hover:*:invisible",
-  "group-has-[:focus-visible]:*:invisible",
-  "group-has-[[data-state=open]]:*:invisible",
-);
-
 const NO_AGENTS: SubagentInfo[] = [];
 
 /**
@@ -901,7 +877,6 @@ function rowState(s: AppState, session: SessionSummary) {
     status: statusOf(s, session.id),
     worktree: worktreeOf(s, session.id),
     harnesses: harnessesOn(s, session.host) ?? s.harnesses,
-    pinned: s.pinned.includes(session.id),
     finishedAt: s.finished[session.id],
     failedAt: s.failed[session.id],
     wokeAt: s.woke[session.id],
@@ -911,14 +886,29 @@ function rowState(s: AppState, session: SessionSummary) {
 
 type RowState = ReturnType<typeof rowState>;
 
+function sameRowState(a: RowState, b: RowState): boolean {
+  return (
+    Object.is(a.request, b.request) &&
+    a.running === b.running &&
+    a.startedAt === b.startedAt &&
+    a.wake === b.wake &&
+    a.status === b.status &&
+    Object.is(a.worktree, b.worktree) &&
+    Object.is(a.harnesses, b.harnesses) &&
+    a.finishedAt === b.finishedAt &&
+    a.failedAt === b.failedAt &&
+    a.wokeAt === b.wokeAt &&
+    Object.is(a.ownAgents, b.ownAgents)
+  );
+}
+
 /** [`rowState`] kept as the same object while every field is: zustand's `shallow` builds two maps per call. */
 function useRowState(session: SessionSummary): RowState {
   const last = useRef<RowState | undefined>(undefined);
   return useApp((s) => {
     const next = rowState(s, session);
     const prev = last.current;
-    if (prev && (Object.keys(next) as (keyof RowState)[]).every((key) => Object.is(prev[key], next[key])))
-      return prev;
+    if (prev && sameRowState(prev, next)) return prev;
     last.current = next;
     return next;
   });
@@ -932,6 +922,8 @@ export const ThreadRow = memo(function ThreadRow({
   session,
   selected,
   context,
+  pinned = false,
+  wait,
   now,
   from,
   pull,
@@ -952,6 +944,10 @@ export const ThreadRow = memo(function ThreadRow({
   selected: boolean;
   /** The open thread is one this row started: the row is kept lit as its context, not opened. */
   context?: boolean;
+  /** Whether this thread is pinned in the sidebar. */
+  pinned?: boolean;
+  /** Background work this thread is waiting on, computed once for the sidebar list. */
+  wait?: Waiting;
   /** Being dragged to another place in its section: no hover card, and no pointer of its own. */
   dragging?: boolean;
   now: number;
@@ -994,17 +990,11 @@ export const ThreadRow = memo(function ThreadRow({
     status,
     worktree,
     harnesses,
-    pinned,
     finishedAt,
     failedAt,
     wokeAt,
     ownAgents,
   } = useRowState(session);
-  // No turn runs, but the threads it started or messaged still work (state/waiting.ts).
-  const wait = useWaiting(session.id, session.waitingCommands);
-  const checkout = useCheckoutBranch(session, host?.state, !worktree);
-  const gitBranch = worktree?.branch || checkout?.branch;
-  // A settle or pin made while its machine was away, waiting to be sent (state/machineOutbox.ts).
   const unsynced = useOutbox((o) => hasPendingChange(o.byHost, session.id));
   const calls = useApp(
     useShallow((s) => (running ? runningSubagentCalls(s.threads[session.id]?.items) : NO_CALLS)),
@@ -1039,6 +1029,10 @@ export const ThreadRow = memo(function ThreadRow({
   });
   const [renaming, setRenaming] = useState(false);
   const [title, setTitle] = useState("");
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const showActions = !dragging && !renaming && (hovered || focused || menuOpen);
   /** The menu was opened with Shift+F10 or the ContextMenu key: the row takes the keyboard back. */
   const menuFromKeys = useRef(false);
   const external = !!session.harness && session.harness !== "rustcode";
@@ -1152,10 +1146,20 @@ export const ThreadRow = memo(function ThreadRow({
       <ContextMenu.Trigger asChild>
         <div
           data-sidebar-hover={!dragging && !picked ? "" : undefined}
+          onPointerEnter={() => setHovered(true)}
+          onPointerLeave={() => setHovered(false)}
+          onFocus={(e) => {
+            if (e.target instanceof Element && e.target.matches(":focus-visible")) setFocused(true);
+          }}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
+          }}
           className={cx(
-            "group relative",
+            "group relative [contain:layout_style]",
+            SIDEBAR_ROW_RADIUS,
+            !lit && !dragging && !picked && "hover:bg-fill",
             dragging && "cursor-grabbing",
-            justBack && cx("rc-wake", SIDEBAR_ROW_RADIUS),
+            justBack && "rc-wake",
           )}
         >
           {/* A moment's hover says what the row has no room for: its project, harness and model,
@@ -1164,9 +1168,10 @@ export const ThreadRow = memo(function ThreadRow({
             session={session}
             project={project}
             machine={machine}
+            hostState={host?.state}
             harness={harnessName}
             model={model}
-            branch={gitBranch}
+            branch={worktree?.branch}
             status={hoverStatus}
             now={now}
             disabled={dragging || renaming}
@@ -1249,8 +1254,7 @@ export const ThreadRow = memo(function ThreadRow({
                       ROW_RIGHT,
                       AGE_COLUMN,
                       "text-sub text-fg-muted",
-                      ACTIONS_ROOM,
-                      SWAPPED_ON_HOVER,
+                      showActions && "min-w-[76px] *:invisible",
                     )}
                   >
                     {delegates && (
@@ -1296,8 +1300,7 @@ export const ThreadRow = memo(function ThreadRow({
                         ROW_RIGHT,
                         AGE_COLUMN,
                         "text-sub text-fg-muted",
-                        ACTIONS_ROOM,
-                        SWAPPED_ON_HOVER,
+                        showActions && "min-w-[76px] *:invisible",
                       )}
                     >
                       <span className="flex min-w-0 items-center justify-end">{state}</span>
@@ -1325,58 +1328,53 @@ export const ThreadRow = memo(function ThreadRow({
             </button>
           </ThreadHoverCard>
           {renameBox}
-          <div
-            data-row-actions
-            // Hidden while the row is dragged: the actions sit beside the row, not on it.
-            className={cx(
-              "invisible absolute right-2 flex items-center opacity-0 transition-[opacity,visibility] duration-150 ease-snappy",
-              compact ? "top-1" : "top-1.5",
-              !dragging &&
-                !renaming &&
-                "group-hover:visible group-hover:opacity-100 group-has-[:focus-visible]:visible group-has-[:focus-visible]:opacity-100 group-has-[[data-state=open]]:visible group-has-[[data-state=open]]:opacity-100",
-            )}
-          >
-            <RowAction label={pinned ? "Unpin" : "Pin"} hint={pinKey} onClick={() => togglePin(session.id)}>
-              {pinned ? <PinOff size={13} /> : <Pin size={13} />}
-            </RowAction>
-            {done ? (
-              <RowAction
-                label="Unsettle"
-                hint={settleKey}
-                onClick={() => void setThreadStatus(session.id, "idle")}
-              >
-                <CircleDashed size={14} />
+          {showActions && (
+            <div
+              data-row-actions
+              className={cx("absolute right-2 flex items-center", compact ? "top-1" : "top-1.5")}
+            >
+              <RowAction label={pinned ? "Unpin" : "Pin"} hint={pinKey} onClick={() => togglePin(session.id)}>
+                {pinned ? <PinOff size={13} /> : <Pin size={13} />}
               </RowAction>
-            ) : (
-              <RowAction label="Settle" hint={settleKey} onClick={() => settleThread(session.id)}>
-                <Check size={14} />
-              </RowAction>
-            )}
-            <DropdownMenu.Root modal={false}>
-              <Tooltip label={`Actions · ${formatBinding("shift+f10")}`}>
-                <DropdownMenu.Trigger asChild>
-                  <button
-                    type="button"
-                    aria-label={`Actions for ${session.title || "thread"}`}
-                    className="flex size-6 items-center justify-center rounded-sm text-fg-muted hover:bg-fill hover:text-fg"
-                  >
-                    <Ellipsis size={14} />
-                  </button>
-                </DropdownMenu.Trigger>
-              </Tooltip>
-              <MenuContent align="start" sideOffset={4} className="w-[280px]">
-                <ThreadMenuItems
-                  session={session}
-                  Menu={DropdownMenu}
-                  Item={DropdownMenu.Item}
-                  Separator={DropdownMenu.Separator}
-                  onRename={startRename}
-                  bulk={bulk}
-                  onClear={onClearSelection}
-                />
-              </MenuContent>
-            </DropdownMenu.Root>
-          </div>
+              {done ? (
+                <RowAction
+                  label="Unsettle"
+                  hint={settleKey}
+                  onClick={() => void setThreadStatus(session.id, "idle")}
+                >
+                  <CircleDashed size={14} />
+                </RowAction>
+              ) : (
+                <RowAction label="Settle" hint={settleKey} onClick={() => settleThread(session.id)}>
+                  <Check size={14} />
+                </RowAction>
+              )}
+              <DropdownMenu.Root modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
+                <Tooltip label={`Actions · ${formatBinding("shift+f10")}`}>
+                  <DropdownMenu.Trigger asChild>
+                    <button
+                      type="button"
+                      aria-label={`Actions for ${session.title || "thread"}`}
+                      className="flex size-6 items-center justify-center rounded-sm text-fg-muted hover:bg-fill hover:text-fg"
+                    >
+                      <Ellipsis size={14} />
+                    </button>
+                  </DropdownMenu.Trigger>
+                </Tooltip>
+                <MenuContent align="start" sideOffset={4} className="w-[280px]">
+                  <ThreadMenuItems
+                    session={session}
+                    Menu={DropdownMenu}
+                    Item={DropdownMenu.Item}
+                    Separator={DropdownMenu.Separator}
+                    onRename={startRename}
+                    bulk={bulk}
+                    onClear={onClearSelection}
+                  />
+                </MenuContent>
+              </DropdownMenu.Root>
+            </div>
+          )}
         </div>
       </ContextMenu.Trigger>
       <ContextMenuSurface className="w-[280px]">
@@ -1414,7 +1412,14 @@ export const PendingRow = memo(function PendingRow({
   const project = projectName(pending.worktree?.repo || pending.cwd);
   const failure = pending.failure;
   return (
-    <div className="group relative" data-sidebar-hover>
+    <div
+      className={cx(
+        "group relative [contain:layout_style]",
+        SIDEBAR_ROW_RADIUS,
+        !selected && "hover:bg-fill",
+      )}
+      data-sidebar-hover
+    >
       <Tooltip label={failure ? `${pending.title} · ${failure.text}` : pending.title}>
         <button
           type="button"
