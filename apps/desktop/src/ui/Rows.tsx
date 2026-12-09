@@ -975,12 +975,12 @@ function WakeTip({ notice }: { notice: NonNullable<ReturnType<typeof wakeNotice>
             <span className={cx("shrink-0", d.state === "failed" && "text-danger")}>
               {d.state === "needs_user" ? "Needs you" : d.state === "failed" ? "Failed" : "Done"}
             </span>
-            {d.title && <span className="min-w-0 flex-1 truncate">{d.title}</span>}
+            {d.title && <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{d.title}</span>}
             {d.worked && <span className="ml-auto shrink-0 text-fg-faint tabular">{d.worked}</span>}
           </span>
         ))
       ) : notice.titles ? (
-        <span className="line-clamp-3 text-fg-muted">{notice.titles}</span>
+        <span className="text-fg-muted [overflow-wrap:anywhere]">{notice.titles}</span>
       ) : null}
       {hidden > 0 && <span className="text-caption text-fg-faint">+{hidden} more</span>}
     </div>
@@ -1004,8 +1004,8 @@ export function WakeRow({ text, flat }: { text: string; flat?: boolean }) {
   const icons = marks.length ? marks : askingMarks;
   return (
     <Tooltip label={<WakeTip notice={notice} />}>
-      <NoticeShell label={notice.label} flat={flat}>
-        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0">
+      <NoticeShell label={notice.label} flat={flat} tabIndex={0}>
+        <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
           {icons.length ? (
             icons.map((d, i) => (
               <HarnessIcon key={d.linkId ?? i} id={harnessId(d.harness ?? "")} name={d.harness} size={13} />
@@ -1022,7 +1022,7 @@ export function WakeRow({ text, flat }: { text: string; flat?: boolean }) {
               <span aria-hidden className="text-fg-faint">
                 ·
               </span>
-              <span className="min-w-0 break-words">{notice.titles}</span>
+              <span className="min-w-0 truncate">{notice.titles}</span>
             </>
           )}
           {notice.harness && (
@@ -1068,12 +1068,7 @@ export function NoticeRow({
   if (item.tone === "info")
     return (
       <NoticeShell flat={flat} strong={event === "failed"}>
-        <span
-          className={cx(
-            "flex flex-1 items-baseline gap-2",
-            item.setting ? "min-w-[min(100%,12rem)]" : "min-w-min",
-          )}
-        >
+        <span className="flex min-w-0 flex-auto items-baseline gap-2">
           <span className="flex h-5 shrink-0 items-center self-start">
             {item.progress ? <Spinner size={12} /> : <NoticeIcon event={event} />}
           </span>
