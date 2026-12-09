@@ -1,3 +1,26 @@
+## [v1.66.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.66.0) - 2026-12-09
+
+### Features
+- The command palette's highlight follows the pointer and arrow keys about twice as fast. (#4986)
+- The Sidebar and Window transparency sliders now let the desktop show through the sidebar and the main pane. (#4987)
+- Fixed the Settled shelf's "Show more" and "Show less" overlapping the last thread on a transparent sidebar; they now sit after the list at equal widths, and an open Snoozed shelf is divided from Settled. (#4990)
+- Speed up release builds and PR CI with faster workspace release codegen, parallel Linux release jobs, cached WebKit deb fast-path, and wider E2E sharding. (#4989)
+- The selected Settings page's icon no longer shows as a dark square when the sidebar is translucent. (#4991)
+- The sidebar always shows a thread's delegates as indented rows under it, not only while one is open. (#4992)
+- Thread info shows cost, tokens and speed for Codex, Antigravity, Pi and Claude Code threads, and the cost updates while a turn runs (#4994)
+- Desktop: the Machines warning dot in the sidebar clears after you open the Machines page, and returns only when a machine drops again. (#4993)
+- Improved issue triage (`⌘K` → "Triage a RustCode issue", `/triage`, and Settings › Diagnostics → "Triage with agent") with live thread/machine context, a dedicated "What went wrong?" draft hero, and a read-only evidence & redaction playbook. (#4995)
+- The agent's cursor on macOS pops away when you press it and fades out on its own after 30 seconds idle; the close button is gone. (#4997)
+- The composer floats as a frosted card above a soft fade, so the conversation scrolls behind it. (#5000)
+- Settings shows a preview of your Discord Rich Presence card, with your Discord name and avatar. (#4996)
+- Esc now closes Settings in one press from any subpage; ⌘[ or Alt+← still go back one level. (#4999)
+- Desktop: the New thread row sits closer to the sidebar's titlebar buttons on macOS. (#5001)
+- Drag a thread onto another project in the sidebar to move it there. (#5002)
+- Settings pages keep their header card at one height and position, and Settings closes from its own toolbar button. (#4988)
+- Redesigned Loops with a live Orbit hero, P1–P4 priority groups, inline card switches, a unified live-edit dialog, a Kanban Review board, chat-first creation, 1-click templates, and automatic 1h/6h/24h retry backoff for failure-paused loops. (#5003)
+- Moving a thread to another machine no longer blanks the chat while it reopens there. (#5004)
+- Threads nested under another in the sidebar now hang from one continuous, rounded line that lights up when one of them is open. (#5005)
+- Keep steering, stops, and queued prompts responsive over slow or unstable internet connections by prioritizing control frames and avoiding inbound/outbound relay stalls. (#5007)
 ## [v1.65.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.65.0) - 2026-12-08
 
 ### Features
