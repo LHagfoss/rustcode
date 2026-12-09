@@ -546,9 +546,9 @@ pub(super) async fn relay(
                         frames.push(next);
                     }
                     let mut permits = Vec::with_capacity(frames.len());
+                    let texts = coalesce_outbound_frames(frames, &mut permits);
                     let write_batch = async {
-                        for OutboundFrame { text, _bytes } in frames {
-                            permits.push(_bytes);
+                        for text in texts {
                             writer.feed(Message::text(text)).await?;
                         }
                         writer.flush().await
@@ -581,6 +581,144 @@ pub(super) async fn relay(
         result = inbound => result,
         result = outbound => result,
     }
+}
+
+struct StreamTextChunk {
+    session_id: String,
+    session_update: &'static str,
+    meta: Option<Value>,
+    text: String,
+}
+
+impl StreamTextChunk {
+    fn parse(frame: &str) -> Option<Self> {
+        if !frame.contains("\"session/update\"") || !frame.contains("_chunk\"") {
+            return None;
+        }
+        let Value::Object(mut root) = serde_json::from_str::<Value>(frame).ok()? else {
+            return None;
+        };
+        if root.contains_key("id") || root.len() != 3 {
+            return None;
+        }
+        if root.get("jsonrpc").and_then(Value::as_str) != Some("2.0")
+            || root.get("method").and_then(Value::as_str) != Some("session/update")
+        {
+            return None;
+        }
+        let Value::Object(mut params) = root.remove("params")? else {
+            return None;
+        };
+        if params.len() != 2 {
+            return None;
+        }
+        let Value::String(session_id) = params.remove("sessionId")? else {
+            return None;
+        };
+        let Value::Object(mut update) = params.remove("update")? else {
+            return None;
+        };
+        let session_update = match update.remove("sessionUpdate")?.as_str()? {
+            "agent_message_chunk" => "agent_message_chunk",
+            "agent_thought_chunk" => "agent_thought_chunk",
+            _ => return None,
+        };
+        let meta = update.remove("_meta");
+        let Value::Object(mut content) = update.remove("content")? else {
+            return None;
+        };
+        if !update.is_empty() || content.len() != 2 {
+            return None;
+        }
+        if content.remove("type")?.as_str()? != "text" {
+            return None;
+        }
+        let Value::String(text) = content.remove("text")? else {
+            return None;
+        };
+        Some(Self {
+            session_id,
+            session_update,
+            meta,
+            text,
+        })
+    }
+
+    fn matches(&self, other: &Self) -> bool {
+        self.session_id == other.session_id
+            && self.session_update == other.session_update
+            && self.meta == other.meta
+    }
+
+    fn into_json(self) -> String {
+        let mut update = serde_json::Map::with_capacity(3);
+        update.insert(
+            "sessionUpdate".to_owned(),
+            Value::String(self.session_update.to_owned()),
+        );
+        update.insert(
+            "content".to_owned(),
+            json!({ "type": "text", "text": self.text }),
+        );
+        if let Some(meta) = self.meta {
+            update.insert("_meta".to_owned(), meta);
+        }
+        json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+                "sessionId": self.session_id,
+                "update": Value::Object(update),
+            }
+        })
+        .to_string()
+    }
+}
+
+/// Merge adjacent queued text/thought stream notifications for the same
+/// session so each batch pays the JSON-RPC envelope once instead of per token.
+fn coalesce_text_frames(frames: Vec<String>) -> Vec<String> {
+    if frames.len() <= 1 {
+        return frames;
+    }
+    let mut out = Vec::with_capacity(frames.len());
+    let mut pending: Option<(StreamTextChunk, String, bool)> = None;
+    for frame in frames {
+        match (pending.take(), StreamTextChunk::parse(&frame)) {
+            (Some((mut current, raw, _)), Some(next))
+                if current.matches(&next)
+                    && current.text.len().saturating_add(next.text.len()) <= WRITE_BATCH_BYTES =>
+            {
+                current.text.push_str(&next.text);
+                pending = Some((current, raw, true));
+            }
+            (Some((current, raw, merged)), next) => {
+                out.push(if merged { current.into_json() } else { raw });
+                match next {
+                    Some(chunk) => pending = Some((chunk, frame, false)),
+                    None => out.push(frame),
+                }
+            }
+            (None, Some(chunk)) => pending = Some((chunk, frame, false)),
+            (None, None) => out.push(frame),
+        }
+    }
+    if let Some((current, raw, merged)) = pending {
+        out.push(if merged { current.into_json() } else { raw });
+    }
+    out
+}
+
+fn coalesce_outbound_frames(
+    frames: Vec<OutboundFrame>,
+    permits: &mut Vec<tokio::sync::OwnedSemaphorePermit>,
+) -> Vec<String> {
+    let mut texts = Vec::with_capacity(frames.len());
+    for OutboundFrame { text, _bytes } in frames {
+        permits.push(_bytes);
+        texts.push(text);
+    }
+    coalesce_text_frames(texts)
 }
 
 /// The web app's ACP socket (`orchestration/outside_web.rs`), already
@@ -1052,5 +1190,83 @@ mod tests {
                 InboundDecision::Forward(_)
             ));
         }
+    }
+
+    #[test]
+    fn coalesces_adjacent_stream_chunks_and_preserves_boundaries() {
+        let msg = |session: &str, text: &str| {
+            json!({
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                    "sessionId": session,
+                    "update": {
+                        "sessionUpdate": "agent_message_chunk",
+                        "content": { "type": "text", "text": text }
+                    }
+                }
+            })
+            .to_string()
+        };
+        let thought = |session: &str, text: &str, source: &str| {
+            json!({
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                    "sessionId": session,
+                    "update": {
+                        "sessionUpdate": "agent_thought_chunk",
+                        "content": { "type": "text", "text": text },
+                        "_meta": { "rustcode": { "thoughtSource": source } }
+                    }
+                }
+            })
+            .to_string()
+        };
+        let response = json!({"jsonrpc": "2.0", "id": 7, "result": {"ok": true}}).to_string();
+        let annotated = json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+                "sessionId": "s1",
+                "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": { "type": "text", "text": "x", "annotations": {"k": 1} }
+                }
+            }
+        })
+        .to_string();
+
+        let input = vec![
+            msg("s1", "Hel"),
+            msg("s1", "lo "),
+            msg("s1", "world"),
+            msg("s2", "other"),
+            thought("s1", "a", "raw"),
+            thought("s1", "b", "raw"),
+            thought("s1", "c", "summary"),
+            response.clone(),
+            annotated.clone(),
+        ];
+        let input_bytes: usize = input.iter().map(String::len).sum();
+        let out = coalesce_text_frames(input);
+        let out_bytes: usize = out.iter().map(String::len).sum();
+        assert_eq!(out.len(), 6);
+        assert!(out_bytes < input_bytes);
+
+        let first: Value = serde_json::from_str(&out[0]).unwrap();
+        assert_eq!(first["params"]["update"]["content"]["text"], "Hello world");
+        let second: Value = serde_json::from_str(&out[1]).unwrap();
+        assert_eq!(second["params"]["sessionId"], "s2");
+        let third: Value = serde_json::from_str(&out[2]).unwrap();
+        assert_eq!(third["params"]["update"]["content"]["text"], "ab");
+        assert_eq!(
+            third["params"]["update"]["_meta"]["rustcode"]["thoughtSource"],
+            "raw"
+        );
+        let fourth: Value = serde_json::from_str(&out[3]).unwrap();
+        assert_eq!(fourth["params"]["update"]["content"]["text"], "c");
+        assert_eq!(out[4], response);
+        assert_eq!(out[5], annotated);
     }
 }
