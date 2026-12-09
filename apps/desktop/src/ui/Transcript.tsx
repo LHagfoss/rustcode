@@ -278,6 +278,7 @@ const TurnFooter = memo(function TurnFooter({
   timeInFold,
   threadId,
   reply,
+  userTurnIndex,
   completion,
   checkpoint,
   latest,
@@ -287,6 +288,7 @@ const TurnFooter = memo(function TurnFooter({
   timeInFold: boolean;
   threadId: string;
   reply?: string;
+  userTurnIndex?: number;
   completion?: TurnCompletion;
   checkpoint?: Checkpoint;
   latest?: boolean;
@@ -299,6 +301,7 @@ const TurnFooter = memo(function TurnFooter({
       timeInFold={timeInFold}
       threadId={threadId}
       reply={reply}
+      userTurnIndex={userTurnIndex}
       completion={completion}
       changes={checkpoint ? <TurnChanges threadId={threadId} checkpoint={checkpoint} /> : undefined}
     />
@@ -569,12 +572,17 @@ export function Transcript({
   // The reply each turn footer copies and forks: the last reply before it. Nothing under that
   // reply draws actions, so a finished turn shows one action row, at its foot.
   const turnReply = useMemo(() => {
-    const byEnd: Record<string, { id: string; text: string }> = {};
+    const byEnd: Record<string, { id: string; text: string; userTurnIndex: number }> = {};
     let last: { id: string; text: string } | undefined;
+    let userTurns = 0;
     for (const item of thread.items) {
       if (item.kind === "assistant") last = { id: item.id, text: item.text };
-      else if (item.kind === "user") last = undefined;
-      else if (item.kind === "turnEnd" && last) byEnd[item.id] = last;
+      else if (item.kind === "user") {
+        userTurns += 1;
+        last = undefined;
+      } else if (item.kind === "turnEnd" && last && userTurns > 0) {
+        byEnd[item.id] = { ...last, userTurnIndex: userTurns - 1 };
+      }
     }
     return { byEnd };
   }, [thread.items]);
@@ -1312,6 +1320,7 @@ export function Transcript({
                         timeInFold={timeInFold.has(item.id)}
                         threadId={thread.id}
                         reply={turnReply.byEnd[item.id]?.text}
+                        userTurnIndex={turnReply.byEnd[item.id]?.userTurnIndex}
                         {...footerLineOf(item.id)}
                         latest={item.id === latestEndId && !!turnReply.byEnd[item.id]?.text}
                       />

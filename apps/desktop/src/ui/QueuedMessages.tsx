@@ -246,10 +246,14 @@ export const QueuedMessageRow = memo(function QueuedMessageRow({
           <span className="rc-meta-reveal flex items-center gap-0.5">
             {!held &&
               !checking &&
-              (send.action === "steer" ? (
+              (send.action === "steer" || send.action === "interruptRestart" ? (
                 <RowAction
                   label="Send now"
-                  tip="Send now: the turn reads it after its current step"
+                  tip={
+                    send.action === "steer"
+                      ? "Send now: the turn reads it after its current step"
+                      : "Send now: stops this turn and sends this one"
+                  }
                   onClick={() => void sendQueuedNow(threadId, item.id)}
                 >
                   <ArrowUp size={13} />

@@ -19,6 +19,7 @@ export const Method = {
   sessionList: "session/list",
   sessionClose: "session/close",
   sessionMove: "_rustcode/session/move",
+  sessionFork: "_rustcode/session/fork",
   sessionRepair: "_rustcode/session/repair",
   sessionExport: "_rustcode/session/export",
   sessionImport: "_rustcode/session/import",
@@ -153,6 +154,8 @@ export interface AgentInfo {
   closeSession: boolean;
   promptImages: boolean;
   steer: boolean;
+  /** `_rustcode/session/fork`: forks any thread natively or via portable context handoff. */
+  fork: boolean;
   agents: boolean;
   plan: boolean;
   rewind: boolean;
@@ -195,6 +198,7 @@ export function parseAgentInfo(result: Json): AgentInfo {
     closeSession: sessionCaps?.close !== undefined,
     promptImages: bool(obj(caps?.promptCapabilities)?.image) ?? false,
     steer: num(meta?.steer) !== undefined,
+    fork: num(meta?.fork) !== undefined,
     agents: num(meta?.agents) !== undefined,
     plan: (num(meta?.agents) ?? 0) >= 2,
     rewind: num(meta?.rewind) !== undefined,

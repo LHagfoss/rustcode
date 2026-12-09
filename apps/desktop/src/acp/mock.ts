@@ -590,6 +590,7 @@ export class MockEngine {
             _meta: {
               rustcode: {
                 steer: 1,
+                fork: 1,
                 agents: 2,
                 rewind: 1,
                 pullRequests: 3,
@@ -754,6 +755,37 @@ export class MockEngine {
         const svg =
           '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320"><rect width="480" height="320" fill="#5b8def"/><circle cx="360" cy="90" r="40" fill="#ffd166"/><path d="M0 320 L160 150 L300 320 Z" fill="#2a4d8f"/></svg>';
         return { mimeType: "image/svg+xml", size: svg.length, offset: 0, data: btoa(svg), done: true };
+      }
+      case "_rustcode/session/fork": {
+        const thread = this.thread(params.sessionId);
+        const upTo = typeof params.upToUserTurn === "number" ? params.upToUserTurn : undefined;
+        let history = [...thread.history];
+        if (upTo !== undefined) {
+          let userCount = 0;
+          let cutAt = history.length;
+          for (let i = 0; i < history.length; i += 1) {
+            if (history[i]?.role === "user") {
+              if (userCount === upTo + 1) {
+                cutAt = i;
+                break;
+              }
+              userCount += 1;
+            }
+          }
+          history = history.slice(0, cutAt);
+        }
+        const id = `mock-${Date.now().toString(36)}-${++this.counter}`;
+        const title = `${thread.title ?? "Forked chat"} (fork)`;
+        this.threads.unshift({
+          ...thread,
+          id,
+          title,
+          updatedAt: Date.now(),
+          parent: { id: thread.id, title: thread.title, relationship: "fork" },
+          history,
+          checkpoints: [],
+        });
+        return { sessionId: id, title, strategy: "portable_context" };
       }
       case "_rustcode/session/move": {
         const thread = this.thread(params.sessionId);

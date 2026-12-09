@@ -151,17 +151,25 @@ describe("the one send rule", () => {
   test("plain text steers wherever the turn takes a message at all", () => {
     expect(sendDecision(undefined, steering(), turn())).toEqual({ action: "steer" });
     expect(sendDecision(extras(), steering(), turn())).toEqual({ action: "steer" });
-    expect(sendDecision(extras(), steering({ live: false }), turn())).toEqual(queued("harness"));
-    // Nothing running: nothing to steer into.
+    expect(sendDecision(extras(), steering({ live: false }), turn())).toEqual({
+      action: "interruptRestart",
+    });
+    expect(sendDecision(extras(), steering({ live: false, interrupt_restart: false }), turn())).toEqual(
+      queued("harness"),
+    );
     expect(sendDecision(extras(), steering(), turn({ running: false }))).toEqual(queued("idle"));
   });
 
   test("pictures steer only where the harness takes them mid-turn", () => {
     const pictures = extras({ attachments: [image] });
     expect(sendDecision(pictures, steering(), turn())).toEqual({ action: "steer" });
-    // The built-in turn reads a steer as text, so its pictures wait.
     expect(sendDecision(pictures, steering({ attachments: false }), turn())).toEqual(queued("attachments"));
-    expect(sendDecision(pictures, steering({ live: false }), turn())).toEqual(queued("harness"));
+    expect(sendDecision(pictures, steering({ live: false }), turn())).toEqual({
+      action: "interruptRestart",
+    });
+    expect(sendDecision(pictures, steering({ live: false, interrupt_restart: false }), turn())).toEqual(
+      queued("harness"),
+    );
   });
 
   test("an approval or a question stops a turn that reads steers between steps only", () => {
@@ -256,7 +264,7 @@ describe("the one send rule", () => {
     expect(seen).toContain("image||truetruetruetruefalse|steer");
     expect(seen).toContain("image||truefalsetruetruefalse|attachments");
     expect(seen).toContain("text||truetruetruefalsetrue|awaiting");
-    expect(seen).toContain("text||falsefalsetruetruefalse|harness");
+    expect(seen).toContain("text||falsefalsetruetruefalse|interruptRestart");
     expect(seen).toContain("text||falsefalsefalsetruefalse|interruptRestart");
     expect(seen).toContain("file||truetruetruetruefalse|files");
     expect(seen).toContain("image+file|cmd|truetruetruetruefalse|files");
@@ -275,18 +283,15 @@ describe("the one send rule", () => {
       pi: steering({ live: false }),
     };
     const answers = Object.fromEntries(
-      Object.entries(caps).map(([id, harness]) => [
-        id,
-        sendDecision(extras(), harness, turn()).action === "steer" ? "steer" : "queue",
-      ]),
+      Object.entries(caps).map(([id, harness]) => [id, sendDecision(extras(), harness, turn()).action]),
     );
     expect(answers).toEqual({
       rustcode: "steer",
       codex: "steer",
       "claude-code": "steer",
-      gemini: "queue",
-      opencode: "queue",
-      pi: "queue",
+      gemini: "interruptRestart",
+      opencode: "interruptRestart",
+      pi: "interruptRestart",
     });
     // And a picture: the built-in turn takes text only, the others take it with the message.
     const picture = extras({ attachments: [image] });

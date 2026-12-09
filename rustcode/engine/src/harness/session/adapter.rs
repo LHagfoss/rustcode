@@ -215,6 +215,13 @@ impl Adapter {
         }
     }
 
+    pub(crate) async fn fork(&self, cwd: &Path) -> Option<String> {
+        match self {
+            Adapter::Acp(adapter) => adapter.fork(cwd).await,
+            Adapter::Codex(adapter) => adapter.fork(cwd).await,
+        }
+    }
+
     pub(crate) fn config_options(&self) -> Vec<SessionConfigOption> {
         match self {
             Adapter::Acp(adapter) => adapter.config_options(),

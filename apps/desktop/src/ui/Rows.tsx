@@ -381,13 +381,13 @@ export const QuestionRow = memo(function QuestionRow({
 });
 
 /** The fork action of a finished turn's one action row. */
-function ReplyForkButton({ threadId }: { threadId: string }) {
+function ReplyForkButton({ threadId, upToUserTurn }: { threadId: string; upToUserTurn?: number }) {
   return (
     <Tooltip label="Fork the chat: a new thread gets this conversation">
       <button
         type="button"
         aria-label="Fork chat"
-        onClick={() => void forkThread(threadId)}
+        onClick={() => void forkThread(threadId, upToUserTurn)}
         className="inline-flex size-6 items-center justify-center rounded-chip text-fg-faint hover:bg-fill hover:text-fg"
       >
         <GitFork size={12} />
@@ -1222,6 +1222,7 @@ export function TurnEndRow({
   folded,
   timeInFold,
   threadId,
+  userTurnIndex,
   latest,
 }: {
   item: Item<"turnEnd">;
@@ -1237,6 +1238,8 @@ export function TurnEndRow({
   changes?: ReactNode;
   /** The thread, so the footer's fork can copy its conversation. */
   threadId?: string;
+  /** 0-based user turn index for forking up to this reply. */
+  userTurnIndex?: number;
   latest?: boolean;
 }) {
   // The turn's only action row: outcome and time, the changes chip, then copy and fork. The newest
@@ -1310,7 +1313,7 @@ export function TurnEndRow({
                 </button>
               </Tooltip>
             )}
-            {row.fork && <ReplyForkButton threadId={threadId!} />}
+            {row.fork && <ReplyForkButton threadId={threadId!} upToUserTurn={userTurnIndex} />}
             {row.sideChat && row.copy && <ReplySideChatButton threadId={threadId!} reply={row.copy} />}
           </span>
         )}

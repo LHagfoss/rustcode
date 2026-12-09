@@ -77,7 +77,7 @@ import {
   withdrawSteer,
 } from "./thread";
 import { askConfirm, cancelEdit, renameThread, rewindTo } from "./threadActions";
-import { isRemoteThread, LOCAL_HOST, splitThreadKey } from "./threadKeys";
+import { isRemoteThread, LOCAL_HOST, splitThreadKey, threadKey } from "./threadKeys";
 import { sessionById, unsettleThreads } from "./threadStatus";
 
 // Read through `useApp` at call time: store.ts imports this module, so `useApp` is not defined yet
@@ -272,11 +272,45 @@ export async function submit(text: string, extras: ComposeExtras = emptyExtras):
 }
 
 /**
- * `/fork` copies the chat into a new thread and leaves this one open (the
- * engine's rule). The reply does not name the new thread, so the list is
- * compared before and after, and a toast offers to open it.
+ * Forks `id` into a new thread via `_rustcode/session/fork` (native fork when supported,
+ * portable context handoff otherwise), optionally truncated at `upToUserTurn`. Falls back
+ * to `/fork` on older engines that predate `_rustcode/session/fork`.
  */
-export async function forkThread(id: string): Promise<void> {
+export async function forkThread(id: string, upToUserTurn?: number): Promise<void> {
+  const conn = connectionForThread(id);
+  if (!conn || threadOffline(id)) {
+    toast("Cannot fork while the thread's machine is offline.", "error");
+    return;
+  }
+  const { host, id: rawId } = splitThreadKey(id);
+  if (get().agent?.fork) {
+    try {
+      const answer = obj(
+        await conn.request(
+          Method.sessionFork,
+          {
+            sessionId: rawId,
+            ...(upToUserTurn !== undefined ? { upToUserTurn } : {}),
+          },
+          60_000,
+        ),
+      );
+      const newRawId = str(answer?.sessionId);
+      if (!newRawId) {
+        toast("Could not fork the thread.", "error");
+        return;
+      }
+      const forkedKey = threadKey(host, newRawId);
+      await refreshSessions();
+      const title = str(answer?.title) || sessionById(get(), forkedKey)?.title || "a new thread";
+      toast(`Forked into "${title}"`, "success", {
+        action: { label: "Open", run: () => selectThread(forkedKey) },
+      });
+    } catch (error) {
+      toast(`Could not fork the thread: ${errorText(error)}`, "error");
+    }
+    return;
+  }
   const before = new Set(get().sessions.map((x) => x.id));
   await runPrompt(id, "/fork");
   await refreshSessions();
@@ -435,7 +469,9 @@ export async function steerOrSubmit(text: string, extras: ComposeExtras = emptyE
   if (verdict.action === "queue") return queueMessage(id, text, extras, verdict.reason);
   const outcome = await steerInto(id, text, extras);
   if (outcome === "steered") return true;
-  // A steer the engine refused or could not reach waits for the next turn, and says which.
+  if (outcome === "refused" && !isRunning(get().threads[id])) {
+    return submit(text, extras);
+  }
   return queueMessage(id, text, extras, outcome === "unreachable" ? "offline" : "refused");
 }
 
@@ -637,9 +673,11 @@ export async function sendQueuedNow(id: string, queuedId: string): Promise<boole
   if (outcome === "steered") {
     removeQueued(id, queuedId);
     glideAway(id, item);
-    // A delegate's message that was waiting: the turn it went into answers its link.
     linkSteered(id, item.link, item.text);
     return true;
+  }
+  if (outcome === "refused" && !isRunning(get().threads[id])) {
+    return resumeQueue(id);
   }
   toast(QUEUE_REASON[outcome === "unreachable" ? "offline" : "refused"]);
   return false;
