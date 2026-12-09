@@ -21,7 +21,7 @@ import { PULL_LIMIT, pullScope, usePullList } from "../state/pullQueries";
 import { showPanel, useApp } from "../state/store";
 import { formatDuration, type TranscriptItem } from "../state/thread";
 import { type TurnCompletion, turnCompletion } from "../state/threadFormat";
-import { ChevronDown, ChevronRight, CircleCheck, CircleX } from "./icons";
+import { ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CircleX } from "./icons";
 import { CircleSlash } from "./iconsExtra";
 import { PullRow } from "./OverviewPulls";
 import {
@@ -121,7 +121,7 @@ export function ThreadDetails({ className }: { className?: string } = {}) {
       className={cx("flex min-h-0 flex-1 flex-col overflow-y-auto gap-3 px-1 pb-5 [&>*]:shrink-0", className)}
     >
       {info ? (
-        <ThreadInfoBody info={info} />
+        <ThreadInfoBody key={info.id} info={info} />
       ) : (
         <p className="px-3 py-4 text-center text-callout text-fg-muted">Open a thread to see its details.</p>
       )}
@@ -129,16 +129,30 @@ export function ThreadDetails({ className }: { className?: string } = {}) {
   );
 }
 
-/** How many pull requests the card lists before it points to the full list. */
-const PULL_ROWS = 2;
+/** The pulls opened from a thread's branch, read on its machine (`host`, `""` for this one). */
+export function useBranchPulls(
+  host: string,
+  cwd: string | undefined,
+  branch: string | undefined,
+  enabled = true,
+) {
+  const branches = useMemo(() => (branch ? [branch] : []), [branch]);
+  const { data, error } = usePullList(pullScope(host, cwd), "all", {
+    limit: PULL_LIMIT,
+    enabled: enabled && !!branch,
+  });
+  const rows = useMemo(() => pullsForBranches(data, branches), [data, branches]);
+  return { rows, error };
+}
 
-/** The pulls opened from the thread's branch: the first few, the full list one press away. */
+/** The pulls opened from the thread's branch, on Thread info's screen of its own. */
 export function PullsSection({
   cwd,
   host,
   branch,
   folded,
   onToggle,
+  onBack,
 }: {
   cwd: string | undefined;
   /** The paired computer the thread runs on, `""` for this one: `gh` reads the folder there. */
@@ -146,10 +160,9 @@ export function PullsSection({
   branch: string | undefined;
   folded: boolean;
   onToggle: (id: SectionId) => void;
+  onBack?: () => void;
 }) {
-  const branches = useMemo(() => (branch ? [branch] : []), [branch]);
-  const { data, error } = usePullList(pullScope(host, cwd), "all", { limit: PULL_LIMIT, enabled: !!branch });
-  const rows = useMemo(() => pullsForBranches(data, branches), [data, branches]);
+  const { rows, error } = useBranchPulls(host, cwd, branch);
   const openAll = () => showPanel("pulls");
   return (
     <Section
@@ -158,6 +171,7 @@ export function PullsSection({
       count={rows.length || undefined}
       folded={folded}
       onToggle={onToggle}
+      onBack={onBack}
       action={
         <div className="flex items-center gap-0.5">
           <OpenButton label="Issues" onClick={() => showPanel("issues")} />
@@ -165,22 +179,13 @@ export function PullsSection({
         </div>
       }
     >
-      {rows.slice(0, PULL_ROWS).map((pull) => (
+      {rows.map((pull) => (
         <PullRow
           key={pull.number}
           pull={pull}
           onOpen={() => (pull.url ? openExternal(pull.url) : openAll())}
         />
       ))}
-      {rows.length > PULL_ROWS && (
-        <button
-          type="button"
-          onClick={openAll}
-          className="flex min-h-7 w-full items-center rounded-md px-2 text-left text-caption text-fg-muted hover:bg-fill-subtle hover:text-fg"
-        >
-          {rows.length - PULL_ROWS} more
-        </button>
-      )}
       {rows.length === 0 && (
         <p className="flex min-h-7 items-center px-2 text-callout text-fg-muted">
           {error ? pullErrorTitle(error.code) : branch ? "None for this branch yet." : "No branch yet."}
@@ -221,6 +226,7 @@ export function TurnsSection({
   rawModel,
   folded,
   onToggle,
+  onBack,
 }: {
   turns: readonly TurnEntry[];
   threadId: string;
@@ -231,6 +237,7 @@ export function TurnsSection({
   rawModel?: string;
   folded: boolean;
   onToggle: (id: SectionId) => void;
+  onBack?: () => void;
 }) {
   const turns = useMemo(() => [...oldestFirst].reverse(), [oldestFirst]);
   const [open, setOpen] = useState<string | null>(null);
@@ -271,6 +278,7 @@ export function TurnsSection({
       }
       folded={folded}
       onToggle={onToggle}
+      onBack={onBack}
       grow
     >
       <TurnScroll>
@@ -471,13 +479,18 @@ export function Property({
   );
 }
 
-/** A titled group that folds away from its title; the fold is the reader's habit, kept for every thread. */
+/**
+ * A titled group that folds away from its title; the fold is the reader's habit, kept for every
+ * thread. With `onBack` it is a sub-screen of Thread info instead: always open, its title the way
+ * back to the overview.
+ */
 export function Section({
   id,
   title,
   count,
-  folded,
+  folded: foldedIn,
   onToggle,
+  onBack,
   action,
   grow,
   children,
@@ -489,25 +502,41 @@ export function Section({
   grow?: boolean;
   folded: boolean;
   onToggle: (id: SectionId) => void;
+  onBack?: () => void;
   action?: ReactNode;
   children: ReactNode;
 }) {
+  const folded = !onBack && foldedIn;
   return (
     <section className={cx("px-2 pt-1", grow && !folded && "flex min-h-40 flex-1 flex-col")}>
       <div className="mb-1 flex min-h-7 items-center gap-1 pr-1">
-        <button
-          type="button"
-          aria-expanded={!folded}
-          onClick={() => onToggle(id)}
-          className="flex min-h-7 items-center gap-1 rounded-md px-2 font-medium text-callout text-fg hover:bg-fill-subtle"
-        >
-          {title}
-          {count !== undefined && <span className="text-caption text-fg-faint tabular">{count}</span>}
-          <ChevronDown
-            size={12}
-            className={cx("text-fg-muted transition-transform", folded && "-rotate-90")}
-          />
-        </button>
+        {onBack ? (
+          <Tooltip label="Back to Thread info">
+            <button
+              type="button"
+              onClick={onBack}
+              className="flex min-h-7 items-center gap-1 rounded-md pr-2 pl-1 font-medium text-callout text-fg hover:bg-fill-subtle"
+            >
+              <ChevronLeft size={14} className="text-fg-muted" />
+              {title}
+              {count !== undefined && <span className="text-caption text-fg-faint tabular">{count}</span>}
+            </button>
+          </Tooltip>
+        ) : (
+          <button
+            type="button"
+            aria-expanded={!folded}
+            onClick={() => onToggle(id)}
+            className="flex min-h-7 items-center gap-1 rounded-md px-2 font-medium text-callout text-fg hover:bg-fill-subtle"
+          >
+            {title}
+            {count !== undefined && <span className="text-caption text-fg-faint tabular">{count}</span>}
+            <ChevronDown
+              size={12}
+              className={cx("text-fg-muted transition-transform", folded && "-rotate-90")}
+            />
+          </button>
+        )}
         <span className="flex-1" />
         <div className="flex shrink-0 items-center gap-1.5">{action}</div>
       </div>
