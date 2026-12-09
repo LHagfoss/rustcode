@@ -3579,6 +3579,7 @@ dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
  "chrono",
+ "flate2",
  "futures-util",
  "hex",
  "if-addrs",

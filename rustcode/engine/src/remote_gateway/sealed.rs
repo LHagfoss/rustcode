@@ -17,17 +17,67 @@
 //! The key lives in `remote/sealed.json` (owner-only). A new key breaks every
 //! sealed pairing until the device pairs again, as a new TLS certificate does.
 
+use super::gateway::MAX_FRAME_BYTES;
 use super::noise::{self, KeyPair, PROLOGUE, PROTOCOL_NAME, Transport};
 use crate::daemon::private_files::{publish_private_json, read_private_json};
 use anyhow::{Context, Result};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use flate2::{Compression, read::DeflateDecoder, write::DeflateEncoder};
 use futures_util::{Sink, Stream};
 use serde::{Deserialize, Serialize};
+use std::io::{Read, Write};
 use std::path::Path;
 use std::pin::Pin;
 use std::task::{Context as TaskContext, Poll, ready};
-use tokio_tungstenite::tungstenite::{Error as WsError, Message};
+use tokio_tungstenite::tungstenite::{Error as WsError, Message, http::HeaderValue};
+
+/// HTTP upgrade header used to negotiate per-frame deflate compression.
+pub const COMPRESSION_HEADER: &str = "x-rustcode-compression";
+
+/// Token negotiated via [`COMPRESSION_HEADER`] for raw-deflate binary frames.
+pub const COMPRESSION_DEFLATE: &str = "deflate";
+
+const FRAME_TAG_DEFLATE: u8 = 0x01;
+const COMPRESS_THRESHOLD: usize = 256;
+
+/// Whether an upgrade header advertises [`COMPRESSION_DEFLATE`].
+pub fn offers_deflate(header: Option<&HeaderValue>) -> bool {
+    header
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| {
+            value
+                .split(',')
+                .any(|token| token.trim().eq_ignore_ascii_case(COMPRESSION_DEFLATE))
+        })
+}
+
+fn compress_text(text: &str) -> Option<Vec<u8>> {
+    if text.len() < COMPRESS_THRESHOLD {
+        return None;
+    }
+    let mut out = Vec::with_capacity(text.len() / 2 + 16);
+    out.push(FRAME_TAG_DEFLATE);
+    let mut encoder = DeflateEncoder::new(out, Compression::fast());
+    encoder.write_all(text.as_bytes()).ok()?;
+    let out = encoder.finish().ok()?;
+    (out.len() < text.len()).then_some(out)
+}
+
+fn decompress_text(bytes: &[u8], max_bytes: usize) -> Result<String, &'static str> {
+    let Some((&FRAME_TAG_DEFLATE, payload)) = bytes.split_first() else {
+        return Err("unexpected binary frame");
+    };
+    let mut decoder = DeflateDecoder::new(payload).take((max_bytes + 1) as u64);
+    let mut plain = Vec::with_capacity(payload.len().saturating_mul(3).min(max_bytes));
+    decoder
+        .read_to_end(&mut plain)
+        .map_err(|_| "a compressed frame could not be inflated")?;
+    if plain.len() > max_bytes {
+        return Err("a compressed frame exceeded the frame size limit");
+    }
+    String::from_utf8(plain).map_err(|_| "a compressed frame is not UTF-8")
+}
 
 /// The gateway's static key, as `remote/sealed.json` holds it.
 #[derive(Serialize, Deserialize)]
@@ -162,18 +212,25 @@ enum SealAnswerKind {
     Sealed,
 }
 
-/// A WebSocket that seals its text frames once [`Self::seal`] is called and
-/// passes them through before.
+/// A WebSocket that seals its text frames once [`Self::seal`] is called,
+/// optionally compresses unsealed text frames with raw deflate when
+/// negotiated at upgrade, and passes everything else through.
 pub struct Sealed<S> {
     inner: S,
     transport: Option<Transport>,
+    deflate: bool,
 }
 
 impl<S> Sealed<S> {
     pub fn plain(inner: S) -> Self {
+        Self::with_deflate(inner, false)
+    }
+
+    pub fn with_deflate(inner: S, deflate: bool) -> Self {
         Self {
             inner,
             transport: None,
+            deflate,
         }
     }
 
@@ -219,6 +276,11 @@ where
             (Some(_), Some(Ok(Message::Binary(_)))) => {
                 Some(Err(broken("a sealed connection carries no binary frames")))
             }
+            (None, Some(Ok(Message::Binary(bytes)))) if this.deflate => Some(
+                decompress_text(&bytes, MAX_FRAME_BYTES)
+                    .map(Message::text)
+                    .map_err(broken),
+            ),
             (_, next) => next,
         })
     }
@@ -246,6 +308,13 @@ where
             }
             (Some(_), Message::Binary(_)) => {
                 return Err(broken("a sealed connection carries no binary frames"));
+            }
+            (None, Message::Text(text)) if this.deflate => {
+                if let Some(compressed) = compress_text(text.as_str()) {
+                    Message::Binary(compressed.into())
+                } else {
+                    Message::Text(text)
+                }
             }
             (_, item) => item,
         };
@@ -358,5 +427,67 @@ mod tests {
         host.seal(host_transport);
         let opened = host.next().await.unwrap().unwrap();
         assert_eq!(opened, Message::text(r#"{"type":"authenticate"}"#));
+    }
+
+    #[tokio::test]
+    async fn deflate_compresses_large_text_frames_and_round_trips() {
+        let payload = serde_json::json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+                "sessionId": "session-1234567890",
+                "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {
+                        "type": "text",
+                        "text": "The quick brown fox jumps over the lazy dog. ".repeat(40),
+                    }
+                }
+            }
+        })
+        .to_string();
+
+        let captured = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink = futures_util::sink::unfold(
+            std::sync::Arc::clone(&captured),
+            |captured, message: Message| async move {
+                captured.lock().unwrap().push(message);
+                Ok::<_, WsError>(captured)
+            },
+        );
+        let mut sender = Sealed::with_deflate(Box::pin(sink), true);
+        sender.send(Message::text(payload.clone())).await.unwrap();
+        sender.send(Message::text(r#"{"ok":true}"#)).await.unwrap();
+
+        let frames = std::mem::take(&mut *captured.lock().unwrap());
+        assert_eq!(frames.len(), 2);
+        let Message::Binary(ref wire) = frames[0] else {
+            panic!("large frame should be sent compressed as binary");
+        };
+        assert_eq!(wire[0], FRAME_TAG_DEFLATE);
+        assert!(wire.len() * 2 < payload.len());
+        assert_eq!(frames[1], Message::text(r#"{"ok":true}"#));
+
+        let mut receiver = Sealed::with_deflate(
+            futures_util::stream::iter(frames.into_iter().map(Ok::<_, WsError>)),
+            true,
+        );
+        assert_eq!(
+            receiver.next().await.unwrap().unwrap(),
+            Message::text(payload)
+        );
+        assert_eq!(
+            receiver.next().await.unwrap().unwrap(),
+            Message::text(r#"{"ok":true}"#)
+        );
+    }
+
+    #[test]
+    fn decompress_rejects_oversized_and_unknown_tag_frames() {
+        assert!(decompress_text(&[0x02, 0x00], MAX_FRAME_BYTES).is_err());
+        let big = "a".repeat(2048);
+        let wire = compress_text(&big).unwrap();
+        assert!(decompress_text(&wire, 1024).is_err());
+        assert_eq!(decompress_text(&wire, 2048).unwrap(), big);
     }
 }

@@ -12,6 +12,7 @@ anyhow = "1.0.97"
 aws-lc-rs = "1"
 base64 = "0.22.1"
 chrono = { version = "0.4.39", default-features = false, features = ["clock", "serde", "std"] }
+flate2 = "1.0"
 futures-util = "0.3.32"
 hex = "0.4"
 # This computer's own interface addresses, for telling an overlay it is on from
