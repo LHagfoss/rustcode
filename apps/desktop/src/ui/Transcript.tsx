@@ -479,7 +479,11 @@ export function Transcript({
       // ended, the same row holds a green check for a moment instead of vanishing.
       let at = out.length;
       for (let i = out.length - 1; i >= 0; i--) {
-        if (out[i]!.item?.kind === "user") {
+        const item = out[i]!.item;
+        if (
+          (item?.kind === "user" && !item.steered) ||
+          (item?.kind === "notice" && item.turnStart === "woken")
+        ) {
           at = i + 1;
           break;
         }

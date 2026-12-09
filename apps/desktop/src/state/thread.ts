@@ -121,6 +121,7 @@ export type TranscriptItem =
       text: string;
       tone: "warning" | "error" | "info";
       resumable?: boolean;
+      turnStart?: "woken";
       /** A compaction that is running: the row shows a spinner until its card replaces it. */
       progress?: boolean;
       /** The row was caused by a setting and links to it (RustCode's auto-compaction). */
@@ -1005,7 +1006,13 @@ export function wakeTurn(state: ThreadState, now = Date.now()): ThreadState {
     queueHeld,
     items: [
       ...state.items,
-      { kind: "notice", id: localId("wake"), text: "Background task finished", tone: "info" },
+      {
+        kind: "notice",
+        id: localId("wake"),
+        text: "Background task finished",
+        tone: "info",
+        turnStart: "woken",
+      },
     ],
   };
 }
