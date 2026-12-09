@@ -1,3 +1,24 @@
+## [v1.67.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.67.0) - 2026-12-09
+
+### Features
+- Screenshots an agent takes with RustCode's tools on Claude Code now show inline in its reply. (#5009)
+- Finished delegates disappear from the sidebar’s nested rows and reappear when opened. (#5010)
+- Show live activity under the background task notice that started it. (#5012)
+- Use one Window transparency slider for panes, cards, and menus. (#5013)
+- Polished the Loops desktop layout to match the borderless design system, fixed Review counts and board timestamps, and added full `rc loops` CLI CRUD (`add`, `show`, `edit`, `list` filters, and `run --input`). (#5014)
+- Give nested delegate titles more room by removing their redundant sidebar arrow. (#5016)
+- Keep desktop chat notices compact and delegate durations visible when titles are long. (#5017)
+- Clearer icons for expand/collapse, rewind, stop, delegate tree, workflows and comments. (#5018)
+- The desktop app no longer keeps every opened thread's transcript in memory: idle threads beyond the 8 most recent are reloaded on demand, cutting the app's memory use after long sessions. (#5019)
+- Improved desktop sidebar responsiveness when hovering, switching threads, resizing, and expanding or collapsing sections. (#5025)
+- The default dark and light themes use a neutral, t3code-style palette: true-black dark, zinc light, a blue accent and plain inline code. (#5027)
+- Enable HTTP gzip and deflate response compression across all Rust clients to cut wire transfer bytes. (#5022)
+- Coalesce queued streaming ACP text and thought chunks on the remote relay to eliminate per-token JSON-RPC envelope overhead. (#5024)
+- Compress outside HTTP and web app responses with gzip when clients send Accept-Encoding: gzip. (#5026)
+- Fork threads on any harness (natively on Codex and ACP agents with `session/fork`, or via portable context handoff everywhere else, including from earlier turns), and make steering fall back to interrupt-and-restart on non-live harnesses without stranding messages when a turn finishes mid-steer. (#5029)
+- Smart UI views can render full self-contained HTML with semantic theme tokens, HTTPS CDNs, faster ResizeObserver sizing, click-to-zoom images, and zoomable enlarged view (#5028)
+- Thread info is compact: Delegates, Changes, Pull requests and Turns open as sub-screens, and the chat's plan card is tidier. (#5030)
+- Negotiate per-frame deflate compression over remote WebSocket connections between machines to reduce wire traffic by 70–85% on large JSON frames. (#5023)
 ## [v1.66.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.66.0) - 2026-12-09
 
 ### Features
