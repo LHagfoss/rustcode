@@ -354,16 +354,79 @@ async fn read(stream: &mut TcpStream) -> Option<Request> {
         too_large: false,
     })
 }
+const GZIP_THRESHOLD: usize = 256;
+
+fn accepts_gzip(headers: &HashMap<String, String>) -> bool {
+    headers.get("accept-encoding").is_some_and(|value| {
+        value.split(',').any(|entry| {
+            let mut parts = entry.split(';');
+            let Some(coding) = parts.next() else {
+                return false;
+            };
+            if !coding.trim().eq_ignore_ascii_case("gzip") {
+                return false;
+            }
+            !parts.any(|param| {
+                param.split_once('=').is_some_and(|(k, v)| {
+                    k.trim().eq_ignore_ascii_case("q") && v.trim().parse::<f32>().ok() == Some(0.0)
+                })
+            })
+        })
+    })
+}
+
+fn is_compressible_type(content_type: &str) -> bool {
+    let media = content_type
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    media.starts_with("text/")
+        || matches!(
+            media.as_str(),
+            "application/json"
+                | "application/javascript"
+                | "application/xml"
+                | "application/wasm"
+                | "image/svg+xml"
+        )
+}
+
+fn gzip_body(body: &[u8]) -> Option<Vec<u8>> {
+    use flate2::{Compression, write::GzEncoder};
+    use std::io::Write;
+    if body.len() < GZIP_THRESHOLD {
+        return None;
+    }
+    let mut encoder = GzEncoder::new(Vec::with_capacity(body.len() / 2 + 24), Compression::fast());
+    encoder.write_all(body).ok()?;
+    let compressed = encoder.finish().ok()?;
+    (compressed.len() < body.len()).then_some(compressed)
+}
+
 async fn respond(stream: &mut TcpStream, status: u16, value: Value, extra: &str) {
-    write_response(
+    respond_with_encoding(stream, status, value, extra, false).await;
+}
+
+async fn respond_with_encoding(
+    stream: &mut TcpStream,
+    status: u16,
+    value: Value,
+    extra: &str,
+    gzip: bool,
+) {
+    write_response_with_encoding(
         stream,
         status,
         "application/json",
-        &value.to_string(),
+        value.to_string(),
         extra,
+        gzip,
     )
     .await;
 }
+
 async fn write_response(
     stream: &mut TcpStream,
     status: u16,
@@ -371,18 +434,38 @@ async fn write_response(
     body: impl AsRef<[u8]>,
     extra: &str,
 ) {
-    let body = body.as_ref();
+    write_response_with_encoding(stream, status, content_type, body, extra, false).await;
+}
+
+async fn write_response_with_encoding(
+    stream: &mut TcpStream,
+    status: u16,
+    content_type: &str,
+    body: impl AsRef<[u8]>,
+    extra: &str,
+    gzip: bool,
+) {
+    let raw = body.as_ref();
+    let compressed = if gzip && is_compressible_type(content_type) {
+        gzip_body(raw)
+    } else {
+        None
+    };
+    let (wire, encoding) = match compressed.as_deref() {
+        Some(bytes) => (bytes, "Content-Encoding: gzip\r\nVary: Accept-Encoding\r\n"),
+        None => (raw, ""),
+    };
     let cache = if extra.contains("Cache-Control:") {
         ""
     } else {
         "Cache-Control: no-store\r\n"
     };
     let head = format!(
-        "HTTP/1.1 {status} Response\r\nContent-Type: {content_type}\r\n{cache}Connection: close\r\nContent-Length: {}\r\n{extra}\r\n",
-        body.len()
+        "HTTP/1.1 {status} Response\r\nContent-Type: {content_type}\r\n{cache}{encoding}Connection: close\r\nContent-Length: {}\r\n{extra}\r\n",
+        wire.len()
     );
     let mut response = head.into_bytes();
-    response.extend_from_slice(body);
+    response.extend_from_slice(wire);
     let _ = stream.write_all(&response).await;
 }
 
@@ -1329,7 +1412,14 @@ async fn serve(mut stream: TcpStream, server: Arc<Server>) -> Option<Upgrade> {
             json!({"error":"not_found"})
         }
     };
-    respond(&mut stream, status, result, &extra).await;
+    respond_with_encoding(
+        &mut stream,
+        status,
+        result,
+        &extra,
+        accepts_gzip(&req.headers),
+    )
+    .await;
     None
 }
 
@@ -1381,7 +1471,15 @@ async fn serve_app_file(stream: &mut TcpStream, server: &Server, req: &Request, 
             } else {
                 super::outside_web::app_headers(immutable)
             };
-            write_response(stream, 200, kind, bytes, &headers).await
+            write_response_with_encoding(
+                stream,
+                200,
+                kind,
+                bytes,
+                &headers,
+                accepts_gzip(&req.headers),
+            )
+            .await
         }
         None => respond(stream, 404, json!({"error":"not_found"}), "").await,
     }
@@ -1517,7 +1615,8 @@ async fn serve_app(
         ("GET", MACHINES_PATH) => match web_session(server, req) {
             Some(_) => {
                 let machines = super::outside_web::fleet_machines(&server.config).await;
-                respond(&mut stream, 200, machines, "").await;
+                respond_with_encoding(&mut stream, 200, machines, "", accepts_gzip(&req.headers))
+                    .await;
             }
             None => respond(&mut stream, 401, json!({"error":"login_required"}), "").await,
         },
@@ -1639,6 +1738,35 @@ mod tests {
         assert!(outside::authenticate_transport_at(&path, &token, true).is_some());
         outside::revoke_at(&path, &grant.id).unwrap();
         assert!(outside::authenticate_transport_at(&path, &token, true).is_none());
+    }
+
+    #[test]
+    fn gzip_negotiation_and_compression_shrink_text_responses() {
+        let mut headers = HashMap::new();
+        assert!(!accepts_gzip(&headers));
+        headers.insert("accept-encoding".into(), "br, gzip, deflate".into());
+        assert!(accepts_gzip(&headers));
+        headers.insert("accept-encoding".into(), "gzip;q=0, br".into());
+        assert!(!accepts_gzip(&headers));
+
+        assert!(is_compressible_type("application/json"));
+        assert!(is_compressible_type("text/javascript; charset=utf-8"));
+        assert!(is_compressible_type("image/svg+xml"));
+        assert!(!is_compressible_type("image/png"));
+        assert!(!is_compressible_type("font/woff2"));
+
+        assert!(gzip_body(b"short").is_none());
+        let body = json!({"result": "payload ".repeat(120)}).to_string();
+        let gz = gzip_body(body.as_bytes()).expect("large JSON should compress");
+        assert!(gz.len() * 2 < body.len());
+
+        let mut decoded = String::new();
+        std::io::Read::read_to_string(
+            &mut flate2::read::GzDecoder::new(gz.as_slice()),
+            &mut decoded,
+        )
+        .unwrap();
+        assert_eq!(decoded, body);
     }
 }
 
