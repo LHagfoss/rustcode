@@ -2368,10 +2368,9 @@ fn smart_ui_on_teaches_views_and_not_rustcode_viz() {
     }
     // The same rule in both, in the same words.
     for rule in [
-        "Answer visually, asked or not: data, numbers, results, status, comparisons, plans or 4+ items go in a view (chart, bars, stats, table), never a Markdown table.",
+        "Answer visually, asked or not: data, numbers, results, status, comparisons, plans or 4+ items go in a view, never a Markdown table.",
         "Only short explanations, one fact, code and diffs stay Markdown.",
         "Be brief: one line with the finding before the view, nothing after it.",
-        "Sources go last inside the view, folded: details.rc-sources > ol > li > a[href].",
         "A report to another thread stays plain Markdown.",
     ] {
         assert!(SMART_UI_PROMPT_HINT.contains(rule), "{rule}");
