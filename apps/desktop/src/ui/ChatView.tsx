@@ -5,7 +5,6 @@ import { BrowserGrantChip } from "./BrowserGrantChip";
 // approval cards — and the right panel docked beside it (ui/RightPanel.tsx). A
 // new thread centres the composer.
 
-import { Popover } from "radix-ui";
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { displayPath, projectName } from "../acp/types";
 import { darkenOverlay, useBanner } from "../lib/banner";
@@ -29,6 +28,7 @@ import {
   seeFailure,
   setThreadStatus,
   shortcutFor,
+  showPanel,
   statusOf,
   useApp,
   useMachineOfThread,
@@ -46,26 +46,19 @@ import { OriginChip } from "./Branches";
 import { NewThreadLight, ThreadLight } from "./ChatLight";
 import { Composer } from "./Composer";
 import { DelegateStatusPanel } from "./DelegateStatus";
-import {
-  CircleAlert,
-  CircleCheck,
-  CircleDashed,
-  CircleDot,
-  ListChecks,
-  type LucideIcon,
-  PanelRight,
-} from "./icons";
+import { CircleCheck, CircleDashed, ListChecks, type LucideIcon, PanelRight } from "./icons";
 import { JobRunBar, useJobRun } from "./JobRunBar";
 import { LinkedThreads } from "./Links";
 import { MachineConnectionNotice } from "./MachineConnectionNotice";
 import { HEADER_HEIGHT, MainHeader } from "./MainHeader";
 import { NewThreadBanner } from "./NewThreadBanner";
 import { boundTips } from "./newThreadTips";
+import { FOLDED_EVENT, readFolded, writeFolded } from "./overview";
 import { PANEL_TOGGLE_LABEL, PanelToggle } from "./PanelToggle";
 import { ProjectMark } from "./ProjectMark";
 import { ProjectPicker, useMoveBlockedReason } from "./ProjectPicker";
 import { FIRST_ROW_PAD } from "./panelSlot";
-import { Callout, cx, Kbd, Pill, Skeleton, Spinner, surfaceCollisionPadding, Tooltip } from "./primitives";
+import { Callout, cx, Kbd, Pill, Skeleton, Spinner, Tooltip } from "./primitives";
 import { RemoteThreadIndicator } from "./RemoteThreadIndicator";
 import { RollingNumber } from "./RollingNumber";
 import { useThreadStatus } from "./Status";
@@ -85,61 +78,26 @@ const ResolvedApprovalBar = lazy(() =>
 function PlanButton({ thread }: { thread: ThreadState }) {
   if (!thread.plan.length) return null;
   const done = thread.plan.filter((p) => p.status === "completed").length;
+  const openTodos = () => {
+    const folded = readFolded();
+    if (folded.includes("todos")) writeFolded(folded.filter((section) => section !== "todos"));
+    showPanel("details");
+    window.dispatchEvent(new Event(FOLDED_EVENT));
+  };
   return (
-    <Popover.Root>
-      <Popover.Trigger asChild>
-        <button
-          type="button"
-          className="flex h-7 items-center gap-1.5 rounded-full bg-fill-subtle px-2 font-medium text-callout text-fg-muted hover:bg-fill data-[state=open]:bg-fill-strong"
-        >
-          <ListChecks size={13} />
-          <span className="flex items-center gap-0.5 tabular">
-            <RollingNumber value={done} />
-            <span className="text-fg-faint">/</span>
-            <RollingNumber value={thread.plan.length} />
-          </span>
-        </button>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content
-          align="end"
-          sideOffset={6}
-          collisionPadding={surfaceCollisionPadding}
-          className="elevated z-40 max-h-[var(--radix-popover-content-available-height,80vh)] w-[min(380px,var(--radix-popover-content-available-width,calc(100vw-16px)))] overflow-y-auto p-3 rc-in"
-        >
-          <div className="mb-1 flex items-baseline justify-between px-1">
-            <span className="font-semibold text-body">Plan</span>
-            <span className="text-callout text-fg-muted">
-              {done} of {thread.plan.length} done
-            </span>
-          </div>
-          <p className="mb-2 px-1 text-caption text-fg-faint">As the agent marked each step.</p>
-          <ol className="flex flex-col">
-            {thread.plan.map((entry, i) => (
-              <li key={i} className="flex items-start gap-2 rounded-md px-2 py-[7px]">
-                {entry.status === "completed" ? (
-                  <CircleCheck size={14} className="mt-px shrink-0 text-success" />
-                ) : entry.status === "in_progress" ? (
-                  <CircleDot size={14} className="mt-px shrink-0 text-accent" />
-                ) : entry.status === "blocked" ? (
-                  <CircleAlert size={14} className="mt-px shrink-0 text-warning" />
-                ) : (
-                  <CircleDashed size={14} className="mt-px shrink-0 text-fg-faint" />
-                )}
-                <span className="min-w-0">
-                  <span className={cx("block text-body", entry.status === "completed" && "text-fg-muted")}>
-                    {entry.content}
-                  </span>
-                  {entry.status === "blocked" && entry.blockedReason && (
-                    <span className="block text-caption text-fg-muted">{entry.blockedReason}</span>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+    <button
+      type="button"
+      aria-label={`Show to-dos (${done} of ${thread.plan.length} done)`}
+      onClick={openTodos}
+      className="flex h-7 items-center gap-1.5 rounded-full bg-fill-subtle px-2 font-medium text-callout text-fg-muted hover:bg-fill"
+    >
+      <ListChecks size={13} />
+      <span className="flex items-center gap-0.5 tabular">
+        <RollingNumber value={done} />
+        <span className="text-fg-faint">/</span>
+        <RollingNumber value={thread.plan.length} />
+      </span>
+    </button>
   );
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { autoCompactThresholdFor } from "../../state/autoCompactRun";
 import { openSettings, showPanel, submit, useApp } from "../../state/store";
 import { relativeAge } from "../../state/threadFormat";
@@ -74,13 +74,16 @@ function StatGrid({ stats, quiet }: { stats: readonly Stat[]; quiet?: boolean })
   );
 }
 
-function useFolded() {
+function useFolded(onReveal: () => void) {
   const [folded, setFolded] = useState<OverviewSection[]>(readFolded);
   useEffect(() => {
-    const reread = () => setFolded(readFolded());
+    const reread = () => {
+      setFolded(readFolded());
+      onReveal();
+    };
     window.addEventListener(FOLDED_EVENT, reread);
     return () => window.removeEventListener(FOLDED_EVENT, reread);
-  }, []);
+  }, [onReveal]);
   const toggle = (section: OverviewSection) =>
     setFolded((current) => {
       const next = toggleFolded(current, section);
@@ -97,8 +100,9 @@ function useFolded() {
  * as a screen of its own in the panel, its title the way back.
  */
 export function ThreadInfoBody({ info }: { info: ThreadInfo }) {
-  const { isFolded, toggle } = useFolded();
   const [open, setOpen] = useState<SubScreen | null>(null);
+  const showOverview = useCallback(() => setOpen(null), []);
+  const { isFolded, toggle } = useFolded(showOverview);
   const pulls = useBranchPulls(info.host, info.repo, info.branch, info.pullsOn);
   const rows = subScreenRows({
     delegates: info.delegates,
