@@ -1,4 +1,4 @@
-// design-lint: allow-file (sandboxed Smart UI chart palette and theme fallbacks, not app chrome)
+/** design-lint: allow-file (sandboxed Smart UI chart palette and theme fallbacks, not app chrome) */
 
 export type ThemeMode = "light" | "dark";
 
