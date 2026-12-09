@@ -9,7 +9,7 @@ import { cx } from "./primitives";
  * travel past its last row.
  */
 /** When a fold settles even if no `transitionend` arrives (a hidden parent, a toggle mid-frame). */
-const FOLD_SETTLE_MS = 400;
+const FOLD_SETTLE_MS = 260;
 
 export function Fold({
   open,
@@ -26,9 +26,7 @@ export function Fold({
   useEffect(() => {
     if (open) {
       setMounted(true);
-      let frame = requestAnimationFrame(() => {
-        frame = requestAnimationFrame(() => setShown(true));
-      });
+      const frame = requestAnimationFrame(() => setShown(true));
       return () => cancelAnimationFrame(frame);
     }
     setStill(false);
@@ -47,7 +45,7 @@ export function Fold({
     <div
       data-fold={shown ? "open" : "closed"}
       className={cx(
-        "grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows,opacity] duration-250 ease-snappy",
+        "grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows,opacity] duration-200 ease-snappy",
         clipped && "overflow-hidden",
       )}
       style={{ gridTemplateRows: shown ? "1fr" : "0fr", opacity: shown ? 1 : 0 }}
@@ -59,8 +57,8 @@ export function Fold({
     >
       <div
         className={cx(
-          "min-h-0 min-w-0 transition-transform duration-250 ease-snappy motion-reduce:transform-none",
-          !shown && "-translate-y-1.5",
+          "min-h-0 min-w-0 transition-transform duration-200 ease-snappy motion-reduce:transform-none",
+          !shown && "-translate-y-1",
           clipped && "overflow-hidden",
           className,
         )}

@@ -161,29 +161,39 @@ export interface WaitingIdsRead {
  * thread that handed work out is not lost among the idle ones. The links are grouped by the thread
  * that handed them out, so a long book costs one pass rather than one per thread.
  */
-export function waitingIds(read: WaitingIdsRead): Set<string> {
+export function waitingMap(read: WaitingIdsRead): Map<string, Waiting> {
   const byParent = new Map<string, Link[]>();
   for (const link of read.links) {
     const list = byParent.get(link.orchestrator);
     if (list) list.push(link);
     else byParent.set(link.orchestrator, [link]);
   }
-  const waiting = new Set<string>();
+  const waiting = new Map<string, Waiting>();
   for (const id of read.ids) {
     if (read.running.has(id)) continue;
-    const links = byParent.get(id) ?? [];
-    const live = links.some((link) => linkOwes(link, read));
-    if (live || (read.parked.get(id) ?? 0) > 0) waiting.add(id);
+    const links = (byParent.get(id) ?? []).filter((link) => linkOwes(link, read));
+    const threads = linkThreads(
+      links,
+      links.map((link) => read.state(link)),
+    );
+    const commands = read.parked.get(id) ?? 0;
+    if (threads.length || commands) {
+      waiting.set(id, { links: threads.map((thread) => thread.link), commands });
+    }
   }
   return waiting;
 }
 
+export function waitingIds(read: WaitingIdsRead): Set<string> {
+  return new Set(waitingMap(read).keys());
+}
+
 /**
- * {@link waitingIds} over the whole app, read once for the list rather than once per row: the
+ * {@link waitingMap} over the whole app, read once for the list rather than once per row: the
  * turns that run and the commands parked on are read as strings, so a streamed chunk changes
- * neither and the set keeps its identity.
+ * neither and the map keeps its identity.
  */
-export function useWaitingIds(ids: readonly string[]): ReadonlySet<string> {
+export function useWaitingMap(ids: readonly string[]): ReadonlyMap<string, Waiting> {
   const turns = useApp((s) =>
     Object.keys(s.threads)
       .filter((id) => isRunning(s.threads[id]!))
@@ -199,7 +209,6 @@ export function useWaitingIds(ids: readonly string[]): ReadonlySet<string> {
     s.sessions.flatMap((row) => (row.waitingCommands ? [`${row.id}:${row.waitingCommands}`] : [])).join(" "),
   );
   const links = useApp((s) => s.links.links);
-  // The links' shown states, so a delegate that starts, asks or finishes redraws this set.
   const shown = useApp((s) => links.map((link) => stateOf(s, link)).join(" "));
   const states = useMemo(() => statesOf(links, shown), [links, shown]);
   return useMemo(() => {
@@ -209,7 +218,7 @@ export function useWaitingIds(ids: readonly string[]): ReadonlySet<string> {
       const at = row.indexOf(":");
       counts.set(row.slice(0, at), Number(row.slice(at + 1)));
     }
-    return waitingIds({
+    return waitingMap({
       ids,
       running,
       parked: counts,
@@ -219,4 +228,12 @@ export function useWaitingIds(ids: readonly string[]): ReadonlySet<string> {
       quietBelow: subtreeQuietBelow,
     });
   }, [ids, running, parked, listed, links, states]);
+}
+
+/**
+ * {@link waitingIds} over the whole app, read once for the list rather than once per row.
+ */
+export function useWaitingIds(ids: readonly string[]): ReadonlySet<string> {
+  const map = useWaitingMap(ids);
+  return useMemo(() => new Set(map.keys()), [map]);
 }

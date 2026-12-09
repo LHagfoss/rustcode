@@ -57,7 +57,7 @@ function NavRow({
       aria-current={current ? "page" : undefined}
       data-sidebar-current={current ? "" : undefined}
       data-sidebar-hover=""
-      className={cx(NAV_ROW, current ? "text-fg" : "active:bg-fill-strong")}
+      className={cx(NAV_ROW, current ? "text-fg" : "transition-none hover:bg-fill active:bg-fill-strong")}
       onClick={onClick}
     >
       <span className={SIDEBAR_MARK_COLUMN}>{children}</span>
