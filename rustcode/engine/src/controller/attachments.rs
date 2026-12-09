@@ -180,9 +180,18 @@ pub fn read_thread_image_chunk(
     let home = crate::home::home_dir();
     // Where the thread's harness saves its own output (Antigravity's session folder).
     if let (Some(record), Some(home)) = (crate::harness::store::load(session_id), &home) {
-        roots.extend(record.native_session_id.and_then(|native| {
-            crate::harness::native_artifact_dir(&record.harness, &native, home)
-        }));
+        if let Some(native) = record.native_session_id {
+            roots.extend(crate::harness::native_artifact_dir(
+                &record.harness,
+                &native,
+                home,
+            ));
+            roots.extend(claude_tool_results_dir(
+                &record.harness,
+                &native,
+                Path::new(path_or_uri.strip_prefix("file://").unwrap_or(path_or_uri)),
+            ));
+        }
     }
     let scratch = scratch_roots();
     let path = match thread_image_in(path_or_uri, &roots, &scratch, home.as_deref(), outside) {
@@ -218,6 +227,25 @@ fn checkouts_in_porcelain(porcelain: &str) -> Vec<PathBuf> {
         .filter_map(|line| line.strip_prefix("worktree "))
         .map(PathBuf::from)
         .collect()
+}
+
+/// The folder Claude Code saved `path` in when it is this session's own tool
+/// output, `<config>/projects/<project>/<session>/tool-results/`: an MCP image
+/// result such as `computer_screenshot` lands there, and that file is the only
+/// path the agent gets to name in its reply. The config folder (`~/.claude` or
+/// an account's `CLAUDE_CONFIG_DIR`) and the project slug vary, so the folder
+/// is recognised by its shape and the session id rather than built.
+fn claude_tool_results_dir(harness: &str, native_session_id: &str, path: &Path) -> Option<PathBuf> {
+    if harness != "claude-code" || native_session_id.is_empty() || !path.is_absolute() {
+        return None;
+    }
+    let dir = fs::canonicalize(path).ok()?.parent()?.to_path_buf();
+    let mut names = dir.ancestors().map(Path::file_name);
+    let shaped = names.next()?? == "tool-results"
+        && names.next()?? == native_session_id
+        && names.next()?.is_some()
+        && names.next()?? == "projects";
+    shaped.then_some(dir)
 }
 
 /// The OS scratch folders a thread's pictures may also be in.
@@ -597,6 +625,43 @@ mod tests {
         .unwrap();
         assert_eq!(resolved, approved.canonicalize().unwrap());
         assert!(read_chunk(&resolved, 1, true).unwrap().done);
+    }
+
+    #[test]
+    fn serves_claude_codes_tool_results_only_for_its_own_session() {
+        let config = tempfile::tempdir().expect("tempdir");
+        let results = config
+            .path()
+            .join("projects/-home-me-app/0a1b-2c3d/tool-results");
+        fs::create_dir_all(&results).expect("results folder");
+        let blob = results.join("mcp-rustcode-blob-1.png");
+        fs::write(&blob, PNG).expect("blob");
+        let dir = claude_tool_results_dir("claude-code", "0a1b-2c3d", &blob);
+        assert_eq!(dir, Some(fs::canonicalize(&results).expect("canonical")));
+        let roots: Vec<PathBuf> = dir.into_iter().collect();
+        let blob_path = blob.to_str().expect("utf-8");
+        assert!(thread_image_in(blob_path, &roots, &[], None, false).is_ok());
+        assert_eq!(
+            claude_tool_results_dir("claude-code", "another-session", &blob),
+            None
+        );
+        assert_eq!(claude_tool_results_dir("codex", "0a1b-2c3d", &blob), None);
+        assert_eq!(claude_tool_results_dir("claude-code", "", &blob), None);
+        let stray = config
+            .path()
+            .join("projects/-home-me-app/0a1b-2c3d/shot.png");
+        fs::write(&stray, PNG).expect("stray");
+        assert_eq!(
+            claude_tool_results_dir("claude-code", "0a1b-2c3d", &stray),
+            None
+        );
+        let lookalike = config.path().join("notes/x/0a1b-2c3d/tool-results");
+        fs::create_dir_all(&lookalike).expect("lookalike folder");
+        fs::write(lookalike.join("x.png"), PNG).expect("lookalike");
+        assert_eq!(
+            claude_tool_results_dir("claude-code", "0a1b-2c3d", &lookalike.join("x.png")),
+            None
+        );
     }
 
     #[test]
