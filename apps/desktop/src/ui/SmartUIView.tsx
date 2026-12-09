@@ -4,7 +4,7 @@
 // docs/smart-ui.md for the format, limits and security model.
 
 import { Dialog } from "radix-ui";
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { JsonObject } from "../acp/jsonrpc";
 import { isTauri } from "../acp/transport";
 import { KEYBOARD_NAV, TAB_FOCUS_EVENT, tabMovesFocus } from "../lib/focusModality";
@@ -52,17 +52,53 @@ import { expandShorthand } from "../smartui/shorthand";
 import { appendToComposer } from "../state/composerInsert";
 import { sendFromView, setSmartUi, toast, useApp } from "../state/store";
 import { connectionForThread } from "../state/threadMachines";
-import { Check, Code, Copy, Square, X } from "./icons";
+import { Check, Code, Copy, Minus, Plus, Square, X } from "./icons";
 import { Download, Maximize2, Play } from "./iconsExtra";
+import { type LightboxImage, openLightbox } from "./Lightbox";
 import { CodeBlock } from "./Markdown";
 import { copyText, cx, Pill, Tooltip } from "./primitives";
 
 const LOAD_TIMEOUT = 5000;
-const BUSY_TIMEOUT = 3000;
+const BUSY_TIMEOUT = 3500;
 const WATCH_EVERY = 500;
-const HIDDEN_TIMEOUT = 30_000;
+const HIDDEN_TIMEOUT = 120_000;
 /** A view starts this far before it scrolls into sight, so it is drawn when it arrives. */
 const SEEN_MARGIN = "200px";
+
+function isLightboxImageSrc(src: unknown): src is string {
+  if (typeof src !== "string") return false;
+  if (/^https?:\/\//i.test(src)) return true;
+  if (!/^data:/i.test(src)) return false;
+  const end = src.search(/[;,]/);
+  if (end < 0) return false;
+  const mime = src.slice(5, end).trim().toLowerCase();
+  return mime.startsWith("image/") || mime === "";
+}
+
+function parseOpenImages(data: Record<string, unknown>): { images: LightboxImage[]; index: number } | null {
+  if (!isLightboxImageSrc(data.src)) return null;
+  const clicked: LightboxImage = {
+    src: data.src,
+    alt: typeof data.alt === "string" ? data.alt.trim().slice(0, 200) || "Image" : "Image",
+  };
+  const gallery: LightboxImage[] = [];
+  let at = -1;
+  if (Array.isArray(data.images)) {
+    data.images.forEach((entry, position) => {
+      if (!entry || typeof entry !== "object") return;
+      const item = entry as Record<string, unknown>;
+      if (!isLightboxImageSrc(item.src)) return;
+      if (position === data.index) at = gallery.length;
+      gallery.push({
+        src: item.src,
+        alt: typeof item.alt === "string" ? item.alt.trim().slice(0, 200) || "Image" : "Image",
+      });
+    });
+  }
+  return at >= 0 && gallery[at]?.src === clicked.src
+    ? { images: gallery, index: at }
+    : { images: [clicked], index: 0 };
+}
 
 function currentTheme() {
   // The app's fonts on every platform, macOS included: a theme that sets one is
@@ -134,6 +170,7 @@ export function SmartUIView({
   streaming,
   threadId,
   enlarged = false,
+  onUnhandledEscape,
 }: {
   source: string;
   complete: boolean;
@@ -142,6 +179,8 @@ export function SmartUIView({
   threadId?: string;
   /** Drawn in the wide dialog: its own height and stop state, and no Enlarge button. */
   enlarged?: boolean;
+  /** Called when the user presses Escape inside the frame and the page does not consume it. */
+  onUnhandledEscape?: () => void;
 }) {
   const enabled = useApp((s) => s.smartUi);
   // The dialog lays the view out wider, so it keeps a height of its own.
@@ -210,15 +249,13 @@ export function SmartUIView({
   const attempt = useRef(0);
   const starting = useRef(false);
   const instance = useRef(frameToken());
-  const problem = complete ? blockProblem(source) : null;
-  const title = blockTitle(source);
+  const problem = useMemo(() => (complete ? blockProblem(source) : null), [complete, source]);
+  const title = useMemo(() => blockTitle(source), [source]);
   const haltKey = `${enlarged ? "wide\n" : ""}${threadId ?? ""}\n${source}`;
   const halt = complete ? haltOf(haltKey) : undefined;
   const runnable = enabled && complete && !problem;
-  // A view whose fence is still open, being read now: it is drawn as it arrives.
-  // One that names the chart library is not: a preview runs no script, so its
-  // canvases would be empty boxes, and the chart is the content (see `previewable`).
-  const streamable = enabled && !complete && streaming && source.trim().length > 0 && previewable(source);
+  const canPreview = useMemo(() => previewable(source), [source]);
+  const streamable = enabled && !complete && streaming && source.trim().length > 0 && canPreview;
   const latest = useRef(source);
   const pump = useRef<StreamPump | null>(null);
   // A preview that could not start waits for the finished view instead of retrying on every byte.
@@ -372,13 +409,13 @@ export function SmartUIView({
     if (page?.stream) pump.current?.push(closeOpenTags(expandShorthand(source)));
   }, [source, page]);
 
-  // The fence closed: the finished page replaces the preview, and its script runs once.
   useEffect(() => {
-    if (page?.stream && (complete || !streaming)) {
-      latest.current = source;
-      tearDown();
-    }
-  }, [complete, streaming, page, source, tearDown]);
+    if (!page?.stream || (!complete && streaming)) return;
+    latest.current = source;
+    pump.current = null;
+    if (runnable && inView && !halt) void run();
+    else tearDown();
+  }, [complete, streaming, page, source, runnable, inView, halt, run, tearDown]);
 
   // Smart UI turned off: nothing draws the frame, so its watchdog must not call it a failure.
   useEffect(() => {
@@ -393,8 +430,7 @@ export function SmartUIView({
     [],
   );
 
-  // Messages from the page: only from this frame, with this frame's token.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!page) return;
     const gate = new SendGate();
     const links = new SendGate(1000);
@@ -516,6 +552,19 @@ export function SmartUIView({
           if (text) void copyText(text);
           break;
         }
+        case "open-image": {
+          const gesture =
+            (navigator.userActivation ? navigator.userActivation.isActive : true) &&
+            document.activeElement === frame.current;
+          if (!gesture) return;
+          const parsed = parseOpenImages(data);
+          if (parsed) openLightbox(parsed.images, parsed.index);
+          break;
+        }
+        case "escape": {
+          if (document.activeElement === frame.current) onUnhandledEscape?.();
+          break;
+        }
         case "focus-modality":
           document.documentElement.toggleAttribute(KEYBOARD_NAV, data.keyboard === true);
           break;
@@ -555,7 +604,7 @@ export function SmartUIView({
       if (liveFeed.current === feed) liveFeed.current = null;
       unTheme();
     };
-  }, [page, threadId, heightKey, haltWith, sizeGate]);
+  }, [page, threadId, heightKey, haltWith, sizeGate, onUnhandledEscape]);
 
   useEffect(() => {
     liveFeed.current?.setActive(liveActive, Date.now());
@@ -583,7 +632,8 @@ export function SmartUIView({
           <iframe
             ref={frame}
             title={title}
-            sandbox="allow-scripts"
+            sandbox="allow-scripts allow-forms"
+            allow="fullscreen"
             referrerPolicy="no-referrer"
             onFocus={syncFrameFocusModality}
             onLoad={syncFrameFocusModality}
@@ -620,7 +670,8 @@ export function SmartUIView({
         <iframe
           ref={frame}
           title={title}
-          sandbox="allow-scripts"
+          sandbox="allow-scripts allow-forms"
+          allow="fullscreen"
           referrerPolicy="no-referrer"
           onFocus={syncFrameFocusModality}
           onLoad={syncFrameFocusModality}
@@ -705,6 +756,7 @@ function EnlargedView({
   threadId?: string;
   onClose: () => void;
 }) {
+  const [zoom, setZoom] = useState(1);
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
@@ -712,10 +764,38 @@ function EnlargedView({
         <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-6">
           <Dialog.Content
             aria-describedby={undefined}
-            className="elevated pointer-events-auto flex max-h-full w-[min(1100px,100%)] flex-col overflow-hidden"
+            className="elevated pointer-events-auto flex max-h-full w-[min(1176px,100%)] flex-col overflow-hidden"
           >
             <div className="flex items-center gap-2 px-5 pt-4 pb-2">
               <Dialog.Title className="min-w-0 flex-1 truncate font-semibold text-body">{title}</Dialog.Title>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  aria-label="Zoom out"
+                  disabled={zoom <= 0.5}
+                  onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))}
+                  className="flex size-7 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
+                >
+                  <Minus size={13} />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Reset zoom"
+                  onClick={() => setZoom(1)}
+                  className="min-w-[44px] rounded-md px-1.5 py-1 text-caption tabular-nums text-fg-muted hover:bg-fill hover:text-fg"
+                >
+                  {Math.round(zoom * 100)}%
+                </button>
+                <button
+                  type="button"
+                  aria-label="Zoom in"
+                  disabled={zoom >= 2}
+                  onClick={() => setZoom((z) => Math.min(2, z + 0.25))}
+                  className="flex size-7 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
+                >
+                  <Plus size={13} />
+                </button>
+              </div>
               <Dialog.Close asChild>
                 <button
                   type="button"
@@ -726,8 +806,17 @@ function EnlargedView({
                 </button>
               </Dialog.Close>
             </div>
-            <div className="min-h-0 overflow-y-auto px-5 pb-5">
-              <SmartUIView source={source} complete streaming={false} threadId={threadId} enlarged />
+            <div className="min-h-0 overflow-y-auto overscroll-contain px-5 pb-5">
+              <div style={{ zoom }}>
+                <SmartUIView
+                  source={source}
+                  complete
+                  streaming={false}
+                  threadId={threadId}
+                  enlarged
+                  onUnhandledEscape={onClose}
+                />
+              </div>
             </div>
           </Dialog.Content>
         </div>

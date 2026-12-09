@@ -11,11 +11,11 @@ use std::sync::Mutex;
 use tauri::http::{Request, Response};
 
 /// The page's policy; the page repeats it in a meta tag.
-pub const PAGE_CSP: &str = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'";
+pub const PAGE_CSP: &str = "default-src 'none'; script-src 'unsafe-inline' https: blob:; style-src 'unsafe-inline' https: blob:; img-src data: blob: https:; font-src data: https:; media-src data: blob: https:; connect-src 'none'; frame-src 'none'; worker-src blob:; object-src 'none'; form-action 'none'; base-uri 'none'";
 
-/// A block is at most 64 KB; Chart.js and the runtime add about 220 KB.
-const MAX_PAGE_BYTES: usize = 1024 * 1024;
-const MAX_PAGES: usize = 16;
+/// A block is at most 512 KB; Chart.js, inlined media, and the runtime add extra headroom.
+const MAX_PAGE_BYTES: usize = 4 * 1024 * 1024;
+const MAX_PAGES: usize = 64;
 
 #[derive(Default)]
 pub struct SmartUiPages {

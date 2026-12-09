@@ -5,97 +5,25 @@
 // with the engine's `smart-ui` skill (docs/smart-ui.md, "Runtime").
 
 import { GITHUB_REF_URL } from "../lib/links";
+import {
+  CONTAINED_SCROLL_INTO_VIEW,
+  ESCAPE_FORWARD_SCRIPT,
+  HTML_BASE_CSS,
+  injectHtmlDocument,
+  isFullHtmlDocument,
+  OPEN_IMAGE_SCRIPT,
+} from "./bootstrap";
 import { KIT_SCRIPT } from "./kit";
 import { LIVE_RUNTIME } from "./live";
 import { stripEmptyTags } from "./parse";
 import { expandShorthand } from "./shorthand";
+import { type PageTheme, pageTheme, type ThemeMode, varsCss } from "./theme";
+
+export { type PageTheme, pageTheme, type ThemeMode, varsCss };
 
 export const PAGE_CSP =
-  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; " +
-  "connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'";
-
-export type ThemeMode = "light" | "dark";
-
-/**
- * The series ramp after the first colour, which is the app's accent (below): fixed
- * hues tuned to the mode, so a chart stays legible whatever the accent is.
- */
-const SERIES: Record<ThemeMode, string[]> = {
-  light: ["#007aff", "#ff9500", "#34c759", "#ff3b30", "#af52de", "#30b0c7", "#ffcc00", "#ff2d55"],
-  dark: ["#0a84ff", "#ff9f0a", "#30d158", "#ff453a", "#bf5af2", "#40c8e0", "#ffd60a", "#ff375f"],
-};
-
-/** A colour a canvas can parse: the accent leads the ramp, when the theme sets a plain hex. */
-const HEX = /^#[0-9a-f]{3,8}$/i;
-
-export interface PageTheme {
-  mode: ThemeMode;
-  vars: Record<string, string>;
-}
-
-/** The faces a page falls back to when it is drawn without the app's own (`fonts` below). */
-const MAC_FONTS = {
-  sans: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif',
-  mono: '"SF Mono", ui-monospace, Menlo, monospace',
-};
-
-/**
- * The page's variables from the app's tokens (`index.css`), read through `token`. `fonts` are the
- * app's own `--font-sans` / `--font-mono`, which follow the platform (docs/design.md › Platforms).
- */
-export function pageTheme(
-  mode: ThemeMode,
-  token: (name: string) => string,
-  fonts: { sans?: string; mono?: string } = {},
-): PageTheme {
-  const vars: Record<string, string> = {
-    "--rc-text": token("--rc-text"),
-    "--rc-knob": token("--rc-knob") || "#ffffff",
-    "--rc-knob-fg": token("--rc-knob-fg") || "#171717",
-    "--rc-bg": token("--rc-bg"),
-    "--rc-muted": token("--rc-text-muted"),
-    "--rc-faint": token("--rc-text-faint"),
-    "--rc-accent": token("--rc-accent"),
-    "--rc-accent-text": token("--rc-accent-text"),
-    "--rc-surface": token("--rc-surface"),
-    "--rc-separator": token("--rc-border"),
-    "--rc-danger": token("--rc-danger"),
-    "--rc-success": token("--rc-success"),
-    "--rc-warning": token("--rc-warning"),
-    "--rc-font": fonts.sans || MAC_FONTS.sans,
-    "--rc-mono": fonts.mono || MAC_FONTS.mono,
-    // The app's own radius and type scale, so a view matches the chrome around it
-    // (docs/themes.md, docs/design.md). A view with nothing else still reads.
-    "--rc-radius": token("--rc-radius-md") || "10px",
-    "--rc-radius-sm": token("--rc-radius-sm") || "8px",
-    "--rc-radius-xs": token("--rc-radius-xs") || "6px",
-    "--rc-radius-pill": token("--radius-full") || "999px",
-    "--rc-text-size": token("--text-callout") || "13px",
-    "--rc-text-size-sm": token("--text-sub") || "12px",
-    "--rc-text-size-xs": token("--text-caption") || "11px",
-    "--rc-text-size-title": token("--text-title3") || "16px",
-    "--rc-text-size-value": token("--text-title") || "23px",
-  };
-  const accent = token("--rc-accent");
-  const ramp = SERIES[mode];
-  const series = [HEX.test(accent) ? accent : ramp[0]!, ...ramp.slice(1)];
-  series.forEach((c, i) => {
-    vars[`--rc-series-${i + 1}`] = c;
-  });
-  return { mode, vars };
-}
-
-/** Only plain custom-property values go into the page's stylesheet. */
-function safeValue(value: string): string {
-  return value.replace(/[;{}<>\\]/g, "");
-}
-
-export function varsCss(theme: PageTheme): string {
-  const body = Object.entries(theme.vars)
-    .map(([k, v]) => `${k}: ${safeValue(v)};`)
-    .join(" ");
-  return `:root { color-scheme: ${theme.mode}; ${body} }`;
-}
+  "default-src 'none'; script-src 'unsafe-inline' https: blob:; style-src 'unsafe-inline' https: blob:; img-src data: blob: https:; font-src data: https:; media-src data: blob: https:; " +
+  "connect-src 'none'; frame-src 'none'; worker-src blob:; object-src 'none'; form-action 'none'; base-uri 'none'";
 
 export const BASE_CSS = `
 /* Nothing in the page scrolls by itself: the document never does, and the body takes its
@@ -704,17 +632,20 @@ export function runtimeScript(token: string, theme: PageTheme): string {
   // hover overlay (a tip, a bar's label) is placed out of it, so revealing one never
   // changes the size the app reserves (issue 3304).
   const contentHeight = () => {
-    const root = document.getElementById("rc-root") || document.body;
-    const style = getComputedStyle(root);
-    const body = getComputedStyle(document.body);
-    return root.getBoundingClientRect().height +
-      (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0) +
-      (parseFloat(body.paddingTop) || 0) + (parseFloat(body.paddingBottom) || 0);
+    const root = document.getElementById("rc-root");
+    if (root) {
+      const style = getComputedStyle(root);
+      const body = getComputedStyle(document.body);
+      return root.getBoundingClientRect().height +
+        (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0) +
+        (parseFloat(body.paddingTop) || 0) + (parseFloat(body.paddingBottom) || 0);
+    }
+    const doc = document.documentElement;
+    return Math.ceil(doc.scrollHeight > doc.clientHeight ? doc.scrollHeight : doc.getBoundingClientRect().height);
   };
   let parsed = false;
   let last = "";
   const report = () => {
-    // Not while parsing: a half-built body would shrink the height the app reserved.
     if (!parsed) return;
     const height = contentHeight();
     const elements = document.getElementsByTagName("*").length;
@@ -724,8 +655,12 @@ export function runtimeScript(token: string, theme: PageTheme): string {
       post({ type: "size", height, elements, interacted: performance.now() - gestureAt < 1000 });
     }
   };
-  // A heartbeat, so the app can tell a busy loop from a quiet page.
-  setInterval(() => { post({ type: "alive" }); report(); }, 500);
+  if (window.parent !== window) {
+    ${CONTAINED_SCROLL_INTO_VIEW}
+    ${OPEN_IMAGE_SCRIPT}
+    ${ESCAPE_FORWARD_SCRIPT}
+  }
+  setInterval(() => { post({ type: "alive" }); }, 1000);
   // Whether the pointer is in this page at all: the app holds a height that changes
   // under the pointer until it leaves, in case a hover overlay moved it.
   let hovering = false;
@@ -1441,7 +1376,7 @@ export const usesChart = (source: string) => {
  */
 export const previewable = (source: string) => {
   CHART_TAG.lastIndex = 0;
-  return !CHART_TAG.test(source);
+  return !CHART_TAG.test(source) && !isFullHtmlDocument(source);
 };
 
 /** Inline text inside a `<script>` element must not close it. */
@@ -1480,11 +1415,22 @@ export function buildStreamPage(token: string, theme: PageTheme): string {
 /** The page for a block: CSP, theme, base CSS, runtime, then the block with Chart.js inlined once. */
 export function buildPage(source: string, token: string, theme: PageTheme, chartJs?: string): string {
   let first = true;
-  const body = expandShorthand(source).replace(CHART_TAG, () => {
-    if (!first || !chartJs) return "";
-    first = false;
-    return `<script>${scriptSafe(chartJs)}</script><script>${CHART_THEME_SCRIPT}</script>`;
-  });
+  const expandChart = (html: string) =>
+    html.replace(CHART_TAG, () => {
+      if (!first || !chartJs) return "";
+      first = false;
+      return `<script>${scriptSafe(chartJs)}</script><script>${CHART_THEME_SCRIPT}</script>`;
+    });
+  if (isFullHtmlDocument(source)) {
+    const head = [
+      `<meta http-equiv="Content-Security-Policy" content="${PAGE_CSP}">`,
+      `<style id="rc-vars">${varsCss(theme)}</style>`,
+      `<style>${HTML_BASE_CSS}</style>`,
+      `<script>${runtimeScript(token, theme)}</script>`,
+    ].join("");
+    return injectHtmlDocument(stripEmptyTags(expandChart(source)), head);
+  }
+  const body = expandChart(expandShorthand(source));
   return pageAt(stripEmptyTags(body), token, theme);
 }
 

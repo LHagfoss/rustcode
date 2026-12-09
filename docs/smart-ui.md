@@ -54,9 +54,11 @@ self-contained HTML fragment:
   per page, even with several tags. It doesn't count against the 64 KB limit,
   which applies to the block as written. An unknown name stays as written, and
   the policy blocks it.
-- Limits: 64 KB of source and 5,000 elements. The view is at least 48 pt
+- Limits: 512 KB of source and 25,000 elements (4 MB served page cap in Tauri). The view is at least 48 pt
   tall and grows to its content's full height; it scrolls only where the view
   asks, with `.rc-scroll` (320 pt) or its own overflow.
+- Full HTML documents (`<!doctype html><html>...</html>`): injected cleanly into `<head>` with T3 Code's minimal overridable base CSS (`HTML_BASE_CSS`), semantic theme tokens (`--background`, `--foreground`, `--card`, `--border`, `--primary`, `--accent`, `--destructive`, `--warning`, `--success`, `--info`, `--chart-1`..`--chart-6`, `--radius`, `--font-sans`, `--font-mono`), and the runtime bridge — without forcing `#rc-root` margins or kit overrides. Public `https:` CDNs, inline `<style>`/`<script>`, and `rustcode-lib:chart.js` all work inside the opaque-origin sandbox (`allow-scripts allow-forms`). Non-linked `<img>` elements open in the app's Lightbox on click, `scrollIntoView` is contained inside the frame, and **Enlarge** supports 50%–200% zoom and `Escape` from inside the frame.
+- `::` shorthand and `.rc-*` kit fragments continue to render identically in fragment mode for backward compatibility and quick forms/live widgets.
 
 Only assistant replies run blocks, and only while Smart UI is on. User
 messages, tool output, `html` fences, a fence without `v1`, and a fence

@@ -7,10 +7,10 @@ import { expandShorthand } from "./shorthand";
 
 export { type Segment, splitReply } from "./splitReply";
 
-export const MAX_SOURCE_BYTES = 64 * 1024;
-export const MAX_ELEMENTS = 5000;
+export const MAX_SOURCE_BYTES = 512 * 1024;
+export const MAX_ELEMENTS = 25_000;
 export const MIN_HEIGHT = 48;
-export const MAX_LIVE = 6;
+export const MAX_LIVE = 24;
 
 /** Elements that never hold content, so they never need closing. */
 const VOID_TAGS = new Set([
@@ -118,14 +118,16 @@ export const stripEmptyTags = (source: string) => source.replace(EMPTY_TAG, "");
 /** Why a finished block can't run, or null. */
 export function blockProblem(source: string): string | null {
   if (!source.trim()) return "The view is empty.";
-  if (new TextEncoder().encode(source).length > MAX_SOURCE_BYTES) return "The view is over 64 KB.";
+  if (new TextEncoder().encode(source).length > MAX_SOURCE_BYTES) return "The view is over 512 KB.";
   return null;
 }
 
 /** The page's `<title>`, for the hover label and accessibility; never drawn as chrome. */
 export function blockTitle(source: string): string {
-  const m = /<title[^>]*>([^<]{1,120})<\/title>/i.exec(expandShorthand(source));
-  return m?.[1]?.trim() || "Interactive view";
+  const direct = /<title[^>]*>([^<]{1,120})<\/title>/i.exec(source);
+  if (direct?.[1]?.trim()) return direct[1].trim();
+  const expanded = /<title[^>]*>([^<]{1,120})<\/title>/i.exec(expandShorthand(source));
+  return expanded?.[1]?.trim() || "Interactive view";
 }
 
 /** A view takes its content's full height; only a title row's minimum keeps it readable. */
