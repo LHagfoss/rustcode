@@ -25,7 +25,7 @@ use super::handshake::{
 };
 use super::pairing::CODE_DIGITS;
 use super::router::{FrameQueue, FrameSink};
-use super::sealed::{SealHello, Sealed};
+use super::sealed::{COMPRESSION_DEFLATE, COMPRESSION_HEADER, SealHello, Sealed, offers_deflate};
 use super::wire_names;
 use futures_util::{SinkExt, StreamExt, stream::SplitSink, stream::SplitStream};
 use std::sync::Arc;
@@ -38,7 +38,7 @@ use tokio_tungstenite::{
     tungstenite::{
         Error as WsError, Message,
         handshake::server::{ErrorResponse, Request, Response},
-        http::StatusCode,
+        http::{HeaderValue, StatusCode},
         protocol::WebSocketConfig,
     },
 };
@@ -214,8 +214,20 @@ async fn upgrade(
     } else {
         Either::Left(socket)
     };
-    match accept_hdr_async_with_config(stream, refuse_browsers, Some(config)).await {
-        Ok(socket) => Some((Sealed::plain(socket), tls)),
+    let mut deflate = false;
+    let accept = |request: &Request, response: Response| {
+        let mut response = refuse_browsers(request, response)?;
+        if offers_deflate(request.headers().get(COMPRESSION_HEADER)) {
+            deflate = true;
+            response.headers_mut().insert(
+                COMPRESSION_HEADER,
+                HeaderValue::from_static(COMPRESSION_DEFLATE),
+            );
+        }
+        Ok(response)
+    };
+    match accept_hdr_async_with_config(stream, accept, Some(config)).await {
+        Ok(socket) => Some((Sealed::with_deflate(socket, deflate), tls)),
         Err(WsError::Http(response)) => {
             // The upgrade is refused before any frame, so the device is told
             // nothing. A native app built before it sent the native app origin

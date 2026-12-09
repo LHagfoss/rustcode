@@ -20,14 +20,65 @@ use crate::protocol::{
     MAX_HANDSHAKE_FRAME_BYTES,
 };
 use anyhow::{Context, Result, bail, ensure};
+use flate2::{Compression, read::DeflateDecoder, write::DeflateEncoder};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
+use std::io::{Read, Write};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
-use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
-use tokio_tungstenite::{WebSocketStream, client_async_with_config, tungstenite::Message};
+use tokio_tungstenite::tungstenite::{
+    Message, client::IntoClientRequest, http::HeaderValue, protocol::WebSocketConfig,
+};
+use tokio_tungstenite::{WebSocketStream, client_async_with_config};
+
+const COMPRESSION_HEADER: &str = "x-rustcode-compression";
+const COMPRESSION_DEFLATE: &str = "deflate";
+const FRAME_TAG_DEFLATE: u8 = 0x01;
+const COMPRESS_THRESHOLD: usize = 256;
+
+fn offers_deflate(header: Option<&HeaderValue>) -> bool {
+    header
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| {
+            value
+                .split(',')
+                .any(|token| token.trim().eq_ignore_ascii_case(COMPRESSION_DEFLATE))
+        })
+}
+
+fn encode_text_frame(text: String, deflate: bool) -> Message {
+    if !deflate || text.len() < COMPRESS_THRESHOLD {
+        return Message::text(text);
+    }
+    let mut out = Vec::with_capacity(text.len() / 2 + 16);
+    out.push(FRAME_TAG_DEFLATE);
+    let mut encoder = DeflateEncoder::new(out, Compression::fast());
+    if encoder.write_all(text.as_bytes()).is_ok()
+        && let Ok(out) = encoder.finish()
+        && out.len() < text.len()
+    {
+        return Message::Binary(out.into());
+    }
+    Message::text(text)
+}
+
+fn decode_binary_frame(bytes: &[u8], max_bytes: usize) -> Result<String> {
+    let Some((&FRAME_TAG_DEFLATE, payload)) = bytes.split_first() else {
+        bail!("the machine sent an unsupported binary frame");
+    };
+    let mut decoder = DeflateDecoder::new(payload).take((max_bytes + 1) as u64);
+    let mut plain = Vec::with_capacity(payload.len().saturating_mul(3).min(max_bytes));
+    decoder
+        .read_to_end(&mut plain)
+        .context("the machine sent a corrupted compressed frame")?;
+    ensure!(
+        plain.len() <= max_bytes,
+        "the machine sent a compressed frame exceeding {max_bytes} bytes"
+    );
+    String::from_utf8(plain).context("the machine sent a compressed frame that is not UTF-8")
+}
 
 /// Default TCP port of a machine's gateway.
 pub const DEFAULT_PORT: u16 = 17879;
@@ -222,6 +273,8 @@ pub struct Connection {
     /// The certificate fingerprint this socket's TLS was pinned to, when it
     /// was dialled with [`Connection::open_pinned`].
     pinned: Option<String>,
+    /// Whether the gateway negotiated per-frame deflate compression on upgrade.
+    deflate: bool,
 }
 
 impl Connection {
@@ -338,15 +391,26 @@ impl Connection {
         let config = WebSocketConfig::default()
             .max_message_size(Some(MAX_FRAME_BYTES))
             .max_frame_size(Some(MAX_FRAME_BYTES));
-        let (socket, _response) =
-            tokio::time::timeout(timeout, client_async_with_config(url, socket, Some(config)))
-                .await
-                .with_context(|| format!("{address} did not answer the WebSocket upgrade in time"))?
-                .with_context(|| format!("{address} refused the WebSocket upgrade"))?;
+        let mut request = url
+            .into_client_request()
+            .with_context(|| format!("{address} is not a valid WebSocket URL"))?;
+        request.headers_mut().insert(
+            COMPRESSION_HEADER,
+            HeaderValue::from_static(COMPRESSION_DEFLATE),
+        );
+        let (socket, response) = tokio::time::timeout(
+            timeout,
+            client_async_with_config(request, socket, Some(config)),
+        )
+        .await
+        .with_context(|| format!("{address} did not answer the WebSocket upgrade in time"))?
+        .with_context(|| format!("{address} refused the WebSocket upgrade"))?;
+        let deflate = offers_deflate(response.headers().get(COMPRESSION_HEADER));
         Ok(Self {
             socket,
             challenge: None,
             pinned,
+            deflate,
         })
     }
 
@@ -358,7 +422,10 @@ impl Connection {
             "handshake frame would be {} bytes; the limit is {MAX_HANDSHAKE_FRAME_BYTES}",
             text.len()
         );
-        self.socket.send(Message::text(text)).await.context("send")
+        self.socket
+            .send(encode_text_frame(text, self.deflate))
+            .await
+            .context("send")
     }
 
     /// The next handshake frame, waiting at most `timeout`. A closed socket
@@ -403,7 +470,7 @@ impl Connection {
         let text = serde_json::to_string(&AcpClientFrame::AcpOpen)?;
         connection
             .socket
-            .send(Message::text(text))
+            .send(encode_text_frame(text, connection.deflate))
             .await
             .context("send acp_open")?;
         let answer = connection.next_text(Some(CONNECT_TIMEOUT)).await?;
@@ -411,6 +478,7 @@ impl Connection {
             Ok(AcpServerFrame::AcpOpened) => Ok(AcpChannel {
                 socket: connection.socket,
                 last_heard: tokio::time::Instant::now(),
+                deflate: connection.deflate,
             }),
             Err(_) => {
                 // The gateway refuses with an `error` frame: ACP access is a
@@ -442,6 +510,7 @@ impl Connection {
             return Ok(AcpChannel {
                 socket: connection.socket,
                 last_heard: tokio::time::Instant::now(),
+                deflate: connection.deflate,
             });
         }
         match serde_json::from_str::<HandshakeResponse>(&answer) {
@@ -475,7 +544,7 @@ impl Connection {
 
     async fn send_json(&mut self, frame: &Value) -> Result<()> {
         self.socket
-            .send(Message::text(frame.to_string()))
+            .send(encode_text_frame(frame.to_string(), self.deflate))
             .await
             .context("send")
     }
@@ -523,6 +592,9 @@ impl Connection {
             };
             match next {
                 Some(Ok(Message::Text(text))) => return Ok(Some(text.as_str().to_owned())),
+                Some(Ok(Message::Binary(bytes))) if self.deflate => {
+                    return Ok(Some(decode_binary_frame(&bytes, MAX_FRAME_BYTES)?));
+                }
                 Some(Ok(Message::Binary(_))) => {
                     bail!("the machine sent a binary frame; remote protocol v1 is text")
                 }
@@ -559,6 +631,8 @@ pub struct AcpChannel {
     /// When anything last arrived from the machine: a frame, a ping, a pong.
     /// The gateway pings every 30 s, so a long silence is a dead link.
     last_heard: tokio::time::Instant,
+    /// Whether the gateway negotiated per-frame deflate compression on upgrade.
+    deflate: bool,
 }
 
 impl AcpChannel {
@@ -582,7 +656,7 @@ impl AcpChannel {
     /// Send one JSON-RPC frame, request or notification.
     pub async fn send(&mut self, frame: Value) -> Result<()> {
         self.socket
-            .send(Message::text(frame.to_string()))
+            .send(encode_text_frame(frame.to_string(), self.deflate))
             .await
             .context("send")
     }
@@ -631,6 +705,9 @@ impl AcpChannel {
                 Some(Ok(Message::Text(text))) => {
                     return Ok(Some(text.as_str().to_owned()));
                 }
+                Some(Ok(Message::Binary(bytes))) if self.deflate => {
+                    return Ok(Some(decode_binary_frame(&bytes, MAX_FRAME_BYTES)?));
+                }
                 Some(Ok(Message::Binary(_))) => bail!("the machine sent a binary ACP frame"),
                 Some(Ok(Message::Ping(_) | Message::Pong(_) | Message::Frame(_))) => {}
                 Some(Ok(Message::Close(_))) | None => return Ok(None),
@@ -666,7 +743,10 @@ impl AcpChannel {
     pub async fn send_text(&mut self, frame: String) -> Result<()> {
         serde_json::from_str::<serde::de::IgnoredAny>(&frame)
             .context("the frame to send is not JSON")?;
-        self.socket.send(Message::text(frame)).await.context("send")
+        self.socket
+            .send(encode_text_frame(frame, self.deflate))
+            .await
+            .context("send")
     }
 
     /// Send a request and return its answer, skipping notifications and
@@ -1210,5 +1290,41 @@ mod tests {
             with_explicit_port("ws://studio.local/"),
             "ws://studio.local/"
         );
+    }
+
+    #[test]
+    fn deflate_frame_round_trip_and_limits() {
+        assert!(offers_deflate(Some(&HeaderValue::from_static("deflate"))));
+        assert!(offers_deflate(Some(&HeaderValue::from_static(
+            "gzip, Deflate"
+        ))));
+        assert!(!offers_deflate(Some(&HeaderValue::from_static("gzip"))));
+        assert!(!offers_deflate(None));
+
+        let small = r#"{"ok":true}"#.to_owned();
+        assert_eq!(
+            encode_text_frame(small.clone(), true),
+            Message::text(small.clone())
+        );
+
+        let large = serde_json::json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+                "text": "hello world ".repeat(80),
+            }
+        })
+        .to_string();
+        assert_eq!(
+            encode_text_frame(large.clone(), false),
+            Message::text(large.clone())
+        );
+        let Message::Binary(wire) = encode_text_frame(large.clone(), true) else {
+            panic!("large frame should compress when deflate is enabled");
+        };
+        assert!(wire.len() * 2 < large.len());
+        assert_eq!(decode_binary_frame(&wire, MAX_FRAME_BYTES).unwrap(), large);
+        assert!(decode_binary_frame(&wire, 64).is_err());
+        assert!(decode_binary_frame(&[0x02, 0x00], MAX_FRAME_BYTES).is_err());
     }
 }
