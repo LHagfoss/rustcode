@@ -49,9 +49,9 @@
   /* The shell's own sidebar fill (`bg-sidebar-glass`): opaque, except over a window material. */
   --color-sidebar-glass: var(--rc-sidebar-bg);
   --color-shelf-stuck: var(--rc-shelf-fill, var(--rc-sidebar-bg));
-  --color-surface: var(--rc-surface);
-  --color-surface-2: var(--rc-surface-2);
-  --color-surface-3: var(--rc-surface-3);
+  --color-surface: color-mix(in srgb, var(--rc-surface) var(--rc-window-tint), transparent);
+  --color-surface-2: color-mix(in srgb, var(--rc-surface-2) var(--rc-window-tint), transparent);
+  --color-surface-3: color-mix(in srgb, var(--rc-surface-3) var(--rc-window-tint), transparent);
   /* `border-border`, `divide-border` and `bg-border` are the soft separator, not the theme's own
      `border` token (see `--rc-separator`). */
   --color-border: var(--rc-separator);
@@ -73,9 +73,9 @@
   --color-status-done: color-mix(in oklab, var(--rc-success), var(--rc-text) var(--rc-status-lift));
   --color-focus: var(--rc-focus);
   --color-selection: var(--rc-selection);
-  --color-code-bg: var(--rc-code-bg);
+  --color-code-bg: color-mix(in srgb, var(--rc-code-bg) var(--rc-window-tint), transparent);
   --color-code-inline: var(--rc-code-inline, var(--rc-text));
-  --color-message: var(--rc-message);
+  --color-message: color-mix(in srgb, var(--rc-message) var(--rc-window-tint), transparent);
   /* Derived from the text colour, so they stay neutral on any surface. */
   --color-fill-subtle: var(--rc-fill-subtle);
   --color-fill: var(--rc-fill);
@@ -137,7 +137,7 @@
   /* Over a new thread's picture (`.rc-composer-over`): a panel, not another window on it. */
   --rc-composer-bg-over: color-mix(
     in srgb,
-    var(--rc-composer-hue) min(100%, calc(var(--rc-glass-alpha) + 12%)),
+    var(--rc-composer-hue) calc(var(--rc-glass-alpha) + var(--rc-window-tint) * 0.12),
     transparent
   );
   --rc-border: #00000008;
@@ -171,7 +171,7 @@
     --rc-composer-bg: color-mix(in srgb, var(--rc-composer-hue) var(--rc-glass-alpha), transparent);
     --rc-composer-bg-over: color-mix(
       in srgb,
-      var(--rc-composer-hue) min(100%, calc(var(--rc-glass-alpha) + 12%)),
+      var(--rc-composer-hue) calc(var(--rc-glass-alpha) + var(--rc-window-tint) * 0.12),
       transparent
     );
     --rc-border: #ffffff0a;
@@ -206,7 +206,7 @@
   --rc-composer-bg: color-mix(in srgb, var(--rc-composer-hue) var(--rc-glass-alpha), transparent);
   --rc-composer-bg-over: color-mix(
     in srgb,
-    var(--rc-composer-hue) min(100%, calc(var(--rc-glass-alpha) + 12%)),
+    var(--rc-composer-hue) calc(var(--rc-glass-alpha) + var(--rc-window-tint) * 0.12),
     transparent
   );
   --rc-border: #ffffff0a;
@@ -1455,17 +1455,15 @@
  * `glass-filter` below). Reduce transparency makes the pair solid (below).
  */
 :root {
-  /* Settings › Appearance › Transparency (lib/transparency.ts sets it on <html>): how much of the
-     window shows through the sidebar. The glass keeps its designed 72% whatever the slider says. */
-  --rc-transparency: 28%;
   --rc-window-transparency: 0%;
+  --rc-window-tint: 100%;
   --rc-glass-alpha: 72%;
   /* The composer's hue: the sidebar's, lifted by a touch of white so the box reads a step lighter
      than the surface it floats on, in every theme. Its glass and solid fills both take it. */
   --rc-composer-hue: color-mix(in srgb, #ffffff 6%, var(--rc-sidebar));
   /* The two steps a denser or a thinner surface takes are read off the same alpha: a step up for
      popovers, menus and floating pills, and a third of it for a new thread's cards. */
-  --rc-glass-alpha-strong: min(100%, calc(var(--rc-glass-alpha) + 12%));
+  --rc-glass-alpha-strong: calc(var(--rc-glass-alpha) + var(--rc-window-tint) * 0.12);
   --rc-glass-alpha-faint: calc(var(--rc-glass-alpha) / 3);
   --rc-glass-bg: color-mix(in srgb, var(--rc-surface-2) var(--rc-glass-alpha), transparent);
   --rc-glass-bg-strong: color-mix(in srgb, var(--rc-surface-2) var(--rc-glass-alpha-strong), transparent);
@@ -1639,7 +1637,7 @@
   transition: background-color 160ms ease-out;
 }
 .rc-panel-card {
-  background: var(--rc-bg);
+  background: var(--rc-main-bg, var(--rc-bg));
   border-radius: var(--rc-radius-xl);
   box-shadow: 0 0 0 1px var(--rc-separator);
 }
@@ -1779,13 +1777,13 @@
   background: linear-gradient(
     to bottom,
     transparent,
-    color-mix(in srgb, var(--rc-bg) 85%, transparent) 55%,
-    var(--rc-bg)
+    color-mix(in srgb, var(--rc-main-bg, var(--rc-bg)) 85%, transparent) 55%,
+    var(--rc-main-bg, var(--rc-bg))
   );
 }
 .rc-chat-top-fade {
   height: 56px;
-  background: linear-gradient(to bottom, var(--rc-bg) 24px, transparent);
+  background: linear-gradient(to bottom, var(--rc-main-bg, var(--rc-bg)) 24px, transparent);
 }
 /* A toast rises into its corner and drops away. */
 @media (prefers-reduced-motion: reduce) {
@@ -1860,7 +1858,7 @@
  * every floating surface, tinted with the pane's own background.
  */
 :root {
-  --rc-glass-pane: color-mix(in srgb, var(--rc-bg) 78%, transparent);
+  --rc-glass-pane: color-mix(in srgb, var(--rc-bg) calc(var(--rc-window-tint) * 0.78), transparent);
 }
 .rc-header-glass::before {
   content: "";
@@ -1877,7 +1875,7 @@
 }
 /* Over a new thread's banner the tint is lighter, so the picture shows through. */
 .rc-header-glass.rc-frost::before {
-  --rc-glass-pane: color-mix(in srgb, var(--rc-bg) 52%, transparent);
+  --rc-glass-pane: color-mix(in srgb, var(--rc-bg) calc(var(--rc-window-tint) * 0.52), transparent);
 }
 .rc-fade-in {
   animation: rc-fade 400ms ease-out;
@@ -1917,6 +1915,7 @@
   :root {
     /* Before lib/transparency.ts has run, so the sidebar goes solid with the rest of the glass. */
     --rc-sidebar-bg: var(--rc-sidebar);
+    --rc-window-transparency: 0% !important;
     --rc-glass-bg: var(--rc-surface-2);
     --rc-glass-bg-strong: var(--rc-surface-2);
     --rc-glass-faint-bg: var(--rc-surface-2);
@@ -2016,22 +2015,15 @@
  * The window's own material behind the sidebar: macOS's `sidebar` vibrancy (tauri.conf.json) or
  * Windows 11's Mica, the system's real blur of what is behind the window. `data-material` on <html>
  * (lib/material.ts) is set only where the shell has one, so a browser and Linux keep it opaque. The
- * page itself stays transparent there; the sidebar takes Settings › Appearance › Sidebar
- * transparency and the main pane Window transparency, each over its theme colour. Reduce transparency makes it solid again (the rule above,
- * which this one's `:not` defers to).
+ * page stays transparent there. Window transparency controls the tint of the panes and the
+ * surfaces drawn over them. Reduce transparency restores solid fills.
  */
 :root[data-material]:not(.reduce-transparency) {
   /* Keep 8% of the theme color at maximum transparency. */
-  --rc-sidebar-bg: color-mix(
-    in srgb,
-    var(--rc-sidebar) calc(100% - 0.92 * var(--rc-transparency)),
-    transparent
-  );
-  --rc-main-bg: color-mix(
-    in srgb,
-    var(--rc-bg) calc(100% - 0.92 * var(--rc-window-transparency)),
-    transparent
-  );
+  --rc-window-tint: calc(100% - 0.92 * var(--rc-window-transparency));
+  --rc-sidebar-bg: color-mix(in srgb, var(--rc-sidebar) var(--rc-window-tint), transparent);
+  --rc-main-bg: color-mix(in srgb, var(--rc-bg) var(--rc-window-tint), transparent);
+  --rc-glass-alpha: calc(var(--rc-window-tint) * 0.72);
   --rc-shelf-position: static;
   --rc-shelf-fill: transparent;
 }

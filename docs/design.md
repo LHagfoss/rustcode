@@ -31,7 +31,7 @@ menu item.
   them (a list's rows inside one card, a panel edge).
 - **One shell.** Sidebar, header and panes stay mounted; views swap inside
   the main column. Pressing or hovering never remounts anything.
-- **Opaque panes, glass floats.** Panes, cards and rows are opaque;
+- **Opaque panes, glass floats.** Panes and cards are solid by default;
   what floats over them shares one glass (below).
 
 ## Tokens
@@ -267,16 +267,12 @@ transparency (the media query, or the system setting the shell reads) on any
 platform.
 Headers use the same filter tinted with the pane instead of a surface
 (`--rc-glass-pane`, `bg` at 78%; 52% with `.rc-frost` over a new thread's
-banner), through `.rc-header-glass`. Panes, cards and rows stay opaque. The
-sidebar is opaque too, except in the macOS app: there `lib/material.ts` sets
-`data-material` on `<html>`, the page goes transparent, and the sidebar is
-tinted at Settings › Appearance › Sidebar transparency over the window's native
-`sidebar` vibrancy (the system's own blur). The main pane (`bg-main`) stays
-opaque by default; Window transparency (`--rc-window-transparency`, default 0%)
-lets the same material show through its `bg` too, keeping 8% of the colour at
-the maximum. The window takes the app's light or dark mode
-(`window_theme`) so the material matches the tint. Reduce transparency makes it
-solid.
+banner), through `.rc-header-glass`. Settings › Appearance › Effects & layout › Window transparency adjusts the
+sidebar, main pane, side panel, cards and floating surfaces together. It
+appears when the desktop shell supplies native material: macOS vibrancy
+or Windows 11 Mica. The pane tint keeps 8% of its theme color at the maximum.
+The window takes the app's light or dark mode (`window_theme`). Reduce
+transparency restores solid fills.
 
 The one other use of that filter is the scrim a narrow window's side sheet opens
 over, `.rc-scrim`: `bg` at 52%, blurred, with what it covers opaque behind it
@@ -610,8 +606,7 @@ painted there either: the effects worker bakes it into the picture once
   (`apply_material` in `src-tauri/src/webview.rs`, through
   `window_vibrancy::apply_mica`, whose result is the real answer; tauri's
   `set_effects` reports success on Windows 10 too). The page asks
-  `window_material` and only then sets `data-material`, so the sidebar shows
-  Mica in Settings › Appearance › Sidebar transparency, like macOS's vibrancy, and the
+  `window_material` and only then sets `data-material`, so the window can show Mica through its surfaces and the Window transparency
   slider appears. Windows 10 has no Mica: the answer is `none` and the page
   stays opaque over the transparent window. `window_theme` gives the window
   the app's light or dark mode, so Mica is tinted to match. Windows has no native

@@ -88,21 +88,11 @@ export function installReduceTransparency() {
       .catch(() => undefined);
 }
 
-/** Settings › Appearance › Transparency, in percent: how much of the window shows through the sidebar. */
 export const TRANSPARENCY_MIN = 0;
 export const TRANSPARENCY_MAX = 100;
 
-function clampTransparency(percent: number): number {
-  return Math.min(TRANSPARENCY_MAX, Math.max(TRANSPARENCY_MIN, Math.round(percent)));
-}
-
-/**
- * Sets `--rc-transparency` (the sidebar) and `--rc-window-transparency` (the main pane) on <html>
- * (index.css), each kept to the slider's range.
- */
-export function paintTransparency(sidebar: number, window = 0) {
+export function paintTransparency(percent: number) {
   if (typeof document === "undefined") return;
-  const style = document.documentElement.style;
-  style.setProperty("--rc-transparency", `${clampTransparency(sidebar)}%`);
-  style.setProperty("--rc-window-transparency", `${clampTransparency(window)}%`);
+  const clamped = Math.min(TRANSPARENCY_MAX, Math.max(TRANSPARENCY_MIN, Math.round(percent)));
+  document.documentElement.style.setProperty("--rc-window-transparency", `${clamped}%`);
 }

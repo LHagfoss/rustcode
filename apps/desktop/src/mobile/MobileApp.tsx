@@ -50,7 +50,7 @@ function useMobileTheme() {
         state.font !== prev.font ||
         state.textSize !== prev.textSize ||
         state.reduceTransparency !== prev.reduceTransparency ||
-        state.transparency !== prev.transparency
+        state.windowTransparency !== prev.windowTransparency
       ) {
         paintAppearance();
       }

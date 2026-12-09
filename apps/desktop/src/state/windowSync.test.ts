@@ -54,11 +54,13 @@ describe("windowSync", () => {
 
     expect(applyStorageChange(STORAGE.theme, "dark")).toBe(true);
     expect(applyStorageChange(STORAGE.pinned, JSON.stringify(["thread-a", "thread-b"]))).toBe(true);
+    expect(applyStorageChange(STORAGE.windowTransparency, "64")).toBe(true);
     expect(applyStorageChange(STORAGE.sidebar, "1")).toBe(false);
 
     const s = useApp.getState();
     expect(s.theme).toBe("dark");
     expect(s.pinned).toEqual(["thread-a", "thread-b"]);
+    expect(s.windowTransparency).toBe(64);
     expect(s.selectedId).toBe("thread-a");
     expect(s.view).toEqual({ kind: "inbox" });
     expect(s.sidebarHidden).toBe(false);
