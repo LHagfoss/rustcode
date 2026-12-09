@@ -1,3 +1,8 @@
+## [v1.68.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.68.0) - 2026-12-09
+
+### Features
+- Click plan progress in the desktop header to open To-dos in Thread info. (#5033)
+- Desktop control works read-only on Hyprland: list windows, screenshot a window (even a covered one), and read and act on its accessibility tree. (#5032)
 ## [v1.67.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.67.0) - 2026-12-09
 
 ### Features
