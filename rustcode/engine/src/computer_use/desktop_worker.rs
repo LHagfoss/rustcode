@@ -64,7 +64,7 @@ async fn connect_hosted() -> Option<Worker> {
 }
 
 fn spawn() -> Result<Worker, String> {
-    let executable = std::env::current_exe().map_err(|e| e.to_string())?;
+    let executable = crate::platform::running_executable().map_err(|e| e.to_string())?;
     let log = crate::config::get_config_dir()
         .map(|dir| dir.join("computer-use"))
         .and_then(|dir| std::fs::create_dir_all(&dir).ok().map(|()| dir))
