@@ -487,15 +487,10 @@ Part of [docs/desktop.md](../desktop.md).
   also what was said: the engine's SQLite index (`index.sqlite`,
   `_rustcode/threads/search`) adds threads whose messages match, with the
   matching words under the title.
-  Threads another thread started have no rows of their own while the parent
-  exists, whatever the filter or search shows: their parent's row
-  ends with a stack of up to three marks for the ones still working or waiting
-  on you, then `+N`, a warning dot on one that needs you, and the tooltip lists
-  them (`ui/AgentStack.tsx`, `state/agentStack.ts`). Finished delegates show
-  nothing there. The open delegate is drawn as an indented row under its
-  parent's, folded away when the user moves on, and a search result that is a
-  delegate says `in <parent title>`. The chat's agent and thread group cards
-  show the same stack.
+  The sidebar nests active delegates and delegates that failed under their
+  parent. Finished delegates stay accessible from search and the parent's
+  delegate history. Opening one shows its nested row while it is selected.
+  The parent's agent stack shows delegates still working or waiting on you.
   The title row carries Hide sidebar and Settings beside it, clear of the traffic lights
   and in the same place with the sidebar hidden (docs/design.md › Title row); it used to sit over Add project and New
   thread buttons and above a foot row of Settings, Pull requests and Usage, all

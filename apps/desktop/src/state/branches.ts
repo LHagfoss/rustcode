@@ -5,6 +5,7 @@
 // details card and the transcript's lifecycle rows share one answer.
 
 import { relationshipOf, type SessionSummary, type ThreadParent } from "../acp/types";
+import type { ChildInfo } from "./children";
 
 /** The relationships the user opens a thread with from another one. */
 export type BranchKind = "fork" | "side_chat";
@@ -97,6 +98,8 @@ export function branchRows(
   childrenOf: (id: string) => readonly SessionSummary[],
   skip: ReadonlySet<string>,
   max: number,
+  children?: ReadonlyMap<string, ChildInfo>,
+  selectedId?: string | null,
 ): { rows: BranchRow[]; more: number } {
   const all: BranchRow[] = [];
   const seen = new Set<string>([rootId]);
@@ -104,7 +107,9 @@ export function branchRows(
     for (const child of childrenOf(id)) {
       if (seen.has(child.id)) continue;
       seen.add(child.id);
-      if (!skip.has(child.id)) {
+      const finishedDelegate =
+        child.id !== selectedId && !isBranch(child) && children?.get(child.id)?.state === "finished";
+      if (!skip.has(child.id) && !finishedDelegate) {
         all.push({ session: child, depth });
         walk(child.id, Math.min(depth + 1, MAX_BRANCH_DEPTH));
       } else {

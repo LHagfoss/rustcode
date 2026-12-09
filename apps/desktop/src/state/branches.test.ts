@@ -117,6 +117,25 @@ describe("the branches drawn under a row", () => {
     ]);
   });
 
+  test("finished delegates hide unless selected, without hiding branches or active descendants", () => {
+    const done = delegate("done", "root");
+    const active = delegate("active", "done");
+    const chat = side("chat", "root");
+    const childrenOf = kids({ root: [done, chat], done: [active] });
+    const children = new Map([
+      [done.id, { id: done.id, state: "finished" as const }],
+      [active.id, { id: active.id, state: "working" as const }],
+      [chat.id, { id: chat.id, state: "finished" as const }],
+    ]);
+    const visible = branchRows("root", childrenOf, new Set(), 2, children);
+    expect(visible.rows.map(({ session, depth }) => [session.id, depth])).toEqual([
+      ["active", 1],
+      ["chat", 1],
+    ]);
+    expect(visible.more).toBe(0);
+    expect(branchRows("root", childrenOf, new Set(), 3, children, done.id).rows[0]?.session).toBe(done);
+  });
+
   test("past the cap the newest stay and the rest are counted", () => {
     const list = ["a", "b", "c", "d", "e", "f", "g", "h"].map((id) => fork(id, "root"));
     const { rows, more } = branchRows("root", kids({ root: list }), new Set(), 6);

@@ -444,21 +444,6 @@ export function Sidebar() {
     return map;
   }, [kin, parentOf]);
 
-  // The forks, side chats and delegates below a row, drawn as indented rows so a thread that handed
-  // out work shows it without being opened. Capped to the newest few, with a "+N more" row that
-  // opens the rest; the row holding the open thread shows all, so the open one is always drawn.
-  const [allBranches, setAllBranches] = useState<ReadonlySet<string>>(new Set());
-  const branchesUnder = useCallback(
-    (rootId: string) =>
-      branchRows(
-        rootId,
-        (id) => childrenByParent[id] ?? [],
-        detached,
-        allBranches.has(rootId) || rootId === openRoot ? Number.POSITIVE_INFINITY : MAX_BRANCH_ROWS,
-      ),
-    [childrenByParent, detached, allBranches, openRoot],
-  );
-
   // The projects whose branches a pull request could name: a thread in a worktree has one to look
   // up, and its pulls live in the repository the worktree came from.
   const branchProjects = useMemo(
@@ -753,6 +738,23 @@ export function Sidebar() {
     }
     return by;
   }, [childStates]);
+
+  // The forks, side chats and delegates below a row, drawn as indented rows so a thread that handed
+  // out work shows it without being opened. Capped to the newest few, with a "+N more" row that
+  // opens the rest; the row holding the open thread shows all, so the open one is always drawn.
+  const [allBranches, setAllBranches] = useState<ReadonlySet<string>>(new Set());
+  const branchesUnder = useCallback(
+    (rootId: string) =>
+      branchRows(
+        rootId,
+        (id) => childrenByParent[id] ?? [],
+        detached,
+        allBranches.has(rootId) || rootId === openRoot ? Number.POSITIVE_INFINITY : MAX_BRANCH_ROWS,
+        infos,
+        selectedId,
+      ),
+    [childrenByParent, detached, allBranches, openRoot, infos, selectedId],
+  );
 
   // A row's stack: every descendant that works or waits on the user, grandchildren flattened,
   // in a stable order so an update that changes no state does not move the icons. A finished or
