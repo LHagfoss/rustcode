@@ -381,6 +381,15 @@ export function Loops() {
   );
   const unreviewedByLoop = useMemo(() => unreviewedCountByLoop(review, loopKey), [review]);
 
+  const toReviewCount = useMemo(
+    () =>
+      boardItems.filter(
+        (item) =>
+          !item.reviewed &&
+          (item.status === "needs-you" || item.status === "failed" || item.status === "running"),
+      ).length,
+    [boardItems],
+  );
   const startOfToday = new Date(now).setHours(0, 0, 0, 0);
   const failedToday = useMemo(
     () =>
@@ -569,7 +578,7 @@ export function Loops() {
                 value={tab}
                 options={[
                   { value: "jobs", label: hostLoops.length ? `Overview ${hostLoops.length}` : "Overview" },
-                  { value: "review", label: review.length ? `Review ${review.length}` : "Review" },
+                  { value: "review", label: toReviewCount ? `Review ${toReviewCount}` : "Review" },
                   { value: "templates", label: "Templates" },
                 ]}
                 onChange={setTab}
@@ -588,14 +597,14 @@ export function Loops() {
                   <div className="relative w-44 sm:w-52">
                     <Search
                       size={13}
-                      className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-fg-faint"
+                      className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-fg-faint"
                     />
                     <input
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
                       placeholder="Search loops"
                       aria-label="Search loops"
-                      className="h-8 w-full rounded-lg border border-border bg-fill-subtle pr-3 pl-8 text-callout text-fg outline-none placeholder:text-fg-faint focus:border-accent"
+                      className="h-8 w-full rounded-full bg-fill-subtle pr-3 pl-8 text-callout text-fg outline-none placeholder:text-fg-faint focus:bg-fill"
                     />
                   </div>
                   <Select
@@ -761,51 +770,67 @@ export function Loops() {
                 )
               ) : (
                 <div className="grid items-start gap-6 lg:grid-cols-[11rem_minmax(0,1fr)]">
-                  <nav aria-label="Projects" className="flex flex-row gap-1 overflow-x-auto lg:flex-col">
-                    <span className="hidden px-2 pb-1 font-semibold text-[11px] uppercase tracking-wider text-fg-faint lg:block">
+                  <nav aria-label="Projects" className="flex flex-row gap-0.5 overflow-x-auto lg:flex-col">
+                    <span className="hidden px-2 pb-1 font-semibold text-caption uppercase tracking-wider text-fg-faint lg:block">
                       Repos
                     </span>
-                    <Pill
-                      size="sm"
-                      quiet={activeRepoScope !== "all"}
+                    <button
+                      type="button"
+                      aria-current={activeRepoScope === "all" ? "true" : undefined}
                       onClick={() => setRepoScope("all")}
-                      className="w-full justify-start"
+                      className={cx(
+                        "flex h-8 shrink-0 items-center gap-2 rounded-lg px-2 text-callout lg:w-full",
+                        activeRepoScope === "all"
+                          ? "bg-surface font-medium text-fg"
+                          : "text-fg-muted hover:bg-fill-subtle hover:text-fg",
+                      )}
                     >
                       <LayoutGrid size={13} className="shrink-0 text-fg-faint" />
                       <span className="truncate">All</span>
                       <span className="tabular ml-auto text-caption text-fg-faint">
                         {repoBuckets.activeTotal}
                       </span>
-                    </Pill>
+                    </button>
                     {repoBuckets.repos.map((repo) => {
                       const id: RepoScope = `repo:${repo.label}`;
+                      const active = activeRepoScope === id;
                       return (
-                        <Pill
+                        <button
                           key={id}
-                          size="sm"
-                          quiet={activeRepoScope !== id}
+                          type="button"
+                          aria-current={active ? "true" : undefined}
                           onClick={() => setRepoScope(id)}
-                          className="w-full justify-start"
+                          className={cx(
+                            "flex h-8 shrink-0 items-center gap-2 rounded-lg px-2 text-callout lg:w-full",
+                            active
+                              ? "bg-surface font-medium text-fg"
+                              : "text-fg-muted hover:bg-fill-subtle hover:text-fg",
+                          )}
                         >
                           <Folder size={13} className="shrink-0 text-fg-faint" />
                           <span className="truncate">{repo.label}</span>
                           <span className="tabular ml-auto text-caption text-fg-faint">{repo.count}</span>
-                        </Pill>
+                        </button>
                       );
                     })}
-                    <div aria-hidden className="my-1 hidden h-px bg-border lg:block" />
-                    <Pill
-                      size="sm"
-                      quiet={activeRepoScope !== "off"}
+                    <div aria-hidden className="my-1.5 hidden h-px bg-border lg:block" />
+                    <button
+                      type="button"
+                      aria-current={activeRepoScope === "off" ? "true" : undefined}
                       onClick={() => setRepoScope("off")}
-                      className="w-full justify-start"
+                      className={cx(
+                        "flex h-8 shrink-0 items-center gap-2 rounded-lg px-2 text-callout lg:w-full",
+                        activeRepoScope === "off"
+                          ? "bg-surface font-medium text-fg"
+                          : "text-fg-muted hover:bg-fill-subtle hover:text-fg",
+                      )}
                     >
                       <Pause size={13} className="shrink-0 text-fg-faint" />
                       <span className="truncate">Off</span>
                       <span className="tabular ml-auto text-caption text-fg-faint">
                         {repoBuckets.offCount}
                       </span>
-                    </Pill>
+                    </button>
                   </nav>
 
                   <div className="flex min-w-0 flex-col gap-3">

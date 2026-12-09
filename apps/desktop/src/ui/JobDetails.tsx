@@ -41,7 +41,6 @@ import {
 } from "./icons";
 import { Play, SquareStop, Terminal, Webhook } from "./iconsExtra";
 import { FULL_RUN_FORMAT, RunList, RunTimelineStrip } from "./JobRuns";
-import { PriorityDot } from "./LoopOrbit";
 import {
   Callout,
   cx,
@@ -240,7 +239,7 @@ export function JobDetails({
                     <span>Workflow</span>
                     <span aria-hidden className="h-px flex-1 bg-border" />
                   </div>
-                  <div className="rounded-xl border border-border bg-fill-subtle p-4 font-mono text-callout text-fg">
+                  <div className="rounded-xl bg-fill-subtle p-4 font-mono text-callout text-fg">
                     .rustcode/workflows/{loop.workflow}.js
                   </div>
                   {loop.args && Object.keys(loop.args).length > 0 && (
@@ -376,14 +375,8 @@ export function JobDetails({
                   <div className="text-caption text-fg-faint">
                     {running ? "Status" : reason ? "Paused by failures" : "Next run"}
                   </div>
-                  <div className="mt-1 tabular font-semibold text-[24px] leading-tight tracking-tight text-fg">
-                    {running
-                      ? "Running now"
-                      : reason
-                        ? "Needs attention"
-                        : next !== undefined
-                          ? nextRunText(loop, now)
-                          : nextRunText(loop, now)}
+                  <div className="mt-1 tabular font-semibold text-title leading-tight tracking-tight text-fg">
+                    {running ? "Running now" : reason ? "Needs attention" : nextRunText(loop, now)}
                   </div>
                   {reason ? (
                     <div className="mt-2">
@@ -444,10 +437,7 @@ export function JobDetails({
                     />
                   </SettingRow>
                   <SettingRow label="Agent">
-                    <span className="inline-flex min-w-0 items-center gap-1.5 truncate text-callout text-fg">
-                      <PriorityDot priority={loop.priority} />
-                      <span className="truncate">{agent || "Default harness"}</span>
-                    </span>
+                    <span className="truncate text-callout text-fg">{agent || "Default harness"}</span>
                   </SettingRow>
                   <SettingRow label="Machine">
                     <span className="inline-flex min-w-0 items-center gap-1.5 truncate text-fg-muted">

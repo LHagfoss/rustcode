@@ -305,11 +305,11 @@ pub enum Commands {
         command: MachineCommands,
     },
 
-    /// Manage jobs through the running daemon
-    #[command(alias = "job", alias = "loops", alias = "loop", alias = "cron")]
-    Jobs {
+    /// Manage loops in the background scheduler daemon
+    #[command(alias = "loop", alias = "jobs", alias = "job", alias = "cron")]
+    Loops {
         #[command(subcommand)]
-        command: CronCommands,
+        command: crate::loops_command::LoopCommands,
     },
 
     /// Add, list, remove, turn on or off, and restart MCP servers; the same
@@ -1146,81 +1146,8 @@ pub enum RemoteDeviceCommands {
     Deny { device: String },
 }
 
-#[derive(clap::Subcommand, Debug)]
-pub enum CronCommands {
-    /// Add a job
-    Add {
-        #[arg(long)]
-        id: String,
-        #[arg(long)]
-        name: String,
-        #[arg(long)]
-        workspace: String,
-        /// Schedule JSON, including an explicit timezone for recurring schedules
-        #[arg(long)]
-        schedule: String,
-        /// Action JSON
-        #[arg(long)]
-        action: String,
-        #[arg(long)]
-        target_session: Option<String>,
-        /// Retry policy JSON
-        #[arg(long)]
-        retry_policy: Option<String>,
-        #[arg(long)]
-        json: bool,
-    },
-    /// List jobs
-    List {
-        #[arg(long)]
-        json: bool,
-    },
-    /// Pause a job
-    Pause {
-        job_id: String,
-        #[arg(long)]
-        json: bool,
-    },
-    /// Resume a job
-    Resume {
-        job_id: String,
-        #[arg(long)]
-        json: bool,
-    },
-    /// Run a job now
-    Run {
-        job_id: String,
-        #[arg(long)]
-        json: bool,
-    },
-    /// Stop an active run of a job
-    Stop {
-        job_id: String,
-        #[arg(long)]
-        json: bool,
-    },
-    /// Show recent runs for a job
-    History {
-        job_id: String,
-        #[arg(long, default_value_t = 20, value_parser = parse_history_limit)]
-        limit: usize,
-        #[arg(long)]
-        json: bool,
-    },
-    /// Delete a job
-    Delete {
-        job_id: String,
-        #[arg(long)]
-        json: bool,
-    },
-}
-
 fn parse_log_lines(value: &str) -> Result<usize, String> {
     parse_bounded_usize(value, 1, 1000, "lines")
-}
-
-fn parse_history_limit(value: &str) -> Result<usize, String> {
-    parse_bounded_usize(value, 1, 50, "limit")
 }
 
 fn parse_bounded_usize(value: &str, min: usize, max: usize, name: &str) -> Result<usize, String> {

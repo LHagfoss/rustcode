@@ -250,7 +250,7 @@ function OrbitStat({
       <span className="text-caption text-fg-muted">{label}</span>
       <span className="tabular font-semibold text-title2 leading-none text-fg">{value}</span>
       <div className="mt-0.5 h-1 w-full overflow-hidden rounded-full bg-fill">{bar}</div>
-      <span className="truncate text-[11px] text-fg-faint">{hint}</span>
+      <span className="truncate text-caption text-fg-faint">{hint}</span>
     </Tag>
   );
 }
@@ -283,6 +283,9 @@ export function LoopOrbit({
 
   const runsPerDay = activeLoops.reduce((sum, loop) => sum + scheduleRunsPerDay(loop), 0);
   const totalRuns = allLoops.reduce((sum, loop) => sum + loop.runs.length, 0);
+  const runningNow = activeLoops.filter(
+    (loop) => loop.runs[0]?.state === "running" || loop.runs[0]?.state === "claimed",
+  ).length;
   let settled = 0;
   let autonomous = 0;
   for (const loop of allLoops) {
@@ -304,20 +307,36 @@ export function LoopOrbit({
   return (
     <section
       aria-label="Loops at a glance"
-      className="relative flex flex-col gap-5 overflow-hidden rounded-2xl border border-border bg-surface px-6 pt-5 pb-9 sm:flex-row sm:items-center sm:gap-7"
+      className="flex flex-col gap-5 rounded-2xl bg-surface px-6 py-5 sm:flex-row sm:items-center sm:gap-7"
     >
-      <OrbitDial rings={rings} runsPerDay={runsPerDay} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center gap-2 font-semibold text-[11px] tracking-[0.08em] text-success">
-          <span className="size-1.5 animate-pulse rounded-full bg-success" />
-          LIVE
+      <div className="flex shrink-0 flex-col items-center gap-2">
+        <OrbitDial rings={rings} runsPerDay={runsPerDay} />
+        <div className="flex items-center gap-3 text-caption text-fg-faint">
+          <span className="flex items-center gap-1">
+            <span className="h-[3px] w-2 rounded-full bg-success" />
+            On its own
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="h-[3px] w-2 rounded-full bg-warning" />
+            Needed you
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="h-[3px] w-2 rounded-full bg-danger" />
+            Failed
+          </span>
         </div>
-        <div className="mt-1.5 font-semibold text-[24px] leading-tight tracking-tight text-fg">
-          {activeLoops.length} {activeLoops.length === 1 ? "loop" : "loops"} running
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex items-center gap-2 font-semibold text-caption tracking-[0.08em] text-success">
+          <span className={cx("size-1.5 rounded-full bg-success", runningNow > 0 && "animate-pulse")} />
+          {runningNow > 0 ? `${runningNow} RUNNING` : "SCHEDULER ON"}
+        </div>
+        <div className="mt-1 font-semibold text-title leading-tight tracking-tight text-fg">
+          {activeLoops.length} active {activeLoops.length === 1 ? "loop" : "loops"}
         </div>
         <div className="mt-0.5 text-caption text-fg-muted">
           {localCount} on this computer
-          {remoteCount > 0 ? ` · ${remoteCount} remote` : ""} · every ring is a loop, every tick a run
+          {remoteCount > 0 ? ` · ${remoteCount} remote` : ""}
         </div>
         <div className="mt-4 grid grid-cols-3 gap-4 sm:gap-6">
           <OrbitStat
@@ -355,20 +374,6 @@ export function LoopOrbit({
             </span>
           </div>
         )}
-      </div>
-      <div className="absolute bottom-3 left-6 flex items-center gap-4 text-[10.5px] text-fg-faint">
-        <span className="flex items-center gap-1.5">
-          <span className="h-[3px] w-2 rounded-full bg-success" />
-          On its own
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-[3px] w-2 rounded-full bg-warning" />
-          Needed you
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-[3px] w-2 rounded-full bg-danger" />
-          Failed
-        </span>
       </div>
     </section>
   );

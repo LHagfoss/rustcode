@@ -883,28 +883,109 @@ fn parses_cron_add_structured_arguments() {
     .unwrap();
     assert!(matches!(
         cli.command,
-        Some(Commands::Jobs {
-            command: CronCommands::Add {
-                id,
-                target_session: Some(target),
-                json: true,
-                ..
+        Some(Commands::Loops {
+            command: crate::loops_command::LoopCommands::Add(args)
+        }) if args.id.as_deref() == Some("daily-report")
+            && args.target_session.as_deref() == Some("session-1")
+            && args.json
+    ));
+}
+
+#[test]
+fn parses_ergonomic_loop_crud_commands() {
+    let added = Cli::try_parse_from([
+        "rustcode",
+        "loops",
+        "create",
+        "--name",
+        "CI watch",
+        "--prompt",
+        "Check CI on main",
+        "--cron",
+        "0 */4 * * *",
+        "--priority",
+        "1",
+        "--harness",
+        "codex",
+        "--full-access",
+    ])
+    .unwrap();
+    assert!(matches!(
+        added.command,
+        Some(Commands::Loops {
+            command: crate::loops_command::LoopCommands::Add(args)
+        }) if args.name == "CI watch"
+            && args.prompt.as_deref() == Some("Check CI on main")
+            && args.cron.as_deref() == Some("0 */4 * * *")
+            && args.priority == Some(1)
+            && args.full_access
+    ));
+
+    let shown = Cli::try_parse_from(["rustcode", "loops", "show", "loop-1", "--json"]).unwrap();
+    assert!(matches!(
+        shown.command,
+        Some(Commands::Loops {
+            command: crate::loops_command::LoopCommands::Show { loop_id, json: true }
+        }) if loop_id == "loop-1"
+    ));
+
+    let edited = Cli::try_parse_from([
+        "rustcode",
+        "loops",
+        "edit",
+        "loop-1",
+        "--name",
+        "CI watch v2",
+        "--daily",
+        "09:00",
+        "--priority",
+        "2",
+        "--clear-script",
+    ])
+    .unwrap();
+    assert!(matches!(
+        edited.command,
+        Some(Commands::Loops {
+            command: crate::loops_command::LoopCommands::Edit(args)
+        }) if args.loop_id == "loop-1"
+            && args.name.as_deref() == Some("CI watch v2")
+            && args.daily.as_deref() == Some("09:00")
+            && args.priority == Some(2)
+            && args.clear_script
+    ));
+
+    let run = Cli::try_parse_from([
+        "rustcode",
+        "loops",
+        "run",
+        "loop-1",
+        "--input",
+        "manual trigger",
+    ])
+    .unwrap();
+    assert!(matches!(
+        run.command,
+        Some(Commands::Loops {
+            command: crate::loops_command::LoopCommands::Run {
+                loop_id,
+                input: Some(input),
+                json: false,
             }
-        }) if id == "daily-report" && target == "session-1"
+        }) if loop_id == "loop-1" && input == "manual trigger"
     ));
 }
 
 #[test]
 fn parses_cron_job_controls_and_history_limit() {
-    for action in ["pause", "resume", "run", "stop", "delete"] {
+    for action in ["pause", "resume", "run", "stop", "delete", "show"] {
         let jobs_cli =
             Cli::try_parse_from(["rustcode", "jobs", action, "job-1", "--json"]).unwrap();
-        assert!(matches!(jobs_cli.command, Some(Commands::Jobs { .. })));
+        assert!(matches!(jobs_cli.command, Some(Commands::Loops { .. })));
         let cli = Cli::try_parse_from(["rustcode", "cron", action, "job-1", "--json"]).unwrap();
-        assert!(matches!(cli.command, Some(Commands::Jobs { .. })));
+        assert!(matches!(cli.command, Some(Commands::Loops { .. })));
         let loops_cli =
             Cli::try_parse_from(["rustcode", "loops", action, "job-1", "--json"]).unwrap();
-        assert!(matches!(loops_cli.command, Some(Commands::Jobs { .. })));
+        assert!(matches!(loops_cli.command, Some(Commands::Loops { .. })));
     }
     let history = Cli::try_parse_from([
         "rustcode", "cron", "history", "job-1", "--limit", "7", "--json",
@@ -912,17 +993,17 @@ fn parses_cron_job_controls_and_history_limit() {
     .unwrap();
     assert!(matches!(
         history.command,
-        Some(Commands::Jobs {
-            command: CronCommands::History {
-                job_id,
+        Some(Commands::Loops {
+            command: crate::loops_command::LoopCommands::History {
+                loop_id,
                 limit: 7,
                 json: true
             }
-        }) if job_id == "job-1"
+        }) if loop_id == "job-1"
     ));
     assert!(Cli::try_parse_from(["rustcode", "jobs", "list", "--json"]).is_ok());
     assert!(Cli::try_parse_from(["rustcode", "cron", "list", "--json"]).is_ok());
-    assert!(Cli::try_parse_from(["rustcode", "loops", "list", "--json"]).is_ok());
+    assert!(Cli::try_parse_from(["rustcode", "loops", "list", "--paused", "--json"]).is_ok());
 }
 
 #[test]

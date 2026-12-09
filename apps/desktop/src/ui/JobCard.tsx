@@ -230,14 +230,15 @@ export function JobCard({
     return (
       <li
         data-loop={loopKey(loop)}
-        className="group/job relative flex min-w-0 flex-col gap-2 rounded-xl border border-danger/35 bg-surface px-4 pt-4 pb-3 hover:border-danger/55 hover:bg-surface-2"
+        className="group/job relative flex min-w-0 flex-col gap-2 rounded-xl bg-danger/[0.07] px-4 pt-4 pb-3 hover:bg-danger/[0.11]"
       >
         <div className="flex items-start gap-2">
           <button
             type="button"
             onClick={onOpen}
-            className="min-w-0 flex-1 text-left font-semibold text-title3 text-fg after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-1 focus-visible:after:ring-accent"
+            className="flex min-w-0 flex-1 items-center gap-2 text-left font-semibold text-title3 text-fg after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-1 focus-visible:after:ring-accent"
           >
+            <span aria-hidden className="size-2 shrink-0 rounded-full bg-danger" />
             <span className="line-clamp-1">{loop.name}</span>
           </button>
           <div className="relative -mt-1 -mr-1.5 flex shrink-0 items-center opacity-0 transition-opacity group-focus-within/job:opacity-100 group-hover/job:opacity-100">
@@ -282,7 +283,7 @@ export function JobCard({
     <li
       data-loop={loopKey(loop)}
       className={cx(
-        "group/job relative flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-surface px-4 pt-4 pb-3 hover:border-border-strong hover:bg-surface-2",
+        "group/job relative flex min-w-0 flex-col gap-2 rounded-xl bg-surface px-4 pt-4 pb-3 hover:bg-surface-2",
         loop.paused && "opacity-65",
       )}
     >
@@ -332,7 +333,7 @@ export function JobCard({
         {agent && (
           <span
             title={agent}
-            className="inline-flex max-w-full min-w-0 items-center truncate rounded-full border border-border bg-fill-subtle px-2 py-0.5 font-medium text-[11.5px] text-fg-muted"
+            className="inline-flex max-w-full min-w-0 items-center truncate rounded-full bg-fill-subtle px-2 py-0.5 font-medium text-caption text-fg-muted"
           >
             <span className="truncate">{agent}</span>
           </span>
