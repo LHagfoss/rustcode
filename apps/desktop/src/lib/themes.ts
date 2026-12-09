@@ -63,11 +63,56 @@ export function cssName(token: Token): string {
 }
 
 const DARK: Record<Token, string> = {
-  bg: "#111113",
-  sidebar: "#09090b",
-  surface: "#18181b",
-  surface_2: "#202024",
-  surface_3: "#2a2a30",
+  bg: "#0a0a0a",
+  sidebar: "#000000",
+  surface: "#111111",
+  surface_2: "#171717",
+  surface_3: "#262626",
+  border: "#ffffff14",
+  border_strong: "#ffffff1f",
+  text: "#f5f5f5",
+  text_muted: "#a3a3a3",
+  text_faint: "#8f8f8f",
+  accent: "#60a5fa",
+  accent_text: "#0a0a0a",
+  danger: "#f87171",
+  success: "#34d399",
+  warning: "#fbbf24",
+  focus: "#60a5fa",
+  selection: "#60a5fa40",
+  code_bg: "#111111",
+  scrollbar: "#ffffff26",
+};
+
+const LIGHT: Record<Token, string> = {
+  bg: "#ffffff",
+  sidebar: "#fafafa",
+  surface: "#f4f4f5",
+  surface_2: "#ffffff",
+  surface_3: "#e4e4e7",
+  border: "#0000000f",
+  border_strong: "#0000001a",
+  text: "#18181b",
+  text_muted: "#52525b",
+  text_faint: "#63636b",
+  accent: "#1b4ed8",
+  accent_text: "#ffffff",
+  danger: "#b91c1c",
+  success: "#065f46",
+  warning: "#92400e",
+  focus: "#1b4ed8",
+  selection: "#1b4ed833",
+  code_bg: "#fafafa",
+  scrollbar: "#00000026",
+};
+
+const OLED: Record<Token, string> = {
+  ...DARK,
+  bg: "#000000",
+  sidebar: "#090909",
+  surface: "#141414",
+  surface_2: "#1c1c1c",
+  surface_3: "#252525",
   border: "#ffffff0a",
   border_strong: "#ffffff17",
   text: "#f2f1ee",
@@ -80,39 +125,7 @@ const DARK: Record<Token, string> = {
   warning: "#e5a54b",
   focus: "#93a3e8",
   selection: "#93a3e84d",
-  code_bg: "#0c0c0e",
-  scrollbar: "#ffffff26",
-};
-
-const LIGHT: Record<Token, string> = {
-  bg: "#ffffff",
-  sidebar: "#f6f6f8",
-  surface: "#f4f4f6",
-  surface_2: "#ffffff",
-  surface_3: "#eaeaee",
-  border: "#00000008",
-  border_strong: "#0000001a",
-  text: "#171717",
-  text_muted: "#525256",
-  text_faint: "#67676c",
-  accent: "#1850bf",
-  accent_text: "#ffffff",
-  danger: "#ac1e1e",
-  success: "#0d6634",
-  warning: "#824e05",
-  focus: "#1850bf",
-  selection: "#1850bf33",
-  code_bg: "#f6f6f8",
-  scrollbar: "#00000026",
-};
-
-const OLED: Record<Token, string> = {
-  ...DARK,
-  bg: "#000000",
-  sidebar: "#090909",
-  surface: "#141414",
-  surface_2: "#1c1c1c",
-  surface_3: "#252525",
+  code_bg: "#101012",
 };
 
 /** The app's own themes: the values index.css paints before any theme is applied. */
