@@ -514,6 +514,7 @@ export function Section({
           <Tooltip label="Back to Thread info">
             <button
               type="button"
+              aria-label="Back to Thread info"
               onClick={onBack}
               className="flex min-h-7 items-center gap-1 rounded-md pr-2 pl-1 font-medium text-callout text-fg hover:bg-fill-subtle"
             >
