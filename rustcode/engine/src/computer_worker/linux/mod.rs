@@ -3,8 +3,13 @@
 //! XTEST for pointer and keyboard input. X11 offers no way to send input to
 //! a window behind the user's that apps accept, so input other than a ref
 //! action needs `foreground: true`, which is approved separately.
+//!
+//! On a Hyprland (Wayland) session the window list and screenshots come from
+//! Hyprland instead (`hyprland.rs`), the accessibility tree and ref actions
+//! stay AT-SPI2, and pointer and keyboard input are not offered yet.
 
 mod atspi;
+mod hyprland;
 mod input;
 mod x11;
 
@@ -13,6 +18,8 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use x11::{Rect, Window};
+
+const HYPRLAND_INPUT: &str = "On Hyprland only ref actions run for now (a click that presses the element, typing into an editable field); pointer and keyboard input follow. Take a computer_snapshot and act by ref.";
 
 const BACKGROUND_INPUT: &str = "On Linux only ref actions run behind your windows (a click that presses the element, typing into an editable field). Pass foreground: true to use the pointer and keyboard; it brings the window to the front and moves the pointer for the action.";
 
@@ -43,38 +50,77 @@ fn with_state<T>(act: impl FnOnce(&mut State) -> T) -> T {
     act(guard.get_or_insert_with(State::default))
 }
 
-/// Why this session cannot be driven, from its session type and `DISPLAY`.
-pub fn reason(session_type: Option<&str>, display: Option<&str>) -> Option<&'static str> {
+/// Which desktop this worker drives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Backend {
+    X11,
+    Hyprland,
+}
+
+impl Backend {
+    fn name(self) -> &'static str {
+        match self {
+            Backend::X11 => "x11",
+            Backend::Hyprland => "hyprland",
+        }
+    }
+}
+
+/// The desktop to drive, from the session type, `DISPLAY` and
+/// `HYPRLAND_INSTANCE_SIGNATURE`, or why this session cannot be driven.
+fn backend(
+    session_type: Option<&str>,
+    display: Option<&str>,
+    hyprland: Option<&str>,
+) -> Result<Backend, &'static str> {
     if session_type.is_some_and(|kind| kind.eq_ignore_ascii_case("wayland")) {
-        return Some(
-            "Desktop control on Linux needs an X11 session for now; Wayland follows (docs/adr/0011-os-computer-use.md).",
+        if hyprland::detected(hyprland) {
+            return Ok(Backend::Hyprland);
+        }
+        return Err(
+            "Desktop control on Wayland runs on Hyprland for now; GNOME, KDE and other compositors follow (docs/computer-use.md). An X11 session works too.",
         );
     }
     if display.is_none_or(|value| value.trim().is_empty()) {
-        return Some(
-            "Desktop control on Linux needs an X11 desktop, and DISPLAY is not set here (a server without a desktop has none).",
+        return Err(
+            "Desktop control on Linux needs an X11 desktop or Hyprland, and DISPLAY is not set here (a server without a desktop has none).",
         );
     }
-    None
+    Ok(Backend::X11)
 }
 
-pub fn current_reason() -> Option<&'static str> {
-    reason(
+fn current_backend() -> Result<Backend, &'static str> {
+    backend(
         std::env::var("XDG_SESSION_TYPE").ok().as_deref(),
         std::env::var("DISPLAY").ok().as_deref(),
+        std::env::var("HYPRLAND_INSTANCE_SIGNATURE").ok().as_deref(),
     )
 }
 
+pub fn current_reason() -> Option<&'static str> {
+    current_backend().err()
+}
+
 pub fn status() -> Value {
-    let reason = current_reason();
+    let backend = current_backend();
+    let reason = backend.err();
     json!({
         "platform": "linux",
+        "backend": backend.ok().map(Backend::name),
         "supported": reason.is_none(),
         "reason": reason,
         "accessibility": reason.is_none() && atspi::available(),
         "screen_recording": reason.is_none(),
         "executable": std::env::current_exe().ok().map(|path| path.display().to_string()),
     })
+}
+
+/// The windows on screen, front to back, from the session's desktop.
+fn windows() -> Result<Vec<Window>, String> {
+    match current_backend()? {
+        Backend::X11 => x11::windows(),
+        Backend::Hyprland => hyprland::windows(),
+    }
 }
 
 /// Answer one request.
@@ -87,7 +133,7 @@ pub fn handle(op: Op) -> Result<Value, String> {
     match op {
         Op::Status | Op::RequestPermissions => Ok(status()),
         Op::Windows => Ok(json!({
-            "windows": x11::windows()?.iter().map(Window::json).collect::<Vec<_>>(),
+            "windows": windows()?.iter().map(Window::json).collect::<Vec<_>>(),
         })),
         Op::App { pid } => app(pid),
         Op::Screenshot {
@@ -188,10 +234,16 @@ pub fn handle(op: Op) -> Result<Value, String> {
 }
 
 fn foreground_only(foreground: bool) -> Result<(), String> {
-    if foreground {
-        Ok(())
-    } else {
-        Err(BACKGROUND_INPUT.into())
+    pointer_input(current_backend()?, foreground)
+}
+
+/// Whether pointer and keyboard input may run: only in the foreground, and
+/// not yet on Hyprland, where XTEST would reach XWayland windows only.
+fn pointer_input(backend: Backend, foreground: bool) -> Result<(), String> {
+    match backend {
+        Backend::Hyprland => Err(HYPRLAND_INPUT.into()),
+        Backend::X11 if foreground => Ok(()),
+        Backend::X11 => Err(BACKGROUND_INPUT.into()),
     }
 }
 
@@ -208,7 +260,7 @@ fn app(pid: i32) -> Result<Value, String> {
 
 /// A window of the app: the one named, which must be its, or its frontmost.
 fn window_of(pid: i32, window_id: Option<u32>) -> Result<Window, String> {
-    let listed = x11::windows()?;
+    let listed = windows()?;
     match window_id {
         Some(id) => {
             let window = listed
@@ -229,7 +281,10 @@ fn window_of(pid: i32, window_id: Option<u32>) -> Result<Window, String> {
 
 fn screenshot(pid: i32, window_id: u32, max_side: u32) -> Result<Value, String> {
     let window = window_of(pid, Some(window_id))?;
-    let shot = x11::screenshot(window.window_id, max_side)?;
+    let shot = match current_backend()? {
+        Backend::X11 => x11::screenshot(window.window_id, max_side)?,
+        Backend::Hyprland => hyprland::screenshot(window.window_id, window.bounds, max_side)?,
+    };
     with_state(|state| {
         state.shots.insert(
             (pid, window_id),
@@ -369,16 +424,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_an_x11_session_with_a_display_is_driven() {
-        assert!(reason(Some("x11"), Some(":0")).is_none());
-        assert!(reason(None, Some(":1")).is_none());
-        assert!(
-            reason(Some("wayland"), Some(":0"))
-                .unwrap()
-                .contains("Wayland")
+    fn an_x11_session_or_hyprland_is_driven() {
+        assert_eq!(backend(Some("x11"), Some(":0"), None), Ok(Backend::X11));
+        assert_eq!(backend(None, Some(":1"), None), Ok(Backend::X11));
+        assert_eq!(
+            backend(Some("wayland"), Some(":0"), Some("abc_123_456")),
+            Ok(Backend::Hyprland)
         );
-        assert!(reason(Some("x11"), None).unwrap().contains("DISPLAY"));
-        assert!(reason(None, Some(" ")).unwrap().contains("DISPLAY"));
+        assert_eq!(
+            backend(Some("wayland"), None, Some("abc_123_456")),
+            Ok(Backend::Hyprland)
+        );
+        assert!(
+            backend(Some("wayland"), Some(":0"), None)
+                .unwrap_err()
+                .contains("Hyprland")
+        );
+        assert!(
+            backend(Some("x11"), None, None)
+                .unwrap_err()
+                .contains("DISPLAY")
+        );
+        assert!(
+            backend(None, Some(" "), None)
+                .unwrap_err()
+                .contains("DISPLAY")
+        );
     }
 
     #[test]
@@ -422,11 +493,22 @@ mod tests {
 
     #[test]
     fn background_input_points_to_foreground() {
-        assert!(foreground_only(true).is_ok());
+        assert!(pointer_input(Backend::X11, true).is_ok());
         assert!(
-            foreground_only(false)
+            pointer_input(Backend::X11, false)
                 .unwrap_err()
                 .contains("foreground: true")
         );
+    }
+
+    #[test]
+    fn hyprland_points_to_ref_actions() {
+        for foreground in [false, true] {
+            assert!(
+                pointer_input(Backend::Hyprland, foreground)
+                    .unwrap_err()
+                    .contains("by ref")
+            );
+        }
     }
 }

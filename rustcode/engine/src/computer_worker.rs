@@ -317,7 +317,7 @@ pub fn unsupported_reason() -> Option<&'static str> {
         None
     } else {
         Some(
-            "Desktop control runs on macOS, Windows and Linux (X11) for now (docs/adr/0011-os-computer-use.md).",
+            "Desktop control runs on macOS, Windows and Linux (X11 or Hyprland) for now (docs/adr/0011-os-computer-use.md).",
         )
     }
 }

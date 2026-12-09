@@ -128,6 +128,10 @@ dispatch2 = "0.3.1"
 # XTEST input, and the AT-SPI2 accessibility bus. Both are pure Rust.
 x11rb = { version = "0.13", features = ["xtest"] }
 zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
+# Desktop control on Hyprland (#4629): per-window capture through
+# ext-image-copy-capture. Pure Rust wire backend; no libwayland needed.
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 
 [target.'cfg(windows)'.dependencies]
 # Interface addresses for the remote gateway's listen plan; mdns-sd already

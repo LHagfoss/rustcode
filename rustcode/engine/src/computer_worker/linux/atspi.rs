@@ -117,8 +117,13 @@ impl Node {
     }
 
     fn role(&self) -> String {
-        self.call(ACCESSIBLE, "GetRoleName", &())
-            .unwrap_or_else(|_| "unknown".into())
+        let name: String = self
+            .call(ACCESSIBLE, "GetRoleName", &())
+            .unwrap_or_else(|_| "unknown".into());
+        if !name.is_empty() {
+            return name;
+        }
+        role_name(self.call::<_, u32>(ACCESSIBLE, "GetRole", &()).ok()).into()
     }
 
     fn states(&self) -> u32 {
@@ -167,8 +172,170 @@ impl Node {
     }
 }
 
+/// AT-SPI2's role names by number (`AtspiRole`), for apps such as WebKitGTK
+/// that answer `GetRole` but leave `GetRoleName` empty.
+const ROLES: [&str; 130] = [
+    "invalid",
+    "accelerator label",
+    "alert",
+    "animation",
+    "arrow",
+    "calendar",
+    "canvas",
+    "check box",
+    "check menu item",
+    "color chooser",
+    "column header",
+    "combo box",
+    "date editor",
+    "desktop icon",
+    "desktop frame",
+    "dial",
+    "dialog",
+    "directory pane",
+    "drawing area",
+    "file chooser",
+    "filler",
+    "focus traversable",
+    "font chooser",
+    "frame",
+    "glass pane",
+    "html container",
+    "icon",
+    "image",
+    "internal frame",
+    "label",
+    "layered pane",
+    "list",
+    "list item",
+    "menu",
+    "menu bar",
+    "menu item",
+    "option pane",
+    "page tab",
+    "page tab list",
+    "panel",
+    "password text",
+    "popup menu",
+    "progress bar",
+    "push button",
+    "radio button",
+    "radio menu item",
+    "root pane",
+    "row header",
+    "scroll bar",
+    "scroll pane",
+    "separator",
+    "slider",
+    "spin button",
+    "split pane",
+    "status bar",
+    "table",
+    "table cell",
+    "table column header",
+    "table row header",
+    "tearoff menu item",
+    "terminal",
+    "text",
+    "toggle button",
+    "tool bar",
+    "tool tip",
+    "tree",
+    "tree table",
+    "unknown",
+    "viewport",
+    "window",
+    "extended",
+    "header",
+    "footer",
+    "paragraph",
+    "ruler",
+    "application",
+    "autocomplete",
+    "editbar",
+    "embedded",
+    "entry",
+    "chart",
+    "caption",
+    "document frame",
+    "heading",
+    "page",
+    "section",
+    "redundant object",
+    "form",
+    "link",
+    "input method window",
+    "table row",
+    "tree item",
+    "document spreadsheet",
+    "document presentation",
+    "document text",
+    "document web",
+    "document email",
+    "comment",
+    "list box",
+    "grouping",
+    "image map",
+    "notification",
+    "info bar",
+    "level bar",
+    "title bar",
+    "block quote",
+    "audio",
+    "video",
+    "definition",
+    "article",
+    "landmark",
+    "log",
+    "marquee",
+    "math",
+    "rating",
+    "timer",
+    "static",
+    "math fraction",
+    "math root",
+    "subscript",
+    "superscript",
+    "description list",
+    "description term",
+    "description value",
+    "footnote",
+    "content deletion",
+    "content insertion",
+    "mark",
+    "suggestion",
+    "push button menu",
+];
+
+fn role_name(number: Option<u32>) -> &'static str {
+    number
+        .and_then(|number| ROLES.get(number as usize))
+        .copied()
+        .unwrap_or("unknown")
+}
+
+/// Containers walked into even when they do not say they are showing:
+/// WebKitGTK's scroll pane around a page never does, yet its page is shown.
+const PASS_THROUGH: [&str; 8] = [
+    "filler",
+    "panel",
+    "section",
+    "scroll pane",
+    "viewport",
+    "embedded",
+    "redundant object",
+    "unknown",
+];
+
 fn has(states: u32, state: u32) -> bool {
     states & (1 << state) != 0
+}
+
+/// Whether a node is on screen. A node that reports no states at all is
+/// passed through rather than hidden: GTK 4 puts such placeholders between
+/// a window and a WebKit view's content, which lives in another process.
+fn shown(states: u32) -> bool {
+    states == 0 || has(states, SHOWING)
 }
 
 fn nonempty(text: String) -> Option<String> {
@@ -226,7 +393,7 @@ fn application(pid: i32) -> Result<Node, String> {
         .find(|app| process_id(&app.bus) == Some(pid))
         .ok_or_else(|| {
             format!(
-                "The app with pid {pid} shows no accessibility tree (AT-SPI2); use computer_screenshot and pixel coordinates"
+                "The app with pid {pid} shows no accessibility tree (AT-SPI2). Chrome and Electron apps read the accessibility switch when they start: ask the user to restart the app once. Until then use computer_screenshot"
             )
         })
 }
@@ -292,10 +459,15 @@ pub fn snapshot(
             break;
         }
         let states = node.states();
-        if depth > 0 && !has(states, SHOWING) {
+        let role = node.role();
+        if depth > 0 && !shown(states) {
+            if PASS_THROUGH.contains(&role.as_str()) && depth < MAX_DEPTH {
+                for child in node.children().into_iter().rev() {
+                    stack.push((child, depth));
+                }
+            }
             continue;
         }
-        let role = node.role();
         let secure = role == "password text";
         let label = node.name();
         let interfaces = node.interfaces();
@@ -373,7 +545,10 @@ pub fn focused_is_password(pid: i32) -> bool {
             break;
         }
         let states = node.states();
-        if depth > 0 && !has(states, SHOWING) {
+        if depth > 0 && !shown(states) {
+            if depth < MAX_DEPTH && PASS_THROUGH.contains(&node.role().as_str()) {
+                stack.extend(node.children().into_iter().map(|child| (child, depth + 1)));
+            }
             continue;
         }
         if has(states, FOCUSED) {
@@ -475,5 +650,22 @@ mod tests {
     fn states_are_bits_of_the_first_word() {
         assert!(has(1 << SHOWING, SHOWING));
         assert!(!has(1 << SHOWING, FOCUSED));
+    }
+
+    #[test]
+    fn numeric_roles_name_what_webkit_leaves_empty() {
+        assert_eq!(role_name(Some(40)), "password text");
+        assert_eq!(role_name(Some(49)), "scroll pane");
+        assert_eq!(role_name(Some(95)), "document web");
+        assert_eq!(role_name(Some(129)), "push button menu");
+        assert_eq!(role_name(Some(500)), "unknown");
+        assert_eq!(role_name(None), "unknown");
+    }
+
+    #[test]
+    fn a_node_without_states_is_passed_through() {
+        assert!(shown(0));
+        assert!(shown(1 << SHOWING));
+        assert!(!shown(1 << ENABLED));
     }
 }
