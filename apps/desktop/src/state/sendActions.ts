@@ -77,7 +77,7 @@ import {
   withdrawSteer,
 } from "./thread";
 import { askConfirm, cancelEdit, renameThread, rewindTo } from "./threadActions";
-import { LOCAL_HOST, splitThreadKey } from "./threadKeys";
+import { isRemoteThread, LOCAL_HOST, splitThreadKey } from "./threadKeys";
 import { sessionById, unsettleThreads } from "./threadStatus";
 
 // Read through `useApp` at call time: store.ts imports this module, so `useApp` is not defined yet
@@ -543,6 +543,9 @@ export async function steer(
  */
 type SteerOutcome = "steered" | "refused" | "unreachable";
 
+const LOCAL_STEER_TIMEOUT_MS = 12_000;
+const REMOTE_STEER_TIMEOUT_MS = 20_000;
+
 async function steerInto(
   id: string,
   text: string,
@@ -598,7 +601,7 @@ async function steerInto(
             }
           : {}),
       },
-      10_000,
+      isRemoteThread(id) ? REMOTE_STEER_TIMEOUT_MS : LOCAL_STEER_TIMEOUT_MS,
     )) as JsonObject | null;
     outcome = result?.accepted === true ? "steered" : "refused";
   } catch {
@@ -630,14 +633,15 @@ export async function sendQueuedNow(id: string, queuedId: string): Promise<boole
     removeQueued(id, queuedId);
     return restartWith(id, item.text, item.extras ?? emptyExtras);
   }
-  if (await steer(id, item.text, item.extras, item.from, item.link)) {
+  const outcome = await steerInto(id, item.text, item.extras, item.from, item.link);
+  if (outcome === "steered") {
     removeQueued(id, queuedId);
     glideAway(id, item);
     // A delegate's message that was waiting: the turn it went into answers its link.
     linkSteered(id, item.link, item.text);
     return true;
   }
-  toast(QUEUE_REASON.refused);
+  toast(QUEUE_REASON[outcome === "unreachable" ? "offline" : "refused"]);
   return false;
 }
 

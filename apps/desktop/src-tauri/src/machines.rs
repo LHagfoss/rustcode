@@ -1123,14 +1123,18 @@ async fn relay_once(
             Line(Option<String>),
             Check,
         }
-        let step = {
-            let read = acp.next_text();
-            tokio::pin!(read);
-            tokio::select! {
-                biased;
-                frame = &mut read => Step::Frame(frame),
-                line = inbox.recv() => Step::Line(line),
-                _ = check.tick() => Step::Check,
+        let step = match inbox.try_recv() {
+            Ok(line) => Step::Line(Some(line)),
+            Err(tokio::sync::mpsc::error::TryRecvError::Disconnected) => Step::Line(None),
+            Err(tokio::sync::mpsc::error::TryRecvError::Empty) => {
+                let read = acp.next_text();
+                tokio::pin!(read);
+                tokio::select! {
+                    biased;
+                    frame = &mut read => Step::Frame(frame),
+                    line = inbox.recv() => Step::Line(line),
+                    _ = check.tick() => Step::Check,
+                }
             }
         };
         match step {
@@ -1192,7 +1196,7 @@ async fn relay_once(
                 // task there, instead of one per frame.
                 let mut batch = Batch::new(frame);
                 let mut ended = None;
-                while batch.has_room() {
+                while batch.has_room() && inbox.is_empty() {
                     match tokio::time::timeout(Duration::ZERO, acp.next_text()).await {
                         Ok(Ok(Some(frame))) => batch.push(frame),
                         Ok(Ok(None)) => {
