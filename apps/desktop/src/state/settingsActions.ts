@@ -192,11 +192,6 @@ export function setReduceTransparency(on: boolean) {
   store(STORAGE.reduceTransparency, on ? "1" : "0");
 }
 
-export function setTransparency(percent: number) {
-  set({ transparency: percent });
-  store(STORAGE.transparency, String(percent));
-}
-
 export function setWindowTransparency(percent: number) {
   set({ windowTransparency: percent });
   store(STORAGE.windowTransparency, String(percent));

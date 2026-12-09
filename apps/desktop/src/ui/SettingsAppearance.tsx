@@ -5,7 +5,7 @@ import { useBanner } from "../lib/banner";
 import { hasMaterial } from "../lib/material";
 import { revealPath } from "../lib/native";
 import { dirname } from "../lib/paths";
-import { appPlatform, paintsBlur } from "../lib/platform";
+import { appPlatform } from "../lib/platform";
 import {
   readWebSurfacePreference,
   subscribeWebSurface,
@@ -26,7 +26,6 @@ import {
   setReduceTransparency,
   setTextSize,
   setTheme,
-  setTransparency,
   setWindowTransparency,
   toast,
   useApp,
@@ -198,7 +197,6 @@ export function AppearancePage() {
   const textSize = useApp((s) => s.textSize);
   const animateStreaming = useApp((s) => s.animateStreaming);
   const reduceTransparency = useApp((s) => s.reduceTransparency);
-  const transparency = useApp((s) => s.transparency);
   const windowTransparency = useApp((s) => s.windowTransparency);
   const active = useApp((s) => s.themeActive);
   const snapshot = useApp((s) => s.themes);
@@ -347,7 +345,7 @@ export function AppearancePage() {
                     ? () => setReduceTransparency(SETTINGS_DEFAULTS.reduceTransparency)
                     : undefined
                 }
-                subtitle="Menus, dialogs and the sidebar turn solid instead of frosted. The system can ask too."
+                subtitle="Window surfaces turn solid. Your system can also enable this."
               >
                 <Switch
                   label="Reduce transparency"
@@ -355,30 +353,10 @@ export function AppearancePage() {
                   onChange={setReduceTransparency}
                 />
               </Row>
-              {(paintsBlur() || hasMaterial()) && !reduceTransparency && (
-                <Row
-                  title="Sidebar transparency"
-                  reset={
-                    transparency !== SETTINGS_DEFAULTS.transparency
-                      ? () => setTransparency(SETTINGS_DEFAULTS.transparency)
-                      : undefined
-                  }
-                >
-                  <Slider
-                    label="Sidebar transparency"
-                    value={transparency}
-                    min={TRANSPARENCY_MIN}
-                    max={TRANSPARENCY_MAX}
-                    step={2}
-                    unit="%"
-                    onChange={setTransparency}
-                  />
-                </Row>
-              )}
               {hasMaterial() && !reduceTransparency && (
                 <Row
                   title="Window transparency"
-                  subtitle="How much of the desktop shows through the main pane, behind its theme colour."
+                  subtitle="How much of the desktop shows through panes, cards and menus."
                   reset={
                     windowTransparency !== SETTINGS_DEFAULTS.windowTransparency
                       ? () => setWindowTransparency(SETTINGS_DEFAULTS.windowTransparency)

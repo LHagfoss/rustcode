@@ -327,9 +327,7 @@ export interface AppState {
   animateStreaming: boolean;
   /** Glass is solid on every OS (Settings › Appearance); the system's own request does the same. */
   reduceTransparency: boolean;
-  /** How much of the window shows through the sidebar, in percent (Settings › Appearance). */
-  transparency: number;
-  /** How much of the window shows through the main pane, in percent (Settings › Appearance). */
+  /** How much of the window shows through the app surfaces, in percent (Settings › Appearance). */
   windowTransparency: number;
   /** How wide the chat lane grows, transcript and composer alike (Settings › Chat). */
   chatWidth: ChatWidth;
@@ -512,7 +510,6 @@ export const STORAGE = {
   textSize: "rustcode.textSize",
   animateStreaming: "rustcode.animateStreaming",
   reduceTransparency: "rustcode.reduceTransparency",
-  transparency: "rustcode.transparency",
   windowTransparency: "rustcode.windowTransparency",
   chatWidth: "rustcode.chatWidth",
   showToolCalls: "rustcode.showToolCalls",
@@ -558,7 +555,6 @@ export const SETTINGS_DEFAULTS = {
   textSize: "small" as TextSize,
   animateStreaming: true,
   reduceTransparency: false,
-  transparency: 28,
   windowTransparency: 0,
   chatWidth: CHAT_WIDTH_DEFAULT,
   showToolCalls: true,
@@ -600,14 +596,14 @@ function storedNumber(key: string, fallback: number, min: number, max: number): 
   return Math.min(max, Math.max(min, n));
 }
 
-/** Settings › Appearance › Transparency, kept to the slider's 0..100. */
-export function storedTransparency(): number {
-  return storedNumber(STORAGE.transparency, SETTINGS_DEFAULTS.transparency, 0, 100);
-}
-
 /** Settings › Appearance › Window transparency, kept to the slider's 0..100. */
 export function storedWindowTransparency(): number {
-  return storedNumber(STORAGE.windowTransparency, SETTINGS_DEFAULTS.windowTransparency, 0, 100);
+  return storedNumber(
+    STORAGE.windowTransparency,
+    storedNumber("rustcode.transparency", SETTINGS_DEFAULTS.windowTransparency, 0, 100),
+    0,
+    100,
+  );
 }
 
 /** A thread's own delegate limit, kept to 2..32. */

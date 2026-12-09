@@ -84,7 +84,6 @@ function useTheme() {
         s.font !== prev.font ||
         s.textSize !== prev.textSize ||
         s.reduceTransparency !== prev.reduceTransparency ||
-        s.transparency !== prev.transparency ||
         s.windowTransparency !== prev.windowTransparency ||
         s.chatWidth !== prev.chatWidth
       )

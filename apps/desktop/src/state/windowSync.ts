@@ -118,9 +118,6 @@ export function applyStorageChange(key: string | null, newValue: string | null):
     case STORAGE.reduceTransparency:
       patch = { reduceTransparency: parseFlag(newValue, SETTINGS_DEFAULTS.reduceTransparency) };
       break;
-    case STORAGE.transparency:
-      patch = { transparency: parseIntClamped(newValue, SETTINGS_DEFAULTS.transparency, 0, 100) };
-      break;
     case STORAGE.windowTransparency:
       patch = {
         windowTransparency: parseIntClamped(newValue, SETTINGS_DEFAULTS.windowTransparency, 0, 100),

@@ -478,7 +478,13 @@ describe("design system", () => {
     // Only the window's material shows through, behind the sidebar alone, in its own
     // Transparency, and never under Reduce transparency (lib/material.ts sets the attribute).
     const material = ":root[data-material]:not(.reduce-transparency)";
-    expect(block(`${material} {`)).toContain("var(--rc-sidebar) calc(100% - 0.92 * var(--rc-transparency)),");
+    const tint = block(`${material} {`);
+    expect(tint).toContain("--rc-window-tint: calc(100% - 0.92 * var(--rc-window-transparency))");
+    expect(tint).toContain("var(--rc-sidebar) var(--rc-window-tint)");
+    expect(tint).toContain("var(--rc-bg) var(--rc-window-tint)");
+    expect(tint).toContain("--rc-glass-alpha: calc(var(--rc-window-tint) * 0.72)");
+    expect(block(".rc-panel-card {")).toContain("var(--rc-main-bg, var(--rc-bg))");
+    expect(css).toContain("var(--rc-surface) var(--rc-window-tint)");
     expect(block(`${material} body {`)).toContain("background: transparent;");
     expect(css.match(/\[data-material\]/g)).toHaveLength(2);
     expect(css).toContain("--rc-glass-alpha: 72%;");
