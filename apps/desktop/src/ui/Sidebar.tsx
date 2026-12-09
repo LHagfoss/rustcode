@@ -1048,7 +1048,7 @@ export function Sidebar() {
       pinKey={pinKey}
       settleKey={settleKey}
       onClearSelection={clearSelection}
-      compact={compact || nested}
+      compact={compact}
       nested={nested}
       oneProject={inProject || spread.oneProject}
       oneMachine={spread.oneMachine}
@@ -1070,7 +1070,7 @@ export function Sidebar() {
           )}
           <BranchRows
             under={branchesUnder(s.id)}
-            render={(kid) => rowFor(kid, false, false, inProject)}
+            render={(kid) => rowFor(kid, false, true, inProject)}
             compact={compact}
             activeId={pageOpen ? undefined : (selectedId ?? undefined)}
             parentId={s.id}
