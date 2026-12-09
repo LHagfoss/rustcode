@@ -77,6 +77,7 @@ import { renameThread } from "./threadActions";
 import { LOCAL_HOST, splitThreadKey, threadKey } from "./threadKeys";
 import { patchKeptUnlisted } from "./threadListGuards";
 import { clearFinished } from "./threadNotices";
+import { releaseIdleThreads, touchThread } from "./threadRetention";
 import { sessionById } from "./threadStatus";
 
 // Read through `useApp` at call time: store.ts imports this module, so `useApp` is not defined yet
@@ -141,13 +142,19 @@ export function selectThread(id: string | null) {
   if (selection.pendingSetup) id = null;
   clearFinished(id);
   dismissOverlays();
-  set((s) => ({
-    ...viewingThread(s, id),
-    ...selection,
-    switcherOpen: false,
-    settings: null,
-    view: { kind: "chat" },
-  }));
+  if (id) touchThread(id);
+  set((s) => {
+    const viewing = viewingThread(s, id);
+    const shown = new Set([viewing.selectedId, viewing.peekId].filter((x): x is string => !!x));
+    return {
+      ...viewing,
+      ...selection,
+      threads: releaseIdleThreads(s.threads, shown),
+      switcherOpen: false,
+      settings: null,
+      view: { kind: "chat" },
+    };
+  });
   if (id && harnessOf(get(), id) === CLAUDE_CODE) markClaudePlansStarted();
   // The account this thread runs on may never have been read: its meter has no
   // numbers until it is, and it appears without a visit to Settings › Usage.
@@ -451,6 +458,7 @@ export async function moveThread(id: string, cwd: string): Promise<boolean> {
  * reporting an empty thread.
  */
 export function openThread(id: string): Promise<string | null> {
+  touchThread(id);
   const inFlight = opening.get(id);
   if (inFlight) return inFlight;
   // Another computer's thread loads over that machine's connection (`state/threadKeys.ts`); an
