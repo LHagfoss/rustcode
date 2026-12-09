@@ -28,7 +28,7 @@ import { type CostTotals, costOf } from "../state/pricing";
 import { selectThread, useApp } from "../state/store";
 import { isRunning, stripHarnessMarkup } from "../state/thread";
 import { AgentAvatar, AgentTip } from "./AgentViews";
-import { Bot, ChevronRight } from "./icons";
+import { ChevronRight } from "./icons";
 import { ListTree, MessageSquareText } from "./iconsExtra";
 import { Markdown } from "./Markdown";
 import { cx, Tooltip } from "./primitives";
@@ -371,15 +371,7 @@ export function DelegateTree({
   );
 }
 
-export function DelegatePreview({
-  threadId,
-  expanded,
-  onToggle,
-}: {
-  threadId: string;
-  expanded: boolean;
-  onToggle: () => void;
-}) {
+export function DelegatePreview({ threadId }: { threadId: string }) {
   const views = useDelegateViews(threadId, undefined);
   const agents: DelegateView[] = [];
   const visit = (view: DelegateView) => {
@@ -391,8 +383,6 @@ export function DelegatePreview({
     .filter((view) => view.state === "needs" || view.state === "working")
     .sort((a, b) => Number(b.state === "needs") - Number(a.state === "needs"));
   const previous = agents.filter((view) => view.state !== "needs" && view.state !== "working");
-  const visible = active.slice(0, 3);
-  const remaining = [...active.slice(3), ...previous];
   const row =
     "flex min-h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-callout hover:bg-fill-subtle";
   const renderAgent = (view: DelegateView) => (
@@ -406,29 +396,13 @@ export function DelegatePreview({
       </button>
     </Tooltip>
   );
+  const heading = "px-2 pt-1 font-medium text-caption text-fg-muted";
   return (
     <section aria-label="Delegates" className="flex flex-col gap-1">
-      <h3 className="px-2 font-medium text-caption text-fg-muted">Delegates</h3>
-      {visible.map(renderAgent)}
-      {remaining.length > 0 && (
-        <>
-          <button type="button" aria-expanded={expanded} className={row} onClick={onToggle}>
-            <Bot size={14} className="shrink-0 text-fg-muted" />
-            <span className="flex-1">
-              {active.length > visible.length ? "More delegates" : "Previous agents"}
-            </span>
-            <span className="tabular text-fg-muted">{remaining.length}</span>
-            <ChevronRight
-              size={12}
-              className={cx(
-                "text-fg-faint transition-transform duration-200 ease-snappy",
-                expanded && "rotate-90",
-              )}
-            />
-          </button>
-          {expanded && <div className="max-h-36 overflow-y-auto">{remaining.map(renderAgent)}</div>}
-        </>
-      )}
+      {active.length > 0 && <h3 className={heading}>Working</h3>}
+      {active.map(renderAgent)}
+      {previous.length > 0 && <h3 className={heading}>Finished</h3>}
+      {previous.map(renderAgent)}
     </section>
   );
 }

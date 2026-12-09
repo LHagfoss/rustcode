@@ -15,8 +15,10 @@ import { runPrompt } from "../state/store";
 import { formatDuration } from "../state/thread";
 import { CopyButton } from "./CopyButton";
 import { ChevronDown, ListChecks } from "./icons";
+import { PlanStepIcon } from "./PlanStepIcon";
 import { cx, Pill, Tooltip } from "./primitives";
 import { SteerMark } from "./SteerMark";
+import { Meter } from "./threadInfo/parts";
 
 /** How far the card shows before it fades: the rest is a click away. */
 const SHOWN = 220;
@@ -58,6 +60,7 @@ export function PlanCard({
   const stepsRef = useAutoAnimate<HTMLDivElement>();
   const text = useMemo(() => planText(entries), [entries]);
   const left = entries.filter((e) => e.status !== "completed").length;
+  const done = entries.length - left;
   const working = running && entries.some((e) => e.status === "in_progress");
   const now = useNow(working);
   const marks = useMemo(() => steerMarks(steers, entries), [steers, entries]);
@@ -77,13 +80,14 @@ export function PlanCard({
   }, [open]);
 
   return (
-    <section aria-label="Plan" className="rounded-2xl bg-surface p-4">
+    <section aria-label="Plan" className="rounded-xl border border-border bg-surface px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="flex min-w-0 flex-1 items-center gap-2">
-          <ListChecks size={16} className="shrink-0 text-fg-muted" />
-          <span className="shrink-0 font-semibold text-body">Plan</span>
-          <span className="min-w-0 truncate text-callout text-fg-muted tabular">
-            {left ? `${left} of ${entries.length} left` : "all done"}
+          <ListChecks size={14} className="shrink-0 text-fg-muted" />
+          <span className="shrink-0 font-medium text-callout">Plan</span>
+          <Meter fraction={done / entries.length} className="w-16 shrink-0" />
+          <span className="min-w-0 truncate text-caption text-fg-muted tabular">
+            {left ? `${done} of ${entries.length} done` : "All done"}
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-1">
@@ -98,7 +102,7 @@ export function PlanCard({
       <div
         ref={body}
         className={cx(
-          "mt-3 overflow-hidden transition-[max-height] duration-250 ease-snappy",
+          "mt-2 overflow-hidden transition-[max-height] duration-250 ease-snappy",
           !open && clipped ? "max-h-[220px]" : "max-h-[2000px]",
         )}
         style={
@@ -112,23 +116,16 @@ export function PlanCard({
               }
         }
       >
-        <div ref={stepsRef} className="flex flex-col gap-1">
+        <div ref={stepsRef} className="flex flex-col gap-1.5">
           {entries.map((entry, i) => {
             const elapsed = stepElapsed(entry, planClock(clocks, entry.content), now, running);
             const notes = marks.byStep.get(entry.content);
             return (
               <div key={`${i}-${entry.content}`} className="flex min-w-0 flex-col">
-                <div className="flex min-w-0 items-start gap-2 text-body">
-                  <span
-                    aria-hidden
-                    className={cx(
-                      "mt-[7px] size-1.5 shrink-0 rounded-full",
-                      entry.status === "completed" && "bg-success",
-                      entry.status === "in_progress" && "bg-accent",
-                      entry.status === "blocked" && "bg-warning",
-                      entry.status === "pending" && "bg-fill-strong",
-                    )}
-                  />
+                <div className="flex min-w-0 items-start gap-2 text-callout">
+                  <span className="mt-px">
+                    <PlanStepIcon status={entry.status} live={running} />
+                  </span>
                   <span
                     className={cx(
                       "min-w-0 flex-1 break-words",
@@ -148,7 +145,7 @@ export function PlanCard({
                   )}
                 </div>
                 {entry.status === "blocked" && (
-                  <div className="pl-[14px] text-caption text-fg-muted">
+                  <div className="pl-6 text-caption text-fg-muted">
                     {entry.blockedReason ? (
                       <>
                         <span className="text-warning">Blocked</span> · {entry.blockedReason}
@@ -160,7 +157,7 @@ export function PlanCard({
                 )}
                 {/* What the turn was told while it was on this step: the note it read here. */}
                 {notes && (
-                  <div className="pl-[14px]">
+                  <div className="pl-6">
                     {notes.map((note) => (
                       <SteerMark key={note.id} note={note} inPlan />
                     ))}

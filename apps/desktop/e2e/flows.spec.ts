@@ -65,9 +65,14 @@ test("settles a thread from the sidebar", async ({ page }) => {
 
 test("shows a thread's pull request and opens its changes", async ({ page }) => {
   await openThread(page, "Add the login form");
-  await expect(page.getByText("feat(desktop): add the login form")).toBeVisible();
-  await expect(page.getByText("Checks failing")).toBeVisible();
+  const lists = page.getByRole("navigation", { name: "Thread lists" });
+  await expect(lists.getByText("Checks failing")).toBeVisible();
 
+  await lists.getByRole("button", { name: /^Pull requests/ }).click();
+  await expect(page.getByText("feat(desktop): add the login form")).toBeVisible();
+  await page.getByRole("button", { name: "Back to Thread info" }).click();
+
+  await lists.getByRole("button", { name: /^Changes/ }).click();
   await page.getByRole("button", { name: "Review", exact: true }).click();
   await expect(page.getByText("Changes (3)")).toBeVisible();
   await expect(page.getByRole("button", { name: "src/ui/Composer.tsx", exact: true })).toBeVisible();

@@ -5,30 +5,32 @@ import { relativeAge } from "../../state/threadFormat";
 import { PermissionMenu } from "../ComposerFooter";
 import { DelegatePreview } from "../DelegateTree";
 import { HarnessIcon } from "../HarnessIcon";
-import { Check, ChevronRight, CircleAlert, GitBranch } from "../icons";
+import { Bot, ChevronRight, FileDiff, GitBranch, GitPullRequest } from "../icons";
+import { History } from "../iconsExtra";
 import {
   FOLDED_EVENT,
   isFolded as isFoldedOf,
   type OverviewSection,
+  pullPill,
   readFolded,
   toggleFolded,
   writeFolded,
 } from "../overview";
+import { PlanStepIcon } from "../PlanStepIcon";
 import { ProjectMark } from "../ProjectMark";
 import { cx, Pill, Tooltip } from "../primitives";
 import { DiffCount } from "../Rows";
 import { StatusIcon } from "../Status";
-import { Property, PullsSection, Section, TurnsSection } from "../ThreadDetails";
+import { Property, PullsSection, Section, TurnsSection, useBranchPulls } from "../ThreadDetails";
 import { ThreadPortsSection } from "../ThreadPorts";
 import { PlanWindow } from "../ThreadUsage";
 import { rateValue } from "../threadRates";
 import { WorktreeScriptsSection } from "../WorktreeScriptsSection";
 import { MachineProperty, ProjectProperty } from "./PlaceRows";
 import { contextOf, costOf, fmt, Meter, percent, Ring, TextAction, usePlan } from "./parts";
+import { type SubScreen, type SubScreenRow, shownScreen, subScreenRows } from "./subScreens";
 import type { ThreadInfo } from "./useThreadInfo";
 import { useThreadRates } from "./useThreadRates";
-
-const FILE_ROWS = 4;
 
 /**
  * A cell of the panel's stat grids: what it says, the number under it, what that number is, and its
@@ -90,11 +92,24 @@ function useFolded() {
 
 /**
  * The Thread info card: a header naming the thread, the rows the header does not say, the to-dos
- * when the agent keeps a plan, this thread's usage around a context ring and the account's plan
- * limits, then the work: scripts, ports, lineage, changes, pull requests and every turn.
+ * when the agent keeps a plan, a row into each of its lists (delegates, changes, pull requests,
+ * turns), this thread's usage around a context ring and the account's plan limits. A list opens
+ * as a screen of its own in the panel, its title the way back.
  */
 export function ThreadInfoBody({ info }: { info: ThreadInfo }) {
   const { isFolded, toggle } = useFolded();
+  const [open, setOpen] = useState<SubScreen | null>(null);
+  const pulls = useBranchPulls(info.host, info.repo, info.branch, info.pullsOn);
+  const rows = subScreenRows({
+    delegates: info.delegates,
+    changes: !!info.changes,
+    files: info.files.length,
+    pullsOn: info.pullsOn,
+    pulls: pulls.rows.length,
+    turns: info.turns.length,
+  });
+  const screen = shownScreen(rows, open);
+  if (screen) return <SubScreenView info={info} screen={screen} onBack={() => setOpen(null)} />;
   const local = !info.host;
   return (
     <>
@@ -118,41 +133,109 @@ export function ThreadInfoBody({ info }: { info: ThreadInfo }) {
         )}
       </div>
       {info.plan.length > 0 && <PlanSection info={info} folded={isFolded("todos")} onToggle={toggle} />}
+      <SubScreenLinks rows={rows} info={info} pull={pulls.rows[0]} onOpen={setOpen} />
       <ActivitySection info={info} folded={isFolded("activity")} onToggle={toggle} />
       <PlanLimitsSection threadId={info.id} folded={isFolded("limits")} onToggle={toggle} />
       <WorktreeScriptsSection cwd={local ? info.cwd : undefined} />
       <ThreadPortsSection cwd={local ? info.cwd : undefined} />
-      {info.delegates > 0 && (
-        <Section id="delegates" title="Lineage" count={info.delegates} folded={false} onToggle={toggle}>
-          <DelegatePreview
-            threadId={info.id}
-            expanded={!isFolded("delegates")}
-            onToggle={() => toggle("delegates")}
-          />
-        </Section>
-      )}
-      {info.changes && <ChangesSection info={info} folded={isFolded("changes")} onToggle={toggle} />}
-      {info.pullsOn && (
-        <PullsSection
-          cwd={info.repo}
-          host={info.host}
-          branch={info.branch}
-          folded={isFolded("pulls")}
-          onToggle={toggle}
-        />
-      )}
-      <TurnsSection
-        key={info.id}
-        turns={info.turns}
-        threadId={info.id}
-        running={info.running}
-        model={info.model}
-        harness={info.harnessId}
-        rawModel={info.rawModel}
-        folded={isFolded("log")}
-        onToggle={toggle}
-      />
     </>
+  );
+}
+
+const LINK_ICON = { delegates: Bot, changes: FileDiff, pulls: GitPullRequest, log: History } as const;
+
+/** The overview's way into each list: one row each, with what the list holds at a glance. */
+function SubScreenLinks({
+  rows,
+  info,
+  pull,
+  onOpen,
+}: {
+  rows: readonly SubScreenRow[];
+  info: ThreadInfo;
+  pull: ReturnType<typeof useBranchPulls>["rows"][number] | undefined;
+  onOpen: (screen: SubScreen) => void;
+}) {
+  const glance = (row: SubScreenRow) => {
+    if (row.id === "changes" && info.files.length)
+      return <DiffCount added={info.added} removed={info.removed} />;
+    if (row.id === "pulls" && pull) return <span className="truncate">{pullPill(pull).label}</span>;
+    return null;
+  };
+  return (
+    <nav aria-label="Thread lists" className="mx-3 flex flex-col rounded-lg bg-fill-subtle p-1">
+      {rows.map((row) => {
+        const Icon = LINK_ICON[row.id];
+        return (
+          <button
+            key={row.id}
+            type="button"
+            onClick={() => onOpen(row.id)}
+            className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 text-left text-callout text-fg hover:bg-fill"
+          >
+            <Icon size={14} className="shrink-0 text-fg-muted" />
+            <span className="shrink-0">{row.label}</span>
+            {row.count !== undefined && (
+              <span className="shrink-0 text-caption text-fg-faint tabular">{row.count}</span>
+            )}
+            <span className="flex min-w-0 flex-1 justify-end text-caption text-fg-muted">{glance(row)}</span>
+            <ChevronRight size={14} className="shrink-0 text-fg-faint" />
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** One list on a screen of its own: every row, not the overview's first few. */
+function SubScreenView({
+  info,
+  screen,
+  onBack,
+}: {
+  info: ThreadInfo;
+  screen: SubScreen;
+  onBack: () => void;
+}) {
+  const noToggle = () => undefined;
+  if (screen === "delegates")
+    return (
+      <Section
+        id="delegates"
+        title="Delegates"
+        count={info.delegates}
+        folded={false}
+        onToggle={noToggle}
+        onBack={onBack}
+      >
+        <DelegatePreview threadId={info.id} />
+      </Section>
+    );
+  if (screen === "changes")
+    return <ChangesSection info={info} folded={false} onToggle={noToggle} onBack={onBack} />;
+  if (screen === "pulls")
+    return (
+      <PullsSection
+        cwd={info.repo}
+        host={info.host}
+        branch={info.branch}
+        folded={false}
+        onToggle={noToggle}
+        onBack={onBack}
+      />
+    );
+  return (
+    <TurnsSection
+      turns={info.turns}
+      threadId={info.id}
+      running={info.running}
+      model={info.model}
+      harness={info.harnessId}
+      rawModel={info.rawModel}
+      folded={false}
+      onToggle={noToggle}
+      onBack={onBack}
+    />
   );
 }
 
@@ -181,7 +264,12 @@ function Header({ info }: { info: ThreadInfo }) {
   );
 }
 
-type SectionProps = { info: ThreadInfo; folded: boolean; onToggle: (id: OverviewSection) => void };
+type SectionProps = {
+  info: ThreadInfo;
+  folded: boolean;
+  onToggle: (id: OverviewSection) => void;
+  onBack?: () => void;
+};
 
 function PlanSection({ info, folded, onToggle }: SectionProps) {
   const done = info.plan.filter((p) => p.status === "completed").length;
@@ -202,18 +290,8 @@ function PlanSection({ info, folded, onToggle }: SectionProps) {
         <ul className="flex flex-col gap-1">
           {info.plan.map((entry) => (
             <li key={entry.content} className="flex items-start gap-2 text-callout">
-              <span
-                className={cx(
-                  "mt-px flex size-4 shrink-0 items-center justify-center rounded-full border",
-                  entry.status === "completed" && "border-accent bg-accent text-accent-fg",
-                  entry.status === "in_progress" && "border-accent",
-                  entry.status === "blocked" && "border-warning text-warning",
-                  entry.status === "pending" && "border-border-strong",
-                )}
-              >
-                {entry.status === "completed" && <Check size={10} />}
-                {entry.status === "in_progress" && <span className="size-1.5 rounded-full bg-accent" />}
-                {entry.status === "blocked" && <CircleAlert size={10} />}
+              <span className="mt-px">
+                <PlanStepIcon status={entry.status} live={info.running} />
               </span>
               <span className="min-w-0">
                 <span className={cx("block", entry.status === "completed" ? "text-fg-muted" : "text-fg")}>
@@ -231,7 +309,7 @@ function PlanSection({ info, folded, onToggle }: SectionProps) {
   );
 }
 
-function ChangesSection({ info, folded, onToggle }: SectionProps) {
+function ChangesSection({ info, folded, onToggle, onBack }: SectionProps) {
   const openDiff = () => showPanel("changes");
   return (
     <Section
@@ -241,11 +319,12 @@ function ChangesSection({ info, folded, onToggle }: SectionProps) {
       action={info.files.length ? <TextAction label="Review" onClick={openDiff} /> : undefined}
       folded={folded}
       onToggle={onToggle}
+      onBack={onBack}
     >
       {info.files.length === 0 && (
         <p className="flex min-h-7 items-center px-2 text-callout text-fg-muted">None uncommitted.</p>
       )}
-      {info.files.slice(0, FILE_ROWS).map((file) => {
+      {info.files.map((file) => {
         const parts = file.path.split("/");
         const name = parts.pop();
         return (
@@ -265,15 +344,6 @@ function ChangesSection({ info, folded, onToggle }: SectionProps) {
           </Tooltip>
         );
       })}
-      {info.files.length > FILE_ROWS && (
-        <button
-          type="button"
-          onClick={openDiff}
-          className="flex min-h-7 w-full items-center gap-1 px-2 text-caption text-fg-muted hover:text-fg"
-        >
-          {info.files.length - FILE_ROWS} more <ChevronRight size={12} />
-        </button>
-      )}
     </Section>
   );
 }
@@ -326,9 +396,9 @@ function ActivitySection({ info, folded, onToggle }: SectionProps) {
     <Section id="activity" title="This thread" folded={folded} onToggle={onToggle}>
       <div className="flex flex-col gap-2 px-2">
         {ctx && (
-          <div className="flex items-center gap-3 rounded-lg bg-fill-subtle p-3">
+          <div className="flex items-center gap-3 rounded-lg bg-fill-subtle px-3 py-2">
             <div className="relative shrink-0">
-              <Ring fraction={ctx.fraction} diameter={48} stroke={5} />
+              <Ring fraction={ctx.fraction} diameter={40} stroke={4} />
               <span className="absolute inset-0 flex items-center justify-center font-medium text-caption text-fg tabular">
                 {percent(ctx.fraction)}
               </span>
@@ -360,7 +430,7 @@ function ActivitySection({ info, folded, onToggle }: SectionProps) {
           </div>
         )}
         <StatGrid stats={totals} />
-        <StatGrid stats={pace} quiet />
+        {pace.some(([, value]) => value !== "–") && <StatGrid stats={pace} quiet />}
         <p className="px-0.5 pb-1 text-caption text-fg-muted tabular">{facts.join(" · ")}</p>
       </div>
     </Section>
