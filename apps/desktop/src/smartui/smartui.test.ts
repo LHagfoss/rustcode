@@ -277,7 +277,7 @@ describe("smart ui", () => {
 
   test("limits", () => {
     expect(blockProblem("  ")).toMatch(/empty/);
-    expect(blockProblem("x".repeat(64 * 1024 + 1))).toMatch(/64 KB/);
+    expect(blockProblem("x".repeat(512 * 1024 + 1))).toMatch(/512 KB/);
     expect(blockProblem("<p>ok</p>")).toBeNull();
     expect(clampHeight(100.01)).toBe(101);
     expect(clampHeight(100)).toBe(100);
@@ -287,6 +287,36 @@ describe("smart ui", () => {
     expect(viewMessage("  hi ")).toBe("hi");
     expect(viewMessage("x".repeat(2001))).toBeNull();
     expect(viewMessage(42)).toBeNull();
+  });
+
+  test("full HTML documents inject T3 theme tokens and minimal base CSS without #rc-root", async () => {
+    const { graphicColorOn } = await import("./theme");
+    const { HTML_BASE_CSS, isFullHtmlDocument } = await import("./bootstrap");
+    const theme = pageTheme("dark", (name) => {
+      if (name === "--rc-bg") return "#0d1117";
+      if (name === "--rc-accent") return "#1f2328";
+      if (name === "--rc-text") return "#f0f6fc";
+      return "#30363d";
+    });
+    expect(theme.vars["--background"]).toBe("#0d1117");
+    expect(theme.vars["--foreground"]).toBe("#f0f6fc");
+    expect(theme.vars["--chart-1"]).toBe(graphicColorOn("#1f2328", "#0d1117"));
+    expect(theme.vars["--chart-1"]).not.toBe("#1f2328");
+    expect(theme.vars["--chart-6"]).toBeDefined();
+
+    const doc =
+      "<!doctype html><html><head><title>Custom</title><style>.box{padding:16px}</style></head><body><div class='box'>Hello</div></body></html>";
+    expect(isFullHtmlDocument(doc)).toBe(true);
+    expect(previewable(doc)).toBe(false);
+    const built = buildPage(doc, "tok", theme);
+    expect(built).toContain(`content="${PAGE_CSP}"`);
+    expect(built).toContain(HTML_BASE_CSS);
+    expect(built).toContain("--background: #0d1117;");
+    expect(built).toContain(".box{padding:16px}");
+    expect(built).not.toContain('<div id="rc-root">');
+    expect(built).toContain("Element.prototype.scrollIntoView=");
+    expect(built).toContain('type:"open-image"');
+    expect(built).toContain('type:"escape"');
   });
 
   test("a view that names the library is not previewed, and a plain one is", () => {

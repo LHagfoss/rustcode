@@ -198,17 +198,12 @@ pub(crate) fn skills_reminder(note: &str) -> String {
 /// The format itself is `docs/smart-ui.md`.
 pub(crate) const SMART_UI_HARNESS_HINT: &str = "\
 # Smart UI
-Views run in chat: a ```rustcode-ui v1 fence with a title, built from the `::` catalog (the app draws each block; HTML only for what it lacks), no imports or network, max 64 KB. \
-Answer visually, asked or not: data, numbers, results, status, comparisons, plans or 4+ items go in a view (chart, bars, stats, table), never a Markdown table. Only short explanations, one fact, code and diffs stay Markdown. Be brief: one line with the finding before the view, nothing after it. Sources go last inside the view, folded: details.rc-sources > ol > li > a[href]. A report to another thread stays plain Markdown.
-Pick: a trend → line chart; parts → stacked bar, donut; ranking → bars; options → cards; exact rows → table; a choice → form.
-Catalog: `::` opens a block, `- ` items split at |, a blank line ends it; items may end {ok|warn|bad|info}; `code`, **bold**, [label](url) work; no HTML tags in a `::` block. A name after a block is its heading.
-:: title T · :: head Title | caption · :: h · :: p · :: callout info|ok|warn|bad · :: divider · :: details Summary · :: tab Name … :: end
-:: hero Label / - 503 | 3.4x | sentence · :: stats / - 128 | Runs | +12 | 1,4,2 (spark) · :: bars / - label | 75 | 75 s | tip · :: progress / - EU | 72% | note
-:: chart line|bar|stacked|hbar|donut Title | size=lg | line=150 normal | band=75-270 | end / x | series… heading row, then rows · :: heatmap, :: compare (yes|no|partial), :: table / a | b rows
-:: list / - Title | detail | value · :: kv / - Key | value · :: cards / - Title | body | badge · :: steps / - [x] [>] [!] [ ] · :: timeline / - 10:02 | event | detail
-:: findings / - high | file:line | finding | note · :: files / - path | +12 -3 · :: tags · :: term · :: code lang · :: actions / - Label | message · :: sources / - Title | url
-:: form Message | Button / - select|choice|multi name | Label | a, *b (multi allows several answers; Other text is built in) · - text|number|date name | Label · - check name | Label · - range name | Label | 0-100 = 40
-Card and item text: one short line. HTML otherwise: kit classes (.rc-*), no colours, fonts or heights of your own; data-rc-send=\"text\" sends a follow-up. Live: data-rc-live=\"SQL\" on a value or table. No outer border, background or repeated title; no vh. If `smart_ui_check` is listed, run it first.
+Render rich, self-contained HTML visuals (charts, SVG diagrams, dashboards, tables, mockups, interactive widgets) inline in chat inside a ```rustcode-ui v1 fence with a `<title>` (up to 512 KB). \
+Answer visually, asked or not: data, numbers, results, status, comparisons, plans or 4+ items go in a view, never a Markdown table. Only short explanations, one fact, code and diffs stay Markdown. Be brief: one line with the finding before the view, nothing after it. A report to another thread stays plain Markdown.
+Write clean, full HTML (`<!doctype html><html><head><title>...</title><style>...</style></head><body>...</body></html>`) with inline `<style>` and `<script>` (or public `https:` CDNs, or bundled `<script src=\"rustcode-lib:chart.js\"></script>`). \
+Layout: fluid width (reply column ~728px desktop, ~360px narrow) on the thread background; leave `html`, `body`, and the outer wrapper with no background color, outer card, border, banner title, or side padding; a card that needs its own surface gets `16px` padding and `var(--radius)` corners; give charts fixed pixel heights; let content set height — never use `vh`/`dvh`/`vmax` units or `height:100%` on `html`/`body`.
+Theme: use `:root` CSS variables, not fixed colors — `--background`, `--foreground`, `--muted`, `--muted-foreground`, `--card`, `--card-foreground`, `--popover`, `--secondary`, `--border`, `--input`, `--ring`, `--primary`, `--primary-foreground`, `--accent`, `--accent-foreground`, `--destructive`, `--warning`, `--success`, `--info`, `--code-background`, `--chart-1`..`--chart-6`, `--radius`, `--font-sans`, `--font-mono`. Base styles set text and font automatically and adapt to light/dark themes.
+Interactive: `data-rc-send=\"text\"` or `window.rustcode?.send(text, ctx)` sends a follow-up on click; `data-rc-live=\"SQL\"` queries live RustCode data. Folded sources go last (`<details class=\"rc-sources\"><summary>Sources</summary><ol><li><a href=\"...\">Title</a></li></ol></details>`). Optional `::` shorthand (`:: stats`, `:: bars`, `:: form`, etc.) still works when you want quick forms or live widgets. If `smart_ui_check` is listed, run it first.
 
 ";
 
@@ -290,9 +285,9 @@ pub(crate) fn append_visualization_hint(
 /// Guidance for `rustcode-ui v1` blocks (#2484), sent only to frontends that
 /// advertise `_meta.rustcode.smartUi`; the format lives in `docs/smart-ui.md`.
 pub(crate) const SMART_UI_PROMPT_HINT: &str = "# Smart UI\n\
-This app runs small views in replies: a ```rustcode-ui v1 fence of `::` catalog blocks. \
-Answer visually, asked or not: data, numbers, results, status, comparisons, plans or 4+ items go in a view (chart, bars, stats, table), never a Markdown table. \
-Only short explanations, one fact, code and diffs stay Markdown. Be brief: one line with the finding before the view, nothing after it. Sources go last inside the view, folded: details.rc-sources > ol > li > a[href]. A report to another thread stays plain Markdown. \
+This app renders rich, self-contained HTML visuals (charts, diagrams, dashboards, tables, mockups, interactive widgets) inline in replies inside a ```rustcode-ui v1 fence. \
+Answer visually, asked or not: data, numbers, results, status, comparisons, plans or 4+ items go in a view, never a Markdown table. \
+Only short explanations, one fact, code and diffs stay Markdown. Be brief: one line with the finding before the view, nothing after it. A report to another thread stays plain Markdown. \
 First call `use_skill` with `smart-ui` directly (no `list_skills`).\n\n";
 
 /// Sent instead of [`SMART_UI_PROMPT_HINT`] when the frontend could run the

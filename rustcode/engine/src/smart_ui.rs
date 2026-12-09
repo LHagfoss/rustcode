@@ -30,10 +30,10 @@ pub const PREVIEW_METHOD: &str = "_rustcode/smartUi/preview";
 /// [`PREVIEW_METHOD`]. Version 1 runs blocks but cannot preview them.
 pub const PREVIEW_CAPABILITY_VERSION: u64 = 2;
 /// The app's own limit on a block's source (`SmartUI.maxSourceBytes`).
-pub const MAX_SOURCE_BYTES: usize = 64 * 1024;
+pub const MAX_SOURCE_BYTES: usize = 512 * 1024;
 /// The app's own limit on the elements a block builds (`MAX_ELEMENTS` in
 /// `apps/desktop/src/smartui/parse.ts`); a check cannot count them exactly.
-pub const MAX_ELEMENTS: usize = 5_000;
+pub const MAX_ELEMENTS: usize = 25_000;
 /// Rendering waits for the page to load and settle; the app bounds its own
 /// waits well under this.
 const PREVIEW_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -79,11 +79,24 @@ pub(crate) fn check_schema() -> Value {
     })
 }
 
+fn has_viewport_height_unit(lower: &str) -> Option<&'static str> {
+    let bytes = lower.as_bytes();
+    for unit in ["svh", "lvh", "dvh", "vmax", "vh", "vb"] {
+        for (i, _) in lower.match_indices(unit) {
+            let before = i.checked_sub(1).and_then(|j| bytes.get(j));
+            let after = bytes.get(i + unit.len());
+            let after_ok = after.is_none_or(|b| !b.is_ascii_alphanumeric() && *b != b'-');
+            if before.is_some_and(|b| b.is_ascii_digit()) && after_ok {
+                return Some(unit);
+            }
+        }
+    }
+    None
+}
+
 /// What one line of the block does that the sandbox or the card refuses.
 fn line_problem(line: &str, in_script: bool) -> Option<String> {
     let lower = line.to_ascii_lowercase();
-    // The page is sandboxed: CSP `default-src 'none'`, no navigation. The API
-    // comes first, so a line that also names a URL says what it was doing.
     for (needle, what) in [
         ("fetch(", "fetch"),
         ("xmlhttprequest", "XMLHttpRequest"),
@@ -92,33 +105,24 @@ fn line_problem(line: &str, in_script: bool) -> Option<String> {
         ("sessionstorage", "storage"),
         ("indexeddb", "storage"),
         ("document.write", "document.write"),
-        ("@import", "a stylesheet import"),
-        ("url(http", "a remote image or font"),
-        ("http://", "a network load"),
-        ("https://", "a network load"),
+        ("http://", "an insecure http:// load (use https:// instead)"),
     ] {
         if lower.contains(needle) {
             return Some(format!(
-                "the page cannot reach the network, storage or navigation (its CSP blocks them): {what}"
+                "the page cannot use this in its opaque sandbox: {what}"
             ));
         }
     }
-    // Viewport heights do not exist in a card that sizes to its content.
-    let bytes = lower.as_bytes();
-    for (i, _) in lower.match_indices("vh") {
-        let before = i.checked_sub(1).and_then(|j| bytes.get(j));
-        if before.is_some_and(|b| b.is_ascii_digit()) {
-            return Some(
-                "vh units do not fit the card, which sizes to its content: use px or relative sizes"
-                    .to_owned(),
-            );
-        }
+    if let Some(unit) = has_viewport_height_unit(&lower) {
+        return Some(format!(
+            "{unit} units do not fit the card, which sizes to its content: use px or relative sizes"
+        ));
     }
     if in_script {
         for colour in ["CanvasText", "AccentColor"] {
             if lower.contains(&colour.to_ascii_lowercase()) {
                 return Some(format!(
-                    "a canvas draws nothing with the system colour {colour}: read a --rc-* variable instead"
+                    "a canvas draws nothing with the system colour {colour}: read a CSS theme variable instead"
                 ));
             }
         }
@@ -243,96 +247,6 @@ fn kit_problems(line: &str) -> Vec<String> {
     problems
 }
 
-/// The values of every `property: value` declaration on one line, without the
-/// quotes or `;` around them.
-fn declaration_values<'a>(line: &'a str, property: &str) -> Vec<&'a str> {
-    let lower = line.to_ascii_lowercase();
-    let mut values = Vec::new();
-    for (at, _) in lower.match_indices(property) {
-        // The property must start a word: `color` is not the one in `border-color`.
-        if lower[..at]
-            .chars()
-            .next_back()
-            .is_some_and(|c| c.is_ascii_alphanumeric() || c == '-')
-        {
-            continue;
-        }
-        let Some(rest) = line[at + property.len()..].trim_start().strip_prefix(':') else {
-            continue;
-        };
-        let value = rest.trim_start();
-        let end = value
-            .find(|c: char| matches!(c, ';' | '"' | '\'' | '}' | '<'))
-            .unwrap_or(value.len());
-        values.push(value[..end].trim());
-    }
-    values
-}
-
-/// A hex colour written out, `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`.
-fn has_hex_colour(lower: &str) -> bool {
-    lower.match_indices('#').any(|(at, _)| {
-        let digits = lower[at + 1..]
-            .chars()
-            .take_while(char::is_ascii_hexdigit)
-            .count();
-        matches!(digits, 3 | 4 | 6 | 8)
-    })
-}
-
-/// A value that follows the theme: a `--rc-*` variable (with any fallback), a
-/// colour mixed from one, or one of the keywords that is not a colour.
-fn themed(value: &str) -> bool {
-    let lower = value.to_ascii_lowercase();
-    lower.starts_with("var(")
-        || lower.starts_with("color-mix(")
-        || matches!(
-            lower.as_str(),
-            "inherit" | "currentcolor" | "transparent" | "none" | "unset" | "initial"
-        )
-}
-
-/// Style the kit already sets from the app theme (issue #3304). A colour, font or
-/// fixed height written out is what makes two views of the same kind look unlike
-/// each other, so it is reported with what to use instead.
-fn style_problems(line: &str) -> Vec<String> {
-    let lower = line.to_ascii_lowercase();
-    let mut problems = Vec::new();
-    let mut colour = ["rgb(", "rgba(", "hsl(", "hsla("]
-        .iter()
-        .any(|call| lower.contains(call))
-        || (lower.contains('#') && has_hex_colour(&lower));
-    for property in ["color", "background", "background-color", "border-color"] {
-        if declaration_values(line, property)
-            .iter()
-            .any(|value| !themed(value))
-        {
-            colour = true;
-        }
-    }
-    if colour {
-        problems.push(
-            "a colour of its own: colours come from the theme, as a tint class (`.rc-ok`, `.rc-warn`, `.rc-bad`, `.rc-info`) or `var(--rc-*)`".to_owned(),
-        );
-    }
-    for property in ["font-size", "font-family"] {
-        if !declaration_values(line, property).is_empty() {
-            problems.push(format!(
-                "`{property}`: the type scale is the theme's (`--rc-text-size`, `--rc-text-size-sm`, `--rc-text-size-xs`, `--rc-text-size-value`), and the kit already sets it"
-            ));
-        }
-    }
-    if declaration_values(line, "height")
-        .iter()
-        .any(|value| value.to_ascii_lowercase().contains("px"))
-    {
-        problems.push(
-            "a fixed `height`: the view sizes to its content, and a chart takes `data-size=\"sm|md|lg\"` instead".to_owned(),
-        );
-    }
-    problems
-}
-
 /// A `.rc-card` inside a `.rc-card`: the outer one is already the card, and the
 /// inner one adds a second frame of padding and radius. `open` is the stack of
 /// open `<div>`s and whether each is a card, kept across lines.
@@ -413,14 +327,6 @@ pub(crate) fn check(args: &Value) -> ToolExecutionOutput {
         }
         for problem in card_problems(line, &mut divs) {
             problems.push(format!("line {}: {problem}", index + 1));
-        }
-        // A style is where a colour, font or height can be written out; a script sets
-        // what it needs in code, and the text of a view is not a declaration at all.
-        let styled = in_style || lower.contains("<style") || lower.contains("style=");
-        if styled && !in_script && !lower.contains("<script") {
-            for problem in style_problems(line) {
-                problems.push(format!("line {}: {problem}", index + 1));
-            }
         }
         // Only the bundled library loads; any other name stays as written and is blocked.
         for (at, _) in lower.match_indices("rustcode-lib:") {
@@ -878,16 +784,15 @@ mod tests {
     fn the_check_names_what_the_sandbox_refuses() {
         let output = checked(
             "<title>Prices</title>\n<div style=\"height:40vh\">x</div>\n\
-             <script src=\"https://cdn.example.com/chart.js\"></script>\n\
+             <script src=\"http://insecure.example.com/chart.js\"></script>\n\
              <script>fetch(\"https://api.example.com\").then(r => r.text());</script>",
         );
         assert!(output.success, "the check ran");
         let text = &output.content;
-        // One finding per line, each with the line it is on.
         assert!(text.contains("line 2:"), "{text}");
         assert!(text.contains("vh units"), "{text}");
         assert!(text.contains("line 3:"), "{text}");
-        assert!(text.contains("network"), "{text}");
+        assert!(text.contains("http://"), "{text}");
         assert!(text.contains("line 4:"), "{text}");
         assert!(text.contains("fetch"), "{text}");
     }
@@ -909,14 +814,13 @@ mod tests {
                 .content
                 .contains("titled \u{201c}Reconnect timing\u{201d}")
         );
-        // A URL that loads is still one, after a link on the same line too.
-        let text = checked(
-            ":: title X\n<a href=\"https://a.example\">a</a><img src=\"https://b.example/i.png\">",
-        )
-        .content;
+        let https_cdn = checked(
+            "<!doctype html><html><head><title>Chart</title><script src=\"https://cdn.jsdelivr.net/npm/chart.js\"></script></head><body><img src=\"https://example.com/i.png\"></body></html>",
+        );
         assert!(
-            text.contains("line 2:") && text.contains("network"),
-            "{text}"
+            https_cdn.content.starts_with("No problems found"),
+            "{}",
+            https_cdn.content
         );
     }
 
@@ -992,40 +896,20 @@ mod tests {
     }
 
     #[test]
-    fn the_check_catches_the_style_the_kit_already_sets() {
+    fn custom_html_styles_are_allowed_and_nested_cards_are_caught() {
         let output = checked(
-            "<title>Runs</title>\n\
-             <div style=\"color:#ff0000\">red</div>\n\
-             <style>.x { font-size: 20px; }</style>\n\
-             <div style=\"height:180px\">tall</div>\n\
+            "<!doctype html><html><head><title>Runs</title>\n\
+             <style>.x { font-size: 20px; color: var(--foreground); background: var(--card); height: 240px; }</style>\n\
+             </head><body>\n\
+             <div style=\"color:#ff0000; height:180px\">ok</div>\n\
              <div class=\"rc-card\"><div class=\"rc-card\">inner</div></div>\n\
-             <div class=\"rc-card\"><span class=\"rc-label\">fine</span></div>",
+             </body></html>",
         );
         let text = &output.content;
-        assert!(text.contains("line 2:"), "{text}");
-        assert!(text.contains("a colour of its own"), "{text}");
-        assert!(text.contains("line 3:"), "{text}");
-        assert!(text.contains("font-size"), "{text}");
-        assert!(text.contains("line 4:"), "{text}");
-        assert!(text.contains("fixed `height`"), "{text}");
+        assert!(!text.contains("line 2:"), "{text}");
+        assert!(!text.contains("line 4:"), "{text}");
         assert!(text.contains("line 5:"), "{text}");
         assert!(text.contains("inside a `.rc-card`"), "{text}");
-        assert!(!text.contains("line 6:"), "{text}");
-
-        // The theme's own values are what the kit asks for, not a problem.
-        let fine = checked(
-            "<title>Runs</title>\n\
-             <style>p { color: var(--rc-muted); }</style>\n\
-             <div class=\"rc-bars\"><div class=\"rc-bar\"><span>auth</span>\
-             <i style=\"width:25%\"></i><b>10.5 s</b></div></div>\n\
-             <div class=\"rc-chart\" data-size=\"sm\"><canvas></canvas></div>\n\
-             <p>Fixed in #1234.</p>",
-        );
-        assert!(
-            fine.content.starts_with("No problems found"),
-            "{}",
-            fine.content
-        );
     }
 
     #[test]
@@ -1040,7 +924,7 @@ mod tests {
         let output = checked(&big);
         assert!(!output.success);
         assert!(
-            output.content.contains("at most 64 KB"),
+            output.content.contains("at most 512 KB"),
             "{}",
             output.content
         );

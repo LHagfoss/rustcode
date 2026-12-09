@@ -171,7 +171,7 @@ describe("design system", () => {
   const violations: string[] = [];
   for (const path of files(SRC)) {
     const text = readFileSync(path, "utf8");
-    if (text.startsWith("// design-lint: allow-file")) continue;
+    if (/^(?:\/\/|\/\*\*)\s*design-lint: allow-file/.test(text)) continue;
     const lines = text.split("\n");
     lines.forEach((line, i) => {
       // `design-lint: allow (why)` on the line, or on the line before it.

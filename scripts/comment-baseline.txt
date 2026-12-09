@@ -183,7 +183,7 @@
 4 apps/desktop/src/smartui/chart.ts
 6 apps/desktop/src/smartui/host.ts
 5 apps/desktop/src/smartui/kit.ts
-7 apps/desktop/src/smartui/page.ts
+5 apps/desktop/src/smartui/page.ts
 6 apps/desktop/src/smartui/parse.ts
 17 apps/desktop/src/smartui/selection.ts
 8 apps/desktop/src/smartui/shorthand.ts
@@ -559,7 +559,7 @@
 2 apps/desktop/src/ui/SidebarDensitySetting.tsx
 51 apps/desktop/src/ui/SidebarThreadRow.tsx
 2 apps/desktop/src/ui/SidebarToolbar.tsx
-42 apps/desktop/src/ui/SmartUIView.tsx
+37 apps/desktop/src/ui/SmartUIView.tsx
 16 apps/desktop/src/ui/StatisticsCharts.tsx
 27 apps/desktop/src/ui/StatisticsPage.tsx
 2 apps/desktop/src/ui/Status.tsx
@@ -1037,7 +1037,7 @@
 18 rustcode/engine/src/sessions/store.rs
 58 rustcode/engine/src/shell_env.rs
 85 rustcode/engine/src/skills.rs
-15 rustcode/engine/src/smart_ui.rs
+6 rustcode/engine/src/smart_ui.rs
 3 rustcode/engine/src/storage/cleanup.rs
 6 rustcode/engine/src/storage/migrations.rs
 4 rustcode/engine/src/storage/migrations_tests.rs
