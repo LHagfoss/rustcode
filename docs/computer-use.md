@@ -127,7 +127,8 @@ Desktop control lets any harness see and use this computer's own apps with
 eight tools from the same `rustcode` MCP server: `computer_windows`,
 `computer_snapshot`, `computer_wait`, `computer_screenshot`, `computer_click`, `computer_type`,
 `computer_key` and `computer_scroll`. It runs on **macOS 14 or later**,
-**Windows 10 or later** and **Linux on an X11 session**; Wayland follows
+**Windows 10 or later**, **Linux on an X11 session** and, read-only for now,
+**Hyprland** on Wayland; other Wayland desktops follow
 ([ADR 0011](adr/0011-os-computer-use.md)).
 The built-in harness offers them too, loaded on demand (see Enable), with the same
 per-app approval card; it drives this computer only, never another machine's.
@@ -200,17 +201,28 @@ was allowed.
 
 ### On Linux
 
-- **X11 sessions only for now.** The engine needs `DISPLAY` from a desktop
-  session; on Wayland (`XDG_SESSION_TYPE=wayland`) and on a server without a
+- **X11 sessions and Hyprland for now.** The engine needs `DISPLAY` from an
+  X11 desktop session, or a Hyprland session (`HYPRLAND_INSTANCE_SIGNATURE`).
+  On other Wayland desktops (GNOME, KDE, sway) and on a server without a
   desktop, Settings says why and the tools are not offered. No permissions
   to grant.
+- **On Hyprland, read-only plus ref actions.** `computer_windows` lists
+  Hyprland's windows (front to back: the workspaces on screen first, most
+  recently focused first) through its IPC socket, and `computer_screenshot`
+  captures one window through `ext-image-copy-capture-v1`, even when it is
+  covered or on another workspace, with no portal dialog. Snapshots and ref
+  actions work as below. Pixel clicks, scrolls, keys and typing without a ref
+  answer that pointer and keyboard input are not offered yet
+  ([#4629](https://github.com/LHagfoss/rustcode/issues/4629)).
 - **Apps are named by their executable**, such as `firefox`. GNOME Settings,
   KDE System Settings, Seahorse, KeePassXC, 1Password, Bitwarden and the
   polkit password prompt always ask.
 - **Background actions go through AT-SPI2.** `computer_snapshot` reads the
   accessibility bus (RustCode turns `org.a11y.Status.IsEnabled` on, so apps
-  started afterwards expose their tree; Chromium and Electron apps may still
-  need `--force-renderer-accessibility`). A click on a ref runs the element's
+  started afterwards expose their tree; Chrome and Electron apps read that
+  switch when they start, so restart one opened before, or start it with
+  `--force-renderer-accessibility`). WebKitGTK apps, the RustCode app
+  included, are read through the role numbers they report. A click on a ref runs the element's
   click, press, activate or toggle action, and typing into a ref inserts the
   text at the end of an editable field, both behind the user's windows.
 - **Everything else needs `foreground: true`.** X11 has no way to send

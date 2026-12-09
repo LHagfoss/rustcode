@@ -190,7 +190,16 @@ What the first slice built, and where it departs from the plan above:
   (`XSendEvent`) input, so every other action needs `foreground: true` and its separate
   approval rather than silently taking the user's pointer. App keys are executable names.
   Only a session with `DISPLAY` and not `XDG_SESSION_TYPE=wayland` is offered the tools.
-- **Not yet:** Wayland; the agent cursor on Windows and Linux.
+- **Hyprland (2026-12-09, #4629).** `computer_worker/linux/hyprland.rs`: the window list
+  from Hyprland's IPC socket (`j/clients`, `stableId` as the window id), and capture through
+  `ext-image-copy-capture-v1` with an `ext-foreign-toplevel-list-v1` source (the handle's
+  identifier is the same `stableId`), via `wayland-client`'s pure Rust backend. No portal:
+  `xdg-desktop-portal-hyprland` has ScreenCast but no RemoteDesktop, so the portal plan
+  above does not reach Hyprland. AT-SPI2 and ref actions are shared with X11; pointer and
+  keyboard input are refused until they land on `zwlr_virtual_pointer_v1` and
+  `zwp_virtual_keyboard_v1`.
+- **Not yet:** input on Hyprland; GNOME, KDE and other Wayland compositors; the agent
+  cursor on Windows and Linux.
 
 ## Consequences
 

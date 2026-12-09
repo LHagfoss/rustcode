@@ -316,7 +316,7 @@ pub fn screenshot(window: XWindow, max_side: u32) -> Result<Shot, String> {
         return Err("The X server sent a short screenshot".into());
     }
     let data = &reply.data;
-    let mut image = image::RgbaImage::from_fn(width, height, |x, y| {
+    let image = image::RgbaImage::from_fn(width, height, |x, y| {
         let at = ((y * width + x) * 4) as usize;
         let pixel = if msb {
             u32::from_be_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]])
@@ -330,6 +330,17 @@ pub fn screenshot(window: XWindow, max_side: u32) -> Result<Shot, String> {
             image::Rgba([high, mid, low, 255])
         }
     });
+    finish_shot(image, bounds, max_side)
+}
+
+/// Scale a captured window to fit `max_side` and encode it as PNG; `bounds`
+/// is where the window sits on screen, what screenshot pixels map back to.
+pub fn finish_shot(
+    mut image: image::RgbaImage,
+    bounds: Rect,
+    max_side: u32,
+) -> Result<Shot, String> {
+    let (width, height) = image.dimensions();
     let longest = width.max(height);
     if longest > max_side {
         let scale = f64::from(max_side) / f64::from(longest);
