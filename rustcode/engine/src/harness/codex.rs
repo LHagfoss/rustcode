@@ -42,6 +42,12 @@ use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(60);
+const STEER_TIMEOUT: Duration = Duration::from_secs(8);
+
+fn is_archived_thread_error(message: &str) -> bool {
+    let lower = message.to_ascii_lowercase();
+    lower.contains("is archived") || lower.contains("codex unarchive")
+}
 /// Tool output kept on a tool card; the harness has the full text.
 const TOOL_OUTPUT_LIMIT: usize = 64 * 1024;
 
@@ -578,16 +584,59 @@ impl CodexAdapter {
             return false;
         }
         self.peer
-            .request(
+            .request_within(
                 "turn/steer",
                 json!({
                     "threadId": self.thread_id,
                     "input": input,
                     "expectedTurnId": turn_id,
                 }),
+                STEER_TIMEOUT,
             )
             .await
             .is_ok()
+    }
+
+    /// Fork this Codex thread natively via `thread/fork`, unarchiving first if
+    /// needed. Returns `None` on failure so the caller falls back to portable
+    /// context handoff.
+    pub(crate) async fn fork(&self, cwd: &Path) -> Option<String> {
+        let params = json!({
+            "threadId": self.thread_id,
+            "cwd": cwd.to_string_lossy(),
+            "excludeTurns": true,
+        });
+        let answer = match self
+            .peer
+            .request_within("thread/fork", params.clone(), HANDSHAKE_TIMEOUT)
+            .await
+        {
+            Ok(answer) => Ok(answer),
+            Err(error) if is_archived_thread_error(&error.describe()) => {
+                let _ = self
+                    .peer
+                    .request_within(
+                        "thread/unarchive",
+                        json!({"threadId": self.thread_id}),
+                        HANDSHAKE_TIMEOUT,
+                    )
+                    .await;
+                self.peer
+                    .request_within("thread/fork", params, HANDSHAKE_TIMEOUT)
+                    .await
+            }
+            Err(error) => Err(error),
+        };
+        match answer {
+            Ok(answer) => answer
+                .pointer("/thread/id")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+            Err(error) => {
+                crate::dbg_log!("Codex thread/fork failed: {}", error.describe());
+                None
+            }
+        }
     }
 
     pub(crate) fn config_options(&self) -> Vec<SessionConfigOption> {

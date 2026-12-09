@@ -91,6 +91,19 @@ pub(crate) trait BuiltinAgent: Send + Sync {
     /// while a turn holds it or before its first message.
     fn last_active(&self) -> Option<String>;
 
+    /// Snapshot the built-in thread's history, config and workspace root for
+    /// `_rustcode/session/fork`.
+    fn fork_snapshot(
+        &self,
+    ) -> AgentFuture<
+        '_,
+        (
+            Vec<rustcode_core::ChatMessage>,
+            crate::config::AppConfig,
+            Option<PathBuf>,
+        ),
+    >;
+
     /// Cut the conversation back to before user message `user_index`, whose
     /// text must be `text`. `first_only` refuses unless that message is still
     /// the whole transcript.

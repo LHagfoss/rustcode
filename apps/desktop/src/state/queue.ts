@@ -139,8 +139,10 @@ export function sendDecision(
   // between steps; a Codex or an ACP turn takes one anyway.
   if (turn.awaitingUser && !steering.while_awaiting_user) return { action: "queue", reason: "awaiting" };
   if (steering.live && (attachments.length === 0 || steering.attachments)) return { action: "steer" };
-  if (steering.queue) return { action: "queue", reason: steering.live ? "attachments" : "harness" };
+  if (steering.live && attachments.length > 0 && steering.queue)
+    return { action: "queue", reason: "attachments" };
   if (steering.interrupt_restart) return { action: "interruptRestart" };
+  if (steering.queue) return { action: "queue", reason: "harness" };
   return { action: "queue", reason: "harness" };
 }
 

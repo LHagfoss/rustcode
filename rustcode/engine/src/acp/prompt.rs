@@ -471,6 +471,26 @@ impl super::builtin::BuiltinAgent for StateAgent {
         })
     }
 
+    fn fork_snapshot(
+        &self,
+    ) -> super::builtin::AgentFuture<
+        '_,
+        (
+            Vec<rustcode_core::ChatMessage>,
+            crate::config::AppConfig,
+            Option<std::path::PathBuf>,
+        ),
+    > {
+        Box::pin(async move {
+            let state = self.state.lock().await;
+            (
+                state.history.as_slice().to_vec(),
+                state.config.clone(),
+                state.workspace_root.clone(),
+            )
+        })
+    }
+
     fn rewind<'a>(
         &'a self,
         user_index: usize,

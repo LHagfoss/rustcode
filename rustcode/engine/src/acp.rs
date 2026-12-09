@@ -15,6 +15,7 @@ mod desktop_call;
 mod director;
 mod edit_diff;
 mod extension_dispatch;
+pub(crate) mod fork;
 mod git_changes;
 mod github_issues;
 mod harnesses;
@@ -167,6 +168,7 @@ fn server_capabilities() -> AgentCapabilities {
                 "queuedPromptReceipts": 1,
                 "remote": remote::REMOTE_CAPABILITY_VERSION,
                 "steer": steer::STEER_CAPABILITY_VERSION,
+                "fork": fork::FORK_CAPABILITY_VERSION,
                 "agents": agents::AGENTS_CAPABILITY_VERSION,
                 "rewind": 1,
                 "sessionMove": 1,

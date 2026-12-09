@@ -390,6 +390,15 @@ impl ExternalSession {
             .clone()
     }
 
+    /// Ask the live adapter to fork its native session when supported.
+    pub(crate) async fn try_native_fork(&self, cwd: &std::path::Path) -> Option<String> {
+        let adapter = self.adapter.lock().await.clone()?;
+        if !adapter.is_alive() {
+            return None;
+        }
+        adapter.fork(cwd).await
+    }
+
     /// The transcript recorded so far (tests).
     #[cfg(test)]
     pub(crate) fn history(&self) -> Vec<rustcode_core::ChatMessage> {

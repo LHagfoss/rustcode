@@ -1064,7 +1064,7 @@ export const Composer = memo(function Composer({
             ? decision?.action === "steer"
               ? `⏎ queues it for the next turn, ${formatBinding("mod+enter")} steers this one…`
               : decision?.action === "interruptRestart"
-                ? "⏎ stops this turn and starts a new one…"
+                ? `⏎ queues it for the next turn, ${formatBinding("mod+enter")} stops and sends now…`
                 : "⏎ queues it for the next turn…"
             : `Message ${speakingTo}…`;
 

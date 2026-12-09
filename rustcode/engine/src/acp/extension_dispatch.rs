@@ -792,6 +792,18 @@ pub(super) async fn dispatch_request(
                 Ok(())
             })
         }
+        "_rustcode/session/fork" => {
+            let server = server.clone();
+            let request: fork::ForkSessionRequest = parse_params(params)?;
+
+            connection.spawn(async move {
+                match fork::fork_session(&server, request).await {
+                    Ok(answer) => responder.respond(answer),
+                    Err(error) => responder.respond_with_error(error),
+                }?;
+                Ok(())
+            })
+        }
         "_rustcode/steer" => {
             let server = server.clone();
             let request: steer::SteerRequest = parse_params(params)?;

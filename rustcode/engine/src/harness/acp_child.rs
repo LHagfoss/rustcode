@@ -187,6 +187,8 @@ pub(crate) struct AcpAdapter {
     killed: AtomicBool,
     /// The agent takes `_session/steering`: a message added to the running turn.
     steering: bool,
+    /// The agent advertised `sessionCapabilities.fork` and takes `session/fork`.
+    supports_fork: bool,
     out: OutputSender,
     /// Token totals come from each `session/prompt` answer's `usage`. Off
     /// for a harness whose own log is the source (`harness_usage::log_based`).
@@ -584,6 +586,9 @@ impl AcpAdapter {
             .pointer("/_meta/steering/supported")
             .and_then(Value::as_bool)
             .unwrap_or(false);
+        let supports_fork = capabilities
+            .and_then(|capabilities| capabilities.pointer("/sessionCapabilities/fork"))
+            .is_some_and(|value| !value.is_null());
         let cwd_text = cwd.to_string_lossy().into_owned();
         let http = capabilities
             .and_then(|capabilities| capabilities.pointer("/mcpCapabilities/http"))
@@ -723,6 +728,7 @@ impl AcpAdapter {
             state,
             killed: AtomicBool::new(false),
             steering,
+            supports_fork,
             out,
             prompt_usage,
             antigravity,
@@ -917,7 +923,45 @@ impl AcpAdapter {
                 STEER_TIMEOUT,
             )
             .await;
-        matches!(answer, Ok(answer) if answer.get("outcome").and_then(Value::as_str) == Some("injected"))
+        matches!(
+            answer,
+            Ok(answer)
+                if matches!(
+                    answer.get("outcome").and_then(Value::as_str),
+                    Some("injected" | "queued")
+                )
+        )
+    }
+
+    /// Fork this native ACP session into a new session id when the agent
+    /// advertised `sessionCapabilities.fork`. Returns `None` when unsupported
+    /// or when the agent rejects the fork so the caller falls back to portable
+    /// context handoff.
+    pub(crate) async fn fork(&self, cwd: &Path) -> Option<String> {
+        if !self.supports_fork {
+            return None;
+        }
+        let answer = self
+            .peer
+            .request_within(
+                "session/fork",
+                json!({
+                    "sessionId": self.native_id,
+                    "cwd": cwd.to_string_lossy(),
+                }),
+                HANDSHAKE_TIMEOUT,
+            )
+            .await;
+        match answer {
+            Ok(answer) => answer
+                .get("sessionId")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+            Err(error) => {
+                crate::dbg_log!("ACP session/fork failed: {}", error.describe());
+                None
+            }
+        }
     }
 
     /// Why a listing found no models: what the session offered instead, and
