@@ -10,6 +10,7 @@ import { Tooltip } from "radix-ui";
 import { type ReactNode, useEffect, useMemo } from "react";
 import { displayPath, type SessionSummary } from "../acp/types";
 import { useHoverTip } from "../lib/hover";
+import { useCheckoutBranch } from "../state/checkoutBranch";
 import { useApp } from "../state/store";
 import { lastWords, messageTime } from "../state/thread";
 import { Folder, GitBranch, Laptop, MessageSquare } from "./icons";
@@ -29,6 +30,7 @@ export function ThreadHoverCard({
   session,
   project,
   machine,
+  hostState,
   harness,
   model,
   branch: rowBranch,
@@ -42,10 +44,12 @@ export function ThreadHoverCard({
   project: string;
   /** The computer it runs on, when that is not this one (`state/threadKeys.ts`). */
   machine?: string;
+  /** The paired machine's connection state, used to read the checkout branch while open. */
+  hostState?: string;
   /** The harness's own name, when it is not RustCode's built-in one. */
   harness?: string;
   model?: string;
-  /** The branch the row read (a worktree's, else the checkout's), over the worktree's own. */
+  /** The worktree branch, if known. */
   branch?: string;
   /** What the row's own chip says (`Working 1:57`, `Needs you`…), or that it is idle. */
   status: ReactNode;
@@ -65,7 +69,6 @@ export function ThreadHoverCard({
   // The words are only worth reading out while the card is on screen.
   const items = useApp((s) => (open ? s.threads[session.id]?.items : undefined));
   const words = useMemo(() => (open ? lastWords(items) : undefined), [open, items]);
-  const branch = rowBranch || session.worktree?.branch;
   const said = [harness, model].filter(Boolean).join(" · ");
   const anchor = open ? tip.triggerRef.current : null;
   return (
@@ -93,10 +96,11 @@ export function ThreadHoverCard({
                 session={session}
                 project={project}
                 machine={machine}
+                hostState={hostState}
                 said={said}
                 status={status}
                 now={now}
-                branch={branch}
+                rowBranch={rowBranch}
                 words={words}
               />
             </Tooltip.Content>
@@ -112,21 +116,26 @@ function CardBody({
   session,
   project,
   machine,
+  hostState,
   said,
   status,
   now,
-  branch,
+  rowBranch,
   words,
 }: {
   session: SessionSummary;
   project: string;
   machine?: string;
+  hostState?: string;
   said: string;
   status: ReactNode;
   now: number;
-  branch?: string;
+  rowBranch?: string;
   words?: string;
 }) {
+  const worktreeBranch = rowBranch || session.worktree?.branch;
+  const checkout = useCheckoutBranch(session, hostState, !worktreeBranch);
+  const branch = worktreeBranch || checkout?.branch;
   return (
     <>
       <span className="min-w-0 truncate font-medium text-body text-fg">{session.title || "New thread"}</span>

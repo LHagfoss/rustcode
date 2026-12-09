@@ -110,7 +110,7 @@ import {
   topLevel,
 } from "../state/topLevel";
 import { showsPage } from "../state/viewActions";
-import { useWaitingIds } from "../state/waiting";
+import { useWaitingMap } from "../state/waiting";
 import { CustomSnooze } from "./CustomSnooze";
 import { Fold } from "./Fold";
 import { FOLDER_DROP_ATTR, overFolderDrop } from "./folderDropTarget";
@@ -259,6 +259,7 @@ export function Sidebar() {
   const pinKey = useShortcutHint("pin-thread");
   const settleKey = useShortcutHint("settle-thread");
   const pinned = useApp((s) => s.pinned);
+  const pinnedSet = useMemo(() => new Set(pinned), [pinned]);
   // The order each section draws its rows in, as the user arranged it (state/sidebarOrder.ts).
   const layout = useApp((s) => s.sidebarOrder);
   // Each thread's branch's pull request, from the projects' one read (state/pulls.ts).
@@ -312,6 +313,7 @@ export function Sidebar() {
   // panel docking: the card beside it narrows with it, so the centred chat moves half as far and
   // never re-centres in one frame (docs/design.md › Motion). A drag commits its width unanimated.
   const slot = useRef<HTMLElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   // Folders dragged from the file manager onto the sidebar become projects (issue 3608). The drag
   // is the window's, not the list's: a thread row being reordered is a pointer drag inside the
   // page and never reaches here, and a drag elsewhere stays the composer's attachment.
@@ -355,9 +357,9 @@ export function Sidebar() {
       ),
     [filtered],
   );
-  // The threads waiting on work they handed out, though no turn of theirs runs: the Threads list
-  // holds them beside the ones running (state/waiting.ts).
-  const waiting = useWaitingIds(useMemo(() => filtered.map((s) => s.id), [filtered]));
+  const filteredIds = useMemo(() => filtered.map((s) => s.id), [filtered]);
+  const filteredIdsSet = useMemo(() => new Set(filteredIds), [filteredIds]);
+  const waitingMap = useWaitingMap(filteredIds);
 
   const links = useApp((s) => s.links.links);
   const messaged = useApp((s) => s.messaged);
@@ -372,7 +374,7 @@ export function Sidebar() {
       const placement = topLevel(
         {
           id: s.id,
-          pinned: pinned.includes(s.id),
+          pinned: pinnedSet.has(s.id),
           messaged: messaged[s.id] !== undefined,
           parent: s.parent,
         },
@@ -384,7 +386,7 @@ export function Sidebar() {
       if (placement === "nested" && parent) parentOf.set(s.id, parent);
     }
     return parentOf;
-  }, [sessions, links, pinned, messaged, listedSince]);
+  }, [sessions, links, pinnedSet, messaged, listedSince]);
   // A delegate started from another project, with the list filtered to its own: its parent's row is
   // not drawn, so it takes a row of its own here, marked with where it came from, rather than
   // vanishing from the project it works in (state/delegateOrigin.ts). With no filter its parent
@@ -470,7 +472,7 @@ export function Sidebar() {
     const isFresh = (id: string) => !!finished[id];
     // A thread that waits on work it handed out is drawn with the ones that run, so it is not lost
     // among the idle rows. The shelf layout keeps today's list, where it stays in Threads.
-    const works = (id: string) => flagged.has(`${id}:w`) || (layoutMode === "top" && waiting.has(id));
+    const works = (id: string) => flagged.has(`${id}:w`) || (layoutMode === "top" && waitingMap.has(id));
     const placed: Record<SectionId, SessionSummary[]> = {
       working: [],
       pinned: [],
@@ -496,7 +498,7 @@ export function Sidebar() {
       const status = marks[s.id] ?? listed;
       placed[
         placeThread({
-          pinned: pinned.includes(s.id),
+          pinned: pinnedSet.has(s.id),
           settled: status === "done",
           aged: status !== "review" && idleSettled(s.updatedAt, now, settleMs),
           snoozed: !!snoozed[s.id],
@@ -578,12 +580,13 @@ export function Sidebar() {
   }, [
     filtered,
     flags,
-    waiting,
+    waitingMap,
     timings,
     marks,
     finished,
     failed,
     pinned,
+    pinnedSet,
     parentOf,
     byProject,
     now,
@@ -848,7 +851,7 @@ export function Sidebar() {
   }, [orderIds]);
 
   const pickedSessions = useMemo(() => listedPicks(sessions, picked), [sessions, picked]);
-  const allPickedPinned = pickedSessions.length > 0 && pickedSessions.every((s) => pinned.includes(s.id));
+  const allPickedPinned = pickedSessions.length > 0 && pickedSessions.every((s) => pinnedSet.has(s.id));
   // Whether any or every picked thread is settled, read from the same list the bar acts on.
   // Unsettle moves only the settled ones, so a Review mark on the rest of the selection stays.
   const pickedSettled = useApp((s) =>
@@ -1020,10 +1023,19 @@ export function Sidebar() {
     setResizing(true);
     const startX = e.clientX;
     const start = width;
-    const move = (ev: PointerEvent) => setWidth(Math.min(MAX, Math.max(MIN, start + ev.clientX - startX)));
+    let latest = width;
+    const move = (ev: PointerEvent) => {
+      latest = Math.min(MAX, Math.max(MIN, start + ev.clientX - startX));
+      if (slot.current) slot.current.style.width = `${latest}px`;
+      if (panelRef.current) {
+        panelRef.current.style.width = `${latest}px`;
+        panelRef.current.style.minWidth = `${latest}px`;
+      }
+    };
     const up = () => {
       dragging.current = false;
       setResizing(false);
+      setWidth(latest);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
     };
@@ -1036,6 +1048,8 @@ export function Sidebar() {
       session={s}
       selected={!pageOpen && s.id === selectedId}
       context={!pageOpen && s.id === contextSelected && s.id !== selectedId}
+      pinned={pinnedSet.has(s.id)}
+      wait={waitingMap.get(s.id)}
       // A row being dragged shows no hover card and takes no pointer.
       dragging={drag.draggedId === s.id}
       pull={pullOf(s)}
@@ -1068,21 +1082,23 @@ export function Sidebar() {
           ) : (
             rowFor(s, true, false, inProject)
           )}
-          <BranchRows
-            under={branchesUnder(s.id)}
-            render={(kid) => rowFor(kid, false, true, inProject)}
-            compact={compact}
-            activeId={pageOpen ? undefined : (selectedId ?? undefined)}
-            parentId={s.id}
-            onMore={() => setAllBranches((prev) => new Set(prev).add(s.id))}
-            onLess={() =>
-              setAllBranches((prev) => {
-                const next = new Set(prev);
-                next.delete(s.id);
-                return next;
-              })
-            }
-          />
+          {!!childrenByParent[s.id]?.length && (
+            <BranchRows
+              under={branchesUnder(s.id)}
+              render={(kid) => rowFor(kid, false, true, inProject)}
+              compact={compact}
+              activeId={pageOpen ? undefined : (selectedId ?? undefined)}
+              parentId={s.id}
+              onMore={() => setAllBranches((prev) => new Set(prev).add(s.id))}
+              onLess={() =>
+                setAllBranches((prev) => {
+                  const next = new Set(prev);
+                  next.delete(s.id);
+                  return next;
+                })
+              }
+            />
+          )}
         </Fragment>
       ))}
     </div>
@@ -1104,6 +1120,7 @@ export function Sidebar() {
     >
       {hidden && <span aria-hidden className="rc-edge-peek-handle" />}
       <div
+        ref={panelRef}
         {...{ [FOLDER_DROP_ATTR]: "" }}
         className={cx(
           "relative flex h-full flex-col transition-[translate] duration-200 ease-snappy",
@@ -1147,9 +1164,8 @@ export function Sidebar() {
             className={cx("relative flex min-h-0 flex-1 flex-col", settingsOpen && "invisible")}
             inert={settingsOpen}
           >
-            <SidebarSelection hover />
             <SidebarSelection />
-            <NeedsYouRow threadIds={new Set(filtered.map((s) => s.id))} />
+            <NeedsYouRow threadIds={filteredIdsSet} />
             {toolbarOn && <SidebarToolbar />}
             <nav
               ref={list}
@@ -1166,7 +1182,7 @@ export function Sidebar() {
               }}
               aria-label="Thread list"
               data-sidebar-scroll
-              className="relative min-h-0 flex-1 overflow-y-auto px-3 pb-2"
+              className="relative min-h-0 flex-1 overflow-y-auto px-3 pb-2 [contain:layout_style]"
               style={{ maskImage: fade, WebkitMaskImage: fade }}
             >
               {listing && <ThreadRowsSkeleton />}

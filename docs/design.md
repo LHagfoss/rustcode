@@ -42,24 +42,24 @@ files and the engine snapshot the names use underscores (`surface_2`,
 
 | Token | Use | Default dark | Default light |
 |---|---|---|---|
-| `bg` | The main panel: an inset, rounded card over the window (`.rc-main-panel`) | `#111113` | `#ffffff` |
-| `sidebar` | The window and the sidebar on it, a step darker than `bg` in dark | `#09090b` | `#f6f6f8` |
-| `surface` | Resting cards: composer, settings groups, error cards | `#18181b` | `#f4f4f6` |
-| `surface-2` | Raised: popovers, menus, dialogs, tooltips, toasts | `#202024` | `#ffffff` |
-| `surface-3` | Raised over raised: kbd, a hover label or a tooltip drawn on a popover | `#2a2a30` | `#eaeaee` |
-| `border` | Hairlines and the edge ring of raised surfaces | `#ffffff0a` | `#00000008` |
-| `border-strong` | A line that must read: a chart marker, a dashed outline, the knob's ring | `#ffffff17` | `#0000001a` |
-| `text` | Primary text and icons | `#f2f1ee` | `#171717` |
-| `text-muted` | Secondary text, idle icons | `#b6b5b0` | `#525256` |
-| `text-faint` | Metadata, placeholders, disabled | `#8e8d89` | `#67676c` |
-| `accent` | Links, toggles on, progress, selection marks | `#93a3e8` | `#2f6fe4` |
-| `accent-text` | Text and icons drawn on `accent` | `#0b0b0c` | `#ffffff` |
-| `danger` | Errors, destructive actions | `#f26d6d` | `#d93d3d` |
-| `success` | Passed, connected, added lines | `#4ec27a` | `#1f9d55` |
-| `warning` | Needs you, warnings | `#e5a54b` | `#b7791f` |
-| `focus` | The keyboard focus ring (drawn at 40%) | `#93a3e8` | `#2f6fe4` |
-| `selection` | Selected text | `#93a3e84d` | `#2f6fe433` |
-| `code-bg` | Code blocks, diffs, terminal | `#0c0c0e` | `#f6f6f7` |
+| `bg` | The main panel: an inset, rounded card over the window (`.rc-main-panel`) | `#0a0a0a` | `#ffffff` |
+| `sidebar` | The window and the sidebar on it, a step darker than `bg` in dark | `#000000` | `#fafafa` |
+| `surface` | Resting cards: composer, settings groups, error cards | `#111111` | `#f4f4f5` |
+| `surface-2` | Raised: popovers, menus, dialogs, tooltips, toasts | `#171717` | `#ffffff` |
+| `surface-3` | Raised over raised: kbd, a hover label or a tooltip drawn on a popover | `#262626` | `#e4e4e7` |
+| `border` | Hairlines and the edge ring of raised surfaces | `#ffffff14` | `#0000000f` |
+| `border-strong` | A line that must read: a chart marker, a dashed outline, the knob's ring | `#ffffff1f` | `#0000001a` |
+| `text` | Primary text and icons | `#f5f5f5` | `#18181b` |
+| `text-muted` | Secondary text, idle icons | `#a3a3a3` | `#52525b` |
+| `text-faint` | Metadata, placeholders, disabled | `#8f8f8f` | `#63636b` |
+| `accent` | Links, toggles on, progress, selection marks | `#60a5fa` | `#1b4ed8` |
+| `accent-text` | Text and icons drawn on `accent` | `#0a0a0a` | `#ffffff` |
+| `danger` | Errors, destructive actions | `#f87171` | `#b91c1c` |
+| `success` | Passed, connected, added lines | `#34d399` | `#065f46` |
+| `warning` | Needs you, warnings | `#fbbf24` | `#92400e` |
+| `focus` | The keyboard focus ring (drawn at 40%) | `#60a5fa` | `#1b4ed8` |
+| `selection` | Selected text | `#60a5fa40` | `#1b4ed833` |
+| `code-bg` | Code blocks, diffs, terminal | `#111111` | `#fafafa` |
 | `scrollbar` | Scrollbar thumb | `#ffffff26` | `#00000026` |
 
 The surfaces step evenly in lightness (CIE L\*): dark `bg` 3.0, `sidebar`
