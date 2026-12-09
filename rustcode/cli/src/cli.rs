@@ -492,7 +492,7 @@ const HELP_GROUPS: &[(&str, &[&str])] = &[
             "mcp-connect",
         ],
     ),
-    ("Server", &["server", "daemon", "jobs"]),
+    ("Server", &["server", "daemon", "loops"]),
 ];
 
 /// The command lines of `rustcode --help`, grouped by [`HELP_GROUPS`].
