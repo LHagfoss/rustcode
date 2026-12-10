@@ -110,7 +110,7 @@ the accent marks state (on, selected, linked), it does not shout.
 | lg | 12 | `rounded-lg` | Cards (tool output, error card), settings rows, menu items, pictures in replies |
 | xl | 16 | `rounded-xl` | Settings group cards, menus, popovers, dialogs, the command palette, large panels, tooltips and hover cards |
 | 2xl | 20 | `rounded-2xl` | The settings panel, toasts |
-| composer | 20 | `--rc-composer-radius` | The composer's box: one floating card a step rounder than menus and popovers, so its corners read soft over the text sliding under it |
+| composer | 16 | `--rc-composer-radius` | The composer's box: the `xl` step, as menus and popovers have |
 | 3xl | 26 | `rounded-3xl` | The largest floating surface (nothing uses it yet) |
 | full | — | `rounded-full` | Labelled buttons (`Pill`), selects, segmented controls, status chips, toolbar clusters, switches, avatars, dots, trackbars |
 
@@ -123,7 +123,7 @@ one of the steps above, so a theme's radius still scales it:
 | chip | sm (8) | `rounded-chip` | Compact controls H20–28: footer actions, tool rows' hover fill, thread chips |
 | row | lg (12) | `rounded-row` | Standard controls H32–40 and single-line rows |
 | block | xl (16) | `rounded-block` | Code blocks, diffs, tool output bodies, tables, file and preview cards |
-| bubble | 2xl (20) | `rounded-bubble` | A sent message's bubble, independent cards |
+| bubble | 2xl (20) | `rounded-bubble` | Independent cards, a queued message |
 | panel | 3xl (26) | `rounded-panel` | The composer, dialogs, panels |
 
 A nested inset takes the outer radius minus the inset, and a hover fill keeps
@@ -357,8 +357,8 @@ rather than retyped: `cardInset` (`p-4`), `rowInset` (`px-4 py-3`) and
 all start on the same 16px line, so the surfaces agree at their edges:
 
 - **Sidebar and header:** the sidebar's list and its toolbar rows are `px-3`
-  (12px from the edge), a row is `px-2` inside it with `gap-0.5` (2px) between
-  rows, and a section header, a menu row and a toolbar button take the same 8px
+  (12px from the edge), a row is `px-2` inside it with `gap-px` (1px) between
+  rows, 5px between cards, and a section header, a menu row and a toolbar button take the same 8px
   inset; the header floats at `px-2` above the pane. A menu's item text lands on the same
   16px line as a settings row's.
 - **Settings:** the nav column keeps `px-2` rows with `size-6` icon badges and
@@ -426,8 +426,8 @@ and `leading-chat-sub` (callout + 7px, 20px) for a row's secondary line. Its
 rhythm is tight, then airy (`ui/transcriptHeight.ts`): the steps of the work
 (tool rows, thoughts, groups) sit 4px apart, 8px under an opened `Worked for …`,
 other items of a turn 12px apart, a reply's blocks 16px apart, the footer 16px
-under the answer and turns 28px apart. A sent message is `px-4 py-2` on
-`rounded-bubble`, at most 70% of the lane. A tool row is its 16px icon, the
+under the answer and turns 28px apart. A sent message is `p-3` on
+`rounded-block`, at most 80% of the lane. A tool row is its 16px icon, the
 title, a 2px dot and a `text-callout` summary in `fg-faint`, on one line; a
 failed command keeps its title grey and ends on a neutral capsule with a red
 dot and the exit code, which never truncates. The footer's actions stay in view
@@ -709,8 +709,7 @@ Rounded rectangles from the scale: text fields (`rounded-lg`), icon
 buttons (`rounded-md`, `rounded-sm` in dense rows), cards, rows, menus and
 panels. Circles only for icon-only round buttons (send, stop).
 Buttons inside a callout's actions are `rounded-md`, one step below its `rounded-lg`, and centred on its message.
-Rows are `rounded-md` (sidebar thread rows `rounded-xl` in the default comfortable
-layout, `rounded-lg` in the opt-in compact one), menu items and cards `rounded-lg`,
+Rows are `rounded-md` (sidebar rows `rounded-sm`), menu items and cards `rounded-lg`,
 menus, popovers and panels `rounded-xl`.
 
 The shared controls are in `ui/primitives.tsx`; use them instead of restyling
@@ -799,9 +798,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   height and line (`ui/Titlebar.tsx`). The app's name and version live in
   Settings › About.
 - **Sidebar sections:** one Threads list, always open, under Pinned when
-  anything is pinned, then the Snoozed and Settled shelves at the foot, under
-  one hairline, each a one-line header with its count and a chevron that folds
-  it. Every shelf folds on its own and the choice is kept per shelf
+  anything is pinned, then the Snoozed and Settled shelves at the foot, each a one-line header with
+  its count and a chevron that folds it. Pinned and Threads carry no heading. Every shelf folds on its own and the choice is kept per shelf
   (`rustcode.sidebar.<shelf>Open`; Snoozed and Settled shut by default); a shut
   shelf still shows its count and the dot for a thread that needs you or
   works. Threads leads with the threads whose turn runs and the threads
@@ -828,9 +826,9 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   (docs/desktop.md › Several machines). The Needs you badge counts distinct
   threads in the active filter; opening it still opens the full inbox. Under the Needs you row
   sits the sidebar's toolbar (`ui/SidebarToolbar.tsx`), on by default and
-  turned off in Settings › Appearance or ⌘K: a search field that narrows the
-  list as it is typed (title, project folder, branch; it opens shut shelves and
-  folders, ⏎ opens the first match, Esc clears), the **Sort and filter** menu
+  turned off in Settings › Appearance or ⌘K: a search field that shows
+  the threads it finds in the list's place (title, project, branch, then what
+  was said; ↓ moves into them, ⏎ opens the first, Esc clears), the **Sort** and **Filter** menus
   (sort by Title, Activity or Last updated; Only this project, Group by
   project, Working at the top, Compact rows), and **New thread**. A filter that
   hides threads always shows: "Only <project>" is a chip under the field with
@@ -854,69 +852,30 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   state it reached then, and one notification at most, for a request that waits
   or a turn that ended unseen.
   Section and project headers are one 32px line of `text-body` (`14px`) in
-  `fg-muted`, with 14px folder icons: the label,
+  `fg-muted`, a project's with its mark: the label,
   a dot for what a folded group hides, a count only while it is folded, then
   the chevron.
-- **Sidebar rows:** project threads line up with their project header; only
-  delegates are indented. A full-width New thread
-  button sits above search, and a hairline and the Threads label set it apart from the
-  list. A detailed thread row is a fixed grid of two lines, 54px tall, with `rounded-xl`
-  (`ui/Sidebar.tsx` `ROW_GRID`), so every row has the same height. Line 1 is the project
-  mark and the title, in one weight whatever the thread does, then the state as an icon and
-  a word in its tone, medium weight, as T3 Code's sidebar has it (Working turns slowly;
-  Approval, Input, Waiting, Failed, Done, Review), then always a time: the running turn's
-  clock, else its age. The hover actions take the state's place. Line 2 starts where the
-  title does: where it runs (`state/sidebarGroups.ts` `rowWhere`: a worktree's branch, a
-  branch off the default one, or a subfolder), cut at its real width, else the computer it runs on; then
-  delegates, the pull request, a remote computer's glyph, and against the edge the harness
-  mark with its model name, never cut. The Threads label carries no count and sits close
-  above its rows. Each line
-  is a left part that truncates and a right part against the row's edge that
-  takes what it needs (as wide as its state or age at rest, widening to 76px
-  for the three 24px hover actions), so the right side is never cut and every
-  right edge lines up.
-  Line 1: the project’s 14px mark, pin, fork or side-chat glyph and the title (`text-body`); at the
-  right, one state by `rowStatus` as an icon and a word in its tone (`Working`
-  with its clock in `accent`, `Needs you` in `warning`, `Waiting` muted,
-  `Failed` in `danger`, `Done` in `success` until the thread is opened,
-  `Review` in `accent`), else the hour a snoozed thread wakes, else its age
-  (`5m`, `3h`, with a check before it when settled).
-  Line 2 (`text-sub`, `fg-muted`): the working folder (home as `~`, a
-  worktree's own folder), middle-truncated with the full path on hover,
-  including under project headings. At the right, the harness mark and model
-  (harness name when no model is known), then the running delegate count,
-  pull request and machine glyph. Machine names appear on hover. Remote
-  rows always keep their machine glyph; local rows show it in a mixed list.
-  Branch and activity details stay on the hover card. Approval and question
-  rows keep their sort position and state indicator. Renaming edits the
-  title in place at the row's height. Counts are shown only for a thread
-  the app has already read.
-  What wants you — a request, a failure, a turn that ended while you were
-  elsewhere, the open thread, a picked row — is weight 500 in full `fg`; what
-  works, waits or is settled recedes to weight 400 at 75%, back to full on
-  hover, with its mark at 60% so a column of marks never competes with the
-  titles. Hovering swaps line 1's state for Pin, Settle (or Unsettle) and the
-  menu; the slot widens to their 76px and the title gives up that room, so
-  nothing is drawn over text. Dragging a row slides the rows it
-  passes aside to open the place it would land in, and near the list's top or
-  bottom edge the list scrolls (`ui/sidebarDrag.tsx`). Logic:
-  `state/sidebarRows.ts` `rowStatus`.
-  A compact row is one 34px line, 8px in on the left and 11px on the right, so its
-  14px status mark and its age sit the same distance from the row's edges. Under a
-  project header, or when the list is one project, it leads with a status ring
-  (`ui/SidebarThreadRow.tsx` `StatusRing`) and never with an empty slot. A
-  neutral ring says the thread wants nothing: faint while idle, dashed and turning
-  in `status-working` while it works (every row in step), muted and turning
-  slowly while it waits on delegates. A ring in a state's colour, a glyph
-  inside it, says it has something for you: `!` an approval and `?` a
-  question in `status-needs`, `×` a failure in `status-failed`, `✓` a finish
-  you have not seen in `status-done`, a clock a thread back from a snooze.
-  In a list that spans projects the
-  project's mark leads, with the state as a steady corner dot. The `status-*`
-  colours are the theme's accent, warning, danger and success, lifted 20%
-  toward the text colour on a dark theme so a 14px mark reads at a glance;
-  a light theme takes the tokens as they are. Logic: `state/sidebarRows.ts`
-  `compactMark`.
+- **Sidebar rows:** T3 Code's (MIT), in this app's colours (`ui/SidebarRowLayout.tsx`
+  `RowLayout`, `state/sidebarRows.ts` `rowVariant`). Where a row is drawn picks its layout:
+  - a **card** (78px) in the flat list: the project's mark and name with the status slot at the
+    right; the title in `text-body`; then the computer (or the worktree's branch when every row
+    runs on one computer), delegates, the pull request and the harness mark;
+  - a **folder** row (54px, 36px compact) under a project's header, its text on the header's;
+  - an **outline** row under the thread that started it, hung from a rail (`ui/SidebarFolds.tsx`),
+    its status an icon alone;
+  - a **slim** row (36px) in Snoozed and Settled and in the compact density, its project's mark
+    grey until hovered in a shelf.
+  The status slot says one thing: the state by `rowStatus` as an icon and a word in its tone
+  (`Working` with its clock, `Waiting`, `Approval`, `Input`, `Failed`, `Done` until the thread is
+  opened, `Woke`, `Review`), else the hour a snoozed thread wakes, else its age. Hovering swaps it
+  for the row's buttons: Snooze and Settle, with the word Settle on a card; Wake now or Unsettle in
+  a shelf; and Unpin on a pinned row. The slot widens to their room and the title gives it up, so
+  nothing is drawn over text. Everything else is in the row's menu (right-click, Shift+F10).
+  A row that works, waits, only has a call to approve, or has been read recedes (`rowRecedes`):
+  its title at weight 400 and 75%, the whole row at 70% while it runs, back to full on hover. A
+  question, a failure, an unseen finish, the open row and a picked one read at weight 500.
+  Renaming edits the title in place at the row's height. Dragging a row slides the rows it passes
+  aside, and near the list's top or bottom edge the list scrolls (`ui/sidebarDrag.tsx`).
 - **Delegated threads:** a thread an agent started has no row of its own while
   its parent exists, and it is nested from its first frame: the parent
   is recorded on the thread when it is created (`_meta.rustcode.parent`, carried
@@ -1247,7 +1206,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
 - **Tool group:** two or more finished tool calls in a row (with the
   thoughts between them) are one row, closed by a hairline
   (`border-b border-border/60`, `pb-2`) so the answer below it is told
-  apart from the work: the icon of the kind most of them are in the 18px
+  apart from the work: the icon of the kind most of them are in the 24px
   column, then a sentence of the two most frequent actions,
   `Read 4 files and ran 2 commands`, the rest as `performed N other
   actions`, in `text-body text-fg-muted`, the failed count in `danger`,
@@ -1255,9 +1214,9 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   (`ITEM_GAP`) from a neighbouring tool row, from a narration paragraph or from
   a group, the same value everywhere inside a turn, and 16px (`TURN_GAP`) where
   a message starts a turn and a footer ends it. A tool row itself is quiet:
-  24px high (`min-h-6`), a 16px icon in the 18px column, its title in
-  `text-body text-fg-muted`, the summary in `text-body text-fg-faint`, the
-  chevron only on hover. It stays that one line while it runs, a spinner in
+  24px high (`min-h-6`), a 16px icon in a 24px column, its title in
+  `text-body text-fg-muted`, the summary in `text-callout text-fg-faint`, the
+  chevron at the lane's right edge. It stays that one line while it runs, a spinner in
   the icon's place: what a call printed is never drawn under it by itself, only
   in the card its chevron opens (Command or Arguments, then Output), so a running command does
   not push the turn around as it prints. A command the harness sent to the

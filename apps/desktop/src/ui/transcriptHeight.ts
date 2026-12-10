@@ -6,7 +6,7 @@ import type { Row } from "./Transcript";
  * The pieces an estimate is made of, in the sizes the rows are drawn at: a sent bubble's padding and
  * the line it sits on, the time line under it, and the chips above it when it carries pictures or files.
  */
-const BUBBLE_PADDING = 8;
+const BUBBLE_PADDING = 12;
 const BODY_LINE = 24;
 const META_LINE = 24;
 const ATTACHMENT_CHIPS = 32;
@@ -38,7 +38,7 @@ export function estimatedRowHeight(row: Row | undefined, hidden = false): number
   if (item.kind === "status") return 34 + item.rows.length * 44;
   // Thoughts start collapsed; the virtualizer measures the row when expanded.
   if (item.kind === "thought") return 24;
-  // A sent bubble: its pictures and files above it, 8px of padding each way, its text, and the
+  // A sent bubble: its pictures and files above it, 12px of padding each way, its text, and the
   // 24px line under it that holds the time (shown on hover, laid out always). A long one folds at
   // `COLLAPSED_MESSAGE_HEIGHT` and keeps its "Show full message" pill, so its estimate never
   // reserves a screenful the row will not use.
