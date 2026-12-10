@@ -205,7 +205,9 @@ describe("answers", () => {
 
   test("an answered card reads as one line", () => {
     const edit = request({ title: "edit src/app.ts", input: { path: "src/app.ts" } });
-    expect(resolvedLine(edit, option("allow_once", "Allow once", "allow_once"))).toBe("Allowed edit src/app.ts");
+    expect(resolvedLine(edit, option("allow_once", "Allow once", "allow_once"))).toBe(
+      "Allowed edit src/app.ts",
+    );
     expect(resolvedLine(edit, option("allow_hour", "Allow for 1 hour", "allow_always"))).toBe(
       "Allowed edit src/app.ts · 1 hour",
     );
@@ -271,7 +273,7 @@ describe("plan mode", () => {
   });
 
   test("an answered plan says what happened to it", () => {
-    expect(resolvedLine(ready, ready.options[1]!)).toBe("Plan approved · Yes, and manually approve edits");
+    expect(resolvedLine(ready, ready.options[1]!)).toBe("Plan allowed · Yes, and manually approve edits");
     expect(resolvedLine(ready, ready.options[2]!)).toBe("Kept planning");
   });
 });

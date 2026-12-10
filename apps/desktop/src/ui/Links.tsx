@@ -151,7 +151,7 @@ function WorkingFor({ link }: { link: Link }) {
   const state = useApp((s) => stateOf(s, link));
   return (
     // A chip on the strip's surface, not a second glass on top of it.
-    <div className="flex h-7 items-center gap-1.5 rounded-full bg-fill-subtle pr-1 pl-2.5 text-caption rc-in">
+    <div className="flex h-7 items-center gap-1.5 rounded-full bg-fill-subtle pr-1 pl-3 text-caption rc-in">
       <CornerDownRight size={12} className="shrink-0 text-accent" />
       <Tooltip label={`Working for “${link.orchestratorTitle}”`}>
         <span className="min-w-0 truncate font-medium text-fg">For {link.orchestratorTitle}</span>

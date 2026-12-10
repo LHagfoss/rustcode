@@ -1294,7 +1294,11 @@ export function WaitingRow({ wait }: { wait: Waiting }) {
   const next = waitingNext(wait);
   return (
     <Tooltip label={title ? `${title} · ${next}` : next}>
-      <div className="flex h-7 items-center gap-2 text-caption text-fg-muted" role="status" aria-live="polite">
+      <div
+        className="flex h-7 items-center gap-2 text-caption text-fg-muted"
+        role="status"
+        aria-live="polite"
+      >
         <span className="relative flex size-2 items-center justify-center">
           <span className="absolute size-2 rounded-full bg-accent/40 rc-breathe" />
           <span className="size-1.5 rounded-full bg-accent" />

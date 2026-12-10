@@ -502,9 +502,12 @@ export function Transcript({
         },
       });
     } else if (wait) {
-      const delegatesShown = wait.links.some((link) => link.state === "working" || link.state === "needs_user" || link.state === "queued");
+      const delegatesShown = wait.links.some(
+        (link) => link.state === "working" || link.state === "needs_user" || link.state === "queued",
+      );
       if (!delegatesShown) out.push({ key: "waiting", waiting: wait });
-      else if (wait.commands > 0) out.push({ key: "waiting", waiting: { links: [], commands: wait.commands } });
+      else if (wait.commands > 0)
+        out.push({ key: "waiting", waiting: { links: [], commands: wait.commands } });
     }
     // What a thread below this one asks sits at the foot with the waiting line, oldest first; the
     // first one that can take the keyboard does, so a key never answers another thread's card too.

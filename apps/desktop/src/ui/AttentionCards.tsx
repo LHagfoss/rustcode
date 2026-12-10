@@ -521,7 +521,7 @@ export function ApprovalNotice({
               >
                 <span className="min-w-0 truncate">{prompt}</span>
                 <ChevronDown
-                  size={11}
+                  size={12}
                   aria-hidden
                   className={cx(
                     "shrink-0 text-fg-faint transition-transform duration-150",
@@ -580,7 +580,7 @@ export function ResolvedApprovalBar({ approval }: { approval: ResolvedApproval }
     <section
       aria-label="Answer sent"
       className={cx(
-        "elevated flex h-8 items-center gap-2 rounded-full px-2.5",
+        "elevated flex h-8 items-center gap-2 rounded-full px-3",
         approval.leaving ? "rc-resolve-out" : "rc-resolve",
       )}
     >
