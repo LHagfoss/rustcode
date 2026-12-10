@@ -178,6 +178,7 @@ const EXACT_METHODS: &[&str] = &[
     "_rustcode/session/stop",
     "_rustcode/session/access",
     "_rustcode/session/pin",
+    "_rustcode/session/todos",
     "_rustcode/session/show",
     "_rustcode/session/queuedPromptReceipt",
     "_rustcode/steer",
@@ -906,6 +907,7 @@ mod tests {
                 "_rustcode/session/stop",
                 "_rustcode/session/access",
                 "_rustcode/session/pin",
+                "_rustcode/session/todos",
                 "_rustcode/session/show",
                 "_rustcode/session/queuedPromptReceipt",
                 "_rustcode/steer",
@@ -1182,6 +1184,10 @@ mod tests {
             (
                 "_rustcode/session/pin",
                 json!({"session_id": "thread", "pinned": true}),
+            ),
+            (
+                "_rustcode/session/todos",
+                json!({"session_id": "thread", "todos": []}),
             ),
             (
                 "_rustcode/session/show",

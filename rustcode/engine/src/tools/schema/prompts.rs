@@ -3,9 +3,9 @@ use super::*;
 /// Regression budget for the invariant prompt prefix. Tool schemas are sent
 /// separately for ApiNative requests and are intentionally not counted here.
 #[cfg(test)]
-pub(crate) const BASE_PROMPT_MAX_BYTES: usize = 4_700;
+pub(crate) const BASE_PROMPT_MAX_BYTES: usize = 4_850;
 #[cfg(test)]
-pub(crate) const BASE_PROMPT_MAX_TOKENS: usize = 1_020;
+pub(crate) const BASE_PROMPT_MAX_TOKENS: usize = 1_060;
 
 /// Append the resolved execution policy after the cached, profile-independent
 /// prompt so model switches cannot retain another profile's mutation limit.
@@ -106,6 +106,12 @@ pub(crate) fn harness_output_style(smart_ui: crate::app::SmartUi) -> String {
     )
 }
 
+/// When to keep to-dos, for a harness whose own checklist tool RustCode shows.
+const HARNESS_TODO_HINT: &str = "To-dos: for any task of 3+ steps, keep a list in your checklist tool, or in `thread_todos` without one; the user follows it in Thread info. ";
+
+/// How a kept list stays true, the same for every harness.
+const TODO_HABITS: &str = "Keep one step in progress, finish each as it is done, delete those that no longer apply, clear the list on a new task, and leave none in progress when you stop.";
+
 /// What an external harness adds to its own system prompt: where it runs, so it can say so when asked and
 /// link what it makes so the app opens it, that RustCode is what owns its threads and projects, then
 /// either Smart UI when the user has it on or the `rustcode-viz` types the connected client draws (none
@@ -133,7 +139,7 @@ pub(crate) fn harness_instructions(
          the same from a shell. Thread data lives in `~/.config/rustcode/threads`, not in another tool's \
          database. Tokens and reported cost are `thread_usage` (or `rc usage`), and what the \
          harnesses recorded of turns and tool calls is `query_data` (or `rc data query \"<sql>\"`); \
-         its description lists the tables.</runtime_info>\n\n{}{}{}{}{}",
+         its description lists the tables.</runtime_info>\n\n{HARNESS_TODO_HINT}{TODO_HABITS}\n\n{}{}{}{}{}",
         taught_visualization_hint(visualization_level, smart_ui),
         harness_smart_ui_hint(smart_ui),
         skills.unwrap_or_default(),
@@ -443,8 +449,10 @@ For local machine state check the shell first, never `list_skills` first. \
 # Avoiding loops\n\
 - Avoid unchanged rereads; use `view_file` with `start_line`/`end_line` or existing evidence. Correct errors and change empty queries.
 - Repeated reads, no-ops, and failed attempts are advisory loop signals, not a hard stop. Avoid endlessly repeating an identical call, but continue when needed with a different `view_file` range, `grep`, edit, or test. Use cached replay content when supplied; if a replayed read is incomplete or unavailable, choose another useful inspection. An edit that reports \"already applied\" changed nothing on disk, so do not re-issue that identical edit without new evidence.
-- Use `todo_write` only for complex 3+ step work, not routine edits, git, or simple questions; update it at milestones.\n\n"
+- Keep a plan with `todo_write` for any task of 3+ steps, not for simple questions; the user follows it in the app. "
     );
+    p.push_str(TODO_HABITS);
+    p.push_str("\n\n");
 
     // Gate on the same condition as the agent tool list below: promising a
     // delegation workflow with zero callable subagent tools made the model
@@ -540,7 +548,7 @@ Never guess MCP server names: see MCP Servers, then `list_mcp_tools` `select` fo
         p.push_str("- send_agent | Args: {\"id\": subagent_id, \"message\": \"message\", \"interrupt\": false} | Follow up an idle subagent or steer an active child at its next safe boundary; interrupt stops its current turn and redirects it now.\n");
         if policy.profile == ToolSchemaProfile::Coding {
             p.push_str("- set_goal | Args: {\"goal\": \"goal description\"} | Set a new long-running task and switch the agent to continuous autoloop mode.\n");
-            p.push_str("- todo_write | Args: {\"todos\": [{\"id\": \"t1\", \"content\": \"step\", \"status\": \"pending|in_progress|completed|blocked\", \"priority\": \"high|medium|low\"}], \"merge\": false} | Replace the persistent task plan; with merge true, update only the steps whose id you give. Use this at the start of multi-step work and update it as steps finish.\n");
+            p.push_str("- todo_write | Args: {\"todos\": [{\"id\": \"t1\", \"content\": \"step\", \"status\": \"pending|in_progress|completed|blocked\", \"priority\": \"high|medium|low\"}], \"merge\": false, \"remove\": [\"t2\"]} | Replace the persistent task plan; with merge true, update only the steps whose id you give; remove deletes steps. Use this at the start of multi-step work and update it as steps finish.\n");
         }
     }
 

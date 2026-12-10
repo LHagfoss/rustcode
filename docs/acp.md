@@ -200,6 +200,10 @@ The contract is in [orchestrator.md](orchestrator.md); the requests are:
 - `_rustcode/session/pin` (`{"session_id", "pinned": bool}`): `{}`. The pin
   is stored with the thread (`pin.json`), so the terminal UI and the apps
   agree; archiving a thread is the `done` status.
+- `_rustcode/session/todos` (`{"session_id", "todos": [{"content", "status",
+  "priority", "blocked_reason"}]}`): `{"todos", "writable"}`. Replaces the
+  thread's to-dos; an empty list clears them. Clients get the new list as a
+  `plan` update (threads access).
 - `_rustcode/session/show` (`{"session_id", "machine", "shown": bool}`):
   `{"shownOn": {"<fleet id>": bool}}`. Whether the computer with that fleet id
   lists the thread; a computer with no entry lists its own threads only. Kept in

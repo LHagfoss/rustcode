@@ -3,7 +3,7 @@ import { Check, CircleAlert } from "./icons";
 import { cx } from "./primitives";
 
 /**
- * A plan step's state as one mark, the same in the chat's plan card and Thread info's to-dos: a
+ * A plan step's state as one mark, as Thread info's to-dos draw it: a
  * filled check when done, a ring with a dot while on it (it pulses while the turn runs), a warning
  * ring when blocked and an empty ring still to do.
  */

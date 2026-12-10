@@ -150,7 +150,7 @@ describe("a steered message (issue 3711)", () => {
   test("is drawn once: its bubble says Steered, and no divider repeats it", () => {
     let state: ThreadState = { ...emptyThread("s", "/p"), turn: { kind: "user", startedAt: 0 } };
     state = appendSteer(state, "dont cut new release", 1000);
-    // The note stays on the thread for the plan card, and none of it is a transcript row of its own.
+    // The note stays on the thread, and none of it is a transcript row of its own.
     expect(state.steers).toHaveLength(1);
     const rows = queueRows(state, []);
     expect(rows.some((r) => "steerNote" in r)).toBe(false);

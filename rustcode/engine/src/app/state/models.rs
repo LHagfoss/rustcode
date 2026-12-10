@@ -469,6 +469,20 @@ pub struct TodoItem {
 pub const TODO_STATUSES: &[&str] = &["pending", "in_progress", "completed", "blocked"];
 pub const TODO_PRIORITIES: &[&str] = &["high", "medium", "low"];
 
+/// The ids a call's `remove` names, or `None` when it has no `remove`.
+fn todo_ids_to_remove(args: &serde_json::Value) -> Result<Option<Vec<String>>, String> {
+    let ids = match args.get("remove") {
+        None | Some(serde_json::Value::Null) => return Ok(None),
+        Some(serde_json::Value::Array(ids)) => ids,
+        Some(_) => return Err("error: 'remove' must be an array of todo ids".to_string()),
+    };
+    ids.iter()
+        .map(|id| id.as_str().map(|id| id.trim().to_string()))
+        .collect::<Option<Vec<_>>>()
+        .map(Some)
+        .ok_or_else(|| "error: 'remove' must be an array of todo ids".to_string())
+}
+
 /// The plan after a `todo_write` call with `args`, or why the call is refused.
 /// Nothing changes on a refusal.
 ///
@@ -477,6 +491,8 @@ pub const TODO_PRIORITIES: &[&str] = &["high", "medium", "low"];
 ///   the next free one, so rewriting the list does not renumber it.
 /// - With `merge: true`, an item naming a current id updates only the fields
 ///   it gives; an item without an id is appended; the rest stay as they are.
+/// - `remove` lists ids to drop, and means `merge`: the steps it does not name
+///   stay, and `todos` may be left out.
 /// - `status` and `priority` must be one of [`TODO_STATUSES`] and
 ///   [`TODO_PRIORITIES`]; `blocked_reason` goes only with `blocked`. An id may
 ///   appear once per call.
@@ -484,10 +500,14 @@ pub fn apply_todo_write(
     current: &[TodoItem],
     args: &serde_json::Value,
 ) -> Result<Vec<TodoItem>, String> {
-    let Some(items) = args.get("todos").and_then(|t| t.as_array()) else {
-        return Err("error: missing 'todos' array argument".to_string());
+    let remove = todo_ids_to_remove(args)?;
+    let no_items = Vec::new();
+    let items = match args.get("todos") {
+        Some(serde_json::Value::Array(items)) => items,
+        None | Some(serde_json::Value::Null) if remove.is_some() => &no_items,
+        _ => return Err("error: missing 'todos' array argument".to_string()),
     };
-    let merge = args.get("merge").and_then(|m| m.as_bool()).unwrap_or(false);
+    let merge = remove.is_some() || args.get("merge").and_then(|m| m.as_bool()).unwrap_or(false);
     let field = |item: &serde_json::Value, key: &str| -> Result<Option<String>, String> {
         match item.get(key) {
             None | Some(serde_json::Value::Null) => Ok(None),
@@ -518,6 +538,17 @@ pub fn apply_todo_write(
             }
             todo
         })
+        .collect();
+    let remove = remove.unwrap_or_default();
+    if let Some(id) = remove
+        .iter()
+        .find(|id| !current.iter().any(|todo| &todo.id == *id))
+    {
+        return Err(format!("error: no todo with id '{id}' to remove"));
+    }
+    let current: Vec<TodoItem> = current
+        .into_iter()
+        .filter(|todo| !remove.contains(&todo.id))
         .collect();
     let current = current.as_slice();
     // Ids the call names are taken before any is handed out.
@@ -1276,6 +1307,29 @@ mod todo_tests {
         .unwrap();
         assert_eq!(plan(&todos)[0].0, "t2");
         assert_eq!(plan(&todos)[1].0, "t1");
+    }
+
+    #[test]
+    fn remove_drops_the_named_steps_and_keeps_the_rest() {
+        let todos =
+            apply_todo_write(&[], &json!({"todos": [{"content": "A"}, {"content": "B"}]})).unwrap();
+        let left = apply_todo_write(&todos, &json!({"remove": ["t1"]})).unwrap();
+        assert_eq!(left, vec![todos[1].clone()]);
+        let both = apply_todo_write(
+            &todos,
+            &json!({"remove": ["t1"], "todos": [{"id": "t2", "status": "completed"}]}),
+        )
+        .unwrap();
+        assert_eq!(both.len(), 1);
+        assert_eq!(both[0].status, "completed");
+        for args in [
+            json!({"remove": ["t9"]}),
+            json!({"remove": "t1"}),
+            json!({"remove": [1]}),
+            json!({}),
+        ] {
+            assert!(apply_todo_write(&todos, &args).is_err(), "{args}");
+        }
     }
 
     #[test]

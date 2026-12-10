@@ -16,7 +16,6 @@ import {
   toggleFolded,
   writeFolded,
 } from "../overview";
-import { PlanStepIcon } from "../PlanStepIcon";
 import { ProjectMark } from "../ProjectMark";
 import { cx, Pill, Tooltip } from "../primitives";
 import { DiffCount } from "../Rows";
@@ -27,8 +26,9 @@ import { PlanWindow } from "../ThreadUsage";
 import { rateValue } from "../threadRates";
 import { WorktreeScriptsSection } from "../WorktreeScriptsSection";
 import { MachineProperty, ProjectProperty } from "./PlaceRows";
-import { contextOf, costOf, fmt, Meter, percent, Ring, TextAction, usePlan } from "./parts";
+import { contextOf, costOf, fmt, percent, Ring, TextAction, usePlan } from "./parts";
 import { type SubScreen, type SubScreenRow, shownScreen, subScreenRows } from "./subScreens";
+import { TodosSection } from "./TodosSection";
 import type { ThreadInfo } from "./useThreadInfo";
 import { useThreadRates } from "./useThreadRates";
 
@@ -136,7 +136,7 @@ export function ThreadInfoBody({ info }: { info: ThreadInfo }) {
           </Property>
         )}
       </div>
-      {info.plan.length > 0 && <PlanSection info={info} folded={isFolded("todos")} onToggle={toggle} />}
+      {info.plan.length > 0 && <TodosSection info={info} folded={isFolded("todos")} onToggle={toggle} />}
       <SubScreenLinks rows={rows} info={info} pull={pulls.rows[0]} onOpen={setOpen} />
       <ActivitySection info={info} folded={isFolded("activity")} onToggle={toggle} />
       <PlanLimitsSection threadId={info.id} folded={isFolded("limits")} onToggle={toggle} />
@@ -268,50 +268,12 @@ function Header({ info }: { info: ThreadInfo }) {
   );
 }
 
-type SectionProps = {
+export type SectionProps = {
   info: ThreadInfo;
   folded: boolean;
   onToggle: (id: OverviewSection) => void;
   onBack?: () => void;
 };
-
-function PlanSection({ info, folded, onToggle }: SectionProps) {
-  const done = info.plan.filter((p) => p.status === "completed").length;
-  return (
-    <Section
-      id="todos"
-      title="To-dos"
-      action={
-        <span className="pr-1 text-caption text-fg-muted tabular">
-          {done} of {info.plan.length}
-        </span>
-      }
-      folded={folded}
-      onToggle={onToggle}
-    >
-      <div className="px-2">
-        <Meter fraction={done / info.plan.length} className="mt-1 mb-2" />
-        <ul className="flex flex-col gap-1">
-          {info.plan.map((entry) => (
-            <li key={entry.content} className="flex items-start gap-2 text-callout">
-              <span className="mt-px">
-                <PlanStepIcon status={entry.status} live={info.running} />
-              </span>
-              <span className="min-w-0">
-                <span className={cx("block", entry.status === "completed" ? "text-fg-muted" : "text-fg")}>
-                  {entry.content}
-                </span>
-                {entry.status === "blocked" && entry.blockedReason && (
-                  <span className="block text-caption text-fg-muted">{entry.blockedReason}</span>
-                )}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </Section>
-  );
-}
 
 function ChangesSection({ info, folded, onToggle, onBack }: SectionProps) {
   const openDiff = () => showPanel("changes");

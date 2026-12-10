@@ -538,6 +538,12 @@ fn every_dispatched_method_matches_its_request_type() {
         "method mismatch for worktree_scripts::ActionRequest"
     );
     assert!(
+        <crate::orchestration::thread_todos::TodosRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/session/todos"
+        ),
+        "method mismatch for crate::orchestration::thread_todos::TodosRequest"
+    );
+    assert!(
         <crate::threads::status::PinRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
             "_rustcode/session/pin"
         ),

@@ -217,7 +217,7 @@ const LISTING: &[(&str, &str, Effect)] = &[
     (super::THREAD_STATUS, "Delegate status", Effect::Reads),
     (
         super::THREAD_TODOS,
-        "Read or replace thread to-dos",
+        "Read or change thread to-dos",
         Effect::Sets,
     ),
     (super::THREAD_USAGE, "Token usage", Effect::Reads),

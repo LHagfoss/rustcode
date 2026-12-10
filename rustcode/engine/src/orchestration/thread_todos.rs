@@ -14,6 +14,13 @@ fn failure(code: &str, message: impl Into<String>) -> Value {
     json!({"error": {"code": code, "message": message.into()}})
 }
 
+/// Whether a call changes the list rather than reading it.
+pub(crate) fn is_write(args: &Value) -> bool {
+    ["todos", "remove"]
+        .iter()
+        .any(|key| args.get(key).is_some_and(|value| !value.is_null()))
+}
+
 pub(crate) fn answer(caller: Option<&str>, args: &Value) -> Value {
     if let Err(remote) = local::local_machine(args) {
         return remote;
@@ -37,7 +44,7 @@ pub(crate) fn answer(caller: Option<&str>, args: &Value) -> Value {
             return failure("not_allowed", local::reach_refused());
         }
         if !super::outside::is_caller(caller) {
-            if args.get("todos").is_some() {
+            if is_write(args) {
                 if let Err(error) = super::local_threads::delegation(caller, super::THREAD_TODOS) {
                     return error;
                 }
@@ -53,20 +60,11 @@ pub(crate) fn answer(caller: Option<&str>, args: &Value) -> Value {
         Ok(record) => record.is_some(),
         Err(error) => return failure("failed", error),
     };
-    if external {
-        if args.get("todos").is_some() {
-            return failure("not_allowed", "this harness exposes read-only to-dos");
-        }
-        return match external_plan(target) {
-            Ok(plan) => json!({"todos": plan.entries, "writable": false}),
-            Err(error) => failure("failed", error.to_string()),
-        };
-    }
-
-    let result = if args.get("todos").is_some() {
-        replace(target, &[], args)
-    } else {
-        load(target).map(|todos| todos.unwrap_or_default())
+    let result = match (is_write(args), external) {
+        (true, true) => edit_external(target, args),
+        (true, false) => replace(target, &[], args),
+        (false, true) => external_todos(target),
+        (false, false) => load(target).map(Option::unwrap_or_default),
     };
     match result {
         Ok(todos) => json!({"todos": todos, "writable": true}),
@@ -74,14 +72,148 @@ pub(crate) fn answer(caller: Option<&str>, args: &Value) -> Value {
     }
 }
 
+/// The `_rustcode/session/todos` request: what a person does to a thread's
+/// list in an app. Answers like [`answer`].
+#[derive(
+    Debug, Clone, serde::Serialize, serde::Deserialize, agent_client_protocol::JsonRpcRequest,
+)]
+#[request(method = "_rustcode/session/todos", response = serde_json::Value)]
+pub(crate) struct TodosRequest {
+    #[serde(alias = "sessionId")]
+    pub session_id: String,
+    pub todos: Value,
+}
+
+pub(crate) fn set_from_app(
+    request: Result<TodosRequest, agent_client_protocol::Error>,
+) -> Result<Value, agent_client_protocol::Error> {
+    let request = request?;
+    crate::local_thread_todos(&request.session_id, Some(request.todos))
+        .map_err(|why| agent_client_protocol::Error::invalid_params().data(why))
+}
+
 fn directory(id: &str) -> io::Result<std::path::PathBuf> {
     crate::sessions::get_active_session_dir(id)
         .ok_or_else(|| io::Error::other("thread storage is unavailable"))
 }
 
-pub(crate) fn record_external_plan(id: &str, plan: &Plan) -> io::Result<()> {
-    let path = directory(id)?.join("harness-plan.json");
-    crate::atomic_file::write_atomic(&path, &serde_json::to_vec(plan)?)
+/// Keep the plan a harness reported, and answer the one to show: without the
+/// steps removed from the list since the harness last dropped them. Once a
+/// list was edited, `todos.json` is what is shown, so it follows the report.
+pub(crate) fn record_external_plan(id: &str, plan: &Plan) -> io::Result<Plan> {
+    record_plan(&directory(id)?, plan)
+}
+
+fn record_plan(directory: &Path, plan: &Plan) -> io::Result<Plan> {
+    let mut plan = plan.clone();
+    let _lock = lock(directory)?;
+    if let Some(current) = read(directory)? {
+        let mut removed = read_removed(directory)?;
+        removed.retain(|content| plan.entries.iter().any(|entry| &entry.content == content));
+        plan.entries
+            .retain(|entry| !removed.contains(&entry.content));
+        save_json(directory, REMOVED_FILE, &removed)?;
+        save_json(directory, TODOS_FILE, &plan_todos(&current, &plan)?)?;
+    }
+    save_json(directory, "harness-plan.json", &plan)?;
+    Ok(plan)
+}
+
+/// A reported plan as to-dos, each keeping the id it has in `current`.
+fn plan_todos(current: &[TodoItem], plan: &Plan) -> io::Result<Vec<TodoItem>> {
+    let items: Vec<_> = plan
+        .entries
+        .iter()
+        .filter(|entry| !entry.content.trim().is_empty())
+        .map(|entry| {
+            let rustcode = entry.meta.as_ref().and_then(|meta| meta.get("rustcode"));
+            let blocked = rustcode.and_then(|meta| meta["blocked"].as_bool()) == Some(true);
+            let status = match entry.status {
+                _ if blocked => "blocked",
+                PlanEntryStatus::Completed => "completed",
+                PlanEntryStatus::InProgress => "in_progress",
+                _ => "pending",
+            };
+            let priority = match entry.priority {
+                PlanEntryPriority::High => "high",
+                PlanEntryPriority::Low => "low",
+                _ => "medium",
+            };
+            let reason = rustcode
+                .filter(|_| blocked)
+                .map_or(&Value::Null, |meta| &meta["blockedReason"]);
+            json!({
+                "content": entry.content,
+                "status": status,
+                "priority": priority,
+                "blocked_reason": reason,
+            })
+        })
+        .collect();
+    apply_todo_write(current, &json!({ "todos": items }))
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))
+}
+
+fn external_todos(id: &str) -> io::Result<Vec<TodoItem>> {
+    match load(id)? {
+        Some(todos) => Ok(todos),
+        None => plan_todos(&[], &external_plan(id)?),
+    }
+}
+
+/// Edit the list of a thread on another harness. The harness keeps its own
+/// list, so the steps this removes are remembered: its next report still names
+/// them.
+fn edit_external(id: &str, args: &Value) -> io::Result<Vec<TodoItem>> {
+    let reported = plan_todos(&[], &external_plan(id)?)?;
+    edit_reported(&directory(id)?, &reported, args)
+}
+
+fn edit_reported(
+    directory: &Path,
+    reported: &[TodoItem],
+    args: &Value,
+) -> io::Result<Vec<TodoItem>> {
+    let _lock = lock(directory)?;
+    let current = read(directory)?;
+    let current = current.as_deref().unwrap_or(reported);
+    let next = apply_todo_write(current, args)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
+    let mut removed = read_removed(directory)?;
+    removed.extend(current.iter().map(|todo| todo.content.clone()));
+    removed.retain(|content| !next.iter().any(|todo| &todo.content == content));
+    removed.sort();
+    removed.dedup();
+    save_json(directory, REMOVED_FILE, &removed)?;
+    save_json(directory, TODOS_FILE, &next)?;
+    Ok(next)
+}
+
+const TODOS_FILE: &str = "todos.json";
+const REMOVED_FILE: &str = "todos-removed.json";
+
+fn save_json(directory: &Path, name: &str, value: &impl serde::Serialize) -> io::Result<()> {
+    crate::atomic_file::write_atomic(&directory.join(name), &serde_json::to_vec(value)?)
+}
+
+fn read_removed(directory: &Path) -> io::Result<Vec<String>> {
+    match std::fs::File::open(directory.join(REMOVED_FILE)) {
+        Ok(file) => Ok(serde_json::from_reader(file)?),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(error),
+    }
+}
+
+/// Held until the file is dropped.
+fn lock(directory: &Path) -> io::Result<std::fs::File> {
+    std::fs::create_dir_all(directory)?;
+    let lock = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(directory.join("todos.lock"))?;
+    fs2::FileExt::lock_exclusive(&lock)?;
+    Ok(lock)
 }
 
 fn external_plan(id: &str) -> io::Result<Plan> {
@@ -101,7 +233,7 @@ pub(crate) fn load(id: &str) -> io::Result<Option<Vec<TodoItem>>> {
 }
 
 fn read(directory: &Path) -> io::Result<Option<Vec<TodoItem>>> {
-    match std::fs::File::open(directory.join("todos.json")) {
+    match std::fs::File::open(directory.join(TODOS_FILE)) {
         Ok(file) => Ok(Some(serde_json::from_reader(file)?)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
@@ -113,17 +245,11 @@ pub(crate) fn replace(id: &str, fallback: &[TodoItem], args: &Value) -> io::Resu
 }
 
 fn write(directory: &Path, fallback: &[TodoItem], args: &Value) -> io::Result<Vec<TodoItem>> {
-    std::fs::create_dir_all(directory)?;
-    let lock = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(directory.join("todos.lock"))?;
-    fs2::FileExt::lock_exclusive(&lock)?;
+    let _lock = lock(directory)?;
     let current = read(directory)?;
     let todos = apply_todo_write(current.as_deref().unwrap_or(fallback), args)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
-    crate::atomic_file::write_atomic(&directory.join("todos.json"), &serde_json::to_vec(&todos)?)?;
+    save_json(directory, TODOS_FILE, &todos)?;
     Ok(todos)
 }
 
@@ -201,6 +327,56 @@ mod tests {
         assert_eq!(plan.entries[0].priority, PlanEntryPriority::High);
         write(path, &[], &json!({"todos": []})).unwrap();
         assert_eq!(read(path).unwrap(), Some(vec![]));
+    }
+
+    #[test]
+    fn an_edit_of_a_reported_plan_outlives_the_next_report() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path();
+        let plan = |steps: &[(&str, PlanEntryStatus)]| {
+            Plan::new(
+                steps
+                    .iter()
+                    .map(|(content, status)| {
+                        PlanEntry::new(*content, PlanEntryPriority::Medium, status.clone())
+                    })
+                    .collect(),
+            )
+        };
+        let contents = |plan: &Plan| {
+            plan.entries
+                .iter()
+                .map(|entry| entry.content.clone())
+                .collect::<Vec<_>>()
+        };
+        let first = plan(&[
+            ("Old", PlanEntryStatus::Completed),
+            ("Now", PlanEntryStatus::InProgress),
+        ]);
+        assert_eq!(record_plan(path, &first).unwrap(), first);
+        assert_eq!(read(path).unwrap(), None);
+
+        let reported = plan_todos(&[], &first).unwrap();
+        let edited = edit_reported(path, &reported, &json!({"remove": ["t1"]})).unwrap();
+        assert_eq!(edited, vec![reported[1].clone()]);
+
+        let again = plan(&[
+            ("Old", PlanEntryStatus::Completed),
+            ("Now", PlanEntryStatus::Completed),
+        ]);
+        assert_eq!(contents(&record_plan(path, &again).unwrap()), ["Now"]);
+        let shown = read(path).unwrap().unwrap();
+        assert_eq!(
+            (shown[0].id.as_str(), shown[0].status.as_str()),
+            ("t2", "completed")
+        );
+
+        let dropped = plan(&[("Now", PlanEntryStatus::Completed)]);
+        record_plan(path, &dropped).unwrap();
+        assert_eq!(
+            contents(&record_plan(path, &again).unwrap()),
+            ["Old", "Now"]
+        );
     }
 
     #[test]

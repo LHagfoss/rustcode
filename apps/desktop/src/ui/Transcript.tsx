@@ -13,7 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { modelName, type PermissionRequest, type PlanEntry } from "../acp/types";
+import { modelName, type PermissionRequest } from "../acp/types";
 import { type Checkpoint, checkpointsByTurn } from "../acp/v2";
 import { followsEnd, type ScrollPlace } from "../lib/followEnd";
 import { observeSize } from "../lib/resize";
@@ -46,7 +46,6 @@ import type { Link } from "../state/orchestration";
 import { type ChildRequest, useChildRequests } from "../state/pending";
 import { isQueuedNotice, queueView, type SteeringCapabilities, type TurnState } from "../state/queue";
 import { engineBusy } from "../state/runState";
-import { type PlanClocks, planCardShown, type SteerNote } from "../state/steer";
 import {
   RESUME_TEXT,
   rewindCheckpoint,
@@ -86,7 +85,6 @@ import { EarlierAttempts } from "./EarlierAttempts";
 import { HtmlRenderRow } from "./HtmlRenderRow";
 import { ChevronDown, ChevronUp, RotateCw, Search, X } from "./icons";
 import { ArrowDown } from "./iconsExtra";
-import { PlanCard } from "./PlanCard";
 import { cx, noTextHelpers } from "./primitives";
 import { LeavingQueuedRow, QueuedMessageRow, ResumeQueueRow } from "./QueuedMessages";
 import { QuoteSelection } from "./QuoteSelection";
@@ -146,14 +144,6 @@ export type Row = {
   approval?: PermissionRequest;
   /** Which of the thread's waiting approvals it is, from 1: `2 of 3`. */
   approvalNumber?: number;
-  /** The plan a thread keeps to, at the foot: the one a turn works through, and the one it waits on. */
-  plan?: {
-    threadId: string;
-    entries: PlanEntry[];
-    running: boolean;
-    steers: SteerNote[];
-    clocks: PlanClocks;
-  };
   /** A message waiting for the thread, at the end of it. */
   queued?: {
     item: QueuedPrompt;
@@ -523,27 +513,11 @@ export function Transcript({
         childKeys: ownKeys && i === 0,
       });
     });
-    // The plan a thread works to, at the foot: while a turn runs it is live (the step it is on, and
-    // the notes it was handed there), and once the thread waits on you it keeps what is left and
-    // Implement. A plan with nothing left still shows where a steering note landed.
-    if (planCardShown(thread.plan, thread.steers))
-      out.push({
-        key: "plan",
-        plan: {
-          threadId: thread.id,
-          entries: thread.plan,
-          running,
-          steers: thread.steers,
-          clocks: thread.planClocks,
-        },
-      });
     // What waits for the thread comes after all of it: its queued messages, the one quiet line a
     // wake turn waits under, and Resume when a stopped or failed turn held them. They scroll with
     // the transcript, and the pinned view follows them like any other row.
     if (recapOpen) out.push({ key: "recap", recap: true });
     out.push(...queueRows(thread, links));
-    // A steering note the plan does not hold is not drawn again here: the message it was sent as
-    // already says `Steered` on its own bubble, and one steer reads once.
     drawnRows.current = keepUnchangedRows(drawnRows.current, out);
     return drawnRows.current;
   }, [
@@ -791,16 +765,15 @@ export function Transcript({
   const [ready, setReady] = useState(false);
   useLayoutEffect(() => setReady(true), []);
 
-  // An approval (or the plan card) appearing or resolving changes how tall the rows around it
+  // An approval appearing or resolving changes how tall the rows around it
   // are, and the virtualizer's cached measurements are stale until each mounted row reports
   // again: ask it to measure the ones on screen.
   const approvalSig = thread.permissions.map((p) => p.rpcId).join(" ");
-  const planSig = thread.plan.map((e) => e.status).join("");
   const childSig = childRequests.map((entry) => `${entry.thread}:${entry.request.rpcId}`).join(" ");
   // biome-ignore lint/correctness/useExhaustiveDependencies: the signature is what changed
   useEffect(() => {
     virtualizer.measure();
-  }, [approvalSig, planSig, childSig]);
+  }, [approvalSig, childSig]);
 
   // Where the thread's own rows end: the last live row just above the composer, past the earlier
   // attempts a rewind keeps below it, so a new turn is never scrolled into a record the reader is
@@ -1227,14 +1200,6 @@ export function Transcript({
                         number={row.childRequest.number}
                         keys={row.childKeys}
                         project={thread.cwd}
-                      />
-                    ) : row.plan ? (
-                      <PlanCard
-                        threadId={row.plan.threadId}
-                        entries={row.plan.entries}
-                        running={row.plan.running}
-                        steers={row.plan.steers}
-                        clocks={row.plan.clocks}
                       />
                     ) : row.leaving ? (
                       <LeavingQueuedRow item={row.leaving} />

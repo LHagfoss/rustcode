@@ -169,13 +169,17 @@ pub(super) fn spawn_output_pump(pump: OutputPump) {
                     if !forward {
                         continue;
                     }
-                    if persist
-                        && let SessionUpdate::Plan(plan) = &update
-                        && let Err(error) = crate::orchestration::thread_todos::record_external_plan(
+                    if persist && let SessionUpdate::Plan(plan) = &mut update {
+                        match crate::orchestration::thread_todos::record_external_plan(
                             &thread_id, plan,
-                        )
-                    {
-                        crate::dbg_log!("could not save harness plan for {thread_id}: {error}");
+                        ) {
+                            Ok(shown) => *plan = shown,
+                            Err(error) => {
+                                crate::dbg_log!(
+                                    "could not save harness plan for {thread_id}: {error}"
+                                );
+                            }
+                        }
                     }
                     if let Some(update) = without_harness_title(update) {
                         sink.update(update);

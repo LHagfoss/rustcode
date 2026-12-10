@@ -263,4 +263,5 @@ From a local shell, `rc threads todos <id>` prints the list. Use
 `rc threads todos <id> --set '[{"content":"Review changes","status":"pending"}]'`
 or pass a path to a file containing the array. In MCP, send the same array in
 `todos`. The array replaces the whole list in order. Pass an empty array
-to clear it. See [harness support](../harnesses.md#thread-to-dos).
+to clear it. With `merge: true` it updates the ids it names and adds items
+without one, and `remove` lists ids to delete. See [harness support](../harnesses.md#thread-to-dos).

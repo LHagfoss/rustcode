@@ -412,7 +412,7 @@ export interface ThreadState {
   /** Index by tool call id into `items`. */
   toolIndex: Record<string, number>;
   plan: PlanEntry[];
-  /** When each plan step came up and finished, for the card's clocks (`state/steer.ts`). */
+  /** When each plan step came up and finished, for the to-dos' clocks (`state/steer.ts`). */
   planClocks: PlanClocks;
   /** The steering notes this thread's turns read, and where each took effect. */
   steers: SteerNote[];
@@ -800,7 +800,7 @@ export function applyUpdate(state: ThreadState, update: SessionUpdate, now = Dat
       return { ...state, items: next };
     }
     case "plan": {
-      // Each step's clock runs while the turn is on it, so the card can say how long it has taken
+      // Each step's clock runs while the turn is on it, so Thread info can say how long it has taken
       // and how long it took (`state/steer.ts`).
       const planClocks = advancePlanClocks(state.planClocks, update.entries, now, isRunning(state));
       return { ...state, plan: update.entries, planClocks };
@@ -1216,8 +1216,7 @@ export function autoAllowedNoticeNeeded(state: ThreadState, tool: string): boole
 
 /**
  * Add a steered message where the running turn will read it, and the note saying where that was: the
- * plan step the turn was on when it took the note, so the plan card can show it there, or none, and
- * the transcript draws a line under the message instead (`state/steer.ts`).
+ * plan step the turn was on when it took the note, or none (`state/steer.ts`).
  */
 export function appendSteer(
   state: ThreadState,

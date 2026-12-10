@@ -365,7 +365,7 @@ Part of [docs/desktop.md](../desktop.md).
   `rustcode.showToolCalls`). Off, a finished turn shows its "Worked for …"
   line, which no longer opens, and the reply; a running turn shows its
   working line, thoughts and replies but no tool rows. Approvals (at the
-  foot), questions, errors, the plan card, the change line and the threads
+  foot), questions, errors, the change line and the threads
   and subagents a turn started still show (`foldTurns` `showTools`).
 - **Pictures.** A pasted picture's thumbnail and a sent message's pictures
   open in a lightbox (fit to the window, ←→ between the message's

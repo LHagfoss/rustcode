@@ -2272,7 +2272,7 @@ fn harness_instructions_teach_smart_ui_from_the_setting() {
     assert!(!absent.contains("rustcode-ui"));
 
     // It rides in every prompt: Codex sends it as `developerInstructions`, so
-    // keep the whole thing (runtime info, viz, Smart UI, style) under 4 KB.
+    // keep the whole thing (runtime info, viz, Smart UI, style, to-dos) under 4.5 KB.
     let bytes = on.len();
     let tokens = crate::network::compaction::estimate_tokens(&on);
     let before = crate::network::compaction::estimate_tokens(&absent);
@@ -2284,7 +2284,8 @@ fn harness_instructions_teach_smart_ui_from_the_setting() {
         crate::network::compaction::estimate_tokens(super::schema::SMART_UI_PROMPT_HINT),
         crate::network::compaction::estimate_tokens(super::schema::SMART_UI_OFF_PROMPT_HINT),
     );
-    assert!(bytes < 4_096, "{bytes} bytes");
+    assert!(on.contains("To-dos: for any task of 3+ steps"));
+    assert!(bytes < 4_500, "{bytes} bytes");
     // 2,166 bytes: the "pick by question" rule, the kit's chart, sparkline,
     // sortable-table and hover pieces, and the folded-sources rule cost about
     // 400 over the 1,592 it was; the dashboard layout (headline, context,

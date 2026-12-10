@@ -131,6 +131,19 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "drop-one-todo",
+    source: "thread_todos description: remove deletes ids and keeps the rest",
+    prompt:
+      "On thread thread-example, delete the to-do 'Review changes' (its id is t1). Leave the others as they are.",
+    results: {
+      thread_todos:
+        '{"todos":[{"id":"t2","content":"Ship it","status":"pending","priority":"medium"}],"writable":true}',
+    },
+    checks: {
+      calls: [{ tool: "thread_todos", args: { thread_id: "thread-example", remove: ["t1"] } }],
+    },
+  },
+  {
     id: "usage-on-another-machine",
     source: "thread_usage description: one machine's store; other_machines and `machine`",
     prompt: "How many tokens have I spent on pi with DeepSeek this month?",

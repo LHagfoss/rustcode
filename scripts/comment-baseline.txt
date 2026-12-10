@@ -405,8 +405,8 @@
 7 apps/desktop/src/state/snoozePreview.ts
 6 apps/desktop/src/state/statistics.test.ts
 26 apps/desktop/src/state/statistics.ts
-8 apps/desktop/src/state/steer.test.ts
-10 apps/desktop/src/state/steer.ts
+4 apps/desktop/src/state/steer.test.ts
+7 apps/desktop/src/state/steer.ts
 16 apps/desktop/src/state/steerLinks.test.ts
 8 apps/desktop/src/state/stopTrace.store.test.ts
 7 apps/desktop/src/state/stopTrace.ts
@@ -524,7 +524,6 @@
 5 apps/desktop/src/ui/OutsideSignIn.tsx
 5 apps/desktop/src/ui/PasteChip.tsx
 5 apps/desktop/src/ui/PermissionsPage.tsx
-12 apps/desktop/src/ui/PlanCard.tsx
 5 apps/desktop/src/ui/ProjectGenerators.tsx
 1 apps/desktop/src/ui/ProjectHeader.tsx
 1 apps/desktop/src/ui/ProjectMark.test.ts
@@ -564,7 +563,6 @@
 16 apps/desktop/src/ui/StatisticsCharts.tsx
 27 apps/desktop/src/ui/StatisticsPage.tsx
 2 apps/desktop/src/ui/Status.tsx
-7 apps/desktop/src/ui/SteerMark.tsx
 5 apps/desktop/src/ui/TextGeneration.tsx
 4 apps/desktop/src/ui/ThreadDetails.tsx
 9 apps/desktop/src/ui/ThreadHoverCard.tsx
@@ -575,7 +573,7 @@
 6 apps/desktop/src/ui/Titlebar.tsx
 28 apps/desktop/src/ui/Toaster.tsx
 7 apps/desktop/src/ui/Transcript.test.ts
-156 apps/desktop/src/ui/Transcript.tsx
+151 apps/desktop/src/ui/Transcript.tsx
 9 apps/desktop/src/ui/TurnChanges.tsx
 27 apps/desktop/src/ui/TurnTrace.tsx
 4 apps/desktop/src/ui/Updates.tsx

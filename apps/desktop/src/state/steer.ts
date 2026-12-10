@@ -1,9 +1,6 @@
 // What a steering note did: the plan step the turn was on when it read the note, and how long each
 // step took. A note is a message the user sent into a running turn (`_rustcode/steer`); the plan is
-// the harness's own list of steps (`acp/types.ts` `PlanEntry`). Both are read by the plan card at
-// the foot of the transcript (`ui/PlanCard.tsx`), which holds a note on its step and each step's
-// clock, and by the transcript, which draws a note under its message when the plan cannot hold it.
-// Pure, so the reducer, the card and the tests agree.
+// the harness's own list of steps (`acp/types.ts` `PlanEntry`), drawn as Thread info's to-dos.
 
 import type { PlanEntry } from "../acp/types";
 
@@ -60,7 +57,7 @@ export function advancePlanClocks(
 }
 
 /**
- * How long a step has been running, for the card: `now` past its start while the turn is on it, its
+ * How long a step has been running, for the to-dos: `now` past its start while the turn is on it, its
  * whole time once it is done. Nothing when the app did not see it start.
  */
 export function stepElapsed(
@@ -78,8 +75,7 @@ export function stepElapsed(
 
 /**
  * A message the user sent into a running turn, and where the turn read it. The plan step is the one
- * that was in progress when the engine accepted the note; a thread with no plan has none, and the
- * transcript draws the note under its message instead.
+ * that was in progress when the engine accepted the note; a thread with no plan has none.
  */
 export interface SteerNote {
   /** The transcript item the note went in as (that `user` item's id). */
@@ -87,44 +83,4 @@ export interface SteerNote {
   text: string;
   at: number;
   step?: { index: number; content: string };
-}
-
-/** Where a note's marker goes: the plan steps that hold one, and the notes that fall back to the transcript. */
-export interface SteerMarks {
-  byStep: Map<string, SteerNote[]>;
-  inline: SteerNote[];
-}
-
-/**
- * The markers each note gets. A note sits on its plan step while the plan still lists that step
- * (matched by its text, so a rewritten list around it keeps it); when the plan moved past it or was
- * replaced, the note draws in the transcript under its message, so it is never lost. Chips from two
- * notes on one step keep the order their turns read them in.
- */
-export function steerMarks(notes: readonly SteerNote[], plan: readonly PlanEntry[]): SteerMarks {
-  const byStep = new Map<string, SteerNote[]>();
-  const inline: SteerNote[] = [];
-  for (const note of notes) {
-    if (note.step && plan.some((entry) => entry.content === note.step?.content)) {
-      const held = byStep.get(note.step.content);
-      if (held) held.push(note);
-      else byStep.set(note.step.content, [note]);
-    } else {
-      inline.push(note);
-    }
-  }
-  return { byStep, inline };
-}
-
-/** Whether the plan card has anything to say: work left, or a note it keeps on one of its steps. */
-export function planCardShown(plan: readonly PlanEntry[], notes: readonly SteerNote[]): boolean {
-  if (plan.some((entry) => entry.status !== "completed")) return true;
-  return steerMarks(notes, plan).byStep.size > 0;
-}
-
-/** A note as one line, for its marker: its first line, squashed and clipped where it is long. */
-export function steerLine(text: string, max = 96): string {
-  const line = (text.trim().split("\n")[0] ?? "").replace(/\s+/g, " ").trim();
-  if (line.length <= max) return line;
-  return `${line.slice(0, max - 1).trimEnd()}…`;
 }

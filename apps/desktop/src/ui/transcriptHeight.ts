@@ -25,7 +25,6 @@ export function estimatedRowHeight(row: Row | undefined, hidden = false): number
   if (!row) return 24;
   if (row.approval) return 28;
   if (row.childRequest) return row.childRequest.request.question ? 240 : 52;
-  if (row.plan) return 260;
   if (row.fold || row.group) return 26;
   if (row.updates) return 26;
   if (row.queued) return 96;

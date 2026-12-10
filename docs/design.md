@@ -543,7 +543,7 @@ that change use `tabular`.
   stack glides 14px up toward the transcript and fades there (`rc-steer-away`,
   240ms `--ease-snappy`, `transform` and `opacity` only, and it collapses
   under reduced motion), and the note's marker appears where the turn
-  read it — on the plan card's active step, else under its message — without
+  read it, on the message's own `Steered` label, without
   moving anything around it.
 - A row mounts at the size the transcript already reserved for it: `estimateSize`
   is the row's own air (`rowGap`) plus its content, and a measured row keeps
@@ -1533,37 +1533,19 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   answer carried as `bg-fill` chips with a `Paperclip`. It is not folded away
   with its turn. A question still waiting keeps its form over the composer, since its
   answer is a choice; only the answer leaves a row.
-- **Plan card:** a thread's plan, at the foot of the transcript
-  (`ui/PlanCard.tsx`): `rounded-2xl bg-surface p-4`, a `ListChecks` and
-  `Plan` in `font-semibold` with `3 of 8 left` in `text-fg-muted tabular`, a
-  Copy button and Implement (a prominent 24px pill that sends `Implement the
-  plan.` as an ordinary message; it is only there while the plan waits on
-  you). Its steps are one line each, `text-body` with a 6px status dot
-  (`success` done, `accent` now, `warning` blocked, `fill-strong` next) and
-  done steps in `text-fg-muted`. A step the agent marked blocked says
-  `Blocked · <reason>` under it in `text-caption`, the word in `warning`, and
-  a blocked step counts as left rather than done. A step carries its clock at the right in `text-caption
-  text-fg-faint tabular`: the time it has run while the turn is on it, its
-  whole time once it is done, and nothing when the app did not see it start
-  (`state/steer.ts`). Under the step the turn was on sits each steering note
-  it read there, as `Steered: <first line>` (`ui/SteerMark.tsx`); a click, or
-  the hover tip, gives the whole note and when it was sent. Past 220px it
-  clips and fades over its last 24px, with `Expand · N steps` under it;
-  expanded, it shows whole and offers `Collapse`. It is drawn while a turn
-  works through the plan — live, with the running step's clock — and once the
-  thread waits on you with something left; an all-done plan still draws it
-  while it holds a note, and otherwise leaves no card. The header's popover
-  remains available. Thread info draws the plan as To-dos, with context under This
-  thread and plan usage under Plan limits.
-- **Steering note:** a message sent into a running turn says where the turn
-  read it. The plan card marks it on the step that was active then; a thread
-  with no plan, or a plan rewritten past that step, gets a quiet row in the
-  transcript instead (`ui/Transcript.tsx`), on the divider's own line under the
-  message it was sent as (`Steered: use the fast path`, in `accent` behind a
-  `CornerDownRight`). Either marker is one line at rest and stays out of the
-  turn's fold, and opening it — a click, or the hover tip — shows the whole
-  note and when it was sent. The note is the app's own record of the turn, kept
-  while the thread is open and not replayed from history.
+- **To-dos:** a thread's plan, listed in one place, Thread info
+  (`ui/threadInfo/TodosSection.tsx`); the header's `3/8` and the compact
+  card's row open it, and the transcript does not repeat it. The heading holds
+  Copy, Clear and `3 of 8`. A step's mark ticks it off or puts it back, a
+  remove button shows on hover or focus, and a blocked step gives its reason
+  under it. A step's clock sits at the right in `text-caption text-fg-faint
+  tabular`: the time it has run while the turn is on it, its whole time once
+  done, and nothing when the app did not see it start (`state/steer.ts`).
+  While the thread waits on you with steps left, a prominent pill under the
+  list sends `Implement the plan.` (Implement), or asks to go on when some are
+  done (Continue).
+- **Steering note:** a message sent into a running turn says `Steered` on its
+  own bubble.
 - **Jump to latest:** `.rc-glass-overlay rounded-full`, centred 8px
   above the composer stack and above its drawer when one is open, over it
   in z.
