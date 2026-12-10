@@ -214,7 +214,7 @@ export function WorkflowStatusRow({ run, threadId }: { run: WorkflowRun; threadI
           aria-expanded={open}
           aria-controls={open ? detailsId : undefined}
           onClick={() => setOpen(!open)}
-          className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 text-left text-caption text-fg-muted hover:bg-fill-subtle active:bg-fill-strong"
+          className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-xl px-3 text-left text-caption text-fg-muted hover:bg-fill-subtle active:bg-fill-strong"
         >
           <ChevronDown
             size={12}

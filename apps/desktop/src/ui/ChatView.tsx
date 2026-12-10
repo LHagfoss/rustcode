@@ -857,7 +857,7 @@ export function ChatView() {
                 </LaneItem>
               )}
               {thread && (
-                <div className="rc-glass-overlay relative z-30 flex flex-col gap-0.5 rounded-xl p-0.5 rc-in empty:hidden">
+                <div className="rc-glass-overlay relative z-30 flex flex-col gap-0.5 rounded-xl p-1 rc-in empty:hidden">
                   <LinkedThreads threadId={thread.id} />
                   <DelegateStatusPanel key={thread.id} threadId={thread.id} />
                 </div>
