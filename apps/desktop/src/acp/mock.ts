@@ -13,6 +13,7 @@ import {
 } from "./mockFixtures";
 import { mockGit, mockGitRun } from "./mockGit";
 import { mockIssuesList } from "./mockIssues";
+import { mockMachineMemory } from "./mockMachineMemory";
 import { mockMachineStats } from "./mockMachineStats";
 import { mockPortsCall } from "./mockPorts";
 import { mockBrowserCall } from "./mockPreview";
@@ -935,6 +936,8 @@ export class MockEngine {
         return mockPortsCall(method, obj(params) ?? {});
       case "_rustcode/machine/stats":
         return mockMachineStats();
+      case "_rustcode/machine/memory":
+        return mockMachineMemory([...this.threads].map((thread) => thread.id));
       case "_rustcode/project/read": {
         // The engine's `_rustcode/project/read`: a folder's git facts.
         const path = str(obj(params)?.path) || "/Users/me/code/rustcode";

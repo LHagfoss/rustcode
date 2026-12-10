@@ -3,6 +3,7 @@
 //! UI needs (links, Finder, a harness login in Terminal, git changes, the
 //! Diagnostics page). Every argument from the webview is validated here.
 
+mod app_memory;
 mod banner;
 mod computer_worker_host;
 mod crash_report;
@@ -181,6 +182,7 @@ pub fn run() {
             threads::thread_log_tail,
             diagnostics::server_status,
             diagnostics::system_info,
+            app_memory::app_memory,
             service::server_service_status,
             service::server_service_install,
             service::server_link_path,

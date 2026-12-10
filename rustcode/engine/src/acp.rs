@@ -22,6 +22,7 @@ mod harnesses;
 mod hosted;
 pub(crate) mod loops;
 pub(crate) mod machine_exec;
+mod machine_memory;
 pub(crate) mod machine_stats;
 mod machine_sync;
 mod machine_update;

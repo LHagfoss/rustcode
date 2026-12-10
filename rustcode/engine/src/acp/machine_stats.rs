@@ -395,7 +395,7 @@ fn finite(value: f64) -> f64 {
     }
 }
 
-/// Answer `_rustcode/machine/stats`, forwarding anything else to `config_files::dispatch`.
+/// Answer `_rustcode/machine/stats`, forwarding anything else to `machine_memory::dispatch`.
 pub(super) fn dispatch(
     method: String,
     params: Value,
@@ -404,7 +404,7 @@ pub(super) fn dispatch(
     unhandled: &mut Option<agent_client_protocol::Dispatch>,
 ) -> Result<(), agent_client_protocol::Error> {
     if method != "_rustcode/machine/stats" {
-        return super::config_files::dispatch(method, params, responder, connection, unhandled);
+        return super::machine_memory::dispatch(method, params, responder, connection, unhandled);
     }
     let _: MachineStatsRequest = super::parse_params(params)?;
     let queued = Instant::now();

@@ -650,6 +650,12 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   },
   {
     section: "diagnostics",
+    title: "Running harnesses",
+    keywords: "memory ram usage footprint activity monitor harness process tree app webview server rustcode",
+    subpage: "Memory",
+  },
+  {
+    section: "diagnostics",
     title: "System",
     keywords:
       "os version linux windows macos arch webview webview2 webkitgtk wkwebview gpu display scale platform",

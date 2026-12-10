@@ -181,6 +181,7 @@ fn every_dispatched_method_matches_its_request_type() {
         ),
         "method mismatch for desktop_call::DesktopCallRequest"
     );
+    assert!(<machine_memory::MachineMemoryRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/machine/memory"), "method mismatch for machine_memory::MachineMemoryRequest");
     assert!(<machine_stats::MachineStatsRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/machine/stats"), "method mismatch for machine_stats::MachineStatsRequest");
     assert!(<machine_update::MachineUpdateRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/machine/update"), "method mismatch for machine_update::MachineUpdateRequest");
     assert!(

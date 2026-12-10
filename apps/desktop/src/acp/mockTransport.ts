@@ -349,6 +349,7 @@ export class MockTransport implements Transport {
     }
     if (command === "link_meta") return mockLinkMeta(String(args.url));
     if (command === "server_status") return this.serverStatus();
+    if (command === "app_memory") return { appBytes: 96 * 1024 ** 2, webviewBytes: 412 * 1024 ** 2 };
     if (command === "system_info") return MOCK_SYSTEM_INFO;
     // Settings › About › System setup: a finished install, one step not needed.
     if (command === "system_setup_status" || command === "system_setup_run") return MOCK_SYSTEM_SETUP;
