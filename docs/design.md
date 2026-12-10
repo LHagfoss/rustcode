@@ -110,7 +110,7 @@ the accent marks state (on, selected, linked), it does not shout.
 | lg | 12 | `rounded-lg` | Cards (tool output, error card), settings rows, menu items, pictures in replies |
 | xl | 16 | `rounded-xl` | Settings group cards, menus, popovers, dialogs, the command palette, large panels, tooltips and hover cards |
 | 2xl | 20 | `rounded-2xl` | The settings panel, toasts |
-| composer | 20 | `--rc-composer-radius` | The composer's box: one floating card a step rounder than menus and popovers, so its corners read soft over the text sliding under it |
+| composer | 16 | `--rc-composer-radius` | The composer's box: one floating card a step rounder than menus and popovers, so its corners read soft over the text sliding under it |
 | 3xl | 26 | `rounded-3xl` | The largest floating surface (nothing uses it yet) |
 | full | — | `rounded-full` | Labelled buttons (`Pill`), selects, segmented controls, status chips, toolbar clusters, switches, avatars, dots, trackbars |
 
@@ -312,7 +312,7 @@ is the drawer's first row while what is typed is empty or still a prefix of it �
 looks inside the agents for `pi`. The arrow keys walk the rows across the groups and never onto a
 heading or a harness's name; ⏎ on `Show N more` opens that section and ⏎ on `Show fewer` closes it,
 and Esc closes the drawer. Everything in the card starts on one left edge: the field, the chips,
-the thumbnails and the hint rows at 20px (`px-5`); the tray at 12px (`px-3`), because its round
+the thumbnails and the hint rows at 16px (`px-4`); the tray at 8px (`px-2`), because its
 controls carry 8px of their own, which puts their icons on that same edge.
 
 The first Escape shows "Esc again to stop" beside the Stop button and keeps focus in the message
@@ -1088,26 +1088,17 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   where the value differs from its default.
 - **Tooltip:** `tipSurface px-2 py-1` (see Tooltips and hover cards).
 - **Composer:** one card, `.rc-composer` (radius `--rc-composer-radius`,
-  20px, the `2xl` step), with no padding of its own: every text row in it
-  is inset `px-5` (20px) and each keeps its own air. The message row is
-  `px-5 pt-4`, and `px-5 pt-1.5` while pictures sit above it: their band
-  carries `px-5 pt-5 pb-1`, so the field stays close under the thumbnails
-  instead of doubling the gap, and a field with nothing above it keeps the
-  card's own 16px. The field itself carries 6px (`py-1.5`) above and below
-  its text inside the scroller. The control row at the bottom of the card
-  is `px-3 pt-1 pb-3`, its round controls carrying a few px of their own,
-  which puts their icons on the same 20px edge. The sidebar's hue at
-  `--rc-glass-alpha`, behind the shared filter, has
-  no edge and no inner highlight, only the lift under it, and a quiet
-  focus-within ring for the keyboard. The card clips to its own corner. The editor reads at
-  `text-body leading-normal` (21px, a hair tighter than a reply's 1.625, so a draft reads as
-  something being typed), one line at rest above the control row and 208px
+  16px, the `xl` step; the layout follows T3 Code's composer), with no padding of its own: every text row in it
+  is inset `px-4` (16px) and the message row is `px-4 pt-2`, `pt-1.5` under
+  pictures. The field itself carries 6px (`py-1.5`) above and below its text inside the
+  scroller. The control row at the bottom of the card is `px-2 pb-2`. The fill is a 3% lift of the
+  pane at `--rc-glass-alpha` behind the shared filter, with a 1px inner border, a faint top
+  highlight and a quiet focus-within ring for the keyboard. The card clips to its own corner. The editor reads at
+  `text-body leading-relaxed` (1.625), two lines at rest above the control row and 208px
   at most, then it scrolls; its text carries 6px
   above and below inside the scroller, so the padding scrolls with it and
   the first and last lines keep their room (the box is sized to whole
-  lines plus that padding, so one line sits centred between its two paddings
-  rather than at the top of an empty second line, and the first new line
-  grows the field a line instead of jumping). The edge it is cut at fades over 20px
+  lines plus that padding, so the first new line never moves the card). The edge it is cut at fades over 20px
   (`mask-image`, `.rc-field-fade`, whose two edges `lib/fade.ts` decides):
   the top once it is scrolled down, the bottom while there is text below,
   and neither when the draft fits, so a short message never dims. Typing
@@ -1130,19 +1121,16 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   reports where it still is, so the twin is asked instead and the field is
   given the final height once, which lets its 150ms transition run from the
   height it had to the height it needs — growing and shrinking alike. Under
-  the field is the card's own row (`28px` controls, `.rc-composer-tray` sets
-  their height): the attach button (**+**, a 16px mark at a true 2px stroke
-  on the send circle's own diameter, so the row's two ends read as one pair)
-  at its start, then the working agents, the model and send/queue/stop
-  at its end, with no divider above it — the air between the field and the row,
-  and the row's own `pt-1`, separate them. The model reads as its harness's
-  icon and its name, plain on the card, `bg-fill-strong` only while its popover
-  is open; beside it a second, quieter pill names the effort (or, for a harness
+  the field is the card's own row (`28px` controls with 8px corners): a plain
+  attach clip at its start, and at its end the model, the thread's access while it differs from its
+  default, the microphone and one 32px round button (`ui/ComposerPrimaryActions.tsx`): Send, or while a turn runs
+  Stop with an empty field and Queue once there is something to send. No divider sits above
+  it. The model reads as its harness's icon and its name in medium weight, plain on the card,
+  `bg-fill-strong` only while its popover is open; beside it a second, quieter pill names the effort (or, for a harness
   that sets its own, the login it runs on) and opens a small menu: the model's
   levels from lowest to highest with its default marked and the current one
   checked, *Reset to default*, Fast mode as a switch when the model has it, and
-  the harness's logins while it has more than one. The **+** rests on
-  `bg-fill-subtle` (`bg-fill` on hover). The model popover is 360px wide: a
+  the harness's logins while it has more than one. The model popover is 360px wide: a
   rail of harness icons on the left (a tooltip names each, the browsed one is
   filled with a 2px accent mark on its edge, an unavailable one is dimmed and its
   tooltip says why), and beside it a search over that harness's models with the
@@ -1183,8 +1171,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   sit under the card instead of in its glass (`.rc-composer-footer`), as plain controls with no
   fill. An open thread has no strip: the composer is only its card, and Thread info holds the
   thread's Machine (hover for live stats, press to move it to another paired machine), Project
-  (the project picker), Access and Branch rows. `text-callout` in `fg-muted`, 14px icons, `gap-4`
-  between the groups. The thread's folder, its worktree toggle and its branch chip are on
+  (the project picker), Access and Branch rows. `text-sub` in `fg-muted`, 24px tall with 14px icons, a
+  hairline after the machine. The thread's folder, its worktree toggle and its branch chip are on
   the left, the permissions mode and the usage meter on the right; every one of
   them is a pill whose panel opens off the pill itself, 8px away from it,
   `top` by default. The usage meter's percentage shimmers while its turn runs

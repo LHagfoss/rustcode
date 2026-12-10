@@ -42,6 +42,7 @@ test("queues a message while the turn runs and stops the turn", async ({ page })
   await expect(stop).toBeVisible();
 
   await composer(page).fill("Then run the tests");
+  await expect(stop).toHaveCount(0);
   await page.getByRole("button", { name: "Queue message" }).click();
   await expect(composer(page)).toHaveValue("");
   await expect(main.getByText("Then run the tests")).toBeVisible();

@@ -117,7 +117,7 @@ export function WorktreeToggle({ draft, compact }: { draft: string; compact?: bo
           disabled={!!missing}
           onClick={() => setNewWorktree({ on: !wt.on, branch: suggested, edited: false })}
           className={cx(
-            "flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2 text-callout disabled:opacity-40",
+            "flex h-7 shrink-0 items-center gap-1.5 rounded-sm px-2 text-callout disabled:opacity-40",
             wt.on
               ? "bg-fill-strong text-fg"
               : "text-fg-muted enabled:hover:bg-fill enabled:hover:text-fg enabled:active:bg-fill-strong",
@@ -139,7 +139,7 @@ export function WorktreeToggle({ draft, compact }: { draft: string; compact?: bo
           placeholder={suggested}
           size={Math.min(32, Math.max(12, wt.branch.length + 1))}
           className={cx(
-            "h-[24px] min-w-0 max-w-[220px] rounded-full bg-fill px-2 font-mono text-caption rc-in",
+            "h-[24px] min-w-0 max-w-[220px] rounded-sm bg-fill px-2 font-mono text-caption rc-in",
             valid ? "focus:bg-fill-strong" : "text-danger",
           )}
         />
@@ -190,7 +190,7 @@ export function FolderMenu({ thread, cwd, host }: { thread?: ThreadState; cwd: s
 // not `shrink-0`: a long folder name gives way to the controls to its right (see FolderMenu).
 // Its height is the footer's one height at every width, so the air around it stays even.
 export const footerButton =
-  "flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-callout text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong";
+  "flex h-7 items-center gap-1.5 whitespace-nowrap rounded-sm px-2 text-callout text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong";
 
 const PERMISSION_ICON: Record<PermissionMode, typeof Shield> = {
   ask: Shield,
@@ -289,28 +289,16 @@ export function PermissionMenu({
   );
 }
 
-/**
- * The + as one filled shape on a 16px grid: 2px arms, each 10px long, crossing at (8, 8). Every
- * edge is a whole pixel, at 1x and (as whole device pixels) at 2x, and a single path means the
- * crossing is painted once.
- */
-function PlusMark() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      fill="currentColor"
-      shapeRendering="crispEdges"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      <path d="M7 3h2v4h4v2H9v4H7V9H3V7h4z" />
-    </svg>
+/** An open thread's access, in the composer's row only while it differs from what the thread would inherit. */
+export function ThreadPermissionChip({ threadId, compact }: { threadId: string; compact?: boolean }) {
+  const differs = useApp(
+    (s) =>
+      hasOwnPermissionMode(s, threadId) && permissionModeOf(s, threadId) !== inheritedModeOf(s, threadId),
   );
+  return differs ? <PermissionMenu threadId={threadId} compact={compact} /> : null;
 }
 
-/** The + menu at the start of the composer's row, after the SwiftUI app's AddPanel. */
+/** The attach menu at the start of the composer's row, after the SwiftUI app's AddPanel. */
 export function PlusMenu({
   onAttach,
   attachLabel,
@@ -336,17 +324,12 @@ export function PlusMenu({
       onKeyDown={menuKeys}
       className="w-[280px]"
       trigger={
-        // The one button the message is added to: the send circle's own diameter with a 16px mark, so
-        // the row's two ends read as the row's two ends and sit on one line. The mark is one filled
-        // outline on a whole-pixel grid (`PlusMark`), not two stroked lines: lucide's Plus draws two
-        // 24-unit strokes scaled to 16px, so their ends land on thirds of a pixel and the crossing
-        // is painted twice, which reads as "-|-" instead of one plus.
         <button
           type="button"
           aria-label="Attach and more"
-          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-fill-subtle text-fg hover:bg-fill active:bg-fill-strong data-[state=open]:bg-fill-strong"
+          className="flex size-7 shrink-0 items-center justify-center rounded-sm text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong data-[state=open]:bg-fill data-[state=open]:text-fg"
         >
-          <PlusMark />
+          <Paperclip size={16} />
         </button>
       }
     >
