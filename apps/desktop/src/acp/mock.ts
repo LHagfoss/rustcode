@@ -628,6 +628,7 @@ export class MockEngine {
                   ...(t.account ? { account: t.account } : {}),
                   ...(t.status ? { status: t.status } : {}),
                   ...(t.pinned ? { pinned: true } : {}),
+                  shownOn: t.shownOn ?? {},
                   ...(t.parent ? { parent: mockParent(t.parent) } : {}),
                   ...(t.worktree ? { worktree: t.worktree as unknown as Json } : {}),
                   // The project's git remote, when its machine reports one: what finds the same
@@ -1313,6 +1314,11 @@ export class MockEngine {
           throw Object.assign(new Error("pinned must be a boolean"), { code: -32602 });
         thread.pinned = params.pinned;
         return {};
+      }
+      case "_rustcode/session/show": {
+        const thread = this.thread(params.session_id);
+        thread.shownOn = { ...thread.shownOn, [String(params.machine)]: params.shown === true };
+        return { shownOn: thread.shownOn };
       }
       case "_rustcode/capabilities/set":
         return this.handle("_rustcode/capabilities", {});

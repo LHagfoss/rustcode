@@ -79,6 +79,8 @@ pub(super) fn session_info(
     );
     let pinned = crate::threads::status::pinned(&session_id);
     extra = crate::worktrees::merge_rustcode_meta(Some(extra), "pinned", pinned.into());
+    let shown_on = crate::threads::visibility::list_meta(metadata.as_ref());
+    extra = crate::worktrees::merge_rustcode_meta(Some(extra), "shownOn", shown_on);
     if let Some(worktree) = crate::worktrees::list_meta(&session_id) {
         extra = crate::worktrees::merge_rustcode_meta(Some(extra), "worktree", worktree);
     }

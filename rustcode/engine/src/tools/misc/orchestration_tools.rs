@@ -412,7 +412,7 @@ pub const ANSWER_REQUEST: Tool = Tool {
 
 pub const ORGANIZE_THREADS: Tool = Tool {
     name: crate::orchestration::ORGANIZE_THREADS,
-    description: "Set the title, pin, unread or archived (settled) state of several threads at once. The same changes reach every listed thread, the user approves once, and a thread outside this project is skipped with the reason. changed counts the threads a change reached.",
+    description: "Set the title, pin, unread or archived (settled) state of several threads, or list them in one computer's sidebar. The user approves once; threads outside this project are skipped with the reason. A computer lists only its own threads: for another's, pass ids from list_sessions with machine, and show_on or hide_on alone.",
     arguments: r#"{"session_ids": ["id from list_sessions"], "pinned": true, "archived": false}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -428,8 +428,10 @@ pub const ORGANIZE_THREADS: Tool = Tool {
                 },
                 "title": {"type": "string", "minLength": 1, "maxLength": crate::orchestration::MAX_TITLE_CHARS},
                 "pinned": {"type": "boolean"},
-                "unread": {"type": "boolean", "description": "true marks them unread, false marks them read"},
-                "archived": {"type": "boolean", "description": "true settles the threads, false brings them back"}
+                "unread": {"type": "boolean"},
+                "archived": {"type": "boolean", "description": "true settles them"},
+                "show_on": {"type": "string", "description": "Machine id or name whose sidebar lists them"},
+                "hide_on": {"type": "string"}
             },
             "required": ["session_ids"],
             "additionalProperties": false
@@ -529,7 +531,7 @@ pub const THREAD_STATUS: Tool = Tool {
 
 pub const MERGE_WHEN_GREEN: Tool = Tool {
     name: crate::orchestration::MERGE_WHEN_GREEN,
-    description: "Squash-merge a PR and delete its branch after checks pass, with user approval. Pass number for a PR in this thread's repository (any branch): returns after approval and wakes this thread with the outcome; end the turn, do not poll. Or pass session_id for a delegate: waits up to timeout_ms (default/max 25 minutes). Advisory jobs do not block. Failing checks stop the merge and report their names. Returns merged, failing, closed, no_checks or pending; no checks stops immediately.",
+    description: "Squash-merge a PR and delete its branch after checks pass, with user approval. Pass number for a PR in this thread's repository (any branch): returns after approval and wakes this thread with the outcome; end the turn, do not poll. Or pass session_id for a delegate: waits up to timeout_ms (default/max 25 minutes). Advisory jobs do not block. Failing checks stop the merge and report their names. Returns merged, failing, closed, no_checks or pending.",
     arguments: r#"{"session_id": "the delegate whose PR should merge", "timeout_ms": 1500000}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -880,7 +882,7 @@ pub const WORKTREE_STATUS: Tool = Tool {
 
 pub const HANDOFF_WORKTREE: Tool = Tool {
     name: crate::orchestration::HANDOFF_WORKTREE,
-    description: "Move a thread's work to where the user can continue it, keeping every commit. `to: \"checkout\"` (the default) removes a delegate's worktree, switches the user's active checkout to its branch and moves the thread there; `to: \"worktree\"` gives a thread that runs in the checkout a worktree of its own on a new branch from the checkout's HEAD, leaving the checkout untouched. It refuses, never forces, on uncommitted or ignored files in the worktree, uncommitted changes in the checkout, a checkout on another branch with unpushed commits, or a running thread; nothing is stashed, rebased, reset or deleted. The user approves it.",
+    description: "Move a thread's work to where the user can continue it, keeping every commit. `to: \"checkout\"` (the default) removes a delegate's worktree, switches the user's active checkout to its branch and moves the thread there; `to: \"worktree\"` gives a thread that runs in the checkout a worktree of its own on a new branch from the checkout's HEAD, leaving the checkout untouched. It refuses, never forces, on uncommitted or ignored files in the worktree, uncommitted changes in the checkout, a checkout on another branch with unpushed commits, or a running thread. The user approves it.",
     arguments: r#"{"session_id": "the delegate whose work the user takes over", "to": "checkout"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -946,7 +948,7 @@ fn manage_pull_links(args: &Value) -> Result<String, String> {
 /// "Let agents read threads in other projects".
 pub const THREAD_USAGE: Tool = Tool {
     name: crate::orchestration::THREAD_USAGE,
-    description: "Tokens and cost RustCode recorded per turn, as rows with totals: input, output, cached and cache-write tokens, cost_usd (only USD a harness reported, never a price RustCode computed), turns, and turns missing each column. group_by defaults to harness. sections adds what a turn's wall time hides: timing (each phase's p50/p95/p99 with its sample, elapsed beside cumulative), failures (tool calls by class, named) and tokens (raw counters beside normalized; reported, estimated and billed cost stay apart). Every figure carries its sample. One machine's store: `other_machines` names the rest; pass one as `machine`. Harnesses outside RustCode are never recorded.",
+    description: "Tokens and cost RustCode recorded per turn, as rows with totals: input, output, cached and cache-write tokens, cost_usd (only USD a harness reported, never a price RustCode computed), turns, and turns missing each column. group_by defaults to harness. sections adds what a turn's wall time hides: timing (each phase's p50/p95/p99 with its sample, elapsed beside cumulative), failures (tool calls by class, named) and tokens (raw counters beside normalized; reported, estimated and billed cost stay apart). One machine's store: `other_machines` names the rest; pass one as `machine`. Harnesses outside RustCode are never recorded.",
     arguments: r#"{"since": "2026-11-01", "group_by": "harness", "project": "/abs/project", "machine": "Main Mac"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,

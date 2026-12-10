@@ -1,16 +1,16 @@
 /**
- * Threads and project folders hidden from this computer's sidebar. Kept in this computer's app
- * storage and never sent to a machine: a thread hidden here still shows on every other computer,
- * and stays on its machine untouched. To take a thread out of every list, settle it instead.
- * "Show hidden" in the sidebar's filter menu brings them back into view to unhide.
+ * The threads this computer's lists draw (`state/threadVisibility.ts`), and project folders hidden
+ * from its sidebar. A hidden folder is kept in this computer's app storage and never sent to a
+ * machine. "Show hidden" in the sidebar's filter menu brings everything back into view.
  */
 
+import { useMemo } from "react";
 import type { SessionSummary } from "../acp/types";
 import { projectName } from "../acp/types";
 import { PREF, readPref, writePref } from "./sidebarPrefs";
+import { useApp } from "./store";
+import { shownHere, useVisibility } from "./threadVisibility";
 import { toast } from "./toastActions";
-
-const NONE: readonly string[] = [];
 
 /** The sidebar group key a thread's folder has (`state/sidebarGroups.ts`). */
 export function folderKeyOf(session: Pick<SessionSummary, "cwd" | "worktree">): string {
@@ -18,46 +18,17 @@ export function folderKeyOf(session: Pick<SessionSummary, "cwd" | "worktree">): 
   return project ? `name:${projectName(project)}` : "no-folder:";
 }
 
-/** Whether a row is hidden on this computer, by itself or by its folder. */
-export function isHiddenHere(
-  session: Pick<SessionSummary, "id" | "cwd" | "worktree">,
-  threads: readonly string[],
-  folders: readonly string[],
-): boolean {
-  return threads.includes(session.id) || folders.includes(folderKeyOf(session));
-}
-
-/** The rows the sidebar draws: all of them with "Show hidden" on, else the ones not hidden here. */
-export function withoutHidden<T extends Pick<SessionSummary, "id" | "cwd" | "worktree">>(
-  sessions: readonly T[],
-  threads: readonly string[],
-  folders: readonly string[],
-  showHidden: boolean,
-): readonly T[] {
-  if (showHidden || (!threads.length && !folders.length)) return sessions;
-  return sessions.filter((s) => !isHiddenHere(s, threads, folders));
-}
-
-function toggled(key: string, id: string, hide: boolean): void {
-  const before = readPref<string[]>(key, NONE as string[]);
-  const next = hide ? [...before.filter((x) => x !== id), id] : before.filter((x) => x !== id);
-  writePref(key, next);
-}
-
-/** Hide threads from this computer's sidebar, or show them again. */
-export function hideThreadsHere(ids: readonly string[], hide: boolean): void {
-  for (const id of ids) toggled(PREF.hiddenThreads, id, hide);
-  if (!hide) return;
-  toast(
-    ids.length === 1 ? "Thread hidden on this computer." : `${ids.length} threads hidden on this computer.`,
-    "info",
-    { action: { label: "Undo", run: () => hideThreadsHere(ids, false) } },
-  );
+/** The threads of a list this computer shows. */
+export function useShownThreads(sessions: SessionSummary[]): SessionSummary[] {
+  const visibility = useVisibility();
+  const links = useApp((s) => s.links.links);
+  return useMemo(() => shownHere(sessions, visibility, links, folderKeyOf), [sessions, visibility, links]);
 }
 
 /** Hide a project folder from this computer's sidebar, or show it again. */
 export function hideFolderHere(key: string, label: string, hide: boolean): void {
-  toggled(PREF.hiddenFolders, key, hide);
+  const before = readPref<string[]>(PREF.hiddenFolders, []).filter((x) => x !== key);
+  writePref(PREF.hiddenFolders, hide ? [...before, key] : before);
   if (!hide) return;
   toast(`${label} hidden on this computer. Show it again from the filter menu.`, "info", {
     action: { label: "Undo", run: () => hideFolderHere(key, label, false) },

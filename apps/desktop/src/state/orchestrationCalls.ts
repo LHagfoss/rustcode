@@ -161,6 +161,8 @@ export type Call =
       unread?: boolean;
       /** `true` settles the threads, `false` brings them back. */
       archived?: boolean;
+      /** `show_on` or `hide_on`: the machine whose sidebar lists them, or not. */
+      show?: { on: string; shown: boolean };
     }
   | { tool: "list_projects"; limit?: number; after?: string; machine?: string }
   | { tool: "list_pull_requests"; state: PullStateChoice; machine?: string }
@@ -281,6 +283,7 @@ export type ComputerTool =
   | "computer_scroll"
   | "computer_drag"
   | "computer_drag_end"
+  | "computer_batch"
   | "computer_open";
 
 /** What `update_session` may set a thread's status to. */
@@ -594,8 +597,20 @@ export function parseCall(params: JsonObject): Call | Failure {
       const pinned = typeof args.pinned === "boolean" ? args.pinned : undefined;
       const unread = typeof args.unread === "boolean" ? args.unread : undefined;
       const archived = typeof args.archived === "boolean" ? args.archived : undefined;
-      if (!title && pinned === undefined && unread === undefined && archived === undefined) {
-        return failure("invalid", "give at least one of title, pinned, unread or archived");
+      const changes = !!title || pinned !== undefined || unread !== undefined || archived !== undefined;
+      const showOn = s(args.show_on)?.trim();
+      const hideOn = s(args.hide_on)?.trim();
+      if (showOn || hideOn) {
+        if (changes || (showOn && hideOn))
+          return failure("invalid", "pass show_on or hide_on alone, without the other changes");
+        return {
+          tool: "organize_threads",
+          targets: [...new Set(targets)],
+          show: { on: (showOn || hideOn) as string, shown: !!showOn },
+        };
+      }
+      if (!changes) {
+        return failure("invalid", "give at least one of title, pinned, unread, archived, show_on or hide_on");
       }
       return {
         tool: "organize_threads",
@@ -1012,6 +1027,7 @@ export function parseCall(params: JsonObject): Call | Failure {
     case "computer_scroll":
     case "computer_drag":
     case "computer_drag_end":
+    case "computer_batch":
     case "computer_open": {
       const callId = s(params.callId)?.trim() || undefined;
       return {

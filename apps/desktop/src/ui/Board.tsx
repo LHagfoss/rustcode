@@ -10,6 +10,7 @@ import { STATUS_LABEL, type ThreadStatus } from "../acp/v2";
 import { assessApproval } from "../lib/approval";
 import { requestDetail } from "../state/inbox";
 import type { CostTotals } from "../state/pricing";
+import { useShownThreads } from "../state/sidebarHidden";
 import { selectThread, setThreadStatus, settleThread, statusOf, useApp } from "../state/store";
 import { relativeAge } from "../state/thread";
 import { RiskBadge } from "./AttentionCards";
@@ -126,7 +127,7 @@ function Card({
 }
 
 export function Board() {
-  const sessions = useApp((s) => s.sessions);
+  const sessions = useShownThreads(useApp((s) => s.sessions));
   const costs = useDelegateCosts();
   const archived = useApp((s) => s.archived);
   const statuses = useApp(

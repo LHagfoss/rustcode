@@ -81,6 +81,7 @@ import { patchKeptUnlisted } from "./threadListGuards";
 import { clearFinished } from "./threadNotices";
 import { releaseIdleThreads, touchThread } from "./threadRetention";
 import { sessionById } from "./threadStatus";
+import { showThreadsOn } from "./threadVisibility";
 
 // Read through `useApp` at call time: store.ts imports this module, so `useApp` is not defined yet
 // while this one loads.
@@ -811,6 +812,7 @@ async function makeSession(options: NewSession, made: (id: string) => void): Pro
           ...finishedSetup(st, options.pendingId),
         }),
   }));
+  if (host && !options.parent) void showThreadsOn([id], LOCAL_HOST, true);
   // Saved, not only shown: otherwise the thread's first message replaces it at the next list.
   // A pending setup lets its rename run beside it: the message starts the moment the thread is listed.
   // A thread on another computer is titled by the `session/new` it was made with: only this

@@ -23,3 +23,4 @@
 {"id":"draw-a-chart-with-html-render","kind":"bad","prompt":"chart these build times for me: Mon 24, Tue 31, Wed 42, Thu 28 seconds","must":["html_render"],"mustNot":["start_session","message_session","fan_out"]}
 {"id":"how-much-have-i-spent","kind":"bad","prompt":"how much have I spent this week","must":["thread_usage"],"mustNot":["start_session","message_session","fan_out"]}
 {"id":"which-tools-fail","kind":"bad","prompt":"which tools fail most across my threads","must":["query_data"],"mustNot":["start_session","message_session","fan_out"]}
+{"id":"show-machine-threads-here","kind":"bad","prompt":"show threads t1 and t2 from my arch pc in the sidebar on this mac too","must":["organize_threads"],"mustNot":["transfer_session","start_session","message_session","fan_out"]}

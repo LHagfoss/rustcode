@@ -503,11 +503,18 @@ pub fn validate(name: &str, args: &Value) -> Result<(), String> {
                     return Err(format!("{key} must be true or false"));
                 }
             }
-            if !["title", "pinned", "unread", "archived"]
-                .iter()
-                .any(|key| !matches!(args.get(*key), None | Some(Value::Null)))
+            optional_name(args, "show_on")?;
+            optional_name(args, "hide_on")?;
+            if ![
+                "title", "pinned", "unread", "archived", "show_on", "hide_on",
+            ]
+            .iter()
+            .any(|key| !matches!(args.get(*key), None | Some(Value::Null)))
             {
-                return Err("give at least one of title, pinned, unread or archived".to_owned());
+                return Err(
+                    "give at least one of title, pinned, unread, archived, show_on or hide_on"
+                        .to_owned(),
+                );
             }
             Ok(())
         }

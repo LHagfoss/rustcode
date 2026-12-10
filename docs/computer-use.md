@@ -124,9 +124,9 @@ uploads or downloads UI is provided.
 ## Desktop control
 
 Desktop control lets any harness see and use this computer's own apps with
-eleven tools from the same `rustcode` MCP server: `computer_windows`,
+twelve tools from the same `rustcode` MCP server: `computer_windows`,
 `computer_snapshot`, `computer_wait`, `computer_screenshot`, `computer_click`, `computer_type`,
-`computer_key`, `computer_scroll`, `computer_drag`, `computer_drag_end` and `computer_open`. It runs on **macOS 14 or later**,
+`computer_key`, `computer_scroll`, `computer_drag`, `computer_drag_end`, `computer_batch` and `computer_open`. It runs on **macOS 14 or later**,
 **Windows 10 or later**, **Linux on an X11 session** and, read-only for now,
 **Hyprland** on Wayland; other Wayland desktops follow
 ([ADR 0011](adr/0011-os-computer-use.md)).
@@ -340,7 +340,15 @@ machine asks for are not kept on the computer that took them.
    again. A cancel presses Escape and lets go back at the start. Until then
    other input is refused, and a drag nobody finishes is cancelled after 60
    seconds or when the turn ends.
-8. `computer_open` opens an http(s) `url` in your default browser, or an
+8. `computer_batch` runs up to 20 `steps` (click, type, key, scroll or wait)
+   in one app in one call, so a form takes one model call instead of one per
+   field. `pid`, `foreground`, `purpose` and `machine` are set once for all of
+   them. It stops at the first step that fails, a wait that times out
+   included, and `stopped` says which; `after` is one screenshot at the end.
+   A wait renumbers the app's refs, so a step after one cannot use `ref`. No
+   step starts after 60 seconds, or once you turn desktop control off or end
+   the thread's access to the app.
+9. `computer_open` opens an http(s) `url` in your default browser, or an
    installed `app`, so an agent does not drive the address bar or the Dock.
    Apps go by name or bundle id on macOS, Start menu name on Windows, and
    name, id or executable on Linux (desktop entries your launcher shows). On
@@ -357,6 +365,9 @@ drawn by RustCode in a click-through window that screen captures leave out.
   **Allow once** or **Deny**. Listing windows does not ask.
 - Password managers (1Password, Bitwarden, LastPass, Dashlane, Passwords,
   Keychain Access) and System Settings ask on every action.
+- `computer_batch` asks like one action, and the card lists its steps. Each
+  step counts toward the action cap: a batch that does not fit in what is
+  left is refused whole. The apps that ask on every action refuse it.
 - `computer_open` asks every time, naming the page or app; there is no
   **for this thread** choice. Its record names the app but not the page.
 - `computer_type` refuses password fields: hand those to the user.

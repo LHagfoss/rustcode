@@ -230,6 +230,27 @@ impl SessionStore {
             || directory.join(LEGACY_PIN_FILE).is_file()
     }
 
+    /// Store whether computer `machine` lists the thread, and answer every mark it has.
+    pub fn save_session_shown_on(
+        &self,
+        session_id: &str,
+        machine: &str,
+        shown: bool,
+    ) -> io::Result<std::collections::BTreeMap<String, bool>> {
+        let mut marks = std::collections::BTreeMap::new();
+        self.update_session_metadata_with_cleanup(
+            session_id,
+            true,
+            |metadata| {
+                let changed = metadata.shown_on.insert(machine.to_owned(), shown) != Some(shown);
+                marks.clone_from(&metadata.shown_on);
+                changed
+            },
+            &[],
+        )?;
+        Ok(marks)
+    }
+
     /// Store or clear the thread's snooze deadline (Unix milliseconds) in `metadata.json`.
     pub fn save_session_snoozed_until(
         &self,

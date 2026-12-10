@@ -163,6 +163,13 @@ desktop_tool!(
     ToolSafety::Interactive
 );
 desktop_tool!(
+    COMPUTER_BATCH,
+    batch_schema,
+    "computer_batch",
+    ACTS,
+    ToolSafety::Interactive
+);
+desktop_tool!(
     COMPUTER_OPEN,
     open_schema,
     "computer_open",

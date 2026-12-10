@@ -323,7 +323,7 @@ nor the card it clicks.
 | Tool | Args | Answer | Approval |
 | --- | --- | --- | --- |
 | `answer_request` | `{ session_id, request_id, choice?, answer? }` — for an approval, `choice` is `allow_once`, `allow_always` or `deny`; for a question, `answer` is free text or the id of one of its `options`, and `choice: "deny"` takes the Decline its card offers. One of the two, never both | `{ session_id, request_id, thread, kind, choice?, option?, answer? }` — `kind` is `approval` or `question`; a question answered by id or text reports `answer` (and `option` when it named one), a declined question and every approval report `choice` with the option it picked. A request that is no longer waiting is `not_found` (“list_pending_requests again”), one already answered is `conflict` | Asked, allowed by Full access, grant `answer:<session id>:<kind>:<what it asks>`. Only a thread in the caller's own delegation tree can be answered — a thread below it, never itself — and a choice the request does not offer is refused, with the scopes it does offer named, rather than answered with another |
-| `organize_threads` | `{ session_ids: [id] (1..50), title?, pinned?, unread?, archived? }` — `archived: true` settles the threads and `false` brings them back, the same status `update_session`'s `settled` sets; `unread: true` marks them unread, `false` marks them read. At least one change | `{ changed, threads: [{ session_id, title, pinned, unread, status, archived }], skipped?: [{ session_id, reason }] }`. A thread this caller cannot manage is skipped with the reason and the rest still change; a list with none it can manage is `not_allowed`. `changed` counts the threads one of the changes actually reached, and `threads` lists those: a value a thread already has is not a change, and a call that would change nothing writes nothing and raises no card | Asked once for the batch, allowed by Auto-edit and Full access, grant `organize:<sorted ids>` |
+| `organize_threads` | `{ session_ids: [id] (1..50), title?, pinned?, unread?, archived?, show_on?, hide_on? }` — `archived: true` settles the threads and `false` brings them back, the same status `update_session`'s `settled` sets; `unread: true` marks them unread, `false` marks them read. At least one change | `{ changed, threads: [{ session_id, title, pinned, unread, status, archived }], skipped?: [{ session_id, reason }] }`. A thread this caller cannot manage is skipped with the reason and the rest still change; a list with none it can manage is `not_allowed`. `changed` counts the threads one of the changes actually reached, and `threads` lists those: a value a thread already has is not a change, and a call that would change nothing writes nothing and raises no card | Asked once for the batch, allowed by Auto-edit and Full access, grant `organize:<sorted ids>` |
 
 `answer_request` answers with the store call the user's own click makes
 (`state/store.ts` `answerPermission`, `answerQuestionOptions`,
@@ -339,7 +339,10 @@ thread's approval is not its to hand out.
 for the whole batch), the same project rule, and one card for the lot. The card
 names the changes and every thread they reach, and only the ones that will
 happen: a batch whose listed threads already look like that writes nothing,
-raises no card and answers `changed: 0`.
+raises no card and answers `changed: 0`. With `show_on` or `hide_on` (a machine
+from `list_machines`, passed without other changes) it sets whether that
+computer's sidebar lists the threads (`docs/desktop.md` › Several machines), and
+reaches threads of every project and machine (`state/hostVisibility.ts`).
 
 An approval's answer picks the option whose scope the choice names — once,
 always, or decline — and nothing else. An engine that offers only a standing

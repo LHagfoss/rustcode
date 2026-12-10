@@ -35,6 +35,7 @@ export class MockMachine {
   private readonly removedIds = new Set<string>();
   private readonly movedCwds = new Map<string, string>();
   private readonly statuses = new Map<string, string>();
+  private readonly shownOn = new Map<string, Record<string, boolean>>();
   private createdCount = 0;
   /** The server settings of this machine, differing from this app's own. */
   private settings: JsonObject;
@@ -217,6 +218,13 @@ export class MockMachine {
           result: this.loops.answer(frame.method, obj(frame.params) ?? {}),
         }),
       ];
+    }
+    if (frame.method === "_rustcode/session/show") {
+      const params = obj(frame.params);
+      const thread = str(params?.session_id) ?? "";
+      const shownOn = { ...this.shownOn.get(thread), [str(params?.machine) ?? ""]: params?.shown === true };
+      this.shownOn.set(thread, shownOn);
+      return [JSON.stringify({ jsonrpc: "2.0", id, result: { shownOn } })];
     }
     if (frame.method === "_rustcode/harnesses")
       return [
@@ -863,6 +871,7 @@ export class MockMachine {
         model: studio ? "sonnet-5.5" : "gpt-5.5-codex",
         rustcode: {
           harness: session.harness,
+          shownOn: this.shownOn.get(session.sessionId) ?? {},
           ...(this.statuses.get(session.sessionId) ? { status: this.statuses.get(session.sessionId) } : {}),
           ...(mockRemote(session.cwd) ? { remote: mockRemote(session.cwd) } : {}),
         },

@@ -260,6 +260,10 @@ pub struct SessionMetadata {
     /// untouched.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub machine_origins: std::collections::BTreeMap<String, MachineOrigin>,
+    /// Whether each computer lists this thread, keyed by fleet id. A computer
+    /// with no entry lists the threads that run on it and no others.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub shown_on: std::collections::BTreeMap<String, bool>,
 }
 
 /// The thread above a related one. `id` is absent for a thread an older
@@ -371,6 +375,7 @@ impl SessionMetadata {
             snoozed_until: None,
             scheduled_job: None,
             machine_origins: std::collections::BTreeMap::new(),
+            shown_on: std::collections::BTreeMap::new(),
         }
     }
 }

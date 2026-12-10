@@ -37,7 +37,7 @@ import {
 } from "../state/pulls";
 import { pendingSummary } from "../state/setup";
 import { byProjectName, type ProjectGroup, projectDrop, sidebarProjects } from "../state/sidebarGroups";
-import { hideFolderHere, withoutHidden } from "../state/sidebarHidden";
+import { hideFolderHere, useShownThreads } from "../state/sidebarHidden";
 import {
   applyOrder,
   moveBy,
@@ -341,16 +341,18 @@ export function Sidebar() {
   // design-lint: allow (mask alpha, not a colour)
   const fade = "linear-gradient(to bottom, #000 calc(100% - 12px), transparent)";
 
-  const [hiddenThreads] = usePref<string[]>(PREF.hiddenThreads, NO_FOLDS);
   const [hiddenFolders] = usePref<string[]>(PREF.hiddenFolders, NO_FOLDS);
   const [showHidden] = usePref(PREF.showHidden, false);
-  const filtered = useMemo(
-    () =>
-      withoutHidden(sessions, hiddenThreads, hiddenFolders, showHidden).filter(
-        (s) => !onlyProject || !projectCwd || s.cwd === projectCwd || s.worktree?.repo === projectCwd,
-      ),
-    [sessions, onlyProject, projectCwd, hiddenThreads, hiddenFolders, showHidden],
-  );
+  const shownThreads = useShownThreads(sessions);
+  const openHidden = selectedId && !shownThreads.some((s) => s.id === selectedId) ? selectedId : null;
+  const filtered = useMemo(() => {
+    const shown = new Set(shownThreads.map((s) => s.id));
+    return sessions.filter(
+      (s) =>
+        (showHidden || s.id === openHidden || shown.has(s.id)) &&
+        (!onlyProject || !projectCwd || s.cwd === projectCwd || s.worktree?.repo === projectCwd),
+    );
+  }, [sessions, onlyProject, projectCwd, shownThreads, openHidden, showHidden]);
   const search = useSidebarSearch(filtered);
   const searched = search.results;
   const spread = useMemo(() => listSpread(filtered), [filtered]);

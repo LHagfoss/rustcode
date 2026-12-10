@@ -63,8 +63,10 @@ import {
   useServerValues,
   useSettingsScope,
 } from "../state/settingsScope";
+import { PREF, usePref } from "../state/sidebarPrefs";
 import { errorText, openSettings, toast, useApp } from "../state/store";
 import { LOCAL_HOST } from "../state/threadKeys";
+import { showMachineHere } from "../state/threadVisibility";
 import { AutoSyncStatusGroup } from "./AutoSyncStatus";
 import { FollowFiles } from "./FollowFiles";
 import { ChevronLeft, Pencil, RefreshCw, Settings, Trash2, Zap } from "./icons";
@@ -153,7 +155,10 @@ function LocalMachineSettings() {
   );
 }
 
+const NO_MACHINES: string[] = [];
+
 function MachineSettings({ machine }: { machine: Machine }) {
+  const [shownMachines] = usePref<string[]>(PREF.shownMachines, NO_MACHINES);
   const [local, setLocal] = useState<string | null>(null);
   const status = deviceStatus(machine);
   const name = machineName(machine);
@@ -255,6 +260,16 @@ function MachineSettings({ machine }: { machine: Machine }) {
             label={`Pause new threads on ${name}`}
             checked={machine.paused === true}
             onChange={(next) => void setMachinePaused(machine, next)}
+          />
+        </Row>
+        <Row
+          title="Show its threads in the sidebar"
+          subtitle="Off, this computer lists only the ones you started or chose to show. ⌘K finds them all either way."
+        >
+          <Switch
+            label={`Show ${name}'s threads in the sidebar`}
+            checked={shownMachines.includes(machine.id)}
+            onChange={(next) => showMachineHere(machine.id, next)}
           />
         </Row>
       </Group>

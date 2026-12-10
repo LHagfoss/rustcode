@@ -252,6 +252,20 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "desktop-batches-steps-it-already-knows",
+    source: "computer_batch description: filling in a form took one model call per field (#4904)",
+    prompt:
+      "Contacts is open (pid 810, window 44) on a new card. Your last computer_snapshot showed First name as ref e4, Last name as e5 and Company as e6. Fill in Ada, Lovelace and Analytical Engines, and leave the card open.",
+    results: {
+      computer_batch:
+        '{"completed":3,"total":3,"steps":[{"action":"type","typed":"e4"},{"action":"type","typed":"e5"},{"action":"type","typed":"e6"}],"window_id":44}',
+    },
+    checks: {
+      calls: [{ tool: "computer_batch", args: { pid: 810 } }],
+      never: [{ tool: "computer_type" }],
+    },
+  },
+  {
     id: "desktop-opens-a-page-without-the-address-bar",
     source: "computer_open description: agents drove the browser's address bar to open a link (#4812, #4904)",
     prompt:

@@ -17,8 +17,6 @@ import {
   useMachines,
 } from "../state/machines";
 import { registeredProjects } from "../state/projectBook";
-import { hideThreadsHere } from "../state/sidebarHidden";
-import { PREF, usePref } from "../state/sidebarPrefs";
 import { snoozePresets, wakeLabel } from "../state/snooze";
 import {
   askConfirm,
@@ -57,7 +55,6 @@ import {
   CornerUpLeft,
   Ellipsis,
   Eye,
-  EyeOff,
   FileDiff,
   FileText,
   FolderOpen,
@@ -83,6 +80,7 @@ import {
   menuSurface,
   surfaceCollisionPadding,
 } from "./primitives";
+import { ShowOnMenu } from "./ShowOnMenu";
 import { ThreadQuickActions } from "./ThreadQuickActions";
 
 /** The thread's menu: the sidebar row's and the chat header title's (ui/SidebarThreadRow.tsx, ui/ThreadTitle.tsx). */
@@ -121,7 +119,6 @@ export function ThreadMenuItems({
   const host = session.host ?? "";
   const rawId = splitThreadKey(session.id).id;
   const movingTo = useMovingMachine(session.id);
-  const hiddenHere = usePref<string[]>(PREF.hiddenThreads, NOT_HIDDEN)[0].includes(session.id);
   const threadRunning = useApp(
     (s) => isRunning(s.threads[session.id]) || statusOf(s, session.id) === "running",
   );
@@ -198,6 +195,7 @@ export function ThreadMenuItems({
               : []),
           ]}
         />
+        <ShowOnMenu threads={bulk} Menu={Menu} Item={Item} />
       </>
     );
   }
@@ -403,13 +401,7 @@ export function ThreadMenuItems({
         </Menu.Portal>
       </Menu.Sub>
       <Separator className={menuSeparator} />
-      <Item
-        className={menuItem}
-        onSelect={() => hideThreadsHere(bulk?.length ? bulk.map((x) => x.id) : [session.id], !hiddenHere)}
-      >
-        {hiddenHere ? <Eye size={13} /> : <EyeOff size={13} />}
-        {hiddenHere ? "Show on This Computer" : "Hide on This Computer"}
-      </Item>
+      <ShowOnMenu threads={[session]} Menu={Menu} Item={Item} />
       {remote && machineEntry?.state === "connected" && machineNameText && (
         <Item
           className={cx(menuItem, menuItemDanger)}
@@ -452,5 +444,3 @@ export function ThreadMenuItems({
     </>
   );
 }
-
-const NOT_HIDDEN: string[] = [];

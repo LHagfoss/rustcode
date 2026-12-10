@@ -609,6 +609,7 @@ async function attach(machine: Machine): Promise<void> {
                   ...(title ? { title } : {}),
                   ...(parsed?.status ? { status: parsed.status } : {}),
                   ...(parsed?.snoozedUntil !== undefined ? { snoozedUntil: parsed.snoozedUntil } : {}),
+                  ...(parsed?.shownOn ? { shownOn: parsed.shownOn } : {}),
                 };
               }),
             },

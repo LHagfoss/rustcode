@@ -26,13 +26,14 @@ const PIXEL_TOLERANCE: u8 = 24;
 const CHANGED_PIXELS_ALLOWED: usize = 2;
 
 /// The tools whose answer carries the window after the action.
-pub const ACTIONS: [&str; 6] = [
+pub const ACTIONS: [&str; 7] = [
     "computer_click",
     "computer_type",
     "computer_key",
     "computer_scroll",
     "computer_drag",
     "computer_drag_end",
+    "computer_batch",
 ];
 
 /// The longest side of the `after` capture: smaller than a
