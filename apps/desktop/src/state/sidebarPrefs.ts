@@ -10,7 +10,7 @@ export const PREF = {
   workingSection: "rustcode.sidebar.workingSection",
   onlyProject: "rustcode.sidebar.onlyProject",
   folded: "rustcode.sidebar.folded",
-  density: "rustcode.sidebar.density",
+  density: "rustcode.sidebar.rows",
   toolbar: "rustcode.sidebar.toolbar",
   settleAfterDays: "rustcode.sidebar.settleAfterDays",
   hiddenThreads: "rustcode.sidebar.hiddenThreads",
@@ -69,19 +69,20 @@ export function settleAfterMs(days: number): number {
 }
 
 /**
- * How much a thread row says: `detailed` is the three-line row (title, where it runs, the branch),
- * `compact` one line (status, harness, title, age) with the rest on its hover card.
+ * How much a thread row says: `detailed` is T3 Code's card (project, title, where it runs), and
+ * `compact` one line with the rest on its hover card. Kept under a key of its own, so the cards
+ * reach everyone who had the older one-line rows.
  */
 export type SidebarDensity = "detailed" | "compact";
 
 export const SIDEBAR_DENSITIES: readonly { id: SidebarDensity; label: string }[] = [
+  { id: "detailed", label: "Cards" },
   { id: "compact", label: "Compact" },
-  { id: "detailed", label: "Detailed" },
 ];
 
-/** A stored density, read leniently: anything but `detailed` is the default, `compact`. */
+/** A stored density, read leniently: anything but `compact` is the default, `detailed`. */
 export function sidebarDensity(raw: unknown): SidebarDensity {
-  return raw === "detailed" ? "detailed" : "compact";
+  return raw === "compact" ? "compact" : "detailed";
 }
 
 const listeners = new Set<() => void>();
@@ -138,6 +139,6 @@ export function usePref<T>(key: string, initial: T) {
 
 /** The sidebar's row density and its setter, shared by the sidebar, ⌘K and Settings. */
 export function useSidebarDensity() {
-  const [raw, set] = usePref<string>(PREF.density, "compact");
+  const [raw, set] = usePref<string>(PREF.density, "detailed");
   return [sidebarDensity(raw), set as (next: SidebarDensity) => void] as const;
 }

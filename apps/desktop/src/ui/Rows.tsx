@@ -200,7 +200,7 @@ export const UserRow = memo(function UserRow({
     return <NoticeRow item={{ kind: "notice", id: item.id, text: noticeLine(item.text), tone: "info" }} />;
   }
   return (
-    <div className="group ml-auto flex w-fit max-w-[70%] flex-col items-end">
+    <div className="group ml-auto flex w-fit max-w-[80%] flex-col items-end">
       {(attachments.length > 0 || stored.length > 0 || gone > 0) && (
         <div className="mb-1.5 flex max-w-full flex-wrap justify-end gap-1.5">
           {attachments.map((a, i) =>
@@ -232,7 +232,7 @@ export const UserRow = memo(function UserRow({
         className={cx(
           // A card a step off the pane, not a fill that moves with the text colour. Messages sent
           // one after another soften the corners they share, so they read as one run.
-          "relative max-w-full selectable rounded-bubble bg-message px-4 py-2 leading-chat",
+          "relative max-w-full selectable rounded-block bg-message p-3 leading-chat",
           // A message after this one continues the run: the bottom-right corner joins it.
           after && "rounded-br-md",
           before && "rounded-tr-md",
@@ -276,7 +276,7 @@ export const UserRow = memo(function UserRow({
         )}
       </div>
       <div className="rc-meta-reveal mt-0.5 flex h-7 max-w-full min-w-0 select-none items-center gap-1 whitespace-nowrap text-sub text-fg-faint tabular">
-        <div className="pointer-events-none inline-flex shrink-0 gap-0.5 opacity-0 transition-opacity focus-within:pointer-events-auto focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
+        <div className="pointer-events-none order-last inline-flex shrink-0 gap-0.5 opacity-0 transition-opacity focus-within:pointer-events-auto focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
           <CopyButton text={item.text} iconOnly size="md" label="Copy message" />
           {threadId && (
             <>
@@ -490,16 +490,16 @@ export const ThoughtRow = memo(function ThoughtRow({ item, live }: { item: Item<
         : "Thinking";
   const preview = thoughtPreview(item.text);
   return (
-    <div className="text-callout">
+    <div className="text-body">
       <div className={cx("group flex max-w-full items-center gap-1", open && "rc-sticky-head")}>
         <button
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className="-mx-1 flex min-h-6 min-w-0 max-w-[calc(100%+8px)] items-center gap-1.5 rounded-chip px-1 text-left leading-chat text-fg-faint hover:bg-fill-subtle hover:text-fg-muted"
+          className="flex min-h-6 min-w-0 flex-1 items-center gap-1.5 rounded-chip px-0.5 text-left leading-chat text-fg-muted hover:text-fg"
         >
-          <span className="flex w-[18px] shrink-0 justify-center">
-            <Brain size={14} className="text-fg-faint" />
+          <span className="flex w-6 shrink-0 justify-center">
+            <Brain size={16} className="text-fg-muted" />
           </span>
           {live ? <WaveWord word="Thinking" /> : <span className="shrink-0">{label}</span>}
           {!open && preview && (
@@ -511,15 +511,15 @@ export const ThoughtRow = memo(function ThoughtRow({ item, live }: { item: Item<
           <ChevronRight
             size={12}
             className={cx(
-              "shrink-0 transition-[transform,opacity] duration-200 ease-snappy",
-              open ? "rotate-90" : "opacity-60 group-hover:opacity-100",
+              "ml-auto shrink-0 text-fg-faint opacity-70 transition-transform duration-200 ease-snappy",
+              open && "rotate-90",
             )}
           />
         </button>
         {open && item.text.trim() && <CopyButton text={item.text} iconOnly label="Copy thinking" />}
       </div>
       <Fold open={open}>
-        <div className="ml-[26px] pt-1.5 text-fg-muted">
+        <div className="ml-8 pt-1.5 text-fg-muted">
           <Markdown text={item.text} streaming={live} className="gap-1.5 text-callout" />
         </div>
       </Fold>
@@ -776,22 +776,22 @@ export const ToolRow = memo(function ToolRow({
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className="-mx-1 flex min-h-6 w-fit max-w-[calc(100%+8px)] items-center gap-1.5 rounded-chip px-1 text-left leading-chat hover:bg-fill-subtle"
+          className="flex min-h-6 min-w-0 flex-1 items-center gap-1.5 rounded-chip px-0.5 text-left leading-chat"
         >
-          <span className="flex w-[18px] shrink-0 justify-center">
+          <span className="flex w-6 shrink-0 justify-center">
             {running ? (
-              <Icon size={14} className="rc-icon-pulse text-fg-muted" />
+              <Icon size={16} className="rc-icon-pulse text-fg-muted" />
             ) : failed && exitCode === undefined ? (
-              <CircleX size={14} className="text-danger" />
+              <CircleX size={16} className="text-danger" />
             ) : targets[0] ? (
               <ThreadTargetMark target={targets[0]} />
             ) : (
-              <Icon size={14} className="text-fg-muted" />
+              <Icon size={16} className="text-fg-muted" />
             )}
           </span>
           <span
             className={cx(
-              "min-w-0 truncate text-callout text-fg-muted",
+              "min-w-0 truncate text-body text-fg-muted group-hover:text-fg",
               row.pathFile
                 ? "shrink-0"
                 : row.titleMono
@@ -868,8 +868,8 @@ export const ToolRow = memo(function ToolRow({
           <ChevronRight
             size={12}
             className={cx(
-              "shrink-0 text-fg-faint transition-[transform,opacity] duration-200 ease-snappy",
-              open ? "rotate-90" : "opacity-0 group-hover:opacity-100",
+              "ml-auto shrink-0 text-fg-faint opacity-70 transition-transform duration-200 ease-snappy",
+              open && "rotate-90",
             )}
           />
         </button>
@@ -890,7 +890,7 @@ export const ToolRow = memo(function ToolRow({
       <McpAppSlot item={item} threadId={threadId} />
       {startedRun && threadId && <WorkflowCard threadId={threadId} runId={startedRun} />}
       <Fold open={open}>
-        <div className="mt-1.5 mb-1 ml-[26px]">
+        <div className="mt-1.5 mb-1 ml-8">
           <ToolDetail item={item} hideSingleDiffHeader={Boolean(row.pathFile)} />
         </div>
       </Fold>
@@ -1122,7 +1122,7 @@ export const TurnFoldRow = memo(function TurnFoldRow({
     return (
       <div
         className={cx(
-          "flex w-full items-center gap-1.5 text-callout leading-chat text-fg-faint",
+          "flex w-full items-center gap-1 px-1 pt-1 text-body leading-chat text-fg-muted",
           rule && "border-border border-b pb-2",
         )}
       >
@@ -1142,7 +1142,7 @@ export const TurnFoldRow = memo(function TurnFoldRow({
       aria-expanded={fold.open}
       onClick={() => onToggle(fold.key)}
       className={cx(
-        "group flex w-full items-center gap-1.5 text-left text-callout leading-chat text-fg-faint hover:text-fg-muted",
+        "group flex w-full items-center gap-1 px-1 pt-1 text-left text-body leading-chat text-fg-muted hover:text-fg",
         rule && "border-border border-b pb-2",
       )}
     >
@@ -1187,15 +1187,15 @@ export const ToolGroupRow = memo(function ToolGroupRow({
         aria-expanded={group.open}
         onClick={() => onToggle(group.key)}
         data-kind={group.kind}
-        className="group -mx-1 flex min-h-6 w-fit max-w-[calc(100%+8px)] items-center gap-1.5 rounded-chip px-1 text-left leading-chat hover:bg-fill-subtle"
+        className="group flex min-h-6 w-full items-center gap-1.5 rounded-chip px-0.5 text-left leading-chat"
       >
-        <span className="flex w-[18px] shrink-0 justify-center">
+        <span className="flex w-6 shrink-0 justify-center">
           {(() => {
             const Icon = (group.kind && KIND_ICON[group.kind]) || Layers;
-            return <Icon size={14} className="text-fg-faint group-hover:text-fg" />;
+            return <Icon size={16} className="text-fg-muted group-hover:text-fg" />;
           })()}
         </span>
-        <span className="min-w-0 truncate text-callout text-fg-muted group-hover:text-fg">{group.label}</span>
+        <span className="min-w-0 truncate text-body text-fg-muted group-hover:text-fg">{group.label}</span>
         {group.failed > 0 && (
           <span className="flex shrink-0 items-center gap-0.5 text-caption text-danger">
             <CircleX size={12} aria-hidden />
@@ -1205,7 +1205,7 @@ export const ToolGroupRow = memo(function ToolGroupRow({
         <ChevronRight
           size={12}
           className={cx(
-            "shrink-0 text-fg-faint transition-transform duration-200 ease-snappy",
+            "ml-auto shrink-0 text-fg-faint opacity-70 transition-transform duration-200 ease-snappy",
             group.open && "rotate-90",
           )}
         />
@@ -1283,16 +1283,6 @@ export function TurnEndRow({
           />
         )}
         {changes}
-        {parts.length > 0 && (
-          <span
-            className={cx(
-              "tabular",
-              !latest && item.outcome !== "cancelled" && item.outcome !== "failed" && FADE_UNTIL_HOVER,
-            )}
-          >
-            {parts.join(" · ")}
-          </span>
-        )}
         {(row.copy || row.fork || row.sideChat) && (
           <span
             className={cx(
@@ -1315,6 +1305,16 @@ export function TurnEndRow({
             )}
             {row.fork && <ReplyForkButton threadId={threadId!} upToUserTurn={userTurnIndex} />}
             {row.sideChat && row.copy && <ReplySideChatButton threadId={threadId!} reply={row.copy} />}
+          </span>
+        )}
+        {parts.length > 0 && (
+          <span
+            className={cx(
+              "tabular",
+              !latest && item.outcome !== "cancelled" && item.outcome !== "failed" && FADE_UNTIL_HOVER,
+            )}
+          >
+            {parts.join(" · ")}
           </span>
         )}
       </div>
@@ -1372,7 +1372,7 @@ export function WorkingRow({
   const time = elapsed !== undefined ? formatDuration(Math.floor(elapsed / 1000) * 1000) : undefined;
   const flavor = turnFlavor(startedAt);
   return (
-    <div className="flex h-[32px] min-w-0 items-center gap-2 border-border border-b pt-1 pb-2 text-callout text-fg-muted tabular">
+    <div className="flex h-[32px] min-w-0 items-center gap-2 border-border border-b px-1 pt-1 pb-2 text-body text-fg-muted tabular">
       {done ? (
         <>
           <CircleCheck size={14} className="shrink-0 text-success rc-dot-in" aria-hidden />

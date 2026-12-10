@@ -22,7 +22,7 @@ export function NeedsYouRow({ threadIds }: { threadIds: ReadonlySet<string> }) {
           onClick={() => setView({ kind: "inbox" })}
           aria-current={here ? "page" : undefined}
           className={cx(
-            "flex h-[34px] w-full items-center gap-2 px-2 text-left text-callout hover:bg-fill hover:text-fg",
+            "flex h-8 w-full items-center gap-2 px-2 text-left text-callout hover:bg-fill hover:text-fg",
             SIDEBAR_ROW_RADIUS,
             here ? cx(SIDEBAR_ROW_CURRENT, "text-fg") : "text-fg-muted",
           )}

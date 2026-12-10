@@ -19,7 +19,7 @@ export function SidebarDensitySetting() {
     <Row
       title="Sidebar rows"
       reset={density !== "detailed" ? () => setDensity("detailed") : undefined}
-      subtitle="Compact shows one line per thread; hover a row for its project, branch and model."
+      subtitle="Cards show the project, title and machine; Compact shows one line. Hover a row for the rest."
     >
       <Choice
         label="Sidebar rows"
@@ -38,7 +38,7 @@ export function SidebarToolbarSetting() {
     <Row
       title="Sidebar toolbar"
       reset={on ? undefined : () => setOn(true)}
-      subtitle="New thread and Loops above the thread list. ⌘K has every action too."
+      subtitle="New thread, search and the other actions above the thread list. ⌘K has them too."
     >
       <Switch label="Sidebar toolbar" checked={on} onChange={setOn} />
     </Row>

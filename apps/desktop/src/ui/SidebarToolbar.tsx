@@ -23,19 +23,14 @@ import { startNewThreadFromContext } from "../state/threadOpen";
 import { ArrowDownUp, Check, LayoutGrid, ListFilter, RefreshDot, Server, SquarePen, X } from "./icons";
 import { cx, MenuContent, menuItem, menuLabel, menuSeparator, Tooltip } from "./primitives";
 import { HiddenThreadItems } from "./SidebarMachineFilter";
-import {
-  SIDEBAR_MARK_COLUMN,
-  SIDEBAR_ROW_RADIUS,
-  SIDEBAR_RULE,
-  SIDEBAR_SECTION_LABEL,
-} from "./sidebarRowStyle";
+import { SIDEBAR_MARK_COLUMN, SIDEBAR_ROW_RADIUS, SIDEBAR_RULE } from "./sidebarRowStyle";
 
 const TOOL_BUTTON =
   "relative inline-flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill data-[state=open]:text-fg";
 
 /** A row in the nav block over the search: New thread and the destinations beside the threads. */
 const NAV_ROW = cx(
-  "relative flex h-[34px] w-full shrink-0 items-center gap-2 px-2 text-callout text-fg-muted hover:text-fg",
+  "relative flex h-8 w-full shrink-0 items-center gap-2 px-2 text-callout text-fg-muted hover:text-fg",
   SIDEBAR_ROW_RADIUS,
 );
 
@@ -161,29 +156,6 @@ export function SidebarToolbar() {
             </Tooltip>
           </span>
         </div>
-      )}
-    </div>
-  );
-}
-
-/** The heading of Pinned or Threads: it names the group from the row inset, sits close to its rows, and never folds. */
-export function ThreadSectionLabel({
-  label,
-  threads,
-  filtering,
-}: {
-  label: string;
-  threads: boolean;
-  filtering: boolean;
-}) {
-  return (
-    <div className={cx("flex h-7 w-full items-center gap-2 px-2", SIDEBAR_SECTION_LABEL)}>
-      <span className="min-w-0 flex-1 truncate text-fg-muted">{label}</span>
-      {threads && (
-        <>
-          <SortMenu />
-          <FilterMenu filtering={filtering} />
-        </>
       )}
     </div>
   );

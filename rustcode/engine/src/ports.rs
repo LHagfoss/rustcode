@@ -307,6 +307,20 @@ pub fn build_port_url(address: &str, port: u16) -> String {
     }
 }
 
+/// Antigravity's CLI. It listens on random ports for its own use, also when the
+/// user or another engine started it.
+const ANTIGRAVITY_PROCESS: &str = "agy";
+
+/// Drop the ports harnesses open for themselves, keeping the ones of servers
+/// they started: opening one shows nothing, and stopping one ends the turn.
+fn without_harness_ports(raw: Vec<RawPort>, harness_pids: &HashSet<u32>) -> Vec<RawPort> {
+    raw.into_iter()
+        .filter(|entry| {
+            entry.process_name != ANTIGRAVITY_PROCESS && !harness_pids.contains(&entry.pid)
+        })
+        .collect()
+}
+
 /// Deduplicate dual-stack listeners by port, attach optional labels, and sort ascending.
 pub fn finalize_ports(raw: Vec<RawPort>, labels: &BTreeMap<u16, String>) -> Vec<ListeningPort> {
     let mut by_port: BTreeMap<u16, RawPort> = BTreeMap::new();
@@ -592,7 +606,10 @@ pub fn list(cwd: &Path) -> Result<PortList, PortError> {
     }
     let canonical = std::fs::canonicalize(cwd).unwrap_or_else(|_| cwd.to_path_buf());
     let labels = load_project_port_labels(&canonical);
-    let raw = scan_os_ports(&canonical);
+    let raw = without_harness_ports(
+        scan_os_ports(&canonical),
+        &crate::harness::process::live_leaders(),
+    );
     let ports = finalize_ports(raw, &labels);
     Ok(PortList {
         cwd: canonical.to_string_lossy().into_owned(),
@@ -791,6 +808,29 @@ bun     12346 lucas  18u  IPv6 0x5678      0t0  TCP [::1]:5173 (LISTEN)
         assert!(scoped.contains(&101));
         assert!(!scoped.contains(&200));
         assert!(!scoped.contains(&300));
+    }
+
+    #[test]
+    fn hides_harness_ports_but_keeps_the_servers_they_start() {
+        let raw = |port, pid, name: &str| RawPort {
+            port,
+            pid,
+            address: "127.0.0.1".to_owned(),
+            process_name: name.to_owned(),
+        };
+        let dev_server = raw(5173, 25800, "node");
+
+        let kept = without_harness_ports(
+            vec![
+                raw(60098, 25751, "agy"),
+                raw(60099, 25751, "agy"),
+                raw(4096, 300, "opencode"),
+                dev_server.clone(),
+            ],
+            &HashSet::from([300]),
+        );
+
+        assert_eq!(kept, [dev_server]);
     }
 
     #[test]

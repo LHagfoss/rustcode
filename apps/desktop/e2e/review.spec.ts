@@ -5,7 +5,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/");
   await page
     .getByRole("navigation", { name: "Thread list" })
-    .getByRole("button", { name: /^Add the login form It waits/ })
+    .getByRole("button", { name: /^Add the login form, It waits/ })
     .click();
   await expect(chat(page).getByRole("heading", { name: "Add the login form", level: 1 })).toBeVisible();
 });

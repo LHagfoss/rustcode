@@ -139,7 +139,6 @@ export function MobileThreadList({
 }) {
   const listedSessions = useApp((s) => s.sessions);
   const shownSessions = useShownThreads(listedSessions);
-  // Picking a machine shows all of it; All machines is what this computer lists.
   const sessions = machineFilter === ALL_MACHINES ? shownSessions : listedSessions;
   const pinnedIds = useApp((s) => s.pinned);
   const archived = useApp((s) => s.archived);
