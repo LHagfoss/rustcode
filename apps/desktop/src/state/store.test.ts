@@ -1288,6 +1288,28 @@ describe("what a delegated thread may do without asking", () => {
     expect(permissionModeOf(useApp.getState(), "engine-ask")).toBe("full");
   });
 
+  test("Full access turned on later reaches delegates nobody chose an access for", async () => {
+    const parent = await ready();
+    setPermissionMode(parent, "edits");
+    const handed = String((await start(parent)).session_id);
+    const asked = String((await start(parent, { access: "ask" })).session_id);
+    const raised = String((await start(parent)).session_id);
+    setPermissionMode(raised, "edits");
+    const modes = () => [handed, asked, raised].map((id) => permissionModeOf(useApp.getState(), id));
+    expect(modes()).toEqual(["ask", "ask", "edits"]);
+    const pending = { rpcId: 91, sessionId: handed, toolCallId: "c", title: "bash", toolKind: "execute" };
+    const options = [{ id: "once", name: "Allow once", kind: "allow_once" }];
+    useApp.setState((s) => ({
+      threads: {
+        ...s.threads,
+        [handed]: { ...s.threads[handed]!, permissions: [{ ...pending, options, diffs: [] }] as never },
+      },
+    }));
+    setPermissionMode(parent, "full");
+    expect(modes()).toEqual(["full", "ask", "edits"]);
+    expect(useApp.getState().threads[handed]!.permissions).toEqual([]);
+  });
+
   test("lowering a parent later leaves the children it already started as they were", async () => {
     const parent = await ready();
     setDefaultPermissionMode("full");
@@ -1302,7 +1324,7 @@ describe("what a delegated thread may do without asking", () => {
     const parent = await ready();
     setDefaultPermissionMode("full");
     setPermissionMode(parent, "ask");
-    const child = String((await start(parent)).session_id);
+    const child = String((await start(parent, { access: "ask" })).session_id);
     setPermissionMode(parent, "full");
     const read = await call({ sessionId: parent, tool: "configure_session", args: { session_id: child } });
     expect(read.access).toBe("ask");

@@ -792,7 +792,12 @@ export function ChatView() {
           )}
           {/* Fade the transcript under the header and behind the floating composer. */}
           {!isNew && <div className="rc-chat-top-fade pointer-events-none absolute inset-x-0 top-0" />}
-          {!isNew && <div className="rc-composer-fade pointer-events-none absolute inset-x-0 bottom-0" />}
+          {!isNew && (
+            <div
+              className="rc-composer-fade pointer-events-none absolute inset-x-0 bottom-0"
+              style={{ height: Math.max(140, stackHeight + 40) }}
+            />
+          )}
           {showsInfo && <FloatingThreadInfoHost />}
           <div
             ref={stackRef}
@@ -852,10 +857,10 @@ export function ChatView() {
                 </LaneItem>
               )}
               {thread && (
-                <LaneItem over>
-                  <DelegateStatusPanel key={thread.id} threadId={thread.id} />
+                <div className="rc-glass-overlay relative z-30 flex flex-col gap-0.5 rounded-xl p-0.5 rc-in empty:hidden">
                   <LinkedThreads threadId={thread.id} />
-                </LaneItem>
+                  <DelegateStatusPanel key={thread.id} threadId={thread.id} />
+                </div>
               )}
               {report && report.threadId === thread?.id && (
                 <LaneItem over>

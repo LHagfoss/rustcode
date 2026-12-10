@@ -86,6 +86,12 @@ describe("the approval rows of a batch", () => {
     expect(change).not.toContain("disabled");
   });
 
+  test("a command over several lines reads on past its first", () => {
+    const script = { ...install, input: { command: "python3 -c '\nimport json\nprint(1)'" } };
+    const html = render(<ApprovalRow request={script} />);
+    expect(html).toContain("Run python3 -c &#x27; import json print(1)&#x27;");
+  });
+
   test("open on the whole request where no bar shows it", () => {
     const command = render(<ApprovalRow request={install} detailed />);
     expect(command).toContain("deletes a tree");

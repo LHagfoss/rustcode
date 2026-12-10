@@ -32,7 +32,7 @@ import {
   useApp,
 } from "./store";
 import { questionItem, settledWait } from "./thread";
-import { LOCAL_HOST } from "./threadKeys";
+import { LOCAL_HOST, splitThreadKey } from "./threadKeys";
 
 // Read through `useApp` at call time: store.ts imports this module, so `useApp` is not defined yet
 // while this one loads.
@@ -247,12 +247,30 @@ export function defaultModeFor(s: AppState, project: string | undefined): Permis
 export function permissionModeOf(s: AppState, threadId: string | undefined, cwd?: string): PermissionMode {
   if (!threadId) return s.newThreadPermissionMode ?? defaultModeFor(s, cwd);
   const own = s.permissionModes[threadId];
-  if (own) return own;
+  if (own) return own !== "full" && s.handedAccess[threadId] && parentIsFull(s, threadId) ? "full" : own;
   const delegated = s.sessions.find((x) => x.id === threadId)?.access;
   if (delegated) return delegated;
   // Most people set no project defaults: no lookup for the thread's folder then.
   if (!Object.keys(s.projectPermissionModes).length) return s.defaultPermissionMode;
   return defaultModeFor(s, threadProject(s, threadId));
+}
+
+/** Whether the thread that started this delegate, on the same machine, runs at Full access now. */
+function parentIsFull(s: AppState, threadId: string): boolean {
+  const parent = s.sessions.find((x) => x.id === threadId)?.parent;
+  if (!parent?.id || (parent.relationship ?? "delegate") !== "delegate") return false;
+  if (splitThreadKey(parent.id).host !== splitThreadKey(threadId).host) return false;
+  return permissionModeOf(s, parent.id) === "full";
+}
+
+/**
+ * Give a new delegate the access its parent hands out. Unlike a choice (`setPermissionMode`), it
+ * rises to Full with the parent: turning Full access on reaches the delegates already at work.
+ */
+export function handOutAccess(threadId: string, mode: PermissionMode) {
+  setPermissionMode(threadId, mode);
+  set((s) => ({ handedAccess: { ...s.handedAccess, [threadId]: true } }));
+  store(STORAGE.handedAccess, JSON.stringify(get().handedAccess));
 }
 
 /** Whether a thread has its own access, rather than following its project's or the default. */
@@ -312,18 +330,26 @@ export function setPermissionMode(threadId: string | undefined, mode: Permission
   const modes = { ...get().permissionModes };
   if (mode) modes[threadId] = mode;
   else delete modes[threadId];
-  set({ permissionModes: modes });
+  const { [threadId]: handed, ...handedAccess } = get().handedAccess;
+  set({ permissionModes: modes, handedAccess });
   store(STORAGE.permissionModes, JSON.stringify(modes));
+  if (handed) store(STORAGE.handedAccess, JSON.stringify(handedAccess));
   answerWaiting(threadId);
+  for (const id of Object.keys(handedAccess)) answerWaiting(id);
   syncAccess();
 }
 
 /** Drop the own access of every thread listed, so each follows its project's default again. */
 export function clearPermissionModes(threadIds: readonly string[]) {
   const modes = { ...get().permissionModes };
-  for (const id of threadIds) delete modes[id];
-  set({ permissionModes: modes });
+  const handedAccess = { ...get().handedAccess };
+  for (const id of threadIds) {
+    delete modes[id];
+    delete handedAccess[id];
+  }
+  set({ permissionModes: modes, handedAccess });
   store(STORAGE.permissionModes, JSON.stringify(modes));
+  store(STORAGE.handedAccess, JSON.stringify(handedAccess));
   answerAllowedWaiting();
 }
 

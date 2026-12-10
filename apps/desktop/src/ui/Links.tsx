@@ -12,7 +12,7 @@ import { runningAgents, runningSubagents, typicalRun } from "../state/delegates"
 import { linksOf, resolveGrant, stateOf, stopLink, verb } from "../state/host";
 import { type GrantAsk, type Link, type LinkState, linkStatusText } from "../state/orchestration";
 import { modeLabel } from "../state/permissions";
-import { selectThread, setView, useApp } from "../state/store";
+import { selectThread, useApp } from "../state/store";
 import { formatDuration } from "../state/thread";
 import { GrantWhy } from "./GrantWhy";
 
@@ -29,7 +29,6 @@ import {
   Laptop,
   LoaderCircle,
   PauseCircle,
-  Rows3,
 } from "./icons";
 import { cx, Pill, Tooltip } from "./primitives";
 
@@ -61,8 +60,8 @@ export function LinkStateIcon({ state, size = 12 }: { state: LinkState; size?: n
 }
 
 /**
- * Above the composer: the thread this one works for, its latest fan-out, and the harness's own
- * subagents at work. The threads it delegated to are not drawn here: the status panel above this
+ * Above the composer: the thread this one works for, and the harness's own subagents at work, as
+ * rows of the one status card (`ChatView.tsx`). The threads it delegated to are not drawn here: the status panel below this
  * (`DelegateStatus.tsx`) is their one place, folded to a line, so the same delegate is never a card
  * here and a row there.
  */
@@ -86,30 +85,13 @@ export function LinkedThreads({ threadId }: { threadId: string }) {
     );
     return runningAgents(agents).filter((agent) => !drawn.has(agent.id));
   }, [agents, natives]);
-  const fanOuts = book.fanOuts.filter((f) => f.orchestrator === threadId).slice(-1);
-  if (!drivenBy && !fanOuts.length && !natives.length && !builtins.length) return null;
+  if (!drivenBy && !natives.length && !builtins.length) return null;
   return (
-    // The one surface this strip shares with the jump-to-latest pill above it and the status panel
-    // (`index.css` `.rc-glass-overlay`): the transcript keeps showing through, so this reads as an
-    // overlay on the chat rather than a hole cut in it. Its rows are transparent over it.
-    <div className="rc-glass-overlay relative flex flex-col gap-0.5 rounded-xl p-0.5 rc-in">
+    <div className="flex flex-col gap-0.5">
       {drivenBy && <WorkingFor link={drivenBy} />}
-      {(fanOuts.length > 0 || natives.length > 0 || builtins.length > 0) && (
+      {(natives.length > 0 || builtins.length > 0) && (
         // Capped and scrolled on its own: a long run of agents stops growing over the chat.
         <div className="flex max-h-[min(320px,45vh)] flex-col gap-0.5 overflow-y-auto">
-          {fanOuts.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 px-2 pt-0.5">
-              {fanOuts.map((f) => (
-                <Pill
-                  key={f.id}
-                  onClick={() => setView({ kind: "compare", fanOut: f.id })}
-                  className="shrink-0"
-                >
-                  <Rows3 size={12} /> Compare
-                </Pill>
-              ))}
-            </div>
-          )}
           {natives.length > 0 && (
             <Suspense fallback={null}>
               {natives.map(({ item, steps }) => (
