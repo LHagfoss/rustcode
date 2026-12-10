@@ -13,7 +13,7 @@ import {
   permissionCancelled,
   permissionSelected,
 } from "../acp/types";
-import { statusInUpdate, V2Method } from "../acp/v2";
+import { parseShownOn, statusInUpdate, V2Method } from "../acp/v2";
 import { WorkflowMethod } from "../acp/workflows";
 import { ThemeMethod } from "../lib/themes";
 import { permissionModeOf } from "./approvals";
@@ -281,6 +281,9 @@ function onSessionUpdate(params: JsonObject) {
     const until = metadata.snoozedUntil as number | null;
     applySnooze(sessionId, until !== null && until > Date.now() ? until : null);
   }
+  const shownOn = parseShownOn(metadata?.shownOn);
+  if (shownOn)
+    set((s) => ({ sessions: s.sessions.map((x) => (x.id === sessionId ? { ...x, shownOn } : x)) }));
   let update = parseSessionUpdate(params);
   // A compaction the app sent for the thread's own good says so, whichever
   // harness produced the card. The card's before → after comes from the usage

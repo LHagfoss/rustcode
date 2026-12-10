@@ -9,6 +9,7 @@ import { pickFolder } from "../lib/native";
 import { openNewProject } from "../state/newProject";
 import { registerProject } from "../state/projectBook";
 import { cachedPulls, pullForBranch } from "../state/pulls";
+import { folderKeyOf } from "../state/sidebarHidden";
 import {
   applySidebarSort,
   PREF,
@@ -36,6 +37,7 @@ import {
   useApp,
 } from "../state/store";
 import { idleSettled } from "../state/thread";
+import { isShownHere, readVisibility, showThreadsHere } from "../state/threadVisibility";
 import {
   ArrowDownUp,
   CircleDot,
@@ -156,6 +158,7 @@ export function sidebarActions(now = Date.now()): PaletteAction[] {
   const showHidden = readPref(PREF.showHidden, false);
   const sort = sidebarSort();
   const open = s.selectedId ? s.sessions.find((x) => x.id === s.selectedId) : undefined;
+  const shown = !!open && isShownHere(open, readVisibility(), folderKeyOf);
   const pinned = open ? s.pinned.includes(open.id) : false;
   const asleep = open ? s.snoozed[open.id] : undefined;
   const state = (on: boolean) => (on ? "On" : "Off");
@@ -323,6 +326,13 @@ export function sidebarActions(now = Date.now()): PaletteAction[] {
             icon: pinned ? PinOff : Pin,
             words: "pinned top favourite",
             run: () => setPinned([open.id], !pinned),
+          } satisfies PaletteAction,
+          {
+            id: "show-here",
+            label: shown ? "Hide this thread on this computer" : "Show this thread on this computer",
+            icon: Filter,
+            words: "hidden unhide sidebar list machine",
+            run: () => showThreadsHere([open.id], !shown),
           } satisfies PaletteAction,
           ...snoozeActions(open.id, asleep, now),
         ]

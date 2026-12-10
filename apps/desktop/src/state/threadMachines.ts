@@ -20,6 +20,7 @@ import { connection, handleInbound, useApp } from "./store";
 import { disconnectTurn, endTurn, isLoaded, isRunning } from "./thread";
 import { isRemoteThread, LOCAL_HOST, splitThreadKey, threadKey } from "./threadKeys";
 import { loadMachineHarnesses, openThread } from "./threadOpen";
+import { sendWaitingChoices } from "./threadVisibility";
 import { subscribeWorkflows } from "./workflows";
 
 // Threads on paired computers: each machine's connection, routing a thread's calls to it, and
@@ -144,6 +145,7 @@ export async function startMachineRouting(): Promise<void> {
     onMachineLinks((id, conn) => watchMachineConnection(id, conn));
     onMachineThreadsReady((id, conn) => {
       void subscribePullWatches(conn, id).catch(() => {});
+      sendWaitingChoices(id);
     });
     const mirror = () => {
       const state = useMachines.getState();

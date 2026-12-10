@@ -36,6 +36,7 @@ import {
   retryPulls,
   subscribePulls,
 } from "../state/pulls";
+import { useShownThreads } from "../state/sidebarHidden";
 import { openSettings, selectThread, setPanel, setView, useApp } from "../state/store";
 import { formatTokens, relativeAge } from "../state/thread";
 import { isRunning } from "../state/turn";
@@ -365,7 +366,7 @@ function ActivityCard({
 }
 
 function RecentThreadsCard({ project }: { project: string }) {
-  const sessions = useApp((s) => s.sessions);
+  const sessions = useShownThreads(useApp((s) => s.sessions));
   const threads = useMemo(() => projectThreads(sessions, project), [sessions, project]);
   const shown = threads.slice(0, useShownRows());
   const more = threads.length - shown.length;

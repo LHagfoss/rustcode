@@ -178,6 +178,7 @@ const EXACT_METHODS: &[&str] = &[
     "_rustcode/session/stop",
     "_rustcode/session/access",
     "_rustcode/session/pin",
+    "_rustcode/session/show",
     "_rustcode/session/queuedPromptReceipt",
     "_rustcode/steer",
     "_rustcode/harnesses",
@@ -905,6 +906,7 @@ mod tests {
                 "_rustcode/session/stop",
                 "_rustcode/session/access",
                 "_rustcode/session/pin",
+                "_rustcode/session/show",
                 "_rustcode/session/queuedPromptReceipt",
                 "_rustcode/steer",
                 "_rustcode/harnesses",
@@ -1180,6 +1182,10 @@ mod tests {
             (
                 "_rustcode/session/pin",
                 json!({"session_id": "thread", "pinned": true}),
+            ),
+            (
+                "_rustcode/session/show",
+                json!({"session_id": "thread", "machine": "gw-a", "shown": true}),
             ),
         ] {
             let frame = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});

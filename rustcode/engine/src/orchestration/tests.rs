@@ -733,6 +733,14 @@ fn answering_and_batching_arguments_are_checked() {
         ORGANIZE_THREADS,
         json!({"session_ids": ["a", "b"], "title": "Done", "archived": true})
     ));
+    assert!(ok(
+        ORGANIZE_THREADS,
+        json!({"session_ids": ["gw-a/a"], "show_on": "Studio"})
+    ));
+    assert!(!ok(
+        ORGANIZE_THREADS,
+        json!({"session_ids": ["a"], "hide_on": " "})
+    ));
     assert!(!ok(ORGANIZE_THREADS, json!({"session_ids": []})));
     assert!(!ok(ORGANIZE_THREADS, json!({"session_ids": ["a"]})));
     assert!(!ok(ORGANIZE_THREADS, json!({"pinned": true})));

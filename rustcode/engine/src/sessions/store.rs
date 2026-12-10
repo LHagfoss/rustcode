@@ -507,6 +507,17 @@ pub(crate) fn load_session_pinned(session_id: &str) -> bool {
     store().is_some_and(|session_store| session_store.load_session_pinned(session_id))
 }
 
+pub(crate) fn save_session_shown_on(
+    session_id: &str,
+    machine: &str,
+    shown: bool,
+) -> Result<std::collections::BTreeMap<String, bool>, String> {
+    store()
+        .ok_or_else(|| "session storage is unavailable".to_owned())?
+        .save_session_shown_on(session_id, machine, shown)
+        .map_err(|error| error.to_string())
+}
+
 pub(crate) fn save_session_snoozed_until(
     session_id: &str,
     until: Option<u64>,

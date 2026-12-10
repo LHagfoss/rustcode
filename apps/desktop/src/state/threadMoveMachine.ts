@@ -45,6 +45,7 @@ import {
 } from "./store";
 import { isRunning, shownWhileLoading, type ThreadState } from "./thread";
 import { LOCAL_HOST, splitThreadKey, threadKey } from "./threadKeys";
+import { showThreadsOn } from "./threadVisibility";
 
 const get = () => useApp.getState();
 const set = (patch: Partial<AppState> | ((s: AppState) => Partial<AppState>)) => useApp.setState(patch);
@@ -519,6 +520,7 @@ export async function moveThreadToMachine(id: string, toHost: string): Promise<s
           counts: { ...ms.counts, [toHost]: listed.length + 1 },
         };
       });
+      void showThreadsOn([newKey], LOCAL_HOST, true);
     }
 
     // 4. Destination has durably persisted the thread — now remove the source copy.

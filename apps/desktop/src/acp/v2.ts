@@ -14,6 +14,7 @@ export const V2Method = {
   sessionStatus: "_rustcode/session/status",
   sessionTitle: "_rustcode/session/title",
   sessionPin: "_rustcode/session/pin",
+  sessionShow: "_rustcode/session/show",
   checkpointList: "_rustcode/checkpoints/list",
   checkpointDiff: "_rustcode/checkpoints/diff",
   checkpointRestore: "_rustcode/checkpoints/restore",
@@ -45,6 +46,14 @@ export function parseStatus(value: unknown): ThreadStatus | undefined {
     s === "done"
     ? s
     : undefined;
+}
+
+/** The computers a thread is shown or hidden on (`_meta.rustcode.shownOn`). */
+export function parseShownOn(value: unknown): Record<string, boolean> | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  return Object.fromEntries(
+    Object.entries(value).filter((entry): entry is [string, boolean] => typeof entry[1] === "boolean"),
+  );
 }
 
 /** The status a `session/update` carries, on the notification or on its update. */

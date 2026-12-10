@@ -412,7 +412,7 @@ pub const ANSWER_REQUEST: Tool = Tool {
 
 pub const ORGANIZE_THREADS: Tool = Tool {
     name: crate::orchestration::ORGANIZE_THREADS,
-    description: "Set the title, pin, unread or archived (settled) state of several threads at once. The same changes reach every listed thread, the user approves once, and a thread outside this project is skipped with the reason. changed counts the threads a change reached.",
+    description: "Set the title, pin, unread or archived (settled) state of several threads at once, or show or hide them in one computer's sidebar. The same changes reach every listed thread, the user approves once, and a thread outside this project is skipped with the reason. A computer lists only the threads that run on it: to list another machine's here or there, take ids from list_sessions with machine, then pass show_on or hide_on alone (any project or machine). changed counts the threads a change reached.",
     arguments: r#"{"session_ids": ["id from list_sessions"], "pinned": true, "archived": false}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -429,7 +429,9 @@ pub const ORGANIZE_THREADS: Tool = Tool {
                 "title": {"type": "string", "minLength": 1, "maxLength": crate::orchestration::MAX_TITLE_CHARS},
                 "pinned": {"type": "boolean"},
                 "unread": {"type": "boolean", "description": "true marks them unread, false marks them read"},
-                "archived": {"type": "boolean", "description": "true settles the threads, false brings them back"}
+                "archived": {"type": "boolean", "description": "true settles the threads, false brings them back"},
+                "show_on": {"type": "string", "description": "The machine, by id or name from list_machines, whose sidebar should list the threads"},
+                "hide_on": {"type": "string", "description": "The machine whose sidebar should not list them; the threads stay where they run"}
             },
             "required": ["session_ids"],
             "additionalProperties": false

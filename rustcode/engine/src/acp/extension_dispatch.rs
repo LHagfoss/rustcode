@@ -1380,12 +1380,14 @@ pub(super) async fn dispatch_request(
         "_rustcode/session/pin" => {
             let request: crate::threads::status::PinRequest = parse_params(params)?;
 
-            match crate::threads::status::set_pinned(&request.session_id, request.pinned) {
-                Ok(()) => responder.respond(serde_json::json!({})),
-                Err(message) => responder.respond_with_error(
-                    agent_client_protocol::Error::invalid_params().data(message),
-                ),
-            }
+            responder.respond_with_result(
+                crate::threads::status::set_pinned(&request.session_id, request.pinned)
+                    .map(|()| serde_json::json!({}))
+                    .map_err(|why| agent_client_protocol::Error::invalid_params().data(why)),
+            )
+        }
+        "_rustcode/session/show" => {
+            responder.respond_with_result(crate::threads::visibility::show(parse_params(params)))
         }
         "_rustcode/permissions" => {
             let _request: permissions::PermissionsRequest = parse_params(params)?;

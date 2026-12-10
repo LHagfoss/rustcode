@@ -26,6 +26,7 @@ import {
   useMachines,
 } from "./machines";
 import { deliverPendingRevocations } from "./revokeEverywhere";
+import { PREF, readPref, writePref } from "./sidebarPrefs";
 import { connectionFor } from "./store";
 import { LOCAL_HOST } from "./threadKeys";
 import { isPrimaryWindow } from "./windowRole";
@@ -389,12 +390,18 @@ export async function exchangeWithPeers<C>(
   return latest;
 }
 
+function keepView(view: FleetView): void {
+  useFleet.setState({ host: view.host, entries: view.entries, syncedAt: Date.now() });
+  const self = view.host.hostId;
+  if (self && readPref<string>(PREF.selfHost, "") !== self) writePref(PREF.selfHost, self);
+}
+
 async function syncOnce(): Promise<void> {
   const local = connectionFor(LOCAL_HOST);
   let view = await ask(local, {});
   if (!view) return;
   if (!isPrimaryWindow()) {
-    useFleet.setState({ host: view.host, entries: view.entries, syncedAt: Date.now() });
+    keepView(view);
     return;
   }
   await deliverPendingRevocations();
@@ -427,7 +434,7 @@ async function syncOnce(): Promise<void> {
   const adopt = reconcileLocalName(useMachines.getState().local, view);
   if (adopt.kind === "adopt") setLocalIdentity({ displayName: adopt.name, nameUpdatedAt: adopt.updatedAt });
 
-  useFleet.setState({ host: view.host, entries: view.entries, syncedAt: Date.now() });
+  keepView(view);
 }
 
 // ---------------------------------------------------------------- when it runs

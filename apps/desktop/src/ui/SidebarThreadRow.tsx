@@ -26,8 +26,6 @@ import {
 import { registeredProjects } from "../state/projectBook";
 import { pullState } from "../state/pulls";
 import type { PendingSetup } from "../state/setup";
-import { hideThreadsHere } from "../state/sidebarHidden";
-import { PREF, usePref } from "../state/sidebarPrefs";
 import {
   type CompactMark,
   compactMark,
@@ -87,7 +85,6 @@ import {
   CornerUpLeft,
   Ellipsis,
   Eye,
-  EyeOff,
   FileDiff,
   FileText,
   FolderOpen,
@@ -130,6 +127,7 @@ import {
   surfaceCollisionPadding,
   Tooltip,
 } from "./primitives";
+import { ShowOnMenu } from "./ShowOnMenu";
 import {
   rowMarkTint,
   rowTitleTint,
@@ -181,7 +179,6 @@ export function ThreadMenuItems({
   const host = session.host ?? "";
   const rawId = splitThreadKey(session.id).id;
   const movingTo = useMovingMachine(session.id);
-  const hiddenHere = usePref<string[]>(PREF.hiddenThreads, NOT_HIDDEN)[0].includes(session.id);
   const threadRunning = useApp(
     (s) => isRunning(s.threads[session.id]) || statusOf(s, session.id) === "running",
   );
@@ -261,6 +258,7 @@ export function ThreadMenuItems({
               : []),
           ]}
         />
+        <ShowOnMenu threads={bulk} Menu={Menu} Item={Item} />
       </>
     );
   }
@@ -468,13 +466,7 @@ export function ThreadMenuItems({
         </Menu.Portal>
       </Menu.Sub>
       <Separator className={menuSeparator} />
-      <Item
-        className={menuItem}
-        onSelect={() => hideThreadsHere(bulk?.length ? bulk.map((x) => x.id) : [session.id], !hiddenHere)}
-      >
-        {hiddenHere ? <Eye size={13} /> : <EyeOff size={13} />}
-        {hiddenHere ? "Show on This Computer" : "Hide on This Computer"}
-      </Item>
+      <ShowOnMenu threads={[session]} Menu={Menu} Item={Item} />
       {remote && machineEntry?.state === "connected" && machineNameText && (
         <Item
           className={cx(menuItem, menuItemDanger)}
@@ -517,8 +509,6 @@ export function ThreadMenuItems({
     </>
   );
 }
-
-const NOT_HIDDEN: string[] = [];
 
 /** A row's element wherever it is drawn: the list, a project's group, the settled shelf. */
 function rowElement(id: string): HTMLElement | null {
