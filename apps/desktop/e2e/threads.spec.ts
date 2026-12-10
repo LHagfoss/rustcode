@@ -60,6 +60,26 @@ test("unsettles a settled thread back into the list", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("a folded shelf keeps the open thread's row", async ({ page }) => {
+  const shelf = sidebar(page).getByRole("button", { name: /^Settled/ });
+  await shelf.click();
+  await row(page, "Add a dark mode toggle").click();
+  await shelf.click();
+
+  await expect(shelf).toHaveAttribute("aria-expanded", "false");
+  const rows = sidebar(page).getByRole("region", { name: "Settled" }).locator("[data-sidebar-hover]");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Add a dark mode toggle");
+});
+
+test("Settings opens from the sidebar's foot and Back closes it", async ({ page }) => {
+  const aside = sidebar(page);
+  await aside.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
+  await aside.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(aside.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
+});
+
 test("pins a thread to the top of the list", async ({ page }) => {
   await row(page, "Bump the bun lockfile").click({ button: "right" });
   await page.getByRole("menuitemcheckbox", { name: "Pin" }).click();

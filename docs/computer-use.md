@@ -206,14 +206,19 @@ was allowed.
   On other Wayland desktops (GNOME, KDE, sway) and on a server without a
   desktop, Settings says why and the tools are not offered. No permissions
   to grant.
-- **On Hyprland, read-only plus ref actions.** `computer_windows` lists
-  Hyprland's windows (front to back: the workspaces on screen first, most
-  recently focused first) through its IPC socket, and `computer_screenshot`
-  captures one window through `ext-image-copy-capture-v1`, even when it is
-  covered or on another workspace, with no portal dialog. Snapshots and ref
-  actions work as below. Pixel clicks, scrolls, keys and typing without a ref
-  answer that pointer and keyboard input are not offered yet
-  ([#4629](https://github.com/LHagfoss/rustcode/issues/4629)).
+- **On Hyprland**, `computer_windows` lists Hyprland's windows (front to back:
+  the workspaces on screen first, most recently focused first) through its
+  IPC socket, and `computer_screenshot` captures one window through
+  `ext-image-copy-capture-v1`, even when it is covered or on another
+  workspace, with no portal dialog. Snapshots and ref actions work as below.
+  With `foreground: true`, clicks, scrolls, keys, typing and drags focus the
+  window (switching to its workspace) and go through
+  `zwlr_virtual_pointer_v1` and `zwp_virtual_keyboard_v1`; the pointer goes
+  back when the action is over. Input is refused while the screen is locked,
+  when another app's window covers the point, when a window moved since its
+  screenshot, and typing when another app takes the focus. This input has
+  not been tried on a real Hyprland desktop yet
+  ([#5047](https://github.com/LHagfoss/rustcode/issues/5047)).
 - **Apps are named by their executable**, such as `firefox`. GNOME Settings,
   KDE System Settings, Seahorse, KeePassXC, 1Password, Bitwarden and the
   polkit password prompt always ask.
@@ -229,7 +234,7 @@ was allowed.
   input to a background window that apps accept, so pixel clicks, scrolls,
   keys and typing without a ref answer with a message to pass
   `foreground: true`. That brings the window to the front (`_NET_ACTIVE_WINDOW`)
-  and sends the input through XTEST; a click or scroll puts the pointer back
+  and sends the input through XTEST (Hyprland's way is above); a click or scroll puts the pointer back
   where it was. Characters the keyboard map lacks are typed through a spare
   keycode mapped for the moment. `cmd` in a combo means Ctrl; `super` (or
   `win`) is the Super key.
@@ -334,7 +339,7 @@ machine asks for are not kept on the computer that took them.
    `computer_drag_end` drops (`drop: true`) or cancels it, without asking
    again. A cancel presses Escape and lets go back at the start. Until then
    other input is refused, and a drag nobody finishes is cancelled after 60
-   seconds or when the turn ends. Not on Hyprland yet.
+   seconds or when the turn ends.
 8. `computer_batch` runs up to 20 `steps` (click, type, key, scroll or wait)
    in one app in one call, so a form takes one model call instead of one per
    field. `pid`, `foreground`, `purpose` and `machine` are set once for all of

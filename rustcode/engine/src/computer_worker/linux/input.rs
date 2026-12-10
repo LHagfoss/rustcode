@@ -388,10 +388,15 @@ pub fn key(combo: &Combo) -> Result<(), String> {
     Typist::new(display()?)?.combo(combo)
 }
 
-pub fn type_text(text: &str) -> Result<(), String> {
+pub fn check_length(text: &str) -> Result<(), String> {
     if text.chars().count() > MAX_TEXT {
         return Err(format!("Type at most {MAX_TEXT} characters at a time"));
     }
+    Ok(())
+}
+
+pub fn type_text(text: &str) -> Result<(), String> {
+    check_length(text)?;
     let mut typist = Typist::new(display()?)?;
     for c in text.chars() {
         typist.tap(keysym(c))?;

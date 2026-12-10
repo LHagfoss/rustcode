@@ -21,6 +21,7 @@ const TEXT: &str = "org.a11y.atspi.Text";
 const EDITABLE: &str = "org.a11y.atspi.EditableText";
 const VALUE: &str = "org.a11y.atspi.Value";
 const SCREEN: u32 = 0;
+const WINDOW: u32 = 1;
 const ENABLED: u32 = 8;
 const FOCUSED: u32 = 12;
 const SENSITIVE: u32 = 24;
@@ -147,8 +148,12 @@ impl Node {
     }
 
     fn extents(&self) -> Option<Rect> {
+        self.extents_in(SCREEN)
+    }
+
+    fn extents_in(&self, origin: u32) -> Option<Rect> {
         let (x, y, width, height): (i32, i32, i32, i32) =
-            self.call(COMPONENT, "GetExtents", &(SCREEN,)).ok()?;
+            self.call(COMPONENT, "GetExtents", &(origin,)).ok()?;
         (width > 0 && height > 0).then_some(Rect {
             x,
             y,
@@ -572,6 +577,11 @@ impl Element {
 
     pub fn rect(&self) -> Option<Rect> {
         self.node.extents()
+    }
+
+    /// Its position measured from its window's corner.
+    pub fn rect_in_window(&self) -> Option<Rect> {
+        self.node.extents_in(WINDOW)
     }
 
     pub fn is_secure(&self) -> bool {

@@ -1,7 +1,6 @@
-// Reply Markdown, styled after MarkdownText.swift: body text, bold headings,
-// mono inline code on a quiet rounded fill, code blocks on the `code-bg` surface
-// with a Copy button and Xcode colours, tables and quotes on rounded-xs fills.
+// Reply Markdown, laid out after T3 Code's `ChatMarkdown` (MIT). The prose rules are in `markdown.css`.
 
+import { DropdownMenu } from "radix-ui";
 import {
   type ComponentProps,
   memo,
@@ -28,12 +27,12 @@ import { advance, newRevealState, type RevealState, rehypeReveal } from "../lib/
 import { hasShell } from "../lib/shell";
 import { toast, useApp } from "../state/store";
 import { CopyButton } from "./CopyButton";
-import { Check, Copy } from "./icons";
+import { Check, Copy, FileText } from "./icons";
 import { TextWrap } from "./iconsExtra";
 import { LinkChip } from "./LinkChip";
 import { MarkdownImage, MermaidBlock } from "./MarkdownMedia";
-import { INLINE_PAD, isAppLink, mentionChip, remarkThreadMentions } from "./MentionChips";
-import { copyText, cx, Pill, Tooltip } from "./primitives";
+import { isAppLink, mentionChip, remarkThreadMentions } from "./MentionChips";
+import { copyText, cx, MenuContent, menuItem, Tooltip } from "./primitives";
 
 export { CopyButton };
 
@@ -72,32 +71,34 @@ export function CodeBlock({ code, lang }: { code: string; lang?: string }) {
   const [wrapped, setWrapped] = useState(false);
   const wrap = canWrap && wrapped;
   return (
-    // The code surface is `code-bg`, the same one diffs, terminals and diagrams use, so a
-    // fenced block reads as code rather than as a lighter card in the prose.
-    <div className="overflow-hidden rounded-block bg-code-bg">
-      <div className="flex items-center justify-between border-border border-b py-1.5 pr-2 pl-4">
-        <span className="font-mono text-caption text-fg-muted">{lang || "code"}</span>
+    <div className="overflow-hidden rounded-md border border-border-strong bg-code-bg dark:border-transparent">
+      <div className="flex items-center justify-between gap-2 pt-1.5 pr-1.5 pl-3 select-none">
+        <span className="min-w-0 truncate font-mono text-caption text-fg/72">{lang || "code"}</span>
         <span className="flex items-center gap-0.5">
           {canWrap && (
-            <Pill
-              quiet={!wrapped}
-              size="sm"
-              aria-label="Wrap long lines"
-              aria-pressed={wrapped}
-              onClick={() => setWrapped(!wrapped)}
-            >
-              <TextWrap size={12} />
-              Wrap
-            </Pill>
+            <Tooltip label={wrapped ? "Disable line wrap" : "Wrap lines"}>
+              <button
+                type="button"
+                aria-label="Wrap long lines"
+                aria-pressed={wrapped}
+                onClick={() => setWrapped(!wrapped)}
+                className={cx(
+                  "inline-flex size-[22px] items-center justify-center rounded-md hover:bg-fill",
+                  wrapped ? "text-accent" : "text-fg-muted hover:text-fg",
+                )}
+              >
+                <TextWrap size={12} />
+              </button>
+            </Tooltip>
           )}
-          <CopyButton text={code} />
+          <CopyButton text={code} iconOnly />
         </span>
       </div>
       {html ? (
         <div
           data-wrap={wrap || undefined}
           className={cx(
-            "selectable overflow-x-auto px-4 py-3 font-mono text-callout leading-[20px] [&_pre]:m-0",
+            "selectable overflow-x-auto px-[0.9rem] py-[0.8rem] font-mono text-callout leading-snug [&_pre]:m-0",
             wrap && "[&_pre]:whitespace-pre-wrap [&_pre]:break-words",
           )}
           // Shiki escapes the code; the HTML holds only spans with colour variables.
@@ -108,7 +109,7 @@ export function CodeBlock({ code, lang }: { code: string; lang?: string }) {
         <pre
           data-wrap={wrap || undefined}
           className={cx(
-            "selectable m-0 overflow-x-auto px-4 py-3 font-mono text-callout leading-[20px]",
+            "selectable m-0 overflow-x-auto px-[0.9rem] py-[0.8rem] font-mono text-callout leading-snug",
             wrap && "whitespace-pre-wrap break-words",
           )}
         >
@@ -120,14 +121,14 @@ export function CodeBlock({ code, lang }: { code: string; lang?: string }) {
 }
 
 /**
- * A reply's table: columns of figures align right in tabular digits, and on hover
- * two small buttons copy it back as Markdown or as CSV for a spreadsheet. The
+ * A reply's table: columns of figures align right in tabular digits, and the
+ * button under it copies it back as Markdown or as CSV for a spreadsheet. The
  * columns are read from the rendered cells after each render, so a table still
  * streaming in re-aligns as rows arrive.
  */
 function MarkdownTable({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLTableElement>(null);
-  const [copied, setCopied] = useState<"md" | "csv" | null>(null);
+  const [copied, setCopied] = useState(false);
   useLayoutEffect(() => {
     const table = ref.current;
     if (!table) return;
@@ -140,36 +141,40 @@ function MarkdownTable({ children }: { children: ReactNode }) {
   });
   useEffect(() => {
     if (!copied) return;
-    const t = setTimeout(() => setCopied(null), 1500);
+    const t = setTimeout(() => setCopied(false), 1500);
     return () => clearTimeout(t);
   }, [copied]);
   const copy = (kind: "md" | "csv") => {
     const table = ref.current;
     if (!table) return;
     const plain = readTable(table);
-    void copyText(kind === "csv" ? toCsv(plain) : toMarkdown(plain)).then(() => setCopied(kind));
+    void copyText(kind === "csv" ? toCsv(plain) : toMarkdown(plain)).then(() => setCopied(true));
   };
-  const button = (kind: "md" | "csv", label: string) => (
-    <button
-      type="button"
-      aria-label={copied === kind ? "Copied" : `Copy as ${label}`}
-      onClick={() => copy(kind)}
-      className="inline-flex h-[22px] items-center gap-1 rounded-md px-1.5 text-caption text-fg-muted hover:bg-fill hover:text-fg"
-    >
-      {copied === kind ? <Check size={12} className="text-success" /> : <Copy size={12} />}
-      {label}
-    </button>
-  );
   return (
-    <div className="group/table relative">
-      <div className="overflow-x-auto rounded-block bg-fill-subtle py-1.5">
-        <table ref={ref} className="w-full border-collapse text-left">
-          {children}
-        </table>
+    <div>
+      <div className="overflow-x-auto">
+        <table ref={ref}>{children}</table>
       </div>
-      <div className="absolute top-1 right-1 flex gap-0.5 rounded-md bg-surface opacity-0 shadow-1 transition-opacity duration-100 group-hover/table:opacity-100 focus-within:opacity-100">
-        {button("md", "Markdown")}
-        {button("csv", "CSV")}
+      <div className="-mx-1 mt-0.5 flex justify-end select-none">
+        <DropdownMenu.Root modal={false}>
+          <DropdownMenu.Trigger asChild>
+            <button
+              type="button"
+              aria-label={copied ? "Copied" : "Copy table"}
+              className="inline-flex size-[22px] items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg"
+            >
+              {copied ? <Check size={12} className="text-success" /> : <Copy size={12} />}
+            </button>
+          </DropdownMenu.Trigger>
+          <MenuContent align="end">
+            <DropdownMenu.Item className={menuItem} onSelect={() => copy("md")}>
+              Copy as Markdown
+            </DropdownMenu.Item>
+            <DropdownMenu.Item className={menuItem} onSelect={() => copy("csv")}>
+              Copy as CSV
+            </DropdownMenu.Item>
+          </MenuContent>
+        </DropdownMenu.Root>
       </div>
     </div>
   );
@@ -260,13 +265,11 @@ const Formula = memo(function Formula({ tex, display }: { tex: string; display: 
   );
 });
 
-// Code and file references are inline code (`rounded-inline`), mentions a chip (ui/MentionChips.tsx);
-// they share the padding, in em units so it scales with the text around them.
-const PILL = `rounded-inline ${INLINE_PAD}`;
+const PILL = "rounded-inline px-[0.35em] py-[0.1em]";
 
 type AnchorProps = ComponentProps<"a">;
 
-/** A link whose words are the text's own: underlined in the accent, never a chip. */
+/** A link whose words are the text's own: drawn in the accent, never a chip. */
 function TextLink({ href, children }: AnchorProps) {
   return (
     <a
@@ -282,10 +285,7 @@ function TextLink({ href, children }: AnchorProps) {
         if (ref) openRef(ref);
         else openExternal(href);
       }}
-      className={cx(
-        "rounded-sm px-[0.15em] py-[0.25em] [box-decoration-break:clone]",
-        "cursor-pointer text-accent underline decoration-accent/60 underline-offset-[3px] hover:bg-accent/12 hover:decoration-current",
-      )}
+      className="rc-md-link cursor-pointer"
     >
       {href ? shortUrl(href, children) : children}
     </a>
@@ -317,61 +317,9 @@ function linkAsText({ href, children }: AnchorProps) {
 }
 
 const components: Components = {
-  // A heading takes more air above it than the blocks' own gap gives it, so it groups with
-  // the text it heads rather than floating between two paragraphs.
-  h1: ({ children }) => (
-    <h1 className="mt-5 font-semibold text-[26px] text-fg leading-[1.2] tracking-[-0.01em]">{children}</h1>
-  ),
-  h2: ({ children }) => (
-    <h2 className="mt-4 font-semibold text-[21px] text-fg leading-[1.25] tracking-[-0.005em]">{children}</h2>
-  ),
-  h3: ({ children }) => <h3 className="mt-3 font-semibold text-title2 text-fg leading-[1.3]">{children}</h3>,
-  h4: ({ children }) => <h4 className="mt-2 font-semibold text-title3 text-fg leading-[1.3]">{children}</h4>,
-  p: ({ children }) => <p className="leading-[1.625]">{children}</p>,
-  // 600, not the browser's 700: the app's heaviest weight is the semibold of titles.
-  strong: ({ children }) => <strong className="font-semibold text-fg">{children}</strong>,
-  // A nested list steps its marker (disc, circle, square) instead of only indenting.
-  ul: ({ children }) => (
-    <ul className="ml-[1.1em] list-disc space-y-1 marker:text-accent [&_ul]:list-[circle] [&_ul_ul]:list-[square]">
-      {children}
-    </ul>
-  ),
-  ol: ({ children }) => (
-    <ol className="ml-[1.4em] list-decimal space-y-1 tabular marker:font-medium marker:text-accent [&_ol]:list-[lower-alpha] [&_ol_ol]:list-[lower-roman]">
-      {children}
-    </ol>
-  ),
-  li: ({ children, className }) => {
-    // A task item's box is its marker: no disc beside it, and the box takes the marker's place
-    // in the gutter so its text lines up with the text of the items around it.
-    const task = typeof className === "string" && className.includes("task-list-item");
-    return (
-      <li
-        className={cx(
-          "pl-0.5 leading-[1.625] [&>ol]:mt-0.5 [&>ul]:mt-0.5",
-          task &&
-            "list-none [&>input]:-ml-[1.1em] [&>input]:mr-1.5 [&>input]:align-middle [&>input]:accent-accent",
-        )}
-      >
-        {children}
-      </li>
-    );
-  },
   a: linkInReply,
-  blockquote: ({ children }) => (
-    <blockquote className="relative rounded-md bg-fill-subtle py-2 pr-3 pl-[21px] text-fg/85 before:absolute before:top-2 before:bottom-2 before:left-2 before:w-[3px] before:rounded-full before:bg-accent/70">
-      {children}
-    </blockquote>
-  ),
-  hr: () => <hr className="my-1 border-border" />,
   img: ({ src, alt }) => <MarkdownImage src={typeof src === "string" ? src : undefined} alt={alt} />,
   table: ({ children }) => <MarkdownTable>{children}</MarkdownTable>,
-  // Rows inside the table's card are parted by a hairline, the way a card's rows are.
-  tr: ({ children }) => <tr className="border-b border-border/60 last:border-0">{children}</tr>,
-  th: ({ children }) => (
-    <th className="border-b border-border-strong px-2 py-1.5 font-semibold text-fg">{children}</th>
-  ),
-  td: ({ children }) => <td className="px-2 py-1.5 align-top text-pretty">{children}</td>,
   pre: ({ children }) => <>{children}</>,
   code: ({ className, children, node }: ComponentProps<"code"> & { node?: { position?: unknown } }) => {
     const text = String(children ?? "");
@@ -398,8 +346,6 @@ const components: Components = {
     const ref = parseInlineRef(text);
     if (ref)
       return (
-        // Inline like body `code` and the same size, so a file reference sits in the line the way
-        // code does: a <button> is an inline block, and its padding would raise the line around it.
         <Tooltip label={`Open ${ref.path}${ref.line ? ` at line ${ref.line}` : ""}`}>
           <span
             role="link"
@@ -411,11 +357,9 @@ const components: Components = {
               e.preventDefault();
               openRef(ref);
             }}
-            className={cx(
-              PILL,
-              "cursor-pointer bg-accent/10 font-mono text-[0.85em] text-accent outline-none [box-decoration-break:clone] hover:bg-accent/20 keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-focus/40",
-            )}
+            className="cursor-pointer rounded-inline text-accent outline-none hover:underline keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-focus/40"
           >
+            <FileText size="1em" aria-hidden className="mr-[0.2em] inline align-[-0.125em]" />
             {children}
           </span>
         </Tooltip>
@@ -434,7 +378,7 @@ const components: Components = {
           className={cx(
             PILL,
             // `clone` rounds every fragment of code that wraps onto a second line, not only its ends.
-            "cursor-pointer bg-code-inline/14 font-mono text-[0.85em] text-code-inline [box-decoration-break:clone] hover:bg-code-inline/20",
+            "cursor-pointer bg-code-inline/10 font-mono text-[0.85em] text-code-inline [box-decoration-break:clone] hover:bg-code-inline/15",
           )}
         >
           {children}
@@ -601,10 +545,8 @@ export const Markdown = memo(function Markdown({
   return (
     <div
       ref={root}
-      // Replies read at 14px on 24px (`leading-chat`) with 16px between blocks; the app's rows keep
-      // the body's 19px (docs/design.md › Type).
       className={cx(
-        "selectable flex flex-col gap-4 text-body leading-chat text-fg/95 break-words",
+        "rc-markdown selectable min-w-0 text-body leading-relaxed text-fg/90 wrap-anywhere",
         className,
       )}
     >

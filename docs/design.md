@@ -106,7 +106,7 @@ the accent marks state (on, selected, linked), it does not shout.
 |---|---|---|---|
 | xs | 6 | `rounded-xs` | kbd, inline code (on `bg-fill`), tiny badges, checkboxes |
 | sm | 8 | `rounded-sm` | 22px icon buttons inside rows, branch chips, small inputs |
-| md | 10 | `rounded-md` | Icon buttons, fields, list rows, inputs |
+| md | 10 | `rounded-md` | Icon buttons, fields, list rows, inputs, a reply's code blocks |
 | lg | 12 | `rounded-lg` | Cards (tool output, error card), settings rows, menu items, pictures in replies |
 | xl | 16 | `rounded-xl` | Settings group cards, menus, popovers, dialogs, the command palette, large panels, tooltips and hover cards |
 | 2xl | 20 | `rounded-2xl` | The settings panel, toasts |
@@ -119,10 +119,10 @@ one of the steps above, so a theme's radius still scales it:
 
 | Role | Step (default px) | Tailwind | Used by |
 |---|---|---|---|
-| inline | xs − 2 (4) | `rounded-inline` | Inline code and file references in a reply, keycaps |
+| inline | xs − 2 (4) | `rounded-inline` | Inline code in a reply, keycaps |
 | chip | sm (8) | `rounded-chip` | Compact controls H20–28: footer actions, tool rows' hover fill, thread chips |
 | row | lg (12) | `rounded-row` | Standard controls H32–40 and single-line rows |
-| block | xl (16) | `rounded-block` | Code blocks, diffs, tool output bodies, tables, file and preview cards |
+| block | xl (16) | `rounded-block` | Diffs, tool output bodies, file and preview cards, a sent message |
 | bubble | 2xl (20) | `rounded-bubble` | Independent cards, a queued message |
 | panel | 3xl (26) | `rounded-panel` | The composer, dialogs, panels |
 
@@ -406,8 +406,8 @@ Larger (one more again, captions too); `:root[data-text-size]` swaps the
 `--text-*` variables, so every `text-*` class follows. Sizes below are Default /
 Large / Larger. Replies read at `text-body` on a 1.625 line height
 (`leading-relaxed`, set on the reply's own scope so the app's rows keep
-theirs), in `fg` at 90%, with headings at 26/21/18/16 (`h1`–`h4`) in
-semibold, a step bigger than the body so a long reply scans by its headings:
+theirs), in `fg` at 90%, with headings at 20/18/16/14 (`h1`–`h4`) in
+semibold:
 
 | Class | Size / line (Default · Large · Larger) | Use |
 |---|---|---|
@@ -418,14 +418,13 @@ semibold, a step bigger than the body so a long reply scans by its headings:
 | `text-title3` | 16/21 · 17/22 · 18/23 | Card titles |
 | `text-title2` | 18/23 · 19/24 · 20/25 | Onboarding, a document's headings |
 | `text-title` | 23/29 · 24/30 · 25/31 | Empty-state heading |
-| `text-[26px]`, `text-[21px]` | 26/31, 21/26 | A reply's `h1`, `h2` (`Markdown.tsx`) |
 
 The chat reads on two named line heights that follow the text size:
 `leading-chat` (body + 10px, 24px at Default) for replies and sent messages,
 and `leading-chat-sub` (callout + 7px, 20px) for a row's secondary line. Its
 rhythm is tight, then airy (`ui/transcriptHeight.ts`): the steps of the work
 (tool rows, thoughts, groups) sit 4px apart, 8px under an opened `Worked for …`,
-other items of a turn 12px apart, a reply's blocks 16px apart, the footer 16px
+other items of a turn 12px apart, a reply's blocks 10px apart, the footer 16px
 under the answer and turns 28px apart. A sent message is `p-3` on
 `rounded-block`, at most 80% of the lane. A tool row is its 16px icon, the
 title, a 2px dot and a `text-callout` summary in `fg-faint`, on one line; a
@@ -794,15 +793,15 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   stays an error card over the composer. No banners.
 - **Title row:** the window's title row is one row (48px on macOS, 36px elsewhere) with no brand in it:
   the traffic lights (`trafficLightPosition` x 27, y 34, centred on the row) and the
-  sidebar's toggle with **Settings** beside it (the same two buttons, in the same place, whether the sidebar is open or hidden; Settings shows a small amber dot while a paired machine is not connected); on macOS the sidebar's row sits 8px down, the main panel's top margin, so it shares the main column's header's
+  sidebar's toggle. **Settings** is the gear at the sidebar's foot, with Pull requests and Usage beside it as T3 Code has them (`ui/SidebarFooter.tsx`), and one Back row while Settings is open; the gear joins the toggle while the sidebar is hidden, and shows a small amber dot while a paired machine is not connected. On macOS the sidebar's row sits 8px down, the main panel's top margin, so it shares the main column's header's
   height and line (`ui/Titlebar.tsx`). The app's name and version live in
   Settings › About.
 - **Sidebar sections:** one Threads list, always open, under Pinned when
   anything is pinned, then the Snoozed and Settled shelves at the foot, each a one-line header with
   its count and a chevron that folds it. Pinned and Threads carry no heading. Every shelf folds on its own and the choice is kept per shelf
   (`rustcode.sidebar.<shelf>Open`; Snoozed and Settled shut by default); a shut
-  shelf still shows its count and the dot for a thread that needs you or
-  works. Threads leads with the threads whose turn runs and the threads
+  shelf still shows its count, the dot for a thread that needs you or
+  works, and the open thread's own row. A shelf opens and shuts at once, with no unfold. Threads leads with the threads whose turn runs and the threads
   waiting on work they handed out, the one the user last sent work to first,
   then the threads that have an approval or a question open, longest wait
   first, and then the rest, the one that last came back to the user first with
@@ -1555,22 +1554,16 @@ a raw element. `?catalog` in a dev build shows them all on one page.
 - **Error card:** `rounded-lg bg-surface px-4 py-3`, the icon in `danger`
   (or `warning` for notices), text `text-fg-muted`, actions at the right
   as secondary pills. No coloured border or tinted background.
-- **Markdown in a reply** (`ui/Markdown.tsx`): 14px at 1.625 in `fg` at 90%,
-  the blocks in one column with a 10px gap and no block margins of their own.
-  A heading takes one more step above it than the gap gives it (h1/h2 12px,
-  h3 8px, h4 6px) so it groups with the text it heads; bold is semibold 600,
-  never the browser's 700. A fenced block is one `rounded-lg bg-code-bg`
-  surface — the one the terminal and a reply's own diagrams use, so two fences
-  in one reply do not read as two materials — with a `text-caption
-  text-fg-muted` language in its head, a Copy pill, and the code in
-  `font-mono text-callout leading-[18px]`, scrolling sideways rather than
-  wrapping. Inline code is `rounded-sm bg-fill` at 0.85em; a task item's
-  checkbox is its marker (no bullet beside it, the box in the marker's place);
-  nested lists step their marker (disc, circle, square; decimal, letters,
-  roman) rather than only indenting; a table sits on its own `bg-fill-subtle`
-  card with a hairline under every row but the last; a quote is that same card
-  with a 3px bar in the gutter. Pictures, `hr`, links and formulas follow the
-  radius and token rules above.
+- **Markdown in a reply** (`ui/Markdown.tsx`, `markdown.css`): laid out after
+  T3 Code's `ChatMarkdown`. 14px at 1.625 in `fg` at 90%, blocks 10px apart;
+  headings 20/18/16/14 in semibold with 20px above and 8px below; bold 700;
+  list markers in the text's own colour. Links are the accent with no
+  underline (dots on hover), and a file reference is such a link with its icon.
+  Inline code is a 10% fill at 0.85em. A fenced block is `rounded-md
+  bg-code-bg` (a hairline in the light theme only) with its language and icon
+  buttons over the code and no rule between. A table has hairlines and no card,
+  with its copy menu under it; a quote is a 2px bar. A task item's checkbox is
+  its marker.
 
 ## Do / Don't
 
