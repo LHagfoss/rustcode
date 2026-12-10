@@ -449,21 +449,17 @@ Part of [docs/desktop.md](../desktop.md).
   reached then and one notification at most (`snoozed` in the store;
   `state/store.ts` `wakeSnoozed`, `state/sidebarRows.ts` `placeThread`).
   Needs you counts distinct threads in the active filter; its inbox opens all
-  projects. Approval and question rows keep their sort position. Detailed thread
-  rows are two lines (`docs/design.md` › Sidebar rows): the title with the state
-  and its time, then the branch, worktree or folder cut in the middle (else the
-  computer), delegates, the pull request and the model.
-  *Sidebar rows: Compact*, the default (Settings › Appearance, or
-  ⌘K *Sidebar: Compact rows*; `rustcode.sidebar.density`), draws each thread on
-  one 32px line instead: the project's mark with a status dot on its corner
-  (needs you, working, failed, finished unseen; `compactMark`), the title in
-  muted text (the open thread's at full strength) and its age in faint text.
+  projects. Approval and question rows keep their sort position. Thread rows are
+  T3 Code-style cards (`docs/design.md` › Sidebar rows): the project with the state or time, the
+  title, then the computer, delegates, the pull request and the harness.
+  *Sidebar rows: Compact* (Settings › Appearance, or ⌘K *Sidebar: Compact rows*;
+  `rustcode.sidebar.rows`) draws each thread on one 36px line instead: the project's mark, the
+  title and its state or age.
   A thread parked on background work reads **Waiting**, including before you open it.
-  The computer, branch, agent and model appear on the hover card and in Thread
-  info, so about twice as many threads fit. The sidebar opens 288px wide. Renaming edits the title in place, at the row's height. A turn that ended while you looked elsewhere keeps its row at
+  The branch, agent and model appear on the hover card and in Thread info. The sidebar opens 288px wide. Renaming edits the title in place, at the row's height. A turn that ended while you looked elsewhere keeps its row at
   full strength until you open the thread (`finished`/`failed` in the store;
-  *Mark Unread* in the menu brings it back). Hovering swaps the state for Pin,
-  Settle (or Unsettle) and the menu, in the same place, on a 24px target each.
+  *Mark Unread* in the menu brings it back). Hovering swaps the state for Snooze and
+  Settle (or Unsettle), in the same place; the rest is in the row's right-click menu.
   Dragging a row slides the others aside to show where it lands, and the list
   scrolls near its edges.
   ↑ ↓ move through the rows without opening them, ⏎ opens the
@@ -495,8 +491,8 @@ Part of [docs/desktop.md](../desktop.md).
   and in the same place with the sidebar hidden (docs/design.md › Title row); it used to sit over Add project and New
   thread buttons and above a foot row of Settings, Pull requests and Usage, all
   gone so the thread list takes the rest of the column; the header's cluster
-  holds Show sidebar and Settings while the sidebar is hidden, where the title row's pair stood. There is no search or
-  filter in the sidebar: ⌘K finds threads (by title, project, branch, pull
+  holds Show sidebar and Settings while the sidebar is hidden, where the title row's pair stood. The sidebar's search field
+  narrows the list in place; ⌘K finds threads too (by title, project, branch, pull
   request and what was said) and holds those five as New thread, Add project
   folder, Open Settings, Open Git and Open Usage, with their shortcuts, and
   the view options. Snoozed and Settled are the shelves at the foot of the
