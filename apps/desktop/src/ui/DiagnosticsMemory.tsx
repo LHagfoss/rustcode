@@ -25,10 +25,8 @@ export function MemoryGroups() {
       <Group
         title="RustCode"
         hint="Activity Monitor can list harnesses and everything they start under RustCode. These rows are RustCode's own processes."
+        action={totals.own > 0 && <Amount bytes={totals.own} strong />}
       >
-        <Row title="Total">
-          <Amount bytes={totals.own} strong />
-        </Row>
         {app && (
           <Row title="App">
             <Amount bytes={app.appBytes} />
@@ -49,28 +47,24 @@ export function MemoryGroups() {
       <Group
         title="Running harnesses"
         hint="Each harness with every process it started: tools, MCP servers and apps opened from the thread. Memory that processes share counts in each."
+        action={totals.harnesses > 0 && <Amount bytes={totals.harnesses} strong />}
       >
         {error ? (
           <Row title="Harness memory could not be read" subtitle={error} />
         ) : harnesses.length ? (
-          <>
-            <Row title="Total">
-              <Amount bytes={totals.harnesses} strong />
-            </Row>
-            {harnesses.map((harness) => {
-              const name = harnessList?.find((h) => h.id === harness.harness)?.name ?? harness.harness;
-              const title = sessions.find((s) => s.id === harness.thread)?.title;
-              return (
-                <Row
-                  key={harness.pid}
-                  title={title ?? name}
-                  subtitle={[title && name, describeProcesses(harness.processes)].filter(Boolean).join(" · ")}
-                >
-                  <Amount bytes={harness.bytes} />
-                </Row>
-              );
-            })}
-          </>
+          harnesses.map((harness) => {
+            const name = harnessList?.find((h) => h.id === harness.harness)?.name ?? harness.harness;
+            const title = sessions.find((s) => s.id === harness.thread)?.title;
+            return (
+              <Row
+                key={harness.pid}
+                title={title ?? name}
+                subtitle={[title && name, describeProcesses(harness.processes)].filter(Boolean).join(" · ")}
+              >
+                <Amount bytes={harness.bytes} />
+              </Row>
+            );
+          })
         ) : (
           <Row title={engine ? "No harness is running" : "Reading memory…"} />
         )}
