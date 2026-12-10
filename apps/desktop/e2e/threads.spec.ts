@@ -13,17 +13,13 @@ function row(page: Page, title: string) {
   return sidebar(page).locator("[data-sidebar-hover]").filter({ hasText: title });
 }
 
-/** The row's actions button shows only while the row is hovered, so hover until it is there. */
 async function startRename(page: Page, title: string) {
   const target = row(page, title);
-  await expect(async () => {
-    await target.hover();
-    await target.getByRole("button", { name: /^Actions for/ }).click({ timeout: 1_000 });
-  }).toPass();
+  await target.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Rename…" }).click();
 }
 
-test("renames a thread in place from its actions menu", async ({ page }) => {
+test("renames a thread in place from its menu", async ({ page }) => {
   await startRename(page, "Bump the bun lockfile");
 
   const title = sidebar(page).getByLabel("Thread title");
@@ -74,10 +70,7 @@ test("pins a thread to the top of the list", async ({ page }) => {
 
 async function rowAction(page: Page, title: string, item: string, submenu?: string) {
   const target = row(page, title);
-  await expect(async () => {
-    await target.hover();
-    await target.getByRole("button", { name: /^Actions for/ }).click({ timeout: 1_000 });
-  }).toPass();
+  await target.click({ button: "right" });
   if (submenu) await page.getByRole("menuitem", { name: submenu }).hover();
   await page
     .getByRole("menuitem", { name: item })
@@ -108,7 +101,7 @@ test("marks a thread for review", async ({ page }) => {
   await rowAction(page, "Draft the release notes", "Mark for Review", "More");
 
   await expect(
-    sidebar(page).getByRole("button", { name: /^Draft the release notes It waits for your review/ }),
+    sidebar(page).getByRole("button", { name: /^Draft the release notes, It waits for your review/ }),
   ).toBeVisible();
 });
 
@@ -116,7 +109,9 @@ test("marks a thread unread", async ({ page }) => {
   await rowAction(page, "Fix the flaky CI job", "Mark Unread");
 
   await expect(
-    sidebar(page).getByRole("button", { name: /^Fix the flaky CI job It finished while you were elsewhere/ }),
+    sidebar(page).getByRole("button", {
+      name: /^Fix the flaky CI job, It finished while you were elsewhere/,
+    }),
   ).toBeVisible();
 });
 

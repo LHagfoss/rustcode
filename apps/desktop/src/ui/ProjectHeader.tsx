@@ -1,7 +1,8 @@
 // Shared controls for project folders and sidebar row actions.
 import { ContextMenu } from "radix-ui";
 import type { HiddenKind } from "../state/sidebarRows";
-import { ChevronDown, Eye, EyeOff, Folder, FolderOpen, SquarePen } from "./icons";
+import { ChevronDown, Eye, EyeOff, Plus } from "./icons";
+import { ProjectMark } from "./ProjectMark";
 import { ContextMenuSurface, cx, menuItem, Tooltip } from "./primitives";
 import { RollingNumber } from "./RollingNumber";
 import { SIDEBAR_MARK_COLUMN, SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
@@ -58,10 +59,9 @@ export function HiddenDot({ kind }: { kind?: HiddenKind }) {
 }
 
 /**
- * A project's folder: the folder and its name, a dot for
+ * A project's folder: its mark and its name, a dot for
  * what it hides and its count only while folded, the chevron at the end, and
- * a new-thread button on hover just before the chevron, never over it, so the chevron always folds. It reads as its section's own labels do: the same 32px, the same
- * quiet 14px type, so a list of projects is one quiet column of headings.
+ * a new-thread button on hover just before the chevron, never over it, so the chevron always folds. Its threads' titles start under its name.
  */
 export function ProjectHeader({
   label,
@@ -92,7 +92,7 @@ export function ProjectHeader({
   const header = (
     <div
       className={cx(
-        "group/p relative flex h-[34px] items-center",
+        "group/p relative flex h-8 items-center",
         SIDEBAR_ROW_RADIUS,
         !dragging && !(!open && containsCurrent) && "hover:bg-fill",
       )}
@@ -106,17 +106,13 @@ export function ProjectHeader({
         aria-expanded={open}
         aria-description={!open && containsCurrent ? "Contains the open thread" : undefined}
         className={cx(
-          "flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left font-semibold text-callout text-fg",
+          "flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left font-medium text-body text-fg/90",
           SIDEBAR_ROW_RADIUS,
           "active:bg-fill-strong active:glass-filter",
         )}
       >
         <span className={SIDEBAR_MARK_COLUMN}>
-          {open ? (
-            <FolderOpen size={14} className="shrink-0 text-fg-muted" />
-          ) : (
-            <Folder size={14} className="shrink-0 text-fg-muted" />
-          )}
+          <ProjectMark name={label} size={14} radius="rounded-inline" />
         </span>
         <span className="min-w-0 flex-1 truncate">{label}</span>
         {!open && (
@@ -141,7 +137,7 @@ export function ProjectHeader({
       {onNew && (
         <span className="absolute right-7 hidden group-hover/p:flex group-focus-within/p:flex">
           <RowAction label={`New thread in ${label}`} onClick={onNew}>
-            <SquarePen size={12} />
+            <Plus size={14} />
           </RowAction>
         </span>
       )}

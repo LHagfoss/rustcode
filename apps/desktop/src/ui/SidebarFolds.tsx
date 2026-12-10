@@ -2,11 +2,11 @@ import { type ReactNode, useLayoutEffect, useMemo, useRef } from "react";
 import type { SessionSummary } from "../acp/types";
 import { type BranchRow, branchRails } from "../state/branches";
 import type { HiddenKind } from "../state/sidebarRows";
-import { ChevronDown, ChevronRight, ChevronUp } from "./icons";
+import { ChevronDown, ChevronUp } from "./icons";
 import { HiddenDot } from "./ProjectHeader";
 import { cx } from "./primitives";
 import { RollingNumber } from "./RollingNumber";
-import { SIDEBAR_MARK_COLUMN, SIDEBAR_SECTION_LABEL } from "./sidebarRowStyle";
+import { SIDEBAR_SECTION_LABEL } from "./sidebarRowStyle";
 
 /** The most forks and side chats drawn under one thread's row. */
 export const MAX_BRANCH_ROWS = 6;
@@ -50,21 +50,18 @@ export function ShelfHeader({
       onClick={onToggle}
       aria-expanded={open}
       className={cx(
-        "group/h flex h-[34px] w-full items-center gap-2 px-2 rounded-lg text-left hover:bg-fill-subtle hover:text-fg",
+        "group/h flex h-8 w-full items-center gap-2 px-2 rounded-sm text-left hover:bg-fill-subtle hover:text-fg",
         open && SHELF_STUCK_TOP,
         SIDEBAR_SECTION_LABEL,
       )}
     >
-      <span className={cx(SIDEBAR_MARK_COLUMN, "text-fg-faint")}>
-        <ChevronRight
-          size={12}
-          strokeWidth={2.5}
-          className={cx("transition-transform duration-200 ease-snappy", open && "rotate-90")}
-        />
-      </span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
       <HiddenDot kind={open ? undefined : hidden} />
-      <RollingNumber value={count} className="shrink-0 font-normal text-fg-faint" />
+      <RollingNumber value={count} className="shrink-0 font-normal" />
+      <ChevronDown
+        size={12}
+        className={cx("shrink-0 transition-transform duration-200 ease-snappy", !open && "-rotate-90")}
+      />
     </button>
   );
 }
@@ -179,96 +176,61 @@ export function ShelfMore({
   );
 }
 
-/**
- * The forks and side chats under a row, each indented by how deep it is, then "+N more" to list
- * the rest and "Show fewer" to fold them back to the newest few.
- */
-/**
- * How far each level of nested rows steps in, and where its rail runs: under the middle of the
- * parent's 20px mark column, which a row's 8px inset starts. Each elbow ends just before the
- * child's mark, so the line reads as hanging from one status circle into the next.
- */
-const BRANCH_INDENT = 24;
-const RAIL_X = 18;
-const ELBOW_END = BRANCH_INDENT + 12;
-/** A row's height per density, and half a status circle with a pixel of air below it. */
-const ROW_HEIGHT = { compact: 34, detailed: 54 };
-const MARK_BELOW_MIDDLE = 8;
-/**
- * The rail's colour, mixed solid against the sidebar rather than faded with opacity: the elbow
- * runs into the row to meet its status circle, and a see-through line showed the row's selected
- * or hovered fill through it.
- */
-const RAIL_TONE = {
-  active: "text-[color-mix(in_srgb,var(--color-accent)_75%,var(--color-sidebar))]",
-  idle: "text-[color-mix(in_srgb,var(--color-fg)_30%,var(--color-sidebar))]",
-};
-
+/** How far each level of nested rows steps in, and where its rail runs: T3 Code's outline rows. */
+const BRANCH_INDENT = 20;
+const RAIL_X = 12;
+const ELBOW_WIDTH = 8;
+/** From a row's top to the middle of its title line, where its elbow meets it. */
+const TITLE_MIDDLE = 18;
 /** The gap between rows: each row's lines reach up across it, so a rail is one unbroken line. */
-const ROW_GAP = 2;
-/** From a row's top to the middle of its first line, where its elbow meets it. */
-const FIRST_LINE_MIDDLE = { compact: 17, detailed: 18 };
+const ROW_GAP = 1;
 
 /**
- * One nested row's tree lines: the rails of the levels that go on below it, and its own elbow
- * into the middle of its first line, drawn over the row's fill.
+ * One nested row's tree lines: the rails of the levels that go on below it, and its own elbow into
+ * the middle of its title line. One opacity group, so the two never add up where they meet.
  */
-function BranchRail({
-  depth,
-  continues,
-  compact,
-  active,
-  first,
-}: {
-  depth: number;
-  /** Right under its parent: its line reaches up to the parent's circle, not just its row's edge. */
-  first: boolean;
-  continues: boolean[];
-  compact: boolean;
-  active: boolean;
-}) {
-  const middle = (compact ? FIRST_LINE_MIDDLE.compact : FIRST_LINE_MIDDLE.detailed) + ROW_GAP;
-  const density = compact ? "compact" : "detailed";
-  const reach = first ? ROW_HEIGHT[density] - FIRST_LINE_MIDDLE[density] - MARK_BELOW_MIDDLE : 0;
-  const top = middle + reach;
+function BranchRail({ depth, continues, active }: { depth: number; continues: boolean[]; active: boolean }) {
   const own = depth - 1;
   return (
     <span
       aria-hidden
       className={cx(
-        "pointer-events-none absolute inset-y-0 left-0 z-1",
-        active ? RAIL_TONE.active : RAIL_TONE.idle,
+        "pointer-events-none absolute bottom-0 left-0 z-1 text-fg",
+        active ? "opacity-40" : "opacity-20",
       )}
-      style={{ top: -ROW_GAP - reach, width: own * BRANCH_INDENT + ELBOW_END }}
+      style={{ top: -ROW_GAP, width: own * BRANCH_INDENT + RAIL_X + ELBOW_WIDTH }}
     >
       {continues.map(
         (on, level) =>
           on && (
             <span
               key={level}
-              className="absolute bottom-0 w-px bg-current"
-              style={{ left: level * BRANCH_INDENT + RAIL_X, top: level < own ? reach : 0 }}
+              className="absolute inset-y-0 w-px bg-current"
+              style={{ left: level * BRANCH_INDENT + RAIL_X }}
             />
           ),
       )}
       <span
-        className="absolute top-0 rounded-bl-sm border-b border-l border-current"
+        className="absolute top-0 rounded-bl-sm border-current border-b border-l"
         style={{
           left: own * BRANCH_INDENT + RAIL_X,
-          width: ELBOW_END - RAIL_X,
-          height: top + 1,
+          width: ELBOW_WIDTH,
+          height: TITLE_MIDDLE + ROW_GAP,
         }}
       />
     </span>
   );
 }
 
+/**
+ * The forks, side chats and delegates under a row, each indented by how deep it is, then "+N more"
+ * to list the rest and "Show fewer" to fold them back to the newest few.
+ */
 export function BranchRows({
   under,
   render,
   onMore,
   onLess,
-  compact = false,
   activeId,
   parentId,
 }: {
@@ -276,8 +238,6 @@ export function BranchRows({
   render: (session: SessionSummary) => ReactNode;
   onMore: () => void;
   onLess: () => void;
-  /** The rows are one line high, so each elbow meets a shorter first line. */
-  compact?: boolean;
   /** The open thread: the lines take the accent while it is the parent or one of these rows. */
   activeId?: string;
   parentId?: string;
@@ -291,13 +251,7 @@ export function BranchRows({
     <>
       {under.rows.map(({ session, depth }, i) => (
         <div key={session.id} className="relative" style={{ paddingLeft: depth * BRANCH_INDENT }}>
-          <BranchRail
-            depth={depth}
-            continues={rails[i] ?? []}
-            compact={compact}
-            active={active}
-            first={i === 0 || (under.rows[i - 1]?.depth ?? 0) < depth}
-          />
+          <BranchRail depth={depth} continues={rails[i] ?? []} active={active} />
           {render(session)}
         </div>
       ))}

@@ -9,7 +9,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { projectName, type SessionSummary } from "../acp/types";
+import type { SessionSummary } from "../acp/types";
 import type { ThreadStatus } from "../acp/v2";
 import { isImeEvent } from "../lib/ime";
 import { listCommandFor } from "../lib/keys";
@@ -73,10 +73,10 @@ import {
   rangeRows,
   rowIdOf,
   rowKeyAction,
+  rowVariant,
   type SectionId,
   type ShelfId,
   type SidebarLayout,
-  sectionLabelled,
   sectionsOf,
   shelfKey,
   shelfOpen,
@@ -120,12 +120,13 @@ import { NeedsYouRow } from "./NeedsYouRow";
 import { ProjectHeader } from "./ProjectHeader";
 import { Cluster, ClusterButton, cx, Pill, Skeleton, Tooltip } from "./primitives";
 import { BranchRows, MAX_BRANCH_ROWS, SHELF_FIRST, SHELF_STEP, ShelfHeader, ShelfMore } from "./SidebarFolds";
+import { ROW_HEIGHT } from "./SidebarRowLayout";
 import { SidebarRowMotion } from "./SidebarRowMotion";
+import { SidebarSearch, useSidebarSearch } from "./SidebarSearch";
 import { SidebarSelection } from "./SidebarSelection";
-import { PendingRow, ROW_HEIGHT, ThreadRow } from "./SidebarThreadRow";
-import { SidebarToolbar, ThreadSectionLabel } from "./SidebarToolbar";
+import { PendingRow, ThreadRow } from "./SidebarThreadRow";
+import { SidebarToolbar } from "./SidebarToolbar";
 import { type DragHome, useThreadDrag } from "./sidebarDrag";
-import { SIDEBAR_RULE } from "./sidebarRowStyle";
 import { LIGHTS_INSET, TitlebarRow } from "./Titlebar";
 import { UpdateRow } from "./UpdateRow";
 
@@ -350,13 +351,9 @@ export function Sidebar() {
       ),
     [sessions, onlyProject, projectCwd, hiddenThreads, hiddenFolders, showHidden],
   );
-  const spread = useMemo(
-    () =>
-      listSpread(
-        filtered.map((s) => ({ project: projectName(s.worktree?.repo || s.cwd || ""), host: s.host })),
-      ),
-    [filtered],
-  );
+  const search = useSidebarSearch(filtered);
+  const searched = search.results;
+  const spread = useMemo(() => listSpread(filtered), [filtered]);
   const filteredIds = useMemo(() => filtered.map((s) => s.id), [filtered]);
   const filteredIdsSet = useMemo(() => new Set(filteredIds), [filteredIds]);
   const waitingMap = useWaitingMap(filteredIds);
@@ -604,10 +601,8 @@ export function Sidebar() {
   useEffect(() => rememberSidebarOrder(seenOrder), [seenOrder]);
 
   const settledSection = sections.find((g) => g.id === "settled");
-  // The first shelf starts the foot of the list; Pinned and Threads name themselves (`sectionLabelled`).
+  // The first shelf starts the foot of the list.
   const firstShelf = sections.find((g) => isShelf(g.id, layoutMode))?.id;
-  const shownIds = sections.map((g) => g.id);
-  const labelled = (id: SectionId) => id === "threads" || sectionLabelled(id, shownIds, layoutMode);
   // The open delegate's parent may have been settled: the shelf opens for it and its slice of the
   // shelf grows to hold the row, so the row it hangs under is reachable rather than out of sight.
   const settledAt = settledSection
@@ -692,7 +687,7 @@ export function Sidebar() {
   const drag = useThreadDrag({
     list,
     homeOf: (id) => homes.get(id),
-    enabled: true,
+    enabled: !searched,
     drop: (home, id, index) =>
       setSectionOrder(home.key, reorder(layout[home.key] ?? [], home.ids, id, index)),
     dropInto: (id, key) => {
@@ -805,6 +800,7 @@ export function Sidebar() {
   // (state/sidebarRows.ts).
   const { working: workingOpen, snoozed: snoozedOpen, settled: settledShelfOpen } = shelfIsOpen;
   const order = useMemo<OrderSection[]>(() => {
+    if (searched) return [{ id: "search", rows: searched.map((s) => ({ id: s.id })) }];
     const shelfShut: Record<ShelfId, boolean> = {
       working: !workingOpen,
       snoozed: !snoozedOpen,
@@ -836,7 +832,17 @@ export function Sidebar() {
             limit: section.id === "settled" ? settledLimit : undefined,
           },
     );
-  }, [branchesUnder, folded, sections, settledLimit, workingOpen, snoozedOpen, settledShelfOpen, layoutMode]);
+  }, [
+    searched,
+    branchesUnder,
+    folded,
+    sections,
+    settledLimit,
+    workingOpen,
+    snoozedOpen,
+    settledShelfOpen,
+    layoutMode,
+  ]);
   const orderIds = useMemo(() => visibleRows(order), [order]);
 
   // The row the keyboard is on: where it was left, else the open thread, else the first row. A
@@ -1043,7 +1049,7 @@ export function Sidebar() {
     window.addEventListener("pointerup", up);
   };
 
-  const rowFor = (s: SessionSummary, hint = true, nested = false, inProject = false) => (
+  const rowFor = (s: SessionSummary, place: { nested?: boolean; inProject?: boolean; shelved?: boolean }) => (
     <ThreadRow
       session={s}
       selected={!pageOpen && s.id === selectedId}
@@ -1054,7 +1060,7 @@ export function Sidebar() {
       dragging={drag.draggedId === s.id}
       pull={pullOf(s)}
       now={now}
-      from={hint ? origins.get(s.id) : undefined}
+      from={place.nested ? undefined : origins.get(s.id)}
       agents={stacks.get(s.id)}
       navActive={s.id === currentId}
       picked={picked.has(s.id)}
@@ -1063,13 +1069,13 @@ export function Sidebar() {
       settleKey={settleKey}
       onClearSelection={clearSelection}
       compact={compact}
-      nested={nested}
-      oneProject={inProject || spread.oneProject}
+      variant={rowVariant({ nested: false, inProject: false, shelved: false, ...place, compact })}
+      dim={place.shelved}
       oneMachine={spread.oneMachine}
     />
   );
-  const rows = (items: SessionSummary[], inProject = false) => (
-    <div className="flex flex-col gap-0.5">
+  const rows = (items: SessionSummary[], place: { inProject?: boolean; shelved?: boolean } = {}) => (
+    <div className="flex flex-col gap-px">
       {items.map((s) => (
         <Fragment key={s.id}>
           {pendingById[s.id] ? (
@@ -1078,15 +1084,15 @@ export function Sidebar() {
               selected={!pageOpen && !selectedId && pending?.id === s.id}
               navActive={s.id === currentId}
               compact={compact}
+              variant={rowVariant({ nested: false, inProject: false, shelved: false, ...place, compact })}
             />
           ) : (
-            rowFor(s, true, false, inProject)
+            rowFor(s, place)
           )}
-          {!!childrenByParent[s.id]?.length && (
+          {!search.results && !!childrenByParent[s.id]?.length && (
             <BranchRows
               under={branchesUnder(s.id)}
-              render={(kid) => rowFor(kid, false, true, inProject)}
-              compact={compact}
+              render={(kid) => rowFor(kid, { nested: true })}
               activeId={pageOpen ? undefined : (selectedId ?? undefined)}
               parentId={s.id}
               onMore={() => setAllBranches((prev) => new Set(prev).add(s.id))}
@@ -1167,6 +1173,23 @@ export function Sidebar() {
             <SidebarSelection />
             <NeedsYouRow threadIds={filteredIdsSet} />
             {toolbarOn && <SidebarToolbar />}
+            {toolbarOn && (
+              <SidebarSearch
+                query={search.query}
+                onQuery={search.setQuery}
+                onDown={() => {
+                  const first = orderIds[0];
+                  if (first && focusRow(first)) setActiveId(first);
+                }}
+                onOpenFirst={() => {
+                  const first = search.results?.[0];
+                  if (!first) return;
+                  selectThread(first.id);
+                  search.setQuery("");
+                }}
+                filtering={onlyProject && !!projectCwd}
+              />
+            )}
             <nav
               ref={list}
               data-focus-default
@@ -1186,37 +1209,34 @@ export function Sidebar() {
               style={{ maskImage: fade, WebkitMaskImage: fade }}
             >
               {listing && <ThreadRowsSkeleton />}
-              <div className="relative flex min-h-full flex-col">
-                {sections.map((section, index) => {
+              {search.results && (
+                <section
+                  aria-label="Search results"
+                  onClick={(e) => {
+                    if ((e.target as Element).closest("[data-row-id]")) search.setQuery("");
+                  }}
+                >
+                  {rows(search.results)}
+                  {!search.results.length && (
+                    <p role="status" className="px-2 py-6 text-center text-fg-muted text-sub">
+                      No threads found
+                    </p>
+                  )}
+                </section>
+              )}
+              <div className={cx("relative flex min-h-full flex-col", search.results && "hidden")}>
+                {(search.results ? [] : sections).map((section) => {
                   const open = isOpen(section.id);
                   const shelf = isShelf(section.id, layoutMode);
-                  const previous = sections[index - 1];
-                  const afterShelf = shelf && !!previous && isShelf(previous.id, layoutMode);
-                  const afterShutShelf = afterShelf && !isOpen(previous.id);
-                  const afterOpenShelf = afterShelf && isOpen(previous.id) && previous.items.length > 0;
                   return (
                     <Fragment key={section.id}>
-                      {/* The shelves sit at the foot, under one hairline, apart from Pinned and Threads. */}
-                      {section.id === firstShelf && (
-                        <div aria-hidden className={cx("mt-2 mb-1.5 min-h-2 flex-1", SIDEBAR_RULE)} />
-                      )}
-                      {afterOpenShelf && (
-                        <div aria-hidden className={cx("mt-2 mb-1.5 min-h-2", SIDEBAR_RULE)} />
-                      )}
+                      {section.id === firstShelf && <div aria-hidden className="min-h-2 flex-1" />}
                       <section
-                        className={cx(
-                          section.id === firstShelf || afterOpenShelf
-                            ? "mt-0"
-                            : afterShutShelf
-                              ? "mt-0.5"
-                              : "mt-2",
-                          "first:mt-0",
-                        )}
+                        className={cx(!shelf && "mt-2 first:mt-0")}
                         aria-label={section.label}
                         data-shelf={shelf ? section.id : undefined}
                       >
-                        {/* Shelves fold. The Threads label also holds the list controls. */}
-                        {shelf ? (
+                        {shelf && (
                           <ShelfHeader
                             label={section.label}
                             count={section.items.length}
@@ -1224,14 +1244,6 @@ export function Sidebar() {
                             open={open}
                             onToggle={() => toggle(section.id)}
                           />
-                        ) : (
-                          labelled(section.id) && (
-                            <ThreadSectionLabel
-                              label={section.label}
-                              threads={section.id === "threads"}
-                              filtering={onlyProject && !!projectCwd}
-                            />
-                          )
                         )}
                         {section.id === "threads" && !listing && !filtered.length && (
                           <div className="px-2 py-3 text-callout text-fg-muted">
@@ -1273,7 +1285,7 @@ export function Sidebar() {
                                       dragging={projectDrag.draggedId === p.key}
                                     />
                                     {/* Only delegates are indented; project threads keep the full row width. */}
-                                    <Fold open={projectOpen}>{rows(p.items, true)}</Fold>
+                                    <Fold open={projectOpen}>{rows(p.items, { inProject: true })}</Fold>
                                   </div>
                                 );
                               })
@@ -1281,6 +1293,7 @@ export function Sidebar() {
                                 section.id === "settled"
                                   ? section.items.slice(0, settledLimit)
                                   : section.items,
+                                { shelved: section.id === "snoozed" || section.id === "settled" },
                               )}
                           {section.id === "settled" && (
                             <ShelfMore

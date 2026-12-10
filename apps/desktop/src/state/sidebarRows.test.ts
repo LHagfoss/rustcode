@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { moveBy } from "./sidebarOrder";
 import {
   cleanFolds,
-  compactMark,
   contextRow,
   hiddenKind,
   isNestedKey,
@@ -18,13 +17,15 @@ import {
   rangeRows,
   rowIdOf,
   rowKeyAction,
+  rowRecedes,
   rowStatus,
+  rowVariant,
   SHELF_DEFAULT_OPEN,
-  sectionLabelled,
   sectionsOf,
   shelfOpen,
   sortSection,
   visibleRows,
+  workingLabel,
 } from "./sidebarRows";
 
 const ROWS = ["a", "b", "c", "d", "e"];
@@ -458,19 +459,6 @@ describe("the dot a folded group shows", () => {
   });
 });
 
-describe("the headings the list draws", () => {
-  test("the shelves always name themselves, and Pinned names itself while it has rows", () => {
-    expect(sectionLabelled("snoozed", ["threads", "snoozed"] as const, "top")).toBe(true);
-    expect(sectionLabelled("pinned", ["pinned"] as const, "top")).toBe(true);
-  });
-
-  test("Threads names itself only while Pinned is drawn above it", () => {
-    expect(sectionLabelled("threads", ["pinned", "threads"] as const, "top")).toBe(true);
-    expect(sectionLabelled("threads", ["threads", "settled"] as const, "top")).toBe(false);
-    expect(sectionLabelled("threads", ["threads"] as const, "top")).toBe(false);
-  });
-});
-
 describe("the folds the list keeps", () => {
   test("a stale section id is dropped and a project's or machine's own group stays", () => {
     expect(cleanFolds(["working", "threads", "project:/code/app", "needs", "settled"])).toEqual([
@@ -586,13 +574,13 @@ describe("the order a section keeps", () => {
 describe("the compact row's leading mark", () => {
   test("flags what asks for you, works, failed or finished unseen, from the detailed row's chip", () => {
     const request = { title: "Run tests" };
-    expect(compactMark(rowStatus({ request, running: true }))).toBe("approval");
+    expect(rowRecedes(rowStatus({ request, running: true }))).toBe(true);
     const question = { title: "Which runner?", question: { text: "Which test runner?" } };
-    expect(compactMark(rowStatus({ request: question, running: false }))).toBe("question");
-    expect(compactMark(rowStatus({ running: true, failed: true }))).toBe("working");
-    expect(compactMark(rowStatus({ running: false, failed: true, fresh: true }))).toBe("failed");
-    expect(compactMark(rowStatus({ running: false, fresh: true }))).toBe("unread");
-    expect(compactMark(rowStatus({ running: false, back: true }))).toBe("back");
+    expect(rowRecedes(rowStatus({ request: question, running: false }))).toBe(false);
+    expect(rowRecedes(rowStatus({ running: true, failed: true }))).toBe(true);
+    expect(rowRecedes(rowStatus({ running: false, failed: true, fresh: true }))).toBe(false);
+    expect(rowRecedes(rowStatus({ running: false, fresh: true }))).toBe(false);
+    expect(rowRecedes(rowStatus({ running: false, back: true }))).toBe(false);
   });
 
   test("a thread back from a snooze says Back, under anything newer it has to say", () => {
@@ -604,24 +592,32 @@ describe("the compact row's leading mark", () => {
     expect(rowStatus({ running: true, back: true })?.kind).toBe("working");
   });
 
-  test("leads a waiting row with its own mark, and review and quiet rows with none", () => {
+  test("a waiting or read row steps back, and one to review keeps its weight", () => {
     const waiting = { label: "1 delegate", title: "" };
-    expect(compactMark(rowStatus({ running: false, waiting }))).toBe("waiting");
-    expect(compactMark(rowStatus({ running: false, review: true }))).toBeUndefined();
-    expect(compactMark(rowStatus({ running: false }))).toBeUndefined();
+    expect(rowRecedes(rowStatus({ running: false, waiting }))).toBe(true);
+    expect(rowRecedes(rowStatus({ running: false, review: true }))).toBe(false);
+    expect(rowRecedes(rowStatus({ running: false }))).toBe(true);
   });
 
-  test("a list of one project and one machine lets rows drop both", () => {
-    expect(listSpread([])).toEqual({ oneProject: true, oneMachine: true });
-    expect(
-      listSpread([
-        { project: "rustcode", host: "vps" },
-        { project: "rustcode", host: "vps" },
-      ]),
-    ).toEqual({ oneProject: true, oneMachine: true });
-    expect(listSpread([{ project: "rustcode", host: "vps" }, { project: "paral-x" }])).toEqual({
-      oneProject: false,
-      oneMachine: false,
-    });
+  test("a list on one machine lets rows drop it", () => {
+    expect(listSpread([])).toEqual({ oneMachine: true });
+    expect(listSpread([{ host: "vps" }, { host: "vps" }])).toEqual({ oneMachine: true });
+    expect(listSpread([{ host: "vps" }, {}])).toEqual({ oneMachine: false });
+  });
+
+  test("a row's layout follows where it is drawn", () => {
+    const place = { nested: false, shelved: false, inProject: false, compact: false };
+    expect(rowVariant(place)).toBe("card");
+    expect(rowVariant({ ...place, compact: true })).toBe("slim");
+    expect(rowVariant({ ...place, inProject: true, compact: true })).toBe("folder");
+    expect(rowVariant({ ...place, shelved: true })).toBe("slim");
+    expect(rowVariant({ ...place, nested: true, inProject: true })).toBe("outline");
+  });
+
+  test("a running turn's clock keeps one or two units", () => {
+    expect(workingLabel(12_900)).toBe("12s");
+    expect(workingLabel(4 * 60_000)).toBe("4m");
+    expect(workingLabel(65 * 60_000)).toBe("1h 5m");
+    expect(workingLabel(Number.NaN)).toBe("0s");
   });
 });

@@ -59,8 +59,8 @@ describe("the air above a transcript row", () => {
 
 describe("the height a row is reserved at", () => {
   test("a sent message is its bubble and the time line under it", () => {
-    // 8px of padding each way, one 24px line, then the line the time keeps.
-    expect(estimatedRowHeight(user("m1"))).toBe(8 * 2 + 24 + 24);
+    // 12px of padding each way, one 24px line, then the line the time keeps.
+    expect(estimatedRowHeight(user("m1"))).toBe(12 * 2 + 24 + 24);
     // Pictures and files add their chip row above the bubble.
     expect(estimatedRowHeight(user("m1", "hi")) + 32).toBe(
       estimatedRowHeight({
@@ -83,7 +83,7 @@ describe("the height a row is reserved at", () => {
   test("a row's estimate and its gap are the whole size it mounts at", () => {
     const rows: Row[] = [tool("c0"), user("m1"), { key: "working", working: {} }];
     const reserved = rows.map((row, i) => rowGap(rows, i) + estimatedRowHeight(row));
-    expect(reserved[1]).toBe(28 + 8 * 2 + 24 + 24);
+    expect(reserved[1]).toBe(28 + 12 * 2 + 24 + 24);
     expect(reserved[2]).toBe(12 + 35);
   });
 

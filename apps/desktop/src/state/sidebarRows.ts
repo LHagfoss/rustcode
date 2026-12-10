@@ -216,47 +216,68 @@ export function rowStatus(read: RowStatusRead): RowStatus | undefined {
   return undefined;
 }
 
-/** What a row leads with: the state it has to flag before the title. */
-export type CompactMark = "approval" | "question" | "working" | "waiting" | "failed" | "unread" | "back";
+/** How a thread's row is laid out (`ui/SidebarRowLayout.tsx`). */
+export type RowVariant = "card" | "folder" | "outline" | "slim";
+
+/** Where a row is drawn, which decides its layout. */
+export interface RowPlace {
+  /** Under the thread that started it. */
+  nested: boolean;
+  /** In the Snoozed or Settled shelf. */
+  shelved: boolean;
+  /** Under its project's header. */
+  inProject: boolean;
+  /** The sidebar's compact density. */
+  compact: boolean;
+}
 
 /**
- * What a row's leading slot says, from the same chip the detailed row's words come from: what asks
- * for you, what works, what waits on work it handed out, what failed and a completion you have not
- * seen. Review, idle and settled rows lead with nothing; the right edge keeps only their age, so one
- * column of times reads the same on every row.
+ * T3 Code's choice of row: a card in the flat list, a row under its project's folder, an outline
+ * under the thread that started it, and one slim line in the shelves.
  */
-export function compactMark(status: RowStatus | undefined): CompactMark | undefined {
+export function rowVariant({ nested, shelved, inProject, compact }: RowPlace): RowVariant {
+  if (nested) return "outline";
+  if (shelved) return "slim";
+  if (inProject) return "folder";
+  return compact ? "slim" : "card";
+}
+
+/**
+ * Whether a row steps back (T3 Code's `shouldRecedeThreadListRow`): it is busy, it is read and has
+ * nothing new, or it only waits on a call to be approved. A question, a failure, a finish you have
+ * not seen, a thread back from a snooze and one to review keep their weight.
+ */
+export function rowRecedes(status: RowStatus | undefined): boolean {
   switch (status?.kind) {
-    case "needs":
-      return status.approval ? "approval" : "question";
+    case undefined:
     case "working":
-      return "working";
     case "waiting":
-      return "waiting";
-    case "failed":
-      return "failed";
-    case "completed":
-      return "unread";
-    case "back":
-      return "back";
+      return true;
+    case "needs":
+      return !!status?.approval;
     default:
-      return undefined;
+      return false;
   }
+}
+
+/** How long a turn has worked, as a row's status says it: `12s`, `4m`, `1h 5m`. */
+export function workingLabel(elapsedMs: number): string {
+  const seconds = Number.isFinite(elapsedMs) ? Math.max(0, Math.floor(elapsedMs / 1000)) : 0;
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
 /** What every listed thread shares, so a row need not repeat it. */
 export interface ListSpread {
-  /** One project: a row's project mark says nothing the list does not. */
-  oneProject: boolean;
   /** One machine: a detailed row's machine says nothing the list does not. */
   oneMachine: boolean;
 }
 
-/** Whether the listed threads share one project and one machine (`ui/Sidebar.tsx`). */
-export function listSpread(rows: readonly { project: string; host?: string }[]): ListSpread {
-  const projects = new Set(rows.map((r) => r.project));
+/** Whether the listed threads share one machine (`ui/Sidebar.tsx`). */
+export function listSpread(rows: readonly { host?: string }[]): ListSpread {
   const hosts = new Set(rows.map((r) => r.host ?? ""));
-  return { oneProject: projects.size <= 1, oneMachine: hosts.size <= 1 };
+  return { oneMachine: hosts.size <= 1 };
 }
 
 /**
@@ -300,17 +321,6 @@ export function isShelf(id: string, layout: SidebarLayout): id is ShelfId {
  */
 export function cleanFolds(folded: readonly string[]): string[] {
   return folded.filter((id) => id.startsWith("project:") || id.startsWith("machine:"));
-}
-
-/**
- * Whether a drawn section shows its quiet heading. The shelves always do; Pinned always does while
- * it has rows; Threads does only when another list (Pinned) is drawn above it, so a lone list is
- * the whole sidebar and needs no name of its own.
- */
-export function sectionLabelled(id: SectionId, drawn: readonly SectionId[], layout: SidebarLayout): boolean {
-  if (isShelf(id, layout)) return true;
-  if (id === "pinned") return true;
-  return drawn.filter((other) => !isShelf(other, layout)).length > 1;
 }
 
 /** Working is open, Snoozed and Settled are shut until the user opens them. */
