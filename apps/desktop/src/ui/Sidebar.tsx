@@ -1064,7 +1064,7 @@ export function Sidebar() {
       settleKey={settleKey}
       onClearSelection={clearSelection}
       compact={compact}
-      variant={rowVariant({ nested: false, inProject: false, shelved: false, ...place, compact })}
+      variant={rowVariant({ nested: false, inProject: false, ...place, compact })}
       depth={place.depth}
       dim={place.shelved}
       oneMachine={spread.oneMachine}
@@ -1080,7 +1080,7 @@ export function Sidebar() {
               selected={!pageOpen && !selectedId && pending?.id === s.id}
               navActive={s.id === currentId}
               compact={compact}
-              variant={rowVariant({ nested: false, inProject: false, shelved: false, ...place, compact })}
+              variant={rowVariant({ nested: false, inProject: false, ...place, compact })}
             />
           ) : (
             rowFor(s, place)

@@ -620,11 +620,10 @@ describe("the compact row's leading mark", () => {
   });
 
   test("a row's layout follows where it is drawn", () => {
-    const place = { nested: false, shelved: false, inProject: false, compact: false };
+    const place = { nested: false, inProject: false, compact: false };
     expect(rowVariant(place)).toBe("card");
     expect(rowVariant({ ...place, compact: true })).toBe("slim");
     expect(rowVariant({ ...place, inProject: true, compact: true })).toBe("folder");
-    expect(rowVariant({ ...place, shelved: true })).toBe("slim");
     expect(rowVariant({ ...place, nested: true, inProject: true })).toBe("outline");
   });
 

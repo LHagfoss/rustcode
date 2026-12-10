@@ -220,8 +220,6 @@ export type RowVariant = "card" | "folder" | "outline" | "slim";
 export interface RowPlace {
   /** Under the thread that started it. */
   nested: boolean;
-  /** In the Snoozed or Settled shelf. */
-  shelved: boolean;
   /** Under its project's header. */
   inProject: boolean;
   /** The sidebar's compact density. */
@@ -229,12 +227,11 @@ export interface RowPlace {
 }
 
 /**
- * T3 Code's choice of row: a card in the flat list, a row under its project's folder, an outline
- * under the thread that started it, and one slim line in the shelves.
+ * A card in the flat list and the shelves alike, a row under its project's folder, an outline under
+ * the thread that started it, and one slim line in the compact density.
  */
-export function rowVariant({ nested, shelved, inProject, compact }: RowPlace): RowVariant {
+export function rowVariant({ nested, inProject, compact }: RowPlace): RowVariant {
   if (nested) return "outline";
-  if (shelved) return "slim";
   if (inProject) return "folder";
   return compact ? "slim" : "card";
 }
