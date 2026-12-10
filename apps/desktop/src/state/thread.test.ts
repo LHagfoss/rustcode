@@ -600,6 +600,10 @@ describe("the last thing said", () => {
     expect(lastWords([{ kind: "user", id: "u", text: "what is this? ![image](file:///tmp/a.png)" }])).toBe(
       "what is this?",
     );
+    expect(lastWords([said("a", "I wrote `LoginForm`, **but** see [the log](https://x.example).")])).toBe(
+      "I wrote LoginForm, but see the log.",
+    );
+    expect(lastWords([said("a", "```\nbun test\n```")])).toContain("bun test");
     expect(lastWords([])).toBeUndefined();
     expect(lastWords(undefined)).toBeUndefined();
   });
