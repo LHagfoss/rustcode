@@ -62,7 +62,7 @@ use policy::{
     Access, MAX_DEPTH, access_of, chain_refusal, delegated, delivered_from, error, failed,
     has_active_link, loop_or_linked, needs_app, not_allowed, title_from, unavailable,
 };
-pub(super) use policy::{delegation, read_needs_approval};
+pub(super) use policy::{caller_approves, delegation, read_needs_approval};
 pub(super) use resolve::{account_for, harness_for};
 use resolve::{approve_account, is_own_account, model_for, project_for};
 pub(crate) use verdict::{VerdictKind, loop_prompt};
@@ -327,8 +327,8 @@ async fn start_one(
     .is_empty();
     if has_accounts
         && !is_own_account(own_account.as_deref(), account.as_deref())
-        && !(account.is_some()
-            && crate::acp::settings::value("trust-delegate-accounts") == Some(json!(true)))
+        && !(crate::acp::settings::value("trust-delegate-accounts") == Some(json!(true))
+            && (account.is_some() || caller_approves(caller, caller)))
     {
         approve_account(caller, &harness.id, account.as_deref(), asker, cancel).await?;
     }

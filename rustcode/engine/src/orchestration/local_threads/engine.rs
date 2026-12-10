@@ -193,10 +193,7 @@ impl Engine {
             session_id.to_owned(),
             vec![ContentBlock::Text(TextContent::new(text))],
         )
-        .meta(Map::from_iter([(
-            "rustcode".to_owned(),
-            json!({ "access": self.access.meta() }),
-        )]));
+        .meta(prompt_meta(self.access));
         let untyped = request.to_untyped_message().map_err(acp_message)?;
         let value = self
             .connection
@@ -207,6 +204,17 @@ impl Engine {
         let response = PromptResponse::from_value("session/prompt", value).map_err(acp_message)?;
         Ok(response.stop_reason)
     }
+}
+
+/// What a loopback prompt says about access. At Full the engine may answer the
+/// turn's approvals itself, so no window has to; below it the loopback client
+/// still declines them (`answer_permission`).
+pub(super) fn prompt_meta(access: Access) -> Map<String, Value> {
+    let mut rustcode = json!({ "access": access.meta() });
+    if access == Access::Full {
+        rustcode["accessUpdates"] = json!(true);
+    }
+    Map::from_iter([("rustcode".to_owned(), rustcode)])
 }
 
 struct LoopbackClientHandler {

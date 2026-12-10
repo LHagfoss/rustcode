@@ -8,16 +8,16 @@ use serde_json::{Map, Value, json};
 use super::configure::configure;
 #[cfg(unix)]
 use super::configure::{apply_config, select_values};
-use super::engine::answer_permission;
 #[cfg(unix)]
 use super::engine::{Engine, LOAD_TIMEOUT};
+use super::engine::{answer_permission, prompt_meta};
 use super::links::{
     MAX_LINK_EVENTS, active_links, empty_book, is_active, link_after, link_book, note_event, now,
     record_link, reserve, reserved, settle, slot_limits,
 };
 use super::policy::{
-    Access, DELEGATE_REPORT, access_of, delegated, delivered, delivered_from, read_needs_approval,
-    title_from,
+    Access, DELEGATE_REPORT, Target, access_of, approved_by_access, caller_approves, delegated,
+    delivered, delivered_from, read_needs_approval, title_from,
 };
 use super::resolve::{authorize_account, is_own_account};
 use super::{message, start, test_thread};
@@ -297,6 +297,58 @@ fn a_delegate_on_its_callers_own_login_needs_no_approval() {
     assert!(!is_own_account(Some("paral-2"), Some("personal-1")));
     assert!(!is_own_account(None, None));
     assert!(!is_own_account(None, Some("paral-2")));
+}
+
+#[test]
+fn full_access_approves_a_threads_own_work_and_its_delegates_only() {
+    for access in [Access::Ask, Access::Edits, Access::Full] {
+        for outside in [false, true] {
+            for target in [Target::Own, Target::Delegate, Target::Unrelated] {
+                let approved = matches!(
+                    (access, outside, target),
+                    (Access::Full, false, Target::Own | Target::Delegate)
+                );
+                assert_eq!(
+                    approved_by_access(access, outside, target),
+                    approved,
+                    "{access:?} outside={outside} {target:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_full_thread_approves_for_the_delegate_it_started_until_it_is_narrowed() {
+    use rustcode_session::SessionRelationship;
+    let caller = caller_with(Access::Full);
+    let delegate = crate::sessions::create_detached_session();
+    let fork = crate::sessions::create_detached_session();
+    let unrelated = crate::sessions::create_detached_session();
+    crate::threads::parent::record(&delegate, &caller, SessionRelationship::Delegate);
+    crate::threads::parent::record(&fork, &caller, SessionRelationship::Fork);
+    crate::sessions::save_session_access(&caller, "full");
+    assert!(caller_approves(&caller, &caller));
+    assert!(caller_approves(&caller, &delegate));
+    assert!(!caller_approves(&caller, &fork));
+    assert!(!caller_approves(&caller, &unrelated));
+    crate::sessions::save_session_access(&caller, "edits");
+    assert!(!caller_approves(&caller, &delegate));
+    forget(&[&caller, &delegate, &fork, &unrelated]);
+}
+
+#[test]
+fn the_engine_answers_approvals_itself_only_for_a_turn_it_runs_at_full() {
+    for (access, meta) in [
+        (Access::Ask, json!({"access": "ask"})),
+        (Access::Edits, json!({"access": "edits"})),
+        (
+            Access::Full,
+            json!({"access": "full", "accessUpdates": true}),
+        ),
+    ] {
+        assert_eq!(prompt_meta(access)["rustcode"], meta);
+    }
 }
 
 #[test]

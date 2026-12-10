@@ -240,14 +240,16 @@ export function defaultModeFor(s: AppState, project: string | undefined): Permis
 }
 
 /**
- * What `threadId` may do without asking: its own choice, else its project's default, else the
- * default. A thread nobody chose for follows the default as it changes, so raising the default to
+ * What `threadId` may do without asking: its own choice, else, for a delegate, what its machine
+ * runs it at (the engine starts some with no app), else its project's default, else the default. A thread nobody chose for follows the default as it changes, so raising the default to
  * Full access reaches the threads already open. `cwd` names a new thread's folder.
  */
 export function permissionModeOf(s: AppState, threadId: string | undefined, cwd?: string): PermissionMode {
   if (!threadId) return s.newThreadPermissionMode ?? defaultModeFor(s, cwd);
   const own = s.permissionModes[threadId];
   if (own) return own;
+  const delegated = s.sessions.find((x) => x.id === threadId)?.access;
+  if (delegated) return delegated;
   // Most people set no project defaults: no lookup for the thread's folder then.
   if (!Object.keys(s.projectPermissionModes).length) return s.defaultPermissionMode;
   return defaultModeFor(s, threadProject(s, threadId));

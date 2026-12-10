@@ -207,8 +207,8 @@ fn account_label(harness: &str, account: Option<&str>) -> String {
 }
 
 /// Why a delegate's account was not used, and the places that allow it. The
-/// trust switch covers named accounts only, so the default sign-in of a
-/// harness with named accounts is approved per thread.
+/// trust switch covers the default sign-in of a harness with named accounts
+/// only for a thread at Full access, so its refusal does not offer the switch.
 fn account_refusal(harness: &str, account: Option<&str>, declined: bool) -> String {
     use crate::permission_places::{NEEDS_YOU, REMEMBERED, TRUST_ACCOUNTS, refusal};
     let what = format!(

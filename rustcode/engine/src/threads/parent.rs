@@ -62,6 +62,26 @@ pub(crate) fn requested(
     Some((id.to_owned(), relationship))
 }
 
+/// Whether `caller` started `target` as its delegate.
+pub(crate) fn is_delegate_of(target: &str, caller: &str) -> bool {
+    crate::sessions::load_session_parent(target).is_some_and(|parent| {
+        parent.relationship() == SessionRelationship::Delegate
+            && parent.id.as_deref() == Some(caller)
+    })
+}
+
+/// The access a delegate of `parent` last ran at. An app that did not start
+/// it has no other way to know, and would run it at its own default.
+pub(crate) fn delegate_access(
+    session_id: &str,
+    parent: &rustcode_session::SessionParent,
+) -> Option<String> {
+    if parent.relationship() != SessionRelationship::Delegate {
+        return None;
+    }
+    crate::sessions::load_session_access(session_id)
+}
+
 /// Record that `parent` started `child` as `relationship`, with the parent's
 /// title as it is now.
 pub(crate) fn record(child: &str, parent: &str, relationship: SessionRelationship) {
@@ -284,6 +304,25 @@ mod tests {
         assert_eq!(saved.id.as_deref(), Some(parent.as_str()));
         assert_eq!(saved.title.as_deref(), Some("Update the sidebar"));
         assert_eq!(saved.relationship, Some(SessionRelationship::SideChat));
+    }
+
+    #[test]
+    fn only_a_delegates_access_is_listed() {
+        let parent = crate::sessions::create_detached_session();
+        for (relationship, listed) in [
+            (SessionRelationship::Delegate, Some("full")),
+            (SessionRelationship::Fork, None),
+            (SessionRelationship::SideChat, None),
+        ] {
+            let child = crate::sessions::create_detached_session();
+            record(&child, &parent, relationship);
+            let saved = crate::sessions::load_session_parent(&child).expect("recorded parent");
+            assert_eq!(delegate_access(&child, &saved), None, "it has not run yet");
+            crate::sessions::save_session_access(&child, "full");
+            assert_eq!(delegate_access(&child, &saved).as_deref(), listed);
+            assert_eq!(is_delegate_of(&child, &parent), listed.is_some());
+            assert!(!is_delegate_of(&parent, &child));
+        }
     }
 
     #[test]

@@ -1243,8 +1243,49 @@ describe("what a delegated thread may do without asking", () => {
     // The shield under the child's own composer is the user's choice, which no cap overrides.
     setPermissionMode(child, "full");
     expect(permissionModeOf(useApp.getState(), child)).toBe("full");
-    // What an agent starts is still only what the app hands out: Full parent, Ask default.
-    expect((await start(child)).access).toBe("ask");
+    // That choice is what its own delegates inherit, whatever Default access is.
+    expect((await start(child)).access).toBe("full");
+  });
+
+  test("a Full parent's child inherits Full on every harness, unless the call names less", async () => {
+    const parent = await ready();
+    setDefaultPermissionMode("ask");
+    setPermissionMode(parent, "full");
+    useApp.setState({ trustDelegateAccounts: true });
+    for (const harness of ["rustcode", "codex", "local-agent"]) {
+      const child = await answerOrchestration({
+        sessionId: parent,
+        tool: "start_session",
+        args: { prompt: "do it", title: "Child", harness, standalone: false },
+      });
+      expect(child.error).toBeUndefined();
+      expect(child.access).toBe("full");
+      expect(permissionModeOf(useApp.getState(), String(child.session_id))).toBe("full");
+      expect(useApp.getState().grant).toBeNull();
+    }
+    expect((await start(parent, { access: "ask" })).access).toBe("ask");
+    expect((await start(parent, { standalone: true })).access).toBe("ask");
+  });
+
+  test("a delegate the engine started runs at what its machine says, not at Default access", async () => {
+    const parent = await ready();
+    const listed = (id: string, access?: "ask" | "full") =>
+      useApp.setState((s) => ({
+        sessions: [
+          ...s.sessions,
+          { id, cwd: "/w/app", parent: { id: parent, relationship: "delegate" as const }, access },
+        ],
+      }));
+    setDefaultPermissionMode("ask");
+    listed("engine-full", "full");
+    listed("engine-unknown");
+    expect(permissionModeOf(useApp.getState(), "engine-full")).toBe("full");
+    expect(permissionModeOf(useApp.getState(), "engine-unknown")).toBe("ask");
+    setDefaultPermissionMode("full");
+    listed("engine-ask", "ask");
+    expect(permissionModeOf(useApp.getState(), "engine-ask")).toBe("ask");
+    setPermissionMode("engine-ask", "full");
+    expect(permissionModeOf(useApp.getState(), "engine-ask")).toBe("full");
   });
 
   test("lowering a parent later leaves the children it already started as they were", async () => {
