@@ -5,11 +5,14 @@
 //! action needs `foreground: true`, which is approved separately.
 //!
 //! On a Hyprland (Wayland) session the window list and screenshots come from
-//! Hyprland instead (`hyprland.rs`), the accessibility tree and ref actions
-//! stay AT-SPI2, and pointer and keyboard input are not offered yet.
+//! Hyprland instead (`hyprland.rs`), pointer and keyboard input go through
+//! its virtual devices (`hyprland_input.rs`), and the accessibility tree and
+//! ref actions stay AT-SPI2.
 
 mod atspi;
 mod hyprland;
+mod hyprland_input;
+mod hyprland_keys;
 mod input;
 mod x11;
 
@@ -18,8 +21,6 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use x11::{Rect, Window};
-
-const HYPRLAND_INPUT: &str = "On Hyprland only ref actions run for now (a click that presses the element, typing into an editable field); pointer and keyboard input follow. Take a computer_snapshot and act by ref.";
 
 const BACKGROUND_INPUT: &str = "On Linux only ref actions run behind your windows (a click that presses the element, typing into an editable field). Pass foreground: true to use the pointer and keyboard; it brings the window to the front and moves the pointer for the action.";
 
@@ -187,8 +188,7 @@ pub fn handle(op: Op) -> Result<Value, String> {
             }
             foreground_only(foreground)?;
             let (point, window) = target_point(pid, element.as_deref(), window_id, x, y)?;
-            input::bring_to_front(window)?;
-            input::click(point, right, count)?;
+            Hands::on(&window)?.click(point, right, count)?;
             Ok(json!({
                 "clicked": element.unwrap_or_else(|| format!("{},{}", point.0, point.1)),
                 "how": "foreground",
@@ -209,10 +209,9 @@ pub fn handle(op: Op) -> Result<Value, String> {
         } => {
             let combo = input::parse(&key)?;
             foreground_only(foreground)?;
-            let window = window_of(pid, window_id)?.window_id;
-            input::bring_to_front(window)?;
-            input::key(&combo)?;
-            Ok(json!({"pressed": key, "how": "foreground", "window_id": window}))
+            let window = window_of(pid, window_id)?;
+            Hands::on(&window)?.key(&combo)?;
+            Ok(json!({"pressed": key, "how": "foreground", "window_id": window.window_id}))
         }
         Op::Scroll {
             pid,
@@ -226,8 +225,7 @@ pub fn handle(op: Op) -> Result<Value, String> {
         } => {
             foreground_only(foreground)?;
             let (point, window) = target_point(pid, element.as_deref(), window_id, x, y)?;
-            input::bring_to_front(window)?;
-            input::scroll(point, dx, dy)?;
+            Hands::on(&window)?.scroll(point, dx, dy)?;
             Ok(json!({"scrolled": {"dx": dx, "dy": dy}, "how": "foreground"}))
         }
         Op::Drag(request) => drag_between(&request),
@@ -244,21 +242,28 @@ fn drag_between(request: &drag::DragRequest) -> Result<Value, String> {
     };
     let (from, from_window) = locate(request.pid, &request.from, request.from_window())?;
     let (to, to_window) = locate(target_pid, &request.to, request.to_window())?;
-    if to_window != from_window {
-        input::bring_to_front(to_window)?;
+    if to_window.window_id != from_window.window_id {
+        drop(Hands::on(&to_window)?);
     }
-    input::bring_to_front(from_window)?;
-    let listed = windows()?;
-    for (end, pid, point) in [("from", request.pid, from), ("to", target_pid, to)] {
-        let top = listed.iter().find(|window| holds(window.bounds, point));
-        if let Some(top) = top.filter(|top| top.pid != pid) {
-            return Err(drag::covered(end, &top.app));
+    let mouse: Box<dyn drag::Mouse> = match Hands::on(&from_window)? {
+        Hands::X11 => {
+            let listed = windows()?;
+            for (end, pid, point) in [("from", request.pid, from), ("to", target_pid, to)] {
+                let top = listed.iter().find(|window| holds(window.bounds, point));
+                if let Some(top) = top.filter(|top| top.pid != pid) {
+                    return Err(drag::covered(end, &top.app));
+                }
+            }
+            Box::new(input::DragMouse::new(&combo)?)
         }
-    }
+        Hands::Hyprland(hands) => Box::new(hyprland_input::DragMouse::new(
+            *hands, from, &to_window, to, &combo,
+        )?),
+    };
     let screen = |(x, y): (i32, i32)| (f64::from(x), f64::from(y));
     drag::run(
-        Box::new(input::DragMouse::new(&combo)?),
-        request.plan(screen(from), screen(to), Some(to_window)),
+        mouse,
+        request.plan(screen(from), screen(to), Some(to_window.window_id)),
     )
 }
 
@@ -268,16 +273,56 @@ fn holds(bounds: Rect, (x, y): (i32, i32)) -> bool {
 }
 
 fn foreground_only(foreground: bool) -> Result<(), String> {
-    pointer_input(current_backend()?, foreground)
+    if foreground {
+        Ok(())
+    } else {
+        Err(BACKGROUND_INPUT.into())
+    }
 }
 
-/// Whether pointer and keyboard input may run: only in the foreground, and
-/// not yet on Hyprland, where XTEST would reach XWayland windows only.
-fn pointer_input(backend: Backend, foreground: bool) -> Result<(), String> {
-    match backend {
-        Backend::Hyprland => Err(HYPRLAND_INPUT.into()),
-        Backend::X11 if foreground => Ok(()),
-        Backend::X11 => Err(BACKGROUND_INPUT.into()),
+/// The pointer and keyboard, with a window brought to the front for them.
+enum Hands {
+    X11,
+    Hyprland(Box<hyprland_input::Hands>),
+}
+
+impl Hands {
+    fn on(window: &Window) -> Result<Self, String> {
+        Ok(match current_backend()? {
+            Backend::X11 => {
+                input::bring_to_front(window.window_id)?;
+                Hands::X11
+            }
+            Backend::Hyprland => Hands::Hyprland(Box::new(hyprland_input::Hands::on(window)?)),
+        })
+    }
+
+    fn click(&mut self, point: (i32, i32), right: bool, count: u8) -> Result<(), String> {
+        match self {
+            Hands::X11 => input::click(point, right, count),
+            Hands::Hyprland(hands) => hands.click(point, right, count),
+        }
+    }
+
+    fn scroll(&mut self, point: (i32, i32), dx: i32, dy: i32) -> Result<(), String> {
+        match self {
+            Hands::X11 => input::scroll(point, dx, dy),
+            Hands::Hyprland(hands) => hands.scroll(point, dx, dy),
+        }
+    }
+
+    fn key(&mut self, combo: &input::Combo) -> Result<(), String> {
+        match self {
+            Hands::X11 => input::key(combo),
+            Hands::Hyprland(hands) => hands.key(combo),
+        }
+    }
+
+    fn type_text(&mut self, text: &str) -> Result<(), String> {
+        match self {
+            Hands::X11 => input::type_text(text),
+            Hands::Hyprland(hands) => hands.type_text(text),
+        }
     }
 }
 
@@ -379,19 +424,24 @@ fn target_point(
     window_id: Option<u32>,
     x: Option<f64>,
     y: Option<f64>,
-) -> Result<((i32, i32), u32), String> {
+) -> Result<((i32, i32), Window), String> {
+    let backend = current_backend()?;
     if let Some(element) = element {
-        let rect = with_ref(pid, element, |found| {
-            found
-                .rect()
-                .ok_or_else(|| "That element has no position on screen".to_owned())
-        })?;
         let window = with_state(|state| state.refs.get(&pid).map(|snapshot| snapshot.window_id));
         let window = match window {
             Some(id) => window_of(pid, Some(id)).or_else(|_| window_of(pid, None))?,
             None => window_of(pid, None)?,
         };
-        return Ok((rect.center(), window.window_id));
+        let rect = with_ref(pid, element, |found| {
+            match backend {
+                Backend::X11 => found.rect(),
+                Backend::Hyprland => found
+                    .rect_in_window()
+                    .and_then(|rect| hyprland_input::on_screen(rect, window.bounds)),
+            }
+            .ok_or_else(|| "That element has no position on screen".to_owned())
+        })?;
+        return Ok((rect.center(), window));
     }
     let (Some(x), Some(y)) = (x, y) else {
         return Err("Pass a ref from computer_snapshot, or x and y with window_id".into());
@@ -401,7 +451,10 @@ fn target_point(
     let shot = with_state(|state| state.shots.get(&(pid, window_id)).copied())
         .ok_or("Take a computer_screenshot of that window first; x and y are its pixels")?;
     let window = window_of(pid, Some(window_id))?;
-    Ok((screen_point(shot, x, y)?, window.window_id))
+    if backend == Backend::Hyprland && shot.bounds != window.bounds {
+        return Err(hyprland::MOVED.into());
+    }
+    Ok((screen_point(shot, x, y)?, window))
 }
 
 fn type_text(
@@ -411,8 +464,7 @@ fn type_text(
     text: &str,
     foreground: bool,
 ) -> Result<Value, String> {
-    let capture_window;
-    if let Some(element) = &element {
+    let (mut hands, capture_window) = if let Some(element) = &element {
         let appended = with_ref(pid, element, |found| {
             if found.is_secure() {
                 return Err("That is a password field; hand it to the user instead".to_owned());
@@ -433,19 +485,18 @@ fn type_text(
         }
         foreground_only(foreground)?;
         let (point, window) = target_point(pid, Some(element), window_id, None, None)?;
-        capture_window = window;
-        input::bring_to_front(window)?;
-        input::click(point, false, 1)?;
+        let mut hands = Hands::on(&window)?;
+        hands.click(point, false, 1)?;
+        (hands, window.window_id)
     } else {
         foreground_only(foreground)?;
-        let window = window_of(pid, window_id)?.window_id;
-        capture_window = window;
-        input::bring_to_front(window)?;
-    }
+        let window = window_of(pid, window_id)?;
+        (Hands::on(&window)?, window.window_id)
+    };
     if atspi::focused_is_password(pid) {
         return Err("The focused field is a password field; hand it to the user instead".into());
     }
-    input::type_text(text)?;
+    hands.type_text(text)?;
     Ok(json!({
         "typed": text.chars().count(),
         "how": "foreground",
@@ -527,22 +578,11 @@ mod tests {
 
     #[test]
     fn background_input_points_to_foreground() {
-        assert!(pointer_input(Backend::X11, true).is_ok());
+        assert!(foreground_only(true).is_ok());
         assert!(
-            pointer_input(Backend::X11, false)
+            foreground_only(false)
                 .unwrap_err()
                 .contains("foreground: true")
         );
-    }
-
-    #[test]
-    fn hyprland_points_to_ref_actions() {
-        for foreground in [false, true] {
-            assert!(
-                pointer_input(Backend::Hyprland, foreground)
-                    .unwrap_err()
-                    .contains("by ref")
-            );
-        }
     }
 }
