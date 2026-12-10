@@ -50,6 +50,7 @@ import { AddHarnessPanel } from "./HarnessCatalog";
 import {
   Check,
   ChevronLeft,
+  Gauge,
   Settings as Gear,
   Globe,
   Info,
@@ -73,7 +74,6 @@ import {
   Brain,
   ChartColumn,
   Columns3,
-  Gauge,
   Keyboard,
   KeyRound,
   Network,

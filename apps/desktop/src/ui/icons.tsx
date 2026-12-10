@@ -33,6 +33,7 @@ import CommandIcon from "@hugeicons/core-free-icons/CommandIcon";
 import ComputerIcon from "@hugeicons/core-free-icons/ComputerIcon";
 import ComputerTerminal01Icon from "@hugeicons/core-free-icons/ComputerTerminal01Icon";
 import Copy01Icon from "@hugeicons/core-free-icons/Copy01Icon";
+import DashboardSpeed01Icon from "@hugeicons/core-free-icons/DashboardSpeed01Icon";
 import DashedLineCircleIcon from "@hugeicons/core-free-icons/DashedLineCircleIcon";
 import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
 import Edit03Icon from "@hugeicons/core-free-icons/Edit03Icon";
@@ -184,6 +185,7 @@ export const FolderX = (props: IconProps) => <Rounded name="FolderX" icon={Folde
 export const GitBranch = (props: IconProps) => <Rounded name="GitBranch" icon={GitBranchIcon} {...props} />;
 export const GitFork = (props: IconProps) => <Rounded name="GitFork" icon={GitForkIcon} {...props} />;
 export const GitMerge = (props: IconProps) => <Rounded name="GitMerge" icon={GitMergeIcon} {...props} />;
+export const Gauge = (props: IconProps) => <Rounded name="Gauge" icon={DashboardSpeed01Icon} {...props} />;
 export const GitPullRequest = (props: IconProps) => (
   <Rounded name="GitPullRequest" icon={GitPullRequestIcon} {...props} />
 );

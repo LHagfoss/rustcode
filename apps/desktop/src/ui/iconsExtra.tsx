@@ -22,7 +22,6 @@ import CommandLineIcon from "@hugeicons/core-free-icons/CommandLineIcon";
 import ComputerTerminal01Icon from "@hugeicons/core-free-icons/ComputerTerminal01Icon";
 import CpuIcon from "@hugeicons/core-free-icons/CpuIcon";
 import CursorRectangleSelection01Icon from "@hugeicons/core-free-icons/CursorRectangleSelection01Icon";
-import DashboardSpeed01Icon from "@hugeicons/core-free-icons/DashboardSpeed01Icon";
 import Download01Icon from "@hugeicons/core-free-icons/Download01Icon";
 import DragDropVerticalIcon from "@hugeicons/core-free-icons/DragDropVerticalIcon";
 import FileAddIcon from "@hugeicons/core-free-icons/FileAddIcon";
@@ -124,7 +123,6 @@ export const Flame = (props: IconProps) => <Rounded name="Flame" icon={FireIcon}
 export const FlaskConical = (props: IconProps) => (
   <Rounded name="FlaskConical" icon={Chemistry01Icon} {...props} />
 );
-export const Gauge = (props: IconProps) => <Rounded name="Gauge" icon={DashboardSpeed01Icon} {...props} />;
 export const GitCommitHorizontal = (props: IconProps) => (
   <Rounded name="GitCommitHorizontal" icon={GitCommitHorizontalIcon} {...props} />
 );

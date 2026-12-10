@@ -80,6 +80,7 @@ import {
   sectionsOf,
   shelfKey,
   shelfOpen,
+  shelfRows,
   sortSection,
   visibleRows,
 } from "../state/sidebarRows";
@@ -115,11 +116,11 @@ import { CustomSnooze } from "./CustomSnooze";
 import { Fold } from "./Fold";
 import { FOLDER_DROP_ATTR, overFolderDrop } from "./folderDropTarget";
 import { FolderPlus, PanelLeft, Search } from "./icons";
-import { SettingsButton } from "./MainHeader";
 import { NeedsYouRow } from "./NeedsYouRow";
 import { ProjectHeader } from "./ProjectHeader";
 import { Cluster, ClusterButton, cx, Pill, Skeleton, Tooltip } from "./primitives";
 import { BranchRows, MAX_BRANCH_ROWS, SHELF_FIRST, SHELF_STEP, ShelfHeader, ShelfMore } from "./SidebarFolds";
+import { SidebarFooter } from "./SidebarFooter";
 import { ROW_HEIGHT } from "./SidebarRowLayout";
 import { SidebarRowMotion } from "./SidebarRowMotion";
 import { SidebarSearch, useSidebarSearch } from "./SidebarSearch";
@@ -337,7 +338,6 @@ export function Sidebar() {
   }, []);
   const dragging = useRef(false);
   const now = useClock();
-  const [settledShown, setSettledShown] = useState(SHELF_FIRST);
   // design-lint: allow (mask alpha, not a colour)
   const fade = "linear-gradient(to bottom, #000 calc(100% - 12px), transparent)";
 
@@ -600,28 +600,14 @@ export function Sidebar() {
 
   useEffect(() => rememberSidebarOrder(seenOrder), [seenOrder]);
 
-  const settledSection = sections.find((g) => g.id === "settled");
   // The first shelf starts the foot of the list.
   const firstShelf = sections.find((g) => isShelf(g.id, layoutMode))?.id;
-  // The open delegate's parent may have been settled: the shelf opens for it and its slice of the
-  // shelf grows to hold the row, so the row it hangs under is reachable rather than out of sight.
-  const settledAt = settledSection
-    ? Math.max(
-        -1,
-        ...settledSection.items.map((s, index) => (chain.some((c) => c.parent === s.id) ? index : -1)),
-      )
-    : -1;
-  // The shelf opens for that row once; folding it while the delegate is open keeps it shut until
-  // another settled parent's delegate is opened.
-  const chainParent = settledAt >= 0 ? settledSection!.items[settledAt]!.id : null;
-  const [shelfShutFor, setShelfShutFor] = useState<string | null>(null);
-  const settledForChain = chainParent !== null && chainParent !== shelfShutFor;
   // Every shelf folds on its own header, and the choice is kept per shelf. The sections above them
   // are the list itself and never fold; a project's folder folds with `folded`.
   const shelfIsOpen: Record<ShelfId, boolean> = {
     working: shelfOpen("working", workingStored),
     snoozed: shelfOpen("snoozed", snoozedStored),
-    settled: shelfOpen("settled", settledStored, { forced: settledForChain }),
+    settled: shelfOpen("settled", settledStored),
   };
   // Only a shelf and a project's folder fold. A section header never does,
   // whatever `folded` holds, so an id an older release stored can never shut a list with no control
@@ -634,14 +620,25 @@ export function Sidebar() {
   const toggle = (id: string) => {
     if (id === "working") setWorkingStored(!isOpen(id));
     else if (id === "snoozed") setSnoozedStored(!isOpen(id));
-    else if (id === "settled") {
-      const open = isOpen(id);
-      setShelfShutFor(open ? chainParent : null);
-      setSettledStored(!open);
-      if (open) setSettledShown(SHELF_FIRST);
-    } else setFolded(folded.includes(id) ? folded.filter((x) => x !== id) : [...folded, id]);
+    else if (id === "settled") setSettledStored(!isOpen(id));
+    else setFolded(folded.includes(id) ? folded.filter((x) => x !== id) : [...folded, id]);
   };
-  const settledLimit = Math.max(settledShown, settledAt + 1);
+  const settledScope = onlyProject ? (projectCwd ?? "") : "";
+  const [settledTail, setSettledTail] = useState({ scope: settledScope, count: SHELF_FIRST });
+  const settledLimit = settledTail.scope === settledScope ? settledTail.count : SHELF_FIRST;
+  const keptRow = pageOpen ? null : (openRoot ?? selectedId);
+  const { working: workingOpen, snoozed: snoozedOpen, settled: settledOpen } = shelfIsOpen;
+  const drawnRows = useCallback(
+    (section: Section) => {
+      if (!isShelf(section.id, layoutMode)) return section.items;
+      return shelfRows(section.items, {
+        open: { working: workingOpen, snoozed: snoozedOpen, settled: settledOpen }[section.id],
+        limit: section.id === "settled" ? settledLimit : undefined,
+        keep: keptRow,
+      });
+    },
+    [workingOpen, snoozedOpen, settledOpen, settledLimit, keptRow, layoutMode],
+  );
 
   // Which list each drawn row arranges, and the rows drawn in it: a drag and ⌥↑/↓ both move a row
   // inside the one list it was drawn in — a section, or one project's run of rows under its heading
@@ -655,16 +652,14 @@ export function Sidebar() {
       for (const id of ids) homes.set(id, { key, ids, fixed });
     };
     for (const section of sections) {
-      // Settled draws a slice of its rows, and a folded section draws none: the rows on screen are
-      // the ones a drag can move.
       const fixed = section.id === "threads" && sort !== "manual";
-      const items = section.id === "settled" ? section.items.slice(0, settledLimit) : section.items;
+      const items = drawnRows(section);
       if (section.projects) {
         for (const p of section.projects) add(sectionOrderKey(section.id, p.key), p.items, fixed);
       } else add(section.id, items, fixed);
     }
     return homes;
-  }, [byId, sections, settledLimit, sort]);
+  }, [byId, sections, drawnRows, sort]);
 
   // ⌥↑/↓ on a focused row takes it one place up or down the list it is drawn in, and keeps the
   // keyboard on it: the row is the same element, moved (ui/Sidebar.tsx `onListKey`).
@@ -798,14 +793,8 @@ export function Sidebar() {
   // The order the list draws its rows in, so ↑ ↓ move through what is on screen: a shut section
   // or project contributes nothing. A delegated thread has no row of its own, so it is not here
   // (state/sidebarRows.ts).
-  const { working: workingOpen, snoozed: snoozedOpen, settled: settledShelfOpen } = shelfIsOpen;
   const order = useMemo<OrderSection[]>(() => {
     if (searched) return [{ id: "search", rows: searched.map((s) => ({ id: s.id })) }];
-    const shelfShut: Record<ShelfId, boolean> = {
-      working: !workingOpen,
-      snoozed: !snoozedOpen,
-      settled: !settledShelfOpen,
-    };
     // A row's nested rows come next: ↑ ↓ and the tab stop reach them, because the list draws them.
     const toOrder = (items: SessionSummary[]): OrderRow[] => {
       const rows: OrderRow[] = [];
@@ -827,22 +816,10 @@ export function Sidebar() {
           }
         : {
             id: section.id,
-            shut: isShelf(section.id, layoutMode) && shelfShut[section.id],
-            rows: toOrder(section.items),
-            limit: section.id === "settled" ? settledLimit : undefined,
+            rows: toOrder(drawnRows(section)),
           },
     );
-  }, [
-    searched,
-    branchesUnder,
-    folded,
-    sections,
-    settledLimit,
-    workingOpen,
-    snoozedOpen,
-    settledShelfOpen,
-    layoutMode,
-  ]);
+  }, [searched, branchesUnder, folded, sections, drawnRows]);
   const orderIds = useMemo(() => visibleRows(order), [order]);
 
   // The row the keyboard is on: where it was left, else the open thread, else the first row. A
@@ -1162,7 +1139,6 @@ export function Sidebar() {
             >
               <Search size={14} />
             </ClusterButton>
-            <SettingsButton />
           </TitlebarControls>
         </TitlebarRow>
         <div className="relative flex min-h-0 flex-1 flex-col">
@@ -1250,7 +1226,7 @@ export function Sidebar() {
                             {onlyProject ? "No threads in this project yet." : "No threads yet."}
                           </div>
                         )}
-                        <Fold open={open}>
+                        <div>
                           {section.projects
                             ? section.projects.map((p) => {
                                 const projectOpen = isOpen(`project:${p.key}`);
@@ -1289,22 +1265,18 @@ export function Sidebar() {
                                   </div>
                                 );
                               })
-                            : rows(
-                                section.id === "settled"
-                                  ? section.items.slice(0, settledLimit)
-                                  : section.items,
-                                { shelved: section.id === "snoozed" || section.id === "settled" },
-                              )}
-                          {section.id === "settled" && (
+                            : rows(drawnRows(section), {
+                                shelved: section.id === "snoozed" || section.id === "settled",
+                              })}
+                          {section.id === "settled" && open && (
                             <ShelfMore
-                              total={section.items.length}
-                              shown={settledLimit}
-                              expanded={settledShown > SHELF_FIRST}
-                              onMore={() => setSettledShown(settledLimit + SHELF_STEP)}
-                              onLess={() => setSettledShown(SHELF_FIRST)}
+                              left={section.items.length - drawnRows(section).length}
+                              onMore={() =>
+                                setSettledTail({ scope: settledScope, count: settledLimit + SHELF_STEP })
+                              }
                             />
                           )}
-                        </Fold>
+                        </div>
                       </section>
                     </Fragment>
                   );
@@ -1376,6 +1348,7 @@ export function Sidebar() {
             </div>
           )}
         </div>
+        <SidebarFooter />
       </div>
       <CustomSnooze />
       {!hidden && (
