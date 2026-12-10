@@ -1,9 +1,16 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { answerOrchestration, linkFinished, linkStarted, orchestrationCallDropped, wakeTick } from "./host";
-import { emptyBook, type Link } from "./orchestration";
+import {
+  answerOrchestration,
+  linkFinished,
+  linkStarted,
+  orchestrationCallDropped,
+  wakeContext,
+  wakeTick,
+} from "./host";
+import { emptyBook, type Link, wakesDue } from "./orchestration";
 import { openThread, resetForTests, updateThread, useApp } from "./store";
-
 import { runQueuedWake, stagedWait, until, wakeLinks, wakes, wakeText, wakeTurns } from "./store.testkit";
+import { isLoaded } from "./thread";
 
 beforeEach(() => resetForTests());
 
@@ -111,6 +118,7 @@ describe("waking a parent with its children's results", () => {
       sessionId: target,
       toolCallId: "call-q",
       title: "Run the checks",
+      question: { header: "Checks", text: "Run them?", descriptions: [], multiple: false },
       options: [{ id: "allow", name: "Allow", kind: "allow_once" as const }],
       diffs: [],
     };
@@ -131,7 +139,7 @@ describe("waking a parent with its children's results", () => {
     await new Promise((r) => setTimeout(r, 200));
     expect(wakes(parent)).toBe(1);
     expect(wakeTurns(parent)).toHaveLength(0);
-    // The row runs: it told the parent about a question, so the finish is still owed, and comes once.
+    // The row runs: the question is gone, so it tells the finish instead, once.
     await runQueuedWake(parent);
     await until(() => wakeTurns(parent).some((t) => t.includes("the child's answer")), 5000);
     const finishes = wakeTurns(parent).filter((t) => t.includes("Delegate finished:"));
@@ -142,6 +150,52 @@ describe("waking a parent with its children's results", () => {
     await new Promise((r) => setTimeout(r, 500));
     expect(wakeTurns(parent).filter((t) => t.includes("the child's answer"))).toHaveLength(1);
   }, 20_000);
+
+  const asks = (target: string, rpcId: number, question: boolean) => ({
+    rpcId,
+    sessionId: target,
+    toolCallId: `call-${rpcId}`,
+    title: "git status",
+    ...(question
+      ? { question: { header: "Colour", text: "Which one?", descriptions: [], multiple: false } }
+      : {}),
+    options: [{ id: "allow", name: "Allow", kind: "allow_once" as const }],
+    diffs: [],
+  });
+
+  test("a delegate's approvals start no parent turn, and its finish wakes the parent once", async () => {
+    const { parent, link, target } = await stagedWait();
+    await openThread(target);
+    await until(() => isLoaded(useApp.getState().threads[target]), 3000);
+    for (const rpcId of [1, 2, 3]) {
+      updateThread(target, (t) => ({ ...t, permissions: [asks(target, rpcId, false)] }));
+      expect(wakesDue(useApp.getState().links, wakeContext(Date.now()))).toEqual([]);
+      wakeTick();
+    }
+    updateThread(target, (t) => ({ ...t, permissions: [] }));
+    linkFinished(link.id, target, "completed", undefined, [
+      { kind: "assistant", id: "m", text: "the child's answer" },
+    ]);
+    await until(() => wakes(parent) === 1, 3000);
+    expect(wakeText(parent)).not.toContain("Delegate asks:");
+    await runQueuedWake(parent);
+    expect(wakeTurns(parent).filter((t) => t.includes("the child's answer"))).toHaveLength(1);
+    expect(wakes(parent)).toBe(0);
+  }, 20_000);
+
+  test("a question answered while its wake waited starts no parent turn", async () => {
+    const { parent, target } = await stagedWait();
+    await openThread(target);
+    await until(() => isLoaded(useApp.getState().threads[target]), 3000);
+    updateThread(target, (t) => ({ ...t, permissions: [asks(target, 4, true)] }));
+    wakeTick();
+    await until(() => wakes(parent) === 1, 3000);
+    expect(wakeText(parent)).toContain("Delegate asks:");
+    updateThread(target, (t) => ({ ...t, permissions: [] }));
+    await runQueuedWake(parent);
+    await until(() => wakes(parent) === 0);
+    expect(wakeTurns(parent)).toHaveLength(0);
+  });
 
   test("an ordinary wait still answers with the child's result, and no wake repeats it", async () => {
     const { parent, link, target, linkOf } = await stagedWait();

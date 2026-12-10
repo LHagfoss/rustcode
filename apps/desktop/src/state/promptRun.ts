@@ -38,6 +38,7 @@ import { contextPercent } from "./details";
 import { selectOption, unavailableReason } from "./harness";
 import { lastAccountFor, noteChoice, rememberModelEffort, switchThreadHarness } from "./harnessActions";
 import {
+  book,
   linkFinished,
   linkStarted,
   linksFinished,
@@ -48,7 +49,9 @@ import {
   stopLinksFrom,
   takeSteeredLinks,
   threadTurnEnded,
+  wakeContext,
   wakeDelivered,
+  wakeTick,
 } from "./host";
 import { savedQueueCanSend } from "./hostQueue";
 import { type FallbackRule, movedNotice, pickFallback, switchText } from "./limitFallback";
@@ -56,7 +59,7 @@ import type { LimitWait } from "./limitResume";
 import { newThreadAccountOn } from "./logins";
 import { lostTurn, reloadThread } from "./lostTurns";
 import { notifyThread } from "./notify";
-import { parseDelivered } from "./orchestration";
+import { currentWake, parseDelivered } from "./orchestration";
 import { refreshPlanCache, refreshPlanUsage } from "./planUsage";
 import { isOwnQueued, nextQueued } from "./queue";
 import { queuedPromptReceipt, supportsQueuedPromptReceipts } from "./queuedPromptReceipt";
@@ -131,8 +134,18 @@ export async function reconcileQueuedPrompt(id: string, item: QueuedPrompt): Pro
 export async function startQueuedPrompt(id: string, resumeHeld = false): Promise<boolean> {
   const thread = useApp.getState().threads[id];
   if (!thread || thread.queueDispatch) return false;
-  const next = nextQueued(thread.queue, { turn: thread.turn, queueHeld: !resumeHeld && thread.queueHeld });
+  let next = nextQueued(thread.queue, { turn: thread.turn, queueHeld: !resumeHeld && thread.queueHeld });
   if (!next || checkingQueuedPrompt.has(id)) return false;
+  if (next.wake) {
+    const now = currentWake(next, id, threadName(id), book(), wakeContext(Date.now()));
+    if (!now) {
+      removeQueued(id, next.id);
+      wakeTick();
+      queueMicrotask(() => void startQueuedPrompt(id, resumeHeld));
+      return true;
+    }
+    next = now;
+  }
   const conn = connectionForThread(id);
   let dispatch: QueuedPrompt | undefined;
   if (conn && !conn.isClosed && next.dispatchPending && !supportsQueuedPromptReceipts(conn)) {

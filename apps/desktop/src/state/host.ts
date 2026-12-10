@@ -1103,7 +1103,7 @@ export function wakeContext(now: number): WakeContext {
   for (const link of s.links.links) {
     const target = s.threads[link.target];
     states[link.id] = shownState(link, !!target?.permissions.length);
-    const request = target?.permissions[0];
+    const request = target?.permissions.find((p) => p.question);
     if (request) pending[link.id] = String(request.rpcId);
     remember(link.orchestrator);
     remember(link.target);
@@ -1309,7 +1309,7 @@ export function wakeDelivered(links: readonly string[] | undefined, asking: read
     if (!want.has(link.id)) continue;
     const target = s.threads[link.target];
     states[link.id] = shownState(link, !!target?.permissions.length);
-    const request = target?.permissions[0];
+    const request = target?.permissions.find((p) => p.question);
     if (request) pending[link.id] = String(request.rpcId);
   }
   const asked = new Set(asking);

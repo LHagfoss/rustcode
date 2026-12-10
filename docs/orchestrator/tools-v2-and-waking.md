@@ -376,7 +376,7 @@ they finish or ask, instead of having to poll with sleeps.
   finished, failed or stalled in that window, each with its answer summary. The
   window runs from the first event, not from the last, so a steady trickle
   cannot hold a wake back forever, and an event after the flush starts the next
-  window. A delegate that **asks the user** is never held: it goes at once and
+  window. A delegate that **asks the user a question** is never held: it goes at once and
   takes whatever else is waiting along. A busy parent still gets one queued row
   that later wakes fold into (`queueWake`). A stall is announced once per
   silence: the mark is the activity timestamp it covered (`stallNotifiedFor`),
@@ -464,13 +464,16 @@ they finish or ask, instead of having to poll with sleeps.
   turn outlived the window takes the resume behind it as a queued row, which
   starts a turn that does carry the links, and at most 8 resumes are started.
   A resumed turn the user stops is a stopped link, and reports nothing.
-- **Waiting on the user.** A child that goes `needs_user` (an approval or a
-  question) is reported the same way, once per pending request (its rpc id):
-  the parent is told to use `list_pending_requests`, and that only the user
-  answers an approval unless the parent answers it itself with v10's
-  `answer_request` (below). The user sees the same card in
+- **Waiting on the user.** A child's *question* wakes its parent once per
+  request (its rpc id): the parent is told to use `list_pending_requests`, and
+  to answer with v10's `answer_request` (below) only when the user already told
+  it what they want. A child's *approval* wakes nobody: each was a whole parent
+  turn that could only say "please approve this". The user sees either card in
   the child's chat and at the foot of the parent's transcript, and answers it
-  in either place.
+  in either place. A queued wake that named a question is rebuilt as its turn
+  starts (`currentWake`): an answered question is dropped from it, a child that
+  finished meanwhile is reported as finished, and a row with nothing left to
+  say starts no turn.
 - **Not twice.** Each link is marked in the link book (`notifiedAt`,
   `askedRequest`), which now lives in the data store (`docs/data-store.md`),
   so a restart does not deliver it again. A queued row is guarded the same
