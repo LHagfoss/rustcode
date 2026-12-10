@@ -223,7 +223,7 @@ export function DelegateStatusPanel({ threadId }: { threadId: string }) {
         setFolded(true);
         header.current?.focus();
       }}
-      className="rc-glass-overlay relative flex flex-col gap-0.5 rounded-xl p-1 rc-in"
+      className="rc-glass-overlay relative flex flex-col gap-0.5 rounded-xl p-0.5 rc-in"
     >
       {active.map((run) => (
         <WorkflowStatusRow key={run.id} run={run} threadId={threadId} />

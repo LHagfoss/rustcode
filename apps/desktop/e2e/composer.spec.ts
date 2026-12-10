@@ -37,7 +37,7 @@ test("queues a message while the turn runs and stops the turn", async ({ page })
   await composer(page).fill("Hello from e2e");
   await page.getByRole("button", { name: "Send" }).click();
   const main = page.locator("main");
-  await expect(main.getByText("Allow edit src/app.ts?")).toBeVisible();
+  await expect(main.getByRole("region", { name: "Approval needed" })).toContainText("edit src/app.ts");
   const stop = page.getByRole("button", { name: "Stop turn" });
   await expect(stop).toBeVisible();
 
@@ -171,14 +171,14 @@ test("always allows an edit from the Grant menu", async ({ page }) => {
   await composer(page).fill("Hello from e2e");
   await page.getByRole("button", { name: "Send" }).click();
   const main = page.locator("main");
-  await expect(main.getByText("Allow edit src/app.ts?")).toBeVisible();
+  await expect(main.getByRole("region", { name: "Approval needed" })).toContainText("edit src/app.ts");
 
   await main.getByRole("button", { name: "Allow for longer" }).click();
   await page
     .getByRole("menu", { name: "Allow for longer" })
     .getByRole("menuitem", { name: /^Always allow/ })
     .click();
-  await expect(main.getByRole("button", { name: /^Approve/ })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: /^Allow(?:\s+⏎)?$/ })).toHaveCount(0);
   await expect(main.getByText("Done. I updated the greeting in src/app.ts")).toBeVisible();
 });
 
@@ -186,11 +186,11 @@ test("declines an edit and the agent does not make it", async ({ page }) => {
   await composer(page).fill("Hello from e2e");
   await page.getByRole("button", { name: "Send" }).click();
   const main = page.locator("main");
-  await expect(main.getByText("Allow edit src/app.ts?")).toBeVisible();
+  await expect(main.getByRole("region", { name: "Approval needed" })).toContainText("edit src/app.ts");
 
-  await main.getByRole("button", { name: /^Decline/ }).click();
-  await expect(main.getByRole("region", { name: "Answer sent" })).toContainText("Declined edit src/app.ts");
-  await expect(main.getByRole("button", { name: /^Approve/ })).toHaveCount(0);
+  await main.getByRole("button", { name: /^Deny/ }).click();
+  await expect(main.getByRole("region", { name: "Answer sent" })).toContainText("Denied edit src/app.ts");
+  await expect(main.getByRole("button", { name: /^Allow(?:\s+⏎)?$/ })).toHaveCount(0);
 });
 
 test("focuses the field from anywhere on the card's background", async ({ page }) => {

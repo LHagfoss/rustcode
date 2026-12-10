@@ -92,7 +92,7 @@ export function LinkedThreads({ threadId }: { threadId: string }) {
     // The one surface this strip shares with the jump-to-latest pill above it and the status panel
     // (`index.css` `.rc-glass-overlay`): the transcript keeps showing through, so this reads as an
     // overlay on the chat rather than a hole cut in it. Its rows are transparent over it.
-    <div className="rc-glass-overlay relative flex flex-col gap-0.5 rounded-xl p-1 rc-in">
+    <div className="rc-glass-overlay relative flex flex-col gap-0.5 rounded-xl p-0.5 rc-in">
       {drivenBy && <WorkingFor link={drivenBy} />}
       {(fanOuts.length > 0 || natives.length > 0 || builtins.length > 0) && (
         // Capped and scrolled on its own: a long run of agents stops growing over the chat.
@@ -151,14 +151,20 @@ function WorkingFor({ link }: { link: Link }) {
   const state = useApp((s) => stateOf(s, link));
   return (
     // A chip on the strip's surface, not a second glass on top of it.
-    <div className="flex h-[32px] items-center gap-2 rounded-full bg-fill-subtle pr-1.5 pl-3 text-callout rc-in">
-      <CornerDownRight size={13} className="shrink-0 text-accent" />
-      <span className="min-w-0 truncate">Working for “{link.orchestratorTitle}”</span>
+    <div className="flex h-7 items-center gap-1.5 rounded-full bg-fill-subtle pr-1 pl-3 text-caption rc-in">
+      <CornerDownRight size={12} className="shrink-0 text-accent" />
+      <Tooltip label={`Working for “${link.orchestratorTitle}”`}>
+        <span className="min-w-0 truncate font-medium text-fg">For {link.orchestratorTitle}</span>
+      </Tooltip>
       <span className="shrink-0 text-fg-muted">· {linkStatusText(link, state)}</span>
       <span className="flex-1" />
-      <Pill onClick={() => selectThread(link.orchestrator)}>Open</Pill>
+      <Pill size="sm" quiet onClick={() => selectThread(link.orchestrator)}>
+        Open
+      </Pill>
       <Tooltip label="Stop the work that thread gave this one; your own messages are not affected">
-        <Pill onClick={() => void stopLink(link.id)}>Stop</Pill>
+        <Pill size="sm" quiet onClick={() => void stopLink(link.id)}>
+          Stop
+        </Pill>
       </Tooltip>
     </div>
   );

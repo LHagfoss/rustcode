@@ -1144,7 +1144,7 @@ describe("engine controller with the mock engine", () => {
     const once = thread.permissions[0]!.options.find((o) => o.kind === "allow_once")!;
     answerPermission(thread.permissions[0]!, once);
     expect(useApp.getState().resolvedApprovals[thread.id]).toMatchObject({
-      text: "Approved edit src/app.ts · once",
+      text: "Allowed edit src/app.ts",
       allowed: true,
     });
     await done;
@@ -1152,7 +1152,7 @@ describe("engine controller with the mock engine", () => {
       () => useApp.getState().resolvedApprovals[thread.id]?.leaving === true,
       RESOLVED_APPROVAL_MS + 1000,
     );
-    expect(useApp.getState().resolvedApprovals[thread.id]?.text).toBe("Approved edit src/app.ts · once");
+    expect(useApp.getState().resolvedApprovals[thread.id]?.text).toBe("Allowed edit src/app.ts");
     await until(() => !useApp.getState().resolvedApprovals[thread.id], RESOLVED_EXIT_MS + 1000);
   });
 

@@ -1290,17 +1290,20 @@ const FADE_UNTIL_HOVER =
  * Not a turn (the composer stays idle), and it goes when they finish.
  */
 export function WaitingRow({ wait }: { wait: Waiting }) {
+  const title = waitingTitle(wait);
+  const next = waitingNext(wait);
   return (
-    <Tooltip label={waitingTitle(wait)}>
-      <div className="flex items-center gap-2 text-callout text-fg-muted" role="status" aria-live="polite">
+    <Tooltip label={title ? `${title} · ${next}` : next}>
+      <div
+        className="flex h-7 items-center gap-2 text-caption text-fg-muted"
+        role="status"
+        aria-live="polite"
+      >
         <span className="relative flex size-2 items-center justify-center">
           <span className="absolute size-2 rounded-full bg-accent/40 rc-breathe" />
           <span className="size-1.5 rounded-full bg-accent" />
         </span>
-        <span>
-          {waitingLabel(wait)}
-          <span className="text-fg-faint"> · {waitingNext(wait)}</span>
-        </span>
+        <span className="truncate">{waitingLabel(wait)}</span>
       </div>
     </Tooltip>
   );
