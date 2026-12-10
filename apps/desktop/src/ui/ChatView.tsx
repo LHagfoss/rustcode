@@ -19,7 +19,9 @@ import { offlineSinceLabel, useMachineReconnecting, useMachines } from "../state
 import { heldSetup, type PendingSetup, pendingStatus } from "../state/setup";
 import {
   dismissPendingSetup,
+  dockDetails,
   harnessesOn,
+  isFloatingDetails,
   openSettings,
   refreshSessions,
   repairThread,
@@ -28,7 +30,6 @@ import {
   seeFailure,
   setThreadStatus,
   shortcutFor,
-  showPanel,
   statusOf,
   useApp,
   useMachineOfThread,
@@ -54,7 +55,7 @@ import { HEADER_HEIGHT, MainHeader } from "./MainHeader";
 import { NewThreadBanner } from "./NewThreadBanner";
 import { boundTips } from "./newThreadTips";
 import { FOLDED_EVENT, readFolded, writeFolded } from "./overview";
-import { PANEL_TOGGLE_LABEL, PanelToggle } from "./PanelToggle";
+import { PANEL_TOGGLE_LABEL, PanelToggle, useCardOverHeader } from "./PanelToggle";
 import { ProjectMark } from "./ProjectMark";
 import { ProjectPicker, useMoveBlockedReason } from "./ProjectPicker";
 import { FIRST_ROW_PAD } from "./panelSlot";
@@ -70,6 +71,9 @@ const Transcript = lazy(() => loadTranscript().then((m) => ({ default: m.Transcr
 const PendingUserRow = lazy(() => import("./Rows").then((m) => ({ default: m.UserRow })));
 const ReportPanel = lazy(() => import("./ReportPanel").then((m) => ({ default: m.ReportPanel })));
 const RightPanel = lazy(() => import("./RightPanel").then((m) => ({ default: m.RightPanel })));
+const FloatingThreadInfo = lazy(() =>
+  import("./threadInfo/FloatingThreadInfo").then((m) => ({ default: m.FloatingThreadInfo })),
+);
 const AttentionCard = lazy(() => import("./AttentionCards").then((m) => ({ default: m.AttentionCard })));
 const ResolvedApprovalBar = lazy(() =>
   import("./AttentionCards").then((m) => ({ default: m.ResolvedApprovalBar })),
@@ -81,7 +85,7 @@ function PlanButton({ thread }: { thread: ThreadState }) {
   const openTodos = () => {
     const folded = readFolded();
     if (folded.includes("todos")) writeFolded(folded.filter((section) => section !== "todos"));
-    showPanel("details");
+    dockDetails();
     window.dispatchEvent(new Event(FOLDED_EVENT));
   };
   return (
@@ -774,6 +778,7 @@ export function ChatView() {
           {/* Fade the transcript under the header and behind the floating composer. */}
           {!isNew && <div className="rc-chat-top-fade pointer-events-none absolute inset-x-0 top-0" />}
           {!isNew && <div className="rc-composer-fade pointer-events-none absolute inset-x-0 bottom-0" />}
+          {thread && !isNew && !showsPending && <FloatingThreadInfoHost />}
           <div
             ref={stackRef}
             // Centred by `mx-auto` and not by a transform, so its children can set their own z-index
@@ -884,6 +889,18 @@ export function ChatView() {
         <RightPanelHost />
       </div>
     </main>
+  );
+}
+
+function FloatingThreadInfoHost() {
+  const panel = useApp((s) => s.panel);
+  const detailsDocked = useApp((s) => s.detailsDocked);
+  const wide = useCardOverHeader();
+  if (!isFloatingDetails(panel, detailsDocked, !wide)) return null;
+  return (
+    <Suspense fallback={null}>
+      <FloatingThreadInfo />
+    </Suspense>
   );
 }
 

@@ -65,6 +65,10 @@ test("settles a thread from the sidebar", async ({ page }) => {
 
 test("shows a thread's pull request and opens its changes", async ({ page }) => {
   await openThread(page, "Add the login form");
+  const floating = page.getByRole("complementary", { name: "Thread info" });
+  await expect(floating.getByText("Checks failing")).toBeVisible();
+  await floating.getByRole("button", { name: "Dock full panel" }).click();
+
   const lists = page.getByRole("navigation", { name: "Thread lists" });
   await expect(lists.getByText("Checks failing")).toBeVisible();
 

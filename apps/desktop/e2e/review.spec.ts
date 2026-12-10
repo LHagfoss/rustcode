@@ -14,27 +14,35 @@ function chat(page: Page) {
   return page.getByRole("main", { name: "Chat" });
 }
 
+function floatingInfo(page: Page) {
+  return page.getByRole("complementary", { name: "Thread info" });
+}
+
 function panel(page: Page) {
   return page.getByRole("complementary", { name: "Side panel" });
 }
 
 test("shows the worktree's branch and folder for a thread", async ({ page }) => {
-  await expect(panel(page)).toContainText("feat/login-form");
-  await panel(page)
+  await expect(floatingInfo(page)).toContainText("feat/login-form");
+  await floatingInfo(page)
     .getByRole("button", { name: /^(rustcode|feat-login-form)$/ })
     .click();
   await expect(page.getByRole("menu", { name: /^Project: / })).toBeVisible();
 });
 
 test("lists the thread's changed files in the Changes tab", async ({ page }) => {
-  await panel(page).getByRole("tab", { name: "Changes" }).click();
+  await floatingInfo(page)
+    .getByRole("button", { name: /^Changes/ })
+    .click();
 
   await expect(panel(page).getByRole("tab", { name: "Changes" })).toHaveAttribute("aria-selected", "true");
   await expect(panel(page).getByText("LoginForm.tsx").first()).toBeVisible();
 });
 
 test("starts with a folded file diff and opens it on demand", async ({ page }) => {
-  await panel(page).getByRole("tab", { name: "Changes" }).click();
+  await floatingInfo(page)
+    .getByRole("button", { name: /^Changes/ })
+    .click();
   const file = panel(page).getByRole("button", { name: "src/ui/LoginForm.tsx", exact: true });
   const line = panel(page).getByText('<button type="submit">Sign in</button>');
   await expect(file).toHaveAttribute("aria-expanded", "false");
@@ -50,7 +58,9 @@ test("starts with a folded file diff and opens it on demand", async ({ page }) =
 });
 
 test("stages one changed file", async ({ page }) => {
-  await panel(page).getByRole("tab", { name: "Changes" }).click();
+  await floatingInfo(page)
+    .getByRole("button", { name: /^Changes/ })
+    .click();
   await panel(page).getByRole("button", { name: "Stage src/app.ts" }).click();
   await expect(panel(page).getByText(/^Staged \(1\)/)).toBeVisible();
   await expect(panel(page).getByText(/Unstaged \(2\)/)).toBeVisible();
@@ -70,7 +80,7 @@ test("declines a destructive command and moves to the next approval", async ({ p
 });
 
 test("offers a paired remote machine when moving a thread", async ({ page }) => {
-  await panel(page).getByRole("button", { name: "This Mac" }).click();
+  await floatingInfo(page).getByRole("button", { name: "This Mac" }).click();
 
   const menu = page.getByRole("menu", { name: "Move this thread to" }).first();
   await expect(menu.getByRole("menuitemradio", { name: /^This Mac/ })).toHaveAttribute(
