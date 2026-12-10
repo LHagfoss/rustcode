@@ -453,6 +453,13 @@ export function sessionIdOf(output: string | undefined): string | undefined {
   return match?.[1];
 }
 
+/** The `fan_out_id` a `fan_out` call answered with, for the row that opens its comparison. */
+export function fanOutIdOf(output: string | undefined): string | undefined {
+  if (!output) return undefined;
+  const match = /"fan_out_id"\s*:\s*"([^"]+)"/.exec(output);
+  return match?.[1];
+}
+
 /** The `link_id` a `message_session` (or `start_session`) call answered with: the link its card shows. */
 export function linkIdOf(output: string | undefined): string | undefined {
   if (!output) return undefined;

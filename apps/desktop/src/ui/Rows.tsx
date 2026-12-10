@@ -25,6 +25,7 @@ import {
   retryMessage,
   selectThread,
   sendSideChatToParent,
+  setView,
   useApp,
 } from "../state/store";
 import {
@@ -41,7 +42,14 @@ import {
   wakeLine,
 } from "../state/thread";
 import { isRemoteThread } from "../state/threadKeys";
-import { failureReason, orchestrationTool, printedExitCode, runIdOf, sessionIdOf } from "../state/toolNames";
+import {
+  failureReason,
+  fanOutIdOf,
+  orchestrationTool,
+  printedExitCode,
+  runIdOf,
+  sessionIdOf,
+} from "../state/toolNames";
 import { formatToolRow } from "../state/toolRowFormat";
 import { type Waiting, waitingLabel, waitingNext, waitingTitle } from "../state/waiting";
 import { harnessId, wakeNotice } from "../state/wakeNotice";
@@ -69,6 +77,7 @@ import {
   Paperclip,
   Pencil,
   RefreshCw,
+  Rows3,
   Search,
   Shield,
   Trash2,
@@ -709,6 +718,8 @@ export const ToolRow = memo(function ToolRow({
   const row =
     targets.length && !formatted.summary ? { ...formatted, summary: targetSummary(targets) } : formatted;
   const startedId = orchestrationTool(item.title) === "start_session" ? sessionIdOf(item.output) : undefined;
+  const answeredFanOut = orchestrationTool(item.title) === "fan_out" ? fanOutIdOf(item.output) : undefined;
+  const fanOutId = useApp((s) => s.links.fanOuts.find((f) => f.id === answeredFanOut)?.id);
   const startedRun = orchestrationTool(item.title) === "run_workflow" ? runIdOf(item.output) : undefined;
   const link = useApp((s) => (startedId ? s.links.links.find((l) => l.target === startedId) : undefined));
   const linkState = useApp((s) => (link ? stateOf(s, link) : undefined));
@@ -838,6 +849,18 @@ export const ToolRow = memo(function ToolRow({
               className="flex size-5 shrink-0 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg"
             >
               <ExternalLink size={12} />
+            </button>
+          </Tooltip>
+        )}
+        {fanOutId && (
+          <Tooltip label="Compare results">
+            <button
+              type="button"
+              aria-label="Compare results"
+              onClick={() => setView({ kind: "compare", fanOut: fanOutId })}
+              className="flex size-5 shrink-0 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg"
+            >
+              <Rows3 size={12} />
             </button>
           </Tooltip>
         )}

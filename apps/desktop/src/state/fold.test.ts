@@ -247,13 +247,9 @@ describe("tool groups", () => {
     expect(toolGroupLabel(["read_thread", "list_thread"])).toBe("Read 1 thread and listed threads");
   });
 
-  test("a fan-out counts the threads it sent work to", () => {
-    const rows = live([user("u"), fanOut("f", ["a", "b", "c"]), kinded("a", "read"), kinded("b", "read")]);
-    const group = rows[1]!;
-    expect("group" in group && group.group.label).toBe("Started 3 threads and read 2 files");
-    const one = live([user("u"), fanOut("f", []), kinded("a", "read"), kinded("b", "read")]);
-    const oneGroup = one[1]!;
-    expect("group" in oneGroup && oneGroup.group.label).toBe("Read 2 files and started 1 thread");
+  test("a fan-out keeps its own row between the calls around it", () => {
+    const rows = live([user("u"), kinded("a", "read"), fanOut("f", ["a", "b"]), kinded("b", "read")]);
+    expect(rows.map((row) => ("item" in row ? row.item.id : row.key))).toEqual(["u", "a", "f", "b"]);
   });
 
   test("an orchestration call's kind comes from its name, on RustCode's server or bare", () => {
@@ -333,13 +329,14 @@ describe("what a finished turn keeps in view", () => {
         tool("r", "Read a.ts"),
         tool("a", "Agent", "Agent"),
         tool("s", "start_session"),
+        tool("f", "mcp__rustcode__fan_out"),
         { kind: "turnEnd", id: "e", outcome: "completed" },
       ],
       false,
       new Set(),
     );
     const keys = rows.flatMap((r) => ("item" in r ? [r.item.id] : []));
-    expect(keys).toEqual(["u", "a", "s", "e"]);
+    expect(keys).toEqual(["u", "a", "s", "f", "e"]);
   });
 });
 
