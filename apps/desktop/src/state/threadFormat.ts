@@ -8,6 +8,7 @@ import { clip } from "../lib/clip";
 import { unwrapShell } from "../lib/command";
 import { splitImageMarkers } from "./compose";
 import type { Link } from "./orchestration";
+import { plainLine } from "./recap";
 import type { TranscriptItem } from "./thread";
 import { displayTool, linkIdOf, orchestrationTool, sessionIdOf, usefulSummary } from "./toolNames";
 
@@ -177,7 +178,8 @@ export function lastWords(items: readonly TranscriptItem[] | undefined): string 
       item.kind === "user" || item.kind === "assistant" || item.kind === "notice"
         ? splitImageMarkers(item.text).text
         : "";
-    const line = text.replace(/\s+/g, " ").trim();
+    const raw = text.replace(/\s+/g, " ").trim();
+    const line = item.kind === "assistant" ? plainLine(text) || raw : raw;
     if (line) return line.length > 220 ? `${line.slice(0, 219).trimEnd()}…` : line;
   }
   return undefined;

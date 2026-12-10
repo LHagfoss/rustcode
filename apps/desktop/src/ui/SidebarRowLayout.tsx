@@ -45,6 +45,22 @@ export const ROW_ACTIONS: Record<RowVariant, string> = {
   slim: "top-1.5 right-1 h-6",
 };
 
+/** The room a row's hover buttons need: Unpin when pinned, then Wake or Unsettle alone, or Snooze and Settle. */
+export function rowActionRoom({
+  pinned,
+  canSnooze,
+  wordy,
+}: {
+  pinned: boolean;
+  canSnooze: boolean;
+  /** Settle shows its word. */
+  wordy: boolean;
+}): string {
+  if (!canSnooze) return pinned ? "min-w-[52px]" : "min-w-8";
+  if (wordy) return pinned ? "min-w-[112px]" : "min-w-[88px]";
+  return pinned ? "min-w-[76px]" : "min-w-[52px]";
+}
+
 /** Where the rename field sits: over the title, so the row keeps its height while you type. */
 export const ROW_RENAME: Record<RowVariant, string> = {
   card: "top-8 inset-x-1",

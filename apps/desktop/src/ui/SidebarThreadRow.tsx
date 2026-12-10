@@ -63,6 +63,7 @@ import {
   RowLayout,
   RowMachine,
   RowStatusLabel,
+  rowActionRoom,
 } from "./SidebarRowLayout";
 import { ThreadMenuItems } from "./SidebarThreadMenu";
 import { rowTitleTint, SIDEBAR_ROW_CURRENT, SIDEBAR_ROW_LIFTED, SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
@@ -426,15 +427,7 @@ export const ThreadRow = memo(function ThreadRow({
     .join(", ");
   const canSnooze = !done && !wake;
   const wordy = variant === "card";
-  const actionRoom = showActions
-    ? pinned
-      ? "min-w-[112px]"
-      : canSnooze
-        ? wordy
-          ? "min-w-[88px]"
-          : "min-w-[52px]"
-        : "min-w-8"
-    : undefined;
+  const actionRoom = showActions ? rowActionRoom({ pinned, canSnooze, wordy }) : undefined;
   const hoverStatus =
     chip?.kind === "working" && startedAt !== undefined ? (
       <>
