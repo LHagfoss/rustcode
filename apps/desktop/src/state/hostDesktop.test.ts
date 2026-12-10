@@ -127,7 +127,7 @@ describe("cross-machine desktop control", () => {
       machine: "Main Mac",
       callId: "desktop-call-7",
     });
-    for (const tool of ["computer_drag", "computer_drag_end"] as const) {
+    for (const tool of ["computer_drag", "computer_drag_end", "computer_batch"] as const) {
       expect(parseCall({ tool, args: {} })).toEqual({
         tool: "computer_desktop",
         desktopTool: tool,
@@ -148,6 +148,19 @@ describe("cross-machine desktop control", () => {
     expect(detail).toContain("[redacted]");
     expect(detail).not.toContain("super-secret");
     expect(detail).not.toContain("machine");
+  });
+
+  test("desktopApprovalDetail shows a batch's steps without the text they type", () => {
+    const detail = desktopApprovalDetail("computer_batch", {
+      pid: 42,
+      steps: [
+        { action: "click", ref: "e3" },
+        { action: "type", text: "super-secret", key: "return" },
+      ],
+    });
+    expect(detail).toContain('"ref":"e3"');
+    expect(detail).toContain("[redacted]");
+    expect(detail).not.toContain("super-secret");
   });
 
   test("refuses desktop control targeting another paired machine instead of this app's computer", async () => {

@@ -15,7 +15,17 @@ import { errorText } from "./store";
 import { LOCAL_HOST } from "./threadKeys";
 
 const DESKTOP_CALL_TIMEOUT_MS = 60_000;
+/** A batch starts no step after 60 s (`desktop/batch.rs`), and its last one may take a while. */
+const DESKTOP_BATCH_TIMEOUT_MS = 150_000;
 const MAX_APPROVAL_ROUNDS = 2;
+
+function redactedSteps(steps: JsonObject[string]): JsonObject[string] {
+  if (!Array.isArray(steps)) return steps;
+  return steps.map((step) => {
+    const fields = obj(step);
+    return fields && "text" in fields ? { ...fields, text: "[redacted]" } : step;
+  });
+}
 
 /** Format one desktop tool call for the approval dialog, with typed text redacted. */
 export function desktopApprovalDetail(tool: string, args: JsonObject): string {
@@ -23,7 +33,7 @@ export function desktopApprovalDetail(tool: string, args: JsonObject): string {
   const preview: JsonObject = {};
   for (const [key, value] of Object.entries(args)) {
     if (key === "machine" || key === "purpose") continue;
-    preview[key] = key === "text" ? "[redacted]" : value;
+    preview[key] = key === "text" ? "[redacted]" : key === "steps" ? redactedSteps(value) : value;
   }
   const summary = `${tool} ${JSON.stringify(preview)}`;
   return purpose ? `${purpose}\n${summary}` : summary;
@@ -49,6 +59,7 @@ export async function runDesktopControl(
       ),
     );
   }
+  const timeout = call.desktopTool === "computer_batch" ? DESKTOP_BATCH_TIMEOUT_MS : DESKTOP_CALL_TIMEOUT_MS;
   const tracked = call.callId ? trackCall(call.callId, caller.id) : undefined;
   const callerMachine = callerHost ? machineOfHost(callerHost).name : undefined;
   const basePayload: JsonObject = {
@@ -58,12 +69,7 @@ export async function runDesktopControl(
     ...(callerMachine ? { callerMachine } : {}),
   };
   try {
-    let answer = await requestOn<JsonObject>(
-      LOCAL_HOST,
-      Method.desktopCall,
-      basePayload,
-      DESKTOP_CALL_TIMEOUT_MS,
-    );
+    let answer = await requestOn<JsonObject>(LOCAL_HOST, Method.desktopCall, basePayload, timeout);
     for (let round = 0; round < MAX_APPROVAL_ROUNDS; round++) {
       if (answer.status === "ok") {
         const result = obj(answer.result) ?? {};
@@ -114,7 +120,7 @@ export async function runDesktopControl(
           approval,
           approvedApp: appKey,
         },
-        DESKTOP_CALL_TIMEOUT_MS,
+        timeout,
       );
       if (approval === "app" && answer.status === "ok") void refreshGrants();
     }

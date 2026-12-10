@@ -124,9 +124,9 @@ uploads or downloads UI is provided.
 ## Desktop control
 
 Desktop control lets any harness see and use this computer's own apps with
-ten tools from the same `rustcode` MCP server: `computer_windows`,
+eleven tools from the same `rustcode` MCP server: `computer_windows`,
 `computer_snapshot`, `computer_wait`, `computer_screenshot`, `computer_click`, `computer_type`,
-`computer_key`, `computer_scroll`, `computer_drag` and `computer_drag_end`. It runs on **macOS 14 or later**,
+`computer_key`, `computer_scroll`, `computer_drag`, `computer_drag_end` and `computer_batch`. It runs on **macOS 14 or later**,
 **Windows 10 or later**, **Linux on an X11 session** and, read-only for now,
 **Hyprland** on Wayland; other Wayland desktops follow
 ([ADR 0011](adr/0011-os-computer-use.md)).
@@ -335,6 +335,14 @@ machine asks for are not kept on the computer that took them.
    again. A cancel presses Escape and lets go back at the start. Until then
    other input is refused, and a drag nobody finishes is cancelled after 60
    seconds or when the turn ends. Not on Hyprland yet.
+8. `computer_batch` runs up to 20 `steps` (click, type, key, scroll or wait)
+   in one app in one call, so a form takes one model call instead of one per
+   field. `pid`, `foreground`, `purpose` and `machine` are set once for all of
+   them. It stops at the first step that fails, a wait that times out
+   included, and `stopped` says which; `after` is one screenshot at the end.
+   A wait renumbers the app's refs, so a step after one cannot use `ref`. No
+   step starts after 60 seconds, or once you turn desktop control off or end
+   the thread's access to the app.
 
 Before each action the **agent's cursor**, a rounded arrow in RustCode's
 colour, glides to where it is about to act and stays there afterwards. It is
@@ -346,6 +354,9 @@ drawn by RustCode in a click-through window that screen captures leave out.
   **Allow once** or **Deny**. Listing windows does not ask.
 - Password managers (1Password, Bitwarden, LastPass, Dashlane, Passwords,
   Keychain Access) and System Settings ask on every action.
+- `computer_batch` asks like one action, and the card lists its steps. Each
+  step counts toward the action cap: a batch that does not fit in what is
+  left is refused whole. The apps that ask on every action refuse it.
 - `computer_type` refuses password fields: hand those to the user.
 - One thread drives an app at a time; another thread gets `app_busy` until
   the controlling thread's turn ends, or for two minutes after its last
