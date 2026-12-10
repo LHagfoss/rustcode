@@ -261,6 +261,9 @@ fn codex_config(
         };
         config[format!("mcp_servers.{}", server.name)] = entry;
     }
+    if let Some(threshold) = options.compact_at {
+        config["model_auto_compact_token_limit"] = json!(threshold);
+    }
     // Nothing to override: leave the key out rather than send an empty object.
     let empty = config.as_object().is_none_or(|map| map.is_empty());
     (!empty).then_some(config)

@@ -663,13 +663,25 @@ also read the chunk's text directly. For other harnesses that do not report
 these events, RustCode's own auto-compaction still uses the context gauge to
 confirm that context shrank.
 
-The desktop app can also decide to compact on its own (#3170): after a turn
-above its size threshold, and in the minute after a prompt cache is due to
-expire (about 4.5 minutes after a turn) when the context is above 60k. It
-sends the same `/compact`, so each harness compacts with its own command.
-Claude Code uses both rules, Codex only the cache rule (it already compacts
-inside a turn), and the built-in harness keeps its own pre-request compaction.
-An ACP agent that does not advertise `/compact` is skipped.
+With *Auto-compact* on, the desktop app sends the same `/compact` after a turn
+that ended above the size threshold (`docs/desktop/shell-and-settings.md`).
+With no app attached, the engine applies the rule itself as a turn ends
+(`harness/auto_compact.rs`), to Claude Code, Codex, Antigravity and Pi threads
+that are not settled, not delegates and not switched off in the thread menu.
+It runs only where the user chose a mode: the registry default alone compacts
+nothing. Every decision over the threshold is an `auto_compact` event in the
+thread's log.
+
+Those rules look only between turns. So that one long turn does not grow far
+past the threshold, Claude Code is started with
+`CLAUDE_CODE_AUTO_COMPACT_WINDOW` (at least 100k) and Codex with
+`model_auto_compact_token_limit`, and compact inside the turn themselves. Pi
+and Antigravity have no such setting. The built-in harness keeps its own
+pre-request compaction.
+
+Antigravity reports no compaction: an answer with no text is one that worked, a
+`⚠` line (out of quota) one that failed. The size it then reports is the one it
+just summarized, so the engine clears the gauge until the next turn.
 
 ## Configuration
 

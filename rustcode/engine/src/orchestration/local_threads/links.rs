@@ -170,6 +170,18 @@ pub(in super::super) fn wakes_without_app(thread: &str) -> bool {
     access_of(thread) != Access::Ask
 }
 
+/// Whether another thread started work in `thread`.
+pub(crate) fn is_delegate(thread: &str) -> bool {
+    link_book()
+        .get("links")
+        .and_then(Value::as_array)
+        .is_some_and(|links| {
+            links
+                .iter()
+                .any(|link| link.get("target").and_then(Value::as_str) == Some(thread))
+        })
+}
+
 /// What a turn's end writes into its link.
 pub(super) fn settle(link: &str, target: &str, outcome: Result<StopReason, String>) {
     let at = now();

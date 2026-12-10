@@ -9,6 +9,7 @@
 //! the thread.
 
 pub(crate) mod acp_child;
+pub(crate) mod auto_compact;
 pub(crate) mod background;
 pub(crate) mod build_env;
 pub(crate) mod cache;

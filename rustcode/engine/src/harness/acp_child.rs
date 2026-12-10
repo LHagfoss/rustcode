@@ -97,6 +97,8 @@ struct State {
     /// The session's token totals, summed from each `session/prompt`
     /// answer's `usage` (`fold_prompt_usage`).
     totals: Option<PromptTotals>,
+    /// What Antigravity says during a `/compact`, while one runs.
+    compact_reply: Option<String>,
 }
 
 /// Token totals summed from the `usage` an ACP agent puts on its
@@ -177,6 +179,23 @@ fn with_totals(state: &mut State, mut update: UsageUpdate) -> UsageUpdate {
             .extend(totals.meta());
     }
     update
+}
+
+/// How an Antigravity `/compact` went. It sends no compaction update: silence
+/// is success, a refused model call (out of quota) is a `⚠` line in an ordinary
+/// reply, and the context it reports is the one it just summarized, so that is
+/// cleared until its next turn measures the new one.
+fn antigravity_compaction(state: &mut State, reply: &str) -> Vec<SessionUpdate> {
+    if let Some(reason) = reply.lines().find_map(|line| line.trim().strip_prefix('⚠')) {
+        return vec![super::compaction::failed_notice(Some(reason))];
+    }
+    let mut updates = vec![super::compaction::completed_notice()];
+    if let Some((_, size)) = state.window {
+        state.window = Some((0, size));
+        let usage = with_totals(state, UsageUpdate::new(0, size));
+        updates.push(SessionUpdate::UsageUpdate(usage));
+    }
+    updates
 }
 
 pub(crate) struct AcpAdapter {
@@ -827,6 +846,7 @@ impl AcpAdapter {
         let started_activity = {
             let mut state = lock(&self.state);
             state.prompted = true;
+            state.compact_reply = (self.antigravity && compact_command).then(String::new);
             // An agent with no client system prompt reads RustCode's setup text
             // here instead: once, at the head of the first prompt (after a
             // leading slash command, which must stay first). The user's own
@@ -855,7 +875,11 @@ impl AcpAdapter {
         // The turn's last updates arrived before its answer; pass them on
         // first.
         self.peer.barrier().await;
-        lock(&self.state).echo_pending.clear();
+        let compact_reply = {
+            let mut state = lock(&self.state);
+            state.echo_pending.clear();
+            state.compact_reply.take()
+        };
         let answer = match answer {
             Ok(answer) => answer,
             Err(error) => {
@@ -875,6 +899,18 @@ impl AcpAdapter {
                 });
             }
         };
+        let stop_reason = answer
+            .get("stopReason")
+            .cloned()
+            .and_then(|reason| serde_json::from_value(reason).ok())
+            .unwrap_or(StopReason::EndTurn);
+        if let Some(reply) = compact_reply
+            && stop_reason == StopReason::EndTurn
+        {
+            for update in antigravity_compaction(&mut lock(&self.state), &reply) {
+                let _ = self.out.send(Output::Update(update));
+            }
+        }
         let usage = {
             let mut state = lock(&self.state);
             self.prompt_usage
@@ -886,11 +922,6 @@ impl AcpAdapter {
                 .out
                 .send(Output::Update(SessionUpdate::UsageUpdate(usage)));
         }
-        let stop_reason = answer
-            .get("stopReason")
-            .cloned()
-            .and_then(|reason| serde_json::from_value(reason).ok())
-            .unwrap_or(StopReason::EndTurn);
         prompt_guard.finish(stop_reason == StopReason::EndTurn);
         Ok(stop_reason)
     }
@@ -1544,6 +1575,12 @@ async fn relay(
                     }
                     other => other,
                 };
+                if let SessionUpdate::AgentMessageChunk(chunk) = &update
+                    && let ContentBlock::Text(text) = &chunk.content
+                    && let Some(reply) = lock(&state).compact_reply.as_mut()
+                {
+                    reply.push_str(&text.text);
+                }
                 match &update {
                     SessionUpdate::AgentMessageChunk(_) => last_was_message = true,
                     SessionUpdate::AgentThoughtChunk(_)
@@ -1644,3 +1681,47 @@ async fn relay(
 #[cfg(test)]
 #[path = "acp_child_tests.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+mod antigravity_compaction_tests {
+    use super::*;
+
+    fn wire(updates: Vec<SessionUpdate>) -> Vec<Value> {
+        updates
+            .into_iter()
+            .map(|update| serde_json::to_value(update).unwrap())
+            .collect()
+    }
+
+    fn measured() -> State {
+        State {
+            window: Some((483_049, 1_048_576)),
+            ..State::default()
+        }
+    }
+
+    #[test]
+    fn a_silent_compaction_is_a_notice_and_clears_the_stale_gauge() {
+        let mut state = measured();
+        let updates = wire(antigravity_compaction(&mut state, ""));
+        assert_eq!(updates[0]["_meta"]["rustcode"]["phase"], "completed");
+        assert_eq!(updates[1]["sessionUpdate"], "usage_update");
+        assert_eq!(updates[1]["used"], 0);
+        assert_eq!(updates[1]["size"], 1_048_576);
+        assert_eq!(state.window, Some((0, 1_048_576)));
+    }
+
+    #[test]
+    fn a_compaction_refused_for_quota_is_a_failure_that_keeps_the_gauge() {
+        let mut state = measured();
+        let reply = "\n⚠ Individual quota reached. Resets in 1h6m18s.\n";
+        let updates = wire(antigravity_compaction(&mut state, reply));
+        assert_eq!(updates.len(), 1);
+        assert_eq!(updates[0]["_meta"]["rustcode"]["phase"], "failed");
+        assert_eq!(
+            updates[0]["content"]["text"],
+            "Context compaction failed: Individual quota reached. Resets in 1h6m18s."
+        );
+        assert_eq!(state.window, Some((483_049, 1_048_576)));
+    }
+}

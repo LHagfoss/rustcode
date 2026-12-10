@@ -102,8 +102,6 @@ export interface AutoCompactInput {
   running: boolean;
   queued: number;
   approvals: number;
-  /** Background commands or a parked turn keep the thread from being idle. */
-  waiting: boolean;
   /** The thread waits for its plan's limit to reset. */
   limitWaiting: boolean;
   /** The thread was snoozed by the user. */
@@ -130,7 +128,6 @@ export function autoCompactDecision(input: AutoCompactInput): AutoCompactDecisio
   if (input.running || input.status === "running") return NONE("turn running");
   if (input.status === "needs_input" || input.approvals > 0) return NONE("approval pending");
   if (input.queued > 0) return NONE("message queued");
-  if (input.waiting) return NONE("background task running");
   if (input.limitWaiting) return NONE("usage limit wait pending");
   if (input.snoozed) return NONE("thread snoozed");
   if (input.typing) return NONE("user typing");
@@ -144,6 +141,16 @@ export function autoCompactDecision(input: AutoCompactInput): AutoCompactDecisio
   if (before === undefined || before <= 0) return NONE("no context measured");
   if (before < input.settings.threshold) return NONE("below the threshold");
   return { action: "compact", before };
+}
+
+/** Reasons that only say a compaction is under way or already done: not worth a log line. */
+const ROUTINE = new Set(["turn running", "message queued", "already compacted this idle period"]);
+
+/** Why a thread over its threshold was left alone, or undefined when there is nothing to explain. */
+export function skipWorthLogging(input: AutoCompactInput, decision: AutoCompactDecision): string | undefined {
+  if (decision.action !== "none" || input.settings.mode === "off") return undefined;
+  if ((input.usedTokens ?? 0) < input.settings.threshold) return undefined;
+  return ROUTINE.has(decision.reason) ? undefined : decision.reason;
 }
 
 /** What the "Compacting context…" divider says when RustCode started the compaction. */
@@ -178,7 +185,7 @@ export const CONTINUE_AFTER_COMPACTION_TEXT = `${CONTINUE_AFTER_COMPACTION_LINE}
 export interface ContinueAfterCompactionInput {
   /** How the compaction's own turn ended. */
   outcome: "completed" | "cancelled" | "failed" | "skipped";
-  /** The thread still owes work it started: a live delegate link, or a background command. */
+  /** The thread still owes work it started: a live delegate link. */
   workInFlight: boolean;
   /** A turn already runs, or a message is queued: something else carries the thread on. */
   running: boolean;

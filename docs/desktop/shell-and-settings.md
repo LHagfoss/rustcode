@@ -277,6 +277,9 @@ Part of [docs/desktop.md](../desktop.md).
   typing or another turn or message already carries the thread, when the user
   snoozed or settled the thread meanwhile, and when nothing is owed any more
   (every delegate finished while it compacted: its wake carries the thread on).
+  A background command neither holds a compaction nor is a reason to continue.
+  A thread left alone over its threshold gets an `auto_compact` event with the
+  reason in its log (`_rustcode/session/compactionSkipped`).
   That turn stays in the idle period the compaction spent, so it cannot compact
   and continue again in a loop. It is not a message the user sent: the
   composer's ↑ does not recall it, and a reloaded thread replays it as the same

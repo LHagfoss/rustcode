@@ -1,6 +1,7 @@
 //! Harness process launch, adapter dispatch (ACP vs Codex), and model listing.
 
 use super::{Output, OutputSender, START_TIMEOUT, StartOptions};
+use crate::harness::auto_compact;
 use crate::harness::rpc::RpcPeer;
 use crate::harness::rpc_capture::RpcRecorder;
 use crate::harness::{HarnessKind, HarnessModel, ResolvedHarness, acp_child, codex, process};
@@ -34,8 +35,24 @@ pub(super) fn launch_env(
     if let Some(launch) = &options.orchestrator {
         env.extend(crate::orchestration::cli_bridge::shell_env(launch));
     }
+    if harness.id == "claude-code"
+        && let Some(threshold) = options.compact_at
+        && std::env::var_os(auto_compact::CLAUDE_WINDOW_ENV).is_none()
+    {
+        env.insert(
+            0,
+            (
+                auto_compact::CLAUDE_WINDOW_ENV.to_owned(),
+                auto_compact::claude_window(threshold).to_string(),
+            ),
+        );
+    }
     // A custom harness's own variables go first, so an account's login directory wins.
-    env.splice(0..0, harness.env.iter().cloned());
+    let at = env
+        .iter()
+        .take_while(|(name, _)| name == auto_compact::CLAUDE_WINDOW_ENV)
+        .count();
+    env.splice(at..at, harness.env.iter().cloned());
     let mut remove: Vec<&'static str> = Vec::new();
     let account = options
         .account

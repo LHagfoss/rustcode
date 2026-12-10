@@ -63,6 +63,8 @@ export const Method = {
   dataReceiptGet: "_rustcode/data/receipts/get",
   dataReceiptPut: "_rustcode/data/receipts/put",
   /** The two payload-capture switches (`engine/src/acp/telemetry.rs`). */
+  /** A thread over its auto-compact threshold was left alone, and why: kept in its log. */
+  compactionSkipped: "_rustcode/session/compactionSkipped",
   telemetry: "_rustcode/config/telemetry",
   telemetrySet: "_rustcode/config/telemetry/set",
   /** The durable copy of other machines' threads (`engine/src/acp/mirror.rs`). */

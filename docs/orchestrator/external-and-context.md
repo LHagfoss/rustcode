@@ -26,8 +26,8 @@ stayed the same can include both field names for calls without an ID argument.
 Built-in tools and the engine-to-app ACP route use the legacy names documented
 above.
 
-With the desktop app attached, `compact_thread` requests native context
-compaction. Omit `thread_id` to compact the calling thread, or pass the ID of
+`compact_thread` requests native context compaction, from the desktop app or,
+with none attached, from the engine (`orchestration/local_compact.rs`). Omit `thread_id` to compact the calling thread, or pass the ID of
 another thread reachable through the usual thread management rules. Compaction
 waits for an active turn to finish and leaves the thread idle by default. Pass
 `resume: true` to continue the task after compaction, for example between pull
