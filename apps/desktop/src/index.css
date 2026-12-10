@@ -1759,11 +1759,14 @@
 }
 .rc-lane-pad {
   padding-left: var(--rc-lane-gutter);
-  padding-right: var(--rc-lane-gutter);
+  padding-right: calc(var(--rc-lane-gutter) + var(--rc-info-room, 0px));
 }
 .rc-lane-inset {
   left: var(--rc-lane-gutter);
-  right: var(--rc-lane-gutter);
+  right: calc(var(--rc-lane-gutter) + var(--rc-info-room, 0px));
+}
+.rc-chat-column[data-info-beside] {
+  --rc-info-room: clamp(0px, calc(var(--rc-chat-content-max-width) + 544px - 100%), 224px);
 }
 .rc-peek .rc-lane-pad,
 .rc-peek .rc-lane-inset {
@@ -1771,10 +1774,10 @@
 }
 /* The room that is the lane's, measured for the composer's width and the toasts' centre. */
 .rc-lane-room {
-  right: 0;
+  right: var(--rc-info-room, 0px);
 }
 .rc-lane-center {
-  left: 50%;
+  left: calc(50% - var(--rc-info-room, 0px) / 2);
 }
 /* The composer's stack eases its `bottom` as a new thread fills. */
 .rc-lane-stack {

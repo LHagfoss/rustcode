@@ -44,6 +44,7 @@ import {
   fetchHarnessModels,
   flushDrafts,
   handleInbound,
+  infoCollapsed,
   leaveSettledThreads,
   loadTotalLimit,
   MAX_PANELS,
@@ -80,6 +81,7 @@ import {
   setDefaultHarness,
   setDraft,
   setHarnessEnabled,
+  setInfoFits,
   setNewThreadChoice,
   setOrchestration,
   setPanel,
@@ -1907,6 +1909,27 @@ describe("engine controller with the mock engine", () => {
     startNewThread();
     expect(useApp.getState().peekId).toBeNull();
     expect(useApp.getState().panel).toBeNull();
+  });
+
+  test("Thread info without room opens over the chat only when asked, and keeps a close", () => {
+    useApp.setState({ panel: "details", detailsDocked: false, infoFits: true, infoOverlay: false });
+    setInfoFits(false);
+    expect(infoCollapsed(useApp.getState())).toBe(true);
+
+    toggleRightPanel();
+    expect(useApp.getState().panel).toBe("details");
+    expect(infoCollapsed(useApp.getState())).toBe(false);
+
+    toggleRightPanel();
+    expect(useApp.getState().panel).toBeNull();
+    setInfoFits(true);
+    expect(useApp.getState().panel).toBeNull();
+
+    toggleRightPanel();
+    setInfoFits(false);
+    expect(infoCollapsed(useApp.getState())).toBe(true);
+    setInfoFits(true);
+    expect(infoCollapsed(useApp.getState())).toBe(false);
   });
 
   test("Reduce transparency defaults off and is kept in storage", () => {

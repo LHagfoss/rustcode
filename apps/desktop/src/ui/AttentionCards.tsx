@@ -1,7 +1,7 @@
-// What the thread is waiting on: an approval is a row in the transcript (ApprovalRow) saying what
-// it wants, answered from the one bar over the composer (ApprovalNotice) that owns the buttons and
+// What the thread is waiting on: an approval is one line in the transcript (ApprovalRow), reviewed
+// and answered in the one bar over the composer (ApprovalNotice) that owns the buttons and
 // the keys (when no text field has focus): 1–9 pick an option in the engine's order reject → hour → always → allow once, and ⏎ approves
-// while esc declines. The row is read-only, so a batch never shows a second Approve beside it. An
+// while esc declines. The line has no answers, so a batch never shows a second Approve beside it. An
 // answered approval settles into one line where the bar was (ResolvedApprovalBar), so the answer
 // has a visible result instead of the card vanishing. A question keeps its form in the bar, because
 // the answer is a choice, and leaves a row once answered (Rows.tsx QuestionRow). A request from a
@@ -13,9 +13,9 @@ import type { Json } from "../acp/jsonrpc";
 import type { PermissionOption, PermissionRequest } from "../acp/types";
 import {
   approvalFullText,
+  approvalPaths,
   approvalPreview,
   approvalPrompt,
-  approvalSubject,
   assessApproval,
   grantAllowed,
   optionScope,
@@ -25,6 +25,7 @@ import {
   type RiskAssessment,
   showsRawInput,
 } from "../lib/approval";
+import { displayCommand } from "../lib/command";
 import { isImeEvent } from "../lib/ime";
 import { onFileDrop, pickFiles } from "../lib/native";
 import { answerOptions, takesFiles } from "../lib/questionAnswer";
@@ -307,28 +308,68 @@ function PlanProposal({ plan }: { plan: string }) {
 }
 
 /**
- * An approval as a row in the transcript, at the call it is about: how risky it is, then the
- * key–value facts of exactly what it would run — command, paths, folder, and an edit's size —
- * and any change it wants to make (at most 160px, then it scrolls). It carries no answers of its
- * own: the bar over the composer answers the requests in turn, and a button here would ask which
- * of the two a click means.
+ * Everything an approval would do: its command, folder and paths, the raw input of an unknown tool,
+ * the complete change, and the warning, which stays in view while a long body scrolls.
+ */
+function ApprovalDetail({ request, risk }: { request: PermissionRequest; risk: RiskAssessment }) {
+  const preview = approvalPreview(request);
+  const showRaw = preview.length === 0 && showsRawInput(request);
+  const named = [displayCommand(request.title), ...approvalPaths(request)];
+  const rows: PreviewRow[] =
+    preview.length > 0 || showRaw || request.diffs.length > 0
+      ? preview
+      : [{ label: "Request", value: named.join("\n"), mono: true, wrap: true }];
+  const note = field(request.input, "reason");
+  return (
+    <>
+      <div className="flex max-h-[min(320px,40vh)] flex-col gap-1.5 overflow-y-auto">
+        {rows.length > 0 && <Preview rows={rows} />}
+        {showRaw && (
+          <pre className="selectable m-0 rounded-row bg-code-bg px-3 py-2 font-mono text-caption">
+            {JSON.stringify(request.input, null, 2)}
+          </pre>
+        )}
+        {request.diffs.map((diff, i) => (
+          <DiffView key={i} diff={diff} />
+        ))}
+      </div>
+      {[risk.why, note].map(
+        (text, i) =>
+          text && (
+            <div key={i} className={cx("flex gap-1.5 text-caption", RISK_TONE[risk.level].icon)}>
+              <ShieldAlert size={12} className="mt-0.5 shrink-0" />
+              <span className="min-w-0 break-words">{text}</span>
+            </div>
+          ),
+      )}
+    </>
+  );
+}
+
+/**
+ * An approval as one line in the transcript, at the call it is about. The bar over the composer is
+ * where it is reviewed and answered; a press here opens the same detail, so any request of a batch
+ * can be read before Allow all.
  */
 export function ApprovalRow({
   request,
   pending = 1,
   number = 1,
+  detailed = false,
   project = "",
 }: {
   request: PermissionRequest;
   pending?: number;
   /** Which of the waiting approvals this is, from 1. */
   number?: number;
+  /** Starts open, where no bar shows the request: a thread beside this one, or one that is away. */
+  detailed?: boolean;
   /** The thread's folder: a path outside it is called out as destructive. */
   project?: string;
 }) {
+  const [chosen, setChosen] = useState<boolean>();
+  const detailId = useId();
   const risk = assessApproval(request, project);
-  const rows = approvalPreview(request);
-  const note = field(request.input, "reason");
   const tone = RISK_TONE[risk.level];
   const plan = proposedPlan(request);
   if (plan !== undefined) {
@@ -366,53 +407,33 @@ export function ApprovalRow({
       </div>
     );
   }
-  // For a command the block is useful; an edit's diff header already names the file.
-  const showBody = rows.length > 0 || request.diffs.length > 0;
-  const showInput = rows.length === 0 && showsRawInput(request);
+  const open = chosen ?? detailed;
   return (
-    <div
-      className={cx(
-        "flex flex-col gap-2 bg-surface rc-in",
-        showBody || showInput || note || risk.why ? "rounded-block px-4 py-3" : "rounded-row px-3 py-2",
-      )}
-      role="group"
-      aria-label="Approval needed"
-    >
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+    <div className="flex flex-col gap-1.5 rc-in" role="group" aria-label="Approval needed">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={open ? detailId : undefined}
+        onClick={() => setChosen(!open)}
+        className="flex min-h-7 w-full min-w-0 items-center gap-2 rounded-chip text-left text-callout hover:bg-fill-subtle"
+      >
         <span className="flex w-[18px] shrink-0 justify-center">
-          <Hand size={14} className={tone.icon} fill="currentColor" fillOpacity={0.2} />
+          <Hand size={14} className={tone.icon} fill="currentColor" fillOpacity={0.2} aria-hidden />
         </span>
-        <span className="min-w-0 truncate font-medium text-callout text-warning">Waiting for approval</span>
-        <RiskBadge risk={risk} />
-        {!showBody && (
-          <span className="min-w-0 truncate font-mono text-callout text-fg-muted" title={request.title}>
-            {approvalSubject(request)}
-          </span>
-        )}
+        <span className="shrink-0 font-medium text-warning">Waiting for approval</span>
+        <span aria-hidden className="shrink-0 text-fg-faint">
+          ·
+        </span>
+        <span className="min-w-0 truncate text-fg-muted">{approvalPrompt(request)}</span>
         {pending > 1 && (
-          <span className="ml-auto shrink-0 text-caption text-fg-muted tabular">
+          <span className="ml-auto shrink-0 pr-2 text-caption text-fg-muted tabular">
             {number} of {pending}
           </span>
         )}
-      </div>
-      {(showBody || showInput) && (
-        // One body, at most 160px: what it would run and the change it would make, then it scrolls.
-        <div className="flex max-h-[160px] flex-col gap-2 overflow-y-auto">
-          {rows.length > 0 && <Preview rows={rows} />}
-          {showInput && (
-            <pre className="selectable m-0 rounded-row bg-code-bg px-3 py-2 font-mono text-caption">
-              {JSON.stringify(request.input, null, 2)}
-            </pre>
-          )}
-          {request.diffs.map((diff, i) => (
-            <DiffView key={i} diff={diff} />
-          ))}
-        </div>
-      )}
-      {(note || risk.why) && (
-        <div className={cx("flex items-center gap-1.5 text-caption", tone.icon)}>
-          <ShieldAlert size={12} className="shrink-0" />
-          <span className="min-w-0 truncate">{note ?? risk.why}</span>
+      </button>
+      {open && (
+        <div id={detailId} className="ml-[26px] flex flex-col gap-1.5">
+          <ApprovalDetail request={request} risk={risk} />
         </div>
       )}
     </div>
@@ -452,11 +473,7 @@ export function ApprovalNotice({
   const plan = proposedPlan(request);
   const prompt = approvalPrompt(request);
   const fullText = approvalFullText(request);
-  const rows = approvalPreview(request);
-  const showRaw = rows.length === 0 && showsRawInput(request);
-  const note = field(request.input, "reason");
-  const hasDetail =
-    plan === undefined && (rows.length > 0 || request.diffs.length > 0 || showRaw || !!note || !!risk.why);
+  const hasDetail = plan === undefined;
   const [expanded, setExpanded] = useState(() => risk.level === "destructive" && hasDetail);
   const detailId = useId();
   useDigitKeys(keys ? options.length : 0, pick);
@@ -547,22 +564,8 @@ export function ApprovalNotice({
         </span>
       </div>
       {expanded && hasDetail && (
-        <div id={detailId} className="flex max-h-[160px] flex-col gap-1.5 overflow-y-auto px-1 pb-0.5">
-          {rows.length > 0 && <Preview rows={rows} />}
-          {showRaw && (
-            <pre className="selectable m-0 rounded-row bg-code-bg px-3 py-2 font-mono text-caption">
-              {JSON.stringify(request.input, null, 2)}
-            </pre>
-          )}
-          {request.diffs.map((diff, i) => (
-            <DiffView key={i} diff={diff} />
-          ))}
-          {(note || risk.why) && (
-            <div className={cx("flex items-center gap-1.5 text-caption", tone.icon)}>
-              <ShieldAlert size={12} className="shrink-0" />
-              <span className="min-w-0 truncate">{note ?? risk.why}</span>
-            </div>
-          )}
+        <div id={detailId} className="flex flex-col gap-1.5 px-1 pb-0.5">
+          <ApprovalDetail request={request} risk={risk} />
         </div>
       )}
     </section>

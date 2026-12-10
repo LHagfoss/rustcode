@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isDockedPanel, isFloatingDetails } from "../../state/viewActions";
+import { infoCollapsed, isDockedPanel, isFloatingDetails } from "../../state/viewActions";
 import { isCompactNewThread } from "./FloatingThreadInfo";
 
 describe("floating vs docked Thread info mode", () => {
@@ -28,6 +28,23 @@ describe("floating vs docked Thread info mode", () => {
     expect(isDockedPanel(null, false, false)).toBe(false);
     expect(isFloatingDetails(null, true, false)).toBe(false);
     expect(isDockedPanel(null, true, false)).toBe(false);
+  });
+});
+
+describe("Thread info without room beside the chat", () => {
+  const card = { panel: "details", detailsDocked: false, infoFits: false, infoOverlay: false } as const;
+
+  test("folds into its button until it is opened there or has room", () => {
+    expect(infoCollapsed(card, false)).toBe(true);
+    expect(infoCollapsed({ ...card, infoOverlay: true }, false)).toBe(false);
+    expect(infoCollapsed({ ...card, infoFits: true }, false)).toBe(false);
+  });
+
+  test("never folds a docked panel, the sheet or another view", () => {
+    expect(infoCollapsed({ ...card, detailsDocked: true }, false)).toBe(false);
+    expect(infoCollapsed(card, true)).toBe(false);
+    expect(infoCollapsed({ ...card, panel: "changes" }, false)).toBe(false);
+    expect(infoCollapsed({ ...card, panel: null }, false)).toBe(false);
   });
 });
 

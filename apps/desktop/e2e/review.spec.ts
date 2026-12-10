@@ -30,6 +30,54 @@ test("shows the worktree's branch and folder for a thread", async ({ page }) => 
   await expect(page.getByRole("menu", { name: /^Project: / })).toBeVisible();
 });
 
+async function overlapsCard(page: Page) {
+  const card = await floatingInfo(page).boundingBox();
+  if (!card) return null;
+  const lanes = await chat(page)
+    .getByRole("log")
+    .locator("[data-index] > div")
+    .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().right));
+  return Math.max(...lanes) > card.x;
+}
+
+test("keeps Thread info beside the chat, or folded away where it has no room", async ({ page }) => {
+  const toggle = chat(page).getByRole("button", { name: "Thread info", exact: true });
+  for (const width of [1512, 1900]) {
+    await page.setViewportSize({ width, height: 945 });
+    await expect.poll(() => overlapsCard(page)).toBe(false);
+  }
+
+  await page.setViewportSize({ width: 1100, height: 945 });
+  await expect(floatingInfo(page)).toHaveCount(0);
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+
+  await toggle.click();
+  await expect(floatingInfo(page)).toBeVisible();
+  await toggle.click();
+  await expect(floatingInfo(page)).toHaveCount(0);
+
+  await page.setViewportSize({ width: 1512, height: 945 });
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(floatingInfo(page)).toHaveCount(0);
+});
+
+test("reviews a pending request in full from the approval row alone", async ({ page }) => {
+  const log = chat(page).getByRole("log");
+  await expect(log.getByText("Run rm -rf node_modules && bun install")).toBeVisible();
+  await expect(log.getByText("deletes a tree")).toHaveCount(0);
+
+  const bar = chat(page).getByRole("region", { name: "Approval needed" });
+  await expect(bar.getByText("deletes a tree")).toBeVisible();
+  await expect(bar.getByText(/worktrees\/rustcode\/feat-login-form$/)).toBeVisible();
+
+  await log.getByRole("button", { name: /LoginForm.tsx 2 of 2$/ }).click();
+  await expect(log.getByText("disabled={!email}")).toBeVisible();
+
+  await bar.getByRole("button", { name: /^Deny/ }).click();
+  await bar.getByRole("button", { name: /LoginForm.tsx/ }).click();
+  await expect(bar.getByText("disabled={!email}")).toBeVisible();
+});
+
 test("lists the thread's changed files in the Changes tab", async ({ page }) => {
   await floatingInfo(page)
     .getByRole("button", { name: /^Changes/ })

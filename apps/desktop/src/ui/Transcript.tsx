@@ -57,6 +57,7 @@ import {
   threadIsRemote,
   turnState,
   useApp,
+  useThreadOffline,
 } from "../state/store";
 import {
   isQuiet,
@@ -341,6 +342,7 @@ export function Transcript({
   const remoteBusy = useApp((s) => threadIsRemote(thread.id) && engineBusy(statusOf(s, thread.id)));
   const runningHere = isRunning(thread);
   const hasEnginePhase = !!thread.enginePhase;
+  const offline = useThreadOffline(thread.id);
   const running = runningHere || remoteBusy || hasEnginePhase;
   const now = useNow(running);
   const latestEndId = thread.items.findLast((item) => item.kind === "turnEnd")?.id;
@@ -1214,6 +1216,7 @@ export function Transcript({
                         request={row.approval}
                         pending={approvals}
                         number={row.approvalNumber}
+                        detailed={peek || offline}
                         project={thread.cwd}
                       />
                     ) : row.childRequest ? (
