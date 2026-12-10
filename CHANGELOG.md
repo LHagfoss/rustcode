@@ -1,3 +1,21 @@
+## [v1.69.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.69.0) - 2026-12-10
+
+### Features
+- The sidebar shows threads as T3 Code-style cards with Snooze and Settle on hover and a search field, and the chat's messages and tool rows match. (#5041)
+- The sidebar's Settled and Snoozed shelves work like T3 Code's, and Settings, Pull requests and Usage sit at its foot. (#5045)
+- The composer is rebuilt after T3 Code's: a bordered two-line card with a flat control row and one button that sends, queues or stops. (#5039)
+- Replies in the chat use T3 Code's formatting: smaller headings, plain links and lists, lighter code blocks and tables without a card. (#5043)
+- Pairing a machine no longer fills your sidebar with its threads: choose per thread or per machine what each computer lists, from any of them. (#5044)
+- Agents can drag and drop in your apps, including files between apps, and pause over a drop target to check it. (#5036)
+- Agents can run several clicks, keys and typed fields in an app in one desktop-control call. (#5046)
+- Agents can ask to open a web page in your browser, or an installed app, on a computer they control. (#5049)
+- Desktop control can click, scroll, type and drag on Hyprland. (#5048)
+- Agents can show pages they design inline in the chat through an `html_render` tool, and a Smart UI block missing its `v1` no longer shows as code. (#5037)
+- Fix: long threads now auto-compact with the app closed, during long Claude Code and Codex turns, and while a background command runs; Antigravity compactions show their real result. (#5042)
+- Fix: desktop control keeps working after an update until the background service restarts, instead of failing with "Could not start the desktop worker". (#5035)
+- Fix: text you type while a new thread starts stays with that thread instead of moving to the next new thread. (#5038)
+- Fix: Listening ports no longer shows the Antigravity CLI's own internal ports. (#5040)
+- Fix: thread hover cards show the last reply without Markdown marks, and pinned rows keep more of their title on hover. (#5050)
 ## [v1.68.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.68.0) - 2026-12-09
 
 ### Features
