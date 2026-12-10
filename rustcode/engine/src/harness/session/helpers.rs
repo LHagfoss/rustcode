@@ -51,7 +51,7 @@ pub(crate) fn prompt_text(prompt: &[ContentBlock]) -> String {
 /// code, never the raw text. `nothing_to_compact` for Claude's "Not enough
 /// messages to compact", a slug of the error for anything else, and
 /// `harness_failed` when the harness gave no reason.
-pub(super) fn compaction_error_kind(error: Option<&str>) -> String {
+pub(crate) fn compaction_error_kind(error: Option<&str>) -> String {
     const MAX: usize = 48;
     let error = error.unwrap_or_default().trim();
     let error = error

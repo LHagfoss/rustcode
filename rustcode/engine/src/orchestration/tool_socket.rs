@@ -595,6 +595,15 @@ impl Hub {
             }
             None => super::local::answer(&request.session_id, cancel, &request.tool, args).await,
         };
+        let output = if super::local_compact::app_went_away(
+            &request.tool,
+            output.success,
+            &output.content,
+        ) {
+            super::local::answer(&request.session_id, cancel, &request.tool, args).await
+        } else {
+            output
+        };
         let output = super::with_preset_listing(&request.tool, output);
         CallAnswer {
             success: output.success,

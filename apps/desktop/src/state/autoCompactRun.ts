@@ -5,8 +5,10 @@ import { isLoaded } from "./thread";
 // `autoCompactOff`) still live in the app store.
 
 import type { SessionUsage } from "../acp/types";
-import { delegateParent } from "../acp/types";
+import { delegateParent, Method } from "../acp/types";
 import {
+  type AutoCompactDecision,
+  type AutoCompactInput,
   type AutoCompactMode,
   type AutoCompactSettings,
   autoCompactDecision,
@@ -16,6 +18,7 @@ import {
   CONTINUE_AFTER_COMPACTION_TEXT,
   clampAutoCompactThreshold,
   shouldContinueAfterCompaction,
+  skipWorthLogging,
 } from "./autoCompact";
 import { emptyExtras, hasExtras } from "./compose";
 import { linksOf } from "./host";
@@ -24,6 +27,7 @@ import {
   type AppState,
   cancel,
   commandsFor,
+  connectionForThread,
   harnessOf,
   runPrompt,
   STORAGE,
@@ -35,6 +39,7 @@ import {
   useApp,
 } from "./store";
 import { isRunning, localId, settleCompaction, type ThreadState } from "./thread";
+import { splitThreadKey } from "./threadKeys";
 
 // Read through `useApp` at call time: store.ts imports this module, so `useApp` is not defined yet
 // while this one loads.
@@ -148,13 +153,13 @@ function lastTurnInterrupted(thread: ThreadState | undefined): boolean {
 }
 
 /**
- * Whether the thread still owes work it started: a delegate that is still working, or a command it
- * left running in the background. A thread that finished what it was doing has none, and a
- * compaction is not a reason to hand it another turn.
+ * Whether the thread still owes work it started: a delegate that is still working. A thread that
+ * finished what it was doing has none, and a compaction is not a reason to hand it another turn. A
+ * background command is not: the harness wakes the thread when one ends, and a preview server left
+ * running never does.
  */
 function workInFlightOn(s: AppState, id: string): boolean {
-  if (linksOf(s.links, id).driving.some((link) => isActive(link.state))) return true;
-  return (s.threads[id]?.waiting ?? 0) > 0;
+  return linksOf(s.links, id).driving.some((link) => isActive(link.state));
 }
 
 function autoCompactInput(s: AppState, id: string, now: number) {
@@ -179,7 +184,6 @@ function autoCompactInput(s: AppState, id: string, now: number) {
     running: isRunning(thread),
     queued: thread?.queue.length ?? 0,
     approvals: thread?.permissions.length ?? 0,
-    waiting: (thread?.waiting ?? 0) > 0,
     limitWaiting: s.limitWaits[id] !== undefined || s.internetWaits[id] !== undefined,
     snoozed: id in s.snoozed,
     typing: !!s.queuedEdits[id] || !!s.drafts[id]?.trim() || hasExtras(s.extras[id]),
@@ -187,6 +191,32 @@ function autoCompactInput(s: AppState, id: string, now: number) {
     delegated,
     orchestratorTalking,
   };
+}
+
+/** Whether a compaction among these rows ended in an error, which its turn does not say. */
+function compactionFailed(items: ThreadState["items"]): boolean {
+  return items.some(
+    (item) => item.kind === "notice" && item.id.startsWith("compaction-") && item.tone === "error",
+  );
+}
+
+/** The last skip told for each thread, so one idle period logs a reason once. */
+const loggedSkips = new Map<string, string>();
+
+/** Tell the thread's engine, which keeps the log, why a thread over the threshold was left alone. */
+function logSkip(id: string, input: AutoCompactInput, decision: AutoCompactDecision): void {
+  const reason = skipWorthLogging(input, decision);
+  if (!reason) return;
+  const key = `${input.idleSince}:${reason}`;
+  if (loggedSkips.get(id) === key) return;
+  loggedSkips.set(id, key);
+  void connectionForThread(id)
+    ?.request(Method.compactionSkipped, {
+      sessionId: splitThreadKey(id).id,
+      reason,
+      used: input.usedTokens ?? 0,
+    })
+    .catch(() => undefined);
 }
 
 /** Whether a usage gauge shows the compaction the app asked for. */
@@ -258,9 +288,7 @@ export async function runRequestedCompaction(id: string): Promise<void> {
   const after = get();
   const thread = after.threads[id];
   const items = thread?.items.slice(itemsBefore) ?? [];
-  const failed = items.some(
-    (item) => item.kind === "notice" && item.id.startsWith("compaction-") && item.tone === "error",
-  );
+  const failed = compactionFailed(items);
   if (
     resume &&
     outcome === "completed" &&
@@ -305,6 +333,7 @@ function runAutoCompact(id: string, betweenTurns = false): Promise<void> | undef
   const s = get();
   const input = autoCompactInput(s, id, Date.now());
   const decision = autoCompactDecision(betweenTurns ? { ...input, queued: 0 } : input);
+  logSkip(id, input, decision);
   if (decision.action !== "compact") return undefined;
   autoCompactedIdle.add(id);
   const before = s.threads[id]?.usage;
@@ -340,10 +369,11 @@ function runAutoCompact(id: string, betweenTurns = false): Promise<void> | undef
         const thread = after.threads[id];
         // A turn that ran since the compaction started: the queue's, which `runPrompt` starts when the
         // compaction's own turn ends. It is the thread's next step already.
-        const carriedOn = (thread?.items.slice(itemsBefore) ?? []).some((item) => item.kind === "turnEnd");
+        const items = thread?.items.slice(itemsBefore) ?? [];
+        const carriedOn = items.some((item) => item.kind === "turnEnd");
         if (
           !shouldContinueAfterCompaction({
-            outcome,
+            outcome: compactionFailed(items) ? "failed" : outcome,
             // Read before the compaction, and again now: the work it held up must still be owed. A
             // delegate that settled while it ran is carried by its wake, not by a second turn.
             workInFlight: wasWorking && workInFlightOn(after, id),
@@ -423,7 +453,9 @@ export function scheduleAutoCompact(id: string): void {
   clearAutoCompactTimer(id);
   const s = get();
   if (!isLoaded(s.threads[id])) return;
-  const decision = autoCompactDecision(autoCompactInput(s, id, Date.now()));
+  const input = autoCompactInput(s, id, Date.now());
+  const decision = autoCompactDecision(input);
+  logSkip(id, input, decision);
   if (decision.action !== "compact") return;
   autoCompactTimers.set(
     id,
@@ -473,6 +505,7 @@ export function forgetAutoCompact(id?: string): void {
     autoCompactCardSeen.clear();
     autoCompactPendingNotice.clear();
     autoCompactBefore.clear();
+    loggedSkips.clear();
     return;
   }
   clearAutoCompactTimer(id);
@@ -482,6 +515,7 @@ export function forgetAutoCompact(id?: string): void {
   autoCompactCardSeen.delete(id);
   autoCompactPendingNotice.delete(id);
   autoCompactBefore.delete(id);
+  loggedSkips.delete(id);
 }
 
 /**

@@ -15,6 +15,7 @@ import {
   DEFAULT_AUTO_COMPACT,
   parseAutoCompactSettings,
   shouldContinueAfterCompaction,
+  skipWorthLogging,
 } from "./autoCompact";
 
 const NOW = 1_800_000_000_000;
@@ -31,7 +32,6 @@ const input = (over: Partial<AutoCompactInput> = {}): AutoCompactInput => ({
   running: false,
   queued: 0,
   approvals: 0,
-  waiting: false,
   limitWaiting: false,
   snoozed: false,
   typing: false,
@@ -113,10 +113,6 @@ describe("the context size after a turn", () => {
     expect(autoCompactDecision(input({ status: "needs_input", usedTokens: 200_000 }))).toMatchObject({
       action: "none",
       reason: "approval pending",
-    });
-    expect(autoCompactDecision(input({ waiting: true, usedTokens: 200_000 }))).toMatchObject({
-      action: "none",
-      reason: "background task running",
     });
     expect(autoCompactDecision(input({ limitWaiting: true, usedTokens: 200_000 }))).toMatchObject({
       action: "none",
@@ -254,5 +250,19 @@ describe("carrying on after a compaction", () => {
 
   test("a thread the user put away while it compacted is not brought back", () => {
     expect(shouldContinueAfterCompaction(continueInput({ putAway: true }))).toBe(false);
+  });
+});
+
+describe("logging a skip", () => {
+  const over = { usedTokens: 200_000 };
+  const why = (patch: Parameters<typeof input>[0]) =>
+    skipWorthLogging(input(patch), autoCompactDecision(input(patch)));
+
+  test("says why a thread over the threshold was left alone, and nothing otherwise", () => {
+    expect(why({ ...over, snoozed: true })).toBe("thread snoozed");
+    expect(why({ ...over, running: true })).toBeUndefined();
+    expect(why({ ...over, compactedThisIdle: true })).toBeUndefined();
+    expect(why({ usedTokens: 10, snoozed: true })).toBeUndefined();
+    expect(why(over)).toBeUndefined();
   });
 });

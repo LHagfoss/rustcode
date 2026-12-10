@@ -349,6 +349,20 @@ pub(crate) fn value_for_session(key: &str, session_id: &str) -> Option<Value> {
     value_for_project(key, project.as_deref())
 }
 
+/// [`value_for_session`], but nothing while only the registry default applies.
+pub(crate) fn chosen_for_session(key: &str, session_id: &str) -> Option<Value> {
+    let answer = read(GetSettingsRequest {
+        keys: Some(vec![key.to_owned()]),
+        project: crate::sessions::load_session_repo(session_id)
+            .map(|path| path.to_string_lossy().into_owned()),
+    })
+    .ok()?;
+    if answer["sources"][key] == "default" {
+        return None;
+    }
+    answer.get("values")?.get(key).cloned()
+}
+
 /// A project's own override of `key`, without falling back a layer: how a
 /// project-only key (`text-generator`, `voice`) is read.
 pub(crate) fn project_override(key: &str, project: &Path) -> Option<Value> {

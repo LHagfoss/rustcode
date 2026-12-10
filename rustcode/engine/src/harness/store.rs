@@ -36,6 +36,9 @@ pub(crate) struct HarnessRecord {
     /// conversation so far (`harness/handoff.rs`), then this clears.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handoff_from: Option<String>,
+    /// The thread's menu turned auto-compaction off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto_compact_off: bool,
     pub created_at: String,
     pub updated_at: String,
 }

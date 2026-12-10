@@ -1510,6 +1510,9 @@ async fn dispatch_request(
                 if let Some(full) = crate::harness::requested_full_access(request.meta.as_ref()) {
                     external.set_full_access(full);
                 }
+                if let Some(off) = crate::harness::auto_compact::off_in(request.meta.as_ref()) {
+                    external.set_auto_compact_off(off);
+                }
                 // A device reading the shared thread sees this prompt
                 // too: a harness does not echo it back.
                 let prompt_text = request
@@ -1740,6 +1743,11 @@ async fn dispatch_request(
                 Ok(())
             });
             Ok(())
+        }
+
+        "_rustcode/session/compactionSkipped" => {
+            crate::harness::auto_compact::log_app_skip(&params);
+            responder.respond(serde_json::json!({}))
         }
 
         _ if method.starts_with("_rustcode/browser/") => {

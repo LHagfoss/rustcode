@@ -2,7 +2,7 @@
 
 use super::helpers::{prepend_text, recorded_prompt_text, waited};
 use super::{CANCEL_GRACE, ExternalSession, Output, OutputSender};
-use crate::harness::watchdog;
+use crate::harness::{auto_compact, compact_noop, watchdog};
 use agent_client_protocol::schema::v1::{ContentBlock, StopReason};
 use std::sync::Arc;
 use tokio::sync::Notify;
@@ -16,7 +16,67 @@ impl ExternalSession {
         self: &Arc<Self>,
         prompt: Vec<ContentBlock>,
     ) -> Result<StopReason, String> {
-        let _turn = self.turn.lock().await;
+        let held = Arc::clone(&self.turn).lock_owned().await;
+        let compacting = compact_noop::is_compact_command(&prompt);
+        let result = self.prompt_holding_turn(prompt).await;
+        if !compacting && matches!(result, Ok(StopReason::EndTurn)) && self.compacts_itself() {
+            let session = Arc::clone(self);
+            tokio::spawn(async move {
+                let _held = held;
+                if let Err(error) = session.prompt_holding_turn(auto_compact::prompt()).await {
+                    crate::dbg_log!("auto-compaction of {} failed: {error}", session.id);
+                }
+            });
+        }
+        result
+    }
+
+    /// Whether the engine compacts the thread now that its turn ended, because
+    /// no app is attached to do it.
+    fn compacts_itself(&self) -> bool {
+        if !self.persist {
+            return false;
+        }
+        let Some(threshold) = auto_compact::threshold(&self.id) else {
+            return false;
+        };
+        let used = self
+            .transcript
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .usage
+            .as_ref()
+            .and_then(|usage| usage.get("used"))
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0);
+        if used < threshold {
+            return false;
+        }
+        let decision = auto_compact::decide(auto_compact::Facts {
+            harness: &self.harness.id,
+            used,
+            threshold,
+            app_attached: crate::acp::clients::app_hosts_orchestration(),
+            switched_off: self.record().auto_compact_off,
+            settled: crate::threads::status::lifecycle(&self.id)
+                == crate::threads::inventory::Lifecycle::Settled,
+            delegate: crate::orchestration::local_threads::is_delegate(&self.id),
+            requested: crate::orchestration::local_compact::is_requested(&self.id),
+        });
+        auto_compact::log(
+            &self.id,
+            "engine",
+            used,
+            decision.err().unwrap_or("compacting"),
+        );
+        decision.is_ok()
+    }
+
+    /// One turn, with the turn lock held by the caller.
+    async fn prompt_holding_turn(
+        self: &Arc<Self>,
+        prompt: Vec<ContentBlock>,
+    ) -> Result<StopReason, String> {
         // Seen by the idle reaper: no process goes while a turn runs.
         let _mark = self.idle.begin_turn();
         // Bounds the turn for a client that opens the thread mid-turn,

@@ -44,7 +44,6 @@ use super::local::project_of;
 pub(crate) use configure::configure;
 pub use configure::configure_from_shell;
 use engine::{CREATE_TIMEOUT, Engine, LOAD_TIMEOUT};
-pub(crate) use links::clear_waiting_links;
 use links::{
     Reservation, deliver, fan_id, link_gate, links_left, record_fan_out, record_link, reserve,
     slot_refusal,
@@ -52,6 +51,7 @@ use links::{
 pub(super) use links::{
     cancel_turns, deliver_notice, link_book, merge_notice, stop_link, wakes_without_app,
 };
+pub(crate) use links::{clear_waiting_links, is_delegate};
 pub(crate) use loop_run::{LoopRunEnd, LoopThread};
 #[cfg(test)]
 pub(crate) use loops::{default_job_account, is_sign_in_failure, signed_out_message};

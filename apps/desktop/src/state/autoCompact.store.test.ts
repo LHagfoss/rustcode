@@ -277,19 +277,20 @@ describe("auto-compaction in the store", () => {
     expect(compactPrompt(id)).toBe(false);
   });
 
-  test("a background task is a guard", async () => {
+  test("a background command does not hold a compaction, nor bring the thread back after it", async () => {
     const id = await openClaudeThread();
     endedTurn(id, Date.now(), 30_000);
     updateThread(id, (t) => ({ ...t, waiting: 1 }));
 
     scheduleAutoCompact(id);
-    await settle(80);
-    expect(compacted(id)).toBe(false);
-
-    updateThread(id, (t) => ({ ...t, waiting: undefined }));
-    scheduleAutoCompact(id);
     await until(() => compacted(id));
+    await settle(80);
+    const thread = useApp.getState().threads[id]!;
     expect(compactPrompt(id)).toBe(false);
+    expect(thread.items.some((item) => item.kind === "user" && item.text.startsWith("Continued"))).toBe(
+      false,
+    );
+    expect(thread.waiting).toBe(1);
   });
 
   test("a delegate is compacted only while its parent is still talking to it", async () => {

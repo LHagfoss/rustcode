@@ -196,6 +196,7 @@ pub(super) async fn fork_session(
             effort: record.effort,
             usage: None,
             handoff_from,
+            auto_compact_off: record.auto_compact_off,
             created_at: now.clone(),
             updated_at: now,
         };
