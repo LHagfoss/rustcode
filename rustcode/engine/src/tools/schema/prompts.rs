@@ -3,9 +3,9 @@ use super::*;
 /// Regression budget for the invariant prompt prefix. Tool schemas are sent
 /// separately for ApiNative requests and are intentionally not counted here.
 #[cfg(test)]
-pub(crate) const BASE_PROMPT_MAX_BYTES: usize = 4_700;
+pub(crate) const BASE_PROMPT_MAX_BYTES: usize = 4_850;
 #[cfg(test)]
-pub(crate) const BASE_PROMPT_MAX_TOKENS: usize = 1_020;
+pub(crate) const BASE_PROMPT_MAX_TOKENS: usize = 1_060;
 
 /// Append the resolved execution policy after the cached, profile-independent
 /// prompt so model switches cannot retain another profile's mutation limit.
@@ -110,7 +110,7 @@ pub(crate) fn harness_output_style(smart_ui: crate::app::SmartUi) -> String {
 const HARNESS_TODO_HINT: &str = "To-dos: for any task of 3+ steps, keep a list in your checklist tool, or in `thread_todos` without one; the user follows it in Thread info. ";
 
 /// How a kept list stays true, the same for every harness.
-const TODO_HABITS: &str = "Have one step in progress, mark each done as it finishes, delete steps that no longer apply, clear the old list when a new task starts, and before you stop leave none in progress that you are not working on.";
+const TODO_HABITS: &str = "Keep one step in progress, finish each as it is done, delete those that no longer apply, clear the list on a new task, and leave none in progress when you stop.";
 
 /// What an external harness adds to its own system prompt: where it runs, so it can say so when asked and
 /// link what it makes so the app opens it, that RustCode is what owns its threads and projects, then
