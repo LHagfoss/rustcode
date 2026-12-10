@@ -573,16 +573,17 @@ export async function permitted(
   accountKeys: string[] = [],
 ): Promise<Failure | null> {
   if (call?.dropped) return droppedFailure();
+  const mode = permissionModeOf(useApp.getState(), caller.id);
   const needsAccountApproval = accountsNeedApproval(
     book(),
     caller.id,
     accountKeys,
     useApp.getState().trustDelegateAccounts,
+    { mode, machine: machineOfThread(caller.id).id },
   );
   if (!question.onceOnly && !needsAccountApproval && hasGrant(book(), caller.id, key)) return null;
   // The thread's access level answers for the user where it already allows the work: the same
   // policy that answers the harness's own approvals, so a Full-access thread is not re-asked here.
-  const mode = permissionModeOf(useApp.getState(), caller.id);
   if (!question.onceOnly && !needsAccountApproval && delegationAllowed(mode, question.kind)) {
     // Not silent: the call's own row says the thread did it on its own, and why. A notice would
     // both name the caller (the reader is already in that thread) and split the run of calls.

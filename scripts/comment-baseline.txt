@@ -457,7 +457,7 @@
 13 apps/desktop/src/ui/AgentStack.tsx
 31 apps/desktop/src/ui/AgentViews.tsx
 7 apps/desktop/src/ui/Attachments.tsx
-21 apps/desktop/src/ui/AttentionCards.tsx
+18 apps/desktop/src/ui/AttentionCards.tsx
 4 apps/desktop/src/ui/Board.tsx
 5 apps/desktop/src/ui/Branches.tsx
 20 apps/desktop/src/ui/Capabilities.tsx
@@ -542,7 +542,7 @@
 51 apps/desktop/src/ui/RightPanel.tsx
 9 apps/desktop/src/ui/RollingNumber.tsx
 5 apps/desktop/src/ui/Rows.test.ts
-45 apps/desktop/src/ui/Rows.tsx
+43 apps/desktop/src/ui/Rows.tsx
 5 apps/desktop/src/ui/ScheduledMessages.tsx
 3 apps/desktop/src/ui/SchemeWarning.tsx
 9 apps/desktop/src/ui/ScopedHarnesses.tsx
@@ -599,7 +599,7 @@
 8 apps/desktop/src/ui/paletteActions.ts
 6 apps/desktop/src/ui/paletteSearch.ts
 4 apps/desktop/src/ui/primitives.test.tsx
-8 apps/desktop/src/ui/primitives.tsx
+6 apps/desktop/src/ui/primitives.tsx
 1 apps/desktop/src/ui/replyActions.test.ts
 9 apps/desktop/src/ui/replyActions.ts
 5 apps/desktop/src/ui/settingsIndex.test.ts

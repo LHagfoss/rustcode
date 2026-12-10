@@ -1,10 +1,17 @@
-import { type ReactNode, useMemo } from "react";
+import { type ComponentType, type ReactNode, useMemo } from "react";
 import type { SessionSummary } from "../acp/types";
 import { type BranchRow, branchRails } from "../state/branches";
 import type { HiddenKind } from "../state/sidebarRows";
 import { ChevronDown } from "./icons";
 import { HiddenDot } from "./ProjectHeader";
 import { cx } from "./primitives";
+import {
+  rowPad,
+  SIDEBAR_MARK_COLUMN,
+  SIDEBAR_NEST_STEP,
+  SIDEBAR_ROW_RADIUS,
+  SIDEBAR_TEXT_X,
+} from "./sidebarRowStyle";
 
 /** The most forks and side chats drawn under one thread's row. */
 export const MAX_BRANCH_ROWS = 6;
@@ -14,16 +21,18 @@ export const SHELF_FIRST = 10;
 export const SHELF_STEP = 25;
 
 /**
- * A shelf's header, T3 Code's: the label, a dot for what a folded shelf hides, its count, and a
+ * A shelf's header, an icon and the label, a dot for what a folded shelf hides, its count, and a
  * chevron that turns as the shelf opens. The rows under it come and go at once.
  */
 export function ShelfHeader({
+  icon: Icon,
   label,
   count,
   hidden,
   open,
   onToggle,
 }: {
+  icon: ComponentType<{ size?: number }>;
   label: string;
   count: number;
   hidden?: HiddenKind;
@@ -35,11 +44,18 @@ export function ShelfHeader({
       type="button"
       onClick={onToggle}
       aria-expanded={open}
-      className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left font-medium text-fg-muted text-sub hover:text-fg"
+      data-glide-row
+      className={cx(
+        "relative flex h-8 w-full items-center gap-2 px-2 text-left text-body text-fg-muted hover:text-fg",
+        SIDEBAR_ROW_RADIUS,
+      )}
     >
+      <span className={SIDEBAR_MARK_COLUMN}>
+        <Icon size={14} />
+      </span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
       <HiddenDot kind={open ? undefined : hidden} />
-      <span className="shrink-0 font-normal tabular">{count}</span>
+      <span className="shrink-0 text-fg-faint text-sub tabular">{count}</span>
       <ChevronDown
         size={12}
         className={cx("shrink-0 transition-transform duration-150", !open && "-rotate-90")}
@@ -55,39 +71,55 @@ export function ShelfMore({ left, onMore }: { left: number; onMore: () => void }
     <button
       type="button"
       onClick={onMore}
-      className="flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-body text-fg-muted hover:bg-fill-subtle hover:text-fg"
+      data-glide-row
+      className={cx(
+        "relative flex h-8 w-full items-center gap-2 px-2 text-left text-body text-fg-muted hover:text-fg",
+        SIDEBAR_ROW_RADIUS,
+      )}
     >
-      <span className="flex size-5 shrink-0 items-center justify-center">
-        <ChevronDown size={16} />
+      <span className={SIDEBAR_MARK_COLUMN}>
+        <ChevronDown size={14} />
       </span>
       Show {Math.min(SHELF_STEP, left)} more
     </button>
   );
 }
 
-/** How far each level of nested rows steps in, and where its rail runs: T3 Code's outline rows. */
-const BRANCH_INDENT = 20;
-const RAIL_X = 12;
+/** A rail's place under the first letters of the title it hangs from, and how far its elbow reaches. */
+const RAIL_X = SIDEBAR_TEXT_X + 5;
 const ELBOW_WIDTH = 8;
-/** From a row's top to the middle of its title line, where its elbow meets it. */
-const TITLE_MIDDLE = 18;
 /** The gap between rows: each row's lines reach up across it, so a rail is one unbroken line. */
-const ROW_GAP = 1;
+export const ROW_GAP = 2;
 
 /**
  * One nested row's tree lines: the rails of the levels that go on below it, and its own elbow into
- * the middle of its title line. One opacity group, so the two never add up where they meet.
+ * the middle of its title line, from the foot of its parent's lines when that is the row above.
  */
-function BranchRail({ depth, continues, active }: { depth: number; continues: boolean[]; active: boolean }) {
-  const own = depth - 1;
+function BranchRail({
+  depth,
+  continues,
+  active,
+  first,
+  compact,
+}: {
+  depth: number;
+  continues: boolean[];
+  active: boolean;
+  /** The row above is the one it hangs from. */
+  first: boolean;
+  compact: boolean;
+}) {
+  const railAt = (level: number) => RAIL_X + level * SIDEBAR_NEST_STEP;
+  const pad = rowPad(compact);
+  const reach = first ? pad : 0;
   return (
     <span
       aria-hidden
       className={cx(
-        "pointer-events-none absolute bottom-0 left-0 z-1 text-fg",
+        "pointer-events-none absolute bottom-0 left-0 z-1 w-full text-fg",
         active ? "opacity-40" : "opacity-20",
       )}
-      style={{ top: -ROW_GAP, width: own * BRANCH_INDENT + RAIL_X + ELBOW_WIDTH }}
+      style={{ top: -ROW_GAP }}
     >
       {continues.map(
         (on, level) =>
@@ -95,16 +127,17 @@ function BranchRail({ depth, continues, active }: { depth: number; continues: bo
             <span
               key={level}
               className="absolute inset-y-0 w-px bg-current"
-              style={{ left: level * BRANCH_INDENT + RAIL_X }}
+              style={{ left: railAt(level) }}
             />
           ),
       )}
       <span
-        className="absolute top-0 rounded-bl-sm border-current border-b border-l"
+        className="absolute rounded-bl-sm border-current border-b border-l"
         style={{
-          left: own * BRANCH_INDENT + RAIL_X,
+          top: -reach,
+          left: railAt(depth - 1),
           width: ELBOW_WIDTH,
-          height: TITLE_MIDDLE + ROW_GAP,
+          height: reach + ROW_GAP + pad + 10,
         }}
       />
     </span>
@@ -122,14 +155,16 @@ export function BranchRows({
   onLess,
   activeId,
   parentId,
+  compact,
 }: {
   under: { rows: BranchRow[]; more: number };
-  render: (session: SessionSummary) => ReactNode;
+  render: (session: SessionSummary, depth: number) => ReactNode;
   onMore: () => void;
   onLess: () => void;
   /** The open thread: the lines take the accent while it is the parent or one of these rows. */
   activeId?: string;
   parentId?: string;
+  compact: boolean;
 }) {
   const canLess = under.more === 0 && under.rows.length > MAX_BRANCH_ROWS;
   const rails = useMemo(() => branchRails(under.rows), [under.rows]);
@@ -139,16 +174,27 @@ export function BranchRows({
   return (
     <>
       {under.rows.map(({ session, depth }, i) => (
-        <div key={session.id} className="relative" style={{ paddingLeft: depth * BRANCH_INDENT }}>
-          <BranchRail depth={depth} continues={rails[i] ?? []} active={active} />
-          {render(session)}
+        <div key={session.id} className="relative">
+          <BranchRail
+            depth={depth}
+            continues={rails[i] ?? []}
+            active={active}
+            first={depth > (under.rows[i - 1]?.depth ?? 0)}
+            compact={compact}
+          />
+          {render(session, depth)}
         </div>
       ))}
       {(under.more > 0 || canLess) && (
         <button
           type="button"
           onClick={canLess ? onLess : onMore}
-          className="ml-4 rounded-md px-2 py-1 text-left text-caption text-fg-muted hover:bg-fill-subtle hover:text-fg"
+          data-glide-row
+          className={cx(
+            "relative h-6 w-full text-left text-caption text-fg-muted hover:text-fg",
+            SIDEBAR_ROW_RADIUS,
+          )}
+          style={{ paddingLeft: SIDEBAR_TEXT_X + SIDEBAR_NEST_STEP }}
         >
           {canLess ? "Show fewer" : `+${under.more} more`}
         </button>

@@ -3,6 +3,7 @@ import { openSettings, setPanel, useApp, useShortcutHint } from "../state/store"
 import { ChevronLeft, Gauge, GitPullRequest } from "./icons";
 import { SettingsGear, useSettingsControl } from "./MainHeader";
 import { Tooltip } from "./primitives";
+import { SIDEBAR_MARK_COLUMN } from "./sidebarRowStyle";
 
 const BUTTON = "flex h-8 items-center rounded-md text-fg-muted hover:bg-fill-subtle hover:text-fg";
 
@@ -19,7 +20,7 @@ function FooterButton({
 }) {
   return (
     <Tooltip label={tooltip} side="top">
-      <button type="button" aria-label={label} onClick={onClick} className={`${BUTTON} w-8 justify-center`}>
+      <button type="button" aria-label={label} onClick={onClick} className={`${BUTTON} w-9 justify-center`}>
         {children}
       </button>
     </Tooltip>
@@ -42,7 +43,9 @@ export function SidebarFooter() {
           onClick={settings.toggle}
           className={`${BUTTON} w-full gap-2 px-2 text-left font-medium text-body`}
         >
-          <ChevronLeft size={16} />
+          <span className={SIDEBAR_MARK_COLUMN}>
+            <ChevronLeft size={16} />
+          </span>
           Back
         </button>
       ) : (

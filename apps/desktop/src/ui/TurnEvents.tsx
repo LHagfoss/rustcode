@@ -216,7 +216,7 @@ export function TurnEvents({
                   <button
                     type="button"
                     aria-label="Close"
-                    className="flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg"
+                    className="flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
                   >
                     <X size={14} />
                   </button>

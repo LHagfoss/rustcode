@@ -27,19 +27,22 @@ export const SIDEBAR_SECTION_LABEL = "font-medium text-sub text-fg-faint";
 /** A row picked up to drag: the selected fill over a blur of the rows it passes, so they never show through. */
 export const SIDEBAR_ROW_LIFTED = "shadow-1";
 
+/** Where a row's text starts, from its left edge: past its 8px inset and the mark column. */
+export const SIDEBAR_TEXT_X = 36;
+
+/** How far each level of nested rows steps in. */
+export const SIDEBAR_NEST_STEP = 18;
+
+/** The space over and under a thread row's lines, 20px for the first. */
+export const rowPad = (compact: boolean | undefined) => (compact ? 4 : 6);
+
 /**
- * How strong a row's title reads, shared by the row of a live thread and the row of the setup that
- * becomes one (`SidebarThreadRow.tsx`: `ThreadRow`, `PendingRow`), so a thread does not change
- * weight in front of the reader as it starts. A row that recedes (`state/sidebarRows.ts`
- * `rowRecedes`) is lighter until hovered; a shelf's row is quieter still.
+ * How strong a row's title reads, the same in every list: a thread with something new, the open one
+ * and a picked one stand out, and the rest are one step under their project's name.
  */
-export function rowTitleTint({ recedes, dim }: { recedes: boolean; dim?: boolean }): string {
+export function rowTitleTint({ recedes }: { recedes: boolean }): string {
   return cx(
     "min-w-0 flex-1 truncate text-body",
-    dim
-      ? "text-fg-muted group-hover:text-fg"
-      : recedes
-        ? "text-fg/75 group-hover:text-fg"
-        : "font-medium text-fg",
+    recedes ? "text-fg/80 group-hover:text-fg" : "font-medium text-fg",
   );
 }

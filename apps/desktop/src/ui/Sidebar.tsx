@@ -18,7 +18,7 @@ import { appPlatform, primaryModifier } from "../lib/platform";
 import { readStorage, writeStorage } from "../lib/storage";
 import { useClock } from "../lib/useNow";
 import type { StackAgent } from "../state/agentStack";
-import { branchRows } from "../state/branches";
+import { branchRows, ownersWithout, settledDelegates } from "../state/branches";
 import { type ChildInfo, childInfo } from "../state/children";
 import { type DelegateOrigin, detachedDelegates, originFrom } from "../state/delegateOrigin";
 import { sessionsListed } from "../state/engine";
@@ -89,7 +89,6 @@ import {
   selectThread,
   setPinned,
   setSectionOrder,
-  setSwitcher,
   settleThreads,
   startNewThread,
   statusOf,
@@ -115,19 +114,28 @@ import { useWaitingMap } from "../state/waiting";
 import { CustomSnooze } from "./CustomSnooze";
 import { Fold } from "./Fold";
 import { FOLDER_DROP_ATTR, overFolderDrop } from "./folderDropTarget";
-import { FolderPlus, PanelLeft, Search } from "./icons";
+import { GlideHighlight } from "./GlideHighlight";
+import { AlarmClock, CircleCheck, CircleDashed, FolderPlus, PanelLeft } from "./icons";
 import { NeedsYouRow } from "./NeedsYouRow";
 import { ProjectHeader } from "./ProjectHeader";
-import { Cluster, ClusterButton, cx, Pill, Skeleton, Tooltip } from "./primitives";
-import { BranchRows, MAX_BRANCH_ROWS, SHELF_FIRST, SHELF_STEP, ShelfHeader, ShelfMore } from "./SidebarFolds";
+import { ClusterButton, cx, Pill, Skeleton, Tooltip } from "./primitives";
+import {
+  BranchRows,
+  MAX_BRANCH_ROWS,
+  ROW_GAP,
+  SHELF_FIRST,
+  SHELF_STEP,
+  ShelfHeader,
+  ShelfMore,
+} from "./SidebarFolds";
 import { SidebarFooter } from "./SidebarFooter";
 import { ROW_HEIGHT } from "./SidebarRowLayout";
 import { SidebarRowMotion } from "./SidebarRowMotion";
 import { SidebarSearch, useSidebarSearch } from "./SidebarSearch";
-import { SidebarSelection } from "./SidebarSelection";
 import { PendingRow, ThreadRow } from "./SidebarThreadRow";
 import { SidebarToolbar } from "./SidebarToolbar";
 import { type DragHome, useThreadDrag } from "./sidebarDrag";
+import { SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 import { LIGHTS_INSET, TitlebarRow } from "./Titlebar";
 import { UpdateRow } from "./UpdateRow";
 
@@ -139,6 +147,12 @@ const MIN = LIGHTS_INSET + 140;
 const MAX = 460;
 /** What the sidebar is wide before it is dragged, and what a double-click on its edge puts back. */
 const DEFAULT_WIDTH = 288;
+
+const SHELF_ICONS: Record<ShelfId, typeof AlarmClock> = {
+  working: CircleDashed,
+  snoozed: AlarmClock,
+  settled: CircleCheck,
+};
 
 function useSidebarWidth() {
   const [width, setWidth] = useState(() =>
@@ -181,7 +195,6 @@ const NO_PICKS: ReadonlySet<string> = new Set();
 
 export function Sidebar() {
   const mac = appPlatform() === "mac";
-  const TitlebarControls = mac ? Cluster : "div";
   const listedSessions = useApp((s) => s.sessions);
   // A scheduled job's run lives in the Scheduled Jobs view, never in the thread list.
   const jobRuns = useLoopThreads((s) => s.runs);
@@ -386,6 +399,36 @@ export function Sidebar() {
     }
     return parentOf;
   }, [sessions, links, pinnedSet, messaged, listedSince]);
+  const byId = useMemo(() => new Map(sessions.map((s) => [s.id, s] as const)), [sessions]);
+  // Every delegated thread's state, as its parent's stack reads it: one string, so a streamed
+  // chunk that changes nothing about them does not redraw the list.
+  const childStates = useApp((s) => {
+    // A child reads by the same live state its own row and the delegate tree use: a link a restart
+    // marked interrupted says nothing when its thread kept working (`state/host.ts` `stateOf`).
+    const linked = new Map(s.links.links.filter((l) => l.started).map((l) => [l.target, l] as const));
+    return sessions
+      .map((c) => {
+        if (!ownerOf.has(c.id)) return "";
+        const link = linked.get(c.id);
+        const info = childInfo(c.id, {
+          status: statusOf(s, c.id),
+          link: link ? stateOf(s, link) : undefined,
+          failed: !!s.failed[c.id],
+        });
+        return `${info.id}:${info.state}`;
+      })
+      .join(" ");
+  });
+  const infos = useMemo(() => {
+    const by = new Map<string, ChildInfo>();
+    for (const part of childStates.split(" ")) {
+      const [id, state] = part.split(":");
+      if (id) by.set(id, { id, state: state as ChildInfo["state"] });
+    }
+    return by;
+  }, [childStates]);
+  const settledKids = useMemo(() => settledDelegates(ownerOf, byId, infos), [ownerOf, byId, infos]);
+  const liveOwnerOf = useMemo(() => ownersWithout(ownerOf, settledKids), [ownerOf, settledKids]);
   // A delegate started from another project, with the list filtered to its own: its parent's row is
   // not drawn, so it takes a row of its own here, marked with where it came from, rather than
   // vanishing from the project it works in (state/delegateOrigin.ts). With no filter its parent
@@ -394,19 +437,18 @@ export function Sidebar() {
     () =>
       detachedDelegates(
         new Set(filtered.map((s) => s.id)),
-        ownerOf,
+        liveOwnerOf,
         new Set(listedSessions.map((s) => s.id)),
       ),
-    [filtered, ownerOf, listedSessions],
+    [filtered, liveOwnerOf, listedSessions],
   );
   // The parents the list draws its rows under: every nested thread's, but a detached one's.
   const parentOf = useMemo(() => {
-    if (!detached.size) return ownerOf;
-    const next = new Map(ownerOf);
+    if (!detached.size) return liveOwnerOf;
+    const next = new Map(liveOwnerOf);
     for (const id of detached) next.delete(id);
     return next;
-  }, [ownerOf, detached]);
-  const byId = useMemo(() => new Map(sessions.map((s) => [s.id, s] as const)), [sessions]);
+  }, [liveOwnerOf, detached]);
   // A row with no parent row above it says which thread it came from, and that thread's project
   // when it is another one: a search result, a delegate started from another project, or the open
   // delegate whose parent the filter left out. One object per thread, so the memoized rows keep it.
@@ -498,7 +540,7 @@ export function Sidebar() {
       placed[
         placeThread({
           pinned: pinnedSet.has(s.id),
-          settled: status === "done",
+          settled: status === "done" || (settledKids.has(s.id) && !snoozed[s.id]),
           aged: status !== "review" && idleSettled(s.updatedAt, now, settleMs),
           snoozed: !!snoozed[s.id],
           needs: flagged.has(`${s.id}:n`),
@@ -571,7 +613,7 @@ export function Sidebar() {
         g.items.map((x) => ({
           needs: flagged.has(`${x.id}:n`),
           working: works(x.id),
-          unseen: isFresh(x.id),
+          unseen: isFresh(x.id) && !settledKids.has(x.id),
         })),
       );
     }
@@ -587,6 +629,7 @@ export function Sidebar() {
     pinned,
     pinnedSet,
     parentOf,
+    settledKids,
     byProject,
     now,
     snoozed,
@@ -706,34 +749,6 @@ export function Sidebar() {
     drop: (home, id, index) =>
       setSectionOrder(home.key, reorder(layout[home.key] ?? [], home.ids, id, index)),
   });
-  // Every delegated thread's state, as its parent's stack reads it: one string, so a streamed
-  // chunk that changes nothing about them does not redraw the list.
-  const childStates = useApp((s) => {
-    // A child reads by the same live state its own row and the delegate tree use: a link a restart
-    // marked interrupted says nothing when its thread kept working (`state/host.ts` `stateOf`).
-    const linked = new Map(s.links.links.filter((l) => l.started).map((l) => [l.target, l] as const));
-    return kin
-      .map((c) => {
-        if (!parentOf.has(c.id)) return "";
-        const link = linked.get(c.id);
-        const info = childInfo(c.id, {
-          status: statusOf(s, c.id),
-          link: link ? stateOf(s, link) : undefined,
-          failed: !!s.failed[c.id],
-        });
-        return `${info.id}:${info.state}`;
-      })
-      .join(" ");
-  });
-  const infos = useMemo(() => {
-    const by = new Map<string, ChildInfo>();
-    for (const part of childStates.split(" ")) {
-      const [id, state] = part.split(":");
-      if (id) by.set(id, { id, state: state as ChildInfo["state"] });
-    }
-    return by;
-  }, [childStates]);
-
   // The forks, side chats and delegates below a row, drawn as indented rows so a thread that handed
   // out work shows it without being opened. Capped to the newest few, with a "+N more" row that
   // opens the rest; the row holding the open thread shows all, so the open one is always drawn.
@@ -745,10 +760,8 @@ export function Sidebar() {
         (id) => childrenByParent[id] ?? [],
         detached,
         allBranches.has(rootId) || rootId === openRoot ? Number.POSITIVE_INFINITY : MAX_BRANCH_ROWS,
-        infos,
-        selectedId,
       ),
-    [childrenByParent, detached, allBranches, openRoot, infos, selectedId],
+    [childrenByParent, detached, allBranches, openRoot],
   );
 
   // A row's stack: every descendant that works or waits on the user, grandchildren flattened,
@@ -1028,7 +1041,10 @@ export function Sidebar() {
     window.addEventListener("pointerup", up);
   };
 
-  const rowFor = (s: SessionSummary, place: { nested?: boolean; inProject?: boolean; shelved?: boolean }) => (
+  const rowFor = (
+    s: SessionSummary,
+    place: { nested?: boolean; depth?: number; inProject?: boolean; shelved?: boolean },
+  ) => (
     <ThreadRow
       session={s}
       selected={!pageOpen && s.id === selectedId}
@@ -1049,12 +1065,13 @@ export function Sidebar() {
       onClearSelection={clearSelection}
       compact={compact}
       variant={rowVariant({ nested: false, inProject: false, shelved: false, ...place, compact })}
+      depth={place.depth}
       dim={place.shelved}
       oneMachine={spread.oneMachine}
     />
   );
   const rows = (items: SessionSummary[], place: { inProject?: boolean; shelved?: boolean } = {}) => (
-    <div className="flex flex-col gap-px">
+    <div className="flex flex-col" style={{ gap: ROW_GAP }}>
       {items.map((s) => (
         <Fragment key={s.id}>
           {pendingById[s.id] ? (
@@ -1071,7 +1088,8 @@ export function Sidebar() {
           {!search.results && !!childrenByParent[s.id]?.length && (
             <BranchRows
               under={branchesUnder(s.id)}
-              render={(kid) => rowFor(kid, { nested: true })}
+              render={(kid, depth) => rowFor(kid, { nested: true, depth })}
+              compact={compact}
               activeId={pageOpen ? undefined : (selectedId ?? undefined)}
               parentId={s.id}
               onMore={() => setAllBranches((prev) => new Set(prev).add(s.id))}
@@ -1123,34 +1141,31 @@ export function Sidebar() {
             Drop folders to add them as projects
           </div>
         )}
-        {/* macOS groups the controls after its lights; other platforms leave a drag gap. */}
+        {/* macOS puts the control after its lights; other platforms leave a drag gap. */}
         <TitlebarRow className="mt-2 pr-3">
-          <TitlebarControls className={mac ? "ml-auto shrink-0" : "contents"}>
+          <div className={mac ? "ml-auto shrink-0" : "contents"}>
             <ClusterButton
+              size="lg"
               label={hidden ? "Pin sidebar open" : "Hide sidebar"}
               tooltip={`${hidden ? "Pin sidebar open" : "Hide sidebar"} (${toggleKey})`}
               onClick={toggleSidebar}
             >
-              <PanelLeft size={14} />
+              <PanelLeft size={18} />
             </ClusterButton>
             {!mac && <div data-tauri-drag-region className="min-w-0 flex-1 self-stretch" />}
-            <ClusterButton
-              label="Search threads"
-              tooltip="Search threads (⌘K)"
-              onClick={() => setSwitcher(true)}
-            >
-              <Search size={14} />
-            </ClusterButton>
-          </TitlebarControls>
+          </div>
         </TitlebarRow>
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div
             className={cx("relative flex min-h-0 flex-1 flex-col", settingsOpen && "invisible")}
             inert={settingsOpen}
+            data-glide-group
           >
-            <SidebarSelection />
-            <NeedsYouRow threadIds={filteredIdsSet} />
-            {toolbarOn && <SidebarToolbar />}
+            <div className="relative shrink-0">
+              <GlideHighlight radius={SIDEBAR_ROW_RADIUS} />
+              <NeedsYouRow threadIds={filteredIdsSet} />
+              {toolbarOn && <SidebarToolbar />}
+            </div>
             {toolbarOn && (
               <SidebarSearch
                 query={search.query}
@@ -1182,107 +1197,112 @@ export function Sidebar() {
                 projectDrag.start(e);
               }}
               aria-label="Thread list"
-              data-sidebar-scroll
               className="relative min-h-0 flex-1 overflow-y-auto px-3 pb-2 [contain:layout_style]"
               style={{ maskImage: fade, WebkitMaskImage: fade }}
             >
-              {listing && <ThreadRowsSkeleton />}
-              {search.results && (
-                <section
-                  aria-label="Search results"
-                  onClick={(e) => {
-                    if ((e.target as Element).closest("[data-row-id]")) search.setQuery("");
-                  }}
-                >
-                  {rows(search.results)}
-                  {!search.results.length && (
-                    <p role="status" className="px-2 py-6 text-center text-fg-muted text-sub">
-                      No threads found
-                    </p>
-                  )}
-                </section>
-              )}
-              <div className={cx("relative flex min-h-full flex-col", search.results && "hidden")}>
-                {(search.results ? [] : sections).map((section) => {
-                  const open = isOpen(section.id);
-                  const shelf = isShelf(section.id, layoutMode);
-                  return (
-                    <Fragment key={section.id}>
-                      {section.id === firstShelf && <div aria-hidden className="min-h-2 flex-1" />}
-                      <section
-                        className={cx(!shelf && "mt-2 first:mt-0")}
-                        aria-label={section.label}
-                        data-shelf={shelf ? section.id : undefined}
-                      >
-                        {shelf && (
-                          <ShelfHeader
-                            label={section.label}
-                            count={section.items.length}
-                            hidden={section.hidden}
-                            open={open}
-                            onToggle={() => toggle(section.id)}
-                          />
-                        )}
-                        {section.id === "threads" && !listing && !filtered.length && (
-                          <div className="px-2 py-3 text-callout text-fg-muted">
-                            {onlyProject ? "No threads in this project yet." : "No threads yet."}
-                          </div>
-                        )}
-                        <div>
-                          {section.projects
-                            ? section.projects.map((p) => {
-                                const projectOpen = isOpen(`project:${p.key}`);
-                                const onNew = p.project ? () => startNewThread(p.project) : undefined;
-                                return (
-                                  <div
-                                    key={p.key}
-                                    data-project-id={p.key}
-                                    className="relative mb-2 rounded-lg last:mb-0 data-[drop-into]:bg-accent/10 data-[drop-into]:outline-2 data-[drop-into]:outline-accent data-[drop-into]:outline-dashed"
-                                  >
-                                    <ProjectHeader
-                                      label={p.label}
-                                      count={p.items.length}
-                                      hidden={
-                                        p.items.some((x) => flags.includes(`${x.id}:n`))
-                                          ? "needs"
-                                          : p.items.some((x) => flags.includes(`${x.id}:w`))
-                                            ? "working"
-                                            : p.items.some((x) => !!finished[x.id])
-                                              ? "finished"
-                                              : undefined
-                                      }
-                                      open={projectOpen}
-                                      containsCurrent={
-                                        !pageOpen &&
-                                        p.items.some((x) => x.id === (chain[0]?.parent ?? selectedId))
-                                      }
-                                      onToggle={() => toggle(`project:${p.key}`)}
-                                      onNew={onNew}
-                                      hiddenHere={hiddenFolders.includes(p.key)}
-                                      onHide={(hide) => hideFolderHere(p.key, p.label, hide)}
-                                      dragging={projectDrag.draggedId === p.key}
-                                    />
-                                    {/* Only delegates are indented; project threads keep the full row width. */}
-                                    <Fold open={projectOpen}>{rows(p.items, { inProject: true })}</Fold>
-                                  </div>
-                                );
-                              })
-                            : rows(drawnRows(section), {
-                                shelved: section.id === "snoozed" || section.id === "settled",
-                              })}
-                          {section.id === "settled" && open && (
-                            <ShelfMore
-                              left={section.items.length - drawnRows(section).length}
-                              onMore={() =>
-                                setSettledTail({ scope: settledScope, count: settledLimit + SHELF_STEP })
-                              }
+              <div className="relative flex min-h-full flex-col">
+                <GlideHighlight clip radius={SIDEBAR_ROW_RADIUS} />
+                {listing && <ThreadRowsSkeleton />}
+                {search.results && (
+                  <section
+                    aria-label="Search results"
+                    onClick={(e) => {
+                      if ((e.target as Element).closest("[data-row-id]")) search.setQuery("");
+                    }}
+                  >
+                    {rows(search.results)}
+                    {!search.results.length && (
+                      <p role="status" className="px-2 py-6 text-center text-fg-muted text-sub">
+                        No threads found
+                      </p>
+                    )}
+                  </section>
+                )}
+                <div className={cx("relative flex flex-1 flex-col", search.results && "hidden")}>
+                  {(search.results ? [] : sections).map((section) => {
+                    const open = isOpen(section.id);
+                    const shelf = isShelf(section.id, layoutMode);
+                    return (
+                      <Fragment key={section.id}>
+                        {section.id === firstShelf && <div aria-hidden className="min-h-2 flex-1" />}
+                        <section
+                          className={cx(shelf ? "mt-0.5" : "mt-2 first:mt-0")}
+                          aria-label={section.label}
+                          data-shelf={shelf ? section.id : undefined}
+                        >
+                          {shelf && (
+                            <ShelfHeader
+                              icon={SHELF_ICONS[section.id as ShelfId]}
+                              label={section.label}
+                              count={section.items.length}
+                              hidden={section.hidden}
+                              open={open}
+                              onToggle={() => toggle(section.id)}
                             />
                           )}
-                        </div>
-                      </section>
-                    </Fragment>
-                  );
-                })}
+                          {section.id === "threads" && !listing && !filtered.length && (
+                            <div className="px-2 py-3 text-body text-fg-muted">
+                              {onlyProject ? "No threads in this project yet." : "No threads yet."}
+                            </div>
+                          )}
+                          <div className={cx(shelf && open && "pt-0.5 pb-2")}>
+                            {section.projects
+                              ? section.projects.map((p) => {
+                                  const projectOpen = isOpen(`project:${p.key}`);
+                                  const onNew = p.project ? () => startNewThread(p.project) : undefined;
+                                  return (
+                                    <div
+                                      key={p.key}
+                                      data-project-id={p.key}
+                                      className="relative mb-2 rounded-lg last:mb-0 data-[drop-into]:bg-accent/10 data-[drop-into]:outline-2 data-[drop-into]:outline-accent data-[drop-into]:outline-dashed"
+                                    >
+                                      <ProjectHeader
+                                        label={p.label}
+                                        count={p.items.length}
+                                        hidden={
+                                          p.items.some((x) => flags.includes(`${x.id}:n`))
+                                            ? "needs"
+                                            : p.items.some((x) => flags.includes(`${x.id}:w`))
+                                              ? "working"
+                                              : p.items.some((x) => !!finished[x.id])
+                                                ? "finished"
+                                                : undefined
+                                        }
+                                        open={projectOpen}
+                                        containsCurrent={
+                                          !pageOpen &&
+                                          p.items.some((x) => x.id === (chain[0]?.parent ?? selectedId))
+                                        }
+                                        onToggle={() => toggle(`project:${p.key}`)}
+                                        onNew={onNew}
+                                        hiddenHere={hiddenFolders.includes(p.key)}
+                                        onHide={(hide) => hideFolderHere(p.key, p.label, hide)}
+                                        dragging={projectDrag.draggedId === p.key}
+                                      />
+                                      {/* Only delegates are indented; project threads keep the full row width. */}
+                                      <Fold open={projectOpen} className="pt-0.5">
+                                        {rows(p.items, { inProject: true })}
+                                      </Fold>
+                                    </div>
+                                  );
+                                })
+                              : rows(drawnRows(section), {
+                                  shelved: section.id === "snoozed" || section.id === "settled",
+                                })}
+                            {section.id === "settled" && open && (
+                              <ShelfMore
+                                left={section.items.length - drawnRows(section).length}
+                                onMore={() =>
+                                  setSettledTail({ scope: settledScope, count: settledLimit + SHELF_STEP })
+                                }
+                              />
+                            )}
+                          </div>
+                        </section>
+                      </Fragment>
+                    );
+                  })}
+                </div>
               </div>
             </nav>
             <SidebarRowMotion
@@ -1379,10 +1399,9 @@ function ThreadRowsSkeleton() {
     <div className="flex flex-col pt-1" role="status" aria-label="Loading threads">
       <Skeleton className="mx-2 mt-2 mb-3 h-2.5 w-16" />
       {SKELETON_ROWS.map((w, i) => (
-        <div key={i} className="flex flex-col justify-center gap-2 px-2" style={{ height: ROW_HEIGHT }}>
+        <div key={i} className="flex flex-col justify-center gap-2 pr-2 pl-9" style={{ height: ROW_HEIGHT }}>
           <Skeleton className="h-3" style={{ width: `${w}%` }} />
           <Skeleton className="h-2" style={{ width: `${Math.round(w * 0.45)}%` }} />
-          <Skeleton className="h-2" style={{ width: `${Math.round(w * 0.6)}%` }} />
         </div>
       ))}
     </div>

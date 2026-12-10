@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { toggleRightPanel, useApp, useShortcutHint } from "../state/store";
-import { PANEL_SHEET_AT } from "../state/viewActions";
+import { infoCollapsed, PANEL_SHEET_AT } from "../state/viewActions";
 import { PanelRight } from "./icons";
 import { Tooltip } from "./primitives";
 
@@ -22,7 +22,7 @@ export function useCardOverHeader(): boolean {
 }
 
 export function PanelToggle() {
-  const open = useApp((s) => !!s.panel);
+  const open = useApp((s) => !!s.panel && !infoCollapsed(s));
   const key = useShortcutHint("toggle-panel");
   return (
     <Tooltip label={open ? `Hide thread info (${key})` : `Show thread info (${key})`} side="bottom">
@@ -32,7 +32,7 @@ export function PanelToggle() {
         aria-pressed={open}
         data-panel-toggle
         onClick={toggleRightPanel}
-        className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong"
+        className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong"
       >
         <PanelRight size={16} />
       </button>

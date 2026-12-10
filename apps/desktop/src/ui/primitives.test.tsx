@@ -10,6 +10,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { CardMenuItem } from "./cardPopover";
 import { Copy, Pin } from "./icons";
 import {
+  ClusterButton,
   composeTipTrigger,
   MenuQuickActions,
   Segments,
@@ -47,7 +48,7 @@ function rowButton(
 }
 
 describe("menu quick actions", () => {
-  test("uses equal square columns for three to five actions", () => {
+  test("uses equal single-line columns for three to five actions", () => {
     for (const count of [3, 4, 5]) {
       const html = render(
         Array.from({ length: count }, (_, i) => ({
@@ -57,7 +58,7 @@ describe("menu quick actions", () => {
         })),
       );
       expect(html).toContain(`repeat(${count}, minmax(0, 1fr))`);
-      expect(html.match(/aspect-square/g)?.length).toBe(count);
+      expect(html.match(/truncate/g)?.length).toBe(count);
       expect(html).toContain('aria-label="Quick actions"');
     }
   });
@@ -190,5 +191,23 @@ describe("stepping a segmented control with an arrow key", () => {
   test("holds the pick when nothing else is enabled or the key is not an arrow", () => {
     expect(steppedSegment(1, "ArrowRight", [true, false, true])).toBe(1);
     expect(steppedSegment(1, "Enter", all)).toBe(1);
+  });
+});
+
+describe("a cluster button", () => {
+  test("keeps its 24x32 box, and enlarges to a 32px circle when asked", () => {
+    const markup = (size?: "lg") =>
+      renderToStaticMarkup(
+        <Tooltip.Provider>
+          <ClusterButton label="Sidebar" size={size}>
+            <Copy />
+          </ClusterButton>
+        </Tooltip.Provider>,
+      );
+    expect(markup()).toContain("h-6 w-8");
+    expect(markup()).toContain("rounded-full");
+    expect(markup("lg")).not.toContain("h-6 w-8");
+    expect(markup("lg")).toContain("size-8");
+    expect(markup("lg")).toContain("rounded-full");
   });
 });

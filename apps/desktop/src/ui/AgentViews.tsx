@@ -43,7 +43,7 @@ import { HarnessIcon } from "./HarnessIcon";
 import { Bot, Check, ChevronDown, ChevronRight, CircleX, Minus, PanelRight, X } from "./icons";
 import { cx, Skeleton, Spinner, Tooltip } from "./primitives";
 
-const Markdown = lazy(() => import("./Markdown").then((m) => ({ default: m.Markdown })));
+const ReplySegments = lazy(() => import("./ReplySegments").then((m) => ({ default: m.ReplySegments })));
 
 const EMPTY: SubagentInfo[] = [];
 const NO_STEPS: ToolItem[] = [];
@@ -216,7 +216,7 @@ export function AgentTip({
  * A row control that rests invisible and fades in on hover or keyboard focus without shifting layout.
  */
 const HOVER_REVEAL =
-  "mr-1 flex size-[22px] shrink-0 items-center justify-center rounded-sm text-fg-faint opacity-0 transition-opacity duration-100 hover:bg-fill hover:text-fg group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100";
+  "mr-1 flex size-[22px] shrink-0 items-center justify-center rounded-full text-fg-faint opacity-0 transition-opacity duration-100 hover:bg-fill hover:text-fg group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100";
 
 /**
  * Every agent row, one shape: subagents, the threads this one delegated to, and
@@ -361,7 +361,7 @@ export function AgentRow({
                 aria-label={chevronWord}
                 aria-expanded={expanded}
                 onClick={onClick}
-                className="mr-1 flex size-[22px] shrink-0 items-center justify-center rounded-sm text-fg-faint hover:bg-fill hover:text-fg active:bg-fill-strong"
+                className="mr-1 flex size-[22px] shrink-0 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg active:bg-fill-strong"
               >
                 <ChevronRight
                   size={12}
@@ -597,7 +597,7 @@ export function SubagentRow({
               )}
             >
               <Suspense fallback={null}>
-                <Markdown text={output ?? ""} className="text-callout" />
+                <ReplySegments text={output ?? ""} className="text-callout" />
               </Suspense>
             </div>
           )}

@@ -83,7 +83,7 @@ export function CodeBlock({ code, lang }: { code: string; lang?: string }) {
                 aria-pressed={wrapped}
                 onClick={() => setWrapped(!wrapped)}
                 className={cx(
-                  "inline-flex size-[22px] items-center justify-center rounded-md hover:bg-fill",
+                  "inline-flex size-[22px] items-center justify-center rounded-full hover:bg-fill",
                   wrapped ? "text-accent" : "text-fg-muted hover:text-fg",
                 )}
               >
@@ -161,7 +161,7 @@ function MarkdownTable({ children }: { children: ReactNode }) {
             <button
               type="button"
               aria-label={copied ? "Copied" : "Copy table"}
-              className="inline-flex size-[22px] items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg"
+              className="inline-flex size-[22px] items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
             >
               {copied ? <Check size={12} className="text-success" /> : <Copy size={12} />}
             </button>

@@ -102,7 +102,7 @@ export function TextAction({ label, onClick }: { label: string; onClick: () => v
     <button
       type="button"
       onClick={onClick}
-      className="flex h-6 items-center rounded-md px-1.5 text-caption text-fg-muted hover:bg-fill hover:text-fg"
+      className="flex h-6 items-center rounded-full px-2 text-caption text-fg-muted hover:bg-fill hover:text-fg"
     >
       {label}
     </button>

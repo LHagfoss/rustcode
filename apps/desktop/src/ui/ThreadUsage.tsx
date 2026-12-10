@@ -189,7 +189,7 @@ function UsageCard({
               type="button"
               onClick={onOpenSettings}
               aria-label="Open Usage settings"
-              className="cursor-pointer rounded-md px-2 py-1 text-caption text-fg-muted hover:bg-fill hover:text-fg"
+              className="cursor-pointer rounded-full px-2 py-1 text-caption text-fg-muted hover:bg-fill hover:text-fg"
             >
               Settings
             </button>

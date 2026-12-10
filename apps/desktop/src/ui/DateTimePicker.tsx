@@ -30,7 +30,7 @@ export function DateTimePicker({ value, onChange }: { value: Date; onChange: (va
         <button
           type="button"
           aria-label="Previous month"
-          className="flex size-7 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg"
+          className="flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
           onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}
         >
           ‹
@@ -41,7 +41,7 @@ export function DateTimePicker({ value, onChange }: { value: Date; onChange: (va
         <button
           type="button"
           aria-label="Next month"
-          className="flex size-7 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg"
+          className="flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
           onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}
         >
           ›
@@ -63,7 +63,7 @@ export function DateTimePicker({ value, onChange }: { value: Date; onChange: (va
             disabled={dayStart(d) < dayStart(today)}
             aria-label={d.toLocaleDateString(undefined, { dateStyle: "full" })}
             aria-pressed={dayStart(d) === dayStart(day)}
-            className={`h-8 rounded-md text-callout disabled:opacity-30 disabled:hover:bg-transparent ${dayStart(d) === dayStart(day) ? "bg-accent text-accent-fg" : `hover:bg-fill ${dayStart(d) === dayStart(today) ? "text-accent" : ""}`}`}
+            className={`h-8 rounded-full text-callout disabled:opacity-30 disabled:hover:bg-transparent ${dayStart(d) === dayStart(day) ? "bg-accent text-accent-fg" : `hover:bg-fill ${dayStart(d) === dayStart(today) ? "text-accent" : ""}`}`}
             onClick={() => update(d, time)}
           >
             {d.getDate()}

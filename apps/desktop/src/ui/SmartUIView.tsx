@@ -156,7 +156,7 @@ function IconButton({
         type="button"
         aria-label={label}
         onClick={onClick}
-        className="flex size-[22px] items-center justify-center rounded-md bg-bg/80 text-fg-muted hover:bg-fill hover:text-fg"
+        className="flex size-[22px] items-center justify-center rounded-full bg-bg/80 text-fg-muted hover:bg-fill hover:text-fg"
       >
         {children}
       </button>
@@ -630,6 +630,7 @@ export function SmartUIView({
       <div ref={box} className="group/ui relative" aria-label={title} role="group">
         {page?.stream ? (
           <iframe
+            key={page.token}
             ref={frame}
             title={title}
             sandbox="allow-scripts allow-forms"
@@ -668,6 +669,7 @@ export function SmartUIView({
     <div ref={box} className="group/ui relative" aria-label={title} role="group">
       {page ? (
         <iframe
+          key={page.token}
           ref={frame}
           title={title}
           sandbox="allow-scripts allow-forms"
@@ -774,7 +776,7 @@ function EnlargedView({
                   aria-label="Zoom out"
                   disabled={zoom <= 0.5}
                   onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))}
-                  className="flex size-7 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
+                  className="flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
                 >
                   <Minus size={13} />
                 </button>
@@ -782,7 +784,7 @@ function EnlargedView({
                   type="button"
                   aria-label="Reset zoom"
                   onClick={() => setZoom(1)}
-                  className="min-w-[44px] rounded-md px-1.5 py-1 text-caption tabular-nums text-fg-muted hover:bg-fill hover:text-fg"
+                  className="min-w-[44px] rounded-full px-1.5 py-1 text-caption tabular-nums text-fg-muted hover:bg-fill hover:text-fg"
                 >
                   {Math.round(zoom * 100)}%
                 </button>
@@ -791,7 +793,7 @@ function EnlargedView({
                   aria-label="Zoom in"
                   disabled={zoom >= 2}
                   onClick={() => setZoom((z) => Math.min(2, z + 0.25))}
-                  className="flex size-7 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
+                  className="flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
                 >
                   <Plus size={13} />
                 </button>
@@ -800,7 +802,7 @@ function EnlargedView({
                 <button
                   type="button"
                   aria-label="Close"
-                  className="flex size-7 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg"
+                  className="flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
                 >
                   <X size={14} />
                 </button>
@@ -841,10 +843,17 @@ async function saveView(source: string, title: string) {
 }
 
 function Fallback({ source, reason }: { source: string; reason: string }) {
+  const [open, setOpen] = useState(false);
   return (
-    <div>
-      <p className="mb-1 text-caption text-fg-muted">{reason} Its source:</p>
-      <CodeBlock code={source} lang="html" />
-    </div>
+    <details className="text-callout" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="w-fit cursor-pointer list-none rounded-sm text-fg-muted hover:text-fg">
+        {reason} Show source
+      </summary>
+      {open && (
+        <div className="mt-2">
+          <CodeBlock code={source} lang="html" />
+        </div>
+      )}
+    </details>
   );
 }

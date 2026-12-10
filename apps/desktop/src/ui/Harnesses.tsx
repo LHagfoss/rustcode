@@ -537,7 +537,7 @@ export function HarnessCard({ harness }: { harness: Harness }) {
               aria-label={`Check ${harness.name}`}
               onClick={check}
               disabled={checking}
-              className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 enabled:hover:bg-fill enabled:hover:text-fg disabled:opacity-40 focus-visible:opacity-100"
+              className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 enabled:hover:bg-fill enabled:hover:text-fg disabled:opacity-40 focus-visible:opacity-100"
             >
               {checking ? <Spinner size={12} /> : <RefreshCw size={14} />}
             </button>

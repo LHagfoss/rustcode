@@ -575,7 +575,7 @@ function McpRow({
             aria-busy={retrying}
             disabled={!canRetry || retrying}
             onClick={() => void retry()}
-            className="flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:bg-fill hover:text-fg active:bg-fill-strong disabled:opacity-40 focus-visible:opacity-100"
+            className="flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:bg-fill hover:text-fg active:bg-fill-strong disabled:opacity-40 focus-visible:opacity-100"
           >
             {retrying ? <Spinner size={13} /> : <RefreshCw size={13} />}
           </button>
@@ -888,7 +888,7 @@ function SkillRow({
               type="button"
               aria-label={`More for ${s.name}`}
               disabled={busy}
-              className="flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong disabled:opacity-50"
+              className="flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong disabled:opacity-50"
             >
               {busy ? <Spinner size={12} /> : <Ellipsis size={14} />}
             </button>

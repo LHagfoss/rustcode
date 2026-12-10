@@ -36,7 +36,7 @@ export function CopyButton({
           aria-label={said}
           onClick={copy}
           className={cx(
-            "inline-flex items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg",
+            "inline-flex items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg",
             size === "md" ? "size-7" : "size-[22px]",
           )}
         >

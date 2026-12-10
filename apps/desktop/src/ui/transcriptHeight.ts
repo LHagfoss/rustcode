@@ -23,7 +23,7 @@ const SHOW_FULL_PILL = 30;
 export function estimatedRowHeight(row: Row | undefined, hidden = false): number {
   if (hidden) return 0;
   if (!row) return 24;
-  if (row.approval) return 96;
+  if (row.approval) return 28;
   if (row.childRequest) return row.childRequest.request.question ? 240 : 52;
   if (row.fold || row.group) return 26;
   if (row.updates) return 26;

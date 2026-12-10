@@ -34,7 +34,7 @@ import { observeSize } from "../lib/resize";
 import { readStorage, writeStorage } from "../lib/storage";
 import { setBrowserPreviewWide, useBrowserPreview } from "../state/browserPreview";
 import { floatDetails, isDockedPanel, setPanel, showPanel, useApp } from "../state/store";
-import { PANEL_SHEET_AT } from "../state/viewActions";
+import { infoCollapsed, PANEL_SHEET_AT } from "../state/viewActions";
 import { CircleDot, GitPullRequest, Globe, Info, Smartphone } from "./icons";
 import { GitCompareArrows, MessagesSquare, Minimize2 } from "./iconsExtra";
 import { HEADER_HEIGHT } from "./MainHeader";
@@ -175,6 +175,7 @@ function headerToggle(): HTMLElement | null {
 export const RightPanel = memo(function RightPanel() {
   const panel = useApp((s) => s.panel);
   const detailsDocked = useApp((s) => s.detailsDocked);
+  const collapsed = useApp((s) => infoCollapsed(s));
   const hasHeaderToggle = useApp((s) => s.headerButtons.includes("details"));
   // A side chat opened beside this thread gives its tab that name.
   const peekIsSideChat = useApp((s) => {
@@ -395,7 +396,7 @@ export const RightPanel = memo(function RightPanel() {
                   aria-label="Float compact card"
                   data-panel-float
                   onClick={floatDetails}
-                  className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong"
+                  className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong"
                 >
                   <Minimize2 size={14} />
                 </button>
@@ -426,7 +427,7 @@ export const RightPanel = memo(function RightPanel() {
   // A narrow window cannot hold both columns: the panel opens over the chat
   // instead, on the same card surface, with a scrim that a press or Escape closes.
   const preview =
-    !panel &&
+    (!panel || collapsed) &&
     slot &&
     createPortal(
       <div

@@ -15,6 +15,7 @@ import {
 } from "react";
 import { modelName, type PermissionRequest } from "../acp/types";
 import { type Checkpoint, checkpointsByTurn } from "../acp/v2";
+import { followsEnd, type ScrollPlace } from "../lib/followEnd";
 import { observeSize } from "../lib/resize";
 import { flyInFromComposer, takesFlight } from "../lib/sendFlight";
 import { hasTimeline } from "../lib/trace";
@@ -55,6 +56,7 @@ import {
   threadIsRemote,
   turnState,
   useApp,
+  useThreadOffline,
 } from "../state/store";
 import {
   isQuiet,
@@ -324,11 +326,13 @@ export function Transcript({
   const scrollRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
+  const lastPlace = useRef<ScrollPlace>({ top: 0, end: 0 });
   const [showLatest, setShowLatest] = useSettledState(false);
   // A paired engine can keep running a prompt this window did not send.
   const remoteBusy = useApp((s) => threadIsRemote(thread.id) && engineBusy(statusOf(s, thread.id)));
   const runningHere = isRunning(thread);
   const hasEnginePhase = !!thread.enginePhase;
+  const offline = useThreadOffline(thread.id);
   const running = runningHere || remoteBusy || hasEnginePhase;
   const now = useNow(running);
   const latestEndId = thread.items.findLast((item) => item.kind === "turnEnd")?.id;
@@ -491,7 +495,14 @@ export function Transcript({
           awaitingApproval: thread.permissions.length > 0,
         },
       });
-    } else if (wait) out.push({ key: "waiting", waiting: wait });
+    } else if (wait) {
+      const delegatesShown = wait.links.some(
+        (link) => link.state === "working" || link.state === "needs_user" || link.state === "queued",
+      );
+      if (!delegatesShown) out.push({ key: "waiting", waiting: wait });
+      else if (wait.commands > 0)
+        out.push({ key: "waiting", waiting: { links: [], commands: wait.commands } });
+    }
     // What a thread below this one asks sits at the foot with the waiting line, oldest first; the
     // first one that can take the keyboard does, so a key never answers another thread's card too.
     const ownKeys = !thread.permissions.length;
@@ -781,7 +792,10 @@ export function Transcript({
   );
   const toBottom = useCallback(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTop = threadEnd(el);
+    if (!el) return;
+    const end = threadEnd(el);
+    el.scrollTop = end;
+    lastPlace.current = { top: el.scrollTop, end };
   }, [threadEnd]);
 
   // Opening a thread starts at its end.
@@ -892,10 +906,10 @@ export function Transcript({
     const el = scrollRef.current;
     if (!el) return;
     // Reading an earlier attempt is below the thread's end: the pill shows there too.
-    const end = threadEnd(el);
-    const atBottom = Math.abs(el.scrollTop - end) < 48;
-    pinned.current = atBottom;
-    setShowLatest(!atBottom);
+    const place = { top: el.scrollTop, end: threadEnd(el) };
+    pinned.current = followsEnd(pinned.current, lastPlace.current, place);
+    lastPlace.current = place;
+    setShowLatest(!pinned.current);
     // The turn being read: the last one whose first line is above 30% of the visible part.
     const reading = el.scrollTop + topInset + (el.clientHeight - bottomInset - topInset) * 0.3;
     const starts = virtualizer.measurementsCache;
@@ -1175,6 +1189,7 @@ export function Transcript({
                         request={row.approval}
                         pending={approvals}
                         number={row.approvalNumber}
+                        detailed={peek || offline}
                         project={thread.cwd}
                       />
                     ) : row.childRequest ? (

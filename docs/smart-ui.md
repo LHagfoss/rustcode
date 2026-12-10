@@ -45,7 +45,9 @@ source instead.
 ## Format
 
 A fenced block whose info string is `rustcode-ui v1` (the `v1` may be left
-off), holding one self-contained HTML fragment:
+off, and words after it are ignored), holding one self-contained HTML
+fragment. The fence draws wherever Markdown reads it as a fence: indented
+under a list item, or inside a blockquote, its `>` markers come off.
 
 ````markdown
 ```rustcode-ui v1

@@ -84,6 +84,7 @@ describe("ACP types", () => {
             model: "chatgpt/gpt-6-luna",
             rustcode: {
               harness: "codex",
+              access: "full",
               waitingCommands: 2,
               parent: { sessionId: "p", title: "Parent" },
             },
@@ -103,6 +104,7 @@ describe("ACP types", () => {
       id: "a",
       model: "chatgpt/gpt-6-luna",
       harness: "codex",
+      access: "full",
       waitingCommands: 2,
       parent: { id: "p", title: "Parent", relationship: "delegate" },
     });

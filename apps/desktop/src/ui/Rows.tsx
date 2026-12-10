@@ -2,17 +2,7 @@
 // replies full width without a bubble, quiet thought disclosures, one-line
 // tool rows that open to their diff or output, and a turn footer.
 
-import {
-  Fragment,
-  lazy,
-  memo,
-  type ReactNode,
-  Suspense,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { Fragment, memo, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { effortLabel, type HarnessDenial, modelName } from "../acp/types";
 import { type AnsiLine, ansiClass } from "../lib/ansi";
 import { displayCommand } from "../lib/command";
@@ -20,7 +10,6 @@ import { openPath } from "../lib/native";
 import { observeSize } from "../lib/resize";
 import { type ArgRow, type ToolBody, toolBody } from "../lib/toolBody";
 import { turnFlavor } from "../lib/workingMotion";
-import { splitReply } from "../smartui/splitReply";
 import { messageCollapses, splitImageMarkers, splitSlashCommand } from "../state/compose";
 import { foldLabel, inferToolKind, type ToolGroup, type TurnFold } from "../state/fold";
 import { stateOf } from "../state/host";
@@ -105,6 +94,7 @@ import { ImageUnavailable, MessageGallery, useStoredImages } from "./MessageGall
 import { NoticeShell } from "./NoticeShell";
 import { PasteChip } from "./PasteChip";
 import { Callout, cx, Pill, Spinner, Tooltip } from "./primitives";
+import { ReplySegments } from "./ReplySegments";
 import { turnActions, turnFooterHidden } from "./replyActions";
 import {
   MessagedThreadCard,
@@ -115,9 +105,6 @@ import {
 } from "./ThreadToolTarget";
 import { WorkflowCard } from "./WorkflowRuns";
 import { DotMatrix, WaveText, WaveWord } from "./WorkingIndicator";
-
-const SmartUIView = lazy(() => import("./SmartUIView").then((m) => ({ default: m.SmartUIView })));
-const VizView = lazy(() => import("./Viz").then((m) => ({ default: m.VizView })));
 
 type Item<K extends TranscriptItem["kind"]> = Extract<TranscriptItem, { kind: K }>;
 
@@ -133,7 +120,7 @@ function messageMarkdown(text: string): string {
  * turn runs (`aria-disabled` keeps the tooltip that says why).
  */
 const MESSAGE_ACTION =
-  "inline-flex size-7 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg aria-disabled:cursor-default aria-disabled:text-fg-faint aria-disabled:hover:bg-transparent aria-disabled:hover:text-fg-faint";
+  "inline-flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg aria-disabled:cursor-default aria-disabled:text-fg-faint aria-disabled:hover:bg-transparent aria-disabled:hover:text-fg-faint";
 
 export const UserRow = memo(function UserRow({
   item,
@@ -388,7 +375,7 @@ function ReplyForkButton({ threadId, upToUserTurn }: { threadId: string; upToUse
         type="button"
         aria-label="Fork chat"
         onClick={() => void forkThread(threadId, upToUserTurn)}
-        className="inline-flex size-6 items-center justify-center rounded-chip text-fg-faint hover:bg-fill hover:text-fg"
+        className="inline-flex size-6 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg"
       >
         <GitFork size={12} />
       </button>
@@ -407,7 +394,7 @@ function ReplySideChatButton({ threadId, reply }: { threadId: string; reply: str
         type="button"
         aria-label="Ask in a side chat"
         onClick={() => void openSideChat(threadId, reply)}
-        className="inline-flex size-6 items-center justify-center rounded-chip text-fg-faint hover:bg-fill hover:text-fg"
+        className="inline-flex size-6 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg"
       >
         <MessageSquareQuote size={12} />
       </button>
@@ -429,52 +416,21 @@ export const AssistantRow = memo(function AssistantRow({
   /** A note written between steps of the work, not the answer: it reads one step quieter. */
   interim?: boolean;
 }) {
-  const segments = useMemo(() => splitReply(item.text, !streaming), [item.text, streaming]);
   const reveal = useApp((s) => s.animateStreaming);
   // A reply draws no actions of its own: a finished turn keeps one row for the
   // turn, at the foot of its last reply (`TurnEndRow`), and nothing else has any.
-  if (segments.length === 1 && segments[0]!.kind === "markdown")
-    return (
-      <div className="selectable" data-quote-source>
-        <Markdown
-          text={item.text}
-          streaming={streaming}
-          reveal={reveal}
-          revealKey={item.id}
-          // `.rc-stream` fades each block in. With the per-word reveal on, that would fade a block
-          // again as it stops being the last one, so the reveal covers it instead.
-          className={cx(streaming && !reveal && "rc-stream", interim && INTERIM_NOTE) || undefined}
-        />
-      </div>
-    );
-  // A view stands apart from the prose around it: 20px between segments, where 8px ran
-  // the sentence after a view into its last row.
   return (
-    <div className="flex flex-col gap-5 selectable" data-quote-source>
-      {segments.map((segment, i) =>
-        segment.kind === "markdown" ? (
-          <Markdown
-            key={i}
-            text={segment.text}
-            streaming={streaming && i === segments.length - 1}
-            reveal={reveal}
-            revealKey={`${item.id}:${i}`}
-          />
-        ) : segment.kind === "ui" ? (
-          <Suspense key={`ui${segment.index}`} fallback={null}>
-            <SmartUIView
-              source={segment.source}
-              complete={segment.complete}
-              streaming={streaming}
-              threadId={threadId}
-            />
-          </Suspense>
-        ) : (
-          <Suspense key={`viz${segment.index}`} fallback={null}>
-            <VizView source={segment.source} complete={segment.complete} />
-          </Suspense>
-        ),
-      )}
+    <div className="selectable" data-quote-source>
+      <ReplySegments
+        text={item.text}
+        streaming={streaming}
+        threadId={threadId}
+        reveal={reveal}
+        revealKey={item.id}
+        // `.rc-stream` fades each block in. With the per-word reveal on, that would fade a block
+        // again as it stops being the last one, so the reveal covers it instead.
+        className={cx(streaming && !reveal && "rc-stream", interim && INTERIM_NOTE) || undefined}
+      />
     </div>
   );
 });
@@ -879,7 +835,7 @@ export const ToolRow = memo(function ToolRow({
               type="button"
               aria-label="Open thread"
               onClick={() => selectThread(startedId)}
-              className="flex size-5 shrink-0 items-center justify-center rounded-sm text-fg-faint hover:bg-fill hover:text-fg"
+              className="flex size-5 shrink-0 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg"
             >
               <ExternalLink size={12} />
             </button>
@@ -1296,7 +1252,7 @@ export function TurnEndRow({
                 <button
                   type="button"
                   aria-label="Send to main thread"
-                  className="inline-flex size-6 items-center justify-center rounded-chip text-fg-faint hover:bg-fill hover:text-fg"
+                  className="inline-flex size-6 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg"
                   onClick={() => sendSideChatToParent(threadId!, row.copy!)}
                 >
                   <ArrowRight size={12} />
@@ -1334,17 +1290,20 @@ const FADE_UNTIL_HOVER =
  * Not a turn (the composer stays idle), and it goes when they finish.
  */
 export function WaitingRow({ wait }: { wait: Waiting }) {
+  const title = waitingTitle(wait);
+  const next = waitingNext(wait);
   return (
-    <Tooltip label={waitingTitle(wait)}>
-      <div className="flex items-center gap-2 text-callout text-fg-muted" role="status" aria-live="polite">
+    <Tooltip label={title ? `${title} · ${next}` : next}>
+      <div
+        className="flex h-7 items-center gap-2 text-caption text-fg-muted"
+        role="status"
+        aria-live="polite"
+      >
         <span className="relative flex size-2 items-center justify-center">
           <span className="absolute size-2 rounded-full bg-accent/40 rc-breathe" />
           <span className="size-1.5 rounded-full bg-accent" />
         </span>
-        <span>
-          {waitingLabel(wait)}
-          <span className="text-fg-faint"> · {waitingNext(wait)}</span>
-        </span>
+        <span className="truncate">{waitingLabel(wait)}</span>
       </div>
     </Tooltip>
   );
