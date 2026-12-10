@@ -42,7 +42,7 @@ import { cx, Pill, Spinner } from "./primitives";
 // The composer footer's button (`footerButton` in ui/ComposerFooter.tsx): quiet until hovered,
 // and its fill is its open state.
 const footerButton =
-  "flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-callout text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong";
+  "flex h-7 items-center gap-1.5 whitespace-nowrap rounded-sm px-2 text-callout text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong";
 
 const DOT: Record<MachineChoice["status"]["kind"], string> = {
   online: "bg-success",
