@@ -56,7 +56,7 @@ export function SidebarSearch({
   filtering: boolean;
 }) {
   return (
-    <div className="flex shrink-0 items-center gap-1 px-3 pb-1.5">
+    <div className="flex shrink-0 items-center gap-1 px-3 pb-2">
       <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-sm px-2 text-body text-fg-muted focus-within:bg-fill focus-within:text-fg hover:bg-fill">
         <span className="flex size-5 shrink-0 items-center justify-center">
           <Search size={14} aria-hidden />

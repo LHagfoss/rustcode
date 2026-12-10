@@ -30,44 +30,37 @@ import {
 import { DeviceGlyphIcon } from "./MachineGlyph";
 import { ProjectMark } from "./ProjectMark";
 import { cx, Skeleton, Tooltip } from "./primitives";
+import { rowPad, SIDEBAR_MARK_COLUMN, SIDEBAR_NEST_STEP, SIDEBAR_TEXT_X } from "./sidebarRowStyle";
 
-/** A card's height: 8px of padding, a 20px line, the 20px title, the 16px foot, and T3 Code's gaps. */
-export const ROW_HEIGHT = 78;
+/** A detailed row of two lines: the title's, then where it runs. */
+export const ROW_HEIGHT = 50;
+
+/** The room a row's hover buttons need: Unpin when pinned, then Wake or Unsettle alone, or Snooze and Settle. */
+export function rowActionRoom({ pinned, canSnooze }: { pinned: boolean; canSnooze: boolean }): string {
+  if (!canSnooze) return pinned ? "min-w-[52px]" : "min-w-8";
+  return pinned ? "min-w-[76px]" : "min-w-[52px]";
+}
 
 /**
  * Where a row's hover buttons sit: over its status slot, on the row's first line. The slot keeps
  * their room while they show, so the title never runs under them.
  */
-export const ROW_ACTIONS: Record<RowVariant, string> = {
-  card: "top-2 right-1 h-5",
-  folder: "top-1.5 right-1 h-6",
-  outline: "top-1.5 right-1 h-6",
-  slim: "top-1.5 right-1 h-6",
-};
-
-/** The room a row's hover buttons need: Unpin when pinned, then Wake or Unsettle alone, or Snooze and Settle. */
-export function rowActionRoom({
-  pinned,
-  canSnooze,
-  wordy,
-}: {
-  pinned: boolean;
-  canSnooze: boolean;
-  /** Settle shows its word. */
-  wordy: boolean;
-}): string {
-  if (!canSnooze) return pinned ? "min-w-[52px]" : "min-w-8";
-  if (wordy) return pinned ? "min-w-[112px]" : "min-w-[88px]";
-  return pinned ? "min-w-[76px]" : "min-w-[52px]";
+export function RowActions({ compact, children }: { compact?: boolean; children: ReactNode }) {
+  return (
+    <div
+      data-row-actions
+      className="absolute right-1 z-1 flex h-5 items-center"
+      style={{ top: rowPad(compact) }}
+    >
+      {children}
+    </div>
+  );
 }
 
 /** Where the rename field sits: over the title, so the row keeps its height while you type. */
-export const ROW_RENAME: Record<RowVariant, string> = {
-  card: "top-8 inset-x-1",
-  folder: "top-1.5 left-8 right-1",
-  outline: "top-1.5 left-2 right-1",
-  slim: "top-1.5 left-8 right-1",
-};
+export function renamePlace({ compact, depth = 0 }: { compact?: boolean; depth?: number }) {
+  return { top: rowPad(compact) - 2, left: SIDEBAR_TEXT_X - 6 + depth * SIDEBAR_NEST_STEP, right: 4 };
+}
 
 /** A running turn's clock, ticking on its own so the row does not re-render every second. */
 export function Elapsed({ since }: { since: number }) {
@@ -211,16 +204,18 @@ export function RowMachine({ hostId, unsynced }: { hostId?: string; unsynced?: b
 }
 
 const STATUS_SLOT =
-  "relative ml-auto flex min-w-8 shrink-0 items-center justify-end gap-1 whitespace-nowrap text-sub text-fg-muted tabular";
+  "relative ml-auto flex min-w-7 shrink-0 items-center justify-end gap-1 whitespace-nowrap text-sub text-fg-muted tabular";
 
 /**
- * A thread row's lines, laid out as T3 Code's sidebar does (MIT, `SidebarThreadRow.tsx`):
- * a `card` is its project, its title and its foot; a `folder` row sits under a project's header
- * with its text on the header's; an `outline` row hangs under the thread that started it; and a
- * `slim` row is one line, for the shelves and the compact density.
+ * A thread row's lines. The first is its title, then its marks (`end`: its delegates, its pull
+ * request and its harness) and its status. A second one, when there is something to say on it,
+ * holds where it runs and takes the marks along. A `card` and a `slim` row have their project's
+ * mark in the mark column; a `folder` row leaves it to the header above, and an `outline` row steps
+ * in under the thread that started it. Every title starts on the same edge.
  */
 export function RowLayout({
   variant,
+  depth = 0,
   compact,
   project,
   dim,
@@ -228,90 +223,74 @@ export function RowLayout({
   title,
   status,
   actionRoom,
-  foot,
+  meta,
+  end,
 }: {
   variant: RowVariant;
+  /** How far under another thread it is nested. */
+  depth?: number;
   /** One line, whatever the variant. */
   compact?: boolean;
   project: string;
-  /** A slim row of a shelf: its project's mark is grey until hovered. */
+  /** A row of a shelf: its project's mark is grey until hovered. */
   dim?: boolean;
-  /** Small marks before the title, or beside the project on a card. */
+  /** Small marks before the title. */
   marks?: ReactNode;
   title: ReactNode;
   status: ReactNode;
   /** The room the hover buttons take in the status slot, while they show. */
   actionRoom?: string;
-  foot?: ReactNode;
+  /** Where it runs, for the second line. */
+  meta?: ReactNode;
+  end?: ReactNode;
 }) {
-  const slot = <span className={cx(STATUS_SLOT, actionRoom && `${actionRoom} *:invisible`)}>{status}</span>;
-  const footLine = foot && !compact && (
-    <span className="mt-0.5 flex h-4 min-w-0 items-center gap-1.5 text-sub text-fg-muted">{foot}</span>
-  );
-  if (variant === "card") {
-    return (
-      <span className="flex h-[78px] w-full flex-col px-2 py-2">
-        <span className="flex h-5 min-w-0 items-center gap-1.5">
-          <span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-clip">
-            <ProjectMark name={project} size={14} radius="rounded-inline" />
-            <span className="min-w-0 truncate text-fg-muted text-sub">{project}</span>
-            {marks}
-          </span>
-          {slot}
-        </span>
-        <span className="mt-1 flex h-5 min-w-0 items-center">{title}</span>
-        {footLine}
-      </span>
-    );
-  }
-  if (variant === "slim") {
-    return (
-      <span className="flex h-9 w-full items-center gap-2 px-2">
-        <span
-          className={cx(
-            "flex size-5 shrink-0 items-center justify-center transition-opacity duration-150",
-            dim &&
-              "opacity-40 grayscale group-focus-within:opacity-100 group-focus-within:grayscale-0 group-hover:opacity-100 group-hover:grayscale-0",
-          )}
-        >
-          <ProjectMark name={project} size={14} radius="rounded-inline" />
-        </span>
-        {marks}
-        {title}
-        {slot}
-      </span>
-    );
-  }
+  const named = variant === "card";
+  const second = !compact && variant !== "slim" && (named || !!meta);
   return (
     <span
-      className={cx(
-        "flex w-full flex-col justify-center pr-2",
-        footLine ? "h-[54px]" : "h-9",
-        variant === "outline" ? "pl-3" : "pl-9",
-      )}
+      className="flex w-full items-start gap-2 px-2"
+      style={{ paddingBlock: rowPad(compact), paddingLeft: 8 + depth * SIDEBAR_NEST_STEP }}
     >
-      <span className="flex h-6 min-w-0 items-center gap-2">
-        {marks}
-        {title}
-        {slot}
+      <span
+        className={cx(
+          SIDEBAR_MARK_COLUMN,
+          "transition-opacity duration-150",
+          dim &&
+            "opacity-50 grayscale group-focus-within:opacity-100 group-focus-within:grayscale-0 group-hover:opacity-100 group-hover:grayscale-0",
+        )}
+      >
+        {(named || variant === "slim") && <ProjectMark name={project} size={14} radius="rounded-inline" />}
       </span>
-      {footLine}
+      <span className="min-w-0 flex-1">
+        <span className="flex h-5 min-w-0 items-center gap-1.5">
+          {marks}
+          {title}
+          {!second && end}
+          <span className={cx(STATUS_SLOT, actionRoom && `${actionRoom} *:invisible`)}>{status}</span>
+        </span>
+        {second && (
+          <span className="mt-0.5 flex h-4 min-w-0 items-center gap-1.5 text-fg-muted text-sub">
+            {named && <span className="min-w-0 truncate">{project}</span>}
+            {named && meta && <span aria-hidden>·</span>}
+            {meta}
+            <span className="ml-auto flex shrink-0 items-center gap-1.5">{end}</span>
+          </span>
+        )}
+      </span>
     </span>
   );
 }
 
-/** A button in a row's hover slot: an icon, and a word on a card's Settle. */
+/** A button in a row's hover slot. */
 export function RowButton({
   label,
   hint,
-  text,
   onClick,
   children,
 }: {
   label: string;
   /** The key that does the same thing, shown on the tooltip. */
   hint?: string;
-  text?: string;
   onClick: () => void;
   children: ReactNode;
 }) {
@@ -327,7 +306,6 @@ export function RowButton({
         className={ROW_BUTTON}
       >
         {children}
-        {text}
       </button>
     </Tooltip>
   );

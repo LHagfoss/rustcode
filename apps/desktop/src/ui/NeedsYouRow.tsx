@@ -3,7 +3,7 @@ import { filteredNeedsCount } from "../state/sidebarGroups";
 import { setView, useApp } from "../state/store";
 import { Hand } from "./icons";
 import { cx, Tooltip } from "./primitives";
-import { SIDEBAR_MARK_COLUMN, SIDEBAR_ROW_CURRENT, SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
+import { SIDEBAR_MARK_COLUMN, SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 
 /**
  * The sidebar's destination row: "Needs you", with the count, near the top of the list.
@@ -15,16 +15,18 @@ export function NeedsYouRow({ threadIds }: { threadIds: ReadonlySet<string> }) {
   const count = filteredNeedsCount(items, threadIds);
   if (!count) return null;
   return (
-    <div className="shrink-0 px-3 pb-1.5">
+    <div className="shrink-0 px-3 pb-0.5">
       <Tooltip label="Threads in the current filter that need you. Open the inbox for all projects.">
         <button
           type="button"
           onClick={() => setView({ kind: "inbox" })}
           aria-current={here ? "page" : undefined}
+          data-glide-row=""
+          data-glide-current={here ? "" : undefined}
           className={cx(
-            "flex h-8 w-full items-center gap-2 px-2 text-left text-callout hover:bg-fill hover:text-fg",
+            "relative flex h-8 w-full items-center gap-2 px-2 text-left text-body hover:text-fg",
             SIDEBAR_ROW_RADIUS,
-            here ? cx(SIDEBAR_ROW_CURRENT, "text-fg") : "text-fg-muted",
+            here ? "text-fg" : "text-fg-muted",
           )}
         >
           <span className={SIDEBAR_MARK_COLUMN}>

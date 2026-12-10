@@ -30,7 +30,7 @@ const TOOL_BUTTON =
 
 /** A row in the nav block over the search: New thread and the destinations beside the threads. */
 const NAV_ROW = cx(
-  "relative flex h-8 w-full shrink-0 items-center gap-2 px-2 text-callout text-fg-muted hover:text-fg",
+  "relative flex h-8 w-full shrink-0 items-center gap-2 px-2 text-body text-fg-muted hover:text-fg",
   SIDEBAR_ROW_RADIUS,
 );
 
@@ -51,9 +51,9 @@ function NavRow({
     <button
       type="button"
       aria-current={current ? "page" : undefined}
-      data-sidebar-current={current ? "" : undefined}
-      data-sidebar-hover=""
-      className={cx(NAV_ROW, current ? "text-fg" : "transition-none hover:bg-fill active:bg-fill-strong")}
+      data-glide-current={current ? "" : undefined}
+      data-glide-row=""
+      className={cx(NAV_ROW, current && "text-fg")}
       onClick={onClick}
     >
       <span className={SIDEBAR_MARK_COLUMN}>{children}</span>
@@ -109,8 +109,8 @@ export function SidebarToolbar() {
   const [onlyProject, setOnlyProject] = usePref(PREF.onlyProject, false);
   const filtering = onlyProject && !!projectCwd;
   return (
-    <div className="relative flex shrink-0 flex-col gap-1.5 px-3 pb-1.5">
-      <nav aria-label="Sidebar" data-sidebar-hover-group className="flex flex-col gap-0.5">
+    <div className="relative flex shrink-0 flex-col gap-2 px-3 pb-2">
+      <nav aria-label="Sidebar" className="flex flex-col gap-0.5">
         <NavRow label="New thread" current={composing} onClick={() => startNewThreadFromContext()}>
           <SquarePen size={14} />
         </NavRow>

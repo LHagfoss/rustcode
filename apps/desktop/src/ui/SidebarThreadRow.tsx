@@ -56,13 +56,13 @@ import {
 import {
   Elapsed,
   PullMark,
-  ROW_ACTIONS,
   ROW_BUTTON,
-  ROW_RENAME,
+  RowActions,
   RowButton,
   RowLayout,
   RowMachine,
   RowStatusLabel,
+  renamePlace,
   rowActionRoom,
 } from "./SidebarRowLayout";
 import { ThreadMenuItems } from "./SidebarThreadMenu";
@@ -124,14 +124,14 @@ function SnoozeButton({
 }
 
 /**
- * A row's fill, drawn as its own child under the row's content.
+ * The fill of a row that is picked or carried, drawn as its own child under the row's content.
  *
  * The row is a `<button>`, and a fill set on one (a `bg-fill` from a `color-mix` token, under the
  * base layer's background transition) never lands: WebKit holds the value the button had before
- * the state changed. A child element mounts with the fill it is given, so the selected, picked
- * and hover states show.
+ * the state changed. A child element mounts with the fill it is given, so it shows. The
+ * hovered and the open row are the list's own highlight (`ui/GlideHighlight.tsx`).
  */
-function RowFill({ selected, picked, lifted }: { selected: boolean; picked?: boolean; lifted?: boolean }) {
+function RowFill({ picked, lifted }: { picked?: boolean; lifted?: boolean }) {
   return (
     <span
       aria-hidden
@@ -139,7 +139,7 @@ function RowFill({ selected, picked, lifted }: { selected: boolean; picked?: boo
         "pointer-events-none absolute inset-0",
         SIDEBAR_ROW_RADIUS,
         lifted && SIDEBAR_ROW_LIFTED,
-        picked ? "bg-accent/12" : selected ? SIDEBAR_ROW_CURRENT : "group-active:bg-fill-strong",
+        picked ? "bg-accent/12" : SIDEBAR_ROW_CURRENT,
       )}
     />
   );
@@ -212,6 +212,7 @@ export const ThreadRow = memo(function ThreadRow({
   onClearSelection,
   compact,
   variant,
+  depth = 0,
   dim,
   oneMachine,
 }: {
@@ -249,6 +250,8 @@ export const ThreadRow = memo(function ThreadRow({
   compact?: boolean;
   /** How the row is laid out: a card, a project folder's row, a nested one, or one line. */
   variant: RowVariant;
+  /** How many threads up the one whose row it hangs under is. */
+  depth?: number;
   /** A row of the Snoozed or Settled shelf: quiet until hovered. */
   dim?: boolean;
   /** Every listed thread runs on one machine: the detailed row does not name it. */
@@ -332,7 +335,7 @@ export const ThreadRow = memo(function ThreadRow({
   // Renaming edits the title in place, over the row's first line: the row keeps its height and
   // its other lines, so the list does not jump while you type.
   const renameBox = renaming && (
-    <div className={cx("absolute z-10", ROW_RENAME[variant])}>
+    <div className="absolute z-10" style={renamePlace({ compact, depth })}>
       <input
         autoFocus
         value={title}
@@ -355,7 +358,7 @@ export const ThreadRow = memo(function ThreadRow({
   // The open thread is a delegated one with no row of its own: its parent stands in as the context.
   const lit = selected || !!context;
   const recedes = !lit && !picked && rowRecedes(chip);
-  const titleTint = rowTitleTint({ recedes, dim: !!dim && !lit });
+  const titleTint = rowTitleTint({ recedes });
   const fromText = from ? originText(from) : undefined;
   const marks = (
     <>
@@ -377,40 +380,35 @@ export const ThreadRow = memo(function ThreadRow({
       )}
     </>
   );
-  const foot = (
-    <>
-      {!oneMachine || unsynced ? (
-        <RowMachine hostId={session.host} unsynced={unsynced} />
-      ) : worktree?.branch ? (
-        <span className="flex min-w-0 items-center gap-1.5" title={worktree.branch}>
-          <GitBranch size={12} className="shrink-0" />
-          <span className="min-w-0 truncate">{worktree.branch}</span>
-        </span>
-      ) : null}
-      <span className="ml-auto flex shrink-0 items-center gap-1.5">
-        {delegates && (
-          <Tooltip label={delegates.title}>
-            <span
-              role="img"
-              aria-label={delegates.title}
-              className="flex shrink-0 items-center gap-1 tabular"
-            >
-              <Bot size={14} />
-              {delegates.count}
-            </span>
-          </Tooltip>
-        )}
-        {pull && <PullMark pull={pull} />}
-        <span
-          role="img"
-          aria-label={[harnessName, model].filter(Boolean).join(" · ") || "RustCode"}
-          title={[harnessName, model].filter(Boolean).join(" · ") || undefined}
-          className="flex shrink-0 opacity-70"
-        >
-          <HarnessIcon id={session.harness || "rustcode"} name={harness?.name} size={14} />
-        </span>
+  const meta =
+    unsynced || (!oneMachine && variant !== "outline") ? (
+      <RowMachine hostId={session.host} unsynced={unsynced} />
+    ) : worktree?.branch && variant !== "outline" ? (
+      <span className="flex min-w-0 items-center gap-1.5" title={worktree.branch}>
+        <GitBranch size={12} className="shrink-0" />
+        <span className="min-w-0 truncate">{worktree.branch}</span>
       </span>
-    </>
+    ) : undefined;
+  const end = (
+    <span className="flex shrink-0 items-center gap-1.5 text-fg-muted text-sub">
+      {delegates && (
+        <Tooltip label={delegates.title}>
+          <span role="img" aria-label={delegates.title} className="flex shrink-0 items-center gap-1 tabular">
+            <Bot size={14} />
+            {delegates.count}
+          </span>
+        </Tooltip>
+      )}
+      {pull && <PullMark pull={pull} />}
+      <span
+        role="img"
+        aria-label={[harnessName, model].filter(Boolean).join(" · ") || "RustCode"}
+        title={[harnessName, model].filter(Boolean).join(" · ") || undefined}
+        className="flex shrink-0 opacity-70"
+      >
+        <HarnessIcon id={session.harness || "rustcode"} name={harness?.name} size={14} />
+      </span>
+    </span>
   );
   const rowState = wake ? (
     <span className="inline-flex items-center gap-1 text-status-working">
@@ -426,8 +424,7 @@ export const ThreadRow = memo(function ThreadRow({
     .filter(Boolean)
     .join(", ");
   const canSnooze = !done && !wake;
-  const wordy = variant === "card";
-  const actionRoom = showActions ? rowActionRoom({ pinned, canSnooze, wordy }) : undefined;
+  const actionRoom = showActions ? rowActionRoom({ pinned, canSnooze }) : undefined;
   const hoverStatus =
     chip?.kind === "working" && startedAt !== undefined ? (
       <>
@@ -449,7 +446,7 @@ export const ThreadRow = memo(function ThreadRow({
     >
       <ContextMenu.Trigger asChild>
         <div
-          data-sidebar-hover={!dragging && !picked ? "" : undefined}
+          data-glide-row={!dragging && !picked ? "" : undefined}
           onPointerEnter={() => setHovered(true)}
           onPointerLeave={() => setHovered(false)}
           onFocus={(e) => {
@@ -460,9 +457,7 @@ export const ThreadRow = memo(function ThreadRow({
           }}
           className={cx(
             "group relative [contain:layout_style]",
-            variant === "card" && "my-0.5",
             SIDEBAR_ROW_RADIUS,
-            !lit && !dragging && !picked && "hover:bg-fill",
             dragging && "cursor-grabbing",
             justBack && "rc-wake",
           )}
@@ -519,22 +514,14 @@ export const ThreadRow = memo(function ThreadRow({
               aria-label={rowLabel}
               aria-current={selected ? "page" : undefined}
               aria-pressed={picked || undefined}
-              data-sidebar-current={lit && !dragging && !picked ? "" : undefined}
+              data-glide-current={lit && !dragging && !picked ? "" : undefined}
               className="relative block w-full text-left"
             >
-              {(!lit || picked || dragging) && (
-                <RowFill selected={!!dragging} picked={picked} lifted={dragging} />
-              )}
-              <span
-                className={cx(
-                  "relative block",
-                  recedes &&
-                    (chip?.kind === "working" || chip?.kind === "waiting") &&
-                    "opacity-70 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100",
-                )}
-              >
+              {(picked || dragging) && <RowFill picked={picked} lifted={dragging} />}
+              <span className="relative block">
                 <RowLayout
                   variant={variant}
+                  depth={depth}
                   compact={compact}
                   project={project}
                   dim={dim && !lit}
@@ -546,14 +533,15 @@ export const ThreadRow = memo(function ThreadRow({
                   }
                   status={rowState}
                   actionRoom={actionRoom}
-                  foot={foot}
+                  meta={meta}
+                  end={end}
                 />
               </span>
             </button>
           </ThreadHoverCard>
           {renameBox}
           {showActions && (
-            <div data-row-actions className={cx("absolute flex items-center", ROW_ACTIONS[variant])}>
+            <RowActions compact={compact}>
               {pinned && (
                 <RowButton label="Unpin" hint={pinKey} onClick={() => togglePin(session.id)}>
                   <PinOff size={13} />
@@ -574,17 +562,12 @@ export const ThreadRow = memo(function ThreadRow({
               ) : (
                 <>
                   <SnoozeButton id={session.id} open={menuOpen} onOpenChange={setMenuOpen} />
-                  <RowButton
-                    label="Settle"
-                    hint={settleKey}
-                    text={wordy ? "Settle" : undefined}
-                    onClick={() => settleThread(session.id)}
-                  >
+                  <RowButton label="Settle" hint={settleKey} onClick={() => settleThread(session.id)}>
                     <Check size={14} />
                   </RowButton>
                 </>
               )}
-            </div>
+            </RowActions>
           )}
         </div>
       </ContextMenu.Trigger>
@@ -633,15 +616,7 @@ export const PendingRow = memo(function PendingRow({
   const project = projectName(pending.worktree?.repo || pending.cwd);
   const failure = pending.failure;
   return (
-    <div
-      className={cx(
-        "group relative [contain:layout_style]",
-        variant === "card" && "my-0.5",
-        SIDEBAR_ROW_RADIUS,
-        !selected && "hover:bg-fill",
-      )}
-      data-sidebar-hover
-    >
+    <div className={cx("group relative [contain:layout_style]", SIDEBAR_ROW_RADIUS)} data-glide-row>
       <Tooltip label={failure ? `${pending.title} · ${failure.text}` : pending.title}>
         <button
           type="button"
@@ -649,11 +624,10 @@ export const PendingRow = memo(function PendingRow({
           tabIndex={navActive ? 0 : -1}
           onClick={() => selectThread(pending.id)}
           aria-current={selected ? "page" : undefined}
-          data-sidebar-current={selected ? "" : undefined}
+          data-glide-current={selected ? "" : undefined}
           className="relative block w-full text-left"
         >
-          {!selected && <RowFill selected={false} />}
-          <span className={cx("relative block", !selected && !failure && "opacity-70")}>
+          <span className="relative block">
             <RowLayout
               variant={variant}
               compact={compact}
@@ -673,7 +647,7 @@ export const PendingRow = memo(function PendingRow({
                   />
                 )
               }
-              foot={
+              meta={
                 failure ? (
                   <span className="min-w-0 truncate">{failure.text}</span>
                 ) : (
@@ -685,11 +659,11 @@ export const PendingRow = memo(function PendingRow({
         </button>
       </Tooltip>
       {failure && (
-        <div className={cx("absolute flex items-center", ROW_ACTIONS[variant])}>
+        <RowActions compact={compact}>
           <RowButton label="Dismiss" onClick={() => dismissPendingSetup(pending.id)}>
             <X size={12} />
           </RowButton>
-        </div>
+        </RowActions>
       )}
     </div>
   );
