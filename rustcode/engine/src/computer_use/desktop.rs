@@ -8,6 +8,7 @@
 //! at a time drives an app. Grants live in memory and end with the thread,
 //! when the worker exits, or when the engine restarts.
 
+mod batch;
 mod drag;
 
 use crate::computer_worker::{self, Op};
@@ -82,7 +83,7 @@ impl DesktopSettings {
     }
 }
 
-pub const NAMES: [&str; 10] = [
+pub const NAMES: [&str; 11] = [
     "computer_windows",
     "computer_snapshot",
     "computer_wait",
@@ -93,6 +94,7 @@ pub const NAMES: [&str; 10] = [
     "computer_scroll",
     "computer_drag",
     "computer_drag_end",
+    "computer_batch",
 ];
 
 /// The prefix of a desktop grant's id in `_rustcode/permissions`.
@@ -207,6 +209,29 @@ pub fn all_tools() -> Vec<Value> {
             "Another app to drop on, from computer_windows; default the same app. Its x and y need window_id and a computer_screenshot of that window",
         )],
     );
+    let batch_step = json!({
+        "action": {"type": "string", "enum": ["click", "type", "key", "scroll", "wait"]},
+        "ref": property("string", "click, type, scroll: an element ref from the computer_snapshot taken before this call; not after a wait step"),
+        "x": x,
+        "y": y,
+        "window_id": property("integer", "A window of the app other than the batch's"),
+        "button": {"type": "string", "enum": ["left", "right"]},
+        "count": property("integer", "click: 2 for a double click"),
+        "text": property("string", "type: the text to insert"),
+        "key": property("string", "key: the key or combo to press. type: one to press right after the text"),
+        "dx": property("integer", "scroll: lines right (negative: left)"),
+        "dy": property("integer", "scroll: lines down (negative: up)"),
+        "query": property("string", "wait: substring of the element to wait for, as in computer_wait"),
+        "gone": property("boolean", "wait: true to wait until no element matches"),
+        "timeout_ms": property("integer", "wait: how long, in milliseconds (default 5000, max 20000)"),
+    });
+    let batch_steps = json!({
+        "type": "array",
+        "minItems": 1,
+        "maxItems": batch::MAX_STEPS,
+        "description": "The actions, in order",
+        "items": {"type": "object", "properties": batch_step, "required": ["action"], "additionalProperties": false},
+    });
     let entries = [
         (
             "computer_windows",
@@ -267,6 +292,12 @@ pub fn all_tools() -> Vec<Value> {
             json!({"drop": property("boolean", "true to drop on the target, false to cancel the drag"), "after": after, "purpose": purpose, "machine": machine}),
             json!(["drop"]),
             "Finish a drag that computer_drag left hovering with release: false: drop it or cancel it. A drag nobody finishes is cancelled after 60 seconds or when the turn ends; no other input works until then.",
+        ),
+        (
+            batch::TOOL,
+            json!({"pid": pid, "window_id": property("integer", "The window every step targets unless it names its own; default the app's main window"), "steps": batch_steps, "foreground": foreground, "after": property("boolean", "false to skip the one `after` screenshot taken at the end; default true"), "purpose": purpose, "machine": machine}),
+            json!(["pid", "steps"]),
+            "Run up to 20 actions in one app in one call, such as filling in a form: click a field, type, tab, type, return. Use it instead of separate calls whenever you already know the next steps; not when a step depends on what an earlier one shows. Steps run in order and stop at the first failure, with `stopped` naming the step; `after` is one screenshot at the end. Every step counts toward the turn's action cap. Password managers and system settings refuse it.",
         ),
     ];
     entries
@@ -412,9 +443,9 @@ pub fn turn_started(session_id: &str) {
     action_counts().remove(session_id);
 }
 
-/// Count one action for this turn and answer how many it has used, or
-/// refuse it once the turn used `cap`.
-fn count_action(session_id: &str, cap: u32) -> Result<u32, String> {
+/// Count `actions` for this turn and answer how many it has used, or refuse
+/// them, counting none, when they would take the turn past `cap`.
+fn count_actions(session_id: &str, actions: u32, cap: u32) -> Result<u32, String> {
     let mut counts = action_counts();
     let used = counts.entry(session_id.to_owned()).or_default();
     if *used >= cap {
@@ -422,7 +453,13 @@ fn count_action(session_id: &str, cap: u32) -> Result<u32, String> {
             "action_limit: this turn already made {cap} desktop actions, the cap set in Settings › Voice & computer use › Desktop control. Nothing was run. Stop and tell the user what is left; their next message starts a new count."
         ));
     }
-    *used += 1;
+    let left = cap - *used;
+    if actions > left {
+        return Err(format!(
+            "action_limit: this batch makes {actions} desktop actions and this turn has {left} of {cap} left. Nothing was run. Make a shorter batch, or stop and tell the user what is left; their next message starts a new count."
+        ));
+    }
+    *used += actions;
     Ok(*used)
 }
 
@@ -535,10 +572,7 @@ async fn ask(
     app: &App,
     cancel: &CancellationToken,
 ) -> Result<(), String> {
-    let mut preview = request.args.clone();
-    if let Some(text) = preview.get_mut("text") {
-        *text = json!("[redacted]");
-    }
+    let preview = batch::redacted(&request.args);
     let purpose = request.args["purpose"]
         .as_str()
         .map(str::trim)
@@ -658,9 +692,10 @@ pub async fn answer_via_client(
     request: &CallRequest,
     cancel: &CancellationToken,
 ) -> CallAnswer {
-    if let Err(error) = op_for(&request.tool, &request.args) {
-        return CallAnswer::failure(error);
-    }
+    let plan = match batch::Plan::of(&request.tool, &request.args) {
+        Ok(plan) => plan,
+        Err(error) => return CallAnswer::failure(error),
+    };
     if version < crate::orchestration::DESKTOP_REMOTE_VERSION {
         return CallAnswer::failure(format!(
             "error: {} with machine needs a newer RustCode app. Nothing was run.",
@@ -668,8 +703,9 @@ pub async fn answer_via_client(
         ));
     }
     if request.tool != "computer_windows"
-        && let Err(error) = count_action(
+        && let Err(error) = count_actions(
             &request.session_id,
+            plan.actions(),
             DesktopSettings::load().max_actions_per_turn,
         )
     {
@@ -838,11 +874,13 @@ pub async fn bridge(call: BridgeCall, cancel: &CancellationToken) -> Result<Valu
     if let Some(reason) = computer_worker::unsupported_reason() {
         return Err(reason.into());
     }
-    let op = op_for(&call.tool, &call.args)?;
+    let plan = batch::Plan::of(&call.tool, &call.args)?;
+    let op = plan.op.clone();
     let Some(subject) = drag::subject(&op, &call.session_id, &settings, cancel).await? else {
         let listed = super::desktop_worker::call(op, ACTION_LIMIT, cancel).await?;
         return Ok(json!({ "status": "ok", "result": listed }));
     };
+    plan.check(&subject)?;
     let app = subject.app();
     if let Some(approval) = subject.approval.as_ref()
         && !has_grant(&call.session_id, approval)
@@ -876,6 +914,10 @@ pub async fn bridge(call: BridgeCall, cancel: &CancellationToken) -> Result<Valu
         }
     }
     subject.claim(&call.session_id)?;
+    let granted = subject
+        .approval
+        .as_ref()
+        .filter(|approval| has_grant(&call.session_id, approval));
     drag::starting(&op, &call.session_id, &subject)?;
     let remote = call
         .caller_machine
@@ -883,7 +925,9 @@ pub async fn bridge(call: BridgeCall, cancel: &CancellationToken) -> Result<Valu
         .map(str::trim)
         .filter(|value| !value.is_empty());
     let started = Instant::now();
-    let outcome = execute(&call.tool, &op, &call.args, cancel).await;
+    let (outcome, shown) = plan
+        .run(&call.tool, &call.args, &call.session_id, granted, cancel)
+        .await;
     drag::finished(&op, &call.session_id, outcome.is_ok(), cancel);
     let action_ms = started.elapsed().as_millis();
     let mut after_ms = None;
@@ -892,7 +936,7 @@ pub async fn bridge(call: BridgeCall, cancel: &CancellationToken) -> Result<Valu
             wrap_snapshot_result(&call.tool, &app.name, &mut result);
             let capturing = Instant::now();
             if wants_after(&call.args) {
-                super::after::attach(&op, &mut result, cancel).await;
+                super::after::attach(&shown, &mut result, cancel).await;
             }
             after_ms = result.get("after").map(|_| capturing.elapsed().as_millis());
             Ok(result)
@@ -904,7 +948,7 @@ pub async fn bridge(call: BridgeCall, cancel: &CancellationToken) -> Result<Valu
             session_id: &call.session_id,
             tool: &call.tool,
             app: &app.key,
-            succeeded: outcome.is_ok(),
+            succeeded: batch::completed(&outcome),
             remote_machine: remote,
             action_ms,
             after_ms,
@@ -953,11 +997,13 @@ async fn run(
     if let Some(reason) = computer_worker::unsupported_reason() {
         return Err(reason.into());
     }
-    let op = op_for(&request.tool, &request.args)?;
+    let plan = batch::Plan::of(&request.tool, &request.args)?;
+    let op = plan.op.clone();
     let Some(subject) = drag::subject(&op, &request.session_id, &settings, cancel).await? else {
         let listed = super::desktop_worker::call(op, ACTION_LIMIT, cancel).await?;
         return Ok(listed.to_string());
     };
+    plan.check(&subject)?;
     let app = subject.app();
     if let Some(approval) = subject.approval.as_ref()
         && !has_grant(&request.session_id, approval)
@@ -969,10 +1015,26 @@ async fn run(
         }
     }
     subject.claim(&request.session_id)?;
-    let used = count_action(&request.session_id, settings.max_actions_per_turn)?;
+    let granted = subject
+        .approval
+        .as_ref()
+        .filter(|approval| has_grant(&request.session_id, approval));
+    let used = count_actions(
+        &request.session_id,
+        plan.actions(),
+        settings.max_actions_per_turn,
+    )?;
     drag::starting(&op, &request.session_id, &subject)?;
     let started = Instant::now();
-    let outcome = execute(&request.tool, &op, &request.args, cancel).await;
+    let (outcome, shown) = plan
+        .run(
+            &request.tool,
+            &request.args,
+            &request.session_id,
+            granted,
+            cancel,
+        )
+        .await;
     drag::finished(&op, &request.session_id, outcome.is_ok(), cancel);
     let action_ms = started.elapsed().as_millis();
     let mut after_ms = None;
@@ -981,7 +1043,7 @@ async fn run(
             wrap_snapshot_result(&request.tool, &app.name, &mut result);
             let capturing = Instant::now();
             if wants_after(&request.args) {
-                super::after::attach(&op, &mut result, cancel).await;
+                super::after::attach(&shown, &mut result, cancel).await;
             }
             after_ms = result.get("after").map(|_| capturing.elapsed().as_millis());
             Ok(result)
@@ -993,7 +1055,7 @@ async fn run(
             session_id: &request.session_id,
             tool: &request.tool,
             app: &app.key,
-            succeeded: outcome.is_ok(),
+            succeeded: batch::completed(&outcome),
             remote_machine: None,
             action_ms,
             after_ms,
@@ -1176,13 +1238,15 @@ mod tests {
     fn a_turn_stops_at_its_action_cap_until_the_next_turn() {
         let session = "cap-test-session";
         turn_started(session);
-        assert!(count_action(session, 2).is_ok());
-        assert!(count_action(session, 2).is_ok());
-        let refused = count_action(session, 2).unwrap_err();
+        assert!(count_actions(session, 1, 2).is_ok());
+        let too_many = count_actions(session, 2, 2).unwrap_err();
+        assert!(too_many.starts_with("action_limit:"), "{too_many}");
+        assert_eq!(count_actions(session, 1, 2), Ok(2));
+        let refused = count_actions(session, 1, 2).unwrap_err();
         assert!(refused.starts_with("action_limit:"), "{refused}");
-        assert!(count_action("cap-test-other", 2).is_ok());
+        assert!(count_actions("cap-test-other", 1, 2).is_ok());
         turn_started(session);
-        assert!(count_action(session, 2).is_ok());
+        assert!(count_actions(session, 2, 2).is_ok());
         unregister(session);
         unregister("cap-test-other");
     }

@@ -162,6 +162,13 @@ desktop_tool!(
     ACTS,
     ToolSafety::Interactive
 );
+desktop_tool!(
+    COMPUTER_BATCH,
+    batch_schema,
+    "computer_batch",
+    ACTS,
+    ToolSafety::Interactive
+);
 
 /// Run one `computer_*` call for a built-in turn: the same per-app approval
 /// card, grants, cap and record an external harness gets, asked through the
