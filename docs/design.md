@@ -456,7 +456,13 @@ that change use `tabular`.
   never add `transition-colors` or their own hover duration. Press:
   `active:bg-fill-strong`, no delay. No `transform` on press (no scale): text
   re-rasterizes and reads as a flash.
-- Hover is pure CSS `:hover` (or Radix's `data-highlighted`). No hover
+- The sidebar and Settings' section list share one gliding highlight (`ui/GlideHighlight.tsx`): one
+  fill for the hovered row and one for the open row, moved by `translate` from row to row, instead
+  of a fill per row. It starts on the row the pointer enters, fades when it leaves, hides while the
+  list scrolls, and jumps under Reduce motion. Layout is read once per row entered. A press shrinks
+  the fill behind the text, never the text. A row opts in with `data-glide-row`, and
+  `data-glide-current` while it is open.
+- Everywhere else hover is pure CSS `:hover` (or Radix's `data-highlighted`). No hover
   state in React (`onMouseEnter` setting an id); a keyboard-driven list may
   keep a selected index, shown with the same `bg-fill`. A popover's menu row
   has neither hook, so it fills on `:hover` and `:focus-visible` itself. Row
@@ -793,7 +799,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   stays an error card over the composer. No banners.
 - **Title row:** the window's title row is one row (48px on macOS, 36px elsewhere) with no brand in it:
   the traffic lights (`trafficLightPosition` x 27, y 34, centred on the row) and the
-  sidebar's toggle. **Settings** is the gear at the sidebar's foot, with Pull requests and Usage beside it as T3 Code has them (`ui/SidebarFooter.tsx`), and one Back row while Settings is open; the gear joins the toggle while the sidebar is hidden, and shows a small amber dot while a paired machine is not connected. On macOS the sidebar's row sits 8px down, the main panel's top margin, so it shares the main column's header's
+  sidebar's toggle: one 32px round button with an 18px icon, alone in the sidebar's row and beside Settings in the header while the sidebar is hidden (⌘K and the list's own search field are the way to search). **Settings** is the gear at the sidebar's foot, with Pull requests and Usage beside it as T3 Code has them (`ui/SidebarFooter.tsx`), and one Back row while Settings is open; the gear joins the toggle while the sidebar is hidden, and shows a small amber dot while a paired machine is not connected. On macOS the sidebar's row sits 8px down, the main panel's top margin, so it shares the main column's header's
   height and line (`ui/Titlebar.tsx`). The app's name and version live in
   Settings › About.
 - **Sidebar sections:** one Threads list, always open, under Pinned when
@@ -851,27 +857,29 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   state it reached then, and one notification at most, for a request that waits
   or a turn that ended unseen.
   Section and project headers are one 32px line of `text-body` (`14px`) in
-  `fg-muted`, a project's with its mark: the label,
+  `fg-muted`, a project's with its mark and in `fg`: the label,
   a dot for what a folded group hides, a count only while it is folded, then
   the chevron.
 - **Sidebar rows:** T3 Code's (MIT), in this app's colours (`ui/SidebarRowLayout.tsx`
   `RowLayout`, `state/sidebarRows.ts` `rowVariant`). Where a row is drawn picks its layout:
-  - a **card** (78px) in the flat list: the project's mark and name with the status slot at the
-    right; the title in `text-body`; then the computer (or the worktree's branch when every row
-    runs on one computer), delegates, the pull request and the harness mark;
-  - a **folder** row (54px, 36px compact) under a project's header, its text on the header's;
-  - an **outline** row under the thread that started it, hung from a rail (`ui/SidebarFolds.tsx`),
-    its status an icon alone;
-  - a **slim** row (36px) in Snoozed and Settled and in the compact density, its project's mark
-    grey until hovered in a shelf.
+  - a **card** in the flat list: the project's mark, the title and the status on the first line;
+    the project's name and the harness mark on the second, with the branch or machine and the pull
+    request when there are any;
+  - a **folder** row under a project's header, its text on the header's: one line, and a second only
+    for a branch, a machine or a pull request, which the harness mark joins;
+  - an **outline** row under the thread that started it, 18px further in and joined to it by a rail
+    (`ui/SidebarFolds.tsx`);
+  - a **slim** row in Snoozed, Settled and the compact density, always one line.
+  One line is 32px and two are 50px; compact is 28px. Text starts 36px into the row, under the nav
+  rows' and headers' text, and marks sit in the 20px column before it (`ui/sidebarRowStyle.ts`).
   The status slot says one thing: the state by `rowStatus` as an icon and a word in its tone
   (`Working` with its clock, `Waiting`, `Approval`, `Input`, `Failed`, `Done` until the thread is
   opened, `Woke`, `Review`), else the hour a snoozed thread wakes, else its age. Hovering swaps it
-  for the row's buttons: Snooze and Settle, with the word Settle on a card; Wake now or Unsettle in
+  for the row's buttons: Snooze and Settle; Wake now or Unsettle in
   a shelf; and Unpin on a pinned row. The slot widens to their room and the title gives it up, so
   nothing is drawn over text. Everything else is in the row's menu (right-click, Shift+F10).
   A row that works, waits, only has a call to approve, or has been read recedes (`rowRecedes`):
-  its title at weight 400 and 75%, the whole row at 70% while it runs, back to full on hover. A
+  its title at weight 400 and 80%, back to full on hover. A
   question, a failure, an unseen finish, the open row and a picked one read at weight 500.
   Renaming edits the title in place at the row's height. Dragging a row slides the rows it passes
   aside, and near the list's top or bottom edge the list scrolls (`ui/sidebarDrag.tsx`).

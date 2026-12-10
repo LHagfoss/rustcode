@@ -45,7 +45,7 @@ test("cancels a rename with Escape", async ({ page }) => {
 
 test("unsettles a settled thread back into the list", async ({ page }) => {
   const aside = sidebar(page);
-  await aside.getByRole("button", { name: "Settled 8" }).click();
+  await aside.getByRole("button", { name: "Settled 9" }).click();
   const settled = row(page, "Add a dark mode toggle");
   await expect(settled).toBeVisible();
 
@@ -54,7 +54,7 @@ test("unsettles a settled thread back into the list", async ({ page }) => {
   await expect(settle).toBeChecked();
   await settle.click();
 
-  await expect(aside.getByRole("button", { name: /^Settled 7/ })).toBeVisible();
+  await expect(aside.getByRole("button", { name: /^Settled 8/ })).toBeVisible();
   await expect(
     aside.getByRole("region", { name: "Threads" }).getByText("Add a dark mode toggle"),
   ).toBeVisible();
@@ -150,7 +150,7 @@ test("settles two picked threads at once", async ({ page }) => {
   await page.getByRole("button", { name: "Settle", exact: true }).last().click();
 
   await expect(page.getByText("2 selected")).toHaveCount(0);
-  await expect(sidebar(page).getByRole("button", { name: "Settled 10" })).toBeVisible();
+  await expect(sidebar(page).getByRole("button", { name: "Settled 11" })).toBeVisible();
 });
 
 test("clears a selection of threads", async ({ page }) => {

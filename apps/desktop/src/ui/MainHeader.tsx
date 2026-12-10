@@ -11,17 +11,10 @@
 import type { ReactNode } from "react";
 import { appPlatform } from "../lib/platform";
 import { useSettingsAttention } from "../state/settingsAttention";
-import {
-  openSettings,
-  type SettingsSection,
-  setSwitcher,
-  toggleSidebar,
-  useApp,
-  useShortcutHint,
-} from "../state/store";
-import { Settings as Gear, PanelLeft, Search, X } from "./icons";
+import { openSettings, type SettingsSection, toggleSidebar, useApp, useShortcutHint } from "../state/store";
+import { Settings as Gear, PanelLeft, X } from "./icons";
 import { useCardOverHeader } from "./PanelToggle";
-import { Cluster, ClusterButton, cx } from "./primitives";
+import { ClusterButton, cx } from "./primitives";
 import { TITLEBAR_HEIGHT, useLightsInset } from "./Titlebar";
 import { onTitleRowDoubleClick, windowControlsInset } from "./WindowControls";
 
@@ -63,12 +56,13 @@ function SettingsButton() {
   const { open, attention, tooltip, toggle } = useSettingsControl();
   return (
     <ClusterButton
+      size="lg"
       label={open ? "Close Settings" : "Settings"}
       tooltip={tooltip}
       aria-expanded={open}
       onClick={toggle}
     >
-      {open ? <X size={14} /> : <SettingsGear size={14} attention={attention} />}
+      {open ? <X size={18} /> : <SettingsGear size={18} attention={attention} />}
     </ClusterButton>
   );
 }
@@ -79,15 +73,17 @@ export const HEADER_HEIGHT = TITLEBAR_HEIGHT;
 export function SidebarCluster() {
   const toggleKey = useShortcutHint("toggle-sidebar");
   return (
-    <Cluster className="rc-cluster-in">
-      <ClusterButton label="Show sidebar" tooltip={`Show sidebar (${toggleKey})`} onClick={toggleSidebar}>
-        <PanelLeft size={14} />
-      </ClusterButton>
-      <ClusterButton label="Search threads" tooltip="Search threads (⌘K)" onClick={() => setSwitcher(true)}>
-        <Search size={14} />
+    <div className="rc-cluster-in flex shrink-0 items-center gap-1">
+      <ClusterButton
+        size="lg"
+        label="Show sidebar"
+        tooltip={`Show sidebar (${toggleKey})`}
+        onClick={toggleSidebar}
+      >
+        <PanelLeft size={18} />
       </ClusterButton>
       <SettingsButton />
-    </Cluster>
+    </div>
   );
 }
 

@@ -18,7 +18,7 @@ import { appPlatform, primaryModifier } from "../lib/platform";
 import { readStorage, writeStorage } from "../lib/storage";
 import { useClock } from "../lib/useNow";
 import type { StackAgent } from "../state/agentStack";
-import { branchRows } from "../state/branches";
+import { branchRows, ownersWithout, settledDelegates } from "../state/branches";
 import { type ChildInfo, childInfo } from "../state/children";
 import { type DelegateOrigin, detachedDelegates, originFrom } from "../state/delegateOrigin";
 import { sessionsListed } from "../state/engine";
@@ -89,7 +89,6 @@ import {
   selectThread,
   setPinned,
   setSectionOrder,
-  setSwitcher,
   settleThreads,
   startNewThread,
   statusOf,
@@ -116,10 +115,10 @@ import { CustomSnooze } from "./CustomSnooze";
 import { Fold } from "./Fold";
 import { FOLDER_DROP_ATTR, overFolderDrop } from "./folderDropTarget";
 import { GlideHighlight } from "./GlideHighlight";
-import { AlarmClock, CircleCheck, CircleDashed, FolderPlus, PanelLeft, Search } from "./icons";
+import { AlarmClock, CircleCheck, CircleDashed, FolderPlus, PanelLeft } from "./icons";
 import { NeedsYouRow } from "./NeedsYouRow";
 import { ProjectHeader } from "./ProjectHeader";
-import { Cluster, ClusterButton, cx, Pill, Skeleton, Tooltip } from "./primitives";
+import { ClusterButton, cx, Pill, Skeleton, Tooltip } from "./primitives";
 import {
   BranchRows,
   MAX_BRANCH_ROWS,
@@ -196,7 +195,6 @@ const NO_PICKS: ReadonlySet<string> = new Set();
 
 export function Sidebar() {
   const mac = appPlatform() === "mac";
-  const TitlebarControls = mac ? Cluster : "div";
   const listedSessions = useApp((s) => s.sessions);
   // A scheduled job's run lives in the Scheduled Jobs view, never in the thread list.
   const jobRuns = useLoopThreads((s) => s.runs);
@@ -401,6 +399,36 @@ export function Sidebar() {
     }
     return parentOf;
   }, [sessions, links, pinnedSet, messaged, listedSince]);
+  const byId = useMemo(() => new Map(sessions.map((s) => [s.id, s] as const)), [sessions]);
+  // Every delegated thread's state, as its parent's stack reads it: one string, so a streamed
+  // chunk that changes nothing about them does not redraw the list.
+  const childStates = useApp((s) => {
+    // A child reads by the same live state its own row and the delegate tree use: a link a restart
+    // marked interrupted says nothing when its thread kept working (`state/host.ts` `stateOf`).
+    const linked = new Map(s.links.links.filter((l) => l.started).map((l) => [l.target, l] as const));
+    return sessions
+      .map((c) => {
+        if (!ownerOf.has(c.id)) return "";
+        const link = linked.get(c.id);
+        const info = childInfo(c.id, {
+          status: statusOf(s, c.id),
+          link: link ? stateOf(s, link) : undefined,
+          failed: !!s.failed[c.id],
+        });
+        return `${info.id}:${info.state}`;
+      })
+      .join(" ");
+  });
+  const infos = useMemo(() => {
+    const by = new Map<string, ChildInfo>();
+    for (const part of childStates.split(" ")) {
+      const [id, state] = part.split(":");
+      if (id) by.set(id, { id, state: state as ChildInfo["state"] });
+    }
+    return by;
+  }, [childStates]);
+  const settledKids = useMemo(() => settledDelegates(ownerOf, byId, infos), [ownerOf, byId, infos]);
+  const liveOwnerOf = useMemo(() => ownersWithout(ownerOf, settledKids), [ownerOf, settledKids]);
   // A delegate started from another project, with the list filtered to its own: its parent's row is
   // not drawn, so it takes a row of its own here, marked with where it came from, rather than
   // vanishing from the project it works in (state/delegateOrigin.ts). With no filter its parent
@@ -409,19 +437,18 @@ export function Sidebar() {
     () =>
       detachedDelegates(
         new Set(filtered.map((s) => s.id)),
-        ownerOf,
+        liveOwnerOf,
         new Set(listedSessions.map((s) => s.id)),
       ),
-    [filtered, ownerOf, listedSessions],
+    [filtered, liveOwnerOf, listedSessions],
   );
   // The parents the list draws its rows under: every nested thread's, but a detached one's.
   const parentOf = useMemo(() => {
-    if (!detached.size) return ownerOf;
-    const next = new Map(ownerOf);
+    if (!detached.size) return liveOwnerOf;
+    const next = new Map(liveOwnerOf);
     for (const id of detached) next.delete(id);
     return next;
-  }, [ownerOf, detached]);
-  const byId = useMemo(() => new Map(sessions.map((s) => [s.id, s] as const)), [sessions]);
+  }, [liveOwnerOf, detached]);
   // A row with no parent row above it says which thread it came from, and that thread's project
   // when it is another one: a search result, a delegate started from another project, or the open
   // delegate whose parent the filter left out. One object per thread, so the memoized rows keep it.
@@ -513,7 +540,7 @@ export function Sidebar() {
       placed[
         placeThread({
           pinned: pinnedSet.has(s.id),
-          settled: status === "done",
+          settled: status === "done" || (settledKids.has(s.id) && !snoozed[s.id]),
           aged: status !== "review" && idleSettled(s.updatedAt, now, settleMs),
           snoozed: !!snoozed[s.id],
           needs: flagged.has(`${s.id}:n`),
@@ -586,7 +613,7 @@ export function Sidebar() {
         g.items.map((x) => ({
           needs: flagged.has(`${x.id}:n`),
           working: works(x.id),
-          unseen: isFresh(x.id),
+          unseen: isFresh(x.id) && !settledKids.has(x.id),
         })),
       );
     }
@@ -602,6 +629,7 @@ export function Sidebar() {
     pinned,
     pinnedSet,
     parentOf,
+    settledKids,
     byProject,
     now,
     snoozed,
@@ -721,34 +749,6 @@ export function Sidebar() {
     drop: (home, id, index) =>
       setSectionOrder(home.key, reorder(layout[home.key] ?? [], home.ids, id, index)),
   });
-  // Every delegated thread's state, as its parent's stack reads it: one string, so a streamed
-  // chunk that changes nothing about them does not redraw the list.
-  const childStates = useApp((s) => {
-    // A child reads by the same live state its own row and the delegate tree use: a link a restart
-    // marked interrupted says nothing when its thread kept working (`state/host.ts` `stateOf`).
-    const linked = new Map(s.links.links.filter((l) => l.started).map((l) => [l.target, l] as const));
-    return kin
-      .map((c) => {
-        if (!parentOf.has(c.id)) return "";
-        const link = linked.get(c.id);
-        const info = childInfo(c.id, {
-          status: statusOf(s, c.id),
-          link: link ? stateOf(s, link) : undefined,
-          failed: !!s.failed[c.id],
-        });
-        return `${info.id}:${info.state}`;
-      })
-      .join(" ");
-  });
-  const infos = useMemo(() => {
-    const by = new Map<string, ChildInfo>();
-    for (const part of childStates.split(" ")) {
-      const [id, state] = part.split(":");
-      if (id) by.set(id, { id, state: state as ChildInfo["state"] });
-    }
-    return by;
-  }, [childStates]);
-
   // The forks, side chats and delegates below a row, drawn as indented rows so a thread that handed
   // out work shows it without being opened. Capped to the newest few, with a "+N more" row that
   // opens the rest; the row holding the open thread shows all, so the open one is always drawn.
@@ -760,10 +760,8 @@ export function Sidebar() {
         (id) => childrenByParent[id] ?? [],
         detached,
         allBranches.has(rootId) || rootId === openRoot ? Number.POSITIVE_INFINITY : MAX_BRANCH_ROWS,
-        infos,
-        selectedId,
       ),
-    [childrenByParent, detached, allBranches, openRoot, infos, selectedId],
+    [childrenByParent, detached, allBranches, openRoot],
   );
 
   // A row's stack: every descendant that works or waits on the user, grandchildren flattened,
@@ -1143,25 +1141,19 @@ export function Sidebar() {
             Drop folders to add them as projects
           </div>
         )}
-        {/* macOS groups the controls after its lights; other platforms leave a drag gap. */}
+        {/* macOS puts the control after its lights; other platforms leave a drag gap. */}
         <TitlebarRow className="mt-2 pr-3">
-          <TitlebarControls className={mac ? "ml-auto shrink-0" : "contents"}>
+          <div className={mac ? "ml-auto shrink-0" : "contents"}>
             <ClusterButton
+              size="lg"
               label={hidden ? "Pin sidebar open" : "Hide sidebar"}
               tooltip={`${hidden ? "Pin sidebar open" : "Hide sidebar"} (${toggleKey})`}
               onClick={toggleSidebar}
             >
-              <PanelLeft size={14} />
+              <PanelLeft size={18} />
             </ClusterButton>
             {!mac && <div data-tauri-drag-region className="min-w-0 flex-1 self-stretch" />}
-            <ClusterButton
-              label="Search threads"
-              tooltip="Search threads (⌘K)"
-              onClick={() => setSwitcher(true)}
-            >
-              <Search size={14} />
-            </ClusterButton>
-          </TitlebarControls>
+          </div>
         </TitlebarRow>
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div

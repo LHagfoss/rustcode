@@ -300,10 +300,14 @@
 
 /* The card's outer shadow is the sidebar's tint and fills everything around it (the sidebar, the
    gutters), so the card's own fill is the only layer between the main pane and the window's
-   material: Window transparency reaches the desktop instead of the sidebar's tint. */
+   material: Window transparency reaches the desktop instead of the sidebar's tint. Its `isolation`
+   makes the column one stacking context, so nothing inside it — a lane's z-30 composer, a pinned
+   bar, a floating card — can paint over the sidebar's edge peek, which floats above the column and
+   under every z-40 overlay (a dialog, a menu, the palette, a toast). */
 .rc-main-panel {
   margin: 8px 8px 8px 0;
   border-radius: var(--rc-radius-xl);
+  isolation: isolate;
   box-shadow:
     0 0 0 1px var(--rc-separator),
     0 0 0 100vmax var(--rc-sidebar-bg);
