@@ -398,7 +398,7 @@
 14 apps/desktop/src/state/sidebarOrder.test.ts
 13 apps/desktop/src/state/sidebarOrder.ts
 3 apps/desktop/src/state/sidebarPrefs.ts
-24 apps/desktop/src/state/sidebarRows.test.ts
+23 apps/desktop/src/state/sidebarRows.test.ts
 15 apps/desktop/src/state/sidebarRows.ts
 2 apps/desktop/src/state/snooze.test.ts
 2 apps/desktop/src/state/snooze.ts
@@ -510,7 +510,7 @@
 9 apps/desktop/src/ui/MachineSelector.tsx
 11 apps/desktop/src/ui/MachineSettingsPage.tsx
 28 apps/desktop/src/ui/MachinesPage.tsx
-15 apps/desktop/src/ui/MainHeader.tsx
+13 apps/desktop/src/ui/MainHeader.tsx
 5 apps/desktop/src/ui/Markdown.test.ts
 32 apps/desktop/src/ui/Markdown.tsx
 30 apps/desktop/src/ui/MarkdownMedia.tsx
@@ -555,7 +555,7 @@
 6 apps/desktop/src/ui/SettingsOrchestration.tsx
 5 apps/desktop/src/ui/SettingsScope.tsx
 13 apps/desktop/src/ui/ShortcutSettings.tsx
-159 apps/desktop/src/ui/Sidebar.tsx
+153 apps/desktop/src/ui/Sidebar.tsx
 2 apps/desktop/src/ui/SidebarDensitySetting.tsx
 2 apps/desktop/src/ui/SidebarThreadMenu.tsx
 18 apps/desktop/src/ui/SidebarThreadRow.tsx

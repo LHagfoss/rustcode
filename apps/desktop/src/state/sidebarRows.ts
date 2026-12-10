@@ -9,7 +9,7 @@ export interface OrderRow {
   id: string;
 }
 
-/** A section as the list draws it: folded shut, or grouped, or only its first rows. */
+/** A section as the list draws it: folded shut, or grouped. */
 export interface OrderSection {
   id: string;
   /** Shut: none of its rows are drawn. */
@@ -18,8 +18,6 @@ export interface OrderSection {
   groups?: { key: string; shut?: boolean; rows: OrderRow[] }[];
   /** Rows when the section is not grouped. */
   rows?: OrderRow[];
-  /** Only the first rows are drawn (the Settled shelf's tail). */
-  limit?: number;
 }
 
 /**
@@ -51,8 +49,7 @@ export function visibleRows(sections: readonly OrderSection[]): string[] {
       for (const group of section.groups) if (!group.shut) out.push(...group.rows.map((r) => r.id));
       continue;
     }
-    const rows = section.rows ?? [];
-    out.push(...(section.limit === undefined ? rows : rows.slice(0, section.limit)).map((r) => r.id));
+    out.push(...(section.rows ?? []).map((r) => r.id));
   }
   return out;
 }
@@ -331,17 +328,23 @@ export function shelfKey(id: ShelfId): string {
   return `rustcode.sidebar.${id}Open`;
 }
 
+/** Whether a shelf is open: the user's choice, or the shelf's default while there is none. */
+export function shelfOpen(id: ShelfId, stored: boolean | undefined): boolean {
+  return stored ?? SHELF_DEFAULT_OPEN[id];
+}
+
 /**
- * Whether a shelf is drawn open. A search shows every match, folded shelves too; `forced` is the
- * Settled shelf opening for the delegate chain of a thread inside it. The stored value is the
- * user's choice, and `undefined` (never chosen) takes the shelf's default.
+ * The rows a shelf draws, as T3 Code's shelves do: its first `limit` while open and none while
+ * folded, but always the row of the open thread (`keep`), last when it is past the limit.
  */
-export function shelfOpen(
-  id: ShelfId,
-  stored: boolean | undefined,
-  options: { searching?: boolean; forced?: boolean } = {},
-): boolean {
-  return !!options.searching || !!options.forced || (stored ?? SHELF_DEFAULT_OPEN[id]);
+export function shelfRows<T extends { id: string }>(
+  items: readonly T[],
+  { open, limit, keep }: { open: boolean; limit?: number; keep?: string | null },
+): T[] {
+  const listed = open ? items.slice(0, limit) : [];
+  if (!keep || listed.some((x) => x.id === keep)) return listed;
+  const kept = items.find((x) => x.id === keep);
+  return kept ? [...listed, kept] : listed;
 }
 
 /** What the list needs to know about one thread to place it. */

@@ -23,6 +23,7 @@ import {
   SHELF_DEFAULT_OPEN,
   sectionsOf,
   shelfOpen,
+  shelfRows,
   sortSection,
   visibleRows,
   workingLabel,
@@ -119,8 +120,6 @@ describe("the rows the list draws", () => {
   test("a delegated thread has no row of its own: only what is drawn is drawn", () => {
     const rows = [{ id: "p" }, { id: "q" }, { id: "r" }];
     expect(visibleRows([{ id: "threads", rows }])).toEqual(["p", "q", "r"]);
-    // The tail limit counts rows.
-    expect(visibleRows([{ id: "settled", rows, limit: 2 }])).toEqual(["p", "q"]);
   });
 
   test("nothing drawn is nothing to move through", () => {
@@ -316,10 +315,25 @@ describe("the shelves' fold state", () => {
     expect(SHELF_DEFAULT_OPEN).toEqual({ working: true, snoozed: false, settled: false });
   });
 
-  test("a search shows every shelf, and the delegate chain opens the shelf it hangs in", () => {
-    expect(shelfOpen("snoozed", false, { searching: true })).toBe(true);
-    expect(shelfOpen("settled", false, { forced: true })).toBe(true);
-    expect(shelfOpen("working", false, {})).toBe(false);
+  test("the user's choice wins over a shelf's default", () => {
+    expect(shelfOpen("settled", true)).toBe(true);
+    expect(shelfOpen("working", false)).toBe(false);
+  });
+
+  test("an open shelf lists its first rows, and the open thread's row when it is past them", () => {
+    const items = ROWS.map((id) => ({ id }));
+    const ids = (options: Parameters<typeof shelfRows>[1]) => shelfRows(items, options).map((x) => x.id);
+    expect(ids({ open: true })).toEqual(ROWS);
+    expect(ids({ open: true, limit: 2 })).toEqual(["a", "b"]);
+    expect(ids({ open: true, limit: 2, keep: "b" })).toEqual(["a", "b"]);
+    expect(ids({ open: true, limit: 2, keep: "d" })).toEqual(["a", "b", "d"]);
+  });
+
+  test("a folded shelf keeps only the open thread's row", () => {
+    const items = ROWS.map((id) => ({ id }));
+    expect(shelfRows(items, { open: false })).toEqual([]);
+    expect(shelfRows(items, { open: false, keep: "elsewhere" })).toEqual([]);
+    expect(shelfRows(items, { open: false, limit: 2, keep: "d" })).toEqual([{ id: "d" }]);
   });
 });
 

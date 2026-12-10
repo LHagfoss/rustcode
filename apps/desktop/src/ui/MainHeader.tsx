@@ -25,36 +25,50 @@ import { Cluster, ClusterButton, cx } from "./primitives";
 import { TITLEBAR_HEIGHT, useLightsInset } from "./Titlebar";
 import { onTitleRowDoubleClick, windowControlsInset } from "./WindowControls";
 
-/** Settings, in the sidebar's toolbar and in the header's row when the sidebar is hidden. */
-export function SettingsButton() {
+/**
+ * The Settings control's state, for the sidebar's foot and the cluster that stands in for a hidden
+ * sidebar. A paired machine that is not connected, or a warning from the RustCode server, puts a
+ * dot on the gear, which then opens the page that says which (state/settingsAttention.ts).
+ */
+export function useSettingsControl() {
   const open = useApp((s) => s.settings !== null);
   const key = useShortcutHint("settings");
-  // A paired machine that is not connected, or a warning from the RustCode server: the gear says
-  // so with a dot and opens the page that says which and offers the fix (state/settingsAttention.ts).
   const attention = useSettingsAttention();
   const first = Object.keys(attention)[0] as SettingsSection | undefined;
   const reasons = Object.values(attention).join(" · ");
+  return {
+    open,
+    attention: first !== undefined,
+    tooltip: open ? "Close Settings (Esc)" : `Settings (${key})${reasons ? ` · ${reasons}` : ""}`,
+    toggle: () => openSettings(open ? null : (first ?? "general")),
+  };
+}
+
+export function SettingsGear({ size, attention }: { size: number; attention: boolean }) {
+  return (
+    <span className="relative flex">
+      <Gear size={size} />
+      {attention && (
+        <span
+          aria-hidden
+          data-testid="machines-away-dot"
+          className="-top-0.5 -right-0.5 absolute size-1.5 rounded-full bg-warning"
+        />
+      )}
+    </span>
+  );
+}
+
+function SettingsButton() {
+  const { open, attention, tooltip, toggle } = useSettingsControl();
   return (
     <ClusterButton
       label={open ? "Close Settings" : "Settings"}
-      tooltip={open ? "Close Settings (Esc)" : `Settings (${key})${reasons ? ` · ${reasons}` : ""}`}
+      tooltip={tooltip}
       aria-expanded={open}
-      onClick={() => openSettings(open ? null : (first ?? "general"))}
+      onClick={toggle}
     >
-      {open ? (
-        <X size={14} />
-      ) : (
-        <span className="relative flex">
-          <Gear size={14} />
-          {first && (
-            <span
-              aria-hidden
-              data-testid="machines-away-dot"
-              className="-top-0.5 -right-0.5 absolute size-1.5 rounded-full bg-warning"
-            />
-          )}
-        </span>
-      )}
+      {open ? <X size={14} /> : <SettingsGear size={14} attention={attention} />}
     </ClusterButton>
   );
 }
