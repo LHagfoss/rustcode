@@ -178,7 +178,7 @@ test("always allows an edit from the Grant menu", async ({ page }) => {
     .getByRole("menu", { name: "Allow for longer" })
     .getByRole("menuitem", { name: /^Always allow/ })
     .click();
-  await expect(main.getByRole("button", { name: /^Allow / })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: /^Allow(?:\s+⏎)?$/ })).toHaveCount(0);
   await expect(main.getByText("Done. I updated the greeting in src/app.ts")).toBeVisible();
 });
 
@@ -190,7 +190,7 @@ test("declines an edit and the agent does not make it", async ({ page }) => {
 
   await main.getByRole("button", { name: /^Deny/ }).click();
   await expect(main.getByRole("region", { name: "Answer sent" })).toContainText("Denied edit src/app.ts");
-  await expect(main.getByRole("button", { name: /^Allow / })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: /^Allow(?:\s+⏎)?$/ })).toHaveCount(0);
 });
 
 test("focuses the field from anywhere on the card's background", async ({ page }) => {

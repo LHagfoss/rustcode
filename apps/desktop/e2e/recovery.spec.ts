@@ -23,7 +23,7 @@ test("a turn cut off by a crash continues once and its approval still works", as
 
   await expect(main.getByText("Continued after a restart")).toHaveCount(1);
   await expect(main.getByRole("region", { name: "Approval needed" })).toHaveCount(1);
-  await main.getByRole("button", { name: /^Allow / }).click();
+  await main.getByRole("button", { name: /^Allow(?:\s+⏎)?$/ }).click();
   await expect(main.getByText(DONE)).toBeVisible();
   await expect(main.getByRole("region", { name: "Approval needed" })).toHaveCount(0);
   await expect(main.getByText("Continued after a restart")).toHaveCount(1);
@@ -37,7 +37,7 @@ test("a message sent after a crash runs on the restarted engine", async ({ page 
 
   await send(page, "After the crash");
   await expect(main.getByRole("region", { name: "Approval needed" })).toContainText(APPROVAL);
-  await main.getByRole("button", { name: /^Allow / }).click();
+  await main.getByRole("button", { name: /^Allow(?:\s+⏎)?$/ }).click();
   await expect(main.getByText(DONE)).toBeVisible();
 });
 
