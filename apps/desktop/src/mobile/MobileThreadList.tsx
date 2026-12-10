@@ -5,6 +5,7 @@ import { useClock } from "../lib/useNow";
 import { sessionsListed } from "../state/engine";
 import { useInboxItems } from "../state/inboxRead";
 import { hostOf } from "../state/sidebarGroups";
+import { useShownThreads } from "../state/sidebarHidden";
 import { refreshSessions, statusOf, useApp } from "../state/store";
 import { relativeAge } from "../state/thread";
 import { LOCAL_HOST } from "../state/threadKeys";
@@ -136,7 +137,9 @@ export function MobileThreadList({
   onOpenThread: (id: string) => void;
   onThreadActions: (session: SessionSummary) => void;
 }) {
-  const sessions = useApp((s) => s.sessions);
+  const listedSessions = useApp((s) => s.sessions);
+  const shownSessions = useShownThreads(listedSessions);
+  const sessions = machineFilter === ALL_MACHINES ? shownSessions : listedSessions;
   const pinnedIds = useApp((s) => s.pinned);
   const archived = useApp((s) => s.archived);
   const failedMap = useApp((s) => s.failed);

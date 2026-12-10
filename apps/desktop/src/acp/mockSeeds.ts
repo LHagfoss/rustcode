@@ -16,6 +16,7 @@ export interface MockThread {
   worktree?: MockWorktree;
   status?: string;
   pinned?: boolean;
+  shownOn?: Record<string, boolean>;
   /** The thread this one came from and why, as the engine records it. */
   parent?: { id?: string; title?: string; relationship?: string };
   checkpoints: MockCheckpoint[];

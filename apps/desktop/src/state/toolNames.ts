@@ -351,8 +351,12 @@ function orchestrationLabel(
       const targets = args.thread_ids ?? args.session_ids;
       const ids = Array.isArray(targets) ? targets.length : 0;
       return {
-        title: `Organized ${ids || 1} thread${ids === 1 ? "" : "s"}`,
-        summary: text(args.title) || undefined,
+        title: args.show_on
+          ? `Showed ${ids || 1} thread${ids === 1 ? "" : "s"}`
+          : args.hide_on
+            ? `Hid ${ids || 1} thread${ids === 1 ? "" : "s"}`
+            : `Organized ${ids || 1} thread${ids === 1 ? "" : "s"}`,
+        summary: text(args.title) || text(args.show_on) || text(args.hide_on) || undefined,
       };
     }
     case "list_projects":

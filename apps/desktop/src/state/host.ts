@@ -84,6 +84,7 @@ import {
 } from "./hostSchedule";
 import { runSimulatorTool } from "./hostSimulator";
 import { activityFrom, fanOut, start, wait } from "./hostStart";
+import { organizeVisibility } from "./hostVisibility";
 import {
   accountsNeedApproval,
   activityOf,
@@ -1001,7 +1002,9 @@ async function perform(
       return answer.error ? answer : { ...answer, ...machineFields(on.machine) };
     }
     case "organize_threads":
-      return organizeThreads(caller, call);
+      return call.show
+        ? organizeVisibility(caller, { targets: call.targets, ...call.show })
+        : organizeThreads(caller, call);
     case "worktree_status": {
       const machine = checkedMachine(
         call.machine ?? (call.target ? splitThreadKey(call.target).host || undefined : undefined),

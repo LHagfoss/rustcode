@@ -63,8 +63,10 @@ Next, in rough order:
 
 Several machines (#3202): Settings › **Machines** (a machine is a computer the app can run threads on; called Environments for a while) pairs the app with another
 computer's RustCode server and keeps the connection, so one app reaches its
-own threads here and other machines' threads there. The sidebar is one flat
-list: every machine's threads sit in the same sections, in the order this
+own threads here and other machines' threads there. The sidebar lists the threads
+that run on this computer; another machine's are left out until they are shown
+here (below). It is one flat
+list: every thread sits in the same sections, in the order this
 computer's own use, with no machine heading and no folder unless Group by
 project is on. A thread that runs on another machine carries that machine's
 glyph (a laptop for macOS, a monitor for Windows, a terminal for Linux, a
@@ -80,11 +82,21 @@ imports the conversation this computer kept as a new thread there, with a fresh
 id, and the toast says “Continued on ‹machine› · ‹folder›. The original stays on
 ‹machine›.” The original is left alone, since it cannot be read or removed while
 its machine is away and may have moved on there (`state/threadTakeover.ts`).
-A row's **Hide on This Computer** (and a project folder's right-click menu) hides
-it from this computer's sidebar only: it stays on its machine and in every other
-computer's list. The filter menu's **Show hidden on this computer** (also in ⌘K)
-brings hidden rows back so you can show them again; settling is the way to take a
-thread out of every list. A thread on a connected paired machine also has
+Which computer lists a thread is chosen per computer
+(`state/threadVisibility.ts`). A row's **Hide on This Computer** or **Show on This
+Computer** changes it here, and **Show on** lists every paired computer, so a
+thread can be put in another one's sidebar or taken out of it from here. The choice
+is kept with the thread on the computer it runs on (`_rustcode/session/show`,
+`docs/acp.md`); one made here while that computer is away, or runs a RustCode
+without the method, works here at once and is sent when it can be. Another
+machine's thread is also listed when you started or moved it from here, while it
+is open, or when a listed thread started it as a delegate. The filter menu's **All
+threads from** (and **Show its threads in the sidebar** on the machine's Settings
+page) lists a whole machine, and **Show hidden on this computer** (also in ⌘K)
+draws everything so you can pick. Hiding only leaves a thread out of the sidebar,
+Board, Recent threads and the phone layout's All machines list: ⌘K and agents
+still find it, and **Needs you** still counts it. A project folder's right-click
+menu hides the folder here. Settling is the way to take a thread out of every list. A thread on a connected paired machine also has
 **Delete on ‹machine›**, which removes it there for good after a confirmation. New thread and ⌘N reuse the last thread or project’s folder and machine; ⌘⇧N starts here in the configured default folder; the draft's Run on selector picks another machine (each with its status and address, and *Add machine…* at the end), and Settings › Machines keeps the
 pairing, Reconnect and each machine's own page. A machine that is away while
 the app retries it on its own reads **Reconnecting…** rather than Offline (in

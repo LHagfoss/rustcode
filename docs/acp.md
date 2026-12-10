@@ -200,6 +200,12 @@ The contract is in [orchestrator.md](orchestrator.md); the requests are:
 - `_rustcode/session/pin` (`{"session_id", "pinned": bool}`): `{}`. The pin
   is stored with the thread (`pin.json`), so the terminal UI and the apps
   agree; archiving a thread is the `done` status.
+- `_rustcode/session/show` (`{"session_id", "machine", "shown": bool}`):
+  `{"shownOn": {"<fleet id>": bool}}`. Whether the computer with that fleet id
+  lists the thread; a computer with no entry lists its own threads only. Kept in
+  the thread's `metadata.json`, carried as `_meta.rustcode.shownOn` on
+  `session/list` (an empty object when there is no mark) and sent as a
+  `session_info_update` when it changes. Threads access over the relay.
 - `_rustcode/checkpoints/list` (`{"session_id"}`),
   `_rustcode/checkpoints/diff` (`{"session_id", "turn"}`) and
   `_rustcode/checkpoints/restore` (`{"session_id", "turn", "rewind"?}`).

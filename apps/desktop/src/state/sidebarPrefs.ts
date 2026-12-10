@@ -16,6 +16,9 @@ export const PREF = {
   hiddenThreads: "rustcode.sidebar.hiddenThreads",
   hiddenFolders: "rustcode.sidebar.hiddenFolders",
   showHidden: "rustcode.sidebar.showHidden",
+  shownThreads: "rustcode.sidebar.shownThreads",
+  shownMachines: "rustcode.sidebar.shownMachines",
+  selfHost: "rustcode.sidebar.selfHost",
 } as const;
 
 export type SidebarSort = "manual" | "activity" | "recent" | "title";

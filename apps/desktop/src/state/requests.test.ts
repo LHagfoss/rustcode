@@ -16,6 +16,7 @@ import { cleanSecret, linkHost } from "../ui/SecretCard";
 import { RESOLVED_APPROVAL_MS } from "./approvals";
 import { answerOrchestration, resolveGrant } from "./host";
 import { emptyBook, type Link } from "./orchestration";
+import { PREF, readPref, writePref } from "./sidebarPrefs";
 import {
   answerSecret,
   connect,
@@ -513,6 +514,30 @@ describe("organize_threads", () => {
     });
     expect(pinned.changed).toBe(0);
     expect(useApp.getState().pinned).toContain(child);
+  });
+
+  test("show_on and hide_on change which threads one computer lists, and nothing else", async () => {
+    const { parent, child } = await staged();
+    fullAccess(parent);
+    const organize = (args: JsonObject) =>
+      answerOrchestration({ sessionId: parent, tool: "organize_threads", args });
+    const marks = () => useApp.getState().sessions.find((x) => x.id === child)?.shownOn;
+    writePref(PREF.selfHost, "gw-here");
+    try {
+      const hidden = await organize({ session_ids: [child, "no-such-thread"], hide_on: "local" });
+      expect(errorOf(hidden)).toEqual({});
+      expect(hidden.changed).toBe(1);
+      expect(hidden.skipped).toHaveLength(1);
+      expect(marks()).toEqual({ "gw-here": false });
+      expect(readPref<string[]>(PREF.hiddenThreads, [])).not.toContain(child);
+      await organize({ session_ids: [child], show_on: "local" });
+      expect(marks()).toEqual({ "gw-here": true });
+      expect(errorOf(await organize({ session_ids: [child], show_on: "nowhere" })).code).toBe("not_found");
+      const mixed = await organize({ session_ids: [child], show_on: "local", pinned: true });
+      expect(errorOf(mixed).code).toBe("invalid");
+    } finally {
+      writePref(PREF.selfHost, "");
+    }
   });
 
   test("refuses a call that changes nothing, and one with no manageable thread", async () => {

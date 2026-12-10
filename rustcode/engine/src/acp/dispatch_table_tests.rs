@@ -544,6 +544,12 @@ fn every_dispatched_method_matches_its_request_type() {
         "method mismatch for crate::threads::status::PinRequest"
     );
     assert!(
+        <crate::threads::visibility::ShowRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/session/show"
+        ),
+        "method mismatch for crate::threads::visibility::ShowRequest"
+    );
+    assert!(
         <permissions::PermissionsRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
             "_rustcode/permissions"
         ),

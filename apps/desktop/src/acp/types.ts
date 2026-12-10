@@ -6,7 +6,7 @@ import { MODEL_ALIASES, modelTitle } from "../lib/modelNames";
 import { basename, shortenHome } from "../lib/paths";
 import { stripOutputFence } from "../lib/toolOutput";
 import { arr, bool, type Json, type JsonObject, num, obj, rustcodeMeta, str } from "./jsonrpc";
-import { parseStatus, parseWorktree, type ThreadStatus, type Worktree } from "./v2";
+import { parseShownOn, parseStatus, parseWorktree, type ThreadStatus, type Worktree } from "./v2";
 
 export const ACP_PROTOCOL_VERSION = 1;
 /** Version of the `_meta.rustcode` question payload this client understands. */
@@ -298,6 +298,11 @@ export interface SessionSummary {
   workspaceUnknown?: boolean;
   snoozedUntil?: number | null;
   /**
+   * Whether each computer lists the thread (`_meta.rustcode.shownOn`), by fleet id; a computer not
+   * named lists its own threads only. Absent from an engine that keeps none.
+   */
+  shownOn?: Record<string, boolean>;
+  /**
    * The thread an agent started this one from (`_meta.rustcode.parent`), kept
    * in the thread's own metadata: the link book prunes old links, this does
    * not. `id` is absent for a thread an older release started, where only the
@@ -365,6 +370,7 @@ export function parseSessionList(result: Json): { sessions: SessionSummary[]; ne
       pinned: bool(rc?.pinned),
       workspaceUnknown: bool(rc?.workspaceUnknown),
       snoozedUntil: rc?.snoozedUntil === null ? null : num(rc?.snoozedUntil),
+      shownOn: parseShownOn(rc?.shownOn),
       account: str(rc?.account),
       scheduledJob: str(rc?.scheduledJob),
       parent: parentId || parentTitle ? { id: parentId, title: parentTitle, relationship } : undefined,
