@@ -123,13 +123,13 @@ fn the_orchestration_tools_fit_the_hard_cap() {
 }
 
 #[test]
-fn the_block_check_is_not_a_built_in_tool() {
+fn the_view_tools_are_not_built_in() {
     // It is listed by the `rustcode` MCP server an external harness runs,
     // and answered there; a RustCode turn would only get the error handler.
     assert!(
-        crate::tools::TOOLS
+        crate::smart_ui::MCP_TOOL_NAMES
             .iter()
-            .any(|tool| tool.name == crate::smart_ui::CHECK_TOOL_NAME)
+            .all(|name| crate::tools::TOOLS.iter().any(|tool| tool.name == *name))
     );
     for policy in [
         ToolSchemaPolicy::root(true),
@@ -137,10 +137,10 @@ fn the_block_check_is_not_a_built_in_tool() {
     ] {
         let (tools, _) = build_builtin_native_tools_schema(policy);
         assert!(
-            !tools
+            !tools.iter().any(|tool| crate::smart_ui::MCP_TOOL_NAMES
                 .iter()
-                .any(|tool| tool["function"]["name"] == crate::smart_ui::CHECK_TOOL_NAME),
-            "the block check is never a built-in tool"
+                .any(|name| tool["function"]["name"] == *name)),
+            "a view tool is never a built-in tool"
         );
     }
 }

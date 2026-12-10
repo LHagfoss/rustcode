@@ -79,6 +79,68 @@ pub(crate) fn check_schema() -> Value {
     })
 }
 
+/// `html_render`: a finished page shown inline in the thread. The client draws
+/// it from the call's own `html`, so the server only refuses a page that cannot
+/// be shown and tells the agent it was.
+pub const RENDER_TOOL_NAME: &str = "html_render";
+
+/// The tools the `rustcode` MCP server lists while Smart UI is on.
+pub const MCP_TOOL_NAMES: [&str; 2] = [RENDER_TOOL_NAME, CHECK_TOOL_NAME];
+
+pub(crate) fn listed(smart_ui: bool) -> &'static [&'static str] {
+    if smart_ui { &MCP_TOOL_NAMES } else { &[] }
+}
+
+pub(crate) fn render_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "title": {
+                "type": "string",
+                "description": "What the page shows, in a few words."
+            },
+            "html": {
+                "type": "string",
+                "description": "The page: self-contained HTML with inline <style> and <script>."
+            }
+        },
+        "required": ["title", "html"],
+        "additionalProperties": false
+    })
+}
+
+/// Answer one of [`MCP_TOOL_NAMES`].
+pub(crate) fn answer(tool: &str, args: &Value) -> ToolExecutionOutput {
+    if tool == RENDER_TOOL_NAME {
+        render(args)
+    } else {
+        check(args)
+    }
+}
+
+fn render(args: &Value) -> ToolExecutionOutput {
+    let refused = |reason: String| {
+        ToolExecutionOutput::failure_with_kind(
+            format!("error: invalid {RENDER_TOOL_NAME} call: {reason}. Nothing was shown."),
+            ToolErrorKind::InvalidArguments,
+            false,
+        )
+    };
+    let html = match parse(args) {
+        Ok(html) => html,
+        Err(reason) => return refused(reason),
+    };
+    if let Some(unit) = has_viewport_height_unit(&html.to_ascii_lowercase()) {
+        return refused(format!(
+            "the page uses a `{unit}` unit, and the frame grows to fit the page, so it would never stop growing: let content set the height, or use px"
+        ));
+    }
+    ToolExecutionOutput::success(
+        "Shown to the user above your reply. Do not describe the page or repeat it: reply with only what it does not already say."
+            .to_owned(),
+    )
+}
+
 fn has_viewport_height_unit(lower: &str) -> Option<&'static str> {
     let bytes = lower.as_bytes();
     for unit in ["svh", "lvh", "dvh", "vmax", "vh", "vb"] {
@@ -928,5 +990,22 @@ mod tests {
             "{}",
             output.content
         );
+    }
+
+    #[test]
+    fn a_render_is_shown_unless_the_page_cannot_be() {
+        let call = |html: &str| answer(RENDER_TOOL_NAME, &json!({"title": "Costs", "html": html}));
+        let shown = call("<!doctype html><html><body><p>hi</p></body></html>");
+        assert!(shown.success, "{}", shown.content);
+        assert!(shown.content.starts_with("Shown"), "{}", shown.content);
+        for (html, reason) in [
+            ("  ", "empty"),
+            ("<div style='height:40vh'>x</div>", "`vh`"),
+        ] {
+            let refused = call(html);
+            assert!(!refused.success);
+            assert!(refused.content.starts_with("error:"));
+            assert!(refused.content.contains(reason), "{}", refused.content);
+        }
     }
 }

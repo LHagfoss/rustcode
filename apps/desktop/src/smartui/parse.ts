@@ -1,7 +1,6 @@
 // Assistant replies split into Markdown and the blocks the app draws itself:
 // ```rustcode-ui v1``` (Smart UI, docs/smart-ui.md) and ```rustcode-viz```
-// (docs/visualizations.md). Only an info string of exactly `rustcode-ui v1`
-// runs; any other fence stays Markdown.
+// (docs/visualizations.md). Only `rustcode-ui`, `v1` or not, runs; any other fence stays Markdown.
 
 import { expandShorthand } from "./shorthand";
 

@@ -19,8 +19,10 @@ Put caveats and folded sources inside the view.
 
 ## Format
 
-Write a clean, self-contained HTML document inside a `rustcode-ui v1` fence
-(up to 512 KB, 25,000 elements):
+If the `html_render` tool is listed, pass it the HTML document and a title; the
+page shows above your final reply. Otherwise write the document inside a
+`rustcode-ui v1` fence. Either way: clean, self-contained, up to 512 KB and
+25,000 elements.
 
 ````markdown
 ```rustcode-ui v1

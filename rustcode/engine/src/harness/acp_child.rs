@@ -329,6 +329,10 @@ fn with_system_prompt(mut params: Value, system_prompt: Option<&Value>) -> Value
 /// native subagents do not bypass the thread's delegate UI (#3176).
 const CLAUDE_CODE_SUBAGENT_TOOLS: [&str; 2] = ["Task", "Agent"];
 
+/// `html_render` only shows the user a page, as writing one in the reply does,
+/// so Claude Code never asks before it.
+const CLAUDE_CODE_RENDER_TOOL: &str = "mcp__rustcode__html_render";
+
 /// Add Claude Code's subagent tool to a session's `_meta` as disallowed. Only
 /// the keys this names are set, so another `_meta` key a caller carries stays,
 /// and a `disallowedTools` list already there is extended rather than replaced.
@@ -400,6 +404,9 @@ fn with_session_meta(
     if let Some(meta) = params.get_mut("_meta") {
         if options.orchestrator.is_some() {
             disallow_subagent_tool(meta);
+            if options.client_display.smart_ui == rustcode_core::SmartUi::On {
+                set_claude_option_if_absent(meta, "allowedTools", json!([CLAUDE_CODE_RENDER_TOOL]));
+            }
         }
         if let Some(settings) = guard {
             set_claude_option_if_absent(meta, "settings", settings);
