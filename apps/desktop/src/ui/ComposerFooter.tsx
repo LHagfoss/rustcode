@@ -340,7 +340,11 @@ export function PlusMenu({
         </CardMenuItem>
         <Tooltip label={sendLaterDisabled ? sendLaterTip : undefined} side="right">
           <span className="block">
-            <CardMenuItem onSelect={onSendLater} disabled={sendLaterDisabled}>
+            <CardMenuItem
+              onSelect={onSendLater}
+              disabled={sendLaterDisabled}
+              aria-label={sendLaterDisabled ? `Send Later: ${sendLaterTip}` : "Send Later…"}
+            >
               <Clock className="text-fg-muted" />
               <span className="truncate">Send Later…</span>
             </CardMenuItem>
