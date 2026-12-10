@@ -157,6 +157,9 @@ export function writingRow(
   return id === undefined ? -1 : rows.findIndex((row) => row.item?.id === id);
 }
 
+/** The calls that start threads, whose rows lead to them. */
+const STARTS_THREADS = new Set(["start_session", "fan_out"]);
+
 /** Whether an item stays in view when its turn folds. */
 function staysVisible(item: TranscriptItem): boolean {
   return (
@@ -171,7 +174,7 @@ function staysVisible(item: TranscriptItem): boolean {
     // Who was sent off, and how it went: the row keeps saying after the turn ends.
     (item.kind === "tool" &&
       (!!subagentOf(item) ||
-        orchestrationTool(item.title) === "start_session" ||
+        STARTS_THREADS.has(orchestrationTool(item.title) ?? "") ||
         htmlRenderOf(item) !== undefined))
   );
 }
@@ -419,8 +422,8 @@ type GroupRow = {
   inFold?: string;
 };
 
-/** The calls drawn as the card of the thread they started or messaged, never folded into a run. */
-const CARD_CALLS = new Set(["start_session", "message_session"]);
+/** The calls whose rows lead to the threads they started or messaged, never folded into a run. */
+const CARD_CALLS = new Set([...STARTS_THREADS, "message_session"]);
 
 /** A finished tool call or thought that can fold into its neighbours; a subagent keeps its own row. */
 function groupable(row: FoldRow): row is GroupRow {
@@ -437,20 +440,9 @@ function groupable(row: FoldRow): row is GroupRow {
   );
 }
 
-/**
- * The tool kinds a row stands for. A fan-out is one call for as many threads as
- * it was sent to harnesses, so it counts that many starts; anything else is one.
- */
+/** The tool kinds a row stands for. */
 function kindsOf(item: GroupRow["item"]): string[] {
-  if (item.kind === "thought") return ["think"];
-  if (item.kind === "tool" && orchestrationTool(item.title) === "fan_out") {
-    const input = item.input;
-    const harnesses =
-      input && typeof input === "object" && !Array.isArray(input) ? input.harnesses : undefined;
-    const n = Array.isArray(harnesses) ? harnesses.length : 0;
-    return Array.from({ length: Math.max(n, 1) }, () => "start");
-  }
-  return [inferToolKind(item)];
+  return [item.kind === "thought" ? "think" : inferToolKind(item)];
 }
 
 const VERBS: [kinds: string[], one: string, many: (n: number) => string][] = [

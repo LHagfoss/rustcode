@@ -3,6 +3,7 @@ import type { Json } from "../acp/jsonrpc";
 import {
   displayTool,
   failureReason,
+  fanOutIdOf,
   humanizeTool,
   keptTitle,
   linkIdOf,
@@ -170,6 +171,12 @@ describe("sessionIdOf", () => {
     expect(sessionIdOf("no thread here")).toBeUndefined();
     expect(sessionIdOf(undefined)).toBeUndefined();
   });
+});
+
+test("fanOutIdOf finds the comparison a fan-out opens", () => {
+  expect(fanOutIdOf('{"fan_out_id":"fan-1","links":[]}')).toBe("fan-1");
+  expect(fanOutIdOf('{"links":[],"standalone":true}')).toBeUndefined();
+  expect(fanOutIdOf(undefined)).toBeUndefined();
 });
 
 describe("why a call failed (issue 3711)", () => {

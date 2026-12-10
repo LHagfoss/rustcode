@@ -19,12 +19,12 @@ import {
 } from "../state/delegateStatus";
 import { AGENT_WORD, type AgentState } from "../state/delegates";
 import { delegateStatusInputs, readDelegatePull, stopDelegate } from "../state/host";
-import { selectThread, setView, useApp } from "../state/store";
+import { selectThread, useApp } from "../state/store";
 import { liveRuns, loadWorkflowRuns, useThreadRuns } from "../state/workflows";
 import { AgentMarks } from "./AgentStack";
 import { HarnessIcon } from "./HarnessIcon";
-import { Bot, Check, ChevronDown, Layers, Rows3, X } from "./icons";
-import { cx, Pill, Spinner, Tooltip } from "./primitives";
+import { Bot, Check, ChevronDown, Layers, X } from "./icons";
+import { cx, Spinner, Tooltip } from "./primitives";
 import { WorkflowStatusRow } from "./WorkflowRuns";
 
 const TINT: Record<AgentState, string> = {
@@ -173,8 +173,7 @@ function StopButton({ row, stop }: { row: DelegateStatusRow; stop: (row: Delegat
  * reader in its own tint. Opened, it lists a row per delegate (state, idle time, account and model,
  * branch, pull request and checks) with Open and Stop, scrolled inside a bounded height; Escape folds
  * it again. Read off the app's own state every couple of seconds, and the pull requests every
- * half minute, so it moves without the thread being asked anything. A fan-out keeps the line once its
- * threads finish, for the Compare at its end.
+ * half minute, so it moves without the thread being asked anything.
  */
 export function DelegateStatusPanel({ threadId }: { threadId: string }) {
   const [rows, setRows] = useState<DelegateStatusRow[]>([]);
@@ -216,19 +215,13 @@ export function DelegateStatusPanel({ threadId }: { threadId: string }) {
     const timer = setInterval(load, PULL_REFRESH_MS);
     return () => clearInterval(timer);
   }, [live, open]);
-  const fanOut = useApp((s) => s.links.fanOuts.findLast((f) => f.orchestrator === threadId)?.id);
-  if (!live && !active.length && !fanOut) return null;
-  const only = rows.length === 1 && !fanOut ? rows[0] : undefined;
+  if (!live && !active.length) return null;
+  const only = rows.length === 1 ? rows[0] : undefined;
   const stop = (row: DelegateStatusRow) => void stopDelegate(threadId, row.id);
   const ended = rows.filter(finished);
   // A few finished rows are read faster than a fold over them; more would push out what still works.
   const fold = ended.length > 2 && ended.length < rows.length;
   const shown = fold && !showEnded ? rows.filter((row) => !finished(row)) : rows;
-  const compare = fanOut && (
-    <Pill size="sm" quiet className="text-caption" onClick={() => setView({ kind: "compare", fanOut })}>
-      <Rows3 size={12} /> Compare
-    </Pill>
-  );
   const rowsId = `delegate-status-${threadId}`;
   return (
     <section
@@ -245,9 +238,9 @@ export function DelegateStatusPanel({ threadId }: { threadId: string }) {
         <WorkflowStatusRow key={run.id} run={run} threadId={threadId} />
       ))}
       {live && only && <PanelRow row={only} stop={stop} />}
-      {(live || fanOut) && !only && (
+      {live && !only && (
         <>
-          <div className="relative flex min-w-0 items-center">
+          <div className="flex min-w-0 items-center">
             <button
               ref={header}
               type="button"
@@ -256,10 +249,8 @@ export function DelegateStatusPanel({ threadId }: { threadId: string }) {
               onClick={() => setFolded(!folded)}
               className={cx(PANEL_ROW, "text-caption text-fg-muted")}
             >
-              {folded && live && (
-                <AgentMarks agents={panelMarks(rows)} size="sidebar" tone="surface" live={false} />
-              )}
-              <span className={cx("min-w-0 truncate", compare && "pr-20")}>
+              {folded && <AgentMarks agents={panelMarks(rows)} size="sidebar" tone="surface" live={false} />}
+              <span className="min-w-0 truncate">
                 {panelLabelParts(rows).map((part, i) => (
                   <span
                     key={part.text}
@@ -282,7 +273,6 @@ export function DelegateStatusPanel({ threadId }: { threadId: string }) {
                 )}
               />
             </button>
-            {compare && <span className="absolute right-8">{compare}</span>}
           </div>
           {!folded && (
             <div id={rowsId} className="flex max-h-[min(264px,35vh)] flex-col overflow-y-auto">
