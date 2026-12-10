@@ -7,6 +7,9 @@ export type Segment =
 
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})\s*(.*?)\s*$/;
 
+/** The info string that runs: `rustcode-ui v1`, or without its version, which agents leave off. */
+const UI_INFO = /^rustcode-ui(?:\s+v1)?$/i;
+
 /** Split a reply at its `rustcode-ui v1` and `rustcode-viz` fences. */
 export function splitReply(text: string, done = true): Segment[] {
   const lines = text.split("\n");
@@ -41,7 +44,7 @@ export function splitReply(text: string, done = true): Segment[] {
     }
     const fence = open[1]!;
     const info = open[2]!;
-    const kind = info === "rustcode-ui v1" ? "ui" : info === "rustcode-viz" ? "viz" : null;
+    const kind = UI_INFO.test(info) ? "ui" : info === "rustcode-viz" ? "viz" : null;
     let end = -1;
     for (let j = i + 1; j < lines.length; j++) {
       const close = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(lines[j]!);

@@ -71,6 +71,7 @@ import { useMachineReconnecting } from "../state/machines";
 import { type MentionNode, type MentionSection, mentionNodes, rankMachines } from "../state/mentionDrawer";
 import { noteRecentFile, recentFiles, recentFirst } from "../state/recentFiles";
 import { scheduledSummary, scheduleRefusalText } from "../state/schedule";
+import { composerKey } from "../state/setupDrafts";
 import { useStops } from "../state/stopTrace";
 import {
   acceptsImages,
@@ -103,7 +104,8 @@ import { doublesTokenSpace } from "../state/tokenSpace";
 import { triageIssueWithAgent } from "../state/triage";
 import { AttachmentStrip, attachmentsFromFiles, attachmentsFromPaths } from "./Attachments";
 import { ComposerDrawer } from "./ComposerDrawer";
-import { LimitWaitRow, PlusMenu } from "./ComposerFooter";
+import { LimitWaitRow, PlusMenu, ThreadPermissionChip } from "./ComposerFooter";
+import { ComposerPrimaryActions, primaryAction } from "./ComposerPrimaryActions";
 import { ComposerStrip } from "./ComposerStrip";
 import { emojiMatches, emojiToken } from "./composerEmoji";
 import {
@@ -119,14 +121,13 @@ import { DeclineNotice, sendTip } from "./DeclineNotice";
 import { DictationButton, MicrophoneNotice, useDictation } from "./Dictation";
 import { draftMirror, listContinuation } from "./DraftMirror";
 import { overFolderDrop, overQuestionDrop } from "./folderDropTarget";
-import { ArrowUp, Check, ListEnd, Pencil, Sparkles, Square } from "./icons";
+import { Pencil, Sparkles } from "./icons";
 import { LinkChip } from "./LinkChip";
 import { ModelPicker } from "./ModelPicker";
 import { useMachineMentions } from "./machineMentions";
-import { cx, noTextHelpers, Pill, Spinner, Tooltip } from "./primitives";
+import { cx, noTextHelpers, Pill, Tooltip } from "./primitives";
 import { QueuedAnnouncer } from "./QueuedAnnouncer";
 import { ScheduledMessages } from "./ScheduledMessages";
-import { StopConfirmHint } from "./StopConfirmHint";
 
 const SendLaterDialog = lazy(() => import("./SendLaterDialog").then((m) => ({ default: m.SendLaterDialog })));
 
@@ -138,22 +139,17 @@ const IssueReportDialog = lazy(() =>
   import("./IssueReportDialog").then((m) => ({ default: m.IssueReportDialog })),
 );
 
-// The field's line box: 14px at 1.5 (`leading-normal`), a hair tighter than a reply's, which is what
-// makes a draft read as something being typed rather than something read back.
-const LINE = 21;
+// The field's line box: 14px at 1.625 (`leading-relaxed`), as in T3 Code's composer.
+const LINE = 22.75;
 // Real padding inside the scroller, so it scrolls with the text: the first and last lines keep their
 // room at either end, and the caret on the last line sits above the padding, never on the edge.
 const PAD = 6;
-// It opens at one line above the card's foot and scrolls past the ninth. The minimum is that one
-// whole line plus its padding on each side (`MIN_HEIGHT`), so a single line sits centred between
-// them instead of at the top of an empty second line, and the field cuts no line in half as it
+// It opens at two lines above the card's foot and scrolls past the ninth. The minimum is two
+// whole lines plus the padding on each side (`MIN_HEIGHT`), and the field cuts no line in half as it
 // grows a line at a time; past the maximum the fade (`.rc-field-fade`) hides the cut, as it does in
 // any scroller.
-const MIN_HEIGHT = Math.round(LINE + PAD * 2);
+const MIN_HEIGHT = Math.ceil(LINE * 2 + PAD * 2);
 const MAX_HEIGHT = 208;
-const CARD_BOTTOM_PADDING = 12;
-const TOOLTIP_GAP = 8;
-const tooltipBelowCard = { side: "bottom", sideOffset: CARD_BOTTOM_PADDING + TOOLTIP_GAP } as const;
 
 // How much of a folder's path the picker shows: its ends, not the whole of a deep path.
 
@@ -193,7 +189,7 @@ export const Composer = memo(function Composer({
   /** A modifier for the box itself: `rc-composer-over` on a new thread's picture (ui/ChatView.tsx). */
   className?: string;
 }) {
-  const key = thread?.id ?? "new";
+  const key = useApp((s) => composerKey(thread?.id, s.pendingSetup));
   const queuedEdit = useApp((s) => s.queuedEdits[key]?.queuedId);
   const draft = useApp((s) => s.queuedEdits[key]?.text ?? s.drafts[key] ?? "");
   const extras = useApp((s) => s.queuedEdits[key]?.extras ?? s.extras[key] ?? emptyExtras);
@@ -1234,7 +1230,7 @@ export const Composer = memo(function Composer({
             )}
           >
             {extras.command && (
-              // One line of the field's own height (21px), so the command and its argument read
+              // One line of the field's own height (23px), so the command and its argument read
               // as one entry: the same leading keeps their baselines together.
               <Tooltip
                 label={
@@ -1243,7 +1239,7 @@ export const Composer = memo(function Composer({
                     : extras.command.description
                 }
               >
-                <span className="mt-1.5 flex h-[21px] shrink-0 items-center gap-1 rounded-full bg-accent/12 px-2 font-medium font-mono text-caption text-accent leading-[21px] rc-in">
+                <span className="mt-1.5 flex h-[23px] shrink-0 items-center gap-1 rounded-full bg-accent/12 px-2 font-medium font-mono text-caption text-accent leading-[23px] rc-in">
                   {extras.command.action === "skill" && <Sparkles size={12} aria-hidden />}
                   {extras.command.name}
                 </span>
@@ -1272,7 +1268,7 @@ export const Composer = memo(function Composer({
                 <div
                   ref={mirror}
                   aria-hidden
-                  className="rc-field-fade pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words py-1.5 text-body text-fg leading-normal"
+                  className="rc-field-fade pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words py-1.5 text-body text-fg leading-relaxed"
                   style={fadeStyle}
                 >
                   {highlightedDraft}
@@ -1287,7 +1283,7 @@ export const Composer = memo(function Composer({
                 tabIndex={-1}
                 readOnly
                 rows={1}
-                className="pointer-events-none invisible absolute top-0 left-0 block resize-none overflow-hidden py-1.5 text-body leading-normal"
+                className="pointer-events-none invisible absolute top-0 left-0 block resize-none overflow-hidden py-1.5 text-body leading-relaxed"
                 style={{ height: 0, width: 0 }}
               />
               <textarea
@@ -1331,7 +1327,7 @@ export const Composer = memo(function Composer({
                 {...noTextHelpers}
                 style={fadeStyle}
                 className={cx(
-                  "rc-field-fade relative block w-full resize-none bg-transparent py-1.5 text-body leading-normal outline-none transition-[height] duration-150 ease-snappy placeholder:text-fg-faint",
+                  "rc-field-fade relative block w-full resize-none bg-transparent py-1.5 text-body leading-relaxed outline-none transition-[height] duration-150 ease-snappy placeholder:text-fg-muted",
                   highlightedDraft && "text-transparent caret-fg",
                 )}
               />
@@ -1342,11 +1338,11 @@ export const Composer = memo(function Composer({
               )}
             </div>
           </div>
-          {/* The card's own row: the + that adds to the message at one end; the model beside send at
+          {/* The card's own row: the clip that adds to the message at one end; the model beside send at
               the other. Where the thread works and what it may do are the plain line under the card
               (index.css `.rc-composer-footer`). No divider: the field's own air separates them. */}
           {!offline && <MicrophoneNotice dictation={dictation} />}
-          <div className="rc-composer-tray flex items-center gap-1 px-2 pt-0.5 pb-2">
+          <div className="rc-composer-tray flex items-center gap-1 px-2 pb-2">
             <PlusMenu
               onAttach={chooseFiles}
               attachLabel={images ? "Attach Files or Images…" : "Attach Files…"}
@@ -1383,79 +1379,27 @@ export const Composer = memo(function Composer({
               }}
             />
             <span className="flex-1" />
-            <div className="flex min-w-0 items-center gap-1 [&>:not([aria-label=Model])]:shrink-0">
-              {!offline && <DictationButton dictation={dictation} />}
+            <div className="flex min-w-0 items-center gap-2 [&>:not([aria-label=Model])]:shrink-0">
               <ModelPicker thread={thread} />
-              {queuedEdit ? (
-                <Tooltip {...tooltipBelowCard} label={`${queueEditAction} (⏎)`}>
-                  <button
-                    type="button"
-                    aria-label={queueEditAction}
-                    disabled={offline || !isLoaded(thread) || (queueEditMissing && !canSend)}
-                    onClick={() => send(false)}
-                    className="ml-1 flex size-8 items-center justify-center rounded-full bg-send text-send-fg hover:bg-send/85 disabled:opacity-40"
-                  >
-                    {queueEditMissing ? (
-                      <ListEnd size={13} strokeWidth={2.5} />
-                    ) : (
-                      <Check size={14} strokeWidth={2.75} />
-                    )}
-                  </button>
-                </Tooltip>
-              ) : (
-                running &&
-                canSend && (
-                  <Tooltip {...tooltipBelowCard} label="Queue for when this turn ends (⏎)">
-                    <button
-                      type="button"
-                      aria-label="Queue message"
-                      onClick={() => send(false)}
-                      className="ml-1 flex size-8 items-center justify-center rounded-full bg-send text-send-fg hover:bg-send/85"
-                    >
-                      <ListEnd size={13} strokeWidth={2.5} />
-                    </button>
-                  </Tooltip>
-                )
-              )}
-              {running && stopArmedAt !== null && <StopConfirmHint />}
-              {running ? (
-                <Tooltip
-                  {...tooltipBelowCard}
-                  label={cancelReason ?? (stopping ? "Stopping…" : "Stop turn (Esc twice)")}
-                >
-                  <button
-                    type="button"
-                    aria-label={stopping ? "Stopping…" : "Stop turn"}
-                    aria-busy={stopping || undefined}
-                    disabled={!!cancelReason}
-                    onClick={() => {
-                      haptic("level");
-                      disarmStop();
-                      void cancel(thread?.id);
-                    }}
-                    className="ml-1 flex size-8 items-center justify-center rounded-full bg-danger text-accent-fg hover:bg-danger/85 disabled:opacity-40"
-                  >
-                    {stopping ? (
-                      <Spinner size={12} />
-                    ) : (
-                      <Square size={10} fill="currentColor" strokeWidth={0} />
-                    )}
-                  </button>
-                </Tooltip>
-              ) : queuedEdit ? null : (
-                <Tooltip {...tooltipBelowCard} label={sendTip(declines)}>
-                  <button
-                    type="button"
-                    aria-label="Send"
-                    disabled={!canSend || offline || status !== "ready" || (!thread && !projectCwd)}
-                    onPointerEnter={(e) => !e.currentTarget.disabled && haptic("alignment")}
-                    onClick={() => send(false)}
-                    className="ml-1 flex size-8 items-center justify-center rounded-full bg-send text-send-fg transition-[background-color,opacity] duration-150 enabled:hover:bg-send/85 disabled:bg-fill-strong disabled:text-fg-muted"
-                  >
-                    <ArrowUp size={14} strokeWidth={2.75} />
-                  </button>
-                </Tooltip>
-              )}
+              {thread && <ThreadPermissionChip threadId={thread.id} compact={compact} />}
+              {!offline && <DictationButton dictation={dictation} />}
+              <ComposerPrimaryActions
+                action={primaryAction({ editingQueued: !!queuedEdit, running, stopping, canSend })}
+                sendLabel={sendTip(declines)}
+                sendDisabled={!canSend || offline || status !== "ready" || (!thread && !projectCwd)}
+                saveLabel={queueEditAction}
+                saveDisabled={offline || !isLoaded(thread) || (queueEditMissing && !canSend)}
+                savesAsNew={queueEditMissing}
+                stopping={stopping}
+                stopBlocked={cancelReason}
+                confirmingStop={stopArmedAt !== null}
+                onSend={() => send(false)}
+                onStop={() => {
+                  haptic("level");
+                  disarmStop();
+                  void cancel(thread?.id);
+                }}
+              />
             </div>
           </div>
         </div>

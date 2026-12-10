@@ -55,8 +55,8 @@ import { isRunning } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
 import { CardPopover } from "./cardPopover";
 import { HarnessIcon } from "./HarnessIcon";
-import { ChevronUp, Zap } from "./icons";
-import { cx, Skeleton } from "./primitives";
+import { Zap } from "./icons";
+import { Skeleton } from "./primitives";
 
 const loadModelPickerBody = () => import("./ModelPickerBody");
 const ModelPickerBody = lazy(() => loadModelPickerBody().then((m) => ({ default: m.ModelPickerBody })));
@@ -709,19 +709,14 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
           aria-label="Model"
           onPointerEnter={() => void loadModelPickerBody()}
           onFocus={() => void loadModelPickerBody()}
-          className="flex h-8 min-w-0 items-center gap-1.5 rounded-full px-3 text-callout text-fg hover:bg-fill data-[state=open]:bg-fill-strong"
+          className="flex h-7 min-w-0 items-center gap-1.5 rounded-sm px-2 font-medium text-callout text-fg/80 hover:bg-fill hover:text-fg data-[state=open]:text-fg data-[state=open]:bg-fill-strong"
         >
-          <HarnessIcon id={harness?.id ?? "rustcode"} name={harness?.name} size={14} />
+          <HarnessIcon id={harness?.id ?? "rustcode"} name={harness?.name} size={16} />
           <span className="flex h-[1lh] min-w-0 flex-wrap items-start gap-x-1.5 overflow-hidden">
             <span className="max-w-full truncate">{label}</span>
             {traits && <span className="shrink-0 whitespace-nowrap text-fg-muted">{traits}</span>}
           </span>
           {fast?.currentBool && <Zap size={12} className="shrink-0" fill="currentColor" />}
-          <ChevronUp
-            size={12}
-            strokeWidth={2.5}
-            className={cx("shrink-0 transition-transform duration-200 ease-snappy", open && "rotate-180")}
-          />
         </button>
       }
     >

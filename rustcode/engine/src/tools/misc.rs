@@ -311,6 +311,18 @@ fn smart_ui_preview_unavailable(_args: &Value) -> Result<String, String> {
     Err(crate::smart_ui::UNAVAILABLE_MESSAGE.to_owned())
 }
 
+/// Shows a page inline in the thread. Offered and answered like [`SMART_UI_CHECK`].
+pub const HTML_RENDER: Tool = Tool {
+    name: crate::smart_ui::RENDER_TOOL_NAME,
+    description: "Show the user a finished HTML page (chart, diagram, dashboard, table, mockup, interactive widget) inline in this thread, above your final reply. You design it: any layout, inline <style> and <script>, public https: CDNs. The frame is the reply's width (about 728px, 360px on narrow windows) on the thread background and grows to fit, so use fluid widths, px chart heights and never vh units, and leave html and body without a background, outer card or side padding. Color with the theme's CSS variables (--foreground, --card, --border, --primary, --chart-1...). Do not announce or repeat the page in the reply.",
+    arguments: r##"{"title": "Build times", "html": "<!doctype html><html>…</html>"}"##,
+    handler: smart_ui_check_unavailable,
+    requires_confirmation: false,
+    schema: crate::smart_ui::render_schema,
+    capabilities: &[],
+    safety: ToolSafety::ReadOnly,
+};
+
 /// Checks a `rustcode-ui v1` block without running it. Offered to external
 /// harnesses through the `rustcode` MCP server, which answers it itself
 /// (`orchestration/mcp_server.rs`); a RustCode thread uses its preview instead.
@@ -396,7 +408,7 @@ fn ask_user_question_unavailable(_args: &Value) -> Result<String, String> {
 
 fn smart_ui_check_unavailable(_args: &Value) -> Result<String, String> {
     Err(
-        "error: smart_ui_check is answered by the rustcode MCP server; this thread does not have it"
+        "error: this tool is answered by the rustcode MCP server; this thread does not have it"
             .to_owned(),
     )
 }

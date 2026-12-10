@@ -1,4 +1,6 @@
 // Initial row sizes for the virtualized transcript, before rendered rows are measured.
+
+import { htmlRenderOf } from "../smartui/htmlRender";
 import { COLLAPSED_MESSAGE_HEIGHT, messageCollapses, splitImageMarkers } from "../state/compose";
 import type { Row } from "./Transcript";
 
@@ -33,6 +35,7 @@ export function estimatedRowHeight(row: Row | undefined, hidden = false): number
   if (row.working) return 35;
   const item = row.item;
   if (!item) return 24;
+  if (htmlRenderOf(item) !== undefined) return 320;
   if (item.kind === "tool" || item.kind === "turnEnd") return 26;
   // The status card: a header line, then two lines a delegate.
   if (item.kind === "status") return 34 + item.rows.length * 44;
@@ -73,6 +76,7 @@ const TURN_GAP = 28;
 export function flowRow(row: Row | undefined): boolean {
   if (!row) return false;
   if (row.group || row.agents || row.threads) return true;
+  if (row.item && htmlRenderOf(row.item) !== undefined) return false;
   return row.item?.kind === "tool" || row.item?.kind === "thought";
 }
 

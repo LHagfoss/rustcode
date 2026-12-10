@@ -186,13 +186,20 @@ describe("the view watchdog", () => {
 });
 
 describe("smart ui", () => {
-  test("only `rustcode-ui v1` fences run; others stay Markdown", () => {
+  test("only `rustcode-ui` fences run; others stay Markdown", () => {
     const reply =
-      "Intro\n\n```rustcode-ui v1\n<b>hi</b>\n```\n\n```html\n<b>no</b>\n```\n```rustcode-ui\n<b>no</b>\n```\nEnd";
+      "Intro\n\n```rustcode-ui v1\n<b>hi</b>\n```\n\n```html\n<b>no</b>\n```\n```rustcode-ui v9\n<b>no</b>\n```\nEnd";
     const parts = splitReply(reply);
     expect(parts.map((p) => p.kind)).toEqual(["markdown", "ui", "markdown"]);
     expect(parts[1]).toEqual({ kind: "ui", source: "<b>hi</b>", complete: true, index: 0 });
     expect(parts[2]?.kind === "markdown" && parts[2].text).toContain("```html");
+  });
+
+  test("a fence that leaves the version off still draws", () => {
+    expect(splitReply("```rustcode-ui\n:: list Issues\n- #285 | Edits refused\n```\n\nNext?")).toEqual([
+      { kind: "ui", source: ":: list Issues\n- #285 | Edits refused", complete: true, index: 0 },
+      { kind: "markdown", text: "\nNext?" },
+    ]);
   });
 
   test("an unfinished block is marked so", () => {

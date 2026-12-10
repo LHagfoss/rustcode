@@ -1,4 +1,5 @@
 import { appendToDraft } from "../lib/reviewFeedback";
+import { composerKey } from "./setupDrafts";
 import { setDraft, useApp } from "./store";
 
 /**
@@ -7,7 +8,8 @@ import { setDraft, useApp } from "./store";
  */
 export function appendToComposer(addition: string): void {
   if (!addition) return;
-  const key = useApp.getState().selectedId ?? "new";
+  const { selectedId, pendingSetup } = useApp.getState();
+  const key = composerKey(selectedId ?? undefined, pendingSetup);
   setDraft(key, appendToDraft(useApp.getState().drafts[key] ?? "", addition));
   requestAnimationFrame(() => {
     const field =

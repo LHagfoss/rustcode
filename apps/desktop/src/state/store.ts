@@ -230,6 +230,7 @@ import { forgetRunDrift, resetRunStatePoll, startRunStatePoll } from "./runState
 import { parseScheduleBook, SCHEDULED_KEY } from "./schedule";
 import { continueDueScheduled, resetScheduledSends, restoreScheduled } from "./scheduledSends";
 import { refreshSessions, resetWholeLists, syncPinsAndSettled } from "./sessionSync";
+import { adoptedSetupDrafts } from "./setupDrafts";
 import type { SidebarOrder } from "./sidebarOrder";
 import { resetStops, setStopSink } from "./stopTrace";
 import { endTurn, foldingBatch, type ThreadState } from "./thread";
@@ -491,8 +492,10 @@ export const useApp = create<AppState>((_set, _get, api) => ({
   baseCommands: [],
   harnessCommands: parseHarnessCommands(stored(STORAGE.harnessCommands)),
   sessionCommands: {},
-  drafts: parseDrafts(stored(DRAFTS_KEY)),
-  extras: parseExtrasBook(stored(DRAFT_EXTRAS_KEY)),
+  ...adoptedSetupDrafts({
+    drafts: parseDrafts(stored(DRAFTS_KEY)),
+    extras: parseExtrasBook(stored(DRAFT_EXTRAS_KEY)),
+  }),
   scheduled: parseScheduleBook(stored(SCHEDULED_KEY)),
   settings: null,
   settingsMachine: null,

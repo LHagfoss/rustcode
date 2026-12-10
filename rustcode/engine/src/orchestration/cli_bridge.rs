@@ -116,12 +116,17 @@ impl Bridge {
     /// Every tool the thread can call, as MCP tool entries under their public
     /// names, the ones its MCP list leaves out included.
     pub fn tools(&self) -> Vec<Value> {
-        super::mcp_server::cli_tools(self.version, self.smart_ui, self.ask_user)
+        let mut tools = super::mcp_server::cli_tools(self.version, self.smart_ui, self.ask_user);
+        tools.retain(|tool| tool["name"] != crate::smart_ui::RENDER_TOOL_NAME);
+        tools
     }
 
     /// Call `name` (a public or internal tool name) with `args`, as the
     /// thread's MCP server would.
     pub async fn call(&self, name: &str, args: Value) -> CallAnswer {
+        if name == crate::smart_ui::RENDER_TOOL_NAME {
+            return CallAnswer::failure(CLI_RENDER_REFUSAL);
+        }
         super::mcp_server::cli_call(
             &self.forward,
             &self.identity,
@@ -134,6 +139,9 @@ impl Bridge {
         .await
     }
 }
+
+/// A page is drawn from the harness's own tool call, which a shell command is not.
+const CLI_RENDER_REFUSAL: &str = "error: html_render shows a page only as an MCP tool call, so nothing was shown. Write the page in the reply inside a ```rustcode-ui v1 fence instead.";
 
 #[cfg(test)]
 mod tests {

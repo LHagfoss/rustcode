@@ -1037,7 +1037,7 @@ fn builtin_allowed(tool: &super::Tool, policy: ToolSchemaPolicy) -> bool {
         // Answered by the `rustcode` MCP server an external harness runs
         // (`orchestration/mcp_server.rs`); a RustCode turn has no renderer for
         // it, so it never reaches a built-in schema.
-        || tool.name == crate::smart_ui::CHECK_TOOL_NAME
+        || crate::smart_ui::MCP_TOOL_NAMES.contains(&tool.name)
         // The same for the question tool of a harness without one (#3393):
         // a RustCode turn asks with `ask_question`.
         || tool.name == crate::orchestration::ask_user::TOOL_NAME

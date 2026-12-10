@@ -9,6 +9,7 @@
 // transcript and the tests share it; one pass over the items.
 
 import type { Checkpoint } from "../acp/v2";
+import { htmlRenderOf } from "../smartui/htmlRender";
 import { subagentOf, type TranscriptItem, type TurnCompletion } from "./thread";
 import { orchestrationTool, runToolIdent, splitToolName } from "./toolNames";
 
@@ -168,7 +169,10 @@ function staysVisible(item: TranscriptItem): boolean {
     // What was asked and answered is part of the record, folded turns or not.
     item.kind === "question" ||
     // Who was sent off, and how it went: the row keeps saying after the turn ends.
-    (item.kind === "tool" && (!!subagentOf(item) || orchestrationTool(item.title) === "start_session"))
+    (item.kind === "tool" &&
+      (!!subagentOf(item) ||
+        orchestrationTool(item.title) === "start_session" ||
+        htmlRenderOf(item) !== undefined))
   );
 }
 
@@ -427,6 +431,7 @@ function groupable(row: FoldRow): row is GroupRow {
     item.kind === "tool" &&
     item.title !== "spawn_agent" &&
     !subagentOf(item) &&
+    htmlRenderOf(item) === undefined &&
     !CARD_CALLS.has(orchestrationTool(item.title) ?? "") &&
     (item.status === "completed" || item.status === "failed")
   );

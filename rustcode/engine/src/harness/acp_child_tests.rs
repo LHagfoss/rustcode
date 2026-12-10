@@ -1046,6 +1046,26 @@ fn the_session_meta_keeps_every_other_key() {
     );
 }
 
+#[test]
+fn claude_code_shows_a_page_without_asking_while_smart_ui_is_on() {
+    let harness = harness("claude-code", HarnessKind::Acp);
+    let allowed = |smart_ui| {
+        let mut options = StartOptions {
+            orchestrator: Some(orchestrator()),
+            ..StartOptions::default()
+        };
+        options.client_display.smart_ui = smart_ui;
+        super::with_session_meta(json!({}), &harness, &options)["_meta"]["claudeCode"]["options"]
+            ["allowedTools"]
+            .clone()
+    };
+    assert_eq!(
+        allowed(rustcode_core::SmartUi::On),
+        json!(["mcp__rustcode__html_render"])
+    );
+    assert_eq!(allowed(rustcode_core::SmartUi::Off), json!(null));
+}
+
 #[tokio::test]
 async fn another_harness_session_carries_no_meta() {
     let (_thread, mut seen) = start(None, StartOptions::default()).await;

@@ -124,9 +124,9 @@ uploads or downloads UI is provided.
 ## Desktop control
 
 Desktop control lets any harness see and use this computer's own apps with
-eight tools from the same `rustcode` MCP server: `computer_windows`,
+ten tools from the same `rustcode` MCP server: `computer_windows`,
 `computer_snapshot`, `computer_wait`, `computer_screenshot`, `computer_click`, `computer_type`,
-`computer_key` and `computer_scroll`. It runs on **macOS 14 or later**,
+`computer_key`, `computer_scroll`, `computer_drag` and `computer_drag_end`. It runs on **macOS 14 or later**,
 **Windows 10 or later**, **Linux on an X11 session** and, read-only for now,
 **Hyprland** on Wayland; other Wayland desktops follow
 ([ADR 0011](adr/0011-os-computer-use.md)).
@@ -312,6 +312,10 @@ machine asks for are not kept on the computer that took them.
    window, for canvases and custom views without a usable tree. If macOS
    reports that the window moved or resized, take a fresh screenshot and
    retry the click or scroll before sending input that depends on it.
+   Open and save panels, sheets and other modal panels need
+   `foreground: true` from the start: background input can hide them while
+   the app still waits. A background key combo can also reach an app's menus
+   but miss a web view's own key handler.
 6. `computer_wait` waits for an element matching `query` to appear (or, with
    `gone: true`, to disappear) in a window, checking its accessibility tree
    every 300 ms for up to `timeout_ms` (default 5 s, at most 20 s). It
@@ -319,6 +323,18 @@ machine asks for are not kept on the computer that took them.
    and `waited_ms`, so a page load or an opening sheet takes one call
    instead of a screenshot after every guess. It is approved like a
    snapshot.
+7. `computer_drag` drags `from` one point `to` another (each a ref, or `x` and
+   `y`) with the real pointer, in `steps` over `duration_ms`, and drops after
+   `hold_ms`. `to.pid` and `to.window_id` drop on another app, such as a file
+   from Finder; `modifiers` are held during the drag and the drop. It always
+   runs in the foreground, and the card names both apps. Both points must be
+   visible: a point another app's window covers is refused, so nothing is
+   dropped on an app the user did not allow. With `release: false` the drag
+   stays hovering and `after` shows the target's drop state; then
+   `computer_drag_end` drops (`drop: true`) or cancels it, without asking
+   again. A cancel presses Escape and lets go back at the start. Until then
+   other input is refused, and a drag nobody finishes is cancelled after 60
+   seconds or when the turn ends. Not on Hyprland yet.
 
 Before each action the **agent's cursor**, a rounded arrow in RustCode's
 colour, glides to where it is about to act and stays there afterwards. It is
@@ -371,7 +387,7 @@ example a headless Linux server—can control your Mac's desktop while the
 RustCode desktop app is open on the Mac and Desktop control is switched on
 there:
 
-- On machines where desktop control is off or unsupported locally, the eight
+- On machines where desktop control is off or unsupported locally, the ten
   `computer_*` tools are still listed to every harness (Claude Code, Codex
   and the others) whenever an app supporting orchestration version 23 or
   newer is attached; a harness given the short deferred list finds them with

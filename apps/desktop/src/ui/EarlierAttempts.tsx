@@ -9,10 +9,12 @@
 // part of the thread: it is a record, not the transcript.
 
 import { type Checkpoint, checkpointsByTurn } from "../acp/v2";
+import { htmlRenderOf } from "../smartui/htmlRender";
 import { type Attempt, attemptTurns, transcriptTurns } from "../state/attempts";
 import { returnToAttempt, useApp } from "../state/store";
 import type { TranscriptItem } from "../state/thread";
 import { StatusReplyRow } from "./DelegateStatus";
+import { HtmlRenderRow } from "./HtmlRenderRow";
 import { TriangleAlert } from "./icons";
 import { History } from "./iconsExtra";
 import { Pill, Tooltip } from "./primitives";
@@ -145,6 +147,8 @@ function AttemptItem({
   if (item.kind === "user") return <UserRow item={item} />;
   if (item.kind === "assistant") return <AssistantRow item={item} threadId={threadId} />;
   if (item.kind === "thought") return <ThoughtRow item={item} live={false} />;
+  const page = htmlRenderOf(item);
+  if (page !== undefined) return <HtmlRenderRow source={page} threadId={threadId} />;
   if (item.kind === "tool") return <ToolRow item={item} cwd={cwd} threadId={threadId} />;
   if (item.kind === "notice") return <NoticeRow item={item} />;
   if (item.kind === "handoff") return <HandoffRow item={item} />;

@@ -140,7 +140,7 @@ pub fn tools_with(version: u8, smart_ui: bool, ask_user: bool) -> Vec<Value> {
                     .into_iter()
                     .flatten(),
             )
-            .chain(smart_ui.then_some(crate::smart_ui::CHECK_TOOL_NAME))
+            .chain(crate::smart_ui::listed(smart_ui).iter().copied())
             // Asked by the engine through the thread's own channel, not the
             // client's orchestration request, so no version gates it either.
             .chain(ask_user.then_some(super::ask_user::TOOL_NAME)),
@@ -156,6 +156,9 @@ pub fn tools_with(version: u8, smart_ui: bool, ask_user: bool) -> Vec<Value> {
             if let Some((title, effect)) = listing(tool.name) {
                 entry["title"] = Value::from(title);
                 entry["annotations"] = effect.annotations();
+            }
+            if tool.name == crate::smart_ui::RENDER_TOOL_NAME {
+                entry["_meta"] = json!({ "anthropic/alwaysLoad": true });
             }
             entry
         })
@@ -247,6 +250,11 @@ const LISTING: &[(&str, &str, Effect)] = &[
     (
         crate::workflow::STATUS_TOOL_NAME,
         "Workflow status",
+        Effect::Reads,
+    ),
+    (
+        crate::smart_ui::RENDER_TOOL_NAME,
+        "Show a page",
         Effect::Reads,
     ),
     (
@@ -794,11 +802,11 @@ async fn call_inside(
     }
     // The block check is answered here: it needs no client and no thread, only
     // the user's Smart UI setting, and it forwards nothing.
-    if tool == crate::smart_ui::CHECK_TOOL_NAME {
+    if crate::smart_ui::MCP_TOOL_NAMES.contains(&tool) {
         if !smart_ui {
             return CallAnswer::failure(format!("error: unknown tool '{tool}'"));
         }
-        let output = crate::smart_ui::check(&args);
+        let output = crate::smart_ui::answer(tool, &args);
         return CallAnswer {
             success: output.success,
             content: output.content,
@@ -1244,6 +1252,7 @@ const DIRECT_TOOLS: &[&str] = &[
     "thread_status",
     "update_thread",
     super::secret::TOOL_NAME,
+    crate::smart_ui::RENDER_TOOL_NAME,
     crate::smart_ui::CHECK_TOOL_NAME,
     super::ask_user::TOOL_NAME,
 ];
@@ -1576,21 +1585,22 @@ mod tests {
     }
 
     #[test]
-    fn the_block_check_is_listed_only_while_smart_ui_is_on() {
+    fn the_view_tools_are_listed_only_while_smart_ui_is_on() {
         let names = |smart_ui| {
             tools(super::super::VERSION, smart_ui)
                 .into_iter()
                 .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
                 .collect::<Vec<_>>()
         };
-        assert!(!names(false).contains(&crate::smart_ui::CHECK_TOOL_NAME.to_owned()));
-        let with = names(true);
-        assert_eq!(
-            with.last().map(String::as_str),
-            Some(crate::smart_ui::CHECK_TOOL_NAME)
+        let (without, with) = (names(false), names(true));
+        assert!(
+            !crate::smart_ui::MCP_TOOL_NAMES
+                .iter()
+                .any(|name| without.contains(&(*name).into()))
         );
+        assert_eq!(with[without.len()..], crate::smart_ui::MCP_TOOL_NAMES);
         // Everything else a Smart UI thread gets is what every thread gets.
-        assert_eq!(with.len(), names(false).len() + 1);
+        assert_eq!(with[..without.len()], without);
     }
 
     #[test]

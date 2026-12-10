@@ -8,6 +8,8 @@
 //! at a time drives an app. Grants live in memory and end with the thread,
 //! when the worker exits, or when the engine restarts.
 
+mod drag;
+
 use crate::computer_worker::{self, Op};
 use crate::orchestration::{
     ask_user::Asker,
@@ -80,7 +82,7 @@ impl DesktopSettings {
     }
 }
 
-pub const NAMES: [&str; 8] = [
+pub const NAMES: [&str; 10] = [
     "computer_windows",
     "computer_snapshot",
     "computer_wait",
@@ -89,6 +91,8 @@ pub const NAMES: [&str; 8] = [
     "computer_type",
     "computer_key",
     "computer_scroll",
+    "computer_drag",
+    "computer_drag_end",
 ];
 
 /// The prefix of a desktop grant's id in `_rustcode/permissions`.
@@ -173,7 +177,7 @@ pub fn all_tools() -> Vec<Value> {
     );
     let foreground = property(
         "boolean",
-        "true to bring the app to the front and use real input. Only when a background action had no effect: background input reaches most apps, Chromium and Electron ones included, behind the user's windows. Takes the user's pointer and focus; asks the user first",
+        "true to bring the app to the front and use real input. Only when a background action had no effect: background input reaches most apps, Chromium and Electron ones included, behind the user's windows. Open and save panels, sheets and other modal panels need it from the start, as background input can hide them. Takes the user's pointer and focus; asks the user first",
     );
     let target_window = property(
         "integer",
@@ -182,6 +186,26 @@ pub fn all_tools() -> Vec<Value> {
     let after = property(
         "boolean",
         "false to skip the `after` screenshot when the next step does not depend on what the window shows, such as typing right after focusing a field; default true",
+    );
+    let place = |description: &str, extra: &[(&str, &str)]| {
+        let mut properties = json!({
+            "ref": reference,
+            "x": x,
+            "y": y,
+            "window_id": property("integer", "The window_id that x and y come from; default the call's window_id"),
+        });
+        for (name, description) in extra {
+            properties[*name] = property("integer", description);
+        }
+        json!({"type": "object", "description": description, "properties": properties, "additionalProperties": false})
+    };
+    let drag_from = place("Where to press: a ref, or x and y", &[]);
+    let drag_to = place(
+        "Where to drag to: a ref, or x and y",
+        &[(
+            "pid",
+            "Another app to drop on, from computer_windows; default the same app. Its x and y need window_id and a computer_screenshot of that window",
+        )],
     );
     let entries = [
         (
@@ -224,13 +248,25 @@ pub fn all_tools() -> Vec<Value> {
             "computer_key",
             json!({"pid": pid, "key": property("string", "A key or combo: return, escape, tab, cmd+t, ctrl+shift+tab"), "window_id": target_window, "foreground": foreground, "after": after, "purpose": purpose, "machine": machine}),
             json!(["pid", "key"]),
-            "Press a key or combo in the app, without taking focus from the user unless foreground is true. Pass `window_id` to keep focus and the `after` screenshot on that window.",
+            "Press a key or combo in the app, without taking focus from the user unless foreground is true. In the background a combo can reach the app's menus but miss a web view's own key handler; if nothing happened, retry once with foreground: true. Pass `window_id` to keep focus and the `after` screenshot on that window.",
         ),
         (
             "computer_scroll",
             json!({"pid": pid, "ref": reference, "window_id": window, "x": x, "y": y, "dx": property("integer", "Lines right (negative: left)"), "dy": property("integer", "Lines down (negative: up)"), "foreground": foreground, "after": after, "purpose": purpose, "machine": machine}),
             json!(["pid"]),
             "Scroll at an element by ref, or at x, y of the latest screenshot. The answer includes a screenshot of the window afterwards, whose pixels the next x, y refer to.",
+        ),
+        (
+            "computer_drag",
+            json!({"pid": pid, "window_id": window, "from": drag_from, "to": drag_to, "release": property("boolean", "false to leave the drag hovering over the target, so `after` shows its drop state; then call computer_drag_end. Default true: drop"), "hold_ms": property("integer", "Hover over the target this long before dropping, such as for a folder that springs open (max 10000)"), "duration_ms": property("integer", "How long the move takes (default 400, max 5000)"), "steps": property("integer", "How many moves the drag is made of (default 24, max 200)"), "modifiers": {"type": "array", "items": {"type": "string", "enum": ["cmd", "option", "shift", "ctrl"]}, "description": "Keys held during the drag and the drop, such as option to copy"}, "after": after, "purpose": purpose, "machine": machine}),
+            json!(["pid", "from", "to"]),
+            "Drag from one point to another and drop: reorder items, move a slider, or drag a file from Finder onto an app (set `to.pid`). Both points must be visible at once, not covered by another window. To check how a drop target looks while something is dragged over it, pass release: false, look at `after`, then call computer_drag_end. Always uses the user's real pointer and brings the app to the front; asks the user first. The answer includes a screenshot of the target window (`after`).",
+        ),
+        (
+            "computer_drag_end",
+            json!({"drop": property("boolean", "true to drop on the target, false to cancel the drag"), "after": after, "purpose": purpose, "machine": machine}),
+            json!(["drop"]),
+            "Finish a drag that computer_drag left hovering with release: false: drop it or cancel it. A drag nobody finishes is cancelled after 60 seconds or when the turn ends; no other input works until then.",
         ),
     ];
     entries
@@ -319,6 +355,8 @@ pub(crate) fn op_for(tool: &str, args: &Value) -> Result<Op, String> {
         "click" => "click",
         "type" => "type",
         "key" => "key",
+        "drag" => "drag",
+        "drag_end" => "drag_end",
         _ => "scroll",
     };
     fields.insert("op".into(), json!(op));
@@ -334,6 +372,7 @@ fn pid_of(op: &Op) -> Option<i32> {
         | Op::Type { pid, .. }
         | Op::Key { pid, .. }
         | Op::Scroll { pid, .. } => Some(*pid),
+        Op::Drag(request) => Some(request.pid),
         _ => None,
     }
 }
@@ -353,6 +392,7 @@ fn grants() -> std::sync::MutexGuard<'static, Grants> {
 
 /// End one thread's desktop grants and release the apps it held.
 pub fn unregister(session_id: &str) {
+    drag::abandon(session_id);
     let mut grants = grants();
     grants.apps.remove(session_id);
     grants.holders.retain(|_, (holder, _)| holder != session_id);
@@ -390,6 +430,7 @@ fn count_action(session_id: &str, cap: u32) -> Result<u32, String> {
 /// other threads now rather than two minutes after its last action. Its
 /// grants stay for its next turn.
 pub fn turn_ended(session_id: &str) {
+    drag::abandon(session_id);
     grants()
         .holders
         .retain(|_, (holder, _)| holder != session_id);
@@ -434,6 +475,7 @@ fn claim(session_id: &str, app: &str, name: &str) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Clone)]
 struct App {
     key: String,
     name: String,
@@ -453,7 +495,10 @@ impl App {
             };
         }
         App {
-            key: format!("{}{FOREGROUND_SUFFIX}", self.key),
+            key: drag::keys(self)
+                .map(|key| format!("{key}{FOREGROUND_SUFFIX}"))
+                .collect::<Vec<_>>()
+                .join(drag::KEY_SEPARATOR),
             name: format!(
                 "{} in the foreground (it takes your pointer and focus)",
                 self.name
@@ -543,7 +588,7 @@ async fn ask(
                 .apps
                 .entry(request.session_id.clone())
                 .or_default()
-                .insert(app.key.clone());
+                .extend(drag::keys(app).map(str::to_owned));
             Ok(())
         }
         _ => Err(format!(
@@ -558,7 +603,7 @@ fn has_grant(session_id: &str, app: &App) -> bool {
         && grants()
             .apps
             .get(session_id)
-            .is_some_and(|apps| apps.contains(&app.key))
+            .is_some_and(|apps| drag::keys(app).all(|key| apps.contains(key)))
 }
 
 fn off() -> String {
@@ -794,13 +839,14 @@ pub async fn bridge(call: BridgeCall, cancel: &CancellationToken) -> Result<Valu
         return Err(reason.into());
     }
     let op = op_for(&call.tool, &call.args)?;
-    let Some(pid) = pid_of(&op) else {
+    let Some(subject) = drag::subject(&op, &call.session_id, &settings, cancel).await? else {
         let listed = super::desktop_worker::call(op, ACTION_LIMIT, cancel).await?;
         return Ok(json!({ "status": "ok", "result": listed }));
     };
-    let app = identify(pid, &settings, cancel).await?;
-    let approval = app.approval_for(&op);
-    if !has_grant(&call.session_id, &approval) {
+    let app = subject.app();
+    if let Some(approval) = subject.approval.as_ref()
+        && !has_grant(&call.session_id, approval)
+    {
         let needs_approval = json!({
             "status": "needs_approval",
             "app": {
@@ -823,13 +869,14 @@ pub async fn bridge(call: BridgeCall, cancel: &CancellationToken) -> Result<Valu
                         .apps
                         .entry(call.session_id.clone())
                         .or_default()
-                        .insert(approval.key.clone());
+                        .extend(drag::keys(approval).map(str::to_owned));
                 }
             }
             _ => return Err("invalid approval choice".into()),
         }
     }
-    claim(&call.session_id, &app.key, &app.name)?;
+    subject.claim(&call.session_id)?;
+    drag::starting(&op, &call.session_id, &subject)?;
     let remote = call
         .caller_machine
         .as_deref()
@@ -837,6 +884,7 @@ pub async fn bridge(call: BridgeCall, cancel: &CancellationToken) -> Result<Valu
         .filter(|value| !value.is_empty());
     let started = Instant::now();
     let outcome = execute(&call.tool, &op, &call.args, cancel).await;
+    drag::finished(&op, &call.session_id, outcome.is_ok(), cancel);
     let action_ms = started.elapsed().as_millis();
     let mut after_ms = None;
     let outcome = match outcome {
@@ -906,23 +954,26 @@ async fn run(
         return Err(reason.into());
     }
     let op = op_for(&request.tool, &request.args)?;
-    let Some(pid) = pid_of(&op) else {
+    let Some(subject) = drag::subject(&op, &request.session_id, &settings, cancel).await? else {
         let listed = super::desktop_worker::call(op, ACTION_LIMIT, cancel).await?;
         return Ok(listed.to_string());
     };
-    let app = identify(pid, &settings, cancel).await?;
-    let approval = app.approval_for(&op);
-    if !has_grant(&request.session_id, &approval) {
+    let app = subject.app();
+    if let Some(approval) = subject.approval.as_ref()
+        && !has_grant(&request.session_id, approval)
+    {
         let asker = asker.ok_or("No approval channel is attached; nothing was run")?;
-        ask(request, asker, &approval, cancel).await?;
+        ask(request, asker, approval, cancel).await?;
         if !DesktopSettings::load().enabled {
             return Err(off());
         }
     }
-    claim(&request.session_id, &app.key, &app.name)?;
+    subject.claim(&request.session_id)?;
     let used = count_action(&request.session_id, settings.max_actions_per_turn)?;
+    drag::starting(&op, &request.session_id, &subject)?;
     let started = Instant::now();
     let outcome = execute(&request.tool, &op, &request.args, cancel).await;
+    drag::finished(&op, &request.session_id, outcome.is_ok(), cancel);
     let action_ms = started.elapsed().as_millis();
     let mut after_ms = None;
     let outcome = match outcome {

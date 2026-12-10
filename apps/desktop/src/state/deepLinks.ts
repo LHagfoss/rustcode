@@ -5,6 +5,7 @@ import { parseDeepLink, promptLink, threadLink, threadReference } from "../lib/d
 import { sessionsListed } from "./engine";
 import { setAddMachineOpen, useMachines } from "./machines";
 import { projectsOn, remoteRepository } from "./projects";
+import { composerKey } from "./setupDrafts";
 import {
   harnessesOn,
   newThreadChoice,
@@ -62,7 +63,7 @@ export function openDeepLink(raw: string): void {
 
 export function copyPromptLink(): void {
   const s = useApp.getState();
-  copyLink(promptLink(s.drafts[s.selectedId ?? "new"] ?? ""));
+  copyLink(promptLink(s.drafts[composerKey(s.selectedId ?? undefined, s.pendingSetup)] ?? ""));
 }
 export function copyThreadLink(id: string): void {
   copyLink(threadLink(threadReference(id)));

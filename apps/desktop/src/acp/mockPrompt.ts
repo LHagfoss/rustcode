@@ -11,6 +11,7 @@ import {
   MOCK_CHARTS,
   MOCK_DASH,
   MOCK_HEADINGS,
+  MOCK_HTML_RENDER,
   MOCK_KIT,
   MOCK_PROPOSAL,
   MOCK_RECONNECT_HTML,
@@ -764,40 +765,56 @@ export async function runMockPrompt(params: JsonObject, host: MockPromptHost): P
         ],
       });
     }
+    const renders = /\brender\b/i.test(prompt);
+    if (renders) {
+      const toolCallId = `render-${host.nextCounter()}`;
+      push({
+        sessionUpdate: "tool_call",
+        toolCallId,
+        title: "mcp__rustcode__html_render",
+        kind: "other",
+        status: "in_progress",
+        rawInput: { title: "New issues", html: MOCK_HTML_RENDER },
+      });
+      await host.sleep();
+      push({ sessionUpdate: "tool_call_update", toolCallId, status: "completed", content: [] });
+    }
     const reply =
       catalogReply(prompt) ??
-      (/\bshorthand\b/i.test(prompt)
-        ? MOCK_RECONNECT_SHORTHAND
-        : /\breconnect\b/i.test(prompt)
-          ? MOCK_RECONNECT_HTML
-          : /\breview\b/i.test(prompt)
-            ? MOCK_REVIEW
-            : /\bheadings?\b/i.test(prompt)
-              ? MOCK_HEADINGS
-              : /\bdashboard\b/i.test(prompt)
-                ? MOCK_DASH
-                : /\bkit\b/i.test(prompt)
-                  ? MOCK_KIT
-                  : /\bproposal\b/i.test(prompt)
-                    ? MOCK_PROPOSAL
-                    : /\b(hover|trend|graph)\b/i.test(prompt)
-                      ? MOCK_CHARTS
-                      : /\btable\b/i.test(prompt)
-                        ? MOCK_TABLE
-                        : /\bview\b/i.test(prompt)
-                          ? MOCK_VIEW
-                          : /\bcharts?\b/i.test(prompt)
-                            ? MOCK_VIZ
-                            : [
-                                "Done. ",
-                                "I updated the greeting in `src/app.ts` ",
-                                "and the tests pass.\n\n",
-                                "```ts\n",
-                                'const greeting = "hello, world";\n',
-                                "export default greeting;\n",
-                                "```\n\n",
-                                "| Check | Result |\n|---|---|\n| tests | 24 pass |\n| lint | clean |\n",
-                              ]);
+      (renders
+        ? ["Should I take the first one next?"]
+        : /\bshorthand\b/i.test(prompt)
+          ? MOCK_RECONNECT_SHORTHAND
+          : /\breconnect\b/i.test(prompt)
+            ? MOCK_RECONNECT_HTML
+            : /\breview\b/i.test(prompt)
+              ? MOCK_REVIEW
+              : /\bheadings?\b/i.test(prompt)
+                ? MOCK_HEADINGS
+                : /\bdashboard\b/i.test(prompt)
+                  ? MOCK_DASH
+                  : /\bkit\b/i.test(prompt)
+                    ? MOCK_KIT
+                    : /\bproposal\b/i.test(prompt)
+                      ? MOCK_PROPOSAL
+                      : /\b(hover|trend|graph)\b/i.test(prompt)
+                        ? MOCK_CHARTS
+                        : /\btable\b/i.test(prompt)
+                          ? MOCK_TABLE
+                          : /\bview\b/i.test(prompt)
+                            ? MOCK_VIEW
+                            : /\bcharts?\b/i.test(prompt)
+                              ? MOCK_VIZ
+                              : [
+                                  "Done. ",
+                                  "I updated the greeting in `src/app.ts` ",
+                                  "and the tests pass.\n\n",
+                                  "```ts\n",
+                                  'const greeting = "hello, world";\n',
+                                  "export default greeting;\n",
+                                  "```\n\n",
+                                  "| Check | Result |\n|---|---|\n| tests | 24 pass |\n| lint | clean |\n",
+                                ]);
     for (const chunk of reply) {
       if (run.cancelled) return done("cancelled");
       await host.sleep();
