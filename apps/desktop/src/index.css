@@ -1622,17 +1622,9 @@
  * read as one card. The tray is a row inside the card, and the line under it is plain text on the
  * pane (`.rc-composer-footer`).
  */
-.rc-toast {
-  background: var(--rc-glass-bg);
-  @apply glass-filter;
-  box-shadow:
-    0 3px 12px -4px var(--rc-shadow-soft),
-    0 10px 28px -14px var(--rc-shadow-soft),
-    0 0 0 1px var(--rc-separator);
-  transition: background-color 160ms ease-out;
-}
-/* The composer and the question panel over it share the glass, the hairline, the lift and the corner. */
+/* The composer, the question panel over it and the toasts share the glass, the hairline, the lift and the corner. */
 .rc-composer-card,
+.rc-toast,
 .rc-composer {
   background: var(--rc-composer-bg, var(--rc-composer-hue, var(--rc-sidebar)));
   @apply glass-filter;
@@ -1643,6 +1635,16 @@
   border-radius: var(--rc-composer-radius);
   overflow: hidden;
   transition: background-color 160ms ease-out;
+}
+.rc-toast {
+  box-shadow:
+    inset 0 0 0 1px var(--rc-border),
+    inset 0 2px 1px -1px color-mix(in srgb, #ffffff 3%, transparent),
+    0 3px 12px -4px var(--rc-shadow-soft),
+    0 10px 28px -14px var(--rc-shadow-soft);
+}
+.rc-toast-card {
+  transition: height 220ms var(--ease-snappy);
 }
 .rc-panel-card {
   background: var(--rc-main-bg, var(--rc-bg));
@@ -1814,6 +1816,24 @@
     opacity: 0;
     transform: translateY(8px);
   }
+}
+@keyframes rc-toast-in-top {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.98);
+  }
+}
+@keyframes rc-toast-out-top {
+  to {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+.rc-toast-in-top {
+  animation: rc-toast-in-top 220ms var(--ease-snappy);
+}
+.rc-toast-out-top {
+  animation: rc-toast-out-top 140ms ease-in forwards;
 }
 .rc-toast-in {
   animation: rc-toast-in 220ms var(--ease-snappy);
@@ -2052,6 +2072,12 @@
     transform: translateY(10px);
   }
 }
+@keyframes rc-toast-in-top-flat {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
 /* The decorative blurs are macOS's alone: on Windows and Linux the reveal fades without its 4px. */
 :root:is([data-platform="windows"], [data-platform="linux"]) .rc-reveal {
   animation-name: rc-fade;
@@ -2062,6 +2088,9 @@
 }
 :root[data-platform="linux"] .rc-toast-in {
   animation-name: rc-toast-in-flat;
+}
+:root[data-platform="linux"] .rc-toast-in-top {
+  animation-name: rc-toast-in-top-flat;
 }
 
 /* Mermaid diagrams in replies (ui/MarkdownMedia.tsx): fit the column, flat like the rest of the chat. */

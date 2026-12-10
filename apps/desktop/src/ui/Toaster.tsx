@@ -1,6 +1,6 @@
-// Up to three toasts, newest in front (state/toasts.ts keeps the queue), on the composer's glass in
+// Up to three toasts, newest in front (state/toasts.ts keeps the queue), on the composer's surface in
 // the corner Settings › Appearance › Toast position picks (bottom right by default). A dot says the
-// tone; the × shows on hover or focus. At rest the cards behind the front one take its height and
+// tone; the × keeps its place, so hovering never rewraps the text. At rest the cards behind the front one take its height and
 // hide their text, so only their edges peek past it. Info and success leave after 2.5 s, errors
 // after 5 s. The pointer or focus on the stack, a drag, or the window in the background stops the
 // clock. A click, ×, Escape, or an elastic left pull past 48px (or a flick) dismisses; at 160px the
@@ -22,7 +22,7 @@ import { dismissToast, expireToasts, setToastsPaused, type Toast, useApp } from 
 import { type ToastPosition, toastFromTop, useToastPosition } from "../state/toastPosition";
 import { nextExpiry, TOAST_EXIT_MS } from "../state/toasts";
 import { X } from "./icons";
-import { cx, Spinner } from "./primitives";
+import { cx, Pill, Spinner } from "./primitives";
 
 /** How far the cards behind the front one peek past its edge, and how much smaller each is. */
 const TOAST_PEEK = 6;
@@ -60,13 +60,16 @@ interface DragSession {
 
 function ToastCard({
   toast,
-  compactHeight,
+  height,
+  compact,
   fromTop,
   onDrag,
 }: {
   toast: Toast;
-  /** A card behind the front one at rest: drawn at the front card's height with its text hidden. */
-  compactHeight?: number;
+  /** Its drawn height, so a change animates: its own, or the front card's while compact. */
+  height?: number;
+  /** A card behind the front one at rest: its text is hidden. */
+  compact: boolean;
   /** Anchored at the top: it drops in from above. */
   fromTop: boolean;
   onDrag: (dragging: boolean) => void;
@@ -98,7 +101,7 @@ function ToastCard({
         return;
       }
       if (el) {
-        el.style.transition = `translate ${TOAST_DRAG_MS}ms var(--ease-snappy), opacity ${TOAST_DRAG_MS}ms var(--ease-snappy)`;
+        el.style.transition = `translate ${TOAST_DRAG_MS}ms var(--ease-snappy), opacity ${TOAST_DRAG_MS}ms var(--ease-snappy), height 220ms var(--ease-snappy)`;
         el.style.translate = "";
         el.style.opacity = "";
       }
@@ -191,7 +194,6 @@ function ToastCard({
     const timer = setTimeout(() => setSettled(false), TOAST_SETTLE_MS);
     return () => clearTimeout(timer);
   }, [spinning, toast.tone]);
-  const compact = compactHeight !== undefined;
   const edge = fromTop ? "-top" : "";
   const motion = toast.leaving ? (flung ? "" : `rc-toast-out${edge}`) : `rc-toast-in${edge}`;
   return (
@@ -204,9 +206,9 @@ function ToastCard({
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
       onLostPointerCapture={onLostPointerCapture}
-      style={compact ? { height: compactHeight } : undefined}
+      style={{ height }}
       className={cx(
-        "rc-toast group pointer-events-auto relative w-[340px] max-w-[calc(100vw-32px)] cursor-pointer touch-none overflow-hidden rounded-2xl text-callout select-none active:cursor-grabbing",
+        "rc-toast rc-toast-card pointer-events-auto relative w-[380px] max-w-[calc(100vw-32px)] cursor-pointer touch-none text-callout select-none active:cursor-grabbing",
         motion,
       )}
     >
@@ -214,12 +216,15 @@ function ToastCard({
         data-toast-body
         aria-hidden={compact || undefined}
         className={cx(
-          "flex items-center gap-2 py-2 pr-2 pl-4 transition-opacity duration-150 ease-out",
+          "flex items-center gap-3 py-2 pr-2 pl-4 transition-opacity duration-150 ease-out",
           compact && "opacity-0",
         )}
       >
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          <span className="flex size-3 shrink-0 items-center justify-center" data-toast-tone={toast.tone}>
+        <div className="flex min-w-0 flex-1 items-start gap-3 py-1">
+          <span
+            className="flex h-[1lh] w-3 shrink-0 items-center justify-center"
+            data-toast-tone={toast.tone}
+          >
             {spinning ? (
               <Spinner size={12} />
             ) : (
@@ -232,7 +237,7 @@ function ToastCard({
               />
             )}
           </span>
-          <p className="line-clamp-3 min-w-0 flex-1 py-1 text-fg">{toast.text}</p>
+          <p className="line-clamp-3 min-w-0 flex-1 text-fg">{toast.text}</p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {toast.action && <ToastActionButton toast={toast} compact={compact} />}
@@ -241,7 +246,7 @@ function ToastCard({
             aria-label="Dismiss"
             tabIndex={compact ? -1 : undefined}
             onClick={() => dismissToast(toast.id)}
-            className="-ml-1 flex size-6 w-0 items-center justify-center overflow-hidden rounded-full text-fg-faint opacity-0 transition-[width,margin,opacity] duration-150 ease-out group-hover:ml-0 group-hover:w-6 group-hover:opacity-100 hover:bg-fill hover:text-fg focus-visible:ml-0 focus-visible:w-6 focus-visible:opacity-100 active:bg-fill-strong"
+            className="flex size-7 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg active:bg-fill-strong"
           >
             <X size={12} />
           </button>
@@ -263,17 +268,16 @@ function ToastActionButton({ toast, compact }: { toast: Toast; compact: boolean 
   const action = toast.action;
   if (!action) return null;
   return (
-    <button
-      type="button"
+    <Pill
+      size="sm"
       tabIndex={compact ? -1 : undefined}
       onClick={() => {
         action.run();
         dismissToast(toast.id);
       }}
-      className="flex h-6 items-center rounded-full px-3 text-sub font-medium whitespace-nowrap text-fg ring-1 ring-border-strong ring-inset hover:bg-fill active:bg-fill-strong"
     >
       {action.label}
-    </button>
+    </Pill>
   );
 }
 
@@ -375,7 +379,7 @@ export function Toaster({ children }: { children?: ReactNode }) {
   return (
     <div
       className={cx(
-        "pointer-events-none fixed z-50 flex w-[340px] max-w-[calc(100vw-32px)] gap-2",
+        "pointer-events-none fixed z-50 flex w-[380px] max-w-[calc(100vw-32px)] gap-2",
         fromTop ? "flex-col" : "flex-col-reverse",
       )}
       style={toastAnchorStyle(position)}
@@ -428,7 +432,8 @@ export function Toaster({ children }: { children?: ReactNode }) {
                 <ToastCard
                   toast={toast}
                   fromTop={fromTop}
-                  compactHeight={!expanded && index > 0 ? heights[toasts[0]?.id ?? ""] : undefined}
+                  compact={!expanded && index > 0}
+                  height={heights[(expanded ? toast.id : toasts[0]?.id) ?? ""]}
                   onDrag={setDragging}
                 />
               </ToastSlot>

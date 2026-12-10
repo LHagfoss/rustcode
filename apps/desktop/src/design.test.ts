@@ -396,7 +396,9 @@ describe("design system", () => {
       "@utility elevated {",
     ])
       expect(block(css.indexOf(surface)), surface).toContain("@apply glass-filter;");
-    expect(css).toContain(".rc-toast {\n  background: var(--rc-glass-bg);\n  @apply glass-filter;");
+    expect(css).toContain(
+      ".rc-composer-card,\n.rc-toast,\n.rc-composer {\n  background: var(--rc-composer-bg,",
+    );
     // A `backdrop-filter` under an element that fades or slides samples an empty group, so the blur
     // drops for the length of the motion and snaps back at its end (#3299). Nothing that draws the
     // glass carries an animation, and the overview's keyframes animate only what a card can afford.

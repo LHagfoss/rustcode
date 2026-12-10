@@ -78,7 +78,7 @@ function Card({ whatsNew, leaving }: { whatsNew: WhatsNew; leaving: boolean }) {
         closeWhatsNew();
       }}
       className={cx(
-        "rc-toast pointer-events-auto relative flex w-full flex-col overflow-hidden rounded-2xl",
+        "rc-toast pointer-events-auto relative flex w-full flex-col",
         leaving ? `rc-toast-out${edge}` : `rc-toast-in${edge}`,
         expanded && "max-h-[min(560px,calc(100vh-104px))]",
       )}

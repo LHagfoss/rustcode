@@ -777,12 +777,11 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   Pickers, long command names and destructive actions stay as ordinary rows.
   **Popover:** `popoverSurface` (`elevated p-3`).
 - **Dialog:** `elevated rounded-xl p-5` over a `bg-bg/60` scrim.
-- **Toast:** `.rc-toast rounded-2xl` (the composer's surface, edge and glass with a soft lift),
-  340px wide, `py-2 pl-4 pr-2 text-callout`: a 6px tone dot (info `bg-fg-muted`, success
+- **Toast:** `.rc-toast` (the composer's surface, edge, corner and glass with a soft lift),
+  380px wide, `py-2 pl-4 pr-2 text-callout`: a 6px tone dot (info `bg-fg-muted`, success
   `bg-success`, error `bg-danger`, a spinner while it has progress), the text in `text-fg` (up to 3
-  lines), at most one action as an outlined pill (`h-6 rounded-full ring-1 ring-border-strong
-  text-sub`, label only), and a close button that is collapsed until the card is hovered or the
-  button focused. The card is as tall as its text. Progress is a 2px accent bar along its foot.
+  lines), at most one action as a small `Pill` (label only), and
+  a close button that is always there, so hovering never rewraps the text. The card is as tall as its text. Progress is a 2px accent bar along its foot.
   `Toaster` shows at most three (`state/toasts.ts` enforces the queue), newest in front: at rest
   only the front card is fully shown, the others taking its height with their text hidden and
   peeking 6px past it, and hovering or focusing the stack fans them out 8px apart, away from the
