@@ -44,6 +44,7 @@ import {
   ExternalLink,
   Eye,
   FileDiff,
+  Gauge,
   Settings as Gear,
   GitBranch,
   Hand,
@@ -60,7 +61,7 @@ import {
   SunMoon,
   Zap,
 } from "./icons";
-import { Bug, Columns3, CornerDownLeft, Gauge, Moon, Sun } from "./iconsExtra";
+import { Bug, Columns3, CornerDownLeft, Moon, Sun } from "./iconsExtra";
 import { LayoutGroup, MotionRoot, SPRING_POINTER, SpringHighlight } from "./motion";
 import {
   matches,

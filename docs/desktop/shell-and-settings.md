@@ -439,8 +439,8 @@ Part of [docs/desktop.md](../desktop.md).
   at the top off (⌘K) the list is what it was: Pinned and Threads lead, and
   Working folds into the shelf at the foot beside Snoozed and Settled.
   Settled holds the threads marked Settled and threads untouched for three
-  days unless they wait for review (`idleSettled`), folded by default, 5 at a
-  time then *Show 25 more*. A thread that works, waits or needs you stays in
+  days unless they wait for review (`idleSettled`), folded by default, 10 at
+  first then *Show 25 more*; a folded shelf still draws the open thread's row. A thread that works, waits or needs you stays in
   the list and says so in its row, unless it is Snoozed: a sleeping thread
   keeps its place in the Snoozed shelf while its turn runs, while it waits on an
   approval or a question, and after it finishes, and none of that marks it
@@ -487,11 +487,10 @@ Part of [docs/desktop.md](../desktop.md).
   parent. Finished delegates stay accessible from search and the parent's
   delegate history. Opening one shows its nested row while it is selected.
   The parent's agent stack shows delegates still working or waiting on you.
-  The title row carries Hide sidebar and Settings beside it, clear of the traffic lights
-  and in the same place with the sidebar hidden (docs/design.md › Title row); it used to sit over Add project and New
-  thread buttons and above a foot row of Settings, Pull requests and Usage, all
-  gone so the thread list takes the rest of the column; the header's cluster
-  holds Show sidebar and Settings while the sidebar is hidden, where the title row's pair stood. The sidebar's search field
+  The title row carries Hide sidebar, clear of the traffic lights. The foot row
+  holds Settings, Pull requests and Usage as icons, and Back while Settings is
+  open (docs/design.md › Title row). While the sidebar is hidden, the header's
+  cluster holds Show sidebar and Settings. The sidebar's search field
   narrows the list in place; ⌘K finds threads too (by title, project, branch, pull
   request and what was said) and holds those five as New thread, Add project
   folder, Open Settings, Open Git and Open Usage, with their shortcuts, and

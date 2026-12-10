@@ -42,6 +42,7 @@ import {
   Clock,
   FolderOpen,
   FolderPlus,
+  Gauge,
   GitPullRequest,
   Globe,
   Layers,
@@ -52,7 +53,7 @@ import {
   Search,
   Smartphone,
 } from "./icons";
-import { Archive, BarChart3, Filter, Gauge } from "./iconsExtra";
+import { Archive, BarChart3, Filter } from "./iconsExtra";
 
 export interface PaletteAction {
   id: string;

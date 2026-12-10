@@ -20,8 +20,8 @@ import {
   weeksOfHistory,
 } from "../state/widgets";
 import { HarnessIcon } from "./HarnessIcon";
-import { Bot, Layers, X } from "./icons";
-import { Activity, CalendarDays, Flame, Gauge, Sun } from "./iconsExtra";
+import { Bot, Gauge, Layers, X } from "./icons";
+import { Activity, CalendarDays, Flame, Sun } from "./iconsExtra";
 import { ModelIcon } from "./ModelIcon";
 import { AnimatePresence, m, SPRING_MORPH, SpringHighlight } from "./motion";
 import { cx, Tooltip } from "./primitives";

@@ -794,15 +794,15 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   stays an error card over the composer. No banners.
 - **Title row:** the window's title row is one row (48px on macOS, 36px elsewhere) with no brand in it:
   the traffic lights (`trafficLightPosition` x 27, y 34, centred on the row) and the
-  sidebar's toggle with **Settings** beside it (the same two buttons, in the same place, whether the sidebar is open or hidden; Settings shows a small amber dot while a paired machine is not connected); on macOS the sidebar's row sits 8px down, the main panel's top margin, so it shares the main column's header's
+  sidebar's toggle. **Settings** is the gear at the sidebar's foot, with Pull requests and Usage beside it as T3 Code has them (`ui/SidebarFooter.tsx`), and one Back row while Settings is open; the gear joins the toggle while the sidebar is hidden, and shows a small amber dot while a paired machine is not connected. On macOS the sidebar's row sits 8px down, the main panel's top margin, so it shares the main column's header's
   height and line (`ui/Titlebar.tsx`). The app's name and version live in
   Settings › About.
 - **Sidebar sections:** one Threads list, always open, under Pinned when
   anything is pinned, then the Snoozed and Settled shelves at the foot, each a one-line header with
   its count and a chevron that folds it. Pinned and Threads carry no heading. Every shelf folds on its own and the choice is kept per shelf
   (`rustcode.sidebar.<shelf>Open`; Snoozed and Settled shut by default); a shut
-  shelf still shows its count and the dot for a thread that needs you or
-  works. Threads leads with the threads whose turn runs and the threads
+  shelf still shows its count, the dot for a thread that needs you or
+  works, and the open thread's own row. A shelf opens and shuts at once, with no unfold. Threads leads with the threads whose turn runs and the threads
   waiting on work they handed out, the one the user last sent work to first,
   then the threads that have an approval or a question open, longest wait
   first, and then the rest, the one that last came back to the user first with

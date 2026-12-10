@@ -73,6 +73,7 @@ import { ActivitySkeleton, RowsSkeleton, SpendSkeleton, useThreadsListing } from
 import {
   CircleCheck,
   FileText,
+  Gauge,
   GitMerge,
   GitPullRequest,
   GitPullRequestArrow,
@@ -80,7 +81,7 @@ import {
   GitPullRequestDraft,
   Hand,
 } from "./icons";
-import { Activity, Flame, Gauge, History, Play } from "./iconsExtra";
+import { Activity, Flame, History, Play } from "./iconsExtra";
 import { cx, Pill, Tooltip } from "./primitives";
 import { RollingNumber } from "./RollingNumber";
 import { TrendPill } from "./StatisticsCharts";
