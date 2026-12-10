@@ -588,7 +588,7 @@ export function CommandPalette() {
                             data-disabled={disabled ? "true" : undefined}
                             onSelect={() => choose(r)}
                             className={cx(
-                              "relative flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left outline-none",
+                              "relative flex w-full cursor-pointer items-center gap-3 rounded-md px-3 text-left outline-none",
                               r.kind === "thread" ? "min-h-[48px] py-2" : "min-h-[36px] py-1.5",
                               disabled && "cursor-default opacity-45",
                             )}
@@ -597,7 +597,7 @@ export function CommandPalette() {
                               <SpringHighlight
                                 layoutId="palette-active-row"
                                 transition={SPRING_POINTER}
-                                className="rounded-lg bg-fill"
+                                className="rounded-md bg-fill"
                               />
                             )}
                             {r.kind === "thread" ? (

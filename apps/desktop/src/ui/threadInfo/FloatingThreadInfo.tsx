@@ -168,7 +168,7 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
         setPanel(null);
       }}
       style={{ top: HEADER_HEIGHT + 8 }}
-      className="elevated rc-tab-in absolute right-3 z-10 flex max-h-[calc(100%-64px)] w-[244px] flex-col gap-1.5 overflow-y-auto rounded-2xl p-2 outline-none transition-transform duration-150 ease-out [.rc-chat-column:has([aria-label='Find_in_thread'])_&]:translate-y-11"
+      className="elevated rc-tab-in absolute right-3 z-10 flex max-h-[calc(100%-64px)] w-[244px] flex-col gap-1.5 overflow-y-auto rounded-menu p-2 outline-none transition-transform duration-150 ease-out [.rc-chat-column:has([aria-label='Find_in_thread'])_&]:translate-y-11"
     >
       <div className="flex items-center justify-between gap-2 px-1.5 pt-0.5">
         <span className="flex min-w-0 items-center gap-1.5 text-caption text-fg-muted">
@@ -182,7 +182,7 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
               aria-label="Dock full panel"
               data-floating-thread-info-expand
               onClick={dockDetails}
-              className="inline-flex size-6 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong"
+              className="inline-flex size-6 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong"
             >
               <Maximize2 size={13} />
             </button>
@@ -193,7 +193,7 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
               aria-label="Hide thread info"
               data-floating-thread-info-close
               onClick={() => setPanel(null)}
-              className="inline-flex size-6 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong"
+              className="inline-flex size-6 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong"
             >
               <X size={13} />
             </button>

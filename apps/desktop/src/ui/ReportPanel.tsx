@@ -54,7 +54,7 @@ export function ReportPanel({ text }: { text: string }) {
           type="button"
           aria-label="Close"
           onClick={closeReport}
-          className="flex size-[22px] items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg"
+          className="flex size-[22px] items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
         >
           <X size={13} />
         </button>

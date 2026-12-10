@@ -709,7 +709,7 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
           aria-label="Model"
           onPointerEnter={() => void loadModelPickerBody()}
           onFocus={() => void loadModelPickerBody()}
-          className="flex h-7 min-w-0 items-center gap-1.5 rounded-sm px-2 font-medium text-callout text-fg/80 hover:bg-fill hover:text-fg data-[state=open]:text-fg data-[state=open]:bg-fill-strong"
+          className="flex h-8 min-w-0 items-center gap-1.5 rounded-full px-3 font-medium text-callout text-fg/80 hover:bg-fill hover:text-fg data-[state=open]:text-fg data-[state=open]:bg-fill-strong"
         >
           <HarnessIcon id={harness?.id ?? "rustcode"} name={harness?.name} size={16} />
           <span className="flex h-[1lh] min-w-0 flex-wrap items-start gap-x-1.5 overflow-hidden">

@@ -363,7 +363,7 @@ export function MicrophoneNotice({ dictation }: { dictation: Dictation }) {
           type="button"
           aria-label="Dismiss the microphone notice"
           onClick={dictation.dismissBlocked}
-          className="flex size-6 shrink-0 items-center justify-center rounded-sm text-fg-faint hover:bg-fill hover:text-fg"
+          className="flex size-6 shrink-0 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg"
         >
           <X size={12} strokeWidth={2.25} />
         </button>
@@ -386,7 +386,7 @@ export function DictationButton({ dictation }: { dictation: Dictation }) {
             type="button"
             aria-label="Discard the recording"
             onClick={dictation.discard}
-            className="flex size-7 items-center justify-center rounded-sm text-fg-faint hover:bg-fill hover:text-fg"
+            className="flex size-7 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg"
           >
             <X size={12} strokeWidth={2.25} />
           </button>
@@ -434,7 +434,7 @@ export function DictationButton({ dictation }: { dictation: Dictation }) {
           if (hold && (e.key === " " || e.key === "Enter")) dictation.release();
         }}
         className={cx(
-          "flex size-7 items-center justify-center rounded-sm text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-60",
+          "flex size-8 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-60",
         )}
       >
         {transcribing ? <Loader2 size={13} className="animate-spin" /> : <Mic size={14} />}

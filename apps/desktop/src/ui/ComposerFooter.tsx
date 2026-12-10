@@ -52,7 +52,7 @@ import {
   WifiOff,
 } from "./icons";
 import { ProjectPicker, useMoveBlockedReason } from "./ProjectPicker";
-import { cx, MenuQuickActions, noTextHelpers, Pill, Tooltip } from "./primitives";
+import { cx, MenuShortcut, menuSeparator, noTextHelpers, Pill, Tooltip } from "./primitives";
 
 /**
  * The thread waits to go on by itself: its plan's limit resetting, a provider that
@@ -117,7 +117,7 @@ export function WorktreeToggle({ draft, compact }: { draft: string; compact?: bo
           disabled={!!missing}
           onClick={() => setNewWorktree({ on: !wt.on, branch: suggested, edited: false })}
           className={cx(
-            "flex h-7 shrink-0 items-center gap-1.5 rounded-sm px-2 text-callout disabled:opacity-40",
+            "flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2 text-callout disabled:opacity-40",
             wt.on
               ? "bg-fill-strong text-fg"
               : "text-fg-muted enabled:hover:bg-fill enabled:hover:text-fg enabled:active:bg-fill-strong",
@@ -190,7 +190,7 @@ export function FolderMenu({ thread, cwd, host }: { thread?: ThreadState; cwd: s
 // not `shrink-0`: a long folder name gives way to the controls to its right (see FolderMenu).
 // Its height is the footer's one height at every width, so the air around it stays even.
 export const footerButton =
-  "flex h-7 items-center gap-1.5 whitespace-nowrap rounded-sm px-2 text-callout text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong";
+  "flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-callout text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong";
 
 const PERMISSION_ICON: Record<PermissionMode, typeof Shield> = {
   ask: Shield,
@@ -274,7 +274,7 @@ export function PermissionMenu({
             </CardMenuItem>
           );
         })}
-        <div role="separator" className="mx-1.5 my-1 h-px shrink-0 bg-border" />
+        <div role="separator" className={menuSeparator} />
         {own && (
           <CardMenuItem role="menuitem" onSelect={() => setPermissionMode(threadId, null)}>
             <span className="text-body text-fg">Use default</span>
@@ -322,47 +322,55 @@ export function PlusMenu({
       label="Attach and more"
       tooltip="Attach and more"
       onKeyDown={menuKeys}
-      className="w-[280px]"
+      className="w-[240px]"
       trigger={
         <button
           type="button"
           aria-label="Attach and more"
-          className="flex size-7 shrink-0 items-center justify-center rounded-sm text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong data-[state=open]:bg-fill data-[state=open]:text-fg"
+          className="flex size-8 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong data-[state=open]:bg-fill data-[state=open]:text-fg"
         >
           <Paperclip size={16} />
         </button>
       }
     >
-      <MenuQuickActions
-        Item={CardMenuItem}
-        actions={[
-          { label: "Attach", description: attachLabel, icon: <Paperclip />, onSelect: onAttach },
-          {
-            label: "Send later",
-            description: sendLaterDisabled ? `Send later: ${sendLaterTip}` : "Send later…",
-            icon: <Clock />,
-            onSelect: onSendLater,
-            disabled: sendLaterDisabled,
-          },
-          {
-            label: "New thread",
-            description: `New Thread · ${formatBinding("mod+n")}`,
-            icon: <SquarePen />,
-            onSelect: () => startNewThread(),
-          },
-          {
-            label: "In folder",
-            description: "New Thread in Folder…",
-            icon: <Folder />,
-            onSelect: () =>
-              void pickFolder(cwd).then((p) => {
-                if (!p) return;
-                setProjectCwd(p);
-                startNewThread(p);
-              }),
-          },
-        ]}
-      />
+      <div role="group" aria-label="Message">
+        <CardMenuItem onSelect={onAttach}>
+          <Paperclip className="text-fg-muted" />
+          <span className="truncate">{attachLabel}</span>
+        </CardMenuItem>
+        <Tooltip label={sendLaterDisabled ? sendLaterTip : undefined} side="right">
+          <span className="block">
+            <CardMenuItem
+              onSelect={onSendLater}
+              disabled={sendLaterDisabled}
+              aria-label={sendLaterDisabled ? `Send Later: ${sendLaterTip}` : "Send Later…"}
+            >
+              <Clock className="text-fg-muted" />
+              <span className="truncate">Send Later…</span>
+            </CardMenuItem>
+          </span>
+        </Tooltip>
+      </div>
+      <div role="separator" className={menuSeparator} />
+      <div role="group" aria-label="New thread">
+        <CardMenuItem onSelect={() => startNewThread()}>
+          <SquarePen className="text-fg-muted" />
+          <span className="truncate">New Thread</span>
+          <MenuShortcut>{formatBinding("mod+n")}</MenuShortcut>
+        </CardMenuItem>
+        <CardMenuItem
+          onSelect={() =>
+            void pickFolder(cwd).then((p) => {
+              if (!p) return;
+              setProjectCwd(p);
+              startNewThread(p);
+            })
+          }
+        >
+          <Folder className="text-fg-muted" />
+          <span className="truncate">New Thread in Folder…</span>
+        </CardMenuItem>
+      </div>
     </CardPopover>
   );
 }

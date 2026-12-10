@@ -27,7 +27,7 @@ test("opens the attach menu with files and new-thread actions", async ({ page })
   await page.getByRole("button", { name: "Attach and more" }).click();
   const menu = page.getByRole("menu", { name: "Attach and more" });
   await expect(menu.getByRole("menuitem", { name: /^Attach Files or Images/ })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: /^Send later/ })).toBeDisabled();
+  await expect(menu.getByRole("menuitem", { name: /^Send Later: ./ })).toBeDisabled();
 
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);

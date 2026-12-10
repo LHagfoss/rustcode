@@ -182,7 +182,7 @@ function Header({
                 <button
                   type="button"
                   aria-label={`Project: ${project}`}
-                  className="flex h-7 min-w-0 max-w-[min(35%,220px)] items-center gap-2 rounded-sm px-2 text-body text-fg-muted hover:bg-fill-subtle hover:text-fg data-[state=open]:bg-fill-subtle data-[state=open]:text-fg"
+                  className="flex h-7 min-w-0 max-w-[min(35%,220px)] items-center gap-2 rounded-full px-2 text-body text-fg-muted hover:bg-fill-subtle hover:text-fg data-[state=open]:bg-fill-subtle data-[state=open]:text-fg"
                 >
                   <ProjectMark name={project} />
                   <span className="min-w-0 truncate">{project}</span>
@@ -557,7 +557,7 @@ function NewThreadHeading({
               <button
                 type="button"
                 onClick={() => void chooseFolder(false)}
-                className="-mx-1 inline-block max-w-full truncate rounded-md px-1 align-bottom text-fg hover:bg-fill"
+                className="-mx-1 inline-block max-w-full truncate rounded-full px-1 align-bottom text-fg hover:bg-fill"
               >
                 {projectName(project)}
                 <span className="sr-only"> (change folder)</span>

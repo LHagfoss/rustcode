@@ -32,7 +32,7 @@ export function PanelToggle() {
         aria-pressed={open}
         data-panel-toggle
         onClick={toggleRightPanel}
-        className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong"
+        className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong"
       >
         <PanelRight size={16} />
       </button>
