@@ -1467,6 +1467,7 @@ pub const TOOLS: &[Tool] = &[
     misc::FORGET_MEMORY,
     misc::LOCALHOST_PREVIEW,
     misc::SMART_UI_PREVIEW,
+    misc::HTML_RENDER,
     misc::SMART_UI_CHECK,
     misc::ASK_USER_QUESTION,
     misc::REQUEST_SECRET,

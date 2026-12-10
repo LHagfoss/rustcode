@@ -44,7 +44,8 @@ v12 app is never offered the v13 worktree pair, a v13 app is never told
 `fan_out` takes `standalone`.
 
 While the user has Smart UI on, the same environment carries
-`RUSTCODE_SMART_UI=1` and the server also lists **`smart_ui_check`**
+`RUSTCODE_SMART_UI=1` and the server also lists **`html_render`**, which shows
+a page inline in the thread (`docs/smart-ui.md`), and **`smart_ui_check`**
 (`smart_ui::CHECK_TOOL_NAME`): a static check of a `rustcode-ui v1` block — its
 size, a missing title, unclosed tags, an unbundled `rustcode-lib`, and what the
 page's sandbox refuses (network, storage, `vh`, system colours on a canvas),
@@ -149,7 +150,7 @@ On top of that, a harness other than Claude Code (which keeps MCP schemas out
 of its prompt until ToolSearch loads them) gets a deferred list
 (`RUSTCODE_DEFER_TOOLS=1`, from `harness::defers_mcp_tools`): only
 `list_threads`, `read_thread`, `thread_status`, `update_thread`,
-`request_secret`, `smart_ui_check` and `ask_user_question`, plus
+`request_secret`, `html_render`, `smart_ui_check` and `ask_user_question`, plus
 `tool_search` and `call_tool`. `tool_search` returns the whole entries of up to
 five matching tools, and `call_tool {name, arguments}` runs one through the
 usual call path, so a harness that never refreshes its tool list can still

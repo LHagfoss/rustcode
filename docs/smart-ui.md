@@ -21,10 +21,31 @@ and agents write little CSS. Native `rustcode-viz` widgets
 UI is off or the client has none; a block already written keeps rendering
 either way.
 
+## The `html_render` tool
+
+An agent shows a page the way T3 Code's does: it calls `html_render` on the
+`rustcode` MCP server with a `title` and the whole page as `html`. The desktop
+app draws the page where the call's row would be
+(`apps/desktop/src/smartui/htmlRender.ts`, `ui/HtmlRenderRow.tsx`), outside the
+turn's fold and above the final reply, in the same sandbox as a fenced block.
+Nothing has to be written in the reply, so a mistyped fence cannot show the
+source instead.
+
+- The page travels as the call's own arguments, so a thread replayed from
+  history draws it again. The server only refuses an empty page, one over
+  512 KB, or one with a viewport height unit (`vh` and the like).
+- It is listed while Smart UI is on, also in the deferred list, and marked
+  `anthropic/alwaysLoad` so Claude Code needs no ToolSearch for it. A Claude
+  Code thread runs it without asking (`allowedTools`): it only shows a page.
+- `rc tools call` does not offer it: a shell command is not a call the app can
+  draw.
+- The built-in harness, and any thread without the MCP server, writes the
+  fence below. The TUI and the phone show the call as an ordinary row.
+
 ## Format
 
-A fenced block whose info string is exactly `rustcode-ui v1`, holding one
-self-contained HTML fragment:
+A fenced block whose info string is `rustcode-ui v1` (the `v1` may be left
+off), holding one self-contained HTML fragment:
 
 ````markdown
 ```rustcode-ui v1
@@ -474,7 +495,7 @@ all. It reports:
 
 It does **not** run the page: no script errors, no fitted height, no
 screenshot. It is a lint for the mistakes agents actually make, and the
-instructions tell the harness to run it before writing the fence.
+tool tells the harness to run it before writing a fence.
 
 ## Runtime and lifecycle
 

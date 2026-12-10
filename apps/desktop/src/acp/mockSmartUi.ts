@@ -510,3 +510,16 @@ export const catalogReply = (prompt: string): string[] | undefined =>
             : /\bcatalog\b/i.test(prompt)
               ? MOCK_CATALOG
               : undefined;
+
+/** A page shown through the `html_render` tool: a full document with a layout of its own. */
+export const MOCK_HTML_RENDER = `<!doctype html><html><head><title>New issues</title><style>
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+.card p { margin: 6px 0 12px; color: var(--muted-foreground); font-size: 13px; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; }
+button { width: 100%; }
+</style></head><body><div class="grid">
+<div class="card"><b><span class="dot" style="background:var(--destructive)"></span>Edit refusals</b><p>Agent edits are refused after the label change deploys</p><button data-rc-send="Fix edit refusals">Fix this first</button></div>
+<div class="card"><b><span class="dot" style="background:var(--warning)"></span>File access</b><p>An agent can show the owner's personal files</p><button data-rc-send="Fix file access">Fix</button></div>
+<div class="card"><b><span class="dot" style="background:var(--success)"></span>Message order</b><p>Queued chat messages send in order again</p><button data-rc-send="Verify message order">Verify</button></div>
+</div></body></html>`;

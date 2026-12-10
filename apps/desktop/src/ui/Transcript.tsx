@@ -19,6 +19,7 @@ import { observeSize } from "../lib/resize";
 import { flyInFromComposer, takesFlight } from "../lib/sendFlight";
 import { hasTimeline } from "../lib/trace";
 import { useSettledState } from "../lib/useSettledState";
+import { htmlRenderOf } from "../smartui/htmlRender";
 import { checkpointsByMessage } from "../state/attempts";
 import { type Branch, branchesOf } from "../state/branches";
 import {
@@ -80,6 +81,7 @@ import { BranchRow } from "./Branches";
 import { ChatRecapCard } from "./ChatRecap";
 import { StatusReplyRow } from "./DelegateStatus";
 import { EarlierAttempts } from "./EarlierAttempts";
+import { HtmlRenderRow } from "./HtmlRenderRow";
 import { ChevronDown, ChevronUp, RotateCw, Search, X } from "./icons";
 import { ArrowDown } from "./iconsExtra";
 import { PlanCard } from "./PlanCard";
@@ -1301,6 +1303,8 @@ export function Transcript({
                         steps={subagentSteps.get(item.id) ?? NO_STEPS}
                         threadId={thread.id}
                       />
+                    ) : item && htmlRenderOf(item) !== undefined ? (
+                      <HtmlRenderRow source={htmlRenderOf(item) ?? ""} threadId={thread.id} />
                     ) : item?.kind === "tool" ? (
                       <ToolRow item={item} cwd={thread.cwd} threadId={thread.id} />
                     ) : item?.kind === "notice" ? (

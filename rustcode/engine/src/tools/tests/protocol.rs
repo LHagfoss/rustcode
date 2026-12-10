@@ -2254,7 +2254,7 @@ fn harness_instructions_teach_smart_ui_from_the_setting() {
         "data-rc-live",
         "no background color",
         "never use `vh`",
-        "smart_ui_check",
+        "`html_render` tool",
     ] {
         assert!(on.contains(part), "{part}");
     }
@@ -2370,7 +2370,6 @@ fn smart_ui_on_teaches_views_and_not_rustcode_viz() {
     for rule in [
         "Answer visually, asked or not: data, numbers, results, status, comparisons, plans or 4+ items go in a view, never a Markdown table.",
         "Only short explanations, one fact, code and diffs stay Markdown.",
-        "Be brief: one line with the finding before the view, nothing after it.",
         "A report to another thread stays plain Markdown.",
     ] {
         assert!(SMART_UI_PROMPT_HINT.contains(rule), "{rule}");

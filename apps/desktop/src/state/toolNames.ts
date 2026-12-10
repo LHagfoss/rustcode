@@ -260,6 +260,8 @@ function rustcodeUtilityLabel(
   switch (tool) {
     case "smart_ui_check":
       return { title: "Checked Smart UI" };
+    case "html_render":
+      return { title: "Rendered a page", summary: text(args.title) || undefined };
     case "query_data":
       return { title: "Queried data" };
     case "read_activity":
