@@ -98,19 +98,19 @@ test("keeps a thread when the Trash question is dismissed", async ({ page }) => 
 });
 
 test("marks a thread for review", async ({ page }) => {
-  await rowAction(page, "Draft the release notes", "Mark for Review", "More");
+  await rowAction(page, "Bump the bun lockfile", "Mark for Review", "More");
 
   await expect(
-    sidebar(page).getByRole("button", { name: /^Draft the release notes, It waits for your review/ }),
+    sidebar(page).getByRole("button", { name: /^Bump the bun lockfile, It waits for your review/ }),
   ).toBeVisible();
 });
 
 test("marks a thread unread", async ({ page }) => {
-  await rowAction(page, "Fix the flaky CI job", "Mark Unread");
+  await rowAction(page, "Bump the bun lockfile", "Mark Unread");
 
   await expect(
     sidebar(page).getByRole("button", {
-      name: /^Fix the flaky CI job, It finished while you were elsewhere/,
+      name: /^Bump the bun lockfile, It finished while you were elsewhere/,
     }),
   ).toBeVisible();
 });
