@@ -98,8 +98,6 @@ export function branchRows(
   childrenOf: (id: string) => readonly SessionSummary[],
   skip: ReadonlySet<string>,
   max: number,
-  children?: ReadonlyMap<string, ChildInfo>,
-  selectedId?: string | null,
 ): { rows: BranchRow[]; more: number } {
   const all: BranchRow[] = [];
   const seen = new Set<string>([rootId]);
@@ -107,9 +105,7 @@ export function branchRows(
     for (const child of childrenOf(id)) {
       if (seen.has(child.id)) continue;
       seen.add(child.id);
-      const finishedDelegate =
-        child.id !== selectedId && !isBranch(child) && children?.get(child.id)?.state === "finished";
-      if (!skip.has(child.id) && !finishedDelegate) {
+      if (!skip.has(child.id)) {
         all.push({ session: child, depth });
         walk(child.id, Math.min(depth + 1, MAX_BRANCH_DEPTH));
       } else {
@@ -126,6 +122,43 @@ export function branchRows(
       .slice(0, max),
   );
   return { rows: all.filter((row) => newest.has(row.session.id)), more: all.length - max };
+}
+
+/** The nested delegates whose work is over: the sidebar lists them in Settled, not under their parent. */
+export function settledDelegates(
+  ownerOf: ReadonlyMap<string, string>,
+  byId: ReadonlyMap<string, SessionSummary>,
+  children: ReadonlyMap<string, ChildInfo>,
+): ReadonlySet<string> {
+  const out = new Set<string>();
+  for (const id of ownerOf.keys()) {
+    const session = byId.get(id);
+    if (session && !isBranch(session) && children.get(id)?.state === "finished") out.add(id);
+  }
+  return out;
+}
+
+/**
+ * The thread each nested row hangs under once the settled delegates have left the tree: what a
+ * settled one started moves up to the nearest thread above it that is still there.
+ */
+export function ownersWithout(
+  ownerOf: ReadonlyMap<string, string>,
+  settled: ReadonlySet<string>,
+): ReadonlyMap<string, string> {
+  if (!settled.size) return ownerOf;
+  const out = new Map<string, string>();
+  for (const [id, owner] of ownerOf) {
+    if (settled.has(id)) continue;
+    const seen = new Set<string>();
+    let at: string | undefined = owner;
+    while (at !== undefined && settled.has(at) && !seen.has(at)) {
+      seen.add(at);
+      at = ownerOf.get(at);
+    }
+    if (at !== undefined && !settled.has(at) && at !== id) out.set(id, at);
+  }
+  return out;
 }
 
 /**

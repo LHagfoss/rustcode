@@ -9,7 +9,10 @@ import {
   isBranch,
   originLine,
   originOf,
+  ownersWithout,
+  settledDelegates,
 } from "./branches";
+import type { ChildInfo } from "./children";
 
 const session = (id: string, over: Partial<SessionSummary> = {}): SessionSummary => ({
   id,
@@ -117,23 +120,27 @@ describe("the branches drawn under a row", () => {
     ]);
   });
 
-  test("finished delegates hide unless selected, without hiding branches or active descendants", () => {
-    const done = delegate("done", "root");
-    const active = delegate("active", "done");
-    const chat = side("chat", "root");
-    const childrenOf = kids({ root: [done, chat], done: [active] });
-    const children = new Map([
-      [done.id, { id: done.id, state: "finished" as const }],
-      [active.id, { id: active.id, state: "working" as const }],
-      [chat.id, { id: chat.id, state: "finished" as const }],
+  test("finished delegates leave their parent, and what they started moves up", () => {
+    const [done, active, chat] = [delegate("done", "root"), delegate("active", "done"), side("chat", "done")];
+    const byId = new Map([done, active, chat].map((s) => [s.id, s]));
+    const owners = new Map([
+      ["done", "root"],
+      ["active", "done"],
+      ["chat", "done"],
     ]);
-    const visible = branchRows("root", childrenOf, new Set(), 2, children);
-    expect(visible.rows.map(({ session, depth }) => [session.id, depth])).toEqual([
-      ["active", 1],
-      ["chat", 1],
+    const states = new Map<string, ChildInfo>([
+      ["done", { id: "done", state: "finished" }],
+      ["active", { id: "active", state: "working" }],
+      ["chat", { id: "chat", state: "finished" }],
     ]);
-    expect(visible.more).toBe(0);
-    expect(branchRows("root", childrenOf, new Set(), 3, children, done.id).rows[0]?.session).toBe(done);
+    const settled = settledDelegates(owners, byId, states);
+    expect([...settled]).toEqual(["done"]);
+    expect([...ownersWithout(owners, settled)]).toEqual([
+      ["active", "root"],
+      ["chat", "root"],
+    ]);
+    states.set("done", { id: "done", state: "working" });
+    expect(ownersWithout(owners, settledDelegates(owners, byId, states))).toBe(owners);
   });
 
   test("past the cap the newest stay and the rest are counted", () => {
