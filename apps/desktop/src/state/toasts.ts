@@ -47,7 +47,7 @@ export const TOAST_LIMIT = 3;
 export const TOAST_INFO_MS = 2500;
 export const TOAST_ERROR_MS = 5000;
 /** Exit animation of a toast (docs/design.md, Motion). */
-export const TOAST_EXIT_MS = 120;
+export const TOAST_EXIT_MS = 140;
 
 export function toastTtl(tone: ToastTone): number {
   return tone === "error" ? TOAST_ERROR_MS : TOAST_INFO_MS;
