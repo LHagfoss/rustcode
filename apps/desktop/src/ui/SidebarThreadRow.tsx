@@ -10,7 +10,7 @@ import { type DelegateOrigin, originText } from "../state/delegateOrigin";
 import { hasPendingChange, useOutbox } from "../state/machineOutbox";
 import { machineName, useMachines } from "../state/machines";
 import type { PendingSetup } from "../state/setup";
-import { opensRowMenu, type RowVariant, rowRecedes, rowStatus } from "../state/sidebarRows";
+import { opensRowMenu, type RowStatus, type RowVariant, rowRecedes, rowStatus } from "../state/sidebarRows";
 import { snoozePresets, wakeLabel } from "../state/snooze";
 import type { AppState } from "../state/store";
 import {
@@ -61,6 +61,7 @@ import {
   RowButton,
   RowLayout,
   RowMachine,
+  RowStatusIcon,
   RowStatusLabel,
   renamePlace,
   rowActionRoom,
@@ -395,6 +396,17 @@ export const ThreadRow = memo(function ThreadRow({
         <span className="min-w-0 truncate">{worktree.branch}</span>
       </span>
     ) : undefined;
+  const harnessMark = (
+    <span
+      role="img"
+      aria-label={[harnessName, model].filter(Boolean).join(" · ") || "RustCode"}
+      className="flex shrink-0 opacity-70"
+    >
+      <HarnessIcon id={session.harness || "rustcode"} name={harness?.name} size={14} />
+    </span>
+  );
+  const inProject = variant === "folder";
+  const shownChip = wake ? undefined : chip;
   const end = (
     <span className="flex shrink-0 items-center gap-1.5 text-fg-muted text-sub">
       {delegates && (
@@ -404,13 +416,7 @@ export const ThreadRow = memo(function ThreadRow({
         </span>
       )}
       {pull && <PullMark pull={pull} />}
-      <span
-        role="img"
-        aria-label={[harnessName, model].filter(Boolean).join(" · ") || "RustCode"}
-        className="flex shrink-0 opacity-70"
-      >
-        <HarnessIcon id={session.harness || "rustcode"} name={harness?.name} size={14} />
-      </span>
+      {!inProject && harnessMark}
     </span>
   );
   const rowState = wake ? (
@@ -418,8 +424,13 @@ export const ThreadRow = memo(function ThreadRow({
       <AlarmClock size={12} className="shrink-0" />
       {wakeLabel(wake, now)}
     </span>
-  ) : chip ? (
-    <RowStatusLabel status={chip} startedAt={startedAt} iconOnly={variant === "outline"} />
+  ) : shownChip ? (
+    <RowStatusLabel
+      status={shownChip}
+      startedAt={startedAt}
+      iconOnly={variant === "outline"}
+      wordOnly={inProject}
+    />
   ) : (
     <span>{shortAge(session.updatedAt, now)}</span>
   );
@@ -533,6 +544,7 @@ export const ThreadRow = memo(function ThreadRow({
                   compact={compact}
                   project={project}
                   dim={dim && !lit}
+                  lead={shownChip ? <RowStatusIcon status={shownChip} /> : harnessMark}
                   marks={marks}
                   title={
                     <span className={cx(titleTint, renaming && "invisible")}>
@@ -624,6 +636,9 @@ export const PendingRow = memo(function PendingRow({
 }) {
   const project = projectName(pending.worktree?.repo || pending.cwd);
   const failure = pending.failure;
+  const status: RowStatus = failure
+    ? { kind: "failed", label: "Failed" }
+    : { kind: "working", label: "Setting up" };
   return (
     <div className={cx("group relative [contain:layout_style]", SIDEBAR_ROW_RADIUS)} data-glide-row>
       <Tooltip label={failure ? `${pending.title} · ${failure.text}` : pending.title}>
@@ -644,15 +659,17 @@ export const PendingRow = memo(function PendingRow({
               title={
                 <span className={rowTitleTint({ recedes: !selected && !failure })}>{pending.title}</span>
               }
+              lead={<RowStatusIcon status={status} />}
               status={
                 failure ? (
                   <span className={cx(variant !== "outline" && "pr-6")}>
-                    <RowStatusLabel status={{ kind: "failed", label: "Failed" }} />
+                    <RowStatusLabel status={status} wordOnly={variant === "folder"} />
                   </span>
                 ) : (
                   <RowStatusLabel
-                    status={{ kind: "working", label: "Setting up" }}
+                    status={status}
                     startedAt={pending.startedAt}
+                    wordOnly={variant === "folder"}
                   />
                 )
               }
