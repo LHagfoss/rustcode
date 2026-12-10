@@ -44,7 +44,7 @@ test("a message sent after a crash runs on the restarted engine", async ({ page 
 test("the server cannot be restarted from the palette while a turn runs", async ({ page }) => {
   await send(page, "Restart during approval");
   await expect(page.locator("main").getByText(APPROVAL)).toBeVisible();
-  await page.getByRole("button", { name: "Search threads", exact: true }).click();
+  await page.keyboard.press("Meta+k");
   await page.getByLabel("Search threads and actions").fill("Restart server");
   const palette = page.getByRole("dialog");
   await expect(palette.getByText("A turn is running")).toBeVisible();
