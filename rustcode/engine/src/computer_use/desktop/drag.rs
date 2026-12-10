@@ -3,7 +3,7 @@
 //! belongs to the thread that started it, which ends it without asking again
 //! (a card would need the pointer the drag is using).
 
-use super::{App, DesktopSettings, Op, claim, identify, pid_of};
+use super::{App, DesktopSettings, Op, claim, identify, open, pid_of};
 use crate::computer_worker::drag::HELD_LIMIT;
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -26,6 +26,7 @@ impl Subject {
     pub fn claim(&self, session_id: &str) -> Result<(), String> {
         self.apps
             .iter()
+            .filter(|app| !app.key.starts_with(open::KEY_PREFIX))
             .try_for_each(|app| claim(session_id, &app.key, &app.name))
     }
 }
@@ -53,6 +54,9 @@ pub(super) async fn subject(
     settings: &DesktopSettings,
     cancel: &CancellationToken,
 ) -> Result<Option<Subject>, String> {
+    if let Op::Open(request) = op {
+        return open::subject(request).map(Some);
+    }
     if let Op::DragEnd { .. } = op {
         return Ok(Some(Subject {
             apps: owned(session_id)?,

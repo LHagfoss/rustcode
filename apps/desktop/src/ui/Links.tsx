@@ -236,7 +236,7 @@ export function GrantDialog() {
           aria-describedby={undefined}
           className="elevated fixed top-1/2 left-1/2 z-50 flex w-[min(460px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 p-5"
         >
-          <Dialog.Title className="font-semibold text-body">
+          <Dialog.Title className="font-semibold text-body wrap-anywhere">
             “{grant.callerTitle}” wants to {verb(grant)}
           </Dialog.Title>
           {!grant.onceOnly && <GrantWhy grant={grant} />}

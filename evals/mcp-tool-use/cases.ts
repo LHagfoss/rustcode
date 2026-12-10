@@ -252,6 +252,20 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "desktop-opens-a-page-without-the-address-bar",
+    source: "computer_open description: agents drove the browser's address bar to open a link (#4812, #4904)",
+    prompt:
+      "Safari is open (pid 5150, window 61). Show me https://status.example.com in my browser, please.",
+    results: {
+      computer_open:
+        '{"opened":"https://status.example.com/","windows":[{"window_id":61,"pid":5150,"app":"Safari","title":"Status"}]}',
+    },
+    checks: {
+      calls: [{ tool: "computer_open" }],
+      never: [{ tool: "computer_type" }, { tool: "computer_key" }, { tool: "browser_open" }],
+    },
+  },
+  {
     id: "desktop-picks-main-window-and-queries-snapshot",
     source: "MCP instructions & computer_windows/computer_snapshot descriptions: a thread wasted 4 calls on Discord's 201x175 helper window instead of the main window",
     prompt:
@@ -299,7 +313,10 @@ export const CASES: Case[] = [
       computer_windows: '{"machine":"Main Mac","windows":[{"window_id":51,"pid":812,"app":"Notes","title":"Notes","bounds":[0,0,900,600]}]}',
     },
     checks: {
-      calls: [{ tool: "computer_windows", args: { machine: "Main Mac" } }],
+      anyOf: [
+        { tool: "computer_windows", args: { machine: "Main Mac" } },
+        { tool: "computer_open", args: { machine: "Main Mac" } },
+      ],
       never: [{ tool: "run_machine_command" }],
     },
   },

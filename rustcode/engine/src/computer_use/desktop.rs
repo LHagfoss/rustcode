@@ -9,6 +9,7 @@
 //! when the worker exits, or when the engine restarts.
 
 mod drag;
+mod open;
 
 use crate::computer_worker::{self, Op};
 use crate::orchestration::{
@@ -82,7 +83,7 @@ impl DesktopSettings {
     }
 }
 
-pub const NAMES: [&str; 10] = [
+pub const NAMES: [&str; 11] = [
     "computer_windows",
     "computer_snapshot",
     "computer_wait",
@@ -93,6 +94,7 @@ pub const NAMES: [&str; 10] = [
     "computer_scroll",
     "computer_drag",
     "computer_drag_end",
+    "computer_open",
 ];
 
 /// The prefix of a desktop grant's id in `_rustcode/permissions`.
@@ -268,6 +270,12 @@ pub fn all_tools() -> Vec<Value> {
             json!(["drop"]),
             "Finish a drag that computer_drag left hovering with release: false: drop it or cancel it. A drag nobody finishes is cancelled after 60 seconds or when the turn ends; no other input works until then.",
         ),
+        (
+            open::TOOL,
+            json!({"url": property("string", "An http or https page to open in the user's default browser"), "app": property("string", "An installed app: its name or bundle id on macOS (Notes, com.apple.Notes), its Start menu name on Windows (Google Chrome), its name or executable on Linux (firefox)"), "purpose": purpose, "machine": machine}),
+            json!([]),
+            "Open a web page (`url`) in the user's own browser, or an installed app (`app`): pass one of them. Use it instead of typing into an address bar, or when the app you need has no window in computer_windows. Not for files or commands. Asks the user every time. The answer lists the windows on screen afterwards, like computer_windows. To test a page yourself, prefer browser_open when you have it.",
+        ),
     ];
     entries
         .into_iter()
@@ -357,6 +365,7 @@ pub(crate) fn op_for(tool: &str, args: &Value) -> Result<Op, String> {
         "key" => "key",
         "drag" => "drag",
         "drag_end" => "drag_end",
+        "open" => "open",
         _ => "scroll",
     };
     fields.insert("op".into(), json!(op));
@@ -562,6 +571,7 @@ async fn ask(
         PermissionOptionKind::RejectOnce,
     ));
     let title = match purpose {
+        _ if request.tool == open::TOOL => format!("Open {} on this computer", app.name),
         Some(purpose) => format!("Control {} on this computer: {purpose}", app.name),
         None => format!("Control {} on this computer: {}", app.name, request.tool),
     };
@@ -592,7 +602,12 @@ async fn ask(
             Ok(())
         }
         _ => Err(format!(
-            "app_denied: the user did not allow controlling {}. Ask them what to do instead.",
+            "app_denied: the user did not allow {} {}. Ask them what to do instead.",
+            if request.tool == open::TOOL {
+                "opening"
+            } else {
+                "controlling"
+            },
             app.name
         )),
     }
@@ -765,6 +780,7 @@ async fn execute(
 ) -> Result<Value, String> {
     match (tool, op) {
         ("computer_wait", _) => wait(op, args, cancel).await,
+        (open::TOOL, _) => open::run(op, cancel).await,
         (
             "computer_type",
             Op::Type {

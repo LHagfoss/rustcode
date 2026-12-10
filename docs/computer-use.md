@@ -124,9 +124,9 @@ uploads or downloads UI is provided.
 ## Desktop control
 
 Desktop control lets any harness see and use this computer's own apps with
-ten tools from the same `rustcode` MCP server: `computer_windows`,
+eleven tools from the same `rustcode` MCP server: `computer_windows`,
 `computer_snapshot`, `computer_wait`, `computer_screenshot`, `computer_click`, `computer_type`,
-`computer_key`, `computer_scroll`, `computer_drag` and `computer_drag_end`. It runs on **macOS 14 or later**,
+`computer_key`, `computer_scroll`, `computer_drag`, `computer_drag_end` and `computer_open`. It runs on **macOS 14 or later**,
 **Windows 10 or later**, **Linux on an X11 session** and, read-only for now,
 **Hyprland** on Wayland; other Wayland desktops follow
 ([ADR 0011](adr/0011-os-computer-use.md)).
@@ -335,6 +335,12 @@ machine asks for are not kept on the computer that took them.
    again. A cancel presses Escape and lets go back at the start. Until then
    other input is refused, and a drag nobody finishes is cancelled after 60
    seconds or when the turn ends. Not on Hyprland yet.
+8. `computer_open` opens an http(s) `url` in your default browser, or an
+   installed `app`, so an agent does not drive the address bar or the Dock.
+   Apps go by name or bundle id on macOS, Start menu name on Windows, and
+   name, id or executable on Linux (desktop entries your launcher shows). On
+   macOS it opens behind the app you are in. Files, commands and other kinds
+   of link are refused. The answer lists the windows on screen afterwards.
 
 Before each action the **agent's cursor**, a rounded arrow in RustCode's
 colour, glides to where it is about to act and stays there afterwards. It is
@@ -346,6 +352,8 @@ drawn by RustCode in a click-through window that screen captures leave out.
   **Allow once** or **Deny**. Listing windows does not ask.
 - Password managers (1Password, Bitwarden, LastPass, Dashlane, Passwords,
   Keychain Access) and System Settings ask on every action.
+- `computer_open` asks every time, naming the page or app; there is no
+  **for this thread** choice. Its record names the app but not the page.
 - `computer_type` refuses password fields: hand those to the user.
 - One thread drives an app at a time; another thread gets `app_busy` until
   the controlling thread's turn ends, or for two minutes after its last

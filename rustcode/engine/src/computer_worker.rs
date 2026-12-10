@@ -20,6 +20,7 @@ pub mod keys;
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+pub mod open;
 #[cfg(windows)]
 mod win;
 
@@ -173,6 +174,7 @@ pub enum Op {
     DragEnd {
         drop: bool,
     },
+    Open(open::OpenRequest),
 }
 
 impl Op {
@@ -193,7 +195,12 @@ impl Op {
     fn sends_input(&self) -> bool {
         matches!(
             self,
-            Op::Click { .. } | Op::Type { .. } | Op::Key { .. } | Op::Scroll { .. } | Op::Drag(_)
+            Op::Click { .. }
+                | Op::Type { .. }
+                | Op::Key { .. }
+                | Op::Scroll { .. }
+                | Op::Drag(_)
+                | Op::Open(_)
         )
     }
 }
