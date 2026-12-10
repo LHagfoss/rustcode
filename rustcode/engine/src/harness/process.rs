@@ -3,7 +3,7 @@
 //! debug log. Killing a harness kills its whole group, so tools it started
 //! go with it.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 use tokio::io::AsyncBufReadExt;
@@ -15,19 +15,31 @@ mod job;
 #[path = "orphans.rs"]
 pub(crate) mod orphans;
 
+/// Which harness a process group runs, and for which thread.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Owner {
+    pub(crate) harness: String,
+    pub(crate) thread: Option<String>,
+}
+
 /// Process groups of running harnesses, killed when the engine stops.
-fn live_groups() -> &'static Mutex<HashSet<i32>> {
-    static GROUPS: OnceLock<Mutex<HashSet<i32>>> = OnceLock::new();
+fn live_groups() -> &'static Mutex<HashMap<i32, Owner>> {
+    static GROUPS: OnceLock<Mutex<HashMap<i32, Owner>>> = OnceLock::new();
     GROUPS.get_or_init(Default::default)
 }
 
 /// The process ids of the harnesses this engine runs: each leads its own group.
 pub(crate) fn live_leaders() -> HashSet<u32> {
+    live_owners().into_keys().collect()
+}
+
+/// [`live_leaders`], each with what it runs.
+pub(crate) fn live_owners() -> HashMap<u32, Owner> {
     live_groups()
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .iter()
-        .filter_map(|group| u32::try_from(*group).ok())
+        .filter_map(|(group, owner)| Some((u32::try_from(*group).ok()?, owner.clone())))
         .collect()
 }
 
@@ -121,7 +133,7 @@ pub(crate) fn kill_all() {
             .lock()
             .unwrap_or_else(|error| error.into_inner()),
     );
-    for group in groups {
+    for group in groups.into_keys() {
         kill_group(group);
         forget_group(group);
     }
@@ -360,7 +372,13 @@ pub(crate) fn spawn_with(
         live_groups()
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .insert(group);
+            .insert(
+                group,
+                Owner {
+                    harness: harness_id.to_owned(),
+                    thread: thread.clone(),
+                },
+            );
         remember_group(group, harness_id, thread.as_deref());
     }
     Ok((

@@ -160,10 +160,23 @@ pub fn spawn(app: tauri::AppHandle) {
     let _ = app;
 }
 
+/// The app's memory in bytes, then that of the processes drawing its window.
+#[cfg(target_os = "macos")]
+pub fn footprints(app: &tauri::AppHandle) -> (u64, Option<u64>) {
+    let own = macos::sample(std::process::id() as i32).map_or(0, |sample| sample.footprint);
+    let window = macos::web_process_pid(app)
+        .into_iter()
+        .chain(macos::gpu_process_pid(app))
+        .filter_map(macos::sample)
+        .map(|sample| sample.footprint)
+        .reduce(u64::saturating_add);
+    (own, window)
+}
+
 #[cfg(target_os = "macos")]
 mod macos {
     use super::Sample;
-    use objc2::runtime::AnyObject;
+    use objc2::runtime::{AnyObject, Sel};
     use objc2::{msg_send, sel};
 
     /// `rusage_info_v0` from `<sys/resource.h>`.
@@ -200,6 +213,15 @@ mod macos {
     /// The main window's web process id (`_webProcessIdentifier`, which WebKit
     /// has had for years but does not document), read on the main thread.
     pub fn web_process_pid(app: &tauri::AppHandle) -> Option<i32> {
+        process_pid(app, sel!(_webProcessIdentifier))
+    }
+
+    /// The process WebKit draws the window's graphics in (`_gpuProcessIdentifier`).
+    pub fn gpu_process_pid(app: &tauri::AppHandle) -> Option<i32> {
+        process_pid(app, sel!(_gpuProcessIdentifier))
+    }
+
+    fn process_pid(app: &tauri::AppHandle, selector: Sel) -> Option<i32> {
         let window = crate::webview::primary_window(app)?;
         let (tx, rx) = std::sync::mpsc::channel();
         window
@@ -207,11 +229,16 @@ mod macos {
                 let view: *mut AnyObject = webview.inner().cast();
                 // SAFETY: a live WKWebView on the main thread; the selector is checked first.
                 let pid = unsafe {
-                    let known: bool = !view.is_null()
-                        && msg_send![view, respondsToSelector: sel!(_webProcessIdentifier)];
+                    let known: bool =
+                        !view.is_null() && msg_send![view, respondsToSelector: selector];
                     known.then(|| {
-                        let pid: i32 = msg_send![view, _webProcessIdentifier];
-                        pid
+                        if selector == sel!(_gpuProcessIdentifier) {
+                            let pid: i32 = msg_send![view, _gpuProcessIdentifier];
+                            pid
+                        } else {
+                            let pid: i32 = msg_send![view, _webProcessIdentifier];
+                            pid
+                        }
                     })
                 };
                 let _ = tx.send(pid);

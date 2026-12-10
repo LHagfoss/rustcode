@@ -342,6 +342,12 @@ live load: `hostName`, `uptimeSecs`, `load` (`[1m, 5m, 15m]`), `cores`,
 detail }]` for `memory`, `disk`, `cpu` and `engine_lag`). Read-only, so a
 paired device at `read` access may query it.
 
+`_rustcode/machine/memory` (`{}`) returns where RustCode's memory goes on this
+computer: `{ engineBytes, harnesses: [{ pid, harness, thread, bytes, processes
+}], other: { bytes, processes } }`, with `processes` as `[{ name, count, bytes
+}]`, largest first. A harness's numbers cover its whole process tree; `other`
+is what the engine started itself. It is not available to paired devices.
+
 ## Failure behavior
 
 Per-session completion delivery is bounded so a disconnected or stalled client

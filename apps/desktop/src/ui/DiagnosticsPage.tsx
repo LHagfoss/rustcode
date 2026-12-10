@@ -50,8 +50,9 @@ import { useClock } from "../lib/useNow";
 import { engineDetail } from "../state/engine";
 import { errorText, request, restartEngine, SERVER_LOG_LINES, toast, useApp } from "../state/store";
 import { triageIssueWithAgent } from "../state/triage";
+import { MemoryGroups } from "./DiagnosticsMemory";
 import { Copy, FileText, Sparkles, Wrench } from "./icons";
-import { Cpu, Terminal } from "./iconsExtra";
+import { Cpu, MemoryStick, Terminal } from "./iconsExtra";
 import { cx, noTextHelpers, rowInset, Tooltip } from "./primitives";
 import { CaptureAndSetupGroups } from "./SettingsAbout";
 import { SettingsSubpages } from "./SettingsSubpages";
@@ -285,6 +286,12 @@ export function DiagnosticsPage() {
             description: "Live engine log with level filter, search and export.",
             icon: Terminal,
             content: <ServerLog />,
+          },
+          {
+            title: "Memory",
+            description: "What RustCode uses, and each running harness with what it started.",
+            icon: MemoryStick,
+            content: <MemoryGroups />,
           },
           {
             title: "System & harnesses",

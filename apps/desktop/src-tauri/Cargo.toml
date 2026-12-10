@@ -54,6 +54,7 @@ png = "0.18"
 trash = "5.3"
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
+sysinfo = { version = "0.39.6", default-features = false, features = ["system"] }
 tauri-plugin-notification = "=2.8.0"
 
 [target.'cfg(unix)'.dependencies]

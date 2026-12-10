@@ -246,6 +246,12 @@ export async function pathKinds(paths: string[]): Promise<PathKind[]> {
 
 // ---------------------------------------------------------------- Diagnostics (src-tauri/src/diagnostics.rs)
 
+export interface AppMemory {
+  appBytes: number;
+  /** The web view's processes; null when the shell could not find them. */
+  webviewBytes: number | null;
+}
+
 /** The server process as the shell runs it; null where no shell answers (the browser). */
 export async function serverStatus(): Promise<ServerInfo | null> {
   if (!hasShell()) return null;
@@ -256,6 +262,12 @@ export async function serverStatus(): Promise<ServerInfo | null> {
 export async function systemInfo(): Promise<SystemInfo | null> {
   if (!hasShell()) return null;
   return invoke<SystemInfo>("system_info").catch(() => null);
+}
+
+/** The app's own processes' memory in bytes; null where no shell answers. */
+export async function appMemory(): Promise<AppMemory | null> {
+  if (!hasShell()) return null;
+  return invoke<AppMemory>("app_memory").catch(() => null);
 }
 
 /** Each command's binary as the app's PATH finds it. */
