@@ -164,24 +164,35 @@ export function canStop(row: Pick<DelegateStatusRow, "state">): boolean {
   return row.state === "working" || row.state === "needs";
 }
 
-/**
- * The collapsed panel's one line: `3 delegates · 2 working · 1 needs you`. The count comes first, so
- * the line reads the same whatever the states; it is `statusSummary` after it.
- */
+/** The collapsed panel's one line: `1 needs you · 2 running · 3 finished`. */
 export function panelLabel(rows: readonly DelegateStatusRow[]): string {
   return panelLabelParts(rows)
     .map((part) => part.text)
     .join(" · ");
 }
 
-/** `panelLabel` in pieces, so the header can tint only what needs the reader. */
+/** Work that ended without trouble: the panel counts it as one and draws it last. */
+export function finished(row: Pick<DelegateStatusRow, "state">): boolean {
+  return row.state === "done" || row.state === "stopped";
+}
+
+/**
+ * `panelLabel` in pieces, what needs the reader first, so the header can tint only that. How the
+ * finished ones ended is each row's to say.
+ */
 export function panelLabelParts(rows: readonly DelegateStatusRow[]): { text: string; state?: AgentState }[] {
   if (!rows.length) return [{ text: "No delegates" }];
-  const parts = statusParts(rows);
-  if (parts.length === 1 && parts[0]!.state === "working") {
-    const n = rows.length;
-    return [{ text: n === 1 ? "1 delegate running" : `${n} delegates running`, state: "working" }];
+  const count = (state: AgentState) => rows.filter((row) => row.state === state).length;
+  const [needs, failed, working] = [count("needs"), count("failed"), count("working")];
+  if (working === rows.length) {
+    return [{ text: `${working} ${working === 1 ? "delegate" : "delegates"} running`, state: "working" }];
   }
+  const done = rows.filter(finished).length;
+  const parts: { text: string; state?: AgentState }[] = [];
+  if (needs) parts.push({ text: `${needs} ${needs === 1 ? "needs" : "need"} you`, state: "needs" });
+  if (failed) parts.push({ text: `${failed} failed`, state: "failed" });
+  if (working) parts.push({ text: `${working} running`, state: "working" });
+  if (done) parts.push({ text: `${done} finished` });
   return parts;
 }
 

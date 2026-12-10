@@ -167,7 +167,10 @@ describe("the collapsed panel", () => {
   );
 
   test("summarizes delegates concisely without redundant prefix", () => {
-    expect(panelLabel(rows)).toBe("1 running · 1 needs you · 1 failed · 1 done");
+    expect(panelLabel(rows)).toBe("1 needs you · 1 failed · 1 running · 1 finished");
+    expect(panelLabel(statusRows([input({ state: "done" }), input({ id: "t2", state: "stopped" })], 0))).toBe(
+      "2 finished",
+    );
     expect(panelLabel(statusRows([input()], 0))).toBe("1 delegate running");
     expect(panelLabel(statusRows([input({ id: "a" }), input({ id: "b" }), input({ id: "c" })], 0))).toBe(
       "3 delegates running",
@@ -177,10 +180,10 @@ describe("the collapsed panel", () => {
 
   test("tags each count with its state, so only what needs the reader is tinted", () => {
     expect(panelLabelParts(rows)).toEqual([
-      { text: "1 running", state: "working" },
       { text: "1 needs you", state: "needs" },
       { text: "1 failed", state: "failed" },
-      { text: "1 done", state: "done" },
+      { text: "1 running", state: "working" },
+      { text: "1 finished" },
     ]);
   });
 
