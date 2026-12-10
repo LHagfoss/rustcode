@@ -74,6 +74,25 @@ describe("the approval rows of a batch", () => {
     }
   });
 
+  test("say what waits in one line and leave the rest to the bar", () => {
+    const command = render(<ApprovalRow request={install} pending={2} number={1} />);
+    expect(command).toContain("Run rm -rf node_modules &amp;&amp; bun install");
+    expect(count(command, "rm -rf")).toBe(1);
+    expect(command).not.toContain("deletes a tree");
+    expect(command).toContain('aria-expanded="false"');
+
+    const change = render(<ApprovalRow request={edit} pending={2} number={2} />);
+    expect(change).toContain("edit src/ui/LoginForm.tsx");
+    expect(change).not.toContain("disabled");
+  });
+
+  test("open on the whole request where no bar shows it", () => {
+    const command = render(<ApprovalRow request={install} detailed />);
+    expect(command).toContain("deletes a tree");
+    expect(count(command, "rm -rf")).toBe(2);
+    expect(render(<ApprovalRow request={edit} detailed />)).toContain("disabled");
+  });
+
   test("the bar answers the first request with concise wording, Allow, Deny, and full destructive detail", () => {
     const html = render(<ApprovalNotice request={install} pending={2} number={1} />);
     expect(count(html, ">Allow ")).toBe(1);

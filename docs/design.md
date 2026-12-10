@@ -1423,7 +1423,12 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   pointer, so nothing it draws can be reached. The panel belongs to the
   thread: each thread keeps the view it was last showing, and opening a thread
   restores exactly that (`state/store.ts` `panelByThread`, next to the width it
-  keeps in `ui/RightPanel.tsx`). A thread never seen opens on Overview in a wide window and closed in a narrow one. A view the thread cannot show when it comes
+  keeps in `ui/RightPanel.tsx`). A thread never seen opens on Overview in a wide window and closed in a narrow one.
+  In a wide window Thread info floats as a compact card at the chat's right edge and never covers
+  the transcript by default: with a chat column of 1056px or more (`INFO_BESIDE_MIN`) the lane moves left
+  just enough to clear it (`--rc-info-room`), and below that the card stays folded into the header's
+  toggle. Pressing the toggle there opens it over the chat until it is closed, the thread changes or
+  the column loses its room again. A view the thread cannot show when it comes
   back (Pull requests in a project without them, the Thread tab with nothing
   peeked) opens nothing rather than a view the user did not pick. ⌘⇧B toggles
   it, opening the thread's own view when it has one, else its overview
@@ -1459,29 +1464,24 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   message, a quiet divider (`gpt-6-luna → gpt-6-astra · Medium → High`). Picks
   with no message between them are one row; the engine records it in the
   history on harness threads, so it survives a reload.
-- **Approval row:** an approval waits as a row in the transcript, at the call
-  it is about (`ui/AttentionCards.tsx` `ApprovalRow`): the `Hand` in the
-  risk's tone in the 18px column, `Waiting for approval` in `font-medium`, a
-  risk badge, then the command or title in `font-mono`, with `1 of N` when the
-  turn waits on a batch. The risk (`lib/approval.ts` `assessApproval`) tints
-  the icon and badge and nothing else: `success` reads *Read-only*, `warning`
-  *Risky* or *Changes files*, `danger` *Destructive* — a tree deletion, a
-  forced push, a dropped table, sudo, or a write outside the thread's folder.
-  An unknown tool is *Risky*. Under it, indented 26px, one body at most 160px
-  tall that scrolls: for a command, the key–value preview (Command, Folder,
-  Path), then the change it would make (`DiffView`), then its reason when it
-  has one. An edit has no block: its diff header already names the file and
-  its `+N −M`, and a `why` repeating the path is not drawn. The row carries no
-  buttons: with a batch waiting, one set of pills in the row and another in the
-  bar under it cannot say which request each answers, so the bar alone answers
-  them, in turn. A *Destructive* call offers no grant, here or in the bar or
-  the inbox, whatever the engine listed; it is answered once or declined. It
-  sits 2px from the call above it, like the tool rows do. An approval whose
-  call is not on screen yet (or is folded away) goes to the foot of the
-  transcript, where it is read. Its header wraps in a narrow column, so the
-  `N of M` counter it carries stays inside the card.
+- **Approval row:** an approval waits as one line in the transcript, at the
+  call it is about (`ui/AttentionCards.tsx` `ApprovalRow`): the `Hand` in the
+  risk's tone in the 18px column, `Waiting for approval` in `font-medium`, then
+  `· Run rm -rf node_modules` (truncated), with `1 of N` when the turn waits on
+  a batch. The line is a disclosure: a press opens the same detail the bar has,
+  so every request of a batch can be read before *Allow all*. It carries no
+  answers; the bar answers the requests in turn. Where no bar shows the request
+  (a thread peeked beside this one, or one whose machine is away) it starts
+  open. A proposed plan keeps its whole Markdown here. An approval whose call
+  is not on screen yet (or is folded away) goes to the foot of the transcript.
+  The risk (`lib/approval.ts` `assessApproval`) tints the icon and the bar's
+  badge: `success` reads *Read-only*, `warning` *Risky* or *Changes files*,
+  `danger` *Destructive* — a tree deletion, a forced push, a dropped table,
+  sudo, or a write outside the thread's folder. An unknown tool is *Risky*. A
+  *Destructive* call offers no grant, in the bar or the inbox, whatever the
+  engine listed; it is answered once or declined.
 - **Approval bar:** the card over the composer keeps one slim line for the
-  approval it answers — `Waiting for approval · <subject>`, its risk badge (the
+  approval it answers — `Run <command>` or the tool and its file, its risk badge (the
   icon carries the risk in a tip) and the answers as 24px pills: Decline `esc`,
   Approve `⏎` (once), and a Grant menu — *Allow for* *1 hour* or *Always
   allow*, the engine's other answers, and *Allow all N waiting* (`elevated
@@ -1489,8 +1489,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   keys: 1–9 pick a visible answer in the engine's order (reject, hour,
   always, allow once; a destructive call has only reject and once), `⏎`
   approves and `esc` declines, whenever no field, menu or dialog has the
-  keyboard. The body is not repeated there; it is read in the row. A message
-  sent from the composer meanwhile declines it and tells the agent what to do
+  keyboard. It is the one place to review and answer: a press on its line
+  opens everything the request would do (command, folder, paths or the complete
+  diff, scrolling past 320px, with the warning always in view), and a
+  *Destructive* one starts open. A message sent from the composer meanwhile declines it and tells the agent what to do
   instead. The bar is as wide as the chat column, so a narrow window (the app
   opens at 640px) wraps its answers onto a row of their own inside the same
   background, right-aligned, rather than painting them past the bar: the
