@@ -125,7 +125,7 @@ export function statusParts(rows: readonly DelegateStatusRow[]): { text: string;
     const n = count(state);
     if (n) parts.push({ text: text(n), state });
   };
-  add("working", (n) => `${n} working`);
+  add("working", (n) => `${n} running`);
   add("needs", (n) => `${n} ${n === 1 ? "needs" : "need"} you`);
   add("failed", (n) => `${n} failed`);
   add("done", (n) => `${n} done`);
@@ -174,10 +174,15 @@ export function panelLabel(rows: readonly DelegateStatusRow[]): string {
     .join(" · ");
 }
 
-/** `panelLabel` in pieces, so the header can tint only the count that needs the reader. */
+/** `panelLabel` in pieces, so the header can tint only what needs the reader. */
 export function panelLabelParts(rows: readonly DelegateStatusRow[]): { text: string; state?: AgentState }[] {
-  const count = `${rows.length} ${rows.length === 1 ? "delegate" : "delegates"}`;
-  return [{ text: count }, ...statusParts(rows)];
+  if (!rows.length) return [{ text: "No delegates" }];
+  const parts = statusParts(rows);
+  if (parts.length === 1 && parts[0]!.state === "working") {
+    const n = rows.length;
+    return [{ text: n === 1 ? "1 delegate running" : `${n} delegates running`, state: "working" }];
+  }
+  return parts;
 }
 
 /** The harness marks the collapsed panel draws: the delegates working or waiting, one icon each. */

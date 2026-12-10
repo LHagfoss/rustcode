@@ -123,7 +123,7 @@ describe("what a row says", () => {
       ],
       0,
     );
-    expect(statusSummary(rows)).toBe("2 working · 1 needs you · 1 done");
+    expect(statusSummary(rows)).toBe("2 running · 1 needs you · 1 done");
     expect(statusSummary([])).toBe("no delegates");
   });
 
@@ -145,7 +145,7 @@ describe("what a row says", () => {
     );
     expect(statusReply(rows)).toBe(
       [
-        "1 working · 1 done",
+        "1 running · 1 done",
         "",
         "- **Fix composer** — Working · last tool Bash · idle 1m 0s · opus · work · `feat/x` · #3649 · 1 failing",
         "- **Docs** — Done",
@@ -166,16 +166,18 @@ describe("the collapsed panel", () => {
     0,
   );
 
-  test("says the count, then what the delegates do", () => {
-    expect(panelLabel(rows)).toBe("4 delegates · 1 working · 1 needs you · 1 failed · 1 done");
-    expect(panelLabel(statusRows([input()], 0))).toBe("1 delegate · 1 working");
-    expect(panelLabel([])).toBe("0 delegates");
+  test("summarizes delegates concisely without redundant prefix", () => {
+    expect(panelLabel(rows)).toBe("1 running · 1 needs you · 1 failed · 1 done");
+    expect(panelLabel(statusRows([input()], 0))).toBe("1 delegate running");
+    expect(panelLabel(statusRows([input({ id: "a" }), input({ id: "b" }), input({ id: "c" })], 0))).toBe(
+      "3 delegates running",
+    );
+    expect(panelLabel([])).toBe("No delegates");
   });
 
   test("tags each count with its state, so only what needs the reader is tinted", () => {
     expect(panelLabelParts(rows)).toEqual([
-      { text: "4 delegates" },
-      { text: "1 working", state: "working" },
+      { text: "1 running", state: "working" },
       { text: "1 needs you", state: "needs" },
       { text: "1 failed", state: "failed" },
       { text: "1 done", state: "done" },

@@ -44,7 +44,7 @@ test("declines one of two pending approvals", async ({ page }) => {
   await expect(main.getByText("Waiting for approval")).toHaveCount(2);
 
   await main
-    .getByRole("button", { name: /^Decline/ })
+    .getByRole("button", { name: /^Deny/ })
     .first()
     .click();
   await expect(main.getByText("Waiting for approval")).toHaveCount(1);

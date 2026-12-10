@@ -6,8 +6,10 @@ import { describe, expect, test } from "bun:test";
 import type { PermissionOption, PermissionRequest } from "../acp/types";
 import {
   approvalCwd,
+  approvalFullText,
   approvalPaths,
   approvalPreview,
+  approvalPrompt,
   approvalSubject,
   assessApproval,
   grantAllowed,
@@ -194,20 +196,23 @@ describe("answers", () => {
     expect(approvalSubject(request({ title: "edit src/app.ts", input: { path: "src/app.ts" } }))).toBe(
       "edit src/app.ts",
     );
+    expect(approvalPrompt(command("git push origin main"))).toBe("Run git push origin main");
+    expect(approvalPrompt(request({ title: "edit src/app.ts", input: { path: "src/app.ts" } }))).toBe(
+      "edit src/app.ts",
+    );
+    expect(approvalFullText(command("git push origin main"))).toContain("Command: git push origin main");
   });
 
   test("an answered card reads as one line", () => {
     const edit = request({ title: "edit src/app.ts", input: { path: "src/app.ts" } });
-    expect(resolvedLine(edit, option("allow_once", "Allow once", "allow_once"))).toBe(
-      "Approved edit src/app.ts · once",
-    );
+    expect(resolvedLine(edit, option("allow_once", "Allow once", "allow_once"))).toBe("Allowed edit src/app.ts");
     expect(resolvedLine(edit, option("allow_hour", "Allow for 1 hour", "allow_always"))).toBe(
       "Allowed edit src/app.ts · 1 hour",
     );
     expect(resolvedLine(edit, option("always", "Always allow", "allow_always"))).toBe(
       "Allowed edit src/app.ts · always",
     );
-    expect(resolvedLine(edit, option("reject", "Reject", "reject_once"))).toBe("Declined edit src/app.ts");
+    expect(resolvedLine(edit, option("reject", "Reject", "reject_once"))).toBe("Denied edit src/app.ts");
   });
 });
 

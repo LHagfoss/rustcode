@@ -326,12 +326,12 @@ function StalledFirstMessage({ thread }: { thread: ThreadState }) {
                 void retryStalledFirstMessage(thread.id, first.id).finally(() => setRetrying(false));
               }}
             >
-              Retry first message
+              Retry
             </button>
           )
         }
       >
-        The first message received no response.
+        No response
       </Callout>
     </LaneItem>
   );
@@ -793,7 +793,7 @@ export function ChatView() {
               isNew ? "max-w-[1100px]" : "max-w-[var(--rc-chat-content-max-width)]",
             )}
           >
-            <div className="mx-auto flex w-full max-w-[var(--rc-chat-content-max-width)] flex-col gap-2">
+            <div className="mx-auto flex w-full max-w-[var(--rc-chat-content-max-width)] flex-col gap-1.5">
               {isNew && <NewThreadHeading project={projectCwd} banner={showsBanner} showTip />}
               {stalled && thread && !offline && <StalledFirstMessage thread={thread} />}
               {thread && offline && (

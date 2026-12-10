@@ -466,18 +466,40 @@ export function approvalSubject(request: PermissionRequest): string {
   return displayCommand(request.title);
 }
 
+/** Concise one-line prompt for the approval bar: "Run git push", "edit src/app.ts", or "Plan: …". */
+export function approvalPrompt(request: PermissionRequest): string {
+  const plan = proposedPlan(request);
+  if (plan !== undefined) {
+    const title = planTitle(plan);
+    return title ? `Plan: ${title}` : "Plan ready";
+  }
+  const command = commandOf(request);
+  if (command) return `Run ${command.split("\n")[0]!.trim()}`;
+  return approvalSubject(request);
+}
+
+/** Full request text for tooltips so truncated approval rows never hide what is being approved. */
+export function approvalFullText(request: PermissionRequest): string {
+  const plan = proposedPlan(request);
+  if (plan !== undefined) return planTitle(plan) || "Plan ready";
+  const rows = approvalPreview(request);
+  if (rows.length > 0) return rows.map((r) => `${r.label}: ${r.value}`).join("\n");
+  if (request.diffs.length > 0) return request.diffs.map((d) => d.path).join("\n");
+  if (showsRawInput(request)) return JSON.stringify(request.input, null, 2);
+  return approvalPrompt(request);
+}
+
 /**
- * How an answered approval reads as one settled line: `Allowed edit
- * src/app.ts · once`, `Declined git push --force`. A rejection names no scope.
+ * How an answered approval reads as one settled line: `Allowed edit src/app.ts`,
+ * `Allowed edit src/app.ts · 1 hour`, `Denied git push --force`.
  */
 export function resolvedLine(request: PermissionRequest, option: PermissionOption): string {
   if (proposedPlan(request) !== undefined) {
-    return optionScope(option) === "decline" ? "Kept planning" : `Plan approved · ${option.name}`;
+    return optionScope(option) === "decline" ? "Kept planning" : `Plan allowed · ${option.name}`;
   }
   const subject = approvalSubject(request);
   const scope = optionScope(option);
-  if (scope === "decline") return `Declined ${subject}`;
-  const verb = scope === "hour" || scope === "always" ? "Allowed" : "Approved";
-  const label = scopeLabel(scope);
-  return label ? `${verb} ${subject} · ${label}` : `${verb} ${subject}`;
+  if (scope === "decline") return `Denied ${subject}`;
+  const label = scope === "hour" || scope === "always" ? scopeLabel(scope) : "";
+  return label ? `Allowed ${subject} · ${label}` : `Allowed ${subject}`;
 }

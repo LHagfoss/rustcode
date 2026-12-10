@@ -66,14 +66,14 @@ export function LimitWaitRow({ threadId }: { threadId: string }) {
   const running = useApp((s) => isRunning(s.threads[threadId]));
   if ((!wait && !offline) || running) return null;
   const text = offline
-    ? "Waiting for the internet, then it continues"
+    ? "Offline · resumes automatically"
     : wait?.reason === "overload"
-      ? `The provider was overloaded — trying again at ${limitTime(wait.until)}`
+      ? `Overloaded · retry ${limitTime(wait.until)}`
       : wait
-        ? `Waiting for the limit to reset (${limitTime(wait.until)})`
+        ? `Rate limit · ${limitTime(wait.until)}`
         : "";
   return (
-    <div className="flex items-center gap-1.5 px-5 pt-2 text-caption text-fg-muted">
+    <div className="flex h-7 items-center gap-1.5 px-4 pt-1 text-caption text-fg-muted">
       {offline ? <WifiOff size={12} className="shrink-0" /> : <Clock size={12} className="shrink-0" />}
       <span className="min-w-0 truncate">{text}</span>
       <Pill quiet size="sm" className="ml-auto shrink-0" onClick={() => resumeWaitNow(threadId)}>

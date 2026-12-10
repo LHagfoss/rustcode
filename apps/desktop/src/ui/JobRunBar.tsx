@@ -7,7 +7,6 @@ import { useApp } from "../state/store";
 import { setView } from "../state/viewActions";
 import { Repeat } from "./icons";
 import { Pill } from "./primitives";
-import { useThreadStatus } from "./Status";
 
 /** Open the Jobs view on one job, expanded: the way back from one of its runs. */
 export function showJob(id: string): void {
@@ -27,18 +26,16 @@ export function useJobRun(threadId: string): { id?: string; name?: string } | nu
 
 export function JobRunBar({ threadId }: { threadId: string }) {
   const run = useJobRun(threadId);
-  const status = useThreadStatus(threadId);
   if (!run) return null;
   return (
     <div
       role="status"
-      className="rc-glass-overlay relative flex h-[32px] items-center gap-2 rounded-full pr-1.5 pl-3 text-callout rc-in"
+      className="rc-glass-overlay relative flex h-8 items-center gap-2 rounded-full pr-1.5 pl-3 text-caption rc-in"
     >
       <Repeat size={12} className="shrink-0 text-fg-muted" />
       <span className="min-w-0 flex-1 truncate text-fg-muted">
-        <span className="font-medium">Loop run</span>
-        {run.name && <> of “{run.name}”</>}
-        {status === "done" && <span className="text-fg-faint"> · finished</span>}
+        <span className="font-medium text-fg">Loop</span>
+        {run.name && <> · {run.name}</>}
       </span>
       {run.id && (
         <Pill size="sm" quiet onClick={() => run.id && showJob(run.id)}>

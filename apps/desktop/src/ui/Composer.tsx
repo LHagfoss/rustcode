@@ -1055,7 +1055,7 @@ export const Composer = memo(function Composer({
       : extras.command
         ? extras.command.description || "Arguments…"
         : approval
-          ? "Send a message to decline and redirect the agent…"
+          ? "Send to deny and redirect…"
           : running
             ? decision?.action === "steer"
               ? `⏎ queues it for the next turn, ${formatBinding("mod+enter")} steers this one…`
@@ -1177,28 +1177,26 @@ export const Composer = memo(function Composer({
           {queuedEdit && (
             // A queued message is edited here, not in an input of its own: its text, command, links
             // and attachments are the composer's while it is open, and ⏎ saves them where it waits.
-            <div className="flex items-center gap-1.5 px-5 pt-2 text-caption text-accent">
+            <div className="flex h-7 items-center gap-1.5 px-4 pt-1 text-caption text-accent">
               <Pencil size={12} className="shrink-0" />
-              <div role="status" className="min-w-0">
-                <b>{queueEditMissing ? "Original left the queue" : "Editing a queued message"}</b>
-                <span className="text-fg-muted">
-                  {queueEditMissing ? " · Enter adds this edit to the queue" : " · Enter saves the edit"}
-                </span>
+              <div role="status" className="min-w-0 truncate">
+                <b className="font-medium">{queueEditMissing ? "Queue item gone" : "Editing queued"}</b>
+                <span className="text-fg-muted">{queueEditMissing ? " · ⏎ re-queue" : " · ⏎ save"}</span>
               </div>
               <Pill quiet size="sm" className="ml-auto shrink-0" onClick={() => cancelQueuedEdit(key)}>
-                {queueEditMissing ? "Discard edit" : "Cancel"}
+                {queueEditMissing ? "Discard" : "Cancel"}
               </Pill>
             </div>
           )}
           {editing && (
-            <div className="flex items-center gap-1.5 px-5 pt-2 text-caption text-accent">
-              <Pencil size={12} />
-              <b>Editing a sent message</b>
-              <span className="text-fg-muted">· sending takes the thread back to it</span>
+            <div className="flex h-7 items-center gap-1.5 px-4 pt-1 text-caption text-accent">
+              <Pencil size={12} className="shrink-0" />
+              <b className="font-medium">Editing message</b>
+              <span className="truncate text-fg-muted">· ⏎ resend</span>
               <Pill
                 quiet
                 size="sm"
-                className="ml-auto"
+                className="ml-auto shrink-0"
                 onClick={() => {
                   cancelEdit(key);
                   update("");
