@@ -1,3 +1,15 @@
+## [v1.70.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.70.0) - 2026-12-10
+
+### Features
+- Sidebar threads fit on one tidy line, and the highlight glides between rows again. Smart UI views load reliably and the chat stays at its end. (#5061)
+- Rounder buttons, cards and menus across the desktop app, and a tidier "+" menu in the composer. (#5059)
+- The sidebar's show/hide button is a bigger round target, the duplicate search button is gone from the sidebar and header, and the floating sidebar draws over the composer instead of under it. (#5056)
+- Status, notice and approval rows above the desktop composer are now compact single lines with expandable approval details. (#5058)
+- An approval is reviewed and answered in one place above the composer. (#5063)
+- Thread info floats as a compact card by default, never covers the chat unless you open it, and expands to the full panel on demand. (#5053, #5063)
+- Fix: threads at Full access no longer ask for approval when their delegates work, start on your default sign-in, or when they merge their own pull requests. (#5060)
+- Finished delegates move from under their parent thread to the Settled shelf. (#5057)
+- Fix: `rustcode-ui` views no longer show as raw code blocks inside a list item or a blockquote, or with extra words in the fence's info string. (#5055)
 ## [v1.69.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.69.0) - 2026-12-10
 
 ### Features
