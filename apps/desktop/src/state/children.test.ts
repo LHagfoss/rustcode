@@ -22,6 +22,7 @@ describe("a child read as its parent's stack sees it", () => {
   test("a finished link leaves the thread's own status, and a failure marks it", () => {
     expect(childInfo("a", { status: "running", link: "done" }).state).toBe("working");
     expect(childInfo("a", { status: "idle", link: "cancelled", failed: true }).state).toBe("failed");
+    expect(childInfo("a", { status: "done", link: "working", failed: true }).state).toBe("finished");
     expect(childInfo("a", {})).toEqual({ id: "a", state: "finished" });
   });
 });

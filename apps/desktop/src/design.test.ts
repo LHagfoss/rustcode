@@ -509,6 +509,16 @@ describe("design system", () => {
       expect(capabilities).toContain(permission);
   });
 
+  test("the main column is one stacking context under the sidebar's edge peek", () => {
+    const css = readFileSync(join(SRC, "index.css"), "utf8");
+    const panel = css.slice(css.indexOf(".rc-main-panel {"));
+    expect(panel.slice(0, panel.indexOf("}"))).toContain("isolation: isolate;");
+    const peek = /\.rc-edge-peek \{\s*z-index: (\d+);/.exec(css);
+    expect(peek?.[1]).toBe("30");
+    const composer = readFileSync(join(SRC, "ui/Composer.tsx"), "utf8");
+    expect(composer).toContain("rc-composer relative z-10");
+  });
+
   test("index.css's built-in themes match lib/themes.ts", () => {
     const css = readFileSync(join(SRC, "index.css"), "utf8");
     const block = (selector: string) => {

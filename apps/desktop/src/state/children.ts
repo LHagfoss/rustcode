@@ -27,12 +27,13 @@ export function childState(status: ThreadStatus, failed = false): ChildState {
 /**
  * A child as its parent's stack reads it. A live link beats the thread's own
  * status, because a child that was just started or messaged has not reported
- * `running` yet.
+ * `running` yet. A settled thread is finished whatever its link or last turn says.
  */
 export function childInfo(
   id: string,
   read: { status?: ThreadStatus; link?: LinkState; failed?: boolean },
 ): ChildInfo {
+  if (read.status === "done") return { id, state: "finished" };
   const live =
     read.link && isActive(read.link)
       ? read.link === "needs_user"

@@ -52,7 +52,7 @@ test("declines one of two pending approvals", async ({ page }) => {
 
 test("settles a thread from the sidebar", async ({ page }) => {
   const aside = sidebar(page);
-  await expect(aside.getByRole("button", { name: "Settled 8" })).toBeVisible();
+  await expect(aside.getByRole("button", { name: "Settled 9" })).toBeVisible();
   const row = aside.locator("[data-sidebar-hover]").filter({ hasText: "Bump the bun lockfile" });
   await expect(async () => {
     await row.hover();
@@ -60,7 +60,7 @@ test("settles a thread from the sidebar", async ({ page }) => {
   }).toPass();
 
   await expect(aside.getByText("Bump the bun lockfile")).toHaveCount(0);
-  await expect(aside.getByRole("button", { name: "Settled 9" })).toBeVisible();
+  await expect(aside.getByRole("button", { name: "Settled 10" })).toBeVisible();
 });
 
 test("shows a thread's pull request and opens its changes", async ({ page }) => {
