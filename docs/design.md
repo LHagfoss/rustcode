@@ -105,14 +105,15 @@ the accent marks state (on, selected, linked), it does not shout.
 | Step | px | Tailwind | Used by |
 |---|---|---|---|
 | xs | 6 | `rounded-xs` | kbd, inline code (on `bg-fill`), tiny badges, checkboxes |
-| sm | 8 | `rounded-sm` | 22px icon buttons inside rows, branch chips, small inputs |
-| md | 10 | `rounded-md` | Icon buttons, fields, list rows, inputs, a reply's code blocks |
-| lg | 12 | `rounded-lg` | Cards (tool output, error card), settings rows, menu items, pictures in replies |
-| xl | 16 | `rounded-xl` | Settings group cards, menus, popovers, dialogs, the command palette, large panels, tooltips and hover cards |
-| 2xl | 20 | `rounded-2xl` | The settings panel, toasts |
-| composer | 16 | `--rc-composer-radius` | The composer's box: the `xl` step, as menus and popovers have |
-| 3xl | 26 | `rounded-3xl` | The largest floating surface (nothing uses it yet) |
-| full | — | `rounded-full` | Labelled buttons (`Pill`), selects, segmented controls, status chips, toolbar clusters, switches, avatars, dots, trackbars |
+| sm | 10 | `rounded-sm` | Branch chips, small inputs |
+| md | 12 | `rounded-md` | Tooltips, fields, list rows, inputs, a reply's code blocks |
+| lg | 14 | `rounded-lg` | Cards (tool output, error card), settings rows, pictures in replies |
+| xl | 20 | `rounded-xl` | Settings group cards, dialogs, the command palette, large panels, hover cards |
+| menu | 20 (`md` + 8) | `rounded-menu` | Menus and popovers; their rows take `rounded-menu-item`, the `md` step |
+| 2xl | 24 | `rounded-2xl` | The settings panel, toasts |
+| composer | 24 | `--rc-composer-radius` | The composer's box: the `2xl` step, around its round controls |
+| 3xl | 30 | `rounded-3xl` | The largest floating surface (nothing uses it yet) |
+| full | — | `rounded-full` | Every button: labelled (`Pill`) and icon-only; selects, segmented controls, status chips, toolbar clusters, switches, avatars, dots, trackbars |
 
 In the chat a component names its **role** instead of a step; each role is
 one of the steps above, so a theme's radius still scales it:
@@ -120,19 +121,19 @@ one of the steps above, so a theme's radius still scales it:
 | Role | Step (default px) | Tailwind | Used by |
 |---|---|---|---|
 | inline | xs − 2 (4) | `rounded-inline` | Inline code in a reply, keycaps |
-| chip | sm (8) | `rounded-chip` | Compact controls H20–28: footer actions, tool rows' hover fill, thread chips |
-| row | lg (12) | `rounded-row` | Standard controls H32–40 and single-line rows |
-| block | xl (16) | `rounded-block` | Diffs, tool output bodies, file and preview cards, a sent message |
-| bubble | 2xl (20) | `rounded-bubble` | Independent cards, a queued message |
-| panel | 3xl (26) | `rounded-panel` | The composer, dialogs, panels |
+| chip | sm (10) | `rounded-chip` | Compact controls H20–28: footer actions, tool rows' hover fill, thread chips |
+| row | lg (14) | `rounded-row` | Standard controls H32–40 and single-line rows |
+| block | xl (20) | `rounded-block` | Diffs, tool output bodies, file and preview cards, a sent message |
+| bubble | 2xl (24) | `rounded-bubble` | Independent cards, a queued message |
+| panel | 3xl (30) | `rounded-panel` | The composer, dialogs, panels |
 
 A nested inset takes the outer radius minus the inset, and a hover fill keeps
 its container's radius, so no crescent shows between them.
 
 A theme's `radius` (`sharp`, `default`, `round`) scales the steps
-(`sharp`: 2/3/4/6/8/10/12, `round`: 8/10/12/16/20/26/32); components only ever
+(`sharp`: 2/3/4/6/8/10/12, `round`: 8/12/14/18/24/30/36); components only ever
 name a step. No arbitrary radii (`rounded-[14px]`), no `rounded-4xl`. A child
-inside a padded parent uses the step below the parent's.
+inside a padded parent takes the parent's radius minus that padding.
 
 ## Borders
 
@@ -233,14 +234,14 @@ A raised surface is told apart by its edge and glass, not by a dark halo.
   chat: the jump-to-latest button, error cards over the transcript. (Toasts
   share a slight shadow under them, `0 2px 8px -4px`; the composer lifts with
   a slightly stronger `0 3px 12px -4px`.)
-- `--rc-shadow-2` (`shadow-2`, `0 2px 8px` + ring): things that open over
+- `--rc-shadow-2` (`shadow-2`, `0 8px 24px` + ring): things that open over
   everything: popovers, menus, tooltips, dialogs, the command palette.
 
 Do not hand-tune a shadow on one component: the tokens are the whole scale.
 
 The `elevated` utility is glass (`--rc-glass-bg-strong`) + `shadow-2` +
 `rounded-xl`: use it for every popover, menu, dialog, tooltip and hover
-card. A tip adds only its inset and width: `tipSurface`
+card; menus and popovers take `rounded-menu` over it, tooltips `rounded-md`. A tip adds only its inset and width: `tipSurface`
 (`ui/primitives.tsx`) is that surface with the tooltip's text size.
 
 ## Glass
@@ -251,7 +252,7 @@ tooltips, dialogs, toasts, the composer and the lightbox. `--rc-glass-alpha`
 `--rc-transparency` (Settings › Appearance › Transparency, 0–60%, default 28%,
 so 72%). The fills are
 steps off it — `--rc-glass-bg` (`surface-2` at `--rc-glass-alpha`),
-`--rc-glass-bg-strong` at `--rc-glass-alpha-strong` (84%) for popovers, menus
+`--rc-glass-bg-strong` at `--rc-glass-alpha-strong` (98%, near solid so nothing behind competes with the rows) for popovers, menus
 and floating pills, `--rc-glass-faint-bg` at `--rc-glass-alpha-faint` (24%) for
 a new thread's cards. The filter is not a token: `saturate(1.15) blur(9px)` is
 written once, literally, in the `glass-filter` utility, and every surface that
@@ -378,7 +379,7 @@ all start on the same 16px line, so the surfaces agree at their edges:
   card, and a row is `rowInset` (`min-h-12`, the control stacks under the text
   when the row is narrow). The page column is `pt-4` under its 48px header and
   `pb-24`.
-- **Popovers and menus:** the surface is `menuInset` with rows at `px-2 py-1`;
+- **Popovers and menus:** the surface is `menuInset` with rows at `px-2 py-1`, at least 32px tall;
   a content popover (`popoverSurface`) is 12px, its own sections 8px apart.
 - **Cards:** `cardInset` (16) for a card that holds content; a compact tile or
   a row inside a card takes 12, never 14.
@@ -650,7 +651,7 @@ card instead of taking the card out from under the pointer. Only one tip of a
 track is ever on screen.
 
 Both share `elevated` glass and `surfaceCollisionPadding` (8px from the
-window's edges). A tooltip sits on `rounded-lg text-sub leading-snug text-fg`,
+window's edges). A tooltip sits on `rounded-md text-sub leading-snug text-fg`,
 adds `pointer-events-none px-3 py-1.5 max-w-72 max-h-60 overflow-hidden
 wrap-anywhere`, opens on top by default, 8px from its trigger, and flips when
 there is no room; plain-string labels preserve newlines (`whitespace-pre-line`)
@@ -696,20 +697,23 @@ content never shifts when a classic scrollbar appears.
 
 ## Component recipes
 
-Shape rule: **what you press or pick is a pill, what holds content is a
-rounded rectangle.** Pills (`rounded-full`): labelled buttons (`Pill`, never a
-circle), segmented controls and their items, status chips, toolbar clusters,
+Shape rule: **a button is fully round, what holds content is a
+rounded rectangle.** Fully round (`rounded-full`): labelled buttons (`Pill`, never a
+circle), icon buttons (a circle), segmented controls and their items, status chips, toolbar clusters,
 switches, selects, the composer's footer chips, and the chat header's machine
 pill and side-panel toggle (a quiet pill that names the tab it opens, the
 panel icon before the name). A labelled button with an icon always has a fill;
 `quiet` (no fill at rest) is for text-only actions. Settings' `Action` is
 `Pill`, so every labelled button in the app shares one shape.
-Rounded rectangles from the scale: text fields (`rounded-lg`), icon
-buttons (`rounded-md`, `rounded-sm` in dense rows), cards, rows, menus and
-panels. Circles only for icon-only round buttons (send, stop).
-Buttons inside a callout's actions are `rounded-md`, one step below its `rounded-lg`, and centred on its message.
-Rows are `rounded-md` (sidebar rows `rounded-sm`), menu items and cards `rounded-lg`,
-menus, popovers and panels `rounded-xl`.
+Rounded rectangles from the scale: text fields (`rounded-lg`), cards, menus,
+panels, and what fills its container when pressed: list rows, menu items and
+tiles. Rows are `rounded-md`, cards `rounded-lg`, menus and popovers
+`rounded-menu`, and large panels `rounded-xl`. `design.test.ts` fails a filled
+`<button>` that takes a radius step without being a row or a tile.
+
+Nested corners are concentric: an inner radius is the outer one minus the
+padding between them. `--radius-menu` is built that way, as
+`--radius-menu-item` plus the menu's 8px inset, at every theme `radius`.
 
 The shared controls are in `ui/primitives.tsx`; use them instead of restyling
 a raw element. `?catalog` in a dev build shows them all on one page.
@@ -755,10 +759,11 @@ a raw element. `?catalog` in a dev build shows them all on one page.
 - **Card:** `rounded-lg bg-surface p-4`, no border; rows inside separated
   by `divide-border`.
 - **Menu:** `menuSurface` (`elevated p-2`) with `menuItem` rows
-  (`rounded-lg px-2 py-1`), highlighted `bg-fill` (not accent);
+  (`min-h-8 rounded-menu-item px-2 py-1`, a 16px leading icon), highlighted
+  `bg-fill` (not accent); disabled rows sit at 50% and keep their label legible;
   destructive rows add `menuItemDanger`; `menuSeparator` and `menuLabel`
   between them. For 3–5 frequent, icon-friendly actions, put `MenuQuickActions`
-  first: equal square columns with a 16px icon over a short caption, `fill-subtle`
+  first: equal columns, 56px tall, with a 16px icon over a one-line caption, `fill-subtle`
   at rest and `fill-strong` for a toggle that is on. Pass the menu's own `Item`
   (`DropdownMenu.Item`, `ContextMenu.Item` or `CardMenuItem`) to preserve activation
   and closing. Full action names live in accessible labels and tooltips. Left/Right
@@ -1046,7 +1051,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   where the value differs from its default.
 - **Tooltip:** `tipSurface px-2 py-1` (see Tooltips and hover cards).
 - **Composer:** one card, `.rc-composer` (radius `--rc-composer-radius`,
-  16px, the `xl` step; the layout follows T3 Code's composer), with no padding of its own: every text row in it
+  24px, the `2xl` step; the layout follows T3 Code's composer), with no padding of its own: every text row in it
   is inset `px-4` (16px) and the message row is `px-4 pt-2`, `pt-1.5` under
   pictures. The field itself carries 6px (`py-1.5`) above and below its text inside the
   scroller. The control row at the bottom of the card is `px-2 pb-2`. The fill is a 3% lift of the

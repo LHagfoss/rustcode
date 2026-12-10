@@ -142,7 +142,7 @@ function ResumeButton({ run, threadId }: { run: WorkflowRun; threadId: string })
     <button
       type="button"
       disabled={pending}
-      className="shrink-0 rounded-sm px-1.5 py-0.5 text-accent hover:bg-fill disabled:opacity-50"
+      className="shrink-0 rounded-full px-2 py-0.5 text-accent hover:bg-fill disabled:opacity-50"
       onClick={async () => {
         setPending(true);
         try {
@@ -165,7 +165,7 @@ function RetryButton({ run, threadId }: { run: WorkflowRun; threadId: string }) 
         type="button"
         disabled={pending}
         aria-label={`Retry ${runTitle(run)}`}
-        className="shrink-0 rounded-sm px-1.5 py-0.5 text-accent hover:bg-fill disabled:opacity-50"
+        className="shrink-0 rounded-full px-2 py-0.5 text-accent hover:bg-fill disabled:opacity-50"
         onClick={async () => {
           setPending(true);
           try {
@@ -190,7 +190,7 @@ function StopButton({ run, threadId }: { run: WorkflowRun; threadId: string }) {
         aria-label={`Stop ${runTitle(run)}`}
         disabled={stopping}
         onClick={() => void stopWorkflow(threadId, run.id)}
-        className="flex size-[22px] shrink-0 items-center justify-center rounded-sm text-fg-faint hover:bg-fill hover:text-fg active:bg-fill-strong disabled:opacity-50"
+        className="flex size-[22px] shrink-0 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg active:bg-fill-strong disabled:opacity-50"
       >
         {stopping ? <Spinner size={10} /> : <X size={12} strokeWidth={2.5} />}
       </button>
@@ -309,7 +309,7 @@ export function WorkflowCard({ threadId, runId }: { threadId: string; runId: str
         aria-expanded={open}
         aria-controls={open ? detailsId : undefined}
         onClick={() => setOpen(!open)}
-        className="flex h-6 w-fit items-center gap-1 rounded-lg px-2 text-caption text-fg-muted hover:bg-fill-subtle active:bg-fill-strong"
+        className="flex h-6 w-fit items-center gap-1 rounded-full px-2 text-caption text-fg-muted hover:bg-fill-subtle active:bg-fill-strong"
       >
         <ChevronDown
           size={12}

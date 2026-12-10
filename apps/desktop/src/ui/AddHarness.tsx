@@ -60,7 +60,7 @@ function RemoveRow({ label, onClick }: { label: string; onClick: () => void }) {
       type="button"
       aria-label={label}
       onClick={onClick}
-      className="flex size-6 shrink-0 items-center justify-center rounded-md text-fg-faint hover:bg-fill hover:text-danger"
+      className="flex size-6 shrink-0 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-danger"
     >
       <X size={12} />
     </button>

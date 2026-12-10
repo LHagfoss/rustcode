@@ -130,7 +130,7 @@ function StopButton({ row, stop }: { row: DelegateStatusRow; stop: (row: Delegat
         type="button"
         aria-label={`Stop ${row.title}`}
         onClick={() => stop(row)}
-        className="flex size-6 shrink-0 items-center justify-center rounded-md text-fg-faint hover:bg-fill hover:text-fg active:bg-fill-strong"
+        className="flex size-6 shrink-0 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg active:bg-fill-strong"
       >
         <X size={12} strokeWidth={2.5} />
       </button>

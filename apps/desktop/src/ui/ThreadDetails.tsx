@@ -269,7 +269,7 @@ export function TurnsSection({
             <button
               type="button"
               onClick={() => setOpen(ALL)}
-              className="flex h-6 items-center rounded-md px-2 text-caption text-fg-muted hover:bg-fill hover:text-fg"
+              className="flex h-6 items-center rounded-full px-2 text-caption text-fg-muted hover:bg-fill hover:text-fg"
             >
               All turns
             </button>
@@ -438,7 +438,7 @@ export function OpenButton({ label, tip, onClick }: { label: string; tip?: strin
         type="button"
         aria-label={tip ?? label}
         onClick={onClick}
-        className="flex h-6 items-center rounded-md px-1.5 text-caption text-fg-muted hover:bg-fill hover:text-fg"
+        className="flex h-6 items-center rounded-full px-2 text-caption text-fg-muted hover:bg-fill hover:text-fg"
       >
         {label}
       </button>
@@ -516,7 +516,7 @@ export function Section({
               type="button"
               aria-label="Back to Thread info"
               onClick={onBack}
-              className="flex min-h-7 items-center gap-1 rounded-md pr-2 pl-1 font-medium text-callout text-fg hover:bg-fill-subtle"
+              className="flex min-h-7 items-center gap-1 rounded-full pr-2 pl-1 font-medium text-callout text-fg hover:bg-fill-subtle"
             >
               <ChevronLeft size={14} className="text-fg-muted" />
               {title}
@@ -528,7 +528,7 @@ export function Section({
             type="button"
             aria-expanded={!folded}
             onClick={() => onToggle(id)}
-            className="flex min-h-7 items-center gap-1 rounded-md px-2 font-medium text-callout text-fg hover:bg-fill-subtle"
+            className="flex min-h-7 items-center gap-1 rounded-full px-2 font-medium text-callout text-fg hover:bg-fill-subtle"
           >
             {title}
             {count !== undefined && <span className="text-caption text-fg-faint tabular">{count}</span>}

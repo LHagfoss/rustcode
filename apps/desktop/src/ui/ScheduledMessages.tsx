@@ -49,7 +49,7 @@ function ScheduledCard({
           type="button"
           aria-label="Delete the scheduled message"
           onClick={() => removeScheduled(threadId, item.id)}
-          className="flex size-[22px] shrink-0 items-center justify-center rounded-sm text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong"
+          className="flex size-[22px] shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong"
         >
           <X size={13} />
         </button>

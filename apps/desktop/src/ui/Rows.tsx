@@ -120,7 +120,7 @@ function messageMarkdown(text: string): string {
  * turn runs (`aria-disabled` keeps the tooltip that says why).
  */
 const MESSAGE_ACTION =
-  "inline-flex size-7 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg aria-disabled:cursor-default aria-disabled:text-fg-faint aria-disabled:hover:bg-transparent aria-disabled:hover:text-fg-faint";
+  "inline-flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg aria-disabled:cursor-default aria-disabled:text-fg-faint aria-disabled:hover:bg-transparent aria-disabled:hover:text-fg-faint";
 
 export const UserRow = memo(function UserRow({
   item,
@@ -375,7 +375,7 @@ function ReplyForkButton({ threadId, upToUserTurn }: { threadId: string; upToUse
         type="button"
         aria-label="Fork chat"
         onClick={() => void forkThread(threadId, upToUserTurn)}
-        className="inline-flex size-6 items-center justify-center rounded-chip text-fg-faint hover:bg-fill hover:text-fg"
+        className="inline-flex size-6 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg"
       >
         <GitFork size={12} />
       </button>
@@ -394,7 +394,7 @@ function ReplySideChatButton({ threadId, reply }: { threadId: string; reply: str
         type="button"
         aria-label="Ask in a side chat"
         onClick={() => void openSideChat(threadId, reply)}
-        className="inline-flex size-6 items-center justify-center rounded-chip text-fg-faint hover:bg-fill hover:text-fg"
+        className="inline-flex size-6 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg"
       >
         <MessageSquareQuote size={12} />
       </button>
@@ -835,7 +835,7 @@ export const ToolRow = memo(function ToolRow({
               type="button"
               aria-label="Open thread"
               onClick={() => selectThread(startedId)}
-              className="flex size-5 shrink-0 items-center justify-center rounded-sm text-fg-faint hover:bg-fill hover:text-fg"
+              className="flex size-5 shrink-0 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg"
             >
               <ExternalLink size={12} />
             </button>
@@ -1252,7 +1252,7 @@ export function TurnEndRow({
                 <button
                   type="button"
                   aria-label="Send to main thread"
-                  className="inline-flex size-6 items-center justify-center rounded-chip text-fg-faint hover:bg-fill hover:text-fg"
+                  className="inline-flex size-6 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg"
                   onClick={() => sendSideChatToParent(threadId!, row.copy!)}
                 >
                   <ArrowRight size={12} />

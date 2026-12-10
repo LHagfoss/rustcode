@@ -48,7 +48,7 @@ function rowButton(
 }
 
 describe("menu quick actions", () => {
-  test("uses equal square columns for three to five actions", () => {
+  test("uses equal single-line columns for three to five actions", () => {
     for (const count of [3, 4, 5]) {
       const html = render(
         Array.from({ length: count }, (_, i) => ({
@@ -58,7 +58,7 @@ describe("menu quick actions", () => {
         })),
       );
       expect(html).toContain(`repeat(${count}, minmax(0, 1fr))`);
-      expect(html.match(/aspect-square/g)?.length).toBe(count);
+      expect(html.match(/truncate/g)?.length).toBe(count);
       expect(html).toContain('aria-label="Quick actions"');
     }
   });

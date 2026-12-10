@@ -395,7 +395,7 @@ export const RightPanel = memo(function RightPanel() {
                   aria-label="Float compact card"
                   data-panel-float
                   onClick={floatDetails}
-                  className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong"
+                  className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong"
                 >
                   <Minimize2 size={14} />
                 </button>
