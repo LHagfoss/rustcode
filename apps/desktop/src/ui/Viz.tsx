@@ -310,7 +310,7 @@ function TreeItem({ node, depth }: { node: TreeNode; depth: number }) {
         type="button"
         disabled={!node.children.length}
         onClick={() => setOpen(!open)}
-        className="flex items-center gap-1 rounded-xs px-1 text-left text-callout enabled:hover:bg-fill-subtle"
+        className="flex items-center gap-1 rounded-full px-2 text-left text-callout enabled:hover:bg-fill-subtle"
       >
         <ChevronRight
           size={12}

@@ -15,14 +15,14 @@ test("sends a message, approves the edit and finishes the turn", async ({ page }
   await send(page, "Hello from e2e");
 
   const main = page.locator("main");
-  await expect(main.getByText("Allow edit src/app.ts?")).toBeVisible();
+  await expect(main.getByRole("region", { name: "Approval needed" })).toContainText("edit src/app.ts");
   await expect(
     page.getByRole("complementary", { name: "Threads" }).getByText("Hello from e2e"),
   ).toBeVisible();
 
-  await main.getByRole("button", { name: /^Approve/ }).click();
+  await main.getByRole("button", { name: /^Allow(?:\s+⏎)?$/ }).click();
   await expect(main.getByText("Done. I updated the greeting in src/app.ts")).toBeVisible();
-  await expect(main.getByText("Allow edit src/app.ts?")).toHaveCount(0);
+  await expect(main.getByRole("region", { name: "Approval needed" })).toHaveCount(0);
 });
 
 test("opens a thread from the sidebar", async ({ page }) => {

@@ -168,7 +168,7 @@ function TooltipPopup({
           side={side}
           sideOffset={sideOffset}
           collisionPadding={surfaceCollisionPadding}
-          className="elevated pointer-events-none z-50 max-h-60 max-w-72 overflow-hidden rounded-lg px-3 py-1.5 text-fg text-sub leading-snug wrap-anywhere"
+          className="elevated pointer-events-none z-50 max-h-60 max-w-72 overflow-hidden rounded-md px-3 py-1.5 text-fg text-sub leading-snug wrap-anywhere"
         >
           {typeof label === "string" ? (
             <span className="line-clamp-5 block whitespace-pre-line">{label}</span>
@@ -223,7 +223,7 @@ export const ChromeButton = forwardRef<HTMLButtonElement, ButtonProps>(function 
         type="button"
         aria-label={label}
         className={cx(
-          "inline-flex h-7 w-[30px] items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong disabled:opacity-40 disabled:hover:bg-transparent",
+          "inline-flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong disabled:opacity-40 disabled:hover:bg-transparent",
           className,
         )}
         {...rest}
@@ -329,16 +329,16 @@ export const menuInset = "p-2";
  * Opening and closing motion comes from the one rule for portal surfaces in `index.css`
  * (`rc-pop` from the transform origin), so the surface itself carries no animation class.
  */
-export const menuSurface = `elevated rounded-2xl z-50 max-h-[var(--radix-popper-available-height,80vh)] min-w-[200px] max-w-[calc(100vw-16px)] overflow-y-auto ${menuInset}`;
+export const menuSurface = `elevated rounded-menu z-50 max-h-[var(--radix-popper-available-height,80vh)] min-w-[200px] max-w-[calc(100vw-16px)] overflow-y-auto ${menuInset}`;
 export const menuItem =
-  "flex min-h-7 w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1 text-left text-body outline-none data-[disabled]:cursor-default data-[disabled]:opacity-40 data-[highlighted]:bg-fill";
+  "flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-menu-item px-2 py-1 text-left text-body outline-none disabled:cursor-default disabled:opacity-50 data-[disabled]:cursor-default data-[disabled]:opacity-50 [&>svg]:shrink-0 [&>svg:first-child]:size-4 data-[highlighted]:bg-fill";
 export const menuItemDanger = "text-danger data-[highlighted]:bg-danger/12";
 export const menuSeparator = "mx-2 my-1 h-px shrink-0 bg-separator";
 export const menuLabel = "px-2 pt-1.5 pb-1 text-caption text-fg-faint";
 
 export interface MenuQuickAction {
   label: string;
-  /** The full action, when the square's short label needs context. */
+  /** The full action, when the tile's short label needs context. */
   description?: string;
   icon: ReactNode;
   onSelect: () => void;
@@ -380,16 +380,12 @@ export function MenuQuickActions({
             disabled={action.disabled}
             onSelect={action.onSelect}
             className={cx(
-              "flex aspect-square min-w-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg p-1 text-caption text-fg outline-none hover:bg-fill focus-visible:bg-fill active:bg-fill-strong data-[highlighted]:bg-fill data-[disabled]:cursor-default data-[disabled]:opacity-40 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-fill-subtle [&_svg]:size-4 [&_svg]:shrink-0",
+              "flex h-14 min-w-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-menu-item px-1 text-caption text-fg outline-none hover:bg-fill focus-visible:bg-fill active:bg-fill-strong data-[highlighted]:bg-fill data-[disabled]:cursor-default data-[disabled]:opacity-50 disabled:cursor-default disabled:opacity-50 disabled:hover:bg-fill-subtle [&_svg]:size-4 [&_svg]:shrink-0",
               action.checked ? "bg-fill-strong" : "bg-fill-subtle",
             )}
           >
             <span aria-hidden>{action.icon}</span>
-            <span className="flex h-7 w-full items-center justify-center">
-              <span className="line-clamp-2 text-balance break-words text-center leading-[14px]">
-                {action.label}
-              </span>
-            </span>
+            <span className="w-full truncate text-center">{action.label}</span>
           </Item>
         </Tooltip>
       ))}
@@ -843,7 +839,7 @@ export function Segments<T extends string>({
           aria-hidden
           className={cx(
             "absolute top-0 left-0 transition-[translate,width,scale] duration-200 ease-snappy",
-            tabs ? "h-7 rounded-lg bg-fill" : cx(height, "rounded-full bg-knob shadow-knob"),
+            tabs ? "h-7 rounded-full bg-fill" : cx(height, "rounded-full bg-knob shadow-knob"),
             held !== null && "scale-[1.04]",
           )}
           style={{ translate: `${thumb.left}px ${tabs ? 0 : 3}px`, width: thumb.width }}
@@ -868,7 +864,7 @@ export function Segments<T extends string>({
           onBlur={intent.cancel}
           className={cx(
             "relative whitespace-nowrap font-medium disabled:opacity-40",
-            tabs ? "h-7 rounded-lg px-3 text-callout" : cx(height, "rounded-full px-2 text-caption"),
+            tabs ? "h-7 rounded-full px-3 text-callout" : cx(height, "rounded-full px-2 text-caption"),
             fill && "min-w-0 flex-1",
             o.icon ? "inline-flex items-center gap-1" : null,
             o.value === shown ? selected : "text-fg-muted hover:text-fg",
@@ -921,13 +917,7 @@ export function Callout({
     >
       <Icon size={14} className={cx("mt-px shrink-0", tone === "danger" ? "text-danger" : "text-warning")} />
       <div className="selectable line-clamp-6 min-w-0 flex-1 text-callout text-fg-muted">{children}</div>
-      {/* Centred on the message, however many lines it takes; the buttons take the step below the
-          callout's `rounded-lg` (docs/design.md › Radius), not pills against its corners. */}
-      {action && (
-        <div className="-my-1 flex shrink-0 items-center gap-1.5 self-center [&>button]:rounded-md">
-          {action}
-        </div>
-      )}
+      {action && <div className="-my-1 flex shrink-0 items-center gap-1.5 self-center">{action}</div>}
     </div>
   );
 }

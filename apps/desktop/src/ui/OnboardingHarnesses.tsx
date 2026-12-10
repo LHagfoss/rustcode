@@ -183,7 +183,7 @@ function SetupCard({ harness, stage, waits }: { harness: Harness; stage: Harness
                 aria-label={`Check ${harness.name} again`}
                 disabled={checking}
                 onClick={() => void runHarnessCheck(harness.id)}
-                className="inline-flex size-6 items-center justify-center rounded-md text-fg-muted enabled:hover:bg-fill enabled:hover:text-fg disabled:opacity-60"
+                className="inline-flex size-6 items-center justify-center rounded-full text-fg-muted enabled:hover:bg-fill enabled:hover:text-fg disabled:opacity-60"
               >
                 <RefreshCw size={13} />
               </button>

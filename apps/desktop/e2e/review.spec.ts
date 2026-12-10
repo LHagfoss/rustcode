@@ -71,7 +71,7 @@ test("declines a destructive command and moves to the next approval", async ({ p
   const bar = chat(page).getByRole("region", { name: "Approval needed" });
   await expect(bar).toContainText("rm -rf node_modules");
 
-  await bar.getByRole("button", { name: /^Decline/ }).click();
+  await bar.getByRole("button", { name: /^Deny/ }).click();
 
   await expect(chat(page).getByRole("region", { name: "Approval needed" })).not.toContainText(
     "rm -rf node_modules",

@@ -9,8 +9,8 @@ test.beforeEach(async ({ page }) => {
 async function sendAndApprove(page: Page, prompt: string) {
   await send(page, prompt);
   const main = page.locator("main");
-  await expect(main.getByText("Allow edit src/app.ts?")).toBeVisible();
-  await main.getByRole("button", { name: /^Approve/ }).click();
+  await expect(main.getByRole("region", { name: "Approval needed" })).toContainText("edit src/app.ts");
+  await main.getByRole("button", { name: /^Allow(?:\s+⏎)?$/ }).click();
 }
 
 test("searches Settings, toggles Light and Dark mode, and closes with Escape", async ({ page }) => {

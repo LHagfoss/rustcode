@@ -478,7 +478,7 @@ export function IssueReportDialog({
                                 type="button"
                                 aria-label={`Remove ${name}`}
                                 onClick={() => removeImage(url)}
-                                className="absolute right-1 top-1 rounded-md bg-surface-2 p-1"
+                                className="absolute right-1 top-1 rounded-full bg-surface-2 p-1"
                               >
                                 <X size={12} />
                               </button>
