@@ -28,34 +28,28 @@ describe("blocks in a reply", () => {
     const out = drawn("- [x] done\n- plain");
     const [task, plain] = items(out);
     expect(out).toContain('type="checkbox"');
-    expect(task).toContain("list-none");
-    expect(plain).not.toContain("list-none");
+    expect(task).toContain("task-list-item");
+    expect(plain).toBeUndefined();
   });
 
-  test("a nested list steps its marker instead of only indenting", () => {
-    const out = drawn("- a\n  - b\n\n1. x\n   1. y");
-    for (const marker of ["list-[circle]", "list-[square]", "list-[lower-alpha]", "list-[lower-roman]"]) {
-      expect(out).toContain(marker);
+  test("prose takes its look from markdown.css, not from classes of its own", () => {
+    const out = drawn("# a\n\n> b\n\n- c\n\n1. d\n\n**e**\n\n| f |\n| - |\n| 1 |");
+    for (const tag of ["<h1>", "<blockquote>", "<ul>", "<ol>", "<strong>", "<table>", "<td>"]) {
+      expect(out).toContain(tag);
     }
   });
 
-  test("rows inside a table are parted, the last one is not", () => {
-    const out = drawn("| a |\n| - |\n| 1 |\n| 2 |");
-    // The header and both body rows, each closing on a hairline except the last.
-    expect(out.match(/border-b border-border\/60 last:border-0/g)).toHaveLength(3);
-  });
-
-  test("bold is the semibold titles use, not the browser's 700", () => {
-    expect(drawn("**bold**")).toContain('<strong class="font-semibold text-fg">');
+  test("a table copies as Markdown or CSV from one menu", () => {
+    expect(drawn("| a |\n| - |\n| 1 |")).toContain('aria-label="Copy table"');
   });
 });
 
 describe("the inline pills in a reply", () => {
-  test("code and file references share the inline-code shape", () => {
-    // The inline-code radius and one padding scale (ui/Markdown.tsx `PILL`), in em of the text around them.
-    for (const out of [drawn("run `bun run check` now"), drawn("see `src/lib/keys.ts:12`")]) {
-      expect(out).toContain("rounded-inline px-[0.4em] py-[0.15em]");
-    }
+  test("code sits on a quiet fill and a file reference is a plain link with its icon", () => {
+    expect(drawn("run `bun run check` now")).toContain("rounded-inline px-[0.35em] py-[0.1em]");
+    const ref = drawn("see `src/lib/keys.ts:12`");
+    expect(ref).toContain('data-icon="FileText"');
+    expect(ref).not.toContain("bg-accent");
   });
 
   test("inline code says it copies, keeps its shape when it wraps, and is a pointer", () => {
@@ -87,10 +81,9 @@ describe("links in a reply", () => {
     expect(drawn("See #[the docs](https://example.com).")).toContain("See #<a");
   });
 
-  test("a named link stays underlined on hover", () => {
+  test("a named link is drawn in the accent", () => {
     const out = drawn("[the docs](https://example.com/page)");
-    expect(out).toContain("cursor-pointer text-accent underline");
-    expect(out).toContain("hover:decoration-current");
+    expect(out).toContain("rc-md-link");
   });
 
   test("named GitHub PR and issue links render as chips", () => {
@@ -124,7 +117,7 @@ describe("a message the user typed", () => {
     for (const url of [pull, "https://example.com/page"]) {
       const out = typed(`Look at ${url} please`);
       expect(out).toContain(`href="${url}"`);
-      expect(out).toContain("text-accent underline");
+      expect(out).toContain("rc-md-link");
       expect(out).not.toContain("group/link");
     }
   });
