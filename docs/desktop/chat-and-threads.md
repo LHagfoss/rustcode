@@ -213,10 +213,10 @@ Part of [docs/desktop.md](../desktop.md).
   *Always allow*, the engine's other answers and, when a turn waits on
   several, *Allow all N waiting*. A *Destructive* call — a tree deletion, a
   forced push, sudo, a write outside the folder — gets neither grant, in the
-  card, the bar or the inbox: only Allow once and Decline. The row in the
-  transcript adds the key–value preview of what would run (command, folder,
-  paths); an edit needs none, since its diff header names the file and its
-  `+N −M`. An answered card settles into one line (`Allowed edit src/app.ts ·
+  card, the bar or the inbox: only Allow once and Decline. A press on the
+  card shows everything the request would do (command, folder, paths, the whole
+  diff and the warning), and the transcript keeps one short line for it, which
+  opens the same detail. An answered card settles into one line (`Allowed edit src/app.ts ·
   once`) for a moment.
   Plan mode's "ready to code?" (a `switch_mode` call carrying the plan, as
   Claude Code's ExitPlanMode sends it) is not a tool to allow: the row reads

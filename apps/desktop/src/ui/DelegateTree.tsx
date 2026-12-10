@@ -30,8 +30,8 @@ import { isRunning, stripHarnessMarkup } from "../state/thread";
 import { AgentAvatar, AgentTip } from "./AgentViews";
 import { ChevronRight } from "./icons";
 import { ListTree, MessageSquareText } from "./iconsExtra";
-import { Markdown } from "./Markdown";
 import { cx, Tooltip } from "./primitives";
+import { ReplySegments } from "./ReplySegments";
 import { useEngineData } from "./settingsKit";
 
 /** What each delegate thread's own turns cost, from the same read Statistics uses. */
@@ -223,7 +223,7 @@ function DelegateRow({
                 aria-expanded={showAnswer}
                 onClick={() => onAnswer(view.id)}
                 className={cx(
-                  "flex size-[22px] items-center justify-center rounded-sm text-fg-faint hover:bg-fill hover:text-fg",
+                  "flex size-[22px] items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg",
                   !showAnswer && "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100",
                 )}
               >
@@ -239,7 +239,7 @@ function DelegateRow({
               aria-label={open ? `Fold ${view.title}` : `Unfold ${view.title}`}
               aria-expanded={open}
               onClick={() => onOpen(view.id, ancestors)}
-              className="flex size-[22px] items-center justify-center rounded-sm text-fg-faint hover:bg-fill hover:text-fg"
+              className="flex size-[22px] items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg"
             >
               <ChevronRight
                 size={14}
@@ -252,7 +252,7 @@ function DelegateRow({
       </div>
       {showAnswer && answer && (
         <div className="rc-expand mb-1 ml-8 max-h-48 overflow-y-auto rounded-lg bg-fill-subtle p-2">
-          <Markdown text={answer} className="text-callout" />
+          <ReplySegments text={answer} className="text-callout" />
         </div>
       )}
       {open && hasChildren && (

@@ -9,8 +9,8 @@ test.beforeEach(async ({ page }) => {
 async function sendAndApprove(page: Page, prompt: string) {
   await send(page, prompt);
   const main = page.locator("main");
-  await expect(main.getByText("Allow edit src/app.ts?")).toBeVisible();
-  await main.getByRole("button", { name: /^Approve/ }).click();
+  await expect(main.getByRole("region", { name: "Approval needed" })).toContainText("edit src/app.ts");
+  await main.getByRole("button", { name: /^Allow(?:\s+⏎)?$/ }).click();
 }
 
 test("searches Settings, toggles Light and Dark mode, and closes with Escape", async ({ page }) => {
@@ -120,7 +120,7 @@ test("dismisses the command palette with Escape without changing the open thread
   const main = page.locator("main");
   await expect(main.getByText("Worked for 9s")).toBeVisible();
 
-  await page.getByRole("button", { name: "Search threads", exact: true }).click();
+  await page.keyboard.press("Meta+k");
   const palette = page.getByRole("dialog");
   await expect(palette).toBeVisible();
   await page.keyboard.press("Escape");

@@ -5,7 +5,7 @@ import { BrowserGrantChip } from "./BrowserGrantChip";
 // approval cards — and the right panel docked beside it (ui/RightPanel.tsx). A
 // new thread centres the composer.
 
-import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { displayPath, projectName } from "../acp/types";
 import { darkenOverlay, useBanner } from "../lib/banner";
 import { observeSize } from "../lib/resize";
@@ -19,7 +19,9 @@ import { offlineSinceLabel, useMachineReconnecting, useMachines } from "../state
 import { heldSetup, type PendingSetup, pendingStatus } from "../state/setup";
 import {
   dismissPendingSetup,
+  dockDetails,
   harnessesOn,
+  isFloatingDetails,
   openSettings,
   refreshSessions,
   repairThread,
@@ -28,7 +30,6 @@ import {
   seeFailure,
   setThreadStatus,
   shortcutFor,
-  showPanel,
   statusOf,
   useApp,
   useMachineOfThread,
@@ -42,6 +43,7 @@ import { LOCAL_HOST, splitThreadKey } from "../state/threadKeys";
 import { canTakeOver, moveOrTakeOver } from "../state/threadTakeover";
 import { isTriageDraft } from "../state/triage";
 import { failureHarness, turnErrorAdvice } from "../state/turnError";
+import { INFO_BESIDE_MIN, infoCollapsed, setInfoFits } from "../state/viewActions";
 import { OriginChip } from "./Branches";
 import { NewThreadLight, ThreadLight } from "./ChatLight";
 import { Composer } from "./Composer";
@@ -54,7 +56,7 @@ import { HEADER_HEIGHT, MainHeader } from "./MainHeader";
 import { NewThreadBanner } from "./NewThreadBanner";
 import { boundTips } from "./newThreadTips";
 import { FOLDED_EVENT, readFolded, writeFolded } from "./overview";
-import { PANEL_TOGGLE_LABEL, PanelToggle } from "./PanelToggle";
+import { PANEL_TOGGLE_LABEL, PanelToggle, useCardOverHeader } from "./PanelToggle";
 import { ProjectMark } from "./ProjectMark";
 import { ProjectPicker, useMoveBlockedReason } from "./ProjectPicker";
 import { FIRST_ROW_PAD } from "./panelSlot";
@@ -70,6 +72,9 @@ const Transcript = lazy(() => loadTranscript().then((m) => ({ default: m.Transcr
 const PendingUserRow = lazy(() => import("./Rows").then((m) => ({ default: m.UserRow })));
 const ReportPanel = lazy(() => import("./ReportPanel").then((m) => ({ default: m.ReportPanel })));
 const RightPanel = lazy(() => import("./RightPanel").then((m) => ({ default: m.RightPanel })));
+const FloatingThreadInfo = lazy(() =>
+  import("./threadInfo/FloatingThreadInfo").then((m) => ({ default: m.FloatingThreadInfo })),
+);
 const AttentionCard = lazy(() => import("./AttentionCards").then((m) => ({ default: m.AttentionCard })));
 const ResolvedApprovalBar = lazy(() =>
   import("./AttentionCards").then((m) => ({ default: m.ResolvedApprovalBar })),
@@ -81,7 +86,7 @@ function PlanButton({ thread }: { thread: ThreadState }) {
   const openTodos = () => {
     const folded = readFolded();
     if (folded.includes("todos")) writeFolded(folded.filter((section) => section !== "todos"));
-    showPanel("details");
+    dockDetails();
     window.dispatchEvent(new Event(FOLDED_EVENT));
   };
   return (
@@ -178,7 +183,7 @@ function Header({
                 <button
                   type="button"
                   aria-label={`Project: ${project}`}
-                  className="flex h-7 min-w-0 max-w-[min(35%,220px)] items-center gap-2 rounded-sm px-2 text-body text-fg-muted hover:bg-fill-subtle hover:text-fg data-[state=open]:bg-fill-subtle data-[state=open]:text-fg"
+                  className="flex h-7 min-w-0 max-w-[min(35%,220px)] items-center gap-2 rounded-full px-2 text-body text-fg-muted hover:bg-fill-subtle hover:text-fg data-[state=open]:bg-fill-subtle data-[state=open]:text-fg"
                 >
                   <ProjectMark name={project} />
                   <span className="min-w-0 truncate">{project}</span>
@@ -322,12 +327,12 @@ function StalledFirstMessage({ thread }: { thread: ThreadState }) {
                 void retryStalledFirstMessage(thread.id, first.id).finally(() => setRetrying(false));
               }}
             >
-              Retry first message
+              Retry
             </button>
           )
         }
       >
-        The first message received no response.
+        No response
       </Callout>
     </LaneItem>
   );
@@ -553,7 +558,7 @@ function NewThreadHeading({
               <button
                 type="button"
                 onClick={() => void chooseFolder(false)}
-                className="-mx-1 inline-block max-w-full truncate rounded-md px-1 align-bottom text-fg hover:bg-fill"
+                className="-mx-1 inline-block max-w-full truncate rounded-full px-1 align-bottom text-fg hover:bg-fill"
               >
                 {projectName(project)}
                 <span className="sr-only"> (change folder)</span>
@@ -589,6 +594,8 @@ export function ChatView() {
   const [height, setHeight] = useState(800);
   const banner = useBanner();
   const laneRef = useRef<HTMLDivElement>(null);
+  const floating = useFloatingInfo();
+  const infoBeside = useApp((s) => s.infoFits) && floating;
 
   useEffect(() => {
     const el = stackRef.current;
@@ -608,6 +615,14 @@ export function ChatView() {
     };
     measure();
     return observeSize(el, measure);
+  }, []);
+
+  useLayoutEffect(() => {
+    const column = laneRef.current?.parentElement;
+    if (!column) return;
+    const measure = () => setInfoFits(column.offsetWidth >= INFO_BESIDE_MIN);
+    measure();
+    return observeSize(column, measure);
   }, []);
 
   // The message's arrival on the new-thread screen (`rc-send-in`) is 160ms, and a session can exist
@@ -668,6 +683,7 @@ export function ChatView() {
   // message and the composer sits at the foot, where the thread's own will be.
   const showsPending = !!setup && (!selectedId || !!held);
   const isNew = !selectedId && !showsPending;
+  const showsInfo = !!thread && !isNew && !showsPending;
   const offline = useThreadOffline(thread?.id);
   const offHost = thread ? splitThreadKey(thread.id).host : "";
   const offMachineRecord = useMachines((s) =>
@@ -741,7 +757,10 @@ export function ChatView() {
         column keeps its card's whole width. The header floats above it, over the row.
       */}
       <div className="relative flex min-h-0 min-w-0 flex-1">
-        <div className="rc-chat-column relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <div
+          data-info-beside={(infoBeside && showsInfo) || undefined}
+          className="rc-chat-column relative flex min-h-0 min-w-0 flex-1 flex-col"
+        >
           {/* The part of the column that is the lane's, for its width and centre. */}
           <div
             ref={laneRef}
@@ -774,6 +793,7 @@ export function ChatView() {
           {/* Fade the transcript under the header and behind the floating composer. */}
           {!isNew && <div className="rc-chat-top-fade pointer-events-none absolute inset-x-0 top-0" />}
           {!isNew && <div className="rc-composer-fade pointer-events-none absolute inset-x-0 bottom-0" />}
+          {showsInfo && <FloatingThreadInfoHost />}
           <div
             ref={stackRef}
             // Centred by `mx-auto` and not by a transform, so its children can set their own z-index
@@ -788,7 +808,7 @@ export function ChatView() {
               isNew ? "max-w-[1100px]" : "max-w-[var(--rc-chat-content-max-width)]",
             )}
           >
-            <div className="mx-auto flex w-full max-w-[var(--rc-chat-content-max-width)] flex-col gap-2">
+            <div className="mx-auto flex w-full max-w-[var(--rc-chat-content-max-width)] flex-col gap-1.5">
               {isNew && <NewThreadHeading project={projectCwd} banner={showsBanner} showTip />}
               {stalled && thread && !offline && <StalledFirstMessage thread={thread} />}
               {thread && offline && (
@@ -884,6 +904,20 @@ export function ChatView() {
         <RightPanelHost />
       </div>
     </main>
+  );
+}
+
+function useFloatingInfo(): boolean {
+  const wide = useCardOverHeader();
+  return useApp((s) => isFloatingDetails(s.panel, s.detailsDocked, !wide) && !infoCollapsed(s, !wide));
+}
+
+function FloatingThreadInfoHost() {
+  if (!useFloatingInfo()) return null;
+  return (
+    <Suspense fallback={null}>
+      <FloatingThreadInfo />
+    </Suspense>
   );
 }
 

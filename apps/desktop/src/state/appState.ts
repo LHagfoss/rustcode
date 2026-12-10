@@ -240,6 +240,12 @@ export interface AppState {
   smartUiPending: boolean;
   /** The panel on the right of the chat. */
   panel: "details" | "changes" | "pulls" | "issues" | "preview" | "simulator" | "peek" | null;
+  /** Whether Thread info is expanded into the full docked panel instead of the compact floating card. */
+  detailsDocked: boolean;
+  /** Whether the chat column has room for the compact Thread info card beside its lane. */
+  infoFits: boolean;
+  /** Whether the user opened the compact card where it does not fit, so it lies over the chat. */
+  infoOverlay: boolean;
   /** The thread shown beside this one in the panel's Thread tab. */
   peekId: string | null;
   /**

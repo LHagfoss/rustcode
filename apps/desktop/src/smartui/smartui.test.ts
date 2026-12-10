@@ -242,6 +242,57 @@ describe("smart ui", () => {
     expect(parts.map((p) => p.kind)).toEqual(["markdown"]);
   });
 
+  const TITLES = [
+    ":: kv",
+    "- First render | [video](/Users/me/render/debug/look4/4126920175/youtube-video/v.mp4)",
+    "- Second render | [video](/Users/me/render/debug/look4/4539246830/youtube-video/v.mp4)",
+    "",
+    ":: callout info Suggested titles",
+    "First: **one miss. ONE. 😭**",
+    "Second: **zero thoughts, only circles 🎹**",
+    "",
+    ":: actions",
+    "- Upload with these titles | Go: upload all 11 with the suggested titles, YouTube as private",
+    "- Less dark first | Set the dim to about 74% and render the first Short again",
+  ].join("\n");
+
+  test("a block indented under a list item draws, as Markdown reads it", () => {
+    const indented = TITLES.split("\n")
+      .map((line) => (line ? `    ${line}` : line))
+      .join("\n");
+    const reply = `Here they are:\n\n- Suggested titles\n\n    \`\`\`rustcode-ui\n${indented}\n    \`\`\`\n\nUpload?`;
+    const parts = splitReply(reply);
+    expect(parts.map((p) => p.kind)).toEqual(["markdown", "ui", "markdown"]);
+    expect(parts[1]).toEqual({ kind: "ui", source: TITLES, complete: true, index: 0 });
+  });
+
+  test("a block written inside a blockquote draws, with its quote markers off", () => {
+    const quoted = TITLES.split("\n")
+      .map((line) => (line ? `> ${line}` : ">"))
+      .join("\n");
+    expect(splitReply(`> \`\`\`rustcode-ui v1\n${quoted}\n> \`\`\``)).toEqual([
+      { kind: "ui", source: TITLES, complete: true, index: 0 },
+    ]);
+  });
+
+  test("words after the version still draw the block; another version stays Markdown", () => {
+    expect(splitReply("```rustcode-ui v1 title=Suggested titles\n:: stats\n- 3 | Runs\n```")).toEqual([
+      { kind: "ui", source: ":: stats\n- 3 | Runs", complete: true, index: 0 },
+    ]);
+    expect(splitReply("```rustcode-ui html\n:: stats\n- 3 | Runs\n```").map((p) => p.kind)).toEqual(["ui"]);
+    expect(splitReply("```rustcode-ui v2\n:: stats\n- 3 | Runs\n```").map((p) => p.kind)).toEqual([
+      "markdown",
+    ]);
+  });
+
+  test("a reply with Windows line endings draws the same", () => {
+    const crlf = `Intro\r\n\r\n\`\`\`rustcode-ui v1\r\n${TITLES.replace(/\n/g, "\r\n")}\r\n\`\`\`\r\n`;
+    expect(splitReply(crlf)).toEqual([
+      { kind: "markdown", text: "Intro\n" },
+      { kind: "ui", source: TITLES, complete: true, index: 0 },
+    ]);
+  });
+
   test("a partly arrived fragment renders: its open tags are closed", () => {
     expect(closeOpenTags('<div class="a"><p>hi')).toBe('<div class="a"><p>hi</p></div>');
     expect(closeOpenTags("<table><tr><td>1")).toBe("<table><tr><td>1</td></tr></table>");

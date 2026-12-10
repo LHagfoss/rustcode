@@ -57,12 +57,19 @@ test("keeps an open thread's composer to its card and its details in Thread info
   await expect(main.getByRole("heading", { name: "Give the settings panel a search field" })).toBeVisible();
   await expect(main.locator(".rc-composer-footer")).toHaveCount(0);
 
-  const info = page.getByRole("complementary", { name: "Side panel" });
+  const info = page.getByRole("complementary", { name: "Thread info" });
   await info.getByRole("button", { name: /^Permissions/ }).click();
   await expect(page.getByRole("menuitemradio", { name: /^Ask/ })).toBeVisible();
   await page.keyboard.press("Escape");
   await info.getByRole("button", { name: /rustcode$/ }).click();
   await expect(page.getByRole("menu", { name: "Project: rustcode" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await info.getByRole("button", { name: "Dock full panel" }).click();
+  const docked = page.getByRole("complementary", { name: "Side panel" });
+  await expect(docked).toBeVisible();
+  await docked.getByRole("button", { name: "Float compact card" }).click();
+  await expect(info).toBeVisible();
 });
 
 test("collapses the open thread's project and keeps its place in the sidebar", async ({ page }) => {

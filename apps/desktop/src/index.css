@@ -104,6 +104,8 @@
   --radius-block: var(--rc-radius-xl);
   --radius-bubble: var(--rc-radius-2xl);
   --radius-panel: var(--rc-radius-3xl);
+  --radius-menu-item: var(--rc-radius-md);
+  --radius-menu: calc(var(--rc-radius-md) + 8px);
 
   /* The chat's reading lines, riding the text size: a reply and a sent message on 24px at
      14px, a row's secondary line on 20px at 13px (docs/design.md › Type). */
@@ -137,7 +139,7 @@
   /* Over a new thread's picture (`.rc-composer-over`): a panel, not another window on it. */
   --rc-composer-bg-over: color-mix(
     in srgb,
-    var(--rc-composer-hue) calc(var(--rc-glass-alpha) + var(--rc-window-tint) * 0.12),
+    var(--rc-composer-hue) calc(var(--rc-glass-alpha) + var(--rc-window-tint) * 0.26),
     transparent
   );
   --rc-border: #0000000f;
@@ -171,7 +173,7 @@
     --rc-composer-bg: color-mix(in srgb, var(--rc-composer-hue) var(--rc-glass-alpha), transparent);
     --rc-composer-bg-over: color-mix(
       in srgb,
-      var(--rc-composer-hue) calc(var(--rc-glass-alpha) + var(--rc-window-tint) * 0.12),
+      var(--rc-composer-hue) calc(var(--rc-glass-alpha) + var(--rc-window-tint) * 0.26),
       transparent
     );
     --rc-border: #ffffff14;
@@ -206,7 +208,7 @@
   --rc-composer-bg: color-mix(in srgb, var(--rc-composer-hue) var(--rc-glass-alpha), transparent);
   --rc-composer-bg-over: color-mix(
     in srgb,
-    var(--rc-composer-hue) calc(var(--rc-glass-alpha) + var(--rc-window-tint) * 0.12),
+    var(--rc-composer-hue) calc(var(--rc-glass-alpha) + var(--rc-window-tint) * 0.26),
     transparent
   );
   --rc-border: #ffffff14;
@@ -264,15 +266,15 @@
   /* Shadows lift, they do not loom: about half a theme's shadow colour, kept close to the edge. */
   --rc-shadow-soft: color-mix(in srgb, var(--rc-shadow-color) 50%, transparent);
   --rc-shadow-1: 0 1px 1px var(--rc-shadow-soft), 0 0 0 1px var(--rc-separator);
-  --rc-shadow-2: 0 2px 8px var(--rc-shadow-soft), 0 0 0 1px var(--rc-separator);
+  --rc-shadow-2: 0 8px 24px var(--rc-shadow-soft), 0 0 0 1px var(--rc-border);
   --rc-radius-xs: 6px;
-  --rc-radius-sm: 8px;
-  --rc-radius-md: 10px;
-  --rc-radius-lg: 12px;
-  --rc-radius-xl: 16px;
-  --rc-radius-2xl: 20px;
-  --rc-radius-3xl: 26px;
-  --rc-composer-radius: var(--rc-radius-xl);
+  --rc-radius-sm: 10px;
+  --rc-radius-md: 12px;
+  --rc-radius-lg: 14px;
+  --rc-radius-xl: 20px;
+  --rc-radius-2xl: 24px;
+  --rc-radius-3xl: 30px;
+  --rc-composer-radius: var(--rc-radius-2xl);
 }
 
 /*
@@ -300,10 +302,14 @@
 
 /* The card's outer shadow is the sidebar's tint and fills everything around it (the sidebar, the
    gutters), so the card's own fill is the only layer between the main pane and the window's
-   material: Window transparency reaches the desktop instead of the sidebar's tint. */
+   material: Window transparency reaches the desktop instead of the sidebar's tint. Its `isolation`
+   makes the column one stacking context, so nothing inside it — a lane's z-30 composer, a pinned
+   bar, a floating card — can paint over the sidebar's edge peek, which floats above the column and
+   under every z-40 overlay (a dialog, a menu, the palette, a toast). */
 .rc-main-panel {
   margin: 8px 8px 8px 0;
   border-radius: var(--rc-radius-xl);
+  isolation: isolate;
   box-shadow:
     0 0 0 1px var(--rc-separator),
     0 0 0 100vmax var(--rc-sidebar-bg);
@@ -369,12 +375,12 @@
 
 :root[data-radius="round"] {
   --rc-radius-xs: 8px;
-  --rc-radius-sm: 10px;
-  --rc-radius-md: 12px;
-  --rc-radius-lg: 16px;
-  --rc-radius-xl: 20px;
-  --rc-radius-2xl: 26px;
-  --rc-radius-3xl: 32px;
+  --rc-radius-sm: 12px;
+  --rc-radius-md: 14px;
+  --rc-radius-lg: 18px;
+  --rc-radius-xl: 24px;
+  --rc-radius-2xl: 30px;
+  --rc-radius-3xl: 36px;
 }
 
 @layer base {
@@ -1050,7 +1056,7 @@
 @keyframes rc-out {
   to {
     opacity: 0;
-    transform: translateY(2px);
+    transform: scale(0.96);
   }
 }
 
@@ -1063,7 +1069,7 @@
 @keyframes rc-pop {
   from {
     opacity: 0;
-    transform: scale(0.98);
+    transform: scale(0.96);
   }
 }
 
@@ -1119,6 +1125,7 @@
 
 [data-radix-popper-content-wrapper] > [data-state="closed"] {
   animation: rc-out 120ms ease-in forwards;
+  transform-origin: var(--radix-popper-transform-origin);
 }
 
 /* A preview that takes no pointer (a tooltip, a thread's hover card) must not let its wrapper take
@@ -1134,6 +1141,7 @@
 
 [role="dialog"][data-state="closed"] {
   animation: rc-out 120ms ease-in forwards;
+  transform-origin: var(--radix-popper-transform-origin);
 }
 
 @keyframes rc-whatsnew-timer {
@@ -1463,7 +1471,7 @@
   --rc-composer-hue: color-mix(in srgb, #ffffff 6%, var(--rc-sidebar));
   /* The two steps a denser or a thinner surface takes are read off the same alpha: a step up for
      popovers, menus and floating pills, and a third of it for a new thread's cards. */
-  --rc-glass-alpha-strong: calc(var(--rc-glass-alpha) + var(--rc-window-tint) * 0.12);
+  --rc-glass-alpha-strong: calc(var(--rc-glass-alpha) + var(--rc-window-tint) * 0.26);
   --rc-glass-alpha-faint: calc(var(--rc-glass-alpha) / 3);
   --rc-glass-bg: color-mix(in srgb, var(--rc-surface-2) var(--rc-glass-alpha), transparent);
   --rc-glass-bg-strong: color-mix(in srgb, var(--rc-surface-2) var(--rc-glass-alpha-strong), transparent);
@@ -1674,22 +1682,16 @@
     0 0 2px var(--rc-bg),
     0 0 8px var(--rc-bg);
 }
-/* A drawer is read, not looked through: the sidebar's own solid hue rather than the card's glass,
-   its foot cut where the box begins. Its top corners are the box's own radius, one inset inside
-   them, and the lift it shares with the card is the only edge it gets. */
+/* A drawer is read, not looked through: the box's own hue, solid rather than its glass,
+   its foot cut where the box begins. Its top corners are a menu's, so its rows sit
+   concentric inside them, and the hairline and lift it shares with the card are its only edge. */
 .rc-composer-drawer {
-  border-radius: var(--rc-composer-radius) var(--rc-composer-radius) 0 0;
-  background: var(--rc-sidebar);
-  box-shadow: 0 3px 12px -4px var(--rc-shadow-soft);
+  border-radius: var(--radius-menu) var(--radius-menu) 0 0;
+  background: var(--rc-composer-hue, var(--rc-sidebar));
+  box-shadow:
+    0 0 0 1px var(--rc-border),
+    0 3px 12px -4px var(--rc-shadow-soft);
   clip-path: inset(-1px -1px calc(1rem - 1px) -1px);
-}
-/*
- * The drawer's first row sits 6px (`px-1.5 pt-1.5`) inside its rounded top, so its lit top corners
- * follow that curve, 6px tighter, instead of the rows' own smaller radius.
- */
-.rc-composer-drawer > [role="option"]:first-child {
-  border-top-left-radius: calc(var(--rc-composer-radius) - 6px);
-  border-top-right-radius: calc(var(--rc-composer-radius) - 6px);
 }
 /*
  * The field, once its text is taller than the box: the edge it is cut at fades over `--rc-fade-top`
@@ -1757,11 +1759,14 @@
 }
 .rc-lane-pad {
   padding-left: var(--rc-lane-gutter);
-  padding-right: var(--rc-lane-gutter);
+  padding-right: calc(var(--rc-lane-gutter) + var(--rc-info-room, 0px));
 }
 .rc-lane-inset {
   left: var(--rc-lane-gutter);
-  right: var(--rc-lane-gutter);
+  right: calc(var(--rc-lane-gutter) + var(--rc-info-room, 0px));
+}
+.rc-chat-column[data-info-beside] {
+  --rc-info-room: clamp(0px, calc(var(--rc-chat-content-max-width) + 544px - 100%), 224px);
 }
 .rc-peek .rc-lane-pad,
 .rc-peek .rc-lane-inset {
@@ -1769,10 +1774,10 @@
 }
 /* The room that is the lane's, measured for the composer's width and the toasts' centre. */
 .rc-lane-room {
-  right: 0;
+  right: var(--rc-info-room, 0px);
 }
 .rc-lane-center {
-  left: 50%;
+  left: calc(50% - var(--rc-info-room, 0px) / 2);
 }
 /* The composer's stack eases its `bottom` as a new thread fills. */
 .rc-lane-stack {

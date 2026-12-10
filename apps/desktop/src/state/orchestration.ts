@@ -7,6 +7,7 @@
 
 import { bytes, type Failure, failure, failureJson } from "./orchestrationCalls";
 import { type LinkActivity, mergeEvents } from "./orchestrationWake";
+import { accountCovered, type PermissionMode } from "./permissions";
 import {
   countsJson,
   countsOf,
@@ -871,22 +872,27 @@ export const hasGrant = (book: LinkBook, caller: string, key: string) =>
 export const delegateAccountKey = (machine: string, harness: string, account: string | null) =>
   JSON.stringify(["delegate-account", machine, harness, account]);
 
-export const accountsNeedApproval = (book: LinkBook, caller: string, keys: string[], trustAccounts = false) =>
+export const accountsNeedApproval = (
+  book: LinkBook,
+  caller: string,
+  keys: string[],
+  trusted = false,
+  by: { mode: PermissionMode; machine: string } = { mode: "ask", machine: "" },
+) =>
   keys.some((key) => {
-    if (trustAccounts) {
-      try {
-        const [kind, machine, , account] = JSON.parse(key);
-        if (
-          kind === "delegate-account" &&
-          typeof machine === "string" &&
-          machine.length > 0 &&
-          typeof account === "string" &&
-          account.length > 0
-        )
-          return false;
-      } catch {
-        /* An unknown key always needs an explicit grant. */
-      }
+    try {
+      const [kind, machine, , account] = JSON.parse(key);
+      const named = typeof account === "string" && account.length > 0;
+      if (
+        kind === "delegate-account" &&
+        typeof machine === "string" &&
+        machine.length > 0 &&
+        (named || account === null) &&
+        accountCovered({ trusted, named, mode: by.mode, sameMachine: machine === by.machine })
+      )
+        return false;
+    } catch {
+      /* An unknown key always needs an explicit grant. */
     }
     return !hasGrant(book, caller, key);
   });

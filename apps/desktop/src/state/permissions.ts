@@ -100,6 +100,33 @@ export function effectiveMode(parent: PermissionMode, requested: PermissionMode)
   return RANK[requested] <= RANK[parent] ? requested : parent;
 }
 
+/**
+ * What a delegate runs at when its call names no access. A Full parent on the delegate's own machine
+ * hands out Full: the user already approved that work. Any other gets the lower of the parent's
+ * access and what a new thread in that project would have.
+ */
+export function delegateMode(
+  parent: PermissionMode,
+  projectDefault: PermissionMode,
+  sameMachine: boolean,
+): PermissionMode {
+  return parent === "full" && sameMachine ? "full" : effectiveMode(parent, projectDefault);
+}
+
+/**
+ * Whether a delegate may spend a harness login without a card of its own. Only while the user trusts
+ * delegates with logins at all (Settings › Delegation): then a named account is covered everywhere,
+ * and the unnamed default sign-in for a Full-access thread on the same machine.
+ */
+export function accountCovered(login: {
+  trusted: boolean;
+  named: boolean;
+  mode: PermissionMode;
+  sameMachine: boolean;
+}): boolean {
+  return login.trusted && (login.named || (login.mode === "full" && login.sameMachine));
+}
+
 /** Tool kinds "Ask" lets through: reading and searching files, as its description promises. */
 const READ_KINDS = new Set(["read", "search", "think"]);
 

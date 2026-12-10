@@ -656,7 +656,7 @@ export function DashboardInspector({
                   type="button"
                   aria-label="Close breakdown"
                   onClick={onClose}
-                  className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-fg-muted hover:bg-fill hover:text-fg"
+                  className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
                 >
                   <X size={14} />
                 </button>

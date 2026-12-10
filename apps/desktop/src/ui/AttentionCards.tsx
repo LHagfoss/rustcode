@@ -1,7 +1,7 @@
-// What the thread is waiting on: an approval is a row in the transcript (ApprovalRow) saying what
-// it wants, answered from the one bar over the composer (ApprovalNotice) that owns the buttons and
+// What the thread is waiting on: an approval is one line in the transcript (ApprovalRow), reviewed
+// and answered in the one bar over the composer (ApprovalNotice) that owns the buttons and
 // the keys (when no text field has focus): 1–9 pick an option in the engine's order reject → hour → always → allow once, and ⏎ approves
-// while esc declines. The row is read-only, so a batch never shows a second Approve beside it. An
+// while esc declines. The line has no answers, so a batch never shows a second Approve beside it. An
 // answered approval settles into one line where the bar was (ResolvedApprovalBar), so the answer
 // has a visible result instead of the card vanishing. A question keeps its form in the bar, because
 // the answer is a choice, and leaves a row once answered (Rows.tsx QuestionRow). A request from a
@@ -12,8 +12,10 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Json } from "../acp/jsonrpc";
 import type { PermissionOption, PermissionRequest } from "../acp/types";
 import {
+  approvalFullText,
+  approvalPaths,
   approvalPreview,
-  approvalSubject,
+  approvalPrompt,
   assessApproval,
   grantAllowed,
   optionScope,
@@ -23,6 +25,7 @@ import {
   type RiskAssessment,
   showsRawInput,
 } from "../lib/approval";
+import { displayCommand } from "../lib/command";
 import { isImeEvent } from "../lib/ime";
 import { onFileDrop, pickFiles } from "../lib/native";
 import { answerOptions, takesFiles } from "../lib/questionAnswer";
@@ -180,7 +183,7 @@ function ApprovalActions({
         <DropdownMenu.Root modal={false}>
           <DropdownMenu.Trigger asChild>
             <Pill size="sm" quiet aria-label={plan ? "More ways to build" : "Allow for longer"}>
-              {grants.length > 0 ? "Grant" : "More"} <ChevronDown size={12} />
+              {grants.length > 0 ? "Always" : "More"} <ChevronDown size={12} />
             </Pill>
           </DropdownMenu.Trigger>
           <MenuContent side="top" align="end" className="max-w-[360px] min-w-[220px]">
@@ -219,14 +222,14 @@ function ApprovalActions({
       {decline && (
         <Tooltip label={keys ? `${decline.name} (${digit(decline)})` : decline.name}>
           <Pill size="sm" onClick={() => pick(options.indexOf(decline))}>
-            {plan ? "Keep planning" : "Decline"} {keys && <Kbd>esc</Kbd>}
+            {plan ? "Keep planning" : "Deny"} {keys && <Kbd>esc</Kbd>}
           </Pill>
         </Tooltip>
       )}
       {allow && (
         <Tooltip label={keys ? `${allow.name} (${digit(allow)})` : allow.name}>
           <Pill size="sm" prominent onClick={() => pick(options.indexOf(allow))}>
-            {plan ? "Build" : "Approve"} {keys && <Kbd inverted>⏎</Kbd>}
+            {plan ? "Build" : "Allow"} {keys && <Kbd inverted>⏎</Kbd>}
           </Pill>
         </Tooltip>
       )}
@@ -305,28 +308,68 @@ function PlanProposal({ plan }: { plan: string }) {
 }
 
 /**
- * An approval as a row in the transcript, at the call it is about: how risky it is, then the
- * key–value facts of exactly what it would run — command, paths, folder, and an edit's size —
- * and any change it wants to make (at most 160px, then it scrolls). It carries no answers of its
- * own: the bar over the composer answers the requests in turn, and a button here would ask which
- * of the two a click means.
+ * Everything an approval would do: its command, folder and paths, the raw input of an unknown tool,
+ * the complete change, and the warning, which stays in view while a long body scrolls.
+ */
+function ApprovalDetail({ request, risk }: { request: PermissionRequest; risk: RiskAssessment }) {
+  const preview = approvalPreview(request);
+  const showRaw = preview.length === 0 && showsRawInput(request);
+  const named = [displayCommand(request.title), ...approvalPaths(request)];
+  const rows: PreviewRow[] =
+    preview.length > 0 || showRaw || request.diffs.length > 0
+      ? preview
+      : [{ label: "Request", value: named.join("\n"), mono: true, wrap: true }];
+  const note = field(request.input, "reason");
+  return (
+    <>
+      <div className="flex max-h-[min(320px,40vh)] flex-col gap-1.5 overflow-y-auto">
+        {rows.length > 0 && <Preview rows={rows} />}
+        {showRaw && (
+          <pre className="selectable m-0 rounded-row bg-code-bg px-3 py-2 font-mono text-caption">
+            {JSON.stringify(request.input, null, 2)}
+          </pre>
+        )}
+        {request.diffs.map((diff, i) => (
+          <DiffView key={i} diff={diff} />
+        ))}
+      </div>
+      {[risk.why, note].map(
+        (text, i) =>
+          text && (
+            <div key={i} className={cx("flex gap-1.5 text-caption", RISK_TONE[risk.level].icon)}>
+              <ShieldAlert size={12} className="mt-0.5 shrink-0" />
+              <span className="min-w-0 break-words">{text}</span>
+            </div>
+          ),
+      )}
+    </>
+  );
+}
+
+/**
+ * An approval as one line in the transcript, at the call it is about. The bar over the composer is
+ * where it is reviewed and answered; a press here opens the same detail, so any request of a batch
+ * can be read before Allow all.
  */
 export function ApprovalRow({
   request,
   pending = 1,
   number = 1,
+  detailed = false,
   project = "",
 }: {
   request: PermissionRequest;
   pending?: number;
   /** Which of the waiting approvals this is, from 1. */
   number?: number;
+  /** Starts open, where no bar shows the request: a thread beside this one, or one that is away. */
+  detailed?: boolean;
   /** The thread's folder: a path outside it is called out as destructive. */
   project?: string;
 }) {
+  const [chosen, setChosen] = useState<boolean>();
+  const detailId = useId();
   const risk = assessApproval(request, project);
-  const rows = approvalPreview(request);
-  const note = field(request.input, "reason");
   const tone = RISK_TONE[risk.level];
   const plan = proposedPlan(request);
   if (plan !== undefined) {
@@ -364,53 +407,33 @@ export function ApprovalRow({
       </div>
     );
   }
-  // For a command the block is useful; an edit's diff header already names the file.
-  const showBody = rows.length > 0 || request.diffs.length > 0;
-  const showInput = rows.length === 0 && showsRawInput(request);
+  const open = chosen ?? detailed;
   return (
-    <div
-      className={cx(
-        "flex flex-col gap-2 bg-surface rc-in",
-        showBody || showInput || note || risk.why ? "rounded-block px-4 py-3" : "rounded-row px-3 py-2",
-      )}
-      role="group"
-      aria-label="Approval needed"
-    >
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+    <div className="flex flex-col gap-1.5 rc-in" role="group" aria-label="Approval needed">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={open ? detailId : undefined}
+        onClick={() => setChosen(!open)}
+        className="flex min-h-7 w-full min-w-0 items-center gap-2 rounded-chip text-left text-callout hover:bg-fill-subtle"
+      >
         <span className="flex w-[18px] shrink-0 justify-center">
-          <Hand size={14} className={tone.icon} fill="currentColor" fillOpacity={0.2} />
+          <Hand size={14} className={tone.icon} fill="currentColor" fillOpacity={0.2} aria-hidden />
         </span>
-        <span className="min-w-0 truncate font-medium text-callout text-warning">Waiting for approval</span>
-        <RiskBadge risk={risk} />
-        {!showBody && (
-          <span className="min-w-0 truncate font-mono text-callout text-fg-muted" title={request.title}>
-            {approvalSubject(request)}
-          </span>
-        )}
+        <span className="shrink-0 font-medium text-warning">Waiting for approval</span>
+        <span aria-hidden className="shrink-0 text-fg-faint">
+          ·
+        </span>
+        <span className="min-w-0 truncate text-fg-muted">{approvalPrompt(request)}</span>
         {pending > 1 && (
-          <span className="ml-auto shrink-0 text-caption text-fg-muted tabular">
+          <span className="ml-auto shrink-0 pr-2 text-caption text-fg-muted tabular">
             {number} of {pending}
           </span>
         )}
-      </div>
-      {(showBody || showInput) && (
-        // One body, at most 160px: what it would run and the change it would make, then it scrolls.
-        <div className="flex max-h-[160px] flex-col gap-2 overflow-y-auto">
-          {rows.length > 0 && <Preview rows={rows} />}
-          {showInput && (
-            <pre className="selectable m-0 rounded-row bg-code-bg px-3 py-2 font-mono text-caption">
-              {JSON.stringify(request.input, null, 2)}
-            </pre>
-          )}
-          {request.diffs.map((diff, i) => (
-            <DiffView key={i} diff={diff} />
-          ))}
-        </div>
-      )}
-      {(note || risk.why) && (
-        <div className={cx("flex items-center gap-1.5 text-caption", tone.icon)}>
-          <ShieldAlert size={12} className="shrink-0" />
-          <span className="min-w-0 truncate">{note ?? risk.why}</span>
+      </button>
+      {open && (
+        <div id={detailId} className="ml-[26px] flex flex-col gap-1.5">
+          <ApprovalDetail request={request} risk={risk} />
         </div>
       )}
     </div>
@@ -426,6 +449,7 @@ export function ApprovalNotice({
   pending = 1,
   number = 1,
   from,
+  onOpenFrom,
   keys = true,
   project = "",
 }: {
@@ -435,6 +459,8 @@ export function ApprovalNotice({
   number?: number;
   /** The thread asking, when it is a thread this one started and not this one. */
   from?: string;
+  /** Opens the delegate thread that raised this request. */
+  onOpenFrom?: () => void;
   /** Whether 1–9, ⏎ and esc answer it: only the first card on screen takes them. */
   keys?: boolean;
   /** The thread's folder: a path outside it is called out as destructive. */
@@ -445,6 +471,11 @@ export function ApprovalNotice({
   const { options, pick, decline, allow } = answers;
   const tone = RISK_TONE[risk.level];
   const plan = proposedPlan(request);
+  const prompt = approvalPrompt(request);
+  const fullText = approvalFullText(request);
+  const hasDetail = plan === undefined;
+  const [expanded, setExpanded] = useState(() => risk.level === "destructive" && hasDetail);
+  const detailId = useId();
   useDigitKeys(keys ? options.length : 0, pick);
   useApprovalKeys(
     keys && decline ? () => pick(options.indexOf(decline)) : undefined,
@@ -453,55 +484,90 @@ export function ApprovalNotice({
   return (
     <section
       aria-label="Approval needed"
-      className="elevated flex min-h-[34px] flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl px-2 py-1 rc-in"
+      className={cx(
+        "elevated flex flex-col rc-in",
+        expanded ? "gap-1.5 rounded-xl px-2 py-1.5" : "min-h-8 justify-center rounded-full px-2 py-0.5",
+        risk.level === "destructive" && "bg-danger/10",
+      )}
     >
-      <span className="flex min-w-[11rem] flex-1 items-center gap-2">
-        {plan !== undefined ? (
-          <ListChecks size={14} className="ml-1 shrink-0 text-accent" aria-hidden />
-        ) : (
-          <Tooltip label={`${risk.label}${risk.why ? `: ${risk.why}` : ""}`}>
-            <Hand
-              size={14}
-              className={cx("ml-1 shrink-0", tone.icon)}
-              fill="currentColor"
-              fillOpacity={0.2}
-            />
-          </Tooltip>
-        )}
-        {from && (
-          <span className="max-w-[30%] shrink-0 truncate text-callout text-fg-muted">From {from}</span>
-        )}
-        {plan !== undefined ? (
-          // Plan mode asks whether to start building, not whether a tool may run.
-          <span className="min-w-0 flex-1 truncate text-callout text-fg-muted">
-            Plan ready
-            {planTitle(plan) && (
-              <>
-                {": "}
-                <span className="font-medium text-body text-fg">{planTitle(plan)}</span>
-              </>
-            )}
-            . Start building?
-          </span>
-        ) : (
-          <span className="min-w-0 flex-1 truncate text-callout text-fg-muted">
-            Allow{" "}
-            <span className="font-medium text-body text-fg" title={request.title}>
-              {approvalSubject(request)}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+        <span className="flex min-w-[10rem] flex-1 items-center gap-1.5">
+          {plan !== undefined ? (
+            <ListChecks size={13} className="ml-1 shrink-0 text-accent" aria-hidden />
+          ) : (
+            <Tooltip label={`${risk.label}${risk.why ? `: ${risk.why}` : ""}`}>
+              <Hand
+                size={13}
+                className={cx("ml-1 shrink-0", tone.icon)}
+                fill="currentColor"
+                fillOpacity={0.2}
+              />
+            </Tooltip>
+          )}
+          {from && (
+            <>
+              {onOpenFrom ? (
+                <Tooltip label={`Open ${from}`}>
+                  <button
+                    type="button"
+                    onClick={onOpenFrom}
+                    aria-label={`Open ${from}`}
+                    className="max-w-[140px] shrink-0 truncate rounded-full px-2 font-medium text-caption text-fg hover:bg-fill"
+                  >
+                    {from}
+                  </button>
+                </Tooltip>
+              ) : (
+                <span className="max-w-[140px] shrink-0 truncate font-medium text-caption text-fg">
+                  {from}
+                </span>
+              )}
+              <span aria-hidden className="shrink-0 text-caption text-fg-faint">
+                ·
+              </span>
+            </>
+          )}
+          {hasDetail ? (
+            <Tooltip label={fullText}>
+              <button
+                type="button"
+                aria-expanded={expanded}
+                aria-controls={expanded ? detailId : undefined}
+                onClick={() => setExpanded((v) => !v)}
+                className="flex min-w-0 flex-1 items-center gap-1 rounded-sm px-1 py-0.5 text-left font-medium text-callout text-fg hover:bg-fill-subtle"
+              >
+                <span className="min-w-0 truncate">{prompt}</span>
+                <ChevronDown
+                  size={12}
+                  aria-hidden
+                  className={cx(
+                    "shrink-0 text-fg-faint transition-transform duration-150",
+                    expanded && "rotate-180",
+                  )}
+                />
+              </button>
+            </Tooltip>
+          ) : (
+            <Tooltip label={fullText}>
+              <span className="min-w-0 flex-1 truncate font-medium text-callout text-fg">{prompt}</span>
+            </Tooltip>
+          )}
+          {plan === undefined && risk.level !== "safe" && <RiskBadge risk={risk} />}
+          {pending > 1 && (
+            <span className="shrink-0 text-caption text-fg-muted tabular">
+              {number}/{pending}
             </span>
-            ?
-          </span>
-        )}
-        {plan === undefined && <RiskBadge risk={risk} />}
-        {pending > 1 && (
-          <span className="shrink-0 text-caption text-fg-muted tabular">
-            {number} of {pending}
-          </span>
-        )}
-      </span>
-      <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
-        <ApprovalActions request={request} pending={pending} answers={answers} />
-      </span>
+          )}
+        </span>
+        <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
+          <ApprovalActions request={request} pending={pending} answers={answers} keys={keys} />
+        </span>
+      </div>
+      {expanded && hasDetail && (
+        <div id={detailId} className="flex flex-col gap-1.5 px-1 pb-0.5">
+          <ApprovalDetail request={request} risk={risk} />
+        </div>
+      )}
     </section>
   );
 }
@@ -517,22 +583,22 @@ export function ResolvedApprovalBar({ approval }: { approval: ResolvedApproval }
     <section
       aria-label="Answer sent"
       className={cx(
-        "elevated flex min-h-[34px] items-center gap-2 rounded-2xl px-2 py-1",
+        "elevated flex h-8 items-center gap-2 rounded-full px-3",
         approval.leaving ? "rc-resolve-out" : "rc-resolve",
       )}
     >
-      <span className="ml-1 flex w-[14px] shrink-0 justify-center">
+      <span className="flex w-[14px] shrink-0 justify-center">
         {approval.allowed ? (
           <span key="allowed" className="rc-icon-pop">
-            <CircleCheck size={14} className="text-success" />
+            <CircleCheck size={13} className="text-success" />
           </span>
         ) : (
           <span key="declined" className="rc-icon-pop">
-            <Hand size={14} className="text-fg-muted" />
+            <Hand size={13} className="text-fg-muted" />
           </span>
         )}
       </span>
-      <span className="min-w-0 flex-1 truncate text-callout text-fg-muted">{approval.text}</span>
+      <span className="min-w-0 flex-1 truncate text-caption text-fg-muted">{approval.text}</span>
     </section>
   );
 }
@@ -946,9 +1012,25 @@ export function ChildRequestCard({
   /** The thread's folder, so a path outside it is called out. */
   project?: string;
 }) {
+  if (!request.question && !request.secret) {
+    return (
+      <div role="group" aria-label={`Approval from ${from}`}>
+        <ApprovalNotice
+          key={`${request.rpcId}`}
+          request={request}
+          pending={pending}
+          number={number}
+          from={from}
+          onOpenFrom={() => selectThread(request.sessionId)}
+          keys={keys}
+          project={project}
+        />
+      </div>
+    );
+  }
   return (
     <div
-      className="flex flex-col gap-1.5"
+      className="flex flex-col gap-1"
       role="group"
       aria-label={`${request.question ? "Question" : "Approval"} from ${from}`}
     >
@@ -956,12 +1038,10 @@ export function ChildRequestCard({
         type="button"
         onClick={() => selectThread(request.sessionId)}
         aria-label={`Open ${from}`}
-        className="group flex w-full min-w-0 items-center gap-1.5 rounded-sm px-0.5 py-0.5 text-left text-callout text-fg-muted hover:bg-fill-subtle hover:text-fg"
+        className="group flex w-full min-w-0 items-center gap-1.5 rounded-sm px-0.5 py-0.5 text-left text-caption text-fg-muted hover:bg-fill-subtle hover:text-fg"
       >
         <CornerDownRight size={12} className="shrink-0 text-fg-faint" />
-        <span className="min-w-0 truncate">
-          From <span className="font-medium text-fg">{from}</span>
-        </span>
+        <span className="min-w-0 truncate font-medium text-fg">{from}</span>
         <ArrowUpRight
           size={12}
           className="shrink-0 text-fg-faint opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"

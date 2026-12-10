@@ -105,14 +105,15 @@ the accent marks state (on, selected, linked), it does not shout.
 | Step | px | Tailwind | Used by |
 |---|---|---|---|
 | xs | 6 | `rounded-xs` | kbd, inline code (on `bg-fill`), tiny badges, checkboxes |
-| sm | 8 | `rounded-sm` | 22px icon buttons inside rows, branch chips, small inputs |
-| md | 10 | `rounded-md` | Icon buttons, fields, list rows, inputs, a reply's code blocks |
-| lg | 12 | `rounded-lg` | Cards (tool output, error card), settings rows, menu items, pictures in replies |
-| xl | 16 | `rounded-xl` | Settings group cards, menus, popovers, dialogs, the command palette, large panels, tooltips and hover cards |
-| 2xl | 20 | `rounded-2xl` | The settings panel, toasts |
-| composer | 16 | `--rc-composer-radius` | The composer's box: the `xl` step, as menus and popovers have |
-| 3xl | 26 | `rounded-3xl` | The largest floating surface (nothing uses it yet) |
-| full | — | `rounded-full` | Labelled buttons (`Pill`), selects, segmented controls, status chips, toolbar clusters, switches, avatars, dots, trackbars |
+| sm | 10 | `rounded-sm` | Branch chips, small inputs |
+| md | 12 | `rounded-md` | Tooltips, fields, list rows, inputs, a reply's code blocks |
+| lg | 14 | `rounded-lg` | Cards (tool output, error card), settings rows, pictures in replies |
+| xl | 20 | `rounded-xl` | Settings group cards, dialogs, the command palette, large panels, hover cards |
+| menu | 20 (`md` + 8) | `rounded-menu` | Menus and popovers; their rows take `rounded-menu-item`, the `md` step |
+| 2xl | 24 | `rounded-2xl` | The settings panel, toasts |
+| composer | 24 | `--rc-composer-radius` | The composer's box: the `2xl` step, around its round controls |
+| 3xl | 30 | `rounded-3xl` | The largest floating surface (nothing uses it yet) |
+| full | — | `rounded-full` | Every button: labelled (`Pill`) and icon-only; selects, segmented controls, status chips, toolbar clusters, switches, avatars, dots, trackbars |
 
 In the chat a component names its **role** instead of a step; each role is
 one of the steps above, so a theme's radius still scales it:
@@ -120,19 +121,19 @@ one of the steps above, so a theme's radius still scales it:
 | Role | Step (default px) | Tailwind | Used by |
 |---|---|---|---|
 | inline | xs − 2 (4) | `rounded-inline` | Inline code in a reply, keycaps |
-| chip | sm (8) | `rounded-chip` | Compact controls H20–28: footer actions, tool rows' hover fill, thread chips |
-| row | lg (12) | `rounded-row` | Standard controls H32–40 and single-line rows |
-| block | xl (16) | `rounded-block` | Diffs, tool output bodies, file and preview cards, a sent message |
-| bubble | 2xl (20) | `rounded-bubble` | Independent cards, a queued message |
-| panel | 3xl (26) | `rounded-panel` | The composer, dialogs, panels |
+| chip | sm (10) | `rounded-chip` | Compact controls H20–28: footer actions, tool rows' hover fill, thread chips |
+| row | lg (14) | `rounded-row` | Standard controls H32–40 and single-line rows |
+| block | xl (20) | `rounded-block` | Diffs, tool output bodies, file and preview cards, a sent message |
+| bubble | 2xl (24) | `rounded-bubble` | Independent cards, a queued message |
+| panel | 3xl (30) | `rounded-panel` | The composer, dialogs, panels |
 
 A nested inset takes the outer radius minus the inset, and a hover fill keeps
 its container's radius, so no crescent shows between them.
 
 A theme's `radius` (`sharp`, `default`, `round`) scales the steps
-(`sharp`: 2/3/4/6/8/10/12, `round`: 8/10/12/16/20/26/32); components only ever
+(`sharp`: 2/3/4/6/8/10/12, `round`: 8/12/14/18/24/30/36); components only ever
 name a step. No arbitrary radii (`rounded-[14px]`), no `rounded-4xl`. A child
-inside a padded parent uses the step below the parent's.
+inside a padded parent takes the parent's radius minus that padding.
 
 ## Borders
 
@@ -233,14 +234,14 @@ A raised surface is told apart by its edge and glass, not by a dark halo.
   chat: the jump-to-latest button, error cards over the transcript. (Toasts
   share a slight shadow under them, `0 2px 8px -4px`; the composer lifts with
   a slightly stronger `0 3px 12px -4px`.)
-- `--rc-shadow-2` (`shadow-2`, `0 2px 8px` + ring): things that open over
+- `--rc-shadow-2` (`shadow-2`, `0 8px 24px` + ring): things that open over
   everything: popovers, menus, tooltips, dialogs, the command palette.
 
 Do not hand-tune a shadow on one component: the tokens are the whole scale.
 
 The `elevated` utility is glass (`--rc-glass-bg-strong`) + `shadow-2` +
 `rounded-xl`: use it for every popover, menu, dialog, tooltip and hover
-card. A tip adds only its inset and width: `tipSurface`
+card; menus and popovers take `rounded-menu` over it, tooltips `rounded-md`. A tip adds only its inset and width: `tipSurface`
 (`ui/primitives.tsx`) is that surface with the tooltip's text size.
 
 ## Glass
@@ -251,7 +252,7 @@ tooltips, dialogs, toasts, the composer and the lightbox. `--rc-glass-alpha`
 `--rc-transparency` (Settings › Appearance › Transparency, 0–60%, default 28%,
 so 72%). The fills are
 steps off it — `--rc-glass-bg` (`surface-2` at `--rc-glass-alpha`),
-`--rc-glass-bg-strong` at `--rc-glass-alpha-strong` (84%) for popovers, menus
+`--rc-glass-bg-strong` at `--rc-glass-alpha-strong` (98%, near solid so nothing behind competes with the rows) for popovers, menus
 and floating pills, `--rc-glass-faint-bg` at `--rc-glass-alpha-faint` (24%) for
 a new thread's cards. The filter is not a token: `saturate(1.15) blur(9px)` is
 written once, literally, in the `glass-filter` utility, and every surface that
@@ -378,7 +379,7 @@ all start on the same 16px line, so the surfaces agree at their edges:
   card, and a row is `rowInset` (`min-h-12`, the control stacks under the text
   when the row is narrow). The page column is `pt-4` under its 48px header and
   `pb-24`.
-- **Popovers and menus:** the surface is `menuInset` with rows at `px-2 py-1`;
+- **Popovers and menus:** the surface is `menuInset` with rows at `px-2 py-1`, at least 32px tall;
   a content popover (`popoverSurface`) is 12px, its own sections 8px apart.
 - **Cards:** `cardInset` (16) for a card that holds content; a compact tile or
   a row inside a card takes 12, never 14.
@@ -456,7 +457,13 @@ that change use `tabular`.
   never add `transition-colors` or their own hover duration. Press:
   `active:bg-fill-strong`, no delay. No `transform` on press (no scale): text
   re-rasterizes and reads as a flash.
-- Hover is pure CSS `:hover` (or Radix's `data-highlighted`). No hover
+- The sidebar and Settings' section list share one gliding highlight (`ui/GlideHighlight.tsx`): one
+  fill for the hovered row and one for the open row, moved by `translate` from row to row, instead
+  of a fill per row. It starts on the row the pointer enters, fades when it leaves, hides while the
+  list scrolls, and jumps under Reduce motion. Layout is read once per row entered. A press shrinks
+  the fill behind the text, never the text. A row opts in with `data-glide-row`, and
+  `data-glide-current` while it is open.
+- Everywhere else hover is pure CSS `:hover` (or Radix's `data-highlighted`). No hover
   state in React (`onMouseEnter` setting an id); a keyboard-driven list may
   keep a selected index, shown with the same `bg-fill`. A popover's menu row
   has neither hook, so it fills on `:hover` and `:focus-visible` itself. Row
@@ -650,7 +657,7 @@ card instead of taking the card out from under the pointer. Only one tip of a
 track is ever on screen.
 
 Both share `elevated` glass and `surfaceCollisionPadding` (8px from the
-window's edges). A tooltip sits on `rounded-lg text-sub leading-snug text-fg`,
+window's edges). A tooltip sits on `rounded-md text-sub leading-snug text-fg`,
 adds `pointer-events-none px-3 py-1.5 max-w-72 max-h-60 overflow-hidden
 wrap-anywhere`, opens on top by default, 8px from its trigger, and flips when
 there is no room; plain-string labels preserve newlines (`whitespace-pre-line`)
@@ -696,20 +703,23 @@ content never shifts when a classic scrollbar appears.
 
 ## Component recipes
 
-Shape rule: **what you press or pick is a pill, what holds content is a
-rounded rectangle.** Pills (`rounded-full`): labelled buttons (`Pill`, never a
-circle), segmented controls and their items, status chips, toolbar clusters,
+Shape rule: **a button is fully round, what holds content is a
+rounded rectangle.** Fully round (`rounded-full`): labelled buttons (`Pill`, never a
+circle), icon buttons (a circle), segmented controls and their items, status chips, toolbar clusters,
 switches, selects, the composer's footer chips, and the chat header's machine
 pill and side-panel toggle (a quiet pill that names the tab it opens, the
 panel icon before the name). A labelled button with an icon always has a fill;
 `quiet` (no fill at rest) is for text-only actions. Settings' `Action` is
 `Pill`, so every labelled button in the app shares one shape.
-Rounded rectangles from the scale: text fields (`rounded-lg`), icon
-buttons (`rounded-md`, `rounded-sm` in dense rows), cards, rows, menus and
-panels. Circles only for icon-only round buttons (send, stop).
-Buttons inside a callout's actions are `rounded-md`, one step below its `rounded-lg`, and centred on its message.
-Rows are `rounded-md` (sidebar rows `rounded-sm`), menu items and cards `rounded-lg`,
-menus, popovers and panels `rounded-xl`.
+Rounded rectangles from the scale: text fields (`rounded-lg`), cards, menus,
+panels, and what fills its container when pressed: list rows, menu items and
+tiles. Rows are `rounded-md`, cards `rounded-lg`, menus and popovers
+`rounded-menu`, and large panels `rounded-xl`. `design.test.ts` fails a filled
+`<button>` that takes a radius step without being a row or a tile.
+
+Nested corners are concentric: an inner radius is the outer one minus the
+padding between them. `--radius-menu` is built that way, as
+`--radius-menu-item` plus the menu's 8px inset, at every theme `radius`.
 
 The shared controls are in `ui/primitives.tsx`; use them instead of restyling
 a raw element. `?catalog` in a dev build shows them all on one page.
@@ -755,10 +765,11 @@ a raw element. `?catalog` in a dev build shows them all on one page.
 - **Card:** `rounded-lg bg-surface p-4`, no border; rows inside separated
   by `divide-border`.
 - **Menu:** `menuSurface` (`elevated p-2`) with `menuItem` rows
-  (`rounded-lg px-2 py-1`), highlighted `bg-fill` (not accent);
+  (`min-h-8 rounded-menu-item px-2 py-1`, a 16px leading icon), highlighted
+  `bg-fill` (not accent); disabled rows sit at 50% and keep their label legible;
   destructive rows add `menuItemDanger`; `menuSeparator` and `menuLabel`
   between them. For 3–5 frequent, icon-friendly actions, put `MenuQuickActions`
-  first: equal square columns with a 16px icon over a short caption, `fill-subtle`
+  first: equal columns, 56px tall, with a 16px icon over a one-line caption, `fill-subtle`
   at rest and `fill-strong` for a toggle that is on. Pass the menu's own `Item`
   (`DropdownMenu.Item`, `ContextMenu.Item` or `CardMenuItem`) to preserve activation
   and closing. Full action names live in accessible labels and tooltips. Left/Right
@@ -793,7 +804,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   stays an error card over the composer. No banners.
 - **Title row:** the window's title row is one row (48px on macOS, 36px elsewhere) with no brand in it:
   the traffic lights (`trafficLightPosition` x 27, y 34, centred on the row) and the
-  sidebar's toggle. **Settings** is the gear at the sidebar's foot, with Pull requests and Usage beside it as T3 Code has them (`ui/SidebarFooter.tsx`), and one Back row while Settings is open; the gear joins the toggle while the sidebar is hidden, and shows a small amber dot while a paired machine is not connected. On macOS the sidebar's row sits 8px down, the main panel's top margin, so it shares the main column's header's
+  sidebar's toggle: one 32px round button with an 18px icon, alone in the sidebar's row and beside Settings in the header while the sidebar is hidden (⌘K and the list's own search field are the way to search). **Settings** is the gear at the sidebar's foot, with Pull requests and Usage beside it as T3 Code has them (`ui/SidebarFooter.tsx`), and one Back row while Settings is open; the gear joins the toggle while the sidebar is hidden, and shows a small amber dot while a paired machine is not connected. On macOS the sidebar's row sits 8px down, the main panel's top margin, so it shares the main column's header's
   height and line (`ui/Titlebar.tsx`). The app's name and version live in
   Settings › About.
 - **Sidebar sections:** one Threads list, always open, under Pinned when
@@ -851,27 +862,29 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   state it reached then, and one notification at most, for a request that waits
   or a turn that ended unseen.
   Section and project headers are one 32px line of `text-body` (`14px`) in
-  `fg-muted`, a project's with its mark: the label,
+  `fg-muted`, a project's with its mark and in `fg`: the label,
   a dot for what a folded group hides, a count only while it is folded, then
   the chevron.
 - **Sidebar rows:** T3 Code's (MIT), in this app's colours (`ui/SidebarRowLayout.tsx`
   `RowLayout`, `state/sidebarRows.ts` `rowVariant`). Where a row is drawn picks its layout:
-  - a **card** (78px) in the flat list: the project's mark and name with the status slot at the
-    right; the title in `text-body`; then the computer (or the worktree's branch when every row
-    runs on one computer), delegates, the pull request and the harness mark;
-  - a **folder** row (54px, 36px compact) under a project's header, its text on the header's;
-  - an **outline** row under the thread that started it, hung from a rail (`ui/SidebarFolds.tsx`),
-    its status an icon alone;
-  - a **slim** row (36px) in Snoozed and Settled and in the compact density, its project's mark
-    grey until hovered in a shelf.
+  - a **card** in the flat list: the project's mark, the title and the status on the first line;
+    the project's name and the harness mark on the second, with the branch or machine and the pull
+    request when there are any;
+  - a **folder** row under a project's header, its text on the header's: one line, and a second only
+    for a branch, a machine or a pull request, which the harness mark joins;
+  - an **outline** row under the thread that started it, 18px further in and joined to it by a rail
+    (`ui/SidebarFolds.tsx`);
+  - a **slim** row in Snoozed, Settled and the compact density, always one line.
+  One line is 32px and two are 50px; compact is 28px. Text starts 36px into the row, under the nav
+  rows' and headers' text, and marks sit in the 20px column before it (`ui/sidebarRowStyle.ts`).
   The status slot says one thing: the state by `rowStatus` as an icon and a word in its tone
   (`Working` with its clock, `Waiting`, `Approval`, `Input`, `Failed`, `Done` until the thread is
   opened, `Woke`, `Review`), else the hour a snoozed thread wakes, else its age. Hovering swaps it
-  for the row's buttons: Snooze and Settle, with the word Settle on a card; Wake now or Unsettle in
+  for the row's buttons: Snooze and Settle; Wake now or Unsettle in
   a shelf; and Unpin on a pinned row. The slot widens to their room and the title gives it up, so
   nothing is drawn over text. Everything else is in the row's menu (right-click, Shift+F10).
   A row that works, waits, only has a call to approve, or has been read recedes (`rowRecedes`):
-  its title at weight 400 and 75%, the whole row at 70% while it runs, back to full on hover. A
+  its title at weight 400 and 80%, back to full on hover. A
   question, a failure, an unseen finish, the open row and a picked one read at weight 500.
   Renaming edits the title in place at the row's height. Dragging a row slides the rows it passes
   aside, and near the list's top or bottom edge the list scrolls (`ui/sidebarDrag.tsx`).
@@ -1046,7 +1059,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   where the value differs from its default.
 - **Tooltip:** `tipSurface px-2 py-1` (see Tooltips and hover cards).
 - **Composer:** one card, `.rc-composer` (radius `--rc-composer-radius`,
-  16px, the `xl` step; the layout follows T3 Code's composer), with no padding of its own: every text row in it
+  24px, the `2xl` step; the layout follows T3 Code's composer), with no padding of its own: every text row in it
   is inset `px-4` (16px) and the message row is `px-4 pt-2`, `pt-1.5` under
   pictures. The field itself carries 6px (`py-1.5`) above and below its text inside the
   scroller. The control row at the bottom of the card is `px-2 pb-2`. The fill is a 3% lift of the
@@ -1410,7 +1423,12 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   pointer, so nothing it draws can be reached. The panel belongs to the
   thread: each thread keeps the view it was last showing, and opening a thread
   restores exactly that (`state/store.ts` `panelByThread`, next to the width it
-  keeps in `ui/RightPanel.tsx`). A thread never seen opens on Overview in a wide window and closed in a narrow one. A view the thread cannot show when it comes
+  keeps in `ui/RightPanel.tsx`). A thread never seen opens on Overview in a wide window and closed in a narrow one.
+  In a wide window Thread info floats as a compact card at the chat's right edge and never covers
+  the transcript by default: with a chat column of 1056px or more (`INFO_BESIDE_MIN`) the lane moves left
+  just enough to clear it (`--rc-info-room`), and below that the card stays folded into the header's
+  toggle. Pressing the toggle there opens it over the chat until it is closed, the thread changes or
+  the column loses its room again. A view the thread cannot show when it comes
   back (Pull requests in a project without them, the Thread tab with nothing
   peeked) opens nothing rather than a view the user did not pick. ⌘⇧B toggles
   it, opening the thread's own view when it has one, else its overview
@@ -1446,29 +1464,24 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   message, a quiet divider (`gpt-6-luna → gpt-6-astra · Medium → High`). Picks
   with no message between them are one row; the engine records it in the
   history on harness threads, so it survives a reload.
-- **Approval row:** an approval waits as a row in the transcript, at the call
-  it is about (`ui/AttentionCards.tsx` `ApprovalRow`): the `Hand` in the
-  risk's tone in the 18px column, `Waiting for approval` in `font-medium`, a
-  risk badge, then the command or title in `font-mono`, with `1 of N` when the
-  turn waits on a batch. The risk (`lib/approval.ts` `assessApproval`) tints
-  the icon and badge and nothing else: `success` reads *Read-only*, `warning`
-  *Risky* or *Changes files*, `danger` *Destructive* — a tree deletion, a
-  forced push, a dropped table, sudo, or a write outside the thread's folder.
-  An unknown tool is *Risky*. Under it, indented 26px, one body at most 160px
-  tall that scrolls: for a command, the key–value preview (Command, Folder,
-  Path), then the change it would make (`DiffView`), then its reason when it
-  has one. An edit has no block: its diff header already names the file and
-  its `+N −M`, and a `why` repeating the path is not drawn. The row carries no
-  buttons: with a batch waiting, one set of pills in the row and another in the
-  bar under it cannot say which request each answers, so the bar alone answers
-  them, in turn. A *Destructive* call offers no grant, here or in the bar or
-  the inbox, whatever the engine listed; it is answered once or declined. It
-  sits 2px from the call above it, like the tool rows do. An approval whose
-  call is not on screen yet (or is folded away) goes to the foot of the
-  transcript, where it is read. Its header wraps in a narrow column, so the
-  `N of M` counter it carries stays inside the card.
+- **Approval row:** an approval waits as one line in the transcript, at the
+  call it is about (`ui/AttentionCards.tsx` `ApprovalRow`): the `Hand` in the
+  risk's tone in the 18px column, `Waiting for approval` in `font-medium`, then
+  `· Run rm -rf node_modules` (truncated), with `1 of N` when the turn waits on
+  a batch. The line is a disclosure: a press opens the same detail the bar has,
+  so every request of a batch can be read before *Allow all*. It carries no
+  answers; the bar answers the requests in turn. Where no bar shows the request
+  (a thread peeked beside this one, or one whose machine is away) it starts
+  open. A proposed plan keeps its whole Markdown here. An approval whose call
+  is not on screen yet (or is folded away) goes to the foot of the transcript.
+  The risk (`lib/approval.ts` `assessApproval`) tints the icon and the bar's
+  badge: `success` reads *Read-only*, `warning` *Risky* or *Changes files*,
+  `danger` *Destructive* — a tree deletion, a forced push, a dropped table,
+  sudo, or a write outside the thread's folder. An unknown tool is *Risky*. A
+  *Destructive* call offers no grant, in the bar or the inbox, whatever the
+  engine listed; it is answered once or declined.
 - **Approval bar:** the card over the composer keeps one slim line for the
-  approval it answers — `Waiting for approval · <subject>`, its risk badge (the
+  approval it answers — `Run <command>` or the tool and its file, its risk badge (the
   icon carries the risk in a tip) and the answers as 24px pills: Decline `esc`,
   Approve `⏎` (once), and a Grant menu — *Allow for* *1 hour* or *Always
   allow*, the engine's other answers, and *Allow all N waiting* (`elevated
@@ -1476,8 +1489,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   keys: 1–9 pick a visible answer in the engine's order (reject, hour,
   always, allow once; a destructive call has only reject and once), `⏎`
   approves and `esc` declines, whenever no field, menu or dialog has the
-  keyboard. The body is not repeated there; it is read in the row. A message
-  sent from the composer meanwhile declines it and tells the agent what to do
+  keyboard. It is the one place to review and answer: a press on its line
+  opens everything the request would do (command, folder, paths or the complete
+  diff, scrolling past 320px, with the warning always in view), and a
+  *Destructive* one starts open. A message sent from the composer meanwhile declines it and tells the agent what to do
   instead. The bar is as wide as the chat column, so a narrow window (the app
   opens at 640px) wraps its answers onto a row of their own inside the same
   background, right-aligned, rather than painting them past the bar: the

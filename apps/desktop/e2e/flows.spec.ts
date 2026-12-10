@@ -43,28 +43,29 @@ test("declines one of two pending approvals", async ({ page }) => {
   const main = page.locator("main");
   await expect(main.getByText("Waiting for approval")).toHaveCount(2);
 
-  await main
-    .getByRole("button", { name: /^Decline/ })
-    .first()
-    .click();
+  await main.getByRole("button", { name: /^Deny/ }).first().click();
   await expect(main.getByText("Waiting for approval")).toHaveCount(1);
 });
 
 test("settles a thread from the sidebar", async ({ page }) => {
   const aside = sidebar(page);
-  await expect(aside.getByRole("button", { name: "Settled 8" })).toBeVisible();
-  const row = aside.locator("[data-sidebar-hover]").filter({ hasText: "Bump the bun lockfile" });
+  await expect(aside.getByRole("button", { name: "Settled 9" })).toBeVisible();
+  const row = aside.locator("[data-glide-row]").filter({ hasText: "Bump the bun lockfile" });
   await expect(async () => {
     await row.hover();
     await row.getByRole("button", { name: "Settle", exact: true }).click({ timeout: 2_000 });
   }).toPass();
 
   await expect(aside.getByText("Bump the bun lockfile")).toHaveCount(0);
-  await expect(aside.getByRole("button", { name: "Settled 9" })).toBeVisible();
+  await expect(aside.getByRole("button", { name: "Settled 10" })).toBeVisible();
 });
 
 test("shows a thread's pull request and opens its changes", async ({ page }) => {
   await openThread(page, "Add the login form");
+  const floating = page.getByRole("complementary", { name: "Thread info" });
+  await expect(floating.getByText("Checks failing")).toBeVisible();
+  await floating.getByRole("button", { name: "Dock full panel" }).click();
+
   const lists = page.getByRole("navigation", { name: "Thread lists" });
   await expect(lists.getByText("Checks failing")).toBeVisible();
 

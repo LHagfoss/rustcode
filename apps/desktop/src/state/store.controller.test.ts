@@ -44,6 +44,7 @@ import {
   fetchHarnessModels,
   flushDrafts,
   handleInbound,
+  infoCollapsed,
   leaveSettledThreads,
   loadTotalLimit,
   MAX_PANELS,
@@ -80,6 +81,7 @@ import {
   setDefaultHarness,
   setDraft,
   setHarnessEnabled,
+  setInfoFits,
   setNewThreadChoice,
   setOrchestration,
   setPanel,
@@ -1144,7 +1146,7 @@ describe("engine controller with the mock engine", () => {
     const once = thread.permissions[0]!.options.find((o) => o.kind === "allow_once")!;
     answerPermission(thread.permissions[0]!, once);
     expect(useApp.getState().resolvedApprovals[thread.id]).toMatchObject({
-      text: "Approved edit src/app.ts · once",
+      text: "Allowed edit src/app.ts",
       allowed: true,
     });
     await done;
@@ -1152,7 +1154,7 @@ describe("engine controller with the mock engine", () => {
       () => useApp.getState().resolvedApprovals[thread.id]?.leaving === true,
       RESOLVED_APPROVAL_MS + 1000,
     );
-    expect(useApp.getState().resolvedApprovals[thread.id]?.text).toBe("Approved edit src/app.ts · once");
+    expect(useApp.getState().resolvedApprovals[thread.id]?.text).toBe("Allowed edit src/app.ts");
     await until(() => !useApp.getState().resolvedApprovals[thread.id], RESOLVED_EXIT_MS + 1000);
   });
 
@@ -1907,6 +1909,27 @@ describe("engine controller with the mock engine", () => {
     startNewThread();
     expect(useApp.getState().peekId).toBeNull();
     expect(useApp.getState().panel).toBeNull();
+  });
+
+  test("Thread info without room opens over the chat only when asked, and keeps a close", () => {
+    useApp.setState({ panel: "details", detailsDocked: false, infoFits: true, infoOverlay: false });
+    setInfoFits(false);
+    expect(infoCollapsed(useApp.getState())).toBe(true);
+
+    toggleRightPanel();
+    expect(useApp.getState().panel).toBe("details");
+    expect(infoCollapsed(useApp.getState())).toBe(false);
+
+    toggleRightPanel();
+    expect(useApp.getState().panel).toBeNull();
+    setInfoFits(true);
+    expect(useApp.getState().panel).toBeNull();
+
+    toggleRightPanel();
+    setInfoFits(false);
+    expect(infoCollapsed(useApp.getState())).toBe(true);
+    setInfoFits(true);
+    expect(infoCollapsed(useApp.getState())).toBe(false);
   });
 
   test("Reduce transparency defaults off and is kept in storage", () => {

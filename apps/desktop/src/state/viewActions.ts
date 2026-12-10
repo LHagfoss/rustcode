@@ -217,26 +217,87 @@ function keptPanels(id: string | null, panel: AppState["panel"]): Record<string,
   return next;
 }
 
+/** Whether the right panel draws docked beside the chat (or as a sheet on narrow windows). */
+export function isDockedPanel(panel: AppState["panel"], detailsDocked: boolean, sheet: boolean): boolean {
+  return panel !== null && (panel !== "details" || detailsDocked || sheet);
+}
+
+/** Whether Thread info floats as the compact detached card over the chat's right margin. */
+export function isFloatingDetails(panel: AppState["panel"], detailsDocked: boolean, sheet: boolean): boolean {
+  return panel === "details" && !detailsDocked && !sheet;
+}
+
+/** How wide the chat column must be for the compact card to stand beside a comfortable lane. */
+export const INFO_BESIDE_MIN = 1056;
+
+/** Whether Thread info is the open view but stays folded into its button, for want of room. */
+export function infoCollapsed(
+  s: Pick<AppState, "panel" | "detailsDocked" | "infoFits" | "infoOverlay">,
+  sheet = typeof window !== "undefined" && window.innerWidth <= PANEL_SHEET_AT,
+): boolean {
+  return isFloatingDetails(s.panel, s.detailsDocked, sheet) && !s.infoFits && !s.infoOverlay;
+}
+
+/** Notes whether the chat column has room for the card; losing the room folds an open card away. */
+export function setInfoFits(fits: boolean) {
+  if (get().infoFits === fits) return;
+  set(fits ? { infoFits: true } : { infoFits: false, infoOverlay: false });
+}
+
 /**
  * The state a thread opens with: selected, on the panel that thread was last
- * showing, with a wide-window default for a thread never seen.
+ * showing, with a wide-window default for a thread never seen. A fresh or
+ * newly selected thread always starts with Thread info in its compact floating
+ * form rather than the full docked panel.
  */
 export function viewingThread(
   s: AppState,
   id: string | null,
-): Pick<AppState, "selectedId" | "panel" | "peekId"> {
+): Pick<AppState, "selectedId" | "panel" | "peekId" | "detailsDocked" | "infoOverlay"> {
   // The Thread tab shows another thread beside this one: opening the thread it
   // shows ends the peek, so the panel goes back to this thread's own view.
   const shown = id && s.peekId === id ? { ...s, peekId: null } : s;
-  return { selectedId: id, panel: panelForThread(shown, id), peekId: shown.peekId };
+  return {
+    selectedId: id,
+    panel: panelForThread(shown, id),
+    peekId: shown.peekId,
+    detailsDocked: false,
+    infoOverlay: false,
+  };
 }
 
 /** Opens `panel`, or closes it when it is the one open (the header's buttons). */
 export function setPanel(panel: AppState["panel"]) {
   const s = get();
-  const next = s.panel === panel ? null : panel;
+  const next = s.panel === panel && !infoCollapsed(s) ? null : panel;
   // Kept on the thread it was opened or closed on, so only that thread gets it back.
-  set({ panel: next, panelByThread: keptPanels(s.selectedId, next) });
+  set({
+    panel: next,
+    infoOverlay: next === "details",
+    ...(next === null ? { detailsDocked: false } : {}),
+    panelByThread: keptPanels(s.selectedId, next),
+  });
+}
+
+/** Expands Thread info into the full docked side panel. */
+export function dockDetails() {
+  const s = get();
+  set({
+    panel: "details",
+    detailsDocked: true,
+    panelByThread: keptPanels(s.selectedId, "details"),
+  });
+}
+
+/** Minimizes Thread info back to its compact detached floating card. */
+export function floatDetails() {
+  const s = get();
+  set({
+    panel: "details",
+    detailsDocked: false,
+    infoOverlay: true,
+    panelByThread: keptPanels(s.selectedId, "details"),
+  });
 }
 
 /** Shows a thread in the side panel, next to the one you are in. */
@@ -249,14 +310,25 @@ export function peekThread(id: string) {
 /** Shows `panel` (the panel's tabs): never closes. */
 export function showPanel(panel: PanelKind) {
   const s = get();
-  set({ panel, panelByThread: keptPanels(s.selectedId, panel) });
+  const keepDocked = panel === "details" && s.panel !== null && s.panel !== "details";
+  set({
+    panel,
+    infoOverlay: panel === "details",
+    ...(keepDocked ? { detailsDocked: true } : {}),
+    panelByThread: keptPanels(s.selectedId, panel),
+  });
 }
 
 /** ⌘⇧B: the right panel open or closed, with this thread's own view, else the overview. */
 export function toggleRightPanel() {
   const s = get();
-  const next = s.panel ? null : (panelForThread(s, s.selectedId) ?? DEFAULT_PANEL);
-  set({ panel: next, panelByThread: keptPanels(s.selectedId, next) });
+  const next = s.panel && !infoCollapsed(s) ? null : (panelForThread(s, s.selectedId) ?? DEFAULT_PANEL);
+  set({
+    panel: next,
+    detailsDocked: false,
+    infoOverlay: next === "details",
+    panelByThread: keptPanels(s.selectedId, next),
+  });
 }
 
 /**

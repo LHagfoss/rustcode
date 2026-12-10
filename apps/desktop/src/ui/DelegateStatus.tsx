@@ -130,7 +130,7 @@ function StopButton({ row, stop }: { row: DelegateStatusRow; stop: (row: Delegat
         type="button"
         aria-label={`Stop ${row.title}`}
         onClick={() => stop(row)}
-        className="flex size-6 shrink-0 items-center justify-center rounded-md text-fg-faint hover:bg-fill hover:text-fg active:bg-fill-strong"
+        className="flex size-6 shrink-0 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg active:bg-fill-strong"
       >
         <X size={12} strokeWidth={2.5} />
       </button>
@@ -223,7 +223,7 @@ export function DelegateStatusPanel({ threadId }: { threadId: string }) {
         setFolded(true);
         header.current?.focus();
       }}
-      className="rc-glass-overlay relative flex flex-col gap-0.5 rounded-xl p-1 rc-in"
+      className="rc-glass-overlay relative flex flex-col gap-0.5 rounded-xl p-0.5 rc-in"
     >
       {active.map((run) => (
         <WorkflowStatusRow key={run.id} run={run} threadId={threadId} />

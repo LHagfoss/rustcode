@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
@@ -10,7 +10,7 @@ function sidebar(page: Page) {
 }
 
 function row(page: Page, title: string) {
-  return sidebar(page).locator("[data-sidebar-hover]").filter({ hasText: title });
+  return sidebar(page).locator("[data-glide-row]").filter({ hasText: title });
 }
 
 async function startRename(page: Page, title: string) {
@@ -45,7 +45,7 @@ test("cancels a rename with Escape", async ({ page }) => {
 
 test("unsettles a settled thread back into the list", async ({ page }) => {
   const aside = sidebar(page);
-  await aside.getByRole("button", { name: "Settled 8" }).click();
+  await aside.getByRole("button", { name: "Settled 9" }).click();
   const settled = row(page, "Add a dark mode toggle");
   await expect(settled).toBeVisible();
 
@@ -54,7 +54,7 @@ test("unsettles a settled thread back into the list", async ({ page }) => {
   await expect(settle).toBeChecked();
   await settle.click();
 
-  await expect(aside.getByRole("button", { name: /^Settled 7/ })).toBeVisible();
+  await expect(aside.getByRole("button", { name: /^Settled 8/ })).toBeVisible();
   await expect(
     aside.getByRole("region", { name: "Threads" }).getByText("Add a dark mode toggle"),
   ).toBeVisible();
@@ -67,7 +67,7 @@ test("a folded shelf keeps the open thread's row", async ({ page }) => {
   await shelf.click();
 
   await expect(shelf).toHaveAttribute("aria-expanded", "false");
-  const rows = sidebar(page).getByRole("region", { name: "Settled" }).locator("[data-sidebar-hover]");
+  const rows = sidebar(page).getByRole("region", { name: "Settled" }).locator("[data-row-id]");
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("Add a dark mode toggle");
 });
@@ -150,7 +150,7 @@ test("settles two picked threads at once", async ({ page }) => {
   await page.getByRole("button", { name: "Settle", exact: true }).last().click();
 
   await expect(page.getByText("2 selected")).toHaveCount(0);
-  await expect(sidebar(page).getByRole("button", { name: "Settled 10" })).toBeVisible();
+  await expect(sidebar(page).getByRole("button", { name: "Settled 11" })).toBeVisible();
 });
 
 test("clears a selection of threads", async ({ page }) => {
@@ -159,4 +159,33 @@ test("clears a selection of threads", async ({ page }) => {
 
   await expect(page.getByText("2 selected")).toHaveCount(0);
   await expect(sidebar(page).getByRole("button", { name: /^Review agent screenshots/ })).toBeVisible();
+});
+
+test("the highlight follows the pointer and the open thread", async ({ page }) => {
+  const list = sidebar(page).getByRole("navigation", { name: "Thread list" });
+  const hover = list.locator('[data-glide-pill="hover"]');
+  const open = list.locator('[data-glide-pill="current"]');
+  const top = async (of: Locator) => Math.round((await of.boundingBox())?.y ?? -1);
+  const on = async (pill: Locator, title: string) => {
+    await expect(pill).toHaveAttribute("data-shown", "true", { timeout: 1_000 });
+    await expect
+      .poll(async () => (await top(pill)) - (await top(row(page, title))), { timeout: 2_000 })
+      .toBe(0);
+  };
+
+  for (const title of ["Bump the bun lockfile", "Review agent screenshots"]) {
+    await expect(async () => {
+      await row(page, title).hover();
+      await on(hover, title);
+    }).toPass();
+  }
+
+  await row(page, "Review agent screenshots").click();
+  await on(open, "Review agent screenshots");
+  await expect(hover).toHaveAttribute("data-shown", "false");
+
+  await row(page, "Bump the bun lockfile").click();
+  await on(open, "Bump the bun lockfile");
+  await page.mouse.move(900, 120);
+  await expect(hover).toHaveAttribute("data-shown", "false");
 });

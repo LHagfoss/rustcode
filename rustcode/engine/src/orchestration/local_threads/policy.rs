@@ -118,6 +118,37 @@ pub(in super::super) fn read_needs_approval(session_id: &str) -> bool {
     access_of(session_id) == Access::Ask
 }
 
+/// The thread a call acts on, seen from the thread that makes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Target {
+    Own,
+    Delegate,
+    Unrelated,
+}
+
+/// Whether the user's choice of Full access is already the approval for work
+/// on `target`. An outside agent is not one of the user's threads, and a
+/// thread the caller did not start is the user's own: those still ask.
+pub(super) fn approved_by_access(access: Access, outside: bool, target: Target) -> bool {
+    !outside && access == Access::Full && target != Target::Unrelated
+}
+
+/// [`approved_by_access`] for two threads on this machine.
+pub(in super::super) fn caller_approves(caller: &str, target: &str) -> bool {
+    let relation = if target == caller {
+        Target::Own
+    } else if crate::threads::parent::is_delegate_of(target, caller) {
+        Target::Delegate
+    } else {
+        Target::Unrelated
+    };
+    approved_by_access(
+        access_of(caller),
+        super::super::outside::is_caller(caller),
+        relation,
+    )
+}
+
 /// Delegating runs work somewhere the caller cannot see, so it needs Full
 /// access. With no app attached there is no card to ask for anything less.
 pub(in super::super) fn delegation(caller: &str, what: &str) -> Result<(), Value> {

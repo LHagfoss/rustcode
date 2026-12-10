@@ -62,8 +62,9 @@ harness and account in the link book; “Allow Once” authorizes only this call
 Grants are flushed to the engine's durable store before approved work starts,
 so restarting or updating keeps the thread's account authority.
 Settings › Harnesses › “Let delegates use my named accounts without asking”
-(default off) trusts local named logins. The approval card links there.
-Remote machines and unnamed default logins still require approval.
+(default on) trusts named logins, and the unnamed default login for a
+Full-access thread starting a delegate on its own machine. The approval card links there.
+Any other unnamed default login still requires approval.
 Other delegation permissions still apply. Old broad start grants do not authorize accounts. A new login, including the
 default login, needs another approval; usage pressure and rate limits cannot
 supply it. With no app attached, a start without a matching saved account grant

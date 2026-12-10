@@ -1153,7 +1153,10 @@ export async function startOnMachine(
   const account = remoteAccountFor(harness, call.account);
   if (isFailure(account)) return failureJson(account);
   const title = call.title ?? titleFrom(call.prompt, 60);
-  const access = narrowed(standalone ? ownMode(project) : childMode(caller, project), call.access);
+  const access = narrowed(
+    standalone ? ownMode(project) : childMode(caller, project, machine.host),
+    call.access,
+  );
   const other = !sameProject(project, projectOf(caller));
   const no = await permitted(
     caller,
@@ -1270,7 +1273,10 @@ export async function fanOutOnMachine(
     chosen.push({ harness: h, model: entry.model, effort: entry.effort, account });
   }
   const title = call.title ?? titleFrom(call.prompt, 60);
-  const access = narrowed(standalone ? ownMode(project) : childMode(caller, project), call.access);
+  const access = narrowed(
+    standalone ? ownMode(project) : childMode(caller, project, machine.host),
+    call.access,
+  );
   const other = !sameProject(project, projectOf(caller));
   const no = await permitted(
     caller,

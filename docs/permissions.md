@@ -21,6 +21,15 @@ access changes during a turn (`_rustcode/session/access`); a change made while
 that machine is unreachable arrives when it reconnects. An app too old to
 report changes is asked for every call, as before.
 
+A delegate started without an `access` by a Full thread on the same machine
+runs at Full too, on every harness, whatever Default access is
+(`delegateMode` in `apps/desktop/src/state/permissions.ts`). An `access` in the
+call only lowers it. The level is pinned to the delegate, and the engine lists
+what a delegate last ran at (`_meta.rustcode.access`), so a follow-up, a restart
+or a window that did not start it keeps it. Work the engine does for a Full
+thread on itself or its own delegates, such as `merge_when_green`, asks nobody
+(`approved_by_access` in `orchestration/local_threads/policy.rs`).
+
 ## What still asks at Full access
 
 Each of these has one reason, and Settings › Permissions › "Still asks at Full
@@ -29,7 +38,7 @@ access" lists the same three:
 | What | Why | Where it is approved |
 | --- | --- | --- |
 | Questions and plan reviews | Only the user can answer them. | The card in the thread, or "Needs you" in the sidebar. |
-| A delegate on a named account | Starting a thread on a signed-in account spends that account's usage, and a thread's access does not cover spending another login. A delegate on the caller's own named login (the same harness with no `account`, or the same one named) is not asked. | The card, once per thread (kept in Settings › Permissions › Remembered approvals), or for all delegates with Settings › Delegation › "Let delegates use my named accounts without asking". That switch covers named accounts; the default sign-in of a harness with named accounts is approved per thread. |
+| A delegate on a named account | Starting a thread on a signed-in account spends that account's usage, and a thread's access does not cover spending another login. A delegate on the caller's own named login (the same harness with no `account`, or the same one named) is not asked. | The card, once per thread (kept in Settings › Permissions › Remembered approvals), or for all delegates with Settings › Delegation › "Let delegates use my named accounts without asking". That switch (on by default) covers named accounts at every access, and the default sign-in of a harness with named accounts for a thread at Full access on the same machine; otherwise that sign-in is approved per thread. |
 | Outside agents | An app connected under Settings › Outside agents is not one of the user's threads. | Its card in the app, or `rc outside update <name> --ask false`. |
 
 When the engine answers a call itself because no RustCode window hosts the
@@ -69,8 +78,8 @@ on there. A refusal is shown instead, with where to change it.
 | --- | --- | --- |
 | Thread access (built-in harness tools) | `rustcode/engine/src/acp/permissions.rs` | Yes |
 | A harness's approval requests | `acp/clients_access.rs`, `acp/permissions.rs` (`external_tool_approver`), `harness/session.rs`, `apps/desktop/src/state/permissions.ts` | Yes |
-| Orchestration hosted by the app | `apps/desktop/src/state/host.ts` (`permitted`) | Yes, except named accounts |
-| Orchestration with no app hosting | `rustcode/engine/src/orchestration/local_threads.rs` | Only at Full; named accounts ask with the thread's card or are refused |
+| Orchestration hosted by the app | `apps/desktop/src/state/host.ts` (`permitted`) | Yes, except accounts the trust switch does not cover |
+| Orchestration with no app hosting | `rustcode/engine/src/orchestration/local_threads.rs` | Only at Full; accounts the trust switch does not cover ask with the thread's card or are refused |
 | Management tools | `rustcode/engine/src/manage.rs` (`gate`) | Asked with the thread's card; with no window, refused with the command to run |
 | Outside agents | `rustcode/engine/src/orchestration/outside.rs` | No |
 | Command guard | `rustcode/engine/src/command_guard.rs` | No (a project rule) |

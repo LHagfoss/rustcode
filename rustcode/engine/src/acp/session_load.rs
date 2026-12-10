@@ -105,6 +105,9 @@ pub(super) fn session_info(
     // The thread an agent started this one from, kept in its own metadata so a
     // pruned link cannot turn it into a top-level thread (`threads/parent.rs`).
     if let Some(parent) = metadata.and_then(|metadata| metadata.parent) {
+        if let Some(access) = crate::threads::parent::delegate_access(&session_id, &parent) {
+            extra = crate::worktrees::merge_rustcode_meta(Some(extra), "access", access.into());
+        }
         let mut value = serde_json::Map::new();
         if let Some(id) = parent.id {
             value.insert("sessionId".into(), serde_json::json!(id));

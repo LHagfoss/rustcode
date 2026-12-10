@@ -50,6 +50,8 @@ const SHAPED = /(?<![\w-])rounded-(?:md|lg|full)(?![\w-])/;
 const PILL_ALLOWED: [file: string, part: string, why: string][] = [
   ["ui/AttentionCards.tsx", "send([o])", "the answers are choice rows"],
   ["ui/Board.tsx", "Unsettle", "a 24px icon button"],
+  ["ui/BrowserGrantChip.tsx", "group flex h-6", "a chip naming the open browser; its fill is the chip's"],
+  ["ui/ComposerFooter.tsx", "aria-pressed={wt.on}", "the worktree toggle; its fill marks it on"],
   ["ui/ChatView.tsx", "px-2 font-medium", "the plan pill is a popover trigger"],
   ["ui/Review.tsx", "aria-current={selected === path", "a file row in the review pane"],
   ["ui/PullDiff.tsx", 'role="option"', "a completion row in a comment field's list"],
@@ -94,6 +96,15 @@ const SPACING =
 const NATIVE_TITLE_ALLOWED: Record<string, number> = {};
 /** A native control, or a `Pill` (which hands its props to a `<button>`). */
 const CONTROL_TAG = /^<(?:button|a|input|textarea|summary|Pill)\b/;
+const ROUND_STEP = /(?<![\w-])rounded-(?:xs|sm|md|lg|xl|2xl|3xl|chip|inline|row|block|bubble|panel)(?![\w-])/;
+const BUTTON_FILL = /(?<![\w-])(?:bg-|hover:bg-)/;
+const ROW_OR_TILE = /(?<![\w-])(?:w-full|flex-1|text-left|items-start|flex-col|absolute)(?![\w-])/;
+const NOT_ROUND: [file: string, why: string][] = [
+  ["ui/ProjectHeader.tsx", "the sidebar's dense row icons follow the row's radius"],
+  ["ui/SidebarSearch.tsx", "the clear button sits inside the search field's corner"],
+  ["ui/WindowControls.tsx", "the window's own buttons follow the platform's shape"],
+];
+
 /** Any other tag the pointer or the keyboard acts on. */
 const CONTROL_ATTR =
   /\s(?:onClick|onPointerDown|onMouseDown|tabIndex)=|\srole="(?:button|link|tab|menuitem|option|checkbox|switch|separator)"/;
@@ -214,6 +225,24 @@ describe("design system", () => {
     }
     expect(found).toEqual([]);
     expect([...used].map(([, , why]) => `allowlist entry no longer matches a tag: ${why}`)).toEqual([]);
+  });
+
+  test("buttons are fully round; only rows and tiles take a radius step", () => {
+    const found: string[] = [];
+    const used = new Set(NOT_ROUND);
+    for (const path of files(SRC)) {
+      const file = relative(SRC, path);
+      for (const tag of buttonTags(readFileSync(path, "utf8"))) {
+        const classes = classesOf(tag);
+        if (!ROUND_STEP.test(classes) || !BUTTON_FILL.test(classes)) continue;
+        if (ROW_OR_TILE.test(classes) || /role="(?:option|tab)"/.test(tag)) continue;
+        const allowed = NOT_ROUND.find(([at]) => at === file);
+        if (allowed) used.delete(allowed);
+        else found.push(`${file}: use rounded-full on a button: ${classes.replace(/\s+/g, " ").trim()}`);
+      }
+    }
+    expect(found).toEqual([]);
+    expect([...used].map(([, why]) => `allowlist entry no longer matches a tag: ${why}`)).toEqual([]);
   });
 
   test("controls carry no native title, the Tooltip is the tip", () => {
@@ -507,6 +536,16 @@ describe("design system", () => {
       "core:window:allow-close",
     ])
       expect(capabilities).toContain(permission);
+  });
+
+  test("the main column is one stacking context under the sidebar's edge peek", () => {
+    const css = readFileSync(join(SRC, "index.css"), "utf8");
+    const panel = css.slice(css.indexOf(".rc-main-panel {"));
+    expect(panel.slice(0, panel.indexOf("}"))).toContain("isolation: isolate;");
+    const peek = /\.rc-edge-peek \{\s*z-index: (\d+);/.exec(css);
+    expect(peek?.[1]).toBe("30");
+    const composer = readFileSync(join(SRC, "ui/Composer.tsx"), "utf8");
+    expect(composer).toContain("rc-composer relative z-10");
   });
 
   test("index.css's built-in themes match lib/themes.ts", () => {

@@ -33,14 +33,14 @@ import { appPlatform } from "../lib/platform";
 import { observeSize } from "../lib/resize";
 import { readStorage, writeStorage } from "../lib/storage";
 import { setBrowserPreviewWide, useBrowserPreview } from "../state/browserPreview";
-import { setPanel, showPanel, useApp } from "../state/store";
-import { PANEL_SHEET_AT } from "../state/viewActions";
+import { floatDetails, isDockedPanel, setPanel, showPanel, useApp } from "../state/store";
+import { infoCollapsed, PANEL_SHEET_AT } from "../state/viewActions";
 import { CircleDot, GitPullRequest, Globe, Info, Smartphone } from "./icons";
-import { GitCompareArrows, MessagesSquare } from "./iconsExtra";
+import { GitCompareArrows, MessagesSquare, Minimize2 } from "./iconsExtra";
 import { HEADER_HEIGHT } from "./MainHeader";
 import { type PanelKind, type PanelTab, PanelTabs } from "./PanelTabs";
 import { PanelToggle, useCardOverHeader } from "./PanelToggle";
-import { cx } from "./primitives";
+import { cx, Tooltip } from "./primitives";
 import { ThreadPeek } from "./ThreadPeek";
 import { windowControlsInset } from "./WindowControls";
 
@@ -174,6 +174,8 @@ function headerToggle(): HTMLElement | null {
 
 export const RightPanel = memo(function RightPanel() {
   const panel = useApp((s) => s.panel);
+  const detailsDocked = useApp((s) => s.detailsDocked);
+  const collapsed = useApp((s) => infoCollapsed(s));
   const hasHeaderToggle = useApp((s) => s.headerButtons.includes("details"));
   // A side chat opened beside this thread gives its tab that name.
   const peekIsSideChat = useApp((s) => {
@@ -195,9 +197,14 @@ export const RightPanel = memo(function RightPanel() {
   // A drag in progress: the width it has reached, where the pointer started, and whether it moved.
   const drag = useRef<{ live: number; startX: number; moved: boolean } | null>(null);
 
+  const sheet = panelIsSheet(viewport);
+  const open = isDockedPanel(panel, detailsDocked, sheet);
+  const [previewLoaded, setPreviewLoaded] = useState(false);
+  const kind = open ? panel : shown;
+
   useEffect(() => {
-    if (panel) setShown(panel);
-  }, [panel]);
+    if (open && panel) setShown(panel);
+  }, [open, panel]);
 
   useEffect(() => setSlot(document.getElementById(PANEL_SLOT_ID)), []);
 
@@ -221,11 +228,6 @@ export const RightPanel = memo(function RightPanel() {
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
-
-  const open = !!panel;
-  const [previewLoaded, setPreviewLoaded] = useState(false);
-  const kind = panel ?? shown;
-  const sheet = panelIsSheet(viewport);
   const previewWide = useBrowserPreview((s) => s.wide);
   const wide = kind === "preview" && previewWide && !sheet;
   const card = wide
@@ -385,7 +387,24 @@ export const RightPanel = memo(function RightPanel() {
         onSelect={showPanel}
         height={(overHeader ? HEADER_HEIGHT : 44) + 1}
         endInset={controlsInset}
-        end={sheet || !hasHeaderToggle ? <PanelToggle /> : undefined}
+        end={
+          <div className="flex items-center gap-0.5">
+            {!sheet && kind === "details" && (
+              <Tooltip label="Float compact card" side="bottom">
+                <button
+                  type="button"
+                  aria-label="Float compact card"
+                  data-panel-float
+                  onClick={floatDetails}
+                  className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong"
+                >
+                  <Minimize2 size={14} />
+                </button>
+              </Tooltip>
+            )}
+            {(sheet || !hasHeaderToggle) && <PanelToggle />}
+          </div>
+        }
       />
       <div
         key={kind}
@@ -408,7 +427,7 @@ export const RightPanel = memo(function RightPanel() {
   // A narrow window cannot hold both columns: the panel opens over the chat
   // instead, on the same card surface, with a scrim that a press or Escape closes.
   const preview =
-    !open &&
+    (!panel || collapsed) &&
     slot &&
     createPortal(
       <div

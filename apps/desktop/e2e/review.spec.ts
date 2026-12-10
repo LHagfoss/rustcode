@@ -14,27 +14,83 @@ function chat(page: Page) {
   return page.getByRole("main", { name: "Chat" });
 }
 
+function floatingInfo(page: Page) {
+  return page.getByRole("complementary", { name: "Thread info" });
+}
+
 function panel(page: Page) {
   return page.getByRole("complementary", { name: "Side panel" });
 }
 
 test("shows the worktree's branch and folder for a thread", async ({ page }) => {
-  await expect(panel(page)).toContainText("feat/login-form");
-  await panel(page)
+  await expect(floatingInfo(page)).toContainText("feat/login-form");
+  await floatingInfo(page)
     .getByRole("button", { name: /^(rustcode|feat-login-form)$/ })
     .click();
   await expect(page.getByRole("menu", { name: /^Project: / })).toBeVisible();
 });
 
+async function overlapsCard(page: Page) {
+  const card = await floatingInfo(page).boundingBox();
+  if (!card) return null;
+  const lanes = await chat(page)
+    .getByRole("log")
+    .locator("[data-index] > div")
+    .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().right));
+  return Math.max(...lanes) > card.x;
+}
+
+test("keeps Thread info beside the chat, or folded away where it has no room", async ({ page }) => {
+  const toggle = chat(page).getByRole("button", { name: "Thread info", exact: true });
+  for (const width of [1512, 1900]) {
+    await page.setViewportSize({ width, height: 945 });
+    await expect.poll(() => overlapsCard(page)).toBe(false);
+  }
+
+  await page.setViewportSize({ width: 1100, height: 945 });
+  await expect(floatingInfo(page)).toHaveCount(0);
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+
+  await toggle.click();
+  await expect(floatingInfo(page)).toBeVisible();
+  await toggle.click();
+  await expect(floatingInfo(page)).toHaveCount(0);
+
+  await page.setViewportSize({ width: 1512, height: 945 });
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(floatingInfo(page)).toHaveCount(0);
+});
+
+test("reviews a pending request in full from the approval row alone", async ({ page }) => {
+  const log = chat(page).getByRole("log");
+  await expect(log.getByText("Run rm -rf node_modules && bun install")).toBeVisible();
+  await expect(log.getByText("deletes a tree")).toHaveCount(0);
+
+  const bar = chat(page).getByRole("region", { name: "Approval needed" });
+  await expect(bar.getByText("deletes a tree")).toBeVisible();
+  await expect(bar.getByText(/worktrees\/rustcode\/feat-login-form$/)).toBeVisible();
+
+  await log.getByRole("button", { name: /LoginForm.tsx 2 of 2$/ }).click();
+  await expect(log.getByText("disabled={!email}")).toBeVisible();
+
+  await bar.getByRole("button", { name: /^Deny/ }).click();
+  await bar.getByRole("button", { name: /LoginForm.tsx/ }).click();
+  await expect(bar.getByText("disabled={!email}")).toBeVisible();
+});
+
 test("lists the thread's changed files in the Changes tab", async ({ page }) => {
-  await panel(page).getByRole("tab", { name: "Changes" }).click();
+  await floatingInfo(page)
+    .getByRole("button", { name: /^Changes/ })
+    .click();
 
   await expect(panel(page).getByRole("tab", { name: "Changes" })).toHaveAttribute("aria-selected", "true");
   await expect(panel(page).getByText("LoginForm.tsx").first()).toBeVisible();
 });
 
 test("starts with a folded file diff and opens it on demand", async ({ page }) => {
-  await panel(page).getByRole("tab", { name: "Changes" }).click();
+  await floatingInfo(page)
+    .getByRole("button", { name: /^Changes/ })
+    .click();
   const file = panel(page).getByRole("button", { name: "src/ui/LoginForm.tsx", exact: true });
   const line = panel(page).getByText('<button type="submit">Sign in</button>');
   await expect(file).toHaveAttribute("aria-expanded", "false");
@@ -50,7 +106,9 @@ test("starts with a folded file diff and opens it on demand", async ({ page }) =
 });
 
 test("stages one changed file", async ({ page }) => {
-  await panel(page).getByRole("tab", { name: "Changes" }).click();
+  await floatingInfo(page)
+    .getByRole("button", { name: /^Changes/ })
+    .click();
   await panel(page).getByRole("button", { name: "Stage src/app.ts" }).click();
   await expect(panel(page).getByText(/^Staged \(1\)/)).toBeVisible();
   await expect(panel(page).getByText(/Unstaged \(2\)/)).toBeVisible();
@@ -61,7 +119,7 @@ test("declines a destructive command and moves to the next approval", async ({ p
   const bar = chat(page).getByRole("region", { name: "Approval needed" });
   await expect(bar).toContainText("rm -rf node_modules");
 
-  await bar.getByRole("button", { name: /^Decline/ }).click();
+  await bar.getByRole("button", { name: /^Deny/ }).click();
 
   await expect(chat(page).getByRole("region", { name: "Approval needed" })).not.toContainText(
     "rm -rf node_modules",
@@ -70,7 +128,7 @@ test("declines a destructive command and moves to the next approval", async ({ p
 });
 
 test("offers a paired remote machine when moving a thread", async ({ page }) => {
-  await panel(page).getByRole("button", { name: "This Mac" }).click();
+  await floatingInfo(page).getByRole("button", { name: "This Mac" }).click();
 
   const menu = page.getByRole("menu", { name: "Move this thread to" }).first();
   await expect(menu.getByRole("menuitemradio", { name: /^This Mac/ })).toHaveAttribute(

@@ -91,13 +91,9 @@ export function ProjectHeader({
 }) {
   const header = (
     <div
-      className={cx(
-        "group/p relative flex h-8 items-center",
-        SIDEBAR_ROW_RADIUS,
-        !dragging && !(!open && containsCurrent) && "hover:bg-fill",
-      )}
-      data-sidebar-hover={dragging ? undefined : ""}
-      data-sidebar-current={!open && containsCurrent && !dragging ? "" : undefined}
+      className={cx("group/p relative flex h-8 items-center", SIDEBAR_ROW_RADIUS)}
+      data-glide-row={dragging ? undefined : ""}
+      data-glide-current={!open && containsCurrent && !dragging ? "" : undefined}
     >
       <button
         type="button"
@@ -106,9 +102,8 @@ export function ProjectHeader({
         aria-expanded={open}
         aria-description={!open && containsCurrent ? "Contains the open thread" : undefined}
         className={cx(
-          "flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left font-medium text-body text-fg/90",
+          "flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left font-medium text-body text-fg",
           SIDEBAR_ROW_RADIUS,
-          "active:bg-fill-strong active:glass-filter",
         )}
       >
         <span className={SIDEBAR_MARK_COLUMN}>
@@ -135,7 +130,10 @@ export function ProjectHeader({
         />
       </button>
       {onNew && (
-        <span className="absolute right-7 hidden group-hover/p:flex group-focus-within/p:flex">
+        <span
+          data-row-actions
+          className="absolute right-7 hidden group-hover/p:flex group-focus-within/p:flex"
+        >
           <RowAction label={`New thread in ${label}`} onClick={onNew}>
             <Plus size={14} />
           </RowAction>

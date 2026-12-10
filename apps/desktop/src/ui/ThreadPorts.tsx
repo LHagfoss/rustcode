@@ -11,7 +11,7 @@ import {
 } from "../state/ports";
 import { useApp } from "../state/store";
 import { ChevronDown, ExternalLink, Globe, Square } from "./icons";
-import { MenuContent, menuItem, menuItemDanger, Pill, Spinner, Tooltip } from "./primitives";
+import { MenuContent, menuItem, menuItemDanger, menuSeparator, Pill, Spinner, Tooltip } from "./primitives";
 
 /**
  * Compact header pill for active listening TCP ports scoped to the current thread.
@@ -51,7 +51,7 @@ export function ThreadPortsChip({ cwd }: { cwd: string | undefined }) {
           const busy = killing === key;
           return (
             <div key={key}>
-              {index > 0 && <DropdownMenu.Separator className="my-1 h-px bg-border" />}
+              {index > 0 && <DropdownMenu.Separator className={menuSeparator} />}
               <div className="flex items-center justify-between px-2 py-1 text-caption text-fg-muted">
                 <span className="font-medium text-fg">{formatPortLabel(port)}</span>
                 <span className="truncate font-mono">

@@ -53,7 +53,7 @@ function RowAction({
         aria-label={label}
         disabled={disabled}
         onClick={onClick}
-        className="flex size-[22px] items-center justify-center rounded-sm text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong disabled:opacity-40 disabled:hover:bg-transparent"
+        className="flex size-[22px] items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong disabled:opacity-40 disabled:hover:bg-transparent"
       >
         {children}
       </button>
@@ -237,7 +237,7 @@ export const QueuedMessageRow = memo(function QueuedMessageRow({
               type="button"
               aria-label="Cancel editing the queued message"
               onClick={() => cancelQueuedEdit(threadId)}
-              className="ml-0.5 rounded-sm px-1 text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong"
+              className="ml-0.5 rounded-full px-2 text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong"
             >
               Cancel
             </button>
