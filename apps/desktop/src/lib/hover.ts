@@ -14,6 +14,9 @@ import { KEYBOARD_NAV } from "./focusModality";
 /** How long the pointer rests on a target before its tip appears. */
 export const HOVER_OPEN_MS = 300;
 
+/** A hover card covers more than a tip, so it waits for a pointer that stays. */
+export const HOVER_CARD_OPEN_MS = 500;
+
 /** How long a tip outlives the pointer leaving its target: a slip off and back changes nothing. */
 export const HOVER_CLOSE_MS = 80;
 
@@ -35,6 +38,8 @@ export interface HoverTiming {
 }
 
 export interface HoverTipsOptions extends Partial<HoverTiming> {
+  /** Rest before this track opens; defaults to `HOVER_OPEN_MS`. */
+  openMs?: number;
   /** Close delay for this track; defaults to `HOVER_CLOSE_MS`. */
   closeMs?: number;
   /** Called whenever the track enters or leaves an active (open or waiting) state. */
@@ -48,10 +53,12 @@ export interface HoverTipsOptions extends Partial<HoverTiming> {
  */
 export class HoverTips {
   #timing: HoverTiming;
+  #openMs: number;
   #closeMs: number;
   #onActivity?: () => void;
   #open: TipId | undefined;
   #waiting: TipId | undefined;
+  #handedOver = false;
   #closedAt: number | undefined;
   #openTimer: unknown;
   #closeTimer: unknown;
@@ -66,6 +73,7 @@ export class HoverTips {
       after: options.after ?? ((ms, run) => setTimeout(run, ms)),
       cancel: options.cancel ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>)),
     };
+    this.#openMs = options.openMs ?? HOVER_OPEN_MS;
     this.#closeMs = options.closeMs ?? HOVER_CLOSE_MS;
     this.#onActivity = options.onActivity;
   }
@@ -97,6 +105,11 @@ export class HoverTips {
     return this.#open === id;
   }
 
+  /** Whether this tip is on screen in the place of a neighbour, so it should not animate in again. */
+  tookOver(id: TipId): boolean {
+    return this.#open === id && this.#handedOver;
+  }
+
   /** Whether this tip is on screen or still waiting to be. */
   isArmed(id: TipId): boolean {
     return this.#open === id || this.#waiting === id;
@@ -123,11 +136,11 @@ export class HoverTips {
     this.#cancelOpen();
     const handOver = this.#open !== undefined || this.#justClosed();
     if (handOver) {
-      this.#show(id);
+      this.#show(id, true);
       return;
     }
     this.#waiting = id;
-    this.#openTimer = this.#timing.after(HOVER_OPEN_MS, () => {
+    this.#openTimer = this.#timing.after(this.#openMs, () => {
       this.#openTimer = undefined;
       if (this.#waiting !== id) return;
       this.#show(id);
@@ -199,7 +212,8 @@ export class HoverTips {
     return Math.abs(rect.top - origin.top) >= 1 || Math.abs(rect.left - origin.left) >= 1;
   }
 
-  #show(id: TipId): void {
+  #show(id: TipId, handedOver = false): void {
+    this.#handedOver = handedOver;
     const previous = this.#open;
     this.#cancelOpen();
     this.#cancelClose();
@@ -278,7 +292,11 @@ function syncGlobalListeners(): void {
 
 const TRACKS: Record<TipTrack, HoverTips> = {
   tooltip: new HoverTips({ closeMs: HOVER_CLOSE_MS, onActivity: syncGlobalListeners }),
-  card: new HoverTips({ closeMs: HOVER_CARD_CLOSE_MS, onActivity: syncGlobalListeners }),
+  card: new HoverTips({
+    openMs: HOVER_CARD_OPEN_MS,
+    closeMs: HOVER_CARD_CLOSE_MS,
+    onActivity: syncGlobalListeners,
+  }),
 };
 
 /** Puts out every tooltip and hover card, open or still waiting, for a surface that opens over them all. */
@@ -309,6 +327,8 @@ export function scrollMovesTarget(scrolled: EventTarget | null, target: object |
 export interface HoverTip {
   /** Whether this tip is the one on screen. */
   open: boolean;
+  /** It is on screen in the place of a neighbour's tip. */
+  tookOver: boolean;
   /** The DOM element that triggered this tip, populated on enter or keyboard focus. */
   triggerRef: RefObject<HTMLElement | null>;
   /** Puts this tip out now, and cancels it if it was still waiting. */
@@ -386,5 +406,5 @@ export function useHoverTip(track: TipTrack = "tooltip"): HoverTip {
     [tips, id],
   );
 
-  return { open, triggerRef, dismiss, triggerProps, contentProps };
+  return { open, tookOver: open && tips.tookOver(id), triggerRef, dismiss, triggerProps, contentProps };
 }

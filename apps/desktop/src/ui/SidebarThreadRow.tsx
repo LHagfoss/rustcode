@@ -64,9 +64,16 @@ import {
   RowStatusLabel,
   renamePlace,
   rowActionRoom,
+  STATUS_TINT,
 } from "./SidebarRowLayout";
 import { ThreadMenuItems } from "./SidebarThreadMenu";
-import { rowTitleTint, SIDEBAR_ROW_CURRENT, SIDEBAR_ROW_LIFTED, SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
+import {
+  nestInset,
+  rowTitleTint,
+  SIDEBAR_ROW_CURRENT,
+  SIDEBAR_ROW_LIFTED,
+  SIDEBAR_ROW_RADIUS,
+} from "./sidebarRowStyle";
 import { ThreadHoverCard } from "./ThreadHoverCard";
 
 /** A row's element wherever it is drawn: the list, a project's group, the settled shelf. */
@@ -131,7 +138,7 @@ function SnoozeButton({
  * the state changed. A child element mounts with the fill it is given, so it shows. The
  * hovered and the open row are the list's own highlight (`ui/GlideHighlight.tsx`).
  */
-function RowFill({ picked, lifted }: { picked?: boolean; lifted?: boolean }) {
+function RowFill({ picked, lifted, inset }: { picked?: boolean; lifted?: boolean; inset: number }) {
   return (
     <span
       aria-hidden
@@ -141,6 +148,7 @@ function RowFill({ picked, lifted }: { picked?: boolean; lifted?: boolean }) {
         lifted && SIDEBAR_ROW_LIFTED,
         picked ? "bg-accent/12" : SIDEBAR_ROW_CURRENT,
       )}
+      style={{ left: inset }}
     />
   );
 }
@@ -374,9 +382,7 @@ export const ThreadRow = memo(function ThreadRow({
       )}
       <RowBadges threadId={session.id} nested={variant === "outline"} />
       {fromText && (
-        <Tooltip label={`Started ${fromText}`}>
-          <CornerUpLeft size={12} className="shrink-0 text-fg-faint" aria-label={`Started ${fromText}`} />
-        </Tooltip>
+        <CornerUpLeft size={12} className="shrink-0 text-fg-faint" aria-label={`Started ${fromText}`} />
       )}
     </>
   );
@@ -384,7 +390,7 @@ export const ThreadRow = memo(function ThreadRow({
     unsynced || (!oneMachine && variant !== "outline") ? (
       <RowMachine hostId={session.host} unsynced={unsynced} />
     ) : worktree?.branch && variant !== "outline" ? (
-      <span className="flex min-w-0 items-center gap-1.5" title={worktree.branch}>
+      <span className="flex min-w-0 items-center gap-1.5">
         <GitBranch size={12} className="shrink-0" />
         <span className="min-w-0 truncate">{worktree.branch}</span>
       </span>
@@ -392,18 +398,15 @@ export const ThreadRow = memo(function ThreadRow({
   const end = (
     <span className="flex shrink-0 items-center gap-1.5 text-fg-muted text-sub">
       {delegates && (
-        <Tooltip label={delegates.title}>
-          <span role="img" aria-label={delegates.title} className="flex shrink-0 items-center gap-1 tabular">
-            <Bot size={14} />
-            {delegates.count}
-          </span>
-        </Tooltip>
+        <span role="img" aria-label={delegates.title} className="flex shrink-0 items-center gap-1 tabular">
+          <Bot size={14} />
+          {delegates.count}
+        </span>
       )}
       {pull && <PullMark pull={pull} />}
       <span
         role="img"
         aria-label={[harnessName, model].filter(Boolean).join(" · ") || "RustCode"}
-        title={[harnessName, model].filter(Boolean).join(" · ") || undefined}
         className="flex shrink-0 opacity-70"
       >
         <HarnessIcon id={session.harness || "rustcode"} name={harness?.name} size={14} />
@@ -424,14 +427,13 @@ export const ThreadRow = memo(function ThreadRow({
     .filter(Boolean)
     .join(", ");
   const canSnooze = !done && !wake;
-  const actionRoom = showActions ? rowActionRoom({ pinned, canSnooze }) : undefined;
   const hoverStatus =
     chip?.kind === "working" && startedAt !== undefined ? (
       <>
         Working <Elapsed since={startedAt} />
       </>
     ) : (
-      (chip?.label ?? (done ? "Settled" : "Idle"))
+      (chip?.title ?? chip?.label ?? (done ? "Settled" : "Idle"))
     );
   return (
     <ContextMenu.Root
@@ -447,6 +449,7 @@ export const ThreadRow = memo(function ThreadRow({
       <ContextMenu.Trigger asChild>
         <div
           data-glide-row={!dragging && !picked ? "" : undefined}
+          data-glide-inset={nestInset(depth) || undefined}
           onPointerEnter={() => setHovered(true)}
           onPointerLeave={() => setHovered(false)}
           onFocus={(e) => {
@@ -473,6 +476,11 @@ export const ThreadRow = memo(function ThreadRow({
             model={model}
             branch={worktree?.branch}
             status={hoverStatus}
+            statusTint={chip && STATUS_TINT[chip.kind]}
+            delegates={delegates?.title}
+            from={fromText}
+            pull={pull}
+            unsynced={unsynced}
             now={now}
             disabled={dragging || renaming}
           >
@@ -517,7 +525,7 @@ export const ThreadRow = memo(function ThreadRow({
               data-glide-current={lit && !dragging && !picked ? "" : undefined}
               className="relative block w-full text-left"
             >
-              {(picked || dragging) && <RowFill picked={picked} lifted={dragging} />}
+              {(picked || dragging) && <RowFill picked={picked} lifted={dragging} inset={nestInset(depth)} />}
               <span className="relative block">
                 <RowLayout
                   variant={variant}
@@ -532,7 +540,8 @@ export const ThreadRow = memo(function ThreadRow({
                     </span>
                   }
                   status={rowState}
-                  actionRoom={actionRoom}
+                  actionRoom={rowActionRoom({ pinned, canSnooze })}
+                  acting={showActions}
                   meta={meta}
                   end={end}
                 />
