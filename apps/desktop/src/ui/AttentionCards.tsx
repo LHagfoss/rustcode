@@ -12,7 +12,9 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Json } from "../acp/jsonrpc";
 import type { PermissionOption, PermissionRequest } from "../acp/types";
 import {
+  approvalFullText,
   approvalPreview,
+  approvalPrompt,
   approvalSubject,
   assessApproval,
   grantAllowed,
@@ -180,7 +182,7 @@ function ApprovalActions({
         <DropdownMenu.Root modal={false}>
           <DropdownMenu.Trigger asChild>
             <Pill size="sm" quiet aria-label={plan ? "More ways to build" : "Allow for longer"}>
-              {grants.length > 0 ? "Grant" : "More"} <ChevronDown size={12} />
+              {grants.length > 0 ? "Always" : "More"} <ChevronDown size={12} />
             </Pill>
           </DropdownMenu.Trigger>
           <MenuContent side="top" align="end" className="max-w-[360px] min-w-[220px]">
@@ -219,14 +221,14 @@ function ApprovalActions({
       {decline && (
         <Tooltip label={keys ? `${decline.name} (${digit(decline)})` : decline.name}>
           <Pill size="sm" onClick={() => pick(options.indexOf(decline))}>
-            {plan ? "Keep planning" : "Decline"} {keys && <Kbd>esc</Kbd>}
+            {plan ? "Keep planning" : "Deny"} {keys && <Kbd>esc</Kbd>}
           </Pill>
         </Tooltip>
       )}
       {allow && (
         <Tooltip label={keys ? `${allow.name} (${digit(allow)})` : allow.name}>
           <Pill size="sm" prominent onClick={() => pick(options.indexOf(allow))}>
-            {plan ? "Build" : "Approve"} {keys && <Kbd inverted>⏎</Kbd>}
+            {plan ? "Build" : "Allow"} {keys && <Kbd inverted>⏎</Kbd>}
           </Pill>
         </Tooltip>
       )}
@@ -426,6 +428,7 @@ export function ApprovalNotice({
   pending = 1,
   number = 1,
   from,
+  onOpenFrom,
   keys = true,
   project = "",
 }: {
@@ -435,6 +438,8 @@ export function ApprovalNotice({
   number?: number;
   /** The thread asking, when it is a thread this one started and not this one. */
   from?: string;
+  /** Opens the delegate thread that raised this request. */
+  onOpenFrom?: () => void;
   /** Whether 1–9, ⏎ and esc answer it: only the first card on screen takes them. */
   keys?: boolean;
   /** The thread's folder: a path outside it is called out as destructive. */
@@ -445,6 +450,15 @@ export function ApprovalNotice({
   const { options, pick, decline, allow } = answers;
   const tone = RISK_TONE[risk.level];
   const plan = proposedPlan(request);
+  const prompt = approvalPrompt(request);
+  const fullText = approvalFullText(request);
+  const rows = approvalPreview(request);
+  const showRaw = rows.length === 0 && showsRawInput(request);
+  const note = field(request.input, "reason");
+  const hasDetail =
+    plan === undefined && (rows.length > 0 || request.diffs.length > 0 || showRaw || !!note || !!risk.why);
+  const [expanded, setExpanded] = useState(() => risk.level === "destructive" && hasDetail);
+  const detailId = useId();
   useDigitKeys(keys ? options.length : 0, pick);
   useApprovalKeys(
     keys && decline ? () => pick(options.indexOf(decline)) : undefined,
@@ -453,55 +467,104 @@ export function ApprovalNotice({
   return (
     <section
       aria-label="Approval needed"
-      className="elevated flex min-h-[34px] flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl px-2 py-1 rc-in"
+      className={cx(
+        "elevated flex flex-col rc-in",
+        expanded ? "gap-1.5 rounded-xl px-2 py-1.5" : "min-h-8 justify-center rounded-full px-2 py-0.5",
+        risk.level === "destructive" && "bg-danger/10",
+      )}
     >
-      <span className="flex min-w-[11rem] flex-1 items-center gap-2">
-        {plan !== undefined ? (
-          <ListChecks size={14} className="ml-1 shrink-0 text-accent" aria-hidden />
-        ) : (
-          <Tooltip label={`${risk.label}${risk.why ? `: ${risk.why}` : ""}`}>
-            <Hand
-              size={14}
-              className={cx("ml-1 shrink-0", tone.icon)}
-              fill="currentColor"
-              fillOpacity={0.2}
-            />
-          </Tooltip>
-        )}
-        {from && (
-          <span className="max-w-[30%] shrink-0 truncate text-callout text-fg-muted">From {from}</span>
-        )}
-        {plan !== undefined ? (
-          // Plan mode asks whether to start building, not whether a tool may run.
-          <span className="min-w-0 flex-1 truncate text-callout text-fg-muted">
-            Plan ready
-            {planTitle(plan) && (
-              <>
-                {": "}
-                <span className="font-medium text-body text-fg">{planTitle(plan)}</span>
-              </>
-            )}
-            . Start building?
-          </span>
-        ) : (
-          <span className="min-w-0 flex-1 truncate text-callout text-fg-muted">
-            Allow{" "}
-            <span className="font-medium text-body text-fg" title={request.title}>
-              {approvalSubject(request)}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+        <span className="flex min-w-[10rem] flex-1 items-center gap-1.5">
+          {plan !== undefined ? (
+            <ListChecks size={13} className="ml-1 shrink-0 text-accent" aria-hidden />
+          ) : (
+            <Tooltip label={`${risk.label}${risk.why ? `: ${risk.why}` : ""}`}>
+              <Hand
+                size={13}
+                className={cx("ml-1 shrink-0", tone.icon)}
+                fill="currentColor"
+                fillOpacity={0.2}
+              />
+            </Tooltip>
+          )}
+          {from && (
+            <>
+              {onOpenFrom ? (
+                <Tooltip label={`Open ${from}`}>
+                  <button
+                    type="button"
+                    onClick={onOpenFrom}
+                    aria-label={`Open ${from}`}
+                    className="max-w-[140px] shrink-0 truncate rounded-sm px-1 font-medium text-caption text-fg hover:bg-fill"
+                  >
+                    {from}
+                  </button>
+                </Tooltip>
+              ) : (
+                <span className="max-w-[140px] shrink-0 truncate font-medium text-caption text-fg">
+                  {from}
+                </span>
+              )}
+              <span aria-hidden className="shrink-0 text-caption text-fg-faint">
+                ·
+              </span>
+            </>
+          )}
+          {hasDetail ? (
+            <Tooltip label={fullText}>
+              <button
+                type="button"
+                aria-expanded={expanded}
+                aria-controls={expanded ? detailId : undefined}
+                onClick={() => setExpanded((v) => !v)}
+                className="flex min-w-0 flex-1 items-center gap-1 rounded-sm px-1 py-0.5 text-left font-medium text-callout text-fg hover:bg-fill-subtle"
+              >
+                <span className="min-w-0 truncate">{prompt}</span>
+                <ChevronDown
+                  size={12}
+                  aria-hidden
+                  className={cx(
+                    "shrink-0 text-fg-faint transition-transform duration-150",
+                    expanded && "rotate-180",
+                  )}
+                />
+              </button>
+            </Tooltip>
+          ) : (
+            <Tooltip label={fullText}>
+              <span className="min-w-0 flex-1 truncate font-medium text-callout text-fg">{prompt}</span>
+            </Tooltip>
+          )}
+          {plan === undefined && risk.level !== "safe" && <RiskBadge risk={risk} />}
+          {pending > 1 && (
+            <span className="shrink-0 text-caption text-fg-muted tabular">
+              {number}/{pending}
             </span>
-            ?
-          </span>
-        )}
-        {plan === undefined && <RiskBadge risk={risk} />}
-        {pending > 1 && (
-          <span className="shrink-0 text-caption text-fg-muted tabular">
-            {number} of {pending}
-          </span>
-        )}
-      </span>
-      <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
-        <ApprovalActions request={request} pending={pending} answers={answers} />
-      </span>
+          )}
+        </span>
+        <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
+          <ApprovalActions request={request} pending={pending} answers={answers} keys={keys} />
+        </span>
+      </div>
+      {expanded && hasDetail && (
+        <div id={detailId} className="flex max-h-[160px] flex-col gap-1.5 overflow-y-auto px-1 pb-0.5">
+          {rows.length > 0 && <Preview rows={rows} />}
+          {showRaw && (
+            <pre className="selectable m-0 rounded-row bg-code-bg px-3 py-2 font-mono text-caption">
+              {JSON.stringify(request.input, null, 2)}
+            </pre>
+          )}
+          {request.diffs.map((diff, i) => (
+            <DiffView key={i} diff={diff} />
+          ))}
+          {(note || risk.why) && (
+            <div className={cx("flex items-center gap-1.5 text-caption", tone.icon)}>
+              <ShieldAlert size={12} className="shrink-0" />
+              <span className="min-w-0 truncate">{note ?? risk.why}</span>
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }
@@ -517,22 +580,22 @@ export function ResolvedApprovalBar({ approval }: { approval: ResolvedApproval }
     <section
       aria-label="Answer sent"
       className={cx(
-        "elevated flex min-h-[34px] items-center gap-2 rounded-2xl px-2 py-1",
+        "elevated flex h-8 items-center gap-2 rounded-full px-3",
         approval.leaving ? "rc-resolve-out" : "rc-resolve",
       )}
     >
-      <span className="ml-1 flex w-[14px] shrink-0 justify-center">
+      <span className="flex w-[14px] shrink-0 justify-center">
         {approval.allowed ? (
           <span key="allowed" className="rc-icon-pop">
-            <CircleCheck size={14} className="text-success" />
+            <CircleCheck size={13} className="text-success" />
           </span>
         ) : (
           <span key="declined" className="rc-icon-pop">
-            <Hand size={14} className="text-fg-muted" />
+            <Hand size={13} className="text-fg-muted" />
           </span>
         )}
       </span>
-      <span className="min-w-0 flex-1 truncate text-callout text-fg-muted">{approval.text}</span>
+      <span className="min-w-0 flex-1 truncate text-caption text-fg-muted">{approval.text}</span>
     </section>
   );
 }
@@ -946,9 +1009,25 @@ export function ChildRequestCard({
   /** The thread's folder, so a path outside it is called out. */
   project?: string;
 }) {
+  if (!request.question && !request.secret) {
+    return (
+      <div role="group" aria-label={`Approval from ${from}`}>
+        <ApprovalNotice
+          key={`${request.rpcId}`}
+          request={request}
+          pending={pending}
+          number={number}
+          from={from}
+          onOpenFrom={() => selectThread(request.sessionId)}
+          keys={keys}
+          project={project}
+        />
+      </div>
+    );
+  }
   return (
     <div
-      className="flex flex-col gap-1.5"
+      className="flex flex-col gap-1"
       role="group"
       aria-label={`${request.question ? "Question" : "Approval"} from ${from}`}
     >
@@ -956,12 +1035,10 @@ export function ChildRequestCard({
         type="button"
         onClick={() => selectThread(request.sessionId)}
         aria-label={`Open ${from}`}
-        className="group flex w-full min-w-0 items-center gap-1.5 rounded-sm px-0.5 py-0.5 text-left text-callout text-fg-muted hover:bg-fill-subtle hover:text-fg"
+        className="group flex w-full min-w-0 items-center gap-1.5 rounded-sm px-0.5 py-0.5 text-left text-caption text-fg-muted hover:bg-fill-subtle hover:text-fg"
       >
         <CornerDownRight size={12} className="shrink-0 text-fg-faint" />
-        <span className="min-w-0 truncate">
-          From <span className="font-medium text-fg">{from}</span>
-        </span>
+        <span className="min-w-0 truncate font-medium text-fg">{from}</span>
         <ArrowUpRight
           size={12}
           className="shrink-0 text-fg-faint opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
