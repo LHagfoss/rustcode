@@ -6,6 +6,7 @@ import { ChevronDown } from "./icons";
 import { HiddenDot } from "./ProjectHeader";
 import { cx } from "./primitives";
 import {
+  nestInset,
   rowPad,
   SIDEBAR_MARK_COLUMN,
   SIDEBAR_NEST_STEP,
@@ -86,7 +87,7 @@ export function ShelfMore({ left, onMore }: { left: number; onMore: () => void }
 }
 
 /** A rail's place under the first letters of the title it hangs from, and how far its elbow reaches. */
-const RAIL_X = SIDEBAR_TEXT_X + 5;
+const RAIL_X = SIDEBAR_TEXT_X + 2;
 const ELBOW_WIDTH = 8;
 /** The gap between rows: each row's lines reach up across it, so a rail is one unbroken line. */
 export const ROW_GAP = 2;
@@ -190,6 +191,7 @@ export function BranchRows({
           type="button"
           onClick={canLess ? onLess : onMore}
           data-glide-row
+          data-glide-inset={nestInset(1)}
           className={cx(
             "relative h-6 w-full text-left text-caption text-fg-muted hover:text-fg",
             SIDEBAR_ROW_RADIUS,

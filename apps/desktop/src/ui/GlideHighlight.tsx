@@ -75,13 +75,20 @@ const relativeTo = (origin: DOMRect, rect: DOMRect): GlideBox => ({
   height: rect.height,
 });
 
+/** Where a row's fill goes: the whole row, or from its `data-glide-inset` on. */
+const fillBox = (origin: DOMRect, row: HTMLElement): GlideBox => {
+  const box = relativeTo(origin, row.getBoundingClientRect());
+  const inset = Number(row.closest<HTMLElement>(ROW)?.dataset.glideInset ?? 0);
+  return { ...box, x: box.x + inset, width: box.width - inset };
+};
+
 const PILL =
   "absolute top-0 left-0 opacity-0 ease-snappy will-change-[translate] transition-[opacity,scale,background-color] data-[shown=true]:opacity-100 motion-safe:data-[glide=true]:transition-[translate,width,height,opacity,scale,background-color] motion-safe:data-[pressed=true]:scale-[0.985]";
 
 /**
  * The fills of a list's rows: one that glides to the row under the pointer and one that glides to
  * the open row. The first child of the list's positioned content, which it fills, so both move with
- * the content as it scrolls. The rows are `data-glide-row` and the open one is (or holds)
+ * the content as it scrolls. `data-glide-inset` starts a row's fill that many pixels in. The rows are `data-glide-row` and the open one is (or holds)
  * `data-glide-current`; a `data-glide-group` around several lists lets the open row's fill fly from
  * one list to the other. Layout is read when the pointer reaches another row or the rows change,
  * once a frame, and never as the list scrolls; nothing here renders.
@@ -127,7 +134,7 @@ export function GlideHighlight({
         (el) => !el.closest('[data-fold="closed"]'),
       );
       if (!row) return current.hide();
-      const box = relativeTo(origin, row.getBoundingClientRect());
+      const box = fillBox(origin, row);
       if (!current.row) {
         const others = layer.closest("[data-glide-group]")?.querySelectorAll<HTMLElement>(CURRENT_PILL) ?? [];
         for (const el of others) {
@@ -142,7 +149,7 @@ export function GlideHighlight({
     const drawHover = (origin: DOMRect) => {
       if (hovered && (!hovered.isConnected || !hovered.matches(ROW))) hovered = null;
       if (!hovered) return hover.hide();
-      hover.moveTo(hovered, relativeTo(origin, hovered.getBoundingClientRect()));
+      hover.moveTo(hovered, fillBox(origin, hovered));
       hover.show(!hovered.matches(CURRENT) && !hovered.querySelector(CURRENT));
     };
 

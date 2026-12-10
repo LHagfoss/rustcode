@@ -4,6 +4,7 @@
 
 import { describe, expect, test } from "bun:test";
 import {
+  HOVER_CARD_OPEN_MS,
   HOVER_CLOSE_MS,
   HOVER_OPEN_MS,
   HOVER_SWITCH_MS,
@@ -55,6 +56,21 @@ describe("hover tip timing", () => {
     const { store, time } = tips();
     store.enter(a);
     time.advance(HOVER_OPEN_MS - 1);
+    expect(store.isOpen(a)).toBe(false);
+    time.advance(1);
+    expect(store.isOpen(a)).toBe(true);
+    expect(store.tookOver(a)).toBe(false);
+    store.leave(a);
+    store.enter(b);
+    expect(store.tookOver(b)).toBe(true);
+    expect(store.tookOver(a)).toBe(false);
+  });
+
+  test("a track with its own rest waits that long", () => {
+    const time = clock();
+    const store = new HoverTips({ ...time, openMs: HOVER_CARD_OPEN_MS });
+    store.enter(a);
+    time.advance(HOVER_CARD_OPEN_MS - 1);
     expect(store.isOpen(a)).toBe(false);
     time.advance(1);
     expect(store.isOpen(a)).toBe(true);

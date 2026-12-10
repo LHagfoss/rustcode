@@ -8,12 +8,22 @@
 
 import { Tooltip } from "radix-ui";
 import { type ReactNode, useEffect, useMemo } from "react";
+import type { PullRequest } from "../acp/rustcode";
 import { displayPath, type SessionSummary } from "../acp/types";
 import { useHoverTip } from "../lib/hover";
 import { useCheckoutBranch } from "../state/checkoutBranch";
 import { useApp } from "../state/store";
 import { lastWords, messageTime } from "../state/thread";
-import { Folder, GitBranch, Laptop, MessageSquare } from "./icons";
+import {
+  Bot,
+  CloudUpload,
+  CornerUpLeft,
+  Folder,
+  GitBranch,
+  GitPullRequestArrow,
+  Laptop,
+  MessageSquare,
+} from "./icons";
 import { ProjectMark } from "./ProjectMark";
 import { composeTipTrigger, cx, surfaceCollisionPadding, TipAnchor, tipSurface } from "./primitives";
 
@@ -35,6 +45,11 @@ export function ThreadHoverCard({
   model,
   branch: rowBranch,
   status,
+  statusTint,
+  delegates,
+  from,
+  pull,
+  unsynced,
   now,
   disabled,
   children,
@@ -53,6 +68,15 @@ export function ThreadHoverCard({
   branch?: string;
   /** What the row's own chip says (`Working 1:57`, `Needs you`…), or that it is idle. */
   status: ReactNode;
+  /** The tone of the row's chip. */
+  statusTint?: string;
+  /** The threads it started and still runs, in words. */
+  delegates?: string;
+  /** The thread it came from, when the row is not under it. */
+  from?: string;
+  pull?: PullRequest;
+  /** A change made here that its machine has not heard yet. */
+  unsynced?: boolean;
   /** The list's clock, so the card's age matches the rows'. */
   now: number;
   /** A row being dragged shows no card. */
@@ -89,7 +113,8 @@ export function ThreadHoverCard({
               aria-label={`About ${session.title || "this thread"}`}
               className={cx(
                 tipSurface,
-                "pointer-events-none z-40 flex max-h-72 w-[292px] flex-col gap-2 overflow-hidden p-3",
+                "pointer-events-none z-40 flex max-h-96 w-[292px] flex-col gap-2 overflow-hidden p-3",
+                tip.tookOver && "animate-none!",
               )}
             >
               <CardBody
@@ -99,6 +124,11 @@ export function ThreadHoverCard({
                 hostState={hostState}
                 said={said}
                 status={status}
+                statusTint={statusTint}
+                delegates={delegates}
+                from={from}
+                pull={pull}
+                unsynced={unsynced}
                 now={now}
                 rowBranch={rowBranch}
                 words={words}
@@ -119,6 +149,11 @@ function CardBody({
   hostState,
   said,
   status,
+  statusTint,
+  delegates,
+  from,
+  pull,
+  unsynced,
   now,
   rowBranch,
   words,
@@ -129,6 +164,11 @@ function CardBody({
   hostState?: string;
   said: string;
   status: ReactNode;
+  statusTint?: string;
+  delegates?: string;
+  from?: string;
+  pull?: PullRequest;
+  unsynced?: boolean;
   now: number;
   rowBranch?: string;
   words?: string;
@@ -152,11 +192,37 @@ function CardBody({
         )}
         {said && <Line>{said}</Line>}
         <Line>
-          <span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden />
-          <span>{status}</span>
+          <span className={cx("size-1.5 shrink-0 rounded-full bg-current", statusTint)} aria-hidden />
+          <span className={cx("min-w-0 truncate", statusTint)}>{status}</span>
           <span className="text-fg-faint">·</span>
-          <span className="truncate">{messageTime(session.updatedAt, now)}</span>
+          <span className="shrink-0">{messageTime(session.updatedAt, now)}</span>
         </Line>
+        {delegates && (
+          <Line>
+            <Bot size={12} className="mt-[3px] shrink-0 self-start" />
+            <span className="line-clamp-2 min-w-0">{delegates}</span>
+          </Line>
+        )}
+        {from && (
+          <Line>
+            <CornerUpLeft size={12} className="shrink-0" />
+            <span className="min-w-0 truncate">Started {from}</span>
+          </Line>
+        )}
+        {unsynced && (
+          <Line>
+            <CloudUpload size={12} className="shrink-0" />
+            <span className="min-w-0 truncate">Your change syncs when {machine ?? "it"} is back</span>
+          </Line>
+        )}
+        {pull && (
+          <Line>
+            <GitPullRequestArrow size={12} className="shrink-0" />
+            <span className="min-w-0 truncate">
+              #{pull.number} {pull.title}
+            </span>
+          </Line>
+        )}
         {branch && (
           <Line>
             <GitBranch size={12} className="shrink-0" />

@@ -33,6 +33,9 @@ export const SIDEBAR_TEXT_X = 36;
 /** How far each level of nested rows steps in. */
 export const SIDEBAR_NEST_STEP = 18;
 
+/** How far in a nested row's fill starts: at the end of its elbow, 8px before its title. */
+export const nestInset = (depth: number) => (depth > 0 ? SIDEBAR_TEXT_X - 8 + depth * SIDEBAR_NEST_STEP : 0);
+
 /** The space over and under a thread row's lines, 20px for the first. */
 export const rowPad = (compact: boolean | undefined) => (compact ? 4 : 6);
 

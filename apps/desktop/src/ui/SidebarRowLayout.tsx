@@ -37,20 +37,20 @@ export const ROW_HEIGHT = 50;
 
 /** The room a row's hover buttons need: Unpin when pinned, then Wake or Unsettle alone, or Snooze and Settle. */
 export function rowActionRoom({ pinned, canSnooze }: { pinned: boolean; canSnooze: boolean }): string {
-  if (!canSnooze) return pinned ? "min-w-[52px]" : "min-w-8";
-  return pinned ? "min-w-[76px]" : "min-w-[52px]";
+  if (!canSnooze) return pinned ? "min-w-12" : "min-w-7";
+  return pinned ? "min-w-18" : "min-w-12";
 }
 
 /**
- * Where a row's hover buttons sit: over its status slot, on the row's first line. The slot keeps
- * their room while they show, so the title never runs under them.
+ * Where a row's hover buttons sit: over the end of its first line, whose marks and status fade out
+ * under them. That end always has their room, so nothing in the row moves as they come and go.
  */
 export function RowActions({ compact, children }: { compact?: boolean; children: ReactNode }) {
   return (
     <div
       data-row-actions
-      className="absolute right-1 z-1 flex h-5 items-center"
-      style={{ top: rowPad(compact) }}
+      className="absolute right-1 z-1 flex h-6 animate-[rc-fade_120ms_ease-out] items-center"
+      style={{ top: rowPad(compact) - 2 }}
     >
       {children}
     </div>
@@ -73,7 +73,7 @@ export function Elapsed({ since }: { since: number }) {
 }
 
 /** The tone a row's status takes, by what it says: the page's own tone tokens, never a new one. */
-const STATUS_TINT: Record<RowStatusKind, string> = {
+export const STATUS_TINT: Record<RowStatusKind, string> = {
   needs: "text-status-needs",
   working: "text-status-working",
   waiting: "text-fg-muted",
@@ -126,7 +126,6 @@ export function RowStatusLabel({
   const word = statusWord(status);
   return (
     <span
-      title={status.title ? `${word}: ${status.title}` : word}
       className={cx(
         "inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-medium tabular",
         STATUS_TINT[status.kind],
@@ -158,7 +157,6 @@ export function PullMark({ pull }: { pull: PullRequest }) {
     <span
       role="img"
       aria-label={`Pull request #${pull.number}: ${state}`}
-      title={`#${pull.number} ${state} · ${pull.title}`}
       className={cx(
         "flex shrink-0 items-center gap-1 tabular",
         state === "merged"
@@ -193,9 +191,8 @@ export function RowMachine({ hostId, unsynced }: { hostId?: string; unsynced?: b
   const glyph = host
     ? machineGlyph(host)
     : (local.icon ?? platformIcon(platform === "mac" ? "macos" : platform));
-  const title = unsynced ? `Runs on ${name}. Your change syncs when ${name} is back.` : `Runs on ${name}`;
   return (
-    <span className="flex min-w-0 items-center gap-1.5" title={title}>
+    <span className="flex min-w-0 items-center gap-1.5">
       <DeviceGlyphIcon glyph={glyph} tint={host ? machineTint(host) : local.tint} size={14} />
       <span className="min-w-0 truncate">{name}</span>
       {unsynced && <CloudUpload size={12} className="shrink-0" aria-label="Waiting to sync" />}
@@ -204,7 +201,7 @@ export function RowMachine({ hostId, unsynced }: { hostId?: string; unsynced?: b
 }
 
 const STATUS_SLOT =
-  "relative ml-auto flex min-w-7 shrink-0 items-center justify-end gap-1 whitespace-nowrap text-sub text-fg-muted tabular";
+  "flex min-w-7 shrink-0 items-center justify-end gap-1 whitespace-nowrap text-sub text-fg-muted tabular";
 
 /**
  * A thread row's lines. The first is its title, then its marks (`end`: its delegates, its pull
@@ -223,6 +220,7 @@ export function RowLayout({
   title,
   status,
   actionRoom,
+  acting,
   meta,
   end,
 }: {
@@ -238,8 +236,10 @@ export function RowLayout({
   marks?: ReactNode;
   title: ReactNode;
   status: ReactNode;
-  /** The room the hover buttons take in the status slot, while they show. */
+  /** The room the first line's end keeps for the hover buttons. */
   actionRoom?: string;
+  /** The hover buttons show, in place of the first line's end. */
+  acting?: boolean;
   /** Where it runs, for the second line. */
   meta?: ReactNode;
   end?: ReactNode;
@@ -265,8 +265,16 @@ export function RowLayout({
         <span className="flex h-5 min-w-0 items-center gap-1.5">
           {marks}
           {title}
-          {!second && end}
-          <span className={cx(STATUS_SLOT, actionRoom && `${actionRoom} *:invisible`)}>{status}</span>
+          <span
+            className={cx(
+              "ml-auto flex shrink-0 items-center justify-end gap-1.5 transition-opacity duration-120",
+              actionRoom,
+              acting && "opacity-0",
+            )}
+          >
+            {!second && end}
+            <span className={STATUS_SLOT}>{status}</span>
+          </span>
         </span>
         {second && (
           <span className="mt-0.5 flex h-4 min-w-0 items-center gap-1.5 text-fg-muted text-sub">
@@ -312,4 +320,4 @@ export function RowButton({
 }
 
 export const ROW_BUTTON =
-  "inline-flex h-full min-w-6 items-center justify-center gap-1 rounded-sm px-1 text-sub text-fg-muted hover:text-fg data-[state=open]:text-fg";
+  "flex size-6 items-center justify-center rounded-xs text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong data-[state=open]:bg-fill data-[state=open]:text-fg";

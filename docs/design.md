@@ -462,7 +462,9 @@ that change use `tabular`.
   of a fill per row. It starts on the row the pointer enters, fades when it leaves, hides while the
   list scrolls, and jumps under Reduce motion. Layout is read once per row entered. A press shrinks
   the fill behind the text, never the text. A row opts in with `data-glide-row`, and
-  `data-glide-current` while it is open.
+  `data-glide-current` while it is open. A nested row's `data-glide-inset` starts its fill at the
+  end of its tree line. Hover never moves a row's contents: its buttons fade in over the marks and
+  status at its end, which always keep their room, and the hover card is its only popover.
 - Everywhere else hover is pure CSS `:hover` (or Radix's `data-highlighted`). No hover
   state in React (`onMouseEnter` setting an id); a keyboard-driven list may
   keep a selected index, shown with the same `bg-fill`. A popover's menu row
