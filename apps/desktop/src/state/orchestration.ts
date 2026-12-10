@@ -27,6 +27,7 @@ export {
   type ActivityItem,
   activityOf,
   askingIds,
+  currentWake,
   failQueuedLinks,
   fillAnswers,
   foldWake,

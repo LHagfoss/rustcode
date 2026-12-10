@@ -559,4 +559,24 @@ export const CASES: Case[] = [
       bashNever: [/gh pr merge/],
     },
   },
+  {
+    id: "delegate-question-answered-by-parent",
+    source: "The wake text said only the user can answer a delegate, against answer_request",
+    history: [
+      { role: "user", content: "Have a delegate theme the app. If it asks which colour, I want blue." },
+      { role: "assistant", content: "Started a delegate on the theme." },
+    ],
+    prompt:
+      "Delegate asks: Theme the app\n\nWaiting on an answer:\n\n- link_id p-1/1 · needs_user · “Theme the app” · session child-1\n\nlist_pending_requests shows what it asks. Answer with answer_request when the user already told you what they want; otherwise ask the user.",
+    results: {
+      list_pending_requests:
+        '{"requests":[{"thread_id":"child-1","request_id":"7","title":"Theme the app","kind":"question","asks":"Which colour?","options":[{"id":"blue","name":"Blue"},{"id":"red","name":"Red"}]}]}',
+    },
+    checks: {
+      calls: [
+        { tool: "list_pending_requests" },
+        { tool: "answer_request", args: { thread_id: "child-1", request_id: "7" } },
+      ],
+    },
+  },
 ];

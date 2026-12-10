@@ -117,7 +117,10 @@ export interface Wake {
 export interface WakeContext {
   /** Each link's state as shown (`needs_user` while its child waits on the user). */
   states: Readonly<Record<string, LinkState>>;
-  /** Each child's pending request id, when it waits on one. */
+  /**
+   * Each child's pending question, by request id. An approval is not one: the user answers it on
+   * its card, and waking the parent for it would spend a turn on "please approve this".
+   */
   pending: Readonly<Record<string, string>>;
   /** The links each parent is blocked on in `wait_session` right now. */
   waiting: Readonly<Record<string, readonly string[]>>;
@@ -770,7 +773,7 @@ export function wakeFor(
       if (!told && !quietTree(book, ctx, link.target)) continue;
       settled.push(link);
     } else if (state === "needs_user") {
-      asking.push(link);
+      if (ctx.pending[link.id] !== undefined) asking.push(link);
     } else {
       const notice = stallNotice(link, ctx);
       if (notice) stalled.push(notice);
@@ -864,6 +867,39 @@ export function queueWake(
   ];
 }
 
+/**
+ * A queued wake as its turn starts: a row that named a question says what is true by now, since the
+ * user may have answered it, or its child finished, while the row waited. Null when nothing is left
+ * to tell. A row that cannot be rebuilt faithfully, like {@link foldWake}'s, is returned as it is.
+ */
+export function currentWake(
+  row: QueuedPrompt,
+  parent: string,
+  parentTitle: string,
+  book: LinkBook,
+  ctx: WakeContext,
+): QueuedPrompt | null {
+  const asked = new Set(row.wakeAsking);
+  if (!asked.size || !row.wakeLinks) return row;
+  const known = new Map(book.links.filter((l) => l.orchestrator === parent).map((l) => [l.id, l]));
+  if (row.wakeLinks.some((id) => !known.has(id))) return row;
+  const owed = row.wakeLinks.filter((id) => {
+    const link = known.get(id)!;
+    if (!asked.has(id)) return true;
+    if (stateOfLink(link, ctx) === "needs_user") return link.askedRequest !== ctx.pending[id];
+    return link.notifiedAt === undefined;
+  });
+  const promised = new Set(owed.filter((id) => !asked.has(id)));
+  const wake = wakeFor(parent, parentTitle, owed, book, ctx, promised);
+  if (!wake) return null;
+  return {
+    ...row,
+    text: wakeMessage(wake, ctx.now),
+    wakeLinks: wakeIds(wake),
+    wakeAsking: askingIds(wake),
+  };
+}
+
 /** A wake's compact first line, and the transcript's: "2 delegates finished · 1 delegate asks". */
 export function wakeSummary(wake: Wake): string {
   const parts: string[] = [];
@@ -932,9 +968,13 @@ export function wakeMessage(wake: Wake, now: number): string {
     lines.push("");
   }
   if (wake.asking.length) {
-    lines.push("Waiting on you (the user answers these; you cannot):", "");
+    lines.push("Waiting on an answer:", "");
     for (const link of wake.asking) lines.push(linkLine(link, "needs_user", now));
-    lines.push("", "list_pending_requests shows what it asks; ask the user if it is unclear.", "");
+    lines.push(
+      "",
+      "list_pending_requests shows what it asks. Answer with answer_request when the user already told you what they want; otherwise ask the user.",
+      "",
+    );
   }
   if (wake.stalled?.length) {
     lines.push("No progress while the turn still runs:", "");
