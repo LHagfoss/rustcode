@@ -90,7 +90,7 @@ export function LoopPriorityMenu({
           aria-label={`Priority ${meta.label} for ${name}`}
           onClick={(e) => e.stopPropagation()}
           className={cx(
-            "relative inline-flex h-5 shrink-0 items-center gap-1 rounded-md px-1.5 font-mono text-[10.5px] font-medium hover:bg-fill",
+            "relative inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-1.5 font-mono text-[10.5px] font-medium hover:bg-fill",
             meta.text,
           )}
         >

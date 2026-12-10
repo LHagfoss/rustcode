@@ -147,7 +147,7 @@ export function ProjectPicker({
             />
           </div>
         )}
-        <div className="scroll-stable flex min-h-0 flex-1 flex-col gap-1">
+        <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
           {rows.map((row) => {
             const current = isCurrentProject(picked, cwd, row.path);
             // The thread's own project is no move; while a move is blocked no row is one either.
@@ -199,7 +199,7 @@ export function ProjectPicker({
             </p>
           )}
         </div>
-        {all.length > 0 && <div className="mx-1.5 my-1 h-px shrink-0 bg-border" />}
+        {all.length > 0 && <div className={menuSeparator} />}
         <CardMenuItem onSelect={() => openNewProject({ host })}>
           <FolderPlus size={13} className="text-fg-muted" /> New Project…
         </CardMenuItem>

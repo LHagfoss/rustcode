@@ -288,7 +288,7 @@ function InboxRow({
         aria-label={`Request actions: ${item.detail}`}
         aria-expanded={active}
         onClick={onSelect}
-        className="flex size-6 shrink-0 items-center justify-center rounded-sm text-fg-muted hover:bg-fill hover:text-fg"
+        className="flex size-6 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
       >
         <ChevronDown
           size={14}
@@ -529,7 +529,7 @@ export function Inbox() {
                   <button
                     type="button"
                     onClick={() => setDecided([])}
-                    className="ml-auto rounded-xs px-1 text-caption text-fg-faint hover:text-fg"
+                    className="ml-auto rounded-full px-2 text-caption text-fg-faint hover:text-fg"
                   >
                     Clear
                   </button>

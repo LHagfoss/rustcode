@@ -718,7 +718,7 @@ export function SettingsNav() {
                 clear();
                 field.current?.focus();
               }}
-              className="flex size-4 shrink-0 items-center justify-center rounded-xs text-fg-faint hover:text-fg"
+              className="flex size-4 shrink-0 items-center justify-center rounded-full text-fg-faint hover:text-fg"
             >
               <X size={12} strokeWidth={2.5} />
             </button>

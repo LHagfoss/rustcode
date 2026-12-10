@@ -281,7 +281,7 @@ const FileDiffView = memo(function FileDiffView({
           type="button"
           aria-label={`Open line ${line.new} in editor`}
           onClick={() => onOpenLine(line)}
-          className="ml-2 flex size-[18px] shrink-0 items-center justify-center rounded-xs text-fg-faint opacity-0 hover:bg-fill hover:text-fg group-hover/line:opacity-100 focus-visible:opacity-100"
+          className="ml-2 flex size-[18px] shrink-0 items-center justify-center rounded-full text-fg-faint opacity-0 hover:bg-fill hover:text-fg group-hover/line:opacity-100 focus-visible:opacity-100"
         >
           <ExternalLink size={12} />
         </button>
@@ -976,7 +976,7 @@ export function Review({ threadId }: { threadId: string }) {
                     aria-expanded={!folded}
                     aria-label={folded ? `Expand ${file.path}` : `Collapse ${file.path}`}
                     onClick={() => setCollapsed(!folded)}
-                    className="-ml-1.5 flex size-6 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg"
+                    className="-ml-1.5 flex size-6 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
                   >
                     {folded ? (
                       <ChevronRight size={13} strokeWidth={2.5} />

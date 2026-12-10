@@ -34,7 +34,7 @@ export function CompletionChip({
           type="button"
           aria-expanded={open}
           onClick={onToggle}
-          className="-mx-1 flex h-full items-center gap-1 rounded-sm px-1 font-medium text-fg-muted hover:text-fg"
+          className="-mx-2 flex h-full items-center gap-1 rounded-full px-2 font-medium text-fg-muted hover:text-fg"
         >
           <FileDiff size={12} className="shrink-0" />
           <span>

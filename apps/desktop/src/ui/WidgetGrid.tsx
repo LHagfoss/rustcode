@@ -200,7 +200,7 @@ export function WidgetChrome({ fallback }: { fallback?: ReactNode }) {
           aria-label={`Move ${name}`}
           onPointerDown={frame.startDrag}
           onKeyDown={frame.nudge}
-          className="flex size-6 cursor-grab touch-none items-center justify-center rounded-sm text-fg-muted hover:bg-fill-subtle hover:text-fg active:cursor-grabbing"
+          className="flex size-6 cursor-grab touch-none items-center justify-center rounded-full text-fg-muted hover:bg-fill-subtle hover:text-fg active:cursor-grabbing"
         >
           <GripVertical size={14} aria-hidden />
         </button>
@@ -210,7 +210,7 @@ export function WidgetChrome({ fallback }: { fallback?: ReactNode }) {
           type="button"
           aria-label={`Remove ${name}`}
           onClick={() => setWidgetLayout(removeWidget(getWidgetLayout(), frame.shown))}
-          className="flex size-6 items-center justify-center rounded-sm text-fg-muted hover:bg-fill-subtle hover:text-danger"
+          className="flex size-6 items-center justify-center rounded-full text-fg-muted hover:bg-fill-subtle hover:text-danger"
         >
           <X size={14} aria-hidden />
         </button>
@@ -227,7 +227,7 @@ function SizeMenu({ slot, name }: { slot: WidgetSlot; name: string }) {
           <button
             type="button"
             aria-label={`Resize ${name}`}
-            className="flex size-6 items-center justify-center rounded-sm text-fg-muted hover:bg-fill-subtle hover:text-fg data-[state=open]:bg-fill-subtle"
+            className="flex size-6 items-center justify-center rounded-full text-fg-muted hover:bg-fill-subtle hover:text-fg data-[state=open]:bg-fill-subtle"
           >
             <Expand size={14} aria-hidden />
           </button>
@@ -261,7 +261,7 @@ function StackMenu({ slot, name }: { slot: WidgetSlot; name: string }) {
           <button
             type="button"
             aria-label={`Stack a card with ${name}`}
-            className="flex size-6 items-center justify-center rounded-sm text-fg-muted hover:bg-fill-subtle hover:text-fg data-[state=open]:bg-fill-subtle"
+            className="flex size-6 items-center justify-center rounded-full text-fg-muted hover:bg-fill-subtle hover:text-fg data-[state=open]:bg-fill-subtle"
           >
             <Layers size={14} aria-hidden />
           </button>

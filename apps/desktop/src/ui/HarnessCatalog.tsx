@@ -47,7 +47,7 @@ export function AddHarnessPanel({ onClose }: { onClose: () => void }) {
           type="button"
           aria-label="Close"
           onClick={onClose}
-          className="flex size-6 shrink-0 items-center justify-center rounded-md text-fg-faint hover:bg-fill hover:text-fg"
+          className="flex size-6 shrink-0 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg"
         >
           <X size={12} />
         </button>

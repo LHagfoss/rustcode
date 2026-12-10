@@ -153,7 +153,7 @@ function RailStep({
         aria-label={label}
         disabled={disabled}
         onClick={onClick}
-        className="flex size-5 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
+        className="flex size-5 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
       >
         {children}
       </button>

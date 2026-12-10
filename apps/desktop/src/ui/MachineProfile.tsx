@@ -95,7 +95,7 @@ export function MachineIdentityEditor({
               {identity.displayName && (
                 <button
                   type="button"
-                  className="flex shrink-0 items-center gap-1 rounded-sm px-1 text-caption text-fg-muted hover:text-fg"
+                  className="flex shrink-0 items-center gap-1 rounded-full px-2 text-caption text-fg-muted hover:text-fg"
                   onClick={() => {
                     setDraft("");
                     onName(null);
@@ -122,8 +122,8 @@ export function MachineIdentityEditor({
                     onClick={() => onIcon(chosen ? null : icon, chosen ? null : identity.tint)}
                     className={
                       chosen
-                        ? "flex size-7 items-center justify-center rounded-md bg-fill-strong text-fg"
-                        : "flex size-7 items-center justify-center rounded-md text-fg-muted hover:bg-fill"
+                        ? "flex size-7 items-center justify-center rounded-full bg-fill-strong text-fg"
+                        : "flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill"
                     }
                   >
                     <DeviceGlyphIcon glyph={icon} tint={chosen ? identity.tint : null} size={16} />

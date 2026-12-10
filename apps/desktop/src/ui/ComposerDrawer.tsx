@@ -43,7 +43,7 @@ const MENTION_TINT: Record<MentionState, string> = {
 };
 
 // The drawer's row, shared by all four kinds: one line, the mark first, what it is last.
-const DRAWER_ROW = "flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left";
+const DRAWER_ROW = "flex w-full items-center gap-2 rounded-menu-item px-2 py-1.5 text-left";
 
 export function ComposerDrawer({
   drawerRef,
@@ -248,7 +248,7 @@ export function ComposerDrawer({
   return (
     <div
       ref={drawerRef}
-      className="rc-composer-drawer rc-drawer-in absolute inset-x-6 bottom-[calc(100%-1rem)] z-0 flex max-h-64 flex-col overflow-y-auto px-1.5 pt-1.5 pb-[calc(1rem+6px)]"
+      className="rc-composer-drawer rc-drawer-in absolute inset-x-6 bottom-[calc(100%-1rem)] z-0 flex max-h-64 flex-col overflow-y-auto px-2 pt-2 pb-6"
       role="listbox"
       aria-label={drawerLabel}
     >

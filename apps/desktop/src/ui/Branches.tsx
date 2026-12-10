@@ -25,7 +25,7 @@ export function OriginChip({ threadId }: { threadId: string }) {
       type="button"
       disabled={!open}
       onClick={() => open && selectThread(open)}
-      className="flex min-w-0 max-w-[260px] shrink items-center gap-1 rounded-sm px-1 text-caption text-fg-muted enabled:hover:bg-fill-subtle enabled:hover:text-fg disabled:cursor-default"
+      className="flex min-w-0 max-w-[260px] shrink items-center gap-1 rounded-full px-2 text-caption text-fg-muted enabled:hover:bg-fill-subtle enabled:hover:text-fg disabled:cursor-default"
     >
       <Glyph kind={origin.kind} size={12} />
       <span className="shrink-0">{line.label}</span>
@@ -58,7 +58,7 @@ function DelegateOriginChip({ threadId }: { threadId: string }) {
       type="button"
       disabled={!open}
       onClick={() => open && selectThread(open)}
-      className="flex min-w-0 max-w-[320px] shrink items-center gap-1 rounded-sm px-1 text-caption text-fg-muted enabled:hover:bg-fill-subtle enabled:hover:text-fg disabled:cursor-default"
+      className="flex min-w-0 max-w-[320px] shrink items-center gap-1 rounded-full px-2 text-caption text-fg-muted enabled:hover:bg-fill-subtle enabled:hover:text-fg disabled:cursor-default"
     >
       <Bot size={12} className="shrink-0" />
       <span className="shrink-0">From</span>

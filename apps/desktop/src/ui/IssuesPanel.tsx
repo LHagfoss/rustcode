@@ -486,7 +486,7 @@ export function IssuesPanel() {
                     type="button"
                     aria-label="Clear filter"
                     onClick={() => setQuery("")}
-                    className="flex size-5 items-center justify-center rounded text-fg-muted hover:text-fg"
+                    className="flex size-5 items-center justify-center rounded-full text-fg-muted hover:text-fg"
                   >
                     <X size={12} />
                   </button>

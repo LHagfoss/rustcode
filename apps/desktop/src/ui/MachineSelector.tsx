@@ -37,12 +37,12 @@ import { CardMenuItem, CardPopover, type CardTriggerProps, menuKeys } from "./ca
 import { Check, ChevronDown, Plus, Settings2 } from "./icons";
 import { DeviceGlyphIcon } from "./MachineGlyph";
 import { type MachineChoice, machineChoices, machineRecovery, recoveryLabel } from "./machineLabels";
-import { cx, Pill, Spinner } from "./primitives";
+import { cx, menuSeparator, Pill, Spinner } from "./primitives";
 
 // The composer footer's button (`footerButton` in ui/ComposerFooter.tsx): quiet until hovered,
 // and its fill is its open state.
 const footerButton =
-  "flex h-7 items-center gap-1.5 whitespace-nowrap rounded-sm px-2 text-callout text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong";
+  "flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-callout text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong";
 
 const DOT: Record<MachineChoice["status"]["kind"], string> = {
   online: "bg-success",
@@ -235,7 +235,7 @@ export function MachineSelectorView({
               return (
                 <div
                   key={choice.id}
-                  className="flex min-h-7 items-center gap-2 rounded-lg px-2 py-1.5 text-body"
+                  className="flex min-h-8 items-center gap-2 rounded-menu-item px-2 py-1.5 text-body"
                 >
                   <span className="shrink-0 opacity-60">
                     <DeviceGlyphIcon glyph={glyphOf(choice.id)} tint={tintOf(choice.id)} size={14} />
@@ -307,7 +307,7 @@ export function MachineSelectorView({
             );
           })}
         </div>
-        <div role="separator" className="mx-2 my-1 h-px shrink-0 bg-border" />
+        <div role="separator" className={menuSeparator} />
         <CardMenuItem
           className="gap-2"
           onSelect={() => {

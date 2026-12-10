@@ -99,7 +99,7 @@ export function TextGeneration() {
                 aria-label={`Remove ${g.model}`}
                 disabled={busy}
                 onClick={() => void configure("remove", g.id)}
-                className="inline-flex size-7 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-danger disabled:opacity-40"
+                className="inline-flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-danger disabled:opacity-40"
               >
                 <Trash2 size={14} />
               </button>

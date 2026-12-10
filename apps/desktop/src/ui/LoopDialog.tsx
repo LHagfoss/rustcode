@@ -839,7 +839,7 @@ export function LoopDialog({
                             type="button"
                             aria-expanded={scriptOpen}
                             onClick={() => setScriptOpen((open) => !open)}
-                            className="-mx-1 flex items-center gap-1 self-start rounded-md px-1 py-0.5 text-caption text-fg-muted hover:bg-fill-subtle hover:text-fg"
+                            className="-mx-2 flex items-center gap-1 self-start rounded-full px-2 py-0.5 text-caption text-fg-muted hover:bg-fill-subtle hover:text-fg"
                           >
                             {scriptOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                             Pre-check script

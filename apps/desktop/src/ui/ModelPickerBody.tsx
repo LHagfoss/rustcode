@@ -101,7 +101,7 @@ function TraitsColumn({
           onSearch();
         } else menuKeys(event);
       }}
-      className="my-1 me-1 ms-1 flex w-[208px] shrink-0 flex-col rounded-lg bg-fill-subtle max-sm:w-[160px]"
+      className="my-1.5 me-1.5 ms-1 flex w-[208px] shrink-0 flex-col rounded-lg bg-fill-subtle max-sm:w-[160px]"
     >
       <div className="scroll-stable min-h-0 flex-1 overscroll-contain p-3">
         {(showLevels || effortReason) && (
@@ -353,7 +353,7 @@ function ModelPanel({
           role="toolbar"
           aria-orientation="vertical"
           aria-label="Providers"
-          className="flex w-11 shrink-0 flex-col gap-1 overflow-y-auto overscroll-contain p-1 [scrollbar-width:none]"
+          className="flex w-11 shrink-0 flex-col gap-1 overflow-y-auto overscroll-contain px-1 py-2 [scrollbar-width:none]"
           onKeyDown={(e) => {
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();
@@ -380,7 +380,7 @@ function ModelPanel({
                   aria-pressed={selected}
                   onClick={() => browse(g.harness.id)}
                   className={cx(
-                    "relative flex size-9 shrink-0 items-center justify-center rounded-lg hover:bg-fill focus-visible:bg-fill",
+                    "relative flex size-9 shrink-0 items-center justify-center rounded-full hover:bg-fill focus-visible:bg-fill",
                     selected && "bg-fill",
                     g.blocked && "opacity-45",
                   )}
@@ -434,7 +434,7 @@ function ModelPanel({
             }
           }}
         >
-          <div className="flex items-center gap-1 p-1">
+          <div className="flex items-center gap-1 p-2 pb-1">
             <MenuSearchField
               value={filter}
               onChange={setFilter}
@@ -453,7 +453,7 @@ function ModelPanel({
                   aria-busy={refreshing}
                   aria-disabled={refreshing}
                   onClick={refreshing ? undefined : onRefresh}
-                  className="flex size-8 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg aria-disabled:cursor-default"
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg aria-disabled:cursor-default"
                 >
                   <RefreshCw size={13} className={cx(refreshing && "animate-spin")} />
                 </button>
@@ -495,7 +495,7 @@ function ModelPanel({
                     onMouseEnter={() => highlight(i)}
                     onClick={() => !item.group.blocked && choose(item.group, item.model.value)}
                     className={cx(
-                      "group/model flex min-h-7 cursor-pointer items-center gap-2 rounded-xl px-2 py-1",
+                      "group/model flex min-h-7 cursor-pointer items-center gap-2 rounded-menu-item px-2 py-1",
                       i === active && "bg-fill",
                       item.group.blocked && "opacity-45",
                     )}
@@ -524,7 +524,7 @@ function ModelPanel({
                             field.current?.focus();
                           }}
                           className={cx(
-                            "flex size-5 shrink-0 items-center justify-center rounded-inline text-fg-muted hover:text-fg focus-visible:opacity-100 group-hover/model:opacity-100 group-focus-within/model:opacity-100",
+                            "flex size-5 shrink-0 items-center justify-center rounded-full text-fg-muted hover:text-fg focus-visible:opacity-100 group-hover/model:opacity-100 group-focus-within/model:opacity-100",
                             starred || i === active ? "opacity-100" : "opacity-0",
                           )}
                         >
@@ -557,7 +557,7 @@ function ModelPanel({
                       setFilter("");
                       field.current?.focus();
                     }}
-                    className="mt-2 rounded-md px-2 py-1 text-callout text-accent hover:bg-fill focus-visible:bg-fill"
+                    className="mt-2 rounded-full px-2 py-1 text-callout text-accent hover:bg-fill focus-visible:bg-fill"
                   >
                     Clear search
                   </button>

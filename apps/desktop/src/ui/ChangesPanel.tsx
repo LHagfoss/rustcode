@@ -159,7 +159,7 @@ function FileSection({
                   aria-label={`Stage ${file.path}`}
                   disabled={stagingBusy}
                   onClick={() => onStage(file.path)}
-                  className="flex size-6 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill-strong hover:text-fg disabled:opacity-40"
+                  className="flex size-6 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill-strong hover:text-fg disabled:opacity-40"
                 >
                   <Plus size={12} />
                 </button>
@@ -172,7 +172,7 @@ function FileSection({
                   aria-label={`Unstage ${file.path}`}
                   disabled={stagingBusy}
                   onClick={() => onUnstage(file.path)}
-                  className="flex size-6 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill-strong hover:text-fg disabled:opacity-40"
+                  className="flex size-6 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill-strong hover:text-fg disabled:opacity-40"
                 >
                   <Minus size={12} />
                 </button>
@@ -380,7 +380,7 @@ export function ChangesPanel() {
                         type="button"
                         disabled={stagingBusy}
                         onClick={() => void runStage("stage", [])}
-                        className="rounded-sm px-1.5 py-0.5 text-caption text-fg-muted hover:bg-fill-subtle hover:text-fg disabled:opacity-40"
+                        className="rounded-full px-2 py-0.5 text-caption text-fg-muted hover:bg-fill-subtle hover:text-fg disabled:opacity-40"
                       >
                         Stage all
                       </button>
@@ -389,7 +389,7 @@ export function ChangesPanel() {
                       type="button"
                       disabled={stagingBusy}
                       onClick={() => void runStage("unstage", [])}
-                      className="rounded-sm px-1.5 py-0.5 text-caption text-fg-muted hover:bg-fill-subtle hover:text-fg disabled:opacity-40"
+                      className="rounded-full px-2 py-0.5 text-caption text-fg-muted hover:bg-fill-subtle hover:text-fg disabled:opacity-40"
                     >
                       Unstage all
                     </button>
@@ -421,7 +421,7 @@ export function ChangesPanel() {
                       type="button"
                       disabled={stagingBusy}
                       onClick={() => void runStage("stage", [])}
-                      className="rounded-sm px-1.5 py-0.5 text-caption text-fg-muted hover:bg-fill-subtle hover:text-fg disabled:opacity-40"
+                      className="rounded-full px-2 py-0.5 text-caption text-fg-muted hover:bg-fill-subtle hover:text-fg disabled:opacity-40"
                     >
                       Stage all
                     </button>

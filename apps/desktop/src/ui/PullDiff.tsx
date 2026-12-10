@@ -433,7 +433,7 @@ const PullFile = memo(function PullFile({
           aria-expanded={open}
           aria-label={open ? `Collapse ${file.path}` : `Expand ${file.path}`}
           onClick={() => setOpen(!open)}
-          className="flex size-5 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg"
+          className="flex size-5 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
         >
           {open ? <ChevronDown size={12} strokeWidth={2.5} /> : <ChevronRight size={12} strokeWidth={2.5} />}
         </button>
@@ -544,7 +544,7 @@ const PullFile = memo(function PullFile({
                           type="button"
                           aria-label={`Open line ${line.new} in editor`}
                           onClick={() => onOpenLine(line)}
-                          className="ml-2 flex size-[18px] shrink-0 items-center justify-center rounded-xs text-fg-faint opacity-0 hover:bg-fill hover:text-fg group-hover/line:opacity-100 focus-visible:opacity-100"
+                          className="ml-2 flex size-[18px] shrink-0 items-center justify-center rounded-full text-fg-faint opacity-0 hover:bg-fill hover:text-fg group-hover/line:opacity-100 focus-visible:opacity-100"
                         >
                           <ExternalLink size={12} />
                         </button>

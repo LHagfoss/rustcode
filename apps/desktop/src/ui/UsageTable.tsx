@@ -237,7 +237,7 @@ export function UsageTable({ groups, names, costs, hovered, onHover, hidden, onH
                     type="button"
                     aria-label={`Show ${model.model || "this model"} again`}
                     onClick={() => hide(harness, model.model, false)}
-                    className="flex shrink-0 items-center gap-1 rounded-sm px-1 text-fg-faint hover:bg-fill hover:text-fg"
+                    className="flex shrink-0 items-center gap-1 rounded-full px-2 text-fg-faint hover:bg-fill hover:text-fg"
                   >
                     <Eye size={12} />
                   </button>
@@ -280,7 +280,7 @@ function ModelRow({
               type="button"
               aria-label={`Hide ${model.model || "this model"}`}
               onClick={onHide}
-              className="pointer-coarse:opacity-100 ml-1 flex size-5 shrink-0 items-center justify-center rounded-sm text-fg-faint opacity-0 hover:bg-fill hover:text-fg focus-visible:opacity-100 group-hover/row:opacity-100"
+              className="pointer-coarse:opacity-100 ml-1 flex size-5 shrink-0 items-center justify-center rounded-full text-fg-faint opacity-0 hover:bg-fill hover:text-fg focus-visible:opacity-100 group-hover/row:opacity-100"
             >
               <EyeOff size={12} />
             </button>

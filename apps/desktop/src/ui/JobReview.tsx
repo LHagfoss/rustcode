@@ -154,7 +154,7 @@ function ReviewTimelineRow({
               type="button"
               aria-label={`Edit ${item.loop.name}`}
               onClick={() => onEditJob(item.loop)}
-              className="inline-flex size-7 items-center justify-center rounded-md text-fg-faint opacity-0 transition-opacity hover:bg-fill hover:text-fg focus-within:opacity-100 group-hover/row:opacity-100"
+              className="inline-flex size-7 items-center justify-center rounded-full text-fg-faint opacity-0 transition-opacity hover:bg-fill hover:text-fg focus-within:opacity-100 group-hover/row:opacity-100"
             >
               <Pencil size={13} />
             </button>
@@ -166,7 +166,7 @@ function ReviewTimelineRow({
               type="button"
               aria-label="Mark reviewed and settle thread"
               onClick={() => onReviewAndSettle([item.run.id], threadId)}
-              className="inline-flex size-7 items-center justify-center rounded-md text-fg-faint opacity-0 transition-opacity hover:bg-fill hover:text-fg focus-within:opacity-100 group-hover/row:opacity-100"
+              className="inline-flex size-7 items-center justify-center rounded-full text-fg-faint opacity-0 transition-opacity hover:bg-fill hover:text-fg focus-within:opacity-100 group-hover/row:opacity-100"
             >
               <Archive size={13} />
             </button>

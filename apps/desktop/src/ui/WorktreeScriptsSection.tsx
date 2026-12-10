@@ -123,7 +123,7 @@ export function WorktreeScriptsSection({ cwd }: { cwd: string | undefined }) {
               type="button"
               disabled={busy !== null}
               onClick={() => void setTrust(false)}
-              className="rounded-sm px-1.5 py-0.5 text-caption text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
+              className="rounded-full px-2 py-0.5 text-caption text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
             >
               Revoke trust
             </button>
@@ -194,7 +194,7 @@ export function WorktreeScriptsSection({ cwd }: { cwd: string | undefined }) {
                   aria-label="Run setup scripts"
                   disabled={busy !== null || state.setup.status === "running"}
                   onClick={() => void trigger("setup")}
-                  className="flex size-6 items-center justify-center rounded-sm text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
+                  className="flex size-6 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
                 >
                   <RefreshCw size={12} />
                 </button>
@@ -222,7 +222,7 @@ export function WorktreeScriptsSection({ cwd }: { cwd: string | undefined }) {
                   disabled={busy !== null}
                   onClick={() => void trigger(runActive ? "run_stop" : "run_start")}
                   className={cx(
-                    "flex h-6 items-center gap-1 rounded-sm px-2 text-caption font-medium disabled:opacity-40",
+                    "flex h-6 items-center gap-1 rounded-full px-2 text-caption font-medium disabled:opacity-40",
                     runActive
                       ? "bg-danger/15 text-danger hover:bg-danger/25"
                       : "bg-accent/15 text-accent hover:bg-accent/25",
@@ -241,7 +241,7 @@ export function WorktreeScriptsSection({ cwd }: { cwd: string | undefined }) {
                 type="button"
                 aria-expanded={showLogs}
                 onClick={() => setLogsOpen({ scope: logScope, open: !showLogs })}
-                className="flex items-center gap-1 rounded-sm px-1 py-0.5 text-caption text-fg-muted hover:text-fg"
+                className="flex items-center gap-1 rounded-full px-2 py-0.5 text-caption text-fg-muted hover:text-fg"
               >
                 <ChevronDown size={12} className={cx("transition-transform", !showLogs && "-rotate-90")} />
                 Script output

@@ -223,7 +223,7 @@ function DelegateRow({
                 aria-expanded={showAnswer}
                 onClick={() => onAnswer(view.id)}
                 className={cx(
-                  "flex size-[22px] items-center justify-center rounded-sm text-fg-faint hover:bg-fill hover:text-fg",
+                  "flex size-[22px] items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg",
                   !showAnswer && "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100",
                 )}
               >
@@ -239,7 +239,7 @@ function DelegateRow({
               aria-label={open ? `Fold ${view.title}` : `Unfold ${view.title}`}
               aria-expanded={open}
               onClick={() => onOpen(view.id, ancestors)}
-              className="flex size-[22px] items-center justify-center rounded-sm text-fg-faint hover:bg-fill hover:text-fg"
+              className="flex size-[22px] items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg"
             >
               <ChevronRight
                 size={14}

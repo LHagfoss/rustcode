@@ -19,7 +19,7 @@ export function BrowserGrantChip({ threadId }: { threadId: string }) {
         type="button"
         aria-label={`${label}. Revoke and close the browser`}
         onClick={() => void stopBrowser(threadId)}
-        className="group flex h-6 min-w-0 max-w-[240px] shrink items-center gap-1 rounded-sm bg-fill-subtle px-1.5 text-caption text-fg-muted hover:bg-fill hover:text-fg"
+        className="group flex h-6 min-w-0 max-w-[240px] shrink items-center gap-1 rounded-full bg-fill-subtle px-2 text-caption text-fg-muted hover:bg-fill hover:text-fg"
       >
         <Globe size={12} className="shrink-0" />
         <span className="min-w-0 truncate">{label}</span>

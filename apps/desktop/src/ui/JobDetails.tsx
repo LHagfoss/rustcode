@@ -326,7 +326,7 @@ export function JobDetails({
                     <button
                       type="button"
                       aria-label="More loop actions"
-                      className="inline-flex size-7 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg"
+                      className="inline-flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
                     >
                       <Ellipsis size={14} />
                     </button>
@@ -360,7 +360,7 @@ export function JobDetails({
                   <button
                     type="button"
                     aria-label="Close"
-                    className="inline-flex size-7 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg"
+                    className="inline-flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
                   >
                     <X size={14} />
                   </button>
