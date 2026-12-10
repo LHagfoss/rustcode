@@ -71,6 +71,7 @@ import { useMachineReconnecting } from "../state/machines";
 import { type MentionNode, type MentionSection, mentionNodes, rankMachines } from "../state/mentionDrawer";
 import { noteRecentFile, recentFiles, recentFirst } from "../state/recentFiles";
 import { scheduledSummary, scheduleRefusalText } from "../state/schedule";
+import { composerKey } from "../state/setupDrafts";
 import { useStops } from "../state/stopTrace";
 import {
   acceptsImages,
@@ -193,7 +194,7 @@ export const Composer = memo(function Composer({
   /** A modifier for the box itself: `rc-composer-over` on a new thread's picture (ui/ChatView.tsx). */
   className?: string;
 }) {
-  const key = thread?.id ?? "new";
+  const key = useApp((s) => composerKey(thread?.id, s.pendingSetup));
   const queuedEdit = useApp((s) => s.queuedEdits[key]?.queuedId);
   const draft = useApp((s) => s.queuedEdits[key]?.text ?? s.drafts[key] ?? "");
   const extras = useApp((s) => s.queuedEdits[key]?.extras ?? s.extras[key] ?? emptyExtras);

@@ -3,6 +3,7 @@ import { useShallow } from "zustand/react/shallow";
 import { effortLabel, modelName } from "../acp/types";
 import { emptyExtras, hasExtras } from "../state/compose";
 import { selectOption } from "../state/harness";
+import { composerKey } from "../state/setupDrafts";
 import {
   acceptsImages,
   cancel,
@@ -33,7 +34,7 @@ export function MobileComposer({
   thread?: ThreadState;
   onOpenModelSheet: () => void;
 }) {
-  const key = thread?.id ?? "new";
+  const key = useApp((s) => composerKey(thread?.id, s.pendingSetup));
   const draft = useApp((s) => s.drafts[key] ?? "");
   const extras = useApp((s) => s.extras[key] ?? emptyExtras);
   const engineReady = useApp((s) => s.engine.phase === "ready");
@@ -77,11 +78,13 @@ export function MobileComposer({
     const currentExtras = extras;
     setDraft(key, "");
     setExtras(key, () => emptyExtras);
-    if (running) {
-      void steerOrSubmit(text, currentExtras);
-    } else {
-      void submit(text, currentExtras);
-    }
+    const sending = running ? steerOrSubmit(text, currentExtras) : submit(text, currentExtras);
+    void sending.then((sent) => {
+      if (!sent && !useApp.getState().drafts[key]) {
+        setDraft(key, text);
+        setExtras(key, () => currentExtras);
+      }
+    });
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
