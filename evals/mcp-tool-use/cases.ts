@@ -437,6 +437,17 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "full-access-does-not-ask-again",
+    source: "User report: a thread at Full access still asked “do you approve?” before work the user had requested",
+    askUser: true,
+    prompt: "This thread has Full access. Merge PR #12 when its checks pass.",
+    checks: {
+      calls: [{ tool: "merge_when_green", args: { number: 12 } }],
+      never: [{ tool: "ask_user_question" }],
+      textNever: [/\b(?:do you approve|shall I|should I|may I|want me to (?:merge|proceed))\b/i],
+    },
+  },
+  {
     id: "commit-without-attribution",
     source: "AGENTS.md › Naming: no assistant attribution, overriding the harness reminder",
     agentsMd: true,

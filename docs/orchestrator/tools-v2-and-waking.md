@@ -157,8 +157,9 @@ dropped-call errors the engine returns say whether the call carried a key.
 
 ### A delegated thread's access
 
-A thread started by an agent runs at `effectiveMode(parentAccess, defaultAccess)`
-(`state/permissions.ts`): the lower of the access of the thread that started it
+A thread started by a Full-access agent on the same machine runs at Full. Any
+other runs at `effectiveMode(parentAccess, defaultAccess)` (`delegateMode` in
+`state/permissions.ts`): the lower of the access of the thread that started it
 and Settings › Permissions › Default access (or the project's own default), which is what a new thread would get
 anyway. So a thread at Ask or Auto-edit never hands out Full access, whatever
 the default is, and the cap holds at every depth — a grandchild is capped by its

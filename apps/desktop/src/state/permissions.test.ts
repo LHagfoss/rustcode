@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { PermissionRequest } from "../acp/types";
 import {
+  accountCovered,
   autoAnswer,
+  delegateMode,
   delegationAllowed,
   effectiveMode,
   harnessDenialText,
@@ -148,6 +150,34 @@ describe("effectiveMode", () => {
     expect(effectiveMode("full", "edits")).toBe("edits");
     expect(effectiveMode("full", "full")).toBe("full");
     expect(effectiveMode("edits", "edits")).toBe("edits");
+  });
+});
+
+describe("what Full access on the parent settles", () => {
+  const modes = ["ask", "edits", "full"] as const;
+
+  test("a Full parent hands out Full on its own machine, and nothing hands out more than it has", () => {
+    for (const parent of modes) {
+      for (const standard of modes) {
+        expect(delegateMode(parent, standard, true)).toBe(
+          parent === "full" ? "full" : effectiveMode(parent, standard),
+        );
+        expect(delegateMode(parent, standard, false)).toBe(effectiveMode(parent, standard));
+      }
+    }
+  });
+
+  test("a delegate's login needs no card only when trusted, and unnamed only at Full here", () => {
+    for (const mode of modes) {
+      for (const sameMachine of [true, false]) {
+        for (const named of [true, false]) {
+          expect(accountCovered({ trusted: false, named, mode, sameMachine })).toBe(false);
+          expect(accountCovered({ trusted: true, named, mode, sameMachine })).toBe(
+            named || (mode === "full" && sameMachine),
+          );
+        }
+      }
+    }
   });
 });
 

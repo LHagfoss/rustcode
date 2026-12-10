@@ -495,7 +495,7 @@ export function ApprovalNotice({
                     type="button"
                     onClick={onOpenFrom}
                     aria-label={`Open ${from}`}
-                    className="max-w-[140px] shrink-0 truncate rounded-sm px-1 font-medium text-caption text-fg hover:bg-fill"
+                    className="max-w-[140px] shrink-0 truncate rounded-full px-2 font-medium text-caption text-fg hover:bg-fill"
                   >
                     {from}
                   </button>
