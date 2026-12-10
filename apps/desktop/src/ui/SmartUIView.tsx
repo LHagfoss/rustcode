@@ -630,6 +630,7 @@ export function SmartUIView({
       <div ref={box} className="group/ui relative" aria-label={title} role="group">
         {page?.stream ? (
           <iframe
+            key={page.token}
             ref={frame}
             title={title}
             sandbox="allow-scripts allow-forms"
@@ -668,6 +669,7 @@ export function SmartUIView({
     <div ref={box} className="group/ui relative" aria-label={title} role="group">
       {page ? (
         <iframe
+          key={page.token}
           ref={frame}
           title={title}
           sandbox="allow-scripts allow-forms"

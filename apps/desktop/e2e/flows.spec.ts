@@ -50,7 +50,7 @@ test("declines one of two pending approvals", async ({ page }) => {
 test("settles a thread from the sidebar", async ({ page }) => {
   const aside = sidebar(page);
   await expect(aside.getByRole("button", { name: "Settled 9" })).toBeVisible();
-  const row = aside.locator("[data-sidebar-hover]").filter({ hasText: "Bump the bun lockfile" });
+  const row = aside.locator("[data-glide-row]").filter({ hasText: "Bump the bun lockfile" });
   await expect(async () => {
     await row.hover();
     await row.getByRole("button", { name: "Settle", exact: true }).click({ timeout: 2_000 });

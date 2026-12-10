@@ -114,19 +114,28 @@ import { useWaitingMap } from "../state/waiting";
 import { CustomSnooze } from "./CustomSnooze";
 import { Fold } from "./Fold";
 import { FOLDER_DROP_ATTR, overFolderDrop } from "./folderDropTarget";
-import { FolderPlus, PanelLeft } from "./icons";
+import { GlideHighlight } from "./GlideHighlight";
+import { AlarmClock, CircleCheck, CircleDashed, FolderPlus, PanelLeft } from "./icons";
 import { NeedsYouRow } from "./NeedsYouRow";
 import { ProjectHeader } from "./ProjectHeader";
 import { ClusterButton, cx, Pill, Skeleton, Tooltip } from "./primitives";
-import { BranchRows, MAX_BRANCH_ROWS, SHELF_FIRST, SHELF_STEP, ShelfHeader, ShelfMore } from "./SidebarFolds";
+import {
+  BranchRows,
+  MAX_BRANCH_ROWS,
+  ROW_GAP,
+  SHELF_FIRST,
+  SHELF_STEP,
+  ShelfHeader,
+  ShelfMore,
+} from "./SidebarFolds";
 import { SidebarFooter } from "./SidebarFooter";
 import { ROW_HEIGHT } from "./SidebarRowLayout";
 import { SidebarRowMotion } from "./SidebarRowMotion";
 import { SidebarSearch, useSidebarSearch } from "./SidebarSearch";
-import { SidebarSelection } from "./SidebarSelection";
 import { PendingRow, ThreadRow } from "./SidebarThreadRow";
 import { SidebarToolbar } from "./SidebarToolbar";
 import { type DragHome, useThreadDrag } from "./sidebarDrag";
+import { SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 import { LIGHTS_INSET, TitlebarRow } from "./Titlebar";
 import { UpdateRow } from "./UpdateRow";
 
@@ -138,6 +147,12 @@ const MIN = LIGHTS_INSET + 140;
 const MAX = 460;
 /** What the sidebar is wide before it is dragged, and what a double-click on its edge puts back. */
 const DEFAULT_WIDTH = 288;
+
+const SHELF_ICONS: Record<ShelfId, typeof AlarmClock> = {
+  working: CircleDashed,
+  snoozed: AlarmClock,
+  settled: CircleCheck,
+};
 
 function useSidebarWidth() {
   const [width, setWidth] = useState(() =>
@@ -1026,7 +1041,10 @@ export function Sidebar() {
     window.addEventListener("pointerup", up);
   };
 
-  const rowFor = (s: SessionSummary, place: { nested?: boolean; inProject?: boolean; shelved?: boolean }) => (
+  const rowFor = (
+    s: SessionSummary,
+    place: { nested?: boolean; depth?: number; inProject?: boolean; shelved?: boolean },
+  ) => (
     <ThreadRow
       session={s}
       selected={!pageOpen && s.id === selectedId}
@@ -1047,12 +1065,13 @@ export function Sidebar() {
       onClearSelection={clearSelection}
       compact={compact}
       variant={rowVariant({ nested: false, inProject: false, shelved: false, ...place, compact })}
+      depth={place.depth}
       dim={place.shelved}
       oneMachine={spread.oneMachine}
     />
   );
   const rows = (items: SessionSummary[], place: { inProject?: boolean; shelved?: boolean } = {}) => (
-    <div className="flex flex-col gap-px">
+    <div className="flex flex-col" style={{ gap: ROW_GAP }}>
       {items.map((s) => (
         <Fragment key={s.id}>
           {pendingById[s.id] ? (
@@ -1069,7 +1088,8 @@ export function Sidebar() {
           {!search.results && !!childrenByParent[s.id]?.length && (
             <BranchRows
               under={branchesUnder(s.id)}
-              render={(kid) => rowFor(kid, { nested: true })}
+              render={(kid, depth) => rowFor(kid, { nested: true, depth })}
+              compact={compact}
               activeId={pageOpen ? undefined : (selectedId ?? undefined)}
               parentId={s.id}
               onMore={() => setAllBranches((prev) => new Set(prev).add(s.id))}
@@ -1139,10 +1159,13 @@ export function Sidebar() {
           <div
             className={cx("relative flex min-h-0 flex-1 flex-col", settingsOpen && "invisible")}
             inert={settingsOpen}
+            data-glide-group
           >
-            <SidebarSelection />
-            <NeedsYouRow threadIds={filteredIdsSet} />
-            {toolbarOn && <SidebarToolbar />}
+            <div className="relative shrink-0">
+              <GlideHighlight radius={SIDEBAR_ROW_RADIUS} />
+              <NeedsYouRow threadIds={filteredIdsSet} />
+              {toolbarOn && <SidebarToolbar />}
+            </div>
             {toolbarOn && (
               <SidebarSearch
                 query={search.query}
@@ -1174,107 +1197,112 @@ export function Sidebar() {
                 projectDrag.start(e);
               }}
               aria-label="Thread list"
-              data-sidebar-scroll
               className="relative min-h-0 flex-1 overflow-y-auto px-3 pb-2 [contain:layout_style]"
               style={{ maskImage: fade, WebkitMaskImage: fade }}
             >
-              {listing && <ThreadRowsSkeleton />}
-              {search.results && (
-                <section
-                  aria-label="Search results"
-                  onClick={(e) => {
-                    if ((e.target as Element).closest("[data-row-id]")) search.setQuery("");
-                  }}
-                >
-                  {rows(search.results)}
-                  {!search.results.length && (
-                    <p role="status" className="px-2 py-6 text-center text-fg-muted text-sub">
-                      No threads found
-                    </p>
-                  )}
-                </section>
-              )}
-              <div className={cx("relative flex min-h-full flex-col", search.results && "hidden")}>
-                {(search.results ? [] : sections).map((section) => {
-                  const open = isOpen(section.id);
-                  const shelf = isShelf(section.id, layoutMode);
-                  return (
-                    <Fragment key={section.id}>
-                      {section.id === firstShelf && <div aria-hidden className="min-h-2 flex-1" />}
-                      <section
-                        className={cx(!shelf && "mt-2 first:mt-0")}
-                        aria-label={section.label}
-                        data-shelf={shelf ? section.id : undefined}
-                      >
-                        {shelf && (
-                          <ShelfHeader
-                            label={section.label}
-                            count={section.items.length}
-                            hidden={section.hidden}
-                            open={open}
-                            onToggle={() => toggle(section.id)}
-                          />
-                        )}
-                        {section.id === "threads" && !listing && !filtered.length && (
-                          <div className="px-2 py-3 text-callout text-fg-muted">
-                            {onlyProject ? "No threads in this project yet." : "No threads yet."}
-                          </div>
-                        )}
-                        <div>
-                          {section.projects
-                            ? section.projects.map((p) => {
-                                const projectOpen = isOpen(`project:${p.key}`);
-                                const onNew = p.project ? () => startNewThread(p.project) : undefined;
-                                return (
-                                  <div
-                                    key={p.key}
-                                    data-project-id={p.key}
-                                    className="relative mb-2 rounded-lg last:mb-0 data-[drop-into]:bg-accent/10 data-[drop-into]:outline-2 data-[drop-into]:outline-accent data-[drop-into]:outline-dashed"
-                                  >
-                                    <ProjectHeader
-                                      label={p.label}
-                                      count={p.items.length}
-                                      hidden={
-                                        p.items.some((x) => flags.includes(`${x.id}:n`))
-                                          ? "needs"
-                                          : p.items.some((x) => flags.includes(`${x.id}:w`))
-                                            ? "working"
-                                            : p.items.some((x) => !!finished[x.id])
-                                              ? "finished"
-                                              : undefined
-                                      }
-                                      open={projectOpen}
-                                      containsCurrent={
-                                        !pageOpen &&
-                                        p.items.some((x) => x.id === (chain[0]?.parent ?? selectedId))
-                                      }
-                                      onToggle={() => toggle(`project:${p.key}`)}
-                                      onNew={onNew}
-                                      hiddenHere={hiddenFolders.includes(p.key)}
-                                      onHide={(hide) => hideFolderHere(p.key, p.label, hide)}
-                                      dragging={projectDrag.draggedId === p.key}
-                                    />
-                                    {/* Only delegates are indented; project threads keep the full row width. */}
-                                    <Fold open={projectOpen}>{rows(p.items, { inProject: true })}</Fold>
-                                  </div>
-                                );
-                              })
-                            : rows(drawnRows(section), {
-                                shelved: section.id === "snoozed" || section.id === "settled",
-                              })}
-                          {section.id === "settled" && open && (
-                            <ShelfMore
-                              left={section.items.length - drawnRows(section).length}
-                              onMore={() =>
-                                setSettledTail({ scope: settledScope, count: settledLimit + SHELF_STEP })
-                              }
+              <div className="relative flex min-h-full flex-col">
+                <GlideHighlight clip radius={SIDEBAR_ROW_RADIUS} />
+                {listing && <ThreadRowsSkeleton />}
+                {search.results && (
+                  <section
+                    aria-label="Search results"
+                    onClick={(e) => {
+                      if ((e.target as Element).closest("[data-row-id]")) search.setQuery("");
+                    }}
+                  >
+                    {rows(search.results)}
+                    {!search.results.length && (
+                      <p role="status" className="px-2 py-6 text-center text-fg-muted text-sub">
+                        No threads found
+                      </p>
+                    )}
+                  </section>
+                )}
+                <div className={cx("relative flex flex-1 flex-col", search.results && "hidden")}>
+                  {(search.results ? [] : sections).map((section) => {
+                    const open = isOpen(section.id);
+                    const shelf = isShelf(section.id, layoutMode);
+                    return (
+                      <Fragment key={section.id}>
+                        {section.id === firstShelf && <div aria-hidden className="min-h-2 flex-1" />}
+                        <section
+                          className={cx(shelf ? "mt-0.5" : "mt-2 first:mt-0")}
+                          aria-label={section.label}
+                          data-shelf={shelf ? section.id : undefined}
+                        >
+                          {shelf && (
+                            <ShelfHeader
+                              icon={SHELF_ICONS[section.id as ShelfId]}
+                              label={section.label}
+                              count={section.items.length}
+                              hidden={section.hidden}
+                              open={open}
+                              onToggle={() => toggle(section.id)}
                             />
                           )}
-                        </div>
-                      </section>
-                    </Fragment>
-                  );
-                })}
+                          {section.id === "threads" && !listing && !filtered.length && (
+                            <div className="px-2 py-3 text-body text-fg-muted">
+                              {onlyProject ? "No threads in this project yet." : "No threads yet."}
+                            </div>
+                          )}
+                          <div className={cx(shelf && open && "pt-0.5 pb-2")}>
+                            {section.projects
+                              ? section.projects.map((p) => {
+                                  const projectOpen = isOpen(`project:${p.key}`);
+                                  const onNew = p.project ? () => startNewThread(p.project) : undefined;
+                                  return (
+                                    <div
+                                      key={p.key}
+                                      data-project-id={p.key}
+                                      className="relative mb-2 rounded-lg last:mb-0 data-[drop-into]:bg-accent/10 data-[drop-into]:outline-2 data-[drop-into]:outline-accent data-[drop-into]:outline-dashed"
+                                    >
+                                      <ProjectHeader
+                                        label={p.label}
+                                        count={p.items.length}
+                                        hidden={
+                                          p.items.some((x) => flags.includes(`${x.id}:n`))
+                                            ? "needs"
+                                            : p.items.some((x) => flags.includes(`${x.id}:w`))
+                                              ? "working"
+                                              : p.items.some((x) => !!finished[x.id])
+                                                ? "finished"
+                                                : undefined
+                                        }
+                                        open={projectOpen}
+                                        containsCurrent={
+                                          !pageOpen &&
+                                          p.items.some((x) => x.id === (chain[0]?.parent ?? selectedId))
+                                        }
+                                        onToggle={() => toggle(`project:${p.key}`)}
+                                        onNew={onNew}
+                                        hiddenHere={hiddenFolders.includes(p.key)}
+                                        onHide={(hide) => hideFolderHere(p.key, p.label, hide)}
+                                        dragging={projectDrag.draggedId === p.key}
+                                      />
+                                      {/* Only delegates are indented; project threads keep the full row width. */}
+                                      <Fold open={projectOpen} className="pt-0.5">
+                                        {rows(p.items, { inProject: true })}
+                                      </Fold>
+                                    </div>
+                                  );
+                                })
+                              : rows(drawnRows(section), {
+                                  shelved: section.id === "snoozed" || section.id === "settled",
+                                })}
+                            {section.id === "settled" && open && (
+                              <ShelfMore
+                                left={section.items.length - drawnRows(section).length}
+                                onMore={() =>
+                                  setSettledTail({ scope: settledScope, count: settledLimit + SHELF_STEP })
+                                }
+                              />
+                            )}
+                          </div>
+                        </section>
+                      </Fragment>
+                    );
+                  })}
+                </div>
               </div>
             </nav>
             <SidebarRowMotion
@@ -1371,10 +1399,9 @@ function ThreadRowsSkeleton() {
     <div className="flex flex-col pt-1" role="status" aria-label="Loading threads">
       <Skeleton className="mx-2 mt-2 mb-3 h-2.5 w-16" />
       {SKELETON_ROWS.map((w, i) => (
-        <div key={i} className="flex flex-col justify-center gap-2 px-2" style={{ height: ROW_HEIGHT }}>
+        <div key={i} className="flex flex-col justify-center gap-2 pr-2 pl-9" style={{ height: ROW_HEIGHT }}>
           <Skeleton className="h-3" style={{ width: `${w}%` }} />
           <Skeleton className="h-2" style={{ width: `${Math.round(w * 0.45)}%` }} />
-          <Skeleton className="h-2" style={{ width: `${Math.round(w * 0.6)}%` }} />
         </div>
       ))}
     </div>
