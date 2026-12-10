@@ -34,7 +34,7 @@ pub const LIST_SESSIONS: Tool = Tool {
 
 pub const MESSAGE_SESSION: Tool = Tool {
     name: crate::orchestration::MESSAGE_SESSION,
-    description: "Message a thread in any project. Asks once below Full access. Idle starts a turn; busy queues. steer: true delivers mid-turn if supported, else queues; delivered says steered, queued or started. By default sends one-way. return_to: me returns a link_id for wait_session and wakes you on reply. Send the whole task and brief it fully, as start_session's description says.",
+    description: "Message a thread in any project. The user is asked once below Full access. Idle starts a turn; busy queues. steer: true delivers mid-turn if supported, else queues; delivered says steered, queued or started. By default sends one-way. return_to: me returns a link_id for wait_session and wakes you on reply. Send the whole task, briefed as start_session says.",
     arguments: r#"{"session_id": "id from list_sessions", "message": "what to ask or do", "attachments": ["/abs/path/to/file"], "client_request_id": "retry key"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -113,7 +113,7 @@ pub const READ_SESSION: Tool = Tool {
 
 pub const START_SESSION: Tool = Tool {
     name: crate::orchestration::START_SESSION,
-    description: "Start a thread. For a request to start a new thread or an agent in a new thread, set standalone to true when supported, which creates a top-level thread. Omit standalone only for explicit delegation. A delegate gets its own worktree by default and returns link_id for wait_session. Give the full task, repo rules, acceptance criteria and timeouts. Explicit agent fields, including a named account, override the preset from list_harnesses. Asks below Full access.",
+    description: "Start a thread. For a request to start a new thread or an agent in a new thread, set standalone to true when supported, which creates a top-level thread. Omit standalone only for explicit delegation. A delegate gets its own worktree by default and returns link_id for wait_session. Give the full task, repo rules, acceptance criteria and timeouts. Explicit agent fields, including a named account, override the preset from list_harnesses. The user approves below Full access.",
     arguments: r#"{"prompt": "the task", "title": "short title", "harness": "codex", "client_request_id": "retry key"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
