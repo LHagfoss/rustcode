@@ -120,7 +120,7 @@ test("dismisses the command palette with Escape without changing the open thread
   const main = page.locator("main");
   await expect(main.getByText("Worked for 9s")).toBeVisible();
 
-  await page.getByRole("button", { name: "Search threads", exact: true }).click();
+  await page.keyboard.press("Meta+k");
   const palette = page.getByRole("dialog");
   await expect(palette).toBeVisible();
   await page.keyboard.press("Escape");

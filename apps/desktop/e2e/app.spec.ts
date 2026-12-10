@@ -33,7 +33,7 @@ test("opens a thread from the sidebar", async ({ page }) => {
 });
 
 test("finds a thread with the command palette", async ({ page }) => {
-  await page.getByRole("button", { name: "Search threads", exact: true }).click();
+  await page.keyboard.press("Meta+k");
   const search = page.getByLabel("Search threads and actions");
   await search.fill("pricing");
   const palette = page.getByRole("dialog");
@@ -52,7 +52,7 @@ test("opens Settings", async ({ page }) => {
 });
 
 test("the command palette keeps Tab inside and closes on a click outside", async ({ page }) => {
-  await page.getByRole("button", { name: "Search threads", exact: true }).click();
+  await page.keyboard.press("Meta+k");
   const palette = page.getByRole("dialog");
   const search = palette.getByLabel("Search threads and actions");
   await expect(search).toBeFocused();

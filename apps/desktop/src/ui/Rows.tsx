@@ -2,17 +2,7 @@
 // replies full width without a bubble, quiet thought disclosures, one-line
 // tool rows that open to their diff or output, and a turn footer.
 
-import {
-  Fragment,
-  lazy,
-  memo,
-  type ReactNode,
-  Suspense,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { Fragment, memo, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { effortLabel, type HarnessDenial, modelName } from "../acp/types";
 import { type AnsiLine, ansiClass } from "../lib/ansi";
 import { displayCommand } from "../lib/command";
@@ -20,7 +10,6 @@ import { openPath } from "../lib/native";
 import { observeSize } from "../lib/resize";
 import { type ArgRow, type ToolBody, toolBody } from "../lib/toolBody";
 import { turnFlavor } from "../lib/workingMotion";
-import { splitReply } from "../smartui/splitReply";
 import { messageCollapses, splitImageMarkers, splitSlashCommand } from "../state/compose";
 import { foldLabel, inferToolKind, type ToolGroup, type TurnFold } from "../state/fold";
 import { stateOf } from "../state/host";
@@ -105,6 +94,7 @@ import { ImageUnavailable, MessageGallery, useStoredImages } from "./MessageGall
 import { NoticeShell } from "./NoticeShell";
 import { PasteChip } from "./PasteChip";
 import { Callout, cx, Pill, Spinner, Tooltip } from "./primitives";
+import { ReplySegments } from "./ReplySegments";
 import { turnActions, turnFooterHidden } from "./replyActions";
 import {
   MessagedThreadCard,
@@ -115,9 +105,6 @@ import {
 } from "./ThreadToolTarget";
 import { WorkflowCard } from "./WorkflowRuns";
 import { DotMatrix, WaveText, WaveWord } from "./WorkingIndicator";
-
-const SmartUIView = lazy(() => import("./SmartUIView").then((m) => ({ default: m.SmartUIView })));
-const VizView = lazy(() => import("./Viz").then((m) => ({ default: m.VizView })));
 
 type Item<K extends TranscriptItem["kind"]> = Extract<TranscriptItem, { kind: K }>;
 
@@ -429,52 +416,21 @@ export const AssistantRow = memo(function AssistantRow({
   /** A note written between steps of the work, not the answer: it reads one step quieter. */
   interim?: boolean;
 }) {
-  const segments = useMemo(() => splitReply(item.text, !streaming), [item.text, streaming]);
   const reveal = useApp((s) => s.animateStreaming);
   // A reply draws no actions of its own: a finished turn keeps one row for the
   // turn, at the foot of its last reply (`TurnEndRow`), and nothing else has any.
-  if (segments.length === 1 && segments[0]!.kind === "markdown")
-    return (
-      <div className="selectable" data-quote-source>
-        <Markdown
-          text={item.text}
-          streaming={streaming}
-          reveal={reveal}
-          revealKey={item.id}
-          // `.rc-stream` fades each block in. With the per-word reveal on, that would fade a block
-          // again as it stops being the last one, so the reveal covers it instead.
-          className={cx(streaming && !reveal && "rc-stream", interim && INTERIM_NOTE) || undefined}
-        />
-      </div>
-    );
-  // A view stands apart from the prose around it: 20px between segments, where 8px ran
-  // the sentence after a view into its last row.
   return (
-    <div className="flex flex-col gap-5 selectable" data-quote-source>
-      {segments.map((segment, i) =>
-        segment.kind === "markdown" ? (
-          <Markdown
-            key={i}
-            text={segment.text}
-            streaming={streaming && i === segments.length - 1}
-            reveal={reveal}
-            revealKey={`${item.id}:${i}`}
-          />
-        ) : segment.kind === "ui" ? (
-          <Suspense key={`ui${segment.index}`} fallback={null}>
-            <SmartUIView
-              source={segment.source}
-              complete={segment.complete}
-              streaming={streaming}
-              threadId={threadId}
-            />
-          </Suspense>
-        ) : (
-          <Suspense key={`viz${segment.index}`} fallback={null}>
-            <VizView source={segment.source} complete={segment.complete} />
-          </Suspense>
-        ),
-      )}
+    <div className="selectable" data-quote-source>
+      <ReplySegments
+        text={item.text}
+        streaming={streaming}
+        threadId={threadId}
+        reveal={reveal}
+        revealKey={item.id}
+        // `.rc-stream` fades each block in. With the per-word reveal on, that would fade a block
+        // again as it stops being the last one, so the reveal covers it instead.
+        className={cx(streaming && !reveal && "rc-stream", interim && INTERIM_NOTE) || undefined}
+      />
     </div>
   );
 });

@@ -841,10 +841,17 @@ async function saveView(source: string, title: string) {
 }
 
 function Fallback({ source, reason }: { source: string; reason: string }) {
+  const [open, setOpen] = useState(false);
   return (
-    <div>
-      <p className="mb-1 text-caption text-fg-muted">{reason} Its source:</p>
-      <CodeBlock code={source} lang="html" />
-    </div>
+    <details className="text-callout" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="w-fit cursor-pointer list-none rounded-sm text-fg-muted hover:text-fg">
+        {reason} Show source
+      </summary>
+      {open && (
+        <div className="mt-2">
+          <CodeBlock code={source} lang="html" />
+        </div>
+      )}
+    </details>
   );
 }

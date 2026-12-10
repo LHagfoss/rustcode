@@ -793,7 +793,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   stays an error card over the composer. No banners.
 - **Title row:** the window's title row is one row (48px on macOS, 36px elsewhere) with no brand in it:
   the traffic lights (`trafficLightPosition` x 27, y 34, centred on the row) and the
-  sidebar's toggle. **Settings** is the gear at the sidebar's foot, with Pull requests and Usage beside it as T3 Code has them (`ui/SidebarFooter.tsx`), and one Back row while Settings is open; the gear joins the toggle while the sidebar is hidden, and shows a small amber dot while a paired machine is not connected. On macOS the sidebar's row sits 8px down, the main panel's top margin, so it shares the main column's header's
+  sidebar's toggle: one 32px round button with an 18px icon, alone in the sidebar's row and beside Settings in the header while the sidebar is hidden (⌘K and the list's own search field are the way to search). **Settings** is the gear at the sidebar's foot, with Pull requests and Usage beside it as T3 Code has them (`ui/SidebarFooter.tsx`), and one Back row while Settings is open; the gear joins the toggle while the sidebar is hidden, and shows a small amber dot while a paired machine is not connected. On macOS the sidebar's row sits 8px down, the main panel's top margin, so it shares the main column's header's
   height and line (`ui/Titlebar.tsx`). The app's name and version live in
   Settings › About.
 - **Sidebar sections:** one Threads list, always open, under Pinned when

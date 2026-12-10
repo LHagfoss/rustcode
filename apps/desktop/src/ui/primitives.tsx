@@ -243,28 +243,30 @@ export function Cluster({ children, className }: { children: ReactNode; classNam
   );
 }
 
-export const ClusterButton = forwardRef<HTMLButtonElement, ButtonProps & { on?: boolean }>(
-  function ClusterButton({ label, tooltip, on, className, children, ...rest }, ref) {
-    return (
-      <Tooltip label={tooltip ?? label}>
-        <button
-          ref={ref}
-          type="button"
-          aria-label={label}
-          aria-pressed={on}
-          className={cx(
-            "inline-flex h-6 w-8 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong disabled:opacity-40",
-            on && "bg-fill-strong text-fg",
-            className,
-          )}
-          {...rest}
-        >
-          {children}
-        </button>
-      </Tooltip>
-    );
-  },
-);
+export const ClusterButton = forwardRef<
+  HTMLButtonElement,
+  ButtonProps & { on?: boolean; size?: "sm" | "lg" }
+>(function ClusterButton({ label, tooltip, on, size = "sm", className, children, ...rest }, ref) {
+  return (
+    <Tooltip label={tooltip ?? label}>
+      <button
+        ref={ref}
+        type="button"
+        aria-label={label}
+        aria-pressed={on}
+        className={cx(
+          "inline-flex items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong disabled:opacity-40",
+          size === "lg" ? "size-8" : "h-6 w-8",
+          on && "bg-fill-strong text-fg",
+          className,
+        )}
+        {...rest}
+      >
+        {children}
+      </button>
+    </Tooltip>
+  );
+});
 
 /**
  * The labelled button (docs/design.md › Component recipes): a capsule, 24, 26 or 30 high.
