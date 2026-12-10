@@ -1,9 +1,9 @@
-//! Desktop control on a Hyprland (Wayland) session, read-only for now: the
-//! window list from Hyprland's IPC socket, and per-window capture through
-//! the `ext-image-copy-capture-v1` protocol, which captures a window even
-//! when it is covered or on another workspace and needs no portal dialog.
-//! The accessibility tree is AT-SPI2, the same as on X11. Pointer and
-//! keyboard input follow (#4629).
+//! Desktop control on a Hyprland (Wayland) session: windows and
+//! focus through Hyprland's IPC socket, and per-window capture through the
+//! `ext-image-copy-capture-v1` protocol, which captures a window even when
+//! it is covered or on another workspace and needs no portal dialog. The
+//! accessibility tree is AT-SPI2, the same as on X11, and pointer and
+//! keyboard input are in `hyprland_input.rs`.
 
 use super::x11::{Rect, Shot, Window, display_name, finish_shot};
 use serde::Deserialize;
@@ -57,19 +57,23 @@ fn socket_path() -> Result<PathBuf, String> {
     Err("Hyprland's IPC socket (.socket.sock) was not found".into())
 }
 
-/// Ask Hyprland's IPC socket one JSON request, such as `clients`.
-fn ipc<T: serde::de::DeserializeOwned>(request: &str) -> Result<T, String> {
+/// Send Hyprland's IPC socket one request and read its answer.
+fn ask(request: &str) -> Result<Vec<u8>, String> {
     let failed = |e: std::io::Error| format!("Hyprland IPC: {e}");
     let mut stream = UnixStream::connect(socket_path()?).map_err(failed)?;
     stream.set_read_timeout(Some(IPC_TIMEOUT)).map_err(failed)?;
     stream
         .set_write_timeout(Some(IPC_TIMEOUT))
         .map_err(failed)?;
-    stream
-        .write_all(format!("j/{request}").as_bytes())
-        .map_err(failed)?;
+    stream.write_all(request.as_bytes()).map_err(failed)?;
     let mut answer = Vec::new();
     stream.read_to_end(&mut answer).map_err(failed)?;
+    Ok(answer)
+}
+
+/// Ask Hyprland's IPC socket one JSON request, such as `clients`.
+fn ipc<T: serde::de::DeserializeOwned>(request: &str) -> Result<T, String> {
+    let answer = ask(&format!("j/{request}"))?;
     serde_json::from_slice(&answer).map_err(|e| format!("Hyprland IPC answered {request}: {e}"))
 }
 
@@ -92,6 +96,31 @@ struct Client {
     pid: i32,
     #[serde(default, rename = "focusHistoryID")]
     focus_history_id: i64,
+    #[serde(default)]
+    address: String,
+    #[serde(default)]
+    floating: bool,
+    #[serde(default)]
+    pinned: bool,
+    #[serde(default)]
+    fullscreen: u8,
+    #[serde(default)]
+    allowed_over_fullscreen: bool,
+}
+
+impl Client {
+    fn window_id(&self) -> Option<u32> {
+        self.stable_id.as_deref().and_then(window_id)
+    }
+
+    fn bounds(&self) -> Rect {
+        Rect {
+            x: self.at[0],
+            y: self.at[1],
+            width: self.size[0],
+            height: self.size[1],
+        }
+    }
 }
 
 /// A workspace; an empty `specialWorkspace` (none shown) has no id, read as 0.
@@ -99,6 +128,17 @@ struct Client {
 struct Workspace {
     #[serde(default)]
     id: i64,
+    #[serde(default)]
+    name: String,
+}
+
+impl Workspace {
+    fn is(&self, other: &Workspace) -> bool {
+        if self.id != 0 && other.id != 0 {
+            return self.id == other.id;
+        }
+        !self.name.is_empty() && self.name == other.name
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -107,6 +147,241 @@ struct Monitor {
     active_workspace: Workspace,
     #[serde(default)]
     special_workspace: Option<Workspace>,
+    #[serde(default)]
+    x: i32,
+    #[serde(default)]
+    y: i32,
+    #[serde(default)]
+    width: i32,
+    #[serde(default)]
+    height: i32,
+    #[serde(default)]
+    scale: f64,
+    #[serde(default)]
+    transform: i32,
+}
+
+impl Monitor {
+    /// Where it sits in Hyprland's layout, in scaled pixels.
+    fn area(&self) -> Rect {
+        let scale = if self.scale > 0.0 { self.scale } else { 1.0 };
+        let scaled = |pixels: i32| (f64::from(pixels) / scale).round() as i32;
+        let (width, height) = if self.transform % 2 == 1 {
+            (self.height, self.width)
+        } else {
+            (self.width, self.height)
+        };
+        Rect {
+            x: self.x,
+            y: self.y,
+            width: scaled(width),
+            height: scaled(height),
+        }
+    }
+
+    fn shows_special(&self, workspace: &Workspace) -> bool {
+        self.special_workspace
+            .as_ref()
+            .is_some_and(|special| special.is(workspace))
+    }
+
+    fn shows(&self, workspace: &Workspace) -> bool {
+        self.active_workspace.is(workspace) || self.shows_special(workspace)
+    }
+}
+
+/// The box around every monitor, what a virtual pointer's range covers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Layout(Rect);
+
+impl Layout {
+    fn around(monitors: &[Monitor]) -> Option<Self> {
+        let around = monitors.iter().map(Monitor::area).reduce(|a, b| {
+            let (x, y) = (a.x.min(b.x), a.y.min(b.y));
+            Rect {
+                x,
+                y,
+                width: (a.x + a.width).max(b.x + b.width) - x,
+                height: (a.y + a.height).max(b.y + b.height) - y,
+            }
+        })?;
+        (around.width > 0 && around.height > 0).then_some(Self(around))
+    }
+
+    pub fn extent(self) -> (u32, u32) {
+        (self.0.width as u32, self.0.height as u32)
+    }
+
+    /// A screen point measured from the layout's corner, kept inside it.
+    pub fn offset(self, (x, y): (i32, i32)) -> (u32, u32) {
+        (
+            (x - self.0.x).clamp(0, self.0.width) as u32,
+            (y - self.0.y).clamp(0, self.0.height) as u32,
+        )
+    }
+}
+
+pub const MOVED: &str = "That window moved or changed size. Take a fresh computer_screenshot or computer_snapshot and retry.";
+
+pub fn layout() -> Result<Layout, String> {
+    let monitors: Vec<Monitor> = ipc("monitors")?;
+    Layout::around(&monitors).ok_or_else(|| "Hyprland lists no monitor".into())
+}
+
+/// Where the pointer is, in the layout.
+pub fn cursor() -> Result<(i32, i32), String> {
+    #[derive(Deserialize)]
+    struct Cursor {
+        x: i32,
+        y: i32,
+    }
+    ipc("cursorpos").map(|Cursor { x, y }| (x, y))
+}
+
+/// Whether the lock screen is up, which would get any input.
+pub fn locked() -> Result<bool, String> {
+    #[derive(Deserialize)]
+    struct Lock {
+        locked: bool,
+    }
+    ipc("locked").map(|lock: Lock| lock.locked)
+}
+
+#[derive(Deserialize)]
+struct Active {
+    #[serde(default)]
+    pid: Option<i32>,
+    #[serde(default)]
+    address: Option<String>,
+}
+
+/// The app whose window has the focus.
+pub fn focused_pid() -> Result<Option<i32>, String> {
+    ipc("activewindow").map(|active: Active| active.pid)
+}
+
+fn client(id: u32) -> Result<Client, String> {
+    let clients: Vec<Client> = ipc("clients")?;
+    clients
+        .into_iter()
+        .find(|client| client.window_id() == Some(id))
+        .ok_or_else(|| "That window is gone; list windows again".into())
+}
+
+pub fn bounds(id: u32) -> Result<Rect, String> {
+    client(id).map(|client| client.bounds())
+}
+
+/// Run a dispatcher: Lua since Hyprland 0.55's new configuration, or the
+/// older syntax where the session still has a hyprlang one.
+fn dispatch(lua: &str, legacy: &str) -> Result<bool, String> {
+    for command in [lua, legacy] {
+        let answer = ask(&format!("dispatch {command}"))?;
+        if answer.trim_ascii_start().starts_with(b"ok") {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Focus a window and, when it floats, raise it; answers whether it was
+/// raised above the other floating windows.
+pub fn focus(id: u32) -> Result<bool, String> {
+    let target = client(id)?;
+    let address = &target.address;
+    let hex = address
+        .strip_prefix("0x")
+        .filter(|hex| !hex.is_empty() && hex.chars().all(|c| c.is_ascii_hexdigit()));
+    if hex.is_none() {
+        return Err("Hyprland gave that window no address to focus".into());
+    }
+    let active = || {
+        ipc::<Active>("activewindow")
+            .is_ok_and(|active| active.address.as_deref() == Some(address.as_str()))
+    };
+    if !active() {
+        dispatch(
+            &format!("hl.dsp.focus({{ window = \"address:{address}\" }})"),
+            &format!("focuswindow address:{address}"),
+        )?;
+        let in_front = crate::computer_worker::wait_until(
+            Duration::from_millis(600),
+            Duration::from_millis(20),
+            active,
+        );
+        if !in_front {
+            return Err("Hyprland did not bring that window to the front".into());
+        }
+    }
+    if !target.floating {
+        return Ok(false);
+    }
+    dispatch(
+        &format!(
+            "hl.dsp.window.alter_zorder({{ mode = \"top\", window = \"address:{address}\" }})"
+        ),
+        &format!("alterzorder top,address:{address}"),
+    )
+}
+
+/// The app whose window is over `point` of window `id`, or an error when the
+/// window is on no workspace on screen. `raised` is whether the window was
+/// just put above the other floating ones.
+pub fn covering(id: u32, point: (i32, i32), raised: bool) -> Result<Option<String>, String> {
+    let clients: Vec<Client> = ipc("clients")?;
+    let monitors: Vec<Monitor> = ipc("monitors")?;
+    let over = covers(&clients, &monitors, id, point, raised)?;
+    Ok(over.map(|client| match display_name(client.pid) {
+        name if name.starts_with("pid ") && !client.class.is_empty() => client.class.clone(),
+        name => name,
+    }))
+}
+
+fn covers<'a>(
+    clients: &'a [Client],
+    monitors: &[Monitor],
+    id: u32,
+    point: (i32, i32),
+    raised: bool,
+) -> Result<Option<&'a Client>, String> {
+    let shown = |client: &Client| {
+        client.mapped
+            && !client.hidden
+            && (client.pinned
+                || monitors
+                    .iter()
+                    .any(|monitor| monitor.shows(&client.workspace)))
+    };
+    let special = |client: &Client| {
+        monitors
+            .iter()
+            .any(|monitor| monitor.shows_special(&client.workspace))
+    };
+    let target = clients
+        .iter()
+        .find(|client| client.window_id() == Some(id))
+        .ok_or("That window is gone; list windows again")?;
+    if !shown(target) {
+        return Err("That window is not on a workspace on screen".into());
+    }
+    let above = |other: &Client| {
+        if other.pinned {
+            return true;
+        }
+        if special(other) != special(target) {
+            return special(other);
+        }
+        if target.fullscreen >= 2 && !other.allowed_over_fullscreen {
+            return false;
+        }
+        !raised && (other.floating || other.fullscreen >= 1)
+    };
+    Ok(clients.iter().find(|other| {
+        other.pid != target.pid
+            && shown(other)
+            && super::holds(other.bounds(), point)
+            && above(other)
+    }))
 }
 
 /// A Hyprland window's id: its `stableId`, the hex identifier
@@ -196,7 +471,7 @@ struct Capture {
     result: Option<Result<(), String>>,
 }
 
-fn wl_error(error: impl std::fmt::Display) -> String {
+pub fn wl_error(error: impl std::fmt::Display) -> String {
     format!("Wayland: {error}")
 }
 
@@ -485,11 +760,19 @@ mod tests {
             hidden: false,
             at: [10, 20],
             size: [800, 600],
-            workspace: Workspace { id: workspace },
+            workspace: Workspace {
+                id: workspace,
+                name: workspace.to_string(),
+            },
             class: "app".into(),
             title: stable_id.into(),
             pid: 1,
             focus_history_id: focus,
+            address: String::new(),
+            floating: false,
+            pinned: false,
+            fullscreen: 0,
+            allowed_over_fullscreen: false,
         }
     }
 
@@ -508,6 +791,73 @@ mod tests {
         .unwrap();
         assert_eq!(monitor.active_workspace.id, 3);
         assert_eq!(monitor.special_workspace.unwrap().id, 0);
+    }
+
+    fn monitor(json: &str) -> Monitor {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn the_layout_goes_around_scaled_and_turned_monitors() {
+        let layout = Layout::around(&[
+            monitor(
+                r#"{"activeWorkspace":{"id":1},"x":0,"y":0,"width":3840,"height":2160,"scale":1.5,"transform":0}"#,
+            ),
+            monitor(
+                r#"{"activeWorkspace":{"id":2},"x":-1080,"y":-200,"width":1920,"height":1080,"scale":1.0,"transform":1}"#,
+            ),
+        ])
+        .unwrap();
+        assert_eq!(layout.extent(), (3640, 1920));
+        assert_eq!(layout.offset((-1080, -200)), (0, 0));
+        assert_eq!(layout.offset((100, 50)), (1180, 250));
+        assert_eq!(layout.offset((9000, 9000)), (3640, 1920));
+        assert_eq!(Layout::around(&[]), None);
+    }
+
+    #[test]
+    fn a_point_another_app_covers_is_found() {
+        let screens = [monitor(
+            r#"{"activeWorkspace":{"id":3,"name":"3"},"specialWorkspace":{"id":-99,"name":"special"}}"#,
+        )];
+        let target = client("1", 3, 0);
+        let other = |change: fn(&mut Client)| {
+            let mut other = client("2", 3, 1);
+            other.pid = 2;
+            change(&mut other);
+            other
+        };
+        let covered = |target: &Client, other: Client, raised| {
+            covers(&[target.clone(), other], &screens, 1, (50, 50), raised)
+                .unwrap()
+                .is_some()
+        };
+        assert!(!covered(&target, other(|_| {}), false));
+        assert!(covered(&target, other(|o| o.floating = true), false));
+        assert!(!covered(&target, other(|o| o.floating = true), true));
+        assert!(covered(&target, other(|o| o.pinned = true), true));
+        assert!(covered(&target, other(|o| o.workspace.id = -99), true));
+        assert!(!covered(
+            &target,
+            other(|o| {
+                o.floating = true;
+                o.workspace.id = 4;
+            }),
+            false
+        ));
+        assert!(!covered(
+            &target,
+            other(|o| {
+                o.floating = true;
+                o.pid = 1;
+            }),
+            false
+        ));
+        let mut full = target.clone();
+        full.fullscreen = 2;
+        assert!(!covered(&full, other(|o| o.floating = true), false));
+        let away = client("1", 4, 0);
+        assert!(covers(&[away], &screens, 1, (50, 50), false).is_err());
     }
 
     #[test]

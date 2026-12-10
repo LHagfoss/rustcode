@@ -195,10 +195,14 @@ What the first slice built, and where it departs from the plan above:
   `ext-image-copy-capture-v1` with an `ext-foreign-toplevel-list-v1` source (the handle's
   identifier is the same `stableId`), via `wayland-client`'s pure Rust backend. No portal:
   `xdg-desktop-portal-hyprland` has ScreenCast but no RemoteDesktop, so the portal plan
-  above does not reach Hyprland. AT-SPI2 and ref actions are shared with X11; pointer and
-  keyboard input are refused until they land on `zwlr_virtual_pointer_v1` and
-  `zwp_virtual_keyboard_v1`.
-- **Not yet:** input on Hyprland; GNOME, KDE and other Wayland compositors; the agent
+  above does not reach Hyprland. AT-SPI2 and ref actions are shared with X11.
+- **Hyprland input (2026-12-10, #4629).** `hyprland_input.rs` sends it through
+  `zwlr_virtual_pointer_v1` and `zwp_virtual_keyboard_v1`, foreground only, after a focus
+  dispatch over IPC (in the Lua syntax, then the older one). The keyboard brings a US keymap
+  with any other characters on spare keys (`hyprland_keys.rs`). The pointer goes back after
+  the whole action, because focus that follows the mouse would send later keys elsewhere.
+  Compiled and unit tested in CI only; #5047 tracks the test on a real desktop.
+- **Not yet:** GNOME, KDE and other Wayland compositors; the agent
   cursor on Windows and Linux.
 
 ## Consequences
