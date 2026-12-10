@@ -1,0 +1,373 @@
+//! A drag with the real pointer, the same on every platform: press, move in
+//! steps so the app sees a drag rather than a jump, hover, and let go. A drag
+//! can be left hovering, so an agent can look at a drop target while it is
+//! lit; it is then dropped or cancelled by a second request, or cancelled by
+//! itself after [`HELD_LIMIT`].
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
+
+/// How long a drag may hover before it is cancelled, so a button is never
+/// left pressed. Shorter than the engine's idle limit for this worker.
+pub const HELD_LIMIT: Duration = Duration::from_secs(60);
+const PRESS_GAP: Duration = Duration::from_millis(120);
+const SETTLE: Duration = Duration::from_millis(80);
+const DEFAULT_STEPS: u32 = 24;
+const DEFAULT_MS: u64 = 400;
+const MAX_MS: u64 = 5_000;
+const MAX_HOLD_MS: u64 = 10_000;
+pub const BUSY: &str = "A drag is still held. Finish it with computer_drag_end first.";
+
+pub type Point = (f64, f64);
+
+/// One end of a drag: an element's ref, or pixels of a window's screenshot.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Place {
+    #[serde(default, rename = "ref")]
+    pub element: Option<String>,
+    #[serde(default)]
+    pub x: Option<f64>,
+    #[serde(default)]
+    pub y: Option<f64>,
+    #[serde(default)]
+    pub window_id: Option<u32>,
+    #[serde(default)]
+    pub pid: Option<i32>,
+}
+
+/// What the engine asks for.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DragRequest {
+    pub pid: i32,
+    #[serde(default)]
+    pub window_id: Option<u32>,
+    pub from: Place,
+    pub to: Place,
+    #[serde(default)]
+    pub steps: Option<u32>,
+    #[serde(default)]
+    pub duration_ms: Option<u64>,
+    #[serde(default)]
+    pub hold_ms: Option<u64>,
+    #[serde(default = "released")]
+    pub release: bool,
+    #[serde(default)]
+    pub modifiers: Vec<String>,
+}
+
+fn released() -> bool {
+    true
+}
+
+impl DragRequest {
+    /// The app the drag ends in.
+    pub fn target_pid(&self) -> i32 {
+        self.to.pid.unwrap_or(self.pid)
+    }
+
+    pub fn from_window(&self) -> Option<u32> {
+        self.from.window_id.or(self.window_id)
+    }
+
+    pub fn to_window(&self) -> Option<u32> {
+        self.to
+            .window_id
+            .or(self.window_id.filter(|_| self.target_pid() == self.pid))
+    }
+
+    /// The modifiers as a key combo ending in escape, the key that cancels a
+    /// drag, for the platform's own combo parser.
+    pub fn cancel_combo(&self) -> String {
+        let mut keys = self.modifiers.clone();
+        keys.push("escape".into());
+        keys.join("+")
+    }
+
+    pub fn plan(&self, from: Point, to: Point, window_id: Option<u32>) -> Plan {
+        let millis = self.duration_ms.unwrap_or(DEFAULT_MS).clamp(50, MAX_MS);
+        Plan {
+            from,
+            to,
+            steps: self.steps.unwrap_or(DEFAULT_STEPS).clamp(2, 200),
+            duration: Duration::from_millis(millis),
+            hold: Duration::from_millis(self.hold_ms.unwrap_or(0).min(MAX_HOLD_MS)),
+            release: self.release,
+            pid: self.target_pid(),
+            window_id: window_id.or_else(|| self.to_window()),
+        }
+    }
+}
+
+/// A drag in screen coordinates.
+pub struct Plan {
+    from: Point,
+    to: Point,
+    steps: u32,
+    duration: Duration,
+    hold: Duration,
+    release: bool,
+    pid: i32,
+    window_id: Option<u32>,
+}
+
+impl Plan {
+    fn points(&self) -> Vec<Point> {
+        (1..=self.steps)
+            .map(|step| {
+                let t = f64::from(step) / f64::from(self.steps);
+                (
+                    self.from.0 + (self.to.0 - self.from.0) * t,
+                    self.from.1 + (self.to.1 - self.from.1) * t,
+                )
+            })
+            .collect()
+    }
+
+    fn answer(&self, state: &str) -> Value {
+        let mut answer = json!({
+            "drag": state,
+            "how": "foreground",
+            "pid": self.pid,
+            "window_id": self.window_id,
+        });
+        if state == "held" {
+            answer["note"] = json!(format!(
+                "Hovering over the target. Call computer_drag_end to drop or cancel; after {} s it is cancelled.",
+                HELD_LIMIT.as_secs()
+            ));
+        }
+        answer
+    }
+}
+
+/// The real pointer and the keys held with it. Dropping it puts the user's
+/// pointer back.
+pub trait Mouse: Send {
+    fn move_to(&mut self, at: Point, pressed: bool) -> Result<(), String>;
+    fn button(&mut self, at: Point, down: bool) -> Result<(), String>;
+    fn modifiers(&mut self, down: bool) -> Result<(), String>;
+    fn escape(&mut self) -> Result<(), String>;
+}
+
+struct Held {
+    id: u64,
+    mouse: Box<dyn Mouse>,
+    plan: Plan,
+}
+
+static HELD: Mutex<Option<Held>> = Mutex::new(None);
+static NEXT: AtomicU64 = AtomicU64::new(1);
+
+fn held() -> MutexGuard<'static, Option<Held>> {
+    HELD.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Whether a drag hovers now, so no other input may be sent.
+pub fn is_held() -> bool {
+    held().is_some()
+}
+
+/// Run a drag, leaving it hovering when the plan does not release it.
+pub fn run(mut mouse: Box<dyn Mouse>, plan: Plan) -> Result<Value, String> {
+    let mut slot = held();
+    if slot.is_some() {
+        return Err(BUSY.into());
+    }
+    if let Err(error) = carry(mouse.as_mut(), &plan) {
+        let _ = let_go(mouse.as_mut(), &plan, false);
+        return Err(error);
+    }
+    if plan.release {
+        let_go(mouse.as_mut(), &plan, true)?;
+        return Ok(plan.answer("dropped"));
+    }
+    let answer = plan.answer("held");
+    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    *slot = Some(Held { id, mouse, plan });
+    drop(slot);
+    std::thread::spawn(move || {
+        std::thread::sleep(HELD_LIMIT);
+        let mut slot = held();
+        if slot.as_ref().is_some_and(|held| held.id == id)
+            && let Some(mut held) = slot.take()
+        {
+            let _ = let_go(held.mouse.as_mut(), &held.plan, false);
+        }
+    });
+    Ok(answer)
+}
+
+/// Drop or cancel the drag that hovers.
+pub fn end(drop_it: bool) -> Result<Value, String> {
+    let mut slot = held();
+    let mut held = slot.take().ok_or_else(|| {
+        format!(
+            "No drag is held; one left hovering is cancelled after {} s",
+            HELD_LIMIT.as_secs()
+        )
+    })?;
+    let_go(held.mouse.as_mut(), &held.plan, drop_it)?;
+    Ok(held
+        .plan
+        .answer(if drop_it { "dropped" } else { "cancelled" }))
+}
+
+/// Why a drag does not start: another app's window is over one of its ends,
+/// and would get the press or the drop instead of the app the user allowed.
+pub fn covered(end: &str, app: &str) -> String {
+    format!(
+        "A window of {app} covers the `{end}` point, so nothing was dragged. Both ends must be visible at once: move the windows side by side, take fresh screenshots and retry."
+    )
+}
+
+fn carry(mouse: &mut dyn Mouse, plan: &Plan) -> Result<(), String> {
+    mouse.move_to(plan.from, false)?;
+    std::thread::sleep(PRESS_GAP);
+    mouse.button(plan.from, true)?;
+    std::thread::sleep(PRESS_GAP);
+    let points = plan.points();
+    let gap = plan.duration / plan.steps;
+    for (index, point) in points.into_iter().enumerate() {
+        mouse.move_to(point, true)?;
+        if index == 0 {
+            mouse.modifiers(true)?;
+        }
+        std::thread::sleep(gap);
+    }
+    std::thread::sleep(SETTLE);
+    mouse.move_to(plan.to, true)?;
+    std::thread::sleep(SETTLE + plan.hold);
+    Ok(())
+}
+
+/// Release the button: at the target to drop, or back at the start after
+/// Escape to cancel, for the drags that do not listen to Escape. Modifiers
+/// outlast a drop, which reads them, but never join the Escape.
+fn let_go(mouse: &mut dyn Mouse, plan: &Plan, drop_it: bool) -> Result<(), String> {
+    if drop_it {
+        let released = mouse.button(plan.to, false);
+        std::thread::sleep(SETTLE);
+        return released.and(mouse.modifiers(false));
+    }
+    let lifted = mouse.modifiers(false);
+    let escaped = mouse.escape();
+    std::thread::sleep(SETTLE);
+    let moved = mouse.move_to(plan.from, true);
+    let released = mouse.button(plan.from, false);
+    lifted.and(escaped).and(moved).and(released)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    #[derive(Clone, Default)]
+    struct Log(Arc<Mutex<Vec<String>>>);
+
+    impl Log {
+        fn add(&self, entry: String) -> Result<(), String> {
+            self.0.lock().unwrap().push(entry);
+            Ok(())
+        }
+
+        fn entries(&self) -> Vec<String> {
+            self.0.lock().unwrap().clone()
+        }
+    }
+
+    impl Mouse for Log {
+        fn move_to(&mut self, at: Point, pressed: bool) -> Result<(), String> {
+            self.add(format!(
+                "{} {},{}",
+                if pressed { "drag" } else { "move" },
+                at.0,
+                at.1
+            ))
+        }
+        fn button(&mut self, at: Point, down: bool) -> Result<(), String> {
+            self.add(format!(
+                "{} {},{}",
+                if down { "down" } else { "up" },
+                at.0,
+                at.1
+            ))
+        }
+        fn modifiers(&mut self, down: bool) -> Result<(), String> {
+            self.add(format!("modifiers {down}"))
+        }
+        fn escape(&mut self) -> Result<(), String> {
+            self.add("escape".into())
+        }
+    }
+
+    fn request(fields: Value) -> DragRequest {
+        let mut body = json!({
+            "pid": 1, "window_id": 10, "from": {"x": 0, "y": 0}, "to": {"x": 10, "y": 20},
+            "steps": 2, "duration_ms": 50,
+        });
+        for (key, value) in fields.as_object().unwrap() {
+            body[key] = value.clone();
+        }
+        serde_json::from_value(body).unwrap()
+    }
+
+    fn start(log: &Log, request: &DragRequest) -> Result<Value, String> {
+        run(
+            Box::new(log.clone()),
+            request.plan((0.0, 0.0), (10.0, 20.0), None),
+        )
+    }
+
+    #[test]
+    fn a_drag_moves_in_steps_then_drops_or_hovers_until_ended() {
+        let log = Log::default();
+        let dropped = start(&log, &request(json!({}))).unwrap();
+        assert_eq!(dropped["drag"], "dropped");
+        assert_eq!(dropped["window_id"], 10);
+        assert_eq!(
+            log.entries(),
+            [
+                "move 0,0",
+                "down 0,0",
+                "drag 5,10",
+                "modifiers true",
+                "drag 10,20",
+                "drag 10,20",
+                "up 10,20",
+                "modifiers false"
+            ]
+        );
+
+        let log = Log::default();
+        let held = start(&log, &request(json!({"release": false}))).unwrap();
+        assert_eq!(held["drag"], "held");
+        assert!(is_held());
+        assert!(!log.entries().iter().any(|entry| entry.starts_with("up")));
+        let second = Log::default();
+        assert_eq!(start(&second, &request(json!({}))).unwrap_err(), BUSY);
+        assert!(second.entries().is_empty());
+        assert_eq!(end(false).unwrap()["drag"], "cancelled");
+        assert_eq!(
+            log.entries()[6..],
+            ["modifiers false", "escape", "drag 0,0", "up 0,0"]
+        );
+        assert!(end(true).unwrap_err().contains("No drag is held"));
+    }
+
+    #[test]
+    fn a_cross_app_drag_does_not_borrow_the_source_window() {
+        let across = request(json!({"to": {"pid": 2, "x": 1, "y": 1}}));
+        assert_eq!(across.target_pid(), 2);
+        assert_eq!(across.from_window(), Some(10));
+        assert_eq!(across.to_window(), None);
+        assert_eq!(request(json!({})).to_window(), Some(10));
+        assert_eq!(
+            request(json!({"modifiers": ["option"]})).cancel_combo(),
+            "option+escape"
+        );
+    }
+}

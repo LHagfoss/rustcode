@@ -8,7 +8,8 @@
 
 use super::ffi::{self, CGPoint, Cf};
 use super::skylight;
-use crate::computer_worker::keys::Combo;
+use crate::computer_worker::drag;
+use crate::computer_worker::keys::{self, Combo};
 use std::time::Duration;
 
 const LEFT_DOWN: u32 = 1;
@@ -16,6 +17,9 @@ const LEFT_UP: u32 = 2;
 const RIGHT_DOWN: u32 = 3;
 const RIGHT_UP: u32 = 4;
 const MOUSE_MOVED: u32 = 5;
+const LEFT_DRAGGED: u32 = 6;
+const DELTA_X: u32 = 4;
+const DELTA_Y: u32 = 5;
 const LEFT_BUTTON: u32 = 0;
 const RIGHT_BUTTON: u32 = 1;
 const GESTURE_PHASE: u32 = 0;
@@ -334,6 +338,96 @@ pub fn scroll(target: Target, point: CGPoint, dx: i32, dy: i32) -> Result<(), St
     // SAFETY: `event` is a live CGEvent.
     unsafe { ffi::CGEventSetLocation(event, point) };
     post(target, event, false)
+}
+
+/// The real pointer during a drag. The agent's own cursor lets events through
+/// until it is dropped, so it never takes the drag.
+pub struct DragMouse {
+    flags: u64,
+    held: u64,
+    last: Option<CGPoint>,
+    _pointer: PointerReturn,
+}
+
+/// Each modifier's flag and its key.
+const MODIFIER_KEYS: [(u64, u16); 4] = [
+    (keys::COMMAND, 55),
+    (keys::SHIFT, 56),
+    (keys::OPTION, 58),
+    (keys::CONTROL, 59),
+];
+const ESCAPE: Combo = Combo { code: 53, flags: 0 };
+
+impl DragMouse {
+    /// `flags` are the modifiers the drag is made with.
+    pub fn new(flags: u64) -> Self {
+        super::ui::set_acting(true);
+        Self {
+            flags,
+            held: 0,
+            last: None,
+            _pointer: PointerReturn::hold(Target::Foreground),
+        }
+    }
+
+    fn mouse(&mut self, kind: u32, (x, y): drag::Point) -> Result<(), String> {
+        let at = CGPoint { x, y };
+        let from = self.last.replace(at).unwrap_or(at);
+        let source = Source::new();
+        // SAFETY: creating an event has no preconditions; a null source is allowed.
+        let event = unsafe { ffi::CGEventCreateMouseEvent(source.get(), kind, at, LEFT_BUTTON) };
+        if event.is_null() {
+            return Err("Could not create the drag".into());
+        }
+        if kind != MOUSE_MOVED {
+            skylight::set_field(event, CLICK_STATE, 1);
+        }
+        skylight::set_field(event, DELTA_X, (at.x - from.x).round() as i64);
+        skylight::set_field(event, DELTA_Y, (at.y - from.y).round() as i64);
+        // SAFETY: `event` is a live CGEvent.
+        unsafe { ffi::CGEventSetFlags(event, self.held) };
+        post(Target::Foreground, event, false)
+    }
+}
+
+impl Drop for DragMouse {
+    fn drop(&mut self) {
+        super::ui::set_acting(false);
+    }
+}
+
+impl drag::Mouse for DragMouse {
+    fn move_to(&mut self, at: drag::Point, pressed: bool) -> Result<(), String> {
+        self.mouse(if pressed { LEFT_DRAGGED } else { MOUSE_MOVED }, at)
+    }
+
+    fn button(&mut self, at: drag::Point, down: bool) -> Result<(), String> {
+        self.mouse(if down { LEFT_DOWN } else { LEFT_UP }, at)
+    }
+
+    fn modifiers(&mut self, down: bool) -> Result<(), String> {
+        let changed = if down { self.flags } else { self.held };
+        self.held = if down { self.flags } else { 0 };
+        let source = Source::new();
+        for (flag, code) in MODIFIER_KEYS {
+            if changed & flag == 0 {
+                continue;
+            }
+            // SAFETY: as above.
+            let event = unsafe { ffi::CGEventCreateKeyboardEvent(source.get(), code, down) };
+            if event.is_null() {
+                return Err("Could not create the modifier key".into());
+            }
+            // SAFETY: `event` is a live CGEvent.
+            unsafe { ffi::CGEventSetFlags(event, self.held) };
+            post(Target::Foreground, event, true)?;
+        }
+        Ok(())
+    }
+
+    fn escape(&mut self) -> Result<(), String> {
+        key(Target::Foreground, ESCAPE)
+    }
 }
 
 #[cfg(test)]

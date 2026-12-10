@@ -4,6 +4,7 @@
 //! scroll puts the pointer back where the user left it.
 
 use super::x11::{Display, display, x_error};
+use crate::computer_worker::drag;
 use std::time::Duration;
 use x11rb::CURRENT_TIME;
 use x11rb::connection::Connection;
@@ -396,6 +397,94 @@ pub fn type_text(text: &str) -> Result<(), String> {
         typist.tap(keysym(c))?;
     }
     Ok(())
+}
+
+/// The real pointer during a drag.
+pub struct DragMouse {
+    display: &'static Display,
+    modifiers: Vec<Keycode>,
+    escape: Keycode,
+    held: bool,
+    before: Option<(i16, i16)>,
+}
+
+impl DragMouse {
+    /// `cancel` is the drag's modifiers with the key that cancels it.
+    pub fn new(cancel: &Combo) -> Result<Self, String> {
+        let display = display()?;
+        let keymap = Keymap::load(display)?;
+        let code = |sym: Keysym| {
+            keymap
+                .find(sym)
+                .map(|(code, _)| code)
+                .ok_or("The keyboard map lacks a key this drag needs")
+        };
+        Ok(Self {
+            display,
+            modifiers: cancel
+                .modifiers
+                .iter()
+                .map(|&sym| code(sym))
+                .collect::<Result<_, _>>()?,
+            escape: code(cancel.key)?,
+            held: false,
+            before: pointer(display),
+        })
+    }
+
+    fn mouse(&self, kind: u8, button: u8, at: drag::Point) -> Result<(), String> {
+        let (x, y) = (at.0.round() as i16, at.1.round() as i16);
+        fake(self.display, kind, button, x, y)?;
+        sync(self.display)
+    }
+}
+
+impl Drop for DragMouse {
+    fn drop(&mut self) {
+        if let Some((x, y)) = self.before {
+            pause(30);
+            let _ = fake(self.display, MOTION_NOTIFY_EVENT, 0, x, y);
+            let _ = sync(self.display);
+        }
+    }
+}
+
+impl drag::Mouse for DragMouse {
+    fn move_to(&mut self, at: drag::Point, _pressed: bool) -> Result<(), String> {
+        self.mouse(MOTION_NOTIFY_EVENT, 0, at)
+    }
+
+    fn button(&mut self, at: drag::Point, down: bool) -> Result<(), String> {
+        self.mouse(MOTION_NOTIFY_EVENT, 0, at)?;
+        let kind = if down {
+            BUTTON_PRESS_EVENT
+        } else {
+            BUTTON_RELEASE_EVENT
+        };
+        self.mouse(kind, 1, at)
+    }
+
+    fn modifiers(&mut self, down: bool) -> Result<(), String> {
+        if self.held == down {
+            return Ok(());
+        }
+        self.held = down;
+        let kind = if down {
+            KEY_PRESS_EVENT
+        } else {
+            KEY_RELEASE_EVENT
+        };
+        for &code in &self.modifiers {
+            fake(self.display, kind, code, 0, 0)?;
+        }
+        sync(self.display)
+    }
+
+    fn escape(&mut self) -> Result<(), String> {
+        fake(self.display, KEY_PRESS_EVENT, self.escape, 0, 0)?;
+        fake(self.display, KEY_RELEASE_EVENT, self.escape, 0, 0)?;
+        sync(self.display)
+    }
 }
 
 #[cfg(test)]

@@ -280,6 +280,12 @@ pub fn press() {
     MOVING.store(false, Ordering::SeqCst);
 }
 
+/// Keep the cursor's window from taking clicks and drags while the agent
+/// uses the real pointer.
+pub fn set_acting(acting: bool) {
+    MOVING.store(acting, Ordering::SeqCst);
+}
+
 fn motion_point(point: CGPoint) -> Point {
     Point {
         x: point.x,

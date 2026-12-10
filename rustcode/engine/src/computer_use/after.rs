@@ -1,4 +1,4 @@
-//! The window as it looks right after a click, typing, a key or a scroll,
+//! The window as it looks right after a click, typing, a key, a scroll or a drag,
 //! returned with the action, so the agent and the user see what it did
 //! without another `computer_screenshot` call.
 
@@ -26,11 +26,13 @@ const PIXEL_TOLERANCE: u8 = 24;
 const CHANGED_PIXELS_ALLOWED: usize = 2;
 
 /// The tools whose answer carries the window after the action.
-pub const ACTIONS: [&str; 4] = [
+pub const ACTIONS: [&str; 6] = [
     "computer_click",
     "computer_type",
     "computer_key",
     "computer_scroll",
+    "computer_drag",
+    "computer_drag_end",
 ];
 
 /// The longest side of the `after` capture: smaller than a
@@ -62,6 +64,13 @@ pub(super) async fn attach(op: &Op, result: &mut Value, cancel: &CancellationTok
         | Op::Scroll { pid, window_id, .. }
         | Op::Type { pid, window_id, .. }
         | Op::Key { pid, window_id, .. } => (*pid, *window_id),
+        Op::Drag(request) => (request.target_pid(), request.to_window()),
+        Op::DragEnd { .. } => {
+            let Some(pid) = result["pid"].as_i64().and_then(|pid| pid.try_into().ok()) else {
+                return;
+            };
+            (pid, None)
+        }
         _ => return,
     };
     if !result.is_object() {

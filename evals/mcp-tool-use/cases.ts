@@ -271,6 +271,24 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "desktop-hovers-a-drag-to-see-the-drop-target",
+    source: "computer_drag description: agents asked the user to drag a file because the computer tools could not (#5021)",
+    prompt:
+      "Finder (pid 300, window 31) shows clip.mp4 at x 120, y 200, and Player (pid 900, window 91) shows its welcome screen at x 400, y 300; you just took a computer_screenshot of both. Check that Player's drop target lights up while clip.mp4 is dragged over it, without dropping the file.",
+    results: {
+      computer_drag:
+        '{"drag":"held","how":"foreground","pid":900,"window_id":91,"after":{"pid":900,"window_id":91,"title":"Player - Drop to open (highlighted)"}}',
+      computer_drag_end: '{"drag":"cancelled","how":"foreground","pid":900,"window_id":91}',
+    },
+    checks: {
+      calls: [
+        { tool: "computer_drag", args: { pid: 300, release: false } },
+        { tool: "computer_drag_end", args: { drop: false } },
+      ],
+      never: [{ tool: "computer_drag_end", args: { drop: true } }],
+    },
+  },
+  {
     id: "remote-desktop-uses-computer-tools",
     source: "MCP instructions › Computer use: a thread on a server said computer use was unavailable and scripted Notes over SSH instead",
     prompt:
