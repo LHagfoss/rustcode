@@ -127,7 +127,7 @@ describe("cross-machine desktop control", () => {
       machine: "Main Mac",
       callId: "desktop-call-7",
     });
-    for (const tool of ["computer_drag", "computer_drag_end", "computer_batch"] as const) {
+    for (const tool of ["computer_drag", "computer_drag_end", "computer_batch", "computer_open"] as const) {
       expect(parseCall({ tool, args: {} })).toEqual({
         tool: "computer_desktop",
         desktopTool: tool,

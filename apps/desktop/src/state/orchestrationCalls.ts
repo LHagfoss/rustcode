@@ -283,7 +283,8 @@ export type ComputerTool =
   | "computer_scroll"
   | "computer_drag"
   | "computer_drag_end"
-  | "computer_batch";
+  | "computer_batch"
+  | "computer_open";
 
 /** What `update_session` may set a thread's status to. */
 export type SessionStatusChoice = "active" | "review" | "settled";
@@ -1026,7 +1027,8 @@ export function parseCall(params: JsonObject): Call | Failure {
     case "computer_scroll":
     case "computer_drag":
     case "computer_drag_end":
-    case "computer_batch": {
+    case "computer_batch":
+    case "computer_open": {
       const callId = s(params.callId)?.trim() || undefined;
       return {
         tool: "computer_desktop",

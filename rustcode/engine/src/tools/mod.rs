@@ -1492,6 +1492,7 @@ pub const TOOLS: &[Tool] = &[
     computer::COMPUTER_DRAG,
     computer::COMPUTER_DRAG_END,
     computer::COMPUTER_BATCH,
+    computer::COMPUTER_OPEN,
     simulator::SIMULATOR_DEVICES,
     simulator::SIMULATOR_SCREENSHOT,
     simulator::SIMULATOR_DESCRIBE,

@@ -513,7 +513,7 @@ export function verb(q: GrantAsk): string {
     case "exec":
       return `run a command on ${q.target}`;
     case "desktop":
-      return `control ${q.target} on this computer`;
+      return `${q.opens ? "open" : "control"} ${q.target} on this computer`;
   }
 }
 

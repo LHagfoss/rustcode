@@ -156,6 +156,7 @@ fn dispatch(op: Op) -> Result<Value, String> {
             drag_between(&request)
         }
         Op::DragEnd { drop } => drag::end(drop),
+        Op::Open(request) => super::open::run(&request),
     }
 }
 

@@ -1001,6 +1001,8 @@ export interface GrantAsk {
   standalone?: boolean;
   /** The paired machine a start or a message acts on, named on the card; absent for this computer. */
   machine?: string;
+  /** A desktop request to open a page or an app rather than control one. */
+  opens?: boolean;
   /** The remote machine asking to control this computer's desktop. */
   fromMachine?: string;
   /** Whether the target desktop app always asks on every action (password managers, System Settings). */

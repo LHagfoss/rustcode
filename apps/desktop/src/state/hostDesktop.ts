@@ -60,6 +60,7 @@ export async function runDesktopControl(
     );
   }
   const timeout = call.desktopTool === "computer_batch" ? DESKTOP_BATCH_TIMEOUT_MS : DESKTOP_CALL_TIMEOUT_MS;
+  const opens = call.desktopTool === "computer_open";
   const tracked = call.callId ? trackCall(call.callId, caller.id) : undefined;
   const callerMachine = callerHost ? machineOfHost(callerHost).name : undefined;
   const basePayload: JsonObject = {
@@ -93,7 +94,8 @@ export async function runDesktopControl(
           target: appName,
           detail: desktopApprovalDetail(call.desktopTool, call.args),
           onceOnly: sensitive,
-          sensitive,
+          sensitive: sensitive && !opens,
+          ...(opens ? { opens } : {}),
           ...(callerMachine ? { fromMachine: callerMachine } : {}),
         },
         tracked,
@@ -107,7 +109,7 @@ export async function runDesktopControl(
         return failureJson(
           failure(
             "denied",
-            `app_denied: the user did not allow controlling ${appName}. Ask them what to do instead.`,
+            `app_denied: the user did not allow ${opens ? "opening" : "controlling"} ${appName}. Ask them what to do instead.`,
           ),
         );
       }

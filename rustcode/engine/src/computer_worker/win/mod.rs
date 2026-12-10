@@ -162,6 +162,7 @@ pub fn handle(op: Op) -> Result<Value, String> {
         }
         Op::Drag(request) => drag_between(&request),
         Op::DragEnd { drop } => drag::end(drop),
+        Op::Open(request) => super::open::run(&request),
     }
 }
 
