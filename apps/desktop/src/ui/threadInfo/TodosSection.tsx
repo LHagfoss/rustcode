@@ -77,7 +77,7 @@ export function TodosSection({ info, folded, onToggle }: SectionProps) {
                         plan.filter((_, other) => other !== i),
                       )
                     }
-                    className="flex size-5 shrink-0 items-center justify-center rounded-md text-fg-muted opacity-0 hover:bg-fill hover:text-fg focus-visible:opacity-100 group-hover/todo:opacity-100"
+                    className="flex size-5 shrink-0 items-center justify-center rounded-full text-fg-muted opacity-0 hover:bg-fill hover:text-fg focus-visible:opacity-100 group-hover/todo:opacity-100"
                   >
                     <X size={12} />
                   </button>
