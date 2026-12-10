@@ -109,20 +109,33 @@ export function statusWord(status: RowStatus): string {
   return status.label;
 }
 
+/** A status's icon in its tone: in its label, or in the mark column of a row under its project's header. */
+export function RowStatusIcon({ status }: { status: RowStatus }) {
+  const Icon = statusIcon(status);
+  return (
+    <Icon
+      size={14}
+      className={cx("shrink-0", STATUS_TINT[status.kind], status.kind === "back" && "rc-wake-ring")}
+    />
+  );
+}
+
 /**
  * A row's status, in its time's place: an icon and a word in the state's tone, and the running
- * turn's clock. A row under another thread keeps the room for its title and shows the icon alone.
+ * turn's clock. A row under another thread keeps the room for its title and shows the icon alone,
+ * and one whose mark column already has the icon shows the word alone.
  */
 export function RowStatusLabel({
   status,
   startedAt,
   iconOnly,
+  wordOnly,
 }: {
   status: RowStatus;
   startedAt?: number;
   iconOnly?: boolean;
+  wordOnly?: boolean;
 }) {
-  const Icon = statusIcon(status);
   const word = statusWord(status);
   return (
     <span
@@ -131,7 +144,7 @@ export function RowStatusLabel({
         STATUS_TINT[status.kind],
       )}
     >
-      <Icon size={14} className={cx("shrink-0", status.kind === "back" && "rc-wake-ring")} />
+      {!wordOnly && <RowStatusIcon status={status} />}
       <span className={cx(iconOnly && "sr-only")}>{word}</span>
       {!iconOnly && status.kind === "working" && startedAt !== undefined && (
         <span aria-hidden>
@@ -207,8 +220,8 @@ const STATUS_SLOT =
  * A thread row's lines. The first is its title, then its marks (`end`: its delegates, its pull
  * request and its harness) and its status. A second one, when there is something to say on it,
  * holds where it runs and takes the marks along. A `card` and a `slim` row have their project's
- * mark in the mark column; a `folder` row leaves it to the header above, and an `outline` row steps
- * in under the thread that started it. Every title starts on the same edge.
+ * mark in the mark column; a `folder` row, whose header already has it, has its `lead` there
+ * instead, and an `outline` row steps in under the thread that started it. Every title starts on the same edge.
  */
 export function RowLayout({
   variant,
@@ -216,6 +229,7 @@ export function RowLayout({
   compact,
   project,
   dim,
+  lead,
   marks,
   title,
   status,
@@ -232,6 +246,8 @@ export function RowLayout({
   project: string;
   /** A row of a shelf: its project's mark is grey until hovered. */
   dim?: boolean;
+  /** What a `folder` row has in the mark column. */
+  lead?: ReactNode;
   /** Small marks before the title. */
   marks?: ReactNode;
   title: ReactNode;
@@ -260,6 +276,7 @@ export function RowLayout({
         )}
       >
         {(named || variant === "slim") && <ProjectMark name={project} size={14} radius="rounded-inline" />}
+        {variant === "folder" && lead}
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex h-5 min-w-0 items-center gap-1.5">
