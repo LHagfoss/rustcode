@@ -21,6 +21,16 @@ fn live_groups() -> &'static Mutex<HashSet<i32>> {
     GROUPS.get_or_init(Default::default)
 }
 
+/// The process ids of the harnesses this engine runs: each leads its own group.
+pub(crate) fn live_leaders() -> HashSet<u32> {
+    live_groups()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .iter()
+        .filter_map(|group| u32::try_from(*group).ok())
+        .collect()
+}
+
 pub(crate) struct HarnessProcess {
     child: Mutex<Option<Child>>,
     group: Option<i32>,
