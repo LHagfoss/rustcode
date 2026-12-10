@@ -12,6 +12,7 @@
 pub mod cursor_dismiss;
 pub mod cursor_image;
 pub mod cursor_motion;
+pub mod drag;
 #[cfg(unix)]
 pub mod hosted;
 pub mod keys;
@@ -167,6 +168,11 @@ pub enum Op {
         #[serde(default)]
         foreground: bool,
     },
+    Drag(drag::DragRequest),
+    /// Drop, or cancel, the drag left hovering.
+    DragEnd {
+        drop: bool,
+    },
 }
 
 impl Op {
@@ -178,8 +184,17 @@ impl Op {
             | Op::Type { foreground, .. }
             | Op::Key { foreground, .. }
             | Op::Scroll { foreground, .. } => *foreground,
+            Op::Drag(_) | Op::DragEnd { .. } => true,
             _ => false,
         }
+    }
+
+    /// Whether the action sends input, which a drag left hovering refuses.
+    fn sends_input(&self) -> bool {
+        matches!(
+            self,
+            Op::Click { .. } | Op::Type { .. } | Op::Key { .. } | Op::Scroll { .. } | Op::Drag(_)
+        )
     }
 }
 
@@ -268,6 +283,7 @@ pub fn run() -> ! {
 
 fn serve(handle: fn(Op) -> Result<Value, String>) -> ! {
     serve_lines(std::io::stdin().lock(), std::io::stdout(), handle);
+    let _ = drag::end(false);
     std::process::exit(0)
 }
 
@@ -279,6 +295,9 @@ fn serve_lines(input: impl BufRead, mut out: impl Write, handle: fn(Op) -> Resul
             continue;
         }
         let reply = match serde_json::from_str::<Request>(&line) {
+            Ok(request) if request.op.sends_input() && drag::is_held() => {
+                Reply::from(request.id, Err(drag::BUSY.into()))
+            }
             Ok(request) => Reply::from(request.id, handle(request.op)),
             Err(error) => {
                 let id = serde_json::from_str::<Value>(&line)

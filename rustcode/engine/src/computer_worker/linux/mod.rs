@@ -13,7 +13,7 @@ mod hyprland;
 mod input;
 mod x11;
 
-use super::{MAX_ELEMENTS, Op, side_limit};
+use super::{MAX_ELEMENTS, Op, drag, side_limit};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -230,7 +230,41 @@ pub fn handle(op: Op) -> Result<Value, String> {
             input::scroll(point, dx, dy)?;
             Ok(json!({"scrolled": {"dx": dx, "dy": dy}, "how": "foreground"}))
         }
+        Op::Drag(request) => drag_between(&request),
+        Op::DragEnd { drop } => drag::end(drop),
     }
+}
+
+fn drag_between(request: &drag::DragRequest) -> Result<Value, String> {
+    foreground_only(true)?;
+    let combo = input::parse(&request.cancel_combo())?;
+    let target_pid = request.target_pid();
+    let locate = |pid, place: &drag::Place, window| {
+        target_point(pid, place.element.as_deref(), window, place.x, place.y)
+    };
+    let (from, from_window) = locate(request.pid, &request.from, request.from_window())?;
+    let (to, to_window) = locate(target_pid, &request.to, request.to_window())?;
+    if to_window != from_window {
+        input::bring_to_front(to_window)?;
+    }
+    input::bring_to_front(from_window)?;
+    let listed = windows()?;
+    for (end, pid, point) in [("from", request.pid, from), ("to", target_pid, to)] {
+        let top = listed.iter().find(|window| holds(window.bounds, point));
+        if let Some(top) = top.filter(|top| top.pid != pid) {
+            return Err(drag::covered(end, &top.app));
+        }
+    }
+    let screen = |(x, y): (i32, i32)| (f64::from(x), f64::from(y));
+    drag::run(
+        Box::new(input::DragMouse::new(&combo)?),
+        request.plan(screen(from), screen(to), Some(to_window)),
+    )
+}
+
+fn holds(bounds: Rect, (x, y): (i32, i32)) -> bool {
+    (bounds.x..bounds.x + bounds.width).contains(&x)
+        && (bounds.y..bounds.y + bounds.height).contains(&y)
 }
 
 fn foreground_only(foreground: bool) -> Result<(), String> {

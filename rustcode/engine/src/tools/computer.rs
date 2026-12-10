@@ -148,6 +148,20 @@ desktop_tool!(
     ACTS,
     ToolSafety::Interactive
 );
+desktop_tool!(
+    COMPUTER_DRAG,
+    drag_schema,
+    "computer_drag",
+    ACTS,
+    ToolSafety::Interactive
+);
+desktop_tool!(
+    COMPUTER_DRAG_END,
+    drag_end_schema,
+    "computer_drag_end",
+    ACTS,
+    ToolSafety::Interactive
+);
 
 /// Run one `computer_*` call for a built-in turn: the same per-app approval
 /// card, grants, cap and record an external harness gets, asked through the

@@ -12,7 +12,7 @@ pub mod signature;
 mod skylight;
 mod ui;
 
-use super::{MAX_ELEMENTS, Op, keys, side_limit};
+use super::{MAX_ELEMENTS, Op, drag, keys, side_limit};
 use ffi::{CGPoint, CGRect};
 use objc2::msg_send;
 use objc2::rc::{Retained, autoreleasepool};
@@ -151,7 +151,45 @@ fn dispatch(op: Op) -> Result<Value, String> {
                 json!({"scrolled": {"dx": dx, "dy": dy}, "how": how(foreground), "window_id": window}),
             )
         }
+        Op::Drag(request) => {
+            needs_accessibility()?;
+            drag_between(&request)
+        }
+        Op::DragEnd { drop } => drag::end(drop),
     }
+}
+
+fn drag_between(request: &drag::DragRequest) -> Result<Value, String> {
+    let flags = keys::parse(&request.cancel_combo())?.flags;
+    let target_pid = request.target_pid();
+    if target_pid != request.pid {
+        input_target(target_pid, true)?;
+    }
+    input_target(request.pid, true)?;
+    let locate = |pid, place: &drag::Place, window| {
+        target_point(pid, place.element.as_deref(), window, place.x, place.y)
+    };
+    let (from, _) = locate(request.pid, &request.from, request.from_window())?;
+    let (to, window) = locate(target_pid, &request.to, request.to_window())?;
+    let listed = capture::windows();
+    for (end, pid, point) in [("from", request.pid, from), ("to", target_pid, to)] {
+        let top = listed
+            .iter()
+            .find(|window| window.is_listable() && holds(window.bounds, point));
+        if let Some(top) = top.filter(|top| top.pid != pid) {
+            return Err(drag::covered(end, &top.app));
+        }
+    }
+    ui::glide(from);
+    drag::run(
+        Box::new(input::DragMouse::new(flags)),
+        request.plan((from.x, from.y), (to.x, to.y), window),
+    )
+}
+
+fn holds(bounds: CGRect, point: CGPoint) -> bool {
+    (bounds.origin.x..bounds.origin.x + bounds.size.width).contains(&point.x)
+        && (bounds.origin.y..bounds.origin.y + bounds.size.height).contains(&point.y)
 }
 
 /// The longest wait for a raised app to become the frontmost one.

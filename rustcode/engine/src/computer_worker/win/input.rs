@@ -5,6 +5,7 @@
 //! the system's own input stream.
 
 use super::keys::{self, Combo};
+use crate::computer_worker::drag;
 use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, HWND, LPARAM, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
@@ -346,6 +347,82 @@ fn send(events: &[INPUT]) -> Result<(), String> {
         Ok(())
     } else {
         Err(ELEVATED.to_owned())
+    }
+}
+
+/// The real pointer during a drag.
+pub struct DragMouse {
+    cancel: Combo,
+    held: bool,
+    before: Option<POINT>,
+}
+
+impl DragMouse {
+    /// `cancel` is the drag's modifiers with the key that cancels it.
+    pub fn new(cancel: Combo) -> Self {
+        let mut before = POINT::default();
+        // SAFETY: `before` is a live POINT.
+        let known = unsafe { GetCursorPos(&mut before) }.is_ok();
+        Self {
+            cancel,
+            held: false,
+            before: known.then_some(before),
+        }
+    }
+}
+
+impl Drop for DragMouse {
+    fn drop(&mut self) {
+        if let Some(point) = self.before {
+            let _ = move_pointer(point);
+        }
+    }
+}
+
+impl drag::Mouse for DragMouse {
+    fn move_to(&mut self, at: drag::Point, _pressed: bool) -> Result<(), String> {
+        move_pointer(POINT {
+            x: at.0.round() as i32,
+            y: at.1.round() as i32,
+        })?;
+        send(&[mouse(MOUSEEVENTF_MOVE, 0)])
+    }
+
+    fn button(&mut self, at: drag::Point, down: bool) -> Result<(), String> {
+        self.move_to(at, true)?;
+        let event = if down {
+            MOUSEEVENTF_LEFTDOWN
+        } else {
+            MOUSEEVENTF_LEFTUP
+        };
+        send(&[mouse(event, 0)])
+    }
+
+    fn modifiers(&mut self, down: bool) -> Result<(), String> {
+        if self.held == down {
+            return Ok(());
+        }
+        self.held = down;
+        let flags = if down {
+            KEYBD_EVENT_FLAGS(0)
+        } else {
+            KEYEVENTF_KEYUP
+        };
+        let events: Vec<INPUT> = self
+            .cancel
+            .modifiers
+            .iter()
+            .map(|&key| keyboard(key, scan(key), flags))
+            .collect();
+        send(&events)
+    }
+
+    fn escape(&mut self) -> Result<(), String> {
+        let key = self.cancel.key;
+        send(&[
+            keyboard(key, scan(key), KEYBD_EVENT_FLAGS(0)),
+            keyboard(key, scan(key), KEYEVENTF_KEYUP),
+        ])
     }
 }
 

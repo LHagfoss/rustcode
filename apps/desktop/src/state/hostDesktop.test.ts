@@ -127,6 +127,9 @@ describe("cross-machine desktop control", () => {
       machine: "Main Mac",
       callId: "desktop-call-7",
     });
+    for (const tool of ["computer_drag", "computer_drag_end"]) {
+      expect(parseCall({ tool, args: {} })).toEqual({ tool: "computer_desktop", desktopTool: tool, args: {} });
+    }
   });
 
   test("desktopApprovalDetail redacts typed text and omits machine", () => {
