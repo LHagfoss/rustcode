@@ -89,7 +89,6 @@ import {
   selectThread,
   setPinned,
   setSectionOrder,
-  setSwitcher,
   settleThreads,
   startNewThread,
   statusOf,
@@ -115,10 +114,10 @@ import { useWaitingMap } from "../state/waiting";
 import { CustomSnooze } from "./CustomSnooze";
 import { Fold } from "./Fold";
 import { FOLDER_DROP_ATTR, overFolderDrop } from "./folderDropTarget";
-import { FolderPlus, PanelLeft, Search } from "./icons";
+import { FolderPlus, PanelLeft } from "./icons";
 import { NeedsYouRow } from "./NeedsYouRow";
 import { ProjectHeader } from "./ProjectHeader";
-import { Cluster, ClusterButton, cx, Pill, Skeleton, Tooltip } from "./primitives";
+import { ClusterButton, cx, Pill, Skeleton, Tooltip } from "./primitives";
 import { BranchRows, MAX_BRANCH_ROWS, SHELF_FIRST, SHELF_STEP, ShelfHeader, ShelfMore } from "./SidebarFolds";
 import { SidebarFooter } from "./SidebarFooter";
 import { ROW_HEIGHT } from "./SidebarRowLayout";
@@ -181,7 +180,6 @@ const NO_PICKS: ReadonlySet<string> = new Set();
 
 export function Sidebar() {
   const mac = appPlatform() === "mac";
-  const TitlebarControls = mac ? Cluster : "div";
   const listedSessions = useApp((s) => s.sessions);
   // A scheduled job's run lives in the Scheduled Jobs view, never in the thread list.
   const jobRuns = useLoopThreads((s) => s.runs);
@@ -1123,25 +1121,19 @@ export function Sidebar() {
             Drop folders to add them as projects
           </div>
         )}
-        {/* macOS groups the controls after its lights; other platforms leave a drag gap. */}
+        {/* macOS puts the control after its lights; other platforms leave a drag gap. */}
         <TitlebarRow className="mt-2 pr-3">
-          <TitlebarControls className={mac ? "ml-auto shrink-0" : "contents"}>
+          <div className={mac ? "ml-auto shrink-0" : "contents"}>
             <ClusterButton
+              size="lg"
               label={hidden ? "Pin sidebar open" : "Hide sidebar"}
               tooltip={`${hidden ? "Pin sidebar open" : "Hide sidebar"} (${toggleKey})`}
               onClick={toggleSidebar}
             >
-              <PanelLeft size={14} />
+              <PanelLeft size={18} />
             </ClusterButton>
             {!mac && <div data-tauri-drag-region className="min-w-0 flex-1 self-stretch" />}
-            <ClusterButton
-              label="Search threads"
-              tooltip="Search threads (⌘K)"
-              onClick={() => setSwitcher(true)}
-            >
-              <Search size={14} />
-            </ClusterButton>
-          </TitlebarControls>
+          </div>
         </TitlebarRow>
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div
