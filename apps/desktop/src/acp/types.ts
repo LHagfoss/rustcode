@@ -310,10 +310,9 @@ export interface SessionSummary {
    * why the parent exists: a record without one was always a delegate.
    */
   parent?: ThreadParent;
-  /**
-   * The scheduled job whose run started this thread (`_meta.rustcode.scheduledJob`): it lives in
-   * the Scheduled Jobs view, never in the thread list.
-   */
+  /** What a delegate last ran at on its machine (`_meta.rustcode.access`); no other thread has it. */
+  access?: "ask" | "edits" | "full";
+  /** The scheduled job that started it (`_meta.rustcode.scheduledJob`): never in the thread list. */
   scheduledJob?: string;
 }
 
@@ -373,6 +372,7 @@ export function parseSessionList(result: Json): { sessions: SessionSummary[]; ne
       shownOn: parseShownOn(rc?.shownOn),
       account: str(rc?.account),
       scheduledJob: str(rc?.scheduledJob),
+      access: rc?.access === "ask" || rc?.access === "edits" || rc?.access === "full" ? rc.access : undefined,
       parent: parentId || parentTitle ? { id: parentId, title: parentTitle, relationship } : undefined,
       id,
       cwd: str(e?.cwd) ?? "",

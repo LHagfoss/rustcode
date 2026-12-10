@@ -54,7 +54,7 @@ import {
   unheard,
   updateLink,
 } from "./orchestration";
-import { effectiveMode, type PermissionMode } from "./permissions";
+import { delegateMode, effectiveMode, type PermissionMode } from "./permissions";
 import {
   type AppState,
   connectionFor,
@@ -253,14 +253,17 @@ async function newThread(
 }
 
 /**
- * What a delegated thread runs at: the lower of its parent's access and the default access of the
- * project it starts in (Settings › Permissions), which is what a new thread there would get anyway.
- * The parent's own limit is the one that counts, so an Ask or Auto-edit parent never hands out Full
- * access. Applied at every depth, a grandchild can only be narrower still.
+ * What a delegated thread runs at (`delegateMode`): Full from a Full parent on the same machine, else
+ * the lower of its parent's access and the default access of the project it starts in (Settings ›
+ * Permissions). Never broader than the parent, at any depth. `host` is the machine it starts on.
  */
-export function childMode(caller: RuleThread, project: string): PermissionMode {
+export function childMode(caller: RuleThread, project: string, host = LOCAL_HOST): PermissionMode {
   const s = useApp.getState();
-  return effectiveMode(permissionModeOf(s, caller.id), defaultModeFor(s, project));
+  return delegateMode(
+    permissionModeOf(s, caller.id),
+    defaultModeFor(s, project),
+    splitThreadKey(caller.id).host === host,
+  );
 }
 
 /** `mode`, lowered to what the call asked for (a delegate preset's access, issue 3391); never raised. */

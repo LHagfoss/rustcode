@@ -1,5 +1,6 @@
-//! Engine-owned merges for hosted threads. Approval precedes the background job;
-//! the job outlives the tool call and delivers one outcome as a follow-up turn.
+//! Engine-owned merges for hosted threads. Approval (the card, or the caller's
+//! Full access) precedes the background job; the job outlives the tool call and
+//! delivers one outcome as a follow-up turn.
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -136,26 +137,21 @@ pub(super) async fn answer(
         Ok(target) => target,
         Err(refusal) => return refusal,
     };
-    let Some(asker) = asker else {
-        return error(
-            "unavailable",
-            "no permission channel is available to approve this merge; nothing was changed",
-        );
-    };
-    if !crate::manage::approved(
-        &asker,
-        caller,
-        &format!(
+    if !super::local_threads::caller_approves(caller, target) {
+        let Some(asker) = asker else {
+            return error(
+                "unavailable",
+                "no permission channel is available to approve this merge; nothing was changed",
+            );
+        };
+        let title = format!(
             "Squash-merge pull request #{} in {}",
             pull.number,
             path.display()
-        ),
-        args,
-        cancel,
-    )
-    .await
-    {
-        return error("not_allowed", "merge was not approved; nothing was changed");
+        );
+        if !crate::manage::approved(&asker, caller, &title, args, cancel).await {
+            return error("not_allowed", "merge was not approved; nothing was changed");
+        }
     }
     let number = pull.number;
     let wait = std::time::Duration::from_millis(
