@@ -136,7 +136,20 @@ pub(super) fn spawn_output_pump(pump: OutputPump) {
                             &thread_id,
                             &harness_id,
                             transcript.turn_is_compact_command(),
-                        );
+                        )
+                        .or_else(|| {
+                            let used = transcript
+                                .usage
+                                .as_ref()
+                                .and_then(|usage| usage.get("used")?.as_i64());
+                            (harness_id == "antigravity").then_some(())?;
+                            crate::harness::compaction::card_row(
+                                &update,
+                                &thread_id,
+                                &harness_id,
+                                used,
+                            )
+                        });
                         let forward =
                             harness_id != "claude-code" || compactions.normalize(&mut update);
                         if forward {

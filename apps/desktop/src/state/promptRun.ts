@@ -15,6 +15,7 @@ import { promptAccess } from "./accessSync";
 import { refreshAgents } from "./agentActions";
 import { uploadPromptImages } from "./attachmentTransfer";
 import {
+  autoCompactOffFor,
   autoCompactTurnEnded,
   beginAutoCompactIdle,
   cancelRequestedCompaction,
@@ -424,6 +425,7 @@ export async function runPrompt(
             }
           : {}),
         ...(options.autoCompact ? { autoCompact: true } : {}),
+        autoCompactOff: autoCompactOffFor(useApp.getState(), id),
         ...(dispatch ? { queuedPromptDeliveryId: dispatch.id } : {}),
       },
     };

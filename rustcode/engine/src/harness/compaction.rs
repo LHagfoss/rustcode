@@ -52,6 +52,48 @@ pub(crate) fn phase(meta: Option<&Meta>) -> Option<&str> {
     })
 }
 
+/// The data-store row for a compaction the adapter itself reports as a card,
+/// for a harness that sends no compaction of its own.
+pub(crate) fn card_row(
+    update: &SessionUpdate,
+    thread_id: &str,
+    harness: &str,
+    tokens_before: Option<i64>,
+) -> Option<crate::data_store::CompactionRow> {
+    let SessionUpdate::AgentMessageChunk(chunk) = update else {
+        return None;
+    };
+    let success = match phase(chunk.meta.as_ref())? {
+        "completed" => true,
+        "failed" => false,
+        _ => return None,
+    };
+    let error = match &chunk.content {
+        ContentBlock::Text(text) => text.text.strip_prefix("Context compaction failed: "),
+        _ => None,
+    };
+    Some(crate::data_store::CompactionRow {
+        thread_id: thread_id.to_owned(),
+        turn_id: None,
+        harness: Some(harness.to_owned()),
+        model: None,
+        at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+        duration_ms: None,
+        trigger: "manual".to_owned(),
+        mode: Some("harness_summary".to_owned()),
+        tokens_before,
+        tokens_after: None,
+        messages_before: None,
+        messages_after: None,
+        idle_secs_before: None,
+        count: None,
+        success,
+        error_kind: (!success).then(|| super::session::compaction_error_kind(error)),
+        external_id: None,
+        source: Some(harness.to_owned()),
+    })
+}
+
 pub(crate) fn air_metadata(meta: Option<&Meta>) -> Option<&Value> {
     meta?.get("jetbrains")?.pointer("/air/contextCompaction")
 }
@@ -157,6 +199,22 @@ mod tests {
 
     fn wire(update: SessionUpdate) -> Value {
         serde_json::to_value(update).unwrap()
+    }
+
+    #[test]
+    fn a_card_is_recorded_with_how_the_compaction_ended() {
+        let done = card_row(&completed_notice(), "t", "antigravity", Some(483_049)).unwrap();
+        assert!(done.success);
+        assert_eq!(done.tokens_before, Some(483_049));
+        let failed = failed_notice(Some("Individual quota reached."));
+        let failed = card_row(&failed, "t", "antigravity", None).unwrap();
+        assert!(!failed.success);
+        assert_eq!(
+            failed.error_kind.as_deref(),
+            Some("individual_quota_reached")
+        );
+        let started = compaction_progress_card(CompactionPhase::Started, "…".to_owned());
+        assert!(card_row(&started, "t", "antigravity", None).is_none());
     }
 
     #[test]

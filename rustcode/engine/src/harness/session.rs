@@ -20,7 +20,9 @@ mod turn_timing;
 mod usage;
 
 pub(crate) use adapter::{Adapter, list_models, offline_config_options};
-pub(crate) use helpers::{account_config_dir, prepend_text, prompt_text, recorded_prompt_text};
+pub(crate) use helpers::{
+    account_config_dir, compaction_error_kind, prepend_text, prompt_text, recorded_prompt_text,
+};
 #[cfg(test)]
 pub(crate) use reaper::{Eviction, eviction, reap_once};
 
@@ -141,6 +143,9 @@ pub(crate) struct StartOptions {
     /// Computed when the process is started and handed in here, so a test
     /// never reads the real home directory.
     pub skills_note: Option<String>,
+    /// The context size at which the harness compacts inside a turn
+    /// (`crate::harness::auto_compact`).
+    pub compact_at: Option<u64>,
 }
 
 /// What a harness's MCP servers were started from: the enabled servers as configured, and which
@@ -181,7 +186,7 @@ pub(crate) struct ExternalSession {
     /// tell that Settings › MCP changed since and restart it on the new list. `None` until a
     /// harness starts here (tests wire one in with `attach`).
     started_mcp: StdMutex<Option<McpFingerprint>>,
-    turn: Mutex<()>,
+    turn: Arc<Mutex<()>>,
     cancel: StdMutex<Option<Arc<Notify>>>,
     /// The client's id for the Stop that asked the running turn to end
     /// (`_rustcode/session/stop`), so the harness's answer to it is logged
@@ -247,7 +252,7 @@ impl ExternalSession {
             out,
             adapter: Mutex::new(None),
             started_mcp: StdMutex::new(None),
-            turn: Mutex::new(()),
+            turn: Arc::new(Mutex::new(())),
             cancel: StdMutex::new(None),
             stop_attempt: StdMutex::new(None),
             record,
@@ -318,6 +323,13 @@ impl ExternalSession {
             .full_access
             .lock()
             .unwrap_or_else(|error| error.into_inner()) = Some(full);
+    }
+
+    /// Record the thread's auto-compaction switch, as the client's prompt says.
+    pub(crate) fn set_auto_compact_off(&self, off: bool) {
+        if self.record().auto_compact_off != off {
+            self.save_record(|record| record.auto_compact_off = off);
+        }
     }
 
     pub(crate) fn record(&self) -> HarnessRecord {
@@ -553,6 +565,9 @@ impl ExternalSession {
             mcp: Vec::new(),
             thread_id: Some(self.id.clone()),
             skills_note,
+            compact_at: (self.persist && !record.auto_compact_off)
+                .then(|| super::auto_compact::threshold(&self.id))
+                .flatten(),
         })
     }
 

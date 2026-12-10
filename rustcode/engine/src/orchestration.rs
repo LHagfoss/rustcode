@@ -28,6 +28,7 @@ pub mod cli_bridge;
 mod data_scope;
 mod hub_receipts;
 pub mod local;
+pub(crate) mod local_compact;
 mod local_interrupt;
 mod local_merge;
 pub(crate) mod local_threads;
