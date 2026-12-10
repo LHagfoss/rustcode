@@ -9,7 +9,8 @@ import { isImeEvent } from "../lib/ime";
 import { readReport } from "../state/report";
 import { closeReport } from "../state/store";
 import { X } from "./icons";
-import { CopyButton, Markdown } from "./Markdown";
+import { CopyButton } from "./Markdown";
+import { ReplySegments } from "./ReplySegments";
 
 /** A Radix popover, menu or dialog is above the panel and takes Escape or the click first. */
 function somethingAbove(): boolean {
@@ -78,7 +79,7 @@ export function ReportPanel({ text }: { text: string }) {
             ))}
           </div>
         ) : (
-          <Markdown text={view.body || text} className="gap-1.5 text-callout" />
+          <ReplySegments text={view.body || text} className="gap-1.5 text-callout" />
         )}
       </div>
     </section>

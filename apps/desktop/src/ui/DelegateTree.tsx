@@ -30,8 +30,8 @@ import { isRunning, stripHarnessMarkup } from "../state/thread";
 import { AgentAvatar, AgentTip } from "./AgentViews";
 import { ChevronRight } from "./icons";
 import { ListTree, MessageSquareText } from "./iconsExtra";
-import { Markdown } from "./Markdown";
 import { cx, Tooltip } from "./primitives";
+import { ReplySegments } from "./ReplySegments";
 import { useEngineData } from "./settingsKit";
 
 /** What each delegate thread's own turns cost, from the same read Statistics uses. */
@@ -252,7 +252,7 @@ function DelegateRow({
       </div>
       {showAnswer && answer && (
         <div className="rc-expand mb-1 ml-8 max-h-48 overflow-y-auto rounded-lg bg-fill-subtle p-2">
-          <Markdown text={answer} className="text-callout" />
+          <ReplySegments text={answer} className="text-callout" />
         </div>
       )}
       {open && hasChildren && (

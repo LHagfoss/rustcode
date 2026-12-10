@@ -43,7 +43,7 @@ import { HarnessIcon } from "./HarnessIcon";
 import { Bot, Check, ChevronDown, ChevronRight, CircleX, Minus, PanelRight, X } from "./icons";
 import { cx, Skeleton, Spinner, Tooltip } from "./primitives";
 
-const Markdown = lazy(() => import("./Markdown").then((m) => ({ default: m.Markdown })));
+const ReplySegments = lazy(() => import("./ReplySegments").then((m) => ({ default: m.ReplySegments })));
 
 const EMPTY: SubagentInfo[] = [];
 const NO_STEPS: ToolItem[] = [];
@@ -597,7 +597,7 @@ export function SubagentRow({
               )}
             >
               <Suspense fallback={null}>
-                <Markdown text={output ?? ""} className="text-callout" />
+                <ReplySegments text={output ?? ""} className="text-callout" />
               </Suspense>
             </div>
           )}
