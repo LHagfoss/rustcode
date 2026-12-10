@@ -250,7 +250,8 @@ Client requests and notifications are restricted to these exact methods:
 
 - `initialize`
 - `_rustcode/session/status`, `_rustcode/session/snooze`, `_rustcode/session/title`,
-  `_rustcode/session/repair`, `_rustcode/session/pin`, `_rustcode/session/show` and
+  `_rustcode/session/repair`, `_rustcode/session/pin`, `_rustcode/session/todos`,
+  `_rustcode/session/show` and
   `_rustcode/session/queuedPromptReceipt` (Threads access: what the paired
   app prepares before a queued send and reads back after a dropped
   connection, [`docs/acp.md`](../acp.md) › Queued prompt delivery)

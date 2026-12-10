@@ -57,7 +57,7 @@ for its own threads, and each one takes the thread's `thread_id` (there is no
 
 | Tool | What it does for an outside agent |
 | --- | --- |
-| `thread_todos` | Read the named thread’s to-dos. With Manage access, pass the whole `todos` array to replace it on the built-in harness. |
+| `thread_todos` | Read the named thread’s to-dos. With Manage access, pass the whole `todos` array to replace it, `merge: true` to update some of them, or `remove` to delete some by id. |
 | `fan_out` | The same task on two to four harnesses, as standalone threads of yours. Nothing is linked or delivered back; use `wait_thread` or `read_thread` |
 | `interrupt_thread` | Stops the turn running on a thread, as its stop button does. `{ thread_id, interrupted, status }`; `interrupted` is false when no turn was running |
 | `merge_when_green` | Waits for the checks of the pull request on the thread's worktree branch and squash-merges it, as `scripts/pr-merge.sh` does. Requires `thread_id`; `number` is optional and checked against the thread's branch. The schema has no top-level `oneOf`, which OpenAI refuses in a tool's parameters |

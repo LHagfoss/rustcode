@@ -613,6 +613,7 @@ pub(crate) async fn load_session(
     session.set_client_display(info.display());
     super::mark_acp_session(&session_id);
     let mut updates = harness::transcript::replay(&history, Some(&cwd));
+    updates.extend(super::thread_todos::snapshot(&session_id));
     updates.extend(usage);
     if let Some(title) = title.filter(|title| !title.trim().is_empty()) {
         updates.push(SessionUpdate::SessionInfoUpdate(
@@ -672,7 +673,11 @@ pub(crate) async fn attach_open(
             let history = rustcode_core::History::from(session.recorded_history());
             async move { history }
         },
-        |history| harness::transcript::replay(history, Some(&cwd)),
+        |history| {
+            let mut updates = harness::transcript::replay(history, Some(&cwd));
+            updates.extend(super::thread_todos::snapshot(&session_id));
+            updates
+        },
     )
     .await?;
     let record = session.record();

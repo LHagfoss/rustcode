@@ -1378,14 +1378,11 @@ pub(super) async fn dispatch_request(
                 })
         }
         "_rustcode/session/pin" => {
-            let request: crate::threads::status::PinRequest = parse_params(params)?;
-
-            responder.respond_with_result(
-                crate::threads::status::set_pinned(&request.session_id, request.pinned)
-                    .map(|()| serde_json::json!({}))
-                    .map_err(|why| agent_client_protocol::Error::invalid_params().data(why)),
-            )
+            responder.respond_with_result(crate::threads::status::pin(parse_params(params)))
         }
+        "_rustcode/session/todos" => responder.respond_with_result(
+            crate::orchestration::thread_todos::set_from_app(parse_params(params)),
+        ),
         "_rustcode/session/show" => {
             responder.respond_with_result(crate::threads::visibility::show(parse_params(params)))
         }

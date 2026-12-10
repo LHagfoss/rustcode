@@ -558,6 +558,16 @@ pub(crate) struct PinRequest {
     pub pinned: bool,
 }
 
+/// Answers `_rustcode/session/pin`.
+pub(crate) fn pin(
+    request: Result<PinRequest, agent_client_protocol::Error>,
+) -> Result<serde_json::Value, agent_client_protocol::Error> {
+    let request = request?;
+    set_pinned(&request.session_id, request.pinned)
+        .map(|()| serde_json::json!({}))
+        .map_err(|why| agent_client_protocol::Error::invalid_params().data(why))
+}
+
 /// Whether a pull request watch of a thread says the thread is done: its
 /// pull request merged, and the thread runs in a worktree (whose branch the
 /// pull request carries).

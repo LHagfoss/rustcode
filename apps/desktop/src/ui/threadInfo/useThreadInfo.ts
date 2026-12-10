@@ -36,6 +36,7 @@ export function useThreadInfo() {
             loading: isLoading(t),
             title: t.title,
             plan: t.plan ?? NO_PLAN,
+            planClocks: t.planClocks,
           }
         : undefined;
     }),
@@ -111,6 +112,7 @@ export function useThreadInfo() {
     totals,
     usage: thread.usage,
     plan: thread.plan,
+    planClocks: thread.planClocks,
     pullsOn,
     delegates,
   };

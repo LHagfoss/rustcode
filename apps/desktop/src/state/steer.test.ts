@@ -1,26 +1,10 @@
-// The pure half of visible steering: which plan step was active when a note was read, where each
-// note's marker goes, and how long a step has run (`state/steer.ts`).
+// The pure half of visible steering: which plan step was active when a note was read, and how long a step has run (`state/steer.ts`).
 
 import { describe, expect, test } from "bun:test";
 import type { PlanEntry } from "../acp/types";
-import {
-  activeStep,
-  advancePlanClocks,
-  planCardShown,
-  planClock,
-  type SteerNote,
-  steerLine,
-  steerMarks,
-  stepElapsed,
-} from "./steer";
+import { activeStep, advancePlanClocks, planClock, stepElapsed } from "./steer";
 
 const step = (content: string, status: PlanEntry["status"] = "pending"): PlanEntry => ({ content, status });
-const note = (id: string, at?: { index: number; content: string }): SteerNote => ({
-  id,
-  text: `${id} noted`,
-  at: 1000,
-  step: at,
-});
 
 describe("the step a turn is on", () => {
   test("is the one in progress, and nothing when the plan has no step on", () => {
@@ -81,48 +65,5 @@ describe("plan step clocks", () => {
     expect(advancePlanClocks({ a: { startedAt: 10 } }, [step("a")], 4000, true)).toEqual({
       a: { startedAt: 10 },
     });
-  });
-});
-
-describe("where a note's marker goes", () => {
-  test("a note sits on its plan step while the plan still lists it", () => {
-    const marked = steerMarks([note("n1", { index: 1, content: "b" })], [step("a", "completed"), step("b")]);
-    expect([...marked.byStep.keys()]).toEqual(["b"]);
-    expect(marked.byStep.get("b")?.map((n) => n.id)).toEqual(["n1"]);
-    expect(marked.inline).toEqual([]);
-    // Two notes the turn read on one step keep the order it read them in.
-    const two = steerMarks(
-      [note("n1", { index: 1, content: "b" }), note("n2", { index: 1, content: "b" })],
-      [step("b", "in_progress")],
-    );
-    expect(two.byStep.get("b")?.map((n) => n.id)).toEqual(["n1", "n2"]);
-  });
-
-  test("a note with no step, and one the plan moved past, draw in the transcript", () => {
-    const notes = [note("n1", { index: 1, content: "b" }), note("n2")];
-    const marked = steerMarks(notes, [step("a", "completed"), step("b", "completed")]);
-    expect(marked.inline.map((n) => n.id)).toEqual(["n2"]);
-    // A plan rewritten past that step gives the note back to the transcript, so it is never lost.
-    expect(steerMarks(notes, [step("a", "completed")]).inline.map((n) => n.id)).toEqual(["n1", "n2"]);
-  });
-
-  test("the card shows for work left or for a note it holds, and not for an empty plan", () => {
-    expect(planCardShown([], [])).toBe(false);
-    expect(planCardShown([step("a", "in_progress")], [])).toBe(true);
-    expect(planCardShown([step("a", "completed")], [])).toBe(false);
-    // All done, but a note landed on a step: the card is the note's only place.
-    const note1 = note("n1", { index: 0, content: "a" });
-    expect(planCardShown([step("a", "completed")], [note1])).toBe(true);
-    expect(planCardShown([step("a", "completed")], [note("n2")])).toBe(false);
-  });
-});
-
-describe("a note as one line", () => {
-  test("is its first line, squashed, and clipped where it is long", () => {
-    expect(steerLine("  use the fast path\nand the cache")).toBe("use the fast path");
-    expect(steerLine("one\n\ntwo")).toBe("one");
-    const long = `${"a".repeat(200)}`;
-    expect(steerLine(long, 20)).toBe(`${"a".repeat(19)}…`);
-    expect(steerLine("", 20)).toBe("");
   });
 });

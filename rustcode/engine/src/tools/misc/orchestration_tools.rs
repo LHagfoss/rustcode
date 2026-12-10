@@ -1050,7 +1050,7 @@ pub const MANAGE_QUEUE: Tool = Tool {
 
 pub const THREAD_TODOS: Tool = Tool {
     name: crate::orchestration::THREAD_TODOS,
-    description: "Read a thread's to-dos. Omit thread_id for your own thread, or pass the target thread's id and its machine from list_machines if remote. Omit todos to read. Pass the entire ordered todos array to replace the list, or [] to clear it. Only the built-in RustCode harness supports replacements. External harnesses expose the latest plan they reported.",
+    description: "Read or change a thread's to-dos, which the user follows in Thread info. Omit thread_id for your own thread, or pass the target thread's id and its machine from list_machines if remote. With no todos and no remove it reads the list, with each to-do's id. todos alone replaces the whole ordered list, and [] clears it. merge: true with todos updates the ids you give and adds items without an id. remove drops ids. Keep your own list in your built-in checklist tool if you have one: what that tool reports next replaces statuses set here.",
     arguments: r#"{"session_id":"thread-id"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -1060,7 +1060,7 @@ pub const THREAD_TODOS: Tool = Tool {
             "properties": {
                 "session_id": {"type": "string", "description": "Thread id. Omit for the calling thread."},
                 "machine": {"type": "string", "description": "A paired machine's id or name."},
-                "todos": {"type": "array", "description": "The complete replacement list. Omit to read.", "items": {
+                "todos": {"type": "array", "description": "The complete replacement list, or with merge the items to update or add. Omit to read.", "items": {
                     "type": "object",
                     "properties": {
                         "id": {"type": "string"},
@@ -1069,9 +1069,10 @@ pub const THREAD_TODOS: Tool = Tool {
                         "priority": {"type": "string", "enum": crate::app::TODO_PRIORITIES},
                         "blocked_reason": {"type": "string"}
                     },
-                    "required": ["content"],
                     "additionalProperties": false
-                }}
+                }},
+                "merge": {"type": "boolean", "description": "Update the given ids and add items without an id; the rest stay."},
+                "remove": {"type": "array", "items": {"type": "string"}, "description": "Ids to delete. The rest stay."}
             },
             "additionalProperties": false
         })

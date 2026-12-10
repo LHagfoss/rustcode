@@ -127,6 +127,8 @@ and, only while blocked, a `blocked_reason` (#2640).
 - With `"merge": true`, a step naming a current id updates only the fields it
   gives, a step without an id is appended, and the rest stay as they were.
   Repeating the same update changes nothing.
+- `remove` lists ids to delete and means `merge`: the rest stay, and `todos`
+  may be left out. An unknown id is refused.
 - A call is refused whole, with nothing changed, for an unknown status or
   priority, an id given twice, a new step without content, a merge naming an
   id that does not exist, or a `blocked_reason` on a step that is not blocked.

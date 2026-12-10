@@ -1315,6 +1315,9 @@ export class MockEngine {
         thread.pinned = params.pinned;
         return {};
       }
+      case "_rustcode/session/todos":
+        this.thread(params.session_id);
+        return { todos: params.todos ?? [], writable: true };
       case "_rustcode/session/show": {
         const thread = this.thread(params.session_id);
         thread.shownOn = { ...thread.shownOn, [String(params.machine)]: params.shown === true };

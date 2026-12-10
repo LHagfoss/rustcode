@@ -746,7 +746,11 @@ impl AcpServer {
         // `/remote` in a terminal and Settings › Remote access here are one
         // switch.
         if !self.auto_sharing.swap(true, Ordering::AcqRel) {
-            thread_todos::watch(self.sessions.clone(), self.clients.clone());
+            thread_todos::watch(
+                self.sessions.clone(),
+                self.external.clone(),
+                self.clients.clone(),
+            );
             let autosharer = self.clone();
             tokio::spawn(async move {
                 let mut interval = tokio::time::interval(std::time::Duration::from_secs(2));

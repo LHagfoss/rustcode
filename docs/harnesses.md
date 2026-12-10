@@ -980,14 +980,21 @@ check succeeds. This integration does not use the Cursor SDK.
 
 ## Thread to-dos
 
-| Harness | Read from outside the agent | Replace from outside the agent |
+| Harness | Where the list comes from | Changes made outside the agent |
 | --- | --- | --- |
-| RustCode | The thread's saved to-dos | Yes. Replacements update the same list that `todo_write` edits. |
-| Codex | Latest recorded ACP plan from Codex's plan updates | Read-only. Codex owns the plan it updates with `update_plan`. |
-| Claude Code | Latest recorded ACP plan, if the adapter reports one | Read-only. Claude Code owns its `TodoWrite` list. |
-| Gemini CLI, OpenCode, Pi, and other ACP harnesses | Latest recorded ACP plan, if the adapter reports one | Read-only. ACP does not expose a plan replacement request for these harnesses. |
+| RustCode | The thread's saved to-dos | Update the same list that `todo_write` edits. |
+| Codex | The plan it keeps with `update_plan` | Saved with the thread. |
+| Claude Code | Its checklist tools (`TodoWrite` and the Task tools) | Saved with the thread. |
+| Gemini CLI, OpenCode, Pi, and other ACP harnesses | The ACP plan, if the adapter reports one | Saved with the thread. |
 
-An external harness that has reported no plan returns an empty list.
+An external harness that has reported no plan returns an empty list, and its
+agent can keep one with `thread_todos`. A change from outside shows in the app
+at once, but the harness keeps a list of its own: its next report replaces the
+steps and statuses, except that a step removed outside stays removed
+(`todos-removed.json`) until the harness drops it too.
+
+Every harness is told in its system prompt to keep to-dos for work of three or
+more steps and to finish, delete and clear them (`harness_instructions`).
 
 Claude Code hides its checklist tools (`TodoWrite` and the Task tools) from
 models it does not list by name, so RustCode starts it with

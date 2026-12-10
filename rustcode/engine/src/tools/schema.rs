@@ -156,8 +156,8 @@ pub(super) const AGENT_TOOL_SPECS: &[(&str, &str, &str)] = &[
     ),
     (
         "todo_write",
-        "Replace the persistent task plan with a list of steps, or with merge: true update the steps whose id you give (others stay).",
-        r#"{"todos": "list of steps: id (to keep or update one), content, status, priority, blocked_reason", "merge": "optional bool"}"#,
+        "Replace the persistent task plan with a list of steps, or with merge: true update the steps whose id you give (others stay). remove deletes steps by id; an empty todos list clears the plan.",
+        r#"{"todos": "list of steps: id (to keep or update one), content, status, priority, blocked_reason", "merge": "optional bool", "remove": "optional list of ids"}"#,
     ),
 ];
 
@@ -1670,7 +1670,7 @@ fn agent_tool_schema(name: &str) -> Value {
                 "status":{"type":"string","enum":["pending","in_progress","completed","blocked"]},
                 "priority":{"type":"string","enum":["high","medium","low"]},
                 "blocked_reason":{"type":"string"}
-            }}}, "merge":{"type":"boolean"}}, "required":["todos"]
+            }}}, "merge":{"type":"boolean"}, "remove":{"type":"array","items":{"type":"string"}}}
         }),
         _ => schema_from_arguments("{}"),
     }

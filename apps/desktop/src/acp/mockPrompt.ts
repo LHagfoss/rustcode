@@ -482,8 +482,8 @@ export async function runMockPrompt(params: JsonObject, host: MockPromptHost): P
       sessionUpdate: "plan",
       entries: MOCK_PLAN,
     });
-    // A prompt about a plan stops there, with the plan still open: the card at the foot of the
-    // transcript has something left to do and offers Implement.
+    // A prompt about a plan stops there, with the plan still open: Thread info's to-dos have
+    // something left to do and offer Implement.
     if (/\bplan\b/i.test(prompt)) {
       push({
         sessionUpdate: "agent_message_chunk",
@@ -495,7 +495,7 @@ export async function runMockPrompt(params: JsonObject, host: MockPromptHost): P
           { content: "Read the composer and the transcript", status: "completed", priority: "medium" },
           { content: "Move the approval to its tool row", status: "pending", priority: "high" },
           { content: "Keep a resolved question in the transcript", status: "pending", priority: "medium" },
-          { content: "Draw the plan card with Expand and Copy", status: "pending", priority: "medium" },
+          { content: "Draw the to-dos in Thread info", status: "pending", priority: "medium" },
           { content: "Persist drafts across restarts", status: "pending", priority: "low" },
           { content: "Write the design.md paragraphs", status: "pending", priority: "low" },
           { content: "Add a mock state for each of the three", status: "pending", priority: "low" },
