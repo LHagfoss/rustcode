@@ -511,8 +511,8 @@
 11 apps/desktop/src/ui/MachineSettingsPage.tsx
 28 apps/desktop/src/ui/MachinesPage.tsx
 15 apps/desktop/src/ui/MainHeader.tsx
-7 apps/desktop/src/ui/Markdown.test.ts
-49 apps/desktop/src/ui/Markdown.tsx
+5 apps/desktop/src/ui/Markdown.test.ts
+32 apps/desktop/src/ui/Markdown.tsx
 30 apps/desktop/src/ui/MarkdownMedia.tsx
 9 apps/desktop/src/ui/McpAppView.tsx
 2 apps/desktop/src/ui/MergeButton.test.tsx

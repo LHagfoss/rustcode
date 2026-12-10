@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./markdown.css" layer(components);
 /* Inter, bundled so it is the same face on every OS (Settings › Appearance › Font). */
 @import "@fontsource-variable/inter";
 
