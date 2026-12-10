@@ -14,6 +14,7 @@ import { deriveInbox } from "./inbox";
 import { badgeCount } from "./notify";
 import { emptyBook, type Link } from "./orchestration";
 import { projectEntry, relocateProjectEntries, updateProjectEntry } from "./projectBook";
+import { adoptedSetupDrafts, composerKey } from "./setupDrafts";
 import {
   type AppState,
   addHarnessAccount,
@@ -69,6 +70,7 @@ import {
   setDefaultHarness,
   setDefaultPermissionMode,
   setDraft,
+  setExtras,
   setNewThreadChoice,
   setOrchestration,
   setPanel,
@@ -2084,6 +2086,60 @@ describe("a message sent from the new-thread screen", () => {
     ]);
     expect(permissionModeOf(s, firstThread.id)).toBe("full");
     expect(permissionModeOf(s, selected)).toBe("edits");
+  });
+
+  test("a follow-up typed while the thread starts goes to that thread", async () => {
+    await ready();
+    const first = submit("one");
+    const setupId = useApp.getState().pendingSetup!.id;
+    const key = composerKey(undefined, useApp.getState().pendingSetup);
+    setDraft(key, "and then this");
+    setExtras(key, () => ({ ...emptyExtras, attachments: [picture] }));
+    expect(await first).toBe(true);
+    const s = useApp.getState();
+    expect(s.drafts[s.selectedId!]).toBe("and then this");
+    expect(s.extras[s.selectedId!]?.attachments).toHaveLength(1);
+    expect(s.drafts.new).toBeUndefined();
+    expect(s.drafts[setupId]).toBeUndefined();
+  });
+
+  test("leaving a starting thread keeps its follow-up out of the new-thread field", async () => {
+    await ready();
+    const first = submit("one");
+    setDraft(useApp.getState().pendingSetup!.id, "for the first");
+    startNewThread();
+    expect(composerKey(undefined, useApp.getState().pendingSetup)).toBe("new");
+    expect(await first).toBe(true);
+    const s = useApp.getState();
+    const id = Object.values(s.threads).find((t) =>
+      t.items.some((i) => i.kind === "user" && i.text === "one"),
+    )!.id;
+    expect(s.drafts[id]).toBe("for the first");
+    expect(s.drafts.new).toBeUndefined();
+  });
+
+  test("a follow-up survives a failed start and its retry", async () => {
+    await ready(refusesOnce());
+    const first = submit("one");
+    setDraft(useApp.getState().pendingSetup!.id, "two");
+    expect(await first).toBe(true);
+    switchNewThreadHarness("rustcode");
+    expect(await retryPendingSetup()).toBe(true);
+    expect(useApp.getState().drafts[useApp.getState().selectedId!]).toBe("two");
+  });
+
+  test("dismissing a failed start keeps the follow-up behind its message", async () => {
+    await ready(refusesOnce());
+    const first = submit("one");
+    setDraft(useApp.getState().pendingSetup!.id, "two");
+    expect(await first).toBe(true);
+    dismissPendingSetup();
+    expect(useApp.getState().drafts.new).toBe("one\n\ntwo");
+  });
+
+  test("a restart puts a starting thread's follow-up in the new-thread field", () => {
+    const books = adoptedSetupDrafts({ drafts: { "setup-3": "two", a: "reply" }, extras: {} });
+    expect(books.drafts).toEqual({ a: "reply", new: "two" });
   });
 
   test("a completed background start leaves a newer draft and worktree choice alone", async () => {

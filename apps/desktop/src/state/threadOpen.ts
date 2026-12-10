@@ -43,6 +43,7 @@ import { CLAUDE_CODE, markClaudePlansStarted, refreshPlanCache, refreshPlanUsage
 import { projectChoice } from "./projectBook";
 import { matchProject, projectAt, projectsOn } from "./projects";
 import { beginSetup, dismissSetup, type PendingSetup, setupFailed, setupSucceeded } from "./setup";
+import { movedDraft, NEW_DRAFT } from "./setupDrafts";
 import {
   type AppState,
   beginCreatingSession,
@@ -62,6 +63,7 @@ import {
   releaseAnnouncements,
   runPrompt,
   STORAGE,
+  saveDrafts,
   setConfigOption,
   setDraft,
   setExtras,
@@ -854,7 +856,9 @@ async function makeSession(options: NewSession, made: (id: string) => void): Pro
         ? viewingThread(st, id)
         : {}),
       ...finishedSetup(st, options.pendingId),
+      ...(options.pendingId ? movedDraft(st, options.pendingId, id) : {}),
     }));
+    saveDrafts();
   }
   return id;
 }
@@ -973,8 +977,10 @@ export async function createThread(
     return null;
   }
   // One update switches the screen and shows the message: nothing waits for the engine.
+  const replaced = get().pendingSetup?.id;
   set({
     pendingSetup: setup,
+    ...(replaced ? movedDraft(get(), replaced, setup.id) : {}),
     newThreadPermissionMode: null,
     newWorktree: { on: s.newWorktree.on, branch: "", edited: false },
   });
@@ -1072,7 +1078,8 @@ export async function retryPendingSetup(): Promise<boolean> {
     worktree: failed.worktree,
   });
   if (!setup) return false;
-  set({ pendingSetup: setup, newThreadPermissionMode: null });
+  set({ pendingSetup: setup, newThreadPermissionMode: null, ...movedDraft(s, failed.id, setup.id) });
+  saveDrafts();
   const id = await startSetup(setup, s);
   if (!id) return false;
   // Its bubble is already on screen, from the setup it keeps through the retry: it does not fly in.
@@ -1087,7 +1094,8 @@ export async function retryPendingSetup(): Promise<boolean> {
 export function dismissPendingSetup(id?: string) {
   const s = get();
   if (id && s.pendingSetup?.id !== id) {
-    set(finishedSetup(s, id));
+    set({ ...finishedSetup(s, id), ...movedDraft(s, id, NEW_DRAFT) });
+    saveDrafts();
     return;
   }
   const pending = s.pendingSetup;
@@ -1096,4 +1104,6 @@ export function dismissPendingSetup(id?: string) {
   if (pending.text.trim()) setDraft("new", pending.text);
   const extras = pending.extras;
   if (extras) setExtras("new", () => ({ ...extras, attachments: [...extras.attachments] }));
+  set((st) => movedDraft(st, pending.id, NEW_DRAFT));
+  saveDrafts();
 }
