@@ -34,7 +34,7 @@ pub const LIST_SESSIONS: Tool = Tool {
 
 pub const MESSAGE_SESSION: Tool = Tool {
     name: crate::orchestration::MESSAGE_SESSION,
-    description: "Message a thread in any project. The user is asked once below Full access. Idle starts a turn; busy queues. steer: true delivers mid-turn if supported, else queues; delivered says steered, queued or started. By default sends one-way. return_to: me returns a link_id for wait_session and wakes you on reply. Send the whole task and brief it fully, as start_session's description says.",
+    description: "Message a thread in any project. Asks once below Full access. Idle starts a turn; busy queues. steer: true delivers mid-turn if supported, else queues; delivered says steered, queued or started. By default sends one-way. return_to: me returns a link_id for wait_session and wakes you on reply. Send the whole task and brief it fully, as start_session's description says.",
     arguments: r#"{"session_id": "id from list_sessions", "message": "what to ask or do", "attachments": ["/abs/path/to/file"], "client_request_id": "retry key"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -113,7 +113,7 @@ pub const READ_SESSION: Tool = Tool {
 
 pub const START_SESSION: Tool = Tool {
     name: crate::orchestration::START_SESSION,
-    description: "Start a thread. For a request to start a new thread or an agent in a new thread, set standalone to true when supported, which creates a top-level thread. Omit standalone only for explicit delegation. A delegate gets its own worktree by default and returns link_id for wait_session. Give the full task, repo rules, acceptance criteria and timeouts. Explicit agent fields, including a named account, override the preset from list_harnesses. The user approves below Full access.",
+    description: "Start a thread. For a request to start a new thread or an agent in a new thread, set standalone to true when supported, which creates a top-level thread. Omit standalone only for explicit delegation. A delegate gets its own worktree by default and returns link_id for wait_session. Give the full task, repo rules, acceptance criteria and timeouts. Explicit agent fields, including a named account, override the preset from list_harnesses. Asks below Full access.",
     arguments: r#"{"prompt": "the task", "title": "short title", "harness": "codex", "client_request_id": "retry key"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -145,7 +145,7 @@ pub const START_SESSION: Tool = Tool {
 
 pub const FAN_OUT: Tool = Tool {
     name: crate::orchestration::FAN_OUT,
-    description: "Start the same full task on 2–4 harnesses in separate worktrees. Returns link IDs for wait_session, or session IDs for standalone threads. Specify agent settings, named accounts or presets from list_harnesses. Below Full access the user approves.",
+    description: "Start the same full task on 2–4 harnesses in separate worktrees. Returns link IDs for wait_session, or session IDs for standalone threads. Specify agent settings, named accounts or presets from list_harnesses. Asks below Full access.",
     arguments: r#"{"prompt": "the task", "harnesses": [{"harness": "codex"}, {"harness": "claude-code"}], "client_request_id": "retry key"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -275,7 +275,7 @@ pub const COMPACT_SESSION: Tool = Tool {
 
 pub const UPDATE_SESSION: Tool = Tool {
     name: crate::orchestration::UPDATE_SESSION,
-    description: "Rename, pin, mark unread (true) or read (false), snooze or change the status of a thread. Omit session_id for this thread; changing another asks the user first below Full access. Name this thread with your first tool call if you have not yet, with a short title of 6 words or fewer, even when it already has one; a title the user chose stays. Status: active (back in the list), review (needs a look), settled (done; what \"settle\" asks; the app closes it). snoozed_until: how long it leaves the list: 1h, evening, tomorrow, next_week or an ISO 8601 time; null brings it back.",
+    description: "Rename, pin, mark unread (true) or read (false), snooze or change the status of a thread. Omit session_id for this thread; changing another asks below Full access. Name this thread with your first tool call if you have not yet, with a short title of 6 words or fewer, even when it already has one; a title the user chose stays. Status: active (back in the list), review (needs a look), settled (done; what \"settle\" asks; the app closes it). snoozed_until: how long it leaves the list: 1h, evening, tomorrow, next_week or an ISO 8601 time; null brings it back.",
     arguments: r#"{"title": "Fix login", "pinned": true, "status": "settled"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -322,7 +322,7 @@ pub const INTERRUPT_SESSION: Tool = Tool {
 
 pub const CONFIGURE_SESSION: Tool = Tool {
     name: crate::orchestration::CONFIGURE_SESSION,
-    description: "Read a thread's harness, model, effort and access, or set its model and effort. Omit session_id for this thread. With neither model nor effort it only reads; changing another thread asks the user first below Full access. Models come from list_harnesses.",
+    description: "Read a thread's harness, model, effort and access, or set its model and effort. Omit session_id for this thread. With neither model nor effort it only reads; changing another asks below Full access. Models come from list_harnesses.",
     arguments: r#"{"session_id": "id from list_sessions", "effort": "high"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -388,7 +388,7 @@ pub const LIST_PENDING_REQUESTS: Tool = Tool {
 
 pub const ANSWER_REQUEST: Tool = Tool {
     name: crate::orchestration::ANSWER_REQUEST,
-    description: "Answer one approval or question a thread waits on, from list_pending_requests' session_id and request_id. An approval takes choice allow_once, allow_always or deny, exactly one of the scopes the request offers. A question takes answer, either free text or the id of one of its options, or choice deny for the Decline its card offers. Only a thread in this thread's own delegation tree can be answered, never this thread's own request; below Full access the user approves first.",
+    description: "Answer one approval or question a thread waits on, from list_pending_requests' session_id and request_id. An approval takes choice allow_once, allow_always or deny, exactly one of the scopes the request offers. A question takes answer, either free text or the id of one of its options, or choice deny for the Decline its card offers. Only a thread in this thread's own delegation tree can be answered, never this thread's own request; asks below Full access.",
     arguments: r#"{"session_id": "from list_pending_requests", "request_id": "from list_pending_requests", "choice": "allow_once"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -531,7 +531,7 @@ pub const THREAD_STATUS: Tool = Tool {
 
 pub const MERGE_WHEN_GREEN: Tool = Tool {
     name: crate::orchestration::MERGE_WHEN_GREEN,
-    description: "Squash-merge a PR and delete its branch after checks pass; below Full access the user approves first. Pass number for a PR in this thread's repository (any branch): returns at once and wakes this thread with the outcome; end the turn, do not poll. Or pass session_id for a delegate: waits up to timeout_ms (default/max 25 minutes). Advisory jobs do not block. Failing checks stop the merge and report their names. Returns merged, failing, closed, no_checks or pending.",
+    description: "Squash-merge a PR and delete its branch after checks pass; asks below Full access. Pass number for a PR in this thread's repository (any branch): returns at once and wakes this thread with the outcome; end the turn, do not poll. Or pass session_id for a delegate: waits up to timeout_ms (default/max 25 minutes). Advisory jobs do not block. Failing checks stop the merge and report their names. Returns merged, failing, closed, no_checks or pending.",
     arguments: r#"{"session_id": "the delegate whose PR should merge", "timeout_ms": 1500000}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -553,7 +553,7 @@ pub const MERGE_WHEN_GREEN: Tool = Tool {
 
 pub const CLEANUP_WORKTREE: Tool = Tool {
     name: crate::orchestration::CLEANUP_WORKTREE,
-    description: "Remove a merged delegate's worktree and its branch, then settle the thread unless settle is false. It refuses a worktree on the base or default branch, dirty, holding ignored files that are not build output, or with commits (`git cherry`) neither on the base nor in the merged pull request; it names them. A renamed branch is accepted when its pull request merged. Only RustCode's worktrees are touched, never the main checkout. The user approves it below Full access.",
+    description: "Remove a merged delegate's worktree and its branch, then settle the thread unless settle is false. It refuses a worktree on the base or default branch, dirty, holding ignored files that are not build output, or with commits (`git cherry`) neither on the base nor in the merged pull request; it names them. A renamed branch is accepted when its pull request merged. Only RustCode's worktrees are touched, never the main checkout. Asks below Full access.",
     arguments: r#"{"session_id": "the merged delegate", "settle": true}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
