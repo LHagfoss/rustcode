@@ -487,8 +487,8 @@ Part of [docs/desktop.md](../desktop.md).
   `_rustcode/threads/search`) adds threads whose messages match, with the
   matching words under the title.
   The sidebar nests active delegates and delegates that failed under their
-  parent. Finished delegates stay accessible from search and the parent's
-  delegate history. Opening one shows its nested row while it is selected.
+  parent. Finished delegates are rows of the Settled shelf instead, and
+  nest again when they work again; what one started moves up to its parent.
   The parent's agent stack shows delegates still working or waiting on you.
   The title row carries Hide sidebar, clear of the traffic lights. The foot row
   holds Settings, Pull requests and Usage as icons, and Back while Settings is
