@@ -15,6 +15,7 @@ import {
 } from "react";
 import { modelName, type PermissionRequest, type PlanEntry } from "../acp/types";
 import { type Checkpoint, checkpointsByTurn } from "../acp/v2";
+import { followsEnd, type ScrollPlace } from "../lib/followEnd";
 import { observeSize } from "../lib/resize";
 import { flyInFromComposer, takesFlight } from "../lib/sendFlight";
 import { hasTimeline } from "../lib/trace";
@@ -334,6 +335,7 @@ export function Transcript({
   const scrollRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
+  const lastPlace = useRef<ScrollPlace>({ top: 0, end: 0 });
   const [showLatest, setShowLatest] = useSettledState(false);
   // A paired engine can keep running a prompt this window did not send.
   const remoteBusy = useApp((s) => threadIsRemote(thread.id) && engineBusy(statusOf(s, thread.id)));
@@ -815,7 +817,10 @@ export function Transcript({
   );
   const toBottom = useCallback(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTop = threadEnd(el);
+    if (!el) return;
+    const end = threadEnd(el);
+    el.scrollTop = end;
+    lastPlace.current = { top: el.scrollTop, end };
   }, [threadEnd]);
 
   // Opening a thread starts at its end.
@@ -926,10 +931,10 @@ export function Transcript({
     const el = scrollRef.current;
     if (!el) return;
     // Reading an earlier attempt is below the thread's end: the pill shows there too.
-    const end = threadEnd(el);
-    const atBottom = Math.abs(el.scrollTop - end) < 48;
-    pinned.current = atBottom;
-    setShowLatest(!atBottom);
+    const place = { top: el.scrollTop, end: threadEnd(el) };
+    pinned.current = followsEnd(pinned.current, lastPlace.current, place);
+    lastPlace.current = place;
+    setShowLatest(!pinned.current);
     // The turn being read: the last one whose first line is above 30% of the visible part.
     const reading = el.scrollTop + topInset + (el.clientHeight - bottomInset - topInset) * 0.3;
     const starts = virtualizer.measurementsCache;
