@@ -1790,8 +1790,8 @@
   background: linear-gradient(
     to bottom,
     transparent,
-    color-mix(in srgb, var(--rc-main-bg, var(--rc-bg)) 85%, transparent) 55%,
-    var(--rc-main-bg, var(--rc-bg))
+    color-mix(in srgb, var(--rc-main-bg, var(--rc-bg)) 85%, transparent) 77px,
+    var(--rc-main-bg, var(--rc-bg)) 140px
   );
 }
 .rc-chat-top-fade {

@@ -383,6 +383,8 @@ export interface AppState {
    * delegate's start). A thread without one follows its project's default, then the default.
    */
   permissionModes: Record<string, PermissionMode>;
+  /** Delegates whose access is the one their parent handed out, not one anybody chose for them. */
+  handedAccess: Record<string, true>;
   /** ...and the next thread's, when the pill is used before one exists. */
   newThreadPermissionMode: PermissionMode | null;
   /** Threads whose turn completed while you were elsewhere, by when: Done in the sidebar until opened. */
@@ -524,6 +526,7 @@ export const STORAGE = {
   snoozed: "rustcode.snoozed",
   permissionMode: "rustcode.permissionMode",
   permissionModes: "rustcode.permissionModes",
+  handedAccess: "rustcode.handedAccess",
   projectPermissionModes: "rustcode.projectPermissionModes",
   /** Set once the pins older builds wrote for every thread were thinned (`loadPermissionPins`). */
   permissionPinsThinned: "rustcode.permissionModes.thinned",

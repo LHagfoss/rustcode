@@ -18,11 +18,11 @@ import {
 } from "../state/delegateStatus";
 import { AGENT_WORD, type AgentState } from "../state/delegates";
 import { delegateStatusInputs, readDelegatePull, stopDelegate } from "../state/host";
-import { selectThread, useApp } from "../state/store";
+import { selectThread, setView, useApp } from "../state/store";
 import { liveRuns, loadWorkflowRuns, useThreadRuns } from "../state/workflows";
 import { AgentMarks } from "./AgentStack";
-import { ChevronDown, Layers, X } from "./icons";
-import { cx, Spinner, Tooltip } from "./primitives";
+import { ChevronDown, Layers, Rows3, X } from "./icons";
+import { cx, Pill, Spinner, Tooltip } from "./primitives";
 import { WorkflowStatusRow } from "./WorkflowRuns";
 
 const TINT: Record<AgentState, string> = {
@@ -170,7 +170,8 @@ function SingleDelegate({ row, stop }: { row: DelegateStatusRow; stop: (row: Del
  * reader in its own tint. Opened, it lists a row per delegate (state, idle time, account and model,
  * branch, pull request and checks) with Open and Stop, scrolled inside a bounded height; Escape folds
  * it again. Read off the app's own state every couple of seconds, and the pull requests every
- * half minute, so it moves without the thread being asked anything.
+ * half minute, so it moves without the thread being asked anything. A fan-out keeps the line once its
+ * threads finish, for the Compare at its end.
  */
 export function DelegateStatusPanel({ threadId }: { threadId: string }) {
   const [rows, setRows] = useState<DelegateStatusRow[]>([]);
@@ -211,8 +212,19 @@ export function DelegateStatusPanel({ threadId }: { threadId: string }) {
     const timer = setInterval(load, PULL_REFRESH_MS);
     return () => clearInterval(timer);
   }, [live, open]);
-  if (!live && !active.length) return null;
-  const only = rows.length === 1 ? rows[0] : undefined;
+  const fanOut = useApp((s) => s.links.fanOuts.findLast((f) => f.orchestrator === threadId)?.id);
+  if (!live && !active.length && !fanOut) return null;
+  const only = rows.length === 1 && !fanOut ? rows[0] : undefined;
+  const compare = fanOut && (
+    <Pill
+      size="sm"
+      quiet
+      className="mr-0.5 text-caption"
+      onClick={() => setView({ kind: "compare", fanOut })}
+    >
+      <Rows3 size={12} /> Compare
+    </Pill>
+  );
   const rowsId = `delegate-status-${threadId}`;
   return (
     <section
@@ -223,47 +235,50 @@ export function DelegateStatusPanel({ threadId }: { threadId: string }) {
         setFolded(true);
         header.current?.focus();
       }}
-      className="rc-glass-overlay relative flex flex-col gap-0.5 rounded-xl p-0.5 rc-in"
+      className="flex flex-col gap-0.5"
     >
       {active.map((run) => (
         <WorkflowStatusRow key={run.id} run={run} threadId={threadId} />
       ))}
       {live && only && <SingleDelegate row={only} stop={(r) => void stopDelegate(threadId, r.id)} />}
-      {live && !only && (
+      {(live || fanOut) && !only && (
         <>
-          <button
-            ref={header}
-            type="button"
-            aria-expanded={!folded}
-            aria-controls={folded ? undefined : rowsId}
-            onClick={() => setFolded(!folded)}
-            className="flex h-7 w-full min-w-0 items-center gap-1.5 rounded-lg px-2 text-left text-caption text-fg-muted hover:bg-fill-subtle active:bg-fill-strong"
-          >
-            <ChevronDown
-              size={12}
-              aria-hidden
-              className={cx(
-                "shrink-0 text-fg-faint transition-transform duration-200",
-                folded && "-rotate-90",
-              )}
-            />
-            <AgentMarks agents={panelMarks(rows)} size="sidebar" tone="surface" live={false} />
-            <span className="min-w-0 truncate">
-              {panelLabelParts(rows).map((part, i) => (
-                <span
-                  key={part.text}
-                  className={cx(
-                    part.state === "needs" && "text-warning",
-                    part.state === "failed" && "text-danger",
-                  )}
-                >
-                  {i > 0 && <span className="text-fg-faint"> · </span>}
-                  {part.text}
-                </span>
-              ))}
-            </span>
-            {rows.some((row) => row.state === "working") && <Spinner size={10} className="text-accent" />}
-          </button>
+          <div className="flex min-w-0 items-center gap-0.5">
+            <button
+              ref={header}
+              type="button"
+              aria-expanded={!folded}
+              aria-controls={folded ? undefined : rowsId}
+              onClick={() => setFolded(!folded)}
+              className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 text-left text-caption text-fg-muted hover:bg-fill-subtle active:bg-fill-strong"
+            >
+              <ChevronDown
+                size={12}
+                aria-hidden
+                className={cx(
+                  "shrink-0 text-fg-faint transition-transform duration-200",
+                  folded && "-rotate-90",
+                )}
+              />
+              {live && <AgentMarks agents={panelMarks(rows)} size="sidebar" tone="surface" live={false} />}
+              <span className="min-w-0 truncate">
+                {panelLabelParts(rows).map((part, i) => (
+                  <span
+                    key={part.text}
+                    className={cx(
+                      part.state === "needs" && "text-warning",
+                      part.state === "failed" && "text-danger",
+                    )}
+                  >
+                    {i > 0 && <span className="text-fg-faint"> · </span>}
+                    {part.text}
+                  </span>
+                ))}
+              </span>
+              {rows.some((row) => row.state === "working") && <Spinner size={10} className="text-accent" />}
+            </button>
+            {compare}
+          </div>
           {!folded && (
             <div id={rowsId} className="flex max-h-[min(240px,35vh)] flex-col gap-0.5 overflow-y-auto">
               {rows.map((row) => (

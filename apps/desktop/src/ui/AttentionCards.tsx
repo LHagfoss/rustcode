@@ -247,7 +247,7 @@ const RISK_TONE: Record<RiskAssessment["level"], { icon: string; badge: string }
 export function RiskBadge({ risk }: { risk: RiskAssessment }) {
   return (
     <span
-      className={cx("shrink-0 rounded-xs px-1.5 font-medium text-caption", RISK_TONE[risk.level].badge)}
+      className={cx("shrink-0 rounded-full px-2 font-medium text-caption", RISK_TONE[risk.level].badge)}
       title={risk.why}
     >
       {risk.label}
@@ -481,12 +481,24 @@ export function ApprovalNotice({
     keys && decline ? () => pick(options.indexOf(decline)) : undefined,
     keys && allow ? () => pick(options.indexOf(allow)) : undefined,
   );
+  const badges = (
+    <>
+      {plan === undefined && risk.level !== "safe" && <RiskBadge risk={risk} />}
+      {pending > 1 && (
+        <span className="shrink-0 text-caption text-fg-muted tabular">
+          {number}/{pending}
+        </span>
+      )}
+    </>
+  );
   return (
     <section
       aria-label="Approval needed"
       className={cx(
         "elevated flex flex-col rc-in",
-        expanded ? "gap-1.5 rounded-xl px-2 py-1.5" : "min-h-8 justify-center rounded-full px-2 py-0.5",
+        expanded || from
+          ? "gap-1.5 rounded-xl px-2 py-1.5"
+          : "min-h-8 justify-center rounded-full px-2 py-0.5",
         risk.level === "destructive" && "bg-danger/10",
       )}
     >
@@ -504,60 +516,53 @@ export function ApprovalNotice({
               />
             </Tooltip>
           )}
-          {from && (
-            <>
-              {onOpenFrom ? (
-                <Tooltip label={`Open ${from}`}>
-                  <button
-                    type="button"
-                    onClick={onOpenFrom}
-                    aria-label={`Open ${from}`}
-                    className="max-w-[140px] shrink-0 truncate rounded-full px-2 font-medium text-caption text-fg hover:bg-fill"
-                  >
-                    {from}
-                  </button>
-                </Tooltip>
-              ) : (
-                <span className="max-w-[140px] shrink-0 truncate font-medium text-caption text-fg">
-                  {from}
-                </span>
-              )}
-              <span aria-hidden className="shrink-0 text-caption text-fg-faint">
-                ·
+          <span className="flex min-w-0 flex-1 flex-col">
+            {from && (
+              <span className="flex min-w-0 items-center gap-1.5">
+                {onOpenFrom ? (
+                  <Tooltip label={`Open ${from}`}>
+                    <button
+                      type="button"
+                      onClick={onOpenFrom}
+                      aria-label={`Open ${from}`}
+                      className="min-w-0 truncate rounded-full px-1 text-caption text-fg-muted hover:text-fg hover:underline"
+                    >
+                      {from}
+                    </button>
+                  </Tooltip>
+                ) : (
+                  <span className="min-w-0 truncate px-1 text-caption text-fg-muted">{from}</span>
+                )}
+                {badges}
               </span>
-            </>
-          )}
-          {hasDetail ? (
-            <Tooltip label={fullText}>
-              <button
-                type="button"
-                aria-expanded={expanded}
-                aria-controls={expanded ? detailId : undefined}
-                onClick={() => setExpanded((v) => !v)}
-                className="flex min-w-0 flex-1 items-center gap-1 rounded-sm px-1 py-0.5 text-left font-medium text-callout text-fg hover:bg-fill-subtle"
-              >
-                <span className="min-w-0 truncate">{prompt}</span>
-                <ChevronDown
-                  size={12}
-                  aria-hidden
-                  className={cx(
-                    "shrink-0 text-fg-faint transition-transform duration-150",
-                    expanded && "rotate-180",
-                  )}
-                />
-              </button>
-            </Tooltip>
-          ) : (
-            <Tooltip label={fullText}>
-              <span className="min-w-0 flex-1 truncate font-medium text-callout text-fg">{prompt}</span>
-            </Tooltip>
-          )}
-          {plan === undefined && risk.level !== "safe" && <RiskBadge risk={risk} />}
-          {pending > 1 && (
-            <span className="shrink-0 text-caption text-fg-muted tabular">
-              {number}/{pending}
-            </span>
-          )}
+            )}
+            {hasDetail ? (
+              <Tooltip label={fullText}>
+                <button
+                  type="button"
+                  aria-expanded={expanded}
+                  aria-controls={expanded ? detailId : undefined}
+                  onClick={() => setExpanded((v) => !v)}
+                  className="flex max-w-full min-w-0 items-center gap-1 rounded-sm px-1 py-0.5 text-left font-medium text-callout text-fg hover:bg-fill-subtle"
+                >
+                  <span className="min-w-0 truncate">{prompt}</span>
+                  <ChevronDown
+                    size={12}
+                    aria-hidden
+                    className={cx(
+                      "shrink-0 text-fg-faint transition-transform duration-150",
+                      expanded && "rotate-180",
+                    )}
+                  />
+                </button>
+              </Tooltip>
+            ) : (
+              <Tooltip label={fullText}>
+                <span className="min-w-0 truncate px-1 font-medium text-callout text-fg">{prompt}</span>
+              </Tooltip>
+            )}
+          </span>
+          {!from && badges}
         </span>
         <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
           <ApprovalActions request={request} pending={pending} answers={answers} keys={keys} />

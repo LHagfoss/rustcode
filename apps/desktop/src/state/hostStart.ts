@@ -62,6 +62,7 @@ import {
   defaultModeFor,
   ensureHarnessModels,
   errorText,
+  handOutAccess,
   isKeptUnlisted,
   permissionModeOf,
   runPrompt,
@@ -237,16 +238,19 @@ async function newThread(
     parent?: string;
     /** What the new thread may do without asking (`childMode`), fixed before the user is asked. */
     access: PermissionMode;
+    /** The call itself asked for that access, so a later change of the parent's does not raise it. */
+    chosen: boolean;
   },
 ): Promise<string> {
   // The orchestrator names it when it gave a title, and the task itself does otherwise: a session
   // made without one takes the message it is sent as its title, and the sidebar then shows
   // "From thread “parent” (agent)…" for good.
   const title = childTitle(options.title, options.task);
-  const { access, ...rest } = options;
+  const { access, chosen, ...rest } = options;
   const id = await createThreadFor(project, harness, { ...rest, title });
   // Before its first turn, so nothing it does runs broader than the thread that started it.
-  setPermissionMode(id, access);
+  if (options.parent && !chosen) handOutAccess(id, access);
+  else setPermissionMode(id, access);
   // The orchestrator named it; without this the first message ("From thread …") would.
   if (hasShell()) await shellCall("thread_rename", { id, title }).catch(() => undefined);
   return id;
@@ -391,6 +395,7 @@ async function startNow(caller: RuleThread, call: StartCall): Promise<JsonObject
       title,
       task: call.prompt,
       access,
+      chosen: call.access !== undefined,
       parent: standalone ? undefined : caller.id,
       account,
     });
@@ -517,6 +522,7 @@ async function fanOutNow(caller: RuleThread, call: FanOutCall): Promise<JsonObje
         task: call.prompt,
         parent: standalone ? undefined : caller.id,
         access,
+        chosen: call.access !== undefined,
       });
       if (standalone) {
         deliverOwn(id, call.prompt);

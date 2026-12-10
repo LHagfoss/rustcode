@@ -474,7 +474,7 @@ export function approvalPrompt(request: PermissionRequest): string {
     return title ? `Plan: ${title}` : "Plan ready";
   }
   const command = commandOf(request);
-  if (command) return `Run ${command.split("\n")[0]!.trim()}`;
+  if (command) return `Run ${command.replace(/\s+/g, " ").trim()}`;
   return approvalSubject(request);
 }
 

@@ -153,6 +153,9 @@ export function applyStorageChange(key: string | null, newValue: string | null):
     case STORAGE.projectPermissionModes:
       patch = { projectPermissionModes: parseJson<Record<string, PermissionMode>>(newValue, {}) };
       break;
+    case STORAGE.handedAccess:
+      patch = { handedAccess: parseJson<Record<string, true>>(newValue, {}) };
+      break;
     case STORAGE.permissionModes:
       patch = { permissionModes: parseJson<Record<string, PermissionMode>>(newValue, {}) };
       break;

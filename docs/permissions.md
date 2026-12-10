@@ -24,7 +24,10 @@ report changes is asked for every call, as before.
 A delegate started without an `access` by a Full thread on the same machine
 runs at Full too, on every harness, whatever Default access is
 (`delegateMode` in `apps/desktop/src/state/permissions.ts`). An `access` in the
-call only lowers it. The level is pinned to the delegate, and the engine lists
+call only lowers it. Turning Full access on for the parent later raises the
+delegates it already started, except one whose call named an `access` or whose
+access the user chose (`handOutAccess` in `apps/desktop/src/state/approvals.ts`).
+Otherwise the level is pinned to the delegate, and the engine lists
 what a delegate last ran at (`_meta.rustcode.access`), so a follow-up, a restart
 or a window that did not start it keeps it. Work the engine does for a Full
 thread on itself or its own delegates, such as `merge_when_green`, asks nobody

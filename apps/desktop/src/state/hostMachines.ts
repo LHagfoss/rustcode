@@ -63,6 +63,7 @@ import {
   createSession,
   ensureHarnessModels,
   errorText,
+  handOutAccess,
   harnessesOn,
   loadMachineHarnesses,
   setPermissionMode,
@@ -1193,7 +1194,7 @@ export async function startOnMachine(
       parent: standalone ? undefined : caller.id,
     });
     // Before its first turn, so nothing it does runs broader than the thread that started it.
-    setPermissionMode(id, access);
+    (standalone || call.access ? setPermissionMode : handOutAccess)(id, access);
   } catch (error) {
     return failureJson(
       failure("failed", `the thread could not start on ${machine.name}: ${errorText(error)}`),
@@ -1319,7 +1320,7 @@ export async function fanOutOnMachine(
         title: threadTitle,
         parent: standalone ? undefined : caller.id,
       });
-      setPermissionMode(id, access);
+      (standalone || call.access ? setPermissionMode : handOutAccess)(id, access);
       if (standalone) {
         deliverOwn(id, call.prompt);
         out.push({
