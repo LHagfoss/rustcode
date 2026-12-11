@@ -16,6 +16,7 @@
 #   release assets and their SHA256SUMS instead of GitHub (docs/install.md).
 
 param(
+    [switch]$Yes,
     [switch]$NoApp,
     [switch]$NoCli,
     [switch]$WithHarness,
@@ -32,25 +33,135 @@ $InstallApp = -not ($NoApp -or $env:RUSTCODE_NO_APP -eq "1")
 $InstallHarness = $WithHarness -or ($env:RUSTCODE_WITH_HARNESS -eq "1")
 $Artifacts = $env:RUSTCODE_INSTALL_ARTIFACTS
 
-function Write-Info ($Message) {
-    Write-Host "==> " -ForegroundColor Cyan -NoNewline
-    Write-Host $Message
+function Write-Tone ($Prefix, $Message, $Color) {
+    if ((Test-Path Env:NO_COLOR) -or [Console]::IsOutputRedirected -or $env:TERM -eq 'dumb') {
+        Write-Host "$Prefix $Message"
+    } else {
+        Write-Host "$Prefix " -ForegroundColor $Color -NoNewline
+        Write-Host $Message
+    }
+}
+function Write-Info ($Message) { Write-Tone '==>' $Message Cyan }
+function Write-Success ($Message) { Write-Tone '[ok]' $Message Green }
+function Write-Warn ($Message) { Write-Tone 'Warning:' $Message Yellow }
+function Write-Err ($Message) { Write-Tone 'Error:' $Message Red; throw $Message }
+
+$Interactive = -not ($Yes -or (Test-Path Env:CI) -or $env:TERM -eq 'dumb')
+try {
+    $Interactive = $Interactive -and [Environment]::UserInteractive -and
+        -not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected
+    $OriginalCursorVisible = [Console]::CursorVisible
+} catch { $Interactive = $false }
+$Animate = $Interactive
+$InstalledSummary = @()
+
+function Test-VersionBefore ($Left, $Right) {
+    if (-not $Left -or -not $Right) { return $false }
+    $L = $Left -replace '^v', ''
+    $R = $Right -replace '^v', ''
+    if ($L -notmatch '^\d+\.\d+\.\d+' -or $R -notmatch '^\d+\.\d+\.\d+') { return $false }
+    $LV = [version]($L.Split('-')[0])
+    $RV = [version]($R.Split('-')[0])
+    return ($LV -lt $RV -or ($LV -eq $RV -and $L.Contains('-') -and -not $R.Contains('-')))
 }
 
-function Write-Success ($Message) {
-    Write-Host "==> " -ForegroundColor Green -NoNewline
-    Write-Host $Message
+function Read-Choice ($Title, $Choices, $Default = 0) {
+    Write-Host "`n$Title"
+    for ($I = 0; $I -lt $Choices.Count; $I++) { Write-Host "  $($I + 1). $($Choices[$I])" }
+    $Selected = $Default
+    $Changed = $false
+    try {
+        [Console]::CursorVisible = $false
+        while ($true) {
+            $Width = [Math]::Max(1, [Console]::WindowWidth - 4)
+            $Label = $Choices[$Selected]
+            if ($Label.Length -gt $Width) { $Label = $Label.Substring(0, $Width) }
+            Write-Host ("`r> " + $Label.PadRight($Width)) -NoNewline
+            $Key = [Console]::ReadKey($true)
+            if ($Key.KeyChar -eq 'q' -or ($Key.Key -eq 'C' -and ($Key.Modifiers -band [ConsoleModifiers]::Control))) {
+                throw [System.OperationCanceledException]::new('Cancelled; nothing installed.')
+            }
+            if ($Key.Key -eq 'UpArrow' -or $Key.KeyChar -eq 'k') {
+                $Selected = ($Selected + $Choices.Count - 1) % $Choices.Count; $Changed = $true
+            } elseif ($Key.Key -eq 'DownArrow' -or $Key.KeyChar -eq 'j') {
+                $Selected = ($Selected + 1) % $Choices.Count; $Changed = $true
+            } elseif ($Key.KeyChar -match '^[1-9]$' -and [int][string]$Key.KeyChar -le $Choices.Count) {
+                $Selected = [int][string]$Key.KeyChar - 1; $Changed = $true; break
+            } elseif ($Key.Key -eq 'Enter') { break }
+        }
+        Write-Host "`rSelected: $($Choices[$Selected])"
+        return [PSCustomObject]@{ Index = $Selected; Changed = $Changed }
+    } finally {
+        [Console]::CursorVisible = $OriginalCursorVisible
+    }
 }
 
-function Write-Warn ($Message) {
-    Write-Host "Warning: " -ForegroundColor Yellow -NoNewline
-    Write-Host $Message
+function Get-InstalledProgram ($Name) {
+    $Local = Join-Path $InstallDir "$Name.exe"
+    $Command = Get-Command "$Name.exe" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $Path = if (Test-Path -PathType Leaf $Local) { $Local } elseif ($Command) { $Command.Source } else { '' }
+    $DetectedVersion = ''
+    if ($Path) {
+        $Output = try { & $Path --version 2>$null } catch { '' }
+        if ("$Output" -match '(\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?)') { $DetectedVersion = $Matches[1] }
+    }
+    return [PSCustomObject]@{ Path = $Path; Version = $DetectedVersion }
 }
 
-function Write-Err ($Message) {
-    Write-Host "Error: " -ForegroundColor Red -NoNewline
-    Write-Host $Message
-    exit 1
+function Select-Installation {
+    if (-not $Interactive) { return }
+    $Rc = Get-InstalledProgram rc
+    $Harness = Get-InstalledProgram rustcode
+    $AppPath = Join-Path $env:LOCALAPPDATA 'RustCode\rustcode-desktop.exe'
+    $AppInstalled = Test-Path -PathType Leaf $AppPath
+    $AppVersion = if ($AppInstalled) { (Get-Item $AppPath).VersionInfo.ProductVersion } else { '' }
+    $Legacy = (Test-VersionBefore $Harness.Version '1.45.0') -or (Test-LegacyServerService)
+    $HarnessInstalled = $Harness.Path -and -not (Test-VersionBefore $Harness.Version '1.45.0')
+    $ReleaseVersion = if ($Version) { $Version } else { $LatestTag -replace '^v', '' }
+    if ($Artifacts -and -not $Version) {
+        $AppAsset = Get-ManifestNames | Where-Object { $_ -match '^RustCode-([0-9.]+(-[0-9A-Za-z.]+)?)-windows-x64-setup\.exe$' } | Select-Object -First 1
+        if ($AppAsset -and $AppAsset -match '^RustCode-(.+)-windows-x64-setup\.exe$') { $ReleaseVersion = $Matches[1] }
+    }
+    Write-Host "`nRustCode on this machine (release $ReleaseVersion)"
+    Write-Host "  App CLI rc: $($Rc.Version) $($Rc.Path)"
+    Write-Host "  Desktop: $AppVersion $(if ($AppInstalled) { $AppPath } else { 'not installed' })"
+    Write-Host "  Harness rustcode: $($Harness.Version) $($Harness.Path)"
+    if ($Legacy) { Write-Host '  Legacy app CLI/service detected; migrate it to rc.' }
+    Write-Host 'Use arrows or j/k, Enter; numbers select; q cancels.'
+    $Actions = @()
+    $Default = 0
+    if (-not $Rc.Path -or -not $AppInstalled -or -not $HarnessInstalled) { $Actions += 'Install' }
+    if ((Test-VersionBefore $Rc.Version $ReleaseVersion) -or (Test-VersionBefore $AppVersion $ReleaseVersion) -or
+        ($HarnessInstalled -and (Test-VersionBefore $Harness.Version $ReleaseVersion))) {
+        $Actions += 'Upgrade'; $Default = $Actions.Count - 1
+    }
+    if ($Legacy) { $Actions += 'Migrate'; $Default = $Actions.Count - 1 }
+    $Action = 'Install'
+    if (-not $Version) {
+        if (-not $Actions.Count) { Write-Info 'All products are up to date.'; $script:InstallCli = $false; $script:InstallApp = $false; $script:InstallHarness = $false; return }
+        $Choice = Read-Choice 'What would you like to do?' $Actions $Default
+        $Action = $Actions[$Choice.Index]
+    }
+    if (-not ($NoApp -or $NoCli -or $WithHarness -or (Test-Path Env:RUSTCODE_NO_APP) -or
+        (Test-Path Env:RUSTCODE_NO_CLI) -or (Test-Path Env:RUSTCODE_WITH_HARNESS))) {
+        $Default = 0
+        if ($Action -eq 'Upgrade') {
+            if ($HarnessInstalled) { $Default = if ($Rc.Path -or $AppInstalled) { 2 } else { 1 } }
+            Write-Host 'Upgrade defaults to installed components; select a number to add components.'
+        }
+        $Choice = Read-Choice 'Which product?' @('RustCode app (desktop app + rc, its CLI)',
+            'RustCode harness (rustcode, the standalone terminal agent)', 'Both') $Default
+        $script:InstallCli = $Choice.Index -ne 1
+        $script:InstallApp = $Choice.Index -ne 1
+        $script:InstallHarness = $Choice.Index -ne 0
+        if (-not $Choice.Changed -and $Action -in @('Upgrade', 'Migrate')) {
+            $script:InstallApp = $script:InstallApp -and $AppInstalled
+            if ($Action -eq 'Upgrade') {
+                $script:InstallCli = $script:InstallCli -and [bool]$Rc.Path
+                $script:InstallHarness = $script:InstallHarness -and $HarnessInstalled
+            }
+        }
+    }
 }
 
 if (-not $InstallCli -and -not $InstallApp -and -not $InstallHarness) {
@@ -116,7 +227,30 @@ function Get-Asset ($Name, $Destination) {
         if (-not (Test-Path -PathType Leaf $Source)) { throw "$Name is not in $Artifacts" }
         Copy-Item -Path $Source -Destination $Destination -Force
     } else {
-        Invoke-WebRequest -Uri "https://github.com/$Repo/releases/download/$LatestTag/$Name" -OutFile $Destination -UseBasicParsing
+        if (-not $Animate) {
+            Invoke-WebRequest -Uri "https://github.com/$Repo/releases/download/$LatestTag/$Name" -OutFile $Destination -UseBasicParsing
+            return
+        }
+        $Client = New-Object System.Net.WebClient
+        try {
+            $Task = $Client.DownloadFileTaskAsync([uri]"https://github.com/$Repo/releases/download/$LatestTag/$Name", $Destination)
+            $Frames = @('|', '/', '-', '\')
+            $Step = 0
+            [Console]::CursorVisible = $false
+            while (-not $Task.IsCompleted) {
+                $Width = [Math]::Max(1, [Console]::WindowWidth - 6)
+                $Label = "Downloading $Name"
+                if ($Label.Length -gt $Width) { $Label = $Label.Substring(0, $Width) }
+                Write-Host ("`r" + $Frames[$Step % 4] + ' ' + $Label) -NoNewline
+                $Step++
+                Start-Sleep -Milliseconds 80
+            }
+            $Task.GetAwaiter().GetResult()
+            Write-Host "`r[ok] Downloaded $Name"
+        } finally {
+            [Console]::CursorVisible = $OriginalCursorVisible
+            $Client.Dispose()
+        }
     }
 }
 
@@ -264,18 +398,27 @@ try {
         }
     }
 
+    Select-Installation
+    if ($InstallHarness -and $Version -and (Test-VersionBefore $Version '1.45.0')) {
+        Write-Err 'Releases before 1.45.0 have no standalone harness asset; choose a newer release.'
+    }
+
     if ($InstallCli) {
         $ManifestNames = @(Get-ManifestNames)
-        $SelectedCliAsset = if ($ManifestNames -ccontains $CliAssetName) { $CliAssetName } else { $HarnessAssetName }
+        $LegacyRelease = $Version -and (Test-VersionBefore $Version '1.45.0')
+        $SelectedCliAsset = if ($ManifestNames -ccontains $CliAssetName -or -not $LegacyRelease) { $CliAssetName } else { $HarnessAssetName }
         $ZipPath = Get-VerifiedAsset $SelectedCliAsset
 
         Write-Info "Extracting archive..."
         $CliDir = Join-Path $TempDir "cli"
         Expand-Archive -Path $ZipPath -DestinationPath $CliDir -Force
 
-        $ExeFile = Get-ChildItem -Path $CliDir -Filter "rc*.exe" -Recurse | Select-Object -First 1
+        $ExeFile = Get-ChildItem -Path $CliDir -Filter "rc.exe" -Recurse | Select-Object -First 1
         if (-not $ExeFile) {
-            $ExeFile = Get-ChildItem -Path $CliDir -Filter "rustcode*.exe" -Recurse | Select-Object -First 1
+            $ExeFile = Get-ChildItem -Path $CliDir -Filter "rc-windows-x86_64.exe" -Recurse | Select-Object -First 1
+        }
+        if (-not $ExeFile -and $SelectedCliAsset -eq $HarnessAssetName -and $LegacyRelease) {
+            $ExeFile = Get-ChildItem -Path $CliDir -Recurse | Where-Object { $_.Name -in @('rustcode.exe', 'rustcode-windows-x86_64.exe') } | Select-Object -First 1
         }
         if (-not $ExeFile) {
             Write-Err "Could not find rc.exe inside downloaded archive."
@@ -291,6 +434,7 @@ try {
 
         Write-Success "RustCode CLI $LatestTag successfully installed to $DestExe!"
         Add-InstallDirToPath
+        $InstalledSummary += "App CLI: $DestExe - run rc --help"
         Repair-ServerService $DestExe
     }
 
@@ -331,6 +475,7 @@ try {
 
             Write-Success "RustCode standalone harness $LatestTag successfully installed to $DestHarnessExe!"
             Add-InstallDirToPath
+            $InstalledSummary += "Harness: $DestHarnessExe - run rustcode"
         }
     }
 
@@ -352,19 +497,19 @@ try {
                 Write-Err "The RustCode app installer failed (exit code $($Setup.ExitCode))."
             }
             Write-Success "RustCode app installed. Open it from the Start menu."
+            $InstalledSummary += "Desktop: $AppDir - open RustCode from the Start menu"
         }
     }
 
-    if ($InstallCli -or $InstallHarness) {
-        Write-Host ""
-        if ($InstallCli) {
-            Write-Host "Run 'rc --help' to get started!" -ForegroundColor Cyan
-        }
-        if ($InstallHarness) {
-            Write-Host "Run 'rustcode' to start the standalone terminal harness!" -ForegroundColor Cyan
-        }
+    if ($InstalledSummary.Count) {
+        Write-Success 'Installation complete'
+        $InstalledSummary | ForEach-Object { Write-Host $_ }
     }
+} catch [System.OperationCanceledException] {
+    Write-Host $_.Exception.Message
+    exit 130
 } finally {
+    if ($Interactive) { [Console]::CursorVisible = $OriginalCursorVisible }
     if (Test-Path $TempDir) {
         Remove-Item -Path $TempDir -Recurse -Force -ErrorAction SilentlyContinue
     }

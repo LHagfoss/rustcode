@@ -4,10 +4,54 @@ The one-line installers and Homebrew are covered in the [README](../README.md#in
 This page covers supported platforms, building from source, the desktop app and
 updating.
 
-The installers put the `rc` CLI on your machine and, unless you
-pass `--no-app` (`-NoApp` on Windows), the RustCode desktop app as well: see
-[Native desktop app](#native-desktop-app). Pass `--with-harness` (`-WithHarness`
-on Windows) to also install the standalone `rustcode` TUI/harness binary.
+With a terminal attached, the installers show the versions and paths already
+on this machine, then ask what to do: **Install** a missing product,
+**Upgrade** an older installation, or **Migrate** the app CLI and background
+service from the pre-1.45.0 `rustcode` name to `rc`. Only applicable actions
+appear; migration takes priority, then upgrade. Unknown versions are shown
+without guessing whether they are older.
+
+The second prompt selects one of two separate products, or both:
+
+- **RustCode app (desktop app + rc, its CLI)**, the default. `rc` manages
+  RustCode's threads, projects and background service.
+- **RustCode harness (rustcode, the standalone terminal agent)**, also called
+  rustcode-cli. Harness-only installs neither `rc` nor the desktop app.
+- **Both**, the app, `rc` and the standalone harness.
+
+Use arrow keys or **j/k**, then **Enter**, or press an option's number to
+select it immediately. **q** or **Ctrl-C** cancels before installation.
+Upgrade defaults to components already installed, including CLI-only or
+harness-only installations. Accept the product default with Enter to keep
+that set; explicitly selecting a product with its number installs all of its
+components. Migration defaults to installing `rc` and repairing the service,
+without adding a missing desktop app. Homebrew-managed binaries are left to
+`brew upgrade lhagfoss/tap/rustcode` (app CLI) or
+`brew upgrade lhagfoss/tap/rustcode-cli` (harness).
+
+Prompts read from `/dev/tty` on macOS/Linux, so `curl … | bash` works.
+Without a usable terminal, with `CI` set (even empty), or with `TERM=dumb`,
+the installers use the existing unattended defaults: app + `rc`, with the
+harness only when requested. `--yes` (`-Yes` on Windows) also skips prompts.
+Product flags answer the product prompt; a supplied version answers the
+action prompt. Other flags, such as `--bin-dir`, still allow prompts.
+Set `NO_COLOR` to disable color. Nonterminal output uses plain lines;
+terminal progress stays compact and ends with installed paths and commands.
+
+Pass `--no-app` (`-NoApp` on Windows) to install only the app's CLI,
+`--no-cli` (`-NoCli`) for only the desktop app, or `--with-harness`
+(`-WithHarness`) to also install the standalone harness. These flags keep
+their existing meanings. To install only the harness unattended:
+
+```bash
+curl -fsSL https://rustcode.lhagfoss.com/install.sh | bash -s -- --yes --no-app --no-cli --with-harness
+```
+
+The website redirects both installer URLs to this repository's
+`scripts/install.sh` and `scripts/install.ps1` on `main`; no separate copy
+needs updating. The `rc-*` archive is always required for the app CLI from
+1.45.0 onward. Only an explicitly requested older release can use the legacy
+`rustcode-*` app CLI archive; those releases have no standalone harness.
 
 ## Supported platforms
 
@@ -20,8 +64,8 @@ targets, but those targets are not covered by release CI.
 
 ## From Source (Rust / Cargo)
 
-The `rc` CLI lives in `rustcode/cli` (`rustcode-cli`) and the
-standalone `rustcode` TUI/harness lives in `harness` (`rustcode-harness`); the
+The `rc` CLI lives in `rustcode/cli` and the
+standalone `rustcode` TUI/harness lives in `rustcode/tui`; the
 repository root is the engine library and has no binary target.
 
 ```bash
@@ -30,7 +74,7 @@ git clone https://github.com/lhagfoss/rustcode.git
 cd rustcode
 cargo install --path rustcode/cli
 # Optional standalone TUI/harness:
-cargo install --path harness
+cargo install --path rustcode/tui
 ```
 
 `cargo install` writes to `~/.cargo/bin`. If a prebuilt `rc` from
@@ -71,6 +115,7 @@ Options (`curl … | bash -s -- <options>` on macOS and Linux):
 
 | `install.sh` | `install.ps1` | Effect |
 | --- | --- | --- |
+| `--yes` | `-Yes` | skip prompts and preserve unattended defaults |
 | `--no-app` | `-NoApp` or `$env:RUSTCODE_NO_APP = "1"` | CLI only, as before |
 | `--no-cli` | `-NoCli` or `$env:RUSTCODE_NO_CLI = "1"` | app only |
 | `--with-harness` | `-WithHarness` or `$env:RUSTCODE_WITH_HARNESS = "1"` | also install the standalone `rustcode` TUI/harness binary |
@@ -97,13 +142,16 @@ of GitHub. On a Mac:
 ```bash
 cd apps/desktop && bun run bundle                      # release engine + RustCode.app
 mkdir -p /tmp/rc/art /tmp/rc/cli
-cp ../../target/release/rustcode /tmp/rc/cli/rustcode-macos-aarch64
-tar czf /tmp/rc/art/rustcode-macos-aarch64.tar.gz -C /tmp/rc/cli rustcode-macos-aarch64
+cp ../../target/release/rc /tmp/rc/cli/rc-macos-aarch64
+tar czf /tmp/rc/art/rc-macos-aarch64.tar.gz -C /tmp/rc/cli rc-macos-aarch64
 bun scripts/release-assets.ts /tmp/rc/art --sums       # app zip + SHA256SUMS
-RUSTCODE_INSTALL_ARTIFACTS=/tmp/rc/art bash ../../scripts/install.sh --bin-dir /tmp/rc/bin
+HOME=/tmp/rc/home RUSTCODE_INSTALL_ARTIFACTS=/tmp/rc/art bash ../../scripts/install.sh --yes --no-app --bin-dir /tmp/rc/bin
 ```
 
-`--bin-dir` keeps the test CLI away from the one you use; `--no-cli` skips it.
+Use a temporary `HOME` and `--bin-dir` for installer tests. The Linux suite
+(`python3 scripts/test-install-linux.py`) supplies isolated homes, verified
+local fixtures and a fake service manager, and drives the piped installer
+through a PTY. Never point a test installer at your real home or service.
 
 ### Updating the app
 
@@ -144,7 +192,7 @@ RUSTCODE_INSTALL_ARTIFACTS=/tmp/rc/art bash ../../scripts/install.sh --bin-dir /
   `~/.local/share/icons/hicolor/128x128/apps/rustcode.png`.
 - Linux `.deb`: `sudo apt remove rustcode` (the package name `dpkg -l | grep -i rustcode` shows).
 - Linux system-WebKitGTK: remove `~/.local/share/rustcode/desktop`, its
-  `rustcode` CLI symlink, and the menu entry and icon listed for AppImage above.
+  `rc` CLI symlink, and the menu entry and icon listed for AppImage above.
   A custom `XDG_DATA_HOME` replaces `~/.local/share`.
 
 ### Taking over from the SwiftUI app
@@ -185,7 +233,8 @@ Native installations update from GitHub Releases; Homebrew installations use Hom
 
 - **In CLI:** Run `rc --update` (or `rc --upgrade`)
 - **Inside standalone `rustcode` TUI:** Type `/update` (or accept the update modal on startup)
-- **Homebrew (macOS):** `brew upgrade rustcode`
+- **Homebrew (macOS), app CLI:** `brew upgrade lhagfoss/tap/rustcode`
+- **Homebrew (macOS), harness:** `brew upgrade lhagfoss/tap/rustcode-cli`
 - **Desktop app:** see [Updating the app](#updating-the-app)
 
 A machine can hold several copies, and the one first on `PATH` is what a shell
@@ -214,7 +263,7 @@ curl -fsSL https://rustcode.lhagfoss.com/install.sh | bash
 
 The installer verifies the downloaded archive with the release SHA256 manifest
 before replacing the existing binary. Homebrew installations should instead
-continue to use `brew upgrade rustcode`.
+continue to use `brew upgrade lhagfoss/tap/rustcode`.
 
 ### Arch Linux: system WebKitGTK
 
