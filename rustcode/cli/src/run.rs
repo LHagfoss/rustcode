@@ -476,8 +476,51 @@ fn run_pull_request_usage_command(
     Ok(())
 }
 
-/// `rc usage`: tokens per harness and model from the local data store.
-/// Disk usage is `storage usage`; this never prices requests.
+/// A usage row's cost as `rc usage` prints it: `≈` when any part of it is not
+/// a harness's own number, a dash when nothing is known.
+fn best_cost_label(row: &serde_json::Value) -> String {
+    let part = |key: &str| row.get(key).and_then(serde_json::Value::as_f64);
+    let Some(cost) = part("best_cost_usd") else {
+        return "—".to_owned();
+    };
+    let guessed = ["rebuilt_cost_usd", "estimated_cost_usd", "rough_cost_usd"]
+        .iter()
+        .any(|key| part(key).is_some_and(|usd| usd > 0.0));
+    format!("{}{}", if guessed { "≈" } else { "" }, dollars(cost))
+}
+
+fn dollars(cost: f64) -> String {
+    if cost > 0.0 && cost < 0.01 {
+        "<$0.01".to_owned()
+    } else {
+        format!("${cost:.2}")
+    }
+}
+
+/// Where a usage total's cost came from: `$4.00 reported · $2.00 estimated`.
+fn cost_parts(totals: &serde_json::Value) -> String {
+    let mut parts: Vec<String> = ["reported", "rebuilt", "estimated", "rough"]
+        .iter()
+        .filter_map(|source| {
+            let usd = totals.get(format!("{source}_cost_usd"))?.as_f64()?;
+            (usd > 0.0).then(|| format!("{} {source}", dollars(usd)))
+        })
+        .collect();
+    let unknown = totals
+        .get("turns_without_best_cost")
+        .and_then(serde_json::Value::as_i64)
+        .unwrap_or(0);
+    if unknown > 0 {
+        parts.push(format!(
+            "{unknown} turn{} unknown",
+            if unknown == 1 { "" } else { "s" }
+        ));
+    }
+    parts.join(" · ")
+}
+
+/// `rc usage`: tokens and cost per harness and model from the local data
+/// store. Disk usage is `storage usage`.
 fn run_usage_command(since: Option<&str>, json: bool) -> Result<(), String> {
     let since = match since {
         Some(value) => Some(rustcode::data_store::parse_since(value)?),
@@ -515,13 +558,6 @@ fn run_usage_command(since: Option<&str>, json: bool) -> Result<(), String> {
     };
     let maybe_count =
         |row: &serde_json::Value, key: &str| row.get(key).and_then(serde_json::Value::as_i64);
-    let maybe_cost =
-        |row: &serde_json::Value| row.get("cost_usd").and_then(serde_json::Value::as_f64);
-    let money = |cost: Option<f64>| match cost {
-        Some(cost) if cost > 0.0 && cost < 0.01 => "$<0.01".to_owned(),
-        Some(cost) => format!("${cost:.2}"),
-        None => "—".to_owned(),
-    };
     let tokens = |row: &serde_json::Value, key: &str| match maybe_count(row, key) {
         Some(count) => thousands(count),
         None => "—".to_owned(),
@@ -553,12 +589,7 @@ fn run_usage_command(since: Option<&str>, json: bool) -> Result<(), String> {
                     model.to_owned()
                 },
                 if has_tokens {
-                    tokens(row, "input_tokens")
-                } else {
-                    dash.clone()
-                },
-                if has_tokens {
-                    tokens(row, "output_tokens")
+                    tokens(row, "uncached_input_tokens")
                 } else {
                     dash.clone()
                 },
@@ -572,7 +603,12 @@ fn run_usage_command(since: Option<&str>, json: bool) -> Result<(), String> {
                 } else {
                     dash.clone()
                 },
-                money(maybe_cost(row)),
+                if has_tokens {
+                    tokens(row, "output_tokens")
+                } else {
+                    dash.clone()
+                },
+                best_cost_label(row),
                 thousands(count(row, "turns")),
                 thousands(count(row, "turns_without_tokens")),
             ]
@@ -590,18 +626,18 @@ fn run_usage_command(since: Option<&str>, json: bool) -> Result<(), String> {
             .collect();
         (!values.is_empty()).then(|| values.into_iter().sum::<i64>())
     };
-    let input = total("input_tokens");
+    let input = total("uncached_input_tokens");
     let output = total("output_tokens");
     let cached = total("cached_tokens");
     let cache_write = total("cache_write_tokens");
-    let cost: f64 = rows.iter().filter_map(maybe_cost).sum();
-    let any_cost = rows.iter().any(|row| maybe_cost(row).is_some());
+    let totals = answer.get("totals").cloned().unwrap_or_default();
+    let cost = best_cost_label(&totals);
+    let parts = cost_parts(&totals);
     let missing_column = |key: &str| -> i64 { rows.iter().map(|row| count(row, key)).sum() };
     let missing_input = missing_column("turns_without_input_tokens");
     let missing_output = missing_column("turns_without_output_tokens");
     let missing_cached = missing_column("turns_without_cached_tokens");
     let missing_cache_write = missing_column("turns_without_cache_write_tokens");
-    let missing_cost = missing_column("turns_without_cost");
     let total_cell = |value: Option<i64>, missing: i64| match value {
         Some(value) if missing > 0 && turns > 0 => format!("{}*", thousands(value)),
         Some(value) => thousands(value),
@@ -620,27 +656,20 @@ fn run_usage_command(since: Option<&str>, json: bool) -> Result<(), String> {
             String::new()
         }
     );
-    println!(
-        "Cost is reported by the harness, blank when it reports none; RustCode does not price requests.\n"
-    );
+    if parts.is_empty() {
+        println!("Cost {cost}\n");
+    } else {
+        println!("Cost {cost}: {parts}\n");
+    }
     let mut table_rows = table_body;
     table_rows.push(vec![
         "total".to_owned(),
         String::new(),
         total_cell(input, missing_input),
-        total_cell(output, missing_output),
         total_cell(cached, missing_cached),
         total_cell(cache_write, missing_cache_write),
-        if any_cost {
-            let total = money(Some(cost));
-            if missing_cost > 0 && turns > 0 {
-                format!("{total}†")
-            } else {
-                total
-            }
-        } else {
-            "—".to_owned()
-        },
+        total_cell(output, missing_output),
+        cost,
         thousands(turns),
         thousands(missing),
     ]);
@@ -648,10 +677,10 @@ fn run_usage_command(since: Option<&str>, json: bool) -> Result<(), String> {
         &[
             "harness",
             "model",
-            "input",
-            "output",
+            "fresh input",
             "cached",
             "cache write",
+            "output",
             "cost (USD)",
             "turns",
             "no in+out",
@@ -659,30 +688,19 @@ fn run_usage_command(since: Option<&str>, json: bool) -> Result<(), String> {
         &table_rows,
     );
     let partial: Vec<String> = [
-        (missing_input, "input"),
-        (missing_output, "output"),
+        (missing_input, "fresh input"),
         (missing_cached, "cached"),
         (missing_cache_write, "cache write"),
+        (missing_output, "output"),
     ]
     .into_iter()
     .filter(|(missing, _)| *missing > 0 && turns > 0)
     .map(|(missing, column)| format!("{column} {} of {turns}", turns - missing))
     .collect();
     if !partial.is_empty() {
-        print!(
-            "* reported on fewer than all turns: {}{}",
-            partial.join(", "),
-            if missing_cost > 0 && any_cost {
-                format!("; † cost {} of {turns}", turns - missing_cost)
-            } else {
-                String::new()
-            }
-        );
-        println!(".");
-    } else if missing_cost > 0 && any_cost {
         println!(
-            "† cost reported on {} of {turns} turns.",
-            turns - missing_cost
+            "* reported on fewer than all turns: {}.",
+            partial.join(", ")
         );
     }
     Ok(())

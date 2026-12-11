@@ -100,6 +100,14 @@ describe("by harness and model", () => {
     expect(usedTokens(groups[0]!.totals)).toBe(165);
   });
 
+  test("cached input some harnesses count as input is not counted as used", () => {
+    const [codex] = harnessTotals(
+      report([row({ input_tokens: 1_000, cached_tokens: 900, uncached_input_tokens: 100 })]).rows,
+    );
+    expect(codex!.totals).toMatchObject({ input: 1_000, fresh: 100, cached: 900 });
+    expect(usedTokens(codex!.totals)).toBe(110);
+  });
+
   test("Opus aliases share one row with both reported and estimated costs", () => {
     const groups = harnessTotals(
       report([
@@ -122,6 +130,25 @@ describe("by harness and model", () => {
     const groups = harnessTotals(report([row({ model: null })]).rows);
     expect(groups[0]!.models).toHaveLength(1);
     expect(groups[0]!.models[0]!.model).toBe("");
+  });
+});
+
+describe("a thread the engine put a cost on", () => {
+  test("keeps it when its turns ran on several models, which cannot be priced here", () => {
+    const answer = threadReport(
+      report([
+        row({
+          thread: "mixed",
+          model_harness: null,
+          best_cost_usd: 3,
+          estimated_cost_usd: 3,
+          turns_without_best_cost: 0,
+        }),
+      ]),
+      [session("mixed")],
+      [],
+    );
+    expect(answer.threads[0]!.cost).toEqual({ usd: 3, estimatedUsd: 3, unknownTurns: 0 });
   });
 });
 

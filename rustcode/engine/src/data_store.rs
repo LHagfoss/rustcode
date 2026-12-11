@@ -43,9 +43,12 @@ pub use links::*;
 mod receipts;
 pub mod run_usage;
 mod shared;
+mod single_statement;
 pub use receipts::*;
 pub use shared::Store;
+use single_statement::single_statement;
 mod activity;
+mod estimates;
 mod outcomes;
 pub mod pricing;
 mod telemetry;
@@ -369,6 +372,7 @@ pub fn usage_in(
 ) -> Result<Value, String> {
     let offset = crate::usage_days::clamp(utc_offset_minutes);
     let (key, group) = key_columns(offset, group_by);
+    let no_cache_write = "t.cache_write_tokens IS NULL AND t.harness IS NOT 'codex'";
     let mut sql = format!(
         "SELECT {key}, \
                 SUM(t.input_tokens) AS input_tokens, SUM(t.output_tokens) AS output_tokens, \
@@ -378,7 +382,7 @@ pub fn usage_in(
                 SUM(CASE WHEN t.input_tokens IS NULL AND t.output_tokens IS NULL THEN 1 ELSE 0 END) \
                     AS turns_without_tokens, \
                 SUM(CASE WHEN t.input_tokens IS NULL OR t.output_tokens IS NULL \
-                    OR t.cached_tokens IS NULL OR t.cache_write_tokens IS NULL THEN 1 ELSE 0 END) \
+                    OR t.cached_tokens IS NULL OR ({no_cache_write}) THEN 1 ELSE 0 END) \
                     AS turns_without_any_tokens, \
                 SUM(CASE WHEN t.input_tokens IS NULL THEN 1 ELSE 0 END) \
                     AS turns_without_input_tokens, \
@@ -386,10 +390,10 @@ pub fn usage_in(
                     AS turns_without_output_tokens, \
                 SUM(CASE WHEN t.cached_tokens IS NULL THEN 1 ELSE 0 END) \
                     AS turns_without_cached_tokens, \
-                SUM(CASE WHEN t.cache_write_tokens IS NULL THEN 1 ELSE 0 END) \
+                SUM(CASE WHEN {no_cache_write} THEN 1 ELSE 0 END) \
                     AS turns_without_cache_write_tokens, \
                 SUM(CASE WHEN t.cost_usd IS NULL THEN 1 ELSE 0 END) AS turns_without_cost, \
-                MAX(t.duration_ms) AS longest_turn_ms \
+                MAX(t.duration_ms) AS longest_turn_ms, json_group_array(t.id) AS turn_ids \
          FROM turns t LEFT JOIN threads th ON th.id = t.thread_id"
     );
     sql = format!("{}{sql}", model_names_cte(group_by));
@@ -414,7 +418,7 @@ pub fn usage_in(
          LIMIT {}",
         MAX_ROWS
     ));
-    let result = query_path(path, &sql, MAX_ROWS)?;
+    let mut result = query_path(path, &sql, MAX_ROWS)?;
     let number = |row: &Value, key: &str| row.get(key).and_then(Value::as_f64);
     let sum = |key: &str| {
         result
@@ -436,7 +440,7 @@ pub fn usage_in(
         }
         any.then_some(total)
     };
-    let totals = json!({
+    let mut totals = json!({
         "input_tokens": sum_optional("input_tokens"),
         "output_tokens": sum_optional("output_tokens"),
         "cached_tokens": sum_optional("cached_tokens"),
@@ -451,6 +455,7 @@ pub fn usage_in(
         "turns_without_cache_write_tokens": sum("turns_without_cache_write_tokens"),
         "turns_without_cost": sum("turns_without_cost"),
     });
+    estimates::annotate(path, &mut result.rows, &mut totals)?;
     Ok(json!({
         "group_by": group_by.name(),
         "since": since,
@@ -458,7 +463,7 @@ pub fn usage_in(
         "rows": result.rows,
         "totals": totals,
         "truncated": result.truncated,
-        "note": "tokens are what each harness reported; cost is the USD a harness reported, never a price RustCode computed",
+        "note": "tokens are what each harness reported; cost_usd is the USD a harness reported, never a price RustCode computed; best_cost_usd fills the gaps and is the sum of its reported, rebuilt, estimated and rough parts",
     }))
 }
 
@@ -779,7 +784,8 @@ fn lower_of(sum: SessionUsage, cumulative: &SessionUsage) -> SessionUsage {
 /// (rotated, truncated, an account directory that went missing): that counter
 /// records nothing and keeps the higher cursor, so the next reading above it
 /// grows from there. Recording the whole total then would re-count a session
-/// whose other counters say it never restarted.
+/// whose other counters say it never restarted. A cost that fell is always a
+/// restart: the harness process holds that meter, and no log remembers it.
 fn advance(
     cumulative: &SessionUsage,
     baseline: Option<&SessionUsage>,
@@ -798,9 +804,8 @@ fn advance(
     let cost = match (cumulative.cost_usd, baseline.cost_usd) {
         (None, base) => (None, base),
         (Some(now), None) => (Some(now), Some(now)),
-        (Some(now), Some(_)) if restart => (Some(now), Some(now)),
         (Some(now), Some(base)) if now >= base => (Some(now - base), Some(now)),
-        (Some(_), Some(base)) => (Some(0.0), Some(base)),
+        (Some(now), Some(_)) => (Some(now), Some(now)),
     };
     let (input, next_input) = step(cumulative.tokens.input, baseline.tokens.input);
     let (output, next_output) = step(cumulative.tokens.output, baseline.tokens.output);
@@ -1920,63 +1925,6 @@ fn value_json(value: ValueRef<'_>) -> Value {
         ValueRef::Text(text) => json!(String::from_utf8_lossy(text)),
         ValueRef::Blob(bytes) => json!(format!("<{} bytes>", bytes.len())),
     }
-}
-/// True when `sql` holds one statement: semicolons inside quotes and comments
-/// do not count, and anything but whitespace or a comment after the
-/// terminating `;` is a second statement.
-fn single_statement(sql: &str) -> bool {
-    let mut chars = sql.chars().peekable();
-    let mut ended = false;
-    while let Some(ch) = chars.next() {
-        if ended {
-            if ch.is_whitespace() || ch == ';' {
-                continue;
-            }
-            return false;
-        }
-        match ch {
-            '\'' | '"' => {
-                let quote = ch;
-                loop {
-                    match chars.next() {
-                        None => return false,
-                        Some(inner) if inner == quote => {
-                            if chars.peek() == Some(&quote) {
-                                chars.next();
-                                continue;
-                            }
-                            break;
-                        }
-                        Some(_) => {}
-                    }
-                }
-            }
-            '-' if chars.peek() == Some(&'-') => {
-                for inner in chars.by_ref() {
-                    if inner == '\n' {
-                        break;
-                    }
-                }
-            }
-            '/' if chars.peek() == Some(&'*') => {
-                chars.next();
-                let mut closed = false;
-                while let Some(inner) = chars.next() {
-                    if inner == '*' && chars.peek() == Some(&'/') {
-                        chars.next();
-                        closed = true;
-                        break;
-                    }
-                }
-                if !closed {
-                    return false;
-                }
-            }
-            ';' => ended = true,
-            _ => {}
-        }
-    }
-    !sql.trim().is_empty()
 }
 
 #[cfg(test)]

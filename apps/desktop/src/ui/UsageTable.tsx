@@ -9,7 +9,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { modelTitle } from "../lib/modelNames";
 import { count } from "../lib/plural";
 import { type CostTotals, estimate } from "../state/pricing";
-import type { HarnessTotal, ModelTotal } from "../state/statistics";
+import { freshInput, type HarnessTotal, type ModelTotal } from "../state/statistics";
 import { modelKey, withHidden } from "../state/usagePrefs";
 import { costTotalsTitle, costValue, exact, tokensLabel } from "./costText";
 import { HarnessIcon } from "./HarnessIcon";
@@ -77,7 +77,7 @@ export function UsageTable({ groups, names, costs, hovered, onHover, hidden, onH
               Cost
             </th>
             <th scope="col" className="px-2 py-2 text-right font-normal">
-              Input
+              Fresh input
             </th>
             <th scope="col" className="px-2 py-2 text-right font-normal">
               Output
@@ -130,9 +130,9 @@ export function UsageTable({ groups, names, costs, hovered, onHover, hidden, onH
                     <td className="px-2 py-2 text-right tabular">{costValue(groupCost)}</td>
                   </Tooltip>
                   <NumberCell
-                    count={group.totals.input}
+                    count={freshInput(group.totals)}
                     missing={group.totals.turnsWithoutInputTokens}
-                    label="input"
+                    label="fresh input"
                   />
                   <NumberCell
                     count={group.totals.output}
@@ -264,7 +264,10 @@ function ModelRow({
 }) {
   const title = model.model || "The harness did not record a model";
   const as = estimate(harness, model.model, model.totals);
-  const note = as && as.pricedAs !== model.model ? ` (at ${modelName(as.pricedAs)}'s list price)` : "";
+  const note =
+    model.cost.estimatedUsd !== undefined && as && as.pricedAs !== model.model
+      ? ` (at ${modelName(as.pricedAs)}'s list price)`
+      : "";
   return (
     <tr
       data-glide={`m:${harness}/${model.model}`}
@@ -295,7 +298,11 @@ function ModelRow({
           )}
         </td>
       </Tooltip>
-      <NumberCell count={model.totals.input} missing={model.totals.turnsWithoutInputTokens} label="input" />
+      <NumberCell
+        count={freshInput(model.totals)}
+        missing={model.totals.turnsWithoutInputTokens}
+        label="fresh input"
+      />
       <NumberCell
         count={model.totals.output}
         missing={model.totals.turnsWithoutOutputTokens}
@@ -347,7 +354,7 @@ function FoldedRow({
           </Tooltip>
         </button>
       </td>
-      <td className="px-2 py-1.5 text-right tabular">{tokensLabel(totals.input)}</td>
+      <td className="px-2 py-1.5 text-right tabular">{tokensLabel(freshInput(totals))}</td>
       <td className="px-2 py-1.5 text-right tabular">{tokensLabel(totals.output)}</td>
       <td className={`px-2 py-1.5 text-right tabular ${NARROW_COLUMN}`}>{tokensLabel(totals.cached)}</td>
       <td className={`px-2 py-1.5 text-right tabular ${NARROW_COLUMN}`}>{tokensLabel(totals.cacheWrite)}</td>

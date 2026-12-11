@@ -181,24 +181,18 @@ Part of [docs/desktop.md](../desktop.md).
   incomplete if it was capped or missing threads. Tokens stay blank where a
   harness reported none, and each token column marks the turns that reported
   no value for it rather than treating them as zero. A read truncated at the
-  store's 1,000-group cap says so. A row's **Cost** is the USD its harness
-  reported or, when it reported none (Codex never reports one), the same
-  tokens at public API list prices (`apps/desktop/src/state/pricing.ts`,
-  dated in `PRICE_DATE`; no network read at runtime): each harness's counts
-  are normalized to `{uncached_input, cache_read, cache_write, output}` first,
+  store's 1,000-group cap says so. Every row's **Cost** is the engine's
+  `best_cost_usd` ([ADR 0016](../adr/0016-usage-estimates.md)): what its
+  harness reported, plus an estimate for each turn that reported nothing. `≈`
+  marks a cost with any part that is not reported, and pressing the Cost
+  tile's value splits it into reported, rebuilt, estimated and rough, each
+  with a line saying how it was worked out. Estimates are list prices, not
+  what a subscription bills. `apps/desktop/src/state/pricing.ts` holds the
+  same prices for what the engine does not answer: a paired machine on an
+  older engine and a delegate still running. Tokens are the fresh part,
   because the built-in harness and Codex count cached input inside
-  `input_tokens` while Claude Code's and Pi's logs report it separately. A
-  reported number always wins and is never altered; the headline total adds
-  each row's reported cost or its estimate, never both, and shows the
-  reported and estimated parts beneath it, with `≈` marking anything partly
-  estimated and `unknown` (never `$0`) where neither number exists. A reported
-  row still counts the turns that reported no cost as unknown. Estimates are
-  list prices, not necessarily what a subscription bills. A model id the
-  prices do not list exactly is estimated at the price of the closest version
-  of its own tier (`gpt-6.2-sol` at Sol's price, `claude-opus-5-6` at Opus
-  5.5's) and the row says which price it used; a tier no listed model belongs
-  to, or a `-free` one, stays `unknown`. A model id a router prefixes
-  (`openrouter/openai/…`) is priced as the model it names. The page draws the
+  `input_tokens` while the others do not; cached tokens are their own column.
+  The page draws the
   harness rows with each harness's four costliest models under it and one line
   standing for the rest, which opens on a click or for every harness at once
   (`Show all models`); a model row hides with the eye beside it, and every

@@ -602,7 +602,11 @@ fn tokens_section(
         super::model_join(group_by),
     );
     let (columns, rows) = read(path, &sql)?;
-    let catalog = super::pricing::load_beside(path);
+    let own = super::pricing::load_beside(path);
+    let catalog = match &own {
+        Some(catalog) => catalog,
+        None => super::pricing::shipped(),
+    };
     let mut groups: BTreeMap<String, (Vec<(String, String)>, super::usage_norm::Group)> =
         BTreeMap::new();
     for row in &rows {
@@ -623,21 +627,21 @@ fn tokens_section(
             .entry(name)
             .or_insert_with(|| (key, super::usage_norm::Group::default()));
         let model = text(row, "turn_model").unwrap_or_default();
-        let priced = catalog.as_ref().map(|catalog| {
-            let day = text(row, "started_day").unwrap_or_default();
-            let counters = super::pricing::Counters {
-                uncached_input: super::usage_norm::uncached_input_of(
-                    text(row, "per_harness").as_deref(),
-                    &raw,
-                ),
-                cached_read: raw.cached_read,
-                cache_write: raw.cache_write,
-                output: raw.output,
-            };
+        let day = text(row, "started_day").unwrap_or_default();
+        let counters = super::pricing::Counters {
+            uncached_input: super::usage_norm::uncached_input_of(
+                text(row, "per_harness").as_deref(),
+                &raw,
+            ),
+            cached_read: raw.cached_read,
+            cache_write: raw.cache_write,
+            output: raw.output,
+        };
+        let priced = Some(
             catalog
                 .estimate(&model, &day, counters)
-                .map_err(|reason| (model.as_str(), reason))
-        });
+                .map_err(|reason| (model.as_str(), reason)),
+        );
         group.1.add_turn(
             text(row, "per_harness").as_deref(),
             &raw,
@@ -664,14 +668,7 @@ fn tokens_section(
         "rows": answer,
         "totals": Value::Object(summary),
         "semantics": super::usage_norm::semantics_table(),
-        "pricing": match &catalog {
-            Some(catalog) => super::pricing::describe(catalog),
-            None => json!({
-                "source": Value::Null,
-                "kind": "unknown",
-                "reason": "RustCode ships no prices: add prices.toml to the configuration directory to get an API-equivalent estimate",
-            }),
-        },
+        "pricing": super::pricing::describe(catalog),
         "costs": "three numbers that are never merged: cost_usd is what the harnesses themselves reported, estimated_api_equivalent_usd is a file's rates applied to the normalized counters, and billed_usd is unknown because the store records no charge",
         "note": "raw counters are kept exactly as each harness reported them; the normalized ones subtract what the harness's own input counter already holds, so they can be added up across harnesses. A counter the adapter does not describe is unknown, not zero.",
     }))

@@ -25,12 +25,15 @@ it.
 | `codex` | Codex's `tokenUsage.total` | uncached input **+ cache reads** | reported | none: Codex has no such counter | not read | never |
 | `claude-code` | the harness's own session log, one `message.usage` per assistant line, deduplicated by `message.id` | uncached input only | reported | reported | not in the log | `costUSD` when the log carries it |
 | `pi` | the harness's own session log, one `usage` per response | uncached input only | reported | reported | not in the log | `cost.total` when the log carries it |
-| `gemini-cli`, `antigravity`, `opencode` | the agent's `usage` on its `session/prompt` answer | unverified: the agent passes its provider's counters through and does not say | reported when sent | reported when sent | not read | never |
+| `antigravity` | the agent's `usage` on its `session/prompt` answer | uncached input only: its turns often cache more than their whole input | reported when sent | reported when sent | not read | never |
+| `gemini-cli`, `opencode` | the agent's `usage` on its `session/prompt` answer | unverified: the agent passes its provider's counters through and does not say | reported when sent | reported when sent | not read | never |
 | any other ACP agent | the same | unverified | reported when sent | reported when sent | not read | never |
 
 What is never done: a harness that reports no counter is not recorded as `0`,
 a turn with no counts keeps NULL, and nothing in the store is priced by
-RustCode — a `cost_usd` is only ever an amount a harness reported.
+RustCode — a `cost_usd` is only ever an amount a harness reported. The cost of
+every turn, estimates included, is worked out on each read beside it
+(`best_cost_usd`, [data-store.md](data-store.md) › CLI).
 
 ## Reading two harnesses together
 
@@ -43,22 +46,24 @@ RustCode — a `cost_usd` is only ever an amount a harness reported.
 - `reasoning` is a split of `output`, so a total that adds the two counts
   reasoning twice.
 - Cost: a harness that reports `cost_usd` may be a subscription, in which case
-  the number it reports is not a per-turn charge. Nothing merges a reported
-  cost with an estimate.
+  the number it reports is not a per-turn charge. `best_cost_usd` adds
+  reported and estimated costs, and always comes with its parts so the two can
+  be told apart.
 
 ## Pricing
 
-RustCode ships no prices, and an estimate is never presented as a charge.
-`prices.toml` in the configuration directory (beside `index.sqlite`) is the
-catalog: it names its `source`, the day its prices were read (`as_of`), the
+RustCode ships API list prices (`rustcode/engine/src/data_store/prices.toml`),
+and an estimate is never presented as a charge. A `prices.toml` of your own in
+the configuration directory (beside `index.sqlite`) comes first: it names its `source`, the day its prices were read (`as_of`), the
 models and their USD per million tokens, and nothing else is priced. A model
 may give one flat set of rates or several effective-dated `versions`, may add
 context `tiers` above a prompt size, and may be reached through
 `[aliases]` — so `opus` resolves to `claude-opus-5.5` for reporting but an old
 `default` alias stays unresolved rather than being guessed at. A rate a model
 leaves out falls back to its `input` rate. `rustcode/engine/src/data_store/pricing.rs`
-reads it; `rc usage --prices <file>`, the app and `thread_usage` all read the
-same file through it, so a price means one thing everywhere.
+reads both, so a price means one thing in `rc usage`, the app and
+`thread_usage`. For `best_cost_usd` a model the shipped prices do not list is
+priced as the closest version of its tier.
 
 `thread_usage` with `sections: ["tokens"]` then reports three numbers per
 group that are never merged:
@@ -73,9 +78,8 @@ group that are never merged:
 - `billed_usd` — always `"unknown"`: the store records no charge, and a
   subscription turn has an API-equivalent value and no per-turn charge at all.
 
-Without a catalog the estimate is `"unknown"` and `pricing.kind` says
-`"unknown"` with the reason, so an install with no file prices nothing rather
-than assuming a number.
+Without a file of your own, the shipped list prices stand in and `pricing` says
+so.
 
 ## Adding a harness
 

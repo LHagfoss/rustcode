@@ -54,6 +54,23 @@ describe("mergeUsageReports", () => {
     expect(mergeUsageReports([{ host: "", report: one }])).toBe(one);
   });
 
+  test("a machine on an older engine still adds its cost to one that works costs out", () => {
+    const worked = row({
+      model: "gpt-6.1-sol",
+      bestCost: 3,
+      estimatedCost: 3,
+      turnsWithoutBestCost: 0,
+    });
+    const older = row({ model: "gpt-6.1-sol", input: 1_000_000, cached: 900_000, output: 0 });
+    const merged = mergeUsageReports([
+      { host: "", report: report("model", [worked], { totals: worked }) },
+      { host: "vps", report: report("model", [older]) },
+    ]);
+    expect(merged.rows).toHaveLength(1);
+    expect(merged.rows[0]!.bestCost).toBeCloseTo(3.29, 10);
+    expect(merged.rows[0]!.fresh).toBe(100_000);
+  });
+
   test("the same model on two machines is one row with both counts", () => {
     const merged = mergeUsageReports([
       { host: "", report: report("model", [row({ model: "gpt-5.5", input: 10, cost: 1 })]) },

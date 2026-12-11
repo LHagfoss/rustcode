@@ -19,7 +19,7 @@
 import { agentActive, type SubagentInfo } from "../acp/rustcode";
 import type { ThreadStatus } from "../acp/v2";
 import { isActive, type Link, type LinkState, liveState, MAX_DEPTH } from "./orchestration";
-import { type CostTotals, emptyCost, formatCost } from "./pricing";
+import { type CostTotals, emptyCost, formatCost, isApproximate } from "./pricing";
 import { subagentOf, type TranscriptItem } from "./thread";
 
 /** How a node in the tree is doing, the same words the agent rows use. */
@@ -259,7 +259,7 @@ export function ownBranch(state: AgentState, elapsed: Elapsed, cost: CostTotals)
   counts[state] = 1;
   return {
     usd: cost.usd,
-    estimated: cost.usd !== undefined && cost.estimatedUsd !== undefined,
+    estimated: cost.usd !== undefined && isApproximate(cost),
     ms: elapsed.ms,
     live: elapsed.live,
     finished: state !== "working" && state !== "needs",

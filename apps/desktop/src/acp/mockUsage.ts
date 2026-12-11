@@ -342,6 +342,41 @@ export function mockUsageParts(spend: MockSpend, index: number): { day: string; 
 }
 
 /**
+ * A cost for every turn, as the engine works one out: what was reported, the
+ * rest at a made-up list price, and the turns with no tokens as a rough guess.
+ */
+function mockBestCost(spends: MockSpend[]): JsonObject {
+  const fresh = (spend: MockSpend) => Math.max(0, (spend.input ?? 0) - (spend.cached ?? 0));
+  const listed = (spend: MockSpend) => (fresh(spend) * 2 + (spend.output ?? 0) * 10) / 1_000_000;
+  const part = (of: MockSpend[], usd: (spend: MockSpend) => number): number | null =>
+    of.length ? of.reduce((sum, spend) => sum + usd(spend), 0) : null;
+  const unreported = spends.filter((spend) => spend.cost === null);
+  const guessed = unreported.filter((spend) => spend.input === null);
+  const reported = part(
+    spends.filter((spend) => spend.cost !== null),
+    (spend) => (spend.cost ?? 0) * 0.9,
+  );
+  const rebuilt = part(
+    spends.filter((spend) => spend.cost !== null),
+    (spend) => (spend.cost ?? 0) * 0.1,
+  );
+  const estimated = part(
+    unreported.filter((spend) => spend.input !== null),
+    listed,
+  );
+  const rough = part(guessed, (spend) => spend.turns * 0.12);
+  return {
+    uncached_input_tokens: part(spends, fresh),
+    best_cost_usd: sumKnown([reported, rebuilt, estimated, rough]),
+    reported_cost_usd: reported,
+    rebuilt_cost_usd: rebuilt,
+    estimated_cost_usd: estimated,
+    rough_cost_usd: rough,
+    turns_without_best_cost: 0,
+  };
+}
+
+/**
  * `_rustcode/data/usage`, grouped like the engine groups the store
  * (`engine/src/acp/data.rs`). `since` keeps only the days it names, as the
  * engine's own comparison does, so the period switch has something to switch.
@@ -400,6 +435,7 @@ export function mockUsage(threads: MockThread[], groupBy: string, since?: string
       cached_tokens: sumKnown(spends.map((spend) => spend.cached)),
       cache_write_tokens: sumKnown(spends.map((spend) => spend.cacheWrite)),
       cost_usd: sumKnown(spends.map((spend) => spend.cost)),
+      ...mockBestCost(spends),
       turns: spends.reduce((sum, spend) => sum + spend.turns, 0),
       turns_without_tokens: spends.reduce((sum, spend) => sum + spend.withoutTokens, 0),
       turns_without_any_tokens: spends.reduce((sum, spend) => sum + spend.withoutAny, 0),
@@ -435,6 +471,13 @@ export function mockUsage(threads: MockThread[], groupBy: string, since?: string
       cached_tokens: total("cached_tokens"),
       cache_write_tokens: total("cache_write_tokens"),
       cost_usd: total("cost_usd"),
+      uncached_input_tokens: total("uncached_input_tokens"),
+      best_cost_usd: total("best_cost_usd"),
+      reported_cost_usd: total("reported_cost_usd"),
+      rebuilt_cost_usd: total("rebuilt_cost_usd"),
+      estimated_cost_usd: total("estimated_cost_usd"),
+      rough_cost_usd: total("rough_cost_usd"),
+      turns_without_best_cost: 0,
       turns,
       turns_without_tokens: rows.reduce((sum, row) => sum + Number(row.turns_without_tokens ?? 0), 0),
       turns_without_any_tokens: rows.reduce((sum, row) => sum + Number(row.turns_without_any_tokens ?? 0), 0),
@@ -457,7 +500,7 @@ export function mockUsage(threads: MockThread[], groupBy: string, since?: string
       turns_without_cost: rows.reduce((sum, row) => sum + Number(row.turns_without_cost ?? 0), 0),
     },
     truncated: false,
-    note: "tokens are what each harness reported; cost is the USD a harness reported, never a price RustCode computed",
+    note: "tokens are what each harness reported; cost_usd is the USD a harness reported, and best_cost_usd has a cost for every turn",
     version: 1,
   };
 }

@@ -25,3 +25,4 @@ changes, update the record in the same pull request.
 | [0013](0013-machine-relay-and-nat-traversal.md) | Machines reach each other through a blind, self-hostable relay |
 | [0014](0014-phone-surface-is-a-web-app-on-the-hub.md) | The phone's surface is the web app a hub serves |
 | [0015](0015-harness-process-memory.md) | Harness processes stay attributed to RustCode, which shows their memory itself |
+| [0016](0016-usage-estimates.md) | Every turn has a cost, worked out when it is read |

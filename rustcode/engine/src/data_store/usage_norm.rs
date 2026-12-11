@@ -28,10 +28,11 @@ pub enum InputCounts {
     /// subtract (Codex's `total.inputTokens`).
     CachedReadsOnly,
     /// `input` is the uncached input alone and the cache counters are
-    /// separate (Claude Code's log, Pi's log, RustCode's ACP prompt totals).
+    /// separate (Claude Code's log, Pi's log, Antigravity's ACP `usage`,
+    /// RustCode's ACP prompt totals).
     Uncached,
     /// The harness passes its provider's counters through and does not say
-    /// which convention it used (Gemini CLI, Antigravity, OpenCode and any
+    /// which convention it used (Gemini CLI, OpenCode and any
     /// other ACP agent). Uncached input stays `unknown` rather than guessed.
     Unverified,
 }
@@ -98,13 +99,13 @@ pub fn semantics(harness: &str) -> Semantics {
             Counter::Absent,
             Counter::Reported,
         ),
-        "claude-code" | "pi" => semantics_of(
+        "claude-code" | "pi" | "antigravity" => semantics_of(
             InputCounts::Uncached,
             Counter::Reported,
             Counter::Reported,
             Counter::Reported,
         ),
-        "gemini-cli" | "antigravity" | "opencode" => semantics_of(
+        "gemini-cli" | "opencode" => semantics_of(
             InputCounts::Unverified,
             Counter::Reported,
             Counter::Reported,

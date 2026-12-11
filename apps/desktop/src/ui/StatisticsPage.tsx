@@ -3,12 +3,10 @@
 // this computer's and, under "All machines", each connected machine's added up.
 // A thread's total includes the threads it started, so a parent shows the work
 // it delegated without the same tokens being counted twice. A count a harness
-// never reported stays blank. A cost is the USD a harness reported or, where it
-// reported none, the same tokens at public list prices (`state/pricing.ts`);
-// a reported number always wins and is never altered, and each row contributes
-// either its reported cost or its estimate, never both. A row with neither is
-// `unknown`, never $0. The total keeps the reported and estimated parts beside
-// it, and ≈ marks a number that is partly or wholly estimated.
+// never reported stays blank. Every turn has a cost: the USD its harness
+// reported, or what the engine worked out (ADR 0016). Pressing the Cost tile's
+// value shows the parts, and ≈ marks a number that is partly or wholly worked
+// out. Input is the fresh part: cached tokens are shown on their own.
 //
 // The page is read in one period at a time (`state/period.ts`): the totals at
 // the top are one report for the period and one for the period before, the day
@@ -39,8 +37,16 @@ import {
   trend,
   utcOffsetMinutes,
 } from "../state/period";
-import { type CostTotals, costLine, costOfRows, formatCost, PRICE_DATE } from "../state/pricing";
 import {
+  type CostTotals,
+  costLine,
+  costOfRows,
+  formatCost,
+  isApproximate,
+  PRICE_DATE,
+} from "../state/pricing";
+import {
+  freshInput,
   type HarnessTotal,
   harnessTotals,
   type ThreadReport,
@@ -52,7 +58,7 @@ import { openSettings, useApp } from "../state/store";
 import { formatTokens as compactTokens, relativeAge } from "../state/thread";
 import { useHiddenModels } from "../state/usagePrefs";
 import { ActivityProfile } from "./ActivityProfile";
-import { costExact, costNote, costValue, exact, tokensLabel } from "./costText";
+import { costExact, costNote, costParts, costValue, exact, exactUsd, tokensLabel } from "./costText";
 import { HarnessIcon } from "./HarnessIcon";
 import { ChevronRight } from "./icons";
 import { Skeleton, Spinner, Tooltip } from "./primitives";
@@ -317,19 +323,20 @@ export function StatisticsPage() {
             trend={change(usage.total.usd, beforeCost)}
             compare={compare}
             series={points.map((point) => point.cost)}
-            seriesLabel="Reported cost per day; estimates are not in the line"
+            seriesLabel="Cost per day, estimates included"
             days={pointDays}
-            formatPoint={(usd) => (usd === undefined ? "no cost reported" : `${formatCost(usd)} reported`)}
+            formatPoint={(usd) => (usd === undefined ? "no cost" : formatCost(usd))}
+            breakdown={<CostBreakdown cost={usage.total} />}
           />
           <Tile
             label="Tokens"
             value={tokensLabel(used(totals))}
             exact={exact(used(totals))}
-            note={`${tokensLabel(totals.input)} in · ${tokensLabel(totals.output)} out`}
+            note={`${tokensLabel(freshInput(totals))} fresh · ${tokensLabel(totals.output)} out · ${tokensLabel(totals.cached)} cached`}
             trend={change(used(totals), beforeTokens)}
             compare={compare}
             series={points.map((point) => point.tokens)}
-            seriesLabel="Input and output tokens per day"
+            seriesLabel="Fresh input and output tokens per day"
             days={pointDays}
             formatPoint={(tokens) =>
               tokens === undefined ? "no tokens reported" : `${tokensLabel(tokens)} tokens`
@@ -388,7 +395,7 @@ export function StatisticsPage() {
           ) : undefined
         }
         footer="One bar a day, by this computer's clock."
-        hint="Daily cost uses reported values. Dates follow the machine’s local clock."
+        hint="Cost includes estimates. Dates follow the machine’s local clock."
       >
         {!days.data ? (
           <ChartSkeleton />
@@ -424,9 +431,8 @@ export function StatisticsPage() {
           title="Cost by harness and model"
           footer={
             <span className="block">
-              ≈ marks an estimate at API list prices on {PRICE_DATE}; a model the prices do not list is
-              estimated at the nearest version of its tier and says which. A hidden model still counts here
-              and in the totals.
+              ≈ marks a cost that is partly estimated, mostly at API list prices on {PRICE_DATE}. A hidden
+              model still counts here and in the totals.
             </span>
           }
           hint="Select a harness in the legend to toggle its share of spend. A harness shows its four costliest models; the rest wait behind one line. Hide a model with the eye beside it."
@@ -493,6 +499,34 @@ function harnessNames(harnesses: Harness[] | undefined): Map<string, string> {
   return new Map((harnesses ?? []).map((harness) => [harness.id, harness.name]));
 }
 
+/** Where a cost came from, part by part: what pressing the Cost tile's value shows. */
+function CostBreakdown({ cost }: { cost: CostTotals }) {
+  const parts = costParts(cost);
+  return (
+    <div className="flex flex-col gap-3">
+      <span className="font-medium text-callout text-fg">Where this cost comes from</span>
+      {parts.map((part) => (
+        <div key={part.name} className="flex flex-col gap-1">
+          <div className="flex items-baseline justify-between gap-3 text-callout">
+            <span className="text-fg first-letter:uppercase">{part.name}</span>
+            <Tooltip label={exactUsd(part.usd)}>
+              <span className="text-fg tabular">{formatCost(part.usd)}</span>
+            </Tooltip>
+          </div>
+          <span className="text-caption text-fg-muted">{part.how}</span>
+        </div>
+      ))}
+      {!parts.length && <span className="text-caption text-fg-muted">{costNote(cost)}</span>}
+      {parts.length > 0 && cost.unknownTurns > 0 && (
+        <span className="text-caption text-fg-muted">
+          {count(cost.unknownTurns, "turn")} could not be priced and {cost.unknownTurns === 1 ? "is" : "are"}{" "}
+          not counted.
+        </span>
+      )}
+    </div>
+  );
+}
+
 /** Each harness's part of the cost, costliest first, for the bar and its legend. */
 function sharesOf(
   groups: HarnessTotal[],
@@ -507,13 +541,13 @@ function sharesOf(
         key: group.harness,
         label: names.get(group.harness) ?? group.harness,
         usd: cost.usd,
-        estimated: cost.estimatedUsd !== undefined,
+        estimated: isApproximate(cost),
       },
     ];
   });
 }
 
-/** A thread's input + output, or absent when neither was reported. */
+/** A thread's fresh input + output, or absent when neither was reported. */
 function used(totals: UsageTotals): number | undefined {
   return totals.input === undefined && totals.output === undefined ? undefined : usedTokens(totals);
 }
@@ -601,7 +635,7 @@ function ThreadRow({ thread, harness }: { thread: ThreadTotal; harness: string }
           {thread.unlinked && <span className="shrink-0 text-caption text-fg-muted">unlinked</span>}
         </span>
       }
-      subtitle={`${harness} · own ${own} in+out${
+      subtitle={`${harness} · own ${own} fresh in+out${
         delegates > 0 ? ` + ${count(delegates, "delegated thread")}` : ""
       } · ${count(thread.total.turns, "turn")}`}
       status={notes.length ? notes.join(" · ") : undefined}
@@ -623,12 +657,11 @@ function ThreadFootnote({ report }: { report: ThreadReport }) {
     <div className="space-y-1">
       <HowThisIsCounted label="How threads are counted">
         <p>
-          <strong>Tokens.</strong> Each parent includes input and output tokens from its entire delegate tree.
-          Cached tokens are excluded.
+          <strong>Tokens.</strong> Each parent includes fresh input and output tokens from its entire delegate
+          tree. Cached tokens are excluded.
         </p>
         <p>
-          <strong>Cost.</strong> Each parent includes its delegates’ reported costs and estimates. A thread
-          that used a single harness and model can use an estimate where reported cost is missing.
+          <strong>Cost.</strong> Each parent includes its delegates’ reported costs and estimates.
         </p>
         {report.unlinked > 0 && (
           <span className="block">
@@ -707,13 +740,14 @@ function UsageFootnote({
           </p>
         )}
         <p>
-          <strong>Token counts.</strong> Each column adds the counts it received. A blank means no counts were
-          reported. An asterisk means some turns are missing that count.
+          <strong>Tokens.</strong> Fresh input and output. Cached input is counted separately, because a
+          harness reads the same context again on every step. A blank means no counts were reported; an
+          asterisk means some turns are missing that count.
         </p>
         <p>
-          <strong>Cost.</strong> Totals combine reported costs with estimates at API list prices on{" "}
-          {PRICE_DATE} for missing costs. Estimates may differ from your bill. The CLI’s <code>rc usage</code>{" "}
-          shows reported costs only.
+          <strong>Cost.</strong> What each harness reported, plus an estimate for every turn that reported
+          none. Press the cost to see the parts. Estimates use API list prices on {PRICE_DATE}, so a
+          subscription’s bill differs. <code>rc usage</code> shows the same figures.
         </p>
         {totals.turnsWithoutAnyTokens > 0 && (
           <span className="block">
@@ -725,7 +759,10 @@ function UsageFootnote({
         {totals.turnsWithoutCost > 0 && (
           <span className="block">
             {count(totals.turnsWithoutCost, "turn")} of {count(totals.turns, "turn")} reported no cost
-            {cost.unknownTurns > 0 ? `; ${cost.unknownTurns} have no cost we can show` : ""}.
+            {cost.unknownTurns > 0
+              ? `; ${cost.unknownTurns} could not be estimated either`
+              : ", so they are estimated"}
+            .
           </span>
         )}
       </HowThisIsCounted>
