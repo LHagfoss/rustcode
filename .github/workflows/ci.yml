@@ -147,7 +147,7 @@ jobs:
                       packages="$(bash scripts/ci-affected-packages.sh <<< "$changed_files")"
                   fi
                   echo "packages=$packages" >> "$GITHUB_OUTPUT"
-                  if [[ -n "$packages" ]] && grep -Eq '^(Cargo\.(toml|lock)$|rust-toolchain|\.cargo/|\.github/workflows/ci\.yml$|rustcode/engine/src/(tools|config|app)/|rustcode/engine/src/(tools|config|app)\.rs$|rustcode/core/(rustcode-tools|rustcode-tool-protocol|rustcode-command)/|src/|tests/)' <<< "$changed_files"; then
+                  if [[ -n "$packages" ]] && grep -Eq '^(Cargo\.(toml|lock)$|rustcode/engine/Cargo\.toml$|rust-toolchain|\.cargo/|\.github/workflows/ci\.yml$|rustcode/engine/src/(tools/exec|config|platform)(/|\.rs$)|rustcode/core/rustcode-command/)' <<< "$changed_files"; then
                       echo "seatbelt=true" >> "$GITHUB_OUTPUT"
                   else
                       echo "seatbelt=false" >> "$GITHUB_OUTPUT"
@@ -238,6 +238,12 @@ jobs:
               if: env.AFFECTED_PACKAGES != ''
               uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
 
+            - name: Install cargo-nextest
+              if: env.AFFECTED_PACKAGES != ''
+              uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+              with:
+                  tool: nextest
+
             - name: Finish installing bubblewrap
               if: env.AFFECTED_PACKAGES != ''
               shell: bash
@@ -262,18 +268,14 @@ jobs:
               shell: bash
               run: |
                   read -ra packages <<< "$AFFECTED_PACKAGES"
-                  bwrap_skips=()
+                  filter='not test(control_plane_tool_does_not_stall_while_reading_workspace_root) and not test(grep_stops_at_byte_cap_for_large_matching_lines)'
                   if [[ -n "${NO_BWRAP:-}" ]]; then
-                      bwrap_skips=(
-                          --skip tools::exec::sandbox::tests::missing_unused_session_scratch_root_is_omitted
-                          --skip tools::exec::sandbox::tests::working_directory_outside_writable_roots_fails_closed
-                          --skip tools::exec::sandbox::tests::working_directory_symlink_cannot_escape_workspace
-                          --skip tools::exec::tests::restricted_failures_name_the_sandbox_and_trusted_failures_do_not
-                      )
+                      filter+=' and not test(tools::exec::sandbox::tests::missing_unused_session_scratch_root_is_omitted)'
+                      filter+=' and not test(tools::exec::sandbox::tests::working_directory_outside_writable_roots_fails_closed)'
+                      filter+=' and not test(tools::exec::sandbox::tests::working_directory_symlink_cannot_escape_workspace)'
+                      filter+=' and not test(tools::exec::tests::restricted_failures_name_the_sandbox_and_trusted_failures_do_not)'
                   fi
-                  cargo test --locked "${packages[@]}" --lib --bins --tests -- "${bwrap_skips[@]}" \
-                      --skip control_plane_tool_does_not_stall_while_reading_workspace_root \
-                      --skip grep_stops_at_byte_cap_for_large_matching_lines
+                  cargo nextest run --locked "${packages[@]}" --lib --bins --tests -E "$filter"
 
             - name: Benchmark the data store
               if: needs.changes.outputs.data_store == 'true'

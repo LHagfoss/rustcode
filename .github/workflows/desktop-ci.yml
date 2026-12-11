@@ -196,13 +196,54 @@ jobs:
                   bun scripts/bundle-version.ts
                   test "$(bun scripts/bundle-version.ts)" = "$(sed -n 's/^version = "\(.*\)"/\1/p' ../../Cargo.toml | head -1)"
 
+    # Build the mock bundle once and share it across all Chromium and WebKit
+    # E2E shards so 8 jobs do not each run Vite build from scratch.
+    build-e2e:
+        name: Build Desktop UI mock for E2E
+        needs: changes
+        if: needs.changes.outputs.release != 'true'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            - name: Set up Bun
+              uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+              with:
+                  bun-version: 1.4.4
+
+            - name: Restore Bun's install cache
+              id: bun_cache
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.bun/install/cache
+                  key: bun-${{ runner.os }}-${{ hashFiles('apps/desktop/bun.lock') }}
+                  restore-keys: bun-${{ runner.os }}-
+
+            - name: Install dependencies
+              run: bun install --frozen-lockfile
+
+            - name: Build mock bundle
+              env:
+                  VITE_TRANSPORT: mock
+                  VITE_MOCK_DELAY_MS: "10"
+              run: bunx vite build --outDir dist-e2e --emptyOutDir --logLevel warn
+
+            - name: Upload mock bundle
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: desktop-e2e-dist
+                  path: apps/desktop/dist-e2e/
+                  retention-days: 1
+                  if-no-files-found: error
+
     # Key flows in a real browser: the production build on the mock transport
     # (no engine, no model), specs in apps/desktop/e2e. A job of its own, so it
     # runs beside `ui` and adds no wall time. It uses the runner's preinstalled
     # Chrome, so it downloads no browser.
     e2e:
         name: Desktop UI end-to-end (${{ matrix.shard }}/4)
-        needs: changes
+        needs: [changes, build-e2e]
         if: needs.changes.outputs.release != 'true'
         runs-on: ubuntu-24.04
         timeout-minutes: 10
@@ -229,7 +270,15 @@ jobs:
             - name: Install dependencies
               run: bun install --frozen-lockfile
 
+            - name: Download mock bundle
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: desktop-e2e-dist
+                  path: apps/desktop/dist-e2e
+
             - name: Run the end-to-end flows
+              env:
+                  E2E_DIST_DIR: dist-e2e
               run: bun run e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
             - name: Keep the traces of a failure
@@ -245,7 +294,7 @@ jobs:
     # alongside Chromium to catch engine-specific CSS, focus and iframe bugs.
     e2e-webkit:
         name: Desktop UI end-to-end (WebKit ${{ matrix.shard }}/4)
-        needs: changes
+        needs: [changes, build-e2e]
         if: needs.changes.outputs.release != 'true'
         runs-on: ubuntu-24.04
         timeout-minutes: 25
@@ -350,7 +399,15 @@ jobs:
                   path: ~/webkit-debs
                   key: webkit-debs-${{ runner.arch }}-${{ steps.playwright_version.outputs.image }}-${{ steps.playwright_version.outputs.version }}
 
+            - name: Download mock bundle
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: desktop-e2e-dist
+                  path: apps/desktop/dist-e2e
+
             - name: Run the end-to-end flows in WebKit
+              env:
+                  E2E_DIST_DIR: dist-e2e
               run: bun run e2e:webkit -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
             - name: Keep the traces of a failure
