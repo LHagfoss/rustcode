@@ -21,6 +21,7 @@ import { sanitizeHeaderButtons } from "./headerButtons";
 import { linkWaitEnded } from "./host";
 import type { InternetWait } from "./internetWait";
 import type { LimitWait } from "./limitResume";
+import { MACHINES_PREF_PREFIX } from "./machinesDisplay";
 import { type PermissionMode, parsePermissionMode } from "./permissions";
 import { parseRecapMinutes } from "./recap";
 import { parseScheduleBook, SCHEDULED_KEY } from "./schedule";
@@ -88,7 +89,7 @@ function parseIntClamped(raw: string | null, fallback: number, min: number, max:
  */
 export function applyStorageChange(key: string | null, newValue: string | null): boolean {
   if (!key) return false;
-  if (key.startsWith("rustcode.sidebar.")) {
+  if (key.startsWith("rustcode.sidebar.") || key.startsWith(MACHINES_PREF_PREFIX)) {
     notifySidebarPrefs();
     return true;
   }

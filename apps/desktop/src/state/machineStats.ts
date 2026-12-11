@@ -326,6 +326,11 @@ export function useMachineStats(host: string): MachineStatsState {
   return state;
 }
 
+/** The last stats read from `host`, without asking for more. */
+export function lastMachineStats(host: string): MachineStats | null {
+  return states.get(host)?.stats ?? null;
+}
+
 const UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
 
 /** Bytes as the card shows them: `906 B`, `8.4 KiB`, `24.5 GiB`. */
