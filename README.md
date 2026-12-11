@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="./images/readme-desktop.png" alt="The RustCode app in dark mode: an agent reply rendered as a Smart UI dashboard of merge traffic, beside the Thread info panel" width="100%"/>
+  <img src="./images/readme-desktop.png" alt="The RustCode app in dark mode: a simple sidebar of threads grouped by project, beside an agent reply rendered as a merge queue dashboard" width="100%"/>
 </p>
 
 RustCode is an agentic development environment (ADE) for the coding agents you
