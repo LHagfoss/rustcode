@@ -43,7 +43,7 @@ describe("motion primitives", () => {
 
   test("SpringHighlight and AnimatedIconSwap render cleanly in SSR", () => {
     const html = renderToStaticMarkup(
-      <MotionRoot>
+      <MotionRoot layout>
         <SpringHighlight layoutId="pill-test" testId="pill-test-id" className="rounded-lg bg-fill" />
         <AnimatedIconSwap activeKey="copied">
           <span>Check</span>

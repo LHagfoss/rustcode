@@ -2117,15 +2117,6 @@
   box-shadow: -2px 0 4px -1px #00000059;
 }
 
-.title-first-row {
-  container-type: inline-size;
-}
-@container (max-width: 190px) {
-  .title-first-badges {
-    display: none;
-  }
-}
-
 /*
  * Settings › Appearance › Font: Inter (the default) replaces the sans face on every OS; System
  * keeps the platform's own face above; Rounded is the body rule in the base layer. After the

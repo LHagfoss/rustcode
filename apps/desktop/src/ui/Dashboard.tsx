@@ -34,7 +34,7 @@ export function Dashboard() {
               <CustomizeOverview />
             </div>
           </div>
-          <MotionRoot>
+          <MotionRoot layout>
             <LayoutGroup id="dashboard-cards">
               <DashboardBody project={projectCwd} />
             </LayoutGroup>

@@ -3,7 +3,8 @@ import * as m from "motion/react-m";
 import type { ReactNode } from "react";
 import { cx } from "./primitives";
 
-const loadMotionFeatures = () => import("motion/react").then((mod) => mod.domMax);
+const loadDomAnimation = () => import("motion/react").then((mod) => mod.domAnimation);
+const loadDomMax = () => import("motion/react").then((mod) => mod.domMax);
 
 /** Crisp, zero-wobble spring for shared-element highlights, tabs, and selection pills. */
 export const SPRING_SNAPPY: Transition = {
@@ -38,13 +39,14 @@ export const SPRING_MICRO: Transition = {
 };
 
 /**
- * Root motion provider using `LazyMotion` with async `domMax` features and
- * system-wide reduced-motion support so desktop startup stays within budget.
+ * Root motion provider using `LazyMotion` with async `domAnimation` features by
+ * default, opting into `domMax` only when `layout` is set for `layoutId` shared
+ * elements, plus system-wide reduced-motion support.
  */
-export function MotionRoot({ children }: { children: ReactNode }) {
+export function MotionRoot({ children, layout = false }: { children: ReactNode; layout?: boolean }) {
   return (
     <MotionConfig reducedMotion="user" transition={SPRING_SNAPPY}>
-      <LazyMotion features={loadMotionFeatures} strict>
+      <LazyMotion features={layout ? loadDomMax : loadDomAnimation} strict>
         {children}
       </LazyMotion>
     </MotionConfig>

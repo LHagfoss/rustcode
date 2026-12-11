@@ -35,7 +35,7 @@ export interface BundleReport {
  * Chart.js, Shiki grammars) out of the first-paint bundle.
  */
 export const DEFAULT_BUNDLE_BUDGET: BundleBudget = {
-  maxEntryJsGzipBytes: 225 * 1024,
+  maxEntryJsGzipBytes: 175 * 1024,
   maxStartupJsGzipBytes: 490 * 1024,
   maxStartupCssGzipBytes: 26 * 1024,
   forbiddenStartupPatterns: [
