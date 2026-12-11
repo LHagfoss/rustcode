@@ -2,7 +2,7 @@
 // the band an open thread's composer stands on. A turn ending plays a beat on the band: `done`
 // settles onto the composer, `fail` dips the light.
 
-import { lazy, type RefObject, Suspense, useEffect, useRef, useState } from "react";
+import { type CSSProperties, lazy, type RefObject, Suspense, useEffect, useRef, useState } from "react";
 import { useLiveBackdrop } from "../lib/backdrop/config";
 import { fieldBeat } from "../lib/backdrop/events";
 import { newThreadChoice, statusOf, useApp } from "../state/store";
@@ -54,9 +54,8 @@ export function NewThreadLight() {
 }
 
 /**
- * The band behind an open thread's composer. Its box is sized from the composer stack: its middle
- * sits just under the stack's top edge, so the arc passes behind the card and only its glow rises
- * above it.
+ * The band behind an open thread's composer. Its box keeps one size and rides the composer stack's
+ * top edge, so the arc passes behind the card and the glow above it is the same at every height.
  */
 export function ThreadLight({
   threadId,
@@ -86,9 +85,12 @@ export function ThreadLight({
   }, [threadId, status, failed, stack]);
 
   if (!ready || cfg.source === "off" || cfg.threadAmount <= 0) return null;
-  const height = `min(64%, ${Math.round(Math.max(0, stackHeight - 3) * 1.89)}px)`;
   return (
-    <div aria-hidden className="rc-live-band rc-fade-in" style={{ height }}>
+    <div
+      aria-hidden
+      className="rc-live-band rc-fade-in"
+      style={{ "--rc-stack-height": `${stackHeight}px` } as CSSProperties}
+    >
       <Suspense fallback={null}>
         <LiveBackdrop surface="thread" harness={harness} status={status} covered={covered} />
       </Suspense>
