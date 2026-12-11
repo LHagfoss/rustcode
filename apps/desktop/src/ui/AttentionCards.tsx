@@ -222,7 +222,7 @@ function ApprovalActions({
       {decline && (
         <Tooltip label={keys ? `${decline.name} (${digit(decline)})` : decline.name}>
           <Pill size="sm" onClick={() => pick(options.indexOf(decline))}>
-            {plan ? "Keep planning" : "Deny"} {keys && <Kbd>esc</Kbd>}
+            {plan ? "Keep planning" : "Deny"} {keys && <Kbd>Esc</Kbd>}
           </Pill>
         </Tooltip>
       )}
@@ -632,11 +632,14 @@ export function QuestionCard({
   request,
   from,
   keys = true,
+  embedded = false,
 }: {
   request: PermissionRequest;
   from?: string;
   /** Whether 1–9 and esc answer it: only the first card on screen takes them. */
   keys?: boolean;
+  /** Rendered inside an existing surface card (e.g. Inbox) rather than floating above the composer. */
+  embedded?: boolean;
 }) {
   const q = request.question!;
   const answers = answerOptions(request);
@@ -762,7 +765,9 @@ export function QuestionCard({
       aria-describedby={textId}
       {...(files ? { [QUESTION_DROP_ATTR]: "" } : {})}
       className={cx(
-        "rc-composer-card flex flex-col gap-3 px-5 py-4 outline-none rc-in",
+        embedded
+          ? "flex flex-col gap-3 pt-2 pb-1 outline-none rc-in"
+          : "rc-composer-card flex flex-col gap-3 px-5 py-4 outline-none rc-in",
         dropping && "outline-2 outline-accent/60 outline-dashed -outline-offset-4",
       )}
       onDragOver={(e) => {

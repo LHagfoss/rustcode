@@ -494,7 +494,7 @@ export function IssuesPanel() {
               )}
             </div>
             {labels.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {labels.slice(0, 12).map((label) => {
                   const active = activeLabel === label;
                   return (
@@ -502,7 +502,6 @@ export function IssuesPanel() {
                       key={label}
                       size="sm"
                       prominent={active}
-                      quiet={!active}
                       onClick={() => setActiveLabel(active ? null : label)}
                     >
                       {label}
@@ -545,8 +544,8 @@ export function IssuesPanel() {
                     onClick={() => setViewingNumber(issue.number)}
                     className="flex min-w-0 flex-1 flex-col gap-0.5 text-left"
                   >
-                    <span className="flex w-full items-baseline gap-1.5">
-                      <CircleDot size={12} className={cx("mt-0.5 shrink-0", STATE_TONE[issue.state])} />
+                    <span className="flex w-full items-center gap-1.5">
+                      <CircleDot size={12} className={cx("shrink-0", STATE_TONE[issue.state])} />
                       <span className="min-w-0 flex-1 truncate font-medium text-body">{issue.title}</span>
                       <span className="shrink-0 text-caption text-fg-faint tabular">#{issue.number}</span>
                     </span>
@@ -563,7 +562,7 @@ export function IssuesPanel() {
                       {issue.labels.slice(0, 3).map((label) => (
                         <span
                           key={label.name}
-                          className="rounded bg-fill-subtle px-1 py-0.5 text-caption text-fg-muted"
+                          className="rounded-xs bg-fill-subtle px-1.5 py-0.5 text-caption text-fg-muted"
                         >
                           {label.name}
                         </span>

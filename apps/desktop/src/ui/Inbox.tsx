@@ -279,7 +279,7 @@ function InboxRow({
           </div>
         </MorphDisclosure>
         <MorphDisclosure open={opensCard && !!item.request}>
-          {item.request && <QuestionCard request={item.request} keys={false} />}
+          {item.request && <QuestionCard request={item.request} keys={false} embedded />}
         </MorphDisclosure>
       </div>
       <button

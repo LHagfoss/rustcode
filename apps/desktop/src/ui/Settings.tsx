@@ -759,7 +759,7 @@ export function SettingsNav() {
           setNavScrolled((prev) => (prev === next ? prev : next));
         }}
         className={cx(
-          "scroll-stable flex min-h-0 flex-1 flex-col gap-3 pb-4",
+          "scroll-stable flex min-h-0 flex-1 flex-col gap-3 pb-8",
           navScrolled ? "fade-y [--rc-fade-top:16px] [--rc-fade:20px]" : "fade-bottom [--rc-fade:20px]",
         )}
       >
