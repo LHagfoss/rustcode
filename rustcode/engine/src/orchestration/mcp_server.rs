@@ -1761,7 +1761,7 @@ mod tests {
                 json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
                 json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
                 json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
-                       "params": {"name": "start_thread", "arguments": {"prompt": "fix the login"}}}),
+                       "params": {"name": "start_thread", "arguments": {"prompt": "fix the login", "chosen_by_user": true}}}),
                 json!({"jsonrpc": "2.0", "id": 4, "method": "tools/call",
                        "params": {"name": "fan_out", "arguments": {"prompt": "x", "harnesses": []}}}),
                 json!({"jsonrpc": "2.0", "id": 5, "method": "resources/list"}),
@@ -1848,7 +1848,7 @@ mod tests {
         let token = hub.register("thread-1", Arc::new(EchoApp), 4);
         let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                           "params": {"name": "start_session",
-                                     "arguments": {"prompt": "go", "account": "work"}}});
+                                     "arguments": {"prompt": "go", "account": "work", "chosen_by_user": true}}});
         let answers = exchange_versioned(
             Identity {
                 session_id: "thread-1".into(),
@@ -1927,7 +1927,7 @@ mod tests {
         let token = hub.register("thread-1", Arc::new(EchoApp), super::super::VERSION);
         let delegate = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                               "params": {"name": "start_session",
-                                         "arguments": {"prompt": "go"}}});
+                                         "arguments": {"prompt": "go", "chosen_by_user": true}}});
         let standalone = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
                                 "params": {"name": "start_session",
                                            "arguments": {"prompt": "go", "standalone": true}}});
@@ -2443,7 +2443,7 @@ mod tests {
             hub.path().to_owned(),
             &[
                 json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                       "params": {"name": CALL_TOOL, "arguments": {"name": "start_thread", "arguments": {"prompt": "fix the login"}}}}),
+                       "params": {"name": CALL_TOOL, "arguments": {"name": "start_thread", "arguments": {"prompt": "fix the login", "chosen_by_user": true}}}}),
                 json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
                        "params": {"name": CALL_TOOL, "arguments": {"name": CALL_TOOL}}}),
                 json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call",

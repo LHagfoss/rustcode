@@ -11,9 +11,11 @@ one that finishes wakes the orchestrator, which resends its whole context
 
 ## Starting delegates
 
-- Unless the user names another model, run delegates on Opus 5.5 or Sol 6.1
-  at medium effort, each with an explicit `account` that is not the
-  orchestrator's. A delegate bills the account it runs on; with none set, 32
+- Never pick the model yourself. Use what the user named
+  (`chosen_by_user: true`), a saved preset, or their default preset (name
+  nothing). If none applies, ask with your question tool: offer the presets,
+  or two to four models and accounts from `list_harnesses`. Ask again before
+  moving failed work to another model or account. A delegate bills the account it runs on; with none set, 32
   of 39 ran on the orchestrator's account or the default sign-in.
 - Keep each task small and self-contained, so it finishes in a short turn
   instead of exploring. Give each thread its own worktree and disjoint files,

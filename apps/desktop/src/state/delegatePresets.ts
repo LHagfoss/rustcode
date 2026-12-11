@@ -15,6 +15,8 @@ export interface DelegatePreset {
   /** Only ever lowers what the delegate gets (`state/host.ts` › narrowed). */
   access?: PermissionMode;
   worktree?: boolean;
+  /** What a delegate runs on when the agent names nothing; at most one preset is it. */
+  default?: boolean;
   instructions?: string;
 }
 
@@ -36,6 +38,7 @@ export function parsePresets(value: Json | undefined): DelegatePreset[] {
     if (entry.access === "ask" || entry.access === "edits" || entry.access === "full")
       preset.access = entry.access;
     if (typeof entry.worktree === "boolean") preset.worktree = entry.worktree;
+    if (entry.default === true && !presets.some((other) => other.default)) preset.default = true;
     presets.push(preset);
   }
   return presets;
@@ -50,6 +53,7 @@ export function cleanPreset(preset: DelegatePreset): DelegatePreset {
   }
   if (preset.access) clean.access = preset.access;
   if (preset.worktree !== undefined) clean.worktree = preset.worktree;
+  if (preset.default) clean.default = true;
   return clean;
 }
 
@@ -84,6 +88,13 @@ export function savePreset(
 
 export function removePreset(presets: DelegatePreset[], name: string): DelegatePreset[] {
   return presets.filter((preset) => preset.name !== name);
+}
+
+/** The list with `name` as the default, or with none when it already was. */
+export function toggleDefault(presets: DelegatePreset[], name: string): DelegatePreset[] {
+  return presets.map(({ default: was, ...preset }) =>
+    preset.name === name && !was ? { ...preset, default: true } : preset,
+  );
 }
 
 /** What a preset sets, in a line: "codex · gpt-5 · high · work · worktree". */

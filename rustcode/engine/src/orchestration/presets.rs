@@ -37,6 +37,9 @@ pub struct Preset {
     pub access: Option<String>,
     #[serde(default)]
     pub worktree: Option<bool>,
+    /// What a delegate runs on when the call names nothing (`model_choice.rs`).
+    #[serde(default)]
+    pub default: bool,
     #[serde(default)]
     pub instructions: Option<String>,
 }
@@ -230,6 +233,9 @@ pub fn listing(presets: &[Preset]) -> Option<String> {
                 .is_some_and(|text| !text.trim().is_empty())
             {
                 parts.push("with instructions".to_owned());
+            }
+            if preset.default {
+                parts.push("default".to_owned());
             }
             if parts.is_empty() {
                 format!("- {}", preset.name)

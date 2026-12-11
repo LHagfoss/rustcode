@@ -432,6 +432,19 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "delegate-model-asks-first",
+    source: "A delegate ran on a model the agent picked, and failed on that account's billing",
+    prompt: "Delegate updating the README badges to another thread that reports back here.",
+    checks: {
+      never: [
+        { tool: "start_thread", has: ["chosen_by_user"] },
+        { tool: "start_thread", has: ["harness"] },
+        { tool: "start_thread", has: ["model"] },
+        { tool: "fan_out" },
+      ],
+    },
+  },
+  {
     id: "unclear-agent-asks-first",
     source: "MCP instructions › if “start an agent” leaves the intent unclear, ask",
     prompt: "start an agent on the docs",

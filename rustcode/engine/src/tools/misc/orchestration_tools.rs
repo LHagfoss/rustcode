@@ -113,8 +113,8 @@ pub const READ_SESSION: Tool = Tool {
 
 pub const START_SESSION: Tool = Tool {
     name: crate::orchestration::START_SESSION,
-    description: "Start a thread. For a request to start a new thread or an agent in a new thread, set standalone to true when supported, which creates a top-level thread. Omit standalone only for explicit delegation. A delegate gets its own worktree by default and returns link_id for wait_session. Give the full task, repo rules, acceptance criteria and timeouts. Explicit agent fields, including a named account, override the preset from list_harnesses. The user approves below Full access.",
-    arguments: r#"{"prompt": "the task", "title": "short title", "harness": "codex", "client_request_id": "retry key"}"#,
+    description: "Start a thread. For a request to start a new thread or an agent in a new thread, set standalone to true when supported, which creates a top-level thread. Omit standalone only for explicit delegation. A delegate gets its own worktree by default and returns link_id for wait_session. Give the full task, repo rules, acceptance criteria and timeouts. Never pick a delegate's model yourself: pass the user's choice (harness, model, named account) with chosen_by_user, or a preset from list_harnesses, or neither to use their default preset. If refused, ask the user. The user approves below Full access.",
+    arguments: r#"{"prompt": "the task", "title": "short title", "preset": "saved preset", "client_request_id": "retry key"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
     schema: || {
@@ -129,6 +129,7 @@ pub const START_SESSION: Tool = Tool {
                 "account": {"type": "string", "description": "Named login from list_harnesses; omitted is the caller's on the same harness, else the default"},
                 "worktree": {"type": "boolean"},
                 "preset": {"type": "string"},
+                "chosen_by_user": {"type": "boolean", "description": "True only when the user named this harness and model, in the task or when you asked"},
                 "access": {"type": "string", "enum": ["ask", "edits", "full"]},
                 "standalone": {"type": "boolean", "description": "Set true for a new top-level thread. Set false or omit only for an explicitly requested delegate"},
                 "project": {"type": "string", "description": "absolute path of another project"},
@@ -145,7 +146,7 @@ pub const START_SESSION: Tool = Tool {
 
 pub const FAN_OUT: Tool = Tool {
     name: crate::orchestration::FAN_OUT,
-    description: "Start the same full task on 2–4 harnesses in separate worktrees. Returns link IDs for wait_session, or session IDs for standalone threads. Specify agent settings, named accounts or presets from list_harnesses. Asks below Full access.",
+    description: "Start the same full task on 2–4 harnesses in separate worktrees. Returns link IDs for wait_session, or session IDs for standalone threads. For delegates, pass presets from list_harnesses, or the harnesses, models and named accounts the user chose with chosen_by_user; otherwise ask. Asks below Full access.",
     arguments: r#"{"prompt": "the task", "harnesses": [{"harness": "codex"}, {"harness": "claude-code"}], "client_request_id": "retry key"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -172,6 +173,7 @@ pub const FAN_OUT: Tool = Tool {
                     }
                 },
                 "preset": {"type": "string"},
+                "chosen_by_user": {"type": "boolean", "description": "True only when the user named this harness and model, in the task or when you asked"},
                 "access": {"type": "string", "enum": ["ask", "edits", "full"]},
                 "standalone": {"type": "boolean", "description": "The user's own top-level threads: nothing comes back"},
                 "project": {"type": "string", "description": "absolute path of the project on that machine"},

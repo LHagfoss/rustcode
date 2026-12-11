@@ -14,12 +14,13 @@ import {
   presetsJson,
   removePreset,
   savePreset,
+  toggleDefault,
 } from "../state/delegatePresets";
 import { PERMISSION_MODES } from "../state/permissions";
 import { useScopedSetting } from "../state/settingsScope";
 import { useApp } from "../state/store";
 import { cx, noTextHelpers } from "./primitives";
-import { Action, fieldClass, Group, Row, Select } from "./settingsKit";
+import { Action, Chip, fieldClass, Group, Row, Select } from "./settingsKit";
 
 const presetsLabel = (value: unknown) => {
   const count = Array.isArray(value) ? value.length : 0;
@@ -44,7 +45,7 @@ export function DelegatePresetsGroup() {
           </Action>
         ) : undefined
       }
-      footer="Saved harness, model and instructions an agent can start a delegate with."
+      footer="Delegates run on the default preset. Without one, the agent asks you which model to use."
       hint="An agent passes a preset's name as preset to start_session or a fan_out entry; list_harnesses lists them. Arguments the agent passes itself override the preset, its instructions go before the prompt, and its access can only lower what the delegate would get."
     >
       {editing === null && (
@@ -76,8 +77,20 @@ export function DelegatePresetsGroup() {
             }}
           />
         ) : (
-          <Row key={preset.name} title={preset.name} subtitle={presetSummary(preset)}>
+          <Row
+            key={preset.name}
+            title={preset.name}
+            subtitle={presetSummary(preset)}
+            badge={preset.default ? <Chip>Default</Chip> : undefined}
+          >
             <div className="flex gap-2">
+              <Action
+                size="sm"
+                disabled={editing !== undefined}
+                onClick={() => void save(toggleDefault(presets, preset.name))}
+              >
+                {preset.default ? "Clear default" : "Make default"}
+              </Action>
               <Action size="sm" disabled={editing !== undefined} onClick={() => setEditing(preset.name)}>
                 Edit
               </Action>

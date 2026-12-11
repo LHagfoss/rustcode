@@ -965,6 +965,12 @@ export function wakeMessage(wake: Wake, now: number): string {
       if (!text) lines.push("  answer: (nothing it said came back)");
       else lines.push(`  answer: ${text.split("\n").join("\n  ")}${truncated ? " …" : ""}`);
     }
+    if (wake.settled.some((link) => link.state === "failed")) {
+      lines.push(
+        "",
+        "Before moving failed work to another harness, model or account, ask the user which to use.",
+      );
+    }
     lines.push("");
   }
   if (wake.asking.length) {

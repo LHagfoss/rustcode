@@ -37,6 +37,7 @@ pub mod mcp_manifest;
 mod mcp_names;
 pub mod mcp_server;
 pub(crate) mod memory_tools;
+mod model_choice;
 mod model_ids;
 pub mod outside;
 pub mod outside_http;
@@ -1007,7 +1008,7 @@ pub async fn execute(
             state.active_session_id.clone(),
         )
     };
-    let expanded = match with_preset(name, args) {
+    let expanded = match with_user_choice(name, args) {
         Ok(expanded) => expanded,
         Err(refusal) => return refusal,
     };
@@ -1041,6 +1042,23 @@ pub(crate) fn with_preset(name: &str, args: &Value) -> Result<Option<Value>, Too
         validate(name, expanded).map_err(refuse)?;
     }
     Ok(expanded)
+}
+
+/// [`with_preset`] for a call an agent made, which is refused when neither the
+/// user nor a preset decided what the delegate runs on (`model_choice.rs`).
+pub(crate) fn with_user_choice(
+    name: &str,
+    args: &Value,
+) -> Result<Option<Value>, ToolExecutionOutput> {
+    let settled = model_choice::settle(&presets::saved(), name, args).map_err(|reason| {
+        ToolExecutionOutput::failure_with_kind(
+            format!("error: {name} was not started: {reason}. Nothing was sent."),
+            ToolErrorKind::InvalidArguments,
+            false,
+        )
+    })?;
+    let expanded = with_preset(name, settled.as_ref().unwrap_or(args))?;
+    Ok(expanded.or(settled))
 }
 
 /// `list_harnesses` ends with the saved delegate presets, so an agent learns
