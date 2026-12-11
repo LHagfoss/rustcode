@@ -24,7 +24,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
-use super::pricing::{Catalog, Counters, load_beside, shipped};
+use super::pricing::{Catalog, Counters, Unpriced, load_beside, shipped};
 use super::usage_norm::{InputCounts, semantics};
 
 /// Claude Code turns before this were recorded as running session totals.
@@ -58,6 +58,44 @@ impl Source {
 struct Cost {
     usd: f64,
     source: Source,
+}
+
+/// The user's own price file in front of the prices RustCode ships.
+struct Prices<'a> {
+    own: Option<&'a Catalog>,
+    /// The shipped model that prices each one the shipped list leaves out.
+    stand_ins: HashMap<String, Option<&'static str>>,
+}
+
+impl<'a> Prices<'a> {
+    fn new(own: Option<&'a Catalog>) -> Self {
+        Self {
+            own,
+            stand_ins: HashMap::new(),
+        }
+    }
+
+    fn own(&self, model: &str, day: &str, counters: Counters) -> Option<f64> {
+        self.own?.estimate(model, day, counters).ok()
+    }
+
+    fn shipped(&mut self, model: &str, day: &str, counters: Counters) -> Option<f64> {
+        match shipped().estimate(model, day, counters) {
+            Ok(usd) => Some(usd),
+            Err(Unpriced::NoCounters) => None,
+            Err(Unpriced::NoRate) => {
+                let stand_in = match self.stand_ins.get(model) {
+                    Some(known) => *known,
+                    None => {
+                        let found = shipped().closest(model);
+                        self.stand_ins.insert(model.to_owned(), found);
+                        found
+                    }
+                };
+                shipped().estimate(stand_in?, day, counters).ok()
+            }
+        }
+    }
 }
 
 struct Turn {
@@ -148,7 +186,7 @@ impl Turn {
 
     /// Its tokens at list prices: the user's own price file first, then the
     /// prices RustCode ships.
-    fn listed(&self, own: Option<&Catalog>) -> Option<Cost> {
+    fn listed(&self, prices: &mut Prices) -> Option<Cost> {
         if self.is_free() {
             return Some(Cost {
                 usd: 0.0,
@@ -173,15 +211,16 @@ impl Turn {
             cache_write: Some(writes),
             output: Some(output),
         };
-        let usd = own
-            .and_then(|catalog| catalog.estimate(model, day, counters).ok())
-            .or_else(|| {
+        let usd = match prices.own(model, day, counters) {
+            Some(usd) => usd,
+            None => {
                 let counters = Counters {
                     cache_write: Some(self.writes_at_list_rate(writes)),
                     ..counters
                 };
-                shipped().estimate_closest(model, day, counters)
-            })?;
+                prices.shipped(model, day, counters)?
+            }
+        };
         Some(Cost {
             usd,
             source: if fresh.known {
@@ -237,18 +276,42 @@ fn median(mut values: Vec<f64>) -> Option<f64> {
     values.get(values.len() / 2).copied()
 }
 
+/// A harness and a model, either of them `*` for any.
+type Kind<'a> = (&'a str, &'a str);
+
 /// The kinds of turn to learn from, closest first: the same model on the same
 /// harness, the same harness, anything.
-fn kinds(turn: &Turn) -> [(String, String); 3] {
-    let any = || "*".to_owned();
+fn kinds(turn: &Turn) -> [Kind<'_>; 3] {
     [
-        (turn.harness.clone(), turn.model.clone()),
-        (turn.harness.clone(), any()),
-        (any(), any()),
+        (turn.harness.as_str(), turn.model.as_str()),
+        (turn.harness.as_str(), "*"),
+        ("*", "*"),
     ]
 }
 
-fn rough(turn: &Turn, typical: &HashMap<(String, String), Typical>) -> Option<Cost> {
+/// What each kind of turn usually costs, from the turns whose cost is known.
+fn typical_costs<'a>(turns: &'a [Turn], costs: &[Option<Cost>]) -> HashMap<Kind<'a>, Typical> {
+    let mut samples: HashMap<Kind<'a>, Vec<(f64, Option<f64>)>> = HashMap::new();
+    for (turn, cost) in turns.iter().zip(costs) {
+        if let Some(cost) = cost
+            && cost.usd > 0.0
+            && cost.source != Source::Rough
+        {
+            for kind in kinds(turn) {
+                samples
+                    .entry(kind)
+                    .or_default()
+                    .push((cost.usd, turn.minutes()));
+            }
+        }
+    }
+    samples
+        .into_iter()
+        .filter_map(|(kind, samples)| Some((kind, Typical::of(&samples)?)))
+        .collect()
+}
+
+fn rough(turn: &Turn, typical: &HashMap<Kind<'_>, Typical>) -> Option<Cost> {
     if turn.did_nothing() {
         return Some(Cost {
             usd: 0.0,
@@ -268,9 +331,10 @@ fn rough(turn: &Turn, typical: &HashMap<(String, String), Typical>) -> Option<Co
     })
 }
 
-/// Each turn's cost, by id. `turns` is ordered by thread, then time.
-fn costs(turns: &[Turn], own: Option<&Catalog>) -> HashMap<i64, Cost> {
-    let mut costs: HashMap<i64, Cost> = HashMap::new();
+/// The cost of each of `turns`, which are ordered by thread, then time.
+fn costs(turns: &[Turn], own: Option<&Catalog>) -> Vec<Option<Cost>> {
+    let mut prices = Prices::new(own);
+    let mut costs: Vec<Option<Cost>> = Vec::with_capacity(turns.len());
     let mut thread = "";
     let mut session_total: Option<f64> = None;
     let mut meter_lost = false;
@@ -297,46 +361,29 @@ fn costs(turns: &[Turn], own: Option<&Catalog>) -> HashMap<i64, Cost> {
             }
             session_total = Some(now);
         }
-        let listed = turn.listed(own);
         if let Some(found) = cost
             && turn.is_claude_code()
         {
             let free_answer = found.usd <= 0.0 && turn.output.unwrap_or(0) > 0;
             if (free_answer || meter_lost)
-                && let Some(better) = listed.filter(|listed| listed.usd > found.usd)
+                && let Some(better) = turn
+                    .listed(&mut prices)
+                    .filter(|listed| listed.usd > found.usd)
             {
                 cost = Some(better);
             }
             meter_lost = free_answer;
         }
-        if let Some(cost) = cost.or(listed) {
-            costs.insert(turn.id, cost);
-        }
+        costs.push(cost.or_else(|| turn.listed(&mut prices)));
+    }
+    if costs.iter().all(Option::is_some) {
+        return costs;
     }
 
-    let mut samples: HashMap<(String, String), Vec<(f64, Option<f64>)>> = HashMap::new();
-    for turn in turns {
-        if let Some(cost) = costs.get(&turn.id)
-            && cost.usd > 0.0
-            && cost.source != Source::Rough
-        {
-            for kind in kinds(turn) {
-                samples
-                    .entry(kind)
-                    .or_default()
-                    .push((cost.usd, turn.minutes()));
-            }
-        }
-    }
-    let typical: HashMap<(String, String), Typical> = samples
-        .into_iter()
-        .filter_map(|(kind, samples)| Some((kind, Typical::of(&samples)?)))
-        .collect();
-    for turn in turns {
-        if !costs.contains_key(&turn.id)
-            && let Some(cost) = rough(turn, &typical)
-        {
-            costs.insert(turn.id, cost);
+    let typical = typical_costs(turns, &costs);
+    for (turn, cost) in turns.iter().zip(&mut costs) {
+        if cost.is_none() {
+            *cost = rough(turn, &typical);
         }
     }
     costs
@@ -434,10 +481,11 @@ impl Sums {
 pub(super) fn annotate(path: &Path, rows: &mut [Value], totals: &mut Value) -> Result<(), String> {
     let turns = read_turns(path)?;
     let costs = costs(&turns, load_beside(path).as_ref());
-    let fresh: HashMap<i64, i64> = turns
-        .iter()
-        .filter_map(|turn| Some((turn.id, turn.fresh_input()?.tokens)))
-        .collect();
+    let mut found: HashMap<i64, (Option<Cost>, Option<i64>)> = HashMap::with_capacity(turns.len());
+    for (turn, cost) in turns.iter().zip(costs) {
+        let fresh = turn.fresh_input().map(|fresh| fresh.tokens);
+        found.insert(turn.id, (cost, fresh));
+    }
     let mut all = Sums::default();
     for row in rows {
         let Some(fields) = row.as_object_mut() else {
@@ -449,11 +497,12 @@ pub(super) fn annotate(path: &Path, rows: &mut [Value], totals: &mut Value) -> R
             .unwrap_or_default();
         let mut sums = Sums::default();
         for id in ids {
-            match costs.get(&id) {
+            let (cost, fresh) = found.get(&id).copied().unwrap_or_default();
+            match cost {
                 Some(cost) => sums.add_part(cost.source, cost.usd),
                 None => sums.unknown_turns += 1,
             }
-            sums.add_fresh(fresh.get(&id).copied());
+            sums.add_fresh(fresh);
         }
         sums.write(fields);
         all.merge(&sums);

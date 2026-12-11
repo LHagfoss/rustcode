@@ -212,20 +212,10 @@ impl Catalog {
         Some(rates)
     }
 
-    /// [`Self::estimate`], at the price of the closest version of the same
-    /// model tier when the catalog does not name this one.
-    pub fn estimate_closest(&self, model: &str, day: &str, counters: Counters) -> Option<f64> {
-        match self.estimate(model, day, counters) {
-            Ok(usd) => Some(usd),
-            Err(Unpriced::NoCounters) => None,
-            Err(Unpriced::NoRate) => self.estimate(self.closest(model)?, day, counters).ok(),
-        }
-    }
-
     /// The model of the same tier whose version is the newest at or below
     /// `model`'s, else the oldest above it: `gpt-6.2-sol` is priced as
     /// `gpt-6.1-sol` until it has a price of its own.
-    fn closest(&self, model: &str) -> Option<&str> {
+    pub(super) fn closest(&self, model: &str) -> Option<&str> {
         let wanted = Tiered::of(model)?;
         let version = wanted.version.unwrap_or(f64::INFINITY);
         let mut below: Option<(f64, &str)> = None;
