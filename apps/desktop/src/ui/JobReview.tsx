@@ -107,7 +107,7 @@ function ReviewTimelineRow({
     >
       <time
         dateTime={new Date(item.at).toISOString()}
-        className="tabular pt-0.5 text-right font-mono text-caption text-fg-faint"
+        className="tabular pt-0.5 text-right font-mono text-caption text-fg-muted"
       >
         {TIME.format(item.at)}
       </time>
@@ -132,7 +132,7 @@ function ReviewTimelineRow({
             <span className="truncate font-medium text-callout text-fg">{item.loop.name}</span>
           )}
           <span className={cx("shrink-0 text-caption font-medium", meta.text)}>{meta.label}</span>
-          {machineLabel && <span className="shrink-0 text-caption text-fg-faint">{machineLabel}</span>}
+          {machineLabel && <span className="shrink-0 text-caption text-fg-muted">{machineLabel}</span>}
         </div>
         <p
           className={cx(
@@ -154,7 +154,7 @@ function ReviewTimelineRow({
               type="button"
               aria-label={`Edit ${item.loop.name}`}
               onClick={() => onEditJob(item.loop)}
-              className="inline-flex size-7 items-center justify-center rounded-full text-fg-faint opacity-0 transition-opacity hover:bg-fill hover:text-fg focus-within:opacity-100 group-hover/row:opacity-100"
+              className="inline-flex size-7 items-center justify-center rounded-full text-fg-muted opacity-0 transition-opacity hover:bg-fill hover:text-fg focus-within:opacity-100 group-hover/row:opacity-100"
             >
               <Pencil size={13} />
             </button>
@@ -166,7 +166,7 @@ function ReviewTimelineRow({
               type="button"
               aria-label="Mark reviewed and settle thread"
               onClick={() => onReviewAndSettle([item.run.id], threadId)}
-              className="inline-flex size-7 items-center justify-center rounded-full text-fg-faint opacity-0 transition-opacity hover:bg-fill hover:text-fg focus-within:opacity-100 group-hover/row:opacity-100"
+              className="inline-flex size-7 items-center justify-center rounded-full text-fg-muted opacity-0 transition-opacity hover:bg-fill hover:text-fg focus-within:opacity-100 group-hover/row:opacity-100"
             >
               <Archive size={13} />
             </button>
@@ -216,7 +216,7 @@ function ReviewBoardCard({
         item.reviewed && "opacity-60",
       )}
     >
-      <div className="flex items-center justify-between gap-2 text-caption text-fg-faint">
+      <div className="flex items-center justify-between gap-2 text-caption text-fg-muted">
         {threadId ? (
           <button
             type="button"
@@ -304,10 +304,10 @@ export function JobReview({
                   <span aria-hidden className={cx("size-2 rounded-full", meta.dot)} />
                 )}
                 <span className={cx("font-semibold text-caption", meta.text)}>{meta.label}</span>
-                <span className="tabular ml-auto text-caption text-fg-faint">{column.length}</span>
+                <span className="tabular ml-auto text-caption text-fg-muted">{column.length}</span>
               </header>
               {column.length === 0 ? (
-                <p className="px-2 py-6 text-center text-caption text-fg-faint">None</p>
+                <p className="px-2 py-6 text-center text-caption text-fg-muted">None</p>
               ) : (
                 <ul className="flex flex-col gap-2">
                   {column.map((item) => (
@@ -339,7 +339,7 @@ export function JobReview({
     <div className="flex flex-col gap-4">
       {days.map((day) => (
         <section key={day.label} aria-label={day.label}>
-          <h2 className="pb-1 pl-[5rem] font-semibold text-caption uppercase tracking-wider text-fg-faint">
+          <h2 className="pb-1 pl-[5rem] font-semibold text-caption uppercase tracking-wider text-fg-muted">
             {day.label} · {day.items.length}
           </h2>
           <ol className="relative flex flex-col before:absolute before:top-3 before:bottom-3 before:left-[calc(4.2rem-0.5px)] before:w-px before:bg-border">

@@ -534,7 +534,7 @@ function RadioCard({
     <label
       className={cx(
         "flex items-start gap-2 rounded-xl px-3 py-2 text-callout text-fg-muted",
-        checked ? "bg-surface-2 text-fg" : "bg-surface hover:bg-fill-subtle",
+        checked ? "bg-fill text-fg" : "bg-fill-subtle hover:bg-fill",
       )}
     >
       <input type="radio" name={name} checked={checked} onChange={onChange} className="sr-only" />

@@ -158,7 +158,7 @@ function TemplateCard({
           {busy ? "Starting…" : "Turn on"}
         </Pill>
       </div>
-      <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3 text-caption text-fg-faint">
+      <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3 text-caption text-fg-muted">
         <span>{template.cadence}</span>
         <span className="flex items-center gap-1">
           {template.readOnly ? "Read-only" : "Full access"}
@@ -184,10 +184,10 @@ export function LoopTemplatesView({
   const workspace = projects.includes(selected) ? selected : (projects[0] ?? "");
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-surface px-4 py-3">
         <div className="flex items-center gap-2 text-callout text-fg-muted">
-          <Folder size={14} className="text-fg-faint" />
+          <Folder size={14} className="text-fg-muted" />
           <span>Turn on a ready-made loop for</span>
         </div>
         {projects.length > 0 ? (
@@ -198,7 +198,7 @@ export function LoopTemplatesView({
             onChange={setSelected}
           />
         ) : (
-          <span className="text-caption text-fg-faint">Open a project first to turn on templates.</span>
+          <span className="text-caption text-fg-muted">Open a project first to turn on templates.</span>
         )}
       </div>
       {LOOP_PRIORITIES.map((priority) => {
