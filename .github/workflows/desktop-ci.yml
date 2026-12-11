@@ -376,6 +376,9 @@ jobs:
                   if [[ "$DEBS_CACHE_HIT" == "true" ]] && compgen -G "$debs/*.deb" >/dev/null; then
                       find "$debs" -maxdepth 1 -name '*.deb' -print0 | xargs -0 -r -P4 -I{} sudo dpkg-deb -x {} /
                       sudo ldconfig
+                      sudo /usr/lib/x86_64-linux-gnu/glib-2.0/gio-querymodules /usr/lib/x86_64-linux-gnu/gio/modules || true
+                      sudo glib-compile-schemas /usr/share/glib-2.0/schemas || true
+                      sudo /usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/gdk-pixbuf-query-loaders --update-cache || true
                       exit 0
                   fi
                   sudo tee /etc/apt/apt.conf.d/99lean-ci >/dev/null <<EOF
