@@ -30,7 +30,15 @@ import {
 import { DeviceGlyphIcon } from "./MachineGlyph";
 import { ProjectMark } from "./ProjectMark";
 import { cx, Skeleton, Tooltip } from "./primitives";
-import { rowPad, SIDEBAR_MARK_COLUMN, SIDEBAR_NEST_STEP, SIDEBAR_TEXT_X } from "./sidebarRowStyle";
+import {
+  nestInset,
+  railX,
+  rowPad,
+  SIDEBAR_MARK_COLUMN,
+  SIDEBAR_NEST_STEP,
+  SIDEBAR_RAIL,
+  SIDEBAR_TEXT_X,
+} from "./sidebarRowStyle";
 
 /** A detailed row of two lines: the title's, then where it runs. */
 export const ROW_HEIGHT = 50;
@@ -122,18 +130,18 @@ export function RowStatusIcon({ status }: { status: RowStatus }) {
 
 /**
  * A row's status, in its time's place: an icon and a word in the state's tone, and the running
- * turn's clock. A row under another thread keeps the room for its title and shows the icon alone,
- * and one whose mark column already has the icon shows the word alone.
+ * turn's clock. A `brief` one, on a row under another thread, keeps the room for its title: its word
+ * shows only when the thread needs you. One whose mark column already has the icon shows the word alone.
  */
 export function RowStatusLabel({
   status,
   startedAt,
-  iconOnly,
+  brief,
   wordOnly,
 }: {
   status: RowStatus;
   startedAt?: number;
-  iconOnly?: boolean;
+  brief?: boolean;
   wordOnly?: boolean;
 }) {
   const word = statusWord(status);
@@ -145,9 +153,9 @@ export function RowStatusLabel({
       )}
     >
       {!wordOnly && <RowStatusIcon status={status} />}
-      <span className={cx(iconOnly && "sr-only")}>{word}</span>
-      {!iconOnly && status.kind === "working" && startedAt !== undefined && (
-        <span aria-hidden>
+      <span className={cx(brief && status.kind !== "needs" && "sr-only")}>{word}</span>
+      {status.kind === "working" && startedAt !== undefined && (
+        <span aria-hidden className={cx(brief && "min-w-6 text-right font-normal text-fg-muted")}>
           <Elapsed since={startedAt} />
         </span>
       )}
@@ -221,11 +229,13 @@ const STATUS_SLOT =
  * request and its harness) and its status. A second one, when there is something to say on it,
  * holds where it runs and takes the marks along. A `card` and a `slim` row have their project's
  * mark in the mark column; a `folder` row, whose header already has it, has its `lead` there
- * instead, and an `outline` row steps in under the thread that started it. Every title starts on the same edge.
+ * instead, and an `outline` row leads with its mark under the title of the thread
+ * that started it, where a rail from that thread's own mark (`parent`) ties them together. Every title starts on the same edge.
  */
 export function RowLayout({
   variant,
   depth = 0,
+  parent,
   compact,
   project,
   dim,
@@ -241,12 +251,14 @@ export function RowLayout({
   variant: RowVariant;
   /** How far under another thread it is nested. */
   depth?: number;
+  /** Rows hang from it: their rail starts under its mark. */
+  parent?: boolean;
   /** One line, whatever the variant. */
   compact?: boolean;
   project: string;
   /** A row of a shelf: its project's mark is grey until hovered. */
   dim?: boolean;
-  /** What a `folder` row has in the mark column. */
+  /** What a `folder` or `outline` row has in the mark column. */
   lead?: ReactNode;
   /** Small marks before the title. */
   marks?: ReactNode;
@@ -261,22 +273,30 @@ export function RowLayout({
   end?: ReactNode;
 }) {
   const named = variant === "card";
+  const nested = depth > 0;
   const second = !compact && variant !== "slim" && (named || !!meta);
   return (
     <span
-      className="flex w-full items-start gap-2 px-2"
-      style={{ paddingBlock: rowPad(compact), paddingLeft: 8 + depth * SIDEBAR_NEST_STEP }}
+      className="relative flex w-full items-start gap-2 px-2"
+      style={{ paddingBlock: rowPad(compact), paddingLeft: nestInset(depth) + 8 }}
     >
+      {parent && (
+        <span
+          aria-hidden
+          className={cx(SIDEBAR_RAIL, "bottom-0")}
+          style={{ left: railX(depth), top: rowPad(compact) + 20 }}
+        />
+      )}
       <span
         className={cx(
-          SIDEBAR_MARK_COLUMN,
+          nested ? "flex h-5 w-3.5 shrink-0 items-center justify-center" : SIDEBAR_MARK_COLUMN,
           "transition-opacity duration-150",
           dim &&
             "opacity-50 grayscale group-focus-within:opacity-100 group-focus-within:grayscale-0 group-hover:opacity-100 group-hover:grayscale-0",
         )}
       >
         {(named || variant === "slim") && <ProjectMark name={project} size={14} radius="rounded-inline" />}
-        {variant === "folder" && lead}
+        {(variant === "folder" || variant === "outline") && lead}
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex h-5 min-w-0 items-center gap-1.5">

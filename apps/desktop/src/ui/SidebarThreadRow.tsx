@@ -35,6 +35,7 @@ import {
   Bot,
   Check,
   Clock,
+  CloudUpload,
   CornerUpLeft,
   GitBranch,
   GitFork,
@@ -222,6 +223,7 @@ export const ThreadRow = memo(function ThreadRow({
   compact,
   variant,
   depth = 0,
+  parent,
   dim,
   oneMachine,
 }: {
@@ -261,6 +263,8 @@ export const ThreadRow = memo(function ThreadRow({
   variant: RowVariant;
   /** How many threads up the one whose row it hangs under is. */
   depth?: number;
+  /** Rows hang from it. */
+  parent?: boolean;
   /** A row of the Snoozed or Settled shelf: quiet until hovered. */
   dim?: boolean;
   /** Every listed thread runs on one machine: the detailed row does not name it. */
@@ -367,7 +371,7 @@ export const ThreadRow = memo(function ThreadRow({
   // The open thread is a delegated one with no row of its own: its parent stands in as the context.
   const lit = selected || !!context;
   const recedes = !lit && !picked && rowRecedes(chip);
-  const titleTint = rowTitleTint({ recedes });
+  const titleTint = rowTitleTint({ recedes, nested: depth > 0 });
   const fromText = from ? originText(from) : undefined;
   const marks = (
     <>
@@ -406,6 +410,7 @@ export const ThreadRow = memo(function ThreadRow({
     </span>
   );
   const inProject = variant === "folder";
+  const outline = variant === "outline";
   const shownChip = wake ? undefined : chip;
   const end = (
     <span className="flex shrink-0 items-center gap-1.5 text-fg-muted text-sub">
@@ -416,7 +421,8 @@ export const ThreadRow = memo(function ThreadRow({
         </span>
       )}
       {pull && <PullMark pull={pull} />}
-      {!inProject && harnessMark}
+      {outline && unsynced && <CloudUpload size={12} aria-label="Waiting to sync" />}
+      {!inProject && !outline && harnessMark}
     </span>
   );
   const rowState = wake ? (
@@ -425,12 +431,7 @@ export const ThreadRow = memo(function ThreadRow({
       {wakeLabel(wake, now)}
     </span>
   ) : shownChip ? (
-    <RowStatusLabel
-      status={shownChip}
-      startedAt={startedAt}
-      iconOnly={variant === "outline"}
-      wordOnly={inProject}
-    />
+    <RowStatusLabel status={shownChip} startedAt={startedAt} brief={outline} wordOnly={inProject} />
   ) : (
     <span>{shortAge(session.updatedAt, now)}</span>
   );
@@ -541,10 +542,11 @@ export const ThreadRow = memo(function ThreadRow({
                 <RowLayout
                   variant={variant}
                   depth={depth}
+                  parent={parent}
                   compact={compact}
                   project={project}
                   dim={dim && !lit}
-                  lead={shownChip ? <RowStatusIcon status={shownChip} /> : harnessMark}
+                  lead={shownChip && !outline ? <RowStatusIcon status={shownChip} /> : harnessMark}
                   marks={marks}
                   title={
                     <span className={cx(titleTint, renaming && "invisible")}>
