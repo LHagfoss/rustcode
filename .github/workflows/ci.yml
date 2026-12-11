@@ -40,6 +40,7 @@ permissions:
 jobs:
     changes:
         name: detect relevant changes
+        if: "${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'chore(ci): release v')) }}"
         runs-on: ubuntu-24.04
         permissions:
             # The changed paths come from the pull request's file list, so no
@@ -104,12 +105,6 @@ jobs:
               with:
                   fetch-depth: 0
                   sparse-checkout: scripts
-
-            - name: Check out repository
-              if: github.event_name != 'pull_request'
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  fetch-depth: 0
 
             - name: Check changed paths
               id: filter
@@ -222,6 +217,7 @@ jobs:
                   toolchain: stable
 
             - name: Rust Cache
+              id: cache
               if: env.AFFECTED_PACKAGES != ''
               uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
               with:
@@ -234,18 +230,30 @@ jobs:
                   # A failing test says nothing about the compiled dependencies.
                   cache-on-failure: true
 
-            - name: Set up mold linker
+            # On main, CI exists to warm the dependency cache for pull requests.
+            # An exact cache hit is never re-saved, so re-running is a no-op.
+            - name: Decide whether to run
+              id: plan
               if: env.AFFECTED_PACKAGES != ''
+              shell: bash
+              env:
+                  SKIP: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit == 'true' }}
+              run: |
+                  if [ "$SKIP" = true ]; then echo "::notice::The Rust test cache is already warm; skipping re-run on main."; fi
+                  echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
+
+            - name: Set up mold linker
+              if: env.AFFECTED_PACKAGES != '' && steps.plan.outputs.skip != 'true'
               uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
 
             - name: Install cargo-nextest
-              if: env.AFFECTED_PACKAGES != ''
+              if: env.AFFECTED_PACKAGES != '' && steps.plan.outputs.skip != 'true'
               uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
               with:
                   tool: nextest
 
             - name: Finish installing bubblewrap
-              if: env.AFFECTED_PACKAGES != ''
+              if: env.AFFECTED_PACKAGES != '' && steps.plan.outputs.skip != 'true'
               shell: bash
               timeout-minutes: 3
               run: |
@@ -257,7 +265,7 @@ jobs:
                   fi
 
             - name: Run tests
-              if: env.AFFECTED_PACKAGES != ''
+              if: env.AFFECTED_PACKAGES != '' && steps.plan.outputs.skip != 'true'
               # These tests depend on user-installed skills or runner-specific
               # ripgrep output. Keep them in the local suite, but exclude them
               # from the clean-runner gate until they have portable fixtures.
@@ -278,7 +286,7 @@ jobs:
                   cargo nextest run --locked "${packages[@]}" --lib --bins --tests -E "$filter"
 
             - name: Benchmark the data store
-              if: needs.changes.outputs.data_store == 'true'
+              if: needs.changes.outputs.data_store == 'true' && steps.plan.outputs.skip != 'true'
               shell: bash
               run: |
                   read -ra packages <<< "$AFFECTED_PACKAGES"
@@ -311,13 +319,13 @@ jobs:
               run: python3 scripts/check-rust-size.py
 
             - name: Install Bun
-              if: needs.changes.outputs.evals == 'true'
+              if: github.event_name != 'push' && needs.changes.outputs.evals == 'true'
               uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
               with:
                   bun-version: 1.4.4
 
             - name: Test the eval graders
-              if: needs.changes.outputs.evals == 'true'
+              if: github.event_name != 'push' && needs.changes.outputs.evals == 'true'
               # evals/README.md: the evals call paid models and run by hand;
               # their grading is plain logic and runs here.
               working-directory: evals
@@ -331,12 +339,23 @@ jobs:
                   components: rustfmt
 
             - name: Rust Cache
+              id: cache
               if: env.AFFECTED_PACKAGES != ''
               uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
               with:
                   shared-key: linux-lint
                   env-vars: "CARGO CC CFLAGS CXX CMAKE RUSTC RUSTDOC RUSTUP"
                   save-if: ${{ github.ref == 'refs/heads/main' }}
+
+            - name: Decide whether to run
+              id: plan
+              if: env.AFFECTED_PACKAGES != ''
+              shell: bash
+              env:
+                  SKIP: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit == 'true' }}
+              run: |
+                  if [ "$SKIP" = true ]; then echo "::notice::The Rust lint cache is already warm; skipping clippy on main."; fi
+                  echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
 
             - name: Check formatting
               if: env.AFFECTED_PACKAGES != ''
@@ -367,7 +386,7 @@ jobs:
               run: bash scripts/test-ci-version-only.sh
 
             - name: Clippy correctness gate
-              if: env.AFFECTED_PACKAGES != ''
+              if: env.AFFECTED_PACKAGES != '' && steps.plan.outputs.skip != 'true'
               # The codebase has an established clippy warning baseline. Keep
               # those visible locally while denying correctness lints and dead
               # code: platform- and test-only items are gated with `cfg`, so a
@@ -403,6 +422,7 @@ jobs:
                   toolchain: stable
 
             - name: Rust Cache
+              id: cache
               uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
               with:
                   shared-key: macos-seatbelt
@@ -410,10 +430,20 @@ jobs:
                   save-if: ${{ github.ref == 'refs/heads/main' }}
                   cache-on-failure: true
 
+            - name: Decide whether to run
+              id: plan
+              shell: bash
+              env:
+                  SKIP: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit == 'true' }}
+              run: |
+                  if [ "$SKIP" = true ]; then echo "::notice::The macOS Seatbelt cache is already warm; skipping re-run on main."; fi
+                  echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
+
             # `cargo test` compiles what it runs; a separate `cargo check --tests`
             # first compiled the crate a second time (~5 of this job's 10 min).
             # The Linux `test` job compiles every test target.
             - name: Test Seatbelt enforcement
+              if: steps.plan.outputs.skip != 'true'
               run: cargo test --locked --lib tools::exec::sandbox::tests -- --test-threads=1
 
     portability:
@@ -462,12 +492,23 @@ jobs:
                   toolchain: stable
 
             - name: Rust Cache
+              id: cache
               uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
               with:
                   shared-key: ${{ matrix.cache_key }}
                   save-if: ${{ github.ref == 'refs/heads/main' }}
 
+            - name: Decide whether to run
+              id: plan
+              shell: bash
+              env:
+                  SKIP: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit == 'true' }}
+              run: |
+                  if [ "$SKIP" = true ]; then echo "::notice::The ${{ matrix.name }} portability cache is already warm; skipping re-run on main."; fi
+                  echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
+
             - name: Check platform compilation
+              if: steps.plan.outputs.skip != 'true'
               # Linux runs the behavioral suite. These advisory jobs verify the
               # shipped binary's native macOS/Windows cfg without compiling or
               # linking the test harness again.
@@ -479,5 +520,5 @@ jobs:
                   cargo check --locked "${packages[@]}"
 
             - name: Test Windows engine integration targets
-              if: runner.os == 'Windows' && (contains(needs.changes.outputs.packages, '--workspace') || contains(needs.changes.outputs.packages, '-p rustcode '))
+              if: steps.plan.outputs.skip != 'true' && runner.os == 'Windows' && (contains(needs.changes.outputs.packages, '--workspace') || contains(needs.changes.outputs.packages, '-p rustcode '))
               run: cargo test --locked --test storage_migrations_fresh_profile --test private_files_windows --test daemon_windows

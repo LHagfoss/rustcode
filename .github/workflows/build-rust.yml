@@ -50,9 +50,11 @@ jobs:
               id: cache
               uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
               with:
-                  # A key per binary when split: `rc` alone compiles a smaller
-                  # dependency set than both together.
-                  shared-key: ${{ matrix.target }}${{ matrix.bin && format('-{0}', matrix.bin) || '' }}
+                  # One cache per target shared by `rc` and `rustcode`: main
+                  # warms both binaries into it once, and tag releases restore
+                  # it in parallel without duplicating ~2.3 GB of dependencies
+                  # past GitHub's 10 GB repository cache limit.
+                  shared-key: ${{ matrix.target }}
                   save-if: ${{ github.ref == 'refs/heads/main' }}
 
             # Only main's push is a cache warm-up, and an exact match is never

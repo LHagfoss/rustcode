@@ -81,7 +81,7 @@ jobs:
               continue-on-error: true
               working-directory: head/apps/desktop
               env:
-                  UI_SHOTS_CONCURRENCY: "2"
+                  UI_SHOTS_CONCURRENCY: "4"
               run: |
                   bun scripts/ui-shots.ts capture "${{ steps.serve.outputs.base }}" "$RUNNER_TEMP/shots/before" >"$RUNNER_TEMP/capture-base.log" 2>&1 &
                   pid_base=$!
