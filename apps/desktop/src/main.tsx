@@ -6,6 +6,7 @@ import "./index.css";
 import { paintAppearance } from "./lib/appearance";
 import { installCrashReporting } from "./lib/crashReport";
 import { installFocusModality } from "./lib/focusModality";
+import { installHoverSweep } from "./lib/hoverSweep";
 import { captureInstallPrompt } from "./lib/installApp";
 import { applyMaterial } from "./lib/material";
 import { applyPlatform } from "./lib/platform";
@@ -42,6 +43,7 @@ if (isTauri() && platform === "mac") {
 
 // Focus rings only while the keyboard moves focus: on from a Tab, off at the next click.
 installFocusModality();
+installHoverSweep();
 
 installCrashReporting();
 
