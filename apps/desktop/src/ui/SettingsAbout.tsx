@@ -143,7 +143,7 @@ function AppVersion() {
         <Action onClick={() => openExternal(info.page ?? "")}>Release page</Action>
       )}
       {!canUpdate() ? (
-        <Info size={14} className="text-fg-faint" />
+        <Info size={14} className="text-fg-muted" />
       ) : offered && info.latest ? (
         <Action prominent disabled={installing} onClick={() => void install()}>
           {installing ? (

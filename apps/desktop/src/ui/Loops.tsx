@@ -771,7 +771,7 @@ export function Loops() {
               ) : (
                 <div className="grid items-start gap-6 lg:grid-cols-[11rem_minmax(0,1fr)]">
                   <nav aria-label="Projects" className="flex flex-row gap-0.5 overflow-x-auto lg:flex-col">
-                    <span className="hidden px-2 pb-1 font-semibold text-caption uppercase tracking-wider text-fg-faint lg:block">
+                    <span className="hidden px-2 pb-1 font-semibold text-caption uppercase tracking-wider text-fg-muted lg:block">
                       Repos
                     </span>
                     <button
@@ -785,9 +785,9 @@ export function Loops() {
                           : "text-fg-muted hover:bg-fill-subtle hover:text-fg",
                       )}
                     >
-                      <LayoutGrid size={13} className="shrink-0 text-fg-faint" />
+                      <LayoutGrid size={13} className="shrink-0 text-fg-muted" />
                       <span className="truncate">All</span>
-                      <span className="tabular ml-auto text-caption text-fg-faint">
+                      <span className="tabular ml-auto text-caption text-fg-muted">
                         {repoBuckets.activeTotal}
                       </span>
                     </button>
@@ -807,9 +807,9 @@ export function Loops() {
                               : "text-fg-muted hover:bg-fill-subtle hover:text-fg",
                           )}
                         >
-                          <Folder size={13} className="shrink-0 text-fg-faint" />
+                          <Folder size={13} className="shrink-0 text-fg-muted" />
                           <span className="truncate">{repo.label}</span>
-                          <span className="tabular ml-auto text-caption text-fg-faint">{repo.count}</span>
+                          <span className="tabular ml-auto text-caption text-fg-muted">{repo.count}</span>
                         </button>
                       );
                     })}
@@ -825,15 +825,15 @@ export function Loops() {
                           : "text-fg-muted hover:bg-fill-subtle hover:text-fg",
                       )}
                     >
-                      <Pause size={13} className="shrink-0 text-fg-faint" />
+                      <Pause size={13} className="shrink-0 text-fg-muted" />
                       <span className="truncate">Off</span>
-                      <span className="tabular ml-auto text-caption text-fg-faint">
+                      <span className="tabular ml-auto text-caption text-fg-muted">
                         {repoBuckets.offCount}
                       </span>
                     </button>
                   </nav>
 
-                  <div className="flex min-w-0 flex-col gap-3">
+                  <div className="flex min-w-0 flex-col gap-5">
                     {activeRepoScope === "off" ? (
                       offLoops.length === 0 ? (
                         <div className="rounded-xl border border-dashed border-border px-4 py-8 text-center text-callout text-fg-muted">

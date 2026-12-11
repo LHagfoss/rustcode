@@ -179,7 +179,7 @@ export function Patch({
   const index = useMemo(() => new Map(lines.map((line, i) => [line, i])), [lines]);
   const width = String(Math.max(...lines.map((line) => line.new ?? line.old ?? 0), 1)).length;
   const hunkRow = (key: string, text: string) => (
-    <div key={key} className="px-2 text-fg-faint">
+    <div key={key} className="px-2 py-0.5 text-fg-muted">
       {text}
     </div>
   );
@@ -191,7 +191,7 @@ export function Patch({
               line.kind === "hunk" ? (
                 hunkRow(`u${i}`, line.text)
               ) : (
-                <div key={i} className={cx("flex pr-3", patchTint(line.kind))}>
+                <div key={i} className={cx("flex pl-2 pr-3", patchTint(line.kind))}>
                   <span
                     className="shrink-0 pr-1.5 text-right text-fg-muted/60 tabular"
                     style={{ width: `${width + 1}ch` }}

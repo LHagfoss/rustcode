@@ -86,6 +86,16 @@ export function Skeleton({ className, style }: { className?: string; style?: Rea
  */
 export const tipSurface = "elevated rounded-xl text-callout text-fg";
 
+/**
+ * The flat, borderless surface shared by resting page cards (docs/design.md):
+ * `rounded-xl` on a single surface step (`bg-surface`) with no resting outline or shadow.
+ * Callers add their own layout and padding (typically `px-4 py-3`).
+ */
+export const cardSurface = "rounded-xl bg-surface";
+
+/** A clickable or hoverable flat card that steps up one surface on hover. */
+export const interactiveCardSurface = "rounded-xl bg-surface hover:bg-surface-2";
+
 type TipTriggerHandlers = Partial<Record<keyof HoverTip["triggerProps"], (event: unknown) => void>>;
 
 /**
@@ -586,8 +596,8 @@ export function Kbd({ children, inverted }: { children: ReactNode; inverted?: bo
   return (
     <kbd
       className={cx(
-        "rounded-xs px-[5px] py-px font-mono font-semibold text-caption",
-        inverted ? "bg-bg/15 text-bg/85" : "bg-surface-3 text-fg-muted",
+        "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-xs px-1.5 font-mono font-semibold text-caption leading-none",
+        inverted ? "bg-bg/20 text-bg" : "bg-surface-3 text-fg-muted",
       )}
     >
       {children}

@@ -56,8 +56,8 @@ function plural(count: number, word: string): string {
 function Block({ label, text }: { label?: string; text: string }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      {label && <span className="font-medium text-caption text-fg-faint">{label}</span>}
-      <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md bg-code-bg px-3 py-2 font-mono text-caption text-fg">
+      {label && <span className="font-medium text-caption text-fg-muted">{label}</span>}
+      <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-code-bg px-3 py-2 font-mono text-caption text-fg">
         {text}
       </pre>
     </div>
@@ -85,13 +85,13 @@ function EventRow({ event, index }: { event: TurnEvent; index: number }) {
           {event.badge}
         </span>
         <span className="min-w-0 flex-1 truncate text-body">{event.line}</span>
-        <span className="shrink-0 text-caption text-fg-faint tabular">
+        <span className="shrink-0 text-caption text-fg-muted tabular">
           #{index + 1} · {clock(event.at)}
         </span>
         <ChevronRight
           size={12}
           className={cx(
-            "shrink-0 text-fg-faint transition-transform",
+            "shrink-0 text-fg-muted transition-transform",
             open && "rotate-90",
             !event.body && "invisible",
           )}
@@ -274,9 +274,9 @@ export function TurnEvents({
                   {!single && (
                     <div className="sticky top-0 z-10 flex h-8 items-center gap-2 bg-surface px-4 text-sub">
                       <span className="shrink-0 font-medium text-fg-muted">Turn {group.number}</span>
-                      <span className="min-w-0 flex-1 truncate text-fg-faint">{group.turn.prompt}</span>
+                      <span className="min-w-0 flex-1 truncate text-fg-muted">{group.turn.prompt}</span>
                       {group.turn.elapsedMs !== undefined && (
-                        <span className="shrink-0 text-fg-faint tabular">
+                        <span className="shrink-0 text-fg-muted tabular">
                           {formatDuration(group.turn.elapsedMs)}
                         </span>
                       )}

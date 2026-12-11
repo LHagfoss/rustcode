@@ -210,7 +210,7 @@ function ConnectorCard({
   return (
     <li
       className={cx(
-        "flex min-h-[68px] items-center gap-3 rounded-xl px-3 py-2",
+        "flex min-h-[68px] items-center gap-3 rounded-xl px-4 py-3",
         state === "connected" ? "bg-success/6" : state === "failed" ? "bg-danger/6" : "bg-surface",
       )}
       data-connector={connector.id}

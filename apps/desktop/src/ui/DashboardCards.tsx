@@ -241,8 +241,8 @@ export function TodayCard({ rows, onExpand }: { rows?: UsageRow[]; onExpand?: ()
       {rows === undefined ? (
         <ColumnsSkeleton lead wide={wide} />
       ) : (
-        <div className={cx("flex min-h-0 flex-1 gap-4", wide ? "items-stretch" : "flex-col gap-2")}>
-          <div className="flex shrink-0 flex-col justify-end">
+        <div className={cx("flex min-h-0 flex-1 gap-5", wide ? "items-stretch" : "flex-col gap-2")}>
+          <div className="flex shrink-0 flex-col justify-end pb-0.5">
             <span className="flex items-baseline gap-1.5">
               <RollingNumber value={data.now.turns} className="font-semibold text-title2 text-fg tabular" />
               <span className="text-caption text-fg-muted">{data.now.turns === 1 ? "turn" : "turns"}</span>
@@ -327,7 +327,7 @@ export function ModelsCard({ month, onExpand }: { month?: UsageRow[]; onExpand?:
         <Nothing>No turns this month yet.</Nothing>
       ) : (
         <div
-          className={cx("grid min-h-0 flex-1 content-start gap-x-4 gap-y-2", columns === 2 && "grid-cols-2")}
+          className={cx("grid min-h-0 flex-1 content-start gap-x-6 gap-y-2", columns === 2 && "grid-cols-2")}
         >
           {shown.map((share, index) => {
             const cost = costs.get(share.key);
@@ -388,9 +388,9 @@ export function HarnessesCard({ month, onExpand }: { month?: UsageRow[]; onExpan
               />
             ))}
           </div>
-          <ul className={cx("grid min-h-0 content-start gap-x-4 gap-y-1", wide && "grid-cols-2")}>
+          <ul className={cx("grid min-h-0 content-start gap-x-4 gap-y-1.5", wide && "grid-cols-2")}>
             {shares.slice(0, legend).map((share, index) => (
-              <li key={share.key} className="flex h-[18px] min-w-0 items-center gap-2 text-callout">
+              <li key={share.key} className="flex h-5 min-w-0 items-center gap-2 text-callout">
                 <span className="size-2 shrink-0 rounded-full" style={{ background: shareShade(index) }} />
                 <HarnessIcon id={share.key} name={names.get(share.key)} size={13} />
                 <span className="min-w-0 flex-1 truncate text-fg">{names.get(share.key) ?? share.key}</span>

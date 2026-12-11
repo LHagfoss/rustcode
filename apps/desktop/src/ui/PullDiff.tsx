@@ -162,7 +162,7 @@ export function CommentField({
     });
   };
   return (
-    <div className="flex flex-col gap-1.5 rounded-lg bg-fill-subtle p-2 font-sans">
+    <div className="flex flex-col gap-2 rounded-xl bg-surface p-3 font-sans">
       <textarea
         ref={field}
         autoFocus
@@ -317,7 +317,7 @@ export function ConversationCard({
     <article
       data-pull-conversation={conversation.id}
       className={cx(
-        "my-1 flex flex-col gap-2 rounded-lg bg-surface p-2 font-sans shadow-1",
+        "my-1 flex flex-col gap-2 rounded-xl bg-surface px-3 py-2 font-sans",
         highlighted && "ring-1 ring-accent",
       )}
       aria-label={`Conversation on ${conversation.path}${range ? `:${range}` : ""}`}
@@ -472,11 +472,11 @@ const PullFile = memo(function PullFile({
           {file.binary ? "Binary file." : file.oldPath ? "Renamed without changes." : "No text diff."}
         </p>
       ) : (
-        <div className="selectable overflow-x-auto rounded-md bg-fill-subtle py-1 font-mono text-caption leading-[18px]">
+        <div className="@container selectable overflow-x-auto rounded-xl bg-fill-subtle py-1.5 font-mono text-caption leading-[18px]">
           <div className="min-w-fit">
             {file.lines.map((line, i) =>
               line.kind === "hunk" ? (
-                <div key={i} className="px-2 text-fg-faint">
+                <div key={i} className="px-2 py-0.5 text-fg-muted">
                   {line.text}
                 </div>
               ) : (
@@ -484,7 +484,7 @@ const PullFile = memo(function PullFile({
                   <div
                     onDoubleClick={(e) => openOnDoubleClick(e, line)}
                     className={cx(
-                      "group/line flex pr-1.5",
+                      "group/line flex pl-2 pr-1.5",
                       tint(line.kind),
                       picked &&
                         i >= Math.min(picked.start, picked.end) &&
@@ -544,7 +544,7 @@ const PullFile = memo(function PullFile({
                           type="button"
                           aria-label={`Open line ${line.new} in editor`}
                           onClick={() => onOpenLine(line)}
-                          className="ml-2 flex size-[18px] shrink-0 items-center justify-center rounded-full text-fg-faint opacity-0 hover:bg-fill hover:text-fg group-hover/line:opacity-100 focus-visible:opacity-100"
+                          className="ml-2 flex size-[18px] shrink-0 items-center justify-center rounded-full text-fg-muted opacity-0 hover:bg-fill hover:text-fg group-hover/line:opacity-100 focus-visible:opacity-100"
                         >
                           <ExternalLink size={12} />
                         </button>
@@ -552,7 +552,7 @@ const PullFile = memo(function PullFile({
                     )}
                   </div>
                   {placement.atLine.get(i)?.map((c) => (
-                    <div key={c.id} className="px-2 whitespace-normal">
+                    <div key={c.id} className="sticky left-0 w-[100cqi] px-2 whitespace-normal">
                       <ConversationCard
                         conversation={c}
                         pull={pull}
@@ -563,7 +563,7 @@ const PullFile = memo(function PullFile({
                     </div>
                   ))}
                   {i === composerAt && target && (
-                    <div className="px-2 py-1 whitespace-normal">
+                    <div className="sticky left-0 w-[100cqi] px-2 py-1 whitespace-normal">
                       <CommentField
                         label={`Comment on ${targetLabel(target)}`}
                         placeholder={`Comment on ${targetLabel(target)}`}
@@ -688,48 +688,50 @@ export function PullDiff({
         onKeyDown={onKeyDown}
         className="flex flex-col gap-2 outline-none"
       >
-        <div className="flex flex-wrap items-center gap-2 text-caption text-fg-muted">
-          <span className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-caption text-fg-muted">
+          <span className="min-w-0">
             {files ? `${count(files.length, "file")} · ` : ""}
             {count(conversations.length, "conversation")}
             {conversations.length > 0 && `, ${open.length} unresolved`}
           </span>
-          {orderedConversations.length > 0 && (
-            <div className="flex items-center gap-0.5 rounded-full bg-fill-subtle px-1 py-0.5 text-caption text-fg-muted">
-              <span className="px-1 tabular">
-                {activeIndex >= 0
-                  ? `${activeIndex + 1} of ${orderedConversations.length}`
-                  : `${orderedConversations.length}`}
-              </span>
-              <Tooltip label="Previous comment (P)">
-                <button
-                  type="button"
-                  aria-label="Previous comment"
-                  onClick={() => jumpConversation(-1)}
-                  className="flex size-5 items-center justify-center rounded-full hover:bg-fill hover:text-fg"
-                >
-                  <ChevronUp size={12} />
-                </button>
-              </Tooltip>
-              <Tooltip label="Next comment (N)">
-                <button
-                  type="button"
-                  aria-label="Next comment"
-                  onClick={() => jumpConversation(1)}
-                  className="flex size-5 items-center justify-center rounded-full hover:bg-fill hover:text-fg"
-                >
-                  <ChevronDown size={12} />
-                </button>
-              </Tooltip>
-            </div>
-          )}
-          <Pill
-            size="sm"
-            disabled={open.length === 0}
-            onClick={() => addFeedbackToThread(unresolvedFeedback(conversations), pull)}
-          >
-            <CirclePlus size={12} /> Add all unresolved
-          </Pill>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {orderedConversations.length > 0 && (
+              <div className="flex items-center gap-0.5 rounded-full bg-fill-subtle px-1 py-0.5 text-caption text-fg-muted">
+                <span className="px-1 tabular">
+                  {activeIndex >= 0
+                    ? `${activeIndex + 1} of ${orderedConversations.length}`
+                    : `${orderedConversations.length}`}
+                </span>
+                <Tooltip label="Previous comment (P)">
+                  <button
+                    type="button"
+                    aria-label="Previous comment"
+                    onClick={() => jumpConversation(-1)}
+                    className="flex size-5 items-center justify-center rounded-full hover:bg-fill hover:text-fg"
+                  >
+                    <ChevronUp size={12} />
+                  </button>
+                </Tooltip>
+                <Tooltip label="Next comment (N)">
+                  <button
+                    type="button"
+                    aria-label="Next comment"
+                    onClick={() => jumpConversation(1)}
+                    className="flex size-5 items-center justify-center rounded-full hover:bg-fill hover:text-fg"
+                  >
+                    <ChevronDown size={12} />
+                  </button>
+                </Tooltip>
+              </div>
+            )}
+            <Pill
+              size="sm"
+              disabled={open.length === 0}
+              onClick={() => addFeedbackToThread(unresolvedFeedback(conversations), pull)}
+            >
+              <CirclePlus size={12} /> Add all unresolved
+            </Pill>
+          </div>
         </div>
         {detail?.reviewCommentsError && (
           <Callout tone="warning">Line comments could not be read: {detail.reviewCommentsError}</Callout>
@@ -738,8 +740,8 @@ export function PullDiff({
           <section aria-label="Reviews and comments" className="flex flex-col gap-1.5">
             <h3 className="font-semibold text-caption text-fg-muted">Reviews and comments</h3>
             {general.map((item) => (
-              <div key={item.key} className="rounded-md bg-fill-subtle p-2">
-                <div className="mb-0.5 flex items-center gap-2 text-caption text-fg-muted">
+              <div key={item.key} className="rounded-xl bg-surface px-4 py-3">
+                <div className="mb-1.5 flex items-center gap-2 text-caption text-fg-muted">
                   <span className="min-w-0 flex-1 truncate">
                     <b className="text-fg">{item.author || "Deleted user"}</b> {item.kind.replace(/_/g, " ")}
                     {item.at !== undefined && <> · {relativeAge(item.at)}</>}

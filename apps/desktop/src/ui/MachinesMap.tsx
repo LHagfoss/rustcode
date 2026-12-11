@@ -47,10 +47,10 @@ const WIRE_STYLE: Record<WireState | "link", { className: string; width: number;
 
 const PILL_STYLE: Record<WireState, string> = {
   "in-use": "border-transparent bg-success/12 font-medium text-success",
-  standby: "border-border text-fg-muted",
+  standby: "border-transparent bg-fill-subtle text-fg-muted",
   connecting: "border-transparent bg-warning/12 text-warning",
-  offline: "border-dashed border-border text-fg-faint",
-  off: "border-dotted border-border text-fg-faint",
+  offline: "border-dashed border-border text-fg-muted",
+  off: "border-dotted border-border text-fg-muted",
 };
 
 const STATUS_DOT: Record<string, string> = {
@@ -96,7 +96,7 @@ export function MachinesMap({
     <div className="flex flex-col" data-machines-map>
       {searchable && (
         <div className="rule-b flex items-center gap-2 px-4 py-3">
-          <label className="flex h-7 min-w-0 max-w-64 flex-1 items-center gap-1.5 rounded-md bg-fill-subtle px-2 text-fg-muted">
+          <label className="flex h-7 min-w-0 max-w-64 flex-1 items-center gap-1.5 rounded-lg bg-fill-subtle px-2 text-fg-muted">
             <Search size={13} />
             <input
               type="search"
@@ -104,7 +104,7 @@ export function MachinesMap({
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Find a machine"
               aria-label="Find a machine"
-              className="min-w-0 flex-1 bg-transparent text-callout text-fg outline-none placeholder:text-fg-faint"
+              className="min-w-0 flex-1 bg-transparent text-callout text-fg outline-none placeholder:text-fg-muted"
             />
           </label>
         </div>
@@ -161,7 +161,7 @@ export function MachinesMap({
             {layout.columns.map((column) => (
               <span
                 key={column.label}
-                className="absolute text-caption text-fg-faint"
+                className="absolute text-caption text-fg-muted"
                 style={{ left: column.x, top: 24 }}
               >
                 {column.label}
@@ -182,7 +182,7 @@ export function MachinesMap({
               />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium text-callout text-fg">{selfName()}</span>
-                <span className="block text-caption text-fg-faint">
+                <span className="block text-caption text-fg-muted">
                   {engine === "ready" ? "This computer" : engine === "connecting" ? "Connecting" : "Offline"}
                 </span>
               </span>
@@ -209,7 +209,7 @@ export function MachinesMap({
                   />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium text-callout text-fg">{name}</span>
-                    <span className="flex items-center gap-1.5 text-caption text-fg-faint">
+                    <span className="flex items-center gap-1.5 text-caption text-fg-muted">
                       <span
                         aria-hidden
                         className={cx("size-1.5 shrink-0 rounded-full", STATUS_DOT[status.tone])}
@@ -271,7 +271,7 @@ export function MachinesMap({
                   <DeviceGlyphIcon glyph={platformIcon(node.entry.platform)} size={16} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium text-callout text-fg">{node.entry.name}</span>
-                    <span className="block truncate text-caption text-fg-faint">Not paired here</span>
+                    <span className="block truncate text-caption text-fg-muted">Not paired here</span>
                   </span>
                 </Node>
               );
@@ -326,7 +326,7 @@ function Node({
       onClick={onClick}
       className={cx(
         "absolute flex items-center gap-2 rounded-xl bg-surface-2 px-3 text-left transition-opacity hover:bg-fill",
-        dashed ? "border border-dashed border-border-strong" : "shadow-1",
+        dashed && "border border-dashed border-border-strong",
         selected && "ring-2 ring-accent/40",
         dimmed && "opacity-30",
       )}

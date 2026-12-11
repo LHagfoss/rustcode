@@ -70,7 +70,7 @@ const SAVE_KEY = IS_MAC ? "⌘S" : "Ctrl+S";
 function SettingRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-2 py-1.5 text-callout">
-      <dt className="text-caption text-fg-faint">{label}</dt>
+      <dt className="text-caption text-fg-muted">{label}</dt>
       <dd className="flex min-w-0 items-center text-fg">{children}</dd>
     </div>
   );
@@ -220,7 +220,7 @@ export function JobDetails({
             className="elevated pointer-events-auto flex max-h-[min(720px,calc(100vh-40px))] w-[min(960px,calc(100vw-32px))] flex-col overflow-hidden outline-none md:h-[min(680px,calc(100vh-40px))] md:flex-row"
           >
             <section className="flex min-h-0 min-w-0 flex-1 flex-col px-7 pt-6">
-              <div className="flex items-center gap-1.5 text-caption text-fg-faint">
+              <div className="flex items-center gap-1.5 text-caption text-fg-muted">
                 <Folder size={12} className="shrink-0" />
                 <span className="truncate">{projectName(loop.workspace) || "Project"}</span>
                 <span aria-hidden>/</span>
@@ -277,7 +277,7 @@ export function JobDetails({
                       </pre>
                     </div>
                   )}
-                  <div className="mt-2 flex h-12 shrink-0 items-center gap-2 border-t border-border text-caption text-fg-faint">
+                  <div className="mt-2 flex h-12 shrink-0 items-center gap-2 border-t border-border text-caption text-fg-muted">
                     {promptDirty || savingPrompt ? (
                       <>
                         <span className="text-fg">{savingPrompt ? "Saving…" : "Unsaved prompt changes"}</span>
@@ -372,7 +372,7 @@ export function JobDetails({
                 className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pt-2 pb-4"
               >
                 <div>
-                  <div className="text-caption text-fg-faint">
+                  <div className="text-caption text-fg-muted">
                     {running ? "Status" : reason ? "Paused by failures" : "Next run"}
                   </div>
                   <div className="mt-1 tabular font-semibold text-title leading-tight tracking-tight text-fg">
@@ -401,7 +401,7 @@ export function JobDetails({
                       </Callout>
                     </div>
                   ) : (
-                    <div className="mt-0.5 truncate text-caption text-fg-faint">
+                    <div className="mt-0.5 truncate text-caption text-fg-muted">
                       {next !== undefined ? FULL_RUN_FORMAT.format(next) : scheduleInWords(loop.schedule)}
                     </div>
                   )}
@@ -419,7 +419,7 @@ export function JobDetails({
                       />
                     ) : (
                       <span className="flex items-center gap-1.5 text-callout text-fg">
-                        {loop.webhook && <Webhook size={12} className="text-fg-faint" />}
+                        {loop.webhook && <Webhook size={12} className="text-fg-muted" />}
                         {scheduleInWords(loop.schedule)}
                       </span>
                     )}
@@ -441,7 +441,7 @@ export function JobDetails({
                   </SettingRow>
                   <SettingRow label="Machine">
                     <span className="inline-flex min-w-0 items-center gap-1.5 truncate text-fg-muted">
-                      <Server size={12} className="shrink-0 text-fg-faint" />
+                      <Server size={12} className="shrink-0 text-fg-muted" />
                       <span className="truncate">{machine}</span>
                     </span>
                   </SettingRow>

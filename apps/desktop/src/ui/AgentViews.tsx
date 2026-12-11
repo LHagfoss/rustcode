@@ -172,7 +172,7 @@ export function AgentTip({
       <span className="truncate font-medium">{title}</span>
       {meta && <span className="truncate text-fg-muted">{meta}</span>}
       {(relationship || state || status || elapsed) && (
-        <span className="flex items-center gap-1.5 text-fg-faint">
+        <span className="flex items-center gap-1.5 text-fg-muted">
           {relationship && <span>{relationship}</span>}
           {state && (
             <span
@@ -195,13 +195,13 @@ export function AgentTip({
       )}
       {recentEvents && recentEvents.length > 0 && (
         <div className="mt-1 flex flex-col gap-[3px] border-border/60 border-t pt-1">
-          {earlierEvents > 0 && <span className="text-caption text-fg-faint">+{earlierEvents} earlier</span>}
+          {earlierEvents > 0 && <span className="text-caption text-fg-muted">+{earlierEvents} earlier</span>}
           {recentEvents.map((event, i) => (
             <span key={`${event.kind}-${event.at}`} className="flex items-baseline gap-3">
               <span className={cx("truncate", i === recentEvents.length - 1 && "font-medium text-fg-muted")}>
                 {linkEventText(event)}
               </span>
-              <span className="ml-auto shrink-0 text-fg-faint tabular">{relativeAge(event.at, now)}</span>
+              <span className="ml-auto shrink-0 text-fg-muted tabular">{relativeAge(event.at, now)}</span>
             </span>
           ))}
         </div>
@@ -217,7 +217,7 @@ export function AgentTip({
  * A row control that rests invisible and fades in on hover or keyboard focus without shifting layout.
  */
 const HOVER_REVEAL =
-  "mr-1 flex size-[22px] shrink-0 items-center justify-center rounded-full text-fg-faint opacity-0 transition-opacity duration-100 hover:bg-fill hover:text-fg group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100";
+  "mr-1 flex size-[22px] shrink-0 items-center justify-center rounded-full text-fg-muted opacity-0 transition-opacity duration-100 hover:bg-fill hover:text-fg group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100";
 
 /**
  * Every agent row, one shape: subagents, the threads this one delegated to, and
@@ -317,11 +317,11 @@ export function AgentRow({
           wide enough for any length it takes and right-aligned, so a second ticking over never
           shifts the arrow beside it. */}
       {elapsed && (
-        <span className="flex min-w-10 shrink-0 items-center justify-end text-caption text-fg-faint tabular">
+        <span className="flex min-w-10 shrink-0 items-center justify-end text-caption text-fg-muted tabular">
           {elapsed}
         </span>
       )}
-      {note && <span className="shrink-0 text-caption text-fg-faint">{note}</span>}
+      {note && <span className="shrink-0 text-caption text-fg-muted">{note}</span>}
     </>
   );
   return (
@@ -362,7 +362,7 @@ export function AgentRow({
                 aria-label={chevronWord}
                 aria-expanded={expanded}
                 onClick={onClick}
-                className="mr-1 flex size-[22px] shrink-0 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg active:bg-fill-strong"
+                className="mr-1 flex size-[22px] shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong"
               >
                 <ChevronRight
                   size={12}
@@ -587,7 +587,7 @@ export function SubagentRow({
             </div>
           ))}
           {!loadingSteps && steps.length === 0 && !output && (
-            <span className="text-caption text-fg-faint">No steps recorded.</span>
+            <span className="text-caption text-fg-muted">No steps recorded.</span>
           )}
           {!running && subagentAnswerUnfolds(output, steps.length, firstLine(output)) && (
             <div
@@ -664,18 +664,18 @@ export function AgentGroupHeader({
         )}
       </span>
       {elapsedMs !== undefined && elapsedMs >= 1000 && (
-        <span className="shrink-0 text-caption text-fg-faint tabular">
+        <span className="shrink-0 text-caption text-fg-muted tabular">
           {formatDuration(Math.floor(elapsedMs / 1000) * 1000)}
         </span>
       )}
       {chevron === "down" ? (
-        <ChevronDown size={14} aria-hidden className="shrink-0 text-fg-faint group-hover:text-fg" />
+        <ChevronDown size={14} aria-hidden className="shrink-0 text-fg-muted group-hover:text-fg" />
       ) : (
         <ChevronRight
           size={14}
           aria-hidden
           className={cx(
-            "shrink-0 text-fg-faint transition-transform duration-200 group-hover:text-fg",
+            "shrink-0 text-fg-muted transition-transform duration-200 group-hover:text-fg",
             open && "rotate-90",
           )}
         />

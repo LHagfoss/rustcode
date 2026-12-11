@@ -179,7 +179,7 @@ export function FolderMenu({ thread, cwd, host }: { thread?: ThreadState; cwd: s
           <span className="min-w-0 max-w-[220px] truncate @max-lg/composer:max-w-[96px] @max-sm/composer:hidden">
             {cwd === HOME_FOLDER ? "Home folder" : cwd ? projectName(cwd) : "Choose a folder"}
           </span>
-          <ChevronDown size={12} className="shrink-0 text-fg-faint" />
+          <ChevronDown size={12} className="shrink-0 text-fg-muted" />
         </button>
       }
     />
@@ -245,7 +245,7 @@ export function PermissionMenu({
         >
           <Icon size={14} />
           {!compact && <span className="@max-md/composer:hidden">{current.label}</span>}
-          <ChevronDown size={12} className="text-fg-faint" />
+          <ChevronDown size={12} className="text-fg-muted" />
         </button>
       }
     >

@@ -86,8 +86,8 @@ function ThemeCard({ theme, active, onPick }: { theme: Theme; active: boolean; o
     >
       <span
         className={cx(
-          "relative block overflow-hidden rounded-md shadow-1 transition-shadow duration-150",
-          active ? "outline-2 outline-offset-2 outline-fg" : "group-hover:shadow-2",
+          "relative block overflow-hidden rounded-lg ring-1 ring-inset ring-fg/10",
+          active && "outline-2 outline-offset-2 outline-fg",
         )}
       >
         <ThemePreview theme={theme} />
@@ -101,7 +101,7 @@ function ThemeCard({ theme, active, onPick }: { theme: Theme; active: boolean; o
         <span className={cx("truncate text-callout", active ? "font-medium text-fg" : "text-fg-muted")}>
           {theme.name}
         </span>
-        <span className="shrink-0 text-caption text-fg-faint">
+        <span className="shrink-0 text-caption text-fg-muted">
           {theme.source === "builtin" ? theme.mode : theme.source}
         </span>
       </span>
@@ -159,7 +159,7 @@ function NewTheme({ base, onDone }: { base: string; onDone: () => void }) {
           <code className="selectable rounded-xs bg-fill px-1 py-px font-mono text-fg">{cli}</code>
         </p>
       ) : (
-        <p className="m-0 text-caption text-fg-faint">A copy of {base} in your themes folder, to edit.</p>
+        <p className="m-0 text-caption text-fg-muted">A copy of {base} in your themes folder, to edit.</p>
       )}
     </div>
   );
@@ -464,7 +464,7 @@ function TokenList() {
           {TOKENS.map((t) => (
             <div key={t} className="flex items-center gap-2 rounded-lg bg-surface-2 px-2 py-1.5">
               <span
-                className="size-4 shrink-0 rounded-xs shadow-1"
+                className="size-4 shrink-0 rounded-xs ring-1 ring-inset ring-fg/10"
                 style={{ background: `var(${cssName(t)})` }}
               />
               <span className="truncate font-mono text-caption text-fg-muted">{t}</span>

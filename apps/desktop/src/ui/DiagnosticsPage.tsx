@@ -346,7 +346,7 @@ export function DiagnosticsPage() {
                           )}
                         >
                           {h.name}
-                          <span className="font-normal text-caption text-fg-faint">
+                          <span className="font-normal text-caption text-fg-muted">
                             {[!h.enabled && "off", !h.installed && "not installed"]
                               .filter(Boolean)
                               .join(", ")}
@@ -558,7 +558,7 @@ function ServerLog() {
             </div>
           ))
         ) : (
-          <span className="text-fg-faint">{lines.length ? "No line matches." : "Nothing yet."}</span>
+          <span className="text-fg-muted">{lines.length ? "No line matches." : "Nothing yet."}</span>
         )}
       </pre>
     </Group>

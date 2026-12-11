@@ -210,8 +210,8 @@ function DelegateRow({
         >
           {AGENT_WORD[view.state]}
         </span>
-        <span className="w-12 shrink-0 text-right text-caption text-fg-faint tabular">{time}</span>
-        <span className="w-14 shrink-0 text-right text-caption text-fg-faint tabular">{cost}</span>
+        <span className="w-12 shrink-0 text-right text-caption text-fg-muted tabular">{time}</span>
+        <span className="w-14 shrink-0 text-right text-caption text-fg-muted tabular">{cost}</span>
         {/* Both slots are on every row, used or not: a leaf's time and cost must land on the
             same columns as its siblings' and its parent's, at every depth. */}
         <span className="flex size-[22px] shrink-0 items-center justify-center">
@@ -223,7 +223,7 @@ function DelegateRow({
                 aria-expanded={showAnswer}
                 onClick={() => onAnswer(view.id)}
                 className={cx(
-                  "flex size-[22px] items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg",
+                  "flex size-[22px] items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg",
                   !showAnswer && "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100",
                 )}
               >
@@ -239,7 +239,7 @@ function DelegateRow({
               aria-label={open ? `Fold ${view.title}` : `Unfold ${view.title}`}
               aria-expanded={open}
               onClick={() => onOpen(view.id, ancestors)}
-              className="flex size-[22px] items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg"
+              className="flex size-[22px] items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
             >
               <ChevronRight
                 size={14}
@@ -251,7 +251,7 @@ function DelegateRow({
         </span>
       </div>
       {showAnswer && answer && (
-        <div className="rc-expand mb-1 ml-8 max-h-48 overflow-y-auto rounded-lg bg-fill-subtle p-2">
+        <div className="rc-expand mb-1 ml-8 max-h-48 overflow-y-auto rounded-xl bg-surface p-3">
           <ReplySegments text={answer} className="text-callout" />
         </div>
       )}

@@ -262,11 +262,11 @@ function InboxRow({
           )}
           {risk && risk.level !== "safe" && <RiskBadge risk={risk} />}
           {item.pending > 1 && (
-            <span className="shrink-0 text-caption text-fg-faint tabular">
+            <span className="shrink-0 text-caption text-fg-muted tabular">
               {item.number} of {item.pending}
             </span>
           )}
-          <span className="shrink-0 text-caption text-fg-faint tabular">{relativeAge(item.at, now)}</span>
+          <span className="shrink-0 text-caption text-fg-muted tabular">{relativeAge(item.at, now)}</span>
           {!active && compact && (
             <Pill size="sm" prominent={compact.primary} onClick={() => onRun(compact)} className="max-w-full">
               <span className="min-w-0 truncate">{compact.label}</span>
@@ -274,12 +274,12 @@ function InboxRow({
           )}
         </div>
         <MorphDisclosure open={active && !opensCard}>
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5 pt-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 pt-2">
             <RowActions item={item} onRun={onRun} />
           </div>
         </MorphDisclosure>
         <MorphDisclosure open={opensCard && !!item.request}>
-          {item.request && <QuestionCard request={item.request} keys={false} />}
+          {item.request && <QuestionCard request={item.request} keys={false} embedded />}
         </MorphDisclosure>
       </div>
       <button

@@ -310,7 +310,7 @@ export function StatusReplyRow({ rows }: { rows: readonly DelegateStatusRow[] })
   const settled = rows.filter(settledStatus);
   const visible = rows.filter((row) => !settledStatus(row));
   return (
-    <div className="flex flex-col gap-1 rounded-xl border border-border bg-fill-subtle px-1 py-1.5">
+    <div className="flex flex-col gap-1 rounded-xl bg-fill-subtle px-1 py-1.5">
       <div className="flex items-center gap-1.5 px-2 text-caption text-fg-muted">
         <Layers size={12} aria-hidden className="shrink-0 text-fg-faint" />
         <span className="font-medium text-fg">Status</span>

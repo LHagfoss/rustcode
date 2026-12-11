@@ -66,7 +66,7 @@ export function DashboardLayoutDialog() {
             <label className="flex flex-col gap-1 text-caption text-fg-muted">
               Layout JSON
               <textarea
-                className="min-h-32 rounded-lg border border-border bg-bg p-2 font-mono text-caption text-fg"
+                className="min-h-32 rounded-lg bg-fill-subtle px-3 py-2 font-mono text-caption text-fg outline-none hover:bg-fill focus:bg-fill"
                 rows={6}
                 spellCheck={false}
                 value={draft}

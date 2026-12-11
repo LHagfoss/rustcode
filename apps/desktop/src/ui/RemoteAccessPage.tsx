@@ -536,16 +536,16 @@ export function PairingCard({
             </p>
             <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2 pt-3">
               <div>
-                <div className="text-caption text-fg-faint">Address</div>
+                <div className="text-caption text-fg-muted">Address</div>
                 <div className="font-mono text-callout text-fg">{offer.address}</div>
                 {offer.alternates && offer.alternates.length > 0 && (
-                  <div className="pt-0.5 text-caption text-fg-faint">
+                  <div className="pt-0.5 text-caption text-fg-muted">
                     Also reachable at <span className="font-mono">{offer.alternates.join(", ")}</span>
                   </div>
                 )}
               </div>
               <div>
-                <div className="text-caption text-fg-faint">Code</div>
+                <div className="text-caption text-fg-muted">Code</div>
                 <div className="flex items-baseline gap-2">
                   <span className="font-mono font-medium text-title3 text-fg tracking-[0.08em]">
                     {offer.code}
@@ -561,7 +561,7 @@ export function PairingCard({
                 </div>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2 pt-3 text-caption text-fg-faint">
+            <div className="flex flex-wrap items-center gap-2 pt-3 text-caption text-fg-muted">
               {left > 0 ? <span className="tabular">Expires in {mmss(left)}</span> : <span>Expired</span>}
               <span>
                 {typeof attemptsLeft === "number"
@@ -585,7 +585,7 @@ export function PairingCard({
               </p>
             )}
             {offer.loopbackOnly && (
-              <p className="m-0 pt-2 text-caption text-fg-faint">
+              <p className="m-0 pt-2 text-caption text-fg-muted">
                 The gateway is listening on loopback only, so a phone cannot reach this computer. Give it a
                 LAN or NetBird address (docs/remote.md › Automatic address selection).
               </p>

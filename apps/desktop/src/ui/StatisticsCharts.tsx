@@ -14,7 +14,7 @@ import { count } from "../lib/plural";
 import { type DayPoint, sparklinePath, sparklineSeries, type Trend } from "../state/period";
 import { ArrowUp, ChevronDown } from "./icons";
 import { ArrowDown } from "./iconsExtra";
-import { cx, Tooltip } from "./primitives";
+import { cardSurface, cx, Tooltip } from "./primitives";
 import { RollingNumber } from "./RollingNumber";
 import { Choice } from "./settingsKit";
 
@@ -118,7 +118,7 @@ export function Tile({
   // full-width line as Turns; one day is a point, not a line, and draws nothing.
   const path = series.length > 1 ? sparklinePath(filled, 100, 24) : "";
   return (
-    <div className="flex min-w-0 flex-col rounded-xl bg-surface px-4 py-3">
+    <div className={cx("flex min-w-0 flex-col px-4 py-3", cardSurface)}>
       <div className="flex min-h-5 items-center gap-2">
         <span className="shrink-0 text-caption text-fg-muted">{label}</span>
         <span className="flex min-w-0 flex-1 justify-end">

@@ -211,7 +211,7 @@ const fmt = (v: number, unit?: string) =>
   `${Number.isInteger(v) ? v : v.toFixed(Math.abs(v) < 10 ? 2 : 1)}${unit ? ` ${unit}` : ""}`;
 const More = ({ n, what }: { n: number; what: string }) =>
   n > 0 ? (
-    <div className="mt-1 text-caption text-fg-faint">
+    <div className="mt-1 text-caption text-fg-muted">
       … {n} more {what} not shown
     </div>
   ) : null;
@@ -315,7 +315,7 @@ function TreeItem({ node, depth }: { node: TreeNode; depth: number }) {
         <ChevronRight
           size={12}
           className={cx(
-            "text-fg-faint transition-transform",
+            "text-fg-muted transition-transform",
             open && "rotate-90",
             !node.children.length && "invisible",
           )}
@@ -416,7 +416,7 @@ function Lines({ viz }: { viz: Extract<Viz, { type: "line_chart" }> }) {
 const CHECK: Record<Status, string> = { done: "✓", todo: "○", in_progress: "◐", failed: "✕", skipped: "–" };
 const CHECK_TINT: Record<Status, string> = {
   done: "text-success",
-  todo: "text-fg-faint",
+  todo: "text-fg-muted",
   in_progress: "text-accent",
   failed: "text-danger",
   skipped: "text-fg-faint",
@@ -426,7 +426,7 @@ export function VizView({ source, complete }: { source: string; complete: boolea
   const parsed = useMemo(() => (complete ? parseViz(source) : null), [source, complete]);
   if (!complete) {
     return (
-      <div className="rounded-lg bg-fill-subtle px-3 py-2 text-callout text-fg-muted rc-shimmer">
+      <div className="rounded-xl bg-surface px-4 py-3 text-callout text-fg-muted rc-shimmer">
         Building visualization…
       </div>
     );
@@ -434,7 +434,7 @@ export function VizView({ source, complete }: { source: string; complete: boolea
   if (!parsed || "problem" in parsed) {
     return (
       <div className="flex flex-col gap-1">
-        <span className="text-caption text-fg-faint">
+        <span className="text-caption text-fg-muted">
           ◇ Couldn't draw this visualization ({parsed?.problem}), showing its source.
         </span>
         <CodeBlock code={source} lang="json" />
@@ -443,7 +443,7 @@ export function VizView({ source, complete }: { source: string; complete: boolea
   }
   const { viz } = parsed;
   return (
-    <figure className="group relative m-0 rounded-lg bg-surface p-3 rc-in" aria-label={parsed.title}>
+    <figure className="group relative m-0 rounded-xl bg-surface px-4 py-3 rc-in" aria-label={parsed.title}>
       <div className="absolute top-2 right-2 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100">
         <CopyButton text={`\`\`\`rustcode-viz\n${source}\n\`\`\``} iconOnly label="Copy source" />
       </div>
@@ -473,7 +473,7 @@ export function VizView({ source, complete }: { source: string; complete: boolea
                 {it.value}
                 {it.unit && <span className="ml-1 font-normal text-callout text-fg-muted">{it.unit}</span>}
               </div>
-              {it.note && <div className="truncate text-caption text-fg-faint">{it.note}</div>}
+              {it.note && <div className="truncate text-caption text-fg-muted">{it.note}</div>}
             </div>
           ))}
           <More n={viz.more} what="items" />

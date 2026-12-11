@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import type { LucideIcon } from "./icons";
 import { Maximize2 } from "./iconsExtra";
 import { m, SPRING_MORPH } from "./motion";
-import { cx, Tooltip } from "./primitives";
+import { cardSurface, cx, Tooltip } from "./primitives";
 import {
   useCardHeight,
   useWidgetEditClass,
@@ -73,7 +73,7 @@ export function Card({
             aria-label={`Expand ${label}`}
             data-testid={expandId ? `expand-${expandId}` : undefined}
             onClick={onExpand}
-            className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg"
+            className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
           >
             <Maximize2 size={12} />
           </button>
@@ -82,8 +82,9 @@ export function Card({
     </span>
   );
   const className = cx(
-    "rc-overview-card relative flex min-w-0 flex-col overflow-hidden rounded-xl bg-surface p-3 ring-inset",
-    editClass ?? cx("ring-1 ring-border", onExpand && "hover:ring-border-strong"),
+    "rc-overview-card relative flex min-w-0 flex-col overflow-hidden px-4 py-3 ring-inset",
+    cardSurface,
+    editClass,
     stack?.turned && "rc-stack-turn",
   );
   const body = (
@@ -200,7 +201,7 @@ export function CardRow({
   detail?: ReactNode;
   children: ReactNode;
 }) {
-  const className = "-mx-1 min-w-0 shrink-0 rounded-sm px-1 text-left text-callout hover:bg-fill-subtle";
+  const className = "-mx-1.5 min-w-0 shrink-0 rounded-md px-1.5 text-left text-callout hover:bg-fill-subtle";
   return (
     <Tooltip label={title}>
       {detail === undefined ? (

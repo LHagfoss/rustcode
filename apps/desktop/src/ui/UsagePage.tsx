@@ -447,7 +447,7 @@ function PlanSections({ entries, showProvenance }: { entries: MergedUsagePlan[];
                     <span>
                       {p.name}
                       {p.plan && (
-                        <span className="ml-1.5 font-normal text-fg-faint capitalize">{p.plan}</span>
+                        <span className="ml-1.5 font-normal text-fg-muted capitalize">{p.plan}</span>
                       )}
                     </span>
                   }

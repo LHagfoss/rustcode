@@ -65,12 +65,12 @@ function Card({
         dt.setData("text/rustcode-thread", session.id);
         dt.effectAllowed = "move";
       }}
-      className="group relative rounded-lg bg-surface-2 p-3 transition-[background-color,box-shadow] duration-150 ease-out hover:bg-surface-3 hover:shadow-1"
+      className="group relative rounded-lg bg-surface-2 p-3 transition-[background-color] duration-150 ease-out hover:bg-surface-3"
     >
       <button type="button" onClick={() => selectThread(session.id)} className="block w-full text-left">
         <span className="line-clamp-2 text-body">{session.title || "New thread"}</span>
         {request && (
-          <span className="mt-1 flex items-center gap-1.5 text-caption">
+          <span className="mt-1.5 flex items-center gap-1.5 text-caption">
             {risk && risk.level !== "safe" && <RiskBadge risk={risk} />}
             <span className="min-w-0 flex-1 truncate text-warning">
               {request.question ? `Asks: ${request.question.text}` : requestDetail(request)}
@@ -192,7 +192,7 @@ export function Board() {
                       ))}
                     </AnimatePresence>
                     {!c.items.length && (
-                      <div className="px-2 py-6 text-center text-caption text-fg-faint">
+                      <div className="flex flex-1 items-center justify-center px-2 py-8 text-center text-caption text-fg-faint">
                         {droppable ? "Drop a thread here" : "Nothing here"}
                       </div>
                     )}

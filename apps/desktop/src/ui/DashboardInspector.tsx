@@ -59,7 +59,7 @@ function StatPill({ label, value, detail }: { label: string; value: string; deta
     <div className="flex min-w-0 flex-col rounded-lg bg-fill-subtle px-3 py-2">
       <span className="truncate text-caption text-fg-muted">{label}</span>
       <span className="truncate font-semibold text-body text-fg tabular">{value}</span>
-      {detail && <span className="truncate text-caption text-fg-faint tabular">{detail}</span>}
+      {detail && <span className="truncate text-caption text-fg-muted tabular">{detail}</span>}
     </div>
   );
 }
@@ -111,7 +111,7 @@ function ActivityInspector({ rows }: { rows: UsageRow[] }) {
         />
       </div>
 
-      <div className="flex flex-col gap-2 rounded-xl bg-bg/60 p-3 ring-1 ring-border">
+      <div className="flex flex-col gap-2 rounded-xl bg-bg/60 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-caption">
           <span className="font-medium text-fg">
             {pickedDay ? fullDay(pickedDay) : "Hover or click a day"}
@@ -259,7 +259,7 @@ function SpendInspector({
         />
       </div>
 
-      <div className="flex flex-col gap-2 rounded-xl bg-bg/60 p-3 ring-1 ring-border">
+      <div className="flex flex-col gap-2 rounded-xl bg-bg/60 p-3">
         <div className="flex items-center justify-between gap-2 text-caption">
           <span className="font-medium text-fg">
             {shown ? fullDay(shown.day) : "Daily spend (last 30 days)"}
@@ -479,7 +479,7 @@ function TodayInspector({ rows }: { rows: UsageRow[] }) {
         />
         <StatPill label="7-day average" value={`${avg7} / day`} />
       </div>
-      <div className="flex flex-col gap-2 rounded-xl bg-bg/60 p-3 ring-1 ring-border">
+      <div className="flex flex-col gap-2 rounded-xl bg-bg/60 p-3">
         <div className="flex items-center justify-between gap-2 text-caption">
           <span className="font-medium text-fg">{shown ? fullDay(shown.day) : "Last 14 days"}</span>
           <span className="text-fg-muted tabular">
@@ -637,7 +637,7 @@ export function DashboardInspector({
             layoutId={`dash-card-${card}`}
             transition={SPRING_MORPH}
             onClick={(event) => event.stopPropagation()}
-            className="flex max-h-[82vh] w-full max-w-[740px] flex-col gap-4 overflow-y-auto rounded-2xl bg-surface p-5 shadow-2 ring-1 ring-border-strong"
+            className="flex max-h-[82vh] w-full max-w-[740px] flex-col gap-4 overflow-y-auto rounded-2xl bg-surface p-5 shadow-2"
           >
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-2">

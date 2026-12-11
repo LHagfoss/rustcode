@@ -89,7 +89,7 @@ const STRIP_RUNS = 14;
 /** The last few runs as dots, oldest first. */
 export function RunHistory({ runs, onOpen }: { runs: readonly LoopRun[]; onOpen?: () => void }) {
   const recent = runs.slice(0, HISTORY_DOTS).reverse();
-  if (!recent.length) return <span className="text-caption text-fg-faint">No runs yet</span>;
+  if (!recent.length) return <span className="text-caption text-fg-muted">No runs yet</span>;
   const failed = recent.filter(isFailedRun).length;
   const label = failed
     ? `${failed} of the last ${recent.length} runs failed`
@@ -132,7 +132,7 @@ export function RunTimelineStrip({
   if (!recent.length) return null;
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex items-center justify-between text-caption text-fg-faint">
+      <div className="flex items-center justify-between text-caption text-fg-muted">
         <span>Recent activity</span>
         <span>Oldest → newest</span>
       </div>
@@ -208,7 +208,7 @@ export function RunList({
   /** Expanded presentation used in the Job Overview dialog. */
   detailed?: boolean;
 }) {
-  if (!runs.length) return <p className="py-2 text-caption text-fg-faint">No runs yet.</p>;
+  if (!runs.length) return <p className="py-2 text-caption text-fg-muted">No runs yet.</p>;
   return (
     <ol aria-label="Runs" className={cx("flex flex-col", detailed && "gap-1.5")}>
       {runs.map((run) => {
@@ -252,7 +252,7 @@ export function RunList({
                 <span title={FULL_RUN_FORMAT.format(at)} className="tabular text-caption text-fg-muted">
                   {runTimestampText(at, now)}
                 </span>
-                <span className="text-caption text-fg-faint">{agoText(at, now)}</span>
+                <span className="text-caption text-fg-muted">{agoText(at, now)}</span>
                 {duration && (
                   <span className="tabular rounded-xs bg-fill px-1.5 py-0.5 text-caption text-fg-muted">
                     {duration}
@@ -320,7 +320,7 @@ export function RunList({
           <>
             <span aria-hidden className={cx("mt-[5px] size-1.5 shrink-0 rounded-full", runDotTint(run))} />
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="flex items-center gap-2 text-fg-faint">
+              <span className="flex items-center gap-2 text-fg-muted">
                 <span title={`${FULL_RUN_FORMAT.format(at)} (${agoText(at, now)})`} className="tabular">
                   {runTimestampText(at, now)}
                 </span>
@@ -352,7 +352,7 @@ export function RunList({
                 <ArrowUpRight
                   size={12}
                   aria-label="Open thread"
-                  className="mt-0.5 shrink-0 text-fg-faint opacity-0 group-hover/run:opacity-100 group-focus-visible/run:opacity-100"
+                  className="mt-0.5 shrink-0 text-fg-muted opacity-0 group-hover/run:opacity-100 group-focus-visible/run:opacity-100"
                 />
               </button>
             ) : (

@@ -112,7 +112,7 @@ function FileSection({
   const canUnstage = !!onUnstage && (stageKind === "staged" || stageKind === "partial");
   return (
     <section className="mb-1.5">
-      <div className="sticky top-0 z-10 flex min-h-9 items-center gap-1.5 rounded-md bg-bg px-2 py-1.5 hover:bg-fill-subtle">
+      <div className="sticky top-0 z-10 flex min-h-9 items-center gap-2 rounded-md bg-bg px-2 py-1.5 hover:bg-fill-subtle">
         <Tooltip label={file.path}>
           <button
             type="button"
@@ -151,7 +151,7 @@ function FileSection({
           </button>
         </Tooltip>
         {(canStage || canUnstage) && (
-          <div className="ml-1 flex shrink-0 items-center gap-1 border-border border-l pl-2">
+          <div className="ml-2 flex shrink-0 items-center gap-1 border-border border-l pl-2">
             {canStage && (
               <Tooltip label={stageKind === "partial" ? "Stage remaining changes" : "Stage file"}>
                 <button

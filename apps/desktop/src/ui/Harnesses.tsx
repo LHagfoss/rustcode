@@ -241,7 +241,7 @@ export function AccountsList({ harness }: { harness: Harness }) {
       {/* A named Codex login is its own CODEX_HOME, so it starts without the
           Mac's own ~/.codex config.toml, AGENTS.md or MCP servers. */}
       {harness.id === "codex" && (
-        <p className="text-caption text-fg-faint">Each account has its own Codex settings.</p>
+        <p className="text-caption text-fg-muted">Each account has its own Codex settings.</p>
       )}
       {accounts.length ? (
         <ul className="flex flex-col gap-2">
@@ -340,11 +340,11 @@ export function AccountsList({ harness }: { harness: Harness }) {
       )}
       {discovered.length > 0 && (
         <div className="flex flex-col gap-1.5 pt-1">
-          <span className="text-caption text-fg-faint">Found on this computer</span>
+          <span className="text-caption text-fg-muted">Found on this computer</span>
           {discovered.map((found) => (
             <div key={found.config_dir} className="flex items-center gap-2">
               <PathText path={found.config_dir} className="flex-1 text-caption text-fg-muted" />
-              <span className="shrink-0 text-caption text-fg-faint">{found.suggested_name}</span>
+              <span className="shrink-0 text-caption text-fg-muted">{found.suggested_name}</span>
               <Action
                 size="sm"
                 quiet
@@ -567,7 +567,7 @@ export function HarnessCard({ harness }: { harness: Harness }) {
         </Tooltip>
       </Row>
       {!harness.installed && harness.install_hint && (
-        <div className={cx("mt-3 flex items-center gap-2 pr-4", ROW_TEXT_INSET)}>
+        <div className={cx("mt-3 flex items-center gap-2 pb-3 pr-4", ROW_TEXT_INSET)}>
           <span className="shrink-0 text-caption text-fg-muted">Install</span>
           <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md bg-fill-subtle py-1 pr-1 pl-2">
             <code className="selectable flex-1 truncate font-mono text-callout" title={harness.install_hint}>
@@ -579,7 +579,7 @@ export function HarnessCard({ harness }: { harness: Harness }) {
       )}
       {(result ? result.state === "error" : harness.error) && !checking && (
         <ErrorDetails
-          className={cx("mt-3 pr-4 text-warning", ROW_TEXT_INSET)}
+          className={cx("mt-3 pb-3 pr-4 text-warning", ROW_TEXT_INSET)}
           summary={`${harness.name} could not be checked.`}
           detail={result ? result.text : harness.error}
         />
@@ -591,19 +591,16 @@ export function HarnessCard({ harness }: { harness: Harness }) {
             <SectionLabel>Details</SectionLabel>
             {!local && harness.command.length > 0 && (
               <div className="flex items-center gap-2 text-caption">
-                <span className="w-20 shrink-0 text-fg-faint">Runs</span>
-                <code
-                  className="selectable truncate font-mono text-fg-muted"
-                  title={commandLine(harness.command)}
-                >
+                <span className="w-20 shrink-0 text-fg-muted">Runs</span>
+                <code className="selectable truncate font-mono text-fg" title={commandLine(harness.command)}>
                   {commandLine(harness.command)}
                 </code>
               </div>
             )}
             {!local && !!harness.env_names?.length && (
               <div className="flex items-center gap-2 text-caption">
-                <span className="w-20 shrink-0 text-fg-faint">Environment</span>
-                <span className="selectable truncate text-fg-muted" title={harness.env_names.join(", ")}>
+                <span className="w-20 shrink-0 text-fg-muted">Environment</span>
+                <span className="selectable truncate text-fg" title={harness.env_names.join(", ")}>
                   {harness.env_names.join(", ")}
                 </span>
               </div>
@@ -621,13 +618,13 @@ export function HarnessCard({ harness }: { harness: Harness }) {
                   )}
                   <span>
                     {row.label}
-                    {row.detail && <span className="block text-fg-faint">{row.detail}</span>}
+                    {row.detail && <span className="block text-fg-muted">{row.detail}</span>}
                   </span>
                 </li>
               ))}
             </ul>
             {!local && (
-              <p className="text-caption text-fg-faint">
+              <p className="text-caption text-fg-muted">
                 Runs with its own tools and permission rules; RustCode's sandbox does not apply.
               </p>
             )}
@@ -669,7 +666,7 @@ export function HarnessList({ snapshot, query = "" }: { snapshot: HarnessSnapsho
       {custom.length > 0 && (
         <div className="flex flex-wrap items-baseline gap-x-2 px-4 pt-3 pb-1">
           <span className="font-medium text-caption text-fg-muted">Added by you</span>
-          <span className="text-caption text-fg-faint">
+          <span className="text-caption text-fg-muted">
             Local ACP commands, also <code className="font-mono">[[harnesses]]</code> in config.toml
           </span>
         </div>
@@ -790,7 +787,7 @@ export function DefaultsForm({
         <div className="flex items-center justify-between gap-4 px-4 py-3">
           <span className="text-body">Effort</span>
           {harness && !harness.capabilities.effort ? (
-            <span className="text-callout text-fg-faint">{harness.name} has no effort setting</span>
+            <span className="text-callout text-fg-muted">{harness.name} has no effort setting</span>
           ) : efforts.length > 0 && efforts.length <= 4 ? (
             // Two to four efforts are all named at once, so the choice reads without a menu.
             <Choice
@@ -807,7 +804,7 @@ export function DefaultsForm({
               options={effortOptions}
             />
           ) : (
-            <span className="text-callout text-fg-faint">Managed by model</span>
+            <span className="text-callout text-fg-muted">Managed by model</span>
           )}
         </div>
       </div>

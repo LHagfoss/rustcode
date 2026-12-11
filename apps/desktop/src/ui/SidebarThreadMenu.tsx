@@ -220,7 +220,7 @@ export function ThreadMenuItems({
           <Menu.SubTrigger className={menuItem}>
             <Laptop size={13} />{" "}
             {remote && machineEntry?.state !== "connected" ? "Continue on Machine" : "Move to Machine"}
-            <ChevronRight size={12} strokeWidth={2.5} className="ml-auto text-fg-faint" />
+            <ChevronRight size={12} strokeWidth={2.5} className="ml-auto text-fg-muted" />
           </Menu.SubTrigger>
           <Menu.Portal>
             <Menu.SubContent
@@ -268,7 +268,7 @@ export function ThreadMenuItems({
                       <DeviceGlyphIcon glyph={target.glyph} tint={target.tint} size={13} />
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate">{target.name}</span>
-                        <span className="truncate text-caption text-fg-faint">
+                        <span className="truncate text-caption text-fg-muted">
                           {dest
                             ? dest.returning
                               ? `Returns to ${dest.displayFolder}`
@@ -291,7 +291,7 @@ export function ThreadMenuItems({
         <Menu.Sub>
           <Menu.SubTrigger className={menuItem}>
             <Clock size={13} /> Snooze
-            <ChevronRight size={12} strokeWidth={2.5} className="ml-auto text-fg-faint" />
+            <ChevronRight size={12} strokeWidth={2.5} className="ml-auto text-fg-muted" />
           </Menu.SubTrigger>
           <Menu.Portal>
             <Menu.SubContent
@@ -303,7 +303,7 @@ export function ThreadMenuItems({
               {snoozePresets(Date.now()).map((p) => (
                 <Item key={p.label} className={menuItem} onSelect={() => snoozeThread(session.id, p.at)}>
                   <span className="flex-1">{p.label}</span>
-                  <span className="text-caption text-fg-faint">
+                  <span className="text-caption text-fg-muted">
                     {wakeLabel(p.at, Date.now()).replace("Tomorrow ", "")}
                   </span>
                 </Item>
@@ -367,7 +367,7 @@ export function ThreadMenuItems({
               </Item>
             )}
             {statusMissing && (
-              <div className="px-2 pb-1 text-caption text-fg-faint">Kept by the app: {statusMissing}</div>
+              <div className="px-2 pb-1 text-caption text-fg-muted">Kept by the app: {statusMissing}</div>
             )}
             {!remote && (
               <Item className={menuItem} onSelect={() => setView({ kind: "review", threadId: session.id })}>

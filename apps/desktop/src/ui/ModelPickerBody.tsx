@@ -101,7 +101,7 @@ function TraitsColumn({
           onSearch();
         } else menuKeys(event);
       }}
-      className="my-1.5 me-1.5 ms-1 flex w-[208px] shrink-0 flex-col rounded-lg bg-fill-subtle max-sm:w-[160px]"
+      className="my-1.5 me-1.5 ms-1 flex w-[236px] shrink-0 flex-col rounded-lg bg-fill-subtle max-sm:w-[160px]"
     >
       <div className="scroll-stable min-h-0 flex-1 overscroll-contain p-3">
         {(showLevels || effortReason) && (

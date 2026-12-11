@@ -602,16 +602,16 @@ function McpRow({
       <Fold open={open}>
         <div className="flex flex-col gap-3 px-4 pb-3 pl-10">
           <dl className="grid grid-cols-[88px_1fr] gap-x-3 gap-y-1 text-callout">
-            <dt className="text-fg-faint">Command</dt>
-            <dd className="selectable m-0 truncate font-mono text-fg-muted" title={s.target}>
+            <dt className="text-fg-muted">Command</dt>
+            <dd className="selectable m-0 truncate font-mono text-fg" title={s.target}>
               {s.target}
             </dd>
-            <dt className="text-fg-faint">Scope</dt>
-            <dd className="m-0 text-fg-muted">{s.scope}</dd>
+            <dt className="text-fg-muted">Scope</dt>
+            <dd className="m-0 text-fg">{s.scope}</dd>
             {s.auth && (
               <>
-                <dt className="text-fg-faint">Sign-in</dt>
-                <dd className="m-0 flex items-center gap-2 text-fg-muted">
+                <dt className="text-fg-muted">Sign-in</dt>
+                <dd className="m-0 flex items-center gap-2 text-fg">
                   {s.auth === "signed_in" ? "Signed in with OAuth" : "Not signed in"}
                   {s.auth === "signed_in" && s.scope !== "session" && (
                     <Action size="sm" quiet onClick={signOut}>
@@ -623,16 +623,16 @@ function McpRow({
             )}
             {(s.envKeys.length > 0 || s.headerKeys.length > 0) && (
               <>
-                <dt className="text-fg-faint">Set here</dt>
-                <dd className="m-0 text-fg-muted">
+                <dt className="text-fg-muted">Set here</dt>
+                <dd className="m-0 text-fg">
                   {[...s.envKeys, ...s.headerKeys].join(", ")}. Values stay on this computer.
                 </dd>
               </>
             )}
             {s.tools.length > 0 && (
               <>
-                <dt className="text-fg-faint">Tools</dt>
-                <dd className="selectable m-0 text-fg-muted">{s.tools.join(", ")}</dd>
+                <dt className="text-fg-muted">Tools</dt>
+                <dd className="selectable m-0 text-fg">{s.tools.join(", ")}</dd>
               </>
             )}
           </dl>
@@ -640,7 +640,7 @@ function McpRow({
             <ErrorDetails className="text-danger" summary="This server could not start." detail={s.error} />
           )}
           <div>
-            <div className="mb-1 text-caption text-fg-faint">Log</div>
+            <div className="mb-1 text-caption text-fg-muted">Log</div>
             <pre className="selectable m-0 max-h-[160px] overflow-auto rounded-md bg-code-bg p-2 font-mono text-caption leading-[15px] whitespace-pre-wrap text-fg-muted">
               {log?.length ? log.join("\n") : "No lines from this MCP server in the RustCode server's log."}
             </pre>
@@ -870,13 +870,13 @@ function SkillRow({
     s.description || s.path ? (
       <span className="block max-w-[420px]">
         {s.description}
-        {s.path && <PathText path={s.path} className="mt-1 block text-fg-faint" />}
+        {s.path && <PathText path={s.path} className="mt-1 block text-fg-muted" />}
       </span>
     ) : undefined;
   return (
-    <div className="flex min-h-10 items-center gap-3 px-4 py-1.5" data-setting={s.name}>
+    <div className="flex min-h-11 items-center gap-3 px-4 py-2" data-setting={s.name}>
       <Tooltip label={tip}>
-        <div className="flex min-w-0 flex-1 items-baseline gap-2">
+        <div className="flex min-w-0 flex-1 items-baseline gap-3">
           <span className="max-w-[45%] shrink-0 truncate font-medium text-body text-fg">{s.name}</span>
           <span className="min-w-0 flex-1 truncate text-callout text-fg-muted">{s.description}</span>
         </div>

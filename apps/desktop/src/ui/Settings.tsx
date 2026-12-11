@@ -23,6 +23,7 @@ import {
   lazy,
   type ReactNode,
   Suspense,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -647,7 +648,21 @@ export function SettingsNav() {
   const field = useRef<HTMLInputElement>(null);
   const results = useMemo(() => searchSettings(query), [query]);
   const resultsScroll = useRef<HTMLDivElement>(null);
-  const [navScrolled, setNavScrolled] = useState(false);
+  const [navFade, setNavFade] = useState({ top: false, bottom: true });
+  const syncNavFade = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const top = el.scrollTop > 8;
+    const bottom = el.scrollTop + el.clientHeight < el.scrollHeight - 8;
+    setNavFade((prev) => (prev.top === top && prev.bottom === bottom ? prev : { top, bottom }));
+  }, []);
+  useEffect(() => {
+    const el = resultsScroll.current;
+    if (!el) return;
+    syncNavFade(el);
+    const observer = new ResizeObserver(() => syncNavFade(el));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [syncNavFade]);
   const virtualResults = useVirtualizer({
     count: query.trim() ? results.length : 0,
     getScrollElement: () => resultsScroll.current,
@@ -721,7 +736,7 @@ export function SettingsNav() {
     >
       <div className="gutter-stable shrink-0">
         <div className="flex h-8 items-center gap-2 rounded-lg bg-fill-subtle px-2 text-body focus-within:bg-fill">
-          <Search size={16} className="shrink-0 text-fg-faint" />
+          <Search size={16} className="shrink-0 text-fg-muted" />
           <input
             ref={field}
             value={query}
@@ -754,13 +769,16 @@ export function SettingsNav() {
       </div>
       <div
         ref={resultsScroll}
-        onScroll={(event) => {
-          const next = event.currentTarget.scrollTop > 8;
-          setNavScrolled((prev) => (prev === next ? prev : next));
-        }}
+        onScroll={(event) => syncNavFade(event.currentTarget)}
         className={cx(
-          "scroll-stable flex min-h-0 flex-1 flex-col gap-3 pb-4",
-          navScrolled ? "fade-y [--rc-fade-top:16px] [--rc-fade:20px]" : "fade-bottom [--rc-fade:20px]",
+          "scroll-stable flex min-h-0 flex-1 flex-col gap-3 pb-8",
+          navFade.top && navFade.bottom
+            ? "fade-y [--rc-fade-top:16px] [--rc-fade:20px]"
+            : navFade.top
+              ? "fade-y [--rc-fade-top:16px] [--rc-fade:0px]"
+              : navFade.bottom
+                ? "fade-bottom [--rc-fade:20px]"
+                : undefined,
         )}
       >
         {query.trim() ? (
@@ -943,7 +961,7 @@ export function SettingsPage() {
                   </div>
                   <div
                     aria-hidden
-                    className="mb-3 flex size-12 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-fg shadow-1"
+                    className="mb-3 flex size-12 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-fg"
                   >
                     <HeroIcon size={24} strokeWidth={1.6} />
                   </div>

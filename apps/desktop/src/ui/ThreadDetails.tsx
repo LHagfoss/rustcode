@@ -372,7 +372,7 @@ function TurnChecks({ checks }: { checks: Checks }) {
               <span className="truncate font-mono text-caption text-fg-muted">{c.command}</span>
             </span>
           ))}
-          {hidden > 0 && <span className="text-caption text-fg-faint">+{hidden} more</span>}
+          {hidden > 0 && <span className="text-caption text-fg-muted">+{hidden} more</span>}
         </span>
       }
     >
@@ -520,7 +520,7 @@ export function Section({
             >
               <ChevronLeft size={14} className="text-fg-muted" />
               {title}
-              {count !== undefined && <span className="text-caption text-fg-faint tabular">{count}</span>}
+              {count !== undefined && <span className="text-caption text-fg-muted tabular">{count}</span>}
             </button>
           </Tooltip>
         ) : (
@@ -531,7 +531,7 @@ export function Section({
             className="flex min-h-7 items-center gap-1 rounded-full px-2 font-medium text-callout text-fg hover:bg-fill-subtle"
           >
             {title}
-            {count !== undefined && <span className="text-caption text-fg-faint tabular">{count}</span>}
+            {count !== undefined && <span className="text-caption text-fg-muted tabular">{count}</span>}
             <ChevronDown
               size={12}
               className={cx("text-fg-muted transition-transform", folded && "-rotate-90")}

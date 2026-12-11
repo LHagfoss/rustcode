@@ -6,7 +6,7 @@ import { DropdownMenu } from "radix-ui";
 import type { ReactNode } from "react";
 import { LOOP_PRIORITIES, type Loop, type LoopPriority, type LoopRun, nextRunText } from "../state/loops";
 import { isFailedRun } from "./JobRuns";
-import { cx, MenuContent, menuItem } from "./primitives";
+import { cardSurface, cx, MenuContent, menuItem } from "./primitives";
 
 export type OrbitTick = "done" | "needs-you" | "failed" | null;
 
@@ -133,7 +133,7 @@ export function LoopGroupDivider({
   return (
     <div className="flex items-center gap-2 pt-2 pb-1">
       <span className={cx("font-semibold text-caption tracking-wide", textClass)}>{label}</span>
-      <span className="tabular text-caption text-fg-faint">{count}</span>
+      <span className="tabular text-caption text-fg-muted">{count}</span>
       <span aria-hidden className="h-px flex-1 bg-border" />
     </div>
   );
@@ -250,7 +250,7 @@ function OrbitStat({
       <span className="text-caption text-fg-muted">{label}</span>
       <span className="tabular font-semibold text-title2 leading-none text-fg">{value}</span>
       <div className="mt-0.5 h-1 w-full overflow-hidden rounded-full bg-fill">{bar}</div>
-      <span className="truncate text-caption text-fg-faint">{hint}</span>
+      <span className="truncate text-caption text-fg-muted">{hint}</span>
     </Tag>
   );
 }
@@ -307,11 +307,11 @@ export function LoopOrbit({
   return (
     <section
       aria-label="Loops at a glance"
-      className="flex flex-col gap-5 rounded-2xl bg-surface px-6 py-5 sm:flex-row sm:items-center sm:gap-7"
+      className={cx("flex flex-col gap-5 px-6 py-5 sm:flex-row sm:items-center sm:gap-7", cardSurface)}
     >
       <div className="flex shrink-0 flex-col items-center gap-2">
         <OrbitDial rings={rings} runsPerDay={runsPerDay} />
-        <div className="flex items-center gap-3 text-caption text-fg-faint">
+        <div className="flex items-center gap-3 text-caption text-fg-muted">
           <span className="flex items-center gap-1">
             <span className="h-[3px] w-2 rounded-full bg-success" />
             On its own

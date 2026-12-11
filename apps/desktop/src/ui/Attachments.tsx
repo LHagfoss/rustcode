@@ -127,7 +127,7 @@ export function AttachmentStrip({
         type="button"
         aria-label={`Open ${a.name}`}
         onClick={() => openLightbox(pictures, index)}
-        className="relative block aspect-square w-full overflow-hidden rounded-lg bg-code-bg after:pointer-events-none after:absolute after:inset-0 after:rounded-lg after:ring-1 after:ring-inset after:ring-border hover:after:bg-bg/30 focus-visible:outline-none focus-visible:after:ring-accent"
+        className="relative block aspect-square w-full overflow-hidden rounded-lg bg-code-bg after:pointer-events-none after:absolute after:inset-0 after:rounded-lg hover:after:bg-bg/30 focus-visible:outline-none focus-visible:after:ring-1 focus-visible:after:ring-inset focus-visible:after:ring-accent"
       >
         <img src={pictures[index]?.src} alt={a.name} title={a.name} className="size-full object-contain" />
       </button>
@@ -168,7 +168,7 @@ export function AttachmentStrip({
               aria-expanded={expanded}
               onClick={() => setExpanded(!expanded)}
               className={cx(
-                "h-auto! w-full rounded-lg! bg-fill-subtle px-0! tabular-nums ring-1 ring-inset ring-border",
+                "h-auto! w-full rounded-lg! bg-fill-subtle px-0! tabular-nums hover:bg-fill",
                 expanded && "aspect-square",
               )}
             >

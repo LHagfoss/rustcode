@@ -93,7 +93,7 @@ function MachinesNavStatus() {
   const total = machines.length + 1;
   const attention = hasUnseenAttention(machines, seen);
   return (
-    <span className="flex shrink-0 items-center gap-1.5 text-caption text-fg-faint tabular">
+    <span className="flex shrink-0 items-center gap-1.5 text-caption text-fg-muted tabular">
       {attention && <span aria-hidden className="size-1.5 rounded-full bg-warning" />}
       <span>
         {online}/{total}

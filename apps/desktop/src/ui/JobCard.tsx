@@ -28,7 +28,9 @@ import { Pause, Play, SquareStop, Terminal, Webhook } from "./iconsExtra";
 import { FULL_RUN_FORMAT, RunHistory } from "./JobRuns";
 import { LoopPriorityMenu } from "./LoopOrbit";
 import {
+  cardSurface,
   cx,
+  interactiveCardSurface,
   MenuContent,
   menuItem,
   menuItemDanger,
@@ -230,7 +232,7 @@ export function JobCard({
     return (
       <li
         data-loop={loopKey(loop)}
-        className="group/job relative flex min-w-0 flex-col gap-2 rounded-xl bg-danger/[0.07] px-4 pt-4 pb-3 hover:bg-danger/[0.11]"
+        className="group/job relative flex min-w-0 flex-col gap-2 rounded-xl bg-danger/[0.08] px-4 pt-4 pb-3 hover:bg-danger/[0.12]"
       >
         <div className="flex items-start gap-2">
           <button
@@ -249,7 +251,7 @@ export function JobCard({
           {reason}
         </p>
         <div className="mt-auto flex items-center justify-between gap-2 pt-2">
-          <span className="truncate text-caption text-fg-faint">
+          <span className="truncate text-caption text-fg-muted">
             {retryIn ?? (projectName(loop.workspace) || "Paused")}
           </span>
           <div className="relative flex shrink-0 items-center gap-1.5">
@@ -283,7 +285,8 @@ export function JobCard({
     <li
       data-loop={loopKey(loop)}
       className={cx(
-        "group/job relative flex min-w-0 flex-col gap-2 rounded-xl bg-surface px-4 pt-4 pb-3 hover:bg-surface-2",
+        "group/job relative flex min-w-0 flex-col gap-2 px-4 pt-4 pb-3",
+        interactiveCardSurface,
         loop.paused && "opacity-65",
       )}
     >
@@ -385,7 +388,7 @@ export function JobCard({
       )}
 
       <div className="mt-auto flex flex-col gap-2 pt-1 text-caption text-fg-muted">
-        <div className="flex min-w-0 items-center gap-1.5 text-fg-faint">
+        <div className="flex min-w-0 items-center gap-1.5 text-fg-muted">
           <Clock size={12} className="shrink-0" />
           <span className="truncate">{scheduleInWords(loop.schedule)}</span>
           {loop.script && (
@@ -413,7 +416,7 @@ export function JobCard({
             </span>
           </span>
         </div>
-        <div className="flex min-w-0 items-center justify-between gap-2 border-t border-border pt-2">
+        <div className="mt-1 flex min-w-0 items-center justify-between gap-2 border-t border-border pt-2">
           <span className="flex shrink-0 items-center gap-1.5 text-fg-faint">
             <RunHistory runs={loop.runs} onOpen={onOpen} />
           </span>
@@ -447,7 +450,7 @@ export function JobCardsSkeleton() {
       className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3"
     >
       {[58, 72, 46, 64, 52, 68].map((w, i) => (
-        <li key={i} aria-hidden className="flex min-w-0 flex-col gap-2 rounded-xl bg-surface p-4">
+        <li key={i} aria-hidden className={cx("flex min-w-0 flex-col gap-2 p-4", cardSurface)}>
           <Skeleton className="h-4" style={{ width: `${w}%` }} />
           <Skeleton className="h-2.5 w-28" />
           <div className="flex flex-col gap-1.5 pt-1.5">
