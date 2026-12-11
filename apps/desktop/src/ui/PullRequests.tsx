@@ -798,9 +798,9 @@ export function PullsPanel() {
               onPointerLeave={intent.cancel}
               onFocus={() => intent.start(pull.number)}
               onBlur={intent.cancel}
-              className="flex w-full flex-col gap-0.5 rounded-md px-2 py-2 text-left hover:bg-fill-subtle"
+              className="flex w-full flex-col gap-1 rounded-lg px-2 py-2 text-left hover:bg-fill-subtle"
             >
-              <span className="flex w-full items-baseline gap-1.5">
+              <span className="flex w-full items-baseline gap-2">
                 <span
                   className={cx(
                     "min-w-0 flex-1 truncate font-medium text-body",
@@ -809,7 +809,7 @@ export function PullsPanel() {
                 >
                   {pull.title}
                 </span>
-                <span className="shrink-0 text-caption text-fg-faint tabular">#{pull.number}</span>
+                <span className="shrink-0 text-caption text-fg-muted tabular">#{pull.number}</span>
               </span>
               <span className="flex items-center gap-2 text-caption text-fg-muted">
                 <span className="truncate">

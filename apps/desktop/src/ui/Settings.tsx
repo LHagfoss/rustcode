@@ -23,6 +23,7 @@ import {
   lazy,
   type ReactNode,
   Suspense,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -647,7 +648,21 @@ export function SettingsNav() {
   const field = useRef<HTMLInputElement>(null);
   const results = useMemo(() => searchSettings(query), [query]);
   const resultsScroll = useRef<HTMLDivElement>(null);
-  const [navScrolled, setNavScrolled] = useState(false);
+  const [navFade, setNavFade] = useState({ top: false, bottom: true });
+  const syncNavFade = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const top = el.scrollTop > 8;
+    const bottom = el.scrollTop + el.clientHeight < el.scrollHeight - 8;
+    setNavFade((prev) => (prev.top === top && prev.bottom === bottom ? prev : { top, bottom }));
+  }, []);
+  useEffect(() => {
+    const el = resultsScroll.current;
+    if (!el) return;
+    syncNavFade(el);
+    const observer = new ResizeObserver(() => syncNavFade(el));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [syncNavFade]);
   const virtualResults = useVirtualizer({
     count: query.trim() ? results.length : 0,
     getScrollElement: () => resultsScroll.current,
@@ -754,13 +769,16 @@ export function SettingsNav() {
       </div>
       <div
         ref={resultsScroll}
-        onScroll={(event) => {
-          const next = event.currentTarget.scrollTop > 8;
-          setNavScrolled((prev) => (prev === next ? prev : next));
-        }}
+        onScroll={(event) => syncNavFade(event.currentTarget)}
         className={cx(
           "scroll-stable flex min-h-0 flex-1 flex-col gap-3 pb-8",
-          navScrolled ? "fade-y [--rc-fade-top:16px] [--rc-fade:20px]" : "fade-bottom [--rc-fade:20px]",
+          navFade.top && navFade.bottom
+            ? "fade-y [--rc-fade-top:16px] [--rc-fade:20px]"
+            : navFade.top
+              ? "fade-y [--rc-fade-top:16px] [--rc-fade:0px]"
+              : navFade.bottom
+                ? "fade-bottom [--rc-fade:20px]"
+                : undefined,
         )}
       >
         {query.trim() ? (

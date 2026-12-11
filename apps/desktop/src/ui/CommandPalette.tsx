@@ -546,7 +546,7 @@ export function CommandPalette() {
             onValueChange={setActiveValue}
             className="flex min-h-0 flex-col"
           >
-            <div className="flex h-[52px] items-center gap-3 px-4">
+            <div className="flex h-[52px] items-center gap-3 border-b border-border px-4">
               <Search size={16} className="text-fg-muted" />
               <Command.Input
                 autoFocus
@@ -654,17 +654,17 @@ export function CommandPalette() {
                 </LayoutGroup>
               </MotionRoot>
             </Command.List>
-            <div className="flex h-[34px] items-center gap-3 bg-fill-subtle px-[18px] text-caption text-fg-muted">
-              <span className="flex items-center gap-1">
+            <div className="flex h-9 items-center gap-4 border-t border-border bg-fill-subtle px-4 text-caption text-fg-muted">
+              <span className="flex items-center gap-1.5">
                 <Kbd>↑↓</Kbd> move
               </span>
-              <span className="flex items-center gap-1">
+              <span className="flex items-center gap-1.5">
                 <Kbd>⏎</Kbd> open
               </span>
-              <span className="flex items-center gap-1">
+              <span className="flex items-center gap-1.5">
                 <Kbd>&gt;</Kbd> actions
               </span>
-              <span className="flex items-center gap-1">
+              <span className="flex items-center gap-1.5">
                 <Kbd>⇥</Kbd> all / project
               </span>
               <span className="flex-1" />

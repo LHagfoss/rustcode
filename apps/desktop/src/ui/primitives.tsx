@@ -586,7 +586,7 @@ export function Kbd({ children, inverted }: { children: ReactNode; inverted?: bo
   return (
     <kbd
       className={cx(
-        "rounded-xs px-[5px] py-px font-mono font-semibold text-caption",
+        "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-xs px-1.5 font-mono font-semibold text-caption leading-none",
         inverted ? "bg-bg/20 text-bg" : "bg-surface-3 text-fg-muted",
       )}
     >

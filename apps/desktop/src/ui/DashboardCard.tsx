@@ -200,7 +200,7 @@ export function CardRow({
   detail?: ReactNode;
   children: ReactNode;
 }) {
-  const className = "-mx-1 min-w-0 shrink-0 rounded-sm px-1 text-left text-callout hover:bg-fill-subtle";
+  const className = "-mx-1.5 min-w-0 shrink-0 rounded-md px-1.5 text-left text-callout hover:bg-fill-subtle";
   return (
     <Tooltip label={title}>
       {detail === undefined ? (

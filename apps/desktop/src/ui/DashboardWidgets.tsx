@@ -216,7 +216,7 @@ const shortDay = (day: string) =>
 /** One of the two-row activity card's small figures: a label over its value. */
 function ActivityFigure({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return (
-    <div className="flex min-w-0 flex-col rounded-lg bg-fill-subtle px-2 py-1">
+    <div className="flex min-w-0 flex-col rounded-lg bg-fill-subtle px-3 py-1.5">
       <dt className="truncate text-caption text-fg-muted">{label}</dt>
       <dd className="truncate text-callout font-medium text-fg tabular">
         {value}
@@ -348,7 +348,7 @@ function ActivityCard({
               <div
                 aria-hidden
                 className={cx(
-                  "flex items-center gap-1 text-caption text-fg-muted",
+                  "flex items-center gap-1.5 text-caption text-fg-muted",
                   layout === "side" ? "justify-center" : "justify-end",
                 )}
               >
