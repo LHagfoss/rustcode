@@ -1,4 +1,4 @@
-import { type ComponentType, type ReactNode, useMemo } from "react";
+import { type ComponentType, Fragment, type ReactNode, useMemo } from "react";
 import type { SessionSummary } from "../acp/types";
 import { type BranchRow, branchRails } from "../state/branches";
 import type { HiddenKind } from "../state/sidebarRows";
@@ -8,6 +8,7 @@ import { cx } from "./primitives";
 import {
   nestInset,
   railX,
+  rowPad,
   SIDEBAR_MARK_COLUMN,
   SIDEBAR_RAIL,
   SIDEBAR_ROW_RADIUS,
@@ -89,18 +90,51 @@ export function ShelfMore({ left, onMore }: { left: number; onMore: () => void }
 /** The gap between rows: each row's lines reach up across it, so a rail is one unbroken line. */
 export const ROW_GAP = 2;
 
-/** The rails beside one nested row: its own level's, and those of the levels that go on below it. */
+/** How round the hook's corner is. */
+const HOOK_RADIUS = 6;
+/** From a nested row's top, always one compact line, to the middle of its title. */
+const TITLE_MIDDLE = rowPad(true) + 10;
+
+/**
+ * The lines beside one nested row: a hook from its parent's rail into the row, ending where the
+ * row's fill starts, and the rails that go on below it.
+ */
 function BranchRails({ depth, continues }: { depth: number; continues: boolean[] }) {
   return continues.map((on, level) => {
-    const last = level === depth - 1 && !on;
-    if (!on && !last) return null;
+    const left = railX(level);
+    if (level < depth - 1) {
+      return (
+        on && (
+          <span
+            key={level}
+            aria-hidden
+            className={cx(SIDEBAR_RAIL, "bottom-0 z-1")}
+            style={{ left, top: -ROW_GAP }}
+          />
+        )
+      );
+    }
     return (
-      <span
-        key={level}
-        aria-hidden
-        className={cx(SIDEBAR_RAIL, "z-1", last && "rounded-full")}
-        style={{ left: railX(level), top: -ROW_GAP, bottom: last ? 4 : 0 }}
-      />
+      <Fragment key={level}>
+        <span
+          aria-hidden
+          className="pointer-events-none absolute z-1 border-fg/15 border-b border-l"
+          style={{
+            left,
+            top: -ROW_GAP,
+            height: ROW_GAP + TITLE_MIDDLE,
+            width: nestInset(depth) - left,
+            borderBottomLeftRadius: HOOK_RADIUS,
+          }}
+        />
+        {on && (
+          <span
+            aria-hidden
+            className={cx(SIDEBAR_RAIL, "bottom-0 z-1")}
+            style={{ left, top: TITLE_MIDDLE - HOOK_RADIUS + 2 }}
+          />
+        )}
+      </Fragment>
     );
   });
 }
