@@ -298,7 +298,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   {
     section: "orchestration",
     title: "Delegate presets",
-    keywords: "preset delegate harness model instructions start_session fan_out saved",
+    keywords: "preset delegate harness model instructions start_session fan_out saved default ask",
     subpage: "Delegate presets",
   },
   {

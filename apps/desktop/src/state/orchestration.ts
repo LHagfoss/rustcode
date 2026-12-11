@@ -67,7 +67,7 @@ import type { Json, JsonObject } from "../acp/jsonrpc";
 import type { DelegatePull } from "../acp/rustcode";
 import { plainPath } from "../acp/types";
 import type { ThreadStatus, Worktree } from "../acp/v2";
-import { answerPreview } from "./answerPreview";
+import { failureText } from "./failureText";
 import { formatDuration } from "./thread";
 
 /**
@@ -285,7 +285,7 @@ export function advanceLink(link: Link, change: Partial<Link>, at: number): Link
   const detail = worked
     ? `worked ${formatDuration(worked)}`
     : kind === "failed"
-      ? answerPreview(next.error)
+      ? failureText(next)
       : undefined;
   return noteEvent(next, kind, at, detail);
 }

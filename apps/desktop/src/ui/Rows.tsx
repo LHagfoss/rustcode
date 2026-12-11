@@ -954,7 +954,12 @@ function WakeTip({ notice }: { notice: NonNullable<ReturnType<typeof wakeNotice>
             <span className={cx("shrink-0", d.state === "failed" && "text-danger")}>
               {d.state === "needs_user" ? "Needs you" : d.state === "failed" ? "Failed" : "Done"}
             </span>
-            {d.title && <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{d.title}</span>}
+            {d.title && (
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                {d.title}
+                {d.reason && <span className="block text-fg-faint">{d.reason}</span>}
+              </span>
+            )}
             {d.worked && <span className="ml-auto shrink-0 text-fg-faint tabular">{d.worked}</span>}
           </span>
         ))
@@ -1004,7 +1009,15 @@ export function WakeRow({ text, flat }: { text: string; flat?: boolean }) {
               <span className="min-w-0 truncate">{notice.titles}</span>
             </>
           )}
-          {notice.harness && (
+          {notice.reason && (
+            <>
+              <span aria-hidden className="text-fg-faint">
+                ·
+              </span>
+              <span className="min-w-0 truncate">{notice.reason}</span>
+            </>
+          )}
+          {notice.harness && !notice.reason && (
             <>
               <span aria-hidden className="text-fg-faint">
                 ·

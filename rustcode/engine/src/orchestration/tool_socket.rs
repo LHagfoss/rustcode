@@ -545,7 +545,12 @@ impl Hub {
                 request.tool
             ));
         }
-        let expanded = match super::with_preset(&request.tool, &request.args) {
+        let expanded = if request.outside {
+            super::with_preset(&request.tool, &request.args)
+        } else {
+            super::with_user_choice(&request.tool, &request.args)
+        };
+        let expanded = match expanded {
             Ok(expanded) => expanded,
             Err(refusal) => {
                 return CallAnswer {
@@ -1062,7 +1067,7 @@ mod tests {
             session_id: "thread-1".to_owned(),
             token,
             tool: super::super::START_SESSION.to_owned(),
-            args: json!({ "prompt": "go", "account": "work" }),
+            args: json!({ "prompt": "go", "account": "work", "chosen_by_user": true }),
             outside: false,
         };
         let token = hub.register("thread-1", Arc::new(Counted(Arc::clone(&asked))), 4);

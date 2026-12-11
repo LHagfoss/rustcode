@@ -7,9 +7,17 @@ import {
   presetsJson,
   removePreset,
   savePreset,
+  toggleDefault,
 } from "./delegatePresets";
 
 describe("delegate presets", () => {
+  test("one preset is the default, and choosing it again clears it", () => {
+    const set = toggleDefault([{ name: "a", default: true }, { name: "b" }], "b");
+    expect(set).toEqual([{ name: "a" }, { name: "b", default: true }]);
+    expect(parsePresets(presetsJson(set))).toEqual(set);
+    expect(toggleDefault(set, "b")).toEqual([{ name: "a" }, { name: "b" }]);
+  });
+
   test("parsing skips nameless and malformed entries and keeps known fields", () => {
     const presets = parsePresets([
       { name: " Pi flash ", harness: "pi", access: "edits", worktree: true, instructions: "Read AGENTS.md." },

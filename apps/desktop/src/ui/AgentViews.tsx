@@ -13,6 +13,7 @@ import { useNow } from "../lib/useNow";
 import type { StackAgent } from "../state/agentStack";
 import { answerPreview } from "../state/answerPreview";
 import { AGENT_WORD, type AgentState, LINK_AGENT_STATE } from "../state/delegates";
+import { failureText } from "../state/failureText";
 import { dismissLink, stateOf } from "../state/host";
 import {
   isActive,
@@ -450,7 +451,7 @@ export function ThreadAgentRow({
             ? undefined
             : (step ?? "Working")
           : state === "failed" && link.error
-            ? firstLine(link.error)
+            ? failureText(link)
             : firstLine(stripHarnessMarkup(link.answer ?? ""))
       }
       elapsed={elapsed}

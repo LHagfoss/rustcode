@@ -4,6 +4,8 @@
 // harness and time are parsed back out of the message. Old rows ("1 child
 // finished") read too, with the title they carry and no harness or time.
 
+import { failureSummary } from "./failureText";
+
 /** One delegate a wake message names, as its own line writes it. */
 export interface WakeDelegate {
   linkId?: string;
@@ -14,6 +16,8 @@ export interface WakeDelegate {
   harness?: string;
   /** How long it worked, already formatted (`3m 49s`). */
   worked?: string;
+  /** Why a failed one failed, in a line. */
+  reason?: string;
 }
 
 /** What a wake row's divider says. */
@@ -26,6 +30,8 @@ export interface WakeNotice {
   harness?: string;
   /** One delegate's worked time, or the longest of several. */
   worked?: string;
+  /** Why it failed, when the wake names one delegate. */
+  reason?: string;
   /** A failed delegate is named as failed, never only tinted. */
   failed: boolean;
   /** The delegates that finished, in the message's order. */
@@ -115,7 +121,12 @@ export function wakeNotice(text: string): WakeNotice | null {
   const asking: WakeDelegate[] = [];
   for (const line of lines.slice(1)) {
     const delegate = delegateOf(line);
-    if (!delegate) continue;
+    if (!delegate) {
+      const last = finished.at(-1);
+      const said = /^ {2}answer: (?!\(nothing it said came back\))(.+)$/.exec(line)?.[1];
+      if (last?.state === "failed" && said && !last.reason) last.reason = failureSummary(said);
+      continue;
+    }
     (delegate.state === "needs_user" ? asking : finished).push(delegate);
   }
 
@@ -183,7 +194,9 @@ export function wakeNotice(text: string): WakeNotice | null {
   const worked =
     count === 1 ? finished[0]?.worked : longest(finished.flatMap((d) => (d.worked ? [d.worked] : [])));
 
-  return { label, titles, harness, worked, failed, finished, asking };
+  const reason = count === 1 ? finished[0]?.reason : undefined;
+
+  return { label, titles, harness, worked, ...(reason ? { reason } : {}), failed, finished, asking };
 }
 
 /** The id `HarnessIcon` needs from a harness name the message wrote: `Pi` → `pi`, `Claude Code` → `claude-code`. */

@@ -184,7 +184,7 @@ in Settings › Delegation › Delegate presets (#3391), so an orchestrator does
 restate the harness, model, effort, account, access, worktree and the same
 boilerplate instructions in every call. They are the `delegate-presets` server
 setting (`acp/settings.rs`), a list of
-`{ name, harness?, model?, effort?, account?, access?, worktree?, instructions? }`,
+`{ name, harness?, model?, effort?, account?, access?, worktree?, default?, instructions? }`,
 empty by default, edited per machine or on all of them like any other server
 setting (`ui/DelegatePresets.tsx`, `state/delegatePresets.ts`).
 
@@ -203,6 +203,14 @@ setting (`ui/DelegatePresets.tsx`, `state/delegatePresets.ts`).
 - `access` (`ask`, `edits` or `full`, also a plain argument now) only lowers
   what the thread gets: the app takes the lower of it and the access above
   (`narrowed` in `state/host.ts`).
+- An agent does not choose what a delegate runs on
+  (`orchestration/model_choice.rs`). `start_session` and `fan_out` go through
+  when the user named the harness or model (`chosen_by_user: true`, which the
+  engine takes out before forwarding) or a preset alone decides. A
+  `start_session` that names nothing gets the preset marked `default`
+  (Settings › Delegation › Delegate presets › Make default). Anything else is
+  refused, telling the agent to ask the user. Standalone threads, workflow
+  workers and agents outside RustCode are not checked.
 - `list_harnesses` ends with the saved presets, by name and what each sets, so
   an agent learns what it can pass.
 
