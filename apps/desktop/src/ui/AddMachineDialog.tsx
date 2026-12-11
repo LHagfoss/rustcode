@@ -671,13 +671,13 @@ function AddressPane({ local }: { local: string | null }) {
               onAsk={() => found.address && ask(found.address, found.name)}
             />
           ))}
-          {discovered?.length === 0 && (
+          {discovered?.length === 0 && !discovering && (
             <div className="px-4 py-3 text-callout text-fg-muted leading-normal">
               Nothing found yet. A computer on another network appears here after it has been paired once, or
               by entering its address below.
             </div>
           )}
-          {discovered === null && !discoverError && (
+          {!discovered?.length && discovering && (
             <div className="flex items-center gap-2 px-4 py-3 text-callout text-fg-muted">
               <Spinner /> Looking…
             </div>

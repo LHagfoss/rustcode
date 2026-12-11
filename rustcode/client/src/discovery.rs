@@ -93,6 +93,13 @@ fn route_rank(kind: RouteKind) -> u8 {
 /// Browse for `duration` and return each machine that takes desktop clients,
 /// by name. Blocking: run it off the async runtime.
 pub fn browse(duration: Duration) -> mdns_sd::Result<Vec<DiscoveredMachine>> {
+    browse_with_updates(duration, |_| {})
+}
+
+pub fn browse_with_updates(
+    duration: Duration,
+    mut update: impl FnMut(&[DiscoveredMachine]),
+) -> mdns_sd::Result<Vec<DiscoveredMachine>> {
     let daemon = ServiceDaemon::new()?;
     let events = match daemon.browse(SERVICE_TYPE) {
         Ok(events) => events,
@@ -110,26 +117,45 @@ pub fn browse(duration: Duration) -> mdns_sd::Result<Vec<DiscoveredMachine>> {
         let Ok(event) = events.recv_timeout(left) else {
             break;
         };
-        match event {
-            ServiceEvent::ServiceResolved(service) => {
-                if let Some(machine) = from_resolved(&service) {
-                    found.retain(|known| known.name != machine.name);
-                    found.push(machine);
-                }
-            }
-            ServiceEvent::ServiceRemoved(_, fullname) => {
-                let removed = instance_name(&fullname);
-                found.retain(|known| known.name != removed);
-            }
-            ServiceEvent::ServiceFound(_, _) => {}
-            _ => {}
+        if apply_browse_event(&mut found, event) {
+            found.sort_by(|left, right| left.name.cmp(&right.name));
+            update(&found);
         }
     }
     let _ = daemon.stop_browse(SERVICE_TYPE);
     let _ = daemon.shutdown();
-    found.retain(DiscoveredMachine::accepts_desktops);
-    found.sort_by(|left, right| left.name.cmp(&right.name));
     Ok(found)
+}
+
+fn apply_browse_event(found: &mut Vec<DiscoveredMachine>, event: ServiceEvent) -> bool {
+    match event {
+        ServiceEvent::ServiceResolved(service) => {
+            from_resolved(&service).is_some_and(|machine| remember_resolved(found, machine))
+        }
+        ServiceEvent::ServiceRemoved(_, fullname) => {
+            let removed = instance_name(&fullname);
+            let before = found.len();
+            found.retain(|known| known.name != removed);
+            found.len() != before
+        }
+        _ => false,
+    }
+}
+
+fn remember_resolved(found: &mut Vec<DiscoveredMachine>, machine: DiscoveredMachine) -> bool {
+    let existing = found.iter().position(|known| known.name == machine.name);
+    if let Some(index) = existing {
+        if found[index] == machine {
+            return false;
+        }
+        found.remove(index);
+    }
+    if machine.accepts_desktops() {
+        found.push(machine);
+        true
+    } else {
+        existing.is_some()
+    }
 }
 
 /// Browse without blocking the caller's thread.
@@ -206,6 +232,22 @@ mod tests {
         assert!(machine("Studio", &["connect_requests", "desktops"], &[]).accepts_desktops());
         assert!(!machine("Old", &["connect_requests"], &[]).accepts_desktops());
         assert!(!machine("Bare", &[], &[]).accepts_desktops());
+    }
+
+    #[test]
+    fn a_browse_reports_new_changed_and_removed_peers_once() {
+        let mut found = Vec::new();
+        let studio = machine("Studio", &["desktops"], &["192.168.1.20"]);
+        assert!(remember_resolved(&mut found, studio.clone()));
+        assert!(!remember_resolved(&mut found, studio));
+        let changed = machine("Studio", &["desktops"], &["192.168.1.21"]);
+        assert!(remember_resolved(&mut found, changed.clone()));
+        assert_eq!(found, [changed]);
+        let removed =
+            || ServiceEvent::ServiceRemoved(SERVICE_TYPE.into(), format!("Studio.{SERVICE_TYPE}"));
+        assert!(apply_browse_event(&mut found, removed()));
+        assert!(!apply_browse_event(&mut found, removed()));
+        assert!(found.is_empty());
     }
 
     #[test]

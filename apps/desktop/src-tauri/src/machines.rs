@@ -16,6 +16,8 @@
 //! Names follow docs/terminology.md: a **machine** is a computer, Settings ›
 //! Machines lists them, and the server is what runs on each one.
 
+pub(crate) mod discovery;
+
 use crate::engine::EngineEvent;
 use crate::machine_link::Link;
 use anyhow::Error;
@@ -23,9 +25,8 @@ use lifecycle::{joins, stop};
 use rustcode_client::machine::{machine_from_pairing, normalize_code, Connector};
 use rustcode_client::tokens::{self as token_store, STORE_TIMEOUT};
 use rustcode_client::{
-    backoff_delay_for, browse_async, Approved, Cause, ClientKind, DiscoveredMachine, Machine,
-    MachineRegistry, OverlayProvider, ProbeOutcome, Route, RouteChange, RouteProbe, TokenStore,
-    Unreachable,
+    backoff_delay_for, Approved, Cause, ClientKind, DiscoveredMachine, Machine, MachineRegistry,
+    OverlayProvider, ProbeOutcome, Route, RouteChange, RouteProbe, TokenStore, Unreachable,
 };
 use serde::Serialize;
 use std::collections::HashMap;
@@ -1442,44 +1443,6 @@ pub fn machines_list(
     machines: tauri::State<'_, Arc<Machines>>,
 ) -> Result<Vec<MachineView>, String> {
     machines.list()
-}
-
-/// The machines the Add sheet can list without an address typed: those
-/// Bonjour finds on this network (a few seconds), and the saved machines whose
-/// own handshake reported an overlay address, which no browse can hear.
-///
-/// The page de-duplicates the two by host id; one machine found both ways is
-/// one row, with what either source knows of it.
-#[tauri::command]
-pub async fn machines_discover(
-    machines: tauri::State<'_, Arc<Machines>>,
-) -> Result<Discovery, String> {
-    let saved = machines.list().unwrap_or_default();
-    let mut notice = None;
-    let mut views: Vec<DiscoveredView> = match browse_async(DISCOVERY).await {
-        Ok(found) => {
-            let this = ThisComputer::read();
-            found
-                .iter()
-                .filter(|machine| !this.is(machine))
-                .map(|machine| discovered(machine, &saved))
-                .collect()
-        }
-        // A network without multicast (a container, a firewall) cannot browse,
-        // but the overlay rows come from this machine's own registry: the sheet
-        // lists them and says what failed, instead of showing nothing.
-        Err(error) => {
-            notice = Some(format!(
-                "Could not look for machines on this network: {error}"
-            ));
-            Vec::new()
-        }
-    };
-    views.extend(overlay_peers(&saved, &views));
-    Ok(Discovery {
-        rows: views,
-        notice,
-    })
 }
 
 /// How this computer is told apart from another one in a browse: Bonjour

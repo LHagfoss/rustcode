@@ -13,6 +13,7 @@ import {
   machineConnection,
   reconnectMachine,
   refreshMachines,
+  refreshMachinesInBackground,
   refreshMachineThreads,
   resetMachinesForTests,
   useMachines,
@@ -100,6 +101,49 @@ function answer(connection: AcpConnection, method: string): void {
   // Requests are numbered from 1 per connection, in the order they were sent.
   connection.receive(JSON.stringify({ jsonrpc: "2.0", id: index + 1, result: { sessions: [] } }));
 }
+
+describe("machine listing snapshots", () => {
+  test("background readers share an in-flight request and unchanged rows retain identity", async () => {
+    shell.hold = true;
+    let reads = 0;
+    const result = Promise.withResolvers<Machine[]>();
+    const call = shell.call.bind(shell);
+    shell.call = async (command) => {
+      if (command !== "machines_list") return call(command);
+      reads++;
+      return structuredClone(await result.promise);
+    };
+    const first = refreshMachinesInBackground();
+    const second = refreshMachinesInBackground();
+    expect(first).toBe(second);
+    result.resolve(shell.machines);
+    await first;
+    const current = useMachines.getState().machines;
+    expect(reads).toBe(1);
+    await refreshMachinesInBackground();
+    expect(useMachines.getState().machines).toBe(current);
+  });
+
+  test("a refresh after a registry change supersedes an older in-flight listing", async () => {
+    shell.hold = true;
+    const old = Promise.withResolvers<Machine[]>();
+    const current = Promise.withResolvers<Machine[]>();
+    const reads = [old, current];
+    const call = shell.call.bind(shell);
+    shell.call = async (command) => {
+      if (command !== "machines_list") return call(command);
+      return reads.shift()?.promise;
+    };
+    const background = refreshMachinesInBackground();
+    const explicit = refreshMachines();
+    current.resolve([]);
+    await explicit;
+    old.resolve(shell.machines);
+    await background;
+    expect(useMachines.getState().machines).toEqual([]);
+    expect(shell.waiting).toBe(0);
+  });
+});
 
 describe("a machine removed while its channel opens", () => {
   test("keeps no link once the channel answers", async () => {

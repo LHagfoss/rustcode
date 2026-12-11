@@ -20,10 +20,11 @@ import { isLoaded } from "../state/thread";
 // with it. A row of another machine says which RustCode version it runs, so an old one is a
 // sentence with a command, not a silent connection failure.
 
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { currentPlatform } from "../lib/platform";
-import { hasMachines, hasShell } from "../lib/shell";
+import { hasShell } from "../lib/shell";
 import { readStorage, writeStorage } from "../lib/storage";
+import { useNow } from "../lib/useNow";
 import {
   type FleetEntry,
   knownOnly,
@@ -47,7 +48,6 @@ import {
   platformIcon,
   platformName,
   reconnectMachine,
-  refreshMachines,
   refreshServerService,
   selfName,
   serverLine,
@@ -65,7 +65,6 @@ import {
   updateRunning,
   useMachineUpdates,
 } from "../state/machineUpdate";
-import { refreshRemote } from "../state/remoteAccess";
 import { openMachineSettings, useApp } from "../state/store";
 import { AddMachineDialog } from "./AddMachineDialog";
 import { connectionDirection, peerInbound } from "./connectionDirection";
@@ -91,9 +90,7 @@ import { ServerProblems } from "./ServerProblems";
 import { SettingsSubpages } from "./SettingsSubpages";
 import { Action, Chip, Group, Row, SettingsHeaderActions, withCode } from "./settingsKit";
 import { ThreadMirrorGroup } from "./ThreadMirrorGroup";
-
-/** How often the page asks the shell where the machines stand. */
-const POLL_MS = 3000;
+import { useMachineListRefresh } from "./useMachineListRefresh";
 
 const VIEW_KEY = "rustcode.machinesView";
 
@@ -112,14 +109,17 @@ export function MachinesPage() {
       s.connect.status === "running" ||
       s.connectOffer !== null,
   );
-  const [now, setNow] = useState(() => Date.now());
   const [local, setLocal] = useState<string | null>(null);
   const [view, setView] = useState<MachinesView>(() => (readStorage(VIEW_KEY) === "map" ? "map" : "list"));
   const [selected, setSelected] = useState<string | null>(null);
+  const now = useNow(view === "list" || selected !== null);
   const entries = useFleet((s) => s.entries);
   const hidden = useHiddenKnown((s) => s.ids);
-  const known = knownOnly(entries, machines, hidden);
-  const hiddenCount = knownOnly(entries, machines).length - known.length;
+  const { known, hiddenCount } = useMemo(() => {
+    const unpaired = knownOnly(entries, machines);
+    const known = unpaired.filter((entry) => !hidden.includes(entry.hostId));
+    return { known, hiddenCount: unpaired.length - known.length };
+  }, [entries, machines, hidden]);
   const chooseView = (next: MachinesView) => {
     setView(next);
     writeStorage(VIEW_KEY, next);
@@ -132,25 +132,7 @@ export function MachinesPage() {
       m.state === "connected" && machineOutdated(m.version, local) && !updateRunning(updates[m.id]?.update),
   );
 
-  // The shell learns about a machine on its own (a retry that worked, a pairing ended
-  // there), so the page keeps asking while it is open.
-  useEffect(() => {
-    if (!hasMachines()) return;
-    void refreshMachines();
-    if (hasShell()) void refreshRemote();
-    const timer = setInterval(() => {
-      void refreshMachines();
-      if (hasShell()) void refreshRemote();
-    }, POLL_MS);
-    return () => clearInterval(timer);
-  }, []);
-
-  // Countdowns: "retrying in 4 s".
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-
+  useMachineListRefresh();
   // The background server and this app's own version: both read once, and again after an install.
   useEffect(() => {
     void refreshServerService();

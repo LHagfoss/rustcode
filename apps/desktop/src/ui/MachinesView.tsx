@@ -6,7 +6,8 @@
 
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { currentPlatform } from "../lib/platform";
-import { hasMachines, hasShell } from "../lib/shell";
+import { hasShell } from "../lib/shell";
+import { useClock } from "../lib/useNow";
 import { lastMachineStats } from "../state/machineStats";
 import {
   askMachine,
@@ -20,7 +21,6 @@ import {
   machineTint,
   platformIcon,
   reconnectMachine,
-  refreshMachines,
   routeLabel,
   selfName,
   setAddMachineOpen,
@@ -59,8 +59,8 @@ import {
 import { ChromeButton, cx, MenuSearchField, Spinner, Tooltip } from "./primitives";
 import { Action, Chip } from "./settingsKit";
 
-/** How often the list asks the shell which machines are connected. */
-const MACHINES_POLL_MS = 5000;
+import { useMachineListRefresh } from "./useMachineListRefresh";
+
 const GRID =
   "grid-cols-2 gap-3 @min-[30rem]:grid-cols-3 @min-[56rem]:grid-cols-(--machine-columns) @min-[56rem]:items-center @min-[56rem]:gap-4";
 
@@ -366,7 +366,7 @@ export function MachinesView() {
   );
   const local = useLocalIdentity();
   const [localVersion, setLocalVersion] = useState<string | null>(null);
-  const [now, setNow] = useState(() => Date.now());
+  const now = useClock(5_000);
   const [query, setQuery] = useState("");
   const display = useMachinesDisplay();
   const platform = currentPlatform();
@@ -375,15 +375,7 @@ export function MachinesView() {
     void localAppVersion().then(setLocalVersion);
   }, []);
 
-  useEffect(() => {
-    if (!hasMachines()) return;
-    void refreshMachines();
-    const timer = setInterval(() => {
-      void refreshMachines();
-      setNow(Date.now());
-    }, MACHINES_POLL_MS);
-    return () => clearInterval(timer);
-  }, []);
+  useMachineListRefresh();
 
   const online =
     machines.filter((machine) => machine.state === "connected").length + (engine === "ready" ? 1 : 0);

@@ -26,6 +26,11 @@ fills in the same saved machines.
 | `rc machines route remove <machine> <route>` | Remove a route. One the machine reports itself comes back on its next connection, so turn that one off instead. |
 | `rc machines hosts [--json]` | The concrete `Host` aliases this computer's `~/.ssh/config` and its `Include`s define (wildcards and `Match` blocks skipped): the alias, where it signs in (`user@address:port`, the port left out when it is 22) and whether a saved machine already reaches it by that name. With `--json` for a script. |
 
+In Settings › Machines, the desktop app updates the list and map as paired
+connections open or drop. It also refreshes the saved registry periodically
+and when the window regains focus. In Add machine, overlay peers can appear
+immediately and Bonjour peers appear as their records resolve.
+
 The desktop app writes every connect and drop of a paired machine to
 `connections.log` in its config folder (next to `updates.log`), one line each:
 `machine.connected <name> via <route kind> <address>`, and

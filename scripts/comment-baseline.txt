@@ -18,7 +18,7 @@
 1 apps/desktop/src-tauri/src/hub.rs
 15 apps/desktop/src-tauri/src/lib.rs
 9 apps/desktop/src-tauri/src/links.rs
-114 apps/desktop/src-tauri/src/machines.rs
+111 apps/desktop/src-tauri/src/machines.rs
 1 apps/desktop/src-tauri/src/main.rs
 2 apps/desktop/src-tauri/src/microphone.rs
 22 apps/desktop/src-tauri/src/native.rs
@@ -315,7 +315,7 @@
 4 apps/desktop/src/state/mcpAppRoute.ts
 5 apps/desktop/src/state/mentionDrawer.test.ts
 16 apps/desktop/src/state/mentionDrawer.ts
-16 apps/desktop/src/state/mirrorBackfill.ts
+12 apps/desktop/src/state/mirrorBackfill.ts
 7 apps/desktop/src/state/notify.test.ts
 17 apps/desktop/src/state/notify.ts
 188 apps/desktop/src/state/orchestration.test.ts
@@ -508,7 +508,7 @@
 5 apps/desktop/src/ui/MachineProfile.tsx
 9 apps/desktop/src/ui/MachineSelector.tsx
 11 apps/desktop/src/ui/MachineSettingsPage.tsx
-28 apps/desktop/src/ui/MachinesPage.tsx
+25 apps/desktop/src/ui/MachinesPage.tsx
 13 apps/desktop/src/ui/MainHeader.tsx
 5 apps/desktop/src/ui/Markdown.test.ts
 32 apps/desktop/src/ui/Markdown.tsx
