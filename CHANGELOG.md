@@ -1,3 +1,21 @@
+## [v1.71.1](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.1) - 2026-12-11
+
+### Features
+
+- Usage statistics show a cost and its source for every turn. RustCode estimates the cost when the harness supplies none and preserves Claude Code costs across restarts. (#5089)
+- Machines appear as they’re discovered. Failed routes fall back sooner, and offline thread copies catch up in parallel. (#5092)
+- Hover highlights sweep in the direction the pointer moves. (#5091)
+
+### Fixes
+
+- The composer keeps its fade and glow as its height changes. (#5085)
+- Sidebar hooks connect delegated threads to their parent. (#5090)
+- Improved contrast, spacing, and alignment in Inbox, Board, Issues, the model picker, approval actions, and Settings. (#5086)
+
+### Chores
+
+- Desktop CI sets up WebKit faster, skips redundant cache warming, and uses smaller release caches. The WebKit shard filter now runs at matrix expansion. (#5087, #5088)
+- Moved the computer worker into the dedicated `rustcode-computer` crate. (#5093)
 ## [v1.71.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.0) - 2026-12-11
 
 ### Features
