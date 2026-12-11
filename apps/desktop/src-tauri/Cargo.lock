@@ -3621,7 +3621,7 @@ dependencies = [
 
 [[package]]
 name = "rustcode-client"
-version = "1.71.0"
+version = "1.71.1"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
