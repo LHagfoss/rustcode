@@ -52,15 +52,25 @@ jobs:
               id: serve
               continue-on-error: true
               run: |
-                  port=4301
-                  for side in base head; do
-                      dir="$GITHUB_WORKSPACE/$side/apps/desktop"
-                      (cd "$dir" && bun install --frozen-lockfile >/dev/null)
-                      (cd "$dir" && VITE_TRANSPORT=mock bunx vite build --outDir "$RUNNER_TEMP/site-$side" --emptyOutDir --logLevel error)
-                      (cd "$dir" && nohup bunx vite preview --outDir "$RUNNER_TEMP/site-$side" --host 127.0.0.1 --port "$port" --strictPort >"$RUNNER_TEMP/preview-$side.log" 2>&1 &)
-                      echo "$side=http://127.0.0.1:$port" >>"$GITHUB_OUTPUT"
-                      port=$((port + 1))
-                  done
+                  build_side() {
+                      local side="$1"
+                      local dir="$GITHUB_WORKSPACE/$side/apps/desktop"
+                      (cd "$dir" && bun install --frozen-lockfile >/dev/null && VITE_TRANSPORT=mock bunx vite build --outDir "$RUNNER_TEMP/site-$side" --emptyOutDir --logLevel error)
+                  }
+                  build_side base >"$RUNNER_TEMP/build-base.log" 2>&1 &
+                  pid_base=$!
+                  build_side head >"$RUNNER_TEMP/build-head.log" 2>&1 &
+                  pid_head=$!
+                  status=0
+                  wait "$pid_base" || { cat "$RUNNER_TEMP/build-base.log"; status=1; }
+                  wait "$pid_head" || { cat "$RUNNER_TEMP/build-head.log"; status=1; }
+                  if ((status != 0)); then
+                      exit "$status"
+                  fi
+                  (cd "$GITHUB_WORKSPACE/base/apps/desktop" && nohup bunx vite preview --outDir "$RUNNER_TEMP/site-base" --host 127.0.0.1 --port 4301 --strictPort >"$RUNNER_TEMP/preview-base.log" 2>&1 &)
+                  (cd "$GITHUB_WORKSPACE/head/apps/desktop" && nohup bunx vite preview --outDir "$RUNNER_TEMP/site-head" --host 127.0.0.1 --port 4302 --strictPort >"$RUNNER_TEMP/preview-head.log" 2>&1 &)
+                  echo "base=http://127.0.0.1:4301" >>"$GITHUB_OUTPUT"
+                  echo "head=http://127.0.0.1:4302" >>"$GITHUB_OUTPUT"
                   for url in http://127.0.0.1:4301 http://127.0.0.1:4302; do
                       timeout 60 bash -c "until curl -sf $url >/dev/null; do sleep 1; done"
                   done
@@ -70,9 +80,19 @@ jobs:
               if: steps.serve.outcome == 'success'
               continue-on-error: true
               working-directory: head/apps/desktop
+              env:
+                  UI_SHOTS_CONCURRENCY: "2"
               run: |
-                  bun scripts/ui-shots.ts capture "${{ steps.serve.outputs.base }}" "$RUNNER_TEMP/shots/before"
-                  bun scripts/ui-shots.ts capture "${{ steps.serve.outputs.head }}" "$RUNNER_TEMP/shots/after"
+                  bun scripts/ui-shots.ts capture "${{ steps.serve.outputs.base }}" "$RUNNER_TEMP/shots/before" >"$RUNNER_TEMP/capture-base.log" 2>&1 &
+                  pid_base=$!
+                  bun scripts/ui-shots.ts capture "${{ steps.serve.outputs.head }}" "$RUNNER_TEMP/shots/after" >"$RUNNER_TEMP/capture-head.log" 2>&1 &
+                  pid_head=$!
+                  status=0
+                  wait "$pid_base" || status=1
+                  cat "$RUNNER_TEMP/capture-base.log"
+                  wait "$pid_head" || status=1
+                  cat "$RUNNER_TEMP/capture-head.log"
+                  exit "$status"
 
             - name: Compare screenshots
               id: compare

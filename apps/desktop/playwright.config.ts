@@ -10,6 +10,10 @@ const CHROME_PATHS = [
 ];
 const executablePath = process.env.E2E_CHROME || CHROME_PATHS.find((path) => existsSync(path));
 const port = Number(process.env.E2E_PORT) || 4174;
+const prebuiltDistDir = process.env.E2E_DIST_DIR?.trim();
+const webServerCommand = prebuiltDistDir
+  ? `bunx vite preview --outDir ${prebuiltDistDir} --host 127.0.0.1 --port ${port} --strictPort`
+  : `bunx vite build --outDir dist-e2e --emptyOutDir --logLevel warn && bunx vite preview --outDir dist-e2e --host 127.0.0.1 --port ${port} --strictPort`;
 
 export default defineConfig({
   testDir: "e2e",
@@ -27,7 +31,7 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   webServer: {
-    command: `bunx vite build --outDir dist-e2e --emptyOutDir --logLevel warn && bunx vite preview --outDir dist-e2e --host 127.0.0.1 --port ${port} --strictPort`,
+    command: webServerCommand,
     env: { VITE_TRANSPORT: "mock", VITE_MOCK_DELAY_MS: "10" },
     url: `http://127.0.0.1:${port}`,
     reuseExistingServer: !process.env.CI,

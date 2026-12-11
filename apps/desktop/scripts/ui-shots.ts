@@ -9,7 +9,7 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { chromium, type Page } from "@playwright/test";
+import { type Browser, chromium, type Page } from "@playwright/test";
 import { changedShots, countDiffering, summaryFor, TOLERANCE } from "./uiShots";
 
 const CHROME_PATHS = [
@@ -97,55 +97,79 @@ async function restPointer(page: Page): Promise<void> {
 }
 
 const SCHEMES = ["dark", "light"] as const;
+type ColorScheme = (typeof SCHEMES)[number];
 /** One instant and one random sequence for every run, so only a UI change moves a pixel. */
 const FIXED_TIME = new Date("2026-01-15T12:00:00Z");
+
+function concurrencyLimit(taskCount: number): number {
+  const parsed = Number.parseInt(process.env.UI_SHOTS_CONCURRENCY ?? "", 10);
+  const requested = Number.isFinite(parsed) && parsed > 0 ? parsed : 4;
+  return Math.min(requested, Math.max(1, taskCount));
+}
+
+async function captureView(
+  browser: Browser,
+  url: string,
+  dir: string,
+  view: View,
+  colorScheme: ColorScheme,
+): Promise<boolean> {
+  const context = await browser.newContext({
+    viewport: { width: 1512, height: 945 },
+    deviceScaleFactor: 1,
+    colorScheme,
+    reducedMotion: "reduce",
+  });
+  await context.addInitScript(() => {
+    let seed = 42;
+    Math.random = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+  });
+  const page = await context.newPage();
+  await page.clock.install({ time: FIXED_TIME });
+  try {
+    await page.goto(`${url.replace(/\/$/, "")}/${view.query ?? ""}`);
+    await page.clock.runFor(5_000);
+    await page.getByRole("textbox", { name: "Message" }).waitFor({ timeout: 20_000 });
+    await view.open(page);
+    await page.clock.runFor(5_000);
+    await restPointer(page);
+    await page.clock.runFor(1_000);
+    await page.screenshot({
+      path: join(dir, `${view.name}-${colorScheme}.png`),
+      animations: "disabled",
+    });
+    return true;
+  } catch (error) {
+    console.error(`${view.name}-${colorScheme}: ${(error as Error).message.split("\n")[0]}`);
+    return false;
+  } finally {
+    await context.close();
+  }
+}
 
 async function capture(url: string, dir: string) {
   mkdirSync(dir, { recursive: true });
   const browser = await chromium.launch({ executablePath: chromePath() });
+  const tasks = SCHEMES.flatMap((colorScheme) => VIEWS.map((view) => ({ colorScheme, view })));
+  let nextIndex = 0;
   let failed = 0;
   try {
-    for (const colorScheme of SCHEMES) {
-      for (const view of VIEWS) {
-        const context = await browser.newContext({
-          viewport: { width: 1512, height: 945 },
-          deviceScaleFactor: 1,
-          colorScheme,
-          reducedMotion: "reduce",
-        });
-        await context.addInitScript(() => {
-          let seed = 42;
-          Math.random = () => {
-            seed = (seed * 16807) % 2147483647;
-            return (seed - 1) / 2147483646;
-          };
-        });
-        const page = await context.newPage();
-        await page.clock.install({ time: FIXED_TIME });
-        try {
-          await page.goto(`${url.replace(/\/$/, "")}/${view.query ?? ""}`);
-          await page.clock.runFor(5_000);
-          await page.getByRole("textbox", { name: "Message" }).waitFor({ timeout: 20_000 });
-          await view.open(page);
-          await page.clock.runFor(5_000);
-          await restPointer(page);
-          await page.clock.runFor(1_000);
-          await page.screenshot({
-            path: join(dir, `${view.name}-${colorScheme}.png`),
-            animations: "disabled",
-          });
-        } catch (error) {
-          failed += 1;
-          console.error(`${view.name}-${colorScheme}: ${(error as Error).message.split("\n")[0]}`);
-        } finally {
-          await context.close();
-        }
+    const workers = Array.from({ length: concurrencyLimit(tasks.length) }, async () => {
+      while (nextIndex < tasks.length) {
+        const task = tasks[nextIndex++];
+        if (!task) break;
+        const ok = await captureView(browser, url, dir, task.view, task.colorScheme);
+        if (!ok) failed += 1;
       }
-    }
+    });
+    await Promise.all(workers);
   } finally {
     await browser.close();
   }
-  console.log(`captured ${VIEWS.length * SCHEMES.length - failed} views in ${dir}`);
+  console.log(`captured ${tasks.length - failed} views in ${dir}`);
 }
 
 /** Decodes both PNGs in Chrome and counts the pixels that moved past `TOLERANCE`. */
