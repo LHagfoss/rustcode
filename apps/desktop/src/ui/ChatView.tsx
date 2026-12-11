@@ -780,7 +780,7 @@ export function ChatView() {
               <Transcript
                 key={thread.id}
                 thread={shownWhileLoading(thread) ?? thread}
-                bottomInset={stackHeight + 40}
+                bottomInset={stackHeight + 48}
                 topInset={HEADER_HEIGHT}
                 findTrigger={findTrigger}
               />
@@ -795,7 +795,7 @@ export function ChatView() {
           {!isNew && (
             <div
               className="rc-composer-fade pointer-events-none absolute inset-x-0 bottom-0"
-              style={{ height: Math.max(140, stackHeight + 40) }}
+              style={{ "--rc-stack-height": `${stackHeight}px` } as React.CSSProperties}
             />
           )}
           {showsInfo && <FloatingThreadInfoHost />}

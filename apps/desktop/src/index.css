@@ -1786,12 +1786,12 @@
   transition: bottom 500ms var(--ease-snappy);
 }
 .rc-composer-fade {
-  height: 140px;
+  height: calc(var(--rc-stack-height) + 56px);
   background: linear-gradient(
     to bottom,
     transparent,
-    color-mix(in srgb, var(--rc-main-bg, var(--rc-bg)) 85%, transparent) 77px,
-    var(--rc-main-bg, var(--rc-bg)) 140px
+    color-mix(in srgb, var(--rc-main-bg, var(--rc-bg)) 85%, transparent) 48px,
+    var(--rc-main-bg, var(--rc-bg)) 72px
   );
 }
 .rc-chat-top-fade {
@@ -2216,7 +2216,8 @@
 .rc-live-band {
   position: absolute;
   inset-inline: 0;
-  bottom: 0;
+  bottom: calc(var(--rc-stack-height) - 110px);
+  height: 202px;
   pointer-events: none;
 }
 
@@ -2226,7 +2227,8 @@
   inset: 0;
   background: linear-gradient(
     to top,
-    transparent 0%,
+    var(--rc-bg) 0%,
+    transparent 24%,
     color-mix(in srgb, var(--rc-bg) 10%, transparent) 52%,
     color-mix(in srgb, var(--rc-bg) 70%, transparent) 80%,
     var(--rc-bg) 100%
