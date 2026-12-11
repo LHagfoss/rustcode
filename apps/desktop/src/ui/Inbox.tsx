@@ -10,7 +10,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isAllow, type PermissionOption, type PermissionRequest, projectName } from "../acp/types";
 import { assessApproval, grantAllowed, optionScope } from "../lib/approval";
-import { useAutoAnimate } from "../lib/useAutoAnimate";
 import { useClock } from "../lib/useNow";
 import {
   type DecidedItem,
@@ -331,9 +330,8 @@ function InboxGroupRows({
   onSelect: (index: number) => void;
   onRun: (item: InboxItem, action: RowAction) => void;
 }) {
-  const rowsRef = useAutoAnimate<HTMLUListElement>();
   return (
-    <ul ref={rowsRef} className="flex flex-col gap-1">
+    <ul className="flex flex-col gap-1">
       {group.items.map((item, i) => (
         <InboxRow
           key={item.key}
@@ -371,8 +369,7 @@ export function Inbox() {
   const [decided, setDecided] = useState<DecidedItem[]>([]);
   const previous = useRef<InboxItem[]>([]);
   const labels = useRef<Record<string, string>>({});
-  const list = useAutoAnimate<HTMLUListElement>();
-  const decidedList = useAutoAnimate<HTMLUListElement>();
+  const list = useRef<HTMLUListElement>(null);
 
   // What the inbox had and no longer has was answered, retried or opened. The
   // previous list is read before it is replaced: the state updater runs later,
@@ -393,7 +390,7 @@ export function Inbox() {
     list.current
       ?.querySelector<HTMLElement>(`[data-inbox-key="${CSS.escape(item.key)}"]`)
       ?.scrollIntoView({ block: "nearest" });
-  }, [active, items, list]);
+  }, [active, items]);
 
   const run = useCallback((item: InboxItem, action: RowAction) => {
     labels.current[item.key] = action.decided;
@@ -534,7 +531,7 @@ export function Inbox() {
                     Clear
                   </button>
                 </div>
-                <ul ref={decidedList} className="flex flex-col">
+                <ul className="flex flex-col">
                   {decided.map((item) => (
                     <DecidedRow key={`${item.key}:${item.decidedAt}`} item={item} />
                   ))}

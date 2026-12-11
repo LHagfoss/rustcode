@@ -151,7 +151,7 @@ export function Board() {
       <ViewHeader title="Board">
         <span className="text-caption text-fg-muted">{idle} idle in the list</span>
       </ViewHeader>
-      <MotionRoot>
+      <MotionRoot layout>
         <LayoutGroup id="board-cards">
           <div className="grid min-h-0 flex-1 grid-cols-4 gap-3 overflow-x-auto px-4 pb-4">
             {columns.map((c) => {

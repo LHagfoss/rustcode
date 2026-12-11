@@ -569,7 +569,7 @@ export function CommandPalette() {
               <Command.Empty className="px-3 py-4 text-center text-callout text-fg-muted">
                 Nothing matches “{q}”.
               </Command.Empty>
-              <MotionRoot>
+              <MotionRoot layout>
                 <LayoutGroup id="command-palette-list">
                   {grouped.map((section) => (
                     <Command.Group

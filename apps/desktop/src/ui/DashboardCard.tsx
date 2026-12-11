@@ -5,7 +5,6 @@
  */
 
 import type { ReactNode } from "react";
-import { useAutoAnimate } from "../lib/useAutoAnimate";
 import type { LucideIcon } from "./icons";
 import { Maximize2 } from "./iconsExtra";
 import { m, SPRING_MORPH } from "./motion";
@@ -223,12 +222,7 @@ export function CardRow({
 }
 
 export function CardList({ children }: { children: ReactNode }) {
-  const listRef = useAutoAnimate<HTMLDivElement>();
-  return (
-    <div ref={listRef} className="-mt-1 flex min-h-0 flex-1 flex-col">
-      {children}
-    </div>
-  );
+  return <div className="-mt-1 flex min-h-0 flex-1 flex-col">{children}</div>;
 }
 
 /** A small floating pill for what is happening now: a dot that pings, and how many. */

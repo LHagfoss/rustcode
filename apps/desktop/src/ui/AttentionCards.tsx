@@ -29,7 +29,6 @@ import { displayCommand } from "../lib/command";
 import { isImeEvent } from "../lib/ime";
 import { onFileDrop, pickFiles } from "../lib/native";
 import { answerOptions, takesFiles } from "../lib/questionAnswer";
-import { useAutoAnimate } from "../lib/useAutoAnimate";
 import type { Attachment } from "../state/compose";
 import { type QuestionDraft, questionDraft, saveQuestionDraft } from "../state/questionDrafts";
 import {
@@ -679,7 +678,6 @@ export function QuestionCard({
   };
   const fileInput = useRef<HTMLInputElement>(null);
   const card = useRef<HTMLElement>(null);
-  const answersListRef = useAutoAnimate<HTMLDivElement>({ duration: 180 });
   const textId = useId();
   const headId = useId();
   const [dropping, setDropping] = useState(false);
@@ -796,7 +794,6 @@ export function QuestionCard({
         {q.text}
       </div>
       <div
-        ref={answersListRef}
         role="group"
         aria-label="Answers"
         className={cx("flex flex-col", q.multiple ? "gap-1.5" : "gap-1")}

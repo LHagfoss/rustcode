@@ -16,7 +16,6 @@
 
 import { useEffect, useRef } from "react";
 import type { SlashCommand } from "../acp/types";
-import { useAutoAnimate } from "../lib/useAutoAnimate";
 import type { MentionState } from "../state/compose";
 import { SCOPES } from "../state/fileRefs";
 import type { MentionSection } from "../state/mentionDrawer";
@@ -77,7 +76,6 @@ export function ComposerDrawer({
   // The scroll follows the arrow keys: the list runs past the drawer's height, the row it is on
   // stays in view.
   const selectedRow = useRef<HTMLButtonElement>(null);
-  useAutoAnimate({ duration: 150 }, drawerRef);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the row under the keys is the one that moves
   useEffect(() => {
     selectedRow.current?.scrollIntoView({ block: "nearest" });
