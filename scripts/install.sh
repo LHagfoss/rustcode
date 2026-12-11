@@ -14,6 +14,14 @@ set -euo pipefail
 
 REPO="LHagfoss/rustcode"
 APP_BUNDLE_ID="com.lhagfoss.rustcode.desktop"
+SKIP_PROMPTS=0
+PRODUCT_SELECTED=0
+ACTION_SELECTED=0
+TTY_OPEN=0
+TTY_STATE=""
+TMP_DIR=""
+STEP_PID=""
+INSTALLED_SUMMARY=""
 INSTALL_CLI=1
 INSTALL_APP=1
 INSTALL_HARNESS="${RUSTCODE_WITH_HARNESS:-0}"
@@ -35,6 +43,7 @@ Linux uses the smaller system-WebKitGTK app when WebKitGTK 4.1 is available,
 otherwise AppImage. The system app and CLI share one engine.
 
 Options:
+  --yes           Use defaults without prompting.
   --no-app        Install only the CLI.
   --no-cli        Install only the desktop app.
   --with-harness  Also install the standalone `rustcode` TUI/harness binary.
@@ -57,12 +66,13 @@ USAGE
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --no-app) INSTALL_APP=0 ;;
-        --no-cli) INSTALL_CLI=0 ;;
-        --with-harness) INSTALL_HARNESS=1 ;;
-        --deb) USE_DEB=1 ;;
-        --system-webkit) LINUX_APP_FORMAT=system ;;
-        --appimage) LINUX_APP_FORMAT=appimage ;;
+        --yes) SKIP_PROMPTS=1 ;;
+        --no-app) INSTALL_APP=0; PRODUCT_SELECTED=1 ;;
+        --no-cli) INSTALL_CLI=0; PRODUCT_SELECTED=1 ;;
+        --with-harness) INSTALL_HARNESS=1; PRODUCT_SELECTED=1 ;;
+        --deb) USE_DEB=1; PRODUCT_SELECTED=1 ;;
+        --system-webkit) LINUX_APP_FORMAT=system; PRODUCT_SELECTED=1 ;;
+        --appimage) LINUX_APP_FORMAT=appimage; PRODUCT_SELECTED=1 ;;
         --bin-dir)
             [ $# -ge 2 ] || { echo "--bin-dir needs a directory" >&2; exit 2; }
             BIN_DIR="$2"
@@ -96,12 +106,39 @@ if [ -n "$VERSION" ]; then
         exit 2
     fi
 fi
+[ -z "${RUSTCODE_WITH_HARNESS:-}" ] || PRODUCT_SELECTED=1
+[ -z "$VERSION" ] || ACTION_SELECTED=1
+
 COLOR_RESET="\033[0m"
 COLOR_BOLD="\033[1m"
 COLOR_GREEN="\033[32m"
 COLOR_CYAN="\033[36m"
 COLOR_YELLOW="\033[33m"
 COLOR_RED="\033[31m"
+
+if [ ! -t 1 ] || [ "${TERM:-dumb}" = dumb ] || [ "${NO_COLOR+x}" = x ]; then
+    COLOR_RESET="" COLOR_BOLD="" COLOR_GREEN="" COLOR_CYAN="" COLOR_YELLOW="" COLOR_RED=""
+fi
+
+restore_terminal() {
+    if [ "$TTY_OPEN" = 1 ]; then
+        [ -z "$TTY_STATE" ] || stty "$TTY_STATE" <&3 || true
+        printf '\033[?25h' >&3
+    fi
+    if terminal_supports_animation; then printf '\033[?25h'; fi
+}
+
+cleanup() {
+    restore_terminal
+    if [ -n "$STEP_PID" ]; then
+        kill "$STEP_PID" 2>/dev/null || true
+        wait "$STEP_PID" 2>/dev/null || true
+    fi
+    [ -z "$TMP_DIR" ] || rm -rf "$TMP_DIR"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
 
 info() {
     printf "${COLOR_CYAN}${COLOR_BOLD}==>${COLOR_RESET} %s\n" "$*"
@@ -121,7 +158,7 @@ error() {
 }
 
 terminal_supports_animation() {
-    [[ -t 1 && "${TERM:-dumb}" != "dumb" ]]
+    [[ -t 1 && "${TERM:-dumb}" != "dumb" && -z "${CI+x}" ]]
 }
 
 spinner_frame() {
@@ -144,33 +181,24 @@ run_with_spinner() {
     fi
 
     "$@" &
-    local command_pid=$!
-    local step=0
-    local bar marker frame
-
+    STEP_PID=$!
+    local step=0 frame command_status width
+    width="$(tput cols 2>/dev/null || printf 80)"
+    case "$width" in ''|*[!0-9]*) width=80 ;; esac
+    width=$((width > 6 ? width - 6 : 1))
     printf '\033[?25l'
-    while kill -0 "$command_pid" 2>/dev/null; do
+    while kill -0 "$STEP_PID" 2>/dev/null; do
         frame="$(spinner_frame "$step")"
-        marker=$((step % 24))
-        bar=""
-        for ((index = 0; index < 24; index++)); do
-            if (( index == marker )); then
-                bar+='>'
-            else
-                bar+='.'
-            fi
-        done
-        printf "\r\033[K${COLOR_CYAN}%s${COLOR_RESET} [${COLOR_GREEN}%s${COLOR_RESET}] %s" "$frame" "$bar" "$message"
+        printf "\r\033[K${COLOR_CYAN}%s${COLOR_RESET} %.*s" "$frame" "$width" "$message"
         step=$((step + 1))
         sleep 0.08
     done
-
-    if wait "$command_pid"; then
-        command_status=0
-    else
-        command_status=$?
-    fi
+    if wait "$STEP_PID"; then command_status=0; else command_status=$?; fi
+    STEP_PID=""
     printf '\r\033[K\033[?25h'
+    if [ "$command_status" = 0 ]; then
+        printf "${COLOR_GREEN}✓${COLOR_RESET} %.*s\n" "$width" "$message"
+    fi
     return "$command_status"
 }
 
@@ -330,10 +358,6 @@ else
 fi
 
 TMP_DIR="$(mktemp -d)"
-cleanup() {
-    rm -rf "$TMP_DIR"
-}
-trap cleanup EXIT
 
 MANIFEST_NAME="SHA256SUMS"
 MANIFEST_PATH="${TMP_DIR}/${MANIFEST_NAME}"
@@ -425,7 +449,7 @@ install_cli() {
     cli_asset="rc-${ASSET_NAME#rustcode-}"
     if manifest_asset "^${cli_asset//./\\.}$" >/dev/null && fetch_verified "$cli_asset"; then
         archive="$VERIFIED_PATH"
-    elif fetch_verified "$ASSET_NAME"; then
+    elif [ -n "$VERSION" ] && version_before "$VERSION" 1.45.0 && fetch_verified "$ASSET_NAME"; then
         archive="$VERIFIED_PATH"
     else
         if [ "$ASSET_NAME" = "rustcode-linux-aarch64.tar.gz" ]; then
@@ -439,7 +463,9 @@ install_cli() {
         error "Could not extract ${archive}."
     fi
 
-    extracted="$(find "${TMP_DIR}/cli" -type f \( -name "rc*" -o -name "rustcode*" \) ! -name "*.tar.gz" | head -n 1)"
+    local binary_name=rc
+    if [ "$cli_asset" != "$(basename "$archive")" ]; then binary_name=rustcode; fi
+    extracted="$(find "${TMP_DIR}/cli" -type f \( -name "$binary_name" -o -name "$binary_name-${TARGET_OS}-${TARGET_ARCH}" \) | head -n 1)"
     if [ -z "$extracted" ]; then
         error "Extracted archive did not contain rc binary."
     fi
@@ -463,6 +489,7 @@ install_cli() {
     fi
 
     success "RustCode ${LATEST_TAG} installed successfully to ${TARGET_EXE}!"
+    INSTALLED_SUMMARY="${INSTALLED_SUMMARY}App CLI: ${TARGET_EXE} — run rc --help"$'\n'
     install_web
 
     # Check PATH
@@ -540,6 +567,7 @@ install_harness() {
         error "Could not install standalone harness to ${harness_exe}."
     fi
     chmod +x "$harness_exe"
+    INSTALLED_SUMMARY="${INSTALLED_SUMMARY}Harness: ${harness_exe} — run rustcode"$'\n'
 
     if [ "$(uname -s)" = "Darwin" ] && command -v codesign >/dev/null 2>&1; then
         if codesign --force --sign "RustCode Local Signing" --identifier org.rustcode.harness "$harness_exe" >/dev/null 2>&1; then
@@ -801,6 +829,7 @@ install_app_macos() {
     xattr -dr com.apple.quarantine "$dest" 2>/dev/null || true
     [ -x "$LSREGISTER" ] && "$LSREGISTER" -f "$dest" >/dev/null 2>&1 || true
 
+    INSTALLED_SUMMARY="${INSTALLED_SUMMARY}Desktop: ${dest} — run open -a RustCode"$'\n'
     success "RustCode.app installed to ${dest}. Open it from Launchpad, Spotlight or: open -a RustCode"
 }
 
@@ -871,6 +900,8 @@ DESKTOP
             *) warn "Add ${INSTALL_DIR} to your PATH to run rc from the terminal." ;;
         esac
     fi
+    INSTALLED_SUMMARY="${INSTALLED_SUMMARY}Desktop: ${target}/usr/bin/rustcode-desktop — open RustCode from the menu"$'\n'
+    if [ "$CLI_SHARED" = 1 ]; then INSTALLED_SUMMARY="${INSTALLED_SUMMARY}App CLI: ${TARGET_EXE} — run rc --help"$'\n'; fi
     success "RustCode installed to ${target}, using system WebKitGTK and a menu entry."
     if [ -f "$HOME/Applications/RustCode.AppImage" ]; then
         warn "The old AppImage is still at ~/Applications/RustCode.AppImage. Close it and launch RustCode from the menu to use this installation; remove the old AppImage after verifying it works."
@@ -897,6 +928,7 @@ install_app_linux() {
         else
             $sudo dpkg -i "$file" || error "Could not install ${name}; its dependencies may be missing (libwebkit2gtk-4.1)."
         fi
+        INSTALLED_SUMMARY="${INSTALLED_SUMMARY}Desktop: system package ${name} — run rustcode-desktop"$'\n'
         success "RustCode installed from ${name}. Start it from your applications menu or with: rustcode-desktop"
         return 0
     fi
@@ -952,11 +984,257 @@ Categories=Development;
 DESKTOP
     command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "${data}/applications" >/dev/null 2>&1 || true
 
+    INSTALLED_SUMMARY="${INSTALLED_SUMMARY}Desktop: ${target} — open RustCode from the menu"$'\n'
     success "RustCode installed to ${target}, with a menu entry."
     if ! command -v fusermount >/dev/null 2>&1 && ! command -v fusermount3 >/dev/null 2>&1; then
         warn "AppImages need FUSE (libfuse2) to run; install it, or rerun with --deb."
     fi
 }
+
+version_before() {
+    case "${1#v}:${2#v}" in *[!0-9A-Za-z.:-]*) return 1 ;; esac
+    awk -v left="${1#v}" -v right="${2#v}" 'BEGIN {
+        split(left, a, /[.-]/); split(right, b, /[.-]/)
+        for (i = 1; i <= 3; i++) {
+            if (a[i]+0 < b[i]+0) exit 0
+            if (a[i]+0 > b[i]+0) exit 1
+        }
+        exit !(left ~ /-/ && right !~ /-/)
+    }'
+}
+
+program_version() {
+    "$1" --version 2>/dev/null | sed -nE 's/^[^0-9]*([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?).*/\1/p' | head -n 1
+}
+
+installed_program() {
+    local found directory
+    if [ -n "$BIN_DIR" ] && [ -x "$BIN_DIR/$1" ]; then
+        printf '%s\n' "$BIN_DIR/$1"
+        return
+    fi
+    found="$(command -v "$1" 2>/dev/null || true)"
+    if [ -n "$found" ]; then printf '%s\n' "$found"; return; fi
+    for directory in "$HOME/.local/bin" "$HOME/.rustcode/bin" /usr/local/bin /opt/homebrew/bin; do
+        if [ -x "$directory/$1" ]; then printf '%s\n' "$directory/$1"; return; fi
+    done
+}
+
+is_homebrew() {
+    local path="$1" link
+    [ -n "$path" ] || return 1
+    link="$(readlink "$path" 2>/dev/null || true)"
+    case "$path:$link" in *Cellar/*|*/homebrew/*|*/Homebrew/*|*/linuxbrew/*|*/.linuxbrew/*) return 0 ;; esac
+    return 1
+}
+
+choose_menu() {
+    local title="$1" selected="$2" key tail count index width label
+    shift 2
+    count=$#
+    printf '\n%s\n' "$title" >&3
+    index=1
+    for label in "$@"; do
+        printf '  %s. %s\n' "$index" "$label" >&3
+        index=$((index + 1))
+    done
+    width="$(tput cols 2>/dev/null || printf 80)"
+    case "$width" in ''|*[!0-9]*) width=80 ;; esac
+    width=$((width > 5 ? width - 5 : 1))
+    MENU_CHANGED=0
+    while :; do
+        index=1
+        for label in "$@"; do
+            if [ "$index" = "$selected" ]; then
+                printf '\r\033[K> %.*s' "$width" "$label" >&3
+                break
+            fi
+            index=$((index + 1))
+        done
+        IFS= read -r -n 1 key <&3 || exit 130
+        case "$key" in
+            $'\033')
+                IFS= read -r -n 1 -t 1 tail <&3 || tail=""
+                if [ "$tail" = '[' ] || [ "$tail" = O ]; then
+                    IFS= read -r -n 1 -t 1 tail <&3 || tail=""
+                    case "$tail" in A) key=k ;; B) key=j ;; esac
+                fi
+                ;;
+        esac
+        case "$key" in
+            k) selected=$(( (selected + count - 2) % count + 1 )); MENU_CHANGED=1 ;;
+            j) selected=$(( selected % count + 1 )); MENU_CHANGED=1 ;;
+            [1-9])
+                if [ "$key" -le "$count" ]; then selected="$key"; MENU_CHANGED=1; break; fi
+                ;;
+            ''|$'\r') break ;;
+            q|$'\003') printf '\nCancelled; nothing installed.\n' >&3; exit 130 ;;
+        esac
+    done
+    MENU_RESULT="$selected"
+    index=1
+    for label in "$@"; do
+        [ "$index" != "$selected" ] || break
+        index=$((index + 1))
+    done
+    printf '\r\033[KSelected: %s\n' "$label" >&3
+}
+
+choose_installation() {
+    local rc_path harness_path rc_version harness_version app_path app_version legacy=0
+    local app_installed=0 harness_installed=0 can_upgrade=0 action=Install default=1
+    local actions=(unused) action_count=0 item unit program product_default=1 interactive=0 release_version
+    local rc_status="not installed" app_status="not installed" harness_status="not installed"
+    rc_path="$(installed_program rc)"
+    harness_path="$(installed_program rustcode)"
+    if [ "$SKIP_PROMPTS" = 0 ] && [ -z "${CI+x}" ] && [ "${TERM:-dumb}" != dumb ]; then
+        if { exec 3<>/dev/tty; } 2>/dev/null; then
+            TTY_OPEN=1
+            TTY_STATE="$(stty -g <&3 2>/dev/null || true)"
+            [ -z "$TTY_STATE" ] || interactive=1
+        fi
+    fi
+    if [ "$interactive" = 1 ]; then
+        release_version="${VERSION:-${LATEST_TAG#v}}"
+        if [ -n "$ARTIFACTS" ] && [ -z "$VERSION" ] && [ "$HAVE_MANIFEST" = 1 ]; then
+            item="$(manifest_asset '^RustCode-[0-9][^ ]*-.*\.(tar\.gz|AppImage|app\.zip)$' || true)"
+            if [ -z "$item" ]; then item="$(awk '{print $2}' "$MANIFEST_PATH" | sed -n '/^RustCode-/p' | head -n 1)"; fi
+            if [ -n "$item" ]; then release_version="$(printf '%s' "$item" | sed -E 's/^RustCode-(.*)-(linux|macos)-.*/\1/')"; fi
+        fi
+        rc_version="" harness_version="" app_version="" app_path=""
+        [ -z "$rc_path" ] || rc_version="$(program_version "$rc_path" || true)"
+        [ -z "$harness_path" ] || harness_version="$(program_version "$harness_path" || true)"
+        if [ -n "$harness_version" ] && version_before "$harness_version" 1.45.0; then legacy=1; fi
+        case "$TARGET_OS" in
+            linux)
+                for unit in "$(systemd_unit_dir)"/rustcode-server*.service; do
+                    [ -f "$unit" ] || continue
+                    program="$(unit_program "$unit" || true)"
+                    if legacy_service_program "$program" "$rc_path"; then legacy=1; fi
+                done
+                for item in "${XDG_DATA_HOME:-$HOME/.local/share}/rustcode/desktop/usr/bin/rustcode-desktop" "$HOME/Applications/RustCode.AppImage" /usr/bin/rustcode-desktop; do
+                    if [ -e "$item" ]; then app_path="$item"; break; fi
+                done
+                if [ -n "$app_path" ]; then
+                    if [ "$app_path" = "$HOME/Applications/RustCode.AppImage" ]; then
+                        local version_stage="${TMP_DIR}/installed-app-version"
+                        mkdir -p "$version_stage"
+                        for program in rc rustcode; do
+                            if (cd "$version_stage" && "$app_path" --appimage-extract "usr/bin/$program" >/dev/null 2>&1); then
+                                if [ -x "$version_stage/squashfs-root/usr/bin/$program" ]; then
+                                    app_version="$(program_version "$version_stage/squashfs-root/usr/bin/$program" || true)"
+                                    [ -z "$app_version" ] || break
+                                fi
+                            fi
+                        done
+                    else
+                        for program in "$(dirname "$app_path")/rc" "$(dirname "$app_path")/rustcode"; do
+                            [ -x "$program" ] || continue
+                            app_version="$(program_version "$program" || true)"
+                            [ -z "$app_version" ] || break
+                        done
+                    fi
+                    if [ -z "$app_version" ] && [ "$app_path" = /usr/bin/rustcode-desktop ] && command -v dpkg-query >/dev/null 2>&1; then
+                        app_version="$(dpkg-query -W -f='${Version}' rustcode 2>/dev/null | sed -E 's/^[0-9]+://; s/-[0-9]+$//' || true)"
+                    fi
+                fi
+                ;;
+            macos)
+                for item in /Applications/RustCode.app "$HOME/Applications/RustCode.app"; do
+                    if [ -d "$item" ]; then app_path="$item"; break; fi
+                done
+                if [ -n "$app_path" ]; then
+                    app_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app_path/Contents/Info.plist" 2>/dev/null || true)"
+                fi
+                for item in "$HOME"/Library/LaunchAgents/no.rustcode.server*.plist; do
+                    if [ -f "$item" ] && grep -q '/rustcode</string>' "$item"; then legacy=1; fi
+                done
+                ;;
+        esac
+        [ -z "$rc_path$app_path" ] || app_installed=1
+        if [ -n "$harness_path" ] && { [ -z "$harness_version" ] || ! version_before "$harness_version" 1.45.0; }; then harness_installed=1; fi
+        printf '\nRustCode on this machine (release %s)\n' "$release_version" >&3
+        [ -z "$rc_path" ] || rc_status="${rc_version:-version unknown}"
+        [ -z "$app_path" ] || app_status="${app_version:-version unknown}"
+        [ -z "$harness_path" ] || harness_status="${harness_version:-version unknown}"
+        printf '  App CLI rc: %s %s\n' "$rc_status" "$rc_path" >&3
+        printf '  Desktop: %s %s\n' "$app_status" "$app_path" >&3
+        printf '  Harness rustcode: %s %s\n' "$harness_status" "$harness_path" >&3
+        if is_homebrew "$rc_path"; then printf '  Homebrew app CLI: brew upgrade lhagfoss/tap/rustcode\n' >&3; fi
+        if is_homebrew "$harness_path"; then
+            if [ "$legacy" = 1 ]; then
+                printf '  Homebrew legacy CLI: brew upgrade lhagfoss/tap/rustcode; then rc server repair\n' >&3
+            else
+                printf '  Homebrew harness: brew upgrade lhagfoss/tap/rustcode-cli\n' >&3
+            fi
+        fi
+        [ "$legacy" = 0 ] || printf '  Legacy app CLI/service detected; migrate it to rc.\n' >&3
+        printf 'Use arrows or j/k, Enter; numbers select; q cancels.\n' >&3
+        stty -echo -icanon min 1 time 0 <&3
+        printf '\033[?25l' >&3
+        for item in "$rc_version" "$app_version"; do
+            if [ -n "$item" ] && version_before "$item" "$release_version"; then can_upgrade=1; fi
+        done
+        if [ "$harness_installed" = 1 ] && [ -n "$harness_version" ] && version_before "$harness_version" "$release_version"; then can_upgrade=1; fi
+        if [ -z "$rc_path" ] || [ -z "$app_path" ] || [ "$harness_installed" = 0 ]; then actions[$action_count]=Install; action_count=$((action_count + 1)); fi
+        if [ "$can_upgrade" = 1 ]; then actions[$action_count]=Upgrade; action_count=$((action_count + 1)); default=$action_count; fi
+        if [ "$legacy" = 1 ]; then actions[$action_count]=Migrate; action_count=$((action_count + 1)); default=$action_count; fi
+        if [ "$ACTION_SELECTED" = 0 ]; then
+            if [ "$action_count" = 0 ]; then info "All products are up to date."; exit 0; fi
+            choose_menu 'What would you like to do?' "$default" "${actions[@]}"
+            action="${actions[$((MENU_RESULT - 1))]}"
+        fi
+        if [ "$PRODUCT_SELECTED" = 0 ]; then
+            if [ "$action" = Upgrade ]; then
+                if [ "$harness_installed" = 1 ]; then
+                    if [ "$app_installed" = 1 ]; then product_default=3; else product_default=2; fi
+                fi
+                printf 'Upgrade defaults to installed components; select a number to add components.\n' >&3
+            fi
+            choose_menu 'Which product?' "$product_default" \
+                'RustCode app (desktop app + rc, its CLI)' \
+                'RustCode harness (rustcode, the standalone terminal agent)' 'Both'
+            INSTALL_APP=0 INSTALL_CLI=0 INSTALL_HARNESS=0
+            case "$MENU_RESULT" in 1) INSTALL_APP=1 INSTALL_CLI=1 ;; 2) INSTALL_HARNESS=1 ;; 3) INSTALL_APP=1 INSTALL_CLI=1 INSTALL_HARNESS=1 ;; esac
+            if [ "$MENU_CHANGED" = 0 ] && { [ "$action" = Upgrade ] || [ "$action" = Migrate ]; }; then
+                [ -n "$app_path" ] || INSTALL_APP=0
+                if [ "$action" = Upgrade ]; then
+                    [ -n "$rc_path" ] || INSTALL_CLI=0
+                    [ "$harness_installed" = 1 ] || INSTALL_HARNESS=0
+                fi
+            fi
+        fi
+        if [ "$action" != Install ] && [ -z "$BIN_DIR" ]; then
+            if [ "$INSTALL_CLI" = 1 ] && [ -n "$rc_path" ] && ! is_homebrew "$rc_path"; then
+                BIN_DIR="$(dirname "$rc_path")"
+            elif [ "$INSTALL_HARNESS" = 1 ] && [ -n "$harness_path" ] && ! is_homebrew "$harness_path"; then
+                BIN_DIR="$(dirname "$harness_path")"
+            elif [ "$action" = Migrate ] && [ -n "$harness_path" ] && ! is_homebrew "$harness_path"; then
+                BIN_DIR="$(dirname "$harness_path")"
+            fi
+        fi
+        restore_terminal
+        TTY_OPEN=0
+        exec 3>&-
+    fi
+    if [ "$INSTALL_CLI" = 1 ] && is_homebrew "$rc_path"; then
+        info 'App CLI is managed by Homebrew. Run: brew upgrade lhagfoss/tap/rustcode'
+        INSTALL_CLI=0
+    fi
+    if [ "$INSTALL_CLI" = 1 ] && [ "$legacy" = 1 ] && is_homebrew "$harness_path"; then
+        info 'Legacy app CLI is managed by Homebrew. Run: brew upgrade lhagfoss/tap/rustcode; then rc server repair'
+        INSTALL_CLI=0
+    fi
+    if [ "$INSTALL_HARNESS" = 1 ] && is_homebrew "$harness_path"; then
+        info 'Harness is managed by Homebrew. Run: brew upgrade lhagfoss/tap/rustcode-cli'
+        INSTALL_HARNESS=0
+    fi
+    if [ "$INSTALL_HARNESS" = 1 ] && [ -n "$VERSION" ] && version_before "$VERSION" 1.45.0; then
+        error 'Releases before 1.45.0 have no standalone harness asset; choose a newer release.'
+    fi
+}
+
+choose_installation
 
 # Linux's system-WebKitGTK app provides the CLI too. Install it first so we
 # avoid downloading another engine. macOS retains its existing install order.
@@ -979,9 +1257,7 @@ if [ "$INSTALL_APP" = 1 ]; then
     fi
 fi
 
-if [ "$INSTALL_CLI" = 1 ]; then
-    echo "Run 'rc --help' to get started!"
-fi
-if [ "$INSTALL_HARNESS" = 1 ]; then
-    echo "Run 'rustcode' to start the standalone terminal harness!"
+if [ -n "$INSTALLED_SUMMARY" ]; then
+    success "Installation complete"
+    printf '%s' "$INSTALLED_SUMMARY"
 fi

@@ -3,6 +3,12 @@
 import hashlib
 import io
 import os
+import errno
+import pty
+import select
+import signal
+import shutil
+import termios
 from pathlib import Path
 import subprocess
 import tarfile
@@ -61,7 +67,7 @@ class LinuxInstaller(unittest.TestCase):
         (self.assets / "SHA256SUMS").write_text("\n".join(entries) + "\n")
 
     def run_installer(self, *args, success=True):
-        env = dict(os.environ, HOME=str(self.home), XDG_DATA_HOME=str(self.home / "data"),
+        env = dict(os.environ, CI="1", HOME=str(self.home), XDG_DATA_HOME=str(self.home / "data"),
                    XDG_CONFIG_HOME=str(self.home / "config"),
                    RUSTCODE_INSTALL_ARTIFACTS=str(self.assets),
                    PATH=str(self.commands) + os.pathsep + os.environ["PATH"])
@@ -69,6 +75,263 @@ class LinuxInstaller(unittest.TestCase):
                                 env=env, text=True, capture_output=True, timeout=20)
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
         return result.stdout + result.stderr
+
+    def run_interactive(self, replies, *args, success=True, env_overrides=None):
+        env = dict(os.environ, HOME=str(self.home), XDG_DATA_HOME=str(self.home / "data"),
+                   XDG_CONFIG_HOME=str(self.home / "config"), TERM="xterm", NO_COLOR="1",
+                   RUSTCODE_INSTALL_ARTIFACTS=str(self.assets),
+                   PATH=str(self.home / "bin") + os.pathsep + str(self.commands) + ":/usr/bin:/bin")
+        for key in ("CI", "RUSTCODE_VERSION", "RUSTCODE_WITH_HARNESS"):
+            env.pop(key, None)
+        env.update(env_overrides or {})
+        pid, master = pty.fork()
+        if pid == 0:
+            os.execve("/bin/bash", ["bash", "-c",
+                      'cat "$1" | bash -s -- --bin-dir "$2" "${@:3}"',
+                      "installer-test", str(INSTALLER), str(self.home / "bin"), *args], env)
+        before = termios.tcgetattr(master)
+        output = b""
+        position = 0
+        pending = list(replies)
+        deadline = time.monotonic() + 20
+        try:
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    self.fail("Installer stalled: " + output.decode(errors="replace"))
+                ready, _, _ = select.select([master], [], [], remaining)
+                if not ready:
+                    self.fail("Installer stalled: " + output.decode(errors="replace"))
+                try:
+                    chunk = os.read(master, 65536)
+                except OSError as error:
+                    if error.errno == errno.EIO:
+                        break
+                    raise
+                if not chunk:
+                    break
+                output += chunk
+                if pending and pending[0][0].encode() in output[position:]:
+                    _, keys = pending.pop(0)
+                    position = len(output)
+                    os.write(master, keys)
+            _, status = os.waitpid(pid, 0)
+            pid = None
+            text = output.decode(errors="replace")
+            self.assertFalse(pending, text)
+            self.assertEqual(os.waitstatus_to_exitcode(status) == 0, success, text)
+            self.assertEqual(termios.tcgetattr(master), before, text)
+            return text
+        finally:
+            if pid is not None:
+                os.kill(pid, signal.SIGKILL)
+                os.waitpid(pid, 0)
+            os.close(master)
+
+    def interactive_assets(self):
+        self.release_archives()
+        self.archive("RustCode-2.0.0-linux-x86_64.tar.gz", {
+            "./usr/bin/rc": b"#!/bin/sh\necho rc 2.0.0\n",
+            "./usr/bin/rustcode-desktop": b"#!/bin/sh\nexit 0\n",
+        })
+        (self.assets / "RustCode-1.2.3-linux-x86_64.tar.gz").unlink()
+        self.appimage.unlink()
+        self.manifest()
+
+    def test_interactive_product_choices_from_piped_script(self):
+        for product in (1, 2, 3):
+            with self.subTest(product=product):
+                self.interactive_assets()
+                output = self.run_interactive([
+                    ("> Install", b"1"),
+                    ("> RustCode app", str(product).encode()),
+                ])
+                self.assertEqual((self.home / "bin/rc").exists(), product != 2)
+                self.assertEqual(self.engine.exists(), product != 2)
+                self.assertEqual((self.home / "bin/rustcode").exists(), product != 1)
+                self.assertIn("Installation complete", output)
+                shutil.rmtree(self.home)
+                self.home.mkdir()
+                self.appimage.write_text("#!/bin/sh\nexit 1\n")
+                self.archive("RustCode-1.2.3-linux-x86_64.tar.gz", {})
+
+    def test_interactive_upgrade_keeps_harness_only(self):
+        self.interactive_assets()
+        self.binary("rustcode", b'#!/bin/sh\necho rustcode 1.50.0\n')
+        output = self.run_interactive([("> Upgrade", b"\n"), ("> RustCode harness", b"\n")])
+        self.assertIn("Selected: Upgrade", output)
+        self.assertFalse((self.home / "bin/rc").exists())
+        self.assertFalse(self.engine.exists())
+        self.assertEqual((self.home / "bin/rustcode").read_bytes(), self.HARNESS)
+
+    def test_interactive_upgrade_keeps_cli_only(self):
+        self.interactive_assets()
+        self.binary("rc", b'#!/bin/sh\necho rc 1.50.0\n')
+        self.run_interactive([("> Upgrade", b"\n"), ("> RustCode app", b"\n")])
+        self.assertFalse(self.engine.exists())
+        self.assertFalse((self.home / "bin/rustcode").exists())
+        self.assertIn("rc-cli", (self.home / "bin/rc").read_text())
+
+    def test_interactive_migration_preserves_service_protection(self):
+        self.interactive_assets()
+        legacy = self.binary("rustcode", self.LEGACY_CLI)
+        self.legacy_unit(legacy)
+        self.run_interactive([("> Migrate", b"\n"), ("> RustCode app", b"\n")])
+        self.assertIn(str(self.home / "bin/rc"), self.unit.read_text())
+        self.assertEqual(legacy.read_bytes(), self.LEGACY_CLI)
+        self.assertFalse(self.engine.exists())
+
+    def test_fully_current_installation_has_no_actions(self):
+        self.interactive_assets()
+        self.run_installer()
+        self.binary("rustcode", b'#!/bin/sh\necho rustcode 2.0.0\n')
+        output = self.run_interactive([])
+        self.assertIn("All products are up to date", output)
+        self.assertNotIn("What would you like to do?", output)
+
+    def test_existing_appimage_version_is_read_without_launching_desktop(self):
+        self.release_archives()
+        self.appimage.parent.joinpath("RustCode-1.2.3-linux-x86_64.tar.gz").unlink()
+        self.manifest()
+        installed = self.home / "Applications/RustCode.AppImage"
+        installed.parent.mkdir()
+        installed.write_text(
+            '#!/bin/sh\n[ "$1" = --appimage-extract ] || exit 99\n'
+            'mkdir -p squashfs-root/usr/bin\n'
+            'printf "#!/bin/sh\\necho rc 1.50.0\\n" > squashfs-root/usr/bin/rc\n'
+            'chmod +x squashfs-root/usr/bin/rc\n')
+        installed.chmod(0o755)
+        self.appimage.rename(self.assets / "RustCode-2.0.0-linux-x86_64.AppImage")
+        self.manifest()
+        output = self.run_interactive([("> Upgrade", b"q")], success=False)
+        self.assertIn("Desktop: 1.50.0", output)
+
+    def test_interactive_old_version_offers_migrate_without_service(self):
+        self.interactive_assets()
+        self.binary("rustcode", b'#!/bin/sh\necho rustcode 1.44.0\n')
+        output = self.run_interactive([("> Migrate", b"q")], success=False)
+        self.assertIn("Legacy app CLI/service detected", output)
+        self.assertFalse((self.home / "bin/rc").exists())
+
+    def test_interactive_navigation(self):
+        self.interactive_assets()
+        output = self.run_interactive([("> Install", b"\n"), ("> RustCode app", b"\x1b[Bj\x1b[Ak\n")])
+        self.assertIn("Selected: RustCode app", output)
+        self.assertFalse((self.home / "bin/rustcode").exists())
+
+    def test_interactive_cancel_at_either_prompt_changes_nothing(self):
+        self.interactive_assets()
+        for keys in (b"q", b"\x03"):
+            for second in (False, True):
+                replies = [("> Install", b"\n"), ("> RustCode app", keys)] if second else [("> Install", keys)]
+                self.run_interactive(replies, success=False)
+                self.assertEqual(list(self.home.iterdir()), [])
+                self.assertFalse(self.systemctl_log.exists())
+
+    def test_interactive_error_restores_terminal(self):
+        self.interactive_assets()
+        (self.assets / "rustcode-linux-x86_64.tar.gz").write_bytes(b"corrupt")
+        output = self.run_interactive([("> Install", b"1"), ("> RustCode app", b"2")], success=False)
+        self.assertIn("SHA-256 mismatch", output)
+        self.assertFalse((self.home / "bin").exists())
+
+    def test_prompt_suppression_with_yes_ci_and_dumb_term(self):
+        self.interactive_assets()
+        for args, env in [(("--yes",), {}), ((), {"CI": ""}), ((), {"TERM": "dumb"})]:
+            output = self.run_interactive([], *args, env_overrides=env)
+            self.assertNotIn("Which product?", output)
+            self.assertNotIn("What would you like to do?", output)
+            self.assertTrue(self.engine.exists())
+            self.assertFalse((self.home / "bin/rustcode").exists())
+
+    def test_selection_flags_answer_product_prompt(self):
+        self.interactive_assets()
+        output = self.run_interactive([("> Install", b"\n")], "--no-app", "--with-harness")
+        self.assertNotIn("Which product?", output)
+        self.assertTrue((self.home / "bin/rc").exists())
+        self.assertTrue((self.home / "bin/rustcode").exists())
+        self.assertFalse(self.engine.exists())
+
+    def test_without_controlling_terminal_keeps_unattended_defaults(self):
+        self.interactive_assets()
+        env = dict(os.environ, HOME=str(self.home), XDG_DATA_HOME=str(self.home / "data"),
+                   XDG_CONFIG_HOME=str(self.home / "config"), TERM="xterm", NO_COLOR="1",
+                   RUSTCODE_INSTALL_ARTIFACTS=str(self.assets),
+                   PATH=str(self.commands) + ":/usr/bin:/bin")
+        env.pop("CI", None)
+        env.pop("RUSTCODE_VERSION", None)
+        env.pop("RUSTCODE_WITH_HARNESS", None)
+        result = subprocess.run(["bash", str(INSTALLER), "--bin-dir", str(self.home / "bin")],
+                                env=env, input="", text=True, capture_output=True,
+                                start_new_session=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("Which product?", result.stdout)
+        self.assertNotIn("\x1b", result.stdout)
+        self.assertTrue(self.engine.exists())
+        self.assertFalse((self.home / "bin/rustcode").exists())
+
+    def test_version_answers_action_prompt(self):
+        self.interactive_assets()
+        output = self.run_interactive([("> RustCode app", b"1")], "--version", "2.0.0")
+        self.assertNotIn("What would you like to do?", output)
+        self.assertTrue(self.engine.exists())
+
+    def test_upgrade_explicit_both_adds_the_missing_product(self):
+        self.interactive_assets()
+        self.binary("rustcode", b'#!/bin/sh\necho rustcode 1.50.0\n')
+        self.run_interactive([("> Upgrade", b"\n"), ("> RustCode harness", b"3")])
+        self.assertTrue(self.engine.exists())
+        self.assertTrue((self.home / "bin/rc").exists())
+
+    def test_homebrew_harness_is_left_to_homebrew(self):
+        self.interactive_assets()
+        cellar = self.home / "Cellar/rustcode-cli/1.50.0/bin/rustcode"
+        cellar.parent.mkdir(parents=True)
+        cellar.write_text('#!/bin/sh\necho rustcode 1.50.0\n')
+        cellar.chmod(0o755)
+        (self.home / "bin").mkdir()
+        (self.home / "bin/rustcode").symlink_to(cellar)
+        output = self.run_interactive([("> Upgrade", b"\n"), ("> RustCode harness", b"\n")])
+        self.assertIn("brew upgrade lhagfoss/tap/rustcode-cli", output)
+        self.assertIn("rustcode 1.50.0", cellar.read_text())
+        self.assertFalse((self.home / "bin/rc").exists())
+
+    def test_modern_missing_rc_asset_never_installs_harness_as_rc(self):
+        self.release_archives()
+        (self.assets / "rc-linux-x86_64.tar.gz").unlink()
+        self.manifest()
+        self.run_installer("--no-app", success=False)
+        self.assertFalse((self.home / "bin/rc").exists())
+
+    def test_modern_rc_archive_cannot_contain_harness_instead(self):
+        self.archive("rc-linux-x86_64.tar.gz", {"rustcode-linux-x86_64": self.HARNESS})
+        self.manifest()
+        self.run_installer("--no-app", success=False)
+        self.assertFalse((self.home / "bin/rc").exists())
+
+    def test_only_explicit_legacy_version_can_use_old_cli_asset(self):
+        self.archive("rustcode-linux-x86_64.tar.gz", {"rustcode-linux-x86_64": self.LEGACY_CLI})
+        self.manifest()
+        self.run_installer("--no-app", "--version", "1.44.0")
+        self.assertEqual((self.home / "bin/rc").read_bytes(), self.LEGACY_CLI)
+
+    def test_pre_split_harness_install_is_rejected(self):
+        self.release_archives()
+        self.run_installer("--no-app", "--with-harness", "--version", "1.44.0", success=False)
+        self.assertFalse((self.home / "bin/rc").exists())
+
+    def test_homebrew_binaries_are_left_to_homebrew(self):
+        self.interactive_assets()
+        cellar = self.home / "Cellar/rustcode/1.50.0/bin/rc"
+        cellar.parent.mkdir(parents=True)
+        cellar.write_text('#!/bin/sh\necho rc 1.50.0\n')
+        cellar.chmod(0o755)
+        (self.home / "bin").mkdir()
+        (self.home / "bin/rc").symlink_to(cellar)
+        output = self.run_interactive([("> Upgrade", b"\n"), ("> RustCode app", b"\n")])
+        self.assertIn("brew upgrade lhagfoss/tap/rustcode", output)
+        self.assertIn("rc 1.50.0", cellar.read_text())
+        self.assertTrue((self.home / "bin/rc").is_symlink())
 
     @property
     def engine(self):
