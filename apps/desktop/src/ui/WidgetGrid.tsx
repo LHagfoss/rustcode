@@ -558,7 +558,7 @@ function AddTray({ hidden, layout }: { hidden: ReturnType<typeof hiddenWidgets>;
               type="button"
               aria-label={`Add ${WIDGET_NAMES[id]}`}
               onClick={() => setWidgetLayout(addWidget(layout, id))}
-              className="flex items-start gap-2 rounded-lg border border-border px-3 py-2 text-left hover:bg-fill-subtle"
+              className="flex items-start gap-2 rounded-lg bg-surface px-3 py-2 text-left hover:bg-surface-2"
             >
               <Plus size={12} className="mt-0.5 shrink-0 text-accent" aria-hidden />
               <span className="flex min-w-0 flex-col">

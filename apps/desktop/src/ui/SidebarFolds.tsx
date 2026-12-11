@@ -56,7 +56,7 @@ export function ShelfHeader({
       </span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
       <HiddenDot kind={open ? undefined : hidden} />
-      <span className="shrink-0 text-fg-faint text-sub tabular">{count}</span>
+      <span className="shrink-0 text-fg-muted text-sub tabular">{count}</span>
       <ChevronDown
         size={12}
         className={cx("shrink-0 transition-transform duration-150", !open && "-rotate-90")}

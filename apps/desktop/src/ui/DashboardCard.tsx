@@ -73,7 +73,7 @@ export function Card({
             aria-label={`Expand ${label}`}
             data-testid={expandId ? `expand-${expandId}` : undefined}
             onClick={onExpand}
-            className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg"
+            className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
           >
             <Maximize2 size={12} />
           </button>
@@ -83,7 +83,7 @@ export function Card({
   );
   const className = cx(
     "rc-overview-card relative flex min-w-0 flex-col overflow-hidden rounded-xl bg-surface p-3 ring-inset",
-    editClass ?? cx("ring-1 ring-border", onExpand && "hover:ring-border-strong"),
+    editClass,
     stack?.turned && "rc-stack-turn",
   );
   const body = (

@@ -271,7 +271,7 @@ export const UserRow = memo(function UserRow({
           </Pill>
         )}
       </div>
-      <div className="rc-meta-reveal mt-0.5 flex h-7 max-w-full min-w-0 select-none items-center gap-1 whitespace-nowrap text-sub text-fg-faint tabular">
+      <div className="rc-meta-reveal mt-0.5 flex h-7 max-w-full min-w-0 select-none items-center gap-1 whitespace-nowrap text-sub text-fg-muted tabular">
         <div className="pointer-events-none order-last inline-flex shrink-0 gap-0.5 opacity-0 transition-opacity focus-within:pointer-events-auto focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
           <CopyButton text={item.text} iconOnly size="md" label="Copy message" />
           {threadId && (
@@ -1121,7 +1121,7 @@ export const TurnFoldRow = memo(function TurnFoldRow({
         {fold.stopped && <SquareStop size={12} className="shrink-0" aria-hidden />}
         <span className="truncate tabular">{foldLabel(fold, formatDuration)}</span>
         {!fold.answered && fold.time !== undefined && (
-          <span className="shrink-0 text-caption text-fg-faint tabular">· {messageTime(fold.time)}</span>
+          <span className="shrink-0 text-caption text-fg-muted tabular">· {messageTime(fold.time)}</span>
         )}
         {fold.failedTurn && (
           <CircleX size={12} className="shrink-0 text-danger" aria-label="The turn failed" />
@@ -1142,13 +1142,13 @@ export const TurnFoldRow = memo(function TurnFoldRow({
       <span className="shrink-0 tabular">{foldLabel(fold, formatDuration)}</span>
       {fold.summary && <span className="min-w-0 truncate text-fg-faint">· {fold.summary}</span>}
       {!fold.answered && fold.time !== undefined && (
-        <span className="shrink-0 text-caption text-fg-faint tabular">· {messageTime(fold.time)}</span>
+        <span className="shrink-0 text-caption text-fg-muted tabular">· {messageTime(fold.time)}</span>
       )}
       {fold.failedTurn && <CircleX size={12} className="shrink-0 text-danger" aria-label="The turn failed" />}
       <ChevronRight
         size={12}
         className={cx(
-          "shrink-0 text-fg-faint transition-transform duration-200 ease-snappy",
+          "shrink-0 text-fg-muted transition-transform duration-200 ease-snappy",
           fold.open && "rotate-90",
         )}
       />
@@ -1265,7 +1265,7 @@ export function TurnEndRow({
   ].filter(Boolean);
   return (
     <div>
-      <div className="group/foot flex h-6 items-center gap-2 text-caption text-fg-faint">
+      <div className="group/foot flex h-6 items-center gap-2 text-caption text-fg-muted">
         {item.outcome === "cancelled" && !folded && <SquareStop size={12} />}
         {completion && (
           <CompletionChip
@@ -1278,7 +1278,7 @@ export function TurnEndRow({
         {(row.copy || row.fork || row.sideChat) && (
           <span
             className={cx(
-              "flex items-center gap-0.5 [&>button]:size-6 [&>button]:rounded-chip [&>button]:text-fg-faint",
+              "flex items-center gap-0.5 [&>button]:size-6 [&>button]:rounded-chip [&>button]:text-fg-muted",
               !latest && FADE_UNTIL_HOVER,
             )}
           >
@@ -1288,7 +1288,7 @@ export function TurnEndRow({
                 <button
                   type="button"
                   aria-label="Send to main thread"
-                  className="inline-flex size-6 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg"
+                  className="inline-flex size-6 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
                   onClick={() => sendSideChatToParent(threadId!, row.copy!)}
                 >
                   <ArrowRight size={12} />

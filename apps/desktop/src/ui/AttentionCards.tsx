@@ -550,7 +550,7 @@ export function ApprovalNotice({
                     size={12}
                     aria-hidden
                     className={cx(
-                      "shrink-0 text-fg-faint transition-transform duration-150",
+                      "shrink-0 text-fg-muted transition-transform duration-150",
                       expanded && "rotate-180",
                     )}
                   />

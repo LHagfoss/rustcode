@@ -101,7 +101,7 @@ function ThemeCard({ theme, active, onPick }: { theme: Theme; active: boolean; o
         <span className={cx("truncate text-callout", active ? "font-medium text-fg" : "text-fg-muted")}>
           {theme.name}
         </span>
-        <span className="shrink-0 text-caption text-fg-faint">
+        <span className="shrink-0 text-caption text-fg-muted">
           {theme.source === "builtin" ? theme.mode : theme.source}
         </span>
       </span>

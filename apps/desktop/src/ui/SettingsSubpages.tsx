@@ -169,7 +169,7 @@ export function SettingsSubpages({
                   {Icon && (
                     <span
                       aria-hidden
-                      className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-fg-muted shadow-1 group-hover/sub:text-fg"
+                      className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-fg-muted group-hover/sub:text-fg"
                     >
                       <Icon size={16} strokeWidth={1.75} />
                     </span>
@@ -188,7 +188,7 @@ export function SettingsSubpages({
                   )}
                   <ChevronRight
                     size={16}
-                    className="shrink-0 text-fg-faint group-hover/sub:text-fg motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-hover/sub:translate-x-0.5"
+                    className="shrink-0 text-fg-muted group-hover/sub:text-fg motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-hover/sub:translate-x-0.5"
                   />
                 </button>
               );

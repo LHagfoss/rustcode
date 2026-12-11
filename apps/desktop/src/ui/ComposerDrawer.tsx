@@ -222,7 +222,7 @@ export function ComposerDrawer({
               <Marked text={thread.title} query={drawerQuery} />
             </span>
             {thread.project && !thread.home && (
-              <span className="min-w-0 flex-1 truncate text-caption text-fg-faint">{thread.project}</span>
+              <span className="min-w-0 flex-1 truncate text-caption text-fg-muted">{thread.project}</span>
             )}
             <span className="ml-auto flex shrink-0 items-center gap-2">
               {thread.delegate && (
@@ -234,7 +234,7 @@ export function ComposerDrawer({
                 </span>
               )}
               {thread.updatedAt !== undefined && (
-                <span className="text-caption text-fg-faint tabular">{shortAge(thread.updatedAt)}</span>
+                <span className="text-caption text-fg-muted tabular">{shortAge(thread.updatedAt)}</span>
               )}
             </span>
           </button>
@@ -277,7 +277,7 @@ export function ComposerDrawer({
               <span className="truncate">{item.name}</span>
               {/* The login and what its plan has left, once for the group's rows. */}
               {(item.account || item.plan) && (
-                <span className="ml-auto flex shrink-0 items-center gap-2 text-fg-faint">
+                <span className="ml-auto flex shrink-0 items-center gap-2 text-fg-muted">
                   {item.account && <span className="max-w-[140px] truncate">{item.account}</span>}
                   {item.plan && <span className="tabular">{item.plan}</span>}
                 </span>

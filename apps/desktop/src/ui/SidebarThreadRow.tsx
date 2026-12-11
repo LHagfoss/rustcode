@@ -118,7 +118,7 @@ function SnoozeButton({
               onSelect={() => snoozeThread(id, preset.at)}
             >
               <span className="flex-1">{preset.label}</span>
-              <span className="text-caption text-fg-faint">
+              <span className="text-caption text-fg-muted">
                 {wakeLabel(preset.at, Date.now()).replace("Tomorrow ", "")}
               </span>
             </DropdownMenu.Item>
@@ -375,19 +375,19 @@ export const ThreadRow = memo(function ThreadRow({
   const fromText = from ? originText(from) : undefined;
   const marks = (
     <>
-      {pinned && <Pin size={12} className="shrink-0 rotate-45 text-fg-faint" />}
+      {pinned && <Pin size={12} className="shrink-0 rotate-45 text-fg-muted" />}
       {branch && (
         <span
           role="img"
           aria-label={branch === "fork" ? "A fork" : "A side chat"}
-          className="shrink-0 text-fg-faint"
+          className="shrink-0 text-fg-muted"
         >
           {branch === "fork" ? <GitFork size={12} /> : <MessageSquareQuote size={12} />}
         </span>
       )}
       <RowBadges threadId={session.id} nested={variant === "outline"} />
       {fromText && (
-        <CornerUpLeft size={12} className="shrink-0 text-fg-faint" aria-label={`Started ${fromText}`} />
+        <CornerUpLeft size={12} className="shrink-0 text-fg-muted" aria-label={`Started ${fromText}`} />
       )}
     </>
   );

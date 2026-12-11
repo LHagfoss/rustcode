@@ -518,7 +518,7 @@ function NeedsYouCard({ project }: { project: string }) {
         <LabelNote title={asideTitle} onClick={() => setView({ kind: "inbox" })}>
           {threads.length ? (
             <span className="flex items-center gap-1.5">
-              {scoped && <span className="text-caption text-fg-faint tabular">of {totalThreads}</span>}
+              {scoped && <span className="text-caption text-fg-muted tabular">of {totalThreads}</span>}
               <span className="rounded-full bg-warning/14 px-2 font-medium text-warning tabular">
                 {threads.length}
               </span>
