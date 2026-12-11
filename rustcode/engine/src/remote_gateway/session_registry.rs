@@ -884,7 +884,7 @@ impl SessionHub {
                 &request_id,
                 true,
                 RemoteErrorCode::NotFound,
-                "no live terminal has this session; open it in a terminal and run /remote, or start it from the device",
+                "no live terminal has this session; open it in the RustCode app with Remote access on, or start it from the device",
             );
         };
         let Some(standby) = state.standby.get(&owner_id) else {
@@ -894,7 +894,7 @@ impl SessionHub {
                 &request_id,
                 true,
                 RemoteErrorCode::NotFound,
-                "no live terminal has this session; open it in a terminal and run /remote, or start it from the device",
+                "no live terminal has this session; open it in the RustCode app with Remote access on, or start it from the device",
             );
         };
         state.next_id += 1;

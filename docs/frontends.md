@@ -8,7 +8,7 @@ frontend carries only its own rendering and input code.
 
 | Frontend | Location | How it links core |
 | --- | --- | --- |
-| Terminal UI | `rustcode/tui/` (`rustcode-harness`, owns the `rustcode` binary) | `rustcode = { path = "../.." }` |
+| Terminal UI (its own product, separate from `rc`) | `rustcode/tui/` (`rustcode-harness`, owns the `rustcode` binary) | `rustcode = { path = "../.." }` |
 | Desktop (Tauri, React) | `apps/desktop` | spawns `rc --acp` (ACP over stdio) |
 | ACP | in-tree (`engine/src/acp.rs`, driven by the CLI) | same crate |
 | Daemon / headless | in-tree (`engine/src/daemon/`, `rc daemon`) | same crate |

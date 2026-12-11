@@ -35,7 +35,7 @@ built for the CLI. Extra arguments go to `tauri build`, e.g.
   the bare binary, so the Dock shows the flat icon there.
 - **Sidecar.** The shell finds the engine next to its binary
   (`Contents/MacOS/rustcode`; a debug build still prefers the workspace's
-  `target/debug/rustcode`).
+  `target/debug/rc`).
 - **Assets.** `scripts/release-assets.ts <dir> [--sums]` copies the bundles
   under their release names: `RustCode-<ver>-macos-aarch64.app.zip`,
   `RustCode-<ver>-windows-x64-setup.exe`,

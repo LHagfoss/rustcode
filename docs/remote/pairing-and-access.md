@@ -39,8 +39,8 @@ answer changes (DHCP handed out another address, the machine joined another
 network, Wi-Fi came up after the gateway did, a mesh VPN came up or went down)
 the listeners follow on the same port, without a restart: the primary listener
 moves to the new LAN address and the extra LAN and overlay listeners open and
-close with their interfaces. Pairing details, the QR code, `remote status` and
-`/remote status` name the new address, shared sessions stay registered and
+close with their interfaces. Pairing details, the QR code and `rc remote status`
+name the new address, shared sessions stay registered and
 devices stay paired. A device that still dials the old address
 needs the new one: on the same network the app finds it by itself from the
 Bonjour announcement, without a code; otherwise a fresh QR code gives it. An explicit `--bind <ip>` is never moved.
@@ -55,11 +55,11 @@ service name, port, protocol version and the gateway's identifier, never
 pairing material. The identifier lets a paired device recognise this host at
 a new address and reconnect there with the token it already holds.
 
-`rc remote status` and `/remote status` list the machine's current
-addresses next to the listen and advertised address, and say whether the bind
+`rc remote status` lists the machine's current
+addresses next to the listen and advertised address, and says whether the bind
 is `auto` (follows address changes) or fixed and whether the advertised host
 was given with `--advertise`. When the listener sits on an address the machine
-no longer has, or a fixed advertised IP is gone, they warn and print the
+no longer has, or a fixed advertised IP is gone, it warns and prints the
 command that recovers it:
 
 ```text
@@ -77,7 +77,7 @@ paired.
 
 ## In the desktop app
 
-Settings › **Remote access** is the same switch, without a terminal. Turn it
+Settings › **Remote access** is the switch. Turn it
 on and every thread this computer has is listed for paired devices — across
 all projects, from the thread store, not only the ones the app has open. Every
 open thread is shared live as well, on the built-in harness and on Codex, Claude
@@ -85,7 +85,7 @@ Code, Pi, OpenCode or any other external harness ([harnesses](../harnesses.md));
 thread opened later is shared as soon as it exists, and closing it ends its
 live share. Opening a thread that is not open reopens it the way a device
 reopens a saved one (see [Saved sessions](sessions-and-architecture.md#saved-sessions)). Switching it off
-stops the gateway and every device, exactly as `/remote off` does; pairings are
+stops the gateway and every device, exactly as `rc remote stop` does; pairings are
 kept.
 
 | In the app | What it does |
@@ -93,7 +93,7 @@ kept.
 | **Remote access › Pair device**, and the **Remote access** row at the bottom | Pairing turns it on. On: starts the gateway and lets paired devices reach every thread on this computer, and installs the RustCode server as a background service first if it is not installed (after a confirmation: it stays up when the app closes and starts when you log in, see [server](../server.md)). Off: stops the gateway. |
 | **Remote access › RustCode server** | Whether the RustCode server is installed to run in the background (*Installed · Running*), with *Install* when it is not. Installed, the shared engine stays up when the app closes and starts when you log in; the threads this app starts are still its own engine's and end with it, until the app is switched to the server. |
 | **Remote access › Gateway address** | The `host:port` a device dials, how many devices are connected, and whether it is reachable from another machine at all. |
-| **Remote access › Pair a device** | Calls the same pairing challenge as `/remote pair`: a QR code, the address, the manual code, the countdown and the wrong codes left. Remote access is switched on first if it was off. |
+| **Remote access › Pair a device** | Calls the same pairing challenge as `rc remote pair`: a QR code, the address, the manual code, the countdown and the wrong codes left. Remote access is switched on first if it was off. |
 | **Pairing** | The challenge on screen, its countdown, the wrong codes left, a lockout, and *Paired ‹name›* once a device pairs. |
 | **A phone asking to connect** | A card in the window's corner, over any page: *‹name› wants to connect*, the platform and address, *Deny* and *Accept*. Accept shows the code to enter on the phone (large, with *Copy* and its countdown) until the phone pairs or the code runs out. See [Connection requests](#connection-requests). |
 | **Remote access › Asking to connect** | The same requests with the same answers, while any are open. |
@@ -104,9 +104,7 @@ kept.
 
 Each shared thread tells a device which harness runs it and its model
 (`harness` and `model` on the session list and on every snapshot), so a phone
-labels a Claude Code thread as such. The app and a terminal share one setting:
-`/remote on` in a terminal shares the app's open threads too, and the app's
-switch shows that it is on. While a
+labels a Claude Code thread as such. While a
 thread runs on an external harness, a prompt sent from a device is run through
 the harness exactly as the app's own message is, and the engine echoes it to
 the app as a `user_message_chunk`, so the chat shows it live; cancelling,
@@ -157,30 +155,15 @@ app reads the machine's status every 2.5 s while the gateway runs, and every
 session entries gained an optional `harness`, and every other field and frame
 works as before.
 
-## In the terminal
+## What a device can do
 
-| Command | Behavior |
-| --- | --- |
-| `/remote` (`/remote on`) | Switch remote access on for this machine. Finds the running gateway or starts one and shares the session on screen; every other terminal shares its session within a couple of seconds, and so does every terminal started later. While no device is paired it shows the gateway address, a QR code and a manual pairing code; afterwards it shows the status. |
-| `/remote pair` | Same, and always shows a fresh pairing challenge, to add another device. The panel counts the challenge down and shows the wrong codes left, a lockout, and how it ended (see [Pairing](#pairing)). |
-| `/remote status` | Whether this session is shared, the gateway address, the devices attached to this session and the devices connected to the gateway, followed by everything `rc remote status` shows (addresses, paired devices, pairing state, shared sessions with this terminal's marked, log paths) once the gateway answers. Names only, never a credential. |
-| `/remote off` | Switch remote access off for this machine: the gateway stops, every session disappears from every device, and nothing is shared until `/remote` is run again. Pairings are kept; running turns are not affected. |
+A device can read a shared session, submit a prompt when it is idle, steer or
+queue while it runs, cancel the running turn, answer a question, approve or
+deny an approval batch, and run session slash commands such as `/yolo`. It
+cannot switch sessions, or read anything that is not part of a shared session.
 
-The switch is remembered across restarts. While it is on, each interactive
-terminal shares the session on its screen by itself: at start, and again under
-a new registration after switching, resuming, forking or starting a session.
-There is no per-session opt-out; a paired device can read and drive every
-session that is open in a terminal. Headless runs (`-p`) are not shared.
-
-A second terminal that tries to share a session another terminal already
-shares is refused; the first one keeps it.
-
-What a device can do with a shared session: read it, submit a prompt when it
-is idle, steer or queue while it runs, cancel the running turn, answer a
-question, approve or deny an approval batch, and run session slash commands
-such as `/yolo`. What it cannot do: switch sessions, or read anything that is
-not part of a shared session. The terminal's own draft, cursor and
-attachments are never touched.
+The standalone `rustcode` terminal harness is a separate product and has no
+remote access: its sessions are not shared while it has them open.
 
 ## Approvals and trusted mode
 
@@ -188,24 +171,13 @@ Every tool batch that needs confirmation waits for a tap on the device, which
 is slow over intermittent links. `/yolo on` (also from the device) enables
 full auto-approve for the session: batches run without asking. `/yolo off`
 restores per-batch approval. The mode is per session: it is recorded with the
-session (also when `--yolo` or a terminal toggle sets it), so the session owner
+session (also when `--yolo` sets it), so the session owner
 that serves it after a gateway restart or upgrade starts the same way. It never
 changes your config. A fresh session starts asking unless `yolo = true` is set
 in the user `config.toml` (see [configuration](../configuration.md#yolo-by-default)).
 Plan mode still blocks mutating tools either way. Prefer `/yolo on` only on
 sessions whose workspace you trust, and turn it back off when leaving the
 device unattended.
-
-A device can also ask a terminal to share a session it has open but never
-shared (`request_share` with the session id). The terminal announces its open
-session to a running gateway on its own; announcing shares nothing. The
-terminal shows `Device '<name>' asks to share this session. Press y to share
-it, n to decline.` Answering y runs `/remote` there and resolves the request
-as accepted — the device attaches with a fresh epoch. No answer within two
-minutes, a decline, or the terminal going away resolves it as denied, which
-`get_request_status` on the request id also reports. Any paired device can
-ask. This applies only while a terminal's session is not shared, which with
-remote access on is the short moment before it has registered.
 
 ## Gateway commands
 
@@ -275,7 +247,7 @@ they name the LAN and overlay addresses a device may dial instead.
 
 ## Pairing
 
-A pairing challenge (from `/remote` or `rc remote pair`) has two
+A pairing challenge (from the app or `rc remote pair`) has two
 representations:
 
 - a QR code. It encodes compact JSON with `protocol_version`, `address`,
@@ -285,8 +257,7 @@ representations:
 
 The code is drawn with half-block characters in explicit black on white with a
 four-module quiet zone, so it scans in light and dark terminal themes. If the
-terminal is too narrow for it the panel says so; use the address and code, or
-`rc remote pair` in a wider window. When output is not a terminal,
+terminal is too narrow for it, use the address and code, or a wider window. When output is not a terminal,
 `rc remote pair` prints the payload as text instead.
 
 A challenge lasts two minutes and is single use: pairing with either
@@ -309,8 +280,7 @@ Pairing is locked for 4:10 after too many wrong codes on this host: even the rig
 
 When the challenge ends the line says how, and the QR code is taken down:
 `Paired "Lars's iPhone".`, used up (five wrong codes), expired, replaced by a
-newer challenge, or gone because the gateway stopped or restarted. In the
-`/remote` panel this runs until the panel is closed or replaced;
+newer challenge, or gone because the gateway stopped or restarted.
 `rc remote pair` in a terminal keeps running until the challenge ends
 (Ctrl-C leaves earlier, the challenge stays valid). When output is not a
 terminal, `rc remote pair` prints the details once and exits. If pairing
@@ -323,7 +293,7 @@ in status, `pairing.lastChallengeReached` over ACP). When none did, the desktop
 and `rc remote pair` say that no device connected, and that the phone must
 be on the same network as the address shown (or reach it over NetBird or a VPN):
 the failure is the route, so no refusal could be recorded for it. An expired or
-used-up challenge is replaced by running `/remote pair` or
+used-up challenge is replaced by pressing **Pair device** or running
 `rc remote pair` again.
 
 A paired device receives a random token once. The host stores only its

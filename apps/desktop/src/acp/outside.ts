@@ -312,7 +312,7 @@ export function parseOutsideStatus(value: Json): OutsideStatus {
     pending,
     recent,
     httpUrl: str(root.httpUrl) || null,
-    command: str(root.command) ?? "rustcode",
+    command: str(root.command) ?? "rc",
     maxGrants: num(root.maxGrants) ?? 20,
     available: bool(root.available) ?? true,
   };

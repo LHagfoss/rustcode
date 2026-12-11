@@ -258,9 +258,6 @@ pub struct AppState {
     pub update_prompt_index: usize,
     pub dismissed_update_version: Option<rustcode_core::update::Version>,
     pub update_requested: bool,
-    /// A `/remote` command waiting for the frontend that owns this session;
-    /// only the terminal's event loop can open or close the sharing link.
-    pub remote_command: Option<crate::remote::owner::SharingCommand>,
 
     pub active_suggestion_index: Option<usize>,
     /// Completion token explicitly dismissed with Esc. It remains suppressed
@@ -374,13 +371,6 @@ pub struct AppState {
     /// Out-of-band approver for per-call confirmations; see
     /// [`ExternalToolApprover`].
     pub external_tool_approver: Option<ExternalToolApprover>,
-    /// A paired device asks this terminal to share the session it announced
-    /// as reachable. Answer with y/n while it is set; the bridge clears it
-    /// once the decision is sent.
-    pub pending_share_prompt: Option<PendingSharePrompt>,
-    /// Decision taken by the terminal's user for the pending share prompt,
-    /// picked up by the remote bridge on its next tick.
-    pub share_decision: Option<bool>,
     /// How long batch approval prompts were open since the turn last
     /// collected it into its user-wait total (`turn.performance`).
     pub(crate) approval_wait: std::time::Duration,
@@ -826,7 +816,6 @@ impl AppState {
             update_prompt_index: 0,
             dismissed_update_version: None,
             update_requested: false,
-            remote_command: None,
             active_suggestion_index: None,
             dismissed_completion: None,
             suggestion_identity: None,
@@ -889,8 +878,6 @@ impl AppState {
             tool_confirmation_selected: 0,
             tool_confirmation_response: None,
             external_tool_approver: None,
-            pending_share_prompt: None,
-            share_decision: None,
             approval_wait: std::time::Duration::ZERO,
             pending_question: None,
             question_response: None,

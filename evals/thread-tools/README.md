@@ -20,7 +20,7 @@ bun evals/thread-tools/run.ts
 Options: `--model <model>` (default `deepseek/deepseek-flash:high`),
 `--case <id>[,<id>]`, `--samples <n>` (default 1), `--concurrency <n>`
 (default 3). `RUSTCODE_BIN` points at another binary (default
-`target/debug/rustcode`).
+`target/debug/rc`).
 
 Each run writes `runs/<timestamp>.jsonl`, one line per case: the tools it
 called and their arguments, the reply, and whether it passed. The folder is

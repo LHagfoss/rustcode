@@ -153,7 +153,6 @@ and `AppState::slash_completion`, and are the same for every key path.
 | `/effort` | `low`, `medium`, `high`, `off` |
 | `/model` | configured profile names (names containing spaces stay picker-only) |
 | `/pi` | `on`, `off` |
-| `/remote` | `status`, `off` |
 | `/sandbox` | every sandbox mode |
 | `/theme` | themes the terminal can load |
 | `/thinking` | `on`, `off`, `default` |

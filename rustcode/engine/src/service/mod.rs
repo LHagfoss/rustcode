@@ -12,7 +12,7 @@
 //! methods touch the machine, and nothing here runs from a test.
 //!
 //! [`server_service`] is the one service today, the RustCode server;
-//! [`path_binary`] reports the `rustcode` a shell runs, which may be an older
+//! [`path_binary`] reports the `rc` a shell runs, which may be an older
 //! copy than the engine the user is talking to (issue #3411).
 
 pub mod launchd;

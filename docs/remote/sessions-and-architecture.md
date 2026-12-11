@@ -35,10 +35,9 @@ effort or a worktree.
 
 ### Started as a session owner
 
-With no such share live — Remote access off, an app with no thread open, or a
-terminal's engine, which never hosts threads — no terminal is involved either: the gateway starts a **session owner**, a
-`rustcode` process without a terminal that runs in that directory, owns the
-session and registers it like `/remote` does. It keeps running after the
+With no such share live — the app closed, or with no thread open — the gateway
+starts a **session owner**, an `rc remote session-owner` process that runs in
+that directory, owns the session and registers it with the gateway. It keeps running after the
 device disconnects and across gateway restarts, and ends when it is killed or
 the machine restarts. It always runs on the built-in harness, ignores
 `harness` and `model`, and its session appears in the Mac app and the
@@ -88,7 +87,7 @@ same receipt, retry, 20-second start limit and owner log rules apply.
 Only sessions in the host's session store can be reopened, by their full ID.
 A session that a terminal, the RustCode app or another owner has open without
 sharing it is refused instead of being opened twice (the app shows where it is
-open: turn on Remote access for it in the Mac app, or run `/remote` in the
+open: turn on Remote access for it in the Mac app, or close it in the
 terminal), and so is one with no recorded
 workspace or whose workspace directory no longer exists: reopen those in a
 terminal with `rustcode --resume`. The gateway advertises this with the
@@ -223,8 +222,8 @@ the gateway's TCP port; Windows asks the first time the gateway listens.
   no per-session grants and no per-session opt-out. Per-session grants have
   been considered; they are not planned for now.
 - **Ending access:** `rc remote revoke <device>` closes that device's
-  connections in the same step and forgets its token; `/remote off` or
-  `rc remote stop` ends access for every device (see
+  connections in the same step and forgets its token; switching Remote
+  access off or `rc remote stop` ends access for every device (see
   [Revoking and stopping](machines.md#revoking-and-stopping)).
 - **Browsers** cannot reach the gateway: an upgrade request with an `Origin`
   header is refused, except the exact `rustcode-mobile://app` a native phone
@@ -315,8 +314,8 @@ header; see [the connection step](../remote-protocol/README.md#connection).
 The gateway, pairing, connection requests, Bonjour and Settings › Remote
 access work as on the other systems. What differs:
 
-- **No gateway login service of its own.** Remote access started from the app,
-  `/remote` or `rc remote start` runs the gateway as a detached
+- **No gateway login service of its own.** Remote access started from the app
+  or `rc remote start` runs the gateway as a detached
   background process (no console window, its own process group); macOS also
   installs a LaunchAgent for it when no RustCode server is installed. With the
   server installed, the server's own logon task hosts the gateway, so the

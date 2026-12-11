@@ -1056,11 +1056,8 @@ fn replace_tarball(exe: &Path, bytes: &[u8], work: &Path) -> Result<(), String> 
         Ok(output.stdout)
     };
     let desktop = extract("rustcode-desktop")?;
-    let (engine_name, engine) = match extract("rc") {
-        Ok(bytes) => ("rc", bytes),
-        Err(_) => ("rustcode", extract("rustcode")?),
-    };
-    let engine_path = exe.with_file_name(engine_name);
+    let engine = extract("rc")?;
+    let engine_path = exe.with_file_name("rc");
     let previous = std::fs::read(&engine_path).ok();
     replace_appimage(&engine_path, &engine)?;
     if let Err(error) = replace_appimage(exe, &desktop) {
@@ -2003,7 +2000,7 @@ mod tests {
         let dir = scratch("tarball");
         let source = dir.join("source");
         std::fs::create_dir_all(source.join("usr/bin")).unwrap();
-        std::fs::write(source.join("usr/bin/rustcode"), b"new engine").unwrap();
+        std::fs::write(source.join("usr/bin/rc"), b"new engine").unwrap();
         std::fs::write(source.join("usr/bin/rustcode-desktop"), b"new desktop").unwrap();
         let archive = dir.join("release.tar.gz");
         assert!(crate::process::command("tar")
@@ -2019,14 +2016,11 @@ mod tests {
         std::fs::create_dir_all(&target).unwrap();
         let exe = target.join("rustcode-desktop");
         std::fs::write(&exe, b"old desktop").unwrap();
-        std::fs::write(target.join("rustcode"), b"old engine").unwrap();
+        std::fs::write(target.join("rc"), b"old engine").unwrap();
         replace_tarball(&exe, &std::fs::read(&archive).unwrap(), &dir).unwrap();
         assert_eq!(std::fs::read(&exe).unwrap(), b"new desktop");
-        assert_eq!(
-            std::fs::read(target.join("rustcode")).unwrap(),
-            b"new engine"
-        );
-        std::fs::remove_file(source.join("usr/bin/rustcode")).unwrap();
+        assert_eq!(std::fs::read(target.join("rc")).unwrap(), b"new engine");
+        std::fs::remove_file(source.join("usr/bin/rc")).unwrap();
         assert!(crate::process::command("tar")
             .arg("-czf")
             .arg(&archive)
@@ -2037,10 +2031,7 @@ mod tests {
             .unwrap()
             .success());
         assert!(replace_tarball(&exe, &std::fs::read(&archive).unwrap(), &dir).is_err());
-        assert_eq!(
-            std::fs::read(target.join("rustcode")).unwrap(),
-            b"new engine"
-        );
+        assert_eq!(std::fs::read(target.join("rc")).unwrap(), b"new engine");
         assert!(replace_tarball(&exe, b"invalid archive", &dir).is_err());
         assert_eq!(std::fs::read(&exe).unwrap(), b"new desktop");
         std::fs::remove_dir_all(dir).unwrap();

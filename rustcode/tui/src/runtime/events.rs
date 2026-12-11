@@ -42,7 +42,7 @@ impl AppRuntime {
                 )))
             }
             AppEvent::ApprovalDecision(decision) => {
-                super::remote::apply_terminal_approval(
+                super::decisions::apply_terminal_approval(
                     &self.app_state,
                     &mut self.current_cancel_token,
                     decision,
@@ -51,7 +51,7 @@ impl AppRuntime {
                 Ok(AppRunControl::Continue)
             }
             AppEvent::AnswerQuestion(answer) => {
-                super::remote::apply_terminal_answer(
+                super::decisions::apply_terminal_answer(
                     &self.app_state,
                     &mut self.current_cancel_token,
                     answer,

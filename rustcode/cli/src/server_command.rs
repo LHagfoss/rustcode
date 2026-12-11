@@ -200,7 +200,7 @@ async fn link_path() -> anyhow::Result<i32> {
     use rustcode::service::path_binary::{Linked, link};
     match link(env!("CARGO_PKG_VERSION")).await? {
         Linked::NotOnPath => {
-            println!("No `rustcode` is on PATH, so there is nothing to point at this one.");
+            println!("No `rc` is on PATH, so there is nothing to point at this one.");
             Ok(1)
         }
         Linked::Current(path) => {
@@ -258,7 +258,7 @@ struct UpdatedCli {
     copies: Vec<CopyReport>,
 }
 
-/// Bring the `rustcode` copies the app is responsible for up to this engine's
+/// Bring the `rc` copies the app is responsible for up to this engine's
 /// version (issue #3487). The app runs this after an update, when its own
 /// engine is the new version; a copy that is current, newer or unreadable is
 /// left alone, as is one Homebrew or `cargo install` owns, a development
@@ -277,7 +277,7 @@ async fn update_cli(json: bool) -> anyhow::Result<i32> {
         let first = copies
             .first()
             .cloned()
-            .ok_or_else(|| anyhow::anyhow!("update-cli found no `rustcode` copy to report"))?;
+            .ok_or_else(|| anyhow::anyhow!("update-cli found no `rc` copy to report"))?;
         let report = UpdatedCli {
             first,
             version,
@@ -306,7 +306,7 @@ fn describe_copy(
                 path: None,
                 was: None,
                 now: None,
-                message: "No `rustcode` is installed where a shell or an install puts one, so there is nothing to update.".to_owned(),
+                message: "No `rc` is installed where a shell or an install puts one, so there is nothing to update.".to_owned(),
             },
             0,
         ),

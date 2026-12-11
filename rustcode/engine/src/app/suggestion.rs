@@ -191,7 +191,7 @@ pub const COMMANDS: &[CommandInfo] = &[
     },
     CommandInfo {
         name: "/remote",
-        desc: "Turn remote access on: every thread is shared with paired devices (pair|status|off)",
+        desc: "Turn remote access on: every thread is shared with paired devices",
     },
     CommandInfo {
         name: "/skills",
@@ -298,6 +298,9 @@ pub fn command_token(input: &str) -> Option<&str> {
     Some(&first_line[..end])
 }
 
+/// A command of the RustCode app, which the terminal does not offer.
+const APP_ONLY_COMMAND: &str = "/remote";
+
 /// Commands matching the token in the composer popup, best match first.
 ///
 /// The tiers are the search rule of `app::fuzzy`: an exact name, then
@@ -311,7 +314,10 @@ pub fn filtered_commands(input: &str) -> Vec<&'static CommandInfo> {
     let mut exact = Vec::new();
     let mut prefixes = Vec::new();
     let mut fuzzy = Vec::new();
-    for command in COMMANDS {
+    for command in COMMANDS
+        .iter()
+        .filter(|command| command.name != APP_ONLY_COMMAND)
+    {
         let name = command.name.to_lowercase();
         if name == token {
             exact.push(command);
@@ -387,13 +393,6 @@ const STATIC_ARGUMENTS: &[(&str, &[(&str, &str)])] = &[
         &[
             ("on", "Faster responses; uses plan usage faster"),
             ("off", "Standard speed"),
-        ],
-    ),
-    (
-        "/remote",
-        &[
-            ("status", "Show whether this thread is shared"),
-            ("off", "Stop sharing this thread"),
         ],
     ),
     (
@@ -981,6 +980,7 @@ mod tests {
         let declared = super::COMMANDS
             .iter()
             .map(|command| command.name)
+            .filter(|name| *name != super::APP_ONLY_COMMAND)
             .collect::<Vec<_>>();
         assert_eq!(menu, declared);
 

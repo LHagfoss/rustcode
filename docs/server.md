@@ -382,7 +382,7 @@ the script and the app write, `%USERPROFILE%\.rustcode\bin\rustcode.exe`).
 - Homebrew's copy (`/opt/homebrew`, or a `/usr/local/bin` link into
   `/usr/local/Cellar`) and `cargo install`'s (`~/.cargo/bin`, `$CARGO_HOME/bin`)
   are named as *managed by Homebrew* / *managed by cargo* and left to
-  `brew upgrade lhagfoss/tap/rustcode` or `cargo install --path rustcode/tui`.
+  `brew upgrade lhagfoss/tap/rustcode` or `cargo install --path rustcode/cli`.
   A development build is never replaced either.
 - Any other copy is *foreign* and left exactly as it is. Only the files the
   install script and the app write are the app's to replace

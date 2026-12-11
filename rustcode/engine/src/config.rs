@@ -159,7 +159,7 @@ fn default_subagent_max_wall_secs() -> u64 {
     DEFAULT_SUBAGENT_MAX_WALL_SECS
 }
 
-/// Where `/remote` starts the remote gateway when none is running, under
+/// Where Remote access starts the remote gateway when none is running, under
 /// `[remote]` in config.toml. Everything unset chooses a local LAN address on
 /// the default port, falling back to loopback offline. A project config must not
 /// decide which network interface exposes the user's sessions; only the user

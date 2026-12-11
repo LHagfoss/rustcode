@@ -16,8 +16,6 @@ use crossterm::{
     execute,
 };
 use ratatui::layout::Size;
-#[cfg(test)]
-use rustcode::app::ChatMessage;
 use rustcode::app::{AppState, AppStatus};
 use rustcode::app::{UpdateDecision, Verbosity};
 use rustcode::network::{AgentUiEvent, AgentUiEventReceiver, AgentUiEventSender};
@@ -33,11 +31,10 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 mod composer;
-mod detached;
+mod decisions;
 pub(crate) mod events;
 mod input;
 mod orchestration;
-mod remote;
 mod render;
 mod sessions;
 mod terminal;
@@ -93,8 +90,6 @@ pub(crate) struct AppRuntime {
     task_subscriptions: HashMap<String, rustcode_tasks::TaskSubscription>,
     /// TUI-only immutable view shown by `/test`; never installed in AppState.
     demo_state: Option<ui::DemoState>,
-    /// `/remote`: the sharing registration of the session on screen, if any.
-    remote: remote::RemoteBridge,
 }
 
 #[derive(Debug)]
@@ -152,11 +147,11 @@ impl AppRuntime {
             agent_ui_event_receiver,
             task_subscriptions: HashMap::new(),
             demo_state: None,
-            remote: remote::RemoteBridge::new(),
         })
     }
 
-    pub(crate) fn detached(app_state: AppState) -> Self {
+    #[cfg(test)]
+    pub(crate) fn for_test(app_state: AppState) -> Self {
         let (app_event_sender, app_event_receiver) = AppEventSender::channel();
         let (agent_ui_event_sender, agent_ui_event_receiver) = AgentUiEventSender::channel();
         let (frame_requester, frame_stream) = FrameRequester::new(STREAM_FRAME_INTERVAL);
@@ -183,17 +178,7 @@ impl AppRuntime {
             agent_ui_event_receiver,
             task_subscriptions: HashMap::new(),
             demo_state: None,
-            remote: remote::RemoteBridge::new(),
         }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn for_test(app_state: AppState) -> Self {
-        let mut runtime = Self::detached(app_state);
-        runtime.remote = remote::RemoteBridge::with_connector(Box::new(
-            rustcode::remote::owner::NoGatewayConnector,
-        ));
-        runtime
     }
 
     #[cfg(test)]

@@ -291,7 +291,7 @@ pub enum Commands {
         no_service: bool,
     },
 
-    /// Run the remote gateway that shares `/remote` sessions and manage paired devices
+    /// Run the remote gateway that shares threads and manage paired devices
     Remote {
         #[command(subcommand)]
         command: RemoteCommands,
@@ -542,7 +542,7 @@ fn grouped_commands(root: &clap::Command) -> String {
     out
 }
 
-/// The `rustcode` command, with its commands listed in groups.
+/// The `rc` command, with its commands listed in groups.
 pub fn command() -> clap::Command {
     let root = <Cli as clap::CommandFactory>::command();
     let groups = grouped_commands(&root);
@@ -725,10 +725,10 @@ pub enum ServerCommands {
         #[arg(long, hide = true)]
         detached: bool,
     },
-    /// Point the `rustcode` a shell runs at this one, when it is another
+    /// Point the `rc` a shell runs at this one, when it is another
     /// version
     LinkPath,
-    /// Update the `rustcode` a shell runs when it is an older copy an install
+    /// Update the `rc` a shell runs when it is an older copy an install
     /// left behind
     UpdateCli {
         /// Print what was found and done as JSON, for the app

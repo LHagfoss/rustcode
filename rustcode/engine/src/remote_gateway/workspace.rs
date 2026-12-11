@@ -80,10 +80,10 @@ fn open_elsewhere_message(holder: Option<crate::sessions::SessionHolder>) -> &'s
             "This chat is open in the RustCode app on the Mac. Turn on Remote access for it there to continue on this device."
         }
         Some(SessionHolder::Terminal) => {
-            "This chat is open in a RustCode terminal on the Mac. Run /remote there to continue on this device."
+            "This chat is open in a RustCode terminal on the Mac. Close it there to continue on this device."
         }
         Some(SessionHolder::Remote) | None => {
-            "This chat is open in another RustCode process on the Mac. Close it there, or share it with /remote, to continue on this device."
+            "This chat is open in another RustCode process on the Mac. Close it there to continue on this device."
         }
     }
 }

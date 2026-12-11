@@ -692,7 +692,7 @@
 27 rustcode/client/src/reconnect.rs
 54 rustcode/client/src/registry.rs
 23 rustcode/client/src/routes.rs
-20 rustcode/client/src/ssh.rs
+15 rustcode/client/src/ssh.rs
 27 rustcode/client/src/tokens.rs
 16 rustcode/client/src/transport.rs
 1 rustcode/client/src/tunnel.rs
@@ -769,7 +769,7 @@
 83 rustcode/engine/src/acp_tests.rs
 7 rustcode/engine/src/app/actions.rs
 18 rustcode/engine/src/app/actions/commands.rs
-40 rustcode/engine/src/app/actions/enter.rs
+38 rustcode/engine/src/app/actions/enter.rs
 2 rustcode/engine/src/app/actions/prompt_improver.rs
 11 rustcode/engine/src/app/actions/recap.rs
 31 rustcode/engine/src/app/actions/session.rs
@@ -989,7 +989,7 @@
 50 rustcode/engine/src/remote/publisher.rs
 52 rustcode/engine/src/remote_gateway/acp_relay.rs
 53 rustcode/engine/src/remote_gateway/address.rs
-56 rustcode/engine/src/remote_gateway/command.rs
+51 rustcode/engine/src/remote_gateway/command.rs
 2 rustcode/engine/src/remote_gateway/connect.rs
 2 rustcode/engine/src/remote_gateway/connect_code.rs
 5 rustcode/engine/src/remote_gateway/control.rs
@@ -1095,16 +1095,14 @@
 9 rustcode/engine/src/worktrees/threads.rs
 3 rustcode/engine/tests/storage_migrations_fresh_profile.rs
 64 rustcode/tui/src/inline_terminal.rs
-48 rustcode/tui/src/run.rs
+47 rustcode/tui/src/run.rs
 12 rustcode/tui/src/runtime/composer.rs
-9 rustcode/tui/src/runtime/detached.rs
 2 rustcode/tui/src/runtime/events.rs
 60 rustcode/tui/src/runtime/input.rs
-50 rustcode/tui/src/runtime/input/keyboard.rs
+46 rustcode/tui/src/runtime/input/keyboard.rs
 26 rustcode/tui/src/runtime/input/tests.rs
 6 rustcode/tui/src/runtime/mod.rs
-31 rustcode/tui/src/runtime/orchestration.rs
-83 rustcode/tui/src/runtime/remote.rs
+28 rustcode/tui/src/runtime/orchestration.rs
 4 rustcode/tui/src/runtime/render.rs
 1 rustcode/tui/src/runtime/sessions.rs
 21 rustcode/tui/src/runtime/transcript.rs

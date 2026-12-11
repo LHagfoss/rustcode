@@ -122,19 +122,6 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     // retried next start; it never stops startup.
     rustcode::storage::migrations::run_at_startup();
 
-    if let Some(crate::cli::Commands::Remote {
-        command: crate::cli::RemoteCommands::SessionOwner { session_id },
-    }) = cli_args.command.as_ref()
-    {
-        // Detached: nobody can answer a credential-store password prompt.
-        rustcode::provider_auth::disable_credential_prompts();
-        hydrate_shell_provider_keys();
-        let config_dir =
-            rustcode::config::get_config_dir().ok_or("config directory unavailable")?;
-        AppRuntime::run_detached_session(&config_dir, session_id).await?;
-        return Ok(());
-    }
-
     // Rotate a debug log left by a previous process before startup emits new
     // diagnostics. The logger also checks the cap before each append so long-
     // lived processes remain bounded.
@@ -149,14 +136,6 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     // login shell once at startup so profiles, MCP servers, and tool shells
     // all see the same values the user's terminal sees.
     hydrate_shell_provider_keys();
-    if cli_args.command.is_none() && !cli_args.update && !cli_args.acp && cli_args.prompt.is_none()
-    {
-        tokio::spawn(async {
-            if let Err(error) = rustcode::remote_gateway::service::resume_enabled().await {
-                eprintln!("Could not restore remote gateway: {error:#}");
-            }
-        });
-    }
 
     let model_override = cli_args.model.clone();
 

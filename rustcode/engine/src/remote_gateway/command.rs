@@ -11,9 +11,8 @@ use super::qr;
 use super::session_registry::{HubLimits, SessionHub};
 use anyhow::Result;
 use std::path::Path;
-use std::sync::Arc;
 
-/// What to do when the gateway only listens on loopback. Shown by `/remote`
+/// What to do when the gateway only listens on loopback. Shown by the app
 /// and by the `rc remote` commands, because a phone cannot reach
 /// loopback and nothing else tells the user why pairing does not work.
 /// `markdown` is for the terminal UI's panel, which renders Markdown and
@@ -85,7 +84,7 @@ pub async fn serve(
                     advertise.map(str::to_owned),
                     prefer_interface.map(str::to_owned),
                 );
-                Arc::new(move || {
+                std::sync::Arc::new(move || {
                     plan_listen_with_preference(
                         &bind,
                         advertise.as_deref(),
@@ -216,9 +215,7 @@ pub async fn serve(
     if plan.loopback_advertise {
         println!("{}", loopback_guidance(false));
     }
-    println!(
-        "Share a session with `/remote` in a terminal session; pair a device with `rc remote pair`."
-    );
+    println!("The RustCode app shares its threads here; pair a device with `rc remote pair`.");
 
     let program = super::service::executable_path()?;
     let upgraded = super::service::wait_for_upgrade(program.clone());
@@ -385,83 +382,6 @@ pub fn format_offer(offer: &OfferDetails, style: QrStyle) -> String {
     }
     blocks.push("Asking for pairing details again replaces this challenge.".to_owned());
     blocks.join("\n\n")
-}
-
-/// `/remote`: open the command panel under `header` at once, then return the
-/// work that asks the running gateway for a pairing challenge, shows it and
-/// counts it down. The caller runs that on its own task, so the terminal
-/// never waits on the control socket; the panel is only updated while it is
-/// still the one this request opened.
-pub async fn show_pairing_details(
-    state: Arc<tokio::sync::Mutex<crate::app::AppState>>,
-    title: &'static str,
-    header: String,
-    config_directory: std::path::PathBuf,
-) -> impl std::future::Future<Output = ()> + Send + 'static {
-    let generation = state.lock().await.show_command_panel_request(
-        title,
-        format!("{header}\n\nAsking the gateway for pairing details…"),
-    );
-    async move {
-        follow_pairing_details(state, title, generation, header, config_directory).await;
-    }
-}
-
-async fn follow_pairing_details(
-    state: Arc<tokio::sync::Mutex<crate::app::AppState>>,
-    title: &'static str,
-    generation: u64,
-    header: String,
-    config_directory: std::path::PathBuf,
-) {
-    let lifecycle = RemoteLifecycle::new(config_directory);
-    let before = lifecycle.status().await.ok().flatten();
-    let offer = match lifecycle.pair().await {
-        Ok(offer) => offer,
-        Err(error) => {
-            state.lock().await.update_command_panel_if_current(
-                title,
-                generation,
-                format!("Pairing details are not available: {error:#}\n\n{header}"),
-            );
-            return;
-        }
-    };
-    let details = format_offer(&offer, QrStyle::Panel);
-    if !state.lock().await.update_command_panel_if_current(
-        title,
-        generation,
-        format!("{details}\n\n{header}"),
-    ) {
-        return;
-    }
-    // Count the challenge down in the panel, and say how it ended, for as
-    // long as the panel stays open.
-    let watch = PairingWatch::new(&offer, before.as_ref());
-    loop {
-        tokio::time::sleep(pairing_watch::REFRESH).await;
-        let progress = match lifecycle.status().await {
-            Ok(status) => watch.observe(status.as_ref()),
-            // A slow control socket is not an answer; ask again.
-            Err(_) => continue,
-        };
-        let Some(line) = format_progress(&progress, "/remote pair") else {
-            return;
-        };
-        let content = if progress.is_final() {
-            format!("{line}\n\n{header}")
-        } else {
-            format!("{line}\n\n{details}\n\n{header}")
-        };
-        if !state
-            .lock()
-            .await
-            .update_command_panel_if_current(title, generation, content)
-            || progress.is_final()
-        {
-            return;
-        }
-    }
 }
 
 /// `rc remote pair` in a terminal: after the details, one line that
@@ -813,7 +733,7 @@ pub fn format_status_for(status: Option<&GatewayStatus>, this_session: Option<&s
     match &status.sessions {
         None => lines.push("  sessions       not supported by this gateway".to_string()),
         Some(sessions) if sessions.is_empty() => {
-            lines.push("  sessions       none shared (run /remote in a session)".to_string());
+            lines.push("  sessions       none shared".to_string());
         }
         Some(sessions) => {
             lines.push(format!("  sessions       {}", sessions.len()));
@@ -890,7 +810,7 @@ fn stale_address_warnings(status: &GatewayStatus) -> Vec<(String, Vec<String>)> 
                     "{listen} is no longer an address of this machine; the bind is auto, so the gateway moves to a current address within seconds"
                 ),
                 vec![
-                    "if it stays here: `rc remote stop`, then `/remote` or `rc remote serve`"
+                    "if it stays here: `rc remote stop`, then `rc remote start` or `rc remote serve`"
                         .to_owned(),
                 ],
             ));
@@ -927,37 +847,6 @@ fn stale_address_warnings(status: &GatewayStatus) -> Vec<(String, Vec<String>)> 
         ));
     }
     warnings
-}
-
-/// `/remote status`: the terminal's own sharing state (`header`) in the
-/// command panel at once, then the returned work fills in the running
-/// gateway's full status. The caller runs that on its own task so the
-/// terminal never waits on the control socket. The panel is only updated
-/// while it is still the one this request opened.
-pub async fn show_gateway_status(
-    state: Arc<tokio::sync::Mutex<crate::app::AppState>>,
-    title: &'static str,
-    header: String,
-    config_directory: std::path::PathBuf,
-    this_session: Option<String>,
-) -> impl std::future::Future<Output = ()> + Send + 'static {
-    // Opened before returning: a caller that looks right after `/remote
-    // status` sees this terminal's state, not the panel it replaced.
-    let generation = state.lock().await.show_command_panel_request(
-        title,
-        format!("{header}\n\nAsking the gateway for its status…"),
-    );
-    async move {
-        let detail = match RemoteLifecycle::new(config_directory).status().await {
-            Ok(status) => format_status_for(status.as_ref(), this_session.as_deref()),
-            Err(error) => format!("Remote gateway status is not available: {error:#}"),
-        };
-        state.lock().await.update_command_panel_if_current(
-            title,
-            generation,
-            format!("{header}\n\n{detail}"),
-        );
-    }
 }
 
 #[cfg(test)]

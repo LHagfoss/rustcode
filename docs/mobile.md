@@ -37,9 +37,8 @@ client: sign in once, pick a machine, and its threads open like local ones.
 
 ## The gateway and the Expo app
 
-Sharing a running terminal session with a paired device is implemented by the
-remote gateway and `/remote`; the macOS app shares the threads it has open from
-Settings › Setup › Remote access, without a terminal. **[remote.md](remote.md)
+Sharing threads with a paired device is implemented by the remote gateway: the
+app shares its threads from Settings › Remote access. **[remote.md](remote.md)
 is the guide**: how to start the gateway, configure a NetBird or LAN address,
 pair, check status, stop sharing and revoke a device. The wire contract an iOS
 client is built against is [remote-protocol/README.md](remote-protocol/README.md),

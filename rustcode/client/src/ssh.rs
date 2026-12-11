@@ -41,9 +41,6 @@ use tokio::io::AsyncWriteExt;
 /// This computer's RustCode release: what a machine set up over SSH gets.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// The release that renamed the app's CLI from `rustcode` to `rc`.
-const RC_RENAME_VERSION: &str = "1.45.0";
-
 /// The installers of this release, sent to the other computer.
 const INSTALL_SH: &str = include_str!("../../../scripts/install.sh");
 const INSTALL_PS1: &str = include_str!("../../../scripts/install.ps1");
@@ -260,12 +257,12 @@ pub struct Installed {
 }
 
 /// The POSIX check, run by `sh -l -s` so the `PATH` is a login shell's.
-/// `~/.rustcode/bin` is where this bootstrap installs and what `rustcode
-/// server update-cli` keeps current, so it is looked at even when it is not
+/// `~/.rustcode/bin` is where this bootstrap installs and what `rc server
+/// update-cli` keeps current, so it is looked at even when it is not
 /// on the `PATH`.
 const PROBE_SH: &str = r#"printf 'os\t%s\n' "$(uname -s 2>/dev/null)"
 printf 'arch\t%s\n' "$(uname -m 2>/dev/null)"
-for c in "$HOME/.rustcode/bin/rc" "$(command -v rc 2>/dev/null)" "$HOME/.rustcode/bin/rustcode" "$(command -v rustcode 2>/dev/null)"; do
+for c in "$HOME/.rustcode/bin/rc" "$(command -v rc 2>/dev/null)"; do
   if [ -n "$c" ] && [ -x "$c" ]; then
     printf 'bin\t%s\t%s\n' "$c" "$("$c" --version 2>/dev/null | head -n 1)"
   fi
@@ -277,13 +274,10 @@ const PROBE_PS1: &str = r#"$ProgressPreference = 'SilentlyContinue'
 Write-Output "os`tWindows"
 Write-Output ("arch`t" + $env:PROCESSOR_ARCHITECTURE)
 $candidates = @(
-  (Join-Path $env:USERPROFILE '.rustcode\bin\rc.exe'),
-  (Join-Path $env:USERPROFILE '.rustcode\bin\rustcode.exe')
+  (Join-Path $env:USERPROFILE '.rustcode\bin\rc.exe')
 )
-foreach ($name in @('rc', 'rustcode')) {
-  $found = Get-Command $name -ErrorAction SilentlyContinue
-  if ($found) { $candidates += $found.Source }
-}
+$found = Get-Command rc -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($found) { $candidates += $found.Source }
 foreach ($c in $candidates) {
   if (Test-Path -PathType Leaf $c) {
     $v = (& $c --version 2>$null | Select-Object -First 1)
@@ -314,7 +308,7 @@ fn ps_quote(word: &str) -> String {
 }
 
 /// Read what a check printed. Lines it does not know (a login banner) are
-/// skipped; of several `rustcode`s the newest wins.
+/// skipped; of several `rc`s the newest wins.
 pub fn parse_probe(output: &str) -> Option<Probe> {
     let mut os = None;
     let mut arch = String::new();
@@ -336,24 +330,17 @@ pub fn parse_probe(output: &str) -> Option<Probe> {
                 let (Some(path), Some(version_line)) = (fields.next(), fields.next()) else {
                     continue;
                 };
-                // `rc 1.44.0` or `rustcode 1.31.4`: ignore unrelated `rc` binaries.
+                // `rc 1.44.0`: ignore unrelated `rc` binaries.
                 let mut words = version_line.split_whitespace();
                 let (Some(program_name), Some(version), None) =
                     (words.next(), words.next(), words.next())
                 else {
                     continue;
                 };
-                if !matches!(program_name, "rc" | "rustcode") {
+                if program_name != "rc" {
                     continue;
                 }
                 if parse_version(version).is_none() {
-                    continue;
-                }
-                // Since 1.45.0 `rustcode` is the standalone harness, which has
-                // no `up` or `server`: only an older one is the app's CLI.
-                // Counting the harness made a machine whose server runs
-                // `rustcode` look up to date, and `rc up` then failed.
-                if program_name == "rustcode" && !version_older(version, RC_RENAME_VERSION) {
                     continue;
                 }
                 let newer = installed
@@ -980,7 +967,6 @@ async fn start(target: &SshTarget, os: RemoteOs, program: &str) -> Result<UpRepo
             format!(
                 "RustCode on {host} could not start its server: {}",
                 said.trim_start_matches("rc up: ")
-                    .trim_start_matches("rustcode up: ")
             )
         };
         return Err(failure(Step::Start, FailureKind::StartFailed, message));
@@ -1265,26 +1251,26 @@ mod tests {
     }
 
     #[test]
-    fn a_check_reads_the_system_and_the_newest_rustcode_past_a_banner() {
-        let output = "Welcome to Ubuntu\nos\tLinux\narch\tx86_64\nbin\t/home/a/.rustcode/bin/rustcode\trustcode 1.30.0\nbin\t/usr/local/bin/rustcode\trustcode 1.31.4\n";
+    fn a_check_reads_the_system_and_the_newest_rc_past_a_banner() {
+        let output = "Welcome to Ubuntu\nos\tLinux\narch\tx86_64\nbin\t/home/a/.rustcode/bin/rc\trc 1.30.0\nbin\t/usr/local/bin/rc\trc 1.31.4\n";
         let probe = parse_probe(output).unwrap();
         assert_eq!(probe.os, RemoteOs::Linux);
         assert_eq!(probe.arch, "x86_64");
         assert_eq!(
             probe.installed,
             Some(Installed {
-                path: "/usr/local/bin/rustcode".into(),
+                path: "/usr/local/bin/rc".into(),
                 version: "1.31.4".into()
             })
         );
         let windows = parse_probe(
-            "os\tWindows\r\narch\tAMD64\r\nbin\tC:\\Users\\a\\.rustcode\\bin\\rustcode.exe\trustcode 1.31.4\r\n",
+            "os\tWindows\r\narch\tAMD64\r\nbin\tC:\\Users\\a\\.rustcode\\bin\\rc.exe\trc 1.31.4\r\n",
         )
         .unwrap();
         assert_eq!(windows.os, RemoteOs::Windows);
         assert_eq!(
             windows.installed.unwrap().path,
-            "C:\\Users\\a\\.rustcode\\bin\\rustcode.exe"
+            "C:\\Users\\a\\.rustcode\\bin\\rc.exe"
         );
         let bare = parse_probe("os\tDarwin\narch\tarm64\nbin\t/x/rustcode\t\n").unwrap();
         assert_eq!(bare.os, RemoteOs::Macos);
@@ -1319,12 +1305,6 @@ mod tests {
         )
         .unwrap();
         assert_eq!(both.installed.unwrap().path, "/home/a/.rustcode/bin/rc");
-        // A `rustcode` from before the rename is the app's CLI, to update.
-        let legacy = parse_probe(
-            "os\tLinux\narch\tx86_64\nbin\t/home/a/.local/bin/rustcode\trustcode 1.44.0\n",
-        )
-        .unwrap();
-        assert_eq!(legacy.installed.unwrap().version, "1.44.0");
     }
 
     #[test]

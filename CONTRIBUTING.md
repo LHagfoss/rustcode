@@ -30,8 +30,8 @@ The repo has a few parts:
 | Path | What it is |
 | --- | --- |
 | `rustcode/engine` | The app engine & agent core: ACP server, harness manager, tools, sessions |
-| `rustcode/cli` | The lean `rc` CLI and desktop app sidecar (no TUI deps) |
-| `rustcode/tui/` | The standalone `rustcode` terminal harness (TUI and headless runner) |
+| `rustcode/cli` | `rc`, the command line of the RustCode app and its sidecar (no TUI deps) |
+| `rustcode/tui/` | `rustcode`, a separate product: the standalone terminal harness (TUI and headless runner) |
 | `rustcode/core` | Shared crates |
 | `apps/desktop` | The RustCode app (Tauri + React) |
 | `docs/` | User docs |
