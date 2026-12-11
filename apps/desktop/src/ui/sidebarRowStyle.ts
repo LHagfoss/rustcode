@@ -30,11 +30,18 @@ export const SIDEBAR_ROW_LIFTED = "shadow-1";
 /** Where a row's text starts, from its left edge: past its 8px inset and the mark column. */
 export const SIDEBAR_TEXT_X = 36;
 
-/** How far each level of nested rows steps in. */
-export const SIDEBAR_NEST_STEP = 18;
+/** A nested row's 14px mark and the gap after it, so each level's mark sits under the title it hangs from. */
+export const SIDEBAR_NEST_STEP = 22;
 
-/** How far in a nested row's fill starts: at the end of its elbow, 8px before its title. */
-export const nestInset = (depth: number) => (depth > 0 ? SIDEBAR_TEXT_X - 8 + depth * SIDEBAR_NEST_STEP : 0);
+/** How far in a nested row's fill starts: 8px before its mark. */
+export const nestInset = (depth: number) =>
+  depth > 0 ? SIDEBAR_TEXT_X - 8 + (depth - 1) * SIDEBAR_NEST_STEP : 0;
+
+/** Where the rail under a row at `depth` runs: through the middle of that row's mark. */
+export const railX = (depth: number) => (depth > 0 ? nestInset(depth) + 15 : 18);
+
+/** The rail that ties nested rows to the row they hang from. */
+export const SIDEBAR_RAIL = "pointer-events-none absolute w-px bg-fg/15";
 
 /** The space over and under a thread row's lines, 20px for the first. */
 export const rowPad = (compact: boolean | undefined) => (compact ? 4 : 6);
@@ -43,9 +50,10 @@ export const rowPad = (compact: boolean | undefined) => (compact ? 4 : 6);
  * How strong a row's title reads, the same in every list: a thread with something new, the open one
  * and a picked one stand out, and the rest are one step under their project's name.
  */
-export function rowTitleTint({ recedes }: { recedes: boolean }): string {
+export function rowTitleTint({ recedes, nested }: { recedes: boolean; nested?: boolean }): string {
   return cx(
-    "min-w-0 flex-1 truncate text-body",
+    "min-w-0 flex-1 truncate",
+    nested ? "text-callout" : "text-body",
     recedes ? "text-fg/80 group-hover:text-fg" : "font-medium text-fg",
   );
 }

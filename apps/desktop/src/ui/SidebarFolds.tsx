@@ -7,9 +7,9 @@ import { HiddenDot } from "./ProjectHeader";
 import { cx } from "./primitives";
 import {
   nestInset,
-  rowPad,
+  railX,
   SIDEBAR_MARK_COLUMN,
-  SIDEBAR_NEST_STEP,
+  SIDEBAR_RAIL,
   SIDEBAR_ROW_RADIUS,
   SIDEBAR_TEXT_X,
 } from "./sidebarRowStyle";
@@ -86,63 +86,23 @@ export function ShelfMore({ left, onMore }: { left: number; onMore: () => void }
   );
 }
 
-/** A rail's place under the first letters of the title it hangs from, and how far its elbow reaches. */
-const RAIL_X = SIDEBAR_TEXT_X + 2;
-const ELBOW_WIDTH = 8;
 /** The gap between rows: each row's lines reach up across it, so a rail is one unbroken line. */
 export const ROW_GAP = 2;
 
-/**
- * One nested row's tree lines: the rails of the levels that go on below it, and its own elbow into
- * the middle of its title line, from the foot of its parent's lines when that is the row above.
- */
-function BranchRail({
-  depth,
-  continues,
-  active,
-  first,
-  compact,
-}: {
-  depth: number;
-  continues: boolean[];
-  active: boolean;
-  /** The row above is the one it hangs from. */
-  first: boolean;
-  compact: boolean;
-}) {
-  const railAt = (level: number) => RAIL_X + level * SIDEBAR_NEST_STEP;
-  const pad = rowPad(compact);
-  const reach = first ? pad : 0;
-  return (
-    <span
-      aria-hidden
-      className={cx(
-        "pointer-events-none absolute bottom-0 left-0 z-1 w-full text-fg",
-        active ? "opacity-40" : "opacity-20",
-      )}
-      style={{ top: -ROW_GAP }}
-    >
-      {continues.map(
-        (on, level) =>
-          on && (
-            <span
-              key={level}
-              className="absolute inset-y-0 w-px bg-current"
-              style={{ left: railAt(level) }}
-            />
-          ),
-      )}
+/** The rails beside one nested row: its own level's, and those of the levels that go on below it. */
+function BranchRails({ depth, continues }: { depth: number; continues: boolean[] }) {
+  return continues.map((on, level) => {
+    const last = level === depth - 1 && !on;
+    if (!on && !last) return null;
+    return (
       <span
-        className="absolute rounded-bl-sm border-current border-b border-l"
-        style={{
-          top: -reach,
-          left: railAt(depth - 1),
-          width: ELBOW_WIDTH,
-          height: reach + ROW_GAP + pad + 10,
-        }}
+        key={level}
+        aria-hidden
+        className={cx(SIDEBAR_RAIL, "z-1", last && "rounded-full")}
+        style={{ left: railX(level), top: -ROW_GAP, bottom: last ? 4 : 0 }}
       />
-    </span>
-  );
+    );
+  });
 }
 
 /**
@@ -154,36 +114,20 @@ export function BranchRows({
   render,
   onMore,
   onLess,
-  activeId,
-  parentId,
-  compact,
 }: {
   under: { rows: BranchRow[]; more: number };
-  render: (session: SessionSummary, depth: number) => ReactNode;
+  render: (session: SessionSummary, depth: number, parent: boolean) => ReactNode;
   onMore: () => void;
   onLess: () => void;
-  /** The open thread: the lines take the accent while it is the parent or one of these rows. */
-  activeId?: string;
-  parentId?: string;
-  compact: boolean;
 }) {
   const canLess = under.more === 0 && under.rows.length > MAX_BRANCH_ROWS;
   const rails = useMemo(() => branchRails(under.rows), [under.rows]);
-  const active =
-    activeId !== undefined &&
-    (activeId === parentId || under.rows.some(({ session }) => session.id === activeId));
   return (
     <>
       {under.rows.map(({ session, depth }, i) => (
         <div key={session.id} className="relative">
-          <BranchRail
-            depth={depth}
-            continues={rails[i] ?? []}
-            active={active}
-            first={depth > (under.rows[i - 1]?.depth ?? 0)}
-            compact={compact}
-          />
-          {render(session, depth)}
+          <BranchRails depth={depth} continues={rails[i] ?? []} />
+          {render(session, depth, (under.rows[i + 1]?.depth ?? 0) > depth)}
         </div>
       ))}
       {(under.more > 0 || canLess) && (
@@ -196,7 +140,7 @@ export function BranchRows({
             "relative h-6 w-full text-left text-caption text-fg-muted hover:text-fg",
             SIDEBAR_ROW_RADIUS,
           )}
-          style={{ paddingLeft: SIDEBAR_TEXT_X + SIDEBAR_NEST_STEP }}
+          style={{ paddingLeft: SIDEBAR_TEXT_X }}
         >
           {canLess ? "Show fewer" : `+${under.more} more`}
         </button>

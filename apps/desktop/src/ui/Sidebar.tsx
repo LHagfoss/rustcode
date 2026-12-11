@@ -1043,7 +1043,7 @@ export function Sidebar() {
 
   const rowFor = (
     s: SessionSummary,
-    place: { nested?: boolean; depth?: number; inProject?: boolean; shelved?: boolean },
+    place: { nested?: boolean; depth?: number; parent?: boolean; inProject?: boolean; shelved?: boolean },
   ) => (
     <ThreadRow
       session={s}
@@ -1063,13 +1063,15 @@ export function Sidebar() {
       pinKey={pinKey}
       settleKey={settleKey}
       onClearSelection={clearSelection}
-      compact={compact}
+      compact={compact || !!place.nested}
       variant={rowVariant({ nested: false, inProject: false, ...place, compact })}
       depth={place.depth}
+      parent={place.parent}
       dim={place.shelved}
       oneMachine={spread.oneMachine}
     />
   );
+  const hasRowsUnder = (id: string) => !search.results && branchesUnder(id).rows.length > 0;
   const rows = (items: SessionSummary[], place: { inProject?: boolean; shelved?: boolean } = {}) => (
     <div className="flex flex-col" style={{ gap: ROW_GAP }}>
       {items.map((s) => (
@@ -1083,15 +1085,12 @@ export function Sidebar() {
               variant={rowVariant({ nested: false, inProject: false, ...place, compact })}
             />
           ) : (
-            rowFor(s, place)
+            rowFor(s, { ...place, parent: hasRowsUnder(s.id) })
           )}
-          {!search.results && !!childrenByParent[s.id]?.length && (
+          {hasRowsUnder(s.id) && (
             <BranchRows
               under={branchesUnder(s.id)}
-              render={(kid, depth) => rowFor(kid, { nested: true, depth })}
-              compact={compact}
-              activeId={pageOpen ? undefined : (selectedId ?? undefined)}
-              parentId={s.id}
+              render={(kid, depth, parent) => rowFor(kid, { nested: true, depth, parent })}
               onMore={() => setAllBranches((prev) => new Set(prev).add(s.id))}
               onLess={() =>
                 setAllBranches((prev) => {
