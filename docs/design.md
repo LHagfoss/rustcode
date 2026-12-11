@@ -454,7 +454,11 @@ that change use `tabular`.
 - Hover: **in 60ms, out 120ms** (`--rc-hover-in`, `--rc-hover-out`),
   colour only, set once in `index.css` for every button, link, row,
   switch and menu item, and for the row the keyboard lands on. Components
-  never add `transition-colors` or their own hover duration. Press:
+  never add `transition-colors` or their own hover duration. Under a moving mouse the fill sweeps
+  in the pointer's direction (220ms, a soft edge): it enters where the pointer did and leaves
+  after it (`lib/hoverSweep.ts`). One listener on the document turns each hover's colour
+  transition into the sweep, so a new control gets it from a plain `hover:bg-…`. A key, a scroll
+  and Reduce motion keep the fade. Press:
   `active:bg-fill-strong`, no delay. No `transform` on press (no scale): text
   re-rasterizes and reads as a flash.
 - The sidebar and Settings' section list share one gliding highlight (`ui/GlideHighlight.tsx`): one
@@ -465,7 +469,7 @@ that change use `tabular`.
   `data-glide-current` while it is open. A nested row's `data-glide-inset` starts its fill at the
   end of its tree line. Hover never moves a row's contents: its buttons fade in over the marks and
   status at its end, which always keep their room, and the hover card is its only popover.
-- Everywhere else hover is pure CSS `:hover` (or Radix's `data-highlighted`). No hover
+- Everywhere else what is filled on hover is pure CSS `:hover` (or Radix's `data-highlighted`). No hover
   state in React (`onMouseEnter` setting an id); a keyboard-driven list may
   keep a selected index, shown with the same `bg-fill`. A popover's menu row
   has neither hook, so it fills on `:hover` and `:focus-visible` itself. Row

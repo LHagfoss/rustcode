@@ -1094,6 +1094,8 @@
   [role="switch"],
   [role="radio"],
   [role="tab"],
+  [class*="hover:bg-"],
+  [class*="highlighted]:bg-"],
   summary {
     transition-property: background-color, color, opacity, box-shadow;
     transition-duration: var(--rc-hover-out);
@@ -1109,6 +1111,8 @@
     [role="switch"],
     [role="radio"],
     [role="tab"],
+    [class*="hover:bg-"],
+    [class*="highlighted]:bg-"],
     summary
   ):is(:hover, [data-highlighted], :focus-visible) {
     transition-duration: var(--rc-hover-in);
