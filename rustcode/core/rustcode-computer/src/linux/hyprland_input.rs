@@ -8,7 +8,7 @@ use super::hyprland::{self, Layout};
 use super::hyprland_keys::{self as keys, Stroke};
 use super::input::{self, Combo};
 use super::x11::{Rect, Window};
-use crate::computer_worker::drag;
+use crate::drag;
 use std::io::Write;
 use std::os::fd::AsFd;
 use std::time::{Duration, Instant};

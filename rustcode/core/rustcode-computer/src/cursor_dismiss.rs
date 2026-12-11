@@ -4,7 +4,7 @@
 //! back when the agent acts again. Platform-free: the timing, the look of each
 //! frame and the blurred copy of the cursor image.
 
-use crate::computer_worker::cursor_motion::{Point, ease_in_out};
+use crate::cursor_motion::{Point, ease_in_out};
 
 /// How long the cursor may rest untouched before it hides itself.
 pub const AUTO_HIDE_SECS: f64 = 30.0;

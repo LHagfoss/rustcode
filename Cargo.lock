@@ -3672,12 +3672,10 @@ dependencies = [
  "anyhow",
  "aws-lc-rs",
  "base64 0.22.1",
- "block2",
  "chrono",
  "chrono-tz",
  "cron",
  "discord-rich-presence",
- "dispatch2",
  "flate2",
  "fs2",
  "futures-util",
@@ -3691,7 +3689,6 @@ dependencies = [
  "keyring",
  "libc",
  "mdns-sd",
- "objc2",
  "open",
  "qrcode",
  "rand 0.10.2",
@@ -3701,6 +3698,7 @@ dependencies = [
  "rquickjs",
  "rusqlite",
  "rustcode-command",
+ "rustcode-computer",
  "rustcode-core",
  "rustcode-lifecycle",
  "rustcode-loop-detect",
@@ -3734,14 +3732,7 @@ dependencies = [
  "url",
  "urlencoding",
  "uuid 1.26.0",
- "wayland-client",
- "wayland-protocols",
- "wayland-protocols-misc",
- "wayland-protocols-wlr",
- "windows",
  "windows-sys 0.61.2",
- "x11rb",
- "zbus",
  "zip",
 ]
 
@@ -3798,6 +3789,30 @@ name = "rustcode-command"
 version = "1.71.0"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "rustcode-computer"
+version = "1.71.0"
+dependencies = [
+ "base64 0.22.1",
+ "block2",
+ "dispatch2",
+ "image",
+ "libc",
+ "objc2",
+ "rustcode-command",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "url",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-misc",
+ "wayland-protocols-wlr",
+ "windows",
+ "x11rb",
+ "zbus",
 ]
 
 [[package]]

@@ -8,8 +8,8 @@
 
 use super::ffi::{self, CGPoint, Cf};
 use super::skylight;
-use crate::computer_worker::drag;
-use crate::computer_worker::keys::{self, Combo};
+use crate::drag;
+use crate::keys::{self, Combo};
 use std::time::Duration;
 
 const LEFT_DOWN: u32 = 1;

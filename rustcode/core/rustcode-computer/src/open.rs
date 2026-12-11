@@ -89,7 +89,7 @@ fn start(mut command: std::process::Command) -> Result<(), String> {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    crate::platform::detach(&mut command);
+    rustcode_command::detach_command(&mut command);
     let mut child = command.spawn().map_err(|e| e.to_string())?;
     let mut status = None;
     super::wait_until(Duration::from_secs(3), Duration::from_millis(50), || {
@@ -112,7 +112,7 @@ mod system {
 
     /// `-g` leaves the user's own app in front.
     fn launch(flag: Option<&str>, target: &str) -> Result<(), String> {
-        let mut command = crate::platform::command("/usr/bin/open");
+        let mut command = rustcode_command::hidden_command("/usr/bin/open");
         command.arg("-g").args(flag).arg(target);
         start(command)
     }
@@ -136,16 +136,16 @@ mod system {
     pub fn open(target: &Target) -> Result<(), String> {
         match target {
             Target::Url(url) => {
-                let mut command = crate::platform::command("xdg-open");
+                let mut command = rustcode_command::hidden_command("xdg-open");
                 command.arg(url);
                 start(command)
             }
             Target::App(app) => {
                 let entry = find(&folders(), app).ok_or("no installed app has that name")?;
-                let mut gio = crate::platform::command("gio");
+                let mut gio = rustcode_command::hidden_command("gio");
                 gio.arg("launch").arg(&entry);
                 start(gio).or_else(|_| {
-                    let mut gtk = crate::platform::command("gtk-launch");
+                    let mut gtk = rustcode_command::hidden_command("gtk-launch");
                     gtk.arg(entry.file_stem().unwrap_or_default());
                     start(gtk)
                 })

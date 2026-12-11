@@ -17,7 +17,7 @@ pub mod daemon;
 pub mod data_store;
 use crate::app::{AppState, ChatMessage};
 mod computer_use;
-pub mod computer_worker;
+pub use rustcode_computer as computer_worker;
 pub mod discord_rpc;
 pub mod doctor;
 mod fleet;

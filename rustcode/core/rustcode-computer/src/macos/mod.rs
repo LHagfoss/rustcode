@@ -206,7 +206,7 @@ fn input_target(pid: i32, foreground: bool) -> Result<input::Target, String> {
         return Ok(input::Target::Background(pid));
     }
     ax::Element::app(pid)?.bring_to_front()?;
-    crate::computer_worker::wait_until(FRONT_LIMIT, FRONT_POLL, || {
+    crate::wait_until(FRONT_LIMIT, FRONT_POLL, || {
         background::frontmost_pid() == Some(pid)
     });
     std::thread::sleep(FRONT_GRACE);

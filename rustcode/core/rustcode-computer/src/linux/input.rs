@@ -4,7 +4,7 @@
 //! scroll puts the pointer back where the user left it.
 
 use super::x11::{Display, display, x_error};
-use crate::computer_worker::drag;
+use crate::drag;
 use std::time::Duration;
 use x11rb::CURRENT_TIME;
 use x11rb::connection::Connection;
@@ -208,7 +208,7 @@ pub fn bring_to_front(window: u32) -> Result<(), String> {
         )
         .map_err(x_error)?;
     display.conn.flush().map_err(x_error)?;
-    let in_front = crate::computer_worker::wait_until(
+    let in_front = crate::wait_until(
         Duration::from_millis(600),
         Duration::from_millis(20),
         || active(display) == Some(window),

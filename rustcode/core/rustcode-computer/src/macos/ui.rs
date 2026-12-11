@@ -9,9 +9,9 @@
 //! when the app quits.
 
 use super::ffi::{self, CGPoint, CGRect, CGSize};
-use crate::computer_worker::cursor_dismiss::{self, Exit};
-use crate::computer_worker::cursor_image;
-use crate::computer_worker::cursor_motion::{
+use crate::cursor_dismiss::{self, Exit};
+use crate::cursor_image;
+use crate::cursor_motion::{
     CursorMetrics, FLOAT_HOLD_SECS, FLOAT_PADDING, FLOAT_TOTAL_SECS, FRAMES_PER_SECOND, Glide,
     IDLE_FRAMES_PER_SECOND, PRESS_TOTAL_MS, Point, WindowPlacement, ease_in_out, float_offset,
     place_cursor, press_scale,
@@ -664,7 +664,7 @@ fn hover() {
 }
 
 fn position_file() -> Option<PathBuf> {
-    crate::config::get_config_dir().map(|dir| dir.join("run").join("cursor-position"))
+    crate::config_dir().map(|dir| dir.join("run").join("cursor-position"))
 }
 
 fn save_position(point: CGPoint) {

@@ -37,7 +37,7 @@ static RECHECKING: AtomicBool = AtomicBool::new(false);
 
 /// The socket the hosted worker listens on.
 pub fn socket_path() -> Option<PathBuf> {
-    crate::config::get_config_dir().map(|dir| dir.join("run").join("computer-worker.sock"))
+    crate::config_dir().map(|dir| dir.join("run").join("computer-worker.sock"))
 }
 
 /// Whether this worker was started to listen on the socket.

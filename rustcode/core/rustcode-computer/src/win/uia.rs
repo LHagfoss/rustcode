@@ -115,14 +115,7 @@ pub fn snapshot(
         };
         let quiet = QUIET.contains(&role) && label.is_none() && value.is_none();
         let child_depth = if quiet { depth } else { depth + 1 };
-        if !quiet
-            && crate::computer_worker::matches_query(
-                query,
-                role,
-                label.as_deref(),
-                value.as_deref(),
-            )
-        {
+        if !quiet && crate::matches_query(query, role, label.as_deref(), value.as_deref()) {
             let mut line = format!("{}[e{}] {}", "  ".repeat(depth), refs.len() + 1, role);
             if let Some(label) = &label {
                 line.push_str(&format!(" \"{label}\""));
