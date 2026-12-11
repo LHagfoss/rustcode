@@ -3,7 +3,7 @@
 // here had one, and the rest of a machine's threads were a title with nothing behind it once the
 // machine went away.
 //
-// While a machine is connected and Thread copies is on, this reads, one at a time, each of its
+// While a machine is connected and Thread copies is on, this reads each of its
 // threads whose copy is missing or older than the thread, and writes it to the mirror. The read is
 // `_rustcode/session/replay`: the transcript a `session/load` would replay, answered from the
 // machine's history file without opening the thread, so nothing starts there and a thread someone
@@ -15,7 +15,13 @@ import { type AcpConnection, type JsonObject, num, obj, RpcError, str } from "..
 import { parseSessionUpdate, type SessionSummary } from "../acp/types";
 import { errorDetail, recordAutoSync } from "./autoSyncStatus";
 import { loadMirroredEntries, type MirroredEntry, mirrorTranscript, readMirrorStatus } from "./machineMirror";
-import { machineConnection, machineLinks, onMachineLinks, useMachines } from "./machines";
+import {
+  machineConnection,
+  machineLinks,
+  machineThreadsReady,
+  onMachineThreadsReady,
+  useMachines,
+} from "./machines";
 import { useApp } from "./store";
 import { applyUpdate, emptyThread, finishLoad, type ThreadState } from "./thread";
 import { LOCAL_HOST, threadKey } from "./threadKeys";
@@ -29,10 +35,7 @@ export const MAX_REPLAY_PAGES = 200;
 /** Drops while replaying the same thread revision before skipping it for this app run. */
 export const MAX_DROP_RETRIES = 2;
 
-/** How long after a machine connects the first copy is read, so the user's own reads go first. */
-export const START_DELAY_MS = 15_000;
-/** The pause between two copies, so a pass never crowds the connection. */
-export const GAP_MS = 1_000;
+const REPLAYS_PER_BATCH = 4;
 /** At most this many copies per pass; the next connection continues. */
 export const MAX_PER_PASS = 200;
 
@@ -159,20 +162,37 @@ export function threadFromReplay(key: string, answer: unknown, fallback: Session
   return finishLoad(thread);
 }
 
-const passes = new Set<string>();
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+export function fetchReplayBatch(
+  connection: Pick<AcpConnection, "request">,
+  rows: readonly SessionSummary[],
+) {
+  return Promise.all(
+    rows.map((row) =>
+      fetchReplay(connection, row.id).then(
+        (value) => ({ row, status: "fulfilled" as const, value }),
+        (reason: unknown) => ({ row, status: "rejected" as const, reason }),
+      ),
+    ),
+  );
+}
+
+const passes = new Map<string, AcpConnection>();
+const queued = new Map<string, AcpConnection>();
 /** After this many failed reads in a row a pass stops: the machine cannot answer them now. */
 const MAX_FAILURES = 3;
 
 /** One pass over a machine's threads. Never throws; a copy that fails is tried on the next pass. */
-async function backfill(host: string): Promise<void> {
-  if (passes.has(host)) return;
-  passes.add(host);
+async function backfill(host: string, connection: AcpConnection): Promise<void> {
+  const running = passes.get(host);
+  if (running) {
+    if (running !== connection) queued.set(host, connection);
+    return;
+  }
+  passes.set(host, connection);
   try {
-    await wait(START_DELAY_MS);
-    const status = await readMirrorStatus();
+    let status = await readMirrorStatus();
     if (!status?.enabled) return;
-    if (!machineConnection(host)) {
+    if (machineConnection(host) !== connection) {
       recordAutoSync(host, "backfill", "skipped", "It went away before the copy started.");
       return;
     }
@@ -185,9 +205,8 @@ async function backfill(host: string): Promise<void> {
     });
     let failures = 0;
     let copied = 0;
-    for (const row of candidates) {
-      const connection = machineConnection(host);
-      if (!connection) {
+    for (let offset = 0; offset < candidates.length; offset += REPLAYS_PER_BATCH) {
+      if (machineConnection(host) !== connection) {
         recordAutoSync(
           host,
           "backfill",
@@ -196,45 +215,48 @@ async function backfill(host: string): Promise<void> {
         );
         return;
       }
-      // Opened since the list was made: the app keeps that copy itself.
-      if (held(row.id)) continue;
-      let answer: unknown;
-      try {
-        answer = await fetchReplay(connection, row.id);
-      } catch (error) {
-        if (connection.isClosed) {
-          dropGuard.recordDrop(host, row);
-          recordAutoSync(host, "backfill", "failed", "The connection dropped while a thread was copied.");
-          return;
+      const batch = candidates
+        .slice(offset, offset + REPLAYS_PER_BATCH)
+        .filter(
+          (row) => !held(row.id) && !status?.excludedProjects.some((project) => inProject(row.cwd, project)),
+        );
+      if (!batch.length) continue;
+      const results = await fetchReplayBatch(connection, batch);
+      status = await readMirrorStatus();
+      if (!status?.enabled) return;
+      for (const result of results) {
+        const { row } = result;
+        if (result.status === "rejected") {
+          if (connection.isClosed) {
+            dropGuard.recordDrop(host, row);
+            recordAutoSync(host, "backfill", "failed", "The connection dropped while a thread was copied.");
+            return;
+          }
+          if (result.reason instanceof RpcError && result.reason.isMethodNotFound) {
+            recordAutoSync(host, "backfill", "skipped", "Its server is too old to copy threads.");
+            return;
+          }
+          if (++failures >= MAX_FAILURES) {
+            recordAutoSync(
+              host,
+              "backfill",
+              "failed",
+              `${failures} copies in a row failed (${errorDetail(result.reason)}).`,
+            );
+            return;
+          }
+          continue;
         }
-        // A machine on an older release cannot answer (or its relay refuses the method); one
-        // thread that fails is tried on the next pass.
-        if (error instanceof RpcError && error.isMethodNotFound) {
-          recordAutoSync(host, "backfill", "skipped", "Its server is too old to copy threads.");
-          return;
+        dropGuard.clear(host, row.id);
+        failures = 0;
+        if (held(row.id) || status.excludedProjects.some((project) => inProject(row.cwd, project))) continue;
+        const key = threadKey(host, row.id);
+        const thread = threadFromReplay(key, result.value, row);
+        if (thread?.items.length) {
+          await mirrorTranscript(thread, key);
+          copied++;
         }
-        if (++failures >= MAX_FAILURES) {
-          recordAutoSync(
-            host,
-            "backfill",
-            "failed",
-            `${failures} copies in a row failed (${errorDetail(error)}).`,
-          );
-          return;
-        }
-        continue;
       }
-      dropGuard.clear(host, row.id);
-      failures = 0;
-      const key = threadKey(host, row.id);
-      const thread = threadFromReplay(key, answer, row);
-      if (thread?.items.length && !held(row.id)) {
-        await mirrorTranscript(thread, key);
-        copied++;
-      }
-      const again = await readMirrorStatus();
-      if (!again?.enabled) return;
-      await wait(GAP_MS);
     }
     recordAutoSync(
       host,
@@ -247,6 +269,9 @@ async function backfill(host: string): Promise<void> {
     recordAutoSync(host, "backfill", "failed", errorDetail(error));
   } finally {
     passes.delete(host);
+    const next = queued.get(host);
+    queued.delete(host);
+    if (next && machineConnection(host) === next) void backfill(host, next);
   }
 }
 
@@ -256,9 +281,10 @@ let started = false;
 export function startMirrorBackfill(): void {
   if (started) return;
   started = true;
-  onMachineLinks((id, connection) => {
-    if (connection && id !== LOCAL_HOST) void backfill(id);
+  onMachineThreadsReady((id, connection) => {
+    if (id !== LOCAL_HOST) void backfill(id, connection);
   });
-  // Machines already connected when the app got here.
-  for (const link of machineLinks()) if (link.connection) void backfill(link.machine.id);
+  for (const { machine, connection } of machineLinks()) {
+    if (connection && machineThreadsReady(connection)) void backfill(machine.id, connection);
+  }
 }

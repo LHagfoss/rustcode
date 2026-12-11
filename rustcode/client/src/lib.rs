@@ -51,7 +51,7 @@ pub mod tunnel;
 pub mod unpair;
 
 pub use connect_code::ConnectCode;
-pub use discovery::{DiscoveredMachine, SERVICE_TYPE, browse, browse_async};
+pub use discovery::{DiscoveredMachine, SERVICE_TYPE, browse, browse_async, browse_with_updates};
 pub use machine::{
     Approved, Ask, ClientKind, Connector, Identity, NotThisMachine, Paired, PairingLost,
     PairingLostReason, Refusal, Session, Unreachable, Welcome, machine_from_pairing,

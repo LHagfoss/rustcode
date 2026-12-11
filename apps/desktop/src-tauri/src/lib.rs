@@ -116,7 +116,7 @@ pub fn run() {
             engine_restart,
             engine_stop,
             machines::machines_list,
-            machines::machines_discover,
+            machines::discovery::machines_discover,
             machines::machines_ask,
             machines::machines_pair,
             machines::machines_connect_code,

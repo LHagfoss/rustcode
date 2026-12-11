@@ -4,6 +4,7 @@ import type { SessionSummary } from "../acp/types";
 import {
   backfillCandidates,
   fetchReplay,
+  fetchReplayBatch,
   inProject,
   MAX_DROP_RETRIES,
   ReplayDropGuard,
@@ -82,6 +83,29 @@ describe("a replay drawn as a thread", () => {
 });
 
 describe("paginated replay fetching", () => {
+  test("starts every replay in the batch before any finish and keeps cursors per thread", async () => {
+    const first = Promise.withResolvers<JsonObject>();
+    const second = Promise.withResolvers<JsonObject>();
+    const calls: JsonObject[] = [];
+    const connection = {
+      async request<T = unknown>(_method: string, params?: JsonObject): Promise<T> {
+        calls.push(params ?? {});
+        if (params?.cursor) return { updates: [] } as T;
+        return (await (params?.sessionId === "first" ? first.promise : second.promise)) as T;
+      },
+    };
+    const result = fetchReplayBatch(connection, [row("first", 1), row("second", 2)]);
+    expect(calls).toEqual([{ sessionId: "first" }, { sessionId: "second" }]);
+    second.resolve({ sessionId: "second", updates: [], nextCursor: 3 });
+    first.resolve({ sessionId: "first", updates: [], nextCursor: 1 });
+    expect(await result).toEqual([
+      { row: row("first", 1), status: "fulfilled", value: { sessionId: "first", updates: [] } },
+      { row: row("second", 2), status: "fulfilled", value: { sessionId: "second", updates: [] } },
+    ]);
+    expect(calls).toContainEqual({ sessionId: "first", cursor: 1 });
+    expect(calls).toContainEqual({ sessionId: "second", cursor: 3 });
+  });
+
   test("follows nextCursor until the final page and merges all updates", async () => {
     const calls: JsonObject[] = [];
     const pages: JsonObject[] = [

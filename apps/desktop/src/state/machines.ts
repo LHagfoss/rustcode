@@ -95,6 +95,7 @@ import { fetchHubMachines, isTauri, MachineTransport } from "../acp/transport";
 import { Method, parseSessionList, type SessionSummary } from "../acp/types";
 import type { Op } from "../lib/op";
 import { hasMachines, hasShell, isHubTransport, shellCall, shellCallWithin } from "../lib/shell";
+import { withTimeout } from "../lib/withTimeout";
 import { startHubLinkRetry } from "./hubLinkRetry";
 import { forgetMachineCache, forgetTranscript, loadThreadList, saveThreadList } from "./machineCache";
 import { type LinkState, LinkTable, linkConnection, linkMachineState } from "./machineLink";
@@ -317,7 +318,7 @@ export async function startMachines(): Promise<void> {
   if (started || !hasMachines()) return;
   started = true;
   await readUntilAnswering(async () => {
-    await refreshMachines();
+    await refreshMachinesInBackground();
     return !useMachines.getState().error;
   });
 }
@@ -335,18 +336,54 @@ const SERVER_STATUS_MS = 15_000;
 /** One task per machine runs in parallel, each with its own connect timeout. */
 export const PROBE_MS = 45_000;
 
-/** Read the machines and their live state from the shell. */
-export async function refreshMachines(): Promise<void> {
+let latestMachineRead: Promise<void> | undefined;
+let machineReadId = 0;
+let machineListChangedTimer: ReturnType<typeof setTimeout> | undefined;
+
+function scheduleMachineRefresh(): void {
+  if (!isTauri() || machineListChangedTimer !== undefined) return;
+  machineListChangedTimer = setTimeout(() => {
+    machineListChangedTimer = undefined;
+    void refreshMachines();
+  }, 100);
+}
+
+export function refreshMachinesInBackground(): Promise<void> {
+  return latestMachineRead ?? refreshMachines();
+}
+
+export function refreshMachines(): Promise<void> {
+  const id = ++machineReadId;
+  const read = readMachines(id).finally(() => {
+    if (machineReadId === id) latestMachineRead = undefined;
+  });
+  latestMachineRead = read;
+  return read;
+}
+
+async function readMachines(id: number): Promise<void> {
   if (!hasMachines()) return;
   try {
-    const machines = isHubTransport()
+    const hub = isHubTransport();
+    const listed = hub
       ? await fetchHubMachines()
       : await shellCallWithin<Machine[]>(SHELL_READ_MS, "machines_list");
+    if (id !== machineReadId) return;
+    const state = useMachines.getState();
+    const previous = new Map(state.machines.map((machine) => [machine.id, machine]));
+    const machines = listed.map((machine) => {
+      const before = previous.get(machine.id);
+      return before && JSON.stringify(before) === JSON.stringify(machine) ? before : machine;
+    });
+    const machineIds = new Set(machines.map((machine) => machine.id));
+    const unchanged =
+      machines.length === state.machines.length &&
+      machines.every((machine, index) => machine === state.machines[index]);
     const now = Date.now();
-    const since = { ...useMachines.getState().offlineSince };
+    const since = { ...state.offlineSince };
     // A machine that was removed leaves nothing behind.
     for (const id of Object.keys(since)) {
-      if (!machines.some((machine) => machine.id === id)) delete since[id];
+      if (!machineIds.has(id)) delete since[id];
     }
     for (const machine of machines) {
       if (machine.state === "connected") {
@@ -362,7 +399,6 @@ export async function refreshMachines(): Promise<void> {
     }
     // A machine this run has not listed yet draws the threads this computer last read from it, so
     // an offline one keeps its rows (and a reconnect replaces them: `readThreads`).
-    const state = useMachines.getState();
     const cached: Record<string, SessionSummary[]> = {};
     const pendingConnect = (machine: Machine) => {
       const link = links.get(machine.id);
@@ -382,20 +418,23 @@ export async function refreshMachines(): Promise<void> {
       if (rows.length) cached[machine.id] = rows;
     }
     for (const notice of routeChangeNotices(machines, toldRouteChanges)) toast(notice.text, notice.tone);
-    useMachines.setState({
-      machines,
-      offlineSince: since,
-      ready: true,
-      error: null,
-      ...(Object.keys(cached).length ? { sessions: { ...state.sessions, ...cached } } : {}),
-    });
+    if (!unchanged || !state.ready || state.error || Object.keys(cached).length > 0) {
+      useMachines.setState({
+        machines: unchanged ? state.machines : machines,
+        offlineSince: unchanged ? state.offlineSince : since,
+        ready: true,
+        error: null,
+        ...(Object.keys(cached).length ? { sessions: { ...state.sessions, ...cached } } : {}),
+      });
+    }
     // A machine that is away also draws what this computer's disk mirrored from it, past the 200
     // newest the web view keeps (`state/machineMirror.ts`).
     for (const machine of machines) {
-      if (machine.state !== "connected" && !pendingConnect(machine)) void drawMirrored(machine.id);
+      if (machine.state === "connected") mirrorReadAt.delete(machine.id);
+      else if (!pendingConnect(machine)) void drawMirrored(machine.id);
     }
     for (const machine of machines) {
-      if (!isHubTransport()) void attach(machine);
+      if (!hub) void attach(machine);
       else if (machine.state === "connected") {
         const link = links.get(machine.id);
         if (link?.phase === "closed") {
@@ -404,10 +443,10 @@ export async function refreshMachines(): Promise<void> {
       }
     }
     for (const [id, link] of links.entries()) {
-      if (link.phase !== "removed" && !machines.some((machine) => machine.id === id)) detach(id);
+      if (link.phase !== "removed" && !machineIds.has(id)) detach(id);
     }
   } catch (error) {
-    useMachines.setState({ ready: true, error: errorText(error) });
+    if (id === machineReadId) useMachines.setState({ ready: true, error: errorText(error) });
   }
 }
 
@@ -443,13 +482,21 @@ function holdCopy(host: string): void {
   );
 }
 
+const mirrorReadAt = new Map<string, number>();
+const MIRROR_REFRESH_MS = 60_000;
+
 /** Adds the mirrored rows a machine that is away lacks; a live read still replaces them all. */
 async function drawMirrored(host: string): Promise<void> {
+  const now = Date.now();
+  const lastRead = mirrorReadAt.get(host);
+  if (lastRead !== undefined && now - lastRead < MIRROR_REFRESH_MS) return;
+  mirrorReadAt.set(host, now);
   const mirrored = await loadMirroredList(host);
   if (!mirrored.length) return;
   useMachines.setState((state) => {
     // The machine came back while the disk was read: its own list is the truth now.
-    if (state.machines.find((machine) => machine.id === host)?.state === "connected") return {};
+    const machine = state.machines.find((machine) => machine.id === host);
+    if (!machine || machine.state === "connected" || mirrorReadAt.get(host) !== now) return {};
     const current = state.sessions[host] ?? [];
     const merged = withMirroredRows(current, mirrored);
     return merged.length === current.length ? {} : { sessions: { ...state.sessions, [host]: merged } };
@@ -565,6 +612,8 @@ function stopHubLinkRetry(id: string): void {
  * saved, whatever state it is in.
  */
 async function attach(machine: Machine): Promise<void> {
+  const existing = links.get(machine.id);
+  if (existing && existing.phase !== "removed") return;
   const transport = new MachineTransport(machine.id, machine.name);
   // Already attached, or still opening: one channel per machine.
   const attached = links.step(machine.id, { type: "attach", transport });
@@ -624,6 +673,7 @@ async function attach(machine: Machine): Promise<void> {
         markMachine(machine.id, after, null);
         announce(machine.id, connection);
         void readThreads(machine.id, connection);
+        scheduleMachineRefresh();
       } else if (event.type === "line") {
         links.connectionOf(machine.id, transport)?.receive(event.line);
       } else if (event.type === "lines") {
@@ -632,6 +682,7 @@ async function attach(machine: Machine): Promise<void> {
       } else if (event.type === "closed") {
         const { before, after } = links.step(machine.id, { type: "closed", transport });
         if (after === before) return;
+        scheduleMachineRefresh();
         linkConnection(before)?.close(event.reason);
         // The sidebar and the chat say the same as the shell's supervisor: it is away, read-only.
         markMachine(machine.id, after, event.reason || null);
@@ -701,9 +752,14 @@ export function resetMachinesForTests(): void {
   hubRetries.clear();
   for (const timer of copyHolds.values()) clearTimeout(timer);
   copyHolds.clear();
+  mirrorReadAt.clear();
   linkListeners.clear();
   threadsReadyListeners.clear();
   started = false;
+  latestMachineRead = undefined;
+  machineReadId++;
+  clearTimeout(machineListChangedTimer);
+  machineListChangedTimer = undefined;
   useMachines.setState({
     ready: false,
     error: null,
@@ -727,6 +783,7 @@ export function resetMachinesForTests(): void {
 /** Stop a machine's channel: the shell stops its supervisor with it. */
 function detach(id: string): void {
   stopHubLinkRetry(id);
+  mirrorReadAt.delete(id);
   // A machine that is removed leaves nothing of its threads on this computer, and nothing waits
   // to be sent to it.
   forgetMachineCache(id);
@@ -858,6 +915,10 @@ export function onMachineThreadsReady(listener: (id: string, connection: AcpConn
   return () => threadsReadyListeners.delete(listener);
 }
 
+export function machineThreadsReady(connection: AcpConnection): boolean {
+  return threadsReadConnections.has(connection);
+}
+
 function announce(id: string, connection: AcpConnection | null): void {
   for (const listener of linkListeners) listener(id, connection);
 }
@@ -922,9 +983,26 @@ export function refreshMachineThreads(): void {
 
 /** Look for machines on this network (Bonjour, a few seconds). */
 export async function discoverMachines(): Promise<void> {
+  if (useMachines.getState().discovery.status === "running") return;
   useMachines.setState({ discovery: { status: "running" } });
+  let receiving = true;
   try {
-    const { rows, notice } = await shellCallWithin<Discovery>(DISCOVER_MS, "machines_discover");
+    let result: Promise<Discovery>;
+    if (isTauri()) {
+      const { Channel, invoke } = await import("@tauri-apps/api/core");
+      const channel = new Channel<Discovery["rows"]>();
+      channel.onmessage = (rows) => {
+        if (receiving) useMachines.setState({ discovered: mergeDiscovered(rows) });
+      };
+      result = withTimeout(
+        invoke<Discovery>("machines_discover", { onEvent: channel }),
+        DISCOVER_MS,
+        "The app",
+      );
+    } else {
+      result = shellCallWithin<Discovery>(DISCOVER_MS, "machines_discover");
+    }
+    const { rows, notice } = await result;
     // A failed browse still lists the overlay rows: the notice says why the
     // local search found nothing, and the saved machines are below it.
     useMachines.setState({
@@ -933,6 +1011,8 @@ export async function discoverMachines(): Promise<void> {
     });
   } catch (error) {
     useMachines.setState({ discovery: { status: "failed", error: errorText(error) } });
+  } finally {
+    receiving = false;
   }
 }
 

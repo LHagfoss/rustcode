@@ -363,8 +363,8 @@ mirror/<machine id>/threads/<id>.json   the transcript last read from it
 - **Complete, not only what was opened.** While a machine is connected and the
   switch is on, the app also reads each of its threads whose copy is missing or
   older than the thread (`apps/desktop/src/state/mirrorBackfill.ts`): newest
-  first, one at a time, a second apart, starting 15 seconds after the machine
-  connects and at most 200 per connection, the next connection continuing. The
+  first, in batches of up to four after the machine's thread list arrives.
+  Each pass reads at most 200 threads, and the next connection continues. The
   read is `_rustcode/session/replay` (`engine/src/acp/session_replay.rs`): the
   transcript `session/load` would replay, answered from the machine's history
   file without opening the thread, so nothing starts there and a thread someone

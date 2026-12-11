@@ -23,6 +23,38 @@ pub(crate) struct ReplaySessionRequest {
     pub cursor: Option<usize>,
 }
 
+static REPLAY_WORKERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+
+pub(super) fn dispatch(
+    connection: &agent_client_protocol::ConnectionTo<agent_client_protocol::Client>,
+    request: ReplaySessionRequest,
+    responder: agent_client_protocol::Responder,
+) -> Result<(), agent_client_protocol::Error> {
+    connection.spawn(async move {
+        match replay_in_background(request).await {
+            Ok(answer) => responder.respond(answer),
+            Err(error) => responder.respond_with_error(error),
+        }?;
+        Ok(())
+    })
+}
+
+async fn replay_in_background(
+    request: ReplaySessionRequest,
+) -> Result<Value, agent_client_protocol::Error> {
+    let internal = |error: String| agent_client_protocol::Error::internal_error().data(error);
+    let worker = REPLAY_WORKERS
+        .acquire()
+        .await
+        .map_err(|error| internal(error.to_string()))?;
+    tokio::task::spawn_blocking(move || {
+        let _worker = worker;
+        replay_session(&request.session_id, request.cursor)
+    })
+    .await
+    .map_err(|error| internal(error.to_string()))?
+}
+
 /// `{sessionId, cwd, title, updates: [..], nextCursor?}`: one page of updates
 /// as `session/update` notifications carry them, bounded to `MAX_REPLAY_BYTES`.
 pub(crate) fn replay_session(

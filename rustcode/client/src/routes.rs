@@ -311,7 +311,7 @@ where
 
     loop {
         let now = Instant::now();
-        if !waves.is_empty() && now >= next_wave {
+        if !waves.is_empty() && now < deadline && (in_flight.is_empty() || now >= next_wave) {
             if let Some(wave) = waves.pop_front() {
                 for route in wave {
                     started.push(route.clone());
@@ -619,7 +619,7 @@ mod tests {
                 (
                     "192.168.1.20:17879".into(),
                     (
-                        Duration::from_millis(10),
+                        LAN_GRACE + Duration::from_millis(10),
                         Err(DialFailure::unreachable("no route to host")),
                     ),
                 ),
@@ -649,6 +649,36 @@ mod tests {
             }
             other => panic!("expected an overlay win, got {other:?}"),
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_next_wave_starts_when_the_last_active_route_fails() {
+        let routes = [
+            lan("192.168.1.20:17879"),
+            lan("192.168.1.21:17879"),
+            overlay("100.90.16.237:17879", None),
+        ];
+        let attempted = std::sync::Mutex::new(Vec::new());
+        let settings = settings();
+        let outcome = race(&routes, &settings, |route| {
+            attempted.lock().unwrap().push(route.kind);
+            async move {
+                if route.kind == RouteKind::Lan {
+                    Err(DialFailure::unreachable("refused"))
+                } else {
+                    Ok(())
+                }
+            }
+        });
+        let Race::Won { failures, .. } = futures_util::FutureExt::now_or_never(outcome).unwrap()
+        else {
+            panic!("expected the overlay to connect");
+        };
+        assert_eq!(failures.len(), 2);
+        assert_eq!(
+            attempted.into_inner().unwrap(),
+            [RouteKind::Lan, RouteKind::Lan, RouteKind::Vpn]
+        );
     }
 
     #[tokio::test(start_paused = true)]
