@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { draftOf, expect, test } from "./fixtures";
 
 const LAST = "Also search what each setting does, not only its name";
 
@@ -30,7 +30,7 @@ test("edits a sent message and sends it again", async ({ page }) => {
   await pressOn(log.getByText(LAST), log.getByRole("button", { name: "Edit message" }).last());
 
   const box = page.getByRole("main").getByRole("textbox", { name: "Message" }).first();
-  await expect(box).toHaveValue(LAST);
+  await expect.poll(() => draftOf(box)).toBe(LAST);
   await box.fill("Search what each setting does as well");
   await page.getByRole("main").getByRole("button", { name: "Send" }).first().click();
 

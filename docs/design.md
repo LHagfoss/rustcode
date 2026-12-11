@@ -480,10 +480,8 @@ that change use `tabular`.
   must move nothing, and a thread you flip between should be there at once.
 - Nothing animates layout on hover. Height transitions only for folding
   sections (`ui/Fold.tsx`: the sidebar's sections, a Settings row's details,
-  an inline add form, a card a feature switch turns on), and for the composer's field, which grows and shrinks with its
-  lines over 150ms `--ease-snappy` instead of jumping between them; the
-  transcript stays pinned to its end as the card rises, so the last line never
-  goes under it mid-animation.
+  an inline add form, a card a feature switch turns on), and for the plain composer field (150ms `--ease-snappy`); the formatted one takes
+  each line's height at once. The transcript stays pinned to its end as the card rises.
 - Panels and sheets never animate the room they take across the chat as a
   matter of course: every frame of it reflows the transcript, so a slot's
   `width`, `height`, `top` or grid rows only change on the one animation that
@@ -1077,22 +1075,18 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   at the end of a draft that scrolls takes the field to its very end, so
   the line the caret is on is never inside a faded band. A
   slash-command chip in front of it
-  is that same line box, so it keeps the field's baseline. **Tokens in the draft**
-  are drawn by a mirror under the field, not by an editor (the way T3 Code's
-  composer keeps references in the text): the field's text is transparent over a
-  copy that sets each URL on an accent pill, and each `@file` reference, `#thread`
-  mention and `@agent` token on a quiet one (`state/compose.ts` `splitTokens`). The mirror
-  prints exactly the draft's characters, token by token (`mirrorText`, which a test holds to
-  the draft), and a token changes only its fill, its colour and its radius: never the font's
-  weight, size or spacing, which would make the mirror wider than the field and drag the
-  caret and the wrap points off the text. The two take the same padding, scroll
-  and mask, and a token's span adds **no** horizontal padding — that is what
-  keeps the caret on its character. The field's height is measured on an
-  off-screen twin of it (same font, leading, padding and width, no transition,
-  `lib/fieldHeight.ts`): reading the field's own box while its height animates
-  reports where it still is, so the twin is asked instead and the field is
-  given the final height once, which lets its 150ms transition run from the
-  height it had to the height it needs — growing and shrinking alike. Under
+  is that same line box, so it keeps the field's baseline. **The draft is
+  Markdown, drawn as it reads** (`ui/RichField.tsx`, a CodeMirror 6 editor in a chunk of its own,
+  after T3 Code's rich composer): headings at 20, 18, 16 and 14px in semibold, list markers in a
+  1.25rem gutter, tappable task boxes, quotes behind a 2px rule, inline code on a quiet fill, and a
+  fence as one block with its language and Shiki's colours. A line's own marker (`#`, `-`, `>`) is
+  hidden and ⌫ at the start of its text removes it; `**`, `` ` `` and the rest show, muted, while
+  the caret is in what they style. The draft is always the exact Markdown source, so drafts, sends
+  and offsets never see any of this. Each URL sits on an accent pill, and each `@file`
+  reference, `#thread` mention and `@agent` token on a quiet one (`state/compose.ts`
+  `splitTokens`). Enter goes on with a list and writes a line in a code block; ⇧⏎ goes on with a
+  quote; Tab nests a list item. Settings › Chat › **Format messages as you type** turns it off: the
+  field is then the plain textarea it also is until the editor has loaded (`ui/ComposerField.tsx`). Under
   the field is the card's own row (`28px` controls with 8px corners): a plain
   attach clip at its start, and at its end the model, the thread's access while it differs from its
   default, the microphone and one 32px round button (`ui/ComposerPrimaryActions.tsx`): Send, or while a turn runs

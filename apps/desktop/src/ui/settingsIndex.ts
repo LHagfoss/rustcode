@@ -200,6 +200,11 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: "chat", title: "Link previews", keywords: "links chips title icon page" },
   {
     section: "chat",
+    title: "Format messages as you type",
+    keywords: "rich text composer markdown formatting editor bold headings lists code plain",
+  },
+  {
+    section: "chat",
     title: "Suggested next prompt",
     keywords: "suggestion follow-up next prompt ghost text composer tab autocomplete",
   },

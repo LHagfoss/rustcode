@@ -1,4 +1,4 @@
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Locator, type Page } from "@playwright/test";
 
 export const test = base.extend<{ pageErrors: Error[] }>({
   pageErrors: [
@@ -17,6 +17,11 @@ export const test = base.extend<{ pageErrors: Error[] }>({
   ],
 });
 
+/** What the composer's field holds: the plain textarea's value, or the rich field's Markdown. */
+export function draftOf(composer: Locator): Promise<string> {
+  return composer.evaluate((el) => (el as HTMLTextAreaElement).value);
+}
+
 /**
  * Sends `text` from the composer the way a person does, with Enter, once the app can send: Send is
  * enabled only when the engine is ready. Enter is pressed again while the draft is still in the
@@ -28,8 +33,8 @@ export async function send(page: Page, text: string) {
   await composer.fill(text);
   await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
   await expect(async () => {
-    if ((await composer.inputValue()) === text) await composer.press("Enter");
-    await expect(composer).not.toHaveValue(text, { timeout: 1_000 });
+    if ((await draftOf(composer)) === text) await composer.press("Enter");
+    await expect.poll(() => draftOf(composer), { timeout: 1_000 }).not.toBe(text);
   }).toPass();
 }
 

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, send, test } from "./fixtures";
+import { draftOf, expect, send, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -78,10 +78,10 @@ test("adds Smart UI form answers to the existing draft for editing", async ({ pa
   const draft =
     /^Please keep this note\.\n\nGo with these answers\n\n[\s\S]*who: delegate waves[\s\S]*region: Europe\nregion: North America\nregion: Africa\n/;
   await expect(async () => {
-    if ((await composer.inputValue()) === "Please keep this note.") {
+    if ((await draftOf(composer)) === "Please keep this note.") {
       await view.getByRole("button", { name: "Add to draft" }).click();
     }
-    await expect(composer).toHaveValue(draft, { timeout: 1_000 });
+    await expect.poll(() => draftOf(composer), { timeout: 1_000 }).toMatch(draft);
   }).toPass({ timeout: 10_000 });
   await expect(composer).toBeFocused();
 });

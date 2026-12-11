@@ -64,6 +64,7 @@ export const DEFAULT_BUNDLE_BUDGET: BundleBudget = {
     "Markdown-",
     "Transcript-",
     "RightPanel-",
+    "RichField-",
   ],
   maxChunkRawBytes: 800 * 1024,
   oversizedLazyChunks: [{ prefix: "elk-", maxRawBytes: 1500 * 1024 }],

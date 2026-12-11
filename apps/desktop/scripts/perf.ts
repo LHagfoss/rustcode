@@ -415,7 +415,7 @@ await Bun.sleep(500);
 await evaluate("window.__perf.reset()");
 const before = await metrics();
 await evaluate(`void window.__rustcode.runPrompt("perf-stream", "stream")`);
-await evaluate(`document.querySelector('textarea[aria-label="Message"]')?.focus()`);
+await evaluate(`document.querySelector('[data-rc-field]')?.focus()`);
 const streamStart = Date.now();
 await profiled("stream", async () => {
   while (Date.now() - streamStart < SECONDS * 1000) {
