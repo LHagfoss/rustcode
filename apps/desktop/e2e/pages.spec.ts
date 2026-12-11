@@ -35,7 +35,23 @@ test("lists the paired machines with their live load", async ({ page }) => {
   await expect(page.getByText("2 of 2 online")).toBeVisible();
   await expect(page.getByRole("button", { name: "Settings for This Mac" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Settings for Lars's Linux box" })).toBeVisible();
-  await expect(page.getByRole("img", { name: "CPU use over the last minute" })).toHaveCount(2);
+  await expect(page.getByRole("meter", { name: "CPU" })).toHaveCount(2);
+});
+
+test("keeps how the machines are listed", async ({ page }) => {
+  const machines = page.getByRole("main", { name: "Machines" });
+  const open = () =>
+    page.getByRole("navigation", { name: "Sidebar" }).getByRole("button", { name: "Machines" }).click();
+  await open();
+  await machines.getByRole("radio", { name: "List" }).click();
+  await machines.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Last minute" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Memory" }).click();
+  await page.reload();
+  await open();
+  await expect(machines.getByRole("radio", { name: "List" })).toBeChecked();
+  await expect(machines.getByRole("img", { name: "CPU use over the last minute" })).toHaveCount(2);
+  await expect(machines.getByRole("img", { name: "Memory use over the last minute" })).toHaveCount(0);
 });
 
 test("finds a setting with the settings search", async ({ page }) => {
