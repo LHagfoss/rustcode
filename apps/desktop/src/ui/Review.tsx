@@ -329,7 +329,7 @@ const FileDiffView = memo(function FileDiffView({
                 type="button"
                 aria-label="Remove comment"
                 onClick={() => onRemove(c)}
-                className="text-fg-faint hover:text-fg"
+                className="text-fg-muted hover:text-fg"
               >
                 <X size={12} />
               </button>
@@ -356,12 +356,12 @@ const FileDiffView = memo(function FileDiffView({
     );
   };
   return (
-    <div className="selectable overflow-x-auto rounded-lg bg-fill-subtle py-1 font-mono text-caption leading-[18px]">
+    <div className="selectable overflow-x-auto rounded-xl bg-fill-subtle py-1.5 font-mono text-caption leading-[18px]">
       <div className="min-w-fit">
         {mode === "unified"
           ? file.lines.map((line, i) =>
               line.kind === "hunk" ? (
-                <div key={i} className="bg-fill-subtle px-3 text-fg-faint">
+                <div key={i} className="bg-fill-subtle px-3 py-0.5 text-fg-muted">
                   {line.text}
                 </div>
               ) : (
@@ -402,7 +402,7 @@ const FileDiffView = memo(function FileDiffView({
             )
           : splitRows(file.lines).map((row, i) =>
               row.hunk ? (
-                <div key={i} className="bg-fill-subtle px-3 text-fg-faint">
+                <div key={i} className="bg-fill-subtle px-3 py-0.5 text-fg-muted">
                   {row.hunk}
                 </div>
               ) : (
@@ -813,7 +813,7 @@ export function Review({ threadId }: { threadId: string }) {
         ) : (
           checkpointsMissing && (
             <Tooltip label={checkpointsMissing}>
-              <span className="text-caption text-fg-faint">No turn diffs</span>
+              <span className="text-caption text-fg-muted">No turn diffs</span>
             </Tooltip>
           )
         )}
@@ -879,17 +879,17 @@ export function Review({ threadId }: { threadId: string }) {
         >
           <div className="flex h-9 items-center gap-2 px-2">
             <span className="shrink-0 font-semibold text-body">Files</span>
-            <span className="shrink-0 text-caption text-fg-faint tabular">{files?.length ?? 0}</span>
+            <span className="shrink-0 text-caption text-fg-muted tabular">{files?.length ?? 0}</span>
             {files && files.length > 0 && (
               <Tooltip label="J and K move between files, V marks one viewed">
-                <span className="shrink-0 text-caption text-fg-faint tabular">
+                <span className="shrink-0 text-caption text-fg-muted tabular">
                   · {viewedCount} of {files.length} viewed
                 </span>
               </Tooltip>
             )}
             {base && (
               <Tooltip label={base}>
-                <span className="min-w-0 truncate text-caption text-fg-faint">vs {shortRef(base)}</span>
+                <span className="min-w-0 truncate text-caption text-fg-muted">vs {shortRef(base)}</span>
               </Tooltip>
             )}
           </div>
@@ -901,7 +901,7 @@ export function Review({ threadId }: { threadId: string }) {
           {tree.map((group) => (
             <div key={group.dir} className="mb-1">
               {group.dir && (
-                <div className="flex items-center gap-1.5 px-2 pt-2 pb-0.5 text-caption text-fg-faint">
+                <div className="flex items-center gap-1.5 px-2 pt-2 pb-0.5 text-caption text-fg-muted">
                   <Folder size={12} className="shrink-0" />
                   <span className="truncate font-mono">{group.dir}/</span>
                 </div>
@@ -990,7 +990,7 @@ export function Review({ threadId }: { threadId: string }) {
                   </span>
                   <DiffCount added={file.added} removed={file.removed} />
                   <span className="flex-1" />
-                  <span className="shrink-0 text-caption text-fg-faint max-[1300px]:hidden">
+                  <span className="shrink-0 text-caption text-fg-muted max-[1300px]:hidden">
                     Click a line number to comment, Shift-click another to cover a range
                   </span>
                   <Tooltip label="Mark viewed (V)">
@@ -1034,7 +1034,7 @@ export function Review({ threadId }: { threadId: string }) {
           {(comments.length > 0 || note) && (
             <div className="elevated mx-4 mb-4 flex flex-col gap-2 p-2 rc-in">
               <div className="flex items-center gap-2 px-1 text-callout">
-                <ChevronRight size={12} className="text-fg-faint" />
+                <ChevronRight size={12} className="text-fg-muted" />
                 <b>
                   {comments.length} comment{comments.length === 1 ? "" : "s"}
                 </b>

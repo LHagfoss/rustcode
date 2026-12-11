@@ -263,7 +263,7 @@ export function BrowserPreviewPanel() {
             aria-label="Preview URL"
             spellCheck={false}
             enterKeyHint="go"
-            className="h-7 min-w-0 flex-1 rounded-md bg-fill-subtle px-2 font-mono text-caption text-fg placeholder:text-fg-faint hover:bg-fill focus:bg-fill"
+            className="h-7 min-w-0 flex-1 rounded-lg bg-fill-subtle px-2 font-mono text-caption text-fg placeholder:text-fg-muted hover:bg-fill focus:bg-fill"
           />
           {docked && (
             <Tooltip label={wide ? "Back to the panel's width" : "Widen the preview over the chat"}>
@@ -343,8 +343,10 @@ export function BrowserPreviewPanel() {
           />
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-lg bg-fill-subtle p-4 text-center">
-          <Globe size={18} className="text-fg-muted" />
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-xl bg-surface p-6 text-center">
+          <span className="flex size-12 items-center justify-center rounded-xl bg-surface-2 text-fg-muted">
+            <Globe size={24} />
+          </span>
           <div className="max-w-xs space-y-1">
             <p className="font-medium text-callout text-fg">Browser preview</p>
             <p className="text-caption text-fg-muted">

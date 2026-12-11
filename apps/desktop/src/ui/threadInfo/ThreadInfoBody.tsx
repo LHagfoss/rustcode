@@ -57,16 +57,9 @@ function StatGrid({ stats, quiet }: { stats: readonly Stat[]; quiet?: boolean })
               )}
             >
               {value}
-              {unit && (
-                <span className={quiet ? "text-fg-faint" : "text-caption font-normal text-fg-muted"}>
-                  {" "}
-                  {unit}
-                </span>
-              )}
+              {unit && <span className="text-caption font-normal text-fg-muted"> {unit}</span>}
             </dd>
-            <dt className={cx("truncate text-caption", quiet ? "text-fg-faint" : "text-fg-muted")}>
-              {label}
-            </dt>
+            <dt className="truncate text-caption text-fg-muted">{label}</dt>
           </div>
         </Tooltip>
       ))}
@@ -180,10 +173,10 @@ function SubScreenLinks({
             <Icon size={14} className="shrink-0 text-fg-muted" />
             <span className="shrink-0">{row.label}</span>
             {row.count !== undefined && (
-              <span className="shrink-0 text-caption text-fg-faint tabular">{row.count}</span>
+              <span className="shrink-0 text-caption text-fg-muted tabular">{row.count}</span>
             )}
             <span className="flex min-w-0 flex-1 justify-end text-caption text-fg-muted">{glance(row)}</span>
-            <ChevronRight size={14} className="shrink-0 text-fg-faint" />
+            <ChevronRight size={14} className="shrink-0 text-fg-muted" />
           </button>
         );
       })}
@@ -300,11 +293,11 @@ function ChangesSection({ info, folded, onToggle, onBack }: SectionProps) {
               onClick={openDiff}
               className="flex min-h-7 w-full items-center gap-2 rounded-md px-2 text-left text-callout hover:bg-fill-subtle"
             >
-              <span className="w-3 shrink-0 font-mono text-caption text-fg-faint">
+              <span className="w-3 shrink-0 font-mono text-caption text-fg-muted">
                 {file.status.slice(0, 1).toUpperCase()}
               </span>
               <span className="min-w-0 truncate text-fg">{name}</span>
-              <span className="min-w-0 flex-1 truncate text-caption text-fg-faint">{parts.join("/")}</span>
+              <span className="min-w-0 flex-1 truncate text-caption text-fg-muted">{parts.join("/")}</span>
               <DiffCount added={file.added} removed={file.removed} />
             </button>
           </Tooltip>
@@ -388,7 +381,7 @@ function ActivitySection({ info, folded, onToggle }: SectionProps) {
                 {fmt.tokens(ctx.used)} of {fmt.tokens(ctx.size)}
               </span>
               {compactAt && (
-                <span className="text-caption text-fg-faint tabular">
+                <span className="text-caption text-fg-muted tabular">
                   Compacts at {fmt.tokens(compactAt)}
                 </span>
               )}

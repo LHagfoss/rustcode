@@ -688,7 +688,7 @@ export function LoopDialog({
                     <Section title="Task">
                       {!isEditing && !duplicate && (
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="mr-0.5 text-caption text-fg-faint">Templates</span>
+                          <span className="mr-0.5 text-caption text-fg-muted">Templates</span>
                           {TEMPLATES.filter((template) => !(isHubDispatch && template.director)).map(
                             (template) => (
                               <Pill
@@ -736,7 +736,7 @@ export function LoopDialog({
                                 Machines settings
                               </Pill>
                             </div>
-                            <p className="text-caption text-fg-faint">{machineHint(hub)}</p>
+                            <p className="text-caption text-fg-muted">{machineHint(hub)}</p>
                           </>
                         )}
                       </Field>
@@ -829,7 +829,7 @@ export function LoopDialog({
                             aria-label="Prompt"
                             rows={3}
                             {...noTextHelpers}
-                            className="max-h-56 min-h-18 resize-y rounded-lg bg-fill-subtle px-3 py-2 text-callout text-fg placeholder:text-fg-faint hover:bg-fill focus:bg-fill"
+                            className="max-h-56 min-h-18 resize-y rounded-lg bg-fill-subtle px-3 py-2 text-callout text-fg placeholder:text-fg-muted hover:bg-fill focus:bg-fill"
                           />
                         </Field>
                       )}
@@ -843,7 +843,7 @@ export function LoopDialog({
                           >
                             {scriptOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                             Pre-check script
-                            <span className="text-fg-faint">
+                            <span className="text-fg-muted">
                               {draft.script?.trim()
                                 ? "· on"
                                 : "· start the agent only when it prints something"}
@@ -858,7 +858,7 @@ export function LoopDialog({
                                 aria-label="Script"
                                 rows={2}
                                 {...noTextHelpers}
-                                className="max-h-40 min-h-12 resize-y rounded-lg bg-fill-subtle px-3 py-2 font-mono text-caption text-fg placeholder:text-fg-faint hover:bg-fill focus:bg-fill"
+                                className="max-h-40 min-h-12 resize-y rounded-lg bg-fill-subtle px-3 py-2 font-mono text-caption text-fg placeholder:text-fg-muted hover:bg-fill focus:bg-fill"
                               />
                               <div className="flex items-start justify-between gap-3">
                                 <p className="text-caption text-fg-muted">
