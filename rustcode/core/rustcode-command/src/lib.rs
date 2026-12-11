@@ -1185,3 +1185,28 @@ pub fn hidden_command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Com
     hide_console_window(&mut command);
     command
 }
+
+/// Let a background process outlive whoever started it: its own session on
+/// Unix, so the terminal's hangup does not reach it; on Windows its own
+/// process group, so the console's Ctrl+C does not, and no console window.
+pub fn detach_command(command: &mut std::process::Command) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt as _;
+        // SAFETY: setsid is async-signal-safe and the callback accesses no shared state.
+        unsafe {
+            command.pre_exec(|| {
+                if libc::setsid() == -1 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        const WINDOWS_DETACH_FLAGS: u32 = 0x0000_0200 | 0x0800_0000;
+        command.creation_flags(WINDOWS_DETACH_FLAGS);
+    }
+}

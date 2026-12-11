@@ -551,3 +551,30 @@ mod tests {
         assert!(unsupported(Op::Windows).unwrap_err().contains("for now"));
     }
 }
+
+/// Resolve RustCode's configuration directory for worker runtime files
+/// (such as the hosted socket and saved macOS cursor position).
+#[cfg_attr(not(any(unix, target_os = "macos")), allow(dead_code))]
+pub(crate) fn config_dir() -> Option<std::path::PathBuf> {
+    if let Ok(override_dir) = std::env::var("RUSTCODE_CONFIG_DIR")
+        && !override_dir.trim().is_empty()
+    {
+        let dir = std::path::PathBuf::from(override_dir);
+        let _ = std::fs::create_dir_all(&dir);
+        return Some(dir);
+    }
+    #[cfg(windows)]
+    let config_root = std::env::var_os("APPDATA")
+        .or_else(|| std::env::var_os("LOCALAPPDATA"))
+        .map(std::path::PathBuf::from)?;
+    #[cfg(not(windows))]
+    let config_root = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|path| !path.is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join(".config"))
+        })?;
+    let dir = config_root.join("rustcode");
+    let _ = std::fs::create_dir_all(&dir);
+    Some(dir)
+}

@@ -221,24 +221,7 @@ pub(crate) fn tokio_command(program: impl AsRef<std::ffi::OsStr>) -> tokio::proc
 /// Unix, so the terminal's hangup does not reach it; on Windows its own
 /// process group, so the console's Ctrl+C does not, and no console window.
 pub(crate) fn detach(command: &mut std::process::Command) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt as _;
-        // SAFETY: setsid is async-signal-safe and the callback accesses no shared state.
-        unsafe {
-            command.pre_exec(|| {
-                if libc::setsid() == -1 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt as _;
-        command.creation_flags(WINDOWS_DETACH_FLAGS);
-    }
+    rustcode_command::detach_command(command);
 }
 
 /// Windows creation flags of a background process: its own process group,

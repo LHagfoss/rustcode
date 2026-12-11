@@ -4,7 +4,7 @@
 //! application to the pid a window carries.
 
 use super::x11::{Rect, Window};
-use crate::computer_worker::MAX_ELEMENTS;
+use crate::MAX_ELEMENTS;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::sync::OnceLock;
@@ -488,14 +488,7 @@ pub fn snapshot(
         let quiet = QUIET.contains(&role.as_str()) && label.is_none() && value.is_none();
         let child_depth = if quiet { depth } else { depth + 1 };
         let title = role_title(&role);
-        if !quiet
-            && crate::computer_worker::matches_query(
-                query,
-                &title,
-                label.as_deref(),
-                value.as_deref(),
-            )
-        {
+        if !quiet && crate::matches_query(query, &title, label.as_deref(), value.as_deref()) {
             let mut line = format!("{}[e{}] {}", "  ".repeat(depth), refs.len() + 1, title);
             if let Some(label) = &label {
                 line.push_str(&format!(" \"{label}\""));

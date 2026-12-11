@@ -16,6 +16,7 @@ rustcode/
 │   ├── rustcode-tool-protocol/ tool-call protocol envelopes
 │   ├── rustcode-tools/        filesystem tool implementations
 │   ├── rustcode-command/      cross-platform command execution
+│   ├── rustcode-computer/     OS desktop control worker (capture, input, accessibility)
 │   ├── rustcode-lifecycle/    turn lifecycle and stop-state types
 │   ├── rustcode-tasks/        background task state and event delivery
 │   └── rustcode-loop-detect/  semantic loop and progress guards
@@ -55,6 +56,7 @@ remote-only mobile decision.
 | `rustcode-tool-protocol` | Tool-call protocol parsing and envelopes |
 | `rustcode-tools` | Filesystem-oriented tool implementations |
 | `rustcode-command` | Cross-platform command execution and bounded output |
+| `rustcode-computer` | OS desktop control worker (window capture, input, accessibility) |
 | `rustcode-lifecycle` | Turn lifecycle and stop-state types |
 | `rustcode-tasks` | Session-aware background task state and event delivery |
 | `rustcode-loop-detect` | Semantic loop, failure, progress, and reasoning guards |

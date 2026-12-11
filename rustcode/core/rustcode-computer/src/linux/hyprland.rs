@@ -304,7 +304,7 @@ pub fn focus(id: u32) -> Result<bool, String> {
             &format!("hl.dsp.focus({{ window = \"address:{address}\" }})"),
             &format!("focuswindow address:{address}"),
         )?;
-        let in_front = crate::computer_worker::wait_until(
+        let in_front = crate::wait_until(
             Duration::from_millis(600),
             Duration::from_millis(20),
             active,

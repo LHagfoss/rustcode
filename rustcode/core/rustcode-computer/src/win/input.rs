@@ -5,7 +5,7 @@
 //! the system's own input stream.
 
 use super::keys::{self, Combo};
-use crate::computer_worker::drag;
+use crate::drag;
 use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, HWND, LPARAM, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
@@ -48,7 +48,7 @@ pub fn bring_to_front(hwnd: HWND) -> Result<(), String> {
         if attached {
             let _ = AttachThreadInput(own_thread, front_thread, false);
         }
-        let in_front = crate::computer_worker::wait_until(FRONT_LIMIT, FRONT_POLL, || {
+        let in_front = crate::wait_until(FRONT_LIMIT, FRONT_POLL, || {
             GetAncestor(GetForegroundWindow(), GA_ROOT) == hwnd
         });
         if in_front {
