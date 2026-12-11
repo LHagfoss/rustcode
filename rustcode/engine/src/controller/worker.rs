@@ -45,7 +45,7 @@ async fn controller_worker(
     let mut active: Option<ActiveSession> = None;
     let mut generation = 0;
     let mut auto_approve = true;
-    let client = reqwest::Client::new();
+    let client = crate::http_client::shared_http_client().clone();
     let (provider_auth_sender, mut provider_auth_receiver) = mpsc::unbounded_channel::<(
         u64,
         String,

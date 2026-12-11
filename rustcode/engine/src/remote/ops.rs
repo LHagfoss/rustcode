@@ -136,7 +136,8 @@ pub async fn apply_session_mutation(
         }
         RemoteOperation::ExecuteCommand { command } => {
             ensure_session(state, registration).await?;
-            if let Some(result) = execute_io_command(state, &reqwest::Client::new(), command).await
+            if let Some(result) =
+                execute_io_command(state, crate::http_client::shared_http_client(), command).await
             {
                 return result.map(SessionMutation::done);
             }

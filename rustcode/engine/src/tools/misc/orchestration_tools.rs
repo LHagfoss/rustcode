@@ -936,11 +936,7 @@ fn manage_pull_links(args: &Value) -> Result<String, String> {
         .filter(|cwd| cwd.is_dir())
         .or_else(|| std::env::current_dir().ok())
         .ok_or("there is no folder to read the pull request in")?;
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|error| format!("failed to create async runtime: {error}"))?;
-    runtime.block_on(crate::pull::watch::answer(args, &session_id, &cwd))
+    crate::shared_runtime::block_on_shared(crate::pull::watch::answer(args, &session_id, &cwd))
 }
 
 /// Tokens and the cost a harness reported, from the local data store

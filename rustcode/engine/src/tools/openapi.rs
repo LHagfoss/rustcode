@@ -169,8 +169,8 @@ async fn openapi_call_async(args: &Value) -> Result<String, String> {
         .map(str::trim)
         .filter(|q| !q.is_empty());
 
-    let client = reqwest::Client::new();
-    let spec = fetch_spec(&client, spec_url).await?;
+    let client = crate::http_client::shared_http_client();
+    let spec = fetch_spec(client, spec_url).await?;
     validate_against_spec(&spec, &method, path)?;
 
     let mut url = format!("{}{}", spec_base_url(&spec, spec_url), path);
@@ -181,15 +181,11 @@ async fn openapi_call_async(args: &Value) -> Result<String, String> {
         url.push('?');
         url.push_str(query.trim_start_matches('?'));
     }
-    perform_call(&client, &method, &url, args.get("body")).await
+    perform_call(client, &method, &url, args.get("body")).await
 }
 
 pub fn openapi_call(args: &Value) -> Result<String, String> {
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|e| format!("failed to create async runtime: {e}"))?;
-    runtime.block_on(openapi_call_async(args))
+    crate::shared_runtime::block_on_shared(openapi_call_async(args))
 }
 
 #[cfg(test)]
