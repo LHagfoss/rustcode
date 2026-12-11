@@ -296,11 +296,26 @@ function IssueView({ issue, host, onStart }: { issue: GitHubIssue; host: string;
       <h2 className="selectable font-semibold text-title3">
         {issue.title} <span className="font-normal text-fg-muted">#{issue.number}</span>
       </h2>
-      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-fg-muted">
+      <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-fg-muted">
         <span className={STATE_TONE[issue.state]}>{STATE_LABEL[issue.state]}</span>
-        {issue.author && <span>{issue.author}</span>}
-        {issue.updatedAt !== undefined && <span>{relativeAge(issue.updatedAt)}</span>}
-        {issue.assignees.length > 0 && <span>Assigned: {issue.assignees.join(", ")}</span>}
+        {issue.author && (
+          <>
+            <span aria-hidden>·</span>
+            <span>{issue.author}</span>
+          </>
+        )}
+        {issue.updatedAt !== undefined && (
+          <>
+            <span aria-hidden>·</span>
+            <span>{relativeAge(issue.updatedAt)}</span>
+          </>
+        )}
+        {issue.assignees.length > 0 && (
+          <>
+            <span aria-hidden>·</span>
+            <span>Assigned: {issue.assignees.join(", ")}</span>
+          </>
+        )}
       </div>
       {issue.labels.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1">
@@ -332,7 +347,7 @@ function IssueView({ issue, host, onStart }: { issue: GitHubIssue; host: string;
         </Callout>
       )}
       {issue.body.trim() ? (
-        <div className="mt-3 rounded-lg bg-fill-subtle p-3">
+        <div className="mt-3 rounded-xl bg-fill-subtle px-4 py-3">
           <Markdown text={issue.body} className="text-callout" />
         </div>
       ) : (
@@ -547,7 +562,7 @@ export function IssuesPanel() {
                     <span className="flex w-full items-center gap-1.5">
                       <CircleDot size={12} className={cx("shrink-0", STATE_TONE[issue.state])} />
                       <span className="min-w-0 flex-1 truncate font-medium text-body">{issue.title}</span>
-                      <span className="shrink-0 text-caption text-fg-faint tabular">#{issue.number}</span>
+                      <span className="shrink-0 text-caption text-fg-muted tabular">#{issue.number}</span>
                     </span>
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-fg-muted">
                       <span className="truncate">
@@ -573,7 +588,7 @@ export function IssuesPanel() {
               );
             })}
             {hasMore && (
-              <p className="px-2 py-2 text-caption text-fg-faint">Showing the latest {ISSUE_LIMIT} issues.</p>
+              <p className="px-2 py-2 text-caption text-fg-muted">Showing the latest {ISSUE_LIMIT} issues.</p>
             )}
           </div>
 

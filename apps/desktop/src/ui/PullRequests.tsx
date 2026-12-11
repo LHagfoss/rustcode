@@ -235,8 +235,8 @@ function FeedbackCard({
 }) {
   const where = feedbackLocation(item);
   return (
-    <div className="group rounded-md bg-fill-subtle p-2">
-      <div className="mb-1 flex items-center gap-2 text-caption text-fg-muted">
+    <div className="group rounded-xl bg-fill-subtle px-3 py-2">
+      <div className="mb-1.5 flex items-center gap-2 text-caption text-fg-muted">
         <input
           type="checkbox"
           className="shrink-0 accent-[var(--rc-accent)]"
@@ -425,7 +425,7 @@ function ChecksSection({ runs }: { runs: PullDetail["checkRuns"] }) {
         <ChevronRight size={12} className={cx("transition-transform", open && "rotate-90")} />
         {checksHeadline(runs)}
         {!open && rest.length > 0 && attention.length > 0 && (
-          <span className="font-normal text-fg-faint">· {rest.length} passed</span>
+          <span className="font-normal text-fg-muted">· {rest.length} passed</span>
         )}
       </button>
       {shown.map((c, i) => (
@@ -435,7 +435,7 @@ function ChecksSection({ runs }: { runs: PullDetail["checkRuns"] }) {
           ) : c.status === "failed" ? (
             <CircleX size={12} className="shrink-0 text-danger" />
           ) : (
-            <CircleDashed size={12} className="shrink-0 text-fg-faint" />
+            <CircleDashed size={12} className="shrink-0 text-fg-muted" />
           )}
           {c.url ? (
             <button
@@ -450,7 +450,7 @@ function ChecksSection({ runs }: { runs: PullDetail["checkRuns"] }) {
           )}
           {advisoryCheck(c.name) && (
             <Tooltip label="Advisory: a merge does not wait for this check">
-              <span className="shrink-0 text-caption text-fg-faint">advisory</span>
+              <span className="shrink-0 text-caption text-fg-muted">advisory</span>
             </Tooltip>
           )}
         </div>
@@ -483,8 +483,9 @@ function PullView({ cwd, host, number }: { cwd: string; host: string; number: nu
           <h2 className="selectable font-semibold text-title3">
             {summary.title} <span className="font-normal text-fg-muted">#{summary.number}</span>
           </h2>
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-caption">
+          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-fg-muted">
             <span className={STATE_TONE[pullState(summary)]}>{STATE_LABEL[pullState(summary)]}</span>
+            <span aria-hidden>·</span>
             <Tooltip label={`${summary.author} wants to merge ${summary.headRef} into ${summary.baseRef}`}>
               <span className="text-fg-muted">
                 {count(summary.changedFiles, "file")}{" "}
@@ -591,7 +592,7 @@ function PullView({ cwd, host, number }: { cwd: string; host: string; number: nu
       {tab === "details" && detail && (
         <>
           {detail.body && (
-            <div className="mt-3 rounded-lg bg-fill-subtle p-3">
+            <div className="mt-3 rounded-xl bg-fill-subtle px-4 py-3">
               <Markdown text={detail.body} className="text-callout" />
             </div>
           )}
