@@ -238,8 +238,8 @@ harnesses"). A thread whose turns ran on two models counts its pull request
 for each.
 
 Cost is only what the harness reported. Codex reports none, so its
-`cost_per_merged_pr` is blank; RustCode ships no prices and never writes an
-estimate into `cost_usd`.
+`cost_per_merged_pr` is blank; RustCode never writes an estimate into
+`cost_usd`.
 
 To compare harnesses anyway, opt in to an estimate with a price file you
 keep (#3934): `rc usage --pull-requests --prices prices.toml`. The
@@ -711,9 +711,28 @@ rc data schema
 rc data stats            # rows and bytes per table
 ```
 
-`rc usage` reports tokens and the cost the harness reported in USD — a
-blank cost means the harness reported none, and RustCode does not price
-requests itself. The answer counts missing data per column:
+`rc usage` reports tokens and a cost for every turn, in USD. `cost_usd` (in
+`--json`) is only what a harness reported. `best_cost_usd`, which the table
+shows, adds what RustCode worked out for the other turns, and is the sum of
+whichever of these parts a row has:
+
+- `reported_cost_usd`: the harness's own number.
+- `rebuilt_cost_usd`: the difference between two session totals, for Claude
+  Code turns from before RustCode counted each turn on its own.
+- `estimated_cost_usd`: the turn's tokens at API list prices. It also replaces
+  a reported `$0` on a Claude Code turn that answered: its cost meter restarts
+  with its process.
+- `rough_cost_usd`: what similar turns cost, for a turn with no usable token
+  counts, or list prices where a harness does not say if its input holds the
+  cached part.
+
+`turns_without_best_cost` counts the turns none of these could answer for.
+`≈` marks a cost with any part that is not reported, and the table's
+`fresh input` column is `uncached_input_tokens`: input without the cached part
+Codex and `rustcode` count in it. These figures are worked out on each read
+(`rustcode/engine/src/data_store/estimates.rs`,
+[ADR 0016](adr/0016-usage-estimates.md)); the store and `rc data query` keep
+the raw values. The answer counts missing data per column:
 `turns_without_input_tokens`, `turns_without_output_tokens`,
 `turns_without_cached_tokens`, `turns_without_cache_write_tokens`,
 `turns_without_any_tokens` (any of the four missing), and
@@ -731,7 +750,7 @@ for an agent in a thread, forwarded through the app like `list_sessions`:
 
 | Tool | Args | Answer |
 | --- | --- | --- |
-| `thread_usage` | `{ since?, group_by?, project?, sections? }` — `group_by` is `harness` (default), `model`, `day`, `project`, `thread`, `account` or `machine`; `since` is `YYYY-MM-DD` or `YYYY-MM`; `project` is an absolute path; `sections` names `timing`, `failures`, `delivery` and/or `tokens` (below) | `{ group_by, since, project, scope, rows, totals, truncated, note }`, each row with input, output, cached and cache-write tokens, `cost_usd`, `turns`, `turns_without_tokens`, `turns_without_any_tokens`, `turns_without_input_tokens`, `turns_without_output_tokens`, `turns_without_cached_tokens`, `turns_without_cache_write_tokens`, and `turns_without_cost`; a group that reported nothing keeps `NULL`, never a `0`, and a thread row also carries its `model` and `model_harness` (only when every turn ran the same harness and model, else `NULL`), `parent_id` and `parent_title` |
+| `thread_usage` | `{ since?, group_by?, project?, sections? }` — `group_by` is `harness` (default), `model`, `day`, `project`, `thread`, `account` or `machine`; `since` is `YYYY-MM-DD` or `YYYY-MM`; `project` is an absolute path; `sections` names `timing`, `failures`, `delivery` and/or `tokens` (below) | `{ group_by, since, project, scope, rows, totals, truncated, note }`, each row with input, output, cached and cache-write tokens, `cost_usd` (reported only), `best_cost_usd` and its parts (above), `uncached_input_tokens`, `turns_without_best_cost`, `turns`, `turns_without_tokens`, `turns_without_any_tokens`, `turns_without_input_tokens`, `turns_without_output_tokens`, `turns_without_cached_tokens`, `turns_without_cache_write_tokens`, and `turns_without_cost`; a group that reported nothing keeps `NULL`, never a `0`, and a thread row also carries its `model` and `model_harness` (only when every turn ran the same harness and model, else `NULL`), `parent_id` and `parent_title` |
 | `query_data` | `{ sql, limit? }`, one read-only statement, at most 1000 rows | `{ columns, rows, truncated }` through the guards above; its description lists the tables and their key columns, including `thread_links`, `provider_requests`, `harness_rpc_messages` and `operational_events`, so an agent needs no extra call |
 | `read_activity` | `{ session_id, after?, limit?, order? }` — `limit` 1..200 (default 50); `order` is `oldest` (default) or `newest`; pass `next` as `after` with the same order | `{ session_id, items, next, has_more, last_provider_error }`, one merged time-ordered list: `{ source: "event", at, type, fields }`, `{ source: "provider_request", at, provider, model, status_code, latency_ms, error_kind, input_tokens, output_tokens, cached_tokens, attempt }` and `{ source: "rpc_message", at, direction, kind, method, latency_ms, byte_size }`. Items are ordered by `(at, source, row id)`; `next` encodes the last one, so pages join with no gap and no repeat. Payload columns (`request_payload_json`, `response_summary_json`, `payload_json`) are never selected |
 
@@ -780,8 +799,8 @@ an average over both means nothing.
   table, and an adapter the table does not name is unverified on every field,
   so its uncached input is `unknown` rather than a guess. Three costs sit
   apart and are never merged: `cost_usd` is what a harness reported,
-  `estimated_api_equivalent_usd` is `prices.toml`'s rates applied to the
-  normalized counters (`"unknown"` with `unpriced_models` when the file does
+  `estimated_api_equivalent_usd` is `prices.toml`'s rates (the shipped list
+  prices when there is no such file) applied to the normalized counters (`"unknown"` with `unpriced_models` when the file does
   not price a model, or `unpriced_no_counters` when the counters are missing),
   and `billed_usd` is `"unknown"` because the store records no charge.
   `pricing` says where the rates came from and when they were read.

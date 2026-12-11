@@ -106,6 +106,20 @@ describe("the rows of the period before", () => {
     expect(before).toMatchObject({ input: undefined, output: 20, cached: undefined, cost: 1, turns: 2 });
   });
 
+  test("the engine's cost is split between the periods like every other figure", () => {
+    const [before] = previousRows(
+      [row({ turns: 3, bestCost: 5, reportedCost: 3, estimatedCost: 2, turnsWithoutBestCost: 1, fresh: 90 })],
+      [row({ turns: 1, bestCost: 1, reportedCost: 1, turnsWithoutBestCost: 0, fresh: 40 })],
+    );
+    expect(before).toMatchObject({
+      bestCost: 4,
+      reportedCost: 2,
+      estimatedCost: 2,
+      turnsWithoutBestCost: 1,
+      fresh: 50,
+    });
+  });
+
   test("sumRows adds the counts only a row reported", () => {
     const totals = sumRows([
       row({ input: 100, output: 10, turns: 1 }),
@@ -127,6 +141,22 @@ describe("a day at a time", () => {
       { day: "2026-11-08", turns: 2, tokens: 110, cost: undefined },
       { day: "2026-11-09", turns: 0, tokens: undefined, cost: undefined },
       { day: "2026-11-10", turns: 1, tokens: 50, cost: 0.5 },
+    ]);
+  });
+
+  test("a day's cost holds its estimates, and its tokens leave the cached ones out", () => {
+    const worked = row({
+      day: "2026-11-09",
+      input: 1_000,
+      fresh: 100,
+      output: 10,
+      turns: 2,
+      cost: 1,
+      bestCost: 3,
+      turnsWithoutBestCost: 0,
+    });
+    expect(dailySeries([worked], ["2026-11-09"])).toEqual([
+      { day: "2026-11-09", turns: 2, tokens: 110, cost: 3 },
     ]);
   });
 

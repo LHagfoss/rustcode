@@ -161,7 +161,7 @@ fn usage_groups_totals_and_scopes_by_project() {
     assert_eq!(codex["turns_without_output_tokens"], 0);
     // Cache columns are NULL on both codex turns; no count is invented.
     assert_eq!(codex["turns_without_cached_tokens"], 2);
-    assert_eq!(codex["turns_without_cache_write_tokens"], 2);
+    assert_eq!(codex["turns_without_cache_write_tokens"], 0);
     assert_eq!(codex["turns_without_any_tokens"], 2);
     // No turn in this store reported a cost, so both of codex's are missing one.
     assert_eq!(codex["turns_without_cost"], 2);
@@ -198,7 +198,7 @@ fn usage_groups_totals_and_scopes_by_project() {
     assert_eq!(by_harness["totals"]["turns_without_cached_tokens"], 3.0);
     assert_eq!(
         by_harness["totals"]["turns_without_cache_write_tokens"],
-        3.0
+        1.0
     );
     assert_eq!(by_harness["totals"]["turns_without_cost"], 3.0);
     assert!(
@@ -360,7 +360,10 @@ fn usage_counts_each_missing_token_column() {
     assert_eq!(row["turns_without_input_tokens"], 2);
     assert_eq!(row["turns_without_output_tokens"], 2);
     assert_eq!(row["turns_without_cached_tokens"], 3);
-    assert_eq!(row["turns_without_cache_write_tokens"], 2);
+    assert_eq!(
+        row["turns_without_cache_write_tokens"], 0,
+        "codex has no such counter"
+    );
     assert_eq!(answer["totals"]["input_tokens"], 15.0);
     assert_eq!(answer["totals"]["output_tokens"], 6.0);
     assert_eq!(answer["totals"]["cached_tokens"], 3.0);
@@ -4039,20 +4042,25 @@ fn a_model_the_price_file_does_not_name_stays_unpriced() {
 }
 
 #[test]
-fn no_price_file_prices_nothing_and_says_where_one_goes() {
+fn without_a_price_file_the_shipped_list_prices_stand_in() {
     let dir = tempfile::tempdir().unwrap();
     let path = usage_norm_store(dir.path());
     let tokens = &sections(&path, &["tokens"])["tokens"];
-    assert_eq!(
-        tokens["rows"][0]["estimated_api_equivalent_usd"],
-        json!("unknown")
-    );
-    assert_eq!(tokens["pricing"]["kind"], json!("unknown"));
+    let claude = tokens["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["harness"] == json!("claude-code"))
+        .unwrap();
     assert!(
-        tokens["pricing"]["reason"]
+        claude["estimated_api_equivalent_usd"].is_number(),
+        "{claude}"
+    );
+    assert!(
+        tokens["pricing"]["source"]
             .as_str()
             .unwrap()
-            .contains("prices.toml")
+            .contains("shipped with RustCode")
     );
 }
 

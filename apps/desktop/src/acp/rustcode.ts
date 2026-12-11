@@ -658,6 +658,16 @@ export interface UsageCounts {
 export interface UsageTotals extends UsageCounts {
   /** The USD a harness reported. Never a price RustCode computed. */
   cost?: number;
+  /** Input tokens read fresh: `input` without the cached part some harnesses count in it. */
+  fresh?: number;
+  /** Every turn's cost, reported or worked out, and its parts by where they came from. */
+  bestCost?: number;
+  reportedCost?: number;
+  rebuiltCost?: number;
+  estimatedCost?: number;
+  roughCost?: number;
+  /** Turns with no cost at all. Absent from an engine that does not work costs out. */
+  turnsWithoutBestCost?: number;
   turns: number;
   /** Turns with neither input nor output reported (the older, narrower count). */
   turnsWithoutTokens: number;
@@ -730,6 +740,13 @@ function parseTotals(o: { [key: string]: Json } | undefined): UsageTotals {
   return {
     ...parseCounts(o),
     cost: num(o?.cost_usd),
+    fresh: num(o?.uncached_input_tokens),
+    bestCost: num(o?.best_cost_usd),
+    reportedCost: num(o?.reported_cost_usd),
+    rebuiltCost: num(o?.rebuilt_cost_usd),
+    estimatedCost: num(o?.estimated_cost_usd),
+    roughCost: num(o?.rough_cost_usd),
+    turnsWithoutBestCost: num(o?.turns_without_best_cost),
     turns: num(o?.turns) ?? 0,
     turnsWithoutTokens: num(o?.turns_without_tokens) ?? 0,
     turnsWithoutAnyTokens: num(o?.turns_without_any_tokens) ?? 0,

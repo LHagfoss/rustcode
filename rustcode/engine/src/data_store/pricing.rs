@@ -1,5 +1,6 @@
-//! A price catalog RustCode never invents: a file names its source, its date
-//! and the rates, and nothing is priced without one (issue 4855).
+//! Price catalogs: each names its source, its date and its rates (issue 4855).
+//! RustCode ships one of public list prices ([`shipped`]), and a file of the
+//! user's own stands in front of it.
 //!
 //! The file is `prices.toml` in the configuration directory, beside
 //! `index.sqlite`. A model may give one flat set of rates or several
@@ -42,6 +43,7 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::LazyLock;
 
 use serde::Deserialize;
 
@@ -49,11 +51,20 @@ use serde::Deserialize;
 /// directory: `prices.toml`.
 pub const FILE_NAME: &str = "prices.toml";
 
-/// The catalog that sits beside `store`, or `None` when there is no file:
-/// RustCode ships no prices, so an install without one prices nothing.
+/// The user's catalog beside `store`, or `None` when there is no file.
 pub fn load_beside(store: &Path) -> Option<Catalog> {
     let path = store.parent()?.join(FILE_NAME);
     path.is_file().then(|| Catalog::load(&path).ok()).flatten()
+}
+
+/// The public list prices RustCode ships. `apps/desktop/src/state/pricing.ts`
+/// holds the same ones for a connected machine whose engine is older; its test
+/// reads this file.
+pub fn shipped() -> &'static Catalog {
+    static SHIPPED: LazyLock<Catalog> = LazyLock::new(|| {
+        Catalog::parse(include_str!("prices.toml")).expect("the shipped prices parse")
+    });
+    &SHIPPED
 }
 
 /// A loaded catalog.
@@ -133,7 +144,7 @@ impl Counters {
     }
 }
 
-/// Why a turn could not be priced. A turn is never priced from a guess.
+/// Why a turn could not be priced.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unpriced {
     /// The catalog does not name this model, or names it only for other days.
@@ -201,6 +212,40 @@ impl Catalog {
         Some(rates)
     }
 
+    /// [`Self::estimate`], at the price of the closest version of the same
+    /// model tier when the catalog does not name this one.
+    pub fn estimate_closest(&self, model: &str, day: &str, counters: Counters) -> Option<f64> {
+        match self.estimate(model, day, counters) {
+            Ok(usd) => Some(usd),
+            Err(Unpriced::NoCounters) => None,
+            Err(Unpriced::NoRate) => self.estimate(self.closest(model)?, day, counters).ok(),
+        }
+    }
+
+    /// The model of the same tier whose version is the newest at or below
+    /// `model`'s, else the oldest above it: `gpt-6.2-sol` is priced as
+    /// `gpt-6.1-sol` until it has a price of its own.
+    fn closest(&self, model: &str) -> Option<&str> {
+        let wanted = Tiered::of(model)?;
+        let version = wanted.version.unwrap_or(f64::INFINITY);
+        let mut below: Option<(f64, &str)> = None;
+        let mut above: Option<(f64, &str)> = None;
+        for id in self.models.keys() {
+            let Some(listed) = Tiered::of(id).filter(|listed| listed.tier == wanted.tier) else {
+                continue;
+            };
+            let at = listed.version.unwrap_or(0.0);
+            if at <= version {
+                if below.is_none_or(|(best, _)| at >= best) {
+                    below = Some((at, id.as_str()));
+                }
+            } else if above.is_none_or(|(best, _)| at < best) {
+                above = Some((at, id.as_str()));
+            }
+        }
+        below.or(above).map(|(_, id)| id)
+    }
+
     /// The estimated API-equivalent USD for one turn, or why it has none.
     pub fn estimate(&self, model: &str, day: &str, counters: Counters) -> Result<f64, Unpriced> {
         if counters.output.is_none() && counters.uncached_input.is_none() {
@@ -216,6 +261,61 @@ impl Catalog {
                 + counters.cache_write.unwrap_or(0) as f64 * per_million(rates.cache_write)
                 + counters.output.unwrap_or(0) as f64 * per_million(rates.output),
         )
+    }
+}
+
+/// A model id as its tier (`gpt-sol`, `claude-opus`) and its version.
+#[derive(Debug, PartialEq)]
+struct Tiered {
+    tier: String,
+    version: Option<f64>,
+}
+
+impl Tiered {
+    fn of(model: &str) -> Option<Self> {
+        let name = model.rsplit('/').next()?.to_lowercase().replace(' ', "-");
+        let mut parts: Vec<&str> = name.split('-').collect();
+        if parts.first() == Some(&"claude") {
+            parts.remove(0);
+        }
+        let family = *parts.first()?;
+        let rest = &parts[1..];
+        let number = |part: &str| {
+            part.starts_with(|first: char| first.is_ascii_digit())
+                .then(|| part.parse::<f64>().ok())
+                .flatten()
+        };
+        match family {
+            "opus" | "sonnet" | "haiku" | "fable" => {
+                let major = rest.first().copied().unwrap_or_default();
+                let version = match rest.get(1) {
+                    Some(minor) if minor.len() <= 2 && number(minor).is_some() => {
+                        number(&format!("{major}.{minor}"))
+                    }
+                    _ => number(major),
+                };
+                Some(Self {
+                    tier: format!("claude-{family}"),
+                    version,
+                })
+            }
+            "gpt" | "gemini" => Some(Self {
+                tier: format!("{family}-{}", rest.get(1..)?.join("-")),
+                version: Some(number(rest.first()?)?),
+            }),
+            "deepseek" => {
+                let (version, tier) = match rest {
+                    [tier] => (None, tier),
+                    [version, tier] => (number(version.strip_prefix('v')?), tier),
+                    _ => return None,
+                };
+                Some(Self {
+                    tier: format!("deepseek-{tier}"),
+                    version,
+                })
+            }
+            _ => None,
+        }
     }
 }
 
@@ -348,7 +448,7 @@ pub fn describe(catalog: &Catalog) -> serde_json::Value {
         "source": catalog.source,
         "as_of": catalog.as_of,
         "models": catalog.models.len(),
-        "kind": "API-equivalent estimate from a file this install supplied; never a charge and never merged with what a harness reported",
+        "kind": "API-equivalent estimate at the rates of the source above; never a charge and never merged with what a harness reported",
     })
 }
 
@@ -391,6 +491,24 @@ opus = "claude-opus-5.5"
             cache_write: None,
             output: Some(output),
         }
+    }
+
+    #[test]
+    fn a_model_without_a_price_takes_the_closest_version_of_its_tier() {
+        let closest = |model: &str| shipped().closest(model);
+        assert_eq!(closest("gpt-6.2-sol"), Some("gpt-6.1-sol"));
+        assert_eq!(
+            closest("openrouter/openai/gpt-5.6-sol"),
+            Some("gpt-6.1-sol")
+        );
+        assert_eq!(closest("claude-opus-5-6-20261201"), Some("claude-opus-5-5"));
+        assert_eq!(closest("claude-opus-4-9"), Some("claude-opus-4-8"));
+        assert_eq!(
+            closest("deepseek-v4.2-flash"),
+            Some("deepseek/deepseek-v4.1-flash")
+        );
+        assert_eq!(closest("some-new-model"), None);
+        assert_eq!(closest("gpt-6-unheard-of"), None);
     }
 
     #[test]

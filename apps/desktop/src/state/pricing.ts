@@ -11,22 +11,21 @@
 // `{uncachedInput, cacheRead, cacheWrite, output}` before any rate is applied,
 // and a harness whose convention is unknown yields no estimate at all.
 //
-// A harness does not always report what a turn cost: Codex never does, so its
-// rows would otherwise show no cost at all. A row's cost here is the USD the
-// harness reported when it reported one, and otherwise the estimate below; a
-// reported number always wins and is never altered. The page's headline total
-// adds a row's reported cost or its estimate, never both for the same row, and
-// keeps the reported and estimated parts visible beside it. A row with neither
-// is unknown, never $0: a missing price and a free model must not look alike.
-//
 // This is an estimate, not a bill, and prices are public list prices per
 // million tokens, written by hand below on PRICE_DATE; there is no fetch at
 // runtime, so a price change is a one-line edit here (and a new PRICE_DATE). A
 // model the table lacks is priced as its own tier's closest version.
 //
+// Since ADR 0016 the engine works out a cost for every turn itself
+// (`rustcode/engine/src/data_store/estimates.rs`) and a usage row arrives with
+// it: `costOf` then uses the engine's figures as they are. The prices here cover
+// what the engine does not answer: an older paired machine, and a delegate
+// still running. `prices.toml` beside the engine's estimator holds the same
+// table, and pricing.test.ts fails when the two differ.
+//
 // Pure (no React, no store), so the page and its tests share one answer.
 
-import type { UsageCounts, UsageRow } from "../acp/rustcode";
+import type { UsageCounts, UsageRow, UsageTotals } from "../acp/rustcode";
 import { MODEL_ALIASES, usageModelId } from "../lib/modelNames";
 
 /** The day the prices below were last checked against the providers' list prices. */
@@ -73,9 +72,9 @@ const PRICES: Record<string, Price> = {
   "deepseek/deepseek-v4-pro": price(1.32, 0.132, 0, 3.96),
   "deepseek/deepseek-v4.1-flash": price(0.3, 0.007, 0, 1.2),
   // Google, as Antigravity runs it. Implicit caching bills no cache write.
-  // Gemini 4 Argon doubles on 2026-12-01 and Gemini 3.8 Flash on 2027-01-01.
+  // Gemini 4 Argon doubled on 2026-12-01; Gemini 3.8 Flash does on 2027-01-01.
   "gemini-4-neon": price(3, 0.15, 0, 15),
-  "gemini-4-argon": price(2, 0.1, 0, 10),
+  "gemini-4-argon": price(4, 0.2, 0, 20),
   "gemini-3.8-flash": price(0.75, 0.075, 0, 3.75),
 };
 
@@ -300,7 +299,12 @@ export interface CostInput {
     turns: number;
     /** Turns that reported no cost, when the row knows it (a usage total does). */
     turnsWithoutCost?: number;
-  };
+  } & Partial<
+      Pick<
+        UsageTotals,
+        "bestCost" | "reportedCost" | "rebuiltCost" | "estimatedCost" | "roughCost" | "turnsWithoutBestCost"
+      >
+    >;
 }
 
 /**
@@ -321,8 +325,12 @@ export interface CostTotals {
   usd?: number;
   /** The reported part of `usd`. */
   reportedUsd?: number;
-  /** The estimated part of `usd`. */
+  /** The part worked out from a harness's running session totals. */
+  rebuiltUsd?: number;
+  /** The part priced from tokens at list prices. */
   estimatedUsd?: number;
+  /** The part guessed from what similar turns cost. */
+  roughUsd?: number;
   /** Turns with no cost known: a row with neither a reported cost nor a price, and the turns of a reported row that reported no cost. */
   unknownTurns: number;
 }
@@ -340,13 +348,32 @@ export function addCost(one: CostTotals, other: CostTotals): CostTotals {
   return {
     usd: addOptional(one.usd, other.usd),
     reportedUsd: addOptional(one.reportedUsd, other.reportedUsd),
+    rebuiltUsd: addOptional(one.rebuiltUsd, other.rebuiltUsd),
     estimatedUsd: addOptional(one.estimatedUsd, other.estimatedUsd),
+    roughUsd: addOptional(one.roughUsd, other.roughUsd),
     unknownTurns: one.unknownTurns + other.unknownTurns,
   };
 }
 
+/** Whether any part of a cost is not a harness's own number: what `≈` says. */
+export function isApproximate(cost: CostTotals): boolean {
+  return cost.rebuiltUsd !== undefined || cost.estimatedUsd !== undefined || cost.roughUsd !== undefined;
+}
+
+const unlessZero = (usd: number | undefined): number | undefined => usd || undefined;
+
 /** One row's best known cost as a roll-up, so rows and sums share a shape. */
 export function costOf(row: CostInput): CostTotals {
+  if (row.totals.turnsWithoutBestCost !== undefined) {
+    return {
+      usd: row.totals.bestCost,
+      reportedUsd: row.totals.reportedCost,
+      rebuiltUsd: unlessZero(row.totals.rebuiltCost),
+      estimatedUsd: unlessZero(row.totals.estimatedCost),
+      roughUsd: unlessZero(row.totals.roughCost),
+      unknownTurns: row.totals.turnsWithoutBestCost,
+    };
+  }
   const best = bestCost(row);
   if (best.source === "reported") {
     // The row's total is the harness's number, but a turn that reported none
@@ -369,7 +396,7 @@ export function costOfRows(rows: readonly UsageRow[]): CostTotals {
 /** A total as a figure: `≈` when any part of it is an estimate. */
 export function formatBestCost(cost: CostTotals): string {
   if (cost.usd === undefined) return "unknown";
-  return `${cost.estimatedUsd !== undefined ? "≈" : ""}${formatCost(cost.usd)}`;
+  return `${isApproximate(cost) ? "≈" : ""}${formatCost(cost.usd)}`;
 }
 
 /**
@@ -396,12 +423,10 @@ export function costLine(cost: CostTotals): string {
     cost.unknownTurns > 0
       ? `, ${cost.unknownTurns} ${cost.unknownTurns === 1 ? "turn" : "turns"} unknown`
       : "";
-  if (cost.reportedUsd !== undefined && cost.estimatedUsd === undefined) {
-    return `${formatCost(cost.reportedUsd)} reported${unknown}`;
+  if (cost.usd === undefined) return "cost unknown";
+  if (!isApproximate(cost)) {
+    return `${formatCost(cost.usd)}${cost.reportedUsd !== undefined ? " reported" : ""}${unknown}`;
   }
-  if (cost.estimatedUsd !== undefined && cost.reportedUsd === undefined) {
-    return `≈${formatCost(cost.estimatedUsd)} estimated${unknown}`;
-  }
-  if (cost.usd !== undefined) return `≈${formatCost(cost.usd)}, part estimated${unknown}`;
-  return "cost unknown";
+  if (!cost.reportedUsd) return `≈${formatCost(cost.usd)} estimated${unknown}`;
+  return `≈${formatCost(cost.usd)}, part estimated${unknown}`;
 }

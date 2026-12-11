@@ -18,7 +18,7 @@ import {
   type UsageWindow,
 } from "../acp/rustcode";
 import { usageRows } from "./logins";
-import { addTotals, emptyTotals, totalsOf } from "./statistics";
+import { addTotals, emptyTotals, totalsOf, withBestCost } from "./statistics";
 import { relativeAge } from "./thread";
 import { LOCAL_HOST, threadKey } from "./threadKeys";
 
@@ -119,10 +119,13 @@ export function mergeUsageReports(
   const groupBy = parts.find((part) => part.report.groupBy)?.report.groupBy ?? "";
   const rows = new Map<string, UsageRow>();
   let totals = emptyTotals();
+  const priced = parts.some(({ report }) => report.totals.turnsWithoutBestCost !== undefined);
   for (const { host, report } of parts) {
-    totals = addTotals(totals, report.totals);
+    totals = addTotals(totals, priced ? withBestCost(report.totals) : report.totals);
     for (const raw of report.rows) {
-      const row = onHost(raw, host);
+      const own = onHost(raw, host);
+      const pricedAs = groupBy === "thread" ? own.modelHarness : own.harness;
+      const row = priced ? withBestCost(own, pricedAs, pricedAs ? own.model : undefined) : own;
       const key = rowKey(row, groupBy);
       const known = rows.get(key);
       if (!known) {

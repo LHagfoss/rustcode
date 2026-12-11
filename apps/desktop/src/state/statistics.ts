@@ -17,7 +17,7 @@ import type { UsageCounts, UsageReport, UsageRow, UsageTotals } from "../acp/rus
 import { delegateParent, type SessionSummary } from "../acp/types";
 import { usageModelId } from "../lib/modelNames";
 import type { Link } from "./orchestration";
-import { addCost, type CostTotals, costOf, emptyCost } from "./pricing";
+import { addCost, type CostTotals, costOf, emptyCost, normalize } from "./pricing";
 import { parentOf } from "./topLevel";
 
 export function emptyTotals(): UsageTotals {
@@ -44,6 +44,13 @@ export function addTotals(one: UsageTotals, other: UsageTotals): UsageTotals {
     cached: add(one.cached, other.cached),
     cacheWrite: add(one.cacheWrite, other.cacheWrite),
     cost: add(one.cost, other.cost),
+    fresh: add(one.fresh, other.fresh),
+    bestCost: add(one.bestCost, other.bestCost),
+    reportedCost: add(one.reportedCost, other.reportedCost),
+    rebuiltCost: add(one.rebuiltCost, other.rebuiltCost),
+    estimatedCost: add(one.estimatedCost, other.estimatedCost),
+    roughCost: add(one.roughCost, other.roughCost),
+    turnsWithoutBestCost: add(one.turnsWithoutBestCost, other.turnsWithoutBestCost),
     turns: one.turns + other.turns,
     turnsWithoutTokens: one.turnsWithoutTokens + other.turnsWithoutTokens,
     turnsWithoutAnyTokens: one.turnsWithoutAnyTokens + other.turnsWithoutAnyTokens,
@@ -62,6 +69,13 @@ export function totalsOf(row: UsageRow): UsageTotals {
     cached: row.cached,
     cacheWrite: row.cacheWrite,
     cost: row.cost,
+    fresh: row.fresh,
+    bestCost: row.bestCost,
+    reportedCost: row.reportedCost,
+    rebuiltCost: row.rebuiltCost,
+    estimatedCost: row.estimatedCost,
+    roughCost: row.roughCost,
+    turnsWithoutBestCost: row.turnsWithoutBestCost,
     turns: row.turns,
     turnsWithoutTokens: row.turnsWithoutTokens,
     turnsWithoutAnyTokens: row.turnsWithoutAnyTokens,
@@ -73,9 +87,32 @@ export function totalsOf(row: UsageRow): UsageTotals {
   };
 }
 
-/** What a row used, for ordering; cached tokens are shown but not counted twice. */
-export function usedTokens(counts: UsageCounts): number {
-  return (counts.input ?? 0) + (counts.output ?? 0);
+/** A row's input tokens without the cached ones, or all of them where an older engine cannot say. */
+export function freshInput(counts: UsageCounts & { fresh?: number }): number | undefined {
+  return counts.fresh ?? counts.input;
+}
+
+/** What a row used, for ordering; cached tokens are shown but not counted. */
+export function usedTokens(counts: UsageCounts & { fresh?: number }): number {
+  return (freshInput(counts) ?? 0) + (counts.output ?? 0);
+}
+
+/**
+ * A row from an engine that works no costs out, given them here so it can be
+ * added to rows that have them: without this a sum would hold one machine's
+ * cost and both machines' turns.
+ */
+export function withBestCost<T extends UsageTotals>(row: T, harness = "", model?: string): T {
+  if (row.turnsWithoutBestCost !== undefined) return row;
+  const cost = costOf({ harness, model, totals: row });
+  return {
+    ...row,
+    fresh: normalize(harness, row)?.uncachedInput ?? row.input,
+    bestCost: cost.usd,
+    reportedCost: cost.reportedUsd,
+    estimatedCost: cost.estimatedUsd,
+    turnsWithoutBestCost: cost.unknownTurns,
+  };
 }
 
 export interface ModelTotal {

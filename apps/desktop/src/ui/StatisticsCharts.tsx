@@ -8,10 +8,11 @@
 // glide to their new place (transform only), and the global reduced-motion rule
 // collapses both.
 
+import { Popover } from "radix-ui";
 import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { count } from "../lib/plural";
 import { type DayPoint, sparklinePath, sparklineSeries, type Trend } from "../state/period";
-import { ArrowUp } from "./icons";
+import { ArrowUp, ChevronDown } from "./icons";
 import { ArrowDown } from "./iconsExtra";
 import { cx, Tooltip } from "./primitives";
 import { RollingNumber } from "./RollingNumber";
@@ -82,6 +83,7 @@ export function Tile({
   seriesLabel,
   days,
   formatPoint,
+  breakdown,
 }: {
   label: string;
   value: string;
@@ -100,6 +102,8 @@ export function Tile({
   days?: string[];
   /** A day's value as the tile writes it ("$1.20", "12.4k"). */
   formatPoint?: (value: number | undefined) => string;
+  /** What the value is made of: pressing the value opens it. */
+  breakdown?: ReactNode;
 }) {
   const [scrub, setScrub] = useState<number | null>(null);
   const filled = sparklineSeries(series);
@@ -127,15 +131,41 @@ export function Tile({
           )}
         </span>
       </div>
-      <Tooltip label={exact}>
-        <div className="w-fit pt-0.5 font-semibold text-title2 text-fg">
-          {count === undefined ? (
-            <RollingText>{value}</RollingText>
-          ) : (
-            <RollingNumber value={count} className="font-semibold text-title2 text-fg" />
-          )}
-        </div>
-      </Tooltip>
+      {breakdown ? (
+        <Popover.Root>
+          <Popover.Trigger asChild>
+            <button
+              type="button"
+              aria-label={`${label}: ${value}. Show what it is made of`}
+              className="-ml-2 flex w-fit items-center gap-1 rounded-full px-2 pt-0.5 font-semibold text-title2 text-fg hover:bg-fill data-[state=open]:bg-fill"
+            >
+              <RollingText>{value}</RollingText>
+              <ChevronDown size={14} className="text-fg-muted" aria-hidden />
+            </button>
+          </Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Content
+              align="start"
+              sideOffset={6}
+              collisionPadding={12}
+              aria-label={`What ${label.toLowerCase()} is made of`}
+              className="elevated z-50 w-[min(340px,90vw)] p-3 outline-none rc-in"
+            >
+              {breakdown}
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+      ) : (
+        <Tooltip label={exact}>
+          <div className="w-fit pt-0.5 font-semibold text-title2 text-fg">
+            {count === undefined ? (
+              <RollingText>{value}</RollingText>
+            ) : (
+              <RollingNumber value={count} className="font-semibold text-title2 text-fg" />
+            )}
+          </div>
+        </Tooltip>
+      )}
       {scrubbed !== null ? (
         <div className="min-h-8 text-caption text-fg-muted leading-4 tabular">
           <span className="font-medium text-fg-muted">{shortDay(days![scrubbed]!)}</span> ·{" "}
@@ -203,7 +233,7 @@ export function Tile({
 
 export type DailyMetric = "turns" | "tokens" | "cost";
 
-/** What the daily chart can plot: all three are reported, never estimated. */
+/** What the daily chart can plot. A day's cost holds that day's estimates too. */
 export const DAILY_METRICS: { value: DailyMetric; label: string }[] = [
   { value: "turns", label: "Turns" },
   { value: "tokens", label: "Tokens" },
@@ -284,7 +314,7 @@ export function DailyChart({
           {shown ? (
             <span className="tabular">
               <span className="font-medium text-fg">{shortDay(shown.day)}</span> ·{" "}
-              {metric === "cost" ? "reported cost" : metric === "tokens" ? "input and output" : "turns"}{" "}
+              {metric === "cost" ? "cost" : metric === "tokens" ? "fresh input and output" : "turns"}{" "}
               {values[active!.index] === undefined ? "unknown" : format(values[active!.index])}
             </span>
           ) : (

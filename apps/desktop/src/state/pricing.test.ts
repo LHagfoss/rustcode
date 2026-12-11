@@ -4,6 +4,8 @@
 // shapes are one row each, with the numbers the local store recorded.
 
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { UsageCounts, UsageRow } from "../acp/rustcode";
 import {
   addCost,
@@ -17,6 +19,7 @@ import {
   estimateUsd,
   formatBestCost,
   formatCost,
+  isApproximate,
   normalize,
   PRICE_DATE,
   pricedModel,
@@ -358,5 +361,66 @@ describe("a version the table has not listed is priced as its tier", () => {
     const word = estimate("codex", "gpt-6.2-sol", codex());
     expect(word?.pricedAs).toBe("gpt-6.1-sol");
     expect(word?.usd).toBeCloseTo(estimateUsd("codex", "gpt-6.1-sol", codex())!, 12);
+  });
+});
+
+describe("the engine's own figures", () => {
+  const totals = (over: Partial<UsageRow>) => ({ ...emptyTotals(), turns: 4, ...over });
+
+  test("a row that carries them is never priced again here", () => {
+    const cost = costOf({
+      harness: "codex",
+      model: "gpt-6.1-sol",
+      totals: totals({
+        input: 1_000_000,
+        cached: 0,
+        output: 0,
+        cost: 1,
+        bestCost: 4,
+        reportedCost: 1,
+        estimatedCost: 2.5,
+        roughCost: 0.5,
+        turnsWithoutBestCost: 1,
+      }),
+    });
+    expect(cost).toEqual({ usd: 4, reportedUsd: 1, estimatedUsd: 2.5, roughUsd: 0.5, unknownTurns: 1 });
+    expect(formatBestCost(cost)).toBe("≈$4.00");
+    expect(costLine(cost)).toBe("≈$4.00, part estimated, 1 turn unknown");
+  });
+
+  test("a guess that a turn cost nothing does not make the total approximate", () => {
+    const cost = costOf({
+      harness: "claude-code",
+      totals: totals({ bestCost: 2, reportedCost: 2, roughCost: 0, turnsWithoutBestCost: 0 }),
+    });
+    expect(isApproximate(cost)).toBe(false);
+    expect(formatBestCost(cost)).toBe("$2.00");
+  });
+
+  test("a rebuilt or rough part alone still reads as approximate", () => {
+    expect(formatBestCost({ usd: 1, rebuiltUsd: 1, unknownTurns: 0 })).toBe("≈$1.00");
+    expect(costLine({ usd: 1, roughUsd: 1, unknownTurns: 0 })).toBe("≈$1.00 estimated");
+  });
+
+  test("ships the same list prices as the table here", () => {
+    const line =
+      /\{ input = ([\d.]+), cached_input = ([\d.]+), cache_write = ([\d.]+), output = ([\d.]+)|effective_from = "[\d-]+", input = ([\d.]+), cached_input = ([\d.]+), cache_write = ([\d.]+), output = ([\d.]+)/g;
+    const file = readFileSync(
+      join(import.meta.dir, "../../../../rustcode/engine/src/data_store/prices.toml"),
+      "utf8",
+    );
+    const models = [...file.matchAll(/^"([^"]+)" = (\{ input.*)$/gm)];
+    expect(models.length).toBeGreaterThan(10);
+    for (const [, id, rates] of models) {
+      const versions = [...rates!.matchAll(line)].map((match) => {
+        const [input, cacheRead, cacheWrite, output] = match
+          .slice(1)
+          .filter((rate) => rate !== undefined)
+          .map(Number);
+        return { input, cacheRead, cacheWrite, output };
+      });
+      expect(versions).toContainEqual(priceOf(id) as never);
+    }
+    expect(file).toContain(`as_of = "${PRICE_DATE}"`);
   });
 });

@@ -13,7 +13,7 @@
 // answer.
 
 import type { UsageRow, UsageTotals } from "../acp/rustcode";
-import { addTotals, emptyTotals, totalsOf } from "./statistics";
+import { addTotals, emptyTotals, totalsOf, usedTokens } from "./statistics";
 
 export type StatsPeriod = "today" | "7d" | "30d" | "all";
 
@@ -131,6 +131,13 @@ export function previousRows(wider: readonly UsageRow[], current: readonly Usage
       cached: subtract(row.cached, sub.cached),
       cacheWrite: subtract(row.cacheWrite, sub.cacheWrite),
       cost: subtract(row.cost, sub.cost),
+      fresh: subtract(row.fresh, sub.fresh),
+      bestCost: subtract(row.bestCost, sub.bestCost),
+      reportedCost: subtract(row.reportedCost, sub.reportedCost),
+      rebuiltCost: subtract(row.rebuiltCost, sub.rebuiltCost),
+      estimatedCost: subtract(row.estimatedCost, sub.estimatedCost),
+      roughCost: subtract(row.roughCost, sub.roughCost),
+      turnsWithoutBestCost: subtract(row.turnsWithoutBestCost, sub.turnsWithoutBestCost),
       turns: Math.max(0, row.turns - sub.turns),
       turnsWithoutTokens: Math.max(0, row.turnsWithoutTokens - sub.turnsWithoutTokens),
       turnsWithoutAnyTokens: Math.max(0, row.turnsWithoutAnyTokens - sub.turnsWithoutAnyTokens),
@@ -160,9 +167,9 @@ export function sumRows(rows: readonly UsageRow[]): UsageTotals {
 export interface DayPoint {
   day: string;
   turns: number;
-  /** Input and output tokens that day; absent when no turn reported either. */
+  /** Fresh input and output tokens that day; absent when no turn reported either. */
   tokens?: number;
-  /** The USD the harnesses reported that day. Never an estimate. */
+  /** What that day cost, estimates included; the reported USD alone from an older engine. */
   cost?: number;
 }
 
@@ -195,13 +202,9 @@ export function dailySeries(rows: readonly UsageRow[], days: readonly string[]):
       day,
       turns: of.reduce((sum, row) => sum + row.turns, 0),
       tokens: sumOptional(
-        of.map((row) =>
-          row.input === undefined && row.output === undefined
-            ? undefined
-            : (row.input ?? 0) + (row.output ?? 0),
-        ),
+        of.map((row) => (row.input === undefined && row.output === undefined ? undefined : usedTokens(row))),
       ),
-      cost: sumOptional(of.map((row) => row.cost)),
+      cost: sumOptional(of.map((row) => (row.turnsWithoutBestCost === undefined ? row.cost : row.bestCost))),
     };
   });
 }
