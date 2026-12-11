@@ -85,7 +85,7 @@ const QueuedAttachments = memo(function QueuedAttachments({ list }: { list: Atta
               src={`data:${a.mimeType};base64,${a.data}`}
               alt={a.name}
               title={a.name}
-              className="max-h-[120px] max-w-[180px] rounded-lg object-cover opacity-80 shadow-1"
+              className="max-h-[120px] max-w-[180px] rounded-lg object-cover opacity-80"
             />
           </button>
         ) : a.kind === "file" ? (

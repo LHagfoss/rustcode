@@ -137,13 +137,11 @@ function TracePanel({ end, items, model }: { end: TurnEnd; items: TranscriptItem
               : "The harness reported no token counts or cost for this turn"
           }
         >
-          <span className={cx("text-callout tabular", total ? "text-fg-muted" : "text-fg-faint")}>
-            {total ?? "No usage reported"}
-          </span>
+          <span className="text-callout text-fg-muted tabular">{total ?? "No usage reported"}</span>
         </Tooltip>
       </div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1">
-        <span className="text-caption text-fg-faint">Sort</span>
+        <span className="text-caption text-fg-muted">Sort</span>
         <Segments
           value={sort}
           onChange={setSort}
@@ -155,7 +153,7 @@ function TracePanel({ end, items, model }: { end: TurnEnd; items: TranscriptItem
           ]}
         />
         <span className="flex-1" />
-        <span className="text-caption text-fg-faint">Show</span>
+        <span className="text-caption text-fg-muted">Show</span>
         <Segments
           value={measure}
           onChange={setMeasure}
@@ -177,7 +175,7 @@ function TracePanel({ end, items, model }: { end: TurnEnd; items: TranscriptItem
           {/* The ticks sit on the same inner box the bars are drawn on, so `0s` is under the
               bars' start and the turn's duration under its end. */}
           <span
-            className="flex flex-1 justify-between text-caption text-fg-faint tabular"
+            className="flex flex-1 justify-between text-caption text-fg-muted tabular"
             style={{ paddingInline: TRACE_TRACK_INSET }}
           >
             <span>0s</span>
@@ -199,7 +197,7 @@ function TracePanel({ end, items, model }: { end: TurnEnd; items: TranscriptItem
         ))}
       </div>
       {trace.unpriced > 0 && (
-        <p className="px-1 text-caption text-fg-faint">
+        <p className="px-1 text-caption text-fg-muted">
           {trace.unpriced === 1
             ? "One model call reported no tokens or cost"
             : `${trace.unpriced} model calls reported no tokens or cost`}
@@ -306,8 +304,8 @@ function TraceRowView({
       >
         {value !== undefined && <span>{measure === "cost" ? usd(value) : formatTokens(value)}</span>}
         {value !== undefined && <span className="text-fg-faint">·</span>}
-        <span className={value === undefined ? "text-fg-faint" : undefined}>{formatDuration(duration)}</span>
-        {waiting > 0 && <span className="text-fg-faint">{`+${formatDuration(waiting)} waiting`}</span>}
+        <span>{formatDuration(duration)}</span>
+        {waiting > 0 && <span>{`+${formatDuration(waiting)} waiting`}</span>}
       </span>
     </>
   );
@@ -350,7 +348,7 @@ function TraceRowView({
                 <ToolDetail item={tool} className="pl-1" />
               ) : (
                 <div className="flex items-start gap-2">
-                  <pre className="selectable m-0 max-h-[240px] min-w-0 flex-1 overflow-auto rounded-md bg-fill-subtle p-2 font-mono text-caption leading-[15px] whitespace-pre-wrap break-words">
+                  <pre className="selectable m-0 max-h-[240px] min-w-0 flex-1 overflow-auto rounded-lg bg-fill-subtle p-2 font-mono text-caption leading-[15px] whitespace-pre-wrap break-words">
                     {row.text}
                   </pre>
                   <CopyButton text={row.text ?? ""} iconOnly label="Copy the call's text" />
