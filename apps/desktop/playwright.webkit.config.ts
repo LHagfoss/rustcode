@@ -9,7 +9,7 @@ const webServerCommand = prebuiltDistDir
 
 export default defineConfig({
   ...base,
-  workers: 2,
+  workers: process.env.CI ? 3 : 2,
   outputDir: "test-results-webkit",
   use: {
     ...base.use,
