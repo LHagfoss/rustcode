@@ -266,7 +266,7 @@ export function WorkflowCard({ threadId, runId }: { threadId: string; runId: str
   return (
     <section
       aria-label={`Workflow ${runTitle(run)}`}
-      className="rc-expand mt-1.5 mb-1 ml-[26px] flex flex-col gap-1 rounded-xl border border-border bg-fill-subtle px-1 py-1.5"
+      className="rc-expand mt-1.5 mb-1 ml-[26px] flex flex-col gap-1 rounded-xl bg-fill-subtle px-1 py-1.5"
     >
       <div className="flex min-w-0 items-center gap-1.5 px-2 text-caption text-fg-muted">
         <Workflow size={12} aria-hidden className="shrink-0 text-fg-faint" />

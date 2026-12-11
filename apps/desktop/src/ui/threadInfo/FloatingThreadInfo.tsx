@@ -228,7 +228,7 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
               <span className="flex flex-1 justify-end text-caption text-fg-muted tabular">
                 {doneTodos}/{info.plan.length}
               </span>
-              <ChevronRight size={13} className="shrink-0 text-fg-faint" />
+              <ChevronRight size={13} className="shrink-0 text-fg-muted" />
             </button>
           )}
           {info.delegates > 0 && (
@@ -242,7 +242,7 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
               <span className="flex flex-1 justify-end text-caption text-fg-muted tabular">
                 {info.delegates}
               </span>
-              <ChevronRight size={13} className="shrink-0 text-fg-faint" />
+              <ChevronRight size={13} className="shrink-0 text-fg-muted" />
             </button>
           )}
           {info.files.length > 0 && (
@@ -256,7 +256,7 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
               <span className="flex min-w-0 flex-1 justify-end">
                 <DiffCount added={info.added} removed={info.removed} />
               </span>
-              <ChevronRight size={13} className="shrink-0 text-fg-faint" />
+              <ChevronRight size={13} className="shrink-0 text-fg-muted" />
             </button>
           )}
           {info.pullsOn && pulls.rows.length > 0 && (
@@ -270,7 +270,7 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
               <span className="flex min-w-0 flex-1 justify-end truncate text-caption text-fg-muted">
                 {pulls.rows[0] ? pullPill(pulls.rows[0]).label : pulls.rows.length}
               </span>
-              <ChevronRight size={13} className="shrink-0 text-fg-faint" />
+              <ChevronRight size={13} className="shrink-0 text-fg-muted" />
             </button>
           )}
           {info.turns.length > 0 && (
@@ -284,7 +284,7 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
               <span className="flex flex-1 justify-end text-caption text-fg-muted tabular">
                 {info.turns.length}
               </span>
-              <ChevronRight size={13} className="shrink-0 text-fg-faint" />
+              <ChevronRight size={13} className="shrink-0 text-fg-muted" />
             </button>
           )}
         </nav>

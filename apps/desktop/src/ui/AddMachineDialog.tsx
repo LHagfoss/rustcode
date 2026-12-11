@@ -489,7 +489,7 @@ function SshPane() {
         {!running && (
           <SshHostRows value={target} taken={taken} action="Connect" onPick={setTarget} onChoose={connect} />
         )}
-        <label className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-callout text-fg-muted">
+        <label className="flex items-center gap-2 rounded-xl bg-surface px-3 py-2 text-callout text-fg-muted">
           <input
             type="checkbox"
             checked={allowInstall}
@@ -533,10 +533,8 @@ function RadioCard({
   return (
     <label
       className={cx(
-        "flex items-start gap-2 rounded-xl border px-3 py-2 text-callout text-fg-muted",
-        checked
-          ? "border-border-strong bg-fill-subtle text-fg"
-          : "border-border bg-surface hover:bg-fill-subtle",
+        "flex items-start gap-2 rounded-xl px-3 py-2 text-callout text-fg-muted",
+        checked ? "bg-surface-2 text-fg" : "bg-surface hover:bg-fill-subtle",
       )}
     >
       <input type="radio" name={name} checked={checked} onChange={onChange} className="sr-only" />

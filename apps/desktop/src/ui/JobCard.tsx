@@ -230,7 +230,7 @@ export function JobCard({
     return (
       <li
         data-loop={loopKey(loop)}
-        className="group/job relative flex min-w-0 flex-col gap-2 rounded-xl bg-danger/[0.07] px-4 pt-4 pb-3 ring-1 ring-inset ring-danger/20 hover:bg-danger/[0.11]"
+        className="group/job relative flex min-w-0 flex-col gap-2 rounded-xl bg-danger/[0.08] px-4 pt-4 pb-3 hover:bg-danger/[0.12]"
       >
         <div className="flex items-start gap-2">
           <button
@@ -249,7 +249,7 @@ export function JobCard({
           {reason}
         </p>
         <div className="mt-auto flex items-center justify-between gap-2 pt-2">
-          <span className="truncate text-caption text-fg-faint">
+          <span className="truncate text-caption text-fg-muted">
             {retryIn ?? (projectName(loop.workspace) || "Paused")}
           </span>
           <div className="relative flex shrink-0 items-center gap-1.5">
@@ -283,7 +283,7 @@ export function JobCard({
     <li
       data-loop={loopKey(loop)}
       className={cx(
-        "group/job relative flex min-w-0 flex-col gap-2 rounded-xl bg-surface px-4 pt-4 pb-3 ring-1 ring-inset ring-border hover:bg-surface-2",
+        "group/job relative flex min-w-0 flex-col gap-2 rounded-xl bg-surface px-4 pt-4 pb-3 hover:bg-surface-2",
         loop.paused && "opacity-65",
       )}
     >

@@ -637,7 +637,7 @@ export function DashboardInspector({
             layoutId={`dash-card-${card}`}
             transition={SPRING_MORPH}
             onClick={(event) => event.stopPropagation()}
-            className="flex max-h-[82vh] w-full max-w-[740px] flex-col gap-4 overflow-y-auto rounded-2xl bg-surface p-5 shadow-2 ring-1 ring-border-strong"
+            className="flex max-h-[82vh] w-full max-w-[740px] flex-col gap-4 overflow-y-auto rounded-2xl bg-surface p-5 shadow-2"
           >
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-2">

@@ -96,7 +96,7 @@ function Avatar({ children, dim }: { children: React.ReactNode; dim?: boolean })
     <span
       aria-hidden
       className={cx(
-        "flex size-6 shrink-0 items-center justify-center rounded-full bg-fill text-fg ring-1 ring-inset ring-border",
+        "flex size-6 shrink-0 items-center justify-center rounded-full bg-fill text-fg",
         dim && "text-fg-faint",
       )}
     >

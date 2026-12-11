@@ -65,7 +65,7 @@ function Card({
         dt.setData("text/rustcode-thread", session.id);
         dt.effectAllowed = "move";
       }}
-      className="group relative rounded-lg bg-surface-2 p-3 shadow-1 transition-[background-color,box-shadow] duration-150 ease-out hover:bg-surface-3"
+      className="group relative rounded-lg bg-surface-2 p-3 transition-[background-color] duration-150 ease-out hover:bg-surface-3"
     >
       <button type="button" onClick={() => selectThread(session.id)} className="block w-full text-left">
         <span className="line-clamp-2 text-body">{session.title || "New thread"}</span>

@@ -71,7 +71,7 @@ export function CodeBlock({ code, lang }: { code: string; lang?: string }) {
   const [wrapped, setWrapped] = useState(false);
   const wrap = canWrap && wrapped;
   return (
-    <div className="overflow-hidden rounded-md border border-border-strong bg-code-bg dark:border-transparent">
+    <div className="overflow-hidden rounded-md border border-border bg-code-bg dark:border-transparent">
       <div className="flex items-center justify-between gap-2 pt-1.5 pr-1.5 pl-3 select-none">
         <span className="min-w-0 truncate font-mono text-caption text-fg/72">{lang || "code"}</span>
         <span className="flex items-center gap-0.5">

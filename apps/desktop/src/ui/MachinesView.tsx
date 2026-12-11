@@ -203,7 +203,7 @@ function MachineCard(props: MachineLineProps) {
           {online && <MachineWarningChip host={host} />}
           {online && <HarnessMarks host={host} />}
         </div>
-        {meta && <span className="truncate text-caption text-fg-faint tabular">{meta}</span>}
+        {meta && <span className="truncate text-caption text-fg-muted tabular">{meta}</span>}
       </div>
       {online ? (
         metrics.length > 0 && (
@@ -212,7 +212,7 @@ function MachineCard(props: MachineLineProps) {
           </div>
         )
       ) : (
-        <div className="rule-t px-4 py-3 text-caption text-fg-faint">{offlineDetail}</div>
+        <div className="rule-t px-4 py-3 text-caption text-fg-muted">{offlineDetail}</div>
       )}
     </li>
   );
@@ -234,13 +234,13 @@ function MachineRow(props: MachineLineProps) {
           {online && <MachineWarningChip host={host} />}
           {online && <HarnessMarks host={host} />}
         </div>
-        {meta && <span className="max-w-full truncate pl-6 text-caption text-fg-faint tabular">{meta}</span>}
+        {meta && <span className="max-w-full truncate pl-6 text-caption text-fg-muted tabular">{meta}</span>}
       </div>
       {online ? (
         <ListMetrics host={host} version={version} meter={meter} columns={columns} />
       ) : (
         columns.length > 0 && (
-          <div className="hidden min-w-0 truncate text-caption text-fg-faint @min-[56rem]:col-[2/-2] @min-[56rem]:block">
+          <div className="hidden min-w-0 truncate text-caption text-fg-muted @min-[56rem]:col-[2/-2] @min-[56rem]:block">
             {offlineDetail}
           </div>
         )

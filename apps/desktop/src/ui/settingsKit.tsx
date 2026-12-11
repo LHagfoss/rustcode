@@ -160,7 +160,7 @@ export function Group({
                   <ChevronRight
                     size={14}
                     className={cx(
-                      "shrink-0 text-fg-faint motion-safe:transition-transform",
+                      "shrink-0 text-fg-muted motion-safe:transition-transform",
                       open && "rotate-90",
                     )}
                   />
@@ -381,7 +381,7 @@ export function HintTip({ label, children }: { label: string; children: ReactNod
       <button
         type="button"
         aria-label={`More about ${label}`}
-        className="flex size-4 shrink-0 items-center justify-center rounded-full text-fg-faint hover:text-fg focus-visible:text-fg"
+        className="flex size-4 shrink-0 items-center justify-center rounded-full text-fg-muted hover:text-fg focus-visible:text-fg"
       >
         <Info size={12} />
       </button>
@@ -443,7 +443,7 @@ export function Row({
             size={13}
             aria-hidden
             className={cx(
-              "shrink-0 text-fg-faint motion-safe:transition-transform",
+              "shrink-0 text-fg-muted motion-safe:transition-transform",
               toggle.open && "rotate-90",
             )}
           />
@@ -455,7 +455,7 @@ export function Row({
       {subtitle && (
         <div className="max-w-[70ch] pt-1 text-callout text-fg-muted leading-normal">{subtitle}</div>
       )}
-      {status && <div className="pt-0.5 text-caption text-fg-muted">{status}</div>}
+      {status && <div className="pt-1 text-caption text-fg-muted">{status}</div>}
     </>
   );
   return (

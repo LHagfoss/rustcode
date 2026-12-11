@@ -736,7 +736,7 @@ export function SettingsNav() {
     >
       <div className="gutter-stable shrink-0">
         <div className="flex h-8 items-center gap-2 rounded-lg bg-fill-subtle px-2 text-body focus-within:bg-fill">
-          <Search size={16} className="shrink-0 text-fg-faint" />
+          <Search size={16} className="shrink-0 text-fg-muted" />
           <input
             ref={field}
             value={query}
