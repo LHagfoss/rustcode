@@ -9,7 +9,7 @@ fn orchestration_unavailable(_args: &Value) -> Result<String, String> {
 /// message goes, and runs it as an attributed turn of the target thread.
 pub const LIST_SESSIONS: Tool = Tool {
     name: crate::orchestration::LIST_SESSIONS,
-    description: "List the user's threads, newest first: id, title, project, last update, machine, lifecycle, execution and whether one is working. One page at a time: counts, total and has_more say what the scope holds; pass `next` as `after` for the rest. lifecycle and execution are different: a settled thread can still run. Pass `machine` for one paired computer's threads; reads no transcripts. This project's threads by default, every project's with all_projects. It says what the user has been working on.",
+    description: "List the user's threads, newest first: id, title, project, last update, machine, lifecycle, execution and whether one is working. One page at a time: counts, total and has_more say what the scope holds; pass `next` as `after` for the rest. A settled thread can still run. Pass `machine` for one paired computer's threads; reads no transcripts. This project's threads by default, every project's with all_projects. It says what the user has been working on.",
     arguments: r#"{"query": "optional words in the title", "limit": 50}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -18,7 +18,7 @@ pub const LIST_SESSIONS: Tool = Tool {
             "type": "object",
             "properties": {
                 "query": {"type": "string"},
-                "all_projects": {"type": "boolean", "description": "Every project's threads, with each thread's project path"},
+                "all_projects": {"type": "boolean"},
                 "lifecycle": {"type": "string", "enum": crate::threads::inventory::Lifecycle::VALUES},
                 "execution": {"type": "string", "enum": crate::threads::inventory::Execution::VALUES},
                 "limit": {"type": "integer"},
@@ -113,7 +113,7 @@ pub const READ_SESSION: Tool = Tool {
 
 pub const START_SESSION: Tool = Tool {
     name: crate::orchestration::START_SESSION,
-    description: "Start a thread. For a request to start a new thread or an agent in a new thread, set standalone to true when supported, which creates a top-level thread. Omit standalone only for explicit delegation. A delegate gets its own worktree by default and returns link_id for wait_session. Give the full task, repo rules, acceptance criteria and timeouts. Never pick a delegate's model yourself: pass the user's choice (harness, model, named account) with chosen_by_user, or a preset from list_harnesses, or neither to use their default preset. If refused, ask the user. The user approves below Full access.",
+    description: "Start a thread. For a new thread or an agent in a new thread, set standalone to true when supported; omit it only for explicit delegation. A delegate gets its own worktree by default and returns link_id for wait_session. Give the full task, repo rules, acceptance criteria and timeouts. Never pick a delegate's model yourself: pass the user's choice (harness, model, named account) with chosen_by_user, a preset from list_harnesses, or neither for their default preset. If refused, ask. The user approves below Full access.",
     arguments: r#"{"prompt": "the task", "title": "short title", "preset": "saved preset", "client_request_id": "retry key"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -129,9 +129,9 @@ pub const START_SESSION: Tool = Tool {
                 "account": {"type": "string", "description": "Named login from list_harnesses; omitted is the caller's on the same harness, else the default"},
                 "worktree": {"type": "boolean"},
                 "preset": {"type": "string"},
-                "chosen_by_user": {"type": "boolean", "description": "True only when the user named this harness and model, in the task or when you asked"},
+                "chosen_by_user": {"type": "boolean", "description": "Only if the user named this harness or model"},
                 "access": {"type": "string", "enum": ["ask", "edits", "full"]},
-                "standalone": {"type": "boolean", "description": "Set true for a new top-level thread. Set false or omit only for an explicitly requested delegate"},
+                "standalone": {"type": "boolean", "description": "True for a new top-level thread; omit only for an explicitly requested delegate"},
                 "project": {"type": "string", "description": "absolute path of another project"},
                 "machine": {"type": "string"},
                 "client_request_id": {"type": "string", "minLength": 1, "maxLength": crate::orchestration::MAX_CLIENT_REQUEST_ID_CHARS, "description": "Retry key"}
@@ -146,7 +146,7 @@ pub const START_SESSION: Tool = Tool {
 
 pub const FAN_OUT: Tool = Tool {
     name: crate::orchestration::FAN_OUT,
-    description: "Start the same full task on 2–4 harnesses in separate worktrees. Returns link IDs for wait_session, or session IDs for standalone threads. For delegates, pass presets from list_harnesses, or the harnesses, models and named accounts the user chose with chosen_by_user; otherwise ask. Asks below Full access.",
+    description: "Start the same full task on 2–4 harnesses in separate worktrees. Returns link IDs for wait_session, or session IDs for standalone threads. For delegates, pass presets, or the user's models and named accounts with chosen_by_user; otherwise ask. Asks below Full access.",
     arguments: r#"{"prompt": "the task", "harnesses": [{"harness": "codex"}, {"harness": "claude-code"}], "client_request_id": "retry key"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -173,7 +173,7 @@ pub const FAN_OUT: Tool = Tool {
                     }
                 },
                 "preset": {"type": "string"},
-                "chosen_by_user": {"type": "boolean", "description": "True only when the user named this harness and model, in the task or when you asked"},
+                "chosen_by_user": {"type": "boolean", "description": "Only if the user named this harness or model"},
                 "access": {"type": "string", "enum": ["ask", "edits", "full"]},
                 "standalone": {"type": "boolean", "description": "The user's own top-level threads: nothing comes back"},
                 "project": {"type": "string", "description": "absolute path of the project on that machine"},
@@ -223,7 +223,7 @@ pub const SEARCH_SESSIONS: Tool = Tool {
             "type": "object",
             "properties": {
                 "query": {"type": "string", "minLength": 1},
-                "all_projects": {"type": "boolean", "description": "Search every project's threads, with each match's project path"},
+                "all_projects": {"type": "boolean"},
                 "machine": {"type": "string"}
             },
             "required": ["query"],
@@ -244,7 +244,7 @@ pub const LIST_WORKTREES: Tool = Tool {
         serde_json::json!({
             "type": "object",
             "properties": {
-                "all_projects": {"type": "boolean", "description": "Every project's worktree threads, with each one's project path"},
+                "all_projects": {"type": "boolean"},
                 "machine": {"type": "string"}
             },
             "required": [],
@@ -290,7 +290,7 @@ pub const UPDATE_SESSION: Tool = Tool {
                 "pinned": {"type": "boolean"},
                 "unread": {"type": "boolean"},
                 "status": {"type": "string", "enum": crate::orchestration::SESSION_STATUSES},
-                "snoozed_until": {"type": ["string", "null"], "description": "1h, evening, tomorrow, next_week, an ISO 8601 time, or null"},
+                "snoozed_until": {"type": ["string", "null"]},
                 "machine": {"type": "string"}
             },
             "required": [],
@@ -871,7 +871,7 @@ pub const WORKTREE_STATUS: Tool = Tool {
             "type": "object",
             "properties": {
                 "session_id": {"type": "string", "minLength": 1, "description": "One thread, its own included; omit for every worktree this thread can reach"},
-                "all_projects": {"type": "boolean", "description": "Every project's worktree threads, with each one's project path"},
+                "all_projects": {"type": "boolean"},
                 "machine": {"type": "string"}
             },
             "required": [],
