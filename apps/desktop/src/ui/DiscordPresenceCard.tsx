@@ -13,7 +13,7 @@ export function DiscordPresenceCard({ preview, enabled }: { preview: PresencePre
     <figure
       aria-label="Discord profile preview"
       className={cx(
-        "flex w-full max-w-80 flex-col gap-3 rounded-lg bg-surface-2 p-3 shadow-1 transition-opacity duration-150",
+        "flex w-full max-w-80 flex-col gap-3 rounded-xl bg-surface-2 px-4 py-3 transition-opacity duration-150",
         !enabled && "opacity-55",
       )}
     >
@@ -21,14 +21,14 @@ export function DiscordPresenceCard({ preview, enabled }: { preview: PresencePre
         <ProfileAvatar url={user?.avatarUrl ?? null} name={name} />
         <div className="flex min-w-0 flex-col">
           <span className="truncate text-callout font-medium text-fg">{name}</span>
-          <span className="truncate text-caption text-fg-faint">
+          <span className="truncate text-caption text-fg-muted">
             {user ? `@${user.username}` : "Shown once Discord is open"}
           </span>
         </div>
         <LiveMark live={enabled && preview.live} />
       </div>
       <div className="flex flex-col gap-2 border-t border-separator pt-3">
-        <span className="text-caption font-medium tracking-wide text-fg-faint uppercase">Playing</span>
+        <span className="text-caption font-medium tracking-wide text-fg-muted uppercase">Playing</span>
         <div className="flex items-start gap-3">
           <img
             src="/icon-192.png"

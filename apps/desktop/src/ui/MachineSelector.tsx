@@ -173,7 +173,7 @@ export function MachineSelectorView({
       <span className="min-w-0 max-w-[200px] truncate @max-lg/composer:max-w-[96px] @max-sm/composer:hidden">
         {movingTo ? "Moving…" : label}
       </span>
-      <ChevronDown size={12} className="shrink-0 text-fg-faint" />
+      <ChevronDown size={12} className="shrink-0 text-fg-muted" />
     </button>
   );
 
@@ -189,7 +189,7 @@ export function MachineSelectorView({
       trigger={trigger ?? defaultTrigger}
     >
       <div role="menu" aria-label={menuHeading}>
-        <div className="px-2 pt-1.5 pb-1 text-caption text-fg-faint">{menuHeading}</div>
+        <div className="px-2 pt-1.5 pb-1 text-caption text-fg-muted">{menuHeading}</div>
         {blocked && (
           <p role="note" className="px-2 pb-1.5 text-caption text-fg-muted">
             {blocked}
@@ -249,7 +249,7 @@ export function MachineSelectorView({
                         className={cx("size-1.5 shrink-0 rounded-full", DOT[choice.status.kind])}
                       />
                     </span>
-                    <span className="truncate text-caption text-fg-faint">{detail}</span>
+                    <span className="truncate text-caption text-fg-muted">{detail}</span>
                   </span>
                   <Pill
                     size="sm"
@@ -297,10 +297,10 @@ export function MachineSelectorView({
                       className={cx("size-1.5 shrink-0 rounded-full", DOT[choice.status.kind])}
                     />
                   </span>
-                  <span className="truncate text-caption text-fg-faint">{detail}</span>
+                  <span className="truncate text-caption text-fg-muted">{detail}</span>
                 </span>
                 {!reachable && choice.id && (
-                  <span className="shrink-0 text-caption text-fg-faint">{choice.status.label}</span>
+                  <span className="shrink-0 text-caption text-fg-muted">{choice.status.label}</span>
                 )}
                 {selected && <Check size={13} className="shrink-0 text-fg-muted" />}
               </CardMenuItem>

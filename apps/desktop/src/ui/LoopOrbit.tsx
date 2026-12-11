@@ -6,7 +6,7 @@ import { DropdownMenu } from "radix-ui";
 import type { ReactNode } from "react";
 import { LOOP_PRIORITIES, type Loop, type LoopPriority, type LoopRun, nextRunText } from "../state/loops";
 import { isFailedRun } from "./JobRuns";
-import { cx, MenuContent, menuItem } from "./primitives";
+import { cardSurface, cx, MenuContent, menuItem } from "./primitives";
 
 export type OrbitTick = "done" | "needs-you" | "failed" | null;
 
@@ -307,7 +307,7 @@ export function LoopOrbit({
   return (
     <section
       aria-label="Loops at a glance"
-      className="flex flex-col gap-5 rounded-2xl bg-surface px-6 py-5 sm:flex-row sm:items-center sm:gap-7"
+      className={cx("flex flex-col gap-5 px-6 py-5 sm:flex-row sm:items-center sm:gap-7", cardSurface)}
     >
       <div className="flex shrink-0 flex-col items-center gap-2">
         <OrbitDial rings={rings} runsPerDay={runsPerDay} />

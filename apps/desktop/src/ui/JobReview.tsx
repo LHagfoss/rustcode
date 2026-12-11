@@ -18,7 +18,7 @@ import { selectThread } from "../state/threadOpen";
 import { Check, Pencil } from "./icons";
 import { Archive } from "./iconsExtra";
 import { runText } from "./JobRuns";
-import { cx, Pill, Spinner, Tooltip } from "./primitives";
+import { cardSurface, cx, Pill, Spinner, Tooltip } from "./primitives";
 
 export type ReviewLayout = "list" | "board";
 export type ReviewFilter = "to-review" | "all";
@@ -211,7 +211,8 @@ function ReviewBoardCard({
   return (
     <li
       className={cx(
-        "relative flex flex-col gap-1.5 rounded-xl bg-surface p-3",
+        "relative flex flex-col gap-1.5 px-4 py-3",
+        cardSurface,
         threadId && "hover:bg-surface-2",
         item.reviewed && "opacity-60",
       )}

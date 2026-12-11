@@ -69,7 +69,7 @@ export function UsageTable({ groups, names, costs, hovered, onHover, hidden, onH
     <div className="@container/usage overflow-x-auto">
       <table className="w-full border-collapse text-callout">
         <thead>
-          <tr className="border-border border-b text-caption text-fg-faint">
+          <tr className="border-border border-b text-caption text-fg-muted">
             <th scope="col" className="px-4 py-2 text-left font-normal">
               Harness / model
             </th>
@@ -217,7 +217,7 @@ export function UsageTable({ groups, names, costs, hovered, onHover, hidden, onH
       {hiddenRows.length > 0 && (
         <div className="mt-3 border-border border-t px-4 pt-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-caption text-fg-faint">{count(hiddenRows.length, "hidden model")}</span>
+            <span className="text-caption text-fg-muted">{count(hiddenRows.length, "hidden model")}</span>
             <Action quiet size="sm" onClick={() => onHidden(new Set())}>
               Restore all
             </Action>
@@ -230,7 +230,7 @@ export function UsageTable({ groups, names, costs, hovered, onHover, hidden, onH
               >
                 <HarnessIcon id={harness} name={name(harness)} size={12} />
                 <span className="truncate">{model.model ? modelName(model.model) : "Unknown model"}</span>
-                <span className="shrink-0 text-fg-faint">{name(harness)}</span>
+                <span className="shrink-0 text-fg-muted">{name(harness)}</span>
                 <span className="ml-auto shrink-0 tabular">{costValue(model.cost)}</span>
                 <Tooltip label={`Show this model in the table again`}>
                   <button
@@ -332,7 +332,7 @@ function FoldedRow({
   return (
     <tr
       data-glide={`folded:${label}`}
-      className="border-border border-b last:border-b-0 text-caption text-fg-faint hover:bg-fill-subtle"
+      className="border-border border-b last:border-b-0 text-caption text-fg-muted hover:bg-fill-subtle"
     >
       <td colSpan={2} className="min-w-0 px-4 py-1.5 pl-9">
         <button
@@ -359,7 +359,7 @@ function FoldedRow({
 /** The line that closes a harness's open models again. */
 function MoreRow({ label, onToggle }: { label: string; onToggle: () => void }) {
   return (
-    <tr className="border-border border-b last:border-b-0 text-caption text-fg-faint">
+    <tr className="border-border border-b last:border-b-0 text-caption text-fg-muted">
       <td colSpan={7} className="px-4 py-1.5 pl-9">
         <button
           type="button"

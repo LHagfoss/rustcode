@@ -28,7 +28,9 @@ import { Pause, Play, SquareStop, Terminal, Webhook } from "./iconsExtra";
 import { FULL_RUN_FORMAT, RunHistory } from "./JobRuns";
 import { LoopPriorityMenu } from "./LoopOrbit";
 import {
+  cardSurface,
   cx,
+  interactiveCardSurface,
   MenuContent,
   menuItem,
   menuItemDanger,
@@ -283,7 +285,8 @@ export function JobCard({
     <li
       data-loop={loopKey(loop)}
       className={cx(
-        "group/job relative flex min-w-0 flex-col gap-2 rounded-xl bg-surface px-4 pt-4 pb-3 hover:bg-surface-2",
+        "group/job relative flex min-w-0 flex-col gap-2 px-4 pt-4 pb-3",
+        interactiveCardSurface,
         loop.paused && "opacity-65",
       )}
     >
@@ -447,7 +450,7 @@ export function JobCardsSkeleton() {
       className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3"
     >
       {[58, 72, 46, 64, 52, 68].map((w, i) => (
-        <li key={i} aria-hidden className="flex min-w-0 flex-col gap-2 rounded-xl bg-surface p-4">
+        <li key={i} aria-hidden className={cx("flex min-w-0 flex-col gap-2 p-4", cardSurface)}>
           <Skeleton className="h-4" style={{ width: `${w}%` }} />
           <Skeleton className="h-2.5 w-28" />
           <div className="flex flex-col gap-1.5 pt-1.5">

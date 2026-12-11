@@ -628,12 +628,12 @@ function CommandBody({ body }: { body: Extract<ToolBody, { kind: "command" }> })
       <ArgRows rows={body.args} />
       {body.output && <TextBox label="Output" text={body.output} styled={body.styled} />}
       {body.exitCode !== undefined && (
-        <span className={cx("font-mono text-caption", body.exitCode === 0 ? "text-fg-faint" : "text-danger")}>
+        <span className={cx("font-mono text-caption", body.exitCode === 0 ? "text-fg-muted" : "text-danger")}>
           Exit code {body.exitCode}
         </span>
       )}
       {!body.command && !body.output && body.exitCode === undefined && (
-        <span className="text-caption text-fg-faint">No output</span>
+        <span className="text-caption text-fg-muted">No output</span>
       )}
     </>
   );
@@ -670,7 +670,7 @@ export function ToolDetail({
           {body.output && (
             <TextBox label={body.kind === "lookup" ? body.outputLabel : "Output"} text={body.output} />
           )}
-          {!body.args.length && !body.output && <span className="text-caption text-fg-faint">No output</span>}
+          {!body.args.length && !body.output && <span className="text-caption text-fg-muted">No output</span>}
         </>
       )}
       {item.fullOutput && <FullOutput path={item.fullOutput} />}
@@ -683,7 +683,7 @@ function FullOutput({ path }: { path: string }) {
   // A paired machine's file is not on this computer to open or reveal.
   const remote = useApp((s) => !!s.selectedId && isRemoteThread(s.selectedId));
   return (
-    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-caption text-fg-faint">
+    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-caption text-fg-muted">
       <span>Preview only; full output saved to</span>
       <span className="selectable min-w-0 break-all font-mono">{path}</span>
       {!remote && (
@@ -778,12 +778,12 @@ export const ToolRow = memo(function ToolRow({
             </span>
           )}
           {row.lineRange && (
-            <span className="shrink-0 font-mono text-caption text-fg-faint tabular">{row.lineRange}</span>
+            <span className="shrink-0 font-mono text-caption text-fg-muted tabular">{row.lineRange}</span>
           )}
           {row.summary && (
             <>
               <span aria-hidden className="size-0.5 shrink-0 rounded-full bg-fg-faint" />
-              <span className="min-w-0 shrink truncate text-callout leading-chat-sub text-fg-faint">
+              <span className="min-w-0 shrink truncate text-callout leading-chat-sub text-fg-muted">
                 {row.summary}
               </span>
             </>
@@ -791,7 +791,7 @@ export const ToolRow = memo(function ToolRow({
           {row.detail && (
             <span
               className={cx(
-                "min-w-0 shrink truncate text-caption text-fg-faint",
+                "min-w-0 shrink truncate text-caption text-fg-muted",
                 row.detailMono && "font-mono",
               )}
               dir="auto"
@@ -800,7 +800,7 @@ export const ToolRow = memo(function ToolRow({
             </span>
           )}
           {item.background === "command" && (
-            <span className="shrink-0 text-caption text-fg-faint">Started in background</span>
+            <span className="shrink-0 text-caption text-fg-muted">Started in background</span>
           )}
           {failed && exitCode === undefined && (
             <span
@@ -957,16 +957,16 @@ function WakeTip({ notice }: { notice: NonNullable<ReturnType<typeof wakeNotice>
             {d.title && (
               <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                 {d.title}
-                {d.reason && <span className="block text-fg-faint">{d.reason}</span>}
+                {d.reason && <span className="block text-fg-muted">{d.reason}</span>}
               </span>
             )}
-            {d.worked && <span className="ml-auto shrink-0 text-fg-faint tabular">{d.worked}</span>}
+            {d.worked && <span className="ml-auto shrink-0 text-fg-muted tabular">{d.worked}</span>}
           </span>
         ))
       ) : notice.titles ? (
         <span className="text-fg-muted [overflow-wrap:anywhere]">{notice.titles}</span>
       ) : null}
-      {hidden > 0 && <span className="text-caption text-fg-faint">+{hidden} more</span>}
+      {hidden > 0 && <span className="text-caption text-fg-muted">+{hidden} more</span>}
     </div>
   );
 }
@@ -1140,7 +1140,7 @@ export const TurnFoldRow = memo(function TurnFoldRow({
     >
       {fold.stopped && <SquareStop size={12} className="shrink-0" aria-hidden />}
       <span className="shrink-0 tabular">{foldLabel(fold, formatDuration)}</span>
-      {fold.summary && <span className="min-w-0 truncate text-fg-faint">· {fold.summary}</span>}
+      {fold.summary && <span className="min-w-0 truncate text-fg-muted">· {fold.summary}</span>}
       {!fold.answered && fold.time !== undefined && (
         <span className="shrink-0 text-caption text-fg-muted tabular">· {messageTime(fold.time)}</span>
       )}
@@ -1197,7 +1197,7 @@ export const ToolGroupRow = memo(function ToolGroupRow({
         <ChevronRight
           size={12}
           className={cx(
-            "ml-auto shrink-0 text-fg-faint opacity-70 transition-transform duration-200 ease-snappy",
+            "ml-auto shrink-0 text-fg-muted transition-transform duration-200 ease-snappy",
             group.open && "rotate-90",
           )}
         />

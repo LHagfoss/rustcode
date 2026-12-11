@@ -8,7 +8,7 @@ import { LOOP_PRIORITIES, type LoopDraft, type LoopPriority, saveLoopResult } fr
 import { Folder, Plus } from "./icons";
 import { Play } from "./iconsExtra";
 import { LoopGroupDivider, OrbitDial, PriorityDot } from "./LoopOrbit";
-import { Pill, Spinner } from "./primitives";
+import { cardSurface, cx, interactiveCardSurface, Pill, Spinner } from "./primitives";
 import { Select } from "./Select";
 
 export interface ReadyLoopTemplate {
@@ -142,7 +142,7 @@ function TemplateCard({
   };
 
   return (
-    <div className="flex min-w-0 flex-col rounded-xl bg-surface px-4 pt-4 pb-3 hover:bg-surface-2">
+    <div className={cx("flex min-w-0 flex-col gap-3 px-4 pt-4 pb-3", interactiveCardSurface)}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
@@ -185,7 +185,7 @@ export function LoopTemplatesView({
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-surface px-4 py-3">
+      <div className={cx("flex flex-wrap items-center justify-between gap-3 px-4 py-3", cardSurface)}>
         <div className="flex items-center gap-2 text-callout text-fg-muted">
           <Folder size={14} className="text-fg-muted" />
           <span>Turn on a ready-made loop for</span>
@@ -252,7 +252,7 @@ export function EmptyLoopsOverview({
 
   return (
     <div className="flex flex-col gap-5">
-      <section className="flex flex-col items-center gap-6 rounded-2xl bg-surface px-6 py-6 sm:flex-row">
+      <section className={cx("flex flex-col items-center gap-6 px-6 py-6 sm:flex-row", cardSurface)}>
         <OrbitDial rings={[]} runsPerDay={0} dormant />
         <div className="flex min-w-0 flex-1 flex-col gap-2 text-center sm:text-left">
           <h2 className="font-semibold text-title2 text-fg">Put your repo on autopilot</h2>

@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import type { LucideIcon } from "./icons";
 import { Maximize2 } from "./iconsExtra";
 import { m, SPRING_MORPH } from "./motion";
-import { cx, Tooltip } from "./primitives";
+import { cardSurface, cx, Tooltip } from "./primitives";
 import {
   useCardHeight,
   useWidgetEditClass,
@@ -82,7 +82,8 @@ export function Card({
     </span>
   );
   const className = cx(
-    "rc-overview-card relative flex min-w-0 flex-col overflow-hidden rounded-xl bg-surface p-3 ring-inset",
+    "rc-overview-card relative flex min-w-0 flex-col overflow-hidden px-4 py-3 ring-inset",
+    cardSurface,
     editClass,
     stack?.turned && "rc-stack-turn",
   );

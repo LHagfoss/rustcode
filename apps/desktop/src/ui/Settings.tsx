@@ -961,7 +961,7 @@ export function SettingsPage() {
                   </div>
                   <div
                     aria-hidden
-                    className="mb-3 flex size-12 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-fg shadow-1"
+                    className="mb-3 flex size-12 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-fg"
                   >
                     <HeroIcon size={24} strokeWidth={1.6} />
                   </div>
