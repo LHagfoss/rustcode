@@ -119,23 +119,6 @@ pub enum Commands {
         #[arg(long, conflicts_with_all = ["setup", "status", "enable"])]
         disable: bool,
     },
-
-    /// Detached session owner for mobile-created TUI sessions (started by the gateway)
-    #[command(hide = true)]
-    Remote {
-        #[command(subcommand)]
-        command: RemoteCommands,
-    },
-}
-
-#[derive(clap::Subcommand, Debug)]
-pub enum RemoteCommands {
-    /// Own a mobile-created session without a terminal
-    #[command(hide = true)]
-    SessionOwner {
-        #[arg(long)]
-        session_id: String,
-    },
 }
 
 #[derive(clap::Subcommand, Debug)]
@@ -282,24 +265,6 @@ mod tests {
     fn parses_loop_flag() {
         let cli = Cli::try_parse_from(["rustcode", "-p", "hi", "--loop", "5"]).unwrap();
         assert_eq!(cli.loop_count, Some(5));
-    }
-
-    #[test]
-    fn parses_remote_session_owner() {
-        let cli = Cli::try_parse_from([
-            "rustcode",
-            "remote",
-            "session-owner",
-            "--session-id",
-            "sess-1",
-        ])
-        .unwrap();
-        assert!(matches!(
-            cli.command,
-            Some(Commands::Remote {
-                command: RemoteCommands::SessionOwner { session_id }
-            }) if session_id == "sess-1"
-        ));
     }
 
     #[test]

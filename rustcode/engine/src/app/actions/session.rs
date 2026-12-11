@@ -623,7 +623,7 @@ pub fn adopt_detached_session(s: &mut AppState, session_id: &str) -> String {
     }
     if load_session_into(s, &meta) {
         format!(
-            "Adopted \"{}\" from its phone thread. Run /remote to share it again.",
+            "Adopted \"{}\" from its phone thread. Open it in the RustCode app to share it again.",
             meta.title
         )
     } else {

@@ -573,8 +573,8 @@ ACP. Showing and driving those threads in the sidebar is the next step
 - Settings › Remote access › *Revoke* on a paired device does the same as
   `rc remote revoke` below.
 
-- `/remote off` (or `rc remote stop`) ends access to every session for
-  every device until `/remote` is run again.
+- Switching Remote access off (or `rc remote stop`) ends access to every
+  session for every device until it is switched on again.
 - `rc remote revoke <device>` forgets the device and, when the gateway
   is running, closes all of its connections and subscriptions in the same
   step; the device receives a `revoked` error and must be paired again. With

@@ -1,4 +1,4 @@
-//! The `rustcode` a shell runs, and whether it is the engine RustCode runs
+//! The `rc` a shell runs, and whether it is the engine RustCode runs
 //! (issue #3411).
 //!
 //! A machine can hold several copies: the app's bundled engine, Homebrew's,
@@ -24,7 +24,7 @@ use std::time::Duration;
 /// How long `rustcode --version` may take before the copy counts as unknown.
 const VERSION_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// The `rustcode` a shell finds first on `PATH`, with the version it reports.
+/// The `rc` a shell finds first on `PATH`, with the version it reports.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct PathRustcode {
     pub path: PathBuf,
@@ -151,7 +151,7 @@ fn version_from(output: &str) -> Option<String> {
         .then(|| version.to_owned())
 }
 
-/// The `rustcode` a shell runs, or `None` when no `PATH` has one.
+/// The `rc` a shell runs, or `None` when no `PATH` has one.
 pub async fn observe() -> Option<PathRustcode> {
     // Asking a login shell is blocking (it spawns one and caches its
     // environment), and this runs from the status of a live server.
@@ -381,7 +381,7 @@ fn link_plan(found: &PathRustcode, engine: &Path, engine_version: &str, windows:
 /// What [`link`] did, in the words the CLI prints.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Linked {
-    /// No `PATH` has a `rustcode`: there is nothing to point.
+    /// No `PATH` has a `rc`: there is nothing to point.
     NotOnPath,
     /// A shell already finds this engine's version at the path.
     Current(PathBuf),
@@ -391,7 +391,7 @@ pub enum Linked {
     Replaced { path: PathBuf, was: Option<String> },
 }
 
-/// Point the `rustcode` a shell runs at this engine (issue #3411): the one
+/// Point the `rc` a shell runs at this engine (issue #3411): the one
 /// action behind "the app's version is not the one on PATH". On macOS and Linux
 /// the copy becomes a symlink to this engine, so the next app update reaches
 /// it too; Windows cannot symlink without privilege and gets a copy. Homebrew's
@@ -472,7 +472,7 @@ fn same_install_path(a: &Path, b: &Path, windows: bool) -> bool {
     fold(a, windows) == fold(b, windows) || same_file(a, b)
 }
 
-/// Who owns a `rustcode`, which decides whether this engine may replace it.
+/// Who owns a `rc`, which decides whether this engine may replace it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Owner {
     /// Homebrew's: `brew upgrade` is its update, and replacing it would be
@@ -527,7 +527,7 @@ fn owner(path: &Path, home: Option<&Path>, windows: bool, engine: &Path) -> Owne
     Owner::Foreign
 }
 
-/// Every `rustcode` this app is responsible for: the one a shell runs first,
+/// Every `rc` this app is responsible for: the one a shell runs first,
 /// then each file an install wrote in a known folder, without the same file
 /// twice. A shell finding a foreign copy first, or `/usr/local/bin` ahead of
 /// the `~/.rustcode/bin` a service runs, must not leave the others stale.
@@ -573,7 +573,7 @@ fn update_plan(copy_version: Option<&str>, engine_version: &str) -> UpdatePlan {
 /// What [`update_installed_copies`] did, in the words the CLI prints.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InstalledCopy {
-    /// No `rustcode` is installed where a shell or an install would put one.
+    /// No `rc` is installed where a shell or an install would put one.
     Missing,
     /// The copy is this engine's version, a newer one, this engine itself, or
     /// unreadable. `version` is what it answers now (`None` when it does not).
@@ -595,7 +595,7 @@ pub enum InstalledCopy {
     Failed { path: PathBuf, error: String },
 }
 
-/// Bring the `rustcode` copies this app is responsible for up to this
+/// Bring the `rc` copies this app is responsible for up to this
 /// engine's version (issue #3487): the app's own updater replaces the app and
 /// its engine, and the copies an earlier install left behind would keep a
 /// terminal, or the background server, on the old one.
@@ -955,7 +955,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// A `rustcode` without an execute bit is no copy `PATH` runs, so it must
+    /// A `rc` without an execute bit is no copy `PATH` runs, so it must
     /// not shadow the real one and leave it unreported.
     #[cfg(unix)]
     #[test]

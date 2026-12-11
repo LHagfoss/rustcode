@@ -2,7 +2,7 @@
 //!
 //! Checks for the latest release via the GitHub Releases API (falling back
 //! to the Homebrew tap if needed). On upgrade, if installed via Homebrew it
-//! runs `brew upgrade rustcode`; otherwise it downloads the matching binary archive
+//! upgrades the running program's own formula; otherwise it downloads the matching binary archive
 //! (.tar.gz on macOS/Linux, .zip on Windows) from GitHub Releases and performs an
 //! atomic in-place binary replacement.
 
@@ -12,20 +12,33 @@ use std::io::Write;
 use std::sync::LazyLock;
 
 use rustcode_core::update::{
-    BREW_UPDATE_COMMAND, BREW_UPGRADE_COMMAND, UpdateCheck, Version, format_version,
-    is_brew_install, parse_semver, target_asset_name, target_cli_asset_name,
+    APP_BREW_FORMULA, BREW_UPDATE_COMMAND, HARNESS_BREW_FORMULA, UpdateCheck, Version,
+    format_version, is_brew_install, parse_semver, target_asset_name, target_cli_asset_name,
 };
 
-fn current_binary_asset_name() -> Option<&'static str> {
-    let is_rc = std::env::current_exe()
+/// Whether this program is the app's CLI, `rc`, and not the standalone
+/// `rustcode` harness. They are two products: each updates itself only.
+fn is_app_cli() -> bool {
+    std::env::current_exe()
         .ok()
         .and_then(|exe| {
             exe.file_stem()
                 .and_then(|stem| stem.to_str())
                 .map(|stem| stem == "rc")
         })
-        .unwrap_or(false);
-    if is_rc {
+        .unwrap_or(false)
+}
+
+fn brew_formula(app_cli: bool) -> &'static str {
+    if app_cli {
+        APP_BREW_FORMULA
+    } else {
+        HARNESS_BREW_FORMULA
+    }
+}
+
+fn current_binary_asset_name() -> Option<&'static str> {
+    if is_app_cli() {
         target_cli_asset_name()
     } else {
         target_asset_name()
@@ -297,7 +310,9 @@ pub async fn run_direct_upgrade(client: &reqwest::Client, expected: Version) -> 
     #[cfg(target_os = "macos")]
     sign_with_local_identity(&current_exe);
 
-    if let Err(error) = refresh_web_build(client, expected, &manifest, &current_exe).await {
+    if is_app_cli()
+        && let Err(error) = refresh_web_build(client, expected, &manifest, &current_exe).await
+    {
         println!("The web app was not updated: {error}");
     }
 
@@ -611,23 +626,24 @@ pub fn run_brew_upgrade(expected: Version) -> Result<(), String> {
         ));
     }
 
-    println!("Updating RustCode via `{BREW_UPGRADE_COMMAND}`...");
+    let formula = brew_formula(is_app_cli());
+    println!("Updating RustCode via `brew upgrade {formula}`...");
     let _ = std::io::stdout().flush();
 
     let status = crate::platform::command("brew")
-        .args(["upgrade", "rustcode"])
+        .args(["upgrade", formula])
         .status()
         .map_err(|e| format!("failed to run brew (is Homebrew installed?): {e}"))?;
     if !status.success() {
         return Err(format!(
-            "`{BREW_UPGRADE_COMMAND}` failed with status {status}"
+            "`brew upgrade {formula}` failed with status {status}"
         ));
     }
 
-    let installed = installed_brew_version()?;
+    let installed = installed_brew_version(formula)?;
     if installed < expected {
         return Err(format!(
-            "Homebrew reported success, but rustcode v{} is still installed; expected v{} after refreshing the tap.",
+            "Homebrew reported success, but {formula} v{} is still installed; expected v{} after refreshing the tap.",
             format_version(installed),
             format_version(expected),
         ));
@@ -636,21 +652,21 @@ pub fn run_brew_upgrade(expected: Version) -> Result<(), String> {
     Ok(())
 }
 
-fn installed_brew_version() -> Result<Version, String> {
+fn installed_brew_version(formula: &str) -> Result<Version, String> {
     let output = crate::platform::command("brew")
-        .args(["list", "--versions", "rustcode"])
+        .args(["list", "--versions", formula])
         .output()
         .map_err(|e| format!("failed to inspect the installed brew formula: {e}"))?;
     if !output.status.success() {
         return Err(format!(
-            "could not inspect the installed rustcode formula (brew list exited with {})",
+            "could not inspect the installed {formula} formula (brew list exited with {})",
             output.status
         ));
     }
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     installed_brew_version_from_output(&stdout).ok_or_else(|| {
-        "Homebrew did not report an installed rustcode version after the upgrade".to_string()
+        format!("Homebrew did not report an installed {formula} version after the upgrade")
     })
 }
 
@@ -710,6 +726,12 @@ mod tests {
             current_version(),
             parse_semver(env!("CARGO_PKG_VERSION")).unwrap()
         );
+    }
+
+    #[test]
+    fn rc_and_the_harness_update_from_their_own_formula() {
+        assert_eq!(brew_formula(true), "rustcode");
+        assert_eq!(brew_formula(false), "rustcode-cli");
     }
 
     #[test]

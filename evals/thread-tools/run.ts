@@ -253,7 +253,7 @@ function parseArgs(argv: string[]) {
 }
 
 const binary = () => {
-  const given = process.env.RUSTCODE_BIN ?? join(ROOT, "target/debug/rustcode");
+  const given = process.env.RUSTCODE_BIN ?? join(ROOT, "target/debug/rc");
   return isAbsolute(given) ? given : resolve(ROOT, given);
 };
 

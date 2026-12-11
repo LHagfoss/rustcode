@@ -8,7 +8,11 @@
 //! library.
 
 pub const BREW_UPDATE_COMMAND: &str = "brew update";
-pub const BREW_UPGRADE_COMMAND: &str = "brew upgrade rustcode";
+/// The formula of the app's CLI, `rc`.
+pub const APP_BREW_FORMULA: &str = "rustcode";
+/// The formula of the standalone terminal harness, `rustcode`.
+pub const HARNESS_BREW_FORMULA: &str = "rustcode-cli";
+pub const HARNESS_BREW_UPGRADE_COMMAND: &str = "brew upgrade rustcode-cli";
 
 /// A semantic version as `(major, minor, patch)`. Ordered field-by-field, so
 /// tuple comparison is the version comparison.
@@ -109,9 +113,13 @@ mod tests {
     }
 
     #[test]
-    fn update_command_is_the_formula_upgrade() {
+    fn each_program_upgrades_its_own_formula() {
         assert_eq!(BREW_UPDATE_COMMAND, "brew update");
-        assert_eq!(BREW_UPGRADE_COMMAND, "brew upgrade rustcode");
+        assert_ne!(APP_BREW_FORMULA, HARNESS_BREW_FORMULA);
+        assert_eq!(
+            HARNESS_BREW_UPGRADE_COMMAND,
+            format!("brew upgrade {HARNESS_BREW_FORMULA}")
+        );
     }
 
     #[test]

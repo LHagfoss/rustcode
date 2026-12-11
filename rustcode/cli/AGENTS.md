@@ -28,3 +28,4 @@ See `docs/cli.md` and `docs/architecture.md`.
 - **Thin CLI layer:** put reusable domain logic in `rustcode/engine` or `rustcode/client`, keeping `rustcode/cli` focused on argument parsing, formatting, and exit codes.
 - **No TUI dependencies:** never depend on `rustcode/tui/`, `ratatui`, `crossterm`, `syntect`, or `pulldown-cmark`.
 - **Consistent CLI surface:** user-facing capabilities added in the desktop app or MCP orchestrator should have a matching `rc` entry point when appropriate.
+- **Separate from `rustcode`:** `rc` never starts, finds or updates the standalone `rustcode` harness. A device-started thread runs in `src/session_owner.rs`.

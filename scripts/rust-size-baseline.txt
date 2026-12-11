@@ -2,7 +2,6 @@
 # Lower a cap when its file is split; never raise one. See scripts/check-rust-size.py.
 3000 apps/desktop/src-tauri/src/machines.rs
 2600 apps/desktop/src-tauri/src/updater.rs
-2500 rustcode/tui/src/runtime/remote.rs
 2400 rustcode/tui/src/ui/history_cell.rs
 2500 rustcode/client/src/machine.rs
 2400 rustcode/client/src/registry.rs

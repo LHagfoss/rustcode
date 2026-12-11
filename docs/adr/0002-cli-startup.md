@@ -44,8 +44,10 @@ exports.
 work. Standard input is read on a blocking thread that would keep the runtime
 alive, so the process exits as soon as the relay ends.
 
-## Remote session owners run in the harness binary
+## Remote session owners run in `rc`
 
-Detached mobile sessions on the built-in harness run in the standalone
-`rustcode` harness binary (`remote session-owner`), so `rc` carries no TUI or
-interactive runtime dependencies.
+A thread a device opens while no app hosts it runs in `rc remote
+session-owner` (`rustcode/cli/src/session_owner.rs`). Until 1.71 that command
+started the `rustcode` binary, which made a separate product a hidden
+requirement of the app's remote access. `rc` never starts, finds or needs
+`rustcode`, and `rustcode` has no remote access.

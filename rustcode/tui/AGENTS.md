@@ -1,10 +1,10 @@
 # AGENTS.md
 
-Follow the [repository instructions](../AGENTS.md) when working in the standalone terminal harness.
+Follow the [repository instructions](../../AGENTS.md) when working in the standalone terminal harness.
 
 ## What this is
 
-`rustcode-harness` (`harness/`), which builds the standalone `rustcode` binary: the interactive terminal UI (TUI), `-p`/`--loop` headless modes, and standalone ACP mode. It depends on the root `rustcode` engine crate (`default-features = false`) and core crates, never the reverse.
+`rustcode-harness` (`rustcode/tui/`), which builds the standalone `rustcode` binary: the interactive terminal UI (TUI), `-p`/`--loop` headless modes, and standalone ACP mode. It depends on the root `rustcode` engine crate (`default-features = false`) and core crates, never the reverse.
 
 All terminal UI dependencies (`ratatui`, `crossterm`, `syntect`, `pulldown-cmark`) live here and must never leak into `rustcode/core`, `rustcode/engine`, or `rustcode/cli`. See `docs/tui.md` and `docs/frontends.md`.
 
@@ -22,7 +22,7 @@ All terminal UI dependencies (`ratatui`, `crossterm`, `syntect`, `pulldown-cmark
 - `src/runtime/` — event loop and state orchestration:
   - `mod.rs`, `events.rs`, `render.rs`, `terminal.rs` — main loop, frame scheduling, and terminal lifecycle.
   - `input.rs`, `input/` — keyboard and mouse input handling.
-  - `composer.rs`, `transcript.rs`, `sessions.rs`, `orchestration.rs`, `remote.rs`, `detached.rs`, `updates.rs` — runtime features bridging the engine and TUI.
+  - `composer.rs`, `transcript.rs`, `sessions.rs`, `orchestration.rs`, `decisions.rs`, `updates.rs` — runtime features bridging the engine and TUI.
 - `src/ui/` — pure rendering, layout, and widgets:
   - `render.rs`, `render_snapshot.rs`, `frame_requester.rs` — frame projection and immutable snapshots.
   - `conversation_render.rs`, `assistant_render.rs`, `history_cell.rs`, `transcript.rs`, `tool_transcript.rs`, `tool_result.rs`, `scrollback.rs`, `follow_control.rs` — virtualised transcript scrolling and cell caching.
@@ -35,3 +35,4 @@ All terminal UI dependencies (`ratatui`, `crossterm`, `syntect`, `pulldown-cmark
 - **Transcript scrolling:** zero scroll offset follows the newest row; manual scrolling preserves the reading anchor across streamed output, completion handoffs, and height changes (`docs/architecture.md` › TUI transcript scrolling).
 - **Immutable selection snapshots:** mouse selections project from an immutable render snapshot so streaming output never mutates selected or copied text.
 - **Test isolation:** use `src/test_isolation.rs` so tests never touch `~/.config/rustcode` or the user's real terminal state.
+- **Separate from `rc`:** `rustcode` is its own product. It never starts, finds or updates `rc`, and remote access (phone sharing) belongs to the RustCode app.

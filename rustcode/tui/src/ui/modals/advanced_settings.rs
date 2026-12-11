@@ -450,7 +450,7 @@ pub(in crate::ui) fn render_update_prompt_modal(
         if rustcode_core::update::is_brew_install() {
             (
                 "Method: ",
-                rustcode_core::update::BREW_UPGRADE_COMMAND,
+                rustcode_core::update::HARNESS_BREW_UPGRADE_COMMAND,
                 "run Homebrew and restart rustcode",
             )
         } else {

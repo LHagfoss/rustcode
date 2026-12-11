@@ -38,34 +38,6 @@ pub const OWNER_OUTBOUND_CAPACITY: usize = 256;
 /// `rate_limited` itself when this is full.
 pub const OWNER_COMMAND_CAPACITY: usize = 32;
 
-/// What `/remote` asks the session owner to do.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SharingCommand {
-    /// `/remote`: switch remote access on for this machine. Every session
-    /// shares itself while it is on; repeating it changes nothing.
-    Enable,
-    /// `/remote pair`: switch it on and show a code for another device.
-    Pair,
-    /// `/remote status`
-    Status,
-    /// `/remote off`: switch it off for this machine; running turns are left
-    /// alone.
-    Off,
-}
-
-impl SharingCommand {
-    /// Parse the words after `/remote`. `Err` is the usage text.
-    pub fn parse(arguments: &[&str]) -> Result<Self, String> {
-        match arguments {
-            [] | ["on"] => Ok(Self::Enable),
-            ["pair"] => Ok(Self::Pair),
-            ["status"] => Ok(Self::Status),
-            ["off"] => Ok(Self::Off),
-            _ => Err("Usage:\n  /remote  Turn remote access on: every thread is shared with paired devices\n  /remote on  Same as /remote\n  /remote pair  Show a code to pair another device\n  /remote status  Show whether this thread is shared\n  /remote off  Turn remote access off for every thread".to_owned()),
-        }
-    }
-}
-
 /// Owner → gateway, in the order the owner applied the underlying changes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OwnerMessage {
@@ -354,22 +326,6 @@ mod tests {
             session_id: Some("owner-link-session".to_owned()),
             registration_epoch: Some(1),
             operation: RemoteOperation::DetachSession,
-        }
-    }
-
-    #[test]
-    fn sharing_commands_parse_their_arguments() {
-        assert_eq!(SharingCommand::parse(&[]), Ok(SharingCommand::Enable));
-        assert_eq!(SharingCommand::parse(&["on"]), Ok(SharingCommand::Enable));
-        assert_eq!(
-            SharingCommand::parse(&["status"]),
-            Ok(SharingCommand::Status)
-        );
-        assert_eq!(SharingCommand::parse(&["off"]), Ok(SharingCommand::Off));
-        assert_eq!(SharingCommand::parse(&["pair"]), Ok(SharingCommand::Pair));
-        for unknown in [&["off", "now"][..], &["serve"][..]] {
-            let usage = SharingCommand::parse(unknown).expect_err("unknown arguments");
-            assert!(usage.contains("/remote off"), "unexpected usage: {usage}");
         }
     }
 

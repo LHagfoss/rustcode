@@ -381,30 +381,6 @@ pub async fn disable(config_directory: &Path) -> Result<bool> {
     Ok(stopped.is_some())
 }
 
-/// Restore a previously enabled gateway on normal CLI startup. Sessions share
-/// themselves once it runs.
-pub async fn resume_enabled() -> Result<()> {
-    let Some(config_directory) = crate::config::get_config_dir() else {
-        return Ok(());
-    };
-    let lifecycle = super::lifecycle::RemoteLifecycle::new(&config_directory);
-    if !lifecycle.identity_path().exists() || config_directory.join("remote/disabled").exists() {
-        return Ok(());
-    }
-    let (_, _, config) = crate::config::load_config();
-    let launcher = super::owner_client::Launcher {
-        program: executable_path()?,
-        config_directory,
-        bind: config.remote.bind,
-        port: config.remote.port,
-        advertise: config.remote.advertise,
-        prefer_interface: config.remote.prefer_interface,
-        owner: GatewayOwner::App,
-    };
-    start(&launcher, &lifecycle).await?;
-    Ok(())
-}
-
 /// When the installed executable changes, launchd restarts it. Detached gateways
 /// hand off after their listeners and registration have been fully removed.
 pub async fn wait_for_upgrade(program: PathBuf) {

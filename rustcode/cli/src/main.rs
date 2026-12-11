@@ -13,6 +13,7 @@ mod price_estimate;
 mod relay_command;
 mod run;
 mod server_command;
+mod session_owner;
 mod status_command;
 mod sync_from;
 mod terminal_command;

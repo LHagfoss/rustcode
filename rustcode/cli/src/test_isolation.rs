@@ -12,7 +12,7 @@ static TEST_CONFIG_DIR: OnceLock<PathBuf> = OnceLock::new();
 
 #[ctor::ctor(unsafe)]
 fn isolate_test_config() {
-    let dir = std::env::temp_dir().join(format!("rustcode-tui-tests-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("rustcode-cli-tests-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     TEST_CONFIG_DIR
         .set(dir.clone())

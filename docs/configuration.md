@@ -286,7 +286,7 @@ returned by tools becomes part of the context sent to your configured model.
 
 ## Remote gateway address
 
-`/remote` starts the [remote gateway](remote.md) when none is running. Where
+Remote access starts the [remote gateway](remote.md) when none is running. Where
 that gateway listens comes from the `[remote]` section:
 
 ```toml
@@ -297,7 +297,7 @@ advertise = "mac.netbird.cloud"      # optional; what devices dial, if not `bind
 prefer_interface = "netbird"         # optional; with an auto bind, try this interface first
 ```
 
-Everything unset means loopback, which a phone cannot reach; `/remote` then
+Everything unset means loopback, which a phone cannot reach; the app then
 explains what to set. The section is read from the user configuration only: a
 project file cannot choose the interface your sessions are exposed on. A
 gateway you start yourself with `rc remote serve --bind …` takes its

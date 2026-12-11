@@ -558,10 +558,6 @@ pub fn build_help_text() -> String {
                 ),
                 ("/tasks", "Show running and finished tasks"),
                 ("/stop", "Stop all running tasks"),
-                (
-                    "/remote",
-                    "Turn remote access on: every thread is shared with paired devices (pair|status|off)",
-                ),
                 ("/changelog", "Show recent changelog updates"),
             ],
         ),

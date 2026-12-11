@@ -699,18 +699,13 @@ jobs:
                   # 4. Overwrite the formula file with the latest release info
                   cat <<EOF > Formula/rustcode.rb
                   class Rustcode < Formula
-                      desc "RustCode orchestrator CLI (rc) and standalone terminal harness (rustcode)"
+                      desc "rc, the command line of the RustCode app"
                       homepage "https://rustcode.lhagfoss.com"
                       url "https://github.com/${GH_USER}/rustcode/releases/download/${TAG}/rc-macos-aarch64.tar.gz"
                       sha256 "${RC_SHA256}"
                       depends_on arch: :arm64
 
                       version "${TAG/v/}"
-
-                      resource "harness" do
-                          url "https://github.com/${GH_USER}/rustcode/releases/download/${TAG}/rustcode-macos-aarch64.tar.gz"
-                          sha256 "${ARM_SHA256}"
-                      end
 
                       # The web app a hub serves, found by the engine in
                       # share/rustcode/web beside its bin/.
@@ -721,10 +716,31 @@ jobs:
 
                       def install
                           bin.install "rc-macos-aarch64" => "rc"
-                          resource("harness").stage do
-                              bin.install "rustcode-macos-aarch64" => "rustcode"
-                          end
                           (pkgshare/"web").install resource("web")
+                      end
+
+                      def caveats
+                          <<~CAVEATS
+                              This formula installs rc, the command line of the RustCode app.
+                              The standalone rustcode terminal harness is its own formula:
+                                brew install ${GH_USER}/tap/rustcode-cli
+                          CAVEATS
+                      end
+                  end
+                  EOF
+
+                  cat <<EOF > Formula/rustcode-cli.rb
+                  class RustcodeCli < Formula
+                      desc "Standalone terminal coding agent (rustcode)"
+                      homepage "https://rustcode.lhagfoss.com"
+                      url "https://github.com/${GH_USER}/rustcode/releases/download/${TAG}/rustcode-macos-aarch64.tar.gz"
+                      sha256 "${ARM_SHA256}"
+                      depends_on arch: :arm64
+
+                      version "${TAG/v/}"
+
+                      def install
+                          bin.install "rustcode-macos-aarch64" => "rustcode"
                       end
                   end
                   EOF
@@ -732,7 +748,7 @@ jobs:
                   # 5. Commit and push the formula changes back to your tap repo
                   git config user.name "github-actions[bot]"
                   git config user.email "github-actions[bot]@users.noreply.github.com"
-                  git add Formula/rustcode.rb
+                  git add Formula/rustcode.rb Formula/rustcode-cli.rb
                   git commit -m "Update rustcode to ${TAG}"
                   git push origin main
 

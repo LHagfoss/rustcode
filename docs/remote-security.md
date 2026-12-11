@@ -229,7 +229,7 @@ Revocation, from the quickest to the widest:
    relay allowlist; a paired desktop could already run commands there, so it
    adds no power). Offline machines are asked when they next connect.
 4. `rc remote devices deny <id>`: removes the ACP grant and disconnects.
-5. `/remote off` or `rc remote stop`: nobody reaches the gateway;
+5. Remote access off or `rc remote stop`: nobody reaches the gateway;
    pairings are kept.
 6. Replay of a retired refresh token: the whole pairing is revoked by the host.
 7. Expiry: a static token ends after 30 days. Any pairing, rotating or

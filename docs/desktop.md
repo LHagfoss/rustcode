@@ -412,8 +412,7 @@ Releases:
 `scripts/release.sh --version X --notes-file notes.md --yes`.
 
 How to continue: run the app with `bun tauri dev` in `apps/desktop` (it uses
-`target/debug/rustcode`; rebuild with `cargo build -p rustcode-tui --bin
-rustcode`), check with `bun run check`, and measure with `bun run perf` /
+`target/debug/rc`; rebuild with `cargo build -p rustcode-cli --bin rc`), check with `bun run check`, and measure with `bun run perf` /
 `bun run perf:native`. Screenshots: `?transport=mock` in the browser dev
 mode gives a stable thread to capture.
 
@@ -443,9 +442,9 @@ bun run bundle
 ```
 
 The engine is found in this order: `$RUSTCODE_ENGINE`; in a debug build the
-workspace's `target/debug/rustcode`; a `rustcode` next to the app binary (the
-bundled sidecar); `rustcode` on `PATH`. Build the engine with
-`cargo build -p rustcode-tui --bin rustcode` from the repository root.
+workspace's `target/debug/rc`; an `rc` next to the app binary (the
+bundled sidecar); `rc` on `PATH`. Build the engine with
+`cargo build -p rustcode-cli --bin rc` from the repository root.
 
 The mock and `dev:web` never copy credentials; `dev:web` uses your real
 `~/.config/rustcode`, exactly as the SwiftUI app does. Completing onboarding

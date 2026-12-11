@@ -3,7 +3,7 @@
 // the Tauri shell. Lines go through unchanged; engine stderr arrives as `log`
 // events. Only pages from the Vite dev server may connect.
 //
-// Engine: $RUSTCODE_ENGINE, else ../../target/debug/rustcode, else `rustcode` on PATH.
+// Engine: $RUSTCODE_ENGINE, else ../../target/debug/rc, else `rc` on PATH.
 
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
@@ -18,9 +18,9 @@ const ALLOWED_ORIGINS = new Set(
 export function resolveEngine(): string {
   const fromEnv = process.env.RUSTCODE_ENGINE;
   if (fromEnv) return fromEnv;
-  const dev = resolve(import.meta.dir, "../../../target/debug/rustcode");
+  const dev = resolve(import.meta.dir, "../../../target/debug/rc");
   if (existsSync(dev)) return dev;
-  return Bun.which("rustcode") ?? "rustcode";
+  return Bun.which("rc") ?? "rc";
 }
 
 interface Session {

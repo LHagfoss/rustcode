@@ -107,20 +107,9 @@ async fn run_remote_command(
             println!("{}", remote::format_status(Some(&status)));
         }
         RemoteCommands::SessionOwner { session_id } => {
-            let harness_bin = resolve_harness_binary();
-            let status = tokio::process::Command::new(&harness_bin)
-                .args(["remote", "session-owner", "--session-id", session_id])
-                .status()
-                .await
-                .map_err(|error| {
-                    format!(
-                        "detached remote session-owner requires the standalone `rustcode` harness binary (tried {}): {error}. Install it with `install.sh --with-harness` (Windows: `install.ps1 -WithHarness`) or `cargo install --path harness`, set RUSTCODE_HARNESS_BIN, or keep the RustCode desktop app running.",
-                        harness_bin.display()
-                    )
-                })?;
-            if !status.success() {
-                return Err(format!("session owner exited with {status}").into());
-            }
+            rustcode::provider_auth::disable_credential_prompts();
+            hydrate_shell_provider_keys();
+            crate::session_owner::run(&config_dir, session_id).await?;
         }
         RemoteCommands::Serve {
             bind,
@@ -966,7 +955,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         .and_then(crate::manage_command::capability_op)
     {
         if let Err(error) = crate::manage_command::capability(op, json).await {
-            eprintln!("rustcode: {error}");
+            eprintln!("rc: {error}");
             std::process::exit(1);
         }
         return Ok(());
@@ -975,7 +964,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         && let Some(result) = crate::manage_command::credentials(command).await
     {
         if let Err(error) = result {
-            eprintln!("rustcode: {error}");
+            eprintln!("rc: {error}");
             std::process::exit(1);
         }
         return Ok(());
@@ -1472,29 +1461,6 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     crate::cli::command().print_help()?;
     println!();
     Ok(())
-}
-
-/// Locate the standalone `rustcode` harness binary for commands that delegate
-/// to it (currently detached mobile `remote session-owner`): explicit
-/// `$RUSTCODE_HARNESS_BIN`, else a sibling beside `rc`, else `rustcode` on `PATH`.
-fn resolve_harness_binary() -> std::path::PathBuf {
-    if let Some(path) = std::env::var_os("RUSTCODE_HARNESS_BIN").filter(|value| !value.is_empty()) {
-        return std::path::PathBuf::from(path);
-    }
-    let name = if cfg!(windows) {
-        "rustcode.exe"
-    } else {
-        "rustcode"
-    };
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(dir) = exe.parent()
-    {
-        let sibling = dir.join(name);
-        if sibling.is_file() {
-            return sibling;
-        }
-    }
-    std::path::PathBuf::from(name)
 }
 
 /// `rc export [id]`: zip a thread for another machine. Without an id,
