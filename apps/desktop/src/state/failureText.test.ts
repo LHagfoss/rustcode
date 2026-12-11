@@ -4,7 +4,7 @@ import { wakeNotice } from "./wakeNotice";
 
 const said =
   "Claude Code can't use your Claude subscription, usually because a payment is past due · Pay or renew at https://claude.ai/settings/billing\n\nAuthentication required";
-const why = "Claude Code can't use your Claude subscription, usually because a payment is past due";
+const why = "Probably a payment is past due";
 
 describe("why a delegate failed", () => {
   test("a bare sign-in error gives way to what the harness said", () => {
