@@ -203,7 +203,7 @@ async fn send(
     language: Option<&str>,
 ) -> Result<Value> {
     let (boundary, body) = multipart(audio, ext, mime_type, model, language);
-    let mut request = reqwest::Client::new()
+    let mut request = crate::http_client::shared_http_client()
         .post(format!(
             "{}/audio/transcriptions",
             base_url.trim_end_matches('/')

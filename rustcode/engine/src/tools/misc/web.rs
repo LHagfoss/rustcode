@@ -19,12 +19,8 @@ pub fn read_url(args: &Value) -> Result<String, String> {
         .and_then(Value::as_u64)
         .map_or(READ_URL_DEFAULT_CHARS, |value| value as usize)
         .clamp(500, READ_URL_MAX_CHARS);
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|e| format!("failed to create async runtime: {e}"))?;
-    let (content_type, body) = runtime.block_on(async {
-        let mut response = reqwest::Client::new()
+    let (content_type, body) = crate::shared_runtime::block_on_shared(async {
+        let mut response = crate::http_client::shared_http_client()
             .get(url)
             .timeout(std::time::Duration::from_secs(20))
             .header(
@@ -160,11 +156,10 @@ pub(super) fn page_slice(url: &str, text: &str, offset: usize, max_chars: usize)
 }
 
 pub fn search_web(args: &Value) -> Result<String, String> {
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|e| format!("failed to create async runtime: {e}"))?;
-    runtime.block_on(search_web_async(args, &reqwest::Client::new()))
+    crate::shared_runtime::block_on_shared(search_web_async(
+        args,
+        crate::http_client::shared_http_client(),
+    ))
 }
 
 /// The query with a `site:` filter for `domain`, unless it is empty or the

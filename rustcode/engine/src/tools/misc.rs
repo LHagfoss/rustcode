@@ -134,13 +134,7 @@ pub(crate) fn manage_scheduled_jobs_with_client(
         },
         _ => return Err(format!("unknown operation '{operation}'")),
     };
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_io()
-        .enable_time()
-        .build()
-        .map_err(|error| format!("error: daemon client runtime unavailable: {error}"))?;
-    let response = runtime
-        .block_on(client.request(request))
+    let response = crate::shared_runtime::block_on_shared(client.request(request))
         .map_err(|error| format!("error: daemon unavailable: {error}"))?;
     format_daemon_response(operation, response)
 }
