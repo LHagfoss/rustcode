@@ -603,7 +603,10 @@ fn tokens_section(
     );
     let (columns, rows) = read(path, &sql)?;
     let own = super::pricing::load_beside(path);
-    let catalog = own.as_ref().unwrap_or_else(super::pricing::shipped);
+    let catalog = match &own {
+        Some(catalog) => catalog,
+        None => super::pricing::shipped(),
+    };
     let mut groups: BTreeMap<String, (Vec<(String, String)>, super::usage_norm::Group)> =
         BTreeMap::new();
     for row in &rows {
