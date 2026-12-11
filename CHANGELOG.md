@@ -1,3 +1,21 @@
+## [v1.71.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.0) - 2026-12-11
+
+### Features
+- The composer formats Markdown as you type: headings, lists, checkboxes, quotes and highlighted code. Turn it off in Settings › Chat › Format messages as you type. (#5078)
+- The Machines page shows your machines as a grid or a list, with sorting, saved view options and more live data. (#5077)
+- Agents ask which model a delegate should run on, unless you set a default delegate preset, and failed delegates say why they failed. (#5082)
+- Installers let you choose the RustCode app, the standalone terminal harness or both, with install, upgrade and migration choices. (#5083)
+- `rc` and `rustcode` are now fully separate: threads started from a phone no longer need the terminal harness, remote access belongs to the app, and Homebrew users of the harness install `lhagfoss/tap/rustcode-cli`. (#5081)
+- Settings › Diagnostics › Memory shows how much memory RustCode and each running harness use. (#5052)
+- To-dos now live only in Thread info, where you can tick, remove and clear them, and agents on every harness can update and delete them. (#5054)
+- The delegate panel above the composer is simpler: one line per delegate, what needs you first, and finished ones folded away. Turning on Full access covers delegates already running. (#5067, #5070)
+- Delegates in the sidebar are tidier: compact rows led by their agent's icon, with a running clock and a clean line from the parent. (#5066, #5079)
+- Settled and Snoozed threads show the same detailed rows as your other threads, and threads under a project lead with their harness or status icon. (#5069, #5072)
+- Compare moves from a strip above the composer to an icon on the fan-out's row. (#5071)
+- The desktop app loads less code at startup, and the engine reuses its HTTP client and runtime across requests and tool calls. (#5074, #5075)
+- Fix: delegates asking for approval no longer wake the thread that started them. (#5068)
+- Fix: toasts no longer rewrap or jump when you hover them, and match the composer. (#5065)
+- Fix: icons in Smart UI tables and lists no longer grow to fill the row. (#5080)
 ## [v1.70.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.70.0) - 2026-12-10
 
 ### Features
