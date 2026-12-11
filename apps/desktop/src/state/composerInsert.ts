@@ -1,3 +1,4 @@
+import { composerField } from "../lib/composerField";
 import { appendToDraft } from "../lib/reviewFeedback";
 import { composerKey } from "./setupDrafts";
 import { setDraft, useApp } from "./store";
@@ -12,9 +13,7 @@ export function appendToComposer(addition: string): void {
   const key = composerKey(selectedId ?? undefined, pendingSetup);
   setDraft(key, appendToDraft(useApp.getState().drafts[key] ?? "", addition));
   requestAnimationFrame(() => {
-    const field =
-      document.querySelector<HTMLTextAreaElement>('[data-rc-composer] textarea[aria-label="Message"]') ??
-      document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]');
+    const field = composerField();
     if (!field) return;
     field.focus();
     field.setSelectionRange(field.value.length, field.value.length);

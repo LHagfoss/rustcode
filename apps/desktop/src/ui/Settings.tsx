@@ -19,11 +19,26 @@ import { VoiceGroup } from "./VoiceGroup";
 // themes, Usage, Statistics) read and write through `_rustcode/*` requests.
 // Diagnostics (DiagnosticsPage.tsx) asks the shell about the server itself.
 
-import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { CHAT_WIDTH_LABEL, type ChatWidth } from "../lib/chatWidth";
 import { isImeEvent } from "../lib/ime";
 import { LINK_PREVIEWS_DEFAULT, linkPreviewsEnabled, setLinkPreviews } from "../lib/links";
 import { NEXT_PROMPT_DEFAULT, nextPromptEnabled, setNextPrompt } from "../lib/nextPrompt";
+import {
+  onRichComposerChange,
+  RICH_COMPOSER_DEFAULT,
+  richComposerEnabled,
+  setRichComposer,
+} from "../lib/richText";
 import { validateDefault } from "../state/harness";
 import { runAllHarnessChecks, useHarnessChecks } from "../state/harnessChecks";
 import {
@@ -290,6 +305,7 @@ function ChatPage() {
   const headerButtons = useApp((s) => s.headerButtons);
   const [linkPreviews, setLinkPreviewsState] = useState(linkPreviewsEnabled);
   const [nextPrompt, setNextPromptState] = useState(nextPromptEnabled);
+  const richComposer = useSyncExternalStore(onRichComposerChange, richComposerEnabled, richComposerEnabled);
   return (
     <SettingsSubpages
       title="Chat"
@@ -365,6 +381,15 @@ function ChatPage() {
               setLinkPreviewsState(v);
             }}
           />
+        </Row>
+        <Row
+          title="Format messages as you type"
+          reset={
+            richComposer === RICH_COMPOSER_DEFAULT ? undefined : () => setRichComposer(RICH_COMPOSER_DEFAULT)
+          }
+          subtitle="The composer shows headings, lists, bold text and code formatted. Messages are sent as Markdown."
+        >
+          <Switch label="Format messages as you type" checked={richComposer} onChange={setRichComposer} />
         </Row>
         <Row
           title="Suggested next prompt"

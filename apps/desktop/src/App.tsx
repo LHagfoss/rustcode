@@ -126,12 +126,12 @@ function useShortcuts() {
         !s.switcherOpen &&
         !s.grant &&
         !s.confirm &&
-        !(e.target as HTMLElement | null)?.closest("input, textarea, select")
+        !(e.target as HTMLElement | null)?.closest("input, textarea, select, [contenteditable=true]")
       ) {
         setView({ kind: "chat" });
       } else if (e.key === "Escape" && s.settings && !s.onboardingOpen) {
         const target = e.target as HTMLElement | null;
-        if (!target?.closest("input, textarea")) openSettings(null);
+        if (!target?.closest("input, textarea, [contenteditable=true]")) openSettings(null);
       }
     };
     window.addEventListener("keydown", onKey);

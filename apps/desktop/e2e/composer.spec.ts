@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, openThread, send, test } from "./fixtures";
+import { draftOf, expect, openThread, send, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -44,7 +44,7 @@ test("queues a message while the turn runs and stops the turn", async ({ page })
   await composer(page).fill("Then run the tests");
   await expect(stop).toHaveCount(0);
   await page.getByRole("button", { name: "Queue message" }).click();
-  await expect(composer(page)).toHaveValue("");
+  await expect.poll(() => draftOf(composer(page))).toBe("");
   await expect(main.getByText("Then run the tests")).toBeVisible();
 
   await stop.click();
@@ -93,7 +93,7 @@ test("keeps a queued screenshot and its edit across reloads", async ({ page }) =
   expect((await image.getAttribute("src")) === preview).toBe(true);
   await queued.hover();
   await queued.getByRole("button", { name: "Edit in the composer" }).click();
-  await expect(composer(page)).toHaveValue(text);
+  await expect.poll(() => draftOf(composer(page))).toBe(text);
   await composer(page).fill(edited);
   await expect
     .poll(() =>
@@ -119,7 +119,7 @@ test("keeps a queued screenshot and its edit across reloads", async ({ page }) =
     .toBe(edited);
   await page.reload();
   await openThread(page, title);
-  await expect(composer(page)).toHaveValue(edited);
+  await expect.poll(() => draftOf(composer(page))).toBe(edited);
   await expect(page.getByRole("button", { name: "Remove screenshot.png" })).toBeVisible();
   await page.getByRole("button", { name: "Save the queued message" }).click();
   await expect(queued.getByText(edited)).toBeVisible();
@@ -208,4 +208,18 @@ test("focuses the field from anywhere on the card's background", async ({ page }
   await page.getByRole("button", { name: "Attach and more" }).click();
   await expect(page.getByRole("menu", { name: "Attach and more" })).toBeVisible();
   await expect(composer(page)).not.toBeFocused();
+});
+
+test("formats Markdown as it is typed and keeps the draft's source", async ({ page }) => {
+  const field = composer(page);
+  await expect(field).toHaveAttribute("contenteditable", "true");
+  await field.pressSequentially("# Plan for **today**");
+  await field.press("Shift+Enter");
+  await field.pressSequentially("- [ ] first");
+  await field.press("Enter");
+  await field.pressSequentially("second");
+  await expect.poll(() => draftOf(field)).toBe("# Plan for **today**\n- [ ] first\n- [ ] second");
+  await expect(field.locator(".rc-md-h1")).toHaveText("Plan for today");
+  await field.getByRole("checkbox").first().click();
+  await expect.poll(() => draftOf(field)).toBe("# Plan for **today**\n- [x] first\n- [ ] second");
 });

@@ -469,7 +469,7 @@
 89 apps/desktop/src/ui/ChatView.tsx
 11 apps/desktop/src/ui/CommandPalette.tsx
 5 apps/desktop/src/ui/Compare.tsx
-191 apps/desktop/src/ui/Composer.tsx
+154 apps/desktop/src/ui/Composer.tsx
 30 apps/desktop/src/ui/ComposerDrawer.tsx
 25 apps/desktop/src/ui/ComposerFooter.tsx
 1 apps/desktop/src/ui/ComputerUseGroup.tsx
@@ -481,7 +481,6 @@
 16 apps/desktop/src/ui/Dictation.tsx
 5 apps/desktop/src/ui/DiffView.tsx
 37 apps/desktop/src/ui/DitherField.tsx
-1 apps/desktop/src/ui/DraftMirror.tsx
 13 apps/desktop/src/ui/EarlierAttempts.tsx
 4 apps/desktop/src/ui/ForwardTakeover.tsx
 3 apps/desktop/src/ui/GitActions.tsx

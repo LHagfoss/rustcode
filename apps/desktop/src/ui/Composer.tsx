@@ -30,9 +30,10 @@ import {
 import { useShallow } from "zustand/react/shallow";
 import type { SlashCommand } from "../acp/types";
 import { fieldBeat } from "../lib/backdrop/events";
+import { type ComposerFieldElement, editField } from "../lib/composerField";
 import { insertTranscript } from "../lib/dictation";
-import { FIELD_FADE, type FieldFade, fieldFade } from "../lib/fade";
-import { measuredFieldHeight } from "../lib/fieldHeight";
+import { enterEdit, indentEdits } from "../lib/draftMarkdown";
+import { tabMovesFocus } from "../lib/focusModality";
 import { haptic } from "../lib/haptics";
 import { clipboardImage, type ImageFile, onFileDrop, pickFiles, projectFiles } from "../lib/native";
 import {
@@ -104,6 +105,7 @@ import { doublesTokenSpace } from "../state/tokenSpace";
 import { triageIssueWithAgent } from "../state/triage";
 import { AttachmentStrip, attachmentsFromFiles, attachmentsFromPaths } from "./Attachments";
 import { ComposerDrawer } from "./ComposerDrawer";
+import { ComposerField } from "./ComposerField";
 import { LimitWaitRow, PlusMenu, ThreadPermissionChip } from "./ComposerFooter";
 import { ComposerPrimaryActions, primaryAction } from "./ComposerPrimaryActions";
 import { ComposerStrip } from "./ComposerStrip";
@@ -119,13 +121,12 @@ import {
 } from "./composerMentions";
 import { DeclineNotice, sendTip } from "./DeclineNotice";
 import { DictationButton, MicrophoneNotice, useDictation } from "./Dictation";
-import { draftMirror, listContinuation } from "./DraftMirror";
 import { overFolderDrop, overQuestionDrop } from "./folderDropTarget";
 import { Pencil, Sparkles } from "./icons";
 import { LinkChip } from "./LinkChip";
 import { ModelPicker } from "./ModelPicker";
 import { useMachineMentions } from "./machineMentions";
-import { cx, noTextHelpers, Pill, Tooltip } from "./primitives";
+import { cx, Pill, Tooltip } from "./primitives";
 import { QueuedAnnouncer } from "./QueuedAnnouncer";
 import { ScheduledMessages } from "./ScheduledMessages";
 
@@ -138,18 +139,6 @@ export { PermissionMenu } from "./ComposerFooter";
 const IssueReportDialog = lazy(() =>
   import("./IssueReportDialog").then((m) => ({ default: m.IssueReportDialog })),
 );
-
-// The field's line box: 14px at 1.625 (`leading-relaxed`), as in T3 Code's composer.
-const LINE = 22.75;
-// Real padding inside the scroller, so it scrolls with the text: the first and last lines keep their
-// room at either end, and the caret on the last line sits above the padding, never on the edge.
-const PAD = 6;
-// It opens at two lines above the card's foot and scrolls past the ninth. The minimum is two
-// whole lines plus the padding on each side (`MIN_HEIGHT`), and the field cuts no line in half as it
-// grows a line at a time; past the maximum the fade (`.rc-field-fade`) hides the cut, as it does in
-// any scroller.
-const MIN_HEIGHT = Math.ceil(LINE * 2 + PAD * 2);
-const MAX_HEIGHT = 208;
 
 // How much of a folder's path the picker shows: its ends, not the whole of a deep path.
 
@@ -205,12 +194,9 @@ export const Composer = memo(function Composer({
   const host = thread ? splitThreadKey(thread.id).host : newThreadHost;
   const harnesses = useApp((s) => harnessesOn(s, host)?.harnesses); // re-render when harness capabilities arrive
   const status = useApp((s) => s.engine.phase);
-  const field = useRef<HTMLTextAreaElement>(null);
-  // The field's own box (the mirror and the field): what fades when the message leaves it.
+  const field = useRef<ComposerFieldElement | null>(null);
+  // The field's own box: what fades when the message leaves it.
   const fieldBox = useRef<HTMLDivElement>(null);
-  // The field's twin: the draft is measured on it, never on the field, whose own box may be halfway
-  // through its height transition (lib/fieldHeight.ts).
-  const gauge = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [selected, setSelected] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -390,7 +376,6 @@ export const Composer = memo(function Composer({
   const stopping = useStops((s) => !!thread?.id && !!s.pending[thread.id]);
   const cwd = thread?.cwd ?? projectCwd;
   const canSend = !!draft.trim() || hasExtras(extras);
-  const mirror = useRef<HTMLDivElement>(null);
   const shell = useRef<HTMLDivElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
   // Where the field is in what ↑/↓ walks (`sentMessages`), and the draft the walk started from.
@@ -401,61 +386,6 @@ export const Composer = memo(function Composer({
     setCaret(caret);
     requestAnimationFrame(() => field.current?.setSelectionRange(caret, caret));
   };
-  const highlightedDraft = useMemo(
-    () =>
-      draftMirror(
-        draft,
-        extras.mentions,
-        selectionEnd === null ? undefined : { start: caret, end: Math.max(caret, selectionEnd) },
-      ),
-    [draft, extras.mentions, caret, selectionEnd],
-  );
-  useLayoutEffect(() => {
-    if (mirror.current && field.current) mirror.current.scrollTop = field.current.scrollTop;
-  });
-  // Which edges of the scrolled field fade (lib/fade.ts); nothing to fade while the draft fits.
-  const [fade, setFade] = useState<FieldFade>("none");
-  // Carried by the field and the mirror alike: the mask (`.rc-field-fade`) takes its two depths.
-  const fadeStyle = {
-    "--rc-fade-top": fade === "top" || fade === "both" ? `${FIELD_FADE}px` : "0px",
-    "--rc-fade-bottom": fade === "bottom" || fade === "both" ? `${FIELD_FADE}px` : "0px",
-  } as React.CSSProperties;
-  // The field's scroll is read twice: the mirror keeps the highlighted text under the textarea, and
-  // the fade follows which edge the draft is cut at.
-  const syncField = () => {
-    const el = field.current;
-    if (!el) return;
-    if (mirror.current && mirror.current.scrollTop !== el.scrollTop) mirror.current.scrollTop = el.scrollTop;
-    setFade(fieldFade(el.scrollTop, el.scrollHeight, el.clientHeight));
-  };
-
-  // A draft taller than the box scrolls, and the browser parks it so the caret's line only just
-  // clears the bottom edge, leaving a line's worth of slack under it. The fade then dims the very
-  // line being typed on (a new line after ⇧⏎ lands in the shadow). Typing at the end of the draft
-  // asks to see its end, so go all the way down: the scroll range is whole lines, so the end is a
-  // line boundary too, the last line reads clear of the fade, and the fade itself turns off there.
-  const followCaret = () => {
-    const el = field.current;
-    if (!el || el.scrollHeight <= el.clientHeight) return;
-    if (el.selectionStart === el.value.length && el.selectionStart === el.selectionEnd) {
-      el.scrollTop = el.scrollHeight;
-    }
-  };
-
-  // The field's height follows its draft: one line box per line, between the two-line minimum and
-  // the point it scrolls. Measured on the twin at zero height, so the number is the text's own and
-  // not the box the field is still animating towards; the field is then given the final height once,
-  // and its transition (index.css) runs from where it was to where it belongs, growing or shrinking.
-  const fitHeight = () => {
-    const el = field.current;
-    if (!el) return;
-    const twin = gauge.current;
-    const height = twin
-      ? measuredFieldHeight(twin, { value: el.value, width: el.clientWidth }, MIN_HEIGHT, MAX_HEIGHT)
-      : Math.min(Math.max(el.scrollHeight, MIN_HEIGHT), MAX_HEIGHT);
-    el.style.height = `${height}px`;
-  };
-
   // Ready to type on entering a thread; a view that closes hands the keyboard back (lib/focusReturn.ts).
   const inChat = useApp((s) => !s.settings && s.view.kind === "chat" && !s.switcherOpen);
   // biome-ignore lint/correctness/useExhaustiveDependencies: refocus on thread change
@@ -466,22 +396,6 @@ export const Composer = memo(function Composer({
   useEffect(() => {
     if (inChat) focusReturn();
   }, [inChat]);
-
-  // Grow from two lines to the field's height, then scroll.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: measure on every draft change
-  useLayoutEffect(() => {
-    fitHeight();
-    followCaret();
-    syncField();
-    // The browser parks the field at the caret a frame after a new value lands, so ask again then:
-    // a pasted draft would otherwise show a hard top edge until the next scroll, and the caret it
-    // scrolled to would sit in the fade.
-    const frame = requestAnimationFrame(() => {
-      followCaret();
-      syncField();
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [draft]);
 
   // What a section's `Show N more` row does: the rest of that section, in place, from here on.
   const expand = (section: MentionSection) => {
@@ -504,17 +418,6 @@ export const Composer = memo(function Composer({
     setSelected(0);
     setExpanded(NOT_EXPANDED);
   }, [drawer, drawerQuery]);
-
-  // A narrower window rewraps the draft, so the field can start or stop scrolling: measure again.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the field and the mirror are refs
-  useEffect(() => {
-    const el = field.current;
-    if (!el) return;
-    return observeSize(el, () => {
-      fitHeight();
-      syncField();
-    });
-  }, []);
 
   const update = (text: string) => {
     // A paste is a chip above the field, not text in it: its offset moves with every edit before it,
@@ -556,7 +459,7 @@ export const Composer = memo(function Composer({
         const after = field.current;
         if (!after) return;
         after.focus();
-        after.selectionStart = after.selectionEnd = caret;
+        after.setSelectionRange(caret, caret);
       });
     },
     !offline,
@@ -567,7 +470,7 @@ export const Composer = memo(function Composer({
     update(text);
     requestAnimationFrame(() => {
       const el = field.current;
-      if (el) el.selectionStart = el.selectionEnd = el.value.length;
+      if (el) el.setSelectionRange(el.value.length, el.value.length);
     });
   };
   const change = (fn: (e: ComposeExtras) => ComposeExtras) => {
@@ -849,7 +752,7 @@ export const Composer = memo(function Composer({
     setDismissed(null);
   };
 
-  const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+  const onPaste = (e: React.ClipboardEvent) => {
     if (standaloneCommand) return;
     // A picture comes as a file, as an item, or not at all: macOS fills `files`, WebKitGTK on Linux
     // can list it only as an item, and sometimes keeps it to the native clipboard (lib/paste.ts,
@@ -866,8 +769,8 @@ export const Composer = memo(function Composer({
     const text = e.clipboardData.getData("text/plain");
     if (isLongPaste(text)) {
       e.preventDefault();
-      const at = e.currentTarget.selectionStart ?? draft.length;
-      const end = e.currentTarget.selectionEnd ?? at;
+      const at = field.current?.selectionStart ?? draft.length;
+      const end = field.current?.selectionEnd ?? at;
       if (end > at) update(`${draft.slice(0, at)}${draft.slice(end)}`);
       attach([{ id: localId("paste"), kind: "text", text, at }]);
       return;
@@ -881,7 +784,7 @@ export const Composer = memo(function Composer({
     void pasteFromClipboard();
   };
 
-  const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+  const onKeyDown = (e: React.KeyboardEvent) => {
     // An IME's Enter (keyCode 229) belongs to the field: it commits a candidate. Taking it would
     // complete a command or send a draft that was still being written.
     if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
@@ -920,7 +823,8 @@ export const Composer = memo(function Composer({
       setDismissed(draft);
       return;
     }
-    const el = e.currentTarget;
+    const el = field.current;
+    if (!el) return;
     if (e.key === "Backspace" && el.selectionStart === 0 && el.selectionEnd === 0) {
       // ⌫ at the start takes back the last chip: a link, then the command (as text).
       if (extras.links.length) {
@@ -937,23 +841,20 @@ export const Composer = memo(function Composer({
       }
     }
     if (e.key === "Enter" && !primaryModifier(e) && !e.altKey && !offline) {
-      const continuation = listContinuation(el.value, el.selectionStart, el.selectionEnd);
-      if (continuation) {
+      const edit = enterEdit(el.value, el.selectionStart, el.selectionEnd, e.shiftKey);
+      if (edit) {
         e.preventDefault();
-        const start = el.selectionStart;
-        el.setSelectionRange(continuation.start, start);
-        const edited = continuation.text
-          ? document.execCommand("insertText", false, continuation.text)
-          : document.execCommand("delete");
-        if (!edited) {
-          const next = continuation.start + continuation.text.length;
-          onChange(el.value.slice(0, continuation.start) + continuation.text + el.value.slice(start));
-          setCaret(next);
-          setSelectionEnd(next);
-          requestAnimationFrame(() => el.setSelectionRange(next, next));
-        }
+        editField(el, [edit], edit.caret);
         return;
       }
+    }
+    if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey && !offline && !tabMovesFocus()) {
+      const edits = indentEdits(el.value, el.selectionStart, el.selectionEnd, e.shiftKey);
+      if (edits) {
+        e.preventDefault();
+        editField(el, edits);
+      }
+      return;
     }
     if (e.key === "Enter" && !e.shiftKey && !e.altKey) {
       // A held Enter sends one message, not one a frame.
@@ -1254,80 +1155,38 @@ export const Composer = memo(function Composer({
                 onRemove={() => change((e) => ({ ...e, links: e.links.filter((l) => l !== url) }))}
               />
             ))}
-            {/* Tokens in the draft read as tokens: a mirror under the field draws the same text with
-                  each URL on an accent pill and each `@file` reference on a quiet one, and the field's
-                  own text is transparent so the mirror shows through while the caret, selection and
-                  editing stay the field's. The shared selection colors cover the mirror where
-                  text is selected. The two take the same padding, the same scroll offset and
-                  the same mask, so neither drifts from the other; a token's span adds no horizontal
-                  padding, which is what keeps the caret on its character. */}
             <div ref={fieldBox} className="relative min-w-[160px] flex-1 basis-[160px]">
-              {highlightedDraft && (
-                <div
-                  ref={mirror}
-                  aria-hidden
-                  className="rc-field-fade pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words py-1.5 text-body text-fg leading-relaxed"
-                  style={fadeStyle}
-                >
-                  {highlightedDraft}
-                  {"\u200b"}
-                </div>
-              )}
-              {/* The field's twin: same font, leading, padding and width, no transition, never
-                  seen or reached. The draft is measured on it (lib/fieldHeight.ts). */}
-              <textarea
-                ref={gauge}
-                aria-hidden
-                tabIndex={-1}
-                readOnly
-                rows={1}
-                className="pointer-events-none invisible absolute top-0 left-0 block resize-none overflow-hidden py-1.5 text-body leading-relaxed"
-                style={{ height: 0, width: 0 }}
-              />
-              <textarea
-                ref={field}
+              <ComposerField
+                field={field}
+                draftKey={`${key}\n${queuedEdit ?? ""}`}
                 value={draft}
-                onChange={(e) => {
-                  const afterToken = tokenEnd.current;
-                  tokenEnd.current = null;
-                  if (doublesTokenSpace(draft, e.target.value, afterToken)) {
-                    const at = afterToken ?? 0;
-                    requestAnimationFrame(() => field.current?.setSelectionRange(at, at));
-                    return;
-                  }
-                  history.current = null;
-                  setCaret(e.target.selectionStart);
-                  setSelectionEnd(e.target.selectionEnd);
-                  onChange(e.target.value);
-                }}
-                onFocus={(e) => {
-                  setCaret(e.currentTarget.selectionStart);
-                  setSelectionEnd(e.currentTarget.selectionEnd);
-                }}
-                onBlur={() => setSelectionEnd(null)}
-                onSelect={(e) => {
-                  setCaret(e.currentTarget.selectionStart);
-                  setSelectionEnd(e.currentTarget.selectionEnd);
-                  // A line wrapped or a ⇧⏎ pressed with the caret at the end: keep its line clear.
-                  followCaret();
-                }}
-                onKeyDown={onKeyDown}
-                onPaste={onPaste}
-                onScroll={syncField}
-                rows={1}
+                mentions={extras.mentions}
+                readOnly={offline || standaloneCommand}
                 placeholder={
                   standaloneCommand ? undefined : suggestion ? `${suggestion.text}  ⇥` : placeholder
                 }
-                aria-label="Message"
-                data-focus-default
-                aria-describedby={suggestion ? suggestionHint : undefined}
-                readOnly={offline || standaloneCommand}
-                {...noTextHelpers}
-                style={fadeStyle}
-                className={cx(
-                  "rc-field-fade relative block w-full resize-none bg-transparent py-1.5 text-body leading-relaxed outline-none transition-[height] duration-150 ease-snappy placeholder:text-fg-muted",
-                  highlightedDraft && "text-transparent caret-fg",
-                )}
+                describedBy={suggestion ? suggestionHint : undefined}
+                onChange={(value, start, end) => {
+                  const afterToken = tokenEnd.current;
+                  tokenEnd.current = null;
+                  if (doublesTokenSpace(draft, value, afterToken)) {
+                    const at = afterToken ?? 0;
+                    requestAnimationFrame(() => field.current?.setSelectionRange(at, at));
+                    return false;
+                  }
+                  history.current = null;
+                  setCaret(start);
+                  setSelectionEnd(end);
+                  onChange(value);
+                  return true;
+                }}
+                onSelect={(start, end) => {
+                  setCaret(start);
+                  setSelectionEnd(end);
+                }}
+                onBlur={() => setSelectionEnd(null)}
+                onKeyDown={onKeyDown}
+                onPaste={onPaste}
               />
               {suggestion && (
                 <span id={suggestionHint} className="sr-only">

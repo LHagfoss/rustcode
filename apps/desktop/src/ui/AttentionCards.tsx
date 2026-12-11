@@ -26,6 +26,7 @@ import {
   showsRawInput,
 } from "../lib/approval";
 import { displayCommand } from "../lib/command";
+import { composerField } from "../lib/composerField";
 import { isImeEvent } from "../lib/ime";
 import { onFileDrop, pickFiles } from "../lib/native";
 import { answerOptions, takesFiles } from "../lib/questionAnswer";
@@ -612,7 +613,7 @@ const QUESTION_TEXT_MAX = 168;
 
 /** The composer's field, where focus goes back once a question is answered from its form. */
 function focusComposerField() {
-  document.querySelector<HTMLTextAreaElement>('[data-rc-composer] textarea[aria-label="Message"]')?.focus();
+  composerField()?.focus();
 }
 
 /**

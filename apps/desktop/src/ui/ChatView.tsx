@@ -376,7 +376,7 @@ function TranscriptSkeleton() {
 function releaseComposer(e: React.MouseEvent) {
   const target = e.target as HTMLElement;
   const active = document.activeElement as HTMLElement | null;
-  if (!active?.matches('textarea[aria-label="Message"]')) return;
+  if (!active?.matches('[data-rc-field], textarea[aria-label="Message"]')) return;
   if (
     target.closest(
       'button, a, input, textarea, select, label, [role="button"], [contenteditable], .rc-composer, .rc-composer-footer, .rc-composer-tray, .rc-composer-drawer',
