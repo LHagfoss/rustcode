@@ -498,12 +498,12 @@ export function ApprovalNotice({
         "elevated flex flex-col rc-in",
         expanded || from
           ? "gap-1.5 rounded-xl px-2 py-1.5"
-          : "min-h-8 justify-center rounded-full px-2 py-0.5",
+          : "min-h-8 justify-center rounded-xl px-2 py-1 sm:rounded-full sm:py-0.5",
         risk.level === "destructive" && "bg-danger/10",
       )}
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-        <span className="flex min-w-[10rem] flex-1 items-center gap-1.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1.5">
+        <span className="flex min-w-[min(100%,18rem)] flex-1 items-center gap-1.5">
           {plan !== undefined ? (
             <ListChecks size={13} className="ml-1 shrink-0 text-accent" aria-hidden />
           ) : (
