@@ -30,15 +30,7 @@ import {
 import { DeviceGlyphIcon } from "./MachineGlyph";
 import { ProjectMark } from "./ProjectMark";
 import { cx, Skeleton, Tooltip } from "./primitives";
-import {
-  nestInset,
-  railX,
-  rowPad,
-  SIDEBAR_MARK_COLUMN,
-  SIDEBAR_NEST_STEP,
-  SIDEBAR_RAIL,
-  SIDEBAR_TEXT_X,
-} from "./sidebarRowStyle";
+import { nestInset, railX, rowPad, SIDEBAR_RAIL } from "./sidebarRowStyle";
 
 /** A detailed row of two lines: the title's, then where it runs. */
 export const ROW_HEIGHT = 50;
@@ -67,7 +59,7 @@ export function RowActions({ compact, children }: { compact?: boolean; children:
 
 /** Where the rename field sits: over the title, so the row keeps its height while you type. */
 export function renamePlace({ compact, depth = 0 }: { compact?: boolean; depth?: number }) {
-  return { top: rowPad(compact) - 2, left: SIDEBAR_TEXT_X - 6 + depth * SIDEBAR_NEST_STEP, right: 4 };
+  return { top: rowPad(compact) - 2, left: nestInset(depth) + 2, right: 4 };
 }
 
 /** A running turn's clock, ticking on its own so the row does not re-render every second. */
@@ -117,8 +109,8 @@ export function statusWord(status: RowStatus): string {
   return status.label;
 }
 
-/** A status's icon in its tone: in its label, or in the mark column of a row under its project's header. */
-export function RowStatusIcon({ status }: { status: RowStatus }) {
+/** A status's icon in its tone. */
+function RowStatusIcon({ status }: { status: RowStatus }) {
   const Icon = statusIcon(status);
   return (
     <Icon
@@ -131,18 +123,16 @@ export function RowStatusIcon({ status }: { status: RowStatus }) {
 /**
  * A row's status, in its time's place: an icon and a word in the state's tone, and the running
  * turn's clock. A `brief` one, on a row under another thread, keeps the room for its title: its word
- * shows only when the thread needs you. One whose mark column already has the icon shows the word alone.
+ * shows only when the thread needs you.
  */
 export function RowStatusLabel({
   status,
   startedAt,
   brief,
-  wordOnly,
 }: {
   status: RowStatus;
   startedAt?: number;
   brief?: boolean;
-  wordOnly?: boolean;
 }) {
   const word = statusWord(status);
   return (
@@ -152,7 +142,7 @@ export function RowStatusLabel({
         STATUS_TINT[status.kind],
       )}
     >
-      {!wordOnly && <RowStatusIcon status={status} />}
+      <RowStatusIcon status={status} />
       <span className={cx(brief && status.kind !== "needs" && "sr-only")}>{word}</span>
       {status.kind === "working" && startedAt !== undefined && (
         <span aria-hidden className={cx(brief && "min-w-6 text-right font-normal text-fg-muted")}>
@@ -224,14 +214,6 @@ export function RowMachine({ hostId, unsynced }: { hostId?: string; unsynced?: b
 const STATUS_SLOT =
   "flex min-w-7 shrink-0 items-center justify-end gap-1 whitespace-nowrap text-sub text-fg-muted tabular";
 
-/**
- * A thread row's lines. The first is its title, then its marks (`end`: its delegates, its pull
- * request and its harness) and its status. A second one, when there is something to say on it,
- * holds where it runs and takes the marks along. A `card` and a `slim` row have their project's
- * mark in the mark column; a `folder` row, whose header already has it, has its `lead` there
- * instead, and an `outline` row leads with its mark under the title of the thread
- * that started it, where a rail from that thread's own mark (`parent`) ties them together. Every title starts on the same edge.
- */
 export function RowLayout({
   variant,
   depth = 0,
@@ -239,7 +221,7 @@ export function RowLayout({
   compact,
   project,
   dim,
-  lead,
+  model,
   marks,
   title,
   status,
@@ -251,16 +233,15 @@ export function RowLayout({
   variant: RowVariant;
   /** How far under another thread it is nested. */
   depth?: number;
-  /** Rows hang from it: their rail starts under its mark. */
+  /** Rows hang from it: their rail starts below its last line. */
   parent?: boolean;
   /** One line, whatever the variant. */
   compact?: boolean;
   project: string;
   /** A row of a shelf: its project's mark is grey until hovered. */
   dim?: boolean;
-  /** What a `folder` or `outline` row has in the mark column. */
-  lead?: ReactNode;
-  /** Small marks before the title. */
+  model?: ReactNode;
+  /** Small marks after the title. */
   marks?: ReactNode;
   title: ReactNode;
   status: ReactNode;
@@ -273,8 +254,7 @@ export function RowLayout({
   end?: ReactNode;
 }) {
   const named = variant === "card";
-  const nested = depth > 0;
-  const second = !compact && variant !== "slim" && (named || !!meta);
+  const second = !compact && (named || variant === "folder");
   return (
     <span
       className="relative flex w-full items-start gap-2 px-2"
@@ -284,24 +264,13 @@ export function RowLayout({
         <span
           aria-hidden
           className={cx(SIDEBAR_RAIL, "bottom-0")}
-          style={{ left: railX(depth), top: rowPad(compact) + 20 }}
+          style={{ left: railX(depth), top: rowPad(compact) + (second ? 38 : 20) }}
         />
       )}
-      <span
-        className={cx(
-          nested ? "flex h-5 w-3.5 shrink-0 items-center justify-center" : SIDEBAR_MARK_COLUMN,
-          "transition-opacity duration-150",
-          dim &&
-            "opacity-50 grayscale group-focus-within:opacity-100 group-focus-within:grayscale-0 group-hover:opacity-100 group-hover:grayscale-0",
-        )}
-      >
-        {(named || variant === "slim") && <ProjectMark name={project} size={14} radius="rounded-inline" />}
-        {(variant === "folder" || variant === "outline") && lead}
-      </span>
       <span className="min-w-0 flex-1">
         <span className="flex h-5 min-w-0 items-center gap-1.5">
-          {marks}
           {title}
+          {marks}
           <span
             className={cx(
               "ml-auto flex shrink-0 items-center justify-end gap-1.5 transition-opacity duration-120",
@@ -309,16 +278,25 @@ export function RowLayout({
               acting && "opacity-0",
             )}
           >
+            {variant === "slim" && (
+              <span
+                className={cx(dim && "opacity-50 grayscale group-hover:opacity-100 group-hover:grayscale-0")}
+              >
+                <ProjectMark name={project} size={14} radius="rounded-inline" />
+              </span>
+            )}
             {!second && end}
             <span className={STATUS_SLOT}>{status}</span>
           </span>
         </span>
         {second && (
           <span className="mt-0.5 flex h-4 min-w-0 items-center gap-1.5 text-fg-muted text-sub">
+            {model}
+            {model && (named || meta) && <span aria-hidden>·</span>}
             {named && <span className="min-w-0 truncate">{project}</span>}
             {named && meta && <span aria-hidden>·</span>}
             {meta}
-            <span className="ml-auto flex shrink-0 items-center gap-1.5">{end}</span>
+            {end && <span className="ml-auto shrink-0">{end}</span>}
           </span>
         )}
       </span>

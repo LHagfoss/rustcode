@@ -447,11 +447,11 @@ Part of [docs/desktop.md](../desktop.md).
   `state/store.ts` `wakeSnoozed`, `state/sidebarRows.ts` `placeThread`).
   Needs you counts distinct threads in the active filter; its inbox opens all
   projects. Approval and question rows keep their sort position. Thread rows are
-  T3 Code-style cards (`docs/design.md` › Sidebar rows): the project with the state or time, the
-  title, then the computer, delegates, the pull request and the harness.
-  *Sidebar rows: Compact* (Settings › Appearance, or ⌘K *Sidebar: Compact rows*;
-  `rustcode.sidebar.rows`) draws each thread on one 36px line instead: the project's mark, the
-  title and its state or age.
+  title first, with the state or age on the right (`docs/design.md` › Sidebar rows).
+  The second line shows the harness and model, project or branch, and when relevant the
+  machine, delegates and pull request. Grouping by project moves the project into the header.
+  *Sidebar rows: Compact* (Settings › Appearance, or ⌘K *Sidebar: Compact rows*,
+  `rustcode.sidebar.rows`) keeps just the title line, with a project mark in the flat list.
   A thread parked on background work reads **Waiting**, including before you open it.
   The branch, agent and model appear on the hover card and in Thread info. The sidebar opens 288px wide. Renaming edits the title in place, at the row's height. A turn that ended while you looked elsewhere keeps its row at
   full strength until you open the thread (`finished`/`failed` in the store;
