@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { leftPercent, shownWindow } from "../acp/rustcode";
 import { signOutOfHub } from "../acp/transport";
 import { displayPath, type SessionSummary } from "../acp/types";
+import { assessApproval } from "../lib/approval";
 import { currentInstallOffer, promptInstall, subscribeInstallOffer } from "../lib/installApp";
 import { writeWebSurfacePreference } from "../lib/pwa";
 import type { InboxItem } from "../state/inbox";
@@ -20,6 +21,7 @@ import {
   useApp,
 } from "../state/store";
 import type { ThreadState } from "../state/thread";
+import { RiskBadge } from "../ui/AttentionCards";
 import { ChangesPanel } from "../ui/ChangesPanel";
 import { inboxActions } from "../ui/Inbox";
 import {
@@ -229,50 +231,66 @@ export function MobileInboxSheet({
         {items.length === 0 ? (
           <p className="py-10 text-center text-callout text-fg-muted">Nothing waiting on you.</p>
         ) : (
-          items.map((item) => {
-            const actions = inboxActions(item).filter((action) => action.label !== "Open");
-            return (
-              <div key={item.key} className="flex flex-col gap-3 rounded-xl bg-surface-2 p-4">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenThread(item.threadId);
-                  }}
-                  className="rc-m-tap flex flex-col gap-1 text-left"
-                >
-                  <span className="font-medium text-body text-fg">{item.title}</span>
-                  <span className="text-callout text-fg-muted">{item.detail}</span>
-                </button>
-                <div className="flex flex-wrap items-center gap-2">
-                  {actions.map((action) => (
-                    <Pill
-                      key={action.label}
-                      prominent={action.primary}
-                      quiet={action.label === "Dismiss"}
-                      size="md"
-                      onClick={action.run}
-                    >
-                      {action.label}
-                    </Pill>
-                  ))}
-                  <Pill
-                    quiet
-                    size="md"
-                    onClick={() => {
-                      onClose();
-                      onOpenThread(item.threadId);
-                    }}
-                  >
-                    Open
-                  </Pill>
-                </div>
-              </div>
-            );
-          })
+          items.map((item) => (
+            <MobileInboxCard
+              key={item.key}
+              item={item}
+              onOpen={() => {
+                onClose();
+                onOpenThread(item.threadId);
+              }}
+            />
+          ))
         )}
       </div>
     </MobileSheet>
+  );
+}
+
+export function MobileInboxCard({ item, onOpen }: { item: InboxItem; onOpen: () => void }) {
+  const risk =
+    item.kind === "approval" && item.request ? assessApproval(item.request, item.project) : undefined;
+  const destructive = risk?.level === "destructive";
+  const actions = inboxActions(item).filter(
+    (action) => action.label !== "Open" && !(destructive && action.primary),
+  );
+  return (
+    <div className="flex flex-col gap-3 rounded-xl bg-surface-2 p-4">
+      <button type="button" onClick={onOpen} className="rc-m-tap flex flex-col gap-1 text-left">
+        <span className="flex flex-wrap items-center gap-2 font-medium text-body text-fg">
+          {item.title}
+          {risk && risk.level !== "safe" && <RiskBadge risk={risk} />}
+        </span>
+        <span className="wrap-anywhere text-callout text-fg-muted">{item.detail}</span>
+      </button>
+      <div
+        className={cx(
+          "flex flex-wrap items-center gap-y-2",
+          risk && actions.length === 4 ? "gap-x-1" : "gap-x-2",
+        )}
+      >
+        {destructive && (
+          <Pill prominent onClick={onOpen}>
+            Open
+          </Pill>
+        )}
+        {actions.map((action) => (
+          <Pill
+            key={action.label}
+            prominent={action.primary}
+            quiet={action.label === "Dismiss"}
+            onClick={action.run}
+          >
+            {action.label}
+          </Pill>
+        ))}
+        {!destructive && (
+          <Pill quiet onClick={onOpen}>
+            Open
+          </Pill>
+        )}
+      </div>
+    </div>
   );
 }
 
