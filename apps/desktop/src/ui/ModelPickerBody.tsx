@@ -13,7 +13,7 @@ import { matchModels } from "../lib/modelSearch";
 import { shortcutFor } from "../state/store";
 import { CardMenuItem, menuKeys } from "./cardPopover";
 import { HarnessIcon } from "./HarnessIcon";
-import { Check, Lock, RefreshCw, Star, UserRound, Zap } from "./icons";
+import { Check, Lock, Plus, RefreshCw, Star, UserRound, Zap } from "./icons";
 import {
   type AccountChip,
   CARD_MAX,
@@ -247,6 +247,7 @@ function ModelPanel({
   maxHeight = CARD_MAX,
   onRefresh,
   refreshing = false,
+  onAddHarness,
 }: {
   groups: ModelGroup[];
   current?: string | null;
@@ -265,6 +266,8 @@ function ModelPanel({
   onRefresh?: () => void;
   /** A Refresh models runs. */
   refreshing?: boolean;
+  /** Opens Settings › Harnesses to connect another harness. */
+  onAddHarness?: () => void;
 }) {
   const [filter, setFilter] = useState("");
   const [favourites, setFavourites] = useState(() => readModelHistory("favourites"));
@@ -353,7 +356,7 @@ function ModelPanel({
           role="toolbar"
           aria-orientation="vertical"
           aria-label="Providers"
-          className="flex w-11 shrink-0 flex-col gap-1 overflow-y-auto overscroll-contain px-1 py-2 [scrollbar-width:none]"
+          className="flex w-11 shrink-0 flex-col px-1 py-2"
           onKeyDown={(e) => {
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();
@@ -366,36 +369,52 @@ function ModelPanel({
             }
           }}
         >
-          {groups.map((g) => {
-            const selected = provider === g.harness.id && !searching;
-            return (
-              <Tooltip
-                key={g.harness.id}
-                label={g.blocked ? `${g.harness.name}: ${g.blocked}` : g.harness.name}
-                side="left"
-              >
+          <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain [scrollbar-width:none]">
+            {groups.map((g) => {
+              const selected = provider === g.harness.id && !searching;
+              return (
+                <Tooltip
+                  key={g.harness.id}
+                  label={g.blocked ? `${g.harness.name}: ${g.blocked}` : g.harness.name}
+                  side="left"
+                >
+                  <button
+                    type="button"
+                    aria-label={g.harness.name}
+                    aria-pressed={selected}
+                    onClick={() => browse(g.harness.id)}
+                    className={cx(
+                      "relative flex size-9 shrink-0 items-center justify-center rounded-full hover:bg-fill focus-visible:bg-fill",
+                      selected && "bg-fill",
+                      g.blocked && "opacity-45",
+                    )}
+                  >
+                    <HarnessIcon id={g.harness.id} name={g.harness.name} size={18} />
+                    {selected && (
+                      <span
+                        aria-hidden
+                        className="rc-icon-pop absolute inset-y-2 -right-1 w-0.5 rounded-full bg-accent"
+                      />
+                    )}
+                  </button>
+                </Tooltip>
+              );
+            })}
+          </div>
+          {onAddHarness && (
+            <div className="rule-t [--rc-rule-inset:0.25rem] mt-1 shrink-0 pt-1">
+              <Tooltip label="Add harness" side="left">
                 <button
                   type="button"
-                  aria-label={g.harness.name}
-                  aria-pressed={selected}
-                  onClick={() => browse(g.harness.id)}
-                  className={cx(
-                    "relative flex size-9 shrink-0 items-center justify-center rounded-full hover:bg-fill focus-visible:bg-fill",
-                    selected && "bg-fill",
-                    g.blocked && "opacity-45",
-                  )}
+                  aria-label="Add harness"
+                  onClick={onAddHarness}
+                  className="flex size-9 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg focus-visible:bg-fill focus-visible:text-fg"
                 >
-                  <HarnessIcon id={g.harness.id} name={g.harness.name} size={18} />
-                  {selected && (
-                    <span
-                      aria-hidden
-                      className="rc-icon-pop absolute inset-y-2 -right-1 w-0.5 rounded-full bg-accent"
-                    />
-                  )}
+                  <Plus size={16} />
                 </button>
               </Tooltip>
-            );
-          })}
+            </div>
+          )}
         </div>
         <div
           className="flex min-h-0 min-w-0 flex-1 flex-col"
@@ -551,16 +570,27 @@ function ModelPanel({
                   <p className="mt-1 text-caption text-fg-faint">
                     Search every harness, by name or provider.
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFilter("");
-                      field.current?.focus();
-                    }}
-                    className="mt-2 rounded-full px-2 py-1 text-callout text-accent hover:bg-fill focus-visible:bg-fill"
-                  >
-                    Clear search
-                  </button>
+                  <div className="mt-2 flex items-center justify-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFilter("");
+                        field.current?.focus();
+                      }}
+                      className="rounded-full px-2 py-1 text-callout text-accent hover:bg-fill focus-visible:bg-fill"
+                    >
+                      Clear search
+                    </button>
+                    {onAddHarness && (
+                      <button
+                        type="button"
+                        onClick={onAddHarness}
+                        className="rounded-full px-2 py-1 text-callout text-fg-muted hover:bg-fill hover:text-fg focus-visible:bg-fill"
+                      >
+                        Add harness
+                      </button>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <div role="presentation" className="px-2 py-3 text-center text-callout text-fg-muted">
@@ -621,6 +651,7 @@ export function ModelPickerBody({
   focusSearch,
   columnAsk,
   modelReason,
+  onAddHarness,
 }: {
   cardMax: string;
   hasTraits: boolean;
@@ -649,6 +680,7 @@ export function ModelPickerBody({
   focusSearch: () => void;
   columnAsk: number;
   modelReason?: string;
+  onAddHarness?: () => void;
 }) {
   return (
     <div
@@ -673,6 +705,7 @@ export function ModelPickerBody({
           maxHeight={cardMax}
           onRefresh={refreshModels}
           refreshing={refreshing}
+          onAddHarness={onAddHarness}
         />
         {hasTraits && (
           <TraitsColumn

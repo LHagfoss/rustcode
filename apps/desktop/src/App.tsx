@@ -31,6 +31,7 @@ import {
   toast,
   useApp,
 } from "./state/store";
+import { installThreadHistory, navigateThreadHistory } from "./state/threadHistory";
 import { startUpdateChecks, useUpdates } from "./state/updates";
 import { whenPrimaryWindow } from "./state/windowRole";
 import { useChatRecapWatch } from "./ui/ChatRecap";
@@ -134,11 +135,19 @@ function useShortcuts() {
         if (!target?.closest("input, textarea, [contenteditable=true]")) openSettings(null);
       }
     };
+    const onMouse = (e: MouseEvent) => {
+      if (e.button === 3 && navigateThreadHistory(-1)) e.preventDefault();
+      else if (e.button === 4 && navigateThreadHistory(1)) e.preventDefault();
+    };
+    const stopHistory = installThreadHistory();
     window.addEventListener("keydown", onKey);
+    window.addEventListener("mouseup", onMouse);
     // Each area's last focused control, so F6 returns to it (lib/focusAreas.ts).
     document.addEventListener("focusin", rememberFocus);
     return () => {
+      stopHistory();
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mouseup", onMouse);
       document.removeEventListener("focusin", rememberFocus);
     };
   }, []);
