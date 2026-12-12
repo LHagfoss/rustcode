@@ -143,6 +143,61 @@ streaming) and filtering re-renders them. (The vibrancy and
 `backdrop-filter` cost this paragraph used to suspect was measured
 natively; see below: it is not measurable.)
 
+### The word reveal is not the streaming cost
+
+A reply streaming at 100 chunks/s keeps the main thread about 74 % busy (28
+fps, key-to-frame p95 77 ms). The fade on the words being written
+(`lib/reveal.ts`, `pinReveal` in `ui/Markdown.tsx`) was the first suspect:
+every chunk that draws new words reads the reply's animations with one
+`getAnimations({ subtree: true })`, and that read flushes style.
+
+Six alternating runs per variant of `bun run perf prod --seconds 12 --rate
+100` on one Linux host (`--port 18548 --cdp 19548`, an isolated `TMPDIR`),
+the second variant rebuilt with `renderLive` returning the plain blocks so
+only the word reveal was off, medians with the range across runs:
+
+| | reveal on | reveal off | change |
+|---|---|---|---|
+| Main thread busy | 73.7 % (71.0–75.4) | 70.2 % (67.5–74.7) | −3.5 pp, −4.7 % |
+| Frames per second | 27.9 (21.1–30.3) | 29.1 (22.8–35.5) | +4 % |
+| Key to next frame p50 | 29.6 ms (26.7–37.6) | 27.2 ms (21.8–33.9) | −2.4 ms |
+| Key to next frame p95 | 76.6 ms (70.4–107.6) | 73.2 ms (52.0–79.6) | −3.4 ms |
+| React commits per second | 56.6 (45.9–60.5) | 58.6 (47.4–71.1) | +2 |
+| Dropped frames in 12 s | 400 (373–486) | 382 (302–467) | −18 |
+| Long tasks over 50 ms | 13.5 (12–27) | 13 (12–18) | −0.5 |
+| Backlog after the stream | 12.9 ms (9.4–214) | 25.9 ms (12.1–245) | noise |
+
+The reveal was really on: in the dev mock window on `?transport=perf` the
+streaming reply kept 68 fading spans at its peak, a sampled span's pinned
+`startTime` equalled its `data-birth`, and with the reveal off the stream
+drew no span at all. The stream ends with the UI applied either way (the
+backlog above, a few milliseconds past the last chunk, with the same
+outliers in both variants).
+
+Where the layout goes, from `--trace` on one 12 s stream: Layout 1.5 s,
+UpdateLayoutTree 0.9 s, Paint 0.7 s, Layerize 0.8 s, PrePaint 0.6 s. A
+trace taken with `disabled-by-default-devtools.timeline.stack`, each
+Layout event charged to the last script callback before it, puts 45 % of
+that layout under the perf transport's `channel.port1.onmessage` (one
+engine line, one render), 30 % after a script callback the trace leaves
+unnamed, 7 % under the transcript's `MutationObserver` subtree callback
+and 5 % under rAF callbacks. A layout dirties 27 nodes at the median and
+128 at p95: it
+re-measures the reply's own rows, not the 5,000-row transcript.
+`--profile --inclusive` (sampler on, so everything above it is inflated)
+names `pinReveal` the largest function of the stream at 751 ms of 12 s,
+722 ms of it inside `getAnimations`; but most of that read is the style
+pass the frame pays anyway, which is why removing the whole reveal takes
+3.5 points of busy time and not 6.
+
+So the reveal is real but small: under 5 % relative, inside the spread of
+back-to-back runs, and under the 15 % a fix would need to be worth its
+risk. It stays as it is, with no setting and no disabled path. The bigger
+share is the reply's own words being written, styled and painted every
+frame, not the pinning of their animation; a later round that wants those
+points has to come at the streamed block's style and paint, not at
+`pinReveal`.
+
 ### Native frame rate
 
 `bun run perf:native [prod|dev] [--near60]` runs the same kind of scenarios
