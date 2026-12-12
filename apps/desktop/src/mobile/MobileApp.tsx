@@ -1,9 +1,10 @@
 import { Tooltip } from "radix-ui";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Drawer } from "vaul";
 import type { SessionSummary } from "../acp/types";
 import { paintAppearance } from "../lib/appearance";
 import { useOnline } from "../lib/connectivity";
+import { observeSize } from "../lib/resize";
 import { useInboxItems } from "../state/inboxRead";
 import { closeConfirm, selectThread, useApp } from "../state/store";
 import { ChevronRight, Hand, WifiOff, X } from "../ui/icons";
@@ -152,6 +153,16 @@ export function MobileApp() {
   const [sheet, setSheet] = useState<ActiveSheet>({ kind: "none" });
   const [machineFilter, setMachineFilter] = useState<string>(ALL_MACHINES);
   const [dismissedAttentionKey, setDismissedAttentionKey] = useState<string | null>(null);
+  const topBannerRef = useRef<HTMLDivElement>(null);
+  const [topBannerHeight, setTopBannerHeight] = useState(0);
+
+  useEffect(() => {
+    const node = topBannerRef.current;
+    if (!node) return;
+    const measure = () => setTopBannerHeight(Math.round(node.getBoundingClientRect().height));
+    measure();
+    return observeSize(node, measure);
+  }, []);
 
   const inboxItems = useInboxItems();
 
@@ -188,33 +199,35 @@ export function MobileApp() {
     <MotionRoot>
       <Tooltip.Provider>
         <div className="rc-mobile-root">
-          <MobileOfflineBar />
-          {shownAttention && (
-            <div className="shrink-0 bg-bg px-3 pt-2">
-              <div className="flex items-center gap-2 rounded-xl bg-warning/15 px-3 py-2">
-                <button
-                  type="button"
-                  onClick={() => openThread(shownAttention.threadId)}
-                  className="rc-m-tap flex min-w-0 flex-1 items-center gap-2 text-left"
-                >
-                  <Hand size={14} className="shrink-0 text-warning" />
-                  <span className="min-w-0 flex-1 truncate text-callout text-fg">
-                    <span className="font-medium">{shownAttention.title}:</span>{" "}
-                    <span className="text-fg-muted">{shownAttention.detail}</span>
-                  </span>
-                  <ChevronRight size={14} className="shrink-0 text-fg-muted" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Dismiss notification"
-                  onClick={() => setDismissedAttentionKey(shownAttention.key)}
-                  className="rc-m-tap flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted active:bg-fill-strong"
-                >
-                  <X size={13} />
-                </button>
+          <div ref={topBannerRef} className="shrink-0">
+            <MobileOfflineBar />
+            {shownAttention && (
+              <div className="shrink-0 bg-bg px-3 pt-2">
+                <div className="flex items-center gap-2 rounded-xl bg-warning/15 px-3 py-2">
+                  <button
+                    type="button"
+                    onClick={() => openThread(shownAttention.threadId)}
+                    className="rc-m-tap flex min-w-0 flex-1 items-center gap-2 text-left"
+                  >
+                    <Hand size={14} className="shrink-0 text-warning" />
+                    <span className="min-w-0 flex-1 truncate text-callout text-fg">
+                      <span className="font-medium">{shownAttention.title}:</span>{" "}
+                      <span className="text-fg-muted">{shownAttention.detail}</span>
+                    </span>
+                    <ChevronRight size={14} className="shrink-0 text-fg-muted" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Dismiss notification"
+                    onClick={() => setDismissedAttentionKey(shownAttention.key)}
+                    className="rc-m-tap flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted active:bg-fill-strong"
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
 
           {screen === "list" ? (
             <MobileThreadList
@@ -282,7 +295,7 @@ export function MobileApp() {
           />
           <MobileSettingsSheet open={sheet.kind === "settings"} onClose={() => setSheet({ kind: "none" })} />
           <MobileConfirmDialog />
-          <Toaster mobile />
+          <Toaster mobile topOffset={topBannerHeight} />
           <Lightbox />
         </div>
       </Tooltip.Provider>

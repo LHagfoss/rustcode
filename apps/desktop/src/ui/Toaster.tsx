@@ -284,10 +284,18 @@ function ToastActionButton({ toast, compact }: { toast: Toast; compact: boolean 
   );
 }
 
-export function Toaster({ children, mobile = false }: { children?: ReactNode; mobile?: boolean }) {
+export function Toaster({
+  children,
+  mobile = false,
+  topOffset = 0,
+}: {
+  children?: ReactNode;
+  mobile?: boolean;
+  topOffset?: number;
+}) {
   const toasts = useApp((s) => s.toasts);
   const [preference] = useToastPosition();
-  const { position, style } = toastPlacement(preference, mobile);
+  const { position, style } = toastPlacement(preference, mobile, topOffset);
   const fromTop = toastFromTop(position);
   const away = fromTop ? 1 : -1;
   const section = useRef<HTMLElement>(null);
