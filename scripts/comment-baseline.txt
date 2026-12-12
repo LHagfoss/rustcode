@@ -471,7 +471,7 @@
 5 apps/desktop/src/ui/Compare.tsx
 154 apps/desktop/src/ui/Composer.tsx
 30 apps/desktop/src/ui/ComposerDrawer.tsx
-25 apps/desktop/src/ui/ComposerFooter.tsx
+23 apps/desktop/src/ui/ComposerFooter.tsx
 1 apps/desktop/src/ui/ComputerUseGroup.tsx
 9 apps/desktop/src/ui/ConnectRequests.tsx
 6 apps/desktop/src/ui/DelegatePresets.tsx
