@@ -556,7 +556,7 @@ export const Composer = memo(function Composer({
   };
   const startTriage = () => {
     if (thread) update("");
-    triageIssueWithAgent(thread?.id);
+    void triageIssueWithAgent(thread?.id);
   };
   const send = (steer: boolean) => {
     if (!queuedEdit && !extras.command && draft.trim().toLowerCase() === "/report") {

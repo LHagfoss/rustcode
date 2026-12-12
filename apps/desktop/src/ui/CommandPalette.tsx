@@ -260,7 +260,7 @@ export function baseActions(): PaletteAction[] {
       detail: "Investigate logs, failures and status with an agent and draft a report",
       icon: Bug,
       words: "bug broken crash debug diagnose error feedback help issue log report support triage",
-      run: () => triageIssueWithAgent(s.selectedId),
+      run: () => void triageIssueWithAgent(s.selectedId),
     },
     {
       id: "new-worktree",
