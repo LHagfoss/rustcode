@@ -48,9 +48,14 @@ function toastAnchorStyle(position: ToastPosition): CSSProperties {
   }
 }
 
-export function toastPlacement(preference: ToastPosition, mobile: boolean) {
+const MOBILE_TOAST_TOP = 64;
+
+export function toastPlacement(preference: ToastPosition, mobile: boolean, topOffset = 0) {
   const position = mobile ? "top-center" : preference;
   const style = toastAnchorStyle(position);
-  if (mobile) style.top = "calc(64px + env(safe-area-inset-top, 0px))";
+  if (mobile) {
+    const top = MOBILE_TOAST_TOP + Math.max(0, Math.round(topOffset));
+    style.top = `calc(${top}px + env(safe-area-inset-top, 0px))`;
+  }
   return { position, style };
 }

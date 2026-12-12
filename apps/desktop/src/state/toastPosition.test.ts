@@ -16,6 +16,17 @@ describe("toast position", () => {
     });
   });
 
+  test("mobile shifts the stack down to clear top banners and the navigation header", () => {
+    expect(toastPlacement("bottom-right", true, 52)).toEqual({
+      position: "top-center",
+      style: { left: "50%", top: "calc(116px + env(safe-area-inset-top, 0px))", translate: "-50%" },
+    });
+    expect(toastPlacement("bottom-right", true, -10).style.top).toBe(
+      "calc(64px + env(safe-area-inset-top, 0px))",
+    );
+    expect(toastPlacement("top-center", false, 52).style.top).toBe(52);
+  });
+
   test("desktop keeps the preferred edge and inset", () => {
     expect(toastPlacement("bottom-right", false).style).toEqual({ right: 16, bottom: 16 });
     expect(toastPlacement("bottom-left", false).style).toEqual({ left: 16, bottom: 16 });
