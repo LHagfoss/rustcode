@@ -41,7 +41,12 @@ import { Archive, LogOut } from "../ui/iconsExtra";
 import { ProjectMark } from "../ui/ProjectMark";
 import { cx, Pill, Switch } from "../ui/primitives";
 import { MobileSheet } from "./MobileSheet";
-import { ALL_MACHINES, type MobileMachineOption, projectOptionsForHost } from "./mobileState";
+import {
+  ALL_MACHINES,
+  type MobileMachineOption,
+  mobilePlanUsageLabel,
+  projectOptionsForHost,
+} from "./mobileState";
 
 /** Bottom sheet to choose a target machine and project folder before starting a new thread. */
 export function MobileNewThreadSheet({
@@ -438,6 +443,7 @@ export function MobileSettingsSheet({ open, onClose }: { open: boolean; onClose:
   const transport = useApp((s) => s.transport);
   const enginePhase = useApp((s) => s.engine.phase);
   const connectedHosts = useApp((s) => s.connectedHosts);
+  const harnesses = useApp((s) => s.harnesses?.harnesses);
   const planCache = useApp((s) => s.planCache);
   const offer = useSyncExternalStore(subscribeInstallOffer, currentInstallOffer, () => "none" as const);
 
@@ -447,10 +453,9 @@ export function MobileSettingsSheet({ open, onClose }: { open: boolean; onClose:
       if (!plan) continue;
       const win = shownWindow(plan);
       if (!win) continue;
-      const label = plan.name ?? plan.harness ?? key;
       rows.push({
         key,
-        label: plan.account ? `${label} (${plan.account})` : label,
+        label: mobilePlanUsageLabel(key, plan, harnesses),
         left: leftPercent(win),
         reset: win.resetsAt
           ? new Date(win.resetsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
@@ -458,7 +463,7 @@ export function MobileSettingsSheet({ open, onClose }: { open: boolean; onClose:
       });
     }
     return rows;
-  }, [planCache]);
+  }, [harnesses, planCache]);
 
   return (
     <MobileSheet open={open} title="Settings" tall onClose={onClose}>

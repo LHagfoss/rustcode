@@ -1,5 +1,6 @@
-import { projectName, type SessionSummary } from "../acp/types";
+import { type Harness, projectName, type SessionSummary } from "../acp/types";
 import type { ThreadStatus } from "../acp/v2";
+import type { CachedPlan } from "../state/appState";
 import type { InboxItem } from "../state/inbox";
 import { byProjectName, hostOf, type ProjectGroup, sidebarProjects } from "../state/sidebarGroups";
 import { LOCAL_HOST } from "../state/threadKeys";
@@ -224,4 +225,33 @@ export function mobileStatusLabel(status: ThreadStatus): string {
     default:
       return "Idle";
   }
+}
+
+const HARNESS_DISPLAY_NAMES: Readonly<Record<string, string>> = {
+  antigravity: "Antigravity",
+  claude: "Claude Code",
+  "claude-code": "Claude Code",
+  codex: "Codex",
+  gemini: "Gemini CLI",
+  opencode: "OpenCode",
+  pi: "Pi",
+  rustcode: "RustCode",
+};
+
+/** Human-readable provider/harness display name for a cached plan usage entry. */
+export function mobilePlanUsageLabel(
+  key: string,
+  plan: Pick<CachedPlan, "name" | "harness" | "source" | "account">,
+  harnesses?: readonly Pick<Harness, "id" | "name">[],
+): string {
+  const harnessId = plan.harness ?? plan.source ?? key.split("#")[0] ?? key;
+  const fromHarnesses = harnesses?.find((h) => h.id === harnessId)?.name;
+  const rawName = plan.name?.trim();
+  const base =
+    (rawName && HARNESS_DISPLAY_NAMES[rawName.toLowerCase()]) ||
+    rawName ||
+    fromHarnesses ||
+    HARNESS_DISPLAY_NAMES[harnessId.toLowerCase()] ||
+    harnessId;
+  return plan.account ? `${base} (${plan.account})` : base;
 }
