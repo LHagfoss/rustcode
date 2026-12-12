@@ -64,7 +64,7 @@ export function nextQueued(
   queue: readonly QueuedPrompt[],
   state: { turn?: ThreadTurn; queueHeld?: boolean },
 ): QueuedPrompt | undefined {
-  if (isRunning(state) || state.queueHeld) return undefined;
+  if (isRunning(state) || state.queueHeld || queue[0]?.steering) return undefined;
   return queue[0];
 }
 

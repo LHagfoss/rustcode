@@ -575,8 +575,9 @@ export const Composer = memo(function Composer({
       field.current?.focus();
       return;
     }
-    const text = draft;
-    const sentExtras = extras;
+    const live = useApp.getState();
+    const text = live.drafts[key] ?? "";
+    const sentExtras = live.extras[key] ?? emptyExtras;
     if (!text.trim() && !hasExtras(sentExtras) && !(steer && running)) return;
     // A message sent while an approval waits declines it: the message says what to do instead.
     if (approval && (text.trim() || hasExtras(sentExtras))) {

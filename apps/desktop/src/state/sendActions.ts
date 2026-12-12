@@ -24,6 +24,7 @@ import { effectiveMode } from "./permissions";
 import { startQueuedPrompt } from "./promptRun";
 import { type PreparedPullBranch, parsePullBranch } from "./pullThread";
 import {
+  nextQueued,
   QUEUE_REASON,
   type QueueReason,
   type SendDecision,
@@ -657,7 +658,7 @@ async function steerInto(
 export async function sendQueuedNow(id: string, queuedId: string): Promise<boolean> {
   const thread = get().threads[id];
   const item = thread?.queue.find((q) => q.id === queuedId);
-  if (!item || !thread) return false;
+  if (!item || !thread || item.steering) return false;
   if (item.dispatchPending) {
     toast("Resume checks if this message was delivered.");
     return false;
@@ -672,13 +673,28 @@ export async function sendQueuedNow(id: string, queuedId: string): Promise<boole
     removeQueued(id, queuedId);
     return restartWith(id, item.text, item.extras ?? emptyExtras);
   }
-  const outcome = await steerInto(id, item.text, item.extras, item.from, item.link);
+  updateThread(id, (t) => ({
+    ...t,
+    queue: t.queue.map((q) => (q.id === queuedId ? { ...q, steering: true } : q)),
+  }));
+  let outcome: SteerOutcome;
+  try {
+    outcome = await steerInto(id, item.text, item.extras, item.from, item.link);
+  } catch {
+    outcome = "unreachable";
+  }
   if (outcome === "steered") {
     removeQueued(id, queuedId);
     glideAway(id, item);
     linkSteered(id, item.link, item.text);
+    const after = get().threads[id];
+    if (after && nextQueued(after.queue, after)) void startQueuedPrompt(id);
     return true;
   }
+  updateThread(id, (t) => ({
+    ...t,
+    queue: t.queue.map((q) => (q.id === queuedId ? { ...q, steering: undefined } : q)),
+  }));
   if (outcome === "refused" && !isRunning(get().threads[id])) {
     return resumeQueue(id);
   }
@@ -714,7 +730,7 @@ export function resumeQueue(id: string): Promise<boolean> {
 export function startQueuedEdit(id: string, queuedId: string): boolean {
   const state = get();
   const item = state.threads[id]?.queue.find((q) => q.id === queuedId);
-  if (!item || item.link || item.wake || item.dispatchPending) return false;
+  if (!item || item.link || item.wake || item.dispatchPending || item.steering) return false;
   const open = state.queuedEdits[id];
   if (state.editing[id] || (open && open.queuedId !== queuedId)) {
     toast("Save or cancel the current edit first");
@@ -751,8 +767,12 @@ export function saveQueuedEdit(id: string, asNew = false): boolean {
   const thread = state.threads[id];
   if (!edit || !isLoaded(thread)) return false;
   const original = thread.queue.find((item) => item.id === edit.queuedId);
-  if (original?.dispatchPending) {
-    toast("Check delivery before changing this queued message.");
+  if (original?.dispatchPending || original?.steering) {
+    toast(
+      original.steering
+        ? "This message is already being steered."
+        : "Check delivery before changing this queued message.",
+    );
     return false;
   }
   if (original) {
@@ -789,7 +809,7 @@ export function updateQueued(id: string, queuedId: string, text: string, extras?
   const trimmed = text.trim();
   updateThread(id, (t) => {
     const item = t.queue.find((q) => q.id === queuedId);
-    if (!item || item.dispatchPending) return t;
+    if (!item || item.dispatchPending || item.steering) return t;
     const next = extras ?? item.extras;
     // Its attachments stay; one with attachments survives an emptied text. The text is kept as it
     // was written, since a paste is spliced at its offset when the message is composed.
@@ -811,7 +831,9 @@ export function moveQueued(id: string, queuedId: string, by: -1 | 1) {
       to < 0 ||
       to >= t.queue.length ||
       t.queue[at]?.dispatchPending ||
-      t.queue[to]?.dispatchPending
+      t.queue[to]?.dispatchPending ||
+      t.queue[at]?.steering ||
+      t.queue[to]?.steering
     )
       return t;
     const queue = t.queue.slice();

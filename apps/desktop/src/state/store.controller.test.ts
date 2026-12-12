@@ -592,6 +592,114 @@ describe("engine controller with the mock engine", () => {
     await done;
   });
 
+  test("steering a queued message while the turn finishes does not send it a second time", async () => {
+    let heldSteer: { id: number; resolve: (accepted: boolean) => void } | undefined;
+    let promptCount = 0;
+    let steerCount = 0;
+    let deliver: ((event: { type: "line"; line: string }) => void) | undefined;
+    class HeldSteerTransport extends MockTransport {
+      override async start(onEvent: Parameters<MockTransport["start"]>[0]): Promise<void> {
+        deliver = (event) => onEvent(event);
+        await super.start(onEvent);
+      }
+      override send(line: string): void {
+        const frame = JSON.parse(line) as { id?: number; method?: string };
+        if (frame.method === Method.sessionPrompt) promptCount += 1;
+        if (frame.method === Method.steer && typeof frame.id === "number") {
+          steerCount += 1;
+          const id = frame.id;
+          heldSteer = {
+            id,
+            resolve: (accepted) =>
+              deliver?.({ type: "line", line: JSON.stringify({ jsonrpc: "2.0", id, result: { accepted } }) }),
+          };
+          return;
+        }
+        super.send(line);
+      }
+    }
+    await connect(new HeldSteerTransport({ delayMs: 0 }));
+    await until(() => useApp.getState().engine.phase === "ready");
+    setProjectCwd("/tmp/project");
+    switchNewThreadHarness("codex");
+    const done = submit("change the greeting");
+    await until(() => (selected()?.permissions.length ?? 0) > 0);
+    await submit("stop your delegate");
+    await submit("yolo after steer");
+    expect(selected()!.queue.map((q) => q.text)).toEqual(["stop your delegate", "yolo after steer"]);
+    const steering = steerOrSubmit("");
+    await until(() => !!heldSteer);
+    expect(await steerOrSubmit("")).toBe(false);
+    expect(steerCount).toBe(1);
+    const permission = selected()!.permissions[0]!;
+    answerPermission(permission, permission.options[0]!);
+    await done;
+    await until(() => !isRunning(selected()!));
+    expect(promptCount).toBe(1);
+    heldSteer!.resolve(true);
+    expect(await steering).toBe(true);
+    await until(() => !isRunning(selected()!) && selected()!.queue.length === 0, 5000);
+    expect(promptCount).toBe(2);
+    const userTexts = selected()!
+      .items.filter((i) => i.kind === "user")
+      .map((i) => ({ text: i.text, steered: !!i.steered }));
+    expect(userTexts).toEqual([
+      { text: "change the greeting", steered: false },
+      { text: "stop your delegate", steered: true },
+      { text: "yolo after steer", steered: false },
+    ]);
+  });
+
+  test("a refused in-flight queued steer still runs once after the turn finishes", async () => {
+    let heldSteer: { resolve: (accepted: boolean) => void } | undefined;
+    let promptCount = 0;
+    let deliver: ((event: { type: "line"; line: string }) => void) | undefined;
+    class HeldSteerTransport extends MockTransport {
+      override async start(onEvent: Parameters<MockTransport["start"]>[0]): Promise<void> {
+        deliver = (event) => onEvent(event);
+        await super.start(onEvent);
+      }
+      override send(line: string): void {
+        const frame = JSON.parse(line) as { id?: number; method?: string };
+        if (frame.method === Method.sessionPrompt) promptCount += 1;
+        if (frame.method === Method.steer && typeof frame.id === "number") {
+          const id = frame.id;
+          heldSteer = {
+            resolve: (accepted) =>
+              deliver?.({ type: "line", line: JSON.stringify({ jsonrpc: "2.0", id, result: { accepted } }) }),
+          };
+          return;
+        }
+        super.send(line);
+      }
+    }
+    await connect(new HeldSteerTransport({ delayMs: 0 }));
+    await until(() => useApp.getState().engine.phase === "ready");
+    setProjectCwd("/tmp/project");
+    switchNewThreadHarness("codex");
+    const done = submit("change the greeting");
+    await until(() => (selected()?.permissions.length ?? 0) > 0);
+    await submit("yolo fallback");
+    const steering = steerOrSubmit("");
+    await until(() => !!heldSteer);
+    const permission = selected()!.permissions[0]!;
+    answerPermission(permission, permission.options[0]!);
+    await done;
+    await until(() => !isRunning(selected()!));
+    expect(promptCount).toBe(1);
+    heldSteer!.resolve(false);
+    expect(await steering).toBe(true);
+    await until(() => !isRunning(selected()!) && selected()!.queue.length === 0, 5000);
+    expect(promptCount).toBe(2);
+    const userTexts = selected()!
+      .items.filter((i) => i.kind === "user")
+      .map((i) => ({ text: i.text, steered: !!i.steered }));
+    expect(userTexts).toEqual([
+      { text: "change the greeting", steered: false },
+      { text: "yolo fallback", steered: false },
+    ]);
+  });
+
   test("a stopped turn holds the queue, and Resume starts its first message", async () => {
     await connect(new MockTransport({ delayMs: 0 }));
     await until(() => useApp.getState().engine.phase === "ready");

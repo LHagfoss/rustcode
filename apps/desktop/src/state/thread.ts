@@ -283,6 +283,8 @@ export function questionItem(
 export interface QueuedPrompt {
   id: string;
   dispatchPending?: boolean;
+  /** A steer for this queued row is in flight (`sendQueuedNow`), so it cannot run or steer again. */
+  steering?: boolean;
   text: string;
   extras?: ComposeExtras;
   fromView?: boolean;
