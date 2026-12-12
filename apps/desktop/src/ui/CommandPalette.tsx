@@ -39,6 +39,8 @@ import {
 import { isRunning, relativeAge } from "../state/thread";
 import { createSkillWithAgent, startNewThreadFromContext, triageIssueWithAgent } from "../state/threadOpen";
 import {
+  Check,
+  ChevronRight,
   CircleCheck,
   CircleDashed,
   ExternalLink,
@@ -49,6 +51,7 @@ import {
   GitBranch,
   Hand,
   LayoutGrid,
+  Loader2,
   MessageSquare,
   PanelLeft,
   PanelRight,
@@ -61,15 +64,24 @@ import {
   SunMoon,
   Zap,
 } from "./icons";
-import { Bug, Columns3, CornerDownLeft, Moon, Sun } from "./iconsExtra";
+import { ArrowLeft, Bug, Columns3, CornerDownLeft, Cpu, Moon, Palette, Sun } from "./iconsExtra";
 import { LayoutGroup, MotionRoot, SPRING_POINTER, SpringHighlight } from "./motion";
 import {
+  beginContentSearch,
+  type ContentSearchState,
+  EMPTY_CONTENT_SEARCH,
+  finishContentSearch,
   matches,
+  modelSublistItems,
   type PaletteAction,
+  type PaletteModelItem,
+  type PaletteSublist,
+  type PaletteThemeItem,
   pullOfThread,
   ranked,
   rankOf,
   sidebarActions,
+  themeSublistItems,
   threadHaystack,
   titleMatches,
 } from "./paletteActions";
@@ -313,10 +325,30 @@ export function baseActions(): PaletteAction[] {
               },
       ),
     {
+      id: "switch-theme",
+      label: "Switch theme…",
+      detail: s.theme === "system" ? "System" : s.themeActive,
+      icon: Palette,
+      words: "appearance theme color dark light oled custom",
+      submenu: "themes",
+      run: () => {},
+    },
+    {
+      id: "switch-model",
+      label: "Switch model…",
+      detail: modelSublistItems().harnessName,
+      icon: Cpu,
+      words: "model llm ai harness claude codex gpt gemini",
+      submenu: "models",
+      disabled: modelSublistItems().items.length ? undefined : "No models available",
+      run: () => {},
+    },
+    {
       id: "theme-system",
       label: "Appearance: System",
       icon: SunMoon,
       words: "theme",
+      searchOnly: true,
       run: () => setTheme("system"),
     },
     {
@@ -324,6 +356,7 @@ export function baseActions(): PaletteAction[] {
       label: "Appearance: Light",
       icon: Sun,
       words: "theme",
+      searchOnly: true,
       run: () => setTheme("light"),
     },
     {
@@ -331,9 +364,17 @@ export function baseActions(): PaletteAction[] {
       label: "Appearance: OLED",
       icon: Moon,
       words: "theme black",
+      searchOnly: true,
       run: () => void setActiveTheme("oled"),
     },
-    { id: "theme-dark", label: "Appearance: Dark", icon: Moon, words: "theme", run: () => setTheme("dark") },
+    {
+      id: "theme-dark",
+      label: "Appearance: Dark",
+      icon: Moon,
+      words: "theme",
+      searchOnly: true,
+      run: () => setTheme("dark"),
+    },
     ...sidebarActions(),
     {
       id: "restart",
@@ -361,14 +402,23 @@ function highlight(text: string, query: string) {
 
 type Hit = { kind: "action"; action: PaletteAction; lead?: boolean };
 
-type Result = { kind: "thread"; id: string; title: string; detail: string; open: boolean } | Hit;
+type Result =
+  | { kind: "thread"; id: string; title: string; detail: string; open: boolean }
+  | { kind: "theme"; theme: PaletteThemeItem }
+  | { kind: "model"; model: PaletteModelItem }
+  | Hit;
 
 function resultKey(result: Result): string {
-  return result.kind === "thread" ? `thread:${result.id}` : `action:${result.action.id}`;
+  if (result.kind === "thread") return `thread:${result.id}`;
+  if (result.kind === "theme") return result.theme.id;
+  if (result.kind === "model") return `model:${result.model.id}`;
+  return `action:${result.action.id}`;
 }
 
-function groupOf(result: Result | undefined, q: string, sort: string): string {
+function groupOf(result: Result | undefined, q: string, sort: string, harnessName: string): string {
   if (!result) return "";
+  if (result.kind === "theme") return "Themes";
+  if (result.kind === "model") return `Models · ${harnessName}`;
   if (result.kind === "thread") return q || sort !== "recent" ? "Threads" : "Recent threads";
   return result.lead ? "Best matches" : (result.action.group ?? "Actions");
 }
@@ -379,7 +429,12 @@ export function CommandPalette() {
   const liveThreads = useApp((s) => s.threads);
   const selectedId = useApp((s) => s.selectedId);
   const projectCwd = useApp((s) => s.projectCwd);
+  const themesSnapshot = useApp((s) => s.themes);
+  const themeMode = useApp((s) => s.theme);
+  const themeActive = useApp((s) => s.themeActive);
+  const harnesses = useApp((s) => s.harnesses);
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState<PaletteSublist | null>(null);
   const [onlyProject, setOnlyProject] = usePref(PREF.onlyProject, false);
   const [sort] = useSidebarSort();
   const scope = onlyProject && projectCwd ? "project" : "all";
@@ -388,27 +443,51 @@ export function CommandPalette() {
     if (open) dismissAllTips();
   }, [open]);
 
-  const actionsOnly = query.startsWith(">");
+  const actionsOnly = page === null && query.startsWith(">");
   const q = (actionsOnly ? query.slice(1) : query).trim();
 
   // What was said in a thread matches too: the engine's index answers once the query has three
   // characters, a moment after typing stops.
-  const [contentHits, setContentHits] = useState<Record<string, string>>({});
+  const [contentSearch, setContentSearch] = useState<ContentSearchState>(EMPTY_CONTENT_SEARCH);
+  const contentSearchActive = open && page === null && !actionsOnly;
   useEffect(() => {
-    if (actionsOnly || q.length < 3) {
-      setContentHits({});
-      return;
-    }
+    setContentSearch((prev) => beginContentSearch(prev, q, contentSearchActive));
+    if (!contentSearchActive || q.length < 3) return;
     let live = true;
-    const t = setTimeout(() => void searchThreads(q).then((hits) => live && setContentHits(hits)), 200);
+    const t = setTimeout(() => {
+      void searchThreads(q)
+        .catch(() => ({}))
+        .then((hits) => {
+          if (live) setContentSearch((prev) => finishContentSearch(prev, q, hits));
+        });
+    }, 200);
     return () => {
       live = false;
       clearTimeout(t);
     };
-  }, [q, actionsOnly]);
+  }, [q, contentSearchActive]);
+
+  const contentHits = contentSearch.hits;
+  const searching = contentSearchActive && contentSearch.pending;
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: sublists read live store state when open or themes/harnesses change
+  const modelSublist = useMemo(
+    () => (page === "models" ? modelSublistItems() : { harnessName: "", items: [] }),
+    [page, open, selectedId, liveThreads, harnesses],
+  );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: actions read live state when the palette opens
   const results = useMemo<Result[]>(() => {
+    if (page === "themes") {
+      return themeSublistItems()
+        .filter((t) => !q || matches(`${t.name} ${t.description} ${t.mode} ${t.source}`, q))
+        .map((theme): Result => ({ kind: "theme", theme }));
+    }
+    if (page === "models") {
+      return modelSublist.items
+        .filter((m) => !q || matches(`${m.label} ${m.id} ${m.detail ?? ""}`, q))
+        .map((model): Result => ({ kind: "model", model }));
+    }
     const all = baseActions();
     const actions = ranked(
       all.filter((a) => (q ? matches(`${a.label} ${a.words ?? ""} ${a.detail ?? ""}`, q) : !a.searchOnly)),
@@ -468,23 +547,39 @@ export function CommandPalette() {
       .sort((a, b) => a.rank - b.rank)
       .map(({ result }) => result);
     return [...leading.map((result): Result => ({ ...result, lead: true })), ...threads, ...rest];
-  }, [sessions, q, scope, projectCwd, selectedId, actionsOnly, open, contentHits, sort, liveThreads]);
+  }, [
+    page,
+    modelSublist,
+    sessions,
+    q,
+    scope,
+    projectCwd,
+    selectedId,
+    actionsOnly,
+    open,
+    contentHits,
+    sort,
+    liveThreads,
+    themesSnapshot,
+    themeMode,
+    themeActive,
+  ]);
 
   const firstValue = results[0] ? resultKey(results[0]) : "";
   useEffect(() => {
     setActiveValue((current) => (results.some((r) => resultKey(r) === current) ? current : firstValue));
   }, [results, firstValue]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset active highlight when query, sort or scope changes
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset active highlight when query, sort, scope or page changes
   useEffect(() => {
     setActiveValue(firstValue);
-  }, [q, sort, scope, firstValue]);
+  }, [q, sort, scope, page, firstValue]);
 
   const grouped = useMemo(() => {
     const sections: { heading: string; items: Result[] }[] = [];
     const byHeading = new Map<string, { heading: string; items: Result[] }>();
     for (const r of results) {
-      const heading = groupOf(r, q, sort);
+      const heading = groupOf(r, q, sort, modelSublist.harnessName);
       const known = byHeading.get(heading);
       if (known) {
         known.items.push(r);
@@ -495,14 +590,35 @@ export function CommandPalette() {
       sections.push(section);
     }
     return sections;
-  }, [results, q, sort]);
+  }, [results, q, sort, modelSublist.harnessName]);
 
   const choose = (r: Result) => {
-    if (r.kind === "thread") selectThread(r.id);
-    else if (!r.action.disabled) {
-      setSwitcher(false);
-      r.action.run();
+    if (r.kind === "thread") {
+      selectThread(r.id);
+      return;
     }
+    if (r.kind === "theme") {
+      setSwitcher(false);
+      setPage(null);
+      setQuery("");
+      r.theme.run();
+      return;
+    }
+    if (r.kind === "model") {
+      setSwitcher(false);
+      setPage(null);
+      setQuery("");
+      r.model.run();
+      return;
+    }
+    if (r.action.disabled) return;
+    if (r.action.submenu) {
+      setPage(r.action.submenu);
+      setQuery("");
+      return;
+    }
+    setSwitcher(false);
+    r.action.run();
   };
 
   return (
@@ -513,6 +629,7 @@ export function CommandPalette() {
         setSwitcher(o);
         if (!o) {
           setQuery("");
+          setPage(null);
           setActiveValue("");
         }
       }}
@@ -523,6 +640,12 @@ export function CommandPalette() {
           aria-describedby={undefined}
           aria-modal
           onKeyDownCapture={keepTabInside}
+          onEscapeKeyDown={(e) => {
+            if (!page) return;
+            e.preventDefault();
+            setPage(null);
+            setQuery("");
+          }}
           className="elevated fixed top-[max(72px,14vh)] left-1/2 z-50 flex w-[min(620px,calc(100vw-56px))] -translate-x-1/2 flex-col overflow-hidden"
           onKeyDown={(e) => {
             if (
@@ -531,7 +654,12 @@ export function CommandPalette() {
               (e.target.tagName !== "INPUT" && e.target.getAttribute("role") !== "option")
             )
               return;
-            if (e.key === "Tab" && !e.shiftKey) {
+            if (e.key === "Backspace" && page && query === "") {
+              e.preventDefault();
+              setPage(null);
+              return;
+            }
+            if (e.key === "Tab" && !e.shiftKey && page === null) {
               e.preventDefault();
               setOnlyProject(!onlyProject);
             }
@@ -547,27 +675,76 @@ export function CommandPalette() {
             className="flex min-h-0 flex-col"
           >
             <div className="flex h-[52px] items-center gap-3 border-b border-border px-4">
-              <Search size={16} className="text-fg-muted" />
+              {page ? (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Back to command palette"
+                    onClick={() => {
+                      setPage(null);
+                      setQuery("");
+                    }}
+                    className="flex size-6 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
+                  >
+                    <ArrowLeft size={14} />
+                  </button>
+                  <span className="shrink-0 rounded-full bg-fg/7 px-2 py-0.5 font-medium text-caption text-fg-muted">
+                    {page === "themes" ? "Switch theme" : "Switch model"}
+                  </span>
+                </>
+              ) : (
+                <Search size={16} className="text-fg-muted" />
+              )}
               <Command.Input
                 autoFocus
                 value={query}
                 onValueChange={setQuery}
-                placeholder="Search threads, settings, projects, or > for actions…"
-                aria-label="Search threads and actions"
+                placeholder={
+                  page === "themes"
+                    ? "Filter themes…"
+                    : page === "models"
+                      ? `Filter ${modelSublist.harnessName} models…`
+                      : "Search threads, settings, projects, or > for actions…"
+                }
+                aria-label={
+                  page === "themes"
+                    ? "Filter themes"
+                    : page === "models"
+                      ? "Filter models"
+                      : "Search threads and actions"
+                }
                 {...noTextHelpers}
                 className="min-w-0 flex-1 bg-transparent text-title3 outline-none placeholder:text-fg-faint"
               />
-              <div className="-mr-1 flex shrink-0 items-center gap-1">
-                <SortMenu />
-                <FilterMenu filtering={scope === "project"} />
-              </div>
+              {searching && results.length > 0 && (
+                <span
+                  className="flex shrink-0 items-center gap-1.5 text-caption text-fg-faint"
+                  aria-live="polite"
+                >
+                  <Loader2 size={12} className="animate-spin" />
+                  Searching…
+                </span>
+              )}
+              {page === null && (
+                <div className="-mr-1 flex shrink-0 items-center gap-1">
+                  <SortMenu />
+                  <FilterMenu filtering={scope === "project"} />
+                </div>
+              )}
             </div>
             <Command.List
               aria-label="Results"
               className="fade-bottom [--rc-fade:28px] max-h-[440px] overflow-y-auto p-2 pb-5"
             >
               <Command.Empty className="px-3 py-4 text-center text-callout text-fg-muted">
-                Nothing matches “{q}”.
+                {searching ? (
+                  <span className="inline-flex items-center gap-2 text-fg-faint">
+                    <Loader2 size={13} className="animate-spin" />
+                    Searching threads…
+                  </span>
+                ) : (
+                  <>Nothing matches “{q}”.</>
+                )}
               </Command.Empty>
               <MotionRoot layout>
                 <LayoutGroup id="command-palette-list">
@@ -618,6 +795,62 @@ export function CommandPalette() {
                                   </span>
                                 )}
                               </>
+                            ) : r.kind === "theme" ? (
+                              <>
+                                {r.theme.swatches ? (
+                                  <span
+                                    aria-hidden
+                                    className="relative z-10 flex shrink-0 items-center gap-0.5 rounded-full border border-border p-0.5"
+                                    style={{ backgroundColor: r.theme.swatches.bg }}
+                                  >
+                                    <span
+                                      className="size-2.5 rounded-full"
+                                      style={{ backgroundColor: r.theme.swatches.surface }}
+                                    />
+                                    <span
+                                      className="size-2.5 rounded-full"
+                                      style={{ backgroundColor: r.theme.swatches.accent }}
+                                    />
+                                  </span>
+                                ) : (
+                                  <SunMoon
+                                    size={13}
+                                    className={cx("relative z-10", selected ? "text-fg" : "text-fg-muted")}
+                                  />
+                                )}
+                                <span className="relative z-10 min-w-0 flex-1 truncate text-body">
+                                  {highlight(r.theme.name, q)}
+                                  {r.theme.description && r.theme.description !== r.theme.name && (
+                                    <span className="ml-2 text-caption text-fg-muted">
+                                      {r.theme.description}
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="relative z-10 shrink-0 text-caption text-fg-faint">
+                                  {r.theme.source === "user" || r.theme.source === "project"
+                                    ? r.theme.source
+                                    : r.theme.mode}
+                                </span>
+                                {r.theme.active && (
+                                  <Check size={13} className="relative z-10 shrink-0 text-accent" />
+                                )}
+                              </>
+                            ) : r.kind === "model" ? (
+                              <>
+                                <Cpu
+                                  size={13}
+                                  className={cx("relative z-10", selected ? "text-fg" : "text-fg-muted")}
+                                />
+                                <span className="relative z-10 min-w-0 flex-1 truncate text-body">
+                                  {highlight(r.model.label, q)}
+                                  {r.model.detail && (
+                                    <span className="ml-2 text-caption text-fg-muted">{r.model.detail}</span>
+                                  )}
+                                </span>
+                                {r.model.active && (
+                                  <Check size={13} className="relative z-10 shrink-0 text-accent" />
+                                )}
+                              </>
                             ) : (
                               <>
                                 <r.action.icon
@@ -626,7 +859,7 @@ export function CommandPalette() {
                                 />
                                 <span className="relative z-10 min-w-0 flex-1 truncate text-body">
                                   {highlight(r.action.label, q)}
-                                  {r.action.group && r.action.detail && (
+                                  {(r.action.group || r.action.submenu) && r.action.detail && (
                                     <span className="ml-2 text-caption text-fg-muted">{r.action.detail}</span>
                                   )}
                                 </span>
@@ -634,6 +867,8 @@ export function CommandPalette() {
                                   <span className="relative z-10 truncate text-caption text-fg-faint">
                                     {r.action.disabled}
                                   </span>
+                                ) : r.action.submenu ? (
+                                  <ChevronRight size={13} className="relative z-10 shrink-0 text-fg-faint" />
                                 ) : (
                                   r.action.keys && (
                                     <span className="relative z-10">
@@ -643,9 +878,12 @@ export function CommandPalette() {
                                 )}
                               </>
                             )}
-                            {selected && (
-                              <CornerDownLeft size={12} className="relative z-10 shrink-0 text-fg-faint" />
-                            )}
+                            {selected &&
+                              !r.kind.includes("theme") &&
+                              !r.kind.includes("model") &&
+                              !(r.kind === "action" && r.action.submenu) && (
+                                <CornerDownLeft size={12} className="relative z-10 shrink-0 text-fg-faint" />
+                              )}
                           </Command.Item>
                         );
                       })}
@@ -659,16 +897,37 @@ export function CommandPalette() {
                 <Kbd>↑↓</Kbd> move
               </span>
               <span className="flex items-center gap-1.5">
-                <Kbd>⏎</Kbd> open
+                <Kbd>⏎</Kbd> {page ? "select" : "open"}
               </span>
-              <span className="flex items-center gap-1.5">
-                <Kbd>&gt;</Kbd> actions
-              </span>
-              <span className="flex items-center gap-1.5">
-                <Kbd>⇥</Kbd> all / project
-              </span>
+              {page ? (
+                <>
+                  <span className="flex items-center gap-1.5">
+                    <Kbd>⌫</Kbd> back
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <Kbd>⎋</Kbd> back
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="flex items-center gap-1.5">
+                    <Kbd>&gt;</Kbd> actions
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <Kbd>⇥</Kbd> all / project
+                  </span>
+                </>
+              )}
               <span className="flex-1" />
-              <span>{scope === "all" ? "All projects" : projectName(projectCwd)}</span>
+              <span>
+                {page === "themes"
+                  ? "Themes"
+                  : page === "models"
+                    ? modelSublist.harnessName
+                    : scope === "all"
+                      ? "All projects"
+                      : projectName(projectCwd)}
+              </span>
             </div>
           </Command>
         </Dialog.Content>

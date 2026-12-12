@@ -1,11 +1,23 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import type { SessionSummary } from "../acp/types";
+import { BUILTIN_THEMES } from "../lib/themes";
 import { closeNewProject, useNewProjectDialog } from "../state/newProject";
 import { PREF, readPref, writePref } from "../state/sidebarPrefs";
 import { shelfKey } from "../state/sidebarRows";
 import { shortcutHint, useApp } from "../state/store";
+import { emptyThread } from "../state/thread";
 import { baseActions } from "./CommandPalette";
-import { matches, ranked, sidebarActions, threadHaystack } from "./paletteActions";
+import {
+  beginContentSearch,
+  EMPTY_CONTENT_SEARCH,
+  finishContentSearch,
+  matches,
+  modelSublistItems,
+  ranked,
+  sidebarActions,
+  themeSublistItems,
+  threadHaystack,
+} from "./paletteActions";
 
 const thread = (over: Partial<SessionSummary> = {}): SessionSummary =>
   ({
@@ -236,5 +248,105 @@ describe("the actions the sidebar's buttons and filter left for ⌘K", () => {
     expect(open?.disabled).toBeUndefined();
     open?.run();
     expect(readPref(shelfKey("settled"), false)).toBe(true);
+  });
+});
+
+describe("palette async search stability and sub-lists", () => {
+  test("retains previous content hits while a new query is pending and ignores stale responses", () => {
+    const s0 = beginContentSearch(EMPTY_CONTENT_SEARCH, "ab", true);
+    expect(s0).toEqual(EMPTY_CONTENT_SEARCH);
+
+    const s1 = beginContentSearch(s0, "foo", true);
+    expect(s1.pending).toBe(true);
+    expect(s1.query).toBe("foo");
+    expect(s1.hits).toEqual({});
+
+    const s2 = finishContentSearch(s1, "foo", { t1: "hello foo" });
+    expect(s2.pending).toBe(false);
+    expect(s2.hits).toEqual({ t1: "hello foo" });
+
+    const s3 = beginContentSearch(s2, "foob", true);
+    expect(s3.pending).toBe(true);
+    expect(s3.hits).toEqual({ t1: "hello foo" });
+
+    const stale = finishContentSearch(s3, "foo", { t9: "stale" });
+    expect(stale).toBe(s3);
+
+    const s4 = finishContentSearch(s3, "foob", { t2: "hello foobar" });
+    expect(s4.pending).toBe(false);
+    expect(s4.hits).toEqual({ t2: "hello foobar" });
+
+    expect(beginContentSearch(s4, "foob", false)).toEqual(EMPTY_CONTENT_SEARCH);
+  });
+
+  test("lists System plus built-in and custom themes with colour swatches", () => {
+    const custom = {
+      ...BUILTIN_THEMES[0]!,
+      name: "solar",
+      description: "Solar dark",
+      source: "user" as const,
+    };
+    useApp.setState({
+      theme: "dark",
+      themeActive: "solar",
+      themes: { active: "solar", themes: [...BUILTIN_THEMES, custom] },
+    });
+    const items = themeSublistItems();
+    expect(items[0]?.id).toBe("theme:system");
+    expect(items.some((t) => t.name === "solar" && t.active && t.source === "user")).toBe(true);
+    expect(items.find((t) => t.name === "solar")?.swatches?.accent).toBe(custom.tokens.accent);
+    expect(actions().find((a) => a.id === "switch-theme")?.submenu).toBe("themes");
+  });
+
+  test("lists selectable models for the active thread's harness", () => {
+    useApp.setState({
+      selectedId: "t1",
+      harnesses: {
+        onboarded: true,
+        default: { harness: "claude-code", model: "sonnet", effort: null },
+        harnesses: [
+          {
+            id: "claude-code",
+            name: "Claude Code",
+            builtin: false,
+            installed: true,
+            enabled: true,
+            capabilities: { effort: true, fast: false, images: true, streaming: true },
+            models: [
+              { id: "sonnet", name: "Claude Sonnet", efforts: ["low", "high"] },
+              { id: "opus", name: "Claude Opus", efforts: ["high"] },
+            ],
+          } as never,
+        ],
+      },
+      threads: {
+        t1: {
+          ...emptyThread("t1", "/code/rustcode"),
+          harness: {
+            id: "claude-code",
+            name: "Claude Code",
+            builtin: false,
+            capabilities: { effort: true, fast: false, images: true, streaming: true },
+          } as never,
+          configOptions: [
+            {
+              id: "model",
+              name: "Model",
+              type: "select",
+              current: "sonnet",
+              choices: [
+                { value: "sonnet", name: "Claude Sonnet" },
+                { value: "opus", name: "Claude Opus" },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    const sub = modelSublistItems();
+    expect(sub.harnessName).toBe("Claude Code");
+    expect(sub.items.map((m) => m.id)).toEqual(["sonnet", "opus"]);
+    expect(sub.items.find((m) => m.id === "sonnet")?.active).toBe(true);
+    expect(actions().find((a) => a.id === "switch-model")?.submenu).toBe("models");
   });
 });

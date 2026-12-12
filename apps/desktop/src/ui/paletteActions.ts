@@ -4,8 +4,17 @@
 // store, so the tests can read the actions without drawing the palette.
 
 import type { PullRequest } from "../acp/rustcode";
-import { projectName, type SessionSummary } from "../acp/types";
+import { type ConfigOption, type Harness, projectName, type SessionSummary } from "../acp/types";
 import { pickFolder } from "../lib/native";
+import { BUILTIN_THEMES, type Theme } from "../lib/themes";
+import {
+  concreteModels,
+  firstModel,
+  listedModel,
+  normalizeDefault,
+  rememberedEffort,
+  selectOption,
+} from "../state/harness";
 import { openNewProject } from "../state/newProject";
 import { registerProject } from "../state/projectBook";
 import { cachedPulls, pullForBranch } from "../state/pulls";
@@ -26,9 +35,15 @@ import { shelfKey } from "../state/sidebarRows";
 import { snoozePresets } from "../state/snooze";
 import {
   askCustomSnooze,
+  effortMemory,
+  harnessesOn,
+  newThreadChoice,
   openSettings,
+  pickNewThreadChoice,
+  setActiveTheme,
   setPanel,
   setPinned,
+  setTheme,
   shortcutHint,
   snoozeThread,
   startNewThread,
@@ -37,6 +52,7 @@ import {
   useApp,
 } from "../state/store";
 import { idleSettled } from "../state/thread";
+import { splitThreadKey } from "../state/threadKeys";
 import { isShownHere, readVisibility, showThreadsHere } from "../state/threadVisibility";
 import {
   ArrowDownUp,
@@ -56,6 +72,16 @@ import {
   Smartphone,
 } from "./icons";
 import { Archive, BarChart3, Filter } from "./iconsExtra";
+import {
+  clampEffort,
+  dedupeModels,
+  modelDisplayName,
+  modelThreadWrites,
+  orderEfforts,
+  writeModelPick,
+} from "./ModelPicker";
+
+export type PaletteSublist = "themes" | "models";
 
 export interface PaletteAction {
   id: string;
@@ -72,7 +98,189 @@ export interface PaletteAction {
   searchOnly?: boolean;
   /** The part of its label a query must name for it to lead the results (`Chat` of `Settings: Chat`). */
   name?: string;
+  /** Opens a drill-down sub-list instead of closing the palette. */
+  submenu?: PaletteSublist;
   run: () => void;
+}
+
+/** Async thread-content search state: retains previous hits while a new query is in flight. */
+export interface ContentSearchState {
+  query: string;
+  hits: Record<string, string>;
+  pending: boolean;
+}
+
+export const EMPTY_CONTENT_SEARCH: ContentSearchState = { query: "", hits: {}, pending: false };
+
+/** Transitions content search when the query or mode changes, keeping previous hits while pending. */
+export function beginContentSearch(
+  prev: ContentSearchState,
+  query: string,
+  active: boolean,
+): ContentSearchState {
+  if (!active || query.length < 3) return EMPTY_CONTENT_SEARCH;
+  if (prev.query === query && !prev.pending) return prev;
+  return { query, hits: prev.hits, pending: true };
+}
+
+/** Commits resolved content hits only if they still match the active query. */
+export function finishContentSearch(
+  prev: ContentSearchState,
+  query: string,
+  hits: Record<string, string>,
+): ContentSearchState {
+  if (prev.query !== query) return prev;
+  return { query, hits, pending: false };
+}
+
+export interface PaletteThemeItem {
+  id: string;
+  name: string;
+  description: string;
+  mode: "dark" | "light" | "system";
+  source: "builtin" | "user" | "project" | "system";
+  active: boolean;
+  swatches?: { bg: string; surface: string; accent: string; text: string };
+  run: () => void;
+}
+
+/** All selectable themes for the palette's theme drill-down (System + built-in + custom). */
+export function themeSublistItems(): PaletteThemeItem[] {
+  const s = useApp.getState();
+  const themes: Theme[] = s.themes?.themes.length ? s.themes.themes : BUILTIN_THEMES;
+  return [
+    {
+      id: "theme:system",
+      name: "System",
+      description: "Match OS appearance",
+      mode: "system",
+      source: "system",
+      active: s.theme === "system",
+      run: () => setTheme("system"),
+    },
+    ...themes.map(
+      (t): PaletteThemeItem => ({
+        id: `theme:${t.name}`,
+        name: t.name,
+        description: t.description,
+        mode: t.mode,
+        source: t.source,
+        active: s.theme !== "system" && s.themeActive === t.name,
+        swatches: {
+          bg: t.tokens.bg,
+          surface: t.tokens.surface_2,
+          accent: t.tokens.accent,
+          text: t.tokens.text,
+        },
+        run: () => void setActiveTheme(t.name),
+      }),
+    ),
+  ];
+}
+
+export interface PaletteModelItem {
+  id: string;
+  label: string;
+  detail?: string;
+  active: boolean;
+  run: () => void;
+}
+
+function firstThreadConfig(threads: Record<string, { configOptions: ConfigOption[] }>): ConfigOption[] {
+  for (const t of Object.values(threads)) {
+    if (t.configOptions.length) return t.configOptions;
+  }
+  return [];
+}
+
+function harnessListedChoices(harness: Harness): { value: string; name: string; description?: string }[] {
+  return harness.models.map((m) => ({ value: m.id, name: m.name }));
+}
+
+/** Selectable models for the active thread (or new-thread draft) in the palette's model drill-down. */
+export function modelSublistItems(): { harnessName: string; items: PaletteModelItem[] } {
+  const s = useApp.getState();
+  const thread = s.selectedId ? s.threads[s.selectedId] : undefined;
+  const host = thread ? splitThreadKey(thread.id).host : s.newThreadHost;
+  const harnesses = harnessesOn(s, host);
+  const projectCwd = host ? "" : s.projectCwd;
+  const effective = newThreadChoice({ newThread: s.newThread, harnesses, projectCwd }) ?? {
+    harness: "rustcode",
+    model: null,
+    effort: null,
+  };
+  const harnessId = thread ? (thread.harness?.id ?? "rustcode") : effective.harness;
+  const harness = harnesses?.harnesses.find((h) => h.id === harnessId);
+  const harnessName = harness?.name ?? harnessId;
+
+  let choices: { value: string; name: string; description?: string }[] = [];
+  let currentModel: string | undefined;
+  let currentEffort: string | null | undefined;
+
+  if (thread) {
+    const m = selectOption(thread.configOptions, "model");
+    const e = selectOption(thread.configOptions, "effort");
+    let raw = m?.choices ?? [];
+    const external = !!harness && !harness.builtin;
+    if (external && raw.length <= 1 && harness.models.length > raw.length) {
+      const own = raw.filter((c) => !harness.models.some((x) => x.id === c.value));
+      raw = [...own, ...harnessListedChoices(harness)];
+    }
+    const visible = concreteModels(
+      harnessId,
+      raw.map((choice) => ({
+        id: choice.value,
+        name: harness?.models.find((entry) => entry.id === choice.value)?.name || choice.name || choice.value,
+        description: choice.description,
+      })),
+    );
+    choices = visible.map(({ id, name, description }) => ({ value: id, name, description }));
+    currentModel = listedModel(harnessId, visible, m?.current)?.id ?? m?.current;
+    currentEffort = e?.current;
+  } else if (harness?.models.length) {
+    const visible = concreteModels(harness.id, harness.models);
+    const known = harness.builtin ? selectOption(firstThreadConfig(s.threads), "model")?.current : undefined;
+    const entry =
+      listedModel(harness.id, visible, effective.model) ??
+      listedModel(harness.id, visible, known) ??
+      firstModel(harness.id, visible);
+    choices = visible.map((m) => ({ value: m.id, name: m.name }));
+    currentModel = entry?.id;
+    currentEffort = effective.effort;
+  } else if (!harness || harness.builtin) {
+    const known = firstThreadConfig(s.threads);
+    const m = selectOption(known, "model");
+    const e = selectOption(known, "effort");
+    choices = m?.choices ?? [];
+    currentModel = effective.model ?? m?.current;
+    currentEffort = effective.effort ?? e?.current;
+  }
+
+  const deduped = dedupeModels(choices, currentModel);
+  const items: PaletteModelItem[] = deduped.map((choice) => {
+    const label = modelDisplayName(choice);
+    return {
+      id: choice.value,
+      label,
+      detail: choice.value !== label ? choice.value : choice.description,
+      active: choice.value === currentModel,
+      run: () => {
+        const entry = harness?.models.find((m) => m.id === choice.value);
+        const remembered = rememberedEffort(effortMemory(), harnessId, choice.value);
+        if (thread) {
+          const writes = modelThreadWrites(entry, choice.value, currentEffort, remembered, true);
+          void writeModelPick(thread.id, writes);
+          return;
+        }
+        const levels = orderEfforts(entry?.efforts ?? []);
+        const nextEffort = clampEffort(entry, levels, currentEffort, remembered);
+        const merged = { ...effective, harness: harnessId, model: choice.value, effort: nextEffort };
+        pickNewThreadChoice(harnesses ? normalizeDefault(harnesses, merged) : merged, host);
+      },
+    };
+  });
+
+  return { harnessName, items };
 }
 
 /** Every word of the query appears in the text. */

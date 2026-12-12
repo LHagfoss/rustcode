@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import {
   cardBox,
+  MAX_TICKS,
+  nearestTickSlot,
   plainPreview,
   railHeight,
   railHitWidth,
@@ -8,6 +10,7 @@ import {
   railLabel,
   railScale,
   rewindOffer,
+  sampleTicks,
   turnTitle,
 } from "./TimelineRail";
 
@@ -83,5 +86,36 @@ describe("the timeline minimap", () => {
     const offer = rewindOffer(checkpoint, true, { busy: true, keep: true });
     expect(offer?.disabled).toBe(true);
     expect(offer?.note).toBe("Stop the turn first");
+  });
+
+  test("caps rendered ticks to MAX_TICKS in long threads with contiguous coverage", () => {
+    expect(sampleTicks(0)).toEqual([]);
+    expect(sampleTicks(1)).toEqual([{ index: 0, start: 0, end: 0, position: 0 }]);
+
+    const short = sampleTicks(10);
+    expect(short).toHaveLength(10);
+    expect(short[0]!.index).toBe(0);
+    expect(short.at(-1)!.index).toBe(9);
+
+    const long = sampleTicks(120);
+    expect(long).toHaveLength(MAX_TICKS);
+    expect(long[0]!.index).toBe(0);
+    expect(long[0]!.start).toBe(0);
+    expect(long[0]!.position).toBe(0);
+    expect(long.at(-1)!.index).toBe(119);
+    expect(long.at(-1)!.end).toBe(119);
+    expect(long.at(-1)!.position).toBe(100);
+
+    for (let i = 1; i < long.length; i++) {
+      expect(long[i]!.index).toBeGreaterThan(long[i - 1]!.index);
+      expect(long[i]!.start).toBe(long[i - 1]!.end + 1);
+      expect(long[i]!.position).toBeGreaterThan(long[i - 1]!.position);
+    }
+
+    expect(nearestTickSlot(long, 0)).toBe(0);
+    expect(nearestTickSlot(long, 119)).toBe(MAX_TICKS - 1);
+    const mid = nearestTickSlot(long, 60);
+    expect(long[mid]!.start).toBeLessThanOrEqual(60);
+    expect(long[mid]!.end).toBeGreaterThanOrEqual(60);
   });
 });
