@@ -532,8 +532,8 @@ function NewThreadHeading({
           What went wrong?
         </h2>
         <p className={cx("text-caption", banner ? "rc-text-over-image-small text-fg" : "text-fg-muted")}>
-          Describe the issue or paste screenshots — the agent reads local logs and asks before changing
-          anything or filing an issue.
+          Describe the issue or paste screenshots — the agent already has the failing thread's log and asks
+          before changing anything or filing an issue.
         </p>
       </div>
     );

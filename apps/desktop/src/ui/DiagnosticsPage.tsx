@@ -257,7 +257,7 @@ export function DiagnosticsPage() {
     <>
       <SettingsHeaderActions>
         <Tooltip label="Start a thread that inspects local logs, tool failures and status with an agent.">
-          <Action onClick={() => triageIssueWithAgent()}>
+          <Action onClick={() => void triageIssueWithAgent()}>
             <Sparkles size={14} />
             Triage with agent
           </Action>
