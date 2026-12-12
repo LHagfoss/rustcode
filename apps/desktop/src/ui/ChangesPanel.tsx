@@ -22,10 +22,13 @@ import { changesOn } from "../state/machineChanges";
 import { errorText, request, toast, useApp } from "../state/store";
 import { isRunning } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
+import { CopyButton } from "./CopyButton";
 import { Patch } from "./DiffView";
 import { GitActionsButton, useGitState } from "./GitActions";
 import { ChevronRight, CircleCheck, Minus, Plus, RefreshCw } from "./icons";
+import { Maximize2, Minimize2 } from "./iconsExtra";
 import { ClusterButton, cx, Segments, Spinner, Tooltip } from "./primitives";
+import { QuoteSelection } from "./QuoteSelection";
 import { DiffCount } from "./Rows";
 
 const STATUS_TINT: Record<string, string> = {
@@ -92,6 +95,8 @@ function FileSection({
   file,
   chunk,
   mode,
+  collapsed,
+  onToggle,
   stageKind,
   stagingBusy,
   onStage,
@@ -100,24 +105,25 @@ function FileSection({
   file: GitChanges["files"][number];
   chunk: string[] | undefined;
   mode: "unified" | "split";
+  collapsed: boolean;
+  onToggle: () => void;
   stageKind?: StageKind;
   stagingBusy?: boolean;
   onStage?: (path: string) => void;
   onUnstage?: (path: string) => void;
 }) {
-  const [collapsed, setCollapsed] = useState(true);
   const lines = useMemo(() => (!collapsed && chunk ? parsePatch(chunk) : []), [chunk, collapsed]);
   const slash = file.path.lastIndexOf("/");
   const canStage = !!onStage && (stageKind === "unstaged" || stageKind === "partial");
   const canUnstage = !!onUnstage && (stageKind === "staged" || stageKind === "partial");
   return (
     <section className="mb-1.5">
-      <div className="sticky top-0 z-10 flex min-h-9 items-center gap-2 rounded-md bg-bg px-2 py-1.5 hover:bg-fill-subtle">
+      <div className="group/file sticky top-0 z-10 flex min-h-9 items-center gap-2 rounded-md bg-bg px-2 py-1.5 hover:bg-fill-subtle">
         <Tooltip label={file.path}>
           <button
             type="button"
             aria-expanded={!collapsed}
-            onClick={() => setCollapsed(!collapsed)}
+            onClick={onToggle}
             aria-label={file.path}
             className="flex min-w-0 flex-1 items-center gap-2 text-left"
           >
@@ -150,6 +156,9 @@ function FileSection({
             )}
           </button>
         </Tooltip>
+        <div className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 group-focus-within/file:opacity-100 group-hover/file:opacity-100">
+          <CopyButton text={file.path} label="Copy file path" iconOnly />
+        </div>
         {(canStage || canUnstage) && (
           <div className="ml-2 flex shrink-0 items-center gap-1 border-border border-l pl-2">
             {canStage && (
@@ -205,6 +214,7 @@ export function ChangesPanel() {
   const place = cwd ? `${host}\u0000${cwd}` : undefined;
   const [gitRead, refreshGit, applyGitState] = useGitState(local ? cwd : undefined, running);
   const [stagingBusy, setStagingBusy] = useState(false);
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   // What was read, and for which folder: an answer for another thread's folder
   // is not drawn with this thread's name, even for the frame before it is
   // dropped.
@@ -273,6 +283,7 @@ export function ChangesPanel() {
     folder.current = place;
     asks.current.drop();
     setLoading(false);
+    setExpanded(new Set());
   }, [place]);
 
   // Reload on open, on a folder change, and when a turn ends.
@@ -305,6 +316,25 @@ export function ChangesPanel() {
 
   const handleStage = useCallback((path: string) => void runStage("stage", [path]), [runStage]);
   const handleUnstage = useCallback((path: string) => void runStage("unstage", [path]), [runStage]);
+  const toggleFile = useCallback((key: string) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+  const allFileKeys = useMemo(
+    () => [
+      ...(canStage ? groups.staged.map((f) => `staged:${f.path}`) : []),
+      ...groups.unstaged.map((f) => `unstaged:${f.path}`),
+    ],
+    [canStage, groups],
+  );
+  const allExpanded = allFileKeys.length > 0 && allFileKeys.every((key) => expanded.has(key));
+  const toggleAllFiles = useCallback(() => {
+    setExpanded(allExpanded ? new Set() : new Set(allFileKeys));
+  }, [allExpanded, allFileKeys]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -345,6 +375,15 @@ export function ChangesPanel() {
             onRefresh={refreshGit}
             onMutated={() => void load()}
           />
+        )}
+        {allFileKeys.length > 0 && (
+          <ClusterButton
+            label={allExpanded ? "Collapse all files" : "Expand all files"}
+            tooltip={allExpanded ? "Collapse all files" : "Expand all files"}
+            onClick={toggleAllFiles}
+          >
+            {allExpanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+          </ClusterButton>
         )}
         <ClusterButton
           label="Reload"
@@ -395,18 +434,23 @@ export function ChangesPanel() {
                     </button>
                   </div>
                 </div>
-                {groups.staged.map((file) => (
-                  <FileSection
-                    key={`${place}:staged:${file.path}`}
-                    file={file}
-                    chunk={chunks[file.path]}
-                    mode={mode}
-                    stageKind={stageKindOf(gitFilesByPath.get(file.path))}
-                    stagingBusy={stagingBusy}
-                    onStage={handleStage}
-                    onUnstage={handleUnstage}
-                  />
-                ))}
+                {groups.staged.map((file) => {
+                  const key = `staged:${file.path}`;
+                  return (
+                    <FileSection
+                      key={`${place}:${key}`}
+                      file={file}
+                      chunk={chunks[file.path]}
+                      mode={mode}
+                      collapsed={!expanded.has(key)}
+                      onToggle={() => toggleFile(key)}
+                      stageKind={stageKindOf(gitFilesByPath.get(file.path))}
+                      stagingBusy={stagingBusy}
+                      onStage={handleStage}
+                      onUnstage={handleUnstage}
+                    />
+                  );
+                })}
               </>
             )}
             {groups.unstaged.length > 0 && (
@@ -427,18 +471,23 @@ export function ChangesPanel() {
                     </button>
                   </div>
                 )}
-                {groups.unstaged.map((file) => (
-                  <FileSection
-                    key={`${place}:unstaged:${file.path}`}
-                    file={file}
-                    chunk={chunks[file.path]}
-                    mode={mode}
-                    stageKind={canStage ? "unstaged" : undefined}
-                    stagingBusy={stagingBusy}
-                    onStage={canStage ? handleStage : undefined}
-                    onUnstage={canStage ? handleUnstage : undefined}
-                  />
-                ))}
+                {groups.unstaged.map((file) => {
+                  const key = `unstaged:${file.path}`;
+                  return (
+                    <FileSection
+                      key={`${place}:${key}`}
+                      file={file}
+                      chunk={chunks[file.path]}
+                      mode={mode}
+                      collapsed={!expanded.has(key)}
+                      onToggle={() => toggleFile(key)}
+                      stageKind={canStage ? "unstaged" : undefined}
+                      stagingBusy={stagingBusy}
+                      onStage={canStage ? handleStage : undefined}
+                      onUnstage={canStage ? handleUnstage : undefined}
+                    />
+                  );
+                })}
               </>
             )}
           </>
@@ -454,6 +503,7 @@ export function ChangesPanel() {
           </p>
         )}
       </div>
+      <QuoteSelection container={bodyRef} />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { type RefObject, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { bindingFromEvent, commandFor, formatBinding } from "../lib/keys";
-import { quoteMarkdown } from "../lib/quoteSelection";
+import { quoteFileSelection, quoteMarkdown } from "../lib/quoteSelection";
 import { appendToComposer } from "../state/composerInsert";
 import { useApp } from "../state/store";
 import { MessageSquareQuote } from "./icons";
@@ -9,6 +9,8 @@ import { Pill } from "./primitives";
 
 /** Marks the part of a reply whose text can be quoted into the composer. */
 export const QUOTE_SOURCE = "data-quote-source";
+/** Names the file a diff or code block comes from, so quoting wraps it as a fenced snippet. */
+export const QUOTE_FILE = "data-quote-file";
 
 const QUOTE_BINDING = "mod+shift+l";
 
@@ -46,7 +48,10 @@ function readSelection(container: HTMLElement): Marked | null {
   if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null;
   const source = sourceOf(selection.anchorNode);
   if (!source || source !== sourceOf(selection.focusNode) || !container.contains(source)) return null;
-  const quote = quoteMarkdown(selection.toString());
+  const filePath = source.getAttribute(QUOTE_FILE);
+  const quote = filePath
+    ? quoteFileSelection(selection.toString(), filePath)
+    : quoteMarkdown(selection.toString());
   if (!quote) return null;
   const rect = selection.getRangeAt(0).getBoundingClientRect();
   const bounds = container.getBoundingClientRect();
