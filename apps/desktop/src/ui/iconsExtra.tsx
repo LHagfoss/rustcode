@@ -15,14 +15,12 @@ import BookOpen01Icon from "@hugeicons/core-free-icons/BookOpen01Icon";
 import Brain02Icon from "@hugeicons/core-free-icons/Brain02Icon";
 import Bug01Icon from "@hugeicons/core-free-icons/Bug01Icon";
 import Calendar03Icon from "@hugeicons/core-free-icons/Calendar03Icon";
-import ChartColumnIcon from "@hugeicons/core-free-icons/ChartColumnIcon";
 import Chemistry01Icon from "@hugeicons/core-free-icons/Chemistry01Icon";
 import CircleArrowUp01Icon from "@hugeicons/core-free-icons/CircleArrowUp01Icon";
 import CommandLineIcon from "@hugeicons/core-free-icons/CommandLineIcon";
 import ComputerTerminal01Icon from "@hugeicons/core-free-icons/ComputerTerminal01Icon";
 import CpuIcon from "@hugeicons/core-free-icons/CpuIcon";
 import CursorRectangleSelection01Icon from "@hugeicons/core-free-icons/CursorRectangleSelection01Icon";
-import Download01Icon from "@hugeicons/core-free-icons/Download01Icon";
 import DragDropVerticalIcon from "@hugeicons/core-free-icons/DragDropVerticalIcon";
 import FileAddIcon from "@hugeicons/core-free-icons/FileAddIcon";
 import FilterIcon from "@hugeicons/core-free-icons/FilterIcon";
@@ -91,9 +89,7 @@ export const Bug = (props: IconProps) => <Rounded name="Bug" icon={Bug01Icon} {.
 export const CalendarDays = (props: IconProps) => (
   <Rounded name="CalendarDays" icon={Calendar03Icon} {...props} />
 );
-export const ChartColumn = (props: IconProps) => (
-  <Rounded name="ChartColumn" icon={ChartColumnIcon} {...props} />
-);
+export { ChartColumn, Download } from "./icons";
 export const CheckCheck = (props: IconProps) => (
   <Rounded name="CheckCheck" icon={TickDouble02Icon} {...props} />
 );
@@ -115,7 +111,6 @@ export const MemoryStick = (props: IconProps) => (
 export const CornerDownLeft = (props: IconProps) => (
   <Rounded name="CornerDownLeft" icon={ArrowTurnBackwardIcon} {...props} />
 );
-export const Download = (props: IconProps) => <Rounded name="Download" icon={Download01Icon} {...props} />;
 export const FilePlus = (props: IconProps) => <Rounded name="FilePlus" icon={FileAddIcon} {...props} />;
 export const FilePlus2 = (props: IconProps) => <Rounded name="FilePlus2" icon={FileAddIcon} {...props} />;
 export const Filter = (props: IconProps) => <Rounded name="Filter" icon={FilterIcon} {...props} />;

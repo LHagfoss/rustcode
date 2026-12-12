@@ -21,6 +21,7 @@ import Attachment01Icon from "@hugeicons/core-free-icons/Attachment01Icon";
 import BotIcon from "@hugeicons/core-free-icons/BotIcon";
 import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
 import CancelCircleIcon from "@hugeicons/core-free-icons/CancelCircleIcon";
+import ChartColumnIcon from "@hugeicons/core-free-icons/ChartColumnIcon";
 import Chat01Icon from "@hugeicons/core-free-icons/Chat01Icon";
 import CheckListIcon from "@hugeicons/core-free-icons/CheckListIcon";
 import CheckmarkCircle02Icon from "@hugeicons/core-free-icons/CheckmarkCircle02Icon";
@@ -36,6 +37,7 @@ import Copy01Icon from "@hugeicons/core-free-icons/Copy01Icon";
 import DashboardSpeed01Icon from "@hugeicons/core-free-icons/DashboardSpeed01Icon";
 import DashedLineCircleIcon from "@hugeicons/core-free-icons/DashedLineCircleIcon";
 import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
+import Download01Icon from "@hugeicons/core-free-icons/Download01Icon";
 import Edit03Icon from "@hugeicons/core-free-icons/Edit03Icon";
 import File02Icon from "@hugeicons/core-free-icons/File02Icon";
 import FileDiffIcon from "@hugeicons/core-free-icons/FileDiffIcon";
@@ -118,6 +120,9 @@ export const ArrowUpRight = (props: IconProps) => (
 );
 export const Bot = (props: IconProps) => <Rounded name="Bot" icon={BotIcon} {...props} />;
 export const Box = (props: IconProps) => <Rounded name="Box" icon={PackageIcon} {...props} />;
+export const ChartColumn = (props: IconProps) => (
+  <Rounded name="ChartColumn" icon={ChartColumnIcon} {...props} />
+);
 export const Check = (props: IconProps) => <Rounded name="Check" icon={Tick02Icon} {...props} />;
 export const ChevronDown = (props: IconProps) => (
   <Rounded name="ChevronDown" icon={ArrowDown01Icon} {...props} />
@@ -160,6 +165,7 @@ export const Copy = (props: IconProps) => <Rounded name="Copy" icon={Copy01Icon}
 export const CornerDownRight = (props: IconProps) => (
   <Rounded name="CornerDownRight" icon={ArrowMoveDownRightIcon} {...props} />
 );
+export const Download = (props: IconProps) => <Rounded name="Download" icon={Download01Icon} {...props} />;
 export const CornerUpLeft = (props: IconProps) => (
   <Rounded name="CornerUpLeft" icon={ArrowMoveUpLeftIcon} {...props} />
 );

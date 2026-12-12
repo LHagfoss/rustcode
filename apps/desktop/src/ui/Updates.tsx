@@ -11,8 +11,6 @@ import { BookOpen, Bug, FlaskConical, GitCompareArrows, Hammer, Paintbrush, Tag 
 import { Markdown } from "./Markdown";
 import { cx, Skeleton } from "./primitives";
 
-export { UpdateRow } from "./UpdateRow";
-
 /** The repository the release pages and pull requests live in. */
 export const REPO = "LHagfoss/rustcode";
 
