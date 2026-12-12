@@ -2227,27 +2227,22 @@
 }
 
 /* The band an open thread's composer stands on: an arc of light that crests just under the
-   composer's top edge and sinks to the pane's lower corners. Its upward fade is an overlay in the
-   pane colour, not a mask over the animated field. */
+   composer's top edge and sinks to the pane's lower corners. Its edges fade by a mask, not an
+   overlay in the pane colour: the field's unlit cells are the opaque theme ground, which reads
+   as a dark box over a translucent window pane. */
 .rc-live-band {
   position: absolute;
   inset-inline: 0;
   bottom: calc(var(--rc-stack-height) - 110px);
   height: 202px;
   pointer-events: none;
-}
-
-.rc-live-band::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
+  mask-image: linear-gradient(
     to top,
-    var(--rc-bg) 0%,
-    transparent 24%,
-    color-mix(in srgb, var(--rc-bg) 10%, transparent) 52%,
-    color-mix(in srgb, var(--rc-bg) 70%, transparent) 80%,
-    var(--rc-bg) 100%
+    transparent 0%,
+    #000 24%,
+    rgb(0 0 0 / 0.9) 52%,
+    rgb(0 0 0 / 0.3) 80%,
+    transparent 100%
   );
 }
 
