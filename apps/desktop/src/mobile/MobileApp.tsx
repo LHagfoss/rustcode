@@ -282,7 +282,7 @@ export function MobileApp() {
           />
           <MobileSettingsSheet open={sheet.kind === "settings"} onClose={() => setSheet({ kind: "none" })} />
           <MobileConfirmDialog />
-          <Toaster />
+          <Toaster mobile />
           <Lightbox />
         </div>
       </Tooltip.Provider>
