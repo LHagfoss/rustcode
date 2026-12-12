@@ -137,7 +137,8 @@ pub(crate) fn harness_instructions(
          settings: when the `rustcode` tools (or `mcp__rustcode__*`) are listed, they answer what the user \
          asks about them; without them, `rc threads list --all` and `rc threads path <id>` do \
          the same from a shell. Thread data lives in `~/.config/rustcode/threads`, not in another tool's \
-         database. Tokens and reported cost are `thread_usage` (or `rc usage`), and what the \
+         database. Tokens and reported cost are `thread_usage` (or `rc usage`, `--group-by day` \
+         across time, `--limits` for live plan windows and forecasts), and what the \
          harnesses recorded of turns and tool calls is `query_data` (or `rc data query \"<sql>\"`); \
          its description lists the tables.</runtime_info>\n\n{HARNESS_TODO_HINT}{TODO_HABITS}\n\n{}{}{}{}{}",
         taught_visualization_hint(visualization_level, smart_ui),

@@ -145,13 +145,21 @@ pub enum Commands {
         command: StorageCommands,
     },
 
-    /// Show tokens per harness and model from the local data store; cost is
-    /// not computed (for disk space, see `storage usage`)
+    /// Show tokens and cost from the local data store, or live subscription
+    /// plan limits with pace forecasts (`--limits`). For disk space, see
+    /// `storage usage`.
     Usage {
-        /// Only turns started on or after this day, YYYY-MM-DD
+        /// Only turns started on or after this day or month, YYYY-MM-DD or YYYY-MM
         #[arg(long)]
         since: Option<String>,
-        /// Print the totals as JSON
+        /// Group rows by harness, model (default), day, project, thread,
+        /// account, or machine
+        #[arg(long, value_name = "AXIS", conflicts_with_all = ["pull_requests", "limits"])]
+        group_by: Option<String>,
+        /// Filter to turns recorded for one project path
+        #[arg(long, value_name = "PATH", conflicts_with_all = ["pull_requests", "limits"])]
+        project: Option<String>,
+        /// Print the report as JSON
         #[arg(long)]
         json: bool,
         /// Report linked pull requests per harness and model instead: merged
@@ -163,8 +171,8 @@ pub enum Commands {
         /// apart from the cost the harness reported
         #[arg(long, value_name = "FILE", requires = "pull_requests")]
         prices: Option<std::path::PathBuf>,
-        /// Show live subscription rate-limit windows per signed-in harness and
-        /// account instead of token totals
+        /// Show live subscription rate-limit windows and pace forecasts per
+        /// signed-in harness and account instead of token totals
         #[arg(long, conflicts_with_all = ["pull_requests", "since", "prices"])]
         limits: bool,
     },

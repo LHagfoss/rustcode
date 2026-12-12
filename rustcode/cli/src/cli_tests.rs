@@ -1354,6 +1354,8 @@ fn parses_usage_and_data_commands() {
         Cli::try_parse_from(["rustcode", "usage"]).unwrap().command,
         Some(Commands::Usage {
             since: None,
+            group_by: None,
+            project: None,
             json: false,
             pull_requests: false,
             prices: None,
@@ -1361,11 +1363,33 @@ fn parses_usage_and_data_commands() {
         })
     ));
     assert!(matches!(
+        Cli::try_parse_from(["rustcode", "usage", "--group-by", "day", "--project", "/repo"])
+            .unwrap()
+            .command,
+        Some(Commands::Usage {
+            group_by: Some(axis),
+            project: Some(project),
+            limits: false,
+            pull_requests: false,
+            ..
+        }) if axis == "day" && project == "/repo"
+    ));
+    assert!(
+        Cli::try_parse_from(["rustcode", "usage", "--group-by", "day", "--limits"]).is_err(),
+        "live plan limits cannot take --group-by"
+    );
+    assert!(
+        Cli::try_parse_from(["rustcode", "usage", "--group-by", "day", "--pull-requests"]).is_err(),
+        "pull request stats cannot take --group-by"
+    );
+    assert!(matches!(
         Cli::try_parse_from(["rustcode", "usage", "--pull-requests"])
             .unwrap()
             .command,
         Some(Commands::Usage {
             since: None,
+            group_by: None,
+            project: None,
             json: false,
             pull_requests: true,
             prices: None,
@@ -1409,6 +1433,8 @@ fn parses_usage_and_data_commands() {
             json: true,
             pull_requests: false,
             since: None,
+            group_by: None,
+            project: None,
             prices: None,
         })
     ));

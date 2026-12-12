@@ -2178,6 +2178,8 @@ fn harness_instructions_teach_the_viz_types_the_client_draws() {
     // It knows where usage and the recorded turns are, and that a shell can ask.
     assert!(none.contains("`thread_usage`"));
     assert!(none.contains("`rc usage`"));
+    assert!(none.contains("`--group-by day`"));
+    assert!(none.contains("`--limits`"));
     assert!(none.contains("`query_data`"));
     assert!(none.contains("`rc data query"));
     assert!(!none.contains("rustcode-viz"));
