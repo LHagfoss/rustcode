@@ -1,19 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import type { SessionSummary } from "../acp/types";
 import { isImeEvent } from "../lib/ime";
-import { searchSessions } from "../state/sidebarSearch";
+import { type ContentHits, contentHitsFor, NO_HITS, searchSessions } from "../state/sidebarSearch";
 import { searchThreads } from "../state/store";
 import { Search, X } from "./icons";
 import { noTextHelpers } from "./primitives";
 import { FilterMenu, SortMenu } from "./SidebarToolbar";
 
 const SEARCH_DELAY_MS = 200;
-const NO_HITS: ReadonlySet<string> = new Set();
 
 /** The sidebar's search: what is typed, and the threads it finds by name and by what was said. */
 export function useSidebarSearch(sessions: readonly SessionSummary[]) {
   const [query, setQuery] = useState("");
-  const [said, setSaid] = useState<{ query: string; ids: ReadonlySet<string> }>({ query: "", ids: NO_HITS });
+  const [said, setSaid] = useState<ContentHits>({ query: "", ids: NO_HITS });
   const words = query.trim();
   useEffect(() => {
     if (words.length < 2) return;
@@ -31,7 +30,7 @@ export function useSidebarSearch(sessions: readonly SessionSummary[]) {
     };
   }, [words]);
   const results = useMemo(
-    () => (words ? searchSessions(sessions, words, said.query === words ? said.ids : NO_HITS) : null),
+    () => (words ? searchSessions(sessions, words, contentHitsFor(said, words)) : null),
     [sessions, words, said],
   );
   return { query, setQuery, results };

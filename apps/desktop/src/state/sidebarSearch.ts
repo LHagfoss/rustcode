@@ -3,6 +3,22 @@ import { projectName, type SessionSummary } from "../acp/types";
 /** The most threads a sidebar search lists. */
 export const SEARCH_LIMIT = 50;
 
+/** What the engine said about one query: the threads its words were found in. */
+export interface ContentHits {
+  query: string;
+  ids: ReadonlySet<string>;
+}
+
+export const NO_HITS: ReadonlySet<string> = new Set();
+
+/**
+ * The content hits a search may show: the ones fetched for these words, never an older query's,
+ * so a slow answer to abandoned words cannot widen the list under what is typed now.
+ */
+export function contentHitsFor(said: ContentHits, query: string): ReadonlySet<string> {
+  return said.query === query ? said.ids : NO_HITS;
+}
+
 /**
  * The threads a sidebar search lists: those whose title, project or branch holds every word, then
  * those where the words were said (`contentHits`, thread ids), each newest first.
