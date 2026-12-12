@@ -69,7 +69,9 @@ export function panelSide(
  * left the panel only the few px above the row, so it scrolled instead of showing its rows.
  */
 function paneBoundary(): Element | undefined {
-  return document.querySelector<HTMLElement>("main") ?? undefined;
+  return typeof document === "undefined"
+    ? undefined
+    : (document.querySelector<HTMLElement>("main") ?? undefined);
 }
 
 /** The composer card a control sits in: the one surface its panels relate to. A control elsewhere in
