@@ -7,6 +7,7 @@ import {
   buildMobileMachineOptions,
   crossThreadAttention,
   inboxThreadCount,
+  mobilePlanUsageLabel,
   mobileStatusLabel,
   partitionMobileSessions,
   projectOptionsForHost,
@@ -163,5 +164,26 @@ describe("mobileState", () => {
     expect(mobileStatusLabel("needs_input")).toBe("Needs you");
     expect(mobileStatusLabel("done")).toBe("Settled");
     expect(mobileStatusLabel("idle")).toBe("Idle");
+  });
+
+  test("mobilePlanUsageLabel formats raw harness and provider IDs into display names", () => {
+    expect(mobilePlanUsageLabel("codex", { source: "codex", harness: "codex" })).toBe("Codex");
+    expect(mobilePlanUsageLabel("gemini", { source: "gemini", harness: "gemini" })).toBe("Gemini CLI");
+    expect(
+      mobilePlanUsageLabel("claude-code#work", {
+        source: "claude-code",
+        harness: "claude-code",
+        account: "work",
+      }),
+    ).toBe("Claude Code (work)");
+    expect(mobilePlanUsageLabel("opencode", { source: "opencode", name: "opencode" })).toBe("OpenCode");
+    expect(
+      mobilePlanUsageLabel("codex", { source: "codex", harness: "codex", name: "ChatGPT", account: "pro" }),
+    ).toBe("ChatGPT (pro)");
+    expect(
+      mobilePlanUsageLabel("custom-cli", { source: "custom-cli", harness: "custom-cli" }, [
+        { id: "custom-cli", name: "Custom CLI" },
+      ]),
+    ).toBe("Custom CLI");
   });
 });
