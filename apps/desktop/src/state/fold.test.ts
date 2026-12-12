@@ -500,6 +500,30 @@ describe("repeated notices", () => {
   const ids = (rows: readonly NoticeRow[]) =>
     rows.map((row) => (row.item && row.item.kind === "notice" ? row.item.id : row.key));
 
+  test("mixed access notices fold together after a turn and between live calls", () => {
+    const items = [
+      tool("a"),
+      notice("first").item!,
+      tool("b", "failed"),
+      notice("second", "Started a thread · allowed by Full access").item!,
+      notice("warning", ALLOWED, "warning").item!,
+      notice("progress", ALLOWED, "info", true).item!,
+    ];
+    const live = foldTurns(items, true, new Set());
+    const grouped = groupTools(live, new Set());
+    expect(grouped.map((row) => row.key)).toEqual(["tools-a", "warning", "progress"]);
+    expect(grouped[0]).toMatchObject({
+      group: { label: "2 actions allowed by Full access · 2 tool calls", failed: 1 },
+    });
+    expect(
+      groupTools(live, new Set(["tools-a"]))
+        .slice(1)
+        .map((row) => row.key),
+    ).toEqual(items.map((item) => item.id));
+    const done = groupTools(foldTurns(items, false, new Set()), new Set());
+    expect(done[1]).toMatchObject({ group: { label: "2 actions allowed by Full access" } });
+  });
+
   test("copies of one notice back to back read as one row that says how many", () => {
     const rows = collapseNotices([
       { key: "m", item: user("m") },
