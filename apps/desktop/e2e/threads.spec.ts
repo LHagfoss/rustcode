@@ -72,11 +72,11 @@ test("a folded shelf keeps the open thread's row", async ({ page }) => {
   await expect(rows).toContainText("Add a dark mode toggle");
 });
 
-test("Settings opens from the sidebar's foot and Back closes it", async ({ page }) => {
+test("Settings opens from the sidebar's foot and its X closes it", async ({ page }) => {
   const aside = sidebar(page);
   await aside.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
-  await aside.getByRole("button", { name: "Back", exact: true }).click();
+  await aside.getByRole("button", { name: "Close Settings", exact: true }).click();
   await expect(aside.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
 });
 
