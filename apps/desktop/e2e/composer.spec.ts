@@ -73,7 +73,34 @@ async function queueScreenshot(page: Page) {
   await page.getByRole("button", { name: "Queue message" }).click();
 }
 
+function storedScreenshotQueue(page: Page) {
+  return page.evaluate(async () => {
+    const read = <T>(request: IDBRequest<T>) =>
+      new Promise<T>((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    const database = await read(indexedDB.open("rustcode-queue"));
+    try {
+      const store = database.transaction("contents").objectStore("contents");
+      const [queue, edits] = await Promise.all([
+        read(store.get("rustcode.queues")),
+        read(store.get("rustcode.queuedEdits")),
+      ]);
+      const id = "mock-quiet-1";
+      return {
+        text: queue?.threads[id]?.[0]?.text,
+        edit: new Map<string, { text: string }>(edits).get(id)?.text,
+        held: queue?.heldThreads?.includes(id),
+      };
+    } finally {
+      database.close();
+    }
+  });
+}
+
 test("keeps a queued screenshot and its edit across reloads", async ({ page }) => {
+  test.slow();
   const title = "Bump the bun lockfile";
   const text = "Inspect the screenshot";
   const edited = "Inspect the error in the screenshot";
@@ -86,6 +113,7 @@ test("keeps a queued screenshot and its edit across reloads", async ({ page }) =
   await page.getByRole("button", { name: "Stop turn" }).click();
   await expect(image).toBeVisible();
   const preview = await image.getAttribute("src");
+  await expect.poll(() => storedScreenshotQueue(page)).toEqual({ text, edit: undefined, held: true });
 
   await page.reload();
   await openThread(page, title);
@@ -95,34 +123,14 @@ test("keeps a queued screenshot and its edit across reloads", async ({ page }) =
   await queued.getByRole("button", { name: "Edit in the composer" }).click();
   await expect.poll(() => draftOf(composer(page))).toBe(text);
   await composer(page).fill(edited);
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          new Promise<string | undefined>((resolve, reject) => {
-            const open = indexedDB.open("rustcode-queue");
-            open.onerror = () => reject(open.error);
-            open.onsuccess = () => {
-              const request = open.result
-                .transaction("contents")
-                .objectStore("contents")
-                .get("rustcode.queuedEdits");
-              request.onerror = () => reject(request.error);
-              request.onsuccess = () => {
-                resolve(request.result?.[0]?.[1]?.text);
-                open.result.close();
-              };
-            };
-          }),
-      ),
-    )
-    .toBe(edited);
+  await expect.poll(() => storedScreenshotQueue(page)).toEqual({ text, edit: edited, held: true });
   await page.reload();
   await openThread(page, title);
   await expect.poll(() => draftOf(composer(page))).toBe(edited);
   await expect(page.getByRole("button", { name: "Remove screenshot.png" })).toBeVisible();
   await page.getByRole("button", { name: "Save the queued message" }).click();
   await expect(queued.getByText(edited)).toBeVisible();
+  await expect.poll(() => storedScreenshotQueue(page)).toEqual({ text: edited, edit: undefined, held: true });
 
   await page.reload();
   await openThread(page, title);
