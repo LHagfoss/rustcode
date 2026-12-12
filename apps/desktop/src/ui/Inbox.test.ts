@@ -3,7 +3,10 @@
 // can be put away without an answer.
 
 import { describe, expect, test } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import type { PermissionRequest } from "../acp/types";
+import { MobileInboxCard } from "../mobile/MobileSheets";
 import type { InboxItem } from "../state/inbox";
 import { inboxActions } from "./Inbox";
 
@@ -84,5 +87,33 @@ describe("inbox answers", () => {
       kind: "allow_once" as const,
     }));
     expect(inboxActions(item).map((a) => a.label)).toEqual(["A", "B", "C", "D", "E", "Open", "Dismiss"]);
+  });
+});
+
+describe("mobile inbox approvals", () => {
+  function card(item: InboxItem) {
+    return renderToStaticMarkup(createElement(MobileInboxCard, { item, onOpen: () => {} }));
+  }
+
+  test("destructive commands require opening the thread to approve", () => {
+    const html = card(approval("bash", { command: "rm -rf node_modules && bun install" }));
+    expect(html).toContain(">Destructive<");
+    expect(html).toMatch(/data-prominent[^>]*>Open</);
+    expect(html).not.toContain(">Allow<");
+    expect(html).toContain(">Decline<");
+  });
+
+  test("edits show a warning and keep quick approval", () => {
+    const item = approval("write_to_file", { path: "src/a.ts" });
+    item.request!.toolKind = "edit";
+    const html = card(item);
+    expect(html).toContain(">Changes files<");
+    expect(html).toMatch(/data-prominent[^>]*>Allow</);
+  });
+
+  test("safe reads keep quick approval without a badge", () => {
+    const html = card(approval("bash", { command: "git status --short" }));
+    expect(html).not.toContain(">Read-only<");
+    expect(html).toMatch(/data-prominent[^>]*>Allow</);
   });
 });
