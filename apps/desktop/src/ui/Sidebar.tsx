@@ -119,6 +119,7 @@ import { AlarmClock, CircleCheck, CircleDashed, FolderPlus, PanelLeft } from "./
 import { NeedsYouRow } from "./NeedsYouRow";
 import { ProjectHeader } from "./ProjectHeader";
 import { ClusterButton, cx, Pill, Skeleton, Tooltip } from "./primitives";
+import { countOpenPulls } from "./projectPullCount";
 import {
   BranchRows,
   MAX_BRANCH_ROWS,
@@ -1258,6 +1259,7 @@ export function Sidebar() {
                                       <ProjectHeader
                                         label={p.label}
                                         count={p.items.length}
+                                        pullCount={pullsOn ? countOpenPulls(p.items.map(pullOf)) : 0}
                                         hidden={
                                           p.items.some((x) => flags.includes(`${x.id}:n`))
                                             ? "needs"

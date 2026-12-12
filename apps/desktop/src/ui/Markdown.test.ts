@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Tooltip } from "radix-ui";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { COMMAND_MARK, renderBlock } from "./Markdown";
+import { COMMAND_MARK, linkTooltip, renderBlock } from "./Markdown";
 
 /** One block of a reply, drawn by the components the transcript uses (a chip needs the tooltip's provider). */
 const drawn = (text: string) =>
@@ -190,4 +190,10 @@ describe("mention chips", () => {
     expect(out).toContain(">codex</span>");
     expect(out).toContain(">Studio</span>");
   });
+});
+
+test("labelled links expose destination and optional title without a native tooltip", () => {
+  expect(linkTooltip("docs/start.md")).toBe("docs/start.md");
+  expect(linkTooltip("https://example.org", " Guide ")).toBe("https://example.org\nGuide");
+  expect(drawn('[Guide](docs/start.md "Start here")')).not.toContain('title="Start here"');
 });

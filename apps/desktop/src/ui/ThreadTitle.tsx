@@ -18,7 +18,7 @@ export function ThreadTitle({ thread, title }: { thread?: ThreadState; title: st
   const [draft, setDraft] = useState("");
   if (!session)
     return (
-      <h1 className="flex h-7 min-w-0 items-center px-2 font-medium text-body text-fg">
+      <h1 dir="auto" className="flex h-7 min-w-0 items-center px-2 font-medium text-body text-fg">
         <span className="truncate">{title}</span>
       </h1>
     );
@@ -34,6 +34,7 @@ export function ThreadTitle({ thread, title }: { thread?: ThreadState; title: st
   if (renaming) {
     return (
       <input
+        dir="auto"
         autoFocus
         aria-label="Thread title"
         value={draft}
@@ -56,7 +57,9 @@ export function ThreadTitle({ thread, title }: { thread?: ThreadState; title: st
           aria-label={`Thread actions for ${title}`}
           className="group flex h-7 min-w-0 items-center gap-0.5 rounded-full px-2 text-left hover:bg-fill-subtle data-[state=open]:bg-fill-subtle"
         >
-          <h1 className="min-w-0 truncate font-medium text-body text-fg">{title}</h1>
+          <h1 dir="auto" className="min-w-0 truncate font-medium text-body text-fg">
+            {title}
+          </h1>
           <ChevronDown
             size={12}
             aria-hidden
