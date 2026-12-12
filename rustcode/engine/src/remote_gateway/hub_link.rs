@@ -585,6 +585,9 @@ impl Members {
                         success: answer.success,
                         content: answer.content,
                     },
+                    Ok(Err(_)) if tool == crate::orchestration::LIST_SESSIONS => {
+                        Self::inventory_offline(&member.name)
+                    }
                     Ok(Err(_)) => HubCallAnswer::failure(format!(
                         "error: {} went offline before it answered {tool}. It may have run there; check with list_threads on that machine before retrying.",
                         member.name
@@ -596,6 +599,9 @@ impl Members {
                     )),
                 };
             }
+        }
+        if tool == crate::orchestration::LIST_SESSIONS {
+            return Self::inventory_offline(&member.name);
         }
         self.offline(&member, tool, arguments, caller)
     }
@@ -630,6 +636,13 @@ impl Members {
                 HUB_ACP_OPEN_TIMEOUT.as_secs()
             )),
         }
+    }
+
+    fn inventory_offline(name: &str) -> HubCallAnswer {
+        HubCallAnswer::failure(json!({"error":{
+            "code":"MACHINE_OFFLINE",
+            "message":format!("{name} is offline. Wake the machine and reconnect its hub link, then retry.")
+        }}).to_string())
     }
 
     fn offline(
@@ -701,6 +714,36 @@ impl Members {
             })
             .to_string(),
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn inventory_fixture(
+        &self,
+        dir: PathBuf,
+        runner: std::sync::Arc<dyn crate::orchestration::outside::Runner>,
+    ) -> tokio::task::JoinHandle<()> {
+        let (_, _, mut calls, _) = self.join("mac-id", "Mac", Scope::ReadOnly, false);
+        tokio::spawn(async move {
+            let settings = crate::orchestration::outside::Settings {
+                grants: dir.join("outside-agents.json"),
+                data: None,
+                approval_wait: Duration::from_secs(1),
+                needs_approver: false,
+            };
+            while let Some(LinkCommand::Call(call)) = calls.recv().await {
+                let answer = crate::orchestration::outside_hub::answer_for_hub_with(
+                    &settings,
+                    runner.as_ref(),
+                    &dir,
+                    &call.tool,
+                    &call.arguments,
+                    &call.caller,
+                    &CancellationToken::new(),
+                )
+                .await;
+                call.reply.send(answer).unwrap();
+            }
+        })
     }
 
     /// Register a member's link, replacing an older one from the same
@@ -1312,6 +1355,10 @@ mod tests {
         assert!(
             !success && content.contains("laptop is offline"),
             "{content}"
+        );
+        assert_eq!(
+            serde_json::from_str::<Value>(&content).unwrap()["error"]["code"],
+            "MACHINE_OFFLINE"
         );
         let HubCallAnswer::Answered { success, content } = members
             .call(

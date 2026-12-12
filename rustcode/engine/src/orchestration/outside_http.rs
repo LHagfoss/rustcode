@@ -1366,7 +1366,16 @@ async fn serve(mut stream: TcpStream, server: Arc<Server>) -> Option<Upgrade> {
                                         json!({"tools":serde_json::from_str::<Value>(&answer.content).unwrap_or(json!([]))})
                                     }
                                     _ => {
-                                        json!({"isError":!answer.success,"content":[{"type":"text","text":answer.content}]})
+                                        let mut result = json!({"isError":!answer.success,"content":[{"type":"text","text":answer.content}]});
+                                        if mcp_names::internal_tool(tool) == super::LIST_SESSIONS
+                                            && !answer.success
+                                            && let Ok(body) =
+                                                serde_json::from_str::<Value>(&answer.content)
+                                            && body["error"]["code"].is_string()
+                                        {
+                                            result["structuredContent"] = body;
+                                        }
+                                        result
                                     }
                                 };
                                 json!({"jsonrpc":"2.0","id":id,"result":result})

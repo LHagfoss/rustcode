@@ -26,8 +26,9 @@ use tokio_util::sync::CancellationToken;
 
 use rustcode_core::ChatMessage;
 
+pub(super) mod inventory_route;
 mod machines;
-mod thread_reads;
+pub(super) mod thread_reads;
 
 /// One `read_session` page, as the app pages it.
 const READ_BYTES: usize = 16 * 1024;
@@ -1066,12 +1067,10 @@ async fn list_machines(args: &Value) -> Value {
             .iter()
             .find(|entry| entry.host_id == id)
             .and_then(|entry| entry.capacity)
-            .map(|capacity| capacity.row(now))
     };
     let mut machines = vec![local_row];
     let saved = crate::config::get_config_dir()
-        .and_then(|dir| std::fs::read_to_string(dir.join("machines.json")).ok())
-        .and_then(|text| serde_json::from_str::<MachineRegistry>(&text).ok())
+        .map(|dir| inventory_route::saved(&dir))
         .unwrap_or_default();
     let probed = futures_util::future::join_all(
         saved.machines.iter().map(|machine| machine.probed_routes()),
@@ -1127,23 +1126,13 @@ async fn list_machines(args: &Value) -> Value {
             routes: route_facts,
             probed: true,
             last_connected_at: machine.last_connected_at.as_deref(),
-            capacity: None,
+            capacity: capacity.as_ref(),
         };
         if let Value::Object(dimensions) = machines::dimensions(&facts, now) {
             for (name, value) in dimensions {
                 row[name] = value;
             }
         }
-        if let Some(capacity) = capacity {
-            row["analytics"] = json!({
-                "state": if capacity["stale"] == json!(true) { "stale" } else { "fresh" },
-                "as_of": capacity["at"],
-                "age_secs": capacity["age_secs"],
-                "reason": "its own capacity report, which an unreachable machine cannot refresh",
-            });
-            row["capacity"] = capacity;
-        }
-        let _ = &machine.host_id;
         if machine.paused {
             row["paused"] = json!(true);
         }
@@ -1153,8 +1142,8 @@ async fn list_machines(args: &Value) -> Value {
         if let Some(last_connected) = machine.last_connected_at {
             row["last_connected"] = json!(last_connected);
         }
-        if let Some(capacity) = reported(&machine.host_id) {
-            row["capacity"] = capacity;
+        if let Some(capacity) = capacity {
+            row["capacity"] = capacity.row(now);
         }
         machines.push(row);
     }
@@ -1164,11 +1153,24 @@ async fn list_machines(args: &Value) -> Value {
         "probed": true,
         "note": "The RustCode app is not attached: paired machines come from machines.json, and each route was tested now with a TCP connect. reachable means its gateway answers; acting on a remote machine needs the RustCode app attached or a hub link.",
     });
+    add_peers(&mut answer, fleet, &host_id, now, with_stats);
     super::outside_hub::with_members_value(&mut answer).await;
-    if let Some(dir) = crate::config::get_config_dir()
-        && let Some(rows) = answer.get_mut("machines").and_then(Value::as_array_mut)
-    {
-        for peer in crate::fleet::Fleet::load(&dir).entries {
+    inventory_route::describe(&mut answer);
+    if with_stats && let Some(rows) = answer["machines"].as_array() {
+        answer["fleet"] = machines::fleet(rows);
+    }
+    answer
+}
+
+pub(super) fn add_peers(
+    answer: &mut Value,
+    fleet: crate::fleet::Fleet,
+    host_id: &str,
+    now: chrono::DateTime<chrono::Utc>,
+    with_stats: bool,
+) {
+    if let Some(rows) = answer.get_mut("machines").and_then(Value::as_array_mut) {
+        for peer in fleet.entries {
             if peer.host_id.is_empty()
                 || peer.host_id == host_id
                 || rows
@@ -1192,7 +1194,7 @@ async fn list_machines(args: &Value) -> Value {
                 routes: Vec::new(),
                 probed: false,
                 last_connected_at: last_seen.as_deref(),
-                capacity: None,
+                capacity: peer.capacity.as_ref(),
             };
             if let Value::Object(dimensions) = machines::dimensions(&facts, now) {
                 for (name, value) in dimensions {
@@ -1220,10 +1222,6 @@ async fn list_machines(args: &Value) -> Value {
             rows.push(row);
         }
     }
-    if with_stats && let Some(rows) = answer["machines"].as_array() {
-        answer["fleet"] = machines::fleet(rows);
-    }
-    answer
 }
 
 /// `run_machine_command`: run a shell command on this computer without the app

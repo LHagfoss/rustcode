@@ -58,6 +58,26 @@ pub(super) fn list_sessions(session_id: &str, args: &Value) -> Value {
         }
         scope.push(entry_of(&id, &meta, worktrees.contains_key(&id)));
     }
+    session_page(
+        scope,
+        &worktrees,
+        args,
+        filter,
+        limit,
+        all_projects,
+        &local_name(),
+    )
+}
+
+fn session_page(
+    mut scope: Vec<inventory::Entry>,
+    worktrees: &HashMap<String, Value>,
+    args: &Value,
+    filter: inventory::Filter,
+    limit: usize,
+    all_projects: bool,
+    machine: &str,
+) -> Value {
     inventory::newest_first(&mut scope);
     let counts = inventory::Counts::of(&scope, &filter);
     let matching: Vec<inventory::Entry> = scope
@@ -99,7 +119,7 @@ pub(super) fn list_sessions(session_id: &str, args: &Value) -> Value {
         })
         .collect();
     json!({
-        "machine": local_name(),
+        "machine": machine,
         "machine_id": LOCAL_MACHINE_ID,
         "sessions": sessions,
         "total": counts.matching,
@@ -257,4 +277,29 @@ pub(super) fn list_projects(args: &Value) -> Value {
         "next": paged.next,
         "counts": projects.to_counts(listed.len()),
     })
+}
+
+#[cfg(test)]
+pub(crate) fn fixture_page(args: &Value) -> Value {
+    use inventory::{Entry, Execution, Lifecycle};
+    let (filter, limit) = read_filters(args).unwrap();
+    let scope = [
+        ("a", Lifecycle::Active, Execution::Idle),
+        ("b", Lifecycle::Active, Execution::Running),
+        ("c", Lifecycle::Settled, Execution::Idle),
+    ]
+    .into_iter()
+    .map(|(id, lifecycle, execution)| Entry {
+        id: id.into(),
+        title: format!("Mac only {id}"),
+        lifecycle,
+        execution,
+        project: "/mac".into(),
+        child: false,
+        worktree: false,
+        harness: "codex".into(),
+        updated_at: String::new(),
+    })
+    .collect();
+    session_page(scope, &HashMap::new(), args, filter, limit, true, "Mac")
 }

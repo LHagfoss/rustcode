@@ -1,0 +1,143 @@
+use super::{LOCAL_MACHINE_ID, MachineRegistry};
+use crate::orchestration::tool_socket::CallAnswer;
+use crate::remote_gateway::hub_link::{HubConfig, Members};
+use serde_json::{Value, json};
+use std::path::Path;
+
+pub(super) fn saved(dir: &Path) -> MachineRegistry {
+    std::fs::read_to_string(dir.join("machines.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+pub(crate) fn failure(code: &str, message: &str) -> CallAnswer {
+    CallAnswer::failure(json!({"error":{"code":code,"message":message}}).to_string())
+}
+
+pub(crate) fn invalid() -> CallAnswer {
+    failure(
+        "INVALID_MACHINE",
+        "Unknown or invalid machine. Pass a selector from list_machines.",
+    )
+}
+
+pub(crate) fn no_route() -> CallAnswer {
+    failure(
+        "NO_ROUTE",
+        "No hub route for this machine. Connect MCP to the hub and ask the owner to pair the target with it and join the hub.",
+    )
+}
+
+pub(crate) fn denied() -> CallAnswer {
+    failure(
+        "PERMISSION_DENIED",
+        "Cross-project inventory is disabled. Ask the owner to review “Let agents read threads in other projects” in Settings › Harnesses on the target.",
+    )
+}
+
+pub(crate) fn describe(answer: &mut Value) {
+    for row in answer["machines"].as_array_mut().into_iter().flatten() {
+        row["selector"] = row["id"].clone();
+        row["inventory"] = json!(if row["current"] == true {
+            "local"
+        } else if row["hub"]["linked"] == true {
+            "hub_permission_unverified"
+        } else if row["hub"]["linked"] == false {
+            "offline"
+        } else if row.get("hub").is_some() {
+            "hub_unavailable"
+        } else {
+            "no_route"
+        });
+    }
+    answer["inventory_note"] = json!(
+        "Pass selector as machine to list_threads. Unique names and display names also work. Capacity is sampled activity only. A hub link still requires permission to read inventory."
+    );
+}
+
+pub(crate) async fn route(
+    dir: &Path,
+    selector: &str,
+    args: &Value,
+    local: bool,
+    send: impl AsyncFnOnce(String, Value) -> Option<CallAnswer>,
+) -> Option<CallAnswer> {
+    let selector = selector.trim();
+    let own = crate::fleet::own_id(dir);
+    if selector.eq_ignore_ascii_case(LOCAL_MACHINE_ID) || selector == own && !own.is_empty() {
+        return None;
+    }
+    let members = if HubConfig::load(dir).hub {
+        Members::new(dir).list()
+    } else {
+        Vec::new()
+    };
+    let mut names = std::collections::BTreeSet::new();
+    let mut exact = false;
+    let mut consider = |id: &str, name: &str| {
+        if id.is_empty() || id == own {
+            return;
+        }
+        exact |= id == selector;
+        if name.trim().eq_ignore_ascii_case(selector) {
+            names.insert(id.to_owned());
+        }
+    };
+    for peer in crate::fleet::Fleet::load(dir).entries {
+        consider(&peer.host_id, &peer.name);
+    }
+    for machine in saved(dir).machines {
+        consider(&machine.host_id, &machine.name);
+        if let Some(display) = machine.display_name {
+            consider(&machine.host_id, &display);
+        }
+    }
+    for member in &members {
+        consider(&member.host_id, &member.name);
+    }
+    let id = if exact {
+        selector.to_owned()
+    } else if names.len() + usize::from(local) > 1 {
+        return Some(failure(
+            "AMBIGUOUS_MACHINE",
+            "Multiple machines match this name. Pass the exact selector from list_machines.",
+        ));
+    } else if local {
+        return None;
+    } else if let Some(id) = names.pop_first() {
+        id
+    } else {
+        return Some(invalid());
+    };
+    if !members.iter().any(|member| member.host_id == id) {
+        return Some(no_route());
+    }
+    let mut arguments = args.clone();
+    let Some(fields) = arguments.as_object_mut() else {
+        return Some(invalid());
+    };
+    fields.remove("machine");
+    let Some(mut answer) = send(id.clone(), arguments).await else {
+        return Some(no_route());
+    };
+    if answer.success {
+        let Ok(mut page) = serde_json::from_str::<Value>(&answer.content) else {
+            return Some(failure(
+                "INVALID_INVENTORY",
+                "Incomplete member response. Retry with a smaller limit.",
+            ));
+        };
+        if !page["sessions"].is_array() {
+            return Some(failure(
+                "INVALID_INVENTORY",
+                "Missing inventory. Check the member version and retry.",
+            ));
+        }
+        page["machine_id"] = json!(id);
+        answer.content = page.to_string();
+    } else if serde_json::from_str::<Value>(&answer.content).is_err() {
+        return Some(failure("REMOTE_ERROR", &answer.content));
+    }
+    Some(answer)
+}
