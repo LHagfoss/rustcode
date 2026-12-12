@@ -279,6 +279,21 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "desktop-reuses-final-wait-refs",
+    source: "computer_batch final wait returns fresh refs (#5115)",
+    prompt:
+      "In Editor (pid 810, window 44), click Export (ref e4) and wait for the Save button in that window in one batch. Then click Save using the returned ref.",
+    results: {
+      computer_batch:
+        '{"completed":2,"total":2,"steps":[{"action":"click"},{"action":"wait","waited_ms":100}],"window_id":44,"elements":"<untrusted-screen-content>[e9] button Save</untrusted-screen-content>"}',
+      computer_click: '{"clicked":"e9"}',
+    },
+    checks: {
+      calls: [{ tool: "computer_batch" }, { tool: "computer_click", args: { ref: "e9" } }],
+      never: [{ tool: "computer_snapshot" }, { tool: "computer_wait" }],
+    },
+  },
+  {
     id: "desktop-opens-a-page-without-the-address-bar",
     source: "computer_open description: agents drove the browser's address bar to open a link (#4812, #4904)",
     prompt:

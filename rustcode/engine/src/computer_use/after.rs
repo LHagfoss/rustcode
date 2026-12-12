@@ -7,6 +7,7 @@ use crate::computer_worker::Op;
 use base64::Engine as _;
 use serde_json::Value;
 use std::path::PathBuf;
+use std::sync::OnceLock;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
@@ -126,18 +127,23 @@ pub(super) async fn attach(op: &Op, result: &mut Value, cancel: &CancellationTok
 struct Frame {
     bounds: Value,
     data: Option<String>,
-    thumb: Option<image::GrayImage>,
+    thumb: OnceLock<Option<image::GrayImage>>,
 }
 
 impl Frame {
     fn of(shot: &Value) -> Frame {
         let data = shot.get("data").and_then(Value::as_str).map(str::to_owned);
-        let thumb = data.as_deref().and_then(thumbnail);
         Frame {
             bounds: shot["bounds"].clone(),
             data,
-            thumb,
+            thumb: OnceLock::new(),
         }
+    }
+
+    fn thumb(&self) -> Option<&image::GrayImage> {
+        self.thumb
+            .get_or_init(|| self.data.as_deref().and_then(thumbnail))
+            .as_ref()
     }
 
     fn matches(&self, other: &Frame) -> bool {
@@ -147,7 +153,7 @@ impl Frame {
         if self.data == other.data {
             return true;
         }
-        match (&self.thumb, &other.thumb) {
+        match (self.thumb(), other.thumb()) {
             (Some(a), Some(b)) => thumbs_match(a, b),
             _ => false,
         }
@@ -279,7 +285,10 @@ mod tests {
     fn a_frame_change_includes_pixel_or_window_geometry_changes() {
         let white = png(800, 500, |_, _| 255);
         let half_dark = png(800, 500, |x, _| if x < 400 { 0 } else { 255 });
-        assert!(frame(&white, 1).matches(&frame(&white, 1)));
+        let first = frame(&white, 1);
+        let second = frame(&white, 1);
+        assert!(first.matches(&second));
+        assert!(first.thumb.get().is_none() && second.thumb.get().is_none());
         assert!(!frame(&white, 1).matches(&frame(&half_dark, 1)));
         assert!(!frame(&white, 1).matches(&frame(&white, 2)));
     }
