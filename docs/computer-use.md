@@ -323,7 +323,7 @@ machine asks for are not kept on the computer that took them.
    but miss a web view's own key handler.
 6. `computer_wait` waits for an element matching `query` to appear (or, with
    `gone: true`, to disappear) in a window, checking its accessibility tree
-   every 300 ms for up to `timeout_ms` (default 5 s, at most 20 s). It
+   immediately, again after 100 ms, then every 300 ms for up to `timeout_ms` (default 5 s, at most 20 s). It
    answers like `computer_snapshot`, with refs, plus `found`, `timed_out`
    and `waited_ms`, so a page load or an opening sheet takes one call
    instead of a screenshot after every guess. It is approved like a
@@ -345,7 +345,8 @@ machine asks for are not kept on the computer that took them.
    field. `pid`, `foreground`, `purpose` and `machine` are set once for all of
    them. It stops at the first step that fails, a wait that times out
    included, and `stopped` says which; `after` is one screenshot at the end.
-   A wait renumbers the app's refs, so a step after one cannot use `ref`. No
+   A wait renumbers the app's refs, so a step after one cannot use `ref`. End the batch with a successful wait to
+   get its matching `elements` and fresh refs for the next call. No
    step starts after 60 seconds, or once you turn desktop control off or end
    the thread's access to the app.
 9. `computer_open` opens an http(s) `url` in your default browser, or an

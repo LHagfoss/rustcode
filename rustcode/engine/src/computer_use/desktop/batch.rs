@@ -176,7 +176,7 @@ fn parse_step(batch: &Value, raw: &Value, waited: bool) -> Result<Step, String> 
     }
     if waited && fields.contains_key("ref") {
         return Err(
-            "a ref cannot follow a wait, which renumbers the app's elements. End the batch at the wait and use the refs of a new computer_snapshot"
+            "a ref cannot follow a wait, which renumbers the app's elements. End the batch at the wait and use the returned refs in the next call"
                 .into(),
         );
     }
@@ -204,6 +204,7 @@ fn parse_step(batch: &Value, raw: &Value, waited: bool) -> Result<Step, String> 
 #[derive(Default)]
 struct Report {
     done: Vec<Value>,
+    wait_elements: Option<Value>,
     window_id: Option<Value>,
     stopped: Option<(&'static str, String)>,
 }
@@ -211,8 +212,14 @@ struct Report {
 impl Report {
     /// Note one step's outcome; `false` once the batch must stop.
     fn add(&mut self, action: &'static str, outcome: Result<Value, String>) -> bool {
+        self.wait_elements = None;
         let outcome = match outcome {
-            Ok(result) if action == "wait" => waited(&result),
+            Ok(mut result) if action == "wait" => waited(&result).inspect(|_| {
+                self.wait_elements = result
+                    .get_mut("elements")
+                    .filter(|v| v.is_string())
+                    .map(Value::take);
+            }),
             outcome => outcome,
         };
         match outcome {
@@ -248,6 +255,9 @@ impl Report {
                 "error": error,
                 "not_run": total.saturating_sub(completed + 1),
             });
+        }
+        if let Some(elements) = self.wait_elements {
+            answer["elements"] = elements;
         }
         answer["steps"] = Value::Array(self.done);
         if let Some(window_id) = self.window_id {
@@ -404,13 +414,27 @@ mod tests {
     }
 
     #[test]
-    fn a_wait_that_times_out_stops_the_batch_and_one_that_finds_hides_its_refs() {
+    fn only_a_successful_final_wait_returns_refs() {
         let mut report = Report::default();
         let found = json!({"found": true, "timed_out": false, "waited_ms": 40, "elements": "[e1]"});
+        assert!(report.add("wait", Ok(found.clone())));
+        assert!(report.add("key", Ok(json!({}))));
+        assert!(report.finish(2).unwrap().get("elements").is_none());
+        let mut report = Report::default();
+        assert!(report.add("wait", Ok(found.clone())));
+        assert!(report.add("wait", Ok(json!({"elements": "[e2] Save", "window_id": 9}))));
+        let mut answer = report.finish(2).unwrap();
+        super::super::wrap_snapshot_result(TOOL, "Editor", &mut answer);
+        let text = answer["elements"].as_str().unwrap();
+        assert!(text.contains("<untrusted-screen-content") && text.contains("[e2] Save"));
+        assert!(!text.contains("[e1]"));
+        assert_eq!(answer["window_id"], 9);
+        let mut report = Report::default();
         assert!(report.add("wait", Ok(found)));
         assert!(report.done[0].get("elements").is_none());
         let missing = json!({"found": false, "timed_out": true, "waited_ms": 5000});
         assert!(!report.add("wait", Ok(missing)));
+        assert!(report.finish(2).unwrap().get("elements").is_none());
     }
 
     #[test]

@@ -299,7 +299,7 @@ pub fn all_tools() -> Vec<Value> {
             batch::TOOL,
             json!({"pid": pid, "window_id": property("integer", "The window every step targets unless it names its own; default the app's main window"), "steps": batch_steps, "foreground": foreground, "after": property("boolean", "false to skip the one `after` screenshot taken at the end; default true"), "purpose": purpose, "machine": machine}),
             json!(["pid", "steps"]),
-            "Run up to 20 actions in one app in one call, such as filling in a form: click a field, type, tab, type, return. Use it instead of separate calls whenever you already know the next steps; not when a step depends on what an earlier one shows. Steps run in order and stop at the first failure, with `stopped` naming the step; `after` is one screenshot at the end. Every step counts toward the turn's action cap. Password managers and system settings refuse it.",
+            "Run up to 20 actions in one app in one call, such as filling in a form: click a field, type, tab, type, return. Use it instead of separate calls whenever you already know the next steps; not when a step depends on what an earlier one shows. Steps run in order and stop at the first failure, with `stopped` naming the step; `after` is one screenshot at the end. End with a wait to get matching elements and fresh refs for your next call without another snapshot. Every step counts toward the turn's action cap. Password managers and system settings refuse it.",
         ),
         (
             open::TOOL,
@@ -660,7 +660,7 @@ fn off() -> String {
 }
 
 fn wrap_snapshot_result(tool: &str, app_name: &str, result: &mut Value) {
-    if matches!(tool, "computer_snapshot" | "computer_wait")
+    if matches!(tool, "computer_snapshot" | "computer_wait" | batch::TOOL)
         && let Some(elements) = result.get("elements").and_then(Value::as_str)
     {
         result["elements"] = json!(format!(
@@ -845,6 +845,14 @@ async fn execute(
     }
 }
 
+fn poll_delay(first: bool, remaining: Duration) -> Duration {
+    remaining.min(if first {
+        Duration::from_millis(100)
+    } else {
+        WAIT_POLL
+    })
+}
+
 async fn wait(op: &Op, args: &Value, cancel: &CancellationToken) -> Result<Value, String> {
     let gone = args.get("gone").and_then(Value::as_bool).unwrap_or(false);
     let limit = Duration::from_millis(
@@ -854,6 +862,7 @@ async fn wait(op: &Op, args: &Value, cancel: &CancellationToken) -> Result<Value
             .min(WAIT_MAX_MS),
     );
     let started = Instant::now();
+    let mut first = true;
     loop {
         let mut snapshot = super::desktop_worker::call(op.clone(), ACTION_LIMIT, cancel).await?;
         let found = snapshot_matches(&snapshot);
@@ -865,7 +874,7 @@ async fn wait(op: &Op, args: &Value, cancel: &CancellationToken) -> Result<Value
         }
         tokio::select! {
             _ = cancel.cancelled() => return Err("Cancelled".into()),
-            _ = tokio::time::sleep(WAIT_POLL) => {}
+            _ = tokio::time::sleep(poll_delay(first, limit.saturating_sub(started.elapsed()))) => first = false,
         }
     }
 }
@@ -1197,6 +1206,15 @@ fn with_settings(text: &str, value: &Value) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn waits_retry_early_and_sleep_only_within_the_budget() {
+        let ms = Duration::from_millis;
+        assert_eq!(poll_delay(true, ms(500)), ms(100));
+        assert_eq!(poll_delay(false, ms(500)), ms(300));
+        assert_eq!(poll_delay(false, ms(30)), ms(30));
+        assert_eq!(poll_delay(true, Duration::ZERO), Duration::ZERO);
+    }
 
     #[test]
     fn saving_the_switch_adds_the_table_a_config_lacks() {
