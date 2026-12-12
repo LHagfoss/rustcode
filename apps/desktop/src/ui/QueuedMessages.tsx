@@ -202,11 +202,14 @@ export const QueuedMessageRow = memo(function QueuedMessageRow({
   // Only this one row listens for "this is the message the composer has open".
   const editing = useApp((s) => s.queuedEdits[threadId]?.queuedId === item.id);
   const checking = !!item.dispatchPending;
-  const own = isOwnQueued(item) && !checking;
-  const state = checking ? "Delivery unconfirmed" : held ? "Held" : "Queued";
+  const steeringRow = !!item.steering;
+  const own = isOwnQueued(item) && !checking && !steeringRow;
+  const state = checking ? "Delivery unconfirmed" : steeringRow ? "Steering…" : held ? "Held" : "Queued";
   const label = checking
     ? `Message ${index + 1} of ${count}, delivery unconfirmed`
-    : `${state} message ${index + 1} of ${count}, not sent`;
+    : steeringRow
+      ? `Message ${index + 1} of ${count}, steering`
+      : `${state} message ${index + 1} of ${count}, not sent`;
   // The same rule ⌘⏎ and `sendQueuedNow` follow: the arrow is active whenever it says steer — for
   // pictures too, on a harness that takes them mid-turn — and otherwise says exactly why it waits.
   const send = sendDecision(item.extras, steering, turn);
@@ -223,7 +226,12 @@ export const QueuedMessageRow = memo(function QueuedMessageRow({
           never a row (it is one quiet line), and a message another thread sent is not the user's to
           edit. */}
       <div className="mt-1 flex h-[22px] items-center gap-1.5 text-caption text-fg-muted">
-        <span className={cx("flex items-center gap-1", !held && !editing && !checking && "rc-meta-reveal")}>
+        <span
+          className={cx(
+            "flex items-center gap-1",
+            !held && !editing && !checking && !steeringRow && "rc-meta-reveal",
+          )}
+        >
           <Clock size={12} className="text-fg-faint" />
           {state}
         </span>
@@ -240,7 +248,7 @@ export const QueuedMessageRow = memo(function QueuedMessageRow({
               Cancel
             </button>
           </span>
-        ) : (
+        ) : steeringRow ? null : (
           <span className="rc-meta-reveal flex items-center gap-0.5">
             {!held &&
               !checking &&

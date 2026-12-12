@@ -86,6 +86,10 @@ describe("when the next queued message starts", () => {
     // Resume lets it go: the same queue starts at its head.
     expect(nextQueued(queue, { queueHeld: undefined })?.id).toBe("a");
   });
+
+  test("nothing starts while the head is being steered", () => {
+    expect(nextQueued([item("a", { steering: true }), item("b")], {})).toBeUndefined();
+  });
 });
 
 describe("what the live region says", () => {
