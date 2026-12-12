@@ -350,6 +350,7 @@ export const ThreadRow = memo(function ThreadRow({
   const renameBox = renaming && (
     <div className="absolute z-10" style={renamePlace({ compact, depth })}>
       <input
+        dir="auto"
         autoFocus
         value={title}
         onFocus={(e) => e.currentTarget.select()}
@@ -395,7 +396,7 @@ export const ThreadRow = memo(function ThreadRow({
     unsynced || (!oneMachine && variant !== "outline") ? (
       <RowMachine hostId={session.host} unsynced={unsynced} />
     ) : worktree?.branch && variant !== "outline" ? (
-      <span className="flex min-w-0 items-center gap-1.5">
+      <span className="flex min-w-0 items-center gap-1">
         <GitBranch size={12} className="shrink-0" />
         <span className="min-w-0 truncate">{worktree.branch}</span>
       </span>
@@ -404,7 +405,7 @@ export const ThreadRow = memo(function ThreadRow({
     <span
       role="img"
       aria-label={[harnessName, model].filter(Boolean).join(" · ") || "RustCode"}
-      className="flex shrink-0 opacity-70"
+      className="flex shrink-0 opacity-85"
     >
       <HarnessIcon id={session.harness || "rustcode"} name={harness?.name} size={14} />
     </span>
@@ -433,7 +434,7 @@ export const ThreadRow = memo(function ThreadRow({
   ) : shownChip ? (
     <RowStatusLabel status={shownChip} startedAt={startedAt} brief={outline} wordOnly={inProject} />
   ) : (
-    <span>{shortAge(session.updatedAt, now)}</span>
+    <span className="tabular-nums">{shortAge(session.updatedAt, now)}</span>
   );
   const rowLabel = [session.title || "New thread", chip?.title ?? chip?.label, project]
     .filter(Boolean)
@@ -535,7 +536,7 @@ export const ThreadRow = memo(function ThreadRow({
               aria-current={selected ? "page" : undefined}
               aria-pressed={picked || undefined}
               data-glide-current={lit && !dragging && !picked ? "" : undefined}
-              className="relative block w-full text-left"
+              className="relative block w-full text-left forced-colors:aria-[current=page]:outline forced-colors:aria-[current=page]:-outline-offset-2"
             >
               {(picked || dragging) && <RowFill picked={picked} lifted={dragging} inset={nestInset(depth)} />}
               <span className="relative block">
@@ -549,7 +550,7 @@ export const ThreadRow = memo(function ThreadRow({
                   lead={shownChip && !outline ? <RowStatusIcon status={shownChip} /> : harnessMark}
                   marks={marks}
                   title={
-                    <span className={cx(titleTint, renaming && "invisible")}>
+                    <span dir="auto" className={cx(titleTint, renaming && "invisible")}>
                       {session.title || "New thread"}
                     </span>
                   }
@@ -651,7 +652,7 @@ export const PendingRow = memo(function PendingRow({
           onClick={() => selectThread(pending.id)}
           aria-current={selected ? "page" : undefined}
           data-glide-current={selected ? "" : undefined}
-          className="relative block w-full text-left"
+          className="relative block w-full text-left forced-colors:aria-[current=page]:outline forced-colors:aria-[current=page]:-outline-offset-2"
         >
           <span className="relative block">
             <RowLayout

@@ -1,7 +1,9 @@
 import { type RefObject, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { bindingFromEvent, commandFor, formatBinding } from "../lib/keys";
 import { quoteFileSelection, quoteMarkdown } from "../lib/quoteSelection";
 import { appendToComposer } from "../state/composerInsert";
+import { useApp } from "../state/store";
 import { MessageSquareQuote } from "./icons";
 import { Pill } from "./primitives";
 
@@ -9,6 +11,22 @@ import { Pill } from "./primitives";
 export const QUOTE_SOURCE = "data-quote-source";
 /** Names the file a diff or code block comes from, so quoting wraps it as a fenced snippet. */
 export const QUOTE_FILE = "data-quote-file";
+
+const QUOTE_BINDING = "mod+shift+l";
+
+export function matchesQuoteShortcut(event: KeyboardEvent, overrides: Record<string, string>) {
+  return (
+    !event.defaultPrevented &&
+    !event.repeat &&
+    bindingFromEvent(event) === QUOTE_BINDING &&
+    !commandFor(overrides, event)
+  );
+}
+
+function insertQuote(quote: string) {
+  appendToComposer(`${quote}\n\n`);
+  document.getSelection()?.removeAllRanges();
+}
 
 const CHIP_GAP = 8;
 const CHIP_HEIGHT = 32;
@@ -77,6 +95,19 @@ export function QuoteSelection({ container }: { container: RefObject<HTMLElement
       window.removeEventListener("resize", hide);
     };
   }, [container]);
+  useEffect(() => {
+    if (!marked) return;
+    const onQuote = (event: KeyboardEvent) => {
+      if (!matchesQuoteShortcut(event, useApp.getState().shortcuts) || !container.current) return;
+      const selection = readSelection(container.current);
+      if (!selection) return;
+      event.preventDefault();
+      insertQuote(selection.quote);
+      setMarked(null);
+    };
+    window.addEventListener("keydown", onQuote);
+    return () => window.removeEventListener("keydown", onQuote);
+  }, [container, marked]);
   if (!marked) return null;
   return createPortal(
     <div
@@ -90,13 +121,13 @@ export function QuoteSelection({ container }: { container: RefObject<HTMLElement
         aria-label="Quote in the composer"
         onPointerDown={(e) => e.preventDefault()}
         onClick={() => {
-          appendToComposer(`${marked.quote}\n\n`);
-          document.getSelection()?.removeAllRanges();
+          insertQuote(marked.quote);
           setMarked(null);
         }}
       >
         <MessageSquareQuote size={13} />
-        Quote
+        <span className="font-medium text-fg">Quote</span>{" "}
+        <kbd className="ml-0.5 font-sans text-fg-muted text-sub">{formatBinding(QUOTE_BINDING)}</kbd>
       </Pill>
     </div>,
     document.body,

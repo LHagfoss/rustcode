@@ -269,33 +269,39 @@ const PILL = "rounded-inline px-[0.35em] py-[0.1em]";
 
 type AnchorProps = ComponentProps<"a">;
 
+export function linkTooltip(href?: string, title?: string) {
+  return href && title?.trim() ? `${href}\n${title.trim()}` : href;
+}
+
 /** A link whose words are the text's own: drawn in the accent, never a chip. */
-function TextLink({ href, children }: AnchorProps) {
+function TextLink({ href, title, children }: AnchorProps) {
   return (
-    <a
-      href={href}
-      // A press-and-drag over a link picks the words up; without this the engine starts a
-      // link drag instead, and the words in the reply cannot be selected through it.
-      draggable={false}
-      onClick={(e) => {
-        e.preventDefault();
-        if (!href) return;
-        // A relative link names a file in the thread's folder, not a page.
-        const ref = parseLinkRef(href);
-        if (ref) openRef(ref);
-        else openExternal(href);
-      }}
-      className="rc-md-link cursor-pointer"
-    >
-      {href ? shortUrl(href, children) : children}
-    </a>
+    <Tooltip label={linkTooltip(href, title)}>
+      <a
+        href={href}
+        // A press-and-drag over a link picks the words up; without this the engine starts a
+        // link drag instead, and the words in the reply cannot be selected through it.
+        draggable={false}
+        onClick={(e) => {
+          e.preventDefault();
+          if (!href) return;
+          // A relative link names a file in the thread's folder, not a page.
+          const ref = parseLinkRef(href);
+          if (ref) openRef(ref);
+          else openExternal(href);
+        }}
+        className="rc-md-link cursor-pointer"
+      >
+        {href ? shortUrl(href, children) : children}
+      </a>
+    </Tooltip>
   );
 }
 
 /**
  * A reply's link: a bare URL and a GitHub reference become a chip, a labelled link is its words.
  */
-function linkInReply({ href, children }: AnchorProps) {
+function linkInReply({ href, title, children }: AnchorProps) {
   // A thread, model or machine the message points at (`state/compose.ts` `mentionText`).
   const chip = href ? mentionChip(href, children) : null;
   if (chip) return chip;
@@ -303,7 +309,9 @@ function linkInReply({ href, children }: AnchorProps) {
   return href && (githubRefOf(href) || (/^https?:\/\//i.test(href) && children === href)) ? (
     <LinkChip url={href} />
   ) : (
-    <TextLink href={href}>{children}</TextLink>
+    <TextLink href={href} title={title}>
+      {children}
+    </TextLink>
   );
 }
 
@@ -311,9 +319,15 @@ function linkInReply({ href, children }: AnchorProps) {
  * The user's own message: a link keeps the words they wrote, so the bubble's text is theirs and
  * every link on the line sits on the text's own baseline and padding.
  */
-function linkAsText({ href, children }: AnchorProps) {
+function linkAsText({ href, title, children }: AnchorProps) {
   const chip = href ? mentionChip(href, children) : null;
-  return chip ?? <TextLink href={href}>{children}</TextLink>;
+  return (
+    chip ?? (
+      <TextLink href={href} title={title}>
+        {children}
+      </TextLink>
+    )
+  );
 }
 
 const components: Components = {
