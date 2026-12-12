@@ -275,6 +275,11 @@
   --rc-radius-2xl: 24px;
   --rc-radius-3xl: 30px;
   --rc-composer-radius: var(--rc-radius-2xl);
+  /* The corner a pane keeps inside the window: the window's own rounding, because the 8px frame
+     between the two keeps its width through their corner only when both are one radius
+     (docs/design.md › Radius). It is the shell's number, not a design step, so a theme's `radius`
+     never scales it; a window that is not rounded (Linux) keeps the step. */
+  --rc-pane-corner: var(--rc-radius-xl);
 }
 
 /*
@@ -308,7 +313,7 @@
    under every z-40 overlay (a dialog, a menu, the palette, a toast). */
 .rc-main-panel {
   margin: 8px 8px 8px 0;
-  border-radius: var(--rc-radius-xl);
+  border-radius: var(--rc-pane-corner);
   isolation: isolate;
   box-shadow:
     0 0 0 1px var(--rc-separator),
@@ -1652,7 +1657,7 @@
 }
 .rc-panel-card {
   background: var(--rc-main-bg, var(--rc-bg));
-  border-radius: var(--rc-radius-xl);
+  border-radius: var(--rc-pane-corner);
   box-shadow: 0 0 0 1px var(--rc-separator);
 }
 @keyframes rc-stop-count {
@@ -2031,8 +2036,15 @@
  * fall through to whatever the font config aliases them to. There is no rounded face elsewhere, so
  * Settings › Appearance › Rounded keeps the system face. Font smoothing is a macOS property: other
  * systems keep their own (subpixel or ClearType) antialiasing.
+ *
+ * Corner: these two shells round the window themselves, so a pane inset in its 8px frame takes that
+ * rounding and the frame stays one width all the way round the corner (docs/design.md › Radius).
  */
+:root[data-platform="mac"] {
+  --rc-pane-corner: 10px;
+}
 :root[data-platform="windows"] {
+  --rc-pane-corner: 8px;
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-rounded: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
