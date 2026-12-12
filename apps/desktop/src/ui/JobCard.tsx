@@ -250,11 +250,11 @@ export function JobCard({
         <p title={reason} className="line-clamp-2 text-callout font-medium text-danger">
           {reason}
         </p>
-        <div className="mt-auto flex items-center justify-between gap-2 pt-2">
+        <div className="mt-auto flex flex-wrap items-center gap-2 pt-2">
           <span className="truncate text-caption text-fg-muted">
             {retryIn ?? (projectName(loop.workspace) || "Paused")}
           </span>
-          <div className="relative flex shrink-0 items-center gap-1.5">
+          <div className="relative ml-auto flex shrink-0 items-center gap-1.5">
             {offHarness ? (
               <Pill size="sm" prominent onClick={() => turnOn(offHarness)}>
                 Turn on {offHarness.name}
