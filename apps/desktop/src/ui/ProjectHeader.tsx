@@ -111,31 +111,30 @@ export function ProjectHeader({
         <span className={SIDEBAR_MARK_COLUMN}>
           <ProjectMark name={label} size={14} radius="rounded-inline" />
         </span>
-        <span dir="auto" className="min-w-0 flex-1 truncate">
-          {label}
-        </span>
-        {pullCount > 0 && (
-          <span
-            role="img"
-            aria-label={`${pullCount} open pull ${pullCount === 1 ? "request" : "requests"}`}
-            className={cx(
-              "flex shrink-0 items-center gap-1 rounded-full bg-fill-subtle px-1.5 font-normal text-fg-muted text-sub tabular-nums",
-              open && onNew && "group-hover/p:invisible group-focus-within/p:invisible",
-            )}
-          >
-            <GitPullRequest size={12} />
-            {pullCount}
+        <span className={cx("flex min-w-0 flex-1 items-center gap-1.5", open && onNew && "pr-6")}>
+          <span dir="auto" className="min-w-0 truncate">
+            {label}
           </span>
-        )}
+          {pullCount > 0 && (
+            <span
+              role="img"
+              aria-label={`${pullCount} open pull ${pullCount === 1 ? "request" : "requests"}`}
+              className="flex h-4 shrink-0 items-center gap-0.5 rounded-full bg-fill-subtle px-1 font-normal text-caption text-fg-muted tabular-nums"
+            >
+              <GitPullRequest size={12} />
+              {pullCount}
+            </span>
+          )}
+        </span>
         {!open && (
           <span
             className={cx(
-              "flex shrink-0 items-center gap-2",
+              "flex shrink-0 items-center gap-1.5",
               onNew && "group-hover/p:invisible group-focus-within/p:invisible",
             )}
           >
             <HiddenDot kind={hidden} />
-            <RollingNumber value={count} className="font-normal text-fg-faint text-sub" />
+            <RollingNumber value={count} className="font-normal text-fg-muted text-sub tabular-nums" />
           </span>
         )}
         <ChevronDown

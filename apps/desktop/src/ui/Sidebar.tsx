@@ -1116,6 +1116,7 @@ export function Sidebar() {
       className={cx(
         "relative flex shrink-0 flex-col",
         !hidden && "z-1",
+        !settingsOpen && "[--color-fg-muted:color-mix(in_srgb,var(--rc-text-muted)_84%,var(--rc-text))]",
         !resizing && "rc-sidebar-slot",
         hidden && "rc-edge-peek rc-edge-peek-left",
       )}
@@ -1226,7 +1227,7 @@ export function Sidebar() {
                       <Fragment key={section.id}>
                         {section.id === firstShelf && <div aria-hidden className="min-h-2 flex-1" />}
                         <section
-                          className={cx(shelf ? "mt-0.5" : "mt-2 first:mt-0")}
+                          className={cx(shelf ? "mt-1" : "mt-3 first:mt-0")}
                           aria-label={section.label}
                           data-shelf={shelf ? section.id : undefined}
                         >
@@ -1245,7 +1246,7 @@ export function Sidebar() {
                               {onlyProject ? "No threads in this project yet." : "No threads yet."}
                             </div>
                           )}
-                          <div className={cx(shelf && open && "pt-0.5 pb-2")}>
+                          <div className={cx(shelf && open && "pt-1 pb-2")}>
                             {section.projects
                               ? section.projects.map((p) => {
                                   const projectOpen = isOpen(`project:${p.key}`);
@@ -1254,7 +1255,7 @@ export function Sidebar() {
                                     <div
                                       key={p.key}
                                       data-project-id={p.key}
-                                      className="relative mb-2 rounded-lg last:mb-0 data-[drop-into]:bg-accent/10 data-[drop-into]:outline-2 data-[drop-into]:outline-accent data-[drop-into]:outline-dashed"
+                                      className="relative mb-3 rounded-lg last:mb-0 data-[drop-into]:bg-accent/10 data-[drop-into]:outline-2 data-[drop-into]:outline-accent data-[drop-into]:outline-dashed"
                                     >
                                       <ProjectHeader
                                         label={p.label}
@@ -1281,7 +1282,7 @@ export function Sidebar() {
                                         dragging={projectDrag.draggedId === p.key}
                                       />
                                       {/* Only delegates are indented; project threads keep the full row width. */}
-                                      <Fold open={projectOpen} className="pt-0.5">
+                                      <Fold open={projectOpen} className="pt-1">
                                         {rows(p.items, { inProject: true })}
                                       </Fold>
                                     </div>

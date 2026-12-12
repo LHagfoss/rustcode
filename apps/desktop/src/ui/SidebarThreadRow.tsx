@@ -396,7 +396,7 @@ export const ThreadRow = memo(function ThreadRow({
     unsynced || (!oneMachine && variant !== "outline") ? (
       <RowMachine hostId={session.host} unsynced={unsynced} />
     ) : worktree?.branch && variant !== "outline" ? (
-      <span className="flex min-w-0 items-center gap-1.5">
+      <span className="flex min-w-0 items-center gap-1">
         <GitBranch size={12} className="shrink-0" />
         <span className="min-w-0 truncate">{worktree.branch}</span>
       </span>
@@ -405,7 +405,7 @@ export const ThreadRow = memo(function ThreadRow({
     <span
       role="img"
       aria-label={[harnessName, model].filter(Boolean).join(" · ") || "RustCode"}
-      className="flex shrink-0 opacity-70"
+      className="flex shrink-0 opacity-85"
     >
       <HarnessIcon id={session.harness || "rustcode"} name={harness?.name} size={14} />
     </span>
@@ -434,7 +434,7 @@ export const ThreadRow = memo(function ThreadRow({
   ) : shownChip ? (
     <RowStatusLabel status={shownChip} startedAt={startedAt} brief={outline} wordOnly={inProject} />
   ) : (
-    <span>{shortAge(session.updatedAt, now)}</span>
+    <span className="tabular-nums">{shortAge(session.updatedAt, now)}</span>
   );
   const rowLabel = [session.title || "New thread", chip?.title ?? chip?.label, project]
     .filter(Boolean)

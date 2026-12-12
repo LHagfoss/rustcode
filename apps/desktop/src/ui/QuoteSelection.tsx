@@ -121,7 +121,8 @@ export function QuoteSelection({ container }: { container: RefObject<HTMLElement
         }}
       >
         <MessageSquareQuote size={13} />
-        Quote <kbd className="font-sans text-fg-muted text-sub">{formatBinding(QUOTE_BINDING)}</kbd>
+        <span className="font-medium text-fg">Quote</span>{" "}
+        <kbd className="ml-0.5 font-sans text-fg-muted text-sub">{formatBinding(QUOTE_BINDING)}</kbd>
       </Pill>
     </div>,
     document.body,
