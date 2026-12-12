@@ -427,9 +427,11 @@ rhythm is tight, then airy (`ui/transcriptHeight.ts`): the steps of the work
 (tool rows, thoughts, groups) sit 4px apart, 8px under an opened `Worked for …`,
 other items of a turn 12px apart, a reply's blocks 10px apart, the footer 16px
 under the answer and turns 28px apart. A sent message is `p-3` on
-`rounded-block`, at most 80% of the lane. A tool row is its 16px icon, the
-title, a 2px dot and a `text-callout` summary in `fg-faint`, on one line; a
-failed command keeps its title grey and ends on a neutral capsule with a red
+`rounded-block`, at most 80% of the lane. Its actions fade in to the left
+of its metadata, keeping the timestamp aligned with the bubble’s right edge.
+A tool row is its 16px icon, the title, a 2px dot and a `text-callout` summary
+in `fg-faint`, on one line; a failed command keeps its title grey and ends on
+a neutral capsule with a red
 dot and the exit code, which never truncates. The footer's actions stay in view
 on the newest turn when it ends in a reply; an older turn's fade in (100ms) on
 hover or focus in room the row keeps, and stay visible on touch. They come
