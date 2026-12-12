@@ -23,6 +23,7 @@ import { AttachmentStrip, attachmentsFromFiles } from "../ui/Attachments";
 import { HarnessIcon } from "../ui/HarnessIcon";
 import { ArrowUp, ChevronUp, Paperclip, Square } from "../ui/icons";
 import { cx, noTextHelpers } from "../ui/primitives";
+import { shownModelName } from "./MobileModelSheet";
 
 const MAX_TEXTAREA_PX = 160;
 
@@ -60,7 +61,7 @@ export function MobileComposer({
   const activeEffort = thread ? effortOption?.current : (newChoice?.effort ?? undefined);
   const harnessRecord = harnesses?.harnesses.find((h) => h.id === harnessId);
   const resolvedModel = activeModelId
-    ? (harnessRecord?.models.find((m) => m.id === activeModelId)?.name ?? modelName(activeModelId))
+    ? (shownModelName(harnessRecord, activeModelId) ?? modelName(activeModelId))
     : (harnessName ?? "Model");
   const resolvedEffort = activeEffort ? effortLabel(activeEffort) : "";
 
