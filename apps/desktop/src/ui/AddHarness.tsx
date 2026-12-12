@@ -108,10 +108,12 @@ function CatalogSetup({ agent }: { agent: CatalogAgent }) {
 }
 
 export function AddHarnessForm({
+  onAdded,
   onClose,
   initial = EMPTY_HARNESS_FORM,
   agent,
 }: {
+  onAdded: (name: string) => void;
   onClose: () => void;
   initial?: HarnessForm;
   agent?: CatalogAgent;
@@ -155,7 +157,7 @@ export function AddHarnessForm({
       // Verified: only now can a thread or the model picker choose it.
       await enableCustomHarness(request.id);
       toast(`${request.name} added`, "success");
-      onClose();
+      onAdded(request.name);
     } catch (error) {
       setFailure(errorText(error));
       if (created) {

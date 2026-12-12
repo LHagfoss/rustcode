@@ -19,14 +19,26 @@ type Picked = { kind: "agent"; agent: CatalogAgent } | { kind: "custom" };
  * "Add harness": a searchable list of coding agents that speak ACP, each a click from a
  * filled-in form, and a custom command for anything else.
  */
-export function AddHarnessPanel({ onClose }: { onClose: () => void }) {
+export function AddHarnessPanel({
+  onClose,
+  onAdded,
+}: {
+  onClose: () => void;
+  onAdded: (name: string) => void;
+}) {
   const harnesses = useApp((s) => s.harnesses?.harnesses ?? []);
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<Picked | null>(null);
-  if (picked?.kind === "custom") return <AddHarnessForm onClose={() => setPicked(null)} />;
+  const finish = (name: string) => {
+    setPicked(null);
+    setQuery("");
+    onAdded(name);
+  };
+  if (picked?.kind === "custom") return <AddHarnessForm onAdded={finish} onClose={() => setPicked(null)} />;
   if (picked?.kind === "agent")
     return (
       <AddHarnessForm
+        onAdded={finish}
         key={picked.agent.id}
         agent={picked.agent}
         initial={catalogForm(picked.agent)}

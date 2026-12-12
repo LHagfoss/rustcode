@@ -76,7 +76,6 @@ import {
   MessageSquare,
   Mic,
   Monitor,
-  Plus,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -121,7 +120,7 @@ const OutsideAgentsPage = lazy(() =>
 );
 const PermissionsPage = lazy(() => import("./PermissionsPage").then((m) => ({ default: m.PermissionsPage })));
 
-import { cx, Kbd, MenuSearchField, noTextHelpers, Pill, Spinner, Switch } from "./primitives";
+import { cx, Kbd, MenuSearchField, noTextHelpers, Pill, Segments, Spinner, Switch } from "./primitives";
 import { RemoteAccessPage } from "./RemoteAccessPage";
 import { ScopedHarnessList } from "./ScopedHarnesses";
 import { MixedChip, SettingsScopePill, SourceChip } from "./SettingsScope";
@@ -429,7 +428,7 @@ function AgentsPage() {
   const [saved, setSaved] = useState(false);
   const [adding, setAdding] = useState(false);
   const [harnessQuery, setHarnessQuery] = useState("");
-  const harnessesRef = useRef<HTMLDivElement>(null);
+
   const checking = useHarnessChecks((s) => Object.values(s.byHarness).some((e) => "running" in e));
   const checkingAll = useHarnessChecks((s) => s.all);
   // Installed, signed in, versions: detected again each time the page opens and the window is back.
@@ -469,19 +468,6 @@ function AgentsPage() {
           >
             {checking ? <Spinner size={14} /> : <RefreshCw size={14} />}
           </IconAction>
-          <Action
-            prominent
-            onClick={() => {
-              setAdding(true);
-              requestAnimationFrame(() =>
-                harnessesRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }),
-              );
-            }}
-            disabled={adding}
-          >
-            <Plus size={14} />
-            Add harness
-          </Action>
         </SettingsHeaderActions>
       )}
       <SettingsScopePill />
@@ -522,6 +508,66 @@ function AgentsPage() {
             add more.
           </p>
         )}
+        <div>
+          <Group
+            setting="Harnesses"
+            title={
+              thisMachine ? (
+                <Segments<"manage" | "add">
+                  label="Harnesses"
+                  tabs={{ controls: "harness-panel" }}
+                  value={adding ? "add" : "manage"}
+                  onChange={(tab) => setAdding(tab === "add")}
+                  options={[
+                    { value: "manage", label: "Manage" },
+                    { value: "add", label: "Add harness" },
+                  ]}
+                />
+              ) : (
+                "Harnesses"
+              )
+            }
+            action={
+              thisMachine && !adding && (snapshot.harnesses.length > 4 || harnessQuery) ? (
+                <MenuSearchField
+                  size="sm"
+                  value={harnessQuery}
+                  onChange={setHarnessQuery}
+                  placeholder="Filter"
+                  label="Filter harnesses"
+                  onClear={harnessQuery ? () => setHarnessQuery("") : undefined}
+                  className="w-32"
+                />
+              ) : undefined
+            }
+            footer={
+              thisMachine
+                ? adding
+                  ? undefined
+                  : "Select a harness to manage accounts and settings. Turn it off to hide it from the model picker."
+                : "A switch here turns a harness on or off on every connected machine."
+            }
+          >
+            {thisMachine ? (
+              <div id="harness-panel" role="tabpanel" aria-label={adding ? "Add harness" : "Manage"}>
+                <div hidden={!adding}>
+                  <AddHarnessPanel
+                    onClose={() => setAdding(false)}
+                    onAdded={(name) => {
+                      setHarnessQuery(name);
+                      setAdding(false);
+                    }}
+                  />
+                </div>
+                <div hidden={adding}>
+                  <HarnessList snapshot={snapshot} query={harnessQuery} />
+                </div>
+              </div>
+            ) : (
+              <ScopedHarnessList targets={targets} writes={writes} />
+            )}
+          </Group>
+        </div>
         {!snapshot.unsupported && (
           <Group
             title="New threads start on"
@@ -548,36 +594,6 @@ function AgentsPage() {
             <DefaultsForm snapshot={snapshot} value={value} onChange={change} />
           </Group>
         )}
-        <div ref={harnessesRef}>
-          <Group
-            title="Harnesses"
-            action={
-              thisMachine && snapshot.harnesses.length > 4 ? (
-                <MenuSearchField
-                  size="sm"
-                  value={harnessQuery}
-                  onChange={setHarnessQuery}
-                  placeholder="Filter"
-                  label="Filter harnesses"
-                  onClear={harnessQuery ? () => setHarnessQuery("") : undefined}
-                  className="w-44"
-                />
-              ) : undefined
-            }
-            footer={
-              thisMachine
-                ? "Each harness signs in on its own."
-                : "A switch here turns a harness on or off on every connected machine."
-            }
-          >
-            {thisMachine && adding && <AddHarnessPanel onClose={() => setAdding(false)} />}
-            {thisMachine ? (
-              <HarnessList snapshot={snapshot} query={harnessQuery} />
-            ) : (
-              <ScopedHarnessList targets={targets} writes={writes} />
-            )}
-          </Group>
-        </div>
       </SettingsSubpages>
     </>
   );
