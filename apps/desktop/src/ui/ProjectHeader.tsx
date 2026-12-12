@@ -1,7 +1,7 @@
 // Shared controls for project folders and sidebar row actions.
 import { ContextMenu } from "radix-ui";
 import type { HiddenKind } from "../state/sidebarRows";
-import { ChevronDown, Eye, EyeOff, Plus } from "./icons";
+import { ChevronDown, Eye, EyeOff, GitPullRequest, Plus } from "./icons";
 import { ProjectMark } from "./ProjectMark";
 import { ContextMenuSurface, cx, menuItem, Tooltip } from "./primitives";
 import { RollingNumber } from "./RollingNumber";
@@ -66,6 +66,7 @@ export function HiddenDot({ kind }: { kind?: HiddenKind }) {
 export function ProjectHeader({
   label,
   count,
+  pullCount = 0,
   open,
   containsCurrent = false,
   hidden,
@@ -77,6 +78,7 @@ export function ProjectHeader({
 }: {
   label: string;
   count: number;
+  pullCount?: number;
   open: boolean;
   containsCurrent?: boolean;
   hidden?: HiddenKind;
@@ -109,7 +111,22 @@ export function ProjectHeader({
         <span className={SIDEBAR_MARK_COLUMN}>
           <ProjectMark name={label} size={14} radius="rounded-inline" />
         </span>
-        <span className="min-w-0 flex-1 truncate">{label}</span>
+        <span dir="auto" className="min-w-0 flex-1 truncate">
+          {label}
+        </span>
+        {pullCount > 0 && (
+          <span
+            role="img"
+            aria-label={`${pullCount} open pull ${pullCount === 1 ? "request" : "requests"}`}
+            className={cx(
+              "flex shrink-0 items-center gap-1 rounded-full bg-fill-subtle px-1.5 font-normal text-fg-muted text-sub tabular-nums",
+              open && onNew && "group-hover/p:invisible group-focus-within/p:invisible",
+            )}
+          >
+            <GitPullRequest size={12} />
+            {pullCount}
+          </span>
+        )}
         {!open && (
           <span
             className={cx(
