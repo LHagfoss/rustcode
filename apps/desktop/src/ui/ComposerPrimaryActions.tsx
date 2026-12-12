@@ -1,4 +1,6 @@
+import type { ComponentProps } from "react";
 import { haptic } from "../lib/haptics";
+import { ComposerContextRing } from "./ComposerContextRing";
 import { Check, ListEnd } from "./icons";
 import { cx, Spinner, Tooltip } from "./primitives";
 import { StopConfirmHint } from "./StopConfirmHint";
@@ -35,6 +37,18 @@ export function primaryAction({
 
 /** Laid out after T3 Code's ComposerPrimaryActions (pingdotgg/t3code, MIT). */
 export function ComposerPrimaryActions({
+  threadId,
+  ...props
+}: ComponentProps<typeof PrimaryButton> & { threadId?: string }) {
+  return (
+    <>
+      {threadId && <ComposerContextRing threadId={threadId} tooltip={tooltipBelowCard} />}
+      <PrimaryButton {...props} />
+    </>
+  );
+}
+
+function PrimaryButton({
   action,
   sendLabel,
   sendDisabled,
