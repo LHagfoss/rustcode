@@ -766,7 +766,8 @@ export const ToolRow = memo(function ToolRow({
           {row.server && <McpServerName server={row.server} />}
           <span
             className={cx(
-              "min-w-0 truncate text-body text-fg-muted group-hover:text-fg",
+              "min-w-0 truncate text-body",
+              row.server ? "text-fg" : "text-fg-muted group-hover:text-fg",
               row.pathFile
                 ? "shrink-0"
                 : row.titleMono
@@ -791,7 +792,12 @@ export const ToolRow = memo(function ToolRow({
           {row.summary && (
             <>
               <span aria-hidden className="size-0.5 shrink-0 rounded-full bg-fg-faint" />
-              <span className="min-w-0 shrink truncate text-callout leading-chat-sub text-fg-muted">
+              <span
+                className={cx(
+                  "min-w-0 shrink truncate text-callout leading-chat-sub",
+                  row.server ? "text-fg-faint" : "text-fg-muted",
+                )}
+              >
                 {row.summary}
               </span>
             </>
