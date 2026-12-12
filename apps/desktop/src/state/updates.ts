@@ -124,6 +124,8 @@ interface UpdatesState {
   autoInstall: boolean;
   /** Why the last check failed, for Settings › About; null after a good check. */
   error: string | null;
+  /** True while a release check is in flight. */
+  checking: boolean;
   checkedAt: number | null;
   install: UpdateInstall;
   /** Automatic retry history belongs to one offered version. */
@@ -152,6 +154,7 @@ export const useUpdates = create<UpdatesState>(() => ({
   skipped: read(SKIPPED_KEY),
   autoInstall: readAutoInstall(read(AUTO_KEY)),
   error: null,
+  checking: false,
   checkedAt: null,
   install: { phase: "idle" },
   backoff: null,
@@ -293,34 +296,39 @@ export function checkIfStale() {
 
 async function runCheck(): Promise<void> {
   clearTimeout(retry);
-  // The channel and the skipped beta are what the request was made with. A
-  // change while it is in flight makes its answer stale, so it is dropped and
-  // the check runs again with what the store says now: a Beta answer can never
-  // land after the switch back to Stable and offer a beta.
-  for (;;) {
-    const { channel, skipped } = useUpdates.getState();
-    let info: UpdateInfo;
-    try {
-      info = await checkForUpdate(channel, skipped);
-    } catch (error) {
-      // Offline, GitHub busy, or the shell refused: say so in Settings and try again soon.
-      useUpdates.setState({ error: error instanceof Error ? error.message : String(error) });
-      retry = setTimeout(() => void checkNow(), retryDelay);
-      retryDelay = Math.min(retryDelay * 2, RETRY_MAX_MS);
+  useUpdates.setState({ checking: true });
+  try {
+    // The channel and the skipped beta are what the request was made with. A
+    // change while it is in flight makes its answer stale, so it is dropped and
+    // the check runs again with what the store says now: a Beta answer can never
+    // land after the switch back to Stable and offer a beta.
+    for (;;) {
+      const { channel, skipped } = useUpdates.getState();
+      let info: UpdateInfo;
+      try {
+        info = await checkForUpdate(channel, skipped);
+      } catch (error) {
+        // Offline, GitHub busy, or the shell refused: say so in Settings and try again soon.
+        useUpdates.setState({ error: error instanceof Error ? error.message : String(error) });
+        retry = setTimeout(() => void checkNow(), retryDelay);
+        retryDelay = Math.min(retryDelay * 2, RETRY_MAX_MS);
+        return;
+      }
+      const now = useUpdates.getState();
+      if (now.channel !== channel || now.skipped !== skipped) continue;
+      retryDelay = RETRY_FIRST_MS;
+      useUpdates.setState({
+        info,
+        error: null,
+        checkedAt: Date.now(),
+        channels: info.channels,
+      });
+      if (offersUpdate(info, channel) && info.latest) prefetchNotes(info.latest);
+      maybeAutoInstall();
       return;
     }
-    const now = useUpdates.getState();
-    if (now.channel !== channel || now.skipped !== skipped) continue;
-    retryDelay = RETRY_FIRST_MS;
-    useUpdates.setState({
-      info,
-      error: null,
-      checkedAt: Date.now(),
-      channels: info.channels,
-    });
-    if (offersUpdate(info, channel) && info.latest) prefetchNotes(info.latest);
-    maybeAutoInstall();
-    return;
+  } finally {
+    useUpdates.setState({ checking: false });
   }
 }
 

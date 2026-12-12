@@ -139,7 +139,6 @@ import { SidebarToolbar } from "./SidebarToolbar";
 import { type DragHome, useThreadDrag } from "./sidebarDrag";
 import { SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 import { LIGHTS_INSET, TitlebarRow } from "./Titlebar";
-import { UpdateRow } from "./UpdateRow";
 
 const SettingsNav = lazy(() => import("./Settings").then((m) => ({ default: m.SettingsNav })));
 
@@ -1363,7 +1362,6 @@ export function Sidebar() {
                 </Pill>
               </div>
             )}
-            <UpdateRow />
           </div>
           {settingsOpen && (
             <div className={cx("absolute inset-0", mac ? "pt-4" : "pt-2")}>
