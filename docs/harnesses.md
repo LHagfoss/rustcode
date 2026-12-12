@@ -568,9 +568,10 @@ What each part does for an external thread:
   agent that advertises no steering waits for the next turn instead (Gemini
   CLI and OpenCode). RustCode adds the steering extension to its pinned
   `pi-acp` adapter at launch and forwards live input through Pi’s native
-  `steer` RPC. The same
-  wait applies to the built-in harness for a message with pictures, and to it
-  alone while an approval or a question waits on the user: it reads a steer
+  `steer` RPC. The pinned command advertises live steering even before the
+  adapter starts, so a restored thread can steer with a cold or stale cache.
+  The same wait applies to the built-in harness for a message with pictures
+  or while an approval or a question waits on the user: it reads a steer
   between steps only, where Codex and an ACP agent take one with the card up.
   Each harness reports all of that as `steering`, and the client decides once
   from it — steer, queue, or stop the turn and send the message in its place —

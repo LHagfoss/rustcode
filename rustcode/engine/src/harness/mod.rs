@@ -13,6 +13,7 @@ pub(crate) mod auto_compact;
 pub(crate) mod background;
 pub(crate) mod build_env;
 pub(crate) mod cache;
+mod capabilities;
 pub(crate) mod child_activity;
 pub(crate) mod codex;
 pub(crate) mod compact_noop;
@@ -37,6 +38,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
+
+pub(crate) use capabilities::capabilities;
 
 pub(crate) const BUILTIN_ID: &str = "rustcode";
 
@@ -751,38 +754,6 @@ pub(crate) fn forget_learned(id: &str) {
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .remove(id);
-}
-
-pub(crate) fn capabilities(harness: &ResolvedHarness) -> Capabilities {
-    if harness.kind == HarnessKind::Builtin {
-        return Capabilities::builtin();
-    }
-    let mut capabilities = Capabilities::external(harness.kind);
-    let learned = learned_for(&harness.id);
-    if let Some(resume) = learned.resume {
-        capabilities.resume = resume;
-    }
-    if let Some(images) = learned.images {
-        capabilities.images = images;
-    }
-    if harness.kind == HarnessKind::Acp {
-        // `_session/steering` takes the message as prompt content, pictures
-        // included, when the agent takes pictures at all.
-        let live = learned.steer == Some(true);
-        capabilities.take_steers(live, capabilities.images);
-    }
-    if let Some(effort) = learned.effort {
-        capabilities.effort = effort;
-    }
-    // A model with efforts listed means the harness takes one.
-    if learned
-        .models
-        .as_ref()
-        .is_some_and(|models| models.iter().any(|model| !model.efforts.is_empty()))
-    {
-        capabilities.effort = true;
-    }
-    capabilities
 }
 
 /// Whether RustCode should offer its MCP question tool. Claude Code can
@@ -1519,7 +1490,7 @@ mod tests {
     }
 
     /// Every harness says how it takes a message sent mid-turn, and an ACP
-    /// agent only says `live` once it advertised `_session/steering`.
+    /// agent without a RustCode adapter only says `live` after advertising steering.
     /// Ids are unique to the test: learning is cached in the real config
     /// directory (its `harness-models.json`).
     #[test]

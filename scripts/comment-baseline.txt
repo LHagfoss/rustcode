@@ -855,7 +855,7 @@
 17 rustcode/engine/src/harness/config.rs
 50 rustcode/engine/src/harness/detect.rs
 6 rustcode/engine/src/harness/handoff.rs
-79 rustcode/engine/src/harness/mod.rs
+76 rustcode/engine/src/harness/mod.rs
 5 rustcode/engine/src/harness/pi_extension.ts
 1 rustcode/engine/src/harness/pressure.rs
 7 rustcode/engine/src/harness/process.rs
