@@ -703,7 +703,7 @@ export function CommandPalette() {
             onValueChange={setActiveValue}
             className="flex min-h-0 flex-col"
           >
-            <div className="flex h-[52px] items-center gap-3 border-b border-border px-4">
+            <div className="flex h-13 items-center gap-3 border-b border-border px-5">
               {page ? (
                 <>
                   <button
@@ -713,16 +713,18 @@ export function CommandPalette() {
                       setPage(null);
                       setQuery("");
                     }}
-                    className="flex size-6 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
+                    className="-ml-1 flex size-6 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
                   >
                     <ArrowLeft size={14} />
                   </button>
-                  <span className="shrink-0 rounded-full bg-fg/7 px-2 py-0.5 font-medium text-caption text-fg-muted">
+                  <span className="inline-flex h-6 shrink-0 items-center rounded-full bg-fg/7 px-2 font-medium text-caption leading-none text-fg-muted">
                     {page === "themes" ? "Switch theme" : "Switch model"}
                   </span>
                 </>
               ) : (
-                <Search size={16} className="text-fg-muted" />
+                <span className="flex size-4 shrink-0 items-center justify-center text-fg-muted">
+                  <Search size={16} />
+                </span>
               )}
               <Command.Input
                 autoFocus
@@ -743,11 +745,11 @@ export function CommandPalette() {
                       : "Search threads and actions"
                 }
                 {...noTextHelpers}
-                className="min-w-0 flex-1 bg-transparent text-title3 outline-none placeholder:text-fg-faint"
+                className="min-w-0 flex-1 bg-transparent text-title3 leading-6 outline-none placeholder:text-fg-faint"
               />
               {searching && results.length > 0 && (
                 <span
-                  className="flex shrink-0 items-center gap-1.5 text-caption text-fg-faint"
+                  className="inline-flex shrink-0 items-center gap-1.5 text-caption leading-none text-fg-faint"
                   aria-live="polite"
                 >
                   <Loader2 size={12} className="animate-spin" />
@@ -763,9 +765,12 @@ export function CommandPalette() {
             </div>
             <Command.List
               aria-label="Results"
-              className="fade-bottom [--rc-fade:28px] max-h-[440px] overflow-y-auto p-2 pb-5"
+              className={cx(
+                "max-h-[440px] overflow-y-auto scroll-py-2 p-2",
+                results.length > 8 && "fade-bottom [--rc-fade:24px] pb-4",
+              )}
             >
-              <Command.Empty className="px-3 py-4 text-center text-callout text-fg-muted">
+              <Command.Empty className="px-3 py-8 text-center text-callout text-fg-muted">
                 {searching ? (
                   <span className="inline-flex items-center gap-2 text-fg-faint">
                     <Loader2 size={13} className="animate-spin" />
@@ -781,7 +786,7 @@ export function CommandPalette() {
                     <Command.Group
                       key={section.heading}
                       heading={section.heading}
-                      className="first:[&_[cmdk-group-heading]]:pt-1.5 [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:pb-1.5 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-caption [&_[cmdk-group-heading]]:text-fg-muted"
+                      className="first:[&_[cmdk-group-heading]]:pt-1 [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:pb-1.5 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-caption [&_[cmdk-group-heading]]:text-fg-muted"
                     >
                       {section.items.map((r) => {
                         const itemValue = resultKey(r);
@@ -794,8 +799,8 @@ export function CommandPalette() {
                             data-disabled={disabled ? "true" : undefined}
                             onSelect={() => choose(r)}
                             className={cx(
-                              "relative flex w-full cursor-pointer items-center gap-3 rounded-md px-3 text-left outline-none",
-                              r.kind === "thread" ? "min-h-[48px] py-2" : "min-h-[38px] py-2",
+                              "relative flex w-full cursor-pointer items-center gap-3 rounded-menu-item px-3 text-left outline-none",
+                              r.kind === "thread" ? "min-h-12 py-2" : "min-h-9 py-2",
                               disabled && "cursor-default opacity-45",
                             )}
                           >
@@ -803,25 +808,27 @@ export function CommandPalette() {
                               <SpringHighlight
                                 layoutId="palette-active-row"
                                 transition={SPRING_POINTER}
-                                className="rounded-md bg-fill"
+                                className="rounded-menu-item bg-fill"
                               />
                             )}
                             {r.kind === "thread" ? (
                               <>
-                                <MessageSquare
-                                  size={13}
-                                  className={cx("relative z-10", selected ? "text-fg" : "text-fg-muted")}
-                                />
+                                <span className="relative z-10 flex size-4 shrink-0 items-center justify-center">
+                                  <MessageSquare
+                                    size={14}
+                                    className={selected ? "text-fg" : "text-fg-muted"}
+                                  />
+                                </span>
                                 <span className="relative z-10 min-w-0 flex-1">
-                                  <span className="block truncate text-body text-fg">
+                                  <span className="block truncate text-body leading-5 text-fg">
                                     {highlight(r.title, q)}
                                   </span>
-                                  <span className="block truncate text-caption text-fg-muted">
+                                  <span className="block truncate text-caption leading-4 text-fg-muted">
                                     {r.detail}
                                   </span>
                                 </span>
                                 {r.open && (
-                                  <span className="relative z-10 rounded-full bg-fg/7 px-[7px] py-0.5 font-medium text-caption text-fg-muted">
+                                  <span className="relative z-10 inline-flex h-5 shrink-0 items-center rounded-full bg-fg/7 px-2 font-medium text-caption leading-none text-fg-muted">
                                     Open
                                   </span>
                                 )}
@@ -841,16 +848,13 @@ export function CommandPalette() {
                                   </span>
                                 ) : (
                                   <span className="relative z-10 flex size-4 shrink-0 items-center justify-center">
-                                    <SunMoon
-                                      size={14}
-                                      className={cx(selected ? "text-fg" : "text-fg-muted")}
-                                    />
+                                    <SunMoon size={14} className={selected ? "text-fg" : "text-fg-muted"} />
                                   </span>
                                 )}
-                                <span className="relative z-10 min-w-0 flex-1 truncate text-body text-fg">
+                                <span className="relative z-10 min-w-0 flex-1 truncate text-body leading-5 text-fg">
                                   {highlight(r.theme.label, q)}
                                 </span>
-                                <span className="relative z-10 shrink-0 text-caption text-fg-muted">
+                                <span className="relative z-10 shrink-0 text-caption leading-5 text-fg-muted">
                                   {r.theme.source === "system"
                                     ? r.theme.description
                                     : `${r.theme.name} · ${
@@ -860,46 +864,55 @@ export function CommandPalette() {
                                       }`}
                                 </span>
                                 {r.theme.active && (
-                                  <Check size={13} className="relative z-10 shrink-0 text-accent" />
+                                  <Check size={14} className="relative z-10 shrink-0 text-accent" />
                                 )}
                               </>
                             ) : r.kind === "model" ? (
                               <>
-                                <Cpu
-                                  size={13}
-                                  className={cx("relative z-10", selected ? "text-fg" : "text-fg-muted")}
-                                />
-                                <span className="relative z-10 min-w-0 flex-1 truncate text-body text-fg">
-                                  {highlight(r.model.label, q)}
+                                <span className="relative z-10 flex size-4 shrink-0 items-center justify-center">
+                                  <Cpu size={14} className={selected ? "text-fg" : "text-fg-muted"} />
+                                </span>
+                                <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2">
+                                  <span className="truncate text-body leading-5 text-fg">
+                                    {highlight(r.model.label, q)}
+                                  </span>
                                   {r.model.detail && (
-                                    <span className="ml-2 text-caption text-fg-muted">{r.model.detail}</span>
+                                    <span className="shrink-0 truncate text-caption leading-5 text-fg-muted">
+                                      {r.model.detail}
+                                    </span>
                                   )}
                                 </span>
                                 {r.model.active && (
-                                  <Check size={13} className="relative z-10 shrink-0 text-accent" />
+                                  <Check size={14} className="relative z-10 shrink-0 text-accent" />
                                 )}
                               </>
                             ) : (
                               <>
-                                <r.action.icon
-                                  size={13}
-                                  className={cx("relative z-10", selected ? "text-fg" : "text-fg-muted")}
-                                />
-                                <span className="relative z-10 min-w-0 flex-1 truncate text-body text-fg">
-                                  {highlight(r.action.label, q)}
+                                <span className="relative z-10 flex size-4 shrink-0 items-center justify-center">
+                                  <r.action.icon
+                                    size={14}
+                                    className={selected ? "text-fg" : "text-fg-muted"}
+                                  />
+                                </span>
+                                <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2">
+                                  <span className="truncate text-body leading-5 text-fg">
+                                    {highlight(r.action.label, q)}
+                                  </span>
                                   {(r.action.group || r.action.submenu) && r.action.detail && (
-                                    <span className="ml-2 text-caption text-fg-muted">{r.action.detail}</span>
+                                    <span className="shrink-0 truncate text-caption leading-5 text-fg-muted">
+                                      {r.action.detail}
+                                    </span>
                                   )}
                                 </span>
                                 {r.action.disabled ? (
-                                  <span className="relative z-10 truncate text-caption text-fg-faint">
+                                  <span className="relative z-10 shrink-0 truncate text-caption leading-5 text-fg-faint">
                                     {r.action.disabled}
                                   </span>
                                 ) : r.action.submenu ? (
-                                  <ChevronRight size={13} className="relative z-10 shrink-0 text-fg-faint" />
+                                  <ChevronRight size={14} className="relative z-10 shrink-0 text-fg-faint" />
                                 ) : (
                                   r.action.keys && (
-                                    <span className="relative z-10">
+                                    <span className="relative z-10 inline-flex shrink-0 items-center">
                                       <Kbd>{r.action.keys}</Kbd>
                                     </span>
                                   )
@@ -918,29 +931,29 @@ export function CommandPalette() {
                 </LayoutGroup>
               </MotionRoot>
             </Command.List>
-            <div className="flex h-9 items-center gap-4 border-t border-border bg-fill-subtle px-4 text-caption text-fg-muted">
-              <span className="flex items-center gap-1.5">
+            <div className="flex h-10 items-center gap-4 border-t border-border bg-fill-subtle px-5 text-caption leading-none text-fg-muted">
+              <span className="inline-flex items-center gap-1.5 leading-none">
                 <Kbd>↑↓</Kbd> move
               </span>
-              <span className="flex items-center gap-1.5">
+              <span className="inline-flex items-center gap-1.5 leading-none">
                 <Kbd>⏎</Kbd> {page ? "select" : "open"}
               </span>
               {page ? (
-                <span className="flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-1.5 leading-none">
                   <Kbd>⎋</Kbd> back
                 </span>
               ) : (
                 <>
-                  <span className="flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1.5 leading-none">
                     <Kbd>&gt;</Kbd> actions
                   </span>
-                  <span className="flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1.5 leading-none">
                     <Kbd>⇥</Kbd> all / project
                   </span>
                 </>
               )}
               <span className="flex-1" />
-              <span className="text-fg-muted">
+              <span className="truncate leading-none text-fg-muted">
                 {page === "themes"
                   ? "Themes"
                   : page === "models"

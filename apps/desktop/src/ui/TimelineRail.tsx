@@ -293,6 +293,7 @@ export const TimelineRail = memo(function TimelineRail({
   const nodeAt = (index: number) => nodes.find((node) => node.at === index);
   const head = nodes.at(-1);
   const box = cardBox(hit);
+  const popoverWidth = Math.min(box.width, Math.max(240, width - box.left - LEFT - 16));
   const popoverMaxHeight = Math.max(180, Math.min(380, visible - 24));
   const goRewind = (node: RailNode | undefined) => {
     if (!node || !onRewind) return;
@@ -419,10 +420,10 @@ export const TimelineRail = memo(function TimelineRail({
           <div
             role="region"
             aria-label="Thread outline"
-            className="elevated pointer-events-auto absolute z-20 flex flex-col overflow-hidden border border-border bg-surface-2 text-left"
+            className="elevated pointer-events-auto absolute z-20 flex flex-col overflow-hidden rounded-menu border border-border bg-surface-2 text-left"
             style={{
               left: box.left,
-              width: box.width,
+              width: popoverWidth,
               top: "50%",
               transform: "translateY(-50%)",
               maxHeight: popoverMaxHeight,
@@ -437,13 +438,16 @@ export const TimelineRail = memo(function TimelineRail({
               closeSoon();
             }}
           >
-            <div className="flex shrink-0 items-center justify-between border-b border-border px-3 py-2 text-caption">
-              <span className="font-medium text-fg">Outline</span>
-              <span className="font-medium text-fg-muted tabular">
+            <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
+              <span className="font-medium text-sub text-fg">Outline</span>
+              <span className="font-medium text-caption text-fg-muted tabular">
                 {shown! + 1} / {count}
               </span>
             </div>
-            <div ref={listRef} className="min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain p-2">
+            <div
+              ref={listRef}
+              className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain scroll-py-2 p-2"
+            >
               {turns.map((turn, index) => {
                 const isActive = index === shown;
                 const inView = index >= current && index <= last;
@@ -468,24 +472,24 @@ export const TimelineRail = memo(function TimelineRail({
                         onJump(turn.row);
                       }}
                       className={cx(
-                        "flex w-full cursor-pointer items-start gap-2 rounded-row px-2 py-2 text-left outline-none hover:bg-fill",
-                        isActive && "bg-fill",
+                        "group flex w-full cursor-pointer items-start gap-3 rounded-menu-item px-2 py-2 text-left outline-none",
+                        isActive ? "bg-fill text-fg" : "text-fg-muted hover:bg-fill-subtle hover:text-fg",
                       )}
                     >
                       <span
                         className={cx(
-                          "mt-0.5 w-5 shrink-0 text-right text-caption tabular",
-                          isActive ? "font-medium text-fg-muted" : "text-fg-faint",
+                          "w-6 shrink-0 text-right text-caption leading-5 tabular",
+                          isActive ? "font-medium text-fg-muted" : "text-fg-faint group-hover:text-fg-muted",
                         )}
                       >
                         {index + 1}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1.5">
+                        <span className="flex items-center gap-2">
                           <span
                             className={cx(
                               "min-w-0 flex-1 truncate text-callout leading-5",
-                              isActive ? "font-medium text-fg" : "text-fg-muted",
+                              isActive ? "font-medium text-fg" : "text-fg-muted group-hover:text-fg",
                             )}
                           >
                             {turn.title}
@@ -497,7 +501,7 @@ export const TimelineRail = memo(function TimelineRail({
                         {node && (
                           <span
                             className={cx(
-                              "mt-0.5 inline-flex items-center gap-1 text-caption tabular",
+                              "mt-1 inline-flex items-center gap-1.5 text-caption leading-4 tabular",
                               isActive ? "text-fg-muted" : "text-fg-faint",
                             )}
                           >
@@ -507,14 +511,14 @@ export const TimelineRail = memo(function TimelineRail({
                           </span>
                         )}
                         {rowReply && (
-                          <span className="mt-1 line-clamp-2 block text-caption text-fg/80 leading-4">
+                          <span className="mt-1 line-clamp-2 text-sub leading-relaxed text-fg-muted">
                             {rowReply}
                           </span>
                         )}
                       </span>
                     </button>
                     {rowRewind && (
-                      <div className="pb-1.5 pl-9">
+                      <div className="pt-1 pb-2 pl-11">
                         {/* A disabled button takes no pointer, so its tip hangs on the span around it. */}
                         <Tooltip label={rowRewind.note}>
                           {rowRewind.disabled ? (
