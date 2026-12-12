@@ -32,7 +32,7 @@ test("searches the agent catalog and picks an agent", async ({ page }) => {
   await expect(async () => {
     if (!(await agents.isVisible())) {
       await page
-        .getByRole("button", { name: "Add harness" })
+        .getByRole("tab", { name: "Add harness" })
         .filter({ visible: true })
         .first()
         .click({ timeout: 2_000 });
@@ -51,4 +51,22 @@ test("searches the agent catalog and picks an agent", async ({ page }) => {
   await expect(harnesses(page).getByRole("textbox", { name: "Executable" })).toHaveValue("grok");
   await expect(harnesses(page).getByRole("textbox", { name: "Argument 1" })).toHaveValue("--no-auto-update");
   await expect(harnesses(page).getByText("grok login")).toBeVisible();
+});
+
+test("returns to the verified harness and allows cancelling edits and removal", async ({ page }) => {
+  const main = harnesses(page);
+  await main.getByRole("tab", { name: "Add harness" }).click();
+  await main.getByRole("button", { name: /^Grok Build/ }).click();
+  await main.getByRole("button", { name: "Add and verify" }).click();
+  await expect(main.getByRole("tab", { name: "Manage" })).toHaveAttribute("aria-selected", "true");
+  const edit = main.getByRole("button", { name: /Edit Grok Build/ });
+  await edit.click();
+  await main.getByRole("textbox", { name: "Executable" }).fill("changed");
+  await main.getByRole("button", { name: "Cancel" }).click();
+  await edit.click();
+  await expect(main.getByRole("textbox", { name: "Executable" })).toHaveValue("grok");
+  await main.getByRole("button", { name: "Remove harness" }).click();
+  await expect(page.getByText("Remove “Grok Build”?")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(main.getByRole("switch", { name: "Use Grok Build" })).toBeChecked();
 });

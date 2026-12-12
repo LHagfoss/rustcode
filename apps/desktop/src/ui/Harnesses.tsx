@@ -389,7 +389,7 @@ export function useAutoDetect() {
   }, []);
 }
 
-function HarnessAdvanced({ harness }: { harness: Harness }) {
+function HarnessAdvanced({ harness, onClose }: { harness: Harness; onClose: () => void }) {
   const [form, setForm] = useState<HarnessForm>(() => ({
     name: harness.name,
     executable: harness.command[0] ?? "",
@@ -408,7 +408,7 @@ function HarnessAdvanced({ harness }: { harness: Harness }) {
     try {
       await setHarnessAdvanced(change);
       forgetHarnessCheck(harness.id);
-      setForm((f) => ({ ...f, env: f.env.map((row) => ({ ...row, value: "" })) }));
+      onClose();
     } catch (error) {
       setFailure(errorText(error));
     } finally {
@@ -416,53 +416,53 @@ function HarnessAdvanced({ harness }: { harness: Harness }) {
     }
   };
   return (
-    <details className="text-callout">
-      <summary className="cursor-pointer font-medium text-caption text-fg-muted hover:text-fg">
-        Command and environment
-      </summary>
-      <form
-        className="mt-3 flex flex-col gap-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void save();
-        }}
-      >
-        <fieldset disabled={busy} className="flex min-w-0 flex-col gap-3">
-          <div className="text-caption text-fg-muted">
-            Command runs directly, with one argument per row. Saved environment values stay masked; type to
-            replace one, or remove its row to clear it.
-          </div>
-          {harness.default_command && (
-            <Action
-              quiet
-              onClick={() =>
-                setForm((f) => ({
-                  ...f,
-                  executable: harness.default_command![0]!,
-                  args: harness.default_command!.slice(1),
-                }))
-              }
-            >
-              Reset to default
-            </Action>
-          )}
-          <HarnessCommandFields
-            form={form}
-            patch={(patch) => setForm((f) => ({ ...f, ...patch }))}
-            shown={errors}
-            saved={form.env.flatMap((row, i) => (harness.env_names?.includes(row.name) ? [i] : []))}
-          />
-          {failure && (
-            <p role="alert" className="whitespace-pre-wrap text-caption text-warning">
-              {failure}
-            </p>
-          )}
+    <form
+      className="flex flex-col gap-3 text-callout"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <fieldset disabled={busy} className="flex min-w-0 flex-col gap-3">
+        <div className="text-caption text-fg-muted">
+          Command runs directly, with one argument per row. Saved environment values stay masked; type to
+          replace one, or remove its row to clear it.
+        </div>
+        {harness.default_command && (
+          <Action
+            quiet
+            onClick={() =>
+              setForm((f) => ({
+                ...f,
+                executable: harness.default_command![0]!,
+                args: harness.default_command!.slice(1),
+              }))
+            }
+          >
+            Reset to default
+          </Action>
+        )}
+        <HarnessCommandFields
+          form={form}
+          patch={(patch) => setForm((f) => ({ ...f, ...patch }))}
+          shown={errors}
+          saved={form.env.flatMap((row, i) => (harness.env_names?.includes(row.name) ? [i] : []))}
+        />
+        {failure && (
+          <p role="alert" className="whitespace-pre-wrap text-caption text-warning">
+            {failure}
+          </p>
+        )}
+        <div className="flex gap-2">
           <Action type="submit" prominent disabled={!dirty || busy || hasFormErrors(errors)}>
             {busy ? "Saving…" : "Save"}
           </Action>
-        </fieldset>
-      </form>
-    </details>
+          <Action type="button" quiet onClick={onClose}>
+            Cancel
+          </Action>
+        </div>
+      </fieldset>
+    </form>
   );
 }
 
@@ -499,6 +499,7 @@ export function HarnessCard({ harness }: { harness: Harness }) {
   const hasAccounts = !!accountSignIn(harness) || accounts.length > 0;
   // An account waiting for its sign-in opens the card: that is the next thing to do on it.
   const [open, setOpen] = useState(() => accounts.some((a) => a.auth === "needs_login"));
+  const [editing, setEditing] = useState(false);
   const statusLine = [
     status.label,
     accounts.length ? `${accounts.length} account${accounts.length === 1 ? "" : "s"}` : null,
@@ -529,6 +530,19 @@ export function HarnessCard({ harness }: { harness: Harness }) {
           </Tooltip>
         }
       >
+        {!local && !(open && editing) && (
+          <Action
+            size="sm"
+            quiet
+            aria-label={`Edit ${harness.name} command and environment`}
+            onClick={() => {
+              setOpen(true);
+              setEditing(true);
+            }}
+          >
+            Edit
+          </Action>
+        )}
         {signIn && <SignIn harness={harness} />}
         {!local && (
           <Tooltip label={checking ? "Checking…" : "Check: runs it and lists its models"}>
@@ -586,6 +600,31 @@ export function HarnessCard({ harness }: { harness: Harness }) {
       )}
       <Fold open={open}>
         <div className={cx("mt-3 flex flex-col gap-4 pb-3 pr-4", ROW_TEXT_INSET)}>
+          {editing && (
+            <HarnessAdvanced
+              key={JSON.stringify([harness.command, harness.env_names])}
+              harness={harness}
+              onClose={() => setEditing(false)}
+            />
+          )}
+          {custom && (
+            <button
+              type="button"
+              onClick={() =>
+                askConfirm({
+                  title: `Remove “${harness.name}”?`,
+                  message:
+                    "This removes the harness configuration from this machine. The executable stays installed. To keep the settings, turn the harness off instead.",
+                  action: "Remove harness",
+                  destructive: true,
+                  run: () => void removeHarness(harness.id),
+                })
+              }
+              className="self-start text-caption text-danger hover:underline"
+            >
+              Remove harness
+            </button>
+          )}
           {hasAccounts && <AccountsList harness={harness} />}
           <section className="flex flex-col gap-2">
             <SectionLabel>Details</SectionLabel>
@@ -629,18 +668,6 @@ export function HarnessCard({ harness }: { harness: Harness }) {
               </p>
             )}
           </section>
-          {!harness.builtin && (
-            <HarnessAdvanced key={JSON.stringify([harness.command, harness.env_names])} harness={harness} />
-          )}
-          {custom && (
-            <button
-              type="button"
-              onClick={() => void removeHarness(harness.id)}
-              className="self-start text-caption text-danger hover:underline"
-            >
-              Remove harness
-            </button>
-          )}
         </div>
       </Fold>
     </div>
