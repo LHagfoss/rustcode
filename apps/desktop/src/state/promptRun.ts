@@ -261,6 +261,8 @@ export async function runPrompt(
      * (`state/setup.ts`): it does not fly in when the thread takes the screen over.
      */
     alreadyShown?: boolean;
+    /** When the user originally sent this prompt while setting up, so the working clock stays continuous. */
+    startedAt?: number;
   } = {},
 ): Promise<TurnOutcome> {
   // Check again when a queued notice starts: settling may have happened after delivery.
@@ -359,7 +361,7 @@ export async function runPrompt(
   // into the prompt's JSON after the bubble lands, not before it — and that update gets a painted
   // frame of its own, so the bubble's row (and the flight it starts) is drawn before the work that
   // follows it, which on a fast harness is the whole rest of the turn's first frame.
-  const startedAt = Date.now();
+  const startedAt = options.startedAt ?? Date.now();
   const dispatch = options.queueDelivery;
   updateThread(id, (t) => {
     const ordered = dispatch
@@ -379,7 +381,7 @@ export async function runPrompt(
       : beginTurn(
           ordered,
           shown,
-          Date.now(),
+          startedAt,
           sentAttachments(extras),
           options.fromView,
           options.wake,

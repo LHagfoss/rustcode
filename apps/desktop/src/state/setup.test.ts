@@ -5,7 +5,6 @@ import {
   heldSetup,
   type NewSetup,
   type PendingSetup,
-  pendingStatus,
   pendingSummary,
   setupFailed,
   setupInProgress,
@@ -80,8 +79,6 @@ describe("a thread setting up", () => {
     const row = pendingSummary(started({ worktree: undefined }));
     expect(row.worktree).toBeUndefined();
     expect(row.cwd).toBe("/Users/you/code/rustcode");
-    expect(pendingStatus(started({ worktree: undefined }))).toBeNull();
-    expect(pendingStatus(started())).toBe("Setting up worktree…");
   });
 
   test("it holds the message's own attachments and links until the session exists", () => {

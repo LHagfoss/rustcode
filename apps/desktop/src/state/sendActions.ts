@@ -182,10 +182,13 @@ export async function submit(text: string, extras: ComposeExtras = emptyExtras):
   // The thread is made for this message, so the new-thread screen already draws its row: it must not
   // fly in again when the thread takes the screen over (lib/sendFlight.ts).
   const madeHere = !id;
+  let setupStartedAt: number | undefined;
   try {
     if (!id) {
       const creating = createThread(text, extras);
-      const setupId = get().pendingSetup?.id;
+      const setup = get().pendingSetup;
+      const setupId = setup?.id;
+      setupStartedAt = setup?.startedAt;
       const started = await creating;
       // A setup that failed keeps the message and its attachments on the thread's own bubble, with
       // Retry: the field stays clear rather than holding a second copy. One that could not start at
@@ -267,7 +270,7 @@ export async function submit(text: string, extras: ComposeExtras = emptyExtras):
     void resumeQueue(id);
     return true;
   }
-  void runPrompt(id, text, extras, { alreadyShown: madeHere });
+  void runPrompt(id, text, extras, { alreadyShown: madeHere, startedAt: setupStartedAt });
   return true;
 }
 

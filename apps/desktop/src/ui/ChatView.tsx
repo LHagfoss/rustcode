@@ -16,7 +16,7 @@ import { chooseFolder } from "../state/folders";
 import type { HeaderButtonId } from "../state/headerButtons";
 import { hasPendingChange, useOutbox } from "../state/machineOutbox";
 import { offlineSinceLabel, useMachineReconnecting, useMachines } from "../state/machines";
-import { heldSetup, type PendingSetup, pendingStatus } from "../state/setup";
+import { heldSetup, type PendingSetup } from "../state/setup";
 import {
   dismissPendingSetup,
   dockDetails,
@@ -37,7 +37,7 @@ import {
   useThreadOffline,
   worktreeOf,
 } from "../state/store";
-import { formatClock, isRunning, type ThreadState } from "../state/thread";
+import { isRunning, type ThreadState } from "../state/thread";
 import { retryStalledFirstMessage, retryThread } from "../state/threadActions";
 import { LOCAL_HOST, splitThreadKey } from "../state/threadKeys";
 import { canTakeOver, moveOrTakeOver } from "../state/threadTakeover";
@@ -60,7 +60,7 @@ import { PANEL_TOGGLE_LABEL, PanelToggle, useCardOverHeader } from "./PanelToggl
 import { ProjectMark } from "./ProjectMark";
 import { ProjectPicker, useMoveBlockedReason } from "./ProjectPicker";
 import { FIRST_ROW_PAD } from "./panelSlot";
-import { Callout, cx, Kbd, Pill, Skeleton, Spinner, Tooltip } from "./primitives";
+import { Callout, cx, Kbd, Pill, Skeleton, Tooltip } from "./primitives";
 import { RemoteThreadIndicator } from "./RemoteThreadIndicator";
 import { RollingNumber } from "./RollingNumber";
 import { useThreadStatus } from "./Status";
@@ -69,7 +69,9 @@ import { ThreadTitle } from "./ThreadTitle";
 
 const loadTranscript = () => import("./Transcript");
 const Transcript = lazy(() => loadTranscript().then((m) => ({ default: m.Transcript })));
-const PendingUserRow = lazy(() => import("./Rows").then((m) => ({ default: m.UserRow })));
+const loadRows = () => import("./Rows");
+const PendingUserRow = lazy(() => loadRows().then((m) => ({ default: m.UserRow })));
+const PendingWorking = lazy(() => loadRows().then((m) => ({ default: m.WorkingRow })));
 const ReportPanel = lazy(() => import("./ReportPanel").then((m) => ({ default: m.ReportPanel })));
 const RightPanel = lazy(() => import("./RightPanel").then((m) => ({ default: m.RightPanel })));
 const FloatingThreadInfo = lazy(() =>
@@ -386,14 +388,14 @@ function releaseComposer(e: React.MouseEvent) {
   active.blur();
 }
 
-/** The setup's clock, ticking on its own so the chat does not re-render every second. */
-function PendingClock({ since }: { since: number }) {
+/** The setup's working row, ticking on its own so the chat does not re-render every second. */
+function PendingWorkingRow({ since }: { since: number }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-  return <>{formatClock(now - since)}</>;
+  return <PendingWorking startedAt={since} now={now} />;
 }
 
 /**
@@ -445,13 +447,9 @@ function PendingSetupView({ pending }: { pending: PendingSetup }) {
             {pending.failure.text}
           </Callout>
         ) : (
-          <div className="flex items-center gap-2 text-body text-fg-muted" role="status">
-            <Spinner size={14} />
-            {pendingStatus(pending) && <span>{pendingStatus(pending)}</span>}
-            <span className="text-fg-faint tabular">
-              <PendingClock since={pending.startedAt} />
-            </span>
-          </div>
+          <Suspense fallback={null}>
+            <PendingWorkingRow since={pending.startedAt} />
+          </Suspense>
         )}
       </div>
     </div>

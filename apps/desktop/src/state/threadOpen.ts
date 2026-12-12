@@ -1085,7 +1085,10 @@ export async function retryPendingSetup(): Promise<boolean> {
   const id = await startSetup(setup, s);
   if (!id) return false;
   // Its bubble is already on screen, from the setup it keeps through the retry: it does not fly in.
-  void runPrompt(id, setup.text, setup.extras ?? emptyExtras, { alreadyShown: true });
+  void runPrompt(id, setup.text, setup.extras ?? emptyExtras, {
+    alreadyShown: true,
+    startedAt: setup.startedAt,
+  });
   return true;
 }
 
