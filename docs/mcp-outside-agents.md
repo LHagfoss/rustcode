@@ -126,6 +126,30 @@ offline member waits on the hub and the answer says so (`"queued": true`);
 other calls for it fail at once. Without a hub, `machine` naming another
 computer is refused as before.
 
+### Remote thread inventory
+
+Copy the target’s `selector` from `list_machines` into
+`list_threads({"machine":"<selector>","all_projects":true,"limit":50})`
+(legacy name `list_sessions`). The selector is the exact machine ID. Unique
+names and saved display names also work, ignoring ASCII case. Omitting
+`machine` or passing `local` selects this server. Keep the same selector and
+filters and pass `next` as `after` while `has_more` is true. Check the returned
+`machine_id`. Unsettled threads have lifecycle `active` or `review`.
+Execution is separate, so an idle thread can still be unsettled.
+
+A peer’s `capacity.running_turns` describes activity at `capacity.at`.
+Check `analytics.state` for freshness. Even a fresh zero leaves the thread
+list unknown. The `inventory` field reports the route. A linked hub member
+still checks permission on each read. Local `query_data` cannot fill a gap.
+
+Hosted MCP failures include `structuredContent.error.code` and recovery
+guidance in `message`. For `INVALID_MACHINE` or `AMBIGUOUS_MACHINE`, copy the
+exact selector. For `NO_ROUTE`, connect MCP to the hub and have the target
+pair with and join it. For `MACHINE_OFFLINE`, wake the member and reconnect
+its link. For `HUB_UNAVAILABLE`, check the gateway on the hub and start it
+with `rc remote start`. For `PERMISSION_DENIED`, have the owner review membership and
+cross-project access on the member.
+
 ## Not in this release
 
 - Reaching another paired computer (`machine`) from an outside agent on a

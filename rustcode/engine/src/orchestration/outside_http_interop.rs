@@ -47,6 +47,14 @@ impl Fixture {
         public: Option<&str>,
         web: Option<std::path::PathBuf>,
     ) -> Self {
+        Self::with_runner(dir, public, web, Arc::new(FakeRunner)).await
+    }
+    async fn with_runner(
+        dir: &Path,
+        public: Option<&str>,
+        web: Option<PathBuf>,
+        runner: Arc<dyn outside::Runner>,
+    ) -> Self {
         let listener = bind_configured(&dir.join(PORT_FILE), Duration::ZERO)
             .await
             .unwrap();
@@ -68,7 +76,7 @@ impl Fixture {
                 approval_wait: Duration::from_secs(1),
                 needs_approver: false,
             },
-            runner: Arc::new(FakeRunner),
+            runner,
             codes: Mutex::new(HashMap::new()),
             slots: Arc::new(tokio::sync::Semaphore::new(32)),
         });
@@ -1551,4 +1559,182 @@ async fn the_web_apps_socket_relays_acp_until_signed_out() {
         }
     };
     assert_eq!(closed.unwrap().reason.as_str(), "signed out");
+}
+
+struct InventoryRunner {
+    hub: Option<(PathBuf, Arc<crate::remote_gateway::hub_link::Members>)>,
+}
+
+impl outside::Runner for InventoryRunner {
+    fn run<'a>(
+        &'a self,
+        caller: &'a str,
+        _: &'a CancellationToken,
+        tool: &'a str,
+        args: &'a Value,
+    ) -> outside::BoxFuture<'a, CallAnswer> {
+        use crate::orchestration::local;
+        use crate::remote_gateway::hub_link::HubCallAnswer;
+        Box::pin(async move {
+            let Some((dir, members)) = &self.hub else {
+                assert!(args.get("machine").is_none());
+                assert_eq!(args["all_projects"], true);
+                return CallAnswer {
+                    success: true,
+                    content: local::thread_reads::fixture_page(args).to_string(),
+                };
+            };
+            if tool == "list_machines" {
+                let mut answer = json!({"machines":[]});
+                local::add_peers(
+                    &mut answer,
+                    crate::fleet::Fleet::load(dir),
+                    "vps",
+                    chrono::Utc::now(),
+                    false,
+                );
+                local::inventory_route::describe(&mut answer);
+                return CallAnswer {
+                    success: true,
+                    content: answer.to_string(),
+                };
+            }
+            assert_eq!(tool, "list_sessions");
+            local::inventory_route::route(
+                dir,
+                args["machine"].as_str().unwrap(),
+                args,
+                false,
+                async |id: String, arguments| match members.call(&id, tool, arguments, caller).await
+                {
+                    HubCallAnswer::NotMember => None,
+                    HubCallAnswer::Answered { success, content } => {
+                        Some(CallAnswer { success, content })
+                    }
+                },
+            )
+            .await
+            .expect("remote selectors must never fall back to VPS inventory")
+        })
+    }
+
+    fn context<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a CancellationToken,
+    ) -> outside::BoxFuture<'a, Value> {
+        Box::pin(async { json!({}) })
+    }
+}
+
+#[tokio::test]
+async fn hosted_inventory_requires_a_route_and_pages_only_the_authorized_member() {
+    use crate::remote_gateway::hub_link::{HubConfig, Members, Membership, Scope};
+    let hub = tempfile::tempdir().unwrap();
+    let mac = tempfile::tempdir().unwrap();
+    let dir = hub.path();
+    let mut fleet:crate::fleet::Fleet=serde_json::from_value(json!({"entries":[{"hostId":"mac-id","name":"Mac","via":"peer","capacity":{"at":chrono::Utc::now(),"runningTurns":0}}]})).unwrap();
+    fleet.save(dir).unwrap();
+    let members = Arc::new(Members::new(dir));
+    let f = Fixture::with_runner(
+        dir,
+        None,
+        None,
+        Arc::new(InventoryRunner {
+            hub: Some((dir.into(), members.clone())),
+        }),
+    )
+    .await;
+    let token = f.token().await;
+    let call = async |name: &str, args: Value| {
+        f.rpc(
+            &token,
+            42,
+            "tools/call",
+            json!({"name":name,"arguments":args}),
+        )
+        .await
+        .2["result"]
+            .clone()
+    };
+    let body = |result: Value| {
+        assert_eq!(result["isError"], false, "{result}");
+        serde_json::from_str::<Value>(result["content"][0]["text"].as_str().unwrap()).unwrap()
+    };
+    let listed = body(call("list_machines", json!({})).await);
+    let row = &listed["machines"][0];
+    assert_eq!(row["selector"], "mac-id");
+    assert_eq!(row["inventory"], "no_route");
+    assert_eq!(row["capacity"]["running_turns"], 0);
+    assert_eq!(row["analytics"]["state"], "fresh");
+    assert_eq!(row["analytics"]["as_of"], row["capacity"]["at"]);
+    let refused = async |selector: &str, code: &str| {
+        let reply = call(
+            "list_sessions",
+            json!({"machine":selector,"all_projects":true}),
+        )
+        .await;
+        assert_eq!(reply["isError"], true, "{reply}");
+        assert_eq!(reply["structuredContent"]["error"]["code"], code, "{reply}");
+        assert!(!reply.to_string().contains("Mac only"));
+    };
+    refused("Mac", "NO_ROUTE").await;
+    refused("mac-id", "NO_ROUTE").await;
+    refused("typo", "INVALID_MACHINE").await;
+    refused(" ", "INVALID_MACHINE").await;
+    HubConfig {
+        hub: true,
+        ..Default::default()
+    }
+    .save(dir)
+    .unwrap();
+    HubConfig {
+        member: Some(Membership {
+            machine: "vps".into(),
+            name: "VPS".into(),
+            access: Scope::ReadOnly,
+            ask: false,
+        }),
+        ..Default::default()
+    }
+    .save(mac.path())
+    .unwrap();
+    let task =
+        members.inventory_fixture(mac.path().into(), Arc::new(InventoryRunner { hub: None }));
+    let first = body(
+        call(
+            "list_sessions",
+            json!({"machine":"MAC","all_projects":true,"limit":2}),
+        )
+        .await,
+    );
+    assert_eq!(first["machine_id"], "mac-id");
+    assert_eq!(first["total"], 3);
+    assert_eq!(first["returned"], 2);
+    assert_eq!(first["has_more"], true);
+    assert_eq!(first["sessions"][0]["title"], "Mac only a");
+    assert_eq!(first["sessions"][0]["lifecycle"], "active");
+    assert_eq!(first["sessions"][0]["execution"], "idle");
+    assert_eq!(first["sessions"][1]["execution"], "running");
+    let mut duplicate = fleet.entries[0].clone();
+    duplicate.host_id = "other".into();
+    fleet.entries.push(duplicate);
+    fleet.save(dir).unwrap();
+    refused("Mac", "AMBIGUOUS_MACHINE").await;
+    let last = body(
+        call(
+            "list_threads",
+            json!({"machine":row["selector"],"all_projects":true,"limit":2,"after":first["next"]}),
+        )
+        .await,
+    );
+    assert_eq!(last["threads"][0]["thread_id"], "c");
+    assert_eq!(last["threads"][0]["lifecycle"], "settled");
+    assert_eq!(last["threads"][0]["execution"], "idle");
+    assert_eq!(last["has_more"], false);
+    HubConfig::default().save(mac.path()).unwrap();
+    refused("mac-id", "PERMISSION_DENIED").await;
+    task.abort();
+    let _ = task.await;
+    refused("mac-id", "MACHINE_OFFLINE").await;
 }

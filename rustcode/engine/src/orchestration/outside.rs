@@ -819,6 +819,17 @@ impl Runner for EngineRunner {
                     content: answer.content,
                 };
             }
+            if tool == super::LIST_SESSIONS {
+                let page = super::local::answer_json(caller, cancel, tool, &args).await;
+                if page["error"]["code"] == "not_allowed" {
+                    return super::local::inventory_route::denied();
+                }
+                let output = super::output(tool, page);
+                return CallAnswer {
+                    success: output.success,
+                    content: output.content,
+                };
+            }
             let output = match tool {
                 super::THREAD_USAGE | super::QUERY_DATA | super::READ_ACTIVITY => {
                     data_tool(tool, &args)
@@ -828,14 +839,9 @@ impl Runner for EngineRunner {
                     None => super::local::answer(caller, cancel, tool, &args).await,
                 },
             };
-            let content = if tool == super::LIST_MACHINES && output.success {
-                super::outside_hub::with_members(output.content).await
-            } else {
-                output.content
-            };
             CallAnswer {
                 success: output.success,
-                content,
+                content: output.content,
             }
         })
     }
@@ -1143,6 +1149,14 @@ pub(super) async fn answer_granted(
     } else {
         super::validate(tool, args)
     };
+    if tool == super::LIST_SESSIONS
+        && args.get("machine").is_some_and(|v| {
+            v.as_str()
+                .is_none_or(|s| s.trim().is_empty() || s.len() > 200)
+        })
+    {
+        return super::local::inventory_route::invalid();
+    }
     if let Err(reason) = checked {
         return refusal(format!(
             "error: invalid {tool} call: {reason}. Nothing was sent."

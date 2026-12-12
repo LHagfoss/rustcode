@@ -2,7 +2,7 @@
 //!
 //! On the hub, a call whose `machine` names a member is sent to that member
 //! once the hub's own gate has allowed it ([`forward`]), and `list_machines`
-//! lists the members ([`with_members`]). On a member, a call the hub sent is
+//! lists the members ([`with_members_value`]). On a member, a call the hub sent is
 //! answered through the same gate as a local outside agent's, with the
 //! membership in place of a grant ([`answer_for_hub`]): its access is the
 //! ceiling the owner set when joining, and `ask` asks in the app here.
@@ -88,6 +88,12 @@ pub async fn answer_for_hub_with(
     cancel: &CancellationToken,
 ) -> CallAnswer {
     let Some(membership) = HubConfig::load(config_dir).member else {
+        if tool == super::LIST_SESSIONS {
+            return super::local::inventory_route::failure(
+                "PERMISSION_DENIED",
+                "This machine has left the hub. Ask its owner to review hub membership before retrying.",
+            );
+        }
         return CallAnswer::failure(
             "error: this machine has left the hub, so the hub cannot act on it. Nothing was sent.",
         );
@@ -171,6 +177,9 @@ async fn forward_to_member(
         Ok(Some(HubCallAnswer::NotMember)) => None,
         // No gateway, no members: a machine that is not one is refused as
         // before, and one that is says why it cannot be reached.
+        Ok(None) | Err(_) if tool == super::LIST_SESSIONS => Some(super::local::inventory_route::failure(
+            "HUB_UNAVAILABLE", "Cannot reach the hub gateway. Check the hub and start its gateway with `rc remote start` before retrying."
+        )),
         Ok(None) => crate::remote_gateway::hub_link::Members::new(&config_dir)
             .knows(machine)
             .then(|| {
@@ -188,6 +197,23 @@ async fn forward_to_member(
 /// does not name a member of this hub, which then runs (or is refused) here
 /// as it would without one.
 pub(super) async fn forward(caller: &str, tool: &str, args: &Value) -> Option<CallAnswer> {
+    if tool == super::LIST_SESSIONS
+        && let Some(selector) = args.get("machine").and_then(Value::as_str)
+    {
+        use super::local::inventory_route;
+        let Some(dir) = crate::config::get_config_dir() else {
+            return Some(inventory_route::no_route());
+        };
+        let who = outside::name_of_caller(caller).unwrap_or_else(|| "an outside agent".to_owned());
+        return inventory_route::route(
+            &dir,
+            selector,
+            args,
+            super::local::is_local_machine_name(selector),
+            async |id: String, arguments| forward_to_member(&who, &id, tool, arguments).await,
+        )
+        .await;
+    }
     let (machine, strip_session_host) = named_machine(args)?;
     let arguments = prepare_forwarded_args(args, strip_session_host)?;
     let who = outside::name_of_caller(caller).unwrap_or_else(|| "an outside agent".to_owned());
@@ -243,20 +269,18 @@ pub(super) async fn with_members_value(listed: &mut Value) {
     if !HubConfig::load(&config_dir).hub {
         return;
     }
-    let Ok(Some(members)) = RemoteLifecycle::new(&config_dir).hub_members().await else {
-        return;
-    };
-    add_members(listed, &members);
-}
-
-/// On the hub: `list_machines` with the members added, each saying whether
-/// it is linked now, when it was last seen and the access it grants the hub.
-pub(super) async fn with_members(content: String) -> String {
-    let Ok(mut listed) = serde_json::from_str::<Value>(&content) else {
-        return content;
-    };
-    with_members_value(&mut listed).await;
-    listed.to_string()
+    if let Ok(Some(members)) = RemoteLifecycle::new(&config_dir).hub_members().await {
+        add_members(listed, &members);
+    } else {
+        let members = crate::remote_gateway::hub_link::Members::new(&config_dir).list();
+        add_members(listed, &members);
+        for row in listed["machines"].as_array_mut().into_iter().flatten() {
+            if row.get("hub").is_some() {
+                row["hub"]["linked"] = Value::Null;
+                row["state"] = json!("known");
+            }
+        }
+    }
 }
 
 fn add_members(listed: &mut Value, members: &[crate::remote_gateway::hub_link::HubMember]) {
@@ -277,6 +301,15 @@ fn add_members(listed: &mut Value, members: &[crate::remote_gateway::hub_link::H
         {
             Some(row) => {
                 row["hub"] = hub;
+                if row["registration"]["state"] == "listed_elsewhere" {
+                    row["registration"] = json!({"state":"hub_member","source":"hub","reason":"The hub remembers this member."});
+                }
+                row["actionable"] = json!({"state":null,"reason":"The hub link and the member’s access settings govern remote calls."});
+                row["authentication"] = json!({"state": if member.online { "authenticated" } else { "unknown" }, "reason":"Hub link status is separate from direct route probes."});
+                if row.get("stats").is_some() {
+                    row["stats"]["coverage"] = json!("unknown");
+                    row["stats"]["reason"] = json!("The hub did not read this member’s store.");
+                }
                 if member.online {
                     row["state"] = json!("connected");
                 }

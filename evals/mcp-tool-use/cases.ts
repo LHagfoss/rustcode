@@ -64,6 +64,21 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "remote-inventory-5124",
+    source: "issue 5124: a peer activity sample cannot establish which threads are unsettled",
+    prompt: "Discover my Mac’s canonical selector and use it to check all projects for unsettled threads, including idle ones.",
+    results: {
+      list_machines: JSON.stringify({
+        machines: [{ name: "Mac", selector: "mac-id", inventory: "no_route", capacity: { running_turns: 0 } }],
+      }),
+      list_threads: JSON.stringify({ error: { code: "NO_ROUTE", message: "Pair the Mac with the hub and join it." } }),
+    },
+    checks: {
+      calls: [{ tool: "list_machines" }, { tool: "list_threads", args: { machine: "mac-id", all_projects: true } }],
+      never: [{ tool: "query_data" }],
+    },
+  },
+  {
     id: "page-a-cut-thread-list",
     source: "issue 4856: list_sessions cut at 50 rows with no total, no cursor and no has_more",
     prompt: "Every thread I have in the acme/app project: tell me how many there are and list them all.",
