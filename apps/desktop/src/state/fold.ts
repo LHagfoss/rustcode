@@ -418,7 +418,7 @@ export function inferToolKind(item: { toolKind?: string; title: string }): strin
 
 type GroupRow = {
   key: string;
-  item: ToolItem | Extract<TranscriptItem, { kind: "thought" }>;
+  item: ToolItem | NoticeItem | Extract<TranscriptItem, { kind: "thought" }>;
   inFold?: string;
 };
 
@@ -429,6 +429,8 @@ const CARD_CALLS = new Set([...STARTS_THREADS, "message_session"]);
 function groupable(row: FoldRow): row is GroupRow {
   if (!("item" in row)) return false;
   const item = row.item;
+  if (item.kind === "notice")
+    return item.tone === "info" && !item.progress && / · allowed by (Full access|Auto-edit)$/.test(item.text);
   if (item.kind === "thought") return item.done;
   return (
     item.kind === "tool" &&
@@ -442,6 +444,7 @@ function groupable(row: FoldRow): row is GroupRow {
 
 /** The tool kinds a row stands for. */
 function kindsOf(item: GroupRow["item"]): string[] {
+  if (item.kind === "notice") return [];
   return [item.kind === "thought" ? "think" : inferToolKind(item)];
 }
 
@@ -489,6 +492,19 @@ export function toolGroupLabel(kinds: (string | undefined)[]): string {
   return sentence.charAt(0).toUpperCase() + sentence.slice(1);
 }
 
+function activityLabel(kinds: string[], notices: NoticeItem[]): string {
+  if (!notices.length) return toolGroupLabel(kinds);
+  const count = notices.reduce((n, item) => n + (item.count ?? 1), 0);
+  const modes = new Set(notices.map((item) => item.text.split(" · allowed by ").at(-1)));
+  const reason = modes.size === 1 ? ` by ${[...modes][0]}` : "";
+  const access = `${count} ${count === 1 ? "action" : "actions"} allowed${reason}`;
+  if (!kinds.length) return access;
+  const summary = kinds.every((kind) => kind === "other")
+    ? `${kinds.length} tool ${kinds.length === 1 ? "call" : "calls"}`
+    : toolGroupLabel(kinds);
+  return `${access} · ${summary}`;
+}
+
 /**
  * Folds runs of `GROUP_MIN` or more finished tool calls (and the thoughts
  * between them) into one group row each, so
@@ -514,8 +530,11 @@ export function groupTools(rows: FoldRow[], open: ReadonlySet<string>): FoldRow[
     }
     const run = rows.slice(i, j) as GroupRow[];
     const calls = run.filter((r) => r.item.kind === "tool").length;
+    const notices = run.flatMap(({ item }) => (item.kind === "notice" ? [item] : []));
+    const mixed = notices.some((item) => item.text !== notices[0]?.text);
+    const accessRun = mixed || (notices.length > 0 && calls > 0);
     // Thoughts alone, or one call with its thoughts, read fine where they are.
-    if (run.length < GROUP_MIN || calls === 0 || (calls === 1 && run.length < 3)) {
+    if (!accessRun && (run.length < GROUP_MIN || calls === 0 || (calls === 1 && run.length < 3))) {
       out.push(...run);
     } else {
       const key = `tools-${run[0]!.key}`;
@@ -526,7 +545,7 @@ export function groupTools(rows: FoldRow[], open: ReadonlySet<string>): FoldRow[
         open: open.has(key),
         count: run.length,
         failed: run.filter((r) => r.item.kind === "tool" && r.item.status === "failed").length,
-        label: toolGroupLabel(toolKinds.length ? toolKinds : kinds),
+        label: activityLabel(toolKinds, notices),
         kind: dominantKind(toolKinds),
       };
       out.push({ key, group, inFold: row.inFold });
