@@ -1164,8 +1164,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   does not, and shrink to the room they have (at least 280px below, else
   above) rather than flipping to a side the user did not point at. The card
   is a container (`@container`), so a narrow window drops labels (the folder
-  name shortens, then the worktree label and the branch chip, then the
-  permission label, the folder name and the agents pill) rather than dropping
+  name shortens, then the worktree label hides below 28rem of composer width and the
+  permission and folder labels also hide as space runs out) rather than dropping
   controls or overflowing. The
   transcript scrolls under the card (its bottom padding clears the stack
   plus air) and fades out over the pane's bottom 56px, behind the card. A

@@ -91,7 +91,7 @@ export function LimitWaitRow({ threadId }: { threadId: string }) {
  * own folder, so parallel threads never edit the same checkout. The branch
  * name follows the message until the user edits it.
  */
-export function WorktreeToggle({ draft, compact }: { draft: string; compact?: boolean }) {
+export function WorktreeToggle({ draft }: { draft: string }) {
   const wt = useApp((s) => s.newWorktree);
   const missing = useApp((s) => (s.features.worktrees ? null : featureMissing("worktrees")));
   const suggested = suggestBranch(draft || "new thread");
@@ -124,9 +124,7 @@ export function WorktreeToggle({ draft, compact }: { draft: string; compact?: bo
           )}
         >
           <GitBranch size={14} className="shrink-0" />
-          {/* The label drops at the same step as the branch chip beside it, so a narrow card keeps
-              the toggle, the folder and the mode without the row running out of room. */}
-          {!compact && !wt.on && <span className="@max-xl/composer:hidden">Worktree</span>}
+          {!wt.on && <span className="@max-md/composer:hidden">Worktree</span>}
         </button>
       </Tooltip>
       {wt.on && (
