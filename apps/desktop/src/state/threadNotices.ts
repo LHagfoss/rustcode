@@ -5,7 +5,7 @@
 import { RpcError } from "../acp/jsonrpc";
 import { linksOf, stateOf, subtreeQuiet, subtreeQuietBelow } from "./host";
 import { dismissRows } from "./inboxDismissed";
-import { finishIsNews, type NotifyEvent, notifyThread, wakeEvent } from "./notify";
+import { finishIsNews, NOTIFY_BODY, type NotifyEvent, notifyThread, wakeEvent } from "./notify";
 import { nextQueued } from "./queue";
 import { dueSnoozes } from "./snooze";
 import {
@@ -101,6 +101,10 @@ function endedForGood(id: string): boolean {
  * is always news; a finish only when the thread is done for good (`endedForGood`), and never for a
  * thread that answers a link (`link`). A thread the user snoozed says nothing: its finish waits for
  * the snooze to end, which then says it once (`wakeSnoozed`).
+ *
+ * The first line is the thread's title and the second what became of it, as the system notification
+ * that says the same thing does: a long title stays one line instead of wrapping around a status
+ * quoted after it.
  */
 export function finishToast(
   id: string,
@@ -112,19 +116,18 @@ export function finishToast(
   const stopped = !!waiting || !!offline;
   if (!stopped && outcome === "completed" && (link !== undefined || !endedForGood(id))) return;
   const name = get().sessions.find((s) => s.id === id)?.title || "A thread";
-  toast(
-    waiting
+  toast(name, stopped ? "info" : outcome === "failed" ? "error" : "success", {
+    detail: waiting
       ? waiting.reason === "overload"
-        ? `“${name}” was overloaded and tries again at ${limitTime(waiting.until)}`
-        : `“${name}” hit its limit and continues at ${limitTime(waiting.until)}`
+        ? `Overloaded · tries again at ${limitTime(waiting.until)}`
+        : `${NOTIFY_BODY.limit} · continues at ${limitTime(waiting.until)}`
       : offline
-        ? `“${name}” is waiting for the internet`
+        ? "Waiting for the internet"
         : outcome === "failed"
-          ? `“${name}” failed`
-          : `“${name}” finished`,
-    stopped ? "info" : outcome === "failed" ? "error" : "success",
-    { action: { label: "Open", run: () => selectThread(id) } },
-  );
+          ? NOTIFY_BODY.failed
+          : NOTIFY_BODY.finished,
+    action: { label: "Open", run: () => selectThread(id) },
+  });
 }
 
 /** A turn the thread woke itself for ended: the toast and the notification, once, when it is done for good. */

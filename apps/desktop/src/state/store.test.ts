@@ -916,7 +916,7 @@ describe("which thread endings are announced", () => {
       links: { ...emptyBook(), links },
     });
   };
-  const said = () => useApp.getState().toasts.map((t) => t.text);
+  const said = () => useApp.getState().toasts.map((t) => (t.detail ? `${t.text} · ${t.detail}` : t.text));
 
   test("background activity updates a thread row before its transcript loads", async () => {
     const { onSessionActivity } = await import("./store");
@@ -937,7 +937,7 @@ describe("which thread endings are announced", () => {
     // The commands finish, the thread wakes itself, and that later turn ends with nothing left.
     useApp.setState({ threads: { a: live("a", { waiting: undefined }) } });
     announceFinished("a");
-    expect(said()).toEqual(["“A thread” finished"]);
+    expect(said()).toEqual(["A thread · Finished"]);
   });
 
   test("a turn that ends while a delegate still works says nothing", async () => {
@@ -955,16 +955,16 @@ describe("which thread endings are announced", () => {
     finishToast("c", "completed");
     expect(said()).toEqual([]);
     finishToast("c", "failed");
-    expect(said()).toEqual(["“A thread” failed"]);
+    expect(said()).toEqual(["A thread · Its turn failed"]);
   });
 
   test("a thread that is truly finished says so, and so does a failure", async () => {
     const { finishToast } = await import("./store");
     await stage({ a: live("a") });
     finishToast("a", "completed");
-    expect(said()).toEqual(["“A thread” finished"]);
+    expect(said()).toEqual(["A thread · Finished"]);
     finishToast("a", "failed");
-    expect(said()).toContain("“A thread” failed");
+    expect(said()).toContain("A thread · Its turn failed");
   });
 
   test("a turn that ends into a queued message is between turns and says nothing", async () => {
@@ -982,7 +982,7 @@ describe("which thread endings are announced", () => {
     await stage({ a: live("a", { waiting: 1 }) });
     finishToast("a", "failed", { waiting: { until: Date.now() + 60_000 } });
     expect(said()).toHaveLength(1);
-    expect(said()[0]).toContain("hit its limit");
+    expect(said()[0]).toContain("Hit a usage limit");
   });
 });
 
