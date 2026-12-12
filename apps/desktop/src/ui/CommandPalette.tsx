@@ -480,7 +480,7 @@ export function CommandPalette() {
   const results = useMemo<Result[]>(() => {
     if (page === "themes") {
       return themeSublistItems()
-        .filter((t) => !q || matches(`${t.name} ${t.description} ${t.mode} ${t.source}`, q))
+        .filter((t) => !q || matches(`${t.label} ${t.name} ${t.description} ${t.mode} ${t.source}`, q))
         .map((theme): Result => ({ kind: "theme", theme }));
     }
     if (page === "models") {
@@ -752,7 +752,7 @@ export function CommandPalette() {
                     <Command.Group
                       key={section.heading}
                       heading={section.heading}
-                      className="[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-caption [&_[cmdk-group-heading]]:text-fg-muted"
+                      className="first:[&_[cmdk-group-heading]]:pt-1.5 [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:pb-1.5 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-caption [&_[cmdk-group-heading]]:text-fg-muted"
                     >
                       {section.items.map((r) => {
                         const itemValue = resultKey(r);
@@ -766,7 +766,7 @@ export function CommandPalette() {
                             onSelect={() => choose(r)}
                             className={cx(
                               "relative flex w-full cursor-pointer items-center gap-3 rounded-md px-3 text-left outline-none",
-                              r.kind === "thread" ? "min-h-[48px] py-2" : "min-h-[36px] py-1.5",
+                              r.kind === "thread" ? "min-h-[48px] py-2" : "min-h-[38px] py-2",
                               disabled && "cursor-default opacity-45",
                             )}
                           >
@@ -784,7 +784,9 @@ export function CommandPalette() {
                                   className={cx("relative z-10", selected ? "text-fg" : "text-fg-muted")}
                                 />
                                 <span className="relative z-10 min-w-0 flex-1">
-                                  <span className="block truncate text-body">{highlight(r.title, q)}</span>
+                                  <span className="block truncate text-body text-fg">
+                                    {highlight(r.title, q)}
+                                  </span>
                                   <span className="block truncate text-caption text-fg-muted">
                                     {r.detail}
                                   </span>
@@ -800,36 +802,33 @@ export function CommandPalette() {
                                 {r.theme.swatches ? (
                                   <span
                                     aria-hidden
-                                    className="relative z-10 flex shrink-0 items-center gap-0.5 rounded-full border border-border p-0.5"
+                                    className="relative z-10 flex size-4 shrink-0 items-end justify-end overflow-hidden rounded-xs border border-border-strong p-0.5"
                                     style={{ backgroundColor: r.theme.swatches.bg }}
                                   >
                                     <span
-                                      className="size-2.5 rounded-full"
-                                      style={{ backgroundColor: r.theme.swatches.surface }}
-                                    />
-                                    <span
-                                      className="size-2.5 rounded-full"
+                                      className="size-1.5 rounded-full"
                                       style={{ backgroundColor: r.theme.swatches.accent }}
                                     />
                                   </span>
                                 ) : (
-                                  <SunMoon
-                                    size={13}
-                                    className={cx("relative z-10", selected ? "text-fg" : "text-fg-muted")}
-                                  />
+                                  <span className="relative z-10 flex size-4 shrink-0 items-center justify-center">
+                                    <SunMoon
+                                      size={14}
+                                      className={cx(selected ? "text-fg" : "text-fg-muted")}
+                                    />
+                                  </span>
                                 )}
-                                <span className="relative z-10 min-w-0 flex-1 truncate text-body">
-                                  {highlight(r.theme.name, q)}
-                                  {r.theme.description && r.theme.description !== r.theme.name && (
-                                    <span className="ml-2 text-caption text-fg-muted">
-                                      {r.theme.description}
-                                    </span>
-                                  )}
+                                <span className="relative z-10 min-w-0 flex-1 truncate text-body text-fg">
+                                  {highlight(r.theme.label, q)}
                                 </span>
-                                <span className="relative z-10 shrink-0 text-caption text-fg-faint">
-                                  {r.theme.source === "user" || r.theme.source === "project"
-                                    ? r.theme.source
-                                    : r.theme.mode}
+                                <span className="relative z-10 shrink-0 text-caption text-fg-muted">
+                                  {r.theme.source === "system"
+                                    ? r.theme.description
+                                    : `${r.theme.name} · ${
+                                        r.theme.source === "user" || r.theme.source === "project"
+                                          ? r.theme.source
+                                          : r.theme.mode
+                                      }`}
                                 </span>
                                 {r.theme.active && (
                                   <Check size={13} className="relative z-10 shrink-0 text-accent" />
@@ -841,7 +840,7 @@ export function CommandPalette() {
                                   size={13}
                                   className={cx("relative z-10", selected ? "text-fg" : "text-fg-muted")}
                                 />
-                                <span className="relative z-10 min-w-0 flex-1 truncate text-body">
+                                <span className="relative z-10 min-w-0 flex-1 truncate text-body text-fg">
                                   {highlight(r.model.label, q)}
                                   {r.model.detail && (
                                     <span className="ml-2 text-caption text-fg-muted">{r.model.detail}</span>
@@ -857,7 +856,7 @@ export function CommandPalette() {
                                   size={13}
                                   className={cx("relative z-10", selected ? "text-fg" : "text-fg-muted")}
                                 />
-                                <span className="relative z-10 min-w-0 flex-1 truncate text-body">
+                                <span className="relative z-10 min-w-0 flex-1 truncate text-body text-fg">
                                   {highlight(r.action.label, q)}
                                   {(r.action.group || r.action.submenu) && r.action.detail && (
                                     <span className="ml-2 text-caption text-fg-muted">{r.action.detail}</span>
@@ -879,9 +878,7 @@ export function CommandPalette() {
                               </>
                             )}
                             {selected &&
-                              !r.kind.includes("theme") &&
-                              !r.kind.includes("model") &&
-                              !(r.kind === "action" && r.action.submenu) && (
+                              (r.kind === "thread" || (r.kind === "action" && !r.action.submenu)) && (
                                 <CornerDownLeft size={12} className="relative z-10 shrink-0 text-fg-faint" />
                               )}
                           </Command.Item>
@@ -900,14 +897,9 @@ export function CommandPalette() {
                 <Kbd>⏎</Kbd> {page ? "select" : "open"}
               </span>
               {page ? (
-                <>
-                  <span className="flex items-center gap-1.5">
-                    <Kbd>⌫</Kbd> back
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <Kbd>⎋</Kbd> back
-                  </span>
-                </>
+                <span className="flex items-center gap-1.5">
+                  <Kbd>⎋</Kbd> back
+                </span>
               ) : (
                 <>
                   <span className="flex items-center gap-1.5">
@@ -919,7 +911,7 @@ export function CommandPalette() {
                 </>
               )}
               <span className="flex-1" />
-              <span>
+              <span className="text-fg-muted">
                 {page === "themes"
                   ? "Themes"
                   : page === "models"

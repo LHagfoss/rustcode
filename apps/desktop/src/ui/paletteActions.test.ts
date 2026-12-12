@@ -293,7 +293,10 @@ describe("palette async search stability and sub-lists", () => {
     });
     const items = themeSublistItems();
     expect(items[0]?.id).toBe("theme:system");
-    expect(items.some((t) => t.name === "solar" && t.active && t.source === "user")).toBe(true);
+    expect(items[0]?.label).toBe("System");
+    expect(
+      items.some((t) => t.name === "solar" && t.label === "Solar dark" && t.active && t.source === "user"),
+    ).toBe(true);
     expect(items.find((t) => t.name === "solar")?.swatches?.accent).toBe(custom.tokens.accent);
     expect(actions().find((a) => a.id === "switch-theme")?.submenu).toBe("themes");
   });

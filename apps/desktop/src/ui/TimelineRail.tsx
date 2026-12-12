@@ -419,7 +419,7 @@ export const TimelineRail = memo(function TimelineRail({
           <div
             role="region"
             aria-label="Thread outline"
-            className="elevated pointer-events-auto absolute z-20 flex flex-col overflow-hidden text-left"
+            className="elevated pointer-events-auto absolute z-20 flex flex-col overflow-hidden border border-border bg-surface-2 text-left"
             style={{
               left: box.left,
               width: box.width,
@@ -439,11 +439,11 @@ export const TimelineRail = memo(function TimelineRail({
           >
             <div className="flex shrink-0 items-center justify-between border-b border-border px-3 py-2 text-caption">
               <span className="font-medium text-fg">Outline</span>
-              <span className="text-fg-faint tabular">
+              <span className="font-medium text-fg-muted tabular">
                 {shown! + 1} / {count}
               </span>
             </div>
-            <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
+            <div ref={listRef} className="min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain p-2">
               {turns.map((turn, index) => {
                 const isActive = index === shown;
                 const inView = index >= current && index <= last;
@@ -468,11 +468,16 @@ export const TimelineRail = memo(function TimelineRail({
                         onJump(turn.row);
                       }}
                       className={cx(
-                        "flex w-full cursor-pointer items-start gap-2 rounded-row px-2 py-1.5 text-left outline-none hover:bg-fill",
+                        "flex w-full cursor-pointer items-start gap-2 rounded-row px-2 py-2 text-left outline-none hover:bg-fill",
                         isActive && "bg-fill",
                       )}
                     >
-                      <span className="mt-0.5 w-5 shrink-0 text-right text-caption text-fg-faint tabular">
+                      <span
+                        className={cx(
+                          "mt-0.5 w-5 shrink-0 text-right text-caption tabular",
+                          isActive ? "font-medium text-fg-muted" : "text-fg-faint",
+                        )}
+                      >
                         {index + 1}
                       </span>
                       <span className="min-w-0 flex-1">
@@ -490,14 +495,19 @@ export const TimelineRail = memo(function TimelineRail({
                           )}
                         </span>
                         {node && (
-                          <span className="mt-0.5 inline-flex items-center gap-1 text-caption text-fg-faint tabular">
+                          <span
+                            className={cx(
+                              "mt-0.5 inline-flex items-center gap-1 text-caption tabular",
+                              isActive ? "text-fg-muted" : "text-fg-faint",
+                            )}
+                          >
                             <History size={12} />
                             Checkpoint · turn {node.checkpoint.turn}
                             {isHead ? " · current" : ""}
                           </span>
                         )}
                         {rowReply && (
-                          <span className="mt-1 line-clamp-2 block text-caption text-fg-muted leading-4">
+                          <span className="mt-1 line-clamp-2 block text-caption text-fg/80 leading-4">
                             {rowReply}
                           </span>
                         )}

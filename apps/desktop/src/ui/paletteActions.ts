@@ -136,6 +136,7 @@ export function finishContentSearch(
 export interface PaletteThemeItem {
   id: string;
   name: string;
+  label: string;
   description: string;
   mode: "dark" | "light" | "system";
   source: "builtin" | "user" | "project" | "system";
@@ -151,7 +152,8 @@ export function themeSublistItems(): PaletteThemeItem[] {
   return [
     {
       id: "theme:system",
-      name: "System",
+      name: "system",
+      label: "System",
       description: "Match OS appearance",
       mode: "system",
       source: "system",
@@ -162,6 +164,7 @@ export function themeSublistItems(): PaletteThemeItem[] {
       (t): PaletteThemeItem => ({
         id: `theme:${t.name}`,
         name: t.name,
+        label: t.description || t.name,
         description: t.description,
         mode: t.mode,
         source: t.source,

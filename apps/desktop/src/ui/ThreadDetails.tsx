@@ -472,8 +472,8 @@ export function Property({
       <div className={value}>{children}</div>
     );
   return (
-    <div className="flex items-center gap-1">
-      <span className="w-24 shrink-0 px-2 text-callout text-fg-muted">{label}</span>
+    <div className="flex items-center gap-2">
+      <span className="w-20 shrink-0 px-2 text-caption text-fg-muted">{label}</span>
       {wrap ? wrap(body) : tip ? <Tooltip label={tip}>{body}</Tooltip> : body}
     </div>
   );
