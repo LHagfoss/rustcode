@@ -52,8 +52,8 @@ function ThemePreview({ theme }: { theme: Theme }) {
   const t = theme.tokens;
   const r = theme.radius === "sharp" ? 2 : theme.radius === "round" ? 7 : 4;
   return (
-    <div className="flex h-[74px] w-full overflow-hidden" style={{ background: t.bg }} aria-hidden>
-      <div className="flex w-[34%] flex-col gap-1 p-1.5" style={{ background: t.sidebar }}>
+    <div className="flex h-[88px] w-full overflow-hidden" style={{ background: t.bg }} aria-hidden>
+      <div className="flex w-[25%] flex-col gap-1 p-1.5" style={{ background: t.sidebar }}>
         <div className="h-2.5" style={{ background: t.surface_2, borderRadius: r }} />
         <div className="h-1.5 w-4/5" style={{ background: t.text_muted, opacity: 0.5, borderRadius: 2 }} />
         <div className="h-1.5 w-3/5" style={{ background: t.text_faint, opacity: 0.5, borderRadius: 2 }} />
@@ -65,9 +65,10 @@ function ThemePreview({ theme }: { theme: Theme }) {
           <div className="h-1.5 w-2/3" style={{ background: t.text_muted, opacity: 0.6, borderRadius: 2 }} />
         </div>
         <div
-          className="flex h-4 items-center justify-end px-1"
+          className="flex h-4 items-center justify-between px-1"
           style={{ background: t.surface, borderRadius: r + 2, boxShadow: `0 0 0 1px ${t.border}` }}
         >
+          <div className="h-1 w-1/3 rounded-full" style={{ background: t.text_faint }} />
           <div className="size-2 rounded-full" style={{ background: t.accent }} />
         </div>
       </div>
@@ -82,7 +83,7 @@ function ThemeCard({ theme, active, onPick }: { theme: Theme; active: boolean; o
       role="radio"
       aria-checked={active}
       onClick={onPick}
-      className="group flex flex-col gap-1.5 text-left"
+      className="group flex min-w-0 flex-col gap-1.5 text-left"
     >
       <span
         className={cx(
@@ -97,12 +98,21 @@ function ThemeCard({ theme, active, onPick }: { theme: Theme; active: boolean; o
           </span>
         )}
       </span>
-      <span className="flex items-baseline gap-1.5 px-0.5">
+      <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 px-0.5">
         <span className={cx("truncate text-callout", active ? "font-medium text-fg" : "text-fg-muted")}>
           {theme.name}
         </span>
         <span className="shrink-0 text-caption text-fg-muted">
           {theme.source === "builtin" ? theme.mode : theme.source}
+        </span>
+        <span aria-hidden className="ml-auto flex -space-x-0.5">
+          {(["accent", "success", "warning", "danger"] as const).map((token) => (
+            <span
+              key={token}
+              className="size-2.5 rounded-full ring-1 ring-surface"
+              style={{ background: theme.tokens[token] }}
+            />
+          ))}
         </span>
       </span>
     </button>
@@ -315,6 +325,16 @@ export function AppearancePage() {
                   ]}
                 />
               </Row>
+              <div aria-hidden="true" className="px-4 py-3 text-body">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sub text-fg-muted">Chat preview</span>
+                  <span className="rounded-xl bg-fill px-3 py-2">Where is the app icon?</span>
+                </div>
+                <div className="mt-3">
+                  The icon lives in <code className="rounded-xs bg-fill px-1 font-mono">assets/icon.svg</code>
+                  . It scales with the window.
+                </div>
+              </div>
             </Group>
           ),
         },
@@ -375,6 +395,21 @@ export function AppearancePage() {
                 </Row>
               )}
               <SidebarDensitySetting />
+              <div aria-hidden="true" className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <span className="text-sub text-fg-muted">Sidebar preview</span>
+                <div className="w-full max-w-72 rounded-lg bg-fill px-3 py-2">
+                  {sidebarDensity === "detailed" && (
+                    <div className="mb-1 flex justify-between text-sub text-fg-muted">
+                      <span>rustcode</span>
+                      <span>Local</span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between gap-2 text-callout">
+                    <span className="truncate">Update the app icon</span>
+                    <span className="text-sub text-fg-muted">2m</span>
+                  </div>
+                </div>
+              </div>
               <SidebarToolbarSetting />
               {!isTauri() && <WebLayoutSetting />}
             </Group>

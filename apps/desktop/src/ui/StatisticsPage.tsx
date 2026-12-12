@@ -314,7 +314,7 @@ export function StatisticsPage() {
           )}
         </div>
         {coverage && <p className="mb-3 max-w-[70ch] px-4 text-caption text-fg-muted">{coverage}</p>}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-3 @min-[44rem]:grid-cols-4">
           <Tile
             label="Cost"
             value={costValue(usage.total)}

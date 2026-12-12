@@ -267,13 +267,13 @@ const NAV: { heading?: string; pages: Page[] }[] = [
       {
         id: "usage",
         label: "Usage",
-        description: "Inspect token consumption, active quotas, and reported cost across harnesses.",
+        description: "Check remaining plan limits, reset times and projected usage.",
         icon: Gauge,
       },
       {
         id: "statistics",
         label: "Statistics",
-        description: "Review activity trends, response times, and workspace metrics over time.",
+        description: "Explore activity, token counts and reported costs over time.",
         icon: ChartColumn,
       },
       {
@@ -735,7 +735,7 @@ export function SettingsNav() {
       className="rc-in flex h-full min-h-0 flex-col gap-3 px-3 pb-3 outline-none"
     >
       <div className="gutter-stable shrink-0">
-        <div className="flex h-8 items-center gap-2 rounded-lg bg-fill-subtle px-2 text-body focus-within:bg-fill">
+        <div className="flex h-8 items-center gap-2 rounded-md bg-fill-subtle px-2 text-body focus-within:bg-fill">
           <Search size={16} className="shrink-0 text-fg-muted" />
           <input
             ref={field}
@@ -945,8 +945,8 @@ export function SettingsPage() {
                 data-hidden={scrolled ? "true" : "false"}
                 className="rc-settings-page-title mb-6"
               >
-                <div className="relative flex flex-col items-center rounded-xl bg-surface px-6 py-6 text-center">
-                  <div className="absolute top-3 left-3 flex max-w-[calc(50%-3rem)] items-center gap-2">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-4">
+                  <div className="flex w-full min-w-0 items-center gap-2 has-[>div:only-child:empty]:hidden">
                     {pageMeta?.back && (
                       <Pill
                         tabIndex={scrolled ? -1 : 0}
@@ -959,25 +959,22 @@ export function SettingsPage() {
                     )}
                     <div ref={setMetaSlot} className="flex min-w-0 items-center gap-2 empty:hidden" />
                   </div>
-                  <div
-                    aria-hidden
-                    className="mb-3 flex size-12 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-fg"
-                  >
-                    <HeroIcon size={24} strokeWidth={1.6} />
+                  <div aria-hidden className="flex size-6 shrink-0 items-center justify-center text-fg-muted">
+                    <HeroIcon size={18} strokeWidth={1.6} />
                   </div>
-                  <div className="flex h-[29px] max-w-full shrink-0 items-center justify-center gap-2">
+                  <div className="flex min-w-0 flex-auto items-center gap-2">
                     <h1
                       tabIndex={-1}
-                      className="min-w-0 truncate font-semibold text-fg text-title tracking-tight"
+                      className="min-w-0 truncate font-semibold text-fg text-title2 tracking-tight"
                     >
                       {displayTitle}
                     </h1>
                     {pageMeta?.badge}
                   </div>
-                  <p className="mt-1.5 min-h-10 max-w-[52ch] text-balance text-callout text-fg-muted leading-5">
+                  <p className="order-last w-full text-sub text-fg-muted leading-5 empty:hidden">
                     {heroDescription}
                   </p>
-                  <div className="absolute top-3 right-3 flex max-w-[calc(50%-3rem)] items-center justify-end gap-2">
+                  <div className="ml-auto flex items-center gap-2">
                     <PageActions slotRef={setTitleSlot} active={!scrolled} />
                   </div>
                 </div>

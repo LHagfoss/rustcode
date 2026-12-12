@@ -13,8 +13,9 @@
 // after a read that failed.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { parsePlans, resetLabel, type UsagePlan } from "../acp/rustcode";
+import { leftPercent, parsePlans, resetLabel, type UsagePlan, type UsageWindow } from "../acp/rustcode";
 import { Method } from "../acp/types";
+import { paceLabel, planPace } from "../lib/planPace";
 import {
   groupMergedPlans,
   type HostPlans,
@@ -39,6 +40,7 @@ import {
   commitPlansAnswer,
   connectionFor,
   harnessOf,
+  openSettingAt,
   PLAN_CACHE_POLL_MS,
   request,
   useApp,
@@ -54,11 +56,10 @@ import {
   usageView,
   watchUsageRefresh,
 } from "../state/usagePage";
-import { HarnessIcon } from "./HarnessIcon";
-import { RefreshCw } from "./icons";
+import { HarnessIcon, harnessMeterColor } from "./HarnessIcon";
+import { ArrowUpRight, Gauge, RefreshCw } from "./icons";
 import { Skeleton, Spinner, Tooltip } from "./primitives";
-import { Chip, Choice, Group, IconAction, Row, SectionTitle, SettingsHeaderActions } from "./settingsKit";
-import { PlanWindow } from "./ThreadUsage";
+import { Action, Chip, Choice, Group, IconAction, Row, SettingsHeaderActions } from "./settingsKit";
 
 /** One page read, optionally bypassing the cache as an explicit look. */
 interface PageRead {
@@ -366,6 +367,9 @@ export function UsagePage() {
   return (
     <>
       <SettingsHeaderActions>
+        <Action size="sm" onClick={() => openSettingAt("statistics", "Totals")}>
+          Tokens &amp; cost
+        </Action>
         <IconAction label="Refresh" onClick={refreshAll} disabled={busy} aria-busy={busy}>
           {busy ? <Spinner size={14} /> : <RefreshCw size={14} />}
         </IconAction>
@@ -426,14 +430,6 @@ function PlanSections({ entries, showProvenance }: { entries: MergedUsagePlan[];
         const name = plans[0]?.plan.via ?? harness;
         return (
           <section key={harness}>
-            <SectionTitle
-              title={
-                <>
-                  <HarnessIcon id={harness} name={name} size={16} />
-                  {name}
-                </>
-              }
-            />
             {plans.map((entry) => {
               const p = entry.plan;
               const where =
@@ -442,14 +438,19 @@ function PlanSections({ entries, showProvenance }: { entries: MergedUsagePlan[];
               return (
                 <Group
                   key={entry.key}
-                  minor
                   title={
-                    <span>
-                      {p.name}
-                      {p.plan && (
-                        <span className="ml-1.5 font-normal text-fg-muted capitalize">{p.plan}</span>
-                      )}
-                    </span>
+                    <>
+                      <HarnessIcon id={harness} name={name} size={16} />
+                      {name}
+                      <span className="min-w-0 break-all font-normal text-callout text-fg-muted">
+                        {p.name}
+                        {p.plan && (
+                          <span className="ml-2 inline-flex align-middle capitalize">
+                            <Chip>{p.plan}</Chip>
+                          </span>
+                        )}
+                      </span>
+                    </>
                   }
                   action={
                     provenance ? (
@@ -469,11 +470,11 @@ function PlanSections({ entries, showProvenance }: { entries: MergedUsagePlan[];
                           Claude Code thread on it {where} to refresh them.
                         </p>
                       )}
-                      {p.windows.map((w) => (
-                        <div key={w.label} className="px-4 py-3">
-                          <PlanWindow window={w} title={w.label} />
-                        </div>
-                      ))}
+                      <div className="@container space-y-1 px-4 py-3">
+                        {p.windows.map((w) => (
+                          <LimitRow key={w.label} window={w} color={harnessMeterColor(harness, name)} />
+                        ))}
+                      </div>
                     </>
                   ) : p.status === "notAsked" ? null : (
                     <Row
@@ -544,6 +545,61 @@ function PlansSkeleton() {
           </div>
         </section>
       ))}
+    </div>
+  );
+}
+
+function LimitRow({ window: w, color }: { window: UsageWindow; color: string }) {
+  const left = leftPercent(w);
+  const pace = planPace(w);
+  const reset = resetLabel(w);
+  const warning = pace?.kind === "runsOut";
+  const forecast = pace && paceLabel(pace);
+  const Icon = warning ? ArrowUpRight : Gauge;
+  return (
+    <div className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 text-caption tabular @min-[32rem]:grid-cols-[13rem_minmax(0,1fr)_10rem]">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-fg-muted wrap-anywhere">{w.label}</span>
+        <span className="shrink-0 font-medium">{left}% left</span>
+      </div>
+      <Tooltip
+        label={
+          forecast &&
+          `${forecast}
+The mark shows how much would be left at an even pace.`
+        }
+      >
+        <div
+          role="meter"
+          aria-label={`${w.label} left`}
+          aria-valuenow={left}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuetext={forecast ? `${left}% left. ${forecast}` : `${left}% left`}
+          tabIndex={pace ? 0 : undefined}
+          className="relative col-span-2 row-start-2 flex h-6 items-center rounded-full @min-[32rem]:col-span-1 @min-[32rem]:row-start-auto"
+        >
+          <span className="h-3 w-full rounded-full bg-fill-strong">
+            <span className="block h-3 rounded-full" style={{ backgroundColor: color, width: `${left}%` }} />
+          </span>
+          {pace && (
+            <span
+              className="absolute h-4 w-0.5 -translate-x-1/2 rounded-full bg-fg ring-2 ring-surface"
+              style={{ left: `${pace.evenLeft}%` }}
+            />
+          )}
+        </div>
+      </Tooltip>
+      <div className="flex items-center justify-end gap-2 text-right text-fg-muted @min-[32rem]:justify-between">
+        {pace && (
+          <Tooltip label={forecast}>
+            <span className={warning ? "text-warning" : "text-fg-muted"}>
+              <Icon size={14} />
+            </span>
+          </Tooltip>
+        )}
+        <span className="ml-auto">{reset}</span>
+      </div>
     </div>
   );
 }
