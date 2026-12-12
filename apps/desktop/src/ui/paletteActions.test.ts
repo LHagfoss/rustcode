@@ -301,7 +301,7 @@ describe("palette async search stability and sub-lists", () => {
     expect(actions().find((a) => a.id === "switch-theme")?.submenu).toBe("themes");
   });
 
-  test("lists selectable models for the active thread's harness", () => {
+  function setupModels() {
     useApp.setState({
       selectedId: "t1",
       harnesses: {
@@ -346,6 +346,40 @@ describe("palette async search stability and sub-lists", () => {
         },
       },
     });
+  }
+
+  test("blocks model selection when the thread harness needs sign-in", () => {
+    setupModels();
+    const snapshot = useApp.getState().harnesses!;
+    useApp.setState({
+      harnesses: { ...snapshot, harnesses: snapshot.harnesses.map((h) => ({ ...h, auth: "needs_login" })) },
+    });
+    expect(modelSublistItems().items).toEqual([]);
+    expect(actions().find((a) => a.id === "switch-model")?.disabled).toBe("Sign in first");
+  });
+
+  test("keeps draft effort when the selected model lists no levels", () => {
+    setupModels();
+    const snapshot = useApp.getState().harnesses!;
+    useApp.setState({
+      selectedId: null,
+      newThread: { ...snapshot.default, effort: "high" },
+      harnesses: {
+        ...snapshot,
+        harnesses: snapshot.harnesses.map((h) => ({
+          ...h,
+          models: [...h.models, { id: "plain", name: "Plain", efforts: [] }],
+        })),
+      },
+    });
+    modelSublistItems()
+      .items.find((m) => m.id === "plain")!
+      .run();
+    expect(useApp.getState().newThread).toMatchObject({ model: "plain", effort: "high" });
+  });
+
+  test("lists selectable models for the active thread's harness", () => {
+    setupModels();
     const sub = modelSublistItems();
     expect(sub.harnessName).toBe("Claude Code");
     expect(sub.items.map((m) => m.id)).toEqual(["sonnet", "opus"]);

@@ -40,12 +40,11 @@ export interface TextMatchRange {
 export function findTextMatches(raw: string, query: string): TextMatchRange[] {
   const needle = query.toLowerCase();
   if (!raw || !needle) return [];
-  const quick = raw.toLowerCase();
-  if (!quick.includes(needle)) return [];
+  const folded = raw.toLowerCase();
+  if (!folded.includes(needle)) return [];
 
   const starts: number[] = [];
   const ends: number[] = [];
-  let folded = "";
   for (let i = 0; i < raw.length; ) {
     const cp = raw.codePointAt(i)!;
     const step = cp > 0xffff ? 2 : 1;
@@ -54,7 +53,6 @@ export function findTextMatches(raw: string, query: string): TextMatchRange[] {
       starts.push(i);
       ends.push(i + step);
     }
-    folded += lower;
     i += step;
   }
 

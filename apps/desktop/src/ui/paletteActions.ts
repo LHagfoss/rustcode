@@ -14,6 +14,7 @@ import {
   normalizeDefault,
   rememberedEffort,
   selectOption,
+  unavailableReason,
 } from "../state/harness";
 import { openNewProject } from "../state/newProject";
 import { registerProject } from "../state/projectBook";
@@ -201,7 +202,7 @@ function harnessListedChoices(harness: Harness): { value: string; name: string; 
 }
 
 /** Selectable models for the active thread (or new-thread draft) in the palette's model drill-down. */
-export function modelSublistItems(): { harnessName: string; items: PaletteModelItem[] } {
+export function modelSublistItems(): { harnessName: string; items: PaletteModelItem[]; disabled?: string } {
   const s = useApp.getState();
   const thread = s.selectedId ? s.threads[s.selectedId] : undefined;
   const host = thread ? splitThreadKey(thread.id).host : s.newThreadHost;
@@ -215,6 +216,8 @@ export function modelSublistItems(): { harnessName: string; items: PaletteModelI
   const harnessId = thread ? (thread.harness?.id ?? "rustcode") : effective.harness;
   const harness = harnesses?.harnesses.find((h) => h.id === harnessId);
   const harnessName = harness?.name ?? harnessId;
+  const disabled = harness && unavailableReason(harness);
+  if (disabled) return { harnessName, items: [], disabled };
 
   let choices: { value: string; name: string; description?: string }[] = [];
   let currentModel: string | undefined;
@@ -276,7 +279,9 @@ export function modelSublistItems(): { harnessName: string; items: PaletteModelI
           return;
         }
         const levels = orderEfforts(entry?.efforts ?? []);
-        const nextEffort = clampEffort(entry, levels, currentEffort, remembered);
+        const nextEffort = levels.length
+          ? clampEffort(entry, levels, currentEffort, remembered)
+          : effective.effort;
         const merged = { ...effective, harness: harnessId, model: choice.value, effort: nextEffort };
         pickNewThreadChoice(harnesses ? normalizeDefault(harnesses, merged) : merged, host);
       },
