@@ -17,6 +17,8 @@ export interface FormattedToolRow {
   summary?: string;
   detail?: string;
   detailMono: boolean;
+  /** The MCP server that ran the call, other than RustCode's own. */
+  server?: string;
 }
 
 const FILE_TITLE = /^(File|Read|Edit|Write|View|Create|Delete)\s+(.+)$/;
@@ -167,5 +169,6 @@ export function formatToolRow(item: ToolItem, kind: string, cwd: string): Format
     summary,
     detail,
     detailMono: rawDetail.mono,
+    server: label.source && label.source !== "rustcode" ? label.source : undefined,
   };
 }

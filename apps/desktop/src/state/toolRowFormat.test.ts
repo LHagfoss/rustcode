@@ -154,3 +154,18 @@ describe("formatToolRow", () => {
     expect(web.detail).toBeUndefined();
   });
 });
+
+describe("formatToolRow MCP server", () => {
+  test("names the server of an MCP call", () => {
+    const row = formatToolRow(tool({ title: "mcp__github__create_issue" }), "other", "/repo");
+    expect(row.title).toBe("Create issue");
+    expect(row.server).toBe("github");
+  });
+
+  test("leaves plain tools and RustCode's own tools without a server", () => {
+    expect(formatToolRow(tool({ title: "Fetch" }), "fetch", "/repo").server).toBeUndefined();
+    expect(
+      formatToolRow(tool({ title: "mcp__rustcode__list_threads" }), "other", "/repo").server,
+    ).toBeUndefined();
+  });
+});

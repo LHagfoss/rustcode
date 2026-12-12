@@ -17,6 +17,7 @@ import {
   useMachines,
 } from "../state/machines";
 import { registeredProjects } from "../state/projectBook";
+import { withRunningTurnNote } from "../state/runningTurnNote";
 import { snoozePresets, wakeLabel } from "../state/snooze";
 import {
   askConfirm,
@@ -109,6 +110,9 @@ export function ThreadMenuItems({
   const snoozed = useApp((s) => session.id in s.snoozed);
   const allPinned = useApp((s) => (bulk ?? []).every((x) => s.pinned.includes(x.id)));
   const bulkSettled = useApp((s) => (bulk ?? []).some((x) => statusOf(s, x.id) === "done"));
+  const bulkRunning = useApp(
+    (s) => (bulk ?? []).filter((x) => isRunning(s.threads[x.id]) || statusOf(s, x.id) === "running").length,
+  );
   const bulkAllSettled = useApp((s) => !!bulk?.length && bulk.every((x) => statusOf(s, x.id) === "done"));
   const canFiles = hasShell();
   const machines = useMachines((s) => s.machines);
@@ -174,8 +178,21 @@ export function ThreadMenuItems({
                     description: `Settle ${n} Threads`,
                     icon: <CircleCheck />,
                     onSelect: () => {
-                      settleThreads(ids);
-                      onClear?.();
+                      const settle = () => {
+                        settleThreads(ids);
+                        onClear?.();
+                      };
+                      if (!bulkRunning) return settle();
+                      askConfirm({
+                        title: `Settle ${n} threads?`,
+                        message: withRunningTurnNote(
+                          "They move out of the active list.",
+                          "settle",
+                          bulkRunning,
+                        ),
+                        action: "Settle",
+                        run: settle,
+                      });
                     },
                   },
                 ]
@@ -408,7 +425,11 @@ export function ThreadMenuItems({
           onSelect={() =>
             askConfirm({
               title: `Delete this thread on ${machineNameText}?`,
-              message: `"${session.title || "New thread"}" and its history are deleted on ${machineNameText}. This cannot be undone.`,
+              message: withRunningTurnNote(
+                `"${session.title || "New thread"}" and its history are deleted on ${machineNameText}. This cannot be undone.`,
+                "delete",
+                threadRunning ? 1 : 0,
+              ),
               action: "Delete",
               destructive: true,
               run: () =>
@@ -426,7 +447,11 @@ export function ThreadMenuItems({
           onSelect={() =>
             askConfirm({
               title: `Move this thread to the ${trashName()}?`,
-              message: `"${session.title || "New thread"}" and its history move to the ${trashName()}, where you can still get them back.`,
+              message: withRunningTurnNote(
+                `"${session.title || "New thread"}" and its history move to the ${trashName()}, where you can still get them back.`,
+                "trash",
+                threadRunning ? 1 : 0,
+              ),
               action: `Move to ${trashName()}`,
               destructive: true,
               run: () => void trashThread(session.id),
