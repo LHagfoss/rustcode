@@ -194,14 +194,14 @@ function ShortcutRow({
         }
         onClick={onToggle}
         className={cx(
-          "flex h-7 min-w-16 items-center justify-center gap-1.5 rounded-full px-2",
+          "flex h-7 min-w-16 items-center justify-center gap-1.5 rounded-full px-3",
           recording ? "bg-accent/16 text-fg" : "bg-fill-subtle text-fg hover:bg-fill",
         )}
       >
         {recording ? (
           <span className="text-caption">Press keys…</span>
         ) : binding ? (
-          <kbd className="font-mono font-semibold text-caption text-fg">{hint}</kbd>
+          <kbd className="font-mono font-semibold text-body tracking-widest text-fg">{hint}</kbd>
         ) : (
           <span className="text-caption text-fg-muted">{hint}</span>
         )}

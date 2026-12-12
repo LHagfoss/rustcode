@@ -31,18 +31,15 @@ export function SettingsSectionList({
   onOpen: (id: SettingsSection) => void;
 }) {
   return (
-    <div className="relative flex flex-col gap-3">
+    <div className="relative flex flex-col gap-2">
       <GlideHighlight
         radius="rounded-md"
         hoverFill="bg-fill-subtle"
         currentFill="bg-fill"
         currentTestId="settings-nav-highlight"
       />
-      {groups.map((group, index) => (
-        <div
-          key={group.heading ?? group.pages[0]?.id}
-          className={cx("flex flex-col gap-0.5", index > 0 && "pt-1")}
-        >
+      {groups.map((group) => (
+        <div key={group.heading ?? group.pages[0]?.id} className="flex flex-col gap-0.5">
           {group.heading && (
             <div className="px-2 pb-1 font-medium text-caption text-fg-faint">{group.heading}</div>
           )}
