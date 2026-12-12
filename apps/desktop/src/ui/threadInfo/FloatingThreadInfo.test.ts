@@ -40,9 +40,17 @@ describe("Thread info without room beside the chat", () => {
     expect(infoCollapsed({ ...card, infoFits: true }, false)).toBe(false);
   });
 
-  test("never folds a docked panel, the sheet or another view", () => {
+  test("crossing into sheet width folds the card even before the column is measured", () => {
+    const wide = { ...card, infoFits: true };
+    expect(infoCollapsed(wide, false)).toBe(false);
+    expect(infoCollapsed(wide, true)).toBe(true);
+    expect(infoCollapsed(card, true)).toBe(true);
+    expect(infoCollapsed({ ...card, infoOverlay: true }, true)).toBe(false);
+  });
+
+  test("never folds a docked panel or another view", () => {
     expect(infoCollapsed({ ...card, detailsDocked: true }, false)).toBe(false);
-    expect(infoCollapsed(card, true)).toBe(false);
+    expect(infoCollapsed({ ...card, detailsDocked: true }, true)).toBe(false);
     expect(infoCollapsed({ ...card, panel: "changes" }, false)).toBe(false);
     expect(infoCollapsed({ ...card, panel: null }, false)).toBe(false);
   });

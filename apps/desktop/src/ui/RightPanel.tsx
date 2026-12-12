@@ -34,7 +34,7 @@ import { observeSize } from "../lib/resize";
 import { readStorage, writeStorage } from "../lib/storage";
 import { setBrowserPreviewWide, useBrowserPreview } from "../state/browserPreview";
 import { floatDetails, isDockedPanel, setPanel, showPanel, useApp } from "../state/store";
-import { infoCollapsed, PANEL_SHEET_AT } from "../state/viewActions";
+import { enterPanelSheet, infoCollapsed, PANEL_SHEET_AT } from "../state/viewActions";
 import { CircleDot, GitPullRequest, Globe, Info, Smartphone } from "./icons";
 import { GitCompareArrows, MessagesSquare, Minimize2 } from "./iconsExtra";
 import { HEADER_HEIGHT } from "./MainHeader";
@@ -175,7 +175,6 @@ function headerToggle(): HTMLElement | null {
 export const RightPanel = memo(function RightPanel() {
   const panel = useApp((s) => s.panel);
   const detailsDocked = useApp((s) => s.detailsDocked);
-  const collapsed = useApp((s) => infoCollapsed(s));
   const hasHeaderToggle = useApp((s) => s.headerButtons.includes("details"));
   // A side chat opened beside this thread gives its tab that name.
   const peekIsSideChat = useApp((s) => {
@@ -198,7 +197,8 @@ export const RightPanel = memo(function RightPanel() {
   const drag = useRef<{ live: number; startX: number; moved: boolean } | null>(null);
 
   const sheet = panelIsSheet(viewport);
-  const open = isDockedPanel(panel, detailsDocked, sheet);
+  const collapsed = useApp((s) => infoCollapsed(s, sheet));
+  const open = !collapsed && isDockedPanel(panel, detailsDocked, sheet);
   const [previewLoaded, setPreviewLoaded] = useState(false);
   const kind = open ? panel : shown;
 
@@ -224,7 +224,13 @@ export const RightPanel = memo(function RightPanel() {
   }, [slot]);
 
   useEffect(() => {
-    const onResize = () => setViewport(window.innerWidth);
+    let wasSheet = panelIsSheet(window.innerWidth);
+    const onResize = () => {
+      const nextSheet = panelIsSheet(window.innerWidth);
+      if (nextSheet && !wasSheet) enterPanelSheet();
+      wasSheet = nextSheet;
+      setViewport(window.innerWidth);
+    };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);

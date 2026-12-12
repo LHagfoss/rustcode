@@ -235,7 +235,11 @@ export function infoCollapsed(
   s: Pick<AppState, "panel" | "detailsDocked" | "infoFits" | "infoOverlay">,
   sheet = typeof window !== "undefined" && window.innerWidth <= PANEL_SHEET_AT,
 ): boolean {
-  return isFloatingDetails(s.panel, s.detailsDocked, sheet) && !s.infoFits && !s.infoOverlay;
+  return s.panel === "details" && !s.detailsDocked && (sheet || !s.infoFits) && !s.infoOverlay;
+}
+
+export function enterPanelSheet() {
+  set({ infoFits: false, infoOverlay: false });
 }
 
 /** Notes whether the chat column has room for the card; losing the room folds an open card away. */
