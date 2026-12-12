@@ -266,7 +266,7 @@ export function MobileModelSheet({
 }
 
 /** A listed model as people read it, without the provider the catalog writes into its name. */
-function shownModelName(
+export function shownModelName(
   harness: { models: { id: string; name: string }[] } | undefined,
   id: string,
 ): string | undefined {
