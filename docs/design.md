@@ -1169,7 +1169,11 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   room below, the list belonging to the card above it; the other strip menus
   open downward when the window has room under the strip and upward when it
   does not, and shrink to the room they have (at least 280px below, else
-  above) rather than flipping to a side the user did not point at. The card
+  above) rather than flipping to a side the user did not point at. Thread
+  info's rows are not in the card: Machine, Project and Access each open their
+  panel on the side that has the room, measured against the chat pane rather
+  than the card's own scroll box, so every row shows instead of the menu
+  scrolling in the sliver of height above its row. The card
   is a container (`@container`), so a narrow window drops labels (the folder
   name shortens, then the worktree label hides below 28rem of composer width and the
   permission and folder labels also hide as space runs out) rather than dropping
