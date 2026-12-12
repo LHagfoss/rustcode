@@ -153,7 +153,6 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
       info.turns.length > 0);
   const primaryWindow = plan?.windows[0];
   const primaryLeft = primaryWindow ? leftPercent(primaryWindow) : undefined;
-  const hasMeters = !fresh && (!!ctx || primaryLeft !== undefined);
   const subtitle = [info.statusLabel, info.model ?? info.harnessName].filter(Boolean).join(" · ");
 
   return (
@@ -290,38 +289,34 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
         </nav>
       )}
 
-      {hasMeters && (
-        <div className="border-border border-t pt-1.5">
-          <Tooltip label="Open full usage and limits" side="left">
-            <button
-              type="button"
-              onClick={dockDetails}
-              className="flex w-full flex-col gap-1.5 rounded-lg px-2 py-1.5 text-left hover:bg-fill"
-            >
-              {ctx && (
-                <div className="flex items-center gap-2">
-                  <span className="w-12 shrink-0 text-caption text-fg-muted">Context</span>
-                  <Meter fraction={ctx.fraction} className="flex-1" />
-                  <span className="w-8 shrink-0 text-right text-caption text-fg-muted tabular">
-                    {percent(ctx.fraction)}
-                  </span>
-                </div>
-              )}
-              {primaryWindow && primaryLeft !== undefined && (
-                <div className="flex items-center gap-2">
-                  <span className="w-12 shrink-0 truncate text-caption text-fg-muted">
-                    {primaryWindow.label ?? windowTitle(primaryWindow)}
-                  </span>
-                  <Meter fraction={Math.max(0, Math.min(1, 1 - primaryLeft / 100))} className="flex-1" />
-                  <span className="w-8 shrink-0 text-right text-caption text-fg-muted tabular">
-                    {Math.round(primaryLeft)}%
-                  </span>
-                </div>
-              )}
-            </button>
-          </Tooltip>
-        </div>
-      )}
+      <div className="border-border border-t pt-1.5">
+        <Tooltip label="Open full usage and limits" side="left">
+          <button
+            type="button"
+            onClick={dockDetails}
+            className="flex w-full flex-col gap-1.5 rounded-lg px-2 py-1.5 text-left hover:bg-fill"
+          >
+            <div className="flex items-center gap-2">
+              <span className="w-12 shrink-0 text-caption text-fg-muted">Context</span>
+              <Meter fraction={ctx?.fraction ?? 0} className="flex-1" />
+              <span className="w-8 shrink-0 text-right text-caption text-fg-muted tabular">
+                {percent(ctx?.fraction ?? 0)}
+              </span>
+            </div>
+            {primaryWindow && primaryLeft !== undefined && (
+              <div className="flex items-center gap-2">
+                <span className="w-12 shrink-0 truncate text-caption text-fg-muted">
+                  {primaryWindow.label ?? windowTitle(primaryWindow)}
+                </span>
+                <Meter fraction={Math.max(0, Math.min(1, 1 - primaryLeft / 100))} className="flex-1" />
+                <span className="w-8 shrink-0 text-right text-caption text-fg-muted tabular">
+                  {Math.round(primaryLeft)}%
+                </span>
+              </div>
+            )}
+          </button>
+        </Tooltip>
+      </div>
     </aside>
   );
 }
