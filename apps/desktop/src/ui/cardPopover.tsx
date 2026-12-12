@@ -82,6 +82,7 @@ export function CardPopover({
   onKeyDown,
   onOpenAutoFocus,
   avoidCollisions = false,
+  collisionBoundary,
 }: {
   /** The pill that opens it: the panel hangs off this control's own box. */
   trigger: ReactElement<CardTriggerProps & Record<string, unknown>>;
@@ -114,6 +115,7 @@ export function CardPopover({
    * flipping under the control to a place the user did not point at.
    */
   avoidCollisions?: boolean;
+  collisionBoundary?: Element;
 }) {
   const [uncontrolled, setUncontrolled] = useState(false);
   const open = controlledOpen ?? uncontrolled;
@@ -138,8 +140,10 @@ export function CardPopover({
       if (button.closest(".rc-composer-footer")) return rect;
       const box = card.current ?? findCard(button);
       if (!box) return rect;
-      const top = Math.min(rect.top, box.getBoundingClientRect().top);
-      return new DOMRect(rect.left, top, rect.width, rect.bottom - top);
+      const bounds = box.getBoundingClientRect();
+      const top = Math.min(rect.top, bounds.top);
+      const bottom = Math.max(rect.bottom, bounds.bottom);
+      return new DOMRect(rect.left, top, rect.width, bottom - top);
     },
   });
   // The trigger's own ref, kept: a panel the app opens itself (`/model`) has no press to measure
@@ -213,6 +217,7 @@ export function CardPopover({
             bottom: surfaceCollisionPadding,
             left: surfaceCollisionPadding,
           }}
+          collisionBoundary={collisionBoundary}
           avoidCollisions={avoidCollisions}
           role={role}
           aria-label={label}

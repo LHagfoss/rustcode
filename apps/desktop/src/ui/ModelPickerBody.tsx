@@ -1,5 +1,6 @@
-import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { effortLabel } from "../acp/types";
+import { FIELD_FADE, fieldFade } from "../lib/fade";
 import {
   modelKey,
   readModelHistory,
@@ -229,6 +230,22 @@ function TraitsColumn({
   );
 }
 
+export function updateRailFade(
+  list: Pick<HTMLElement, "scrollTop" | "scrollHeight" | "clientHeight" | "style">,
+) {
+  const fade = fieldFade(list.scrollTop, list.scrollHeight, list.clientHeight);
+  list.style.setProperty("--rc-fade-top", fade === "top" || fade === "both" ? `${FIELD_FADE}px` : "0px");
+  list.style.setProperty(
+    "--rc-fade-bottom",
+    fade === "bottom" || fade === "both" ? `${FIELD_FADE}px` : "0px",
+  );
+}
+
+export function focusHarness(button?: Pick<HTMLButtonElement, "focus" | "scrollIntoView">) {
+  button?.focus({ preventScroll: true });
+  button?.scrollIntoView({ block: "nearest" });
+}
+
 /**
  * The card: a rail of harness icons (each names its harness on hover, the browsed one filled and
  * marked) and beside it a search that opens focused over that harness's models, the current model
@@ -288,6 +305,16 @@ function ModelPanel({
   const field = fieldRef;
   const scroller = useRef<HTMLDivElement>(null);
   const rail = useRef<HTMLDivElement>(null);
+  const railList = useRef<HTMLDivElement>(null);
+  const count = groups.length;
+  useLayoutEffect(() => {
+    const list = railList.current;
+    if (!list || !count) return;
+    const observer = new ResizeObserver(() => updateRailFade(list));
+    observer.observe(list);
+    updateRailFade(list);
+    return () => observer.disconnect();
+  }, [count]);
   const searching = !!filter.trim();
   const provider = groups.some((g) => g.harness.id === browsed)
     ? (browsed as string)
@@ -362,14 +389,18 @@ function ModelPanel({
               e.preventDefault();
               const buttons = railButtons();
               const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
-              buttons[movePickerIndex(at, e.key === "ArrowDown" ? 1 : -1, buttons.length)]?.focus();
+              focusHarness(buttons[movePickerIndex(at, e.key === "ArrowDown" ? 1 : -1, buttons.length)]);
             } else if (e.key === "ArrowRight") {
               e.preventDefault();
               field.current?.focus();
             }
           }}
         >
-          <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain [scrollbar-width:none]">
+          <div
+            ref={railList}
+            onScroll={(event) => updateRailFade(event.currentTarget)}
+            className="rc-field-fade scroll-py-5 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain [scrollbar-width:none]"
+          >
             {groups.map((g) => {
               const selected = provider === g.harness.id && !searching;
               return (
@@ -431,7 +462,7 @@ function ModelPanel({
               if (!caretAtStart()) return;
               e.preventDefault();
               const buttons = railButtons();
-              (buttons.find((b) => b.getAttribute("aria-pressed") === "true") ?? buttons[0])?.focus();
+              focusHarness(buttons.find((b) => b.getAttribute("aria-pressed") === "true") ?? buttons[0]);
             } else if (e.key === "ArrowRight") {
               const input = field.current;
               const atEnd =
@@ -686,7 +717,7 @@ export function ModelPickerBody({
     <div
       style={{ maxHeight: cardMax }}
       className={cx(
-        "flex min-h-0 flex-col overflow-hidden",
+        "flex min-h-0 max-w-full flex-col overflow-hidden",
         hasTraits ? "w-[min(560px,calc(100vw-32px))]" : "w-[min(360px,calc(100vw-32px))]",
       )}
     >

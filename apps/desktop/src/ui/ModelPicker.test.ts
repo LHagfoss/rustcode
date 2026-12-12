@@ -11,13 +11,14 @@ import {
   orderEfforts,
   panelHeight,
   pickerModels,
+  pickerPlacement,
   pillLabel,
   repeatedModelNames,
   shownAccounts,
   traitsLabel,
   writeModelPick,
 } from "./ModelPicker";
-import { filterModelRows, movePickerIndex } from "./ModelPickerBody";
+import { filterModelRows, focusHarness, movePickerIndex, updateRailFade } from "./ModelPickerBody";
 
 const harness = (efforts: string[]): Harness => ({
   id: "codex",
@@ -486,5 +487,44 @@ describe("model picker navigation", () => {
     expect(pillLabel("Sonnet 5.5")).toBe("Sonnet 5.5");
     expect(pillLabel(null)).toBe("Model");
     expect(pillLabel("tokmax-lhagfoss/Inkling 2 Mini")).toBe("Inkling 2 Mini");
+  });
+});
+
+describe("model picker layout", () => {
+  test("Radix clamps the picker to the chat pane and prefers below only for new threads", () => {
+    const pane = { getBoundingClientRect: () => ({ left: 288, right: 892 }) } as Element;
+    for (const isNew of [true, false]) {
+      const placement = pickerPlacement(isNew, pane);
+      expect(placement.collisionBoundary).toBe(pane);
+      expect(placement.avoidCollisions).toBe(true);
+      expect(placement.side).toBe(isNew ? "bottom" : "top");
+    }
+    expect(pickerPlacement(true, null).collisionBoundary).toBeUndefined();
+  });
+
+  test("keyboard focus reveals the nearest harness without first jumping the list", () => {
+    const calls: unknown[] = [];
+    focusHarness({
+      focus: (options) => calls.push(options),
+      scrollIntoView: (options) => calls.push(options),
+    });
+    expect(calls).toEqual([{ preventScroll: true }, { block: "nearest" }]);
+  });
+
+  test("the rail fades only edges with hidden harnesses, including after resize", () => {
+    const edges = new Map<string, string>();
+    const style = {
+      setProperty: (key: string, value: string) => {
+        edges.set(key, value);
+      },
+    } as CSSStyleDeclaration;
+    const fade = (scrollTop: number, clientHeight = 228) => {
+      updateRailFade({ style, scrollTop, scrollHeight: 316, clientHeight });
+      return [edges.get("--rc-fade-top"), edges.get("--rc-fade-bottom")];
+    };
+    expect(fade(0)).toEqual(["0px", "20px"]);
+    expect(fade(48)).toEqual(["20px", "20px"]);
+    expect(fade(88)).toEqual(["20px", "0px"]);
+    expect(fade(0, 320)).toEqual(["0px", "0px"]);
   });
 });
