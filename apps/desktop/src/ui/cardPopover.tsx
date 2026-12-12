@@ -3,10 +3,10 @@
 // edge (`CARD_GAP`), so a panel reads as coming out of the button pressed and not out of the card it
 // happens to sit in. A panel opens `top` unless a menu asks for a side; only the alignment follows
 // the control — `start` on the card's left half, `end` on its right — so a panel opens inward and
-// stays inside the window. Collisions never move it down under its control; Radix still measures the
-// room as `--radix-popper-available-height`, so a short window shrinks the panel instead of moving
-// it. When the panel closes it hands focus back to its control, unless the user pressed elsewhere:
-// that press already said where focus belongs (the field, another button).
+// stays inside the window. Radix still measures the room as `--radix-popper-available-height`
+// against the chat pane, so a short window shrinks the panel instead of moving it. When the panel
+// closes it hands focus back to its control, unless the user pressed elsewhere: that press already
+// said where focus belongs (the field, another button).
 
 import { Popover } from "radix-ui";
 import {
@@ -42,9 +42,40 @@ const CARD_GAP = 8;
 /** The room under the composer's strip a menu needs before it opens downward instead of up. */
 const FOOTER_ROOM = 280;
 
-/** The composer card a control sits in: the one surface its panels relate to. */
+/** The room above a control elsewhere in the app before its panel opens upward rather than down. */
+const PANEL_ROOM = 280;
+
+/** Which side a panel opens on. Under the composer's card it is the side the menu asked for, else `top`
+ * — or `bottom` in the strip when the window has room under it; the panel then shrinks to the room
+ * rather than turning away from the side the user pointed at. A control elsewhere in the app (a row
+ * of Thread info, whose card scrolls its own content) opens on the side that has the room. */
+export function panelSide(
+  anchorTop: number,
+  wanted: "top" | "bottom" | undefined,
+  roomBelow: number,
+  composer: { card: boolean; strip: boolean },
+): "top" | "bottom" {
+  const roomAbove = anchorTop - TITLEBAR_HEIGHT - surfaceCollisionPadding;
+  if (composer.card) return wanted ?? (composer.strip && roomBelow >= FOOTER_ROOM ? "bottom" : "top");
+  const preferred = wanted ?? (roomAbove >= PANEL_ROOM ? "top" : "bottom");
+  const room = preferred === "top" ? roomAbove : roomBelow;
+  if (room >= PANEL_ROOM) return preferred;
+  return preferred === "top" ? "bottom" : "top";
+}
+
+/**
+ * The room a panel is measured against: the chat pane, not the control's nearest clipping ancestor.
+ * A row of Thread info sits in a card that scrolls its own content, and measuring against that card
+ * left the panel only the few px above the row, so it scrolled instead of showing its rows.
+ */
+function paneBoundary(): Element | undefined {
+  return document.querySelector<HTMLElement>("main") ?? undefined;
+}
+
+/** The composer card a control sits in: the one surface its panels relate to. A control elsewhere in
+ * the app (a row of Thread info) has none, and is measured against itself alone. */
 function findCard(from?: Element | null): HTMLElement | null {
-  return from?.closest<HTMLElement>(".rc-composer") ?? document.querySelector<HTMLElement>(".rc-composer");
+  return from?.closest<HTMLElement>(".rc-composer") ?? null;
 }
 
 export interface CardTriggerProps {
@@ -167,15 +198,9 @@ export function CardPopover({
     const inCard = button.closest<HTMLElement>(".rc-composer")?.getBoundingClientRect();
     const middle = inCard ? inCard.left + inCard.width / 2 : window.innerWidth / 2;
     setAligned(at.left + at.width / 2 > middle ? "end" : "start");
-    // A side that was asked for is where the panel stays.
-    if (side) {
-      setPlaced(side);
-      return;
-    }
-    // The strip under the card opens downward when the window has room there, so its menus
-    // never cover the field above; at the bottom of a thread there is none, and they open up.
-    const inStrip = button.closest(".rc-composer-footer");
-    setPlaced(inStrip && window.innerHeight - at.bottom >= FOOTER_ROOM ? "bottom" : "top");
+    const strip = button.closest(".rc-composer-footer");
+    const inComposer = !!(card.current ?? button.closest(".rc-composer"));
+    setPlaced(panelSide(at.top, side, window.innerHeight - at.bottom, { card: inComposer, strip: !!strip }));
   }, [open, side]);
   // Every panel opens fresh: the last one's outside press says nothing about this one.
   useEffect(() => {
@@ -217,7 +242,7 @@ export function CardPopover({
             bottom: surfaceCollisionPadding,
             left: surfaceCollisionPadding,
           }}
-          collisionBoundary={collisionBoundary}
+          collisionBoundary={collisionBoundary ?? paneBoundary()}
           avoidCollisions={avoidCollisions}
           role={role}
           aria-label={label}

@@ -583,7 +583,7 @@
 2 apps/desktop/src/ui/WindowControls.test.ts
 6 apps/desktop/src/ui/WindowControls.tsx
 5 apps/desktop/src/ui/WorkflowRuns.tsx
-32 apps/desktop/src/ui/cardPopover.tsx
+29 apps/desktop/src/ui/cardPopover.tsx
 3 apps/desktop/src/ui/composerFooterLayout.ts
 3 apps/desktop/src/ui/composerMentions.ts
 2 apps/desktop/src/ui/drawerMarks.tsx
