@@ -16,6 +16,8 @@ export interface ToastAction {
 export interface Toast {
   id: string;
   text: string;
+  /** A second, muted line under the text: a thread toast's status, where the text is its title. */
+  detail?: string;
   tone: ToastTone;
   /** One button at the right (Restart, Undo, Open…). */
   action?: ToastAction;
@@ -36,6 +38,7 @@ export interface Toast {
 export interface ToastInput {
   id: string;
   text: string;
+  detail?: string;
   tone: ToastTone;
   action?: ToastAction;
   persist?: boolean;
@@ -56,7 +59,9 @@ export function toastTtl(tone: ToastTone): number {
 /** The card an input replaces, or undefined for a new one: its id, or the same message. */
 function match(toasts: readonly Toast[], input: ToastInput): Toast | undefined {
   return toasts.find(
-    (t) => !t.leaving && (t.id === input.id || (t.text === input.text && t.tone === input.tone)),
+    (t) =>
+      !t.leaving &&
+      (t.id === input.id || (t.text === input.text && t.detail === input.detail && t.tone === input.tone)),
   );
 }
 
@@ -81,6 +86,7 @@ export function enqueue(
   const nextBase: Toast = {
     id: existing?.id ?? input.id,
     text: input.text,
+    detail: input.detail,
     tone: input.tone,
     action: input.action,
     persist: input.persist ?? false,

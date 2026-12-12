@@ -233,7 +233,14 @@ function ToastCard({
               />
             )}
           </span>
-          <p className="line-clamp-3 min-w-0 flex-1 text-fg">{toast.text}</p>
+          {toast.detail ? (
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-fg">{toast.text}</p>
+              <p className="truncate text-fg-muted">{toast.detail}</p>
+            </div>
+          ) : (
+            <p className="line-clamp-3 min-w-0 flex-1 text-fg">{toast.text}</p>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {toast.action && <ToastActionButton toast={toast} compact={compact} />}

@@ -29,23 +29,36 @@ const set = (patch: Partial<AppState> | ((s: AppState) => Partial<AppState>)) =>
  * with that id in place (the engine's toast moves from "Starting…" to an error
  * this way); the same text and tone again restarts the shown one instead of
  * stacking a copy. At most three show, newest on top. Returns the toast's id.
+ *
+ * `detail` is a muted second line: a thread's toast names the thread on the first
+ * line and says what became of it on the second, as its system notification does.
  */
 export function toast(
   text: string,
   tone: ToastTone = "info",
-  options: { id?: string; action?: Toast["action"]; persist?: boolean; progress?: number } = {},
+  options: {
+    id?: string;
+    detail?: string;
+    action?: Toast["action"];
+    persist?: boolean;
+    progress?: number;
+  } = {},
 ): string {
   const now = Date.now();
   let id = options.id ?? localId("toast");
   set((s) => {
     const live = s.toasts.filter((t) => !t.leaving);
-    const existing = live.find((t) => t.id === id) ?? live.find((t) => t.text === text && t.tone === tone);
+    const detail = options.detail;
+    const existing =
+      live.find((t) => t.id === id) ??
+      live.find((t) => t.text === text && t.detail === detail && t.tone === tone);
     if (existing) id = existing.id;
     const toasts = enqueue(
       s.toasts,
       {
         id,
         text,
+        detail,
         tone,
         action: options.action,
         persist: options.persist ?? false,
