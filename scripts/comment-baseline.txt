@@ -588,7 +588,7 @@
 3 apps/desktop/src/ui/composerMentions.ts
 2 apps/desktop/src/ui/drawerMarks.tsx
 4 apps/desktop/src/ui/folderDropTarget.ts
-7 apps/desktop/src/ui/icons.tsx
+2 apps/desktop/src/ui/icons.tsx
 1 apps/desktop/src/ui/machineLabels.test.ts
 7 apps/desktop/src/ui/machineLabels.ts
 2 apps/desktop/src/ui/machineMentions.tsx

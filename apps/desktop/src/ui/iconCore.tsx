@@ -5,7 +5,7 @@ export type IconProps = Omit<HugeiconsProps, "icon" | "altIcon" | "showAlt" | "r
 /** Any icon from this file, for props and tables that take one. */
 export type LucideIcon = ComponentType<IconProps>;
 
-const STROKE = 1.5;
+const STROKE = 1.85;
 
 const pathCache = new WeakMap<IconSvgElement, Map<string, ReactElement[]>>();
 
@@ -106,5 +106,22 @@ export function Custom({
     >
       {children}
     </svg>
+  );
+}
+
+export function Ring({ children, ...props }: IconProps & { name: string }) {
+  return (
+    <Custom {...props}>
+      <circle cx="12" cy="12" r="9.75" />
+      {children}
+    </Custom>
+  );
+}
+
+export function UpArrowRing(props: IconProps & { name: string }) {
+  return (
+    <Ring {...props}>
+      <path d="M12 16V8m-4 4 4-4 4 4" />
+    </Ring>
   );
 }

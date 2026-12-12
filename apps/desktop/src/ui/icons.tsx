@@ -1,40 +1,23 @@
-/*
- * The app's icons: Hugeicons' free stroke-rounded set under the names the code already uses
- * (docs/design.md › Icons). Import every icon from here. They take `size`, `strokeWidth` (1.5 by
- * default, the set's own weight), `className`, `fill` and the other SVG attributes. The four
- * shapes the set has no match for (the raised hand, a dotted circle, the sun-and-moon, a branch
- * with a plus) are inlined at the bottom, drawn at the same weight.
- */
 import AlarmClockIcon from "@hugeicons/core-free-icons/AlarmClockIcon";
 import Alert02Icon from "@hugeicons/core-free-icons/Alert02Icon";
-import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
-import ArrowDataTransferVerticalIcon from "@hugeicons/core-free-icons/ArrowDataTransferVerticalIcon";
 import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
 import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 import ArrowMoveDownRightIcon from "@hugeicons/core-free-icons/ArrowMoveDownRightIcon";
 import ArrowMoveUpLeftIcon from "@hugeicons/core-free-icons/ArrowMoveUpLeftIcon";
 import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 import ArrowUp01Icon from "@hugeicons/core-free-icons/ArrowUp01Icon";
-import ArrowUp02Icon from "@hugeicons/core-free-icons/ArrowUp02Icon";
-import ArrowUpRight01Icon from "@hugeicons/core-free-icons/ArrowUpRight01Icon";
 import Attachment01Icon from "@hugeicons/core-free-icons/Attachment01Icon";
-import BotIcon from "@hugeicons/core-free-icons/BotIcon";
 import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
-import CancelCircleIcon from "@hugeicons/core-free-icons/CancelCircleIcon";
 import ChartColumnIcon from "@hugeicons/core-free-icons/ChartColumnIcon";
 import Chat01Icon from "@hugeicons/core-free-icons/Chat01Icon";
 import CheckListIcon from "@hugeicons/core-free-icons/CheckListIcon";
-import CheckmarkCircle02Icon from "@hugeicons/core-free-icons/CheckmarkCircle02Icon";
-import CircleArrowUp01Icon from "@hugeicons/core-free-icons/CircleArrowUp01Icon";
 import ClipboardPasteIcon from "@hugeicons/core-free-icons/ClipboardPasteIcon";
-import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
 import CloudIcon from "@hugeicons/core-free-icons/CloudIcon";
 import CloudUploadIcon from "@hugeicons/core-free-icons/CloudUploadIcon";
 import CommandIcon from "@hugeicons/core-free-icons/CommandIcon";
 import ComputerIcon from "@hugeicons/core-free-icons/ComputerIcon";
 import ComputerTerminal01Icon from "@hugeicons/core-free-icons/ComputerTerminal01Icon";
 import Copy01Icon from "@hugeicons/core-free-icons/Copy01Icon";
-import DashboardSpeed01Icon from "@hugeicons/core-free-icons/DashboardSpeed01Icon";
 import DashedLineCircleIcon from "@hugeicons/core-free-icons/DashedLineCircleIcon";
 import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
 import Download01Icon from "@hugeicons/core-free-icons/Download01Icon";
@@ -56,9 +39,7 @@ import GitPullRequestDraftIcon from "@hugeicons/core-free-icons/GitPullRequestDr
 import GitPullRequestIcon from "@hugeicons/core-free-icons/GitPullRequestIcon";
 import Globe02Icon from "@hugeicons/core-free-icons/Globe02Icon";
 import GridViewIcon from "@hugeicons/core-free-icons/GridViewIcon";
-import HelpCircleIcon from "@hugeicons/core-free-icons/HelpCircleIcon";
 import Home09Icon from "@hugeicons/core-free-icons/Home09Icon";
-import InformationCircleIcon from "@hugeicons/core-free-icons/InformationCircleIcon";
 import LaptopIcon from "@hugeicons/core-free-icons/LaptopIcon";
 import Layers01Icon from "@hugeicons/core-free-icons/Layers01Icon";
 import LayoutThreeRowIcon from "@hugeicons/core-free-icons/LayoutThreeRowIcon";
@@ -71,15 +52,11 @@ import MicOff01Icon from "@hugeicons/core-free-icons/MicOff01Icon";
 import MinusSignIcon from "@hugeicons/core-free-icons/MinusSignIcon";
 import MoreHorizontalIcon from "@hugeicons/core-free-icons/MoreHorizontalIcon";
 import PackageIcon from "@hugeicons/core-free-icons/PackageIcon";
-import PauseCircleIcon from "@hugeicons/core-free-icons/PauseCircleIcon";
 import PencilEdit02Icon from "@hugeicons/core-free-icons/PencilEdit02Icon";
 import PinIcon from "@hugeicons/core-free-icons/PinIcon";
 import PinOffIcon from "@hugeicons/core-free-icons/PinOffIcon";
 import PlusSignIcon from "@hugeicons/core-free-icons/PlusSignIcon";
 import QuoteDownIcon from "@hugeicons/core-free-icons/QuoteDownIcon";
-import RefreshDotIcon from "@hugeicons/core-free-icons/RefreshDotIcon";
-import RefreshIcon from "@hugeicons/core-free-icons/RefreshIcon";
-import RepeatIcon from "@hugeicons/core-free-icons/RepeatIcon";
 import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
 import SecurityCheckIcon from "@hugeicons/core-free-icons/SecurityCheckIcon";
 import SecurityWarningIcon from "@hugeicons/core-free-icons/SecurityWarningIcon";
@@ -104,21 +81,32 @@ import ViewOffIcon from "@hugeicons/core-free-icons/ViewOffIcon";
 import WifiOff01Icon from "@hugeicons/core-free-icons/WifiOff01Icon";
 import Wrench01Icon from "@hugeicons/core-free-icons/Wrench01Icon";
 import ZapIcon from "@hugeicons/core-free-icons/ZapIcon";
-import { Custom, type IconProps, Rounded } from "./iconCore";
+import { Custom, type IconProps, Ring, Rounded, UpArrowRing } from "./iconCore";
 
 export { type IconProps, iconPaths, type LucideIcon } from "./iconCore";
 
 export const ArrowDownUp = (props: IconProps) => (
-  <Rounded name="ArrowDownUp" icon={ArrowDataTransferVerticalIcon} {...props} />
+  <Custom name="ArrowDownUp" {...props}>
+    <path d="M7 4v16l-4-4M17 20V4l4 4" />
+  </Custom>
 );
-export const ArrowUp = (props: IconProps) => <Rounded name="ArrowUp" icon={ArrowUp02Icon} {...props} />;
-export const ArrowUpCircle = (props: IconProps) => (
-  <Rounded name="ArrowUpCircle" icon={CircleArrowUp01Icon} strokeWidth={2} {...props} />
+export const ArrowUp = (props: IconProps) => (
+  <Custom name="ArrowUp" {...props}>
+    <path d="M12 21V3m-7 7 7-7 7 7" />
+  </Custom>
 );
+export const ArrowUpCircle = (props: IconProps) => <UpArrowRing name="ArrowUpCircle" {...props} />;
 export const ArrowUpRight = (props: IconProps) => (
-  <Rounded name="ArrowUpRight" icon={ArrowUpRight01Icon} {...props} />
+  <Custom name="ArrowUpRight" {...props}>
+    <path d="M5 19 19 5M7 5h12v12" />
+  </Custom>
 );
-export const Bot = (props: IconProps) => <Rounded name="Bot" icon={BotIcon} {...props} />;
+export const Bot = (props: IconProps) => (
+  <Custom name="Bot" {...props}>
+    <rect x="3" y="6" width="18" height="15" rx="6" />
+    <path d="M12 6V3M9 12v2m6-2v2" />
+  </Custom>
+);
 export const Box = (props: IconProps) => <Rounded name="Box" icon={PackageIcon} {...props} />;
 export const ChartColumn = (props: IconProps) => (
   <Rounded name="ChartColumn" icon={ChartColumnIcon} {...props} />
@@ -135,25 +123,39 @@ export const ChevronRight = (props: IconProps) => (
 );
 export const ChevronUp = (props: IconProps) => <Rounded name="ChevronUp" icon={ArrowUp01Icon} {...props} />;
 export const CircleAlert = (props: IconProps) => (
-  <Rounded name="CircleAlert" icon={AlertCircleIcon} {...props} />
+  <Ring name="CircleAlert" {...props}>
+    <path d="M12 7.5v5m0 4h.01" />
+  </Ring>
 );
 export const CircleCheck = (props: IconProps) => (
-  <Rounded name="CircleCheck" icon={CheckmarkCircle02Icon} {...props} />
+  <Ring name="CircleCheck" {...props}>
+    <path d="M7.5 12l3 3 6-6" />
+  </Ring>
 );
 export const CircleDashed = (props: IconProps) => (
   <Rounded name="CircleDashed" icon={DashedLineCircleIcon} {...props} />
 );
 export const CircleHelp = (props: IconProps) => (
-  <Rounded name="CircleHelp" icon={HelpCircleIcon} {...props} />
+  <Ring name="CircleHelp" {...props}>
+    <path d="M9 10a3 3 0 1 1 4.5 2.6Q12 13.4 12 14m0 3h.01" />
+  </Ring>
 );
-export const CircleX = (props: IconProps) => <Rounded name="CircleX" icon={CancelCircleIcon} {...props} />;
+export const CircleX = (props: IconProps) => (
+  <Ring name="CircleX" {...props}>
+    <path d="M9 9l6 6m0-6-6 6" />
+  </Ring>
+);
 export const ClipboardPaste = (props: IconProps) => (
   <Rounded name="ClipboardPaste" icon={ClipboardPasteIcon} {...props} />
 );
 export const AlarmClock = (props: IconProps) => (
   <Rounded name="AlarmClock" icon={AlarmClockIcon} {...props} />
 );
-export const Clock = (props: IconProps) => <Rounded name="Clock" icon={Clock01Icon} {...props} />;
+export const Clock = (props: IconProps) => (
+  <Ring name="Clock" {...props}>
+    <path d="M12 6.5V12l3.5 2" />
+  </Ring>
+);
 export const Cloud = (props: IconProps) => <Rounded name="Cloud" icon={CloudIcon} {...props} />;
 export const CloudUpload = (props: IconProps) => (
   <Rounded name="CloudUpload" icon={CloudUploadIcon} {...props} />
@@ -191,7 +193,11 @@ export const FolderX = (props: IconProps) => <Rounded name="FolderX" icon={Folde
 export const GitBranch = (props: IconProps) => <Rounded name="GitBranch" icon={GitBranchIcon} {...props} />;
 export const GitFork = (props: IconProps) => <Rounded name="GitFork" icon={GitForkIcon} {...props} />;
 export const GitMerge = (props: IconProps) => <Rounded name="GitMerge" icon={GitMergeIcon} {...props} />;
-export const Gauge = (props: IconProps) => <Rounded name="Gauge" icon={DashboardSpeed01Icon} {...props} />;
+export const Gauge = (props: IconProps) => (
+  <Custom name="Gauge" {...props}>
+    <path d="M4 19a10 10 0 1 1 16 0ZM12 14l4-5" />
+  </Custom>
+);
 export const GitPullRequest = (props: IconProps) => (
   <Rounded name="GitPullRequest" icon={GitPullRequestIcon} {...props} />
 );
@@ -206,7 +212,11 @@ export const GitPullRequestDraft = (props: IconProps) => (
 );
 export const Globe = (props: IconProps) => <Rounded name="Globe" icon={Globe02Icon} {...props} />;
 export const House = (props: IconProps) => <Rounded name="House" icon={Home09Icon} {...props} />;
-export const Info = (props: IconProps) => <Rounded name="Info" icon={InformationCircleIcon} {...props} />;
+export const Info = (props: IconProps) => (
+  <Ring name="Info" {...props}>
+    <path d="M12 7.5h.01M12 11v5.5" />
+  </Ring>
+);
 export const Laptop = (props: IconProps) => <Rounded name="Laptop" icon={LaptopIcon} {...props} />;
 export const Layers = (props: IconProps) => <Rounded name="Layers" icon={Layers01Icon} {...props} />;
 export const LayoutGrid = (props: IconProps) => <Rounded name="LayoutGrid" icon={GridViewIcon} {...props} />;
@@ -243,22 +253,37 @@ export const Paperclip = (props: IconProps) => (
   <Rounded name="Paperclip" icon={Attachment01Icon} {...props} />
 );
 export const PauseCircle = (props: IconProps) => (
-  <Rounded name="PauseCircle" icon={PauseCircleIcon} {...props} />
+  <Ring name="PauseCircle" {...props}>
+    <path d="M9.5 9v6m5-6v6" />
+  </Ring>
 );
 export const Pencil = (props: IconProps) => <Rounded name="Pencil" icon={Edit03Icon} {...props} />;
 export const Pin = (props: IconProps) => <Rounded name="Pin" icon={PinIcon} {...props} />;
 export const PinOff = (props: IconProps) => <Rounded name="PinOff" icon={PinOffIcon} {...props} />;
 export const Plus = (props: IconProps) => <Rounded name="Plus" icon={PlusSignIcon} {...props} />;
 export const RefreshDot = (props: IconProps) => (
-  <Rounded name="RefreshDot" icon={RefreshDotIcon} {...props} />
+  <Custom name="RefreshDot" {...props}>
+    <circle cx="12" cy="12" r="1" />
+    <path d="M3 5v4h4M3.5 9a9 9 0 0 1 17 0M21 19v-4h-4m3.5 0a9 9 0 0 1-17 0" />
+  </Custom>
 );
 export const RefreshCw = (props: IconProps) => (
-  <Rounded name="RefreshCw" icon={RefreshIcon} strokeWidth={2} {...props} />
+  <Custom name="RefreshCw" {...props}>
+    <path d="M21 9a9 9 0 1 0 0 6M21 4v5h-5" />
+  </Custom>
 );
-// Reset, restart, retry and refresh are one glyph, the arrow circle: three near-identical arrows
-// read as three different actions.
-export const Repeat = (props: IconProps) => <Rounded name="Repeat" icon={RepeatIcon} {...props} />;
-export const RotateCw = (props: IconProps) => <Rounded name="RotateCw" icon={RefreshIcon} {...props} />;
+// Refresh and retry turn clockwise. Reset uses the mirrored arrow in iconsExtra.
+// The two returning arrows on Repeat distinguish loops from either one.
+export const Repeat = (props: IconProps) => (
+  <Custom name="Repeat" {...props}>
+    <path d="M3 13v-2a6 6 0 0 1 6-6h9m-3-3 3 3-3 3M21 11v2a6 6 0 0 1-6 6H6m3 3-3-3 3-3" />
+  </Custom>
+);
+export const RotateCw = (props: IconProps) => (
+  <Custom name="RotateCw" {...props}>
+    <path d="M21 9a9 9 0 1 0 0 6M21 4v5h-5" />
+  </Custom>
+);
 export const Rows3 = (props: IconProps) => <Rounded name="Rows3" icon={LayoutThreeRowIcon} {...props} />;
 export const Search = (props: IconProps) => <Rounded name="Search" icon={Search01Icon} {...props} />;
 export const Server = (props: IconProps) => <Rounded name="Server" icon={ServerStack01Icon} {...props} />;
@@ -300,10 +325,9 @@ export const Wrench = (props: IconProps) => <Rounded name="Wrench" icon={Wrench0
 export const X = (props: IconProps) => <Rounded name="X" icon={Cancel01Icon} {...props} />;
 export const Zap = (props: IconProps) => <Rounded name="Zap" icon={ZapIcon} {...props} />;
 export const CircleDot = (props: IconProps) => (
-  <Custom name="CircleDot" {...props}>
+  <Ring name="CircleDot" {...props}>
     <circle cx="12" cy="12" r="1" />
-    <circle cx="12" cy="12" r="10" />
-  </Custom>
+  </Ring>
 );
 export const GitBranchPlus = (props: IconProps) => (
   <Custom name="GitBranchPlus" {...props}>
