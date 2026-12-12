@@ -25,7 +25,12 @@ import {
 import { MoreHorizontal } from "../ui/iconsExtra";
 import { ProjectMark } from "../ui/ProjectMark";
 import { cx, Pill, Skeleton, Spinner } from "../ui/primitives";
-import { ALL_MACHINES, type MobileMachineOption, partitionMobileSessions } from "./mobileState";
+import {
+  ALL_MACHINES,
+  inboxThreadCount,
+  type MobileMachineOption,
+  partitionMobileSessions,
+} from "./mobileState";
 
 function StatusDot({ status, failed }: { status: ThreadStatus; failed: boolean }) {
   if (status === "running") {
@@ -151,6 +156,7 @@ export function MobileThreadList({
   const statusMarks = useApp((s) => s.statusMarks);
 
   const inboxItems = useInboxItems();
+  const waitingThreads = inboxThreadCount(inboxItems);
   const now = useClock(30_000);
   const [query, setQuery] = useState("");
   const [refreshing, setRefreshing] = useState(false);
@@ -274,11 +280,11 @@ export function MobileThreadList({
       </div>
 
       <div className="rc-m-scroll rc-m-safe-bottom min-h-0 flex-1 px-4 pb-6">
-        {inboxItems.length > 0 && (
+        {waitingThreads > 0 && (
           <button
             type="button"
             onClick={() => {
-              if (inboxItems.length === 1 && inboxItems[0]) onOpenThread(inboxItems[0].threadId);
+              if (waitingThreads === 1 && inboxItems[0]) onOpenThread(inboxItems[0].threadId);
               else onOpenInbox();
             }}
             className="rc-m-tap mb-4 flex w-full items-center gap-3 rounded-xl bg-warning/12 px-4 py-3 text-left active:bg-warning/20"
@@ -288,9 +294,7 @@ export function MobileThreadList({
             </span>
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="font-medium text-callout text-fg">
-                {inboxItems.length === 1
-                  ? `${inboxItems[0]?.title ?? "A thread"} needs you`
-                  : `${inboxItems.length} threads need you`}
+                {waitingThreads === 1 ? "1 thread needs you" : `${waitingThreads} threads need you`}
               </span>
               <span className="truncate text-caption text-fg-muted">{inboxItems[0]?.detail}</span>
             </span>

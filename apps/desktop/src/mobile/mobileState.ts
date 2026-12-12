@@ -101,6 +101,10 @@ export function partitionMobileSessions(input: {
   };
 }
 
+export function inboxThreadCount(items: readonly Pick<InboxItem, "threadId">[]): number {
+  return new Set(items.map((item) => item.threadId)).size;
+}
+
 /** Pick the top urgent inbox item belonging to another thread so the mobile banner can surface it. */
 export function crossThreadAttention(
   items: readonly InboxItem[],

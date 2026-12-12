@@ -6,6 +6,7 @@ import {
   ALL_MACHINES,
   buildMobileMachineOptions,
   crossThreadAttention,
+  inboxThreadCount,
   mobileStatusLabel,
   partitionMobileSessions,
   projectOptionsForHost,
@@ -75,6 +76,12 @@ describe("mobileState", () => {
     });
     expect(byQuery.totalVisible).toBe(1);
     expect(byQuery.projects[0]?.items[0]?.id).toBe("m1:remote-1");
+  });
+
+  test("the phone banner counts each thread once across pending requests", () => {
+    const requests = ["a", "a", "b", "c", "b"].map((threadId) => ({ threadId }));
+    expect(inboxThreadCount(requests)).toBe(3);
+    expect(inboxThreadCount(requests.slice(0, 2))).toBe(1);
   });
 
   test("crossThreadAttention skips the currently viewed thread", () => {
