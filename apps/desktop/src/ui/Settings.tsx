@@ -65,6 +65,7 @@ import { ConfigIssueNotice } from "./ConfigIssueNotice";
 import { AddHarnessPanel } from "./HarnessCatalog";
 import {
   Check,
+  ChevronDown,
   ChevronLeft,
   Gauge,
   Settings as Gear,
@@ -732,7 +733,7 @@ export function SettingsNav() {
       tabIndex={-1}
       aria-label="Settings sections"
       data-focus-area="sections"
-      className="rc-in flex h-full min-h-0 flex-col gap-3 px-3 pb-3 outline-none"
+      className="rc-in relative flex h-full min-h-0 flex-col gap-3 px-3 pb-3 outline-none"
     >
       <div className="gutter-stable shrink-0">
         <div className="flex h-8 items-center gap-2 rounded-md bg-fill-subtle px-2 text-body focus-within:bg-fill">
@@ -771,13 +772,13 @@ export function SettingsNav() {
         ref={resultsScroll}
         onScroll={(event) => syncNavFade(event.currentTarget)}
         className={cx(
-          "scroll-stable flex min-h-0 flex-1 flex-col gap-3 pb-8",
+          "scroll-stable flex min-h-0 flex-1 flex-col pb-3",
           navFade.top && navFade.bottom
-            ? "fade-y [--rc-fade-top:16px] [--rc-fade:20px]"
+            ? "fade-y [--rc-fade-top:16px] [--rc-fade:12px]"
             : navFade.top
               ? "fade-y [--rc-fade-top:16px] [--rc-fade:0px]"
               : navFade.bottom
-                ? "fade-bottom [--rc-fade:20px]"
+                ? "fade-bottom [--rc-fade:12px]"
                 : undefined,
         )}
       >
@@ -833,6 +834,13 @@ export function SettingsNav() {
           />
         )}
       </div>
+      {navFade.bottom && !query.trim() && (
+        <ChevronDown
+          aria-hidden
+          size={14}
+          className="pointer-events-none absolute bottom-0 self-center text-fg-muted"
+        />
+      )}
     </nav>
   );
 }
