@@ -62,7 +62,6 @@ import {
   RowButton,
   RowLayout,
   RowMachine,
-  RowStatusIcon,
   RowStatusLabel,
   renamePlace,
   rowActionRoom,
@@ -395,25 +394,23 @@ export const ThreadRow = memo(function ThreadRow({
   const meta =
     unsynced || (!oneMachine && variant !== "outline") ? (
       <RowMachine hostId={session.host} unsynced={unsynced} />
-    ) : worktree?.branch && variant !== "outline" ? (
+    ) : worktree?.branch && variant === "folder" ? (
       <span className="flex min-w-0 items-center gap-1">
         <GitBranch size={12} className="shrink-0" />
         <span className="min-w-0 truncate">{worktree.branch}</span>
       </span>
     ) : undefined;
-  const harnessMark = (
-    <span
-      role="img"
-      aria-label={[harnessName, model].filter(Boolean).join(" · ") || "RustCode"}
-      className="flex shrink-0 opacity-85"
-    >
-      <HarnessIcon id={session.harness || "rustcode"} name={harness?.name} size={14} />
+  const modelLabel = (
+    <span className="flex min-w-0 max-w-[48%] items-center gap-1">
+      <span className="shrink-0 opacity-85" role="img" aria-label={harnessName || "RustCode"}>
+        <HarnessIcon id={session.harness || "rustcode"} name={harness?.name} size={14} />
+      </span>
+      <span className="truncate">{model || harnessName || "RustCode"}</span>
     </span>
   );
-  const inProject = variant === "folder";
   const outline = variant === "outline";
   const shownChip = wake ? undefined : chip;
-  const end = (
+  const end = (delegates || pull || (outline && unsynced)) && (
     <span className="flex shrink-0 items-center gap-1.5 text-fg-muted text-sub">
       {delegates && (
         <span role="img" aria-label={delegates.title} className="flex shrink-0 items-center gap-1 tabular">
@@ -423,7 +420,6 @@ export const ThreadRow = memo(function ThreadRow({
       )}
       {pull && <PullMark pull={pull} />}
       {outline && unsynced && <CloudUpload size={12} aria-label="Waiting to sync" />}
-      {!inProject && !outline && harnessMark}
     </span>
   );
   const rowState = wake ? (
@@ -432,11 +428,11 @@ export const ThreadRow = memo(function ThreadRow({
       {wakeLabel(wake, now)}
     </span>
   ) : shownChip ? (
-    <RowStatusLabel status={shownChip} startedAt={startedAt} brief={outline} wordOnly={inProject} />
+    <RowStatusLabel status={shownChip} startedAt={startedAt} brief={outline} />
   ) : (
     <span className="tabular-nums">{shortAge(session.updatedAt, now)}</span>
   );
-  const rowLabel = [session.title || "New thread", chip?.title ?? chip?.label, project]
+  const rowLabel = [session.title || "New thread", chip?.title ?? chip?.label, project, model]
     .filter(Boolean)
     .join(", ");
   const canSnooze = !done && !wake;
@@ -547,7 +543,7 @@ export const ThreadRow = memo(function ThreadRow({
                   compact={compact}
                   project={project}
                   dim={dim && !lit}
-                  lead={shownChip && !outline ? <RowStatusIcon status={shownChip} /> : harnessMark}
+                  model={modelLabel}
                   marks={marks}
                   title={
                     <span dir="auto" className={cx(titleTint, renaming && "invisible")}>
@@ -662,18 +658,13 @@ export const PendingRow = memo(function PendingRow({
               title={
                 <span className={rowTitleTint({ recedes: !selected && !failure })}>{pending.title}</span>
               }
-              lead={<RowStatusIcon status={status} />}
               status={
                 failure ? (
                   <span className={cx(variant !== "outline" && "pr-6")}>
-                    <RowStatusLabel status={status} wordOnly={variant === "folder"} />
+                    <RowStatusLabel status={status} />
                   </span>
                 ) : (
-                  <RowStatusLabel
-                    status={status}
-                    startedAt={pending.startedAt}
-                    wordOnly={variant === "folder"}
-                  />
+                  <RowStatusLabel status={status} startedAt={pending.startedAt} />
                 )
               }
               meta={

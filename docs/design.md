@@ -881,16 +881,15 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   the chevron.
 - **Sidebar rows:** T3 Code's (MIT), in this app's colours (`ui/SidebarRowLayout.tsx`
   `RowLayout`, `state/sidebarRows.ts` `rowVariant`). Where a row is drawn picks its layout:
-  - a **card** in the flat list, Snoozed and Settled: the project's mark, the title and the status on the first line;
-    the project's name and the harness mark on the second, with the branch or machine and the pull
-    request when there are any;
-  - a **folder** row under a project's header, its text on the header's: one line, and a second only
-    for a branch, a machine or a pull request, which the harness mark joins;
-  - an **outline** row under the thread that started it, 18px further in and joined to it by a rail
-    (`ui/SidebarFolds.tsx`);
-  - a **slim** row in the compact density, in the flat list and the shelves alike, always one line.
-  One line is 32px and two are 50px; compact is 28px. Text starts 36px into the row, under the nav
-  rows' and headers' text, and marks sit in the 20px column before it (`ui/sidebarRowStyle.ts`).
+  - A **card** in the flat list, Snoozed and Settled starts with the title. The state or age
+    sits on the right. The harness icon and model appear below, followed by the project,
+    machine when relevant, and any delegate count or pull request.
+  - A **folder** row uses the same layout. The header names the project, leaving room for
+    the branch when the machine is implicit.
+  - An **outline** row sits under the thread that started it, joined by a rail
+    (`ui/SidebarFolds.tsx`).
+  - A **slim** row keeps the project mark beside the status in the compact flat list and shelves.
+  Detailed rows are 50px high. Compact and nested rows keep just the title line at 28px.
   The status slot says one thing: the state by `rowStatus` as an icon and a word in its tone
   (`Working` with its clock, `Waiting`, `Approval`, `Input`, `Failed`, `Done` until the thread is
   opened, `Woke`, `Review`), else the hour a snoozed thread wakes, else its age. Hovering swaps it
