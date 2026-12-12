@@ -969,20 +969,24 @@ export function SettingsPage() {
                 data-hidden={scrolled ? "true" : "false"}
                 className="rc-settings-page-title mb-6"
               >
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-4">
-                  <div className="flex w-full min-w-0 items-center gap-2 has-[>div:only-child:empty]:hidden">
-                    {pageMeta?.back && (
-                      <Pill
+                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5 px-4">
+                  {pageMeta?.back && (
+                    <>
+                      <button
+                        type="button"
                         tabIndex={scrolled ? -1 : 0}
                         onClick={pageMeta.back.onClick}
-                        className="min-w-0 pr-3 pl-2"
+                        className="-ml-1 inline-flex h-6 min-w-0 shrink-0 items-center gap-1.5 rounded-full pr-2 pl-1 text-body text-fg-muted hover:text-fg keyboard:focus-visible:ring-2"
                       >
-                        <ChevronLeft size={14} strokeWidth={2.25} className="shrink-0" />
-                        <span className="min-w-0 truncate">{pageMeta.back.label}</span>
-                      </Pill>
-                    )}
-                    <div ref={setMetaSlot} className="flex min-w-0 items-center gap-2 empty:hidden" />
-                  </div>
+                        <ChevronLeft size={16} strokeWidth={2} className="shrink-0" />
+                        <span className="min-w-0 max-w-40 truncate">{pageMeta.back.label}</span>
+                      </button>
+                      <span aria-hidden className="shrink-0 text-fg-faint">
+                        /
+                      </span>
+                    </>
+                  )}
+                  <div className="flex min-w-0 items-center gap-2 empty:hidden" ref={setMetaSlot} />
                   <div aria-hidden className="flex size-6 shrink-0 items-center justify-center text-fg-muted">
                     <HeroIcon size={18} strokeWidth={1.6} />
                   </div>

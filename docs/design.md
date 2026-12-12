@@ -373,17 +373,16 @@ all start on the same 16px line, so the surfaces agree at their edges:
   16px line as a settings row's.
 - **Settings:** the nav column keeps `px-2` rows with `size-6` icon badges and
   inset hairline dividers between groups; the page column is `px-4`, opening
-  with a centered hero header card (`rounded-xl bg-surface`, `size-12` icon
-  badge, title, balanced description, and page actions) flush with the grouped
-  cards below. The hero is the same height on every page and sub-page: the
-  description keeps two lines whether or not the page fills them, a
-  sub-page's back pill sits in the card's top-left corner and the page's
-  actions and save status in its top-right, so nothing moves between pages. The top-left corner holds the back pill and
-  the machine picker; the top-right holds the page's actions on one row. Only
-  the page's primary action carries a label and icon (`prominent`: Add
-  machine, Add harness, Pair device, Connect); secondary actions are round
-  `IconAction`s that name themselves in a tooltip (a spinner takes the icon's
-  place while busy), and a destructive one keeps its `danger` label. Settings closes from its
+  with one flat title row: the page's muted 18px icon in a 24px box, its
+  `title2` title and the page's actions on the right, the description on its
+  own line under them. A sub-page leads that row with its breadcrumb, `/<
+  Parent` in quiet `text-body` ahead of the page's icon, so the hero keeps one
+  height and position on every page and sub-page; the machine picker sits
+  beside the title. Only the page's primary action carries a label and icon
+  (`prominent`: Add machine, Add harness, Pair device, Connect); secondary
+  actions are round `IconAction`s that name themselves in a tooltip (a spinner
+  takes the icon's place while busy), and a destructive one keeps its `danger`
+  label. Settings closes from its
   own toolbar button, which shows an X while Settings is open. A section is `mb-8` from the next, a title `mb-2` above its
   card, and a row is `rowInset` (`min-h-12`, the control stacks under the text
   when the row is narrow). The page column is `pt-4` under its 48px header and
@@ -822,7 +821,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   stays an error card over the composer. No banners.
 - **Title row:** the window's title row is one row (48px on macOS, 36px elsewhere) with no brand in it:
   the traffic lights (`trafficLightPosition` x 27, y 34, centred on the row) and the
-  sidebar's toggle: one 32px round button with an 18px icon, alone in the sidebar's row and beside Settings in the header while the sidebar is hidden (⌘K and the list's own search field are the way to search). **Settings** is the gear at the sidebar's foot, with Pull requests and Usage beside it as T3 Code has them (`ui/SidebarFooter.tsx`), and one Back row while Settings is open; the gear joins the toggle while the sidebar is hidden, and shows a small amber dot while a paired machine is not connected. On macOS the sidebar's row sits 8px down, the main panel's top margin, so it shares the main column's header's
+  sidebar's toggle: one 32px round button with an 18px icon, alone in the sidebar's row and beside Settings in the header while the sidebar is hidden (⌘K and the list's own search field are the way to search). **Settings** is the gear at the sidebar's foot, with Pull requests and Usage beside it as T3 Code has them (`ui/SidebarFooter.tsx`); while Settings is open that first slot is an X that closes it, alone in the foot (Esc does the same), so the control that opened it is the one that closes it. The gear joins the toggle while the sidebar is hidden, and shows a small amber dot while a paired machine is not connected. On macOS the sidebar's row sits 8px down, the main panel's top margin, so it shares the main column's header's
   height and line (`ui/Titlebar.tsx`). The app's name and version live in
   Settings › About.
 - **Sidebar sections:** one Threads list, always open, under Pinned when
@@ -1006,10 +1005,11 @@ a raw element. `?catalog` in a dev build shows them all on one page.
 - **Settings subpages:** a busy page keeps its everyday controls on the
   overview and groups related settings behind rows with an icon, title,
   description, live summary and chevron. Picking a row slides its detail into
-  the same pane and moves focus to its title. A tactile `< Parent` back pill
-  (in the title row, and in the floating header on scroll), `Esc`, `⌘[` /
-  `Alt+←`, or clicking the active sidebar section returns to the overview and
-  restores its scroll and focus. The sidebar selection stays on the parent
+  the same pane and moves focus to its title. The page's breadcrumb
+  (`< Parent / <title>`) leads the title row, and a pill of the same
+  breadcrumb leads the floating header on scroll: `Esc`, `⌘[` / `Alt+←`,
+  clicking the parent's name or the active sidebar section returns to the
+  overview and restores its scroll and focus. The sidebar selection stays on the parent
   page. Search opens the matching subpage and highlights the setting with
   `rc-setting-hit`.
 - **Settings section and row:** a section is its name in `text-base
