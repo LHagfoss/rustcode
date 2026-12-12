@@ -519,20 +519,30 @@ fn cost_parts(totals: &serde_json::Value) -> String {
     parts.join(" · ")
 }
 
-/// `rc usage`: tokens and cost per harness and model from the local data
-/// store. Disk usage is `storage usage`.
-fn run_usage_command(since: Option<&str>, json: bool) -> Result<(), String> {
+/// `rc usage`: tokens and cost from the local data store, grouped by model by
+/// default (or by day, harness, project, thread, account, or machine). Disk
+/// usage is `storage usage`.
+fn run_usage_command(
+    since: Option<&str>,
+    group_by: Option<&str>,
+    project: Option<&str>,
+    json: bool,
+) -> Result<(), String> {
     let since = match since {
         Some(value) => Some(rustcode::data_store::parse_since(value)?),
         None => None,
     };
+    let group = match group_by {
+        None => rustcode::data_store::GroupBy::Model,
+        Some(name) => rustcode::data_store::GroupBy::parse(name).ok_or_else(|| {
+            format!(
+                "group-by must be one of: {}",
+                rustcode::data_store::GroupBy::ALL.join(", ")
+            )
+        })?,
+    };
     rustcode::data_store::ensure_ready()?;
-    let answer = rustcode::data_store::usage(
-        since.as_deref(),
-        rustcode::data_store::GroupBy::Model,
-        None,
-        0,
-    )?;
+    let answer = rustcode::data_store::usage(since.as_deref(), group, project, 0)?;
     let rows = answer
         .get("rows")
         .and_then(serde_json::Value::as_array)
@@ -565,10 +575,6 @@ fn run_usage_command(since: Option<&str>, json: bool) -> Result<(), String> {
     let table_body: Vec<Vec<String>> = rows
         .iter()
         .map(|row| {
-            let model = row
-                .get("model")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or_default();
             let has_tokens = [
                 "input_tokens",
                 "output_tokens",
@@ -578,16 +584,8 @@ fn run_usage_command(since: Option<&str>, json: bool) -> Result<(), String> {
             .iter()
             .any(|key| maybe_count(row, key).is_some());
             let dash = "—".to_owned();
-            vec![
-                row.get("harness")
-                    .and_then(serde_json::Value::as_str)
-                    .unwrap_or("unknown")
-                    .to_owned(),
-                if model.is_empty() {
-                    dash.clone()
-                } else {
-                    model.to_owned()
-                },
+            let mut cells = usage_row_keys(group, row);
+            cells.extend([
                 if has_tokens {
                     tokens(row, "uncached_input_tokens")
                 } else {
@@ -611,7 +609,8 @@ fn run_usage_command(since: Option<&str>, json: bool) -> Result<(), String> {
                 best_cost_label(row),
                 thousands(count(row, "turns")),
                 thousands(count(row, "turns_without_tokens")),
-            ]
+            ]);
+            cells
         })
         .collect();
     let turns: i64 = rows.iter().map(|row| count(row, "turns")).sum();
@@ -643,10 +642,14 @@ fn run_usage_command(since: Option<&str>, json: bool) -> Result<(), String> {
         Some(value) => thousands(value),
         None => "—".to_owned(),
     };
-    match &since {
-        Some(day) => println!("RustCode usage · tokens per harness and model · since {day}"),
-        None => println!("RustCode usage · tokens per harness and model"),
+    let mut heading = format!("RustCode usage · {}", usage_group_heading(group));
+    if let Some(project) = project {
+        heading.push_str(&format!(" · {project}"));
     }
+    if let Some(day) = &since {
+        heading.push_str(&format!(" · since {day}"));
+    }
+    println!("{heading}");
     println!(
         "{turns} turn{}{}",
         if turns == 1 { "" } else { "s" },
@@ -661,10 +664,10 @@ fn run_usage_command(since: Option<&str>, json: bool) -> Result<(), String> {
     } else {
         println!("Cost {cost}: {parts}\n");
     }
-    let mut table_rows = table_body;
-    table_rows.push(vec![
-        "total".to_owned(),
-        String::new(),
+    let key_headers = usage_group_headers(group);
+    let mut total_row = vec!["total".to_owned()];
+    total_row.resize(key_headers.len(), String::new());
+    total_row.extend([
         total_cell(input, missing_input),
         total_cell(cached, missing_cached),
         total_cell(cache_write, missing_cache_write),
@@ -673,20 +676,19 @@ fn run_usage_command(since: Option<&str>, json: bool) -> Result<(), String> {
         thousands(turns),
         thousands(missing),
     ]);
-    print_rows(
-        &[
-            "harness",
-            "model",
-            "fresh input",
-            "cached",
-            "cache write",
-            "output",
-            "cost (USD)",
-            "turns",
-            "no in+out",
-        ],
-        &table_rows,
-    );
+    let mut table_rows = table_body;
+    table_rows.push(total_row);
+    let mut headers = key_headers.to_vec();
+    headers.extend([
+        "fresh input",
+        "cached",
+        "cache write",
+        "output",
+        "cost (USD)",
+        "turns",
+        "no in+out",
+    ]);
+    print_rows(&headers, &table_rows);
     let partial: Vec<String> = [
         (missing_input, "fresh input"),
         (missing_cached, "cached"),
@@ -704,6 +706,51 @@ fn run_usage_command(since: Option<&str>, json: bool) -> Result<(), String> {
         );
     }
     Ok(())
+}
+
+fn usage_group_heading(group: rustcode::data_store::GroupBy) -> &'static str {
+    match group {
+        rustcode::data_store::GroupBy::Model => "tokens per harness and model",
+        rustcode::data_store::GroupBy::Harness => "tokens per harness",
+        rustcode::data_store::GroupBy::Day => "tokens per day",
+        rustcode::data_store::GroupBy::Project => "tokens per project",
+        rustcode::data_store::GroupBy::Thread => "tokens per thread",
+        rustcode::data_store::GroupBy::Account => "tokens per account",
+        rustcode::data_store::GroupBy::Machine => "tokens per machine",
+    }
+}
+
+fn usage_group_headers(group: rustcode::data_store::GroupBy) -> &'static [&'static str] {
+    match group {
+        rustcode::data_store::GroupBy::Model => &["harness", "model"],
+        rustcode::data_store::GroupBy::Harness => &["harness"],
+        rustcode::data_store::GroupBy::Day => &["day"],
+        rustcode::data_store::GroupBy::Project => &["project"],
+        rustcode::data_store::GroupBy::Thread => &["thread", "title"],
+        rustcode::data_store::GroupBy::Account => &["account"],
+        rustcode::data_store::GroupBy::Machine => &["machine"],
+    }
+}
+
+fn usage_row_keys(group: rustcode::data_store::GroupBy, row: &serde_json::Value) -> Vec<String> {
+    let field = |key: &str, fallback: &str| {
+        row.get(key)
+            .and_then(serde_json::Value::as_str)
+            .filter(|value| !value.is_empty())
+            .unwrap_or(fallback)
+            .to_owned()
+    };
+    match group {
+        rustcode::data_store::GroupBy::Model => {
+            vec![field("harness", "unknown"), field("model", "—")]
+        }
+        rustcode::data_store::GroupBy::Harness => vec![field("harness", "unknown")],
+        rustcode::data_store::GroupBy::Day => vec![field("day", "—")],
+        rustcode::data_store::GroupBy::Project => vec![field("project", "—")],
+        rustcode::data_store::GroupBy::Thread => vec![field("thread", "—"), field("title", "—")],
+        rustcode::data_store::GroupBy::Account => vec![field("account", "—")],
+        rustcode::data_store::GroupBy::Machine => vec![field("machine", "—")],
+    }
 }
 
 /// `rc data ...`: read-only access to the local data store.
@@ -941,6 +988,8 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     if let Some(crate::cli::Commands::Usage {
         since,
+        group_by,
+        project,
         json,
         pull_requests,
         prices,
@@ -952,7 +1001,12 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         } else if *pull_requests {
             run_pull_request_usage_command(since.as_deref(), *json, prices.as_deref())
         } else {
-            run_usage_command(since.as_deref(), *json)
+            run_usage_command(
+                since.as_deref(),
+                group_by.as_deref(),
+                project.as_deref(),
+                *json,
+            )
         };
         if let Err(error) = result {
             eprintln!("rc usage: {error}");

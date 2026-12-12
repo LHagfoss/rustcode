@@ -125,7 +125,9 @@ Not available to agents: an agent never adds, signs out or mints a credential.
 
 | Command | What it does | Changes |
 | --- | --- | --- |
-| `rc usage [--since] [--json]` | Tokens per harness and model, as each reported | — |
+| `rc usage [--since] [--group-by] [--project] [--json]` | Tokens and cost grouped by model (default), day, harness, project, thread, account or machine | — |
+| `rc usage --limits [--json]` | Live subscription plan rate-limit windows and pace forecasts per signed-in harness and account | — |
+| `rc usage --pull-requests [--since] [--prices FILE] [--json]` | Linked pull request outcomes, CI failures, and cost/tokens per merged PR | — |
 | `rc data query\|schema\|stats` | The local data store, read-only SQL | — |
 | `rc storage status\|usage\|clean` | User-data migrations, disk use, and unreferenced command output | `clean --apply` moves files aside, restorable for 14 days |
 

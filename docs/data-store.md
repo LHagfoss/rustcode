@@ -702,7 +702,9 @@ file are refused. `rc data schema` prints the tables and view.
 
 ```console
 rc usage                 # tokens per harness and model, all turns
+rc usage --group-by day --since 2026-11-01  # daily totals across time
 rc usage --since 2026-11-01 --json
+rc usage --limits        # live subscription plan windows and pace forecasts
 rc usage --pull-requests  # merged share, CI failures, cost and tokens per merged PR
 rc usage --pull-requests --prices prices.toml  # plus a labelled cost estimate
 rc data query "SELECT * FROM daily_usage ORDER BY day DESC LIMIT 7"
