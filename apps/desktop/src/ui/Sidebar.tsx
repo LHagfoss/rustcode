@@ -1198,7 +1198,7 @@ export function Sidebar() {
                 projectDrag.start(e);
               }}
               aria-label="Thread list"
-              className="relative min-h-0 flex-1 overflow-y-auto px-3 pb-2 [contain:layout_style]"
+              className="scroll-stable relative min-h-0 flex-1 px-3 pb-2 [contain:layout_style]"
               style={{ maskImage: fade, WebkitMaskImage: fade }}
             >
               <div className="relative flex min-h-full flex-col">

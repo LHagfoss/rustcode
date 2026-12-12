@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { SessionSummary } from "../acp/types";
-import { SEARCH_LIMIT, searchSessions } from "./sidebarSearch";
+import { contentHitsFor, NO_HITS, SEARCH_LIMIT, searchSessions } from "./sidebarSearch";
 
 const session = (id: string, title: string, rest: Partial<SessionSummary> = {}) =>
   ({ id, title, cwd: "/code/rustcode", updatedAt: 0, ...rest }) as SessionSummary;
@@ -18,6 +18,10 @@ describe("the sidebar's search", () => {
     expect(searchSessions(sessions, "  ")).toEqual([]);
   });
 
+  test("a match on no thread lists nothing", () => {
+    expect(searchSessions(sessions, "nothing here")).toEqual([]);
+  });
+
   test("every word must be in the title or the project, newest first", () => {
     expect(ids(searchSessions(sessions, "composer"))).toEqual(["b", "a"]);
     expect(ids(searchSessions(sessions, "RUSTCODE composer"))).toEqual(["a"]);
@@ -27,8 +31,41 @@ describe("the sidebar's search", () => {
     expect(ids(searchSessions(sessions, "composer", new Set(["c", "a"])))).toEqual(["b", "a", "c"]);
   });
 
-  test("a long list is cut", () => {
-    const many = Array.from({ length: SEARCH_LIMIT + 5 }, (_, i) => session(`t${i}`, "same"));
-    expect(searchSessions(many, "same")).toHaveLength(SEARCH_LIMIT);
+  test("a broad query stops at the limit, newest first", () => {
+    const many = Array.from({ length: 500 }, (_, i) =>
+      session(`t${i}`, `Project thread ${i}`, { updatedAt: i }),
+    );
+    const found = searchSessions(many, "project");
+    expect(found).toHaveLength(SEARCH_LIMIT);
+    expect(ids(found)[0]).toBe("t499");
+    expect(ids(found).at(-1)).toBe("t450");
+  });
+
+  test("a thread both named and said is listed once, among the named", () => {
+    expect(ids(searchSessions(sessions, "composer", new Set(["a", "c"])))).toEqual(["b", "a", "c"]);
+  });
+});
+
+describe("the content hits a search shows", () => {
+  const hits = new Set(["a", "c"]);
+
+  test("are used for the words the engine answered", () => {
+    expect(contentHitsFor({ query: "composer", ids: hits }, "composer")).toBe(hits);
+  });
+
+  test("are dropped once the words move on", () => {
+    expect(contentHitsFor({ query: "composer", ids: hits }, "compose")).toBe(NO_HITS);
+    expect(contentHitsFor({ query: "composer", ids: hits }, "composer polish")).toBe(NO_HITS);
+  });
+
+  test("are never shown before an answer arrives", () => {
+    expect(contentHitsFor({ query: "", ids: NO_HITS }, "composer")).toBe(NO_HITS);
+  });
+
+  test("a slow answer to abandoned words cannot widen the list", () => {
+    const sessions = [session("a", "Fix the composer"), session("b", "Run the tests")];
+    const stale = { query: "tests", ids: new Set(["b"]) };
+    expect(ids(searchSessions(sessions, "composer", contentHitsFor(stale, "composer")))).toEqual(["a"]);
+    expect(ids(searchSessions(sessions, "tests", contentHitsFor(stale, "tests")))).toEqual(["b"]);
   });
 });
