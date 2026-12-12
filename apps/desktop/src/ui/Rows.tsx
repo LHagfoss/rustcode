@@ -99,6 +99,7 @@ import {
 import { LinkStateIcon } from "./Links";
 import { COMMAND_MARK, CopyButton, Markdown } from "./Markdown";
 import { McpAppSlot } from "./McpAppView";
+import { McpServerMark, McpServerName } from "./McpServerMark";
 import { ImageUnavailable, MessageGallery, useStoredImages } from "./MessageGallery";
 import { NoticeShell } from "./NoticeShell";
 import { PasteChip } from "./PasteChip";
@@ -747,15 +748,22 @@ export const ToolRow = memo(function ToolRow({
         >
           <span className="flex w-6 shrink-0 justify-center">
             {running ? (
-              <Icon size={16} className="rc-icon-pulse text-fg-muted" />
+              row.server && !targets[0] ? (
+                <McpServerMark server={row.server} className="rc-icon-pulse" />
+              ) : (
+                <Icon size={16} className="rc-icon-pulse text-fg-muted" />
+              )
             ) : failed && exitCode === undefined ? (
               <CircleX size={16} className="text-danger" />
             ) : targets[0] ? (
               <ThreadTargetMark target={targets[0]} />
+            ) : row.server ? (
+              <McpServerMark server={row.server} />
             ) : (
               <Icon size={16} className="text-fg-muted" />
             )}
           </span>
+          {row.server && <McpServerName server={row.server} />}
           <span
             className={cx(
               "min-w-0 truncate text-body text-fg-muted group-hover:text-fg",

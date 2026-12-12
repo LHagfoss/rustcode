@@ -1241,6 +1241,7 @@ export const Composer = memo(function Composer({
               {thread && <ThreadPermissionChip threadId={thread.id} compact={compact} />}
               {!offline && <DictationButton dictation={dictation} />}
               <ComposerPrimaryActions
+                threadId={thread?.id}
                 action={primaryAction({ editingQueued: !!queuedEdit, running, stopping, canSend })}
                 sendLabel={sendTip(declines)}
                 sendDisabled={!canSend || offline || status !== "ready" || (!thread && !projectCwd)}
