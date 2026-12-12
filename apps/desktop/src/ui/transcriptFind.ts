@@ -26,6 +26,52 @@ export function searchable(item: TranscriptItem): string {
   }
 }
 
+/** UTF-16 offset range `[start, end)` in an original text node. */
+export interface TextMatchRange {
+  start: number;
+  end: number;
+}
+
+/**
+ * Finds case-insensitive matches of `query` in `raw`, mapping folded `.toLowerCase()` offsets back
+ * to original UTF-16 indices so expanding characters like `İ` (`i\u0307`) never shift or overrun
+ * `Range.setStart`/`setEnd`.
+ */
+export function findTextMatches(raw: string, query: string): TextMatchRange[] {
+  const needle = query.toLowerCase();
+  if (!raw || !needle) return [];
+  const quick = raw.toLowerCase();
+  if (!quick.includes(needle)) return [];
+
+  const starts: number[] = [];
+  const ends: number[] = [];
+  let folded = "";
+  for (let i = 0; i < raw.length; ) {
+    const cp = raw.codePointAt(i)!;
+    const step = cp > 0xffff ? 2 : 1;
+    const lower = raw.slice(i, i + step).toLowerCase();
+    for (let k = 0; k < lower.length; k++) {
+      starts.push(i);
+      ends.push(i + step);
+    }
+    folded += lower;
+    i += step;
+  }
+
+  const out: TextMatchRange[] = [];
+  let at = folded.indexOf(needle);
+  while (at >= 0) {
+    const endIdx = at + needle.length - 1;
+    const start = starts[at];
+    const end = ends[endIdx];
+    if (start !== undefined && end !== undefined && start <= end && end <= raw.length) {
+      out.push({ start, end });
+    }
+    at = folded.indexOf(needle, at + needle.length);
+  }
+  return out;
+}
+
 /** Marks every visible occurrence of `query` with the CSS highlight `rc-find` (current one: `rc-find-current`). */
 export function paintMatches(root: HTMLElement | null, query: string, current: HTMLElement | null) {
   const highlights = (globalThis.CSS as unknown as { highlights?: Map<string, unknown> })?.highlights;
@@ -36,17 +82,14 @@ export function paintMatches(root: HTMLElement | null, query: string, current: H
   if (!root || !query) return;
   const all: Range[] = [];
   const mine: Range[] = [];
-  const needle = query.toLowerCase();
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const text = node.nodeValue?.toLowerCase() ?? "";
-    let at = text.indexOf(needle);
-    while (at >= 0) {
+    const raw = node.nodeValue ?? "";
+    for (const match of findTextMatches(raw, query)) {
       const range = document.createRange();
-      range.setStart(node, at);
-      range.setEnd(node, at + needle.length);
+      range.setStart(node, match.start);
+      range.setEnd(node, match.end);
       (current?.contains(node) ? mine : all).push(range);
-      at = text.indexOf(needle, at + needle.length);
     }
   }
   highlights.set("rc-find", new HighlightCtor(...all));

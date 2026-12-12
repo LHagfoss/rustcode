@@ -928,11 +928,37 @@ export function Transcript({
     updateStuck();
   };
 
+  const jumpTicket = useRef(0);
+  const jumpFrame = useRef<number | null>(null);
+  const cancelJump = useCallback(() => {
+    jumpTicket.current += 1;
+    if (jumpFrame.current !== null) {
+      cancelAnimationFrame(jumpFrame.current);
+      jumpFrame.current = null;
+    }
+  }, []);
+
+  useEffect(() => cancelJump, [cancelJump]);
+
   const jumpToTurn = useCallback(
     (row: number) => {
+      const ticket = ++jumpTicket.current;
+      if (jumpFrame.current !== null) {
+        cancelAnimationFrame(jumpFrame.current);
+        jumpFrame.current = null;
+      }
       pinned.current = false;
       setShowLatest(true);
       virtualizer.scrollToIndex(row, { align: "start" });
+      let remaining = 2;
+      const settle = () => {
+        jumpFrame.current = null;
+        if (jumpTicket.current !== ticket) return;
+        virtualizer.scrollToIndex(row, { align: "start" });
+        remaining -= 1;
+        if (remaining > 0) jumpFrame.current = requestAnimationFrame(settle);
+      };
+      jumpFrame.current = requestAnimationFrame(settle);
     },
     [virtualizer, setShowLatest],
   );
@@ -979,6 +1005,7 @@ export function Transcript({
   }, [thread.permissions, running, showLatest, visible, wait]);
 
   const onWheel = (e: React.WheelEvent) => {
+    cancelJump();
     // Scrolling up during a stream unpins at once, before the next chunk pulls the view down.
     if (e.deltaY < 0) pinned.current = false;
   };
@@ -1123,6 +1150,8 @@ export function Transcript({
         ref={attachScroll}
         onScroll={onScroll}
         onWheel={onWheel}
+        onPointerDown={cancelJump}
+        onTouchStart={cancelJump}
         className="rc-lane-pad h-full overflow-y-auto overscroll-contain [overflow-anchor:none] [scrollbar-gutter:stable_both-edges]"
         role="log"
         data-focus-area="main"

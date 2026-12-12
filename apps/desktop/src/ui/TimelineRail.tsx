@@ -37,6 +37,52 @@ export interface RailNode {
   checkpoint: Checkpoint;
 }
 
+/** Maximum rendered ticks so long threads never crush or overlap. */
+export const MAX_TICKS = 24;
+
+/** A rendered tick on the rail, covering a contiguous range of turns. */
+export interface RailTick {
+  index: number;
+  start: number;
+  end: number;
+  position: number;
+}
+
+/** Caps rendered ticks to at most `max` evenly distributed representative markers. */
+export function sampleTicks(count: number, max = MAX_TICKS): RailTick[] {
+  if (count <= 0) return [];
+  if (count === 1) return [{ index: 0, start: 0, end: 0, position: 0 }];
+  if (count <= max) {
+    return Array.from({ length: count }, (_, index) => ({
+      index,
+      start: index,
+      end: index,
+      position: (index / (count - 1)) * 100,
+    }));
+  }
+  const slots = Math.max(2, max);
+  const indices = Array.from({ length: slots }, (_, slot) => Math.round((slot / (slots - 1)) * (count - 1)));
+  return indices.map((index, slot) => {
+    const start = slot === 0 ? 0 : Math.floor((indices[slot - 1]! + index) / 2) + 1;
+    const end = slot === slots - 1 ? count - 1 : Math.floor((index + indices[slot + 1]!) / 2);
+    return {
+      index,
+      start,
+      end,
+      position: (slot / (slots - 1)) * 100,
+    };
+  });
+}
+
+/** The sampled tick slot representing `turnIndex`. */
+export function nearestTickSlot(ticks: RailTick[], turnIndex: number): number {
+  if (ticks.length === 0) return 0;
+  for (let i = 0; i < ticks.length; i++) {
+    if (turnIndex >= ticks[i]!.start && turnIndex <= ticks[i]!.end) return i;
+  }
+  return turnIndex <= ticks[0]!.index ? 0 : ticks.length - 1;
+}
+
 /** Between strips, while they fit. */
 const STEP = 8;
 /** Kept free above and below the strip for the chevrons. */
@@ -199,6 +245,7 @@ export const TimelineRail = memo(function TimelineRail({
 }) {
   const [active, setActive] = useState<number | null>(null);
   const strip = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const closing = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The pointer is on the card: the turn it shows holds still and the strip behind it ignores the pointer.
   const inCard = useRef(false);
@@ -224,6 +271,11 @@ export const TimelineRail = memo(function TimelineRail({
     quietFocus.current = document.activeElement !== element;
     element.focus();
   };
+  useEffect(() => {
+    if (active === null || inCard.current) return;
+    const row = listRef.current?.querySelector<HTMLElement>(`[data-outline-index="${active}"]`);
+    row?.scrollIntoView({ block: "nearest" });
+  }, [active]);
   // A card that is closing when the rail goes does not come back.
   useEffect(
     () => () => {
@@ -234,24 +286,21 @@ export const TimelineRail = memo(function TimelineRail({
   if (turns.length < 2 || visible <= 0 || hit <= 0) return null;
   const count = turns.length;
   const height = railHeight(count, visible);
+  const ticks = sampleTicks(count);
   const shown = active !== null && active < count ? active : null;
+  const shownSlot = shown === null ? null : nearestTickSlot(ticks, shown);
   const hovered = shown === null ? null : turns[shown]!;
-  const reply = hovered && replyOf(hovered.row);
   const nodeAt = (index: number) => nodes.find((node) => node.at === index);
   const head = nodes.at(-1);
-  const hoveredNode = shown === null ? undefined : nodeAt(shown);
   const box = cardBox(hit);
-  const rewind = rewindOffer(hoveredNode?.checkpoint, onRewind !== undefined, {
-    busy,
-    keep: keepsAttempts,
-  });
-  const goRewind = () => {
-    if (!hoveredNode || !onRewind) return;
+  const popoverMaxHeight = Math.max(180, Math.min(380, visible - 24));
+  const goRewind = (node: RailNode | undefined) => {
+    if (!node || !onRewind) return;
     inCard.current = false;
     setActive(null);
     // The button goes with the card, so the focus lands back on the strip, where the keyboard was.
     focusStrip();
-    onRewind(hoveredNode.checkpoint);
+    onRewind(node.checkpoint);
   };
   // The turn Enter goes to, so the label says what pressing it does, checkpoint and all.
   const target = shown ?? current;
@@ -260,7 +309,6 @@ export const TimelineRail = memo(function TimelineRail({
   const ariaLabel = targetTurn
     ? railLabel(targetTurn.title, targetNode?.checkpoint.turn, head?.at === target)
     : "Jump to message";
-  const percent = (index: number) => (index / (count - 1)) * 100;
   const indexAt = (e: MouseEvent) => {
     const rect = strip.current!.getBoundingClientRect();
     return railIndexAt(e.clientY - rect.top, rect.height, count);
@@ -325,6 +373,14 @@ export const TimelineRail = memo(function TimelineRail({
             if (turn) onJump(turn.row);
             e.currentTarget.blur();
           }}
+          onWheel={(e) => {
+            if (e.deltaY === 0) return;
+            e.preventDefault();
+            e.stopPropagation();
+            keepOpen();
+            const delta = e.deltaY > 0 ? 1 : -1;
+            setActive((a) => Math.max(0, Math.min(count - 1, (a ?? current) + delta)));
+          }}
           onKeyDown={(e) => {
             const move = { ArrowDown: 1, ArrowUp: -1 }[e.key];
             if (move) {
@@ -339,20 +395,21 @@ export const TimelineRail = memo(function TimelineRail({
             }
           }}
         >
-          {turns.map((turn, index) => {
-            const inView = index >= current && index <= last;
+          {ticks.map((tick, slot) => {
+            const inView = tick.start <= last && tick.end >= current;
+            const isShown = slot === shownSlot;
             return (
               <span
-                key={turn.row}
+                key={tick.index}
                 aria-hidden
                 data-in-view={inView}
                 className={cx(
                   "-translate-y-1/2 pointer-events-none absolute left-0 h-0.5 w-6 origin-left rounded-full transition-[transform,background-color] duration-150",
-                  inView ? "bg-fg/60" : index === shown ? "bg-fg/50" : "bg-fg/25",
+                  inView ? "bg-fg/60" : isShown ? "bg-fg/50" : "bg-fg/25",
                 )}
                 style={{
-                  top: `${percent(index)}%`,
-                  transform: `translateY(-50%) scaleX(${railScale(shown === null ? null : Math.abs(index - shown))})`,
+                  top: `${tick.position}%`,
+                  transform: `translateY(-50%) scaleX(${railScale(shownSlot === null ? null : Math.abs(slot - shownSlot))})`,
                 }}
               />
             );
@@ -360,12 +417,15 @@ export const TimelineRail = memo(function TimelineRail({
         </button>
         {hovered && (
           <div
-            className="elevated pointer-events-auto absolute z-20 block p-3 text-left"
+            role="region"
+            aria-label="Thread outline"
+            className="elevated pointer-events-auto absolute z-20 flex flex-col overflow-hidden text-left"
             style={{
               left: box.left,
               width: box.width,
-              top: `${percent(shown!)}%`,
-              transform: `translateY(${shown === 0 ? "0%" : shown === count - 1 ? "-100%" : "-50%"})`,
+              top: "50%",
+              transform: "translateY(-50%)",
+              maxHeight: popoverMaxHeight,
             }}
             onMouseEnter={() => {
               // Pointing here freezes the turn: the card cannot chase the pointer it is under.
@@ -376,46 +436,102 @@ export const TimelineRail = memo(function TimelineRail({
               inCard.current = false;
               closeSoon();
             }}
-            onClick={() => onJump(hovered.row)}
           >
-            <span aria-hidden className="block truncate font-medium text-callout leading-5">
-              {hovered.title}
-            </span>
-            {hoveredNode && (
-              <span aria-hidden className="mt-1 block text-caption text-fg-faint tabular">
-                Checkpoint · turn {hoveredNode.checkpoint.turn}
-                {head?.at === shown ? " · current" : ""}
+            <div className="flex shrink-0 items-center justify-between border-b border-border px-3 py-2 text-caption">
+              <span className="font-medium text-fg">Outline</span>
+              <span className="text-fg-faint tabular">
+                {shown! + 1} / {count}
               </span>
-            )}
-            {reply && (
-              <span aria-hidden className="mt-1 line-clamp-3 text-callout text-fg-muted leading-5">
-                {reply}
-              </span>
-            )}
-            {rewind && (
-              // A disabled button takes no pointer, so its tip hangs on the span around it.
-              <Tooltip label={rewind.note}>
-                {rewind.disabled ? (
-                  <span className="mt-2 inline-flex">
-                    <Pill size="sm" disabled aria-label={`Rewind to before turn ${rewind.turn}`}>
-                      <History size={12} /> Rewind here
-                    </Pill>
-                  </span>
-                ) : (
-                  <Pill
-                    size="sm"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      goRewind();
-                    }}
-                    aria-label={`Rewind to before turn ${rewind.turn}`}
-                    className="mt-2"
-                  >
-                    <History size={12} /> Rewind here
-                  </Pill>
-                )}
-              </Tooltip>
-            )}
+            </div>
+            <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
+              {turns.map((turn, index) => {
+                const isActive = index === shown;
+                const inView = index >= current && index <= last;
+                const node = nodeAt(index);
+                const isHead = head?.at === index;
+                const rowReply = isActive ? replyOf(turn.row) : undefined;
+                const rowRewind = isActive
+                  ? rewindOffer(node?.checkpoint, onRewind !== undefined, {
+                      busy,
+                      keep: keepsAttempts,
+                    })
+                  : undefined;
+                return (
+                  <div key={turn.row} data-outline-index={index} className="flex flex-col">
+                    <button
+                      type="button"
+                      aria-current={inView ? "location" : undefined}
+                      onMouseEnter={() => setActive(index)}
+                      onClick={() => {
+                        inCard.current = false;
+                        setActive(null);
+                        onJump(turn.row);
+                      }}
+                      className={cx(
+                        "flex w-full cursor-pointer items-start gap-2 rounded-row px-2 py-1.5 text-left outline-none hover:bg-fill",
+                        isActive && "bg-fill",
+                      )}
+                    >
+                      <span className="mt-0.5 w-5 shrink-0 text-right text-caption text-fg-faint tabular">
+                        {index + 1}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1.5">
+                          <span
+                            className={cx(
+                              "min-w-0 flex-1 truncate text-callout leading-5",
+                              isActive ? "font-medium text-fg" : "text-fg-muted",
+                            )}
+                          >
+                            {turn.title}
+                          </span>
+                          {inView && (
+                            <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-accent" />
+                          )}
+                        </span>
+                        {node && (
+                          <span className="mt-0.5 inline-flex items-center gap-1 text-caption text-fg-faint tabular">
+                            <History size={12} />
+                            Checkpoint · turn {node.checkpoint.turn}
+                            {isHead ? " · current" : ""}
+                          </span>
+                        )}
+                        {rowReply && (
+                          <span className="mt-1 line-clamp-2 block text-caption text-fg-muted leading-4">
+                            {rowReply}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                    {rowRewind && (
+                      <div className="pb-1.5 pl-9">
+                        {/* A disabled button takes no pointer, so its tip hangs on the span around it. */}
+                        <Tooltip label={rowRewind.note}>
+                          {rowRewind.disabled ? (
+                            <span className="inline-flex">
+                              <Pill size="sm" disabled aria-label={`Rewind to before turn ${rowRewind.turn}`}>
+                                <History size={12} /> Rewind here
+                              </Pill>
+                            </span>
+                          ) : (
+                            <Pill
+                              size="sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                goRewind(node);
+                              }}
+                              aria-label={`Rewind to before turn ${rowRewind.turn}`}
+                            >
+                              <History size={12} /> Rewind here
+                            </Pill>
+                          )}
+                        </Tooltip>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
         <span className="-translate-x-1/2 absolute top-full left-1 mt-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/rail:opacity-100">
