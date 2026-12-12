@@ -141,7 +141,7 @@ export function Group({
   ) : null;
   return (
     <section
-      className="mb-8 scroll-mt-5"
+      className="mb-6 scroll-mt-5"
       data-setting={setting ?? (typeof title === "string" ? title : undefined)}
       aria-disabled={disabled || undefined}
     >
@@ -194,7 +194,9 @@ export function Group({
         >
           {children}
         </fieldset>
-        {footer && <div className="mt-2 max-w-[70ch] px-4 text-caption text-fg-muted">{footer}</div>}
+        {footer && (
+          <div className="mt-2 max-w-[78ch] px-4 text-sub leading-normal text-fg-muted">{footer}</div>
+        )}
       </Fold>
     </section>
   );
@@ -453,7 +455,7 @@ export function Row({
         {hint && <HintTip label={typeof title === "string" ? title : "this setting"}>{hint}</HintTip>}
       </div>
       {subtitle && (
-        <div className="max-w-[70ch] pt-1 text-callout text-fg-muted leading-normal">{subtitle}</div>
+        <div className="max-w-[70ch] pt-0.5 text-sub text-fg-muted leading-normal">{subtitle}</div>
       )}
       {status && <div className="pt-1 text-caption text-fg-muted">{status}</div>}
     </>
@@ -467,7 +469,7 @@ export function Row({
       <div
         className={cx(
           "flex min-h-12 flex-col gap-3",
-          !stacked && "@min-[34rem]:flex-row @min-[34rem]:items-center @min-[34rem]:gap-6",
+          !stacked && "@min-[32rem]:flex-row @min-[32rem]:items-center @min-[32rem]:gap-6",
           rowInset,
         )}
       >
@@ -475,7 +477,7 @@ export function Row({
           className={cx(
             "min-w-0 flex-1",
             badge && stacked ? "pr-24" : undefined,
-            reset && (stacked ? "pr-7" : "@max-[34rem]:pr-7"),
+            reset && (stacked ? "pr-7" : "@max-[32rem]:pr-7"),
           )}
         >
           {toggle ? (
@@ -504,7 +506,7 @@ export function Row({
                 className={
                   stacked
                     ? "absolute top-2 right-2"
-                    : "@max-[34rem]:absolute @max-[34rem]:top-2 @max-[34rem]:right-2"
+                    : "@max-[32rem]:absolute @max-[32rem]:top-2 @max-[32rem]:right-2"
                 }
               />
             )}
@@ -598,7 +600,7 @@ export function Select({
         aria-label={label}
         className={cx(
           fieldSurface,
-          "inline-flex max-w-[260px] min-w-0 items-center justify-between gap-2 rounded-full font-medium disabled:opacity-40",
+          "inline-flex max-w-[min(100%,260px)] min-w-0 items-center justify-between gap-2 rounded-full font-medium disabled:opacity-40",
           className,
         )}
       >
@@ -665,7 +667,7 @@ export function Chip({
     <Tooltip label={title}>
       <span
         className={cx(
-          "inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 font-medium text-caption",
+          "inline-flex h-5 shrink-0 items-center gap-1 rounded-md px-2 font-medium text-caption",
           tone === "ok"
             ? "bg-success/12 text-success"
             : tone === "warn"

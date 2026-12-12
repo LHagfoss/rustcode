@@ -169,20 +169,20 @@ export function SettingsSubpages({
                   {Icon && (
                     <span
                       aria-hidden
-                      className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-fg-muted group-hover/sub:text-fg"
+                      className="flex size-5 shrink-0 items-center justify-center text-fg-muted group-hover/sub:text-fg"
                     >
                       <Icon size={16} strokeWidth={1.75} />
                     </span>
                   )}
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium text-body text-fg">{page.title}</span>
-                    <span className="mt-0.5 block text-callout text-fg-muted leading-normal">
+                    <span className="mt-0.5 block text-sub text-fg-muted leading-normal">
                       {page.description}
                     </span>
                   </span>
                   {page.badge}
                   {page.summary !== undefined && page.summary !== null && page.summary !== "" && (
-                    <span className="max-w-44 shrink-0 truncate text-callout text-fg-muted">
+                    <span className="max-w-[32%] shrink-0 truncate text-sub text-fg-muted">
                       {page.summary}
                     </span>
                   )}

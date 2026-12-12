@@ -33,7 +33,7 @@ export function SettingsSectionList({
   return (
     <div className="relative flex flex-col gap-3">
       <GlideHighlight
-        radius="rounded-lg"
+        radius="rounded-md"
         hoverFill="bg-fill-subtle"
         currentFill="bg-fill"
         currentTestId="settings-nav-highlight"
@@ -41,7 +41,7 @@ export function SettingsSectionList({
       {groups.map((group, index) => (
         <div
           key={group.heading ?? group.pages[0]?.id}
-          className={cx("flex flex-col gap-0.5", index > 0 && "rule-t pt-3 [--rc-rule-inset:0.5rem]")}
+          className={cx("flex flex-col gap-0.5", index > 0 && "pt-1")}
         >
           {group.heading && (
             <div className="px-2 pb-1 font-medium text-caption text-fg-faint">{group.heading}</div>
@@ -59,20 +59,18 @@ export function SettingsSectionList({
                   aria-description={attention[s.id]}
                   onClick={() => onOpen(s.id)}
                   className={cx(
-                    "group/nav relative flex h-9 items-center gap-2 rounded-lg px-2 text-left text-callout",
+                    "group/nav relative flex h-8 items-center gap-2 rounded-md px-2 text-left text-callout",
                     current ? "font-medium text-fg" : "text-fg-muted hover:text-fg",
                   )}
                 >
                   <span
                     aria-hidden
                     className={cx(
-                      "relative z-10 flex size-6 shrink-0 items-center justify-center rounded-md",
-                      current
-                        ? "bg-fill-strong text-fg"
-                        : "bg-fill-subtle text-fg-muted group-hover/nav:bg-fill group-hover/nav:text-fg",
+                      "relative z-10 flex size-5 shrink-0 items-center justify-center",
+                      current ? "text-fg" : "text-fg-muted group-hover/nav:text-fg",
                     )}
                   >
-                    <s.icon size={14} strokeWidth={1.8} />
+                    <s.icon size={16} strokeWidth={1.8} />
                   </span>
                   <span className="relative z-10 min-w-0 flex-1 truncate">{s.label}</span>
                   {attention[s.id] && (
