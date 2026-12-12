@@ -41,6 +41,7 @@ import {
   createSession,
   DEFAULT_PANEL,
   editMessage,
+  enterPanelSheet,
   fetchHarnessModels,
   flushDrafts,
   handleInbound,
@@ -1908,6 +1909,17 @@ describe("engine controller with the mock engine", () => {
     peekThread(a!.id);
     startNewThread();
     expect(useApp.getState().peekId).toBeNull();
+    expect(useApp.getState().panel).toBeNull();
+  });
+
+  test("entering sheet width folds an open overlay until the panel toggle opens it again", () => {
+    useApp.setState({ panel: "details", detailsDocked: false, infoFits: false, infoOverlay: true });
+    enterPanelSheet();
+    expect(infoCollapsed(useApp.getState(), true)).toBe(true);
+    toggleRightPanel();
+    expect(useApp.getState().panel).toBe("details");
+    expect(infoCollapsed(useApp.getState(), true)).toBe(false);
+    toggleRightPanel();
     expect(useApp.getState().panel).toBeNull();
   });
 
