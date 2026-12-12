@@ -12,6 +12,10 @@ describe("findTextMatches", () => {
     expect(hits.map((h) => raw.slice(h.start, h.end))).toEqual(["Hello", "hello"]);
   });
 
+  test("matches final sigma after an expanding lowercase character", () => {
+    expect(findTextMatches("İ ΟΣ ΟΣΑ", "ος")).toEqual([{ start: 2, end: 4 }]);
+  });
+
   test("maps expanding Unicode case-fold offsets (İ -> i\\u0307) back to original UTF-16 indices", () => {
     const raw = "İstanbul";
     expect(raw.length).toBe(8);

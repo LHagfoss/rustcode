@@ -122,6 +122,7 @@ const LEADING_ACTIONS = 3;
 
 export function baseActions(): PaletteAction[] {
   const s = useApp.getState();
+  const models = modelSublistItems();
   const harnesses = (s.harnesses?.harnesses ?? []).filter((h) => h.enabled);
   return [
     { id: "copy-prompt-link", label: "Copy prompt link", icon: MessageSquare, run: copyPromptLink },
@@ -365,11 +366,11 @@ export function baseActions(): PaletteAction[] {
     {
       id: "switch-model",
       label: "Switch model…",
-      detail: modelSublistItems().harnessName,
+      detail: models.harnessName,
       icon: Cpu,
       words: "model llm ai harness claude codex gpt gemini",
       submenu: "models",
-      disabled: modelSublistItems().items.length ? undefined : "No models available",
+      disabled: models.items.length ? undefined : (models.disabled ?? "No models available"),
       run: () => {},
     },
     {
