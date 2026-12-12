@@ -306,6 +306,14 @@ export function panelHeight(groups: { models: unknown[] }[]): number {
   return Math.max(LIST_CHROME_PX + rows * ROW_PX, RAIL_CHROME_PX + groups.length * RAIL_ITEM_PX, COLUMN_PX);
 }
 
+export function pickerPlacement(isNew: boolean, pane: Element | null) {
+  return {
+    side: isNew ? ("bottom" as const) : ("top" as const),
+    collisionBoundary: pane ?? undefined,
+    avoidCollisions: true,
+  };
+}
+
 export function pillLabel(model?: string | null): string {
   if (!model || model === "default") return "Model";
   return bareModelId(model);
@@ -428,6 +436,7 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
   useEffect(() => {
     if (host) void loadMachineHarnesses(host, { report: false });
   }, [host]);
+  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const [open, setOpenState] = useState(false);
   // Bumped by a model pick so the column re-reads its focus request (a ref alone renders nothing).
   const [columnAsk, setColumnAsk] = useState(0);
@@ -690,6 +699,7 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
     (!effortReason && efforts.length > 0) || Boolean(effortReason) || Boolean(fast) || allAccounts.length > 0;
   return (
     <CardPopover
+      {...pickerPlacement(isNew, trigger?.closest("main") ?? null)}
       open={open}
       onOpenChange={setOpen}
       role="dialog"
@@ -703,10 +713,11 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
       // the lists scroll. Its own ceiling is the full card, note included: the list gives the note
       // its room (`cardMax`), so the two together never pass it.
       className="flex flex-col overflow-clip! p-0!"
-      style={{ maxHeight: CARD_MAX }}
+      style={{ maxHeight: CARD_MAX, maxWidth: "var(--radix-popper-available-width)" }}
       trigger={
         <button
           type="button"
+          ref={setTrigger}
           aria-label="Model"
           onPointerEnter={() => void loadModelPickerBody()}
           onFocus={() => void loadModelPickerBody()}
