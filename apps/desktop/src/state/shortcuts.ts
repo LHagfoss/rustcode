@@ -24,6 +24,7 @@ import {
   toggleSidebar,
   useApp,
 } from "./store";
+import { navigateThreadHistory } from "./threadHistory";
 import { HOME_FOLDER, startNewThreadFromContext } from "./threadOpen";
 import { leaveSettledThreads, statusOf } from "./threadStatus";
 
@@ -58,6 +59,10 @@ export function runShortcut(command: string): boolean {
     case "stop-turn":
       void cancel();
       return true;
+    case "navigate-back":
+      return navigateThreadHistory(-1);
+    case "navigate-forward":
+      return navigateThreadHistory(1);
     case "command-palette":
       setSwitcher(!s.switcherOpen);
       return true;

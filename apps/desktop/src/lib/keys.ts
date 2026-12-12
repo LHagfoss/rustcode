@@ -64,6 +64,20 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   },
   { id: "stop-turn", label: "Stop the turn", binding: "mod+.", group: "Threads", remappable: true },
   {
+    id: "navigate-back",
+    label: "Previous visited thread",
+    binding: "mod+[",
+    group: "Threads",
+    remappable: true,
+  },
+  {
+    id: "navigate-forward",
+    label: "Next visited thread",
+    binding: "mod+]",
+    group: "Threads",
+    remappable: true,
+  },
+  {
     id: "pin-thread",
     label: "Pin or unpin the highlighted thread",
     binding: "p",

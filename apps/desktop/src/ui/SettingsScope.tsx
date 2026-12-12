@@ -70,7 +70,10 @@ export function SettingsScopePill({ machineOnly = false }: { machineOnly?: boole
           }
         >
           <DropdownMenu.Trigger asChild>
-            <Pill className="max-w-56" aria-label={machineOnly ? `Showing ${label}` : `Applying to ${label}`}>
+            <Pill
+              className="min-w-0 max-w-80"
+              aria-label={machineOnly ? `Showing ${label}` : `Applying to ${label}`}
+            >
               {shown && !shown.online && <span aria-hidden className="size-1.5 rounded-full bg-warning" />}
               <span className="min-w-0 truncate">{label}</span>
               <ChevronDown size={12} />

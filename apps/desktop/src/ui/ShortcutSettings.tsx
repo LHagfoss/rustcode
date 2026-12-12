@@ -194,8 +194,8 @@ function ShortcutRow({
         }
         onClick={onToggle}
         className={cx(
-          "flex h-7 min-w-16 items-center justify-center gap-1.5 rounded-full px-3",
-          recording ? "bg-accent/16 text-fg" : "bg-fill text-fg hover:bg-fill-strong",
+          "flex h-7 min-w-16 items-center justify-center gap-1.5 rounded-full px-2",
+          recording ? "bg-accent/16 text-fg" : "bg-fill-subtle text-fg hover:bg-fill",
         )}
       >
         {recording ? (

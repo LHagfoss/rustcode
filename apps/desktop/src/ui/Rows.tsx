@@ -272,7 +272,7 @@ export const UserRow = memo(function UserRow({
         )}
       </div>
       <div className="rc-meta-reveal mt-0.5 flex h-7 max-w-full min-w-0 select-none items-center gap-1 whitespace-nowrap text-sub text-fg-muted tabular">
-        <div className="pointer-events-none order-last inline-flex shrink-0 gap-0.5 opacity-0 transition-opacity focus-within:pointer-events-auto focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
+        <div className="pointer-events-none inline-flex shrink-0 gap-0.5 opacity-0 transition-opacity focus-within:pointer-events-auto focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
           <CopyButton text={item.text} iconOnly size="md" label="Copy message" />
           {threadId && (
             <>

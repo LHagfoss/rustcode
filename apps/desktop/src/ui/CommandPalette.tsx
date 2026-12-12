@@ -37,6 +37,7 @@ import {
   useApp,
 } from "../state/store";
 import { isRunning, relativeAge } from "../state/thread";
+import { canNavigateThreadHistory, navigateThreadHistory } from "../state/threadHistory";
 import { createSkillWithAgent, startNewThreadFromContext, triageIssueWithAgent } from "../state/threadOpen";
 import {
   Check,
@@ -64,7 +65,7 @@ import {
   SunMoon,
   Zap,
 } from "./icons";
-import { ArrowLeft, Bug, Columns3, CornerDownLeft, Cpu, Moon, Palette, Sun } from "./iconsExtra";
+import { ArrowLeft, ArrowRight, Bug, Columns3, CornerDownLeft, Cpu, Moon, Palette, Sun } from "./iconsExtra";
 import { LayoutGroup, MotionRoot, SPRING_POINTER, SpringHighlight } from "./motion";
 import {
   beginContentSearch,
@@ -280,6 +281,34 @@ export function baseActions(): PaletteAction[] {
         run: () => setView({ kind: "compare", fanOut: f.id }),
       }),
     ),
+    ...(canNavigateThreadHistory(-1)
+      ? [
+          {
+            id: "navigate-back",
+            label: "Previous visited thread",
+            icon: ArrowLeft,
+            keys: shortcutHint("navigate-back"),
+            words: "back history previous thread",
+            run: () => {
+              navigateThreadHistory(-1);
+            },
+          } satisfies PaletteAction,
+        ]
+      : []),
+    ...(canNavigateThreadHistory(1)
+      ? [
+          {
+            id: "navigate-forward",
+            label: "Next visited thread",
+            icon: ArrowRight,
+            keys: shortcutHint("navigate-forward"),
+            words: "forward history next thread",
+            run: () => {
+              navigateThreadHistory(1);
+            },
+          } satisfies PaletteAction,
+        ]
+      : []),
     {
       id: "details",
       label: "Thread details",

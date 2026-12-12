@@ -107,19 +107,23 @@ export function DiffView({ diff, header = true }: { diff: FileDiff; header?: boo
           <DiffCount {...counts} />
         </div>
       )}
-      <div className="selectable overflow-x-auto rounded-md bg-fill-subtle py-1 font-mono text-caption leading-[16px]">
+      <div
+        data-quote-source=""
+        data-quote-file={diff.path}
+        className="selectable overflow-x-auto rounded-md bg-fill-subtle py-1 font-mono text-caption leading-[16px]"
+      >
         <div className="min-w-fit">
           {lines.slice(0, shown).map((line, i) => (
             <div key={i} className={cx("flex pr-3", line.kind !== "context" && LINE_TINT[line.kind])}>
               <span
-                className="shrink-0 pr-1.5 pl-2 text-right text-fg-muted/60 tabular"
+                className="shrink-0 select-none pr-1.5 pl-2 text-right text-fg-muted/60 tabular"
                 style={{ width: `${width + 2}ch` }}
               >
                 {(line.kind === "removed" ? line.oldNumber : line.newNumber) ?? ""}
               </span>
               <span
                 className={cx(
-                  "w-3 shrink-0",
+                  "w-3 shrink-0 select-none",
                   line.kind === "added" && "text-success",
                   line.kind === "removed" && "text-danger",
                 )}
@@ -179,12 +183,16 @@ export function Patch({
   const index = useMemo(() => new Map(lines.map((line, i) => [line, i])), [lines]);
   const width = String(Math.max(...lines.map((line) => line.new ?? line.old ?? 0), 1)).length;
   const hunkRow = (key: string, text: string) => (
-    <div key={key} className="px-2 py-0.5 text-fg-muted">
+    <div key={key} className="select-none px-2 py-0.5 text-fg-muted">
       {text}
     </div>
   );
   return (
-    <div className="selectable overflow-x-auto rounded-md bg-fill-subtle py-1 font-mono text-caption leading-[18px]">
+    <div
+      data-quote-source=""
+      data-quote-file={path}
+      className="selectable overflow-x-auto rounded-md bg-fill-subtle py-1 font-mono text-caption leading-[18px]"
+    >
       <div className="min-w-fit">
         {mode === "unified"
           ? lines.map((line, i) =>
@@ -193,20 +201,20 @@ export function Patch({
               ) : (
                 <div key={i} className={cx("flex pl-2 pr-3", patchTint(line.kind))}>
                   <span
-                    className="shrink-0 pr-1.5 text-right text-fg-muted/60 tabular"
+                    className="shrink-0 select-none pr-1.5 text-right text-fg-muted/60 tabular"
                     style={{ width: `${width + 1}ch` }}
                   >
                     {line.old ?? ""}
                   </span>
                   <span
-                    className="shrink-0 pr-1.5 text-right text-fg-muted/60 tabular"
+                    className="shrink-0 select-none pr-1.5 text-right text-fg-muted/60 tabular"
                     style={{ width: `${width + 1}ch` }}
                   >
                     {line.new ?? ""}
                   </span>
                   <span
                     className={cx(
-                      "w-3 shrink-0",
+                      "w-3 shrink-0 select-none",
                       line.kind === "add" && "text-success",
                       line.kind === "del" && "text-danger",
                     )}
@@ -237,7 +245,7 @@ export function Patch({
                         {line && at !== undefined ? (
                           <>
                             <span
-                              className="shrink-0 pr-1.5 text-right text-fg-muted/60 tabular"
+                              className="shrink-0 select-none pr-1.5 text-right text-fg-muted/60 tabular"
                               style={{ width: `${width + 1}ch` }}
                             >
                               {(side === "left" ? line.old : line.new) ?? ""}

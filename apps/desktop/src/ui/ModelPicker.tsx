@@ -39,6 +39,7 @@ import {
   loadMachineHarnesses,
   type NewThreadChoice,
   newThreadChoice,
+  openSettings,
   pickNewThreadAccount,
   pickNewThreadChoice,
   refreshAllHarnessModels,
@@ -750,6 +751,10 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
             focusSearch={focusSearch}
             columnAsk={columnAsk}
             modelReason={modelReason}
+            onAddHarness={() => {
+              setOpen(false);
+              openSettings("agents");
+            }}
           />
         </Suspense>
       )}

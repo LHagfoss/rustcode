@@ -39,6 +39,13 @@ const HARNESS_IMAGES = new Map([
   ["antigravity", "/harnesses/antigravity.svg"],
 ]);
 
+const claudeOrange = "#D97757";
+
+export function harnessMeterColor(id: string, name: string) {
+  const mark = markOf(id, name);
+  return mark === "claude" ? claudeOrange : mark === "openai" ? "var(--rc-success)" : "var(--rc-accent)";
+}
+
 /** Which mark a harness id or name shows. */
 function markOf(
   id: string,
@@ -137,7 +144,7 @@ export function HarnessIcon({
       >
         {mark === "cursor" && <path d={CURSOR} fillRule="evenodd" />}
         {mark === "openai" && <path d={OPENAI} fillRule="evenodd" />}
-        {mark === "claude" && <path d={CLAUDE} fill={mono ? "currentColor" : "#D97757"} />}
+        {mark === "claude" && <path d={CLAUDE} fill={mono ? "currentColor" : claudeOrange} />}
         {mark === "gemini" && <GeminiMark mono={mono} />}
         {mark === "opencode" && (
           <>

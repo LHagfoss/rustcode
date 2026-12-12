@@ -3,6 +3,7 @@
 // (ui/Sidebar.tsx).
 
 import type { SessionSummary } from "../acp/types";
+import { type PendingSetup, setupInProgress } from "./setup";
 
 /** A row the list draws: a top-level thread, or the open delegate's indented row. */
 export interface OrderRow {
@@ -395,6 +396,14 @@ export function hiddenKind(section: SectionId, rows: readonly HiddenRow[]): Hidd
   return undefined;
 }
 
+export function placeSetup(setup: PendingSetup, layout: SidebarLayout): SectionId {
+  return activeSection(layout, setupInProgress(setup));
+}
+
+function activeSection(layout: SidebarLayout, working: boolean): SectionId {
+  return layout === "shelf" && working ? "working" : "threads";
+}
+
 /**
  * The section a thread is drawn under. A settled thread never sits under Pinned, whatever it was
  * pinned as (the pin returns when it is unsettled), and it goes under Settled the moment nothing
@@ -425,7 +434,7 @@ export function placeThread(p: Placement): SectionId {
   // Asleep: nothing it does moves it out of the shelf the user put it in.
   if (p.snoozed) return "snoozed";
   if (p.needs) return "threads";
-  if (p.working || p.waiting) return p.layout === "shelf" ? "working" : "threads";
+  if (p.working || p.waiting) return activeSection(p.layout, true);
   if (p.aged && !busy && !p.waiting && !p.fresh) return "settled";
   return "threads";
 }
