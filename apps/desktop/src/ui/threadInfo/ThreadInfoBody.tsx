@@ -111,7 +111,7 @@ export function ThreadInfoBody({ info }: { info: ThreadInfo }) {
   return (
     <>
       <Header info={info} />
-      <div className="mx-3 flex flex-col gap-0.5 rounded-lg bg-fill-subtle px-2 py-2">
+      <div className="mx-3 flex flex-col gap-0.5 rounded-lg bg-fill-subtle p-1.5">
         {info.account && (
           <Property label="Account">
             <span className="truncate">{info.account}</span>
@@ -176,7 +176,7 @@ function SubScreenLinks({
               <span className="shrink-0 text-caption text-fg-muted tabular">{row.count}</span>
             )}
             <span className="flex min-w-0 flex-1 justify-end text-caption text-fg-muted">{glance(row)}</span>
-            <ChevronRight size={14} className="shrink-0 text-fg-muted" />
+            <ChevronRight size={14} className="shrink-0 text-fg-faint" />
           </button>
         );
       })}

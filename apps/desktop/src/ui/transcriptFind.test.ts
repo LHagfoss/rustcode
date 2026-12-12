@@ -1,0 +1,45 @@
+import { describe, expect, test } from "bun:test";
+import { findTextMatches } from "./transcriptFind";
+
+describe("findTextMatches", () => {
+  test("finds case-insensitive ASCII matches with exact UTF-16 ranges", () => {
+    const raw = "Hello world, hello!";
+    const hits = findTextMatches(raw, "HELLO");
+    expect(hits).toEqual([
+      { start: 0, end: 5 },
+      { start: 13, end: 18 },
+    ]);
+    expect(hits.map((h) => raw.slice(h.start, h.end))).toEqual(["Hello", "hello"]);
+  });
+
+  test("maps expanding Unicode case-fold offsets (İ -> i\\u0307) back to original UTF-16 indices", () => {
+    const raw = "İstanbul";
+    expect(raw.length).toBe(8);
+    expect(raw.toLowerCase().length).toBe(9);
+
+    const endHit = findTextMatches(raw, "bul");
+    expect(endHit).toEqual([{ start: 5, end: 8 }]);
+    expect(raw.slice(endHit[0]!.start, endHit[0]!.end)).toBe("bul");
+
+    const midHit = findTextMatches(raw, "tan");
+    expect(midHit).toEqual([{ start: 2, end: 5 }]);
+    expect(raw.slice(midHit[0]!.start, midHit[0]!.end)).toBe("tan");
+
+    const dottedHit = findTextMatches(raw, "İ");
+    expect(dottedHit).toEqual([{ start: 0, end: 1 }]);
+    expect(raw.slice(dottedHit[0]!.start, dottedHit[0]!.end)).toBe("İ");
+  });
+
+  test("handles multiple expanding characters and surrogate-pair emoji without overrunning raw.length", () => {
+    const raw = "🚀 İzmir & İstanbul";
+    const hits = findTextMatches(raw, "bul");
+    expect(hits).toHaveLength(1);
+    expect(hits[0]!.end).toBeLessThanOrEqual(raw.length);
+    expect(raw.slice(hits[0]!.start, hits[0]!.end)).toBe("bul");
+  });
+
+  test("returns empty for empty text or query", () => {
+    expect(findTextMatches("", "abc")).toEqual([]);
+    expect(findTextMatches("abc", "")).toEqual([]);
+  });
+});
