@@ -8,6 +8,7 @@ import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { overBudget } from "./perfBudget";
+import { hasReplayLines, type OpenOutcome, openReadiness, toContent } from "./perfReadiness";
 
 const args = process.argv.slice(2);
 const mode = args.find((a) => a === "dev" || a === "prod") ?? "prod";
@@ -188,8 +189,10 @@ await cdp("Emulation.setDeviceMetricsOverride", {
   mobile: false,
 });
 await cdp("Page.addScriptToEvaluateOnNewDocument", { source: PROBE });
+let replayOpen = false;
 if (REPLAY) {
   const lines = (await Bun.file(REPLAY).text()).split("\n").filter(Boolean);
+  replayOpen = hasReplayLines(lines);
   await cdp("Page.addScriptToEvaluateOnNewDocument", {
     source: `window.__perfReplay = ${JSON.stringify(lines)};`,
   });
@@ -347,22 +350,38 @@ async function profiled<T>(label: string, run: () => Promise<T>): Promise<T> {
 }
 
 const OPEN_TIMEOUT_MS = flag("open-timeout", 120_000);
+/** The thread, its phase and the transcript the chat draws, as one snapshot the readiness check reads. */
+const SNAPSHOT = (id: string) => `(() => {
+  const t = window.__rustcode.useApp.getState().threads[${JSON.stringify(id)}];
+  const log = document.querySelector("[role=log]");
+  return {
+    thread: ${JSON.stringify(id)},
+    phase: t?.load?.phase,
+    shown: log?.dataset.threadId,
+    rows: log ? log.querySelectorAll("[data-index]").length : 0,
+    items: t?.items.length ?? 0
+  };
+})`;
 async function openThread(id: string, label: string) {
   await evaluate("window.__perf.reset()");
-  const ms = await profiled(label, () =>
-    evaluate<number>(`(async () => {
+  const outcome = await profiled(label, () =>
+    evaluate<OpenOutcome>(`(async () => {
+    const decide = ${openReadiness.toString()};
+    const snapshot = ${SNAPSHOT(id)};
     const t0 = performance.now();
+    const deadline = t0 + ${OPEN_TIMEOUT_MS};
     window.__rustcode.selectThread(${JSON.stringify(id)});
-    await window.__perf.until(() => {
-      const t = window.__rustcode.useApp.getState().threads[${JSON.stringify(id)}];
-      return t?.load?.phase === "loaded" && document.querySelectorAll('[role=log] [data-index]').length > 3;
-    }, ${OPEN_TIMEOUT_MS}).catch(() => -1);
-    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-    return performance.now() - t0;
+    for (;;) {
+      const seen = snapshot();
+      const verdict = decide(seen);
+      if (verdict.ready) {
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+        return { ready: true, ms: performance.now() - t0 };
+      }
+      if (performance.now() >= deadline) return { ready: false, ms: performance.now() - t0, why: verdict.why, seen };
+      await new Promise((r) => requestAnimationFrame(r));
+    }
   })()`),
-  ).then((ms) => ms);
-  const timedOut = await evaluate<boolean>(
-    `window.__rustcode.useApp.getState().threads[${JSON.stringify(id)}]?.load?.phase !== "loaded"`,
   );
   await Bun.sleep(1000);
   const p = await probe();
@@ -370,13 +389,18 @@ async function openThread(id: string, label: string) {
     `window.__rustcode.useApp.getState().threads[${JSON.stringify(id)}]?.items.length ?? 0`,
   );
   put(`${label}.items`, items);
-  put(`${label}.toContentMs`, timedOut ? `>${OPEN_TIMEOUT_MS} (not loaded)` : ms);
+  put(`${label}.toContentMs`, toContent(outcome));
+  if (!outcome.ready && !JSON_OUT)
+    console.log(`  ${label} never showed its content: ${JSON.stringify(outcome.seen)}`);
   put(`${label}.longestTaskMs`, stat(p.longtasks).max);
   put(`${label}.commits`, p.commits);
   put(`${label}.heapMb`, await heapMb());
 }
 await openThread("perf-long", "open2000");
-if (REPLAY) await openThread("perf-real", "openReal");
+if (REPLAY) {
+  if (replayOpen) await openThread("perf-real", "openReal");
+  else if (!JSON_OUT) console.log(`  -- replay ${REPLAY} has no lines: openReal skipped`);
+}
 
 // ---------------------------------------------------------------- scrolling the long thread
 await openThread("perf-long", "reopen2000");

@@ -1154,6 +1154,7 @@ export function Transcript({
         onTouchStart={cancelJump}
         className="rc-lane-pad h-full overflow-y-auto overscroll-contain [overflow-anchor:none] [scrollbar-gutter:stable_both-edges]"
         role="log"
+        data-thread-id={thread.id}
         data-focus-area="main"
         tabIndex={-1}
         // Named for its thread, and silent as it streams: the turn's moments are announced once

@@ -38,6 +38,14 @@ long thread (`open2000.commits`) are recorded but not budgeted: they scale
 with how long the load takes on the runner, 24 to 500 on the same code. Raise a budget
 only with the change that needs it, and say why in the pull request.
 
+A thread counts as open only once its load says `loaded`, the transcript on
+screen is that thread's (its `role="log"` names one in `data-thread-id`) and
+it has drawn its rows: four, or every row of a shorter history. A wait that
+gives up reports `>ms (reason: phase, rows, items, shown)` instead of a
+number, so a short `--open-timeout` fails the budget rather than passing as a
+fast open. `--replay` with no lines skips `perf-real` and says so. The rule
+and its tests are `scripts/perfReadiness.ts`.
+
 What was slow, and what changed:
 
 - **The transcript did not virtualize.** The chat column had no
