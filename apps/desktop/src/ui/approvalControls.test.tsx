@@ -118,6 +118,12 @@ describe("the approval rows of a batch", () => {
     expect(html).toContain(">Deny ");
   });
 
+  test("reserves heading width so approval actions wrap onto a second row on narrow viewports", () => {
+    const html = render(<ApprovalNotice request={install} pending={2} number={1} />);
+    expect(html).toContain("flex-wrap");
+    expect(html).toContain("min-w-[min(100%,18rem)]");
+  });
+
   test("delegate approval renders in a single row with delegate name and buttons", () => {
     const html = render(<ChildRequestCard request={push} from="Audit sidebar" keys={false} />);
     expect(html).toContain('aria-label="Approval from Audit sidebar"');
