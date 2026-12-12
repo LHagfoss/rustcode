@@ -123,8 +123,3 @@ export function pendingSummary(pending: PendingSetup): SessionSummary {
       : undefined,
   };
 }
-
-/** What the setup's row says it is doing: its worktree, or the harness it is reading in. */
-export function pendingStatus(pending: PendingSetup): string | null {
-  return pending.worktree ? "Setting up worktree…" : null;
-}

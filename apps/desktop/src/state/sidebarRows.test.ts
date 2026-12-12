@@ -13,6 +13,7 @@ import {
   type OrderKey,
   opensRowMenu,
   type Placement,
+  pendingRowStatus,
   placeSetup,
   placeThread,
   rangeRows,
@@ -383,7 +384,10 @@ describe("which section a thread is drawn under", () => {
     const setup = { id: "setup", title: "First prompt", text: "First prompt", cwd: "/repo", startedAt: 1 };
     expect(placeSetup(setup, "top")).toBe("threads");
     expect(placeSetup(setup, "shelf")).toBe("working");
-    expect(placeSetup({ ...setup, failure: { text: "Could not start", at: 2 } }, "shelf")).toBe("threads");
+    expect(pendingRowStatus(setup)).toEqual({ kind: "working", label: "Working" });
+    const failed = { ...setup, failure: { text: "Could not start", at: 2 } };
+    expect(placeSetup(failed, "shelf")).toBe("threads");
+    expect(pendingRowStatus(failed)).toEqual({ kind: "failed", label: "Failed" });
   });
 
   test("an approval or a question keeps the thread in Threads, with its chip", () => {

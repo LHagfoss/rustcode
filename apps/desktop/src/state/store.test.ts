@@ -2072,6 +2072,7 @@ describe("a message sent from the new-thread screen", () => {
     expect(mine).toHaveLength(1);
     expect(mine[0]!.text).toBe("rename the greeting");
     expect(s.threads[id]!.queue).toHaveLength(0);
+    expect(s.threads[id]!.turn?.startedAt).toBe(pending!.startedAt);
   });
 
   test("the setup goes and its thread is selected in one update", async () => {

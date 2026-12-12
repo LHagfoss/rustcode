@@ -10,7 +10,7 @@ import { type DelegateOrigin, originText } from "../state/delegateOrigin";
 import { hasPendingChange, useOutbox } from "../state/machineOutbox";
 import { machineName, useMachines } from "../state/machines";
 import type { PendingSetup } from "../state/setup";
-import { opensRowMenu, type RowStatus, type RowVariant, rowRecedes, rowStatus } from "../state/sidebarRows";
+import { opensRowMenu, pendingRowStatus, type RowVariant, rowRecedes, rowStatus } from "../state/sidebarRows";
 import { snoozePresets, wakeLabel } from "../state/snooze";
 import type { AppState } from "../state/store";
 import {
@@ -635,9 +635,7 @@ export const PendingRow = memo(function PendingRow({
 }) {
   const project = projectName(pending.worktree?.repo || pending.cwd);
   const failure = pending.failure;
-  const status: RowStatus = failure
-    ? { kind: "failed", label: "Failed" }
-    : { kind: "working", label: "Setting up" };
+  const status = pendingRowStatus(pending);
   return (
     <div className={cx("group relative [contain:layout_style]", SIDEBAR_ROW_RADIUS)} data-glide-row>
       <Tooltip label={failure ? `${pending.title} · ${failure.text}` : pending.title}>

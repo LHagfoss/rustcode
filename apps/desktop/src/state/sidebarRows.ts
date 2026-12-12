@@ -400,6 +400,10 @@ export function placeSetup(setup: PendingSetup, layout: SidebarLayout): SectionI
   return activeSection(layout, setupInProgress(setup));
 }
 
+export function pendingRowStatus(setup: PendingSetup): RowStatus {
+  return setup.failure ? { kind: "failed", label: "Failed" } : { kind: "working", label: "Working" };
+}
+
 function activeSection(layout: SidebarLayout, working: boolean): SectionId {
   return layout === "shelf" && working ? "working" : "threads";
 }
