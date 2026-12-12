@@ -19,7 +19,7 @@ import {
   unstretch,
 } from "../lib/toastDrag";
 import { dismissToast, expireToasts, setToastsPaused, type Toast, useApp } from "../state/store";
-import { type ToastPosition, toastFromTop, useToastPosition } from "../state/toastPosition";
+import { toastFromTop, toastPlacement, useToastPosition } from "../state/toastPosition";
 import { nextExpiry, TOAST_EXIT_MS } from "../state/toasts";
 import { X } from "./icons";
 import { cx, Pill, Spinner } from "./primitives";
@@ -27,10 +27,6 @@ import { cx, Pill, Spinner } from "./primitives";
 /** How far the cards behind the front one peek past its edge, and how much smaller each is. */
 const TOAST_PEEK = 6;
 const TOAST_SHRINK = 0.04;
-/** The stack's distance from the window's edges. */
-const TOAST_INSET = 16;
-/** At the top, the stack clears the window's header. */
-const TOAST_TOP = 52;
 /** The hover area reaches this far past the stack, so brushing its edge does not fold it. */
 const TOAST_HOVER_SLOP = 12;
 /** The 8px between fanned-out cards. */
@@ -281,23 +277,10 @@ function ToastActionButton({ toast, compact }: { toast: Toast; compact: boolean 
   );
 }
 
-/** The stack's place in the window for a position. */
-function toastAnchorStyle(position: ToastPosition): CSSProperties {
-  switch (position) {
-    case "bottom-left":
-      return { left: TOAST_INSET, bottom: TOAST_INSET };
-    case "top-right":
-      return { right: TOAST_INSET, top: TOAST_TOP };
-    case "top-center":
-      return { left: "50%", top: TOAST_TOP, translate: "-50%" };
-    default:
-      return { right: TOAST_INSET, bottom: TOAST_INSET };
-  }
-}
-
-export function Toaster({ children }: { children?: ReactNode }) {
+export function Toaster({ children, mobile = false }: { children?: ReactNode; mobile?: boolean }) {
   const toasts = useApp((s) => s.toasts);
-  const [position] = useToastPosition();
+  const [preference] = useToastPosition();
+  const { position, style } = toastPlacement(preference, mobile);
   const fromTop = toastFromTop(position);
   const away = fromTop ? 1 : -1;
   const section = useRef<HTMLElement>(null);
@@ -382,7 +365,7 @@ export function Toaster({ children }: { children?: ReactNode }) {
         "pointer-events-none fixed z-50 flex w-[380px] max-w-[calc(100vw-32px)] gap-2",
         fromTop ? "flex-col" : "flex-col-reverse",
       )}
-      style={toastAnchorStyle(position)}
+      style={style}
     >
       {children}
       {toasts.length > 0 && (

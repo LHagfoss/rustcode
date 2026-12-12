@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { usePref } from "./sidebarPrefs";
 
 export const TOAST_POSITION_PREF = "rustcode.toasts.position";
@@ -26,4 +27,30 @@ export function toastFromTop(position: ToastPosition): boolean {
 export function useToastPosition() {
   const [raw, set] = usePref<string>(TOAST_POSITION_PREF, DEFAULT_TOAST_POSITION);
   return [toastPosition(raw), set as (next: ToastPosition) => void] as const;
+}
+
+/** The stack's distance from the window's edges. */
+const TOAST_INSET = 16;
+/** At the top, the stack clears the window's header. */
+const TOAST_TOP = 52;
+
+/** The stack's place in the window for a position. */
+function toastAnchorStyle(position: ToastPosition): CSSProperties {
+  switch (position) {
+    case "bottom-left":
+      return { left: TOAST_INSET, bottom: TOAST_INSET };
+    case "top-right":
+      return { right: TOAST_INSET, top: TOAST_TOP };
+    case "top-center":
+      return { left: "50%", top: TOAST_TOP, translate: "-50%" };
+    default:
+      return { right: TOAST_INSET, bottom: TOAST_INSET };
+  }
+}
+
+export function toastPlacement(preference: ToastPosition, mobile: boolean) {
+  const position = mobile ? "top-center" : preference;
+  const style = toastAnchorStyle(position);
+  if (mobile) style.top = "calc(64px + env(safe-area-inset-top, 0px))";
+  return { position, style };
 }
