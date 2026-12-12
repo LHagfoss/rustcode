@@ -250,7 +250,7 @@ function OrbitStat({
       <span className="text-caption text-fg-muted">{label}</span>
       <span className="tabular font-semibold text-title2 leading-none text-fg">{value}</span>
       <div className="mt-0.5 h-1 w-full overflow-hidden rounded-full bg-fill">{bar}</div>
-      <span className="truncate text-caption text-fg-muted">{hint}</span>
+      <span className="text-caption text-fg-muted">{hint}</span>
     </Tag>
   );
 }
@@ -338,7 +338,7 @@ export function LoopOrbit({
           {localCount} on this computer
           {remoteCount > 0 ? ` · ${remoteCount} remote` : ""}
         </div>
-        <div className="mt-4 grid grid-cols-3 gap-4 sm:gap-6">
+        <div className="mt-4 grid grid-cols-3 gap-2 lg:gap-6">
           <OrbitStat
             label="Runs so far"
             value={totalRuns.toLocaleString("en-US")}
