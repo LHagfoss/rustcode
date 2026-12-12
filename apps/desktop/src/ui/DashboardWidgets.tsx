@@ -498,6 +498,16 @@ function SpendCard({
   );
 }
 
+export function NeedsYouCount({ count, total }: { count: number; total?: number }) {
+  if (!count) return total ? `Inbox (${total})` : "Inbox";
+  return (
+    <span className="flex items-center gap-1.5">
+      <span className="rounded-full bg-warning/14 px-2 font-medium text-warning tabular">{count}</span>
+      {total !== undefined && <span className="text-caption text-fg-muted tabular">of {total}</span>}
+    </span>
+  );
+}
+
 function NeedsYouCard({ project }: { project: string }) {
   const items = useInboxItems();
   const sessions = useApp((s) => s.sessions);
@@ -516,18 +526,7 @@ function NeedsYouCard({ project }: { project: string }) {
       icon={Hand}
       aside={
         <LabelNote title={asideTitle} onClick={() => setView({ kind: "inbox" })}>
-          {threads.length ? (
-            <span className="flex items-center gap-1.5">
-              {scoped && <span className="text-caption text-fg-muted tabular">of {totalThreads}</span>}
-              <span className="rounded-full bg-warning/14 px-2 font-medium text-warning tabular">
-                {threads.length}
-              </span>
-            </span>
-          ) : scoped ? (
-            `Inbox (${totalThreads})`
-          ) : (
-            "Inbox"
-          )}
+          <NeedsYouCount count={threads.length} total={scoped ? totalThreads : undefined} />
         </LabelNote>
       }
     >
