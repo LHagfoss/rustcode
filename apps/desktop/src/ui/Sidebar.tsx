@@ -35,7 +35,7 @@ import {
   pullsVersion,
   subscribePulls,
 } from "../state/pulls";
-import { pendingSummary } from "../state/setup";
+import { pendingSummary, setupInProgress } from "../state/setup";
 import { byProjectName, type ProjectGroup, projectDrop, sidebarProjects } from "../state/sidebarGroups";
 import { hideFolderHere, useShownThreads } from "../state/sidebarHidden";
 import {
@@ -69,6 +69,7 @@ import {
   type OrderKey,
   type OrderRow,
   type OrderSection,
+  placeSetup,
   placeThread,
   rangeRows,
   rowIdOf,
@@ -513,7 +514,10 @@ export function Sidebar() {
     const isFresh = (id: string) => !!finished[id];
     // A thread that waits on work it handed out is drawn with the ones that run, so it is not lost
     // among the idle rows. The shelf layout keeps today's list, where it stays in Threads.
-    const works = (id: string) => flagged.has(`${id}:w`) || (layoutMode === "top" && waitingMap.has(id));
+    const works = (id: string) =>
+      setupInProgress(pendingById[id] ?? null) ||
+      flagged.has(`${id}:w`) ||
+      (layoutMode === "top" && waitingMap.has(id));
     const placed: Record<SectionId, SessionSummary[]> = {
       working: [],
       pinned: [],
@@ -521,14 +525,12 @@ export function Sidebar() {
       snoozed: [],
       settled: [],
     };
-    // The thread setting up is a row of the list until the session exists: first, where its real
-    // row will be, so it keeps its place when it becomes one.
-    const pendingRows = Object.values(pendingById)
-      .filter(
-        (setup) =>
-          !onlyProject || !projectCwd || setup.cwd === projectCwd || setup.worktree?.repo === projectCwd,
-      )
-      .map(pendingSummary);
+    for (const setup of Object.values(pendingById)) {
+      if (onlyProject && projectCwd && setup.cwd !== projectCwd && setup.worktree?.repo !== projectCwd) {
+        continue;
+      }
+      placed[placeSetup(setup, layoutMode)].push(pendingSummary(setup));
+    }
     for (const s of filtered) {
       // A delegated thread has no row of its own, unless the filter left the open one with no row
       // to hang under (`orphanOpen`).
@@ -552,7 +554,6 @@ export function Sidebar() {
       ].push(s);
     }
     const { threads: active } = placed;
-    active.unshift(...pendingRows);
     // What a slot in the list reads of one thread when the user has not arranged it: the marks the
     // app already keeps, never a running clock, so no section reorders as a turn streams.
     const pinAt = new Map(pinned.map((id, at) => [id, at] as const));
@@ -671,7 +672,7 @@ export function Sidebar() {
   const settledScope = onlyProject ? (projectCwd ?? "") : "";
   const [settledTail, setSettledTail] = useState({ scope: settledScope, count: SHELF_FIRST });
   const settledLimit = settledTail.scope === settledScope ? settledTail.count : SHELF_FIRST;
-  const keptRow = pageOpen ? null : (openRoot ?? selectedId);
+  const keptRow = pageOpen ? null : (openRoot ?? selectedId ?? pending?.id);
   const { working: workingOpen, snoozed: snoozedOpen, settled: settledOpen } = shelfIsOpen;
   const drawnRows = useCallback(
     (section: Section) => {

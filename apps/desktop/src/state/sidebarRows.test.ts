@@ -13,6 +13,7 @@ import {
   type OrderKey,
   opensRowMenu,
   type Placement,
+  placeSetup,
   placeThread,
   rangeRows,
   rowIdOf,
@@ -376,6 +377,13 @@ describe("which section a thread is drawn under", () => {
   test("running threads join the Threads list, which the shelf layout still gives its own shelf", () => {
     expect(place({ working: true })).toBe("threads");
     expect(place({ working: true, layout: "shelf" })).toBe("working");
+  });
+
+  test("a setup joins the running threads until it fails", () => {
+    const setup = { id: "setup", title: "First prompt", text: "First prompt", cwd: "/repo", startedAt: 1 };
+    expect(placeSetup(setup, "top")).toBe("threads");
+    expect(placeSetup(setup, "shelf")).toBe("working");
+    expect(placeSetup({ ...setup, failure: { text: "Could not start", at: 2 } }, "shelf")).toBe("threads");
   });
 
   test("an approval or a question keeps the thread in Threads, with its chip", () => {
