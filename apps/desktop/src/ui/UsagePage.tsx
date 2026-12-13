@@ -465,12 +465,14 @@ function PlanSections({ entries, showProvenance }: { entries: MergedUsagePlan[];
                   {p.status === "ok" && p.windows.length > 0 ? (
                     <>
                       {p.asOf !== undefined && (
-                        <p className="px-4 py-3 text-caption text-fg-muted">
-                          as of {relativeAge(p.asOf)} · the last numbers RustCode read for this login; run a
-                          Claude Code thread on it {where} to refresh them.
-                        </p>
+                        <details className="px-4 py-2 text-caption text-fg-muted">
+                          <summary className="cursor-pointer">
+                            Last known usage · {relativeAge(p.asOf)}
+                          </summary>
+                          Run a Claude Code thread with this login {where} to refresh usage.
+                        </details>
                       )}
-                      <div className="@container space-y-1 px-4 py-3">
+                      <div className="grid gap-x-6 gap-y-4 px-4 py-3 @min-[30rem]:grid-cols-2">
                         {p.windows.map((w) => (
                           <LimitRow key={w.label} window={w} color={harnessMeterColor(harness, name)} />
                         ))}
@@ -528,18 +530,15 @@ function PlansSkeleton() {
           <div className="mb-2 flex min-h-7 items-center px-4">
             <Skeleton className="h-3 w-24" />
           </div>
-          <div className="rule-rows overflow-hidden rounded-xl bg-surface">
+          <div className="grid gap-x-6 gap-y-4 rounded-xl bg-surface px-4 py-3 @min-[30rem]:grid-cols-2">
             {[0, 1].map((row) => (
-              <div key={row} className="flex flex-col gap-1.5 px-4 py-3">
-                <div className="flex items-baseline justify-between gap-3">
+              <div key={row} className="flex flex-col gap-1">
+                <div className="flex items-center justify-between">
                   <Skeleton className="h-3 w-16" />
-                  <Skeleton className="h-2.5 w-24" />
+                  <Skeleton className="h-4 w-14" />
                 </div>
-                <Skeleton className="h-[6px] rounded-full" />
-                <div className="flex justify-between">
-                  <Skeleton className="h-2.5 w-14" />
-                  <Skeleton className="h-2.5 w-12" />
-                </div>
+                <Skeleton className="my-1 h-4 rounded-full" />
+                <Skeleton className="h-3 w-24" />
               </div>
             ))}
           </div>
@@ -557,10 +556,10 @@ function LimitRow({ window: w, color }: { window: UsageWindow; color: string }) 
   const forecast = pace && paceLabel(pace);
   const Icon = warning ? ArrowUpRight : Gauge;
   return (
-    <div className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 text-caption tabular @min-[32rem]:grid-cols-[13rem_minmax(0,1fr)_10rem]">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-fg-muted wrap-anywhere">{w.label}</span>
-        <span className="shrink-0 font-medium">{left}% left</span>
+    <div className="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-1 tabular">
+      <div className="flex items-end justify-between gap-2 text-callout">
+        <span className="wrap-anywhere">{w.label}</span>
+        <span className="shrink-0 text-body font-semibold">{left}% left</span>
       </div>
       <Tooltip
         label={
@@ -577,20 +576,24 @@ The mark shows how much would be left at an even pace.`
           aria-valuemax={100}
           aria-valuetext={forecast ? `${left}% left. ${forecast}` : `${left}% left`}
           tabIndex={pace ? 0 : undefined}
-          className="relative col-span-2 row-start-2 flex h-6 items-center rounded-full @min-[32rem]:col-span-1 @min-[32rem]:row-start-auto"
+          className="relative flex h-6 items-center rounded-full"
         >
-          <span className="h-3 w-full rounded-full bg-fill-strong">
-            <span className="block h-3 rounded-full" style={{ backgroundColor: color, width: `${left}%` }} />
+          <span className="h-4 w-full rounded-full bg-fill-strong">
+            <span
+              className="block h-full rounded-full"
+              style={{ backgroundColor: color, width: `${left}%` }}
+            />
           </span>
           {pace && (
             <span
-              className="absolute h-4 w-0.5 -translate-x-1/2 rounded-full bg-fg ring-2 ring-surface"
+              className="absolute h-5 w-0.5 -translate-x-1/2 rounded-full bg-fg ring-2 ring-surface"
               style={{ left: `${pace.evenLeft}%` }}
             />
           )}
         </div>
       </Tooltip>
-      <div className="flex items-center justify-end gap-2 text-right text-fg-muted @min-[32rem]:justify-between">
+      <div className="flex items-center gap-2 text-caption text-fg-muted">
+        <span>{reset}</span>
         {pace && (
           <Tooltip label={forecast}>
             <span className={warning ? "text-warning" : "text-fg-muted"}>
@@ -598,7 +601,6 @@ The mark shows how much would be left at an even pace.`
             </span>
           </Tooltip>
         )}
-        <span className="ml-auto">{reset}</span>
       </div>
     </div>
   );
