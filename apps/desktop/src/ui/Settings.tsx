@@ -532,8 +532,8 @@ function AgentsPage() {
                   size="sm"
                   value={harnessQuery}
                   onChange={setHarnessQuery}
-                  placeholder="Filter"
-                  label="Filter harnesses"
+                  placeholder="Search"
+                  label="Search harnesses"
                   onClear={harnessQuery ? () => setHarnessQuery("") : undefined}
                   className="w-32"
                 />
