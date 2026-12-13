@@ -339,3 +339,24 @@ export function controlDisabledReason(
 export function selectOption(options: ConfigOption[], id: string): ConfigOption | undefined {
   return options.find((o) => o.id === id && o.type === "select");
 }
+
+/** A thread's harness and model as the sidebar row, Thread info and the peek name them. */
+export interface ThreadChoice {
+  harness?: string;
+  model?: string;
+}
+
+/**
+ * The harness and model a thread is on now: its open state first, the listed row second. The listed
+ * row is the engine's record, so a thread just switched to another harness still lists the one it
+ * left; the open thread is the one that knows what it runs on.
+ */
+export function currentChoice(
+  thread: { harness?: { id: string }; configOptions: ConfigOption[] } | undefined,
+  listed?: ThreadChoice,
+): ThreadChoice {
+  return {
+    harness: thread?.harness?.id ?? listed?.harness,
+    model: selectOption(thread?.configOptions ?? [], "model")?.current ?? listed?.model,
+  };
+}

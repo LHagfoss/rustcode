@@ -7,6 +7,7 @@ import { isLoading } from "../state/thread";
 
 import { useCallback } from "react";
 import { modelName, relationshipOf } from "../acp/types";
+import { currentChoice } from "../state/harness";
 import { useStops } from "../state/stopTrace";
 import { cancel, runPrompt, selectThread, setDraft, useApp } from "../state/store";
 import { isRunning } from "../state/thread";
@@ -72,19 +73,20 @@ export function ThreadPeek() {
   const id = useApp((s) => s.peekId);
   const thread = useApp((s) => (s.peekId ? s.threads[s.peekId] : undefined));
   const session = useApp((s) => s.sessions.find((x) => x.id === s.peekId));
+  const choice = currentChoice(thread, session);
   const sideChat = session?.parent ? relationshipOf(session.parent) === "side_chat" : false;
   if (!id) return <div className="flex-1" />;
   return (
     <div className="rc-peek flex min-h-0 flex-1 flex-col">
       <div className="rule-b [--rc-rule-inset:0.75rem] flex h-9 shrink-0 items-center gap-2 px-3">
         {sideChat && <MessageSquareQuote size={13} className="shrink-0 text-fg-muted" />}
-        {session?.harness && <HarnessIcon id={session.harness} size={13} />}
+        {choice.harness && <HarnessIcon id={choice.harness} size={13} />}
         <span className="min-w-0 flex-1 truncate font-medium text-callout">
           {session?.title || thread?.title || "Thread"}
         </span>
-        {session?.model && (
+        {choice.model && (
           <span className="min-w-0 max-w-[40%] shrink truncate text-caption text-fg-faint">
-            {modelName(session.model)}
+            {modelName(choice.model)}
           </span>
         )}
         <Pill quiet onClick={() => selectThread(id)}>

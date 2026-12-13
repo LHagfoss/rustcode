@@ -5,6 +5,7 @@ import { modelName, projectName } from "../../acp/types";
 import { STATUS_LABEL } from "../../acp/v2";
 import { appPlatform } from "../../lib/platform";
 import { useNow } from "../../lib/useNow";
+import { currentChoice } from "../../state/harness";
 import { engineBusy } from "../../state/runState";
 import { useApp, worktreeOf } from "../../state/store";
 import { isLoading, isRunning } from "../../state/thread";
@@ -37,6 +38,7 @@ export function useThreadInfo() {
             title: t.title,
             plan: t.plan ?? NO_PLAN,
             planClocks: t.planClocks,
+            configOptions: t.configOptions,
           }
         : undefined;
     }),
@@ -46,8 +48,9 @@ export function useThreadInfo() {
   const host = id ? splitThreadKey(id).host : "";
   const machine = useApp((s) => s.machineNames[host]);
   const summary = useApp((s) => (s.selectedId ? s.sessions.find((x) => x.id === s.selectedId) : undefined));
+  const choice = currentChoice(thread, summary);
   const pullsOn = useApp((s) => !!s.agent?.pullRequests);
-  const harnessId = thread?.harness?.id ?? summary?.harness;
+  const harnessId = choice.harness;
   const harnessEntry = useApp((s) =>
     harnessId ? s.harnesses?.harnesses.find((h) => h.id === harnessId) : undefined,
   );
@@ -94,8 +97,8 @@ export function useThreadInfo() {
     running,
     harnessId,
     harnessName: harnessId ? (harnessEntry?.name ?? harnessId) : undefined,
-    model: modelName(summary?.model),
-    rawModel: summary?.model,
+    model: modelName(choice.model),
+    rawModel: choice.model,
     account,
     billing: threadBilling(harnessEntry, account),
     machineLabel:
