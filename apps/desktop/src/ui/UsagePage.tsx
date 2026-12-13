@@ -42,6 +42,7 @@ import {
   type PageAnswer,
   sameValue,
 } from "../state/pageCache";
+import { usePref } from "../state/sidebarPrefs";
 import {
   accountOn,
   backgroundPlansAsk,
@@ -55,6 +56,7 @@ import {
 } from "../state/store";
 import { relativeAge } from "../state/thread";
 import { LOCAL_HOST } from "../state/threadKeys";
+import { USAGE_LAYOUT, usageLayout, visibleUsageGroups } from "../state/usageLayout";
 import {
   answeredPlans,
   failureText,
@@ -77,6 +79,7 @@ import {
   SettingsHeaderActions,
   SettingsTitleMeta,
 } from "./settingsKit";
+import { UsageControls } from "./UsageControls";
 import { UsageReset } from "./UsageReset";
 
 /** One page read, optionally bypassing the cache as an explicit look. */
@@ -110,6 +113,8 @@ export function UsagePage() {
   const status = useApp((s) => s.engine.phase);
   const connectedHosts = useApp((s) => s.connectedHosts);
   const machineNames = useApp((s) => s.machineNames);
+  const [editing, setEditing] = useState(false);
+  const [raw, save] = usePref<unknown>(USAGE_LAYOUT, null);
   const [provider, setProvider] = useState("");
   const [scope, setScope] = useState<MachineScope>("all");
   const [answer, setAnswer] = useState<PageAnswer<UsageAnswer> | null>(
@@ -380,7 +385,10 @@ export function UsagePage() {
   }
 
   const busy = loading || remoteLoading;
-  const groups = groupMergedPlans(displayed.entries);
+  const all = groupMergedPlans(displayed.entries.filter((entry) => entry.plan.status !== "notAsked"));
+  const names = new Map(all.map(({ harness, plans }) => [harness, plans[0]?.plan.via ?? harness]));
+  const items = usageLayout(raw, [...names.keys()]);
+  const groups = visibleUsageGroups(all, items);
   const selected = groups.find((group) => group.harness === provider);
   const visible = selected ? [selected] : groups;
 
@@ -415,20 +423,48 @@ export function UsagePage() {
             value={selected?.harness ?? ""}
             options={[
               { value: "", label: "All providers" },
-              ...groups.map(({ harness, plans }) => ({
+              ...groups.map(({ harness, label }) => ({
                 value: harness,
-                label: plans[0]?.plan.via ?? harness,
+                label: label ?? names.get(harness) ?? harness,
               })),
             ]}
             onChange={setProvider}
           />
         )}
       </SettingsTitleMeta>
-      {displayed.entries.length > 0 ? (
+      {all.length > 0 && (
+        <>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="text-body font-semibold">
+              Plan limits
+              {all.length > groups.length && (
+                <span className="ml-2 text-caption font-normal text-fg-muted">
+                  {all.length - groups.length} hidden
+                </span>
+              )}
+            </h2>
+            <Action size="sm" aria-expanded={editing} onClick={() => setEditing(!editing)}>
+              {editing ? "Done" : "Customize harnesses"}
+            </Action>
+          </div>
+          {editing && (
+            <UsageControls
+              items={items}
+              names={names}
+              save={(next) => {
+                if (next.some((item) => item.hidden && item.harness === provider)) setProvider("");
+                save(next);
+              }}
+            />
+          )}
+        </>
+      )}
+      {groups.length > 0 ? (
         <div className="mb-6 flex flex-col gap-8">
-          {visible.map(({ harness, plans }) => (
+          {visible.map(({ harness, plans, label }) => (
             <ProviderLimits
               key={harness}
+              label={label}
               harness={harness}
               plans={plans}
               refresh={refreshAll}
@@ -437,10 +473,21 @@ export function UsagePage() {
             />
           ))}
         </div>
+      ) : all.length ? (
+        <Group>
+          <Row
+            title="All harnesses are hidden"
+            subtitle="Choose which harnesses to show in Customize harnesses."
+          >
+            <Action size="sm" onClick={() => save(items.map((item) => ({ ...item, hidden: false })))}>
+              Show all
+            </Action>
+          </Row>
+        </Group>
       ) : (
         <Group>
           <Row
-            title="No subscriptions reported"
+            title="No plans to display"
             subtitle={
               effectiveScope === "all" || effectiveScope === LOCAL_HOST
                 ? "Sign in to a harness on this computer to see its plan usage here."
@@ -465,12 +512,14 @@ export function UsagePage() {
 }
 
 export function ProviderLimits({
+  label,
   harness,
   plans,
   showProvenance,
   readAt,
   refresh,
 }: {
+  label?: string;
   readAt?: number | null;
   refresh?: () => void;
   harness: string;
@@ -481,7 +530,11 @@ export function ProviderLimits({
   const color = harnessMeterColor(harness, name);
 
   return (
-    <section aria-label={name} className="flex flex-col gap-8">
+    <section aria-label={label || name} className="flex flex-col gap-2">
+      <h3 className="flex items-center gap-2 px-1 text-body font-semibold wrap-anywhere">
+        <HarnessIcon id={harness} name={name} size={18} />
+        {label || name}
+      </h3>
       {plans.map((entry) => {
         const p = entry.plan;
         const where = entry.winnerHost === LOCAL_HOST ? "on this computer" : `on ${entry.winnerMachine}`;
@@ -491,7 +544,7 @@ export function ProviderLimits({
           return (
             <div className="w-full" key={entry.key}>
               <Group
-                title={[name, p.name !== name && p.name].filter(Boolean).join(" · ")}
+                title={p.name !== name ? p.name : undefined}
                 action={
                   provenance ? (
                     <Tooltip label={provenance.detail}>
@@ -509,7 +562,7 @@ export function ProviderLimits({
                       : p.status === "notInstalled"
                         ? `${p.via ?? p.name} not found`
                         : p.status === "ok"
-                          ? "No plan windows reported"
+                          ? "No usage limits reported"
                           : failureText(p).title
                   }
                   subtitle={
@@ -519,20 +572,24 @@ export function ProviderLimits({
                       ? `Sign in with ${p.via ?? p.name} ${where} to see this plan here.`
                       : p.status === "notInstalled"
                         ? `Install ${p.via ?? p.name} ${where} and sign in to see this plan here.`
-                        : undefined)
+                        : `Select Refresh to check again ${where}.`)
                   }
                 />
               </Group>
             </div>
           );
         return (
-          <article key={entry.key} className="@container flex flex-col gap-2">
-            <header className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 pb-1">
-              <h2 className="flex min-w-0 items-center gap-2 text-body font-semibold">
-                <HarnessIcon id={harness} name={name} size={18} />
-                {name}
-                {p.name !== name && <span className="font-normal text-fg-muted wrap-anywhere">{p.name}</span>}
-              </h2>
+          <article key={entry.key} className="@container flex flex-col rounded-xl bg-surface px-4">
+            <header className="flex flex-wrap items-center gap-2 pt-3 pb-2">
+              <h4 className="text-callout font-medium wrap-anywhere">{p.name}</h4>
+              {p.plan && <Chip>{p.plan}</Chip>}
+              {provenance && (
+                <Tooltip label={provenance.detail}>
+                  <span>
+                    <Chip>{provenance.label}</Chip>
+                  </span>
+                </Tooltip>
+              )}
               {p.asOf !== undefined && (
                 <details className="ml-auto text-caption text-fg-muted">
                   <summary className="cursor-pointer">Last known usage · {relativeAge(p.asOf)}</summary>
@@ -598,11 +655,14 @@ function LimitRow({
     .filter(Boolean)
     .join(" · ");
   return (
-    <div className="grid items-center gap-x-6 gap-y-2 rounded-xl bg-surface p-4 @min-[34rem]:grid-cols-[11rem_minmax(0,1fr)]">
-      <div className="flex min-w-0 flex-col gap-1">
+    <div className="flex flex-col gap-2 border-t border-separator py-3">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="text-callout font-medium wrap-anywhere">{label}</span>
-        <div className="flex items-baseline gap-2">
-          <span className="text-[30px] leading-9 font-semibold tracking-tight tabular">{left}%</span>
+        <span className="text-caption text-fg-muted first-letter:uppercase">
+          {reset ?? "Reset time unavailable"}
+        </span>
+        <div className="ml-auto flex items-baseline gap-1">
+          <span className="text-body font-semibold tabular">{left}%</span>
           <span className="inline-flex items-center gap-2 text-callout text-fg-muted">
             left
             {pace && (
@@ -628,11 +688,11 @@ function LimitRow({
           aria-valuemax={100}
           aria-valuetext={detail}
           tabIndex={context || pace ? 0 : undefined}
-          className="relative flex h-8 min-w-0 items-center gap-1.5 rounded-full bg-fill px-1.5 text-caption tabular"
+          className="relative h-3 rounded-full bg-fill"
         >
           <span
             aria-hidden
-            className="absolute inset-y-0 left-0 rounded-full opacity-55"
+            className="absolute inset-y-0 left-0 rounded-full opacity-80"
             style={{ backgroundColor: color, width: `${left}%` }}
           />
           <span
@@ -647,17 +707,11 @@ function LimitRow({
           {pace && (
             <span
               aria-hidden
-              className="absolute inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-fg"
+              className="absolute inset-y-0 w-0.5 -translate-x-1/2 rounded-full bg-fg"
               style={{
                 left: `${pace.evenLeft}%`,
               }}
             />
-          )}
-          {reset && (
-            <span className="relative ml-auto shrink-0 inline-flex items-center gap-1 rounded-full bg-surface/95 px-2 py-0.5">
-              <RefreshCw size={12} />
-              {reset.replace(/^resets (in )?|^resetting /, "")}
-            </span>
           )}
         </div>
       </Tooltip>
