@@ -513,6 +513,7 @@ export interface RuleThread {
   /** The thread that started this one (`_meta.rustcode.parent`), durable past a pruned link. */
   parent?: string;
   updatedAt?: number;
+  snoozedUntil?: number;
   running: boolean;
   harness?: string;
   status?: ThreadStatus;
@@ -588,6 +589,7 @@ export function listSessions(
 ): JsonObject {
   const limit = limitOf(page.limit);
   if (typeof limit !== "number") return failureJson(failure("invalid", limit.error));
+  const requestedProject = page.project?.trim() ? cleanProjectPath(page.project.trim()) : undefined;
   const filter: InventoryFilter = {
     words: query.toLowerCase().split(/\s+/).filter(Boolean),
     lifecycle: page.lifecycle,
@@ -595,15 +597,23 @@ export function listSessions(
     children: page.includeChildren !== false,
     worktrees: page.includeWorktrees !== false,
     unassigned: page.includeUnassigned !== false,
+    snoozed: page.includeSnoozed !== false,
   };
   const scope = threads
-    .filter((t) => t.id !== caller.id && (allProjects || reachesThread(caller, t)))
+    .filter(
+      (t) =>
+        t.id !== caller.id &&
+        (requestedProject
+          ? sameProject(projectOf(t), requestedProject)
+          : allProjects || reachesThread(caller, t)),
+    )
     .map((t) => entryOf(t, projectOf(t)));
   newestFirst(scope);
   const counts = countsOf(scope, filter);
   const matching = scope.filter((entry) => matches(filter, entry));
   const paged = pageBy(matching, (entry) => entry.id, page.after, limit);
   if (isPageError(paged)) return failureJson(failure("invalid", paged.error));
+  const includeProject = allProjects || !!requestedProject;
   const sessions = matching.slice(paged.start, paged.end).map((entry) => {
     const row: JsonObject = {
       session_id: entry.id,
@@ -614,7 +624,11 @@ export function listSessions(
       status: mergedStatus(entry),
       harness: entry.harness,
     };
-    if (allProjects) row.project = entry.project;
+    if (includeProject) row.project = entry.project;
+    if (entry.snoozed) {
+      row.snoozed = true;
+      if (entry.snoozedUntil) row.snoozed_until = entry.snoozedUntil;
+    }
     if (entry.updatedAt) row.updated_at = entry.updatedAt;
     if (entry.thread.worktree) {
       const { path, branch, repo } = entry.thread.worktree;
@@ -622,7 +636,17 @@ export function listSessions(
     }
     return row;
   });
+  const scopeInfo: JsonObject = {
+    projects: requestedProject ?? (allProjects ? "all" : "current"),
+    include_children: filter.children,
+    include_worktrees: filter.worktrees,
+    include_unassigned: filter.unassigned,
+    include_snoozed: filter.snoozed,
+    ...(filter.lifecycle ? { lifecycle: filter.lifecycle } : {}),
+    ...(filter.execution ? { execution: filter.execution } : {}),
+  };
   return {
+    scope: scopeInfo,
     sessions,
     total: counts.matching,
     returned: sessions.length,
@@ -638,6 +662,7 @@ const mergedStatus = (entry: InventoryEntry) =>
 
 /** What a `list_sessions` call narrows and pages by. */
 export interface SessionPage {
+  project?: string;
   limit?: number;
   after?: string;
   lifecycle?: Lifecycle;
@@ -645,6 +670,7 @@ export interface SessionPage {
   includeChildren?: boolean;
   includeWorktrees?: boolean;
   includeUnassigned?: boolean;
+  includeSnoozed?: boolean;
 }
 
 /**

@@ -118,11 +118,13 @@ import {
   orphanedLinks,
   parseBook,
   parseCall,
+  projectOf,
   prune,
   queueWake,
   quietBelow,
   quietTree,
   type RuleThread,
+  sameProject,
   shownState,
   updateLink,
   type Wake,
@@ -453,6 +455,7 @@ export function ruleThread(s: AppState, id: string): RuleThread | undefined {
     // Only a thread an agent started is the orchestration's to reach; a fork or side chat is not.
     parent: delegateParent(summary?.parent)?.id,
     updatedAt: summary?.updatedAt,
+    snoozedUntil: s.snoozed[id],
     running: isRunning(thread),
     harness: thread?.harness?.id ?? summary?.harness,
     status: statusOf(s, id),
@@ -807,7 +810,12 @@ async function perform(
         if (down) return failureJson(down);
         return sessionsOnMachine(machine, caller, call.query, call.allProjects, call);
       }
-      if (call.allProjects && !acrossProjects()) return reachRefused();
+      if (
+        (call.allProjects || (call.project && !sameProject(projectOf(caller), call.project))) &&
+        !acrossProjects()
+      ) {
+        return reachRefused();
+      }
       const listed = listSessions(
         threads().filter((t) => splitThreadKey(t.id).host === LOCAL_HOST),
         caller,
@@ -819,6 +827,7 @@ async function perform(
       return {
         ...machineFields(machine),
         ...listed,
+        scope: { ...(obj(listed.scope) ?? {}), ...machineFields(machine) },
         sessions: (Array.isArray(listed.sessions) ? listed.sessions : []).map((entry) => ({
           ...(obj(entry) ?? {}),
           ...machineFields(machine),

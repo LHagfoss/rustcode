@@ -7,8 +7,8 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use super::{
-    LOCAL_MACHINE_ID, error, local_machine, local_name, project_of, reach_of, reach_refused,
-    read_across_projects, same_project, updated_at,
+    LOCAL_MACHINE_ID, clean_path, error, local_machine, local_name, project_of, reach_of,
+    reach_refused, read_across_projects, same_project, updated_at,
 };
 use crate::threads::inventory;
 
@@ -26,15 +26,25 @@ pub(super) fn list_sessions(session_id: &str, args: &Value) -> Value {
         .get("all_projects")
         .and_then(Value::as_bool)
         .unwrap_or(false);
-    if all_projects && !read_across_projects() {
+    let requested_project = args
+        .get("project")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(clean_path);
+    let caller = crate::sessions::session_meta_by_id(session_id);
+    let caller_reach = caller.as_ref().map(|meta| reach_of(session_id, meta));
+    let needs_cross_project = all_projects
+        || requested_project
+            .as_deref()
+            .is_some_and(|project| !same_project(caller_reach.as_deref(), project));
+    if needs_cross_project && !read_across_projects() {
         return error("not_allowed", reach_refused());
     }
     let (filter, limit) = match read_filters(args) {
         Ok(read) => read,
         Err(why) => return error("invalid", why),
     };
-    let caller = crate::sessions::session_meta_by_id(session_id);
-    let caller_reach = caller.as_ref().map(|meta| reach_of(session_id, meta));
     let mut scope: Vec<inventory::Entry> = Vec::new();
     let mut worktrees: HashMap<String, Value> = HashMap::new();
     for meta in crate::sessions::list_sessions() {
@@ -44,10 +54,15 @@ pub(super) fn list_sessions(session_id: &str, args: &Value) -> Value {
         if id == session_id {
             continue;
         }
-        let parent = crate::sessions::load_session_parent(&id)
-            .and_then(|parent| parent.id)
-            .is_some_and(|parent| parent == session_id);
-        if !all_projects {
+        if let Some(project) = requested_project.as_deref() {
+            let reach = reach_of(&id, &meta);
+            if !same_project(Some(project), &reach) {
+                continue;
+            }
+        } else if !all_projects {
+            let parent = crate::sessions::load_session_parent(&id)
+                .and_then(|parent| parent.id)
+                .is_some_and(|parent| parent == session_id);
             let reach = reach_of(&id, &meta);
             if !same_project(caller_reach.as_deref(), &reach) && !parent {
                 continue;
@@ -58,13 +73,18 @@ pub(super) fn list_sessions(session_id: &str, args: &Value) -> Value {
         }
         scope.push(entry_of(&id, &meta, worktrees.contains_key(&id)));
     }
+    let project_scope =
+        requested_project
+            .as_deref()
+            .unwrap_or(if all_projects { "all" } else { "current" });
     session_page(
         scope,
         &worktrees,
         args,
         filter,
         limit,
-        all_projects,
+        all_projects || requested_project.is_some(),
+        project_scope,
         &local_name(),
     )
 }
@@ -75,7 +95,8 @@ fn session_page(
     args: &Value,
     filter: inventory::Filter,
     limit: usize,
-    all_projects: bool,
+    include_project: bool,
+    project_scope: &str,
     machine: &str,
 ) -> Value {
     inventory::newest_first(&mut scope);
@@ -104,10 +125,18 @@ fn session_page(
                 "lifecycle": entry.lifecycle.as_str(),
                 "execution": entry.execution.as_str(),
                 "harness": entry.harness,
+                "machine": machine,
+                "machine_id": LOCAL_MACHINE_ID,
             });
             row["status"] = json!(merged_status(entry));
-            if all_projects {
+            if include_project {
                 row["project"] = json!(entry.project);
+            }
+            if entry.snoozed {
+                row["snoozed"] = json!(true);
+                if let Some(until) = &entry.snoozed_until {
+                    row["snoozed_until"] = json!(until);
+                }
             }
             if !entry.updated_at.is_empty() {
                 row["updated_at"] = json!(entry.updated_at);
@@ -118,9 +147,25 @@ fn session_page(
             row
         })
         .collect();
+    let mut scope_json = json!({
+        "machine": machine,
+        "machine_id": LOCAL_MACHINE_ID,
+        "projects": project_scope,
+        "include_children": filter.children,
+        "include_worktrees": filter.worktrees,
+        "include_unassigned": filter.unassigned,
+        "include_snoozed": filter.snoozed,
+    });
+    if let Some(lifecycle) = filter.lifecycle {
+        scope_json["lifecycle"] = json!(lifecycle.as_str());
+    }
+    if let Some(execution) = filter.execution {
+        scope_json["execution"] = json!(execution.as_str());
+    }
     json!({
         "machine": machine,
         "machine_id": LOCAL_MACHINE_ID,
+        "scope": scope_json,
         "sessions": sessions,
         "total": counts.matching,
         "returned": sessions.len(),
@@ -186,6 +231,7 @@ fn read_filters(args: &Value) -> Result<(inventory::Filter, usize), String> {
             flag("include_children"),
             flag("include_worktrees"),
             flag("include_unassigned"),
+            flag("include_snoozed"),
         ),
         inventory::limit(args.get("limit").and_then(Value::as_u64))?,
     ))
@@ -197,12 +243,20 @@ fn entry_of(
     meta: &crate::sessions::SessionMeta,
     worktree: bool,
 ) -> inventory::Entry {
+    let now_ms = chrono::Utc::now().timestamp_millis().max(0) as u64;
+    let snoozed_until = crate::threads::status::snoozed_until(session_id)
+        .filter(|&until| until > now_ms)
+        .and_then(|until| i64::try_from(until).ok())
+        .and_then(chrono::DateTime::<chrono::Utc>::from_timestamp_millis)
+        .map(|dt| dt.to_rfc3339());
     inventory::Entry {
         id: session_id.to_owned(),
         title: meta.title.clone(),
         project: project_of(session_id, meta),
         lifecycle: crate::threads::status::lifecycle(session_id),
         execution: crate::threads::status::execution(session_id),
+        snoozed: snoozed_until.is_some(),
+        snoozed_until,
         child: crate::sessions::load_session_parent(session_id)
             .and_then(|parent| parent.id)
             .is_some(),
@@ -283,7 +337,13 @@ pub(super) fn list_projects(args: &Value) -> Value {
 pub(crate) fn fixture_page(args: &Value) -> Value {
     use inventory::{Entry, Execution, Lifecycle};
     let (filter, limit) = read_filters(args).unwrap();
-    let scope = [
+    let requested_project = args
+        .get("project")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(clean_path);
+    let mut scope: Vec<Entry> = [
         ("a", Lifecycle::Active, Execution::Idle),
         ("b", Lifecycle::Active, Execution::Running),
         ("c", Lifecycle::Settled, Execution::Idle),
@@ -294,6 +354,8 @@ pub(crate) fn fixture_page(args: &Value) -> Value {
         title: format!("Mac only {id}"),
         lifecycle,
         execution,
+        snoozed: false,
+        snoozed_until: None,
         project: "/mac".into(),
         child: false,
         worktree: false,
@@ -301,5 +363,111 @@ pub(crate) fn fixture_page(args: &Value) -> Value {
         updated_at: String::new(),
     })
     .collect();
-    session_page(scope, &HashMap::new(), args, filter, limit, true, "Mac")
+    if let Some(project) = requested_project.as_deref() {
+        scope.retain(|entry| same_project(Some(project), &entry.project));
+    }
+    let project_scope = requested_project.as_deref().unwrap_or("all");
+    session_page(
+        scope,
+        &HashMap::new(),
+        args,
+        filter,
+        limit,
+        true,
+        project_scope,
+        "Mac",
+    )
+}
+
+#[cfg(test)]
+pub(crate) fn parity_fixture_page(args: &Value) -> Value {
+    use inventory::{Entry, Execution, Lifecycle};
+    let (filter, limit) = read_filters(args).unwrap();
+    let requested_project = args
+        .get("project")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(clean_path);
+    let mut scope = vec![
+        Entry {
+            id: "active-run".into(),
+            title: "Active running".into(),
+            project: "/mac/app".into(),
+            lifecycle: Lifecycle::Active,
+            execution: Execution::Running,
+            snoozed: false,
+            snoozed_until: None,
+            child: false,
+            worktree: false,
+            harness: "codex".into(),
+            updated_at: "2026-12-13T10:00:00Z".into(),
+        },
+        Entry {
+            id: "snoozed-1".into(),
+            title: "Snoozed thread".into(),
+            project: "/mac/app".into(),
+            lifecycle: Lifecycle::Active,
+            execution: Execution::Idle,
+            snoozed: true,
+            snoozed_until: Some("2026-12-20T09:00:00Z".into()),
+            child: false,
+            worktree: false,
+            harness: "codex".into(),
+            updated_at: "2026-12-13T09:00:00Z".into(),
+        },
+        Entry {
+            id: "child-1".into(),
+            title: "Nested delegate".into(),
+            project: "/mac/app".into(),
+            lifecycle: Lifecycle::Active,
+            execution: Execution::Idle,
+            snoozed: false,
+            snoozed_until: None,
+            child: true,
+            worktree: false,
+            harness: "codex".into(),
+            updated_at: "2026-12-13T08:00:00Z".into(),
+        },
+        Entry {
+            id: "wt-1".into(),
+            title: "Worktree thread".into(),
+            project: "/mac/other".into(),
+            lifecycle: Lifecycle::Review,
+            execution: Execution::Idle,
+            snoozed: false,
+            snoozed_until: None,
+            child: false,
+            worktree: true,
+            harness: "codex".into(),
+            updated_at: "2026-12-13T07:00:00Z".into(),
+        },
+        Entry {
+            id: "unassigned-1".into(),
+            title: "No folder thread".into(),
+            project: String::new(),
+            lifecycle: Lifecycle::Settled,
+            execution: Execution::Idle,
+            snoozed: false,
+            snoozed_until: None,
+            child: false,
+            worktree: false,
+            harness: "codex".into(),
+            updated_at: "2026-12-13T06:00:00Z".into(),
+        },
+    ];
+    if let Some(project) = requested_project.as_deref() {
+        scope.retain(|entry| same_project(Some(project), &entry.project));
+    }
+    let project_scope = requested_project.as_deref().unwrap_or("all");
+    session_page(
+        scope,
+        &HashMap::new(),
+        args,
+        filter,
+        limit,
+        true,
+        project_scope,
+        "Mac",
+    )
 }

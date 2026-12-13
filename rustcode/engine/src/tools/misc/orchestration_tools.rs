@@ -9,7 +9,7 @@ fn orchestration_unavailable(_args: &Value) -> Result<String, String> {
 /// message goes, and runs it as an attributed turn of the target thread.
 pub const LIST_SESSIONS: Tool = Tool {
     name: crate::orchestration::LIST_SESSIONS,
-    description: "List threads (what the user has been working on), newest first: id, title, project, updated_at, machine, lifecycle, execution, working. Paged with counts, total, has_more, next (`after`). Settled threads can still run. `machine` takes a `list_machines` `selector` or unique name (ambiguous fails); omit or `local` for here. Use `all_projects` for all.",
+    description: "List threads (what the user has been working on), newest first: id, title, project, updated_at, machine, lifecycle, execution, working, snoozed. Paged with scope, counts, total, has_more, next (`after`). Settled threads can still run; snoozed threads stay active. `machine` takes a `list_machines` `selector` or unique name (ambiguous fails); omit or `local` for here. Use `all_projects` or `project` to set project scope, and `include_*` flags to match sidebar filters.",
     arguments: r#"{"query": "optional words in the title", "limit": 50}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -19,8 +19,13 @@ pub const LIST_SESSIONS: Tool = Tool {
             "properties": {
                 "query": {"type": "string"},
                 "all_projects": {"type": "boolean"},
+                "project": {"type": "string"},
                 "lifecycle": {"type": "string", "enum": crate::threads::inventory::Lifecycle::VALUES},
                 "execution": {"type": "string", "enum": crate::threads::inventory::Execution::VALUES},
+                "include_children": {"type": "boolean"},
+                "include_worktrees": {"type": "boolean"},
+                "include_unassigned": {"type": "boolean"},
+                "include_snoozed": {"type": "boolean"},
                 "limit": {"type": "integer"},
                 "after": {"type": "string"},
                 "machine": {"type": "string"}

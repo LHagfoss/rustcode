@@ -718,12 +718,80 @@ export async function listMachines(
     ...saved.map(machineRef).filter((machine) => !seen.has(machine.id) && seen.add(machine.id)),
   ];
   const rows = await Promise.all(machines.map((entry) => machineEntry(entry, callerHost, stats)));
+  const fleetOnly = discoveredOnlyPeers(seen, stats);
+  const allRows = [...rows, ...fleetOnly];
   return {
     current: callerHost || local.id,
-    machines: rows,
+    ui_machine: local.name,
+    ui_machine_id: local.id,
+    machines: allRows,
     ...(probed === undefined ? {} : { probed }),
-    ...(stats ? { fleet: fleetCoverage(rows) } : {}),
+    ...(stats ? { fleet: fleetCoverage(allRows) } : {}),
   };
+}
+
+/** Fleet peers reported by another machine that this computer has not paired with. */
+function discoveredOnlyPeers(seen: Set<string>, stats: boolean): JsonObject[] {
+  const fleet = useFleet.getState();
+  const selfHost = fleet.host?.hostId;
+  const rows: JsonObject[] = [];
+  for (const entry of fleet.entries) {
+    if (!entry.hostId || entry.hostId === selfHost || seen.has(entry.hostId)) continue;
+    seen.add(entry.hostId);
+    const capacity = entry.capacity ? capacityRow(entry.capacity) : undefined;
+    const at = str(capacity?.at) ?? entry.lastSeenAt ?? null;
+    rows.push({
+      id: entry.hostId,
+      selector: entry.hostId,
+      inventory: "no_route",
+      name: entry.name,
+      display_name: null,
+      platform: entry.platform,
+      ...(entry.version ? { version: entry.version } : {}),
+      ...(capacity ? { capacity } : {}),
+      state: "known",
+      registration: {
+        state: "listed_elsewhere",
+        source: "a peer's fleet report",
+        reason: "another machine's fleet report names it; this computer has no pairing for it",
+      },
+      reachability: {
+        state: "unknown",
+        reason: "it has no saved route, so nothing was tested: this is not evidence that it is down",
+        probed: false,
+        routes: [],
+      },
+      authentication: {
+        state: "unknown",
+        reason: "this computer holds no pairing for it, so no credential was offered",
+      },
+      actionable: {
+        state: false,
+        reason: "pair it in Settings › Machines before running calls on it",
+      },
+      analytics: {
+        state: capacity ? "fresh" : "unknown",
+        as_of: at,
+        reason: capacity
+          ? "peer capacity report only; thread inventory requires pairing or a hub link"
+          : "no capacity report has been received",
+      },
+      ...(stats
+        ? {
+            stats: {
+              coverage: "unauthenticated",
+              reason: "this computer holds no pairing for it, so its store could not be read",
+              as_of: null,
+              threads: "unknown",
+              projects: "unknown",
+              turns: "unknown",
+              cost_usd: "unknown",
+            },
+          }
+        : {}),
+    });
+  }
+  return rows;
 }
 
 /** What a fleet-wide figure covers, machine by machine, so nobody adds an unknown as 0. */
@@ -1051,7 +1119,12 @@ export function sessionsOnMachine(
       ...(allProjects || machine.host ? { project: item.project ?? "" } : {}),
     };
   });
-  return { ...machineFields(machine), ...listed, sessions };
+  return {
+    ...machineFields(machine),
+    ...listed,
+    scope: { ...(obj(listed.scope) ?? {}), ...machineFields(machine) },
+    sessions,
+  };
 }
 
 /**

@@ -60,6 +60,7 @@ export type Call =
       tool: "list_sessions";
       query: string;
       allProjects: boolean;
+      project?: string;
       limit?: number;
       after?: string;
       lifecycle?: InventoryLifecycle;
@@ -67,6 +68,7 @@ export type Call =
       includeChildren?: boolean;
       includeWorktrees?: boolean;
       includeUnassigned?: boolean;
+      includeSnoozed?: boolean;
       machine?: string;
     }
   | { tool: "read_session"; target: string; lastTurns: number; offset: number; machine?: string }
@@ -391,7 +393,9 @@ function sessionPage(args: JsonObject): SessionPageFields | { error: Failure } {
     if (value === undefined || value === null) return undefined;
     return typeof value === "boolean" ? value : null;
   };
+  const project = s(args.project)?.trim() || undefined;
   const page: SessionPageFields = {
+    ...(project ? { project } : {}),
     ...(limit === DEFAULT_PAGE ? {} : { limit }),
     ...(s(args.after)?.trim() ? { after: s(args.after)?.trim() } : {}),
     ...(lifecycle ? { lifecycle } : {}),
@@ -401,6 +405,7 @@ function sessionPage(args: JsonObject): SessionPageFields | { error: Failure } {
     ["include_children", "includeChildren"],
     ["include_worktrees", "includeWorktrees"],
     ["include_unassigned", "includeUnassigned"],
+    ["include_snoozed", "includeSnoozed"],
   ] as const) {
     const value = field(key);
     if (value === null) return { error: failure("invalid", `${key} must be true or false`) };
@@ -411,6 +416,7 @@ function sessionPage(args: JsonObject): SessionPageFields | { error: Failure } {
 
 /** What a `list_sessions` call narrows and pages by. */
 interface SessionPageFields {
+  project?: string;
   limit?: number;
   after?: string;
   lifecycle?: InventoryLifecycle;
@@ -418,6 +424,7 @@ interface SessionPageFields {
   includeChildren?: boolean;
   includeWorktrees?: boolean;
   includeUnassigned?: boolean;
+  includeSnoozed?: boolean;
 }
 
 /** The call in a request's params, or the failure to answer with. */

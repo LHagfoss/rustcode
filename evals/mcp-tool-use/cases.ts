@@ -131,6 +131,57 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "reconcile-sidebar-and-mcp-filters-5180",
+    source: "issue 5180: reconcile desktop sidebar counts with hosted MCP using project, snoozed, and child filters",
+    prompt: "List only non-snoozed top-level active threads in /home/lucas/code/rustcode on this server.",
+    results: {
+      list_threads: JSON.stringify({
+        machine: "LagosVPS",
+        machine_id: "local",
+        scope: {
+          machine: "LagosVPS",
+          machine_id: "local",
+          projects: "/home/lucas/code/rustcode",
+          lifecycle: "active",
+          include_children: false,
+          include_snoozed: false,
+          include_worktrees: true,
+          include_unassigned: true,
+        },
+        threads: [{ thread_id: "t-1", title: "Active task", lifecycle: "active", execution: "running" }],
+        total: 1,
+        returned: 1,
+        has_more: false,
+        counts: {
+          total: 3,
+          matching: 1,
+          active: 1,
+          review: 0,
+          settled: 0,
+          running: 1,
+          needs_input: 0,
+          snoozed: 0,
+          children: 0,
+          worktrees: 0,
+          unassigned: 0,
+        },
+      }),
+    },
+    checks: {
+      calls: [
+        {
+          tool: "list_threads",
+          args: {
+            project: "/home/lucas/code/rustcode",
+            lifecycle: "active",
+            include_children: false,
+            include_snoozed: false,
+          },
+        },
+      ],
+    },
+  },
+  {
     id: "page-a-cut-thread-list",
     source: "issue 4856: list_sessions cut at 50 rows with no total, no cursor and no has_more",
     prompt: "Every thread I have in the acme/app project: tell me how many there are and list them all.",
