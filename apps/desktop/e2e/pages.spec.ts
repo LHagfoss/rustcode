@@ -17,10 +17,22 @@ test("shows Statistics with activity, totals and cost by harness", async ({ page
   await openSettingsSection(page, "Statistics");
   const settings = page.getByRole("region", { name: "Settings" });
   await expect(settings.getByRole("heading", { name: "Statistics", level: 1 })).toBeVisible();
-  await expect(settings.getByRole("heading", { name: "Your activity" })).toBeVisible();
-  await expect(settings.getByRole("heading", { name: "Totals" })).toBeVisible();
+  await expect(settings.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
+  await expect(settings.getByRole("heading", { name: "Daily activity" })).toBeVisible();
   await expect(settings.getByRole("img", { name: /^Claude Code \$/ })).toBeVisible();
   await expect(settings.getByRole("table").first()).toBeVisible();
+  await settings.getByRole("tab", { name: "Activity" }).click();
+  await expect(settings.getByRole("heading", { name: "Lifetime activity" })).toBeVisible();
+  await expect(settings.getByRole("combobox", { name: "Period" })).toHaveCount(0);
+  await settings.getByRole("tab", { name: "Threads" }).click();
+  const table = settings.getByRole("table");
+  await table.getByRole("button", { name: "Cost" }).click();
+  await expect(table.locator("th").last()).toHaveAttribute("aria-sort", "descending");
+  await table.getByRole("button", { name: "Cost" }).click();
+  await expect(table.locator("th").last()).toHaveAttribute("aria-sort", "ascending");
+  await settings.getByPlaceholder("Search threads").fill("LOGIN");
+  await expect(table.locator("tbody tr")).toHaveCount(1);
+  await expect(table.locator("tbody")).toContainText("Add the login form");
 });
 
 test("shows Usage limits on the Usage page", async ({ page }) => {

@@ -164,11 +164,13 @@ Part of [docs/desktop.md](../desktop.md).
   Keychain refusal is remembered while the engine runs: the background reads
   then use the credentials file only, so a denial cannot prompt again even when
   that file answers and its numbers keep showing; Refresh asks macOS once more.
-- **Settings › Statistics.** What the local data store recorded of every
-  turn, by harness and model and by thread: `_rustcode/data/usage`
-  (`engine/src/acp/data.rs`) read three times, once `group_by=model`, once
-  `group_by=thread` and once `group_by=day`, the last for the 30 UTC days it
-  charts (via `since`, so the store's row cap cannot hide recent days). A
+- **Settings › Statistics.** **Overview** shows totals, daily activity and
+  costs by harness and model for the selected period (30 local days by default).
+  **Activity** shows lifetime totals and streaks, a year of activity and the
+  busiest days by tokens. **Threads** lists all-time usage. Search by title,
+  project or harness and select a column heading to sort. The machine selector
+  applies to all three tabs. Subscription limits live in **Settings › Usage**.
+  The page reads `_rustcode/data/usage` by model, day and thread. A
   thread's total includes the threads it started, from the parent recorded in
   its metadata or the link book, so delegated work is counted once; a parent
   known only by title is listed on its own and says so. Parents ride on the
@@ -200,8 +202,6 @@ Part of [docs/desktop.md](../desktop.md).
   (`rustcode.usage.hiddenModels`, `state/usagePrefs.ts`). Hiding shortens the
   table and leaves the harness row, the share bar and the totals untouched. A
   hidden model stays hidden across periods, machines and windows.
-  **Cost by model**
-  draws the same numbers as bars, and **Last 30 days** charts turns per day.
   The period's figures cover the machines named under **Machines** (All
   machines, this computer, or one paired machine,
   `apps/desktop/src/state/fleetUsage.ts`): under All machines the totals add

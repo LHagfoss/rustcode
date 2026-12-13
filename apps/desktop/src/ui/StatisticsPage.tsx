@@ -10,20 +10,14 @@
 //
 // The page is read in one period at a time (`state/period.ts`): the totals at
 // the top are one report for the period and one for the period before, the day
-// read covers both so a sparkline and the daily chart have their days, and the
+// read covers both so the daily chart has its days, and the
 // breakdown's bar and table share the model rows.
 
-import { type ReactNode, useMemo, useState } from "react";
-import {
-  parseUsageReport,
-  type UsageReport,
-  type UsageRow,
-  type UsageTotals,
-  windowTitle,
-} from "../acp/rustcode";
+import { Popover, Tabs } from "radix-ui";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { parseUsageReport, type UsageReport, type UsageRow, type UsageTotals } from "../acp/rustcode";
 import { type Harness, Method } from "../acp/types";
 import { count } from "../lib/plural";
-import { useClock } from "../lib/useNow";
 import { coverageLine, type MachineScope, mergeUsageReports, scopeHosts } from "../state/fleetUsage";
 import { useMachines } from "../state/machines";
 import {
@@ -37,14 +31,7 @@ import {
   trend,
   utcOffsetMinutes,
 } from "../state/period";
-import {
-  type CostTotals,
-  costLine,
-  costOfRows,
-  formatCost,
-  isApproximate,
-  PRICE_DATE,
-} from "../state/pricing";
+import { type CostTotals, costOfRows, formatCost, isApproximate, PRICE_DATE } from "../state/pricing";
 import {
   freshInput,
   type HarnessTotal,
@@ -54,28 +41,28 @@ import {
   threadReport,
   usedTokens,
 } from "../state/statistics";
-import { openSettings, useApp } from "../state/store";
-import { formatTokens as compactTokens, relativeAge } from "../state/thread";
+import { useApp } from "../state/store";
+import { formatTokens as compactTokens } from "../state/thread";
 import { useHiddenModels } from "../state/usagePrefs";
 import { ActivityProfile } from "./ActivityProfile";
 import { costExact, costNote, costParts, costValue, exact, exactUsd, tokensLabel } from "./costText";
 import { HarnessIcon } from "./HarnessIcon";
-import { ChevronRight } from "./icons";
-import { Skeleton, Spinner, Tooltip } from "./primitives";
+import { ChevronDown, ChevronRight, RefreshCw } from "./icons";
+import { cx, Skeleton, Spinner, Tooltip } from "./primitives";
 import {
   ChartSkeleton,
   CostShare,
   DailyChart,
   type DailyMetric,
   type HarnessShare,
-  Tile,
+  TrendPill,
+  trendSentence,
 } from "./StatisticsCharts";
-import { Action, Chip, Choice, Group, Loading, Row, SectionTitle, useEngineData } from "./settingsKit";
-import { PlanWindow } from "./ThreadUsage";
+import { Action, Chip, fieldClass, Group, Loading, Row, Select, useEngineData } from "./settingsKit";
 import { UsageTable } from "./UsageTable";
 
-/** How many top-level threads the page draws before Show all. */
-const THREAD_LIMIT = 10;
+/** How many top-level threads the page draws per page. */
+const THREAD_LIMIT = 25;
 
 const DEFAULT_PERIOD: StatsPeriod = "30d";
 
@@ -138,7 +125,19 @@ export function StatisticsPage() {
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
   const [hiddenModels, setHiddenModels] = useHiddenModels();
   const [hovered, setHovered] = useState<string | null>(null);
-  const [all, setAll] = useState(false);
+  const landing = useApp((s) => s.settingsLanding);
+  const [tab, setTab] = useState("Overview");
+  useEffect(() => {
+    if (landing?.section === "statistics") {
+      setTab(
+        landing.title === "Threads"
+          ? "Threads"
+          : landing.title === "Lifetime activity"
+            ? "Activity"
+            : "Overview",
+      );
+    }
+  }, [landing]);
   const [refreshing, setRefreshing] = useState(false);
   const range = useMemo(() => statsRange(period, new Date()), [period]);
   // Every connected machine's store by default: a thread run on a server
@@ -169,7 +168,7 @@ export function StatisticsPage() {
     },
     { skip: period === "all", ...fleet },
   );
-  // One day read covers both periods: the sparklines and the daily chart draw
+  // One day read covers both periods: the daily chart draws
   // the current period's days, and the previous period's days count for its
   // change. "All" asks for every day the store recorded.
   const days = useEngineData(
@@ -197,9 +196,10 @@ export function StatisticsPage() {
       ),
     [scope, paired],
   );
+  const report = tab === "Activity" ? lifetime.data : tab === "Threads" ? threads.data : current.data;
   const coverage = coverageLine({
-    covered: current.data?.coverage?.covered ?? hosts,
-    missing: current.data?.coverage?.missing ?? [],
+    covered: report?.coverage?.covered ?? hosts,
+    missing: report?.coverage?.missing ?? [],
     paired: scopeMachines,
     name: (host) => machineNames[host] ?? host,
   });
@@ -259,7 +259,7 @@ export function StatisticsPage() {
 
   const blocked = current.error;
   if (!current.data && blocked) return <Loading error={blocked} />;
-  if (!current.data) return <StatisticsSkeleton period={period} onPeriod={setPeriod} onRefresh={refresh} />;
+  if (!current.data) return <StatisticsSkeleton />;
 
   // Only a store with neither turns nor threads is empty: a period with nothing
   // in it still shows its tiles at zero, with the daily card saying so.
@@ -274,34 +274,30 @@ export function StatisticsPage() {
   const previousEmpty = previousTotals?.turns === 0;
   const beforeCost = previousEmpty ? 0 : beforeCostTotals?.usd;
   const beforeTokens = previousEmpty ? 0 : previousTotals ? used(previousTotals) : undefined;
-  const pointDays = points.map((point) => point.day);
+
   const activeDays = points.filter((point) => point.turns > 0).length;
   const beforeActiveDays = beforePoints.filter((point) => point.turns > 0).length;
   const change = (now?: number, was?: number) => (period === "all" ? undefined : trend(now, was));
-  const activeCompare =
-    period === "all" ? `${count(points.length, "day")} recorded` : `of ${count(range.days, "day")}`;
-
   return (
-    <>
-      <ActivityProfile report={lifetime.data} error={lifetime.error} />
-      <section className="mb-6 scroll-mt-5" data-setting="Totals">
-        <SectionTitle
-          title="Totals"
-          action={
-            <Action onClick={() => void refresh()} disabled={refreshing}>
-              {refreshing ? <Spinner size={12} /> : null} Refresh
-            </Action>
-          }
-        />
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <Choice<StatsPeriod>
-            label="Period"
-            value={period}
-            options={STATS_PERIODS.map((one) => ({ value: one.value, label: one.label }))}
-            onChange={setPeriod}
-          />
+    <Tabs.Root value={tab} onValueChange={setTab}>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-border border-b">
+        <Tabs.List aria-label="Statistics views" className="flex items-center gap-5">
+          {["Overview", "Activity", "Threads"].map((name) => (
+            <Tabs.Trigger
+              key={name}
+              value={name}
+              className={cx(
+                "border-b-2 py-3 font-medium text-body",
+                tab === name ? "border-accent text-fg" : "border-transparent text-fg-muted hover:text-fg",
+              )}
+            >
+              {name}
+            </Tabs.Trigger>
+          ))}
+        </Tabs.List>
+        <div className="flex min-w-0 flex-wrap items-center gap-2 py-1">
           {(connected.length > 0 || paired.length > 0) && (
-            <Choice<MachineScope>
+            <Select
               label="Machines"
               value={connected.includes(scope) || scope === "" ? scope : "all"}
               options={[
@@ -312,186 +308,232 @@ export function StatisticsPage() {
               onChange={setScope}
             />
           )}
-        </div>
-        {coverage && <p className="mb-3 max-w-[70ch] px-4 text-caption text-fg-muted">{coverage}</p>}
-        <div className="grid grid-cols-2 gap-3 @min-[44rem]:grid-cols-4">
-          <Tile
-            label="Cost"
-            value={costValue(usage.total)}
-            exact={costExact(usage.total)}
-            note={costNote(usage.total)}
-            trend={change(usage.total.usd, beforeCost)}
-            compare={compare}
-            series={points.map((point) => point.cost)}
-            seriesLabel="Cost per day, estimates included"
-            days={pointDays}
-            formatPoint={(usd) => (usd === undefined ? "no cost" : formatCost(usd))}
-            breakdown={<CostBreakdown cost={usage.total} />}
-          />
-          <Tile
-            label="Tokens"
-            value={tokensLabel(used(totals))}
-            exact={exact(used(totals))}
-            note={`${tokensLabel(freshInput(totals))} fresh · ${tokensLabel(totals.output)} out · ${tokensLabel(totals.cached)} cached`}
-            trend={change(used(totals), beforeTokens)}
-            compare={compare}
-            series={points.map((point) => point.tokens)}
-            seriesLabel="Fresh input and output tokens per day"
-            days={pointDays}
-            formatPoint={(tokens) =>
-              tokens === undefined ? "no tokens reported" : `${tokensLabel(tokens)} tokens`
-            }
-          />
-          <Tile
-            label="Turns"
-            value={String(totals.turns)}
-            count={totals.turns}
-            note={
-              totals.turnsWithoutAnyTokens > 0
-                ? `${count(totals.turnsWithoutAnyTokens, "turn")} with missing counts`
-                : undefined
-            }
-            trend={change(totals.turns, previousTotals?.turns)}
-            compare={compare}
-            series={points.map((point) => point.turns)}
-            seriesLabel="Turns per day"
-            days={pointDays}
-            formatPoint={(turns) => count(turns ?? 0, "turn")}
-          />
-          <Tile
-            label="Active days"
-            value={String(activeDays)}
-            count={activeDays}
-            note={activeCompare}
-            trend={change(activeDays, period === "all" ? undefined : beforeActiveDays)}
-            compare={compare}
-            series={points.map((point) => (point.turns > 0 ? 1 : 0))}
-            seriesLabel="Days with a turn, one mark each"
-            days={pointDays}
-            formatPoint={(active) => (active ? "active" : "no turns")}
-          />
-        </div>
-        <div className="mt-2 max-w-[70ch] px-3 text-caption text-fg-muted sm:px-4">
-          <UsageFootnote
-            totals={totals}
-            cost={usage.total}
-            truncated={current.data.truncated}
-            error={error}
-            dayError={days.error}
-            period={period === "all" ? undefined : compare}
-          />
-        </div>
-      </section>
-
-      <Group
-        title="Daily activity"
-        action={
-          days.data?.truncated ? (
-            <Tooltip label="The day read stopped at its row cap, so the earliest days may be missing">
-              <span>
-                <Chip tone="warn">Day read capped</Chip>
-              </span>
-            </Tooltip>
-          ) : undefined
-        }
-        footer="One bar a day, by this computer's clock."
-        hint="Cost includes estimates. Dates follow the machine’s local clock."
-      >
-        {!days.data ? (
-          <ChartSkeleton />
-        ) : points.some((point) => point.turns > 0) ? (
-          <DailyChart
-            points={points}
-            metric={metric}
-            onMetric={setMetric}
-            format={(value) =>
-              metric === "cost"
-                ? value === undefined
-                  ? "unknown"
-                  : formatCost(value)
-                : value === undefined
-                  ? "—"
-                  : metric === "tokens"
-                    ? compactTokens(value)
-                    : String(value)
-            }
-          />
-        ) : (
-          <Row
-            title="Nothing recorded in this period"
-            subtitle="Pick a longer period, or run a turn and it lands here."
-          >
-            {period !== "all" && <Action onClick={() => setPeriod("all")}>Show all time</Action>}
-          </Row>
-        )}
-      </Group>
-
-      {usage.groups.length > 0 && (
-        <Group
-          title="Cost by harness and model"
-          footer={
-            <span className="block">
-              ≈ marks a cost that is partly estimated, mostly at API list prices on {PRICE_DATE}. A hidden
-              model still counts here and in the totals.
-            </span>
-          }
-          hint="Select a harness in the legend to toggle its share of spend. A harness shows its four costliest models; the rest wait behind one line. Hide a model with the eye beside it."
-        >
-          {usage.ranked.some((group) => rankOf(usage.costs.get(group.harness)) > 0) ? (
-            <CostShare
-              shares={sharesOf(usage.ranked, usage.costs, names)}
-              hidden={hidden}
-              onToggle={(key) =>
-                setHidden((was) => {
-                  const next = new Set(was);
-                  if (next.has(key)) next.delete(key);
-                  else next.add(key);
-                  return next;
-                })
-              }
-              hovered={hovered}
-              onHover={setHovered}
-              formatCost={formatCost}
+          {tab === "Overview" && (
+            <Select
+              label="Period"
+              value={period}
+              options={STATS_PERIODS.map(({ value, label }) => ({
+                value,
+                label: value === "all" ? "All time" : label,
+              }))}
+              onChange={(value) => setPeriod(value as StatsPeriod)}
             />
-          ) : null}
-          {usage.ranked.length > 0 ? (
-            <UsageTable
-              groups={usage.ranked}
-              names={names}
-              costs={usage.costs}
-              hovered={hovered}
-              onHover={setHovered}
-              hidden={hiddenModels}
-              onHidden={setHiddenModels}
-            />
-          ) : (
-            <Row title="No spend in this period" />
           )}
-        </Group>
-      )}
+          <Tooltip label="Refresh statistics">
+            <button
+              type="button"
+              aria-label="Refresh statistics"
+              disabled={refreshing}
+              onClick={() => void refresh()}
+              className="grid size-7 place-items-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
+            >
+              {refreshing ? <Spinner size={14} /> : <RefreshCw size={14} />}
+            </button>
+          </Tooltip>
+        </div>
+      </div>
+      {coverage && <p className="mb-4 text-caption text-fg-muted">{coverage}</p>}
+      <Tabs.Content value="Overview">
+        <section className="mb-4 scroll-mt-5" data-setting="Totals">
+          <div className="grid grid-cols-2 gap-y-4 rounded-xl bg-surface py-5 @min-[40rem]:grid-cols-4 @min-[40rem]:divide-x divide-border">
+            <Measure
+              label="Cost"
+              value={costValue(usage.total)}
+              detail={costExact(usage.total)}
+              trend={change(usage.total.usd, beforeCost)}
+              compare={compare}
+              breakdown={<CostBreakdown cost={usage.total} />}
+            />
+            <Measure
+              label="Tokens"
+              value={tokensLabel(used(totals))}
+              detail={`${exact(used(totals)) ?? "Unknown"} · ${tokensLabel(freshInput(totals))} fresh · ${tokensLabel(totals.output)} out · ${tokensLabel(totals.cached)} cached`}
+              trend={change(used(totals), beforeTokens)}
+              compare={compare}
+            />
+            <Measure
+              label="Turns"
+              value={totals.turns.toLocaleString()}
+              detail={
+                totals.turnsWithoutAnyTokens
+                  ? `${count(totals.turnsWithoutAnyTokens, "turn")} with missing counts`
+                  : "Total turns"
+              }
+              trend={change(totals.turns, previousTotals?.turns)}
+              compare={compare}
+            />
+            <Measure
+              label="Active days"
+              value={String(activeDays)}
+              detail={
+                period === "all"
+                  ? `${count(points.length, "day")} recorded`
+                  : `Of ${count(range.days, "day")}`
+              }
+              trend={change(activeDays, period === "all" ? undefined : beforeActiveDays)}
+              compare={compare}
+            />
+          </div>
+          <div className="mt-2 max-w-[70ch] px-3 text-caption text-fg-muted sm:px-4">
+            <UsageFootnote
+              totals={totals}
+              cost={usage.total}
+              truncated={current.data.truncated}
+              error={error}
+              dayError={days.error}
+              period={period === "all" ? undefined : compare}
+            />
+          </div>
+        </section>
 
-      <PlanLimits names={names} />
-
-      {rolled && rolled.threads.length > 0 && (
         <Group
-          title="Threads"
+          title="Daily activity"
           action={
-            rolled.threads.length > THREAD_LIMIT ? (
-              <Action onClick={() => setAll(!all)}>{all ? "Show fewer" : "Show all"}</Action>
+            days.data?.truncated ? (
+              <Tooltip label="The day read stopped at its row cap, so the earliest days may be missing">
+                <span>
+                  <Chip tone="warn">Day read capped</Chip>
+                </span>
+              </Tooltip>
             ) : undefined
           }
-          footer={<ThreadFootnote report={rolled} />}
+          hint="Cost includes estimates. Dates follow the machine’s local clock."
         >
-          {(all ? rolled.threads : rolled.threads.slice(0, THREAD_LIMIT)).map((thread) => (
-            <ThreadRow
-              key={thread.id}
-              thread={thread}
-              harness={names.get(thread.harness) ?? thread.harness}
+          {!days.data ? (
+            <ChartSkeleton />
+          ) : points.some((point) => point.turns > 0) ? (
+            <DailyChart
+              points={points}
+              metric={metric}
+              onMetric={setMetric}
+              format={(value) =>
+                metric === "cost"
+                  ? value === undefined
+                    ? "unknown"
+                    : formatCost(value)
+                  : value === undefined
+                    ? "—"
+                    : metric === "tokens"
+                      ? compactTokens(value)
+                      : String(value)
+              }
             />
-          ))}
+          ) : (
+            <Row
+              title="Nothing recorded in this period"
+              subtitle="Pick a longer period, or run a turn and it lands here."
+            >
+              {period !== "all" && <Action onClick={() => setPeriod("all")}>Show all time</Action>}
+            </Row>
+          )}
         </Group>
-      )}
-    </>
+
+        {usage.groups.length > 0 && (
+          <Group
+            title="Cost by harness and model"
+            footer={
+              <span className="block">
+                ≈ marks a cost that is partly estimated, mostly at API list prices on {PRICE_DATE}. A hidden
+                model still counts here and in the totals.
+              </span>
+            }
+            hint="Select a harness in the legend to toggle its share of spend. A harness shows its four costliest models; the rest wait behind one line. Hide a model with the eye beside it."
+          >
+            {usage.ranked.some((group) => rankOf(usage.costs.get(group.harness)) > 0) ? (
+              <CostShare
+                shares={sharesOf(usage.ranked, usage.costs, names)}
+                hidden={hidden}
+                onToggle={(key) =>
+                  setHidden((was) => {
+                    const next = new Set(was);
+                    if (next.has(key)) next.delete(key);
+                    else next.add(key);
+                    return next;
+                  })
+                }
+                hovered={hovered}
+                onHover={setHovered}
+                formatCost={formatCost}
+              />
+            ) : null}
+            {usage.ranked.length > 0 ? (
+              <UsageTable
+                groups={usage.ranked}
+                names={names}
+                costs={usage.costs}
+                hovered={hovered}
+                onHover={setHovered}
+                hidden={hiddenModels}
+                onHidden={setHiddenModels}
+              />
+            ) : (
+              <Row title="No spend in this period" />
+            )}
+          </Group>
+        )}
+      </Tabs.Content>
+      <Tabs.Content value="Activity">
+        <ActivityProfile report={lifetime.data} error={lifetime.error} />
+      </Tabs.Content>
+      <Tabs.Content value="Threads">
+        {rolled ? <ThreadTable report={rolled} names={names} /> : <Loading error={threads.error} />}
+      </Tabs.Content>
+    </Tabs.Root>
+  );
+}
+
+function Measure({
+  label,
+  value,
+  detail,
+  trend: delta,
+  compare,
+  breakdown,
+}: {
+  label: string;
+  value: string;
+  detail: string;
+  trend: ReturnType<typeof trend>;
+  compare: string;
+  breakdown?: ReactNode;
+}) {
+  return (
+    <div className="min-w-0 px-4">
+      <div className="mb-1 flex flex-wrap items-center gap-2 text-callout text-fg-muted">
+        {label}
+        {delta && delta.percent !== undefined && <TrendPill trend={delta} compare={compare} />}
+      </div>
+      <Tooltip
+        label={delta && delta.percent === undefined ? `${detail} · ${trendSentence(delta, compare)}` : detail}
+      >
+        <div className="w-fit font-semibold text-title text-fg tabular">
+          {breakdown ? (
+            <Popover.Root>
+              <Popover.Trigger
+                aria-label={`Show cost breakdown for ${value}`}
+                className="flex items-center gap-1"
+              >
+                {value}
+                <ChevronDown size={14} className="text-fg-muted" />
+              </Popover.Trigger>
+              <Popover.Portal>
+                <Popover.Content
+                  align="start"
+                  sideOffset={6}
+                  collisionPadding={12}
+                  aria-label="Cost breakdown"
+                  className="elevated z-50 w-[min(340px,90vw)] p-3 outline-none"
+                >
+                  {breakdown}
+                </Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+          ) : (
+            value
+          )}
+        </div>
+      </Tooltip>
+    </div>
   );
 }
 
@@ -552,103 +594,122 @@ function used(totals: UsageTotals): number | undefined {
   return totals.input === undefined && totals.output === undefined ? undefined : usedTokens(totals);
 }
 
-/**
- * The plan windows this computer is signed in to, from the cache the composer's meter
- * reads (`_rustcode/usage/plans`): each window's used bar and when it resets.
- * Nothing is asked for here — Settings › Usage and the background poll read it.
- */
-function PlanLimits({ names }: { names: Map<string, string> }) {
-  const cache = useApp((s) => s.planCache);
-  const now = useClock();
-  const plans = useMemo(
-    () =>
-      Object.values(cache)
-        .filter((plan) => plan.windows.length)
-        .sort(
-          (one, other) =>
-            (one.name ?? one.source).localeCompare(other.name ?? other.source) ||
-            (one.account ?? "").localeCompare(other.account ?? ""),
-        ),
-    [cache],
+type SortKey = "Thread" | "Turns" | "Tokens" | "Cost";
+function ThreadTable({ report, names }: { report: ThreadReport; names: Map<string, string> }) {
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<SortKey>("Tokens");
+  const [ascending, setAscending] = useState(false);
+  const [limit, setLimit] = useState(THREAD_LIMIT);
+  const harness = (thread: ThreadTotal) => names.get(thread.harness) ?? thread.harness;
+  const filter = query.trim().toLowerCase();
+  const rows = report.threads.filter((t) =>
+    [t.title, t.project, harness(t)].some((v) => v?.toLowerCase().includes(filter)),
   );
-  if (!plans.length) return null;
+  const number = (t: ThreadTotal) =>
+    sort === "Turns" ? t.total.turns : sort === "Cost" ? t.cost.usd : used(t.total);
+  rows.sort((a, b) => {
+    const direction = ascending ? 1 : -1;
+    if (sort === "Thread") return direction * a.title.localeCompare(b.title);
+    const x = number(a),
+      y = number(b);
+    if (x === undefined || y === undefined) return Number(x === undefined) - Number(y === undefined);
+    return direction * (x - y);
+  });
   return (
-    <Group
-      title="Usage limits"
-      action={
-        <Action size="sm" onClick={() => openSettings("usage")}>
-          Open Usage
-        </Action>
-      }
-      hint="Read from each subscription's own sign-in, as in Settings › Usage."
-    >
-      <div className="flex flex-col gap-4 px-4 py-4">
-        {plans.map((plan) => {
-          const old = plan.fetchedAt !== undefined && now - plan.fetchedAt > 10 * 60_000;
-          return (
-            <div
-              key={`${plan.source}/${plan.harness ?? ""}/${plan.account ?? ""}`}
-              className="flex flex-col gap-2"
-            >
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="min-w-0 flex-1 truncate font-medium text-body">
-                  {plan.name ?? (plan.harness ? (names.get(plan.harness) ?? plan.harness) : plan.source)}
-                </span>
-                {plan.plan && (
-                  <span className="shrink-0 text-caption text-fg-muted capitalize">{plan.plan}</span>
-                )}
-                {plan.stale && <Chip tone="warn">stale</Chip>}
-                {old && !plan.stale && <Chip tone="warn">not read lately</Chip>}
-                {plan.fetchedAt !== undefined && (
-                  <span className="shrink-0 text-caption text-fg-muted">
-                    read {relativeAge(plan.fetchedAt, now)}
-                  </span>
-                )}
-              </div>
-              {plan.windows.map((window) => (
-                <PlanWindow key={windowTitle(window)} window={window} title={windowTitle(window)} />
+    <section data-setting="Threads">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-medium text-body">
+          {count(rows.length, "thread")} <span className="text-fg-muted">· All time</span>
+        </h2>
+        <input
+          type="search"
+          aria-label="Filter thread usage"
+          placeholder="Search threads"
+          className={fieldClass}
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setLimit(THREAD_LIMIT);
+          }}
+        />
+      </div>
+      <div className="overflow-x-auto rounded-xl bg-surface">
+        <table className="w-full min-w-[380px] table-fixed text-right text-callout tabular">
+          <thead>
+            <tr>
+              {(["Thread", "Turns", "Tokens", "Cost"] as const).map((key) => (
+                <th
+                  key={key}
+                  aria-sort={sort === key ? (ascending ? "ascending" : "descending") : "none"}
+                  className={cx(
+                    "px-3 py-3 font-medium text-caption text-fg-muted",
+                    key === "Thread" ? "text-left" : key === "Cost" ? "w-24" : "w-20",
+                  )}
+                >
+                  <button
+                    type="button"
+                    className="hover:text-fg"
+                    onClick={() => {
+                      setAscending(sort === key ? !ascending : key === "Thread");
+                      setSort(key);
+                    }}
+                  >
+                    {key}
+                    {sort === key ? (ascending ? " ↑" : " ↓") : ""}
+                  </button>
+                </th>
               ))}
-            </div>
-          );
-        })}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.slice(0, limit).map((t) => (
+              <tr key={t.id} className="border-border border-t hover:bg-fill">
+                <td className="px-3 py-3 text-left">
+                  <div className="flex items-center gap-2">
+                    <HarnessIcon id={t.harness} name={harness(t)} size={16} />
+                    <div className="min-w-0">
+                      <Tooltip label={t.title}>
+                        <div className="truncate font-medium text-body">{t.title}</div>
+                      </Tooltip>
+                      <div className="truncate text-caption text-fg-muted">
+                        {harness(t)}
+                        {t.delegateCount > 0 && ` · ${count(t.delegateCount, "delegate")}`}
+                        {t.unlinked && " · Unlinked"}
+                      </div>
+                    </div>
+                  </div>
+                </td>
+                <td className="px-3">{t.total.turns}</td>
+                <td className="px-3">
+                  <Tooltip
+                    label={`${exact(used(t.total)) ?? "Unknown"} · ${tokensLabel(used(t.own))} own · ${count(t.total.turnsWithoutAnyTokens, "turn")} with missing counts`}
+                  >
+                    <span>
+                      {tokensLabel(used(t.total))}
+                      {t.total.turnsWithoutAnyTokens > 0 && "*"}
+                    </span>
+                  </Tooltip>
+                </td>
+                <td className="px-3">
+                  <Tooltip label={costExact(t.cost)}>
+                    <span>{costValue(t.cost)}</span>
+                  </Tooltip>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!rows.length && (
+          <p className="p-6 text-center text-callout text-fg-muted">
+            {filter ? "No matching threads" : "No threads recorded"}
+          </p>
+        )}
       </div>
-    </Group>
-  );
-}
-
-function ThreadRow({ thread, harness }: { thread: ThreadTotal; harness: string }) {
-  const own = tokensLabel(used(thread.own));
-  const total = used(thread.total);
-  const delegates = thread.delegateCount;
-  const notes = [
-    thread.total.turnsWithoutAnyTokens > 0
-      ? `${count(thread.total.turnsWithoutAnyTokens, "turn")} with missing counts`
-      : "",
-    thread.unlinked ? "Parent recorded by title only; counted on its own" : "",
-  ].filter(Boolean);
-  return (
-    <Row
-      title={
-        <span className="flex min-w-0 items-center gap-2">
-          <HarnessIcon id={thread.harness} name={harness} size={13} />
-          <span className="truncate">{thread.title}</span>
-          {thread.unlinked && <span className="shrink-0 text-caption text-fg-muted">unlinked</span>}
-        </span>
-      }
-      subtitle={`${harness} · own ${own} fresh in+out${
-        delegates > 0 ? ` + ${count(delegates, "delegated thread")}` : ""
-      } · ${count(thread.total.turns, "turn")}`}
-      status={notes.length ? notes.join(" · ") : undefined}
-    >
-      <div className="text-right leading-tight">
-        <Tooltip label={exact(total)}>
-          <div className="font-medium text-body tabular">{tokensLabel(total)}</div>
-        </Tooltip>
-        <Tooltip label={costExact(thread.cost)}>
-          <div className="text-caption text-fg-muted tabular">{costLine(thread.cost)}</div>
-        </Tooltip>
+      <div className="mt-2 flex items-start justify-between gap-2 px-3 text-caption text-fg-muted">
+        <ThreadFootnote report={report} />
+        {rows.length > limit && <Action onClick={() => setLimit(limit + THREAD_LIMIT)}>Show more</Action>}
       </div>
-    </Row>
+    </section>
   );
 }
 
@@ -658,7 +719,7 @@ function ThreadFootnote({ report }: { report: ThreadReport }) {
       <HowThisIsCounted label="How threads are counted">
         <p>
           <strong>Tokens.</strong> Each parent includes fresh input and output tokens from its entire delegate
-          tree. Cached tokens are excluded.
+          tree. Cached tokens are excluded. An asterisk marks incomplete token counts.
         </p>
         <p>
           <strong>Cost.</strong> Each parent includes its delegates’ reported costs and estimates.
@@ -778,55 +839,13 @@ function UsageFootnote({
 }
 
 /** Where the tiles and the two charts will be, at the shape they take. */
-function StatisticsSkeleton({
-  period,
-  onPeriod,
-  onRefresh,
-}: {
-  period: StatsPeriod;
-  onPeriod: (period: StatsPeriod) => void;
-  onRefresh: () => void;
-}) {
+function StatisticsSkeleton() {
   return (
-    <>
-      <section className="mb-6">
-        <SectionTitle
-          title="Totals"
-          action={
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <Choice<StatsPeriod>
-                label="Period"
-                value={period}
-                options={STATS_PERIODS.map((one) => ({ value: one.value, label: one.label }))}
-                onChange={onPeriod}
-              />
-              <Action onClick={onRefresh}>Refresh</Action>
-            </div>
-          }
-        />
-        <div role="status" aria-label="Loading" className="grid grid-cols-2 gap-3 @min-[44rem]:grid-cols-4">
-          {[0, 1, 2, 3].map((tile) => (
-            <div key={tile} className="flex flex-col gap-2 rounded-xl bg-surface px-4 py-3">
-              <Skeleton className="h-2 w-16" />
-              <Skeleton className="h-6 w-24" />
-              <Skeleton className="h-2 w-28" />
-              <Skeleton className="mt-2 h-6 w-full" />
-            </div>
-          ))}
-        </div>
-      </section>
-      {[0, 1].map((card) => (
-        <section key={card} className="mb-6" role="status" aria-label="Loading">
-          <div className="mb-2 flex min-h-7 items-center px-4">
-            <Skeleton className="h-3 w-32" />
-          </div>
-          <div className="flex flex-col gap-3 rounded-xl bg-surface px-4 py-4">
-            <Skeleton className="h-3 w-40" />
-            <Skeleton className="h-32 w-full" />
-          </div>
-        </section>
-      ))}
-    </>
+    <div role="status" aria-label="Loading statistics" className="space-y-5">
+      <Skeleton className="h-8 w-full" />
+      <Skeleton className="h-24 w-full" />
+      <ChartSkeleton />
+    </div>
   );
 }
 

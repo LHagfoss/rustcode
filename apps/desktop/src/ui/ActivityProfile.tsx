@@ -1,8 +1,8 @@
 /**
- * Settings › Statistics › Your activity: lifetime tokens, the peak day, the
+ * Settings › Statistics › Lifetime activity: lifetime tokens, the peak day, the
  * longest turn, both streaks, and a year of days as a grid
  * (`state/activityProfile.ts`). It reads every day recorded, whatever period
- * the page below is set to.
+ * Overview is set to.
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -19,10 +19,10 @@ import {
   shortTokens,
 } from "../state/activityProfile";
 import { formatDuration } from "../state/threadFormat";
-import { ChevronDown } from "./icons";
+
 import { Flame } from "./iconsExtra";
-import { MorphDisclosure, MotionRoot } from "./motion";
-import { cx, Pill, Skeleton, Tooltip } from "./primitives";
+
+import { cx, Skeleton, Tooltip } from "./primitives";
 import { Chip, Choice, Group } from "./settingsKit";
 
 const SHADE: Record<ProfileCell["level"], string> = {
@@ -69,7 +69,7 @@ function cellTip(cell: ProfileCell, mode: ProfileMode): string {
 
 export function ActivityProfile({ report, error }: { report: UsageReport | null; error?: string | null }) {
   const [mode, setMode] = useState<ProfileMode>("daily");
-  const [expanded, setExpanded] = useState(false);
+
   const scroller = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ left: false, right: false });
   const rows = report?.rows;
@@ -121,7 +121,7 @@ export function ActivityProfile({ report, error }: { report: UsageReport | null;
 
   return (
     <Group
-      title="Your activity"
+      title="Lifetime activity"
       action={
         <div className="flex items-center gap-2">
           {report?.truncated && (
@@ -199,7 +199,7 @@ export function ActivityProfile({ report, error }: { report: UsageReport | null;
             <div
               role="img"
               aria-label={`Tokens per day over the last ${PROFILE_WEEKS} weeks, ${mode}.`}
-              className="flex min-w-[932px] flex-col gap-1.5 p-4"
+              className="flex min-w-[632px] flex-col gap-1.5 py-4 pr-6 pl-4"
             >
               <div className="flex gap-[3px]">
                 {columns.map((week, index) => (
@@ -233,40 +233,27 @@ export function ActivityProfile({ report, error }: { report: UsageReport | null;
           )}
         </div>
         {topDays.length > 0 && (
-          <div className="border-border border-t px-4 py-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-caption text-fg-muted">Top activity days</span>
-              <Pill size="sm" quiet aria-expanded={expanded} onClick={() => setExpanded((open) => !open)}>
-                {expanded ? "Hide" : "Top days"}
-                <ChevronDown
-                  size={12}
-                  className={cx("transition-transform duration-200 ease-snappy", expanded && "rotate-180")}
-                />
-              </Pill>
-            </div>
-            <MotionRoot>
-              <MorphDisclosure open={expanded}>
-                <div className="flex flex-col gap-1.5 pt-2 pb-1">
-                  {topDays.map((day) => (
-                    <div key={day.day} className="flex items-center gap-3 text-callout">
-                      <span className="w-[104px] shrink-0 text-fg-muted">{longDay(day.day)}</span>
-                      <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-fill-subtle">
-                        <div
-                          className="h-full rounded-full bg-accent transition-[width] duration-300 ease-snappy"
-                          style={{ width: `${Math.max(6, Math.round((day.tokens / topMax) * 100))}%` }}
-                        />
-                      </div>
-                      <span className="w-[72px] shrink-0 text-right font-medium text-fg tabular">
-                        {shortTokens(day.tokens)}
-                      </span>
-                      <span className="w-[64px] shrink-0 text-right text-caption text-fg-faint tabular">
-                        {count(day.turns, "turn")}
-                      </span>
-                    </div>
-                  ))}
+          <div className="border-border border-t p-4">
+            <h3 className="font-medium text-body">Top days by tokens</h3>
+            <div className="mt-4 flex flex-col gap-4">
+              {topDays.map((day) => (
+                <div key={day.day} className="flex items-center gap-3 text-callout">
+                  <span className="w-[112px] shrink-0 text-fg-muted">{longDay(day.day)}</span>
+                  <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-fill-subtle">
+                    <div
+                      className="h-full rounded-full bg-accent transition-[width] duration-300 ease-snappy"
+                      style={{ width: `${Math.max(6, Math.round((day.tokens / topMax) * 100))}%` }}
+                    />
+                  </div>
+                  <span className="w-[72px] shrink-0 text-right font-medium text-fg tabular">
+                    {shortTokens(day.tokens)}
+                  </span>
+                  <span className="w-[64px] shrink-0 text-right text-caption text-fg-muted tabular">
+                    {count(day.turns, "turn")}
+                  </span>
                 </div>
-              </MorphDisclosure>
-            </MotionRoot>
+              ))}
+            </div>
           </div>
         )}
       </div>
