@@ -960,7 +960,10 @@ export function SettingsPage() {
           >
             <div
               key={`${section}:${machine ?? ""}`}
-              className="rc-in @container mx-auto w-full max-w-[760px] px-4 pb-24"
+              className={cx(
+                "rc-in @container mx-auto w-full px-4 pb-24",
+                section === "usage" ? "max-w-[960px]" : "max-w-[760px]",
+              )}
               style={{ paddingTop: HEADER_HEIGHT + 24 }}
             >
               <div

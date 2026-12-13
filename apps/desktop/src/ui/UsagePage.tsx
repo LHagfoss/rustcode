@@ -13,9 +13,17 @@
 // after a read that failed.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { leftPercent, parsePlans, resetLabel, type UsagePlan, type UsageWindow } from "../acp/rustcode";
+import {
+  leftPercent,
+  parsePlans,
+  resetLabel,
+  type UsagePlan,
+  type UsageWindow,
+  windowTitle,
+} from "../acp/rustcode";
 import { Method } from "../acp/types";
 import { paceLabel, planPace } from "../lib/planPace";
+
 import {
   groupMergedPlans,
   type HostPlans,
@@ -59,7 +67,16 @@ import {
 import { HarnessIcon, harnessMeterColor } from "./HarnessIcon";
 import { ArrowUpRight, Gauge, RefreshCw } from "./icons";
 import { Skeleton, Spinner, Tooltip } from "./primitives";
-import { Action, Chip, Choice, Group, IconAction, Row, SettingsHeaderActions } from "./settingsKit";
+import {
+  Action,
+  Chip,
+  Group,
+  IconAction,
+  Row,
+  Select,
+  SettingsHeaderActions,
+  SettingsTitleMeta,
+} from "./settingsKit";
 
 /** One page read, optionally bypassing the cache as an explicit look. */
 interface PageRead {
@@ -92,6 +109,7 @@ export function UsagePage() {
   const status = useApp((s) => s.engine.phase);
   const connectedHosts = useApp((s) => s.connectedHosts);
   const machineNames = useApp((s) => s.machineNames);
+  const [provider, setProvider] = useState("");
   const [scope, setScope] = useState<MachineScope>("all");
   const [answer, setAnswer] = useState<PageAnswer<UsageAnswer> | null>(
     () => cachedPage<UsageAnswer>(USAGE_PLANS_KEY) ?? null,
@@ -361,7 +379,10 @@ export function UsagePage() {
   }
 
   const busy = loading || remoteLoading;
-  const displayedPlans = displayed.entries.map((entry) => entry.plan);
+  const groups = groupMergedPlans(displayed.entries);
+  const selected = groups.find((group) => group.harness === provider);
+  const visible = selected ? [selected] : groups;
+
   const includesLocal = effectiveScope === "all" || effectiveScope === LOCAL_HOST;
 
   return (
@@ -374,9 +395,9 @@ export function UsagePage() {
           {busy ? <Spinner size={14} /> : <RefreshCw size={14} />}
         </IconAction>
       </SettingsHeaderActions>
-      {hasConnected && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4">
-          <Choice<MachineScope>
+      <SettingsTitleMeta>
+        {hasConnected && (
+          <Select
             label="Machines"
             value={effectiveScope}
             options={[
@@ -386,10 +407,33 @@ export function UsagePage() {
             ]}
             onChange={setScope}
           />
-        </div>
-      )}
+        )}
+        {groups.length > 1 && (
+          <Select
+            label="Providers"
+            value={selected?.harness ?? ""}
+            options={[
+              { value: "", label: "All providers" },
+              ...groups.map(({ harness, plans }) => ({
+                value: harness,
+                label: plans[0]?.plan.via ?? harness,
+              })),
+            ]}
+            onChange={setProvider}
+          />
+        )}
+      </SettingsTitleMeta>
       {displayed.entries.length > 0 ? (
-        <PlanSections entries={displayed.entries} showProvenance={displayed.showProvenance} />
+        <div className="mb-6 flex flex-col gap-8">
+          {visible.map(({ harness, plans }) => (
+            <ProviderLimits
+              key={harness}
+              harness={harness}
+              plans={plans}
+              showProvenance={displayed.showProvenance}
+            />
+          ))}
+        </div>
       ) : (
         <Group>
           <Row
@@ -402,204 +446,221 @@ export function UsagePage() {
           />
         </Group>
       )}
-      <div className="flex items-center gap-2 px-3 text-caption text-fg-muted sm:px-4">
+      <div className="flex items-center gap-2 text-caption text-fg-muted">
         <span className="flex-1">
           {includesLocal && view.note ? (
             <span className="text-warning">Could not refresh: {view.note}</span>
           ) : displayed.readAt ? (
             `${Date.now() - displayed.readAt < 60_000 ? "Read just now" : `Read ${relativeAge(displayed.readAt)}`} · this page refreshes every ${
               PLAN_CACHE_POLL_MS / 60_000
-            } minutes. ${soonestReset(displayedPlans) ?? ""}`
+            } minutes.`
           ) : null}
         </span>
       </div>
-      {includesLocal && (
-        <p className="px-4 text-caption text-fg-muted">
-          Your system may ask once to allow RustCode to read Claude Code’s sign-in for usage.
-        </p>
-      )}
     </>
   );
 }
 
-/** Each subscription's card, grouped by harness, with an optional machine provenance chip. */
-function PlanSections({ entries, showProvenance }: { entries: MergedUsagePlan[]; showProvenance: boolean }) {
+export function ProviderLimits({
+  harness,
+  plans,
+  showProvenance,
+}: {
+  harness: string;
+  plans: MergedUsagePlan[];
+  showProvenance: boolean;
+}) {
+  const name = plans[0]?.plan.via ?? harness;
+  const color = harnessMeterColor(harness, name);
+
   return (
-    <>
-      {groupMergedPlans(entries).map(({ harness, plans }) => {
-        const name = plans[0]?.plan.via ?? harness;
-        return (
-          <section key={harness}>
-            {plans.map((entry) => {
-              const p = entry.plan;
-              const where =
-                entry.winnerHost === LOCAL_HOST ? "on this computer" : `on ${entry.winnerMachine}`;
-              const provenance = showProvenance ? planProvenance(entry) : null;
-              return (
-                <Group
-                  key={entry.key}
-                  title={
-                    <>
-                      <HarnessIcon id={harness} name={name} size={16} />
-                      {name}
-                      <span className="min-w-0 break-all font-normal text-callout text-fg-muted">
-                        {p.name}
-                        {p.plan && (
-                          <span className="ml-2 inline-flex align-middle capitalize">
-                            <Chip>{p.plan}</Chip>
-                          </span>
-                        )}
+    <section aria-label={name} className="flex flex-col gap-8">
+      {plans.map((entry) => {
+        const p = entry.plan;
+        const where = entry.winnerHost === LOCAL_HOST ? "on this computer" : `on ${entry.winnerMachine}`;
+        const provenance = showProvenance ? planProvenance(entry) : null;
+        if (p.status === "notAsked") return null;
+        if (p.status !== "ok" || !p.windows.length)
+          return (
+            <div className="w-full" key={entry.key}>
+              <Group
+                title={[name, p.name !== name && p.name].filter(Boolean).join(" · ")}
+                action={
+                  provenance ? (
+                    <Tooltip label={provenance.detail}>
+                      <span>
+                        <Chip>{provenance.label}</Chip>
                       </span>
-                    </>
+                    </Tooltip>
+                  ) : undefined
+                }
+              >
+                <Row
+                  title={
+                    p.status === "signedOut"
+                      ? `Not signed in to ${p.via ?? p.name}`
+                      : p.status === "notInstalled"
+                        ? `${p.via ?? p.name} not found`
+                        : p.status === "ok"
+                          ? "No plan windows reported"
+                          : failureText(p).title
                   }
-                  action={
-                    provenance ? (
-                      <Tooltip label={provenance.detail}>
-                        <span>
-                          <Chip>{provenance.label}</Chip>
-                        </span>
-                      </Tooltip>
-                    ) : undefined
+                  subtitle={
+                    p.error ??
+                    failureText(p).subtitle ??
+                    (p.status === "signedOut"
+                      ? `Sign in with ${p.via ?? p.name} ${where} to see this plan here.`
+                      : p.status === "notInstalled"
+                        ? `Install ${p.via ?? p.name} ${where} and sign in to see this plan here.`
+                        : undefined)
                   }
-                >
-                  {p.status === "ok" && p.windows.length > 0 ? (
-                    <>
-                      {p.asOf !== undefined && (
-                        <p className="px-4 py-3 text-caption text-fg-muted">
-                          as of {relativeAge(p.asOf)} · the last numbers RustCode read for this login; run a
-                          Claude Code thread on it {where} to refresh them.
-                        </p>
-                      )}
-                      <div className="@container space-y-1 px-4 py-3">
-                        {p.windows.map((w) => (
-                          <LimitRow key={w.label} window={w} color={harnessMeterColor(harness, name)} />
-                        ))}
-                      </div>
-                    </>
-                  ) : p.status === "notAsked" ? null : (
-                    <Row
-                      title={
-                        p.status === "signedOut"
-                          ? `Not signed in to ${p.via ?? p.name}`
-                          : p.status === "notInstalled"
-                            ? `${p.via ?? p.name} not found`
-                            : p.status === "ok"
-                              ? "No plan windows reported"
-                              : failureText(p).title
-                      }
-                      subtitle={
-                        p.error ??
-                        failureText(p).subtitle ??
-                        (p.status === "signedOut"
-                          ? `Sign in with ${p.via ?? p.name} ${where} to see this plan here.`
-                          : p.status === "notInstalled"
-                            ? `Install ${p.via ?? p.name} ${where} and sign in to see this plan here.`
-                            : undefined)
-                      }
-                    />
-                  )}
-                </Group>
-              );
-            })}
-          </section>
+                />
+              </Group>
+            </div>
+          );
+        return (
+          <article key={entry.key} className="@container flex flex-col gap-2">
+            <header className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 pb-1">
+              <h2 className="flex min-w-0 items-center gap-2 text-body font-semibold">
+                <HarnessIcon id={harness} name={name} size={18} />
+                {name}
+                {p.name !== name && <span className="font-normal text-fg-muted wrap-anywhere">{p.name}</span>}
+              </h2>
+              {p.asOf !== undefined && (
+                <details className="ml-auto text-caption text-fg-muted">
+                  <summary className="cursor-pointer">Last known usage · {relativeAge(p.asOf)}</summary>
+                  Run a Claude Code thread with this login {where} to refresh usage.
+                </details>
+              )}
+            </header>
+            {p.windows.map((w, index) => (
+              <LimitRow
+                key={index}
+                account={p.name}
+                context={[p.plan, provenance?.detail].filter(Boolean).join(" · ")}
+                w={w}
+                color={color}
+              />
+            ))}
+          </article>
         );
       })}
-    </>
+    </section>
   );
 }
 
-function soonestReset(plans: UsagePlan[]): string | undefined {
-  const next = plans
-    .flatMap((p) => p.windows)
-    .filter((w) => w.resetsAt)
-    .sort((a, b) => a.resetsAt! - b.resetsAt!)[0];
-  return next ? `The soonest window ${resetLabel(next)}.` : undefined;
-}
-
-/**
- * Where the plans will be: two group cards, each a title and the windows'
- * label, bar and numbers, at the size the real rows take.
- */
-function PlansSkeleton() {
+function LimitRow({
+  account,
+  context,
+  w,
+  color,
+}: {
+  account: string;
+  context: string;
+  w: UsageWindow;
+  color: string;
+}) {
+  const label = w.label || windowTitle(w);
+  const left = leftPercent(w);
+  const pace = planPace(w);
+  const reset = resetLabel(w);
+  const forecast = pace && paceLabel(pace);
+  const detail = [
+    account,
+    context,
+    label,
+    `${left}% left`,
+    reset,
+    forecast,
+    pace && "The mark shows how much would be left at an even pace.",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <div role="status" aria-label="Loading">
-      {[0, 1].map((card) => (
-        <section key={card} className="mb-6">
-          <div className="mb-2 flex min-h-7 items-center px-4">
-            <Skeleton className="h-3 w-24" />
-          </div>
-          <div className="rule-rows overflow-hidden rounded-xl bg-surface">
-            {[0, 1].map((row) => (
-              <div key={row} className="flex flex-col gap-1.5 px-4 py-3">
-                <div className="flex items-baseline justify-between gap-3">
-                  <Skeleton className="h-3 w-16" />
-                  <Skeleton className="h-2.5 w-24" />
-                </div>
-                <Skeleton className="h-[6px] rounded-full" />
-                <div className="flex justify-between">
-                  <Skeleton className="h-2.5 w-14" />
-                  <Skeleton className="h-2.5 w-12" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      ))}
+    <div className="grid items-center gap-x-6 gap-y-2 rounded-xl bg-surface p-4 @min-[34rem]:grid-cols-[11rem_minmax(0,1fr)]">
+      <div className="flex min-w-0 flex-col gap-1">
+        <span className="text-callout font-medium wrap-anywhere">{label}</span>
+        <div className="flex items-baseline gap-2">
+          <span className="text-[30px] leading-9 font-semibold tracking-tight tabular">{left}%</span>
+          <span className="inline-flex items-center gap-2 text-callout text-fg-muted">
+            left
+            {pace && (
+              <Tooltip label={paceLabel(pace)}>
+                <span>
+                  {pace.kind === "runsOut" ? (
+                    <ArrowUpRight size={14} className="text-warning" />
+                  ) : (
+                    <Gauge size={14} />
+                  )}
+                </span>
+              </Tooltip>
+            )}
+          </span>
+        </div>
+      </div>
+      <Tooltip label={detail}>
+        <div
+          role="meter"
+          aria-label={[account, label, "left"].join(" ")}
+          aria-valuenow={left}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuetext={detail}
+          tabIndex={context || pace ? 0 : undefined}
+          className="relative flex h-8 min-w-0 items-center gap-1.5 rounded-full bg-fill px-1.5 text-caption tabular"
+        >
+          <span
+            aria-hidden
+            className="absolute inset-y-0 left-0 rounded-full opacity-55"
+            style={{ backgroundColor: color, width: `${left}%` }}
+          />
+          <span
+            aria-hidden
+            className="absolute inset-0 rounded-full opacity-15"
+            style={{
+              backgroundImage: "radial-gradient(circle, currentColor 0.8px, transparent 1px)",
+              backgroundSize: "5px 5px",
+              clipPath: `inset(0 0 0 ${left}%)`,
+            }}
+          />
+          {pace && (
+            <span
+              aria-hidden
+              className="absolute inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-fg"
+              style={{
+                left: `${pace.evenLeft}%`,
+              }}
+            />
+          )}
+          {reset && (
+            <span className="relative ml-auto shrink-0 inline-flex items-center gap-1 rounded-full bg-surface/95 px-2 py-0.5">
+              <RefreshCw size={12} />
+              {reset.replace(/^resets (in )?|^resetting /, "")}
+            </span>
+          )}
+        </div>
+      </Tooltip>
     </div>
   );
 }
 
-function LimitRow({ window: w, color }: { window: UsageWindow; color: string }) {
-  const left = leftPercent(w);
-  const pace = planPace(w);
-  const reset = resetLabel(w);
-  const warning = pace?.kind === "runsOut";
-  const forecast = pace && paceLabel(pace);
-  const Icon = warning ? ArrowUpRight : Gauge;
+function PlansSkeleton() {
   return (
-    <div className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 text-caption tabular @min-[32rem]:grid-cols-[13rem_minmax(0,1fr)_10rem]">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-fg-muted wrap-anywhere">{w.label}</span>
-        <span className="shrink-0 font-medium">{left}% left</span>
-      </div>
-      <Tooltip
-        label={
-          forecast &&
-          `${forecast}
-The mark shows how much would be left at an even pace.`
-        }
-      >
-        <div
-          role="meter"
-          aria-label={`${w.label} left`}
-          aria-valuenow={left}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuetext={forecast ? `${left}% left. ${forecast}` : `${left}% left`}
-          tabIndex={pace ? 0 : undefined}
-          className="relative col-span-2 row-start-2 flex h-6 items-center rounded-full @min-[32rem]:col-span-1 @min-[32rem]:row-start-auto"
-        >
-          <span className="h-3 w-full rounded-full bg-fill-strong">
-            <span className="block h-3 rounded-full" style={{ backgroundColor: color, width: `${left}%` }} />
-          </span>
-          {pace && (
-            <span
-              className="absolute h-4 w-0.5 -translate-x-1/2 rounded-full bg-fg ring-2 ring-surface"
-              style={{ left: `${pace.evenLeft}%` }}
-            />
-          )}
+    <div role="status" aria-label="Loading" className="space-y-8">
+      {[0, 1].map((card) => (
+        <div key={card} className="space-y-3">
+          <Skeleton className="h-5 w-48" />
+          {[0, 1].map((row) => (
+            <div
+              key={row}
+              className="grid items-center gap-6 rounded-xl bg-surface p-4 @min-[34rem]:grid-cols-[11rem_minmax(0,1fr)]"
+            >
+              <Skeleton className="h-14 w-24" />
+              <Skeleton className="h-8 rounded-full" />
+            </div>
+          ))}
         </div>
-      </Tooltip>
-      <div className="flex items-center justify-end gap-2 text-right text-fg-muted @min-[32rem]:justify-between">
-        {pace && (
-          <Tooltip label={forecast}>
-            <span className={warning ? "text-warning" : "text-fg-muted"}>
-              <Icon size={14} />
-            </span>
-          </Tooltip>
-        )}
-        <span className="ml-auto">{reset}</span>
-      </div>
+      ))}
     </div>
   );
 }
