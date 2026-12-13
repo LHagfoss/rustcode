@@ -13,10 +13,17 @@
 // after a read that failed.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { leftPercent, parsePlans, resetLabel, type UsagePlan } from "../acp/rustcode";
+import {
+  leftPercent,
+  parsePlans,
+  resetLabel,
+  type UsagePlan,
+  type UsageWindow,
+  windowTitle,
+} from "../acp/rustcode";
 import { Method } from "../acp/types";
 import { paceLabel, planPace } from "../lib/planPace";
-import { type UsageSegment, usagePools } from "../lib/usagePools";
+
 import {
   groupMergedPlans,
   type HostPlans,
@@ -459,7 +466,7 @@ export function UsagePage() {
   );
 }
 
-function ProviderLimits({
+export function ProviderLimits({
   harness,
   plans,
   showProvenance,
@@ -470,63 +477,60 @@ function ProviderLimits({
 }) {
   const name = plans[0]?.plan.via ?? harness;
   const color = harnessMeterColor(harness, name);
-  const pools = usagePools(plans);
+
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h2 className="flex items-center gap-2 text-callout font-medium">
-          <HarnessIcon id={harness} name={name} size={16} />
-          {name}
-        </h2>
-        {plans.map((entry) => {
-          const p = entry.plan;
-          const where = entry.winnerHost === LOCAL_HOST ? "on this computer" : `on ${entry.winnerMachine}`;
-          const provenance = showProvenance ? planProvenance(entry) : null;
-          if (p.status === "notAsked") return null;
-          if (p.status !== "ok" || !p.windows.length)
-            return (
-              <div className="w-full" key={entry.key}>
-                <Group
-                  title={p.name}
-                  action={
-                    provenance ? (
-                      <Tooltip label={provenance.detail}>
-                        <span>
-                          <Chip>{provenance.label}</Chip>
-                        </span>
-                      </Tooltip>
-                    ) : undefined
-                  }
-                >
-                  <Row
-                    title={
-                      p.status === "signedOut"
-                        ? `Not signed in to ${p.via ?? p.name}`
-                        : p.status === "notInstalled"
-                          ? `${p.via ?? p.name} not found`
-                          : p.status === "ok"
-                            ? "No plan windows reported"
-                            : failureText(p).title
-                    }
-                    subtitle={
-                      p.error ??
-                      failureText(p).subtitle ??
-                      (p.status === "signedOut"
-                        ? `Sign in with ${p.via ?? p.name} ${where} to see this plan here.`
-                        : p.status === "notInstalled"
-                          ? `Install ${p.via ?? p.name} ${where} and sign in to see this plan here.`
-                          : undefined)
-                    }
-                  />
-                </Group>
-              </div>
-            );
+      <h2 className="flex items-center gap-2 text-body font-semibold">
+        <HarnessIcon id={harness} name={name} size={18} />
+        {name}
+      </h2>
+      {plans.map((entry) => {
+        const p = entry.plan;
+        const where = entry.winnerHost === LOCAL_HOST ? "on this computer" : `on ${entry.winnerMachine}`;
+        const provenance = showProvenance ? planProvenance(entry) : null;
+        if (p.status === "notAsked") return null;
+        if (p.status !== "ok" || !p.windows.length)
           return (
-            <div
-              key={entry.key}
-              className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-fg-muted"
-            >
-              <span className="wrap-anywhere">{p.name}</span>
+            <div className="w-full" key={entry.key}>
+              <Group
+                title={p.name}
+                action={
+                  provenance ? (
+                    <Tooltip label={provenance.detail}>
+                      <span>
+                        <Chip>{provenance.label}</Chip>
+                      </span>
+                    </Tooltip>
+                  ) : undefined
+                }
+              >
+                <Row
+                  title={
+                    p.status === "signedOut"
+                      ? `Not signed in to ${p.via ?? p.name}`
+                      : p.status === "notInstalled"
+                        ? `${p.via ?? p.name} not found`
+                        : p.status === "ok"
+                          ? "No plan windows reported"
+                          : failureText(p).title
+                  }
+                  subtitle={
+                    p.error ??
+                    failureText(p).subtitle ??
+                    (p.status === "signedOut"
+                      ? `Sign in with ${p.via ?? p.name} ${where} to see this plan here.`
+                      : p.status === "notInstalled"
+                        ? `Install ${p.via ?? p.name} ${where} and sign in to see this plan here.`
+                        : undefined)
+                  }
+                />
+              </Group>
+            </div>
+          );
+        return (
+          <article key={entry.key} className="@container rounded-xl border border-border px-4">
+            <header className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border bg-fill/40 -mx-4 rounded-t-xl px-4 py-2 text-caption text-fg-muted">
+              <h3 className="text-callout font-semibold wrap-anywhere text-fg">{p.name}</h3>
               {p.plan && (
                 <span className="capitalize">
                   <Chip>{p.plan}</Chip>
@@ -534,64 +538,97 @@ function ProviderLimits({
               )}
               {provenance && (
                 <Tooltip label={provenance.detail}>
-                  <span className="wrap-anywhere">{provenance.label}</span>
+                  <span className="ml-auto wrap-anywhere">{provenance.label}</span>
                 </Tooltip>
               )}
               {p.asOf !== undefined && (
-                <details className="min-w-0">
+                <details className="min-w-0 basis-full">
                   <summary className="cursor-pointer">Last known usage · {relativeAge(p.asOf)}</summary>Run a
                   Claude Code thread with this login {where} to refresh usage.
                 </details>
               )}
-            </div>
-          );
-        })}
-      </div>
-      {pools.map(({ key, label, segments, left }) => {
-        const multiple = segments.length > 1;
-        const pace = !multiple ? planPace(segments[0]!.window) : undefined;
-        return (
-          <div
-            key={key}
-            className="grid items-center gap-x-6 gap-y-3 rounded-lg border border-border p-4 @min-[34rem]:grid-cols-[11rem_minmax(0,1fr)]"
-          >
-            <div className="flex min-w-0 flex-col gap-1">
-              <span className="text-callout font-medium wrap-anywhere">{label}</span>
-              <div className="flex items-baseline gap-2">
-                <span className="text-[30px] leading-9 font-semibold tracking-tight tabular">{left}%</span>
-                <span className="inline-flex items-center gap-2 text-callout text-fg-muted">
-                  {multiple ? "avg. left" : "left"}
-                  {pace && (
-                    <Tooltip label={paceLabel(pace)}>
-                      <span>
-                        {pace.kind === "runsOut" ? (
-                          <ArrowUpRight size={14} className="text-warning" />
-                        ) : (
-                          <Gauge size={14} />
-                        )}
-                      </span>
-                    </Tooltip>
-                  )}
-                </span>
-              </div>
-            </div>
-            <div
-              className="grid min-w-0 gap-1"
-              style={{ gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,17rem),1fr))" }}
-            >
-              {segments.map((segment, index) => (
-                <LimitSegment
-                  key={segment.entry.key + index}
-                  segment={segment}
-                  color={color}
-                  showAccount={multiple || plans.length > 1}
-                />
+            </header>
+            <div className="divide-y divide-border/60">
+              {p.windows.map((w, index) => (
+                <LimitRow key={index} account={p.name} w={w} color={color} />
               ))}
             </div>
-          </div>
+          </article>
         );
       })}
     </section>
+  );
+}
+
+function LimitRow({ account, w, color }: { account: string; w: UsageWindow; color: string }) {
+  const label = w.label || windowTitle(w);
+  const left = leftPercent(w);
+  const pace = planPace(w);
+  const reset = resetLabel(w);
+  const forecast = pace && paceLabel(pace);
+  const detail = [
+    account,
+    label,
+    `${left}% left`,
+    reset,
+    forecast,
+    pace && "The mark shows how much would be left at an even pace.",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <div className="grid items-center gap-x-6 gap-y-2 py-3 @min-[34rem]:grid-cols-[11rem_minmax(0,1fr)]">
+      <div className="flex min-w-0 flex-col gap-1">
+        <span className="text-callout font-medium wrap-anywhere">{label}</span>
+        <div className="flex items-baseline gap-2">
+          <span className="text-[30px] leading-9 font-semibold tracking-tight tabular">{left}%</span>
+          <span className="inline-flex items-center gap-2 text-callout text-fg-muted">
+            left
+            {pace && (
+              <Tooltip label={paceLabel(pace)}>
+                <span>
+                  {pace.kind === "runsOut" ? (
+                    <ArrowUpRight size={14} className="text-warning" />
+                  ) : (
+                    <Gauge size={14} />
+                  )}
+                </span>
+              </Tooltip>
+            )}
+          </span>
+        </div>
+      </div>
+      <Tooltip label={detail}>
+        <div
+          role="meter"
+          aria-label={[account, label, "left"].join(" ")}
+          aria-valuenow={left}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuetext={detail}
+          tabIndex={pace ? 0 : undefined}
+          className="relative flex h-8 min-w-0 items-center gap-1.5 rounded-md bg-fill px-2 text-caption tabular"
+        >
+          <span
+            aria-hidden
+            className="absolute inset-y-0 left-0 rounded-md opacity-45"
+            style={{ backgroundColor: color, width: `${left}%` }}
+          />
+          {pace && (
+            <span
+              aria-hidden
+              className="absolute inset-y-0.5 w-0.5 -translate-x-1/2 rounded-full bg-fg"
+              style={{
+                left: `${pace.evenLeft}%`,
+              }}
+            />
+          )}
+          {reset && (
+            <span className="relative ml-auto shrink-0 rounded-sm bg-surface/90 px-1.5 py-0.5">{reset}</span>
+          )}
+        </div>
+      </Tooltip>
+    </div>
   );
 }
 
@@ -621,71 +658,5 @@ function PlansSkeleton() {
         </div>
       ))}
     </div>
-  );
-}
-
-function LimitSegment({
-  segment: { entry, window: w },
-  color,
-  showAccount,
-}: {
-  segment: UsageSegment;
-  color: string;
-  showAccount: boolean;
-}) {
-  const left = leftPercent(w);
-  const pace = planPace(w);
-  const reset = resetLabel(w);
-  const forecast = pace && paceLabel(pace);
-  const detail = [
-    entry.plan.name,
-    w.label,
-    `${left}% left`,
-    reset,
-    forecast,
-    pace && "The mark shows how much would be left at an even pace.",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  return (
-    <Tooltip label={detail}>
-      <div
-        role="meter"
-        aria-label={[entry.plan.name, w.label, "left"].join(" ")}
-        aria-valuenow={left}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuetext={detail}
-        tabIndex={pace || showAccount ? 0 : undefined}
-        className="relative flex h-8 min-w-0 items-center gap-1.5 rounded-md bg-fill px-2 text-caption tabular"
-      >
-        <span
-          aria-hidden
-          className="absolute inset-y-0 left-0 rounded-md opacity-35"
-          style={{ backgroundColor: color, width: `${left}%` }}
-        />
-        {pace && (
-          <span
-            aria-hidden
-            className="absolute inset-y-0.5 w-0.5 -translate-x-1/2 rounded-full bg-fg"
-            style={{
-              left: `${pace.evenLeft}%`,
-              maskImage: showAccount
-                ? "linear-gradient(currentColor 18%, transparent 18% 82%, currentColor 82%)"
-                : undefined,
-            }}
-          />
-        )}
-        {showAccount && (
-          <>
-            <span className="relative min-w-0 truncate font-medium">{entry.plan.name}</span>
-            <span className="relative font-semibold">{left}%</span>
-          </>
-        )}
-        {reset && (
-          <span className="relative ml-auto shrink-0 rounded-sm bg-surface/90 px-1.5 py-0.5">{reset}</span>
-        )}
-      </div>
-    </Tooltip>
   );
 }

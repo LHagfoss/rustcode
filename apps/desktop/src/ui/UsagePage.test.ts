@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { parsePlans, type UsagePlan } from "../acp/rustcode";
-import { usagePools } from "../lib/usagePools";
 import type { MergedUsagePlan } from "../state/fleetUsage";
+import { ProviderLimits } from "./UsagePage";
 
 describe("usage plans", () => {
   test("reads each plan and its windows", () => {
@@ -69,7 +71,7 @@ describe("usage plans", () => {
   });
 });
 
-test("pool matching windows across logins without combining model quotas or missing readings", () => {
+test("show matching limits independently for each login", () => {
   const login = (key: string, windows: UsagePlan["windows"]): MergedUsagePlan => ({
     key,
     winnerHost: "",
@@ -77,16 +79,22 @@ test("pool matching windows across logins without combining model quotas or miss
     sources: [],
     plan: { id: key, name: key, status: "ok", windows },
   });
-  const pools = usagePools([
-    login("a", [
-      { label: "Weekly", minutes: 10080, usedPercent: 12 },
-      { label: "Weekly · Opus", minutes: 10080, usedPercent: 70 },
+  const plans = ["work", "personal"].map((name, i) =>
+    login(name, [
+      { label: "5-hour", minutes: 300, usedPercent: i ? 73 : 2 },
+      { label: "Weekly", minutes: 10080, usedPercent: i ? 47 : 34 },
     ]),
-    login("b", [{ label: "Weekly", minutes: 10080, usedPercent: 42 }]),
-    login("c", []),
+  );
+  const html = renderToStaticMarkup(
+    createElement(ProviderLimits, { harness: "claude-code", plans, showProvenance: false }),
+  );
+  expect(
+    [...html.matchAll(/aria-label="([^"]+ left)" aria-valuenow="(\d+)"/g)].map((m) => m.slice(1)),
+  ).toEqual([
+    ["work 5-hour left", "98"],
+    ["work Weekly left", "66"],
+    ["personal 5-hour left", "27"],
+    ["personal Weekly left", "53"],
   ]);
-  expect(pools.map((p) => [p.label, p.left, p.segments.map((s) => s.entry.key)])).toEqual([
-    ["Weekly", 73, ["a", "b"]],
-    ["Weekly · Opus", 30, ["a"]],
-  ]);
+  expect(html.match(/\d+%<\/span>/g)).toEqual(["98%</span>", "66%</span>", "27%</span>", "53%</span>"]);
 });
