@@ -32,8 +32,8 @@ import {
   listedModel,
   normalizeDefault,
   orderHarnesses,
+  pickerStatus,
   selectOption,
-  unavailableReason,
   validateDefault,
 } from "../state/harness";
 import { buildHarnessChange } from "../state/harnessAdvanced";
@@ -62,7 +62,7 @@ import { HarnessCommandFields } from "./AddHarness";
 import { CopyButton } from "./CopyButton";
 import { Fold } from "./Fold";
 import { HarnessIcon } from "./HarnessIcon";
-import { Check, Minus, Plus, RefreshCw, X } from "./icons";
+import { Check, Minus, Plus, RefreshCw } from "./icons";
 import { cx, noTextHelpers, Spinner, Switch, Tooltip } from "./primitives";
 import { Action, Chip, Choice, ErrorDetails, PathText, Row, Select, type SelectOption } from "./settingsKit";
 
@@ -103,7 +103,7 @@ function SignIn({ harness }: { harness: Harness }) {
             Run this in a terminal to sign in. RustCode never sees the credentials.
           </p>
           <div className="flex items-center gap-2 rounded-md bg-fill-subtle py-1 pr-1 pl-2">
-            <code className="selectable flex-1 truncate font-mono text-callout" title={line}>
+            <code className="selectable min-w-0 flex-1 break-all font-mono text-callout" title={line}>
               {line}
             </code>
             <CopyButton text={line} />
@@ -159,7 +159,6 @@ export function AccountsList({ harness }: { harness: Harness }) {
   const discovered = harness.discovered_accounts ?? [];
   // Threads the list already knows about: no request, just a count for the
   // remove dialog.
-  const threads = useApp((s) => s.sessions);
   const [name, setName] = useState("");
   // The add row and each account's sign-in (`state/accountSignIn.ts`).
   const [state, dispatch] = useReducer(transitionAccountsSignIn, initialAccountsSignIn);
@@ -221,15 +220,9 @@ export function AccountsList({ harness }: { harness: Harness }) {
     if (added && canOpenTerminal()) await signIn(added);
   };
   const remove = (account: HarnessAccount) => {
-    const used = threads.filter(
-      (thread) => thread.harness === harness.id && thread.account === account.id,
-    ).length;
     askConfirm({
       title: `Remove the account “${account.name}”?`,
-      message:
-        `RustCode forgets the account. Its directory, ${account.config_dir}, stays on disk with the sign-in and conversations in it. ` +
-        `Threads on this account stay readable, but they need another account to continue.` +
-        (used ? ` ${used} thread${used === 1 ? "" : "s"} use${used === 1 ? "s" : ""} it now.` : ""),
+      message: `Your sign-in and conversations stay in ${account.config_dir}. You can still read past threads. Choose another account to continue them.`,
       action: "Remove account",
       destructive: true,
       run: () => void removeHarnessAccount(harness.id, account.id),
@@ -281,9 +274,9 @@ export function AccountsList({ harness }: { harness: Harness }) {
                     type="button"
                     aria-label={`Remove the ${account.name} account`}
                     onClick={() => remove(account)}
-                    className="text-fg-faint hover:text-danger"
+                    className="rounded-full px-2 py-1 text-callout text-fg-muted hover:bg-fill hover:text-danger"
                   >
-                    <X size={12} />
+                    Remove
                   </button>
                 </Tooltip>
               </div>
@@ -525,12 +518,12 @@ export function HarnessCard({ harness }: { harness: Harness }) {
           <Tooltip label={statusLine}>
             <span className={cx("flex min-w-0 items-center gap-1.5", STATUS_TEXT_INSET)}>
               <StatusDot tone={status.tone} />
-              <span className="truncate">{statusLine}</span>
+              <span>{statusLine}</span>
             </span>
           </Tooltip>
         }
       >
-        {!local && !(open && editing) && (
+        {!local && open && !editing && (
           <Action
             size="sm"
             quiet
@@ -540,11 +533,11 @@ export function HarnessCard({ harness }: { harness: Harness }) {
               setEditing(true);
             }}
           >
-            Edit
+            Edit command
           </Action>
         )}
         {signIn && <SignIn harness={harness} />}
-        {!local && (
+        {!local && open && (
           <Tooltip label={checking ? "Checking…" : "Check: runs it and lists its models"}>
             <button
               type="button"
@@ -580,11 +573,14 @@ export function HarnessCard({ harness }: { harness: Harness }) {
           </span>
         </Tooltip>
       </Row>
-      {!harness.installed && harness.install_hint && (
+      {open && !harness.installed && harness.install_hint && (
         <div className={cx("mt-3 flex items-center gap-2 pb-3 pr-4", ROW_TEXT_INSET)}>
           <span className="shrink-0 text-caption text-fg-muted">Install</span>
           <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md bg-fill-subtle py-1 pr-1 pl-2">
-            <code className="selectable flex-1 truncate font-mono text-callout" title={harness.install_hint}>
+            <code
+              className="selectable min-w-0 flex-1 break-all font-mono text-callout"
+              title={harness.install_hint}
+            >
               {harness.install_hint}
             </code>
             <CopyButton text={harness.install_hint} label="Copy install command" iconOnly />
@@ -781,9 +777,9 @@ export function DefaultsForm({
           value={value.harness}
           onChange={(harnessId) => set({ harness: harnessId, model: null, effort: null })}
           options={orderHarnesses(choices ?? snapshot.harnesses).map((h) => {
-            const reason = unavailableReason(h);
+            const reason = pickerStatus(h);
             const name = h.builtin ? `${h.name} (local)` : h.name;
-            return { value: h.id, label: reason ? `${name} — ${reason}` : name, disabled: !!reason };
+            return { value: h.id, label: name, detail: reason, disabled: !!reason };
           })}
         />
         <SelectRow

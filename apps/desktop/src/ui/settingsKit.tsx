@@ -22,7 +22,10 @@
 // defaults" for everything on the page that changed (it disappears again as
 // the rows go back to their defaults).
 
-import { Select as RadixSelect } from "radix-ui";
+import { Select as Picker, type SelectOption } from "./Select";
+
+export type { SelectOption } from "./Select";
+
 import {
   type ButtonHTMLAttributes,
   type ComponentType,
@@ -51,9 +54,9 @@ import {
 } from "../state/pageCache";
 import { connectionFor, request, useApp } from "../state/store";
 import { Fold } from "./Fold";
-import { Check, ChevronDown, ChevronRight, Info } from "./icons";
+import { ChevronRight, Info } from "./icons";
 import { RotateCcw } from "./iconsExtra";
-import { cx, menuItem, Pill, rowInset, Segments, Skeleton, Switch, Tooltip } from "./primitives";
+import { cx, Pill, rowInset, Segments, Skeleton, Switch, Tooltip } from "./primitives";
 
 /**
  * A section's name, above its card: `text-title3` in `fg`, at the card's own inset. `minor` is a
@@ -456,7 +459,7 @@ export function Row({
         {hint && <HintTip label={typeof title === "string" ? title : "this setting"}>{hint}</HintTip>}
       </div>
       {subtitle && (
-        <div className="max-w-[70ch] pt-0.5 text-sub text-fg-muted leading-normal">{subtitle}</div>
+        <div className="max-w-[70ch] pt-0.5 text-callout text-fg-muted leading-normal">{subtitle}</div>
       )}
       {status && <div className="pt-1 text-caption text-fg-muted">{status}</div>}
     </>
@@ -496,7 +499,7 @@ export function Row({
           )}
         </div>
         {(children || reset || (badge && !stacked)) && (
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex max-w-full flex-wrap items-center gap-2">
             {badge && !stacked && <div className="flex items-center gap-2">{badge}</div>}
             {/* Stacked, the reset leaves the flow for the row's top right: the control then
                 starts at the same left edge as every other stacked control. */}
@@ -565,16 +568,6 @@ export function IconAction({
   );
 }
 
-/** A menu's options arrive as `{ value, label }`; `""` is a real choice here. */
-export interface SelectOption {
-  value: string;
-  label: string;
-  disabled?: boolean;
-}
-
-// Radix keeps the empty string for "nothing selected", so an option for "" travels under this.
-const EMPTY_OPTION = "__empty__";
-
 /** One choice from a list, in the field shape every Settings row shares. */
 export function Select({
   label,
@@ -592,56 +585,17 @@ export function Select({
   className?: string;
 }) {
   return (
-    <RadixSelect.Root
-      value={value || EMPTY_OPTION}
+    <Picker
+      label={label}
+      options={options}
+      value={value}
       disabled={disabled}
-      onValueChange={(next) => {
-        const resolved = next === EMPTY_OPTION ? "" : next;
-        if (resolved !== value) hapticEvent("pick");
-        onChange(resolved);
+      className={cx("justify-between", className)}
+      onChange={(next) => {
+        if (next !== value) hapticEvent("pick");
+        onChange(next);
       }}
-    >
-      <RadixSelect.Trigger
-        aria-label={label}
-        className={cx(
-          fieldSurface,
-          "inline-flex max-w-[min(100%,260px)] min-w-0 items-center justify-between gap-2 rounded-full font-medium disabled:opacity-40",
-          className,
-        )}
-      >
-        <span className="min-w-0 truncate">
-          <RadixSelect.Value />
-        </span>
-        <RadixSelect.Icon className="shrink-0 text-fg-muted">
-          <ChevronDown size={12} strokeWidth={2.25} />
-        </RadixSelect.Icon>
-      </RadixSelect.Trigger>
-      <RadixSelect.Portal>
-        <RadixSelect.Content
-          position="popper"
-          align="end"
-          sideOffset={6}
-          collisionPadding={8}
-          className="elevated rounded-menu z-[60] max-h-[min(360px,var(--radix-select-content-available-height))] max-w-[380px] min-w-[var(--radix-select-trigger-width)] overflow-hidden p-2"
-        >
-          <RadixSelect.Viewport>
-            {options.map((o) => (
-              <RadixSelect.Item
-                key={o.value}
-                value={o.value || EMPTY_OPTION}
-                disabled={o.disabled}
-                className={menuItem}
-              >
-                <RadixSelect.ItemText>{o.label}</RadixSelect.ItemText>
-                <RadixSelect.ItemIndicator className="ml-auto shrink-0 text-fg-muted">
-                  <Check size={13} />
-                </RadixSelect.ItemIndicator>
-              </RadixSelect.Item>
-            ))}
-          </RadixSelect.Viewport>
-        </RadixSelect.Content>
-      </RadixSelect.Portal>
-    </RadixSelect.Root>
+    />
   );
 }
 

@@ -453,6 +453,9 @@ impl ExternalSession {
             && adapter.is_alive()
         {
             if !reload_mcp || !self.mcp_changed(&fingerprint) {
+                if reload_mcp {
+                    self.resume_account(&self.record())?;
+                }
                 return Ok(Arc::clone(adapter));
             }
             crate::dbg_log_for_session!(
@@ -508,15 +511,13 @@ impl ExternalSession {
         Ok(adapter)
     }
 
-    /// What starting (or restarting) this thread's harness is asked for: the
-    /// harness's own session to resume, the account it ran on, the model and
-    /// effort it ran with (`harness.json`). Nothing is started here, and the
-    /// record is the only source, so a process the idle reaper stopped resumes
-    /// exactly where the thread left off.
-    fn resume_options(&self, record: &HarnessRecord) -> Result<StartOptions, String> {
+    fn resume_account(
+        &self,
+        record: &HarnessRecord,
+    ) -> Result<Option<super::config::HarnessAccount>, String> {
         // The record names the account; a removed one is an error, never a
         // quiet fall back to the default login.
-        let account = match record.account.as_deref() {
+        Ok(match record.account.as_deref() {
             Some(id) => {
                 let dir = super::config::config_dir()?;
                 let accounts = super::config::load_accounts_in(&dir);
@@ -527,7 +528,16 @@ impl ExternalSession {
                 )?)
             }
             None => None,
-        };
+        })
+    }
+
+    /// What starting (or restarting) this thread's harness is asked for: the
+    /// harness's own session to resume, the account it ran on, the model and
+    /// effort it ran with (`harness.json`). Nothing is started here, and the
+    /// record is the only source, so a process the idle reaper stopped resumes
+    /// exactly where the thread left off.
+    fn resume_options(&self, record: &HarnessRecord) -> Result<StartOptions, String> {
+        let account = self.resume_account(record)?;
         let orchestrator = self
             .orchestrator
             .lock()
