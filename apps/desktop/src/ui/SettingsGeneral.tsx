@@ -7,20 +7,8 @@ import {
   subscribeCrashReports,
 } from "../lib/crashReport";
 import { setTabMovesFocus, tabMovesFocus } from "../lib/focusModality";
-import {
-  HAPTIC_PROFILE_DEFAULT,
-  HAPTICS_DEFAULT,
-  type HapticProfile,
-  haptic,
-  hapticProfile,
-  hapticsEnabled,
-  playHapticStep,
-  setHapticProfile,
-  setHaptics,
-} from "../lib/haptics";
 import { pickFolder } from "../lib/native";
 import { NOTIFY_SOUND_TONES, type NotifySoundTone, playNotificationSound } from "../lib/notifySound";
-import { currentPlatform } from "../lib/platform";
 import {
   AUTO_COMPACT_DEFAULT_THRESHOLD,
   AUTO_COMPACT_MODES,
@@ -143,9 +131,6 @@ export function GeneralPage() {
   const recap = useApp((s) => s.chatRecaps);
   const recapMinutes = useApp((s) => s.recapMinutes);
   const [tabFocus, setTabFocus] = useState(tabMovesFocus);
-  const [haptics, setHapticsState] = useState(hapticsEnabled);
-  const [hapticStyle, setHapticStyleState] = useState<HapticProfile>(hapticProfile);
-  const [hapticSample, setHapticSample] = useState(5);
   const [crashReports, setCrashReportsState] = useState(crashReportsEnabled);
   useEffect(() => subscribeCrashReports(() => setCrashReportsState(crashReportsEnabled())), []);
 
@@ -157,11 +142,9 @@ export function GeneralPage() {
       : `${compactLabel(autoCompactValue)} · ${Math.round(autoCompactThresholdValue / 1_000)}k`;
   const notificationsSummary = !notifications ? "Off" : notificationSound ? "Alerts & sound" : "Alerts only";
   const recapSummary = recap ? `After ${recapMinutesLabel(recapMinutes)}` : "Off";
-  const computerFeatures = [
-    tabFocus ? "Tab focus" : null,
-    currentPlatform() === "mac" && haptics ? "Haptics" : null,
-    crashReports ? "Crash reports" : null,
-  ].filter(Boolean);
+  const computerFeatures = [tabFocus ? "Tab focus" : null, crashReports ? "Crash reports" : null].filter(
+    Boolean,
+  );
   const computerSummary = computerFeatures.length > 0 ? computerFeatures.join(" · ") : "Off";
 
   return (
@@ -450,7 +433,7 @@ export function GeneralPage() {
           },
           {
             title: "This computer",
-            description: "Presence, keyboard focus, trackpad haptics and crash reporting.",
+            description: "Presence, keyboard focus and crash reporting.",
             icon: Laptop,
             summary: computerSummary,
             content: (
@@ -466,95 +449,6 @@ export function GeneralPage() {
                     }}
                   />
                 </Row>
-                {currentPlatform() === "mac" && (
-                  <>
-                    <Row
-                      title="Trackpad haptics"
-                      reset={
-                        haptics
-                          ? undefined
-                          : () => {
-                              setHaptics(HAPTICS_DEFAULT);
-                              setHapticsState(HAPTICS_DEFAULT);
-                            }
-                      }
-                      subtitle="Subtle taps on switches, sliders, pickers, send and stop."
-                    >
-                      <Switch
-                        label="Trackpad haptics"
-                        checked={haptics}
-                        onChange={(v) => {
-                          setHaptics(v);
-                          setHapticsState(v);
-                          if (v) haptic("generic");
-                        }}
-                      />
-                    </Row>
-                    {haptics && (
-                      <>
-                        <Row
-                          title="Haptic feel"
-                          reset={
-                            hapticStyle !== HAPTIC_PROFILE_DEFAULT
-                              ? () => {
-                                  setHapticProfile(HAPTIC_PROFILE_DEFAULT);
-                                  setHapticStyleState(HAPTIC_PROFILE_DEFAULT);
-                                }
-                              : undefined
-                          }
-                          subtitle={
-                            hapticStyle === "subtle"
-                              ? "Light alignment snaps on controls; no hover taps."
-                              : hapticStyle === "tactile"
-                                ? "Firmer taps with a double-tap on send and copy."
-                                : "Snappy detents on controls plus a light tap on Send hover."
-                          }
-                        >
-                          <Choice
-                            label="Haptic feel"
-                            value={hapticStyle}
-                            options={[
-                              { value: "subtle", label: "Subtle" },
-                              { value: "crisp", label: "Crisp" },
-                              { value: "tactile", label: "Tactile" },
-                            ]}
-                            onChange={(v) => {
-                              setHapticProfile(v);
-                              setHapticStyleState(v);
-                            }}
-                          />
-                        </Row>
-                        <Row
-                          title="Try patterns"
-                          subtitle="Compare the three macOS trackpad patterns and a double-tap."
-                        >
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <Action onClick={() => haptic("alignment")}>Alignment</Action>
-                            <Action onClick={() => haptic("level")}>Level</Action>
-                            <Action onClick={() => haptic("generic")}>Generic</Action>
-                            <Action onClick={() => playHapticStep(["alignment", 55, "generic"])}>
-                              Double
-                            </Action>
-                          </div>
-                        </Row>
-                        <Row
-                          title="Try slider detents"
-                          subtitle="Drag to feel step ticks and endpoint snaps for the selected feel."
-                        >
-                          <Slider
-                            label="Try slider detents"
-                            value={hapticSample}
-                            min={0}
-                            max={10}
-                            step={1}
-                            unit="steps"
-                            onChange={setHapticSample}
-                          />
-                        </Row>
-                      </>
-                    )}
-                  </>
-                )}
                 <Row
                   title="Send crash reports"
                   reset={
