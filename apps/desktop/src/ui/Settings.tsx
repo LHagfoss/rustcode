@@ -969,28 +969,10 @@ export function SettingsPage() {
                 data-hidden={scrolled ? "true" : "false"}
                 className="rc-settings-page-title mb-8"
               >
-                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5 rounded-xl bg-surface px-4 py-4">
-                  {pageMeta?.back && (
-                    <>
-                      <button
-                        type="button"
-                        tabIndex={scrolled ? -1 : 0}
-                        onClick={pageMeta.back.onClick}
-                        className="-ml-1 inline-flex h-6 min-w-0 shrink-0 items-center gap-1.5 rounded-full pr-2 pl-1 text-body text-fg-muted hover:text-fg keyboard:focus-visible:ring-2"
-                      >
-                        <ChevronLeft size={16} strokeWidth={2} className="shrink-0" />
-                        <span className="min-w-0 max-w-40 truncate">{pageMeta.back.label}</span>
-                      </button>
-                      <span aria-hidden className="shrink-0 text-fg-faint">
-                        /
-                      </span>
-                    </>
-                  )}
-                  <div className="flex min-w-0 items-center gap-2 empty:hidden" ref={setMetaSlot} />
-                  <div aria-hidden className="flex size-6 shrink-0 items-center justify-center text-fg-muted">
-                    <HeroIcon size={18} strokeWidth={1.6} />
-                  </div>
-                  <div className="flex min-w-0 flex-auto items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 rounded-xl bg-surface p-4">
+                  {pageMeta?.back && <ParentCrumb back={pageMeta.back} hero active={!scrolled} />}
+                  <div className="flex min-w-0 max-w-full items-center gap-2 @max-[32rem]:w-full">
+                    <HeroIcon aria-hidden size={18} className="shrink-0 text-fg-muted" />
                     <h1
                       tabIndex={-1}
                       className="min-w-0 truncate font-semibold text-fg text-title2 tracking-tight"
@@ -999,10 +981,14 @@ export function SettingsPage() {
                     </h1>
                     {pageMeta?.badge}
                   </div>
-                  <p className="order-last w-full text-sub text-fg-muted leading-5 empty:hidden">
+                  <p className="w-full text-sub text-fg-muted leading-5 empty:hidden @min-[32rem]:order-last">
                     {heroDescription}
                   </p>
-                  <div className="ml-auto flex items-center gap-2">
+                  <div
+                    className="flex min-w-0 max-w-full items-center gap-2 empty:hidden"
+                    ref={setMetaSlot}
+                  />
+                  <div className="ml-auto flex min-w-0 max-w-full items-center gap-2 has-[.sr-only+div:empty]:absolute">
                     <PageActions slotRef={setTitleSlot} active={!scrolled} />
                   </div>
                 </div>
@@ -1052,7 +1038,7 @@ function PageActions({ slotRef, active }: { slotRef: (el: HTMLDivElement | null)
     <div
       aria-hidden={!active || undefined}
       inert={!active || undefined}
-      className="flex shrink-0 items-center gap-2"
+      className="flex min-w-0 items-center gap-2 @max-[32rem]:flex-wrap"
     >
       <span
         role={active ? "status" : undefined}
@@ -1061,7 +1047,27 @@ function PageActions({ slotRef, active }: { slotRef: (el: HTMLDivElement | null)
         {statusText}
       </span>
       {resets.count > 0 && <Action onClick={() => resets.restore()}>Restore defaults</Action>}
-      <div ref={slotRef} className="flex shrink-0 items-center gap-2 empty:hidden" />
+      <div ref={slotRef} className="flex min-w-0 items-center gap-2 @max-[32rem]:flex-wrap empty:hidden" />
+    </div>
+  );
+}
+
+type ParentLink = { label: string; onClick: () => void };
+
+function ParentCrumb({ back, active, hero = false }: { back: ParentLink; active: boolean; hero?: boolean }) {
+  return (
+    <div className={cx("flex min-w-0 items-center gap-2", hero && "@max-[32rem]:w-full")}>
+      <Pill tabIndex={active ? 0 : -1} onClick={back.onClick} className="min-w-0 max-w-full pl-2">
+        <ChevronLeft size={16} className="shrink-0" />
+        <span className="min-w-0 max-w-40 truncate">{back.label}</span>
+      </Pill>
+      <span
+        aria-hidden
+        className={cx("text-body text-fg-faint", hero && "@max-[32rem]:hidden")}
+        data-tauri-drag-region
+      >
+        /
+      </span>
     </div>
   );
 }
@@ -1079,7 +1085,7 @@ function PanelHeader({
   onSlotRef,
 }: {
   title: ReactNode;
-  back?: { label: string; onClick: () => void };
+  back?: ParentLink;
   scrolled: boolean;
   onSlotRef: (el: HTMLDivElement | null) => void;
 }) {
@@ -1114,17 +1120,9 @@ function PanelHeader({
             : undefined
         }
       >
-        <div className="flex min-w-0 flex-1 items-center gap-1.5" data-tauri-drag-region>
+        <div className="flex min-w-0 flex-1 items-center gap-2" data-tauri-drag-region>
           {back ? (
-            <>
-              <Pill tabIndex={scrolled ? 0 : -1} onClick={back.onClick} className="-ml-1 max-w-48 pr-3 pl-2">
-                <ChevronLeft size={14} strokeWidth={2.25} className="shrink-0" />
-                <span className="min-w-0 truncate">{back.label}</span>
-              </Pill>
-              <span aria-hidden className="shrink-0 text-body text-fg-faint" data-tauri-drag-region>
-                /
-              </span>
-            </>
+            <ParentCrumb back={back} active={scrolled} />
           ) : (
             <>
               <span className="shrink-0 font-medium text-body text-fg-muted" data-tauri-drag-region>
