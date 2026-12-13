@@ -373,12 +373,11 @@ all start on the same 16px line, so the surfaces agree at their edges:
   16px line as a settings row's.
 - **Settings:** the nav column keeps `px-2` rows with `size-6` icon badges and
   inset hairline dividers between groups; the page column is `px-4`, opening
-  with a hero card (`rounded-xl bg-surface p-4`) on the group cards’ plane.
-  The icon and description share the section headings’ 16px inset. Keep the
-  muted 18px icon with its `title2` title, followed by scope and right-aligned
-  actions. Leave 8px between rows and 32px before the first section. Below
-  32rem the parent gets its own line without a slash, followed by the title,
-  description and controls. Only the page's primary action carries a label and icon
+  with a centered hero card (`rounded-xl bg-surface p-6`). A 24px icon in
+  a 48px tile sits above the title and two lines of space for the description.
+  Keep the parent and scope at top left and actions at top right. Below
+  36rem they flow above and below the centered content. Leave 32px before
+  the first section. Only the page's primary action carries a label and icon
   (`prominent`: Add machine, Add harness, Pair device, Connect); secondary
   actions are round `IconAction`s that name themselves in a tooltip (a spinner
   takes the icon's place while busy), and a destructive one keeps its `danger`
