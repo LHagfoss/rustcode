@@ -61,15 +61,11 @@ import { LOCAL_HOST } from "../state/threadKeys";
 import { HarnessCommandFields } from "./AddHarness";
 import { CopyButton } from "./CopyButton";
 import { Fold } from "./Fold";
+import { HarnessCards } from "./HarnessCards";
 import { HarnessIcon } from "./HarnessIcon";
-import { Check, Minus, Plus, RefreshCw } from "./icons";
+import { Check, ChevronDown, Minus, Plus, RefreshCw } from "./icons";
 import { cx, noTextHelpers, Spinner, Switch, Tooltip } from "./primitives";
-import { Action, Chip, Choice, ErrorDetails, PathText, Row, Select, type SelectOption } from "./settingsKit";
-
-/** Where a card's title starts: past the row's chevron and its 24px mark. */
-const ROW_TEXT_INSET = "pl-[49px]";
-/** Where a status line's text starts under that title, past its own dot and gap. */
-const STATUS_TEXT_INSET = "pl-[36px]";
+import { Action, Chip, Choice, ErrorDetails, PathText, Select, type SelectOption } from "./settingsKit";
 
 function StatusDot({ tone }: { tone: "ok" | "warn" | "off" }) {
   return (
@@ -240,8 +236,8 @@ export function AccountsList({ harness }: { harness: Harness }) {
         <ul className="flex flex-col gap-2">
           {accounts.map((account) => (
             <li key={account.id} className="flex flex-col gap-1">
-              <div className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate text-body">{account.name}</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="min-w-20 flex-1 break-all text-body">{account.name}</span>
                 {state.accounts[account.id]?.phase === "waiting" ? (
                   <span className="flex shrink-0 items-center gap-1 text-caption text-fg-muted">
                     <Spinner size={10} />
@@ -459,7 +455,7 @@ function HarnessAdvanced({ harness, onClose }: { harness: Harness; onClose: () =
   );
 }
 
-export function HarnessCard({ harness }: { harness: Harness }) {
+function HarnessCard({ harness, hide }: { harness: Harness; hide: ReactNode }) {
   const key = harnessToggleKey(LOCAL_HOST, harness.id);
   const enabled = useHarnessToggles((state) => state.pending[key]?.value) ?? harness.enabled;
   const entry = useHarnessChecks((s) => s.byHarness[harness.id]);
@@ -478,7 +474,7 @@ export function HarnessCard({ harness }: { harness: Harness }) {
   const isDefault = useApp((s) => s.harnesses?.default.harness === harness.id);
   const pinned = local && isDefault && harness.enabled;
   // The engine says which harnesses are standard; only a hand-added one can go.
-  const custom = !harness.known;
+  const custom = !local && !harness.known;
   // Sign in stays out of the way once the harness is known to be signed in.
   // A harness with named accounts signs in per account, in the Accounts list;
   // its own sign-in button would be the wrong one.
@@ -501,28 +497,61 @@ export function HarnessCard({ harness }: { harness: Harness }) {
     .filter(Boolean)
     .join(" · ");
   return (
-    <div className="flex flex-col">
-      <Row
-        title={harness.name}
-        leading={
-          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-fill">
-            <HarnessIcon id={harness.id} name={harness.name} size={16} />
+    <article
+      aria-label={harness.name}
+      className={cx("flex min-w-0 flex-col rounded-xl bg-surface p-4", (open || custom) && "col-span-full")}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          aria-description={statusLine}
+          aria-expanded={open}
+          aria-label={`${open ? "Hide" : "Show"} ${harness.name} settings`}
+          onClick={() => setOpen(!open)}
+          className="flex min-w-0 flex-auto basis-40 items-start gap-3 rounded-md text-left hover:bg-fill-subtle"
+        >
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-fill">
+            <HarnessIcon id={harness.id} name={harness.name} size={24} />
           </span>
-        }
-        toggle={{
-          label: `${open ? "Hide" : "Show"} ${harness.name} settings`,
-          open,
-          onToggle: () => setOpen(!open),
-        }}
-        subtitle={
-          <Tooltip label={statusLine}>
-            <span className={cx("flex min-w-0 items-center gap-1.5", STATUS_TEXT_INSET)}>
+          <span className="flex min-w-0 flex-col gap-1">
+            <span className="flex items-center gap-1 font-semibold text-body [overflow-wrap:anywhere]">
+              {harness.name}
+              <ChevronDown size={14} className={cx("shrink-0 text-fg-muted", open && "rotate-180")} />
+            </span>
+            <span className="flex items-baseline gap-1.5 text-caption text-fg-muted [overflow-wrap:anywhere]">
               <StatusDot tone={status.tone} />
-              <span>{statusLine}</span>
+              {statusLine}
+            </span>
+          </span>
+        </button>
+        <div className="flex items-center gap-2">
+          {signIn && <SignIn harness={harness} />}
+          {hide}
+          <Tooltip
+            label={
+              !harness.installed
+                ? "Install it first"
+                : pinned
+                  ? "Choose another default harness first"
+                  : undefined
+            }
+          >
+            <span className="flex">
+              <Switch
+                label={`Use ${harness.name}`}
+                checked={enabled}
+                disabled={!harness.installed || pinned}
+                onChange={(v) =>
+                  void setHarnessEnabled(harness.id, v).then((snap) => {
+                    if (v && snap && !useHarnessToggles.getState().pending[key]) check();
+                  })
+                }
+              />
             </span>
           </Tooltip>
-        }
-      >
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2 empty:hidden">
         {!local && open && !editing && (
           <Action
             size="sm"
@@ -536,7 +565,6 @@ export function HarnessCard({ harness }: { harness: Harness }) {
             Edit command
           </Action>
         )}
-        {signIn && <SignIn harness={harness} />}
         {!local && open && (
           <Tooltip label={checking ? "Checking…" : "Check: runs it and lists its models"}>
             <button
@@ -550,31 +578,9 @@ export function HarnessCard({ harness }: { harness: Harness }) {
             </button>
           </Tooltip>
         )}
-        <Tooltip
-          label={
-            !harness.installed
-              ? "Install it first"
-              : pinned
-                ? "Choose another default harness first"
-                : undefined
-          }
-        >
-          <span className="flex">
-            <Switch
-              label={`Use ${harness.name}`}
-              checked={enabled}
-              disabled={!harness.installed || pinned}
-              onChange={(v) =>
-                void setHarnessEnabled(harness.id, v).then((snap) => {
-                  if (v && snap && !useHarnessToggles.getState().pending[key]) check();
-                })
-              }
-            />
-          </span>
-        </Tooltip>
-      </Row>
+      </div>
       {open && !harness.installed && harness.install_hint && (
-        <div className={cx("mt-3 flex items-center gap-2 pb-3 pr-4", ROW_TEXT_INSET)}>
+        <div className={"mt-3 flex flex-wrap items-center gap-2"}>
           <span className="shrink-0 text-caption text-fg-muted">Install</span>
           <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md bg-fill-subtle py-1 pr-1 pl-2">
             <code
@@ -589,13 +595,13 @@ export function HarnessCard({ harness }: { harness: Harness }) {
       )}
       {(result ? result.state === "error" : harness.error) && !checking && (
         <ErrorDetails
-          className={cx("mt-3 pb-3 pr-4 text-warning", ROW_TEXT_INSET)}
+          className={"mt-3 text-warning"}
           summary={`${harness.name} could not be checked.`}
           detail={result ? result.text : harness.error}
         />
       )}
       <Fold open={open}>
-        <div className={cx("mt-3 flex flex-col gap-4 pb-3 pr-4", ROW_TEXT_INSET)}>
+        <div className={"mt-3 flex min-w-0 flex-col gap-4"}>
           {editing && (
             <HarnessAdvanced
               key={JSON.stringify([harness.command, harness.env_names])}
@@ -640,7 +646,7 @@ export function HarnessCard({ harness }: { harness: Harness }) {
                 </span>
               </div>
             )}
-            <ul className="grid grid-cols-2 gap-x-4 gap-y-1">
+            <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-4 gap-y-1">
               {capabilityRows(harness.capabilities).map((row) => (
                 <li
                   key={row.key}
@@ -666,7 +672,7 @@ export function HarnessCard({ harness }: { harness: Harness }) {
           </section>
         </div>
       </Fold>
-    </div>
+    </article>
   );
 }
 
@@ -676,28 +682,33 @@ function SectionLabel({ children }: { children: ReactNode }) {
 
 export function HarnessList({ snapshot, query = "" }: { snapshot: HarnessSnapshot; query?: string }) {
   // The agents RustCode ships with, then the ones the user added by hand.
-  const { standard, custom } = groupHarnesses(
-    snapshot.harnesses.filter((harness) => harnessMatches(harness, query)),
-  );
-  if (!standard.length && !custom.length)
+  const matches = snapshot.harnesses.filter((h) => harnessMatches(h, query));
+  if (!matches.length)
     return <p className="px-4 py-3 text-callout text-fg-muted">No harness matches “{query}”.</p>;
   return (
-    <div className="rule-rows">
-      {standard.map((h) => (
-        <HarnessCard key={h.id} harness={h} />
-      ))}
-      {custom.length > 0 && (
-        <div className="flex flex-wrap items-baseline gap-x-2 px-4 pt-3 pb-1">
-          <span className="font-medium text-caption text-fg-muted">Added by you</span>
-          <span className="text-caption text-fg-muted">
-            Local ACP commands, also <code className="font-mono">[[harnesses]]</code> in config.toml
-          </span>
-        </div>
-      )}
-      {custom.map((h) => (
-        <HarnessCard key={h.id} harness={h} />
-      ))}
-    </div>
+    <HarnessCards harnesses={matches}>
+      {(visible, hide) => {
+        const { standard, custom } = groupHarnesses(visible);
+        return (
+          <>
+            {standard.map((h) => (
+              <HarnessCard key={h.id} harness={h} hide={hide(h)} />
+            ))}
+            {custom.length > 0 && (
+              <div className="col-span-full flex flex-wrap items-baseline gap-x-2 pt-2">
+                <span className="font-medium text-caption text-fg-muted">Added by you</span>
+                <span className="text-caption text-fg-muted">
+                  Local ACP commands, also <code className="font-mono">[[harnesses]]</code> in config.toml
+                </span>
+              </div>
+            )}
+            {custom.map((h) => (
+              <HarnessCard key={h.id} harness={h} hide={hide(h)} />
+            ))}
+          </>
+        );
+      }}
+    </HarnessCards>
   );
 }
 
