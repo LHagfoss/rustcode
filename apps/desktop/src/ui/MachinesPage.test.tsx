@@ -69,11 +69,11 @@ describe("a machine row", () => {
   test("one away for hours reads Offline, says it keeps retrying, and offers Reconnect", () => {
     const html = render({ ...MACHINE, state: "offline", retryInSecs: 30, hint: null });
     expect(html).toContain('data-status="offline"');
-    expect(html).toContain("Retrying on its own");
+    expect(html).toContain("Retrying");
     expect(html).toContain("Reconnect</button>");
   });
 
-  test("an outdated one says how to update it there", () => {
+  test("an offline outdated one says how to update it there", () => {
     const html = render(
       { ...MACHINE, platform: "linux", version: "1.44.0", state: "offline", hint: null },
       "1.45.0",
@@ -83,11 +83,36 @@ describe("a machine row", () => {
     expect(html).toContain("rc --update");
   });
 
-  test("route latency shows only while connected", () => {
+  test("an online outdated one offers Update without redundant manual instructions", () => {
+    const html = render(
+      { ...MACHINE, platform: "linux", version: "1.44.0", state: "connected", hint: null },
+      "1.45.0",
+    );
+    expect(html).toContain("Outdated");
+    expect(html).toContain("Update</button>");
+    expect(html).not.toContain("update it there");
+  });
+
+  test("a connecting one shows a Connecting action", () => {
+    const html = render({ ...MACHINE, state: "connecting", hint: null });
+    expect(html).toContain("Connecting…");
+  });
+
+  test("a paused one shows a Paused chip", () => {
+    const html = render({ ...MACHINE, paused: true });
+    expect(html).toContain("Paused");
+  });
+
+  test("route latency shows only while connected and omits Last seen while online", () => {
     const probe = { latencyMs: 0 } as NonNullable<NonNullable<Machine["route"]>["probe"]>;
     const route = { ...MACHINE.route!, probe };
-    expect(render({ ...MACHINE, route })).toContain("Route latency 0 ms");
-    expect(render({ ...MACHINE, route, state: "offline", hint: null })).not.toContain("Route latency");
+    const onlineHtml = render({ ...MACHINE, route });
+    expect(onlineHtml).toContain("0 ms");
+    expect(onlineHtml).not.toContain("Last seen");
+    expect(onlineHtml).not.toContain("Outbound:");
+    const offlineHtml = render({ ...MACHINE, route, state: "offline", hint: null });
+    expect(offlineHtml).not.toContain("0 ms");
+    expect(offlineHtml).toContain("Last seen");
   });
 
   test("one that ended the pairing offers Pair again", () => {

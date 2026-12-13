@@ -50,7 +50,6 @@ import {
   reconnectMachine,
   refreshServerService,
   selfName,
-  serverLine,
   setAddMachineOpen,
   threadCount,
   threadLabel,
@@ -67,10 +66,10 @@ import {
 } from "../state/machineUpdate";
 import { openMachineSettings, useApp } from "../state/store";
 import { AddMachineDialog } from "./AddMachineDialog";
-import { connectionDirection, peerInbound } from "./connectionDirection";
+import { peerInbound } from "./connectionDirection";
 import { ForwardTakeover } from "./ForwardTakeover";
 import { HubGroup } from "./HubGroup";
-import { Plus, RefreshCw, Server, Settings } from "./icons";
+import { ChevronRight, Plus, RefreshCw, Server } from "./icons";
 import { Activity } from "./iconsExtra";
 import { DeviceGlyphIcon } from "./MachineGlyph";
 import { MachineStatsPopover } from "./MachineStatsCard";
@@ -223,22 +222,9 @@ export function MachinesPage() {
                   local={local}
                 />
               ))}
-              {known.map((entry) => (
-                <KnownMachineRow key={entry.hostId} entry={entry} now={now} local={local} />
-              ))}
             </>
           )}
           {machines.length === 0 && <NoMachines />}
-          {hiddenCount > 0 && (
-            <Row
-              title={hiddenCount === 1 ? "1 hidden machine" : `${hiddenCount} hidden machines`}
-              subtitle="Known through another machine and hidden here."
-            >
-              <Action size="sm" onClick={showHiddenKnown}>
-                Show
-              </Action>
-            </Row>
-          )}
           {adding && !addOpen && (
             <Row
               title="Adding a machine…"
@@ -249,6 +235,27 @@ export function MachinesPage() {
             </Row>
           )}
         </Group>
+
+        {view === "list" && (known.length > 0 || hiddenCount > 0) && (
+          <Group
+            title="Other machines"
+            hint="Computers seen through a paired machine. Knowing one is not access to it; pair one to connect from here."
+          >
+            {known.map((entry) => (
+              <KnownMachineRow key={entry.hostId} entry={entry} now={now} local={local} />
+            ))}
+            {hiddenCount > 0 && (
+              <Row
+                title={hiddenCount === 1 ? "1 hidden machine" : `${hiddenCount} hidden machines`}
+                subtitle="Known through another machine and hidden here."
+              >
+                <Action size="sm" onClick={showHiddenKnown}>
+                  Show
+                </Action>
+              </Row>
+            )}
+          </Group>
+        )}
       </SettingsSubpages>
 
       <AddMachineDialog open={addOpen} onOpenChange={setAddMachineOpen} local={local} />
@@ -272,6 +279,22 @@ function ThisComputer() {
   const reported = platform === "mac" ? "macos" : platform;
   const running = status === "ready";
   const installed = server?.installed === true;
+  const serverSummary = !server
+    ? null
+    : server.gateway.running
+      ? `Gateway on ${server.gateway.address ?? "unknown address"}`
+      : server.gateway.remoteEnabled
+        ? "Gateway not running"
+        : server.installed
+          ? server.running
+            ? "Background server running"
+            : "Background server stopped"
+          : "Server not installed";
+  const subtitleParts = [open === 1 ? "1 thread" : `${open} threads`, serverSummary].filter(Boolean);
+  const versionMismatch = Boolean(server?.version && server.version !== server.cliVersion);
+  const serverError = Boolean(server?.error && !server.installed && !server.running);
+  const hasProblems = Boolean(server?.problems && server.problems.length > 0);
+  const showStatus = versionMismatch || serverError || hasProblems;
   return (
     <OpensSettings onOpen={() => openMachineSettings(LOCAL_MACHINE_ID)}>
       <Row
@@ -285,25 +308,19 @@ function ThisComputer() {
             <span className="font-normal text-caption text-fg-muted">This computer</span>
           </>
         }
-        subtitle={`Local server · ${open === 1 ? "1 thread" : `${open} threads`}`}
+        subtitle={<span className="tabular">{subtitleParts.join(" · ")}</span>}
         status={
-          <>
-            <span className="tabular">Server: {serverLine(server)}</span>
-            {server?.version && server.version !== server.cliVersion ? (
-              <span className="text-warning">
-                {" "}
-                · it runs {server.version}, this app ships {server.cliVersion}
-              </span>
-            ) : null}
-            {/* The gateway with the app closed: the server keeps it running, the
-              app's own threads still end with the app (docs/remote.md). */}
-            {server?.gateway.running ? (
-              <span className="tabular"> · Gateway on {server.gateway.address ?? "an unknown address"}</span>
-            ) : server?.gateway.remoteEnabled ? (
-              <span> · Gateway not running</span>
-            ) : null}
-            <ServerProblems problems={server?.problems} />
-          </>
+          showStatus ? (
+            <>
+              {versionMismatch && (
+                <span className="text-warning">
+                  Background server runs {server?.version}; this app ships {server?.cliVersion}
+                </span>
+              )}
+              {serverError && <span className="text-warning">{server?.error}</span>}
+              <ServerProblems problems={server?.problems} />
+            </>
+          ) : undefined
         }
       >
         {server && !installed && (
@@ -378,15 +395,15 @@ function KnownMachineRow({ entry, now, local }: { entry: FleetEntry; now: number
           {row.outdated && <Chip tone="warn">Outdated</Chip>}
         </>
       }
-      subtitle={
-        row.via
-          ? `Paired with ${row.via}, not with this computer. To remove it everywhere, remove it on ${row.via}.`
-          : "Not paired on this computer."
-      }
+      subtitle={row.via ? `Via ${row.via}` : "Not paired on this computer"}
       status={row.facts.join(" · ")}
     >
-      <Action onClick={() => setKnownHidden(entry.hostId, true)}> Hide</Action>
-      <Action onClick={() => setAddMachineOpen(true)}> Pair</Action>
+      <Action quiet size="sm" onClick={() => setKnownHidden(entry.hostId, true)}>
+        Hide
+      </Action>
+      <Action size="sm" onClick={() => setAddMachineOpen(true)}>
+        Pair
+      </Action>
     </Row>
   );
 }
@@ -423,23 +440,24 @@ export function MachineRow({
   const recovery = updating ? null : machineRecovery(machine);
   const devices = useApp((s) => s.remote?.devices);
   const connected = machine.state === "connected";
-  const direction = connectionDirection(connected, peerInbound(machine.id, devices ?? []), name);
+  const inboundOnly = !connected && peerInbound(machine.id, devices ?? []);
   const facts = [
-    direction,
     platformName(machine.platform),
     machine.version ? `RustCode ${machine.version}` : undefined,
-    machine.lastConnectedAt ? `Last seen ${lastSeen(machine.lastConnectedAt, now)}` : "Not reached yet",
-    status.kind === "offline" && machineReconnecting(machine) ? "Retrying on its own" : undefined,
-    threads,
-    // A probe from before the link dropped says nothing about the route now.
-    connected && machine.route?.probe?.latencyMs != null
-      ? `Route latency ${machine.route.probe.latencyMs} ms`
+    inboundOnly ? "Connected to you" : undefined,
+    !connected
+      ? machine.lastConnectedAt
+        ? `Last seen ${lastSeen(machine.lastConnectedAt, now)}`
+        : "Not reached yet"
       : undefined,
+    status.kind === "offline" && machineReconnecting(machine) ? "Retrying" : undefined,
+    threads,
+    connected && machine.route?.probe?.latencyMs != null ? `${machine.route.probe.latencyMs} ms` : undefined,
   ].filter(Boolean);
-  // What to do about another version, in the row itself rather than behind the chip.
   const skew = versionSkew(machine.version, local, machine.platform);
-  // An update started from here (Update): where it stands, in place of the advice.
+  const showSkew = Boolean(skew) && !(connected && outdated);
   const updateLine = update ? remoteUpdateLine(update, name) : null;
+  const connecting = !updating && machine.state === "connecting";
   return (
     <OpensSettings onOpen={() => openMachineSettings(machine.id)}>
       <Row
@@ -450,7 +468,8 @@ export function MachineRow({
             <span data-status={status.kind}>
               <Chip tone={status.tone}>{status.label}</Chip>
             </span>
-            {outdated && <Chip tone="warn">Outdated</Chip>}
+            {machine.paused && <Chip tone="idle">Paused</Chip>}
+            {outdated && !updating && <Chip tone="warn">Outdated</Chip>}
           </>
         }
         subtitle={<span className="selectable break-words">{machineRoute(machine)}</span>}
@@ -465,16 +484,22 @@ export function MachineRow({
                 {withCode(updateLine)}
               </span>
             ) : (
-              skew && <span className="mt-1 block text-warning">{withCode(skew)}</span>
+              showSkew && skew && <span className="mt-1 block text-warning">{withCode(skew)}</span>
             )}
             {machine.forward && !connected && <ForwardTakeover machine={machine} forward={machine.forward} />}
           </>
         }
       >
-        {(outdated || updating) && connected && (
+        {((outdated && connected) || updating) && (
           <Action disabled={updating} onClick={() => void updateMachine(machine)}>
             {updating ? <Spinner /> : null}
             {updating ? "Updating…" : update?.phase === "failed" ? "Retry update" : "Update"}
+          </Action>
+        )}
+        {connecting && (
+          <Action disabled>
+            <Spinner />
+            Connecting…
           </Action>
         )}
         {recovery === "pair" ? (
@@ -530,13 +555,8 @@ function MachineStatsButton({ host, name }: { host: string; name: string }) {
  */
 function MachineSettingsButton({ name, onClick }: { name: string; onClick: () => void }) {
   return (
-    <ChromeButton
-      label={`Settings for ${name}`}
-      tooltip="Machine settings"
-      className="bg-fill-subtle"
-      onClick={onClick}
-    >
-      <Settings size={14} />
+    <ChromeButton label={`Settings for ${name}`} tooltip="Machine settings" onClick={onClick}>
+      <ChevronRight size={14} />
     </ChromeButton>
   );
 }

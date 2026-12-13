@@ -26,6 +26,7 @@ import { accountState } from "../state/harness";
 import { allowMachineBack, useMachineAccess } from "../state/machineAccess";
 import { addMachineRoute, removeMachineRoute, setMachineRouteOff } from "../state/machineRoutes";
 import {
+  askMachine,
   defaultSelfName,
   disconnectMachine,
   LOCAL_MACHINE_ID,
@@ -43,6 +44,7 @@ import {
   removeMachine,
   routeLabel,
   selfName,
+  setAddMachineOpen,
   setLocalIdentity,
   setMachineDisplayName,
   setMachineIcon,
@@ -50,6 +52,7 @@ import {
   useLocalIdentity,
   useMachines,
 } from "../state/machines";
+import { remoteUpdateLine, updateMachine, updateRunning, useMachineUpdates } from "../state/machineUpdate";
 import { revokeRemoteDevice, setDeviceAccess } from "../state/remoteAccess";
 import { pendingFor, revokeEverywhereAsk, usePendingRevocations } from "../state/revokeEverywhere";
 import { follows, setFollowsThisComputer, useSettingsFollow } from "../state/settingsFollow";
@@ -67,11 +70,13 @@ import { PREF, usePref } from "../state/sidebarPrefs";
 import { errorText, openSettings, toast, useApp } from "../state/store";
 import { LOCAL_HOST } from "../state/threadKeys";
 import { showMachineHere } from "../state/threadVisibility";
+import { AddMachineDialog } from "./AddMachineDialog";
 import { AutoSyncStatusGroup } from "./AutoSyncStatus";
 import { FollowFiles } from "./FollowFiles";
 import { ChevronLeft, Pencil, RefreshCw, Settings, Trash2, Zap } from "./icons";
 import { DeviceGlyphIcon } from "./MachineGlyph";
 import { MachineIdentityEditor } from "./MachineProfile";
+import { machineOutdated } from "./machineLabels";
 import { ChromeButton, cx, noTextHelpers, Segments, Spinner, Switch } from "./primitives";
 import { useSettingsBackShortcut } from "./SettingsSubpages";
 import { SshHostRows } from "./SshHostRows";
@@ -83,10 +88,10 @@ import {
   Group,
   IconAction,
   Row,
-  SectionTitle,
   Select,
   SettingsHeaderActions,
   useSettingsPageMeta,
+  withCode,
 } from "./settingsKit";
 import { SYNC_COLUMNS, syncRows } from "./syncRows";
 
@@ -160,6 +165,10 @@ const NO_MACHINES: string[] = [];
 function MachineSettings({ machine }: { machine: Machine }) {
   const [shownMachines] = usePref<string[]>(PREF.shownMachines, NO_MACHINES);
   const [local, setLocal] = useState<string | null>(null);
+  const addOpen = useMachines((state) => state.addOpen);
+  const update = useMachineUpdates((state) => state.byMachine[machine.id]?.update);
+  const updating = updateRunning(update);
+  const outdated = machineOutdated(machine.version, local);
   const status = deviceStatus(machine);
   const name = machineName(machine);
   const online = machine.state === "connected";
@@ -168,6 +177,9 @@ function MachineSettings({ machine }: { machine: Machine }) {
     machine.id,
   );
   const skew = versionLine(name, machine.version, local, selfName());
+  const showSkew = Boolean(skew) && !(online && outdated);
+  const updateLine = update ? remoteUpdateLine(update, name) : null;
+  const pairAddress = machine.route?.address ?? machine.routes[0]?.address;
 
   const back = useCallback(() => openSettings("machines"), []);
   useSettingsBackShortcut(true, back);
@@ -192,6 +204,12 @@ function MachineSettings({ machine }: { machine: Machine }) {
       <SettingsHeaderActions>
         {online ? (
           <>
+            {(outdated || updating) && (
+              <Action prominent={!updating} disabled={updating} onClick={() => void updateMachine(machine)}>
+                {updating ? <Spinner /> : null}
+                {updating ? "Updating…" : update?.phase === "failed" ? "Retry update" : "Update"}
+              </Action>
+            )}
             <IconAction label="Reconnect" onClick={() => reconnectMachine(machine)}>
               <RefreshCw size={14} />
             </IconAction>
@@ -199,12 +217,30 @@ function MachineSettings({ machine }: { machine: Machine }) {
               Disconnect
             </Action>
           </>
-        ) : (
+        ) : updating ? (
+          <Action disabled>
+            <Spinner />
+            Updating…
+          </Action>
+        ) : machine.state === "needsPairing" ? (
           <Action
             prominent
-            disabled={machine.state === "connecting" || machine.state === "needsPairing"}
-            onClick={() => reconnectMachine(machine)}
+            disabled={!pairAddress}
+            onClick={() => {
+              if (!pairAddress) return;
+              void askMachine(pairAddress, name);
+              setAddMachineOpen(true);
+            }}
           >
+            Pair again
+          </Action>
+        ) : machine.state === "connecting" ? (
+          <Action disabled>
+            <Spinner />
+            Connecting…
+          </Action>
+        ) : (
+          <Action prominent onClick={() => reconnectMachine(machine)}>
             {machine.state === "stopped" ? <Zap size={14} /> : <RefreshCw size={14} />}
             {machine.state === "stopped" ? "Connect" : "Reconnect"}
           </Action>
@@ -226,7 +262,16 @@ function MachineSettings({ machine }: { machine: Machine }) {
               {deviceRoute(machine)}
               {machine.lastConnectedAt && !online && <> · Last seen {lastSeen(machine.lastConnectedAt)}</>}
             </div>
-            {skew && <p className="m-0 pt-1 text-callout text-warning">{skew}</p>}
+            {updateLine ? (
+              <p
+                role="status"
+                className={`m-0 pt-1 text-callout ${update?.phase === "failed" ? "text-warning" : update?.phase === "done" ? "text-success" : "text-fg-muted"}`}
+              >
+                {withCode(updateLine)}
+              </p>
+            ) : (
+              showSkew && skew && <p className="m-0 pt-1 text-callout text-warning">{skew}</p>
+            )}
             {!online && machine.detail && (
               <details className="pt-1 text-callout text-fg-muted">
                 <summary className="w-fit cursor-pointer">Connection details</summary>
@@ -274,8 +319,10 @@ function MachineSettings({ machine }: { machine: Machine }) {
         </Row>
       </Group>
 
-      <Access machine={machine} />
       <Routes machine={machine} />
+      <Access machine={machine} />
+      <Harnesses machine={machine} />
+      <WhatSyncs machine={machine} online={online} />
       <Group title="Remove machine">
         <Row
           title="Remove from this computer"
@@ -314,8 +361,7 @@ function MachineSettings({ machine }: { machine: Machine }) {
           />
         )}
       </Group>
-      <Harnesses machine={machine} />
-      <WhatSyncs machine={machine} online={online} />
+      <AddMachineDialog open={addOpen} onOpenChange={setAddMachineOpen} local={local} />
     </>
   );
 }
@@ -689,6 +735,7 @@ function FollowSettings({ machine, online }: { machine: Machine; online: boolean
 }
 
 function WhatSyncs({ machine, online }: { machine: Machine; online: boolean }) {
+  const [matrixOpen, setMatrixOpen] = useState(false);
   const values = useServerValues();
   const local = localServerSettingValues();
   const setScope = useSettingsScope((state) => state.setScope);
@@ -711,8 +758,12 @@ function WhatSyncs({ machine, online }: { machine: Machine; online: boolean }) {
     <>
       <FollowSettings machine={machine} online={online} />
       <AutoSyncStatusGroup id={machine.id} />
-      <SectionTitle title="What syncs" />
-      <div className="mb-6 overflow-hidden rounded-xl bg-surface">
+      <Group
+        title="What syncs"
+        open={matrixOpen}
+        onOpenChange={setMatrixOpen}
+        footer={`Shared values are kept in each machine's own settings.json; a value set from ${selfName()} for ${machineName(machine)} takes effect there on its next launch. Credentials, accounts and local paths never leave the machine they belong to.`}
+      >
         <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-x-4 border-border border-b px-4 py-2 font-medium text-caption text-fg-muted">
           <span>Setting</span>
           {SYNC_COLUMNS.map((column) => (
@@ -767,12 +818,7 @@ function WhatSyncs({ machine, online }: { machine: Machine; online: boolean }) {
             );
           })}
         </div>
-      </div>
-      <p className="mt-2 max-w-[70ch] px-4 text-caption text-fg-muted">
-        Shared values are kept in each machine's own `settings.json`; a value set from {selfName()} for{" "}
-        {machineName(machine)} takes effect there on its next launch. Credentials, accounts and local paths
-        never leave the machine they belong to.
-      </p>
+      </Group>
     </>
   );
 }
