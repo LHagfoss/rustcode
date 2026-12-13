@@ -967,9 +967,9 @@ export function SettingsPage() {
                 ref={titleRef}
                 data-setting={typeof displayTitle === "string" ? displayTitle : undefined}
                 data-hidden={scrolled ? "true" : "false"}
-                className="rc-settings-page-title mb-6"
+                className="rc-settings-page-title mb-8"
               >
-                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5 px-4">
+                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5 rounded-xl bg-surface px-4 py-4">
                   {pageMeta?.back && (
                     <>
                       <button
