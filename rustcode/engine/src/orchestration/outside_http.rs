@@ -1367,11 +1367,10 @@ async fn serve(mut stream: TcpStream, server: Arc<Server>) -> Option<Upgrade> {
                                     }
                                     _ => {
                                         let mut result = json!({"isError":!answer.success,"content":[{"type":"text","text":answer.content}]});
-                                        if mcp_names::internal_tool(tool) == super::LIST_SESSIONS
-                                            && !answer.success
-                                            && let Ok(body) =
-                                                serde_json::from_str::<Value>(&answer.content)
-                                            && body["error"]["code"].is_string()
+                                        if let Some(body) =
+                                            super::local::inventory_route::structured_error(
+                                                tool, &answer,
+                                            )
                                         {
                                             result["structuredContent"] = body;
                                         }

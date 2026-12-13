@@ -229,18 +229,36 @@ pub(super) async fn forward_from_thread(
     tool: &str,
     args: &Value,
 ) -> Option<Value> {
-    let (machine, strip_session_host) = named_machine(args)?;
-    let arguments = prepare_forwarded_args(args, strip_session_host)?;
     let who = crate::sessions::load_session_title(session_id)
         .filter(|title| !title.trim().is_empty())
         .map(|title| format!("thread “{title}”"))
         .unwrap_or_else(|| format!("thread {session_id}"));
-    let answer = forward_to_member(&who, &machine, tool, arguments).await?;
+    let answer = if tool == super::LIST_SESSIONS
+        && let Some(selector) = args.get("machine").and_then(Value::as_str)
+    {
+        use super::local::inventory_route;
+        let dir = crate::config::get_config_dir()?;
+        inventory_route::route(
+            &dir,
+            selector,
+            args,
+            super::local::is_local_machine_name(selector),
+            async |id: String, arguments| forward_to_member(&who, &id, tool, arguments).await,
+        )
+        .await?
+    } else {
+        let (machine, strip_session_host) = named_machine(args)?;
+        let arguments = prepare_forwarded_args(args, strip_session_host)?;
+        forward_to_member(&who, &machine, tool, arguments).await?
+    };
     if answer.success {
         if let Ok(value) = serde_json::from_str::<Value>(&answer.content) {
             return Some(value);
         }
         return Some(json!({ "output": answer.content }));
+    }
+    if let Some(structured) = super::local::inventory_route::structured_error(tool, &answer) {
+        return Some(structured);
     }
     let message = answer
         .content
@@ -278,6 +296,17 @@ pub(super) async fn with_members_value(listed: &mut Value) {
             if row.get("hub").is_some() {
                 row["hub"]["linked"] = Value::Null;
                 row["state"] = json!("known");
+                row["reachability"] = json!({
+                    "state": "unknown",
+                    "reason": "The hub gateway is not running, so hub link status is unknown.",
+                    "probed": row["reachability"]["probed"].as_bool().unwrap_or(false),
+                    "routes": row["reachability"]["routes"].as_array().cloned().unwrap_or_default(),
+                });
+                if row.get("stats").is_some() {
+                    row["stats"]["coverage"] = json!("unreachable");
+                    row["stats"]["reason"] =
+                        json!("The hub gateway is not running, so its store could not be read.");
+                }
             }
         }
     }
@@ -287,6 +316,7 @@ fn add_members(listed: &mut Value, members: &[crate::remote_gateway::hub_link::H
     let Some(rows) = listed.get_mut("machines").and_then(Value::as_array_mut) else {
         return;
     };
+    let with_stats = rows.iter().any(|row| row.get("stats").is_some());
     for member in members {
         let hub = json!({
             "linked": member.online,
@@ -295,6 +325,32 @@ fn add_members(listed: &mut Value, members: &[crate::remote_gateway::hub_link::H
             "asks": member.ask,
             "queued": member.queued,
         });
+        let registration = json!({
+            "state": "hub_member",
+            "source": "hub",
+            "reason": "The hub remembers this member.",
+        });
+        let authentication = json!({
+            "state": if member.online { "authenticated" } else { "unknown" },
+            "reason": "Hub link status is separate from direct route probes.",
+        });
+        let actionable = json!({
+            "state": null,
+            "reason": "The hub link and the member’s access settings govern remote calls.",
+        });
+        let hub_stats = |online: bool| {
+            if online {
+                super::local::machines::stats(
+                    "unauthorized",
+                    "The hub did not read this member’s store.",
+                )
+            } else {
+                super::local::machines::stats(
+                    "unreachable",
+                    "This member is offline, so its numbers are unknown.",
+                )
+            }
+        };
         match rows
             .iter_mut()
             .find(|row| row.get("id").and_then(Value::as_str) == Some(member.host_id.as_str()))
@@ -302,24 +358,60 @@ fn add_members(listed: &mut Value, members: &[crate::remote_gateway::hub_link::H
             Some(row) => {
                 row["hub"] = hub;
                 if row["registration"]["state"] == "listed_elsewhere" {
-                    row["registration"] = json!({"state":"hub_member","source":"hub","reason":"The hub remembers this member."});
+                    row["registration"] = registration;
                 }
-                row["actionable"] = json!({"state":null,"reason":"The hub link and the member’s access settings govern remote calls."});
-                row["authentication"] = json!({"state": if member.online { "authenticated" } else { "unknown" }, "reason":"Hub link status is separate from direct route probes."});
+                if member.online {
+                    let routes = row["reachability"]["routes"]
+                        .as_array()
+                        .cloned()
+                        .unwrap_or_default();
+                    let probed = row["reachability"]["probed"].as_bool().unwrap_or(false);
+                    row["reachability"] = json!({
+                        "state": "reachable",
+                        "reason": "Its hub link to this machine is open.",
+                        "probed": probed,
+                        "routes": routes,
+                    });
+                }
+                row["actionable"] = actionable;
+                row["authentication"] = authentication;
                 if row.get("stats").is_some() {
-                    row["stats"]["coverage"] = json!("unknown");
-                    row["stats"]["reason"] = json!("The hub did not read this member’s store.");
+                    row["stats"] = hub_stats(member.online);
                 }
                 if member.online {
                     row["state"] = json!("connected");
                 }
             }
-            None => rows.push(json!({
-                "id": member.host_id,
-                "name": member.name,
-                "state": if member.online { "connected" } else { "offline" },
-                "hub": hub,
-            })),
+            None => {
+                let mut row = json!({
+                    "id": member.host_id,
+                    "name": member.name,
+                    "state": if member.online { "connected" } else { "offline" },
+                    "hub": hub,
+                    "registration": registration,
+                    "reachability": {
+                        "state": if member.online { "reachable" } else { "unreachable" },
+                        "reason": if member.online {
+                            "Its hub link to this machine is open."
+                        } else {
+                            "Its hub link is offline."
+                        },
+                        "probed": false,
+                        "routes": [],
+                    },
+                    "authentication": authentication,
+                    "actionable": actionable,
+                    "analytics": {
+                        "state": "unknown",
+                        "as_of": member.last_seen_at,
+                        "reason": "it has published no capacity report, so its numbers are unknown rather than zero",
+                    },
+                });
+                if with_stats {
+                    row["stats"] = hub_stats(member.online);
+                }
+                rows.push(row);
+            }
         }
     }
     listed["hub_note"] = json!(
@@ -512,9 +604,57 @@ mod tests {
         assert_eq!(rows.len(), 3);
         assert_eq!(rows[1]["state"], "connected");
         assert_eq!(rows[1]["hub"]["access"], "delegate");
+        assert_eq!(rows[1]["reachability"]["state"], "reachable");
+        assert_eq!(rows[1]["authentication"]["state"], "authenticated");
         assert_eq!(rows[2]["id"], "laptop-id");
         assert_eq!(rows[2]["state"], "offline");
         assert_eq!(rows[2]["hub"]["queued"], 2);
+        assert_eq!(rows[2]["registration"]["state"], "hub_member");
+        assert_eq!(rows[2]["reachability"]["state"], "unreachable");
+        assert_eq!(rows[2]["analytics"]["state"], "unknown");
         assert!(listed["hub_note"].is_string());
+    }
+
+    #[test]
+    fn hub_members_keep_fleet_stats_coverage_complete() {
+        let now = chrono::Utc::now();
+        let mut listed = json!({
+            "current": "local",
+            "machines": [
+                {"id": "local", "name": "vps", "state": "connected", "stats": {"coverage": "included"}},
+                {"id": "desk-id", "name": "desk", "state": "offline", "stats": {"coverage": "unreachable"}},
+            ],
+        });
+        let members = vec![
+            crate::remote_gateway::hub_link::HubMember {
+                host_id: "desk-id".into(),
+                name: "desk".into(),
+                access: Scope::ReadOnly,
+                ask: false,
+                online: true,
+                last_seen_at: now,
+                queued: 0,
+                deliveries: Vec::new(),
+            },
+            crate::remote_gateway::hub_link::HubMember {
+                host_id: "laptop-id".into(),
+                name: "laptop".into(),
+                access: Scope::ReadOnly,
+                ask: false,
+                online: false,
+                last_seen_at: now,
+                queued: 0,
+                deliveries: Vec::new(),
+            },
+        ];
+        add_members(&mut listed, &members);
+        let rows = listed["machines"].as_array().unwrap();
+        let fleet = super::super::local::machines::fleet(rows);
+        assert_eq!(fleet["machines"], 3);
+        assert_eq!(fleet["included"], 1);
+        assert_eq!(fleet["unauthorized"], 1);
+        assert_eq!(fleet["unreachable"], 1);
+        assert_eq!(rows[1]["stats"]["coverage"], "unauthorized");
+        assert_eq!(rows[2]["stats"]["coverage"], "unreachable");
     }
 }

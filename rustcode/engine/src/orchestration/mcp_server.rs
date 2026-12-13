@@ -662,13 +662,11 @@ where
                             }
                             None => waiting.await,
                         };
-                        let _ = sender.send(result(
-                            id,
-                            json!({
-                                "content": response_content(effective_tool, &answer),
-                                "isError": !answer.success,
-                            }),
-                        ));
+                        let mut payload = json!({"content": response_content(effective_tool, &answer), "isError": !answer.success});
+                        if let Some(body) = super::local::inventory_route::structured_error(effective_tool, &answer) {
+                            payload["structuredContent"] = body;
+                        }
+                        let _ = sender.send(result(id, payload));
                     }),
                 );
             }

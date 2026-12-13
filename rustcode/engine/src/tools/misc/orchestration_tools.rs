@@ -9,7 +9,7 @@ fn orchestration_unavailable(_args: &Value) -> Result<String, String> {
 /// message goes, and runs it as an attributed turn of the target thread.
 pub const LIST_SESSIONS: Tool = Tool {
     name: crate::orchestration::LIST_SESSIONS,
-    description: "List the user's threads, newest first: id, title, project, last update, machine, lifecycle, execution and whether one is working. One page at a time: counts, total and has_more say what the scope holds; pass `next` as `after` for the rest. A settled thread can still run. Pass `machine` for one paired computer's threads; reads no transcripts. This project's threads by default, every project's with all_projects. It says what the user has been working on.",
+    description: "List the user's threads, newest first: id, title, project, last update, machine, lifecycle, execution and whether one is working. One page at a time: counts, total and has_more say what the scope holds; pass `next` as `after` for the rest. A settled thread can still run. Pass `machine` (canonical `selector` from `list_machines`, or a unique name/display name; omit or pass `local` for this computer; ambiguous names fail with AMBIGUOUS_MACHINE) for one remote machine's threads; reads no transcripts. This project's threads by default, every project's with all_projects. It says what the user has been working on.",
     arguments: r#"{"query": "optional words in the title", "limit": 50}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -23,7 +23,10 @@ pub const LIST_SESSIONS: Tool = Tool {
                 "execution": {"type": "string", "enum": crate::threads::inventory::Execution::VALUES},
                 "limit": {"type": "integer"},
                 "after": {"type": "string"},
-                "machine": {"type": "string"}
+                "machine": {
+                    "type": "string",
+                    "description": "Canonical selector from list_machines (exact machine ID), or a unique machine name or display name; omit or pass local for this computer. Ambiguous names fail with AMBIGUOUS_MACHINE."
+                }
             },
             "additionalProperties": false
         })
@@ -468,7 +471,7 @@ pub const LIST_PROJECTS: Tool = Tool {
 /// paired, which `start_session` and the other machine-aware tools take.
 pub const LIST_MACHINES: Tool = Tool {
     name: crate::orchestration::LIST_MACHINES,
-    description: "List paired computers and this one: state, routes, threads, harnesses, projects. Use its ID or name as machine. With probe, retry each route; with stats, count its threads, projects, turns and cost, an unreachable or unreadable one uncovered, never 0. Offline ones are refused; prefer an idle machine.",
+    description: "List paired computers, hub members, peer-reported machines and this one: canonical `selector`, `inventory` route status, state, routes, capacity, threads, harnesses, projects. Pass `selector` (or a unique name/display name) as `machine`; `capacity` is sampled peer activity only and does not imply authenticated inventory access. With probe, retry each route; with stats, count threads, projects, turns and cost, keeping unreachable or unreadable machines uncovered, never 0.",
     arguments: r#"{}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,

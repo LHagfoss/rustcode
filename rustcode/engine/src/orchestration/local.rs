@@ -27,7 +27,7 @@ use tokio_util::sync::CancellationToken;
 use rustcode_core::ChatMessage;
 
 pub(super) mod inventory_route;
-mod machines;
+pub(super) mod machines;
 pub(super) mod thread_reads;
 
 /// One `read_session` page, as the app pages it.
@@ -1054,7 +1054,7 @@ async fn list_machines(args: &Value) -> Value {
         local_row["host_id"] = json!(host_id);
     }
     let now = chrono::Utc::now();
-    local_row["capacity"] = crate::fleet::capacity::Capacity::measure(now).row(now);
+    machines::apply_local(&mut local_row, now);
     if with_stats {
         local_row["stats"] = machines::local_stats();
     }
