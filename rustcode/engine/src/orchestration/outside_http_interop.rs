@@ -1579,7 +1579,7 @@ impl outside::Runner for InventoryRunner {
         Box::pin(async move {
             let Some((dir, members)) = &self.hub else {
                 assert!(args.get("machine").is_none());
-                assert_eq!(args["all_projects"], true);
+                assert!(args["all_projects"] == true || args["project"].is_string());
                 let page = if self.parity {
                     local::thread_reads::parity_fixture_page(args)
                 } else {
