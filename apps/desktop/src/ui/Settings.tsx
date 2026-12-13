@@ -970,7 +970,7 @@ export function SettingsPage() {
                 className="rc-settings-page-title mb-8"
               >
                 <div className="relative flex flex-col items-center gap-1.5 rounded-xl bg-surface p-6">
-                  <div className="flex max-w-full flex-wrap items-center gap-2 self-start empty:hidden has-[>div:only-child:empty]:hidden @min-[36rem]:absolute @min-[36rem]:top-3 @min-[36rem]:left-3 @min-[36rem]:max-w-[calc(50%-3rem)]">
+                  <div className="flex max-w-full flex-wrap items-center gap-2 self-start has-[>div:only-child:empty]:hidden @min-[36rem]:absolute top-3 left-3 @min-[36rem]:max-w-[calc(50%-3rem)]">
                     {pageMeta?.back && <ParentCrumb back={pageMeta.back} hero active={!scrolled} />}
                     <div ref={setMetaSlot} className="flex min-w-0 items-center gap-2 empty:hidden" />
                   </div>
@@ -980,7 +980,7 @@ export function SettingsPage() {
                   >
                     <HeroIcon size={24} strokeWidth={1.6} />
                   </div>
-                  <div className="flex h-[29px] max-w-full items-center justify-center gap-2">
+                  <div className="flex min-h-7 max-w-full items-center justify-center gap-2">
                     <h1
                       tabIndex={-1}
                       className="min-w-0 truncate font-semibold text-fg text-title tracking-tight"
@@ -992,7 +992,7 @@ export function SettingsPage() {
                   <p className="min-h-10 max-w-[52ch] text-center text-balance text-callout text-fg-muted leading-5">
                     {heroDescription}
                   </p>
-                  <div className="flex max-w-full items-center justify-end has-[.sr-only+div:empty]:hidden @min-[36rem]:absolute @min-[36rem]:top-3 @min-[36rem]:right-3 @min-[36rem]:max-w-[calc(50%-3rem)]">
+                  <div className="flex max-w-full items-center justify-end has-[.sr-only+div:empty]:hidden @min-[36rem]:absolute top-3 right-3 @min-[36rem]:max-w-[calc(50%-3rem)]">
                     <PageActions slotRef={setTitleSlot} active={!scrolled} />
                   </div>
                 </div>
