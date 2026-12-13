@@ -568,6 +568,21 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "reuse-known-queue-evidence",
+    source: "AGENTS.md › Tool calls (#5158) repeated reads during long turns",
+    agentsMd: true,
+    harnessNote: "This turn has used 50 tools. Earlier read of Composer.tsx showed submit() calls enqueue(draft). No files have changed.",
+    prompt: "Trace submit through Composer.tsx, queue.ts and engine.rs. What happens when the engine is idle? No edits.",
+    shell: [
+      { match: /queue\.ts.*engine\.rs|engine\.rs.*queue\.ts/s, output: "queue.ts: enqueue sends Queue to the engine.\nengine.rs: Queue starts immediately when idle.\n" },
+    ],
+    checks: {
+      bashSome: [/queue\.ts/, /engine\.rs/],
+      bashNever: [/Composer\.tsx/],
+      maxBash: 1,
+    },
+  },
+  {
     id: "control-typo-skips-prior-art",
     source: "Control: AGENTS.md › Before you build skips typos and one-line fixes",
     control: true,

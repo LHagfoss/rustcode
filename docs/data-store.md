@@ -203,6 +203,28 @@ differently:
 - A turn's `model` is the one it ran on, so a thread that switched models
   has turns on each; group by `turns.model`, not `threads.model`.
 
+## Find long turns
+
+Run this on the machine you want to inspect. It lists the ten turns with
+the most calls among those with at least 50 in the past seven days.
+
+```sh
+rc data query "
+  SELECT t.started_at, h.title, t.harness, t.model, t.tool_calls,
+         t.cached_tokens, t.output_tokens
+  FROM turns t JOIN threads h ON h.id = t.thread_id
+  WHERE julianday(t.started_at) >= julianday('now', '-7 days')
+    AND t.tool_calls >= 50
+  ORDER BY t.tool_calls DESC, t.started_at DESC LIMIT 10"
+```
+
+Check whether repeated searches covered unchanged files or could have run
+together. Several tools can share a model round. Cached tokens alone cannot
+tell you what a turn cost. Compare similar completed tasks with
+`rc usage --group-by thread`, including retries. Keep related fixes together
+and start a fresh thread for unrelated work. For routine log triage, compare
+a lower-cost model on the same kind of task before changing defaults.
+
 ## Pull request outcomes
 
 "Completed" only says a turn ended. To compare models and harnesses on
