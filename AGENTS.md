@@ -296,11 +296,14 @@ Use Conventional Commits for branch names, commit messages and PR titles:
 
 ## Tool calls
 
-Every tool call resends the whole context, so the number of calls drives
-cost more than their size. Over two weeks of this repo's Claude Code threads,
-a turn of 50+ calls cost $3.42 and one of up to 5 cost $0.16, and a third of
-all calls were single-file reads (`sed -n`, `cat`, `rg`). Split a step only
-where the next command depends on what the last one printed.
+Extra model rounds can resend growing context. Reuse earlier results while
+they are current. If a file changed or output was incomplete, read the diff
+or missing range. Split dependent steps where one result determines the next.
+
+Around 50 calls in a turn, or sooner if searches repeat, take a moment
+without another call to identify the remaining unknowns. Batch independent
+checks and continue through verification. Never poll for the count or stop
+at the threshold.
 
 - Batch independent work: read several files or ranges in one command
   (`sed -n '1,80p' a.rs; sed -n '40,120p' b.rs`, `rg -n -C3 pat dir1 dir2`)
