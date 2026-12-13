@@ -382,7 +382,7 @@ export function UsagePage() {
   const groups = groupMergedPlans(displayed.entries);
   const selected = groups.find((group) => group.harness === provider);
   const visible = selected ? [selected] : groups;
-  const displayedPlans = visible.flatMap((group) => group.plans.map((entry) => entry.plan));
+
   const includesLocal = effectiveScope === "all" || effectiveScope === LOCAL_HOST;
 
   return (
@@ -453,15 +453,10 @@ export function UsagePage() {
           ) : displayed.readAt ? (
             `${Date.now() - displayed.readAt < 60_000 ? "Read just now" : `Read ${relativeAge(displayed.readAt)}`} · this page refreshes every ${
               PLAN_CACHE_POLL_MS / 60_000
-            } minutes. ${soonestReset(displayedPlans) ?? ""}`
+            } minutes.`
           ) : null}
         </span>
       </div>
-      {includesLocal && (
-        <p className="text-caption text-fg-muted">
-          Your system may ask once to allow RustCode to read Claude Code’s sign-in for usage.
-        </p>
-      )}
     </>
   );
 }
@@ -479,11 +474,7 @@ export function ProviderLimits({
   const color = harnessMeterColor(harness, name);
 
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="flex items-center gap-2 text-body font-semibold">
-        <HarnessIcon id={harness} name={name} size={18} />
-        {name}
-      </h2>
+    <section aria-label={name} className="flex flex-col gap-8">
       {plans.map((entry) => {
         const p = entry.plan;
         const where = entry.winnerHost === LOCAL_HOST ? "on this computer" : `on ${entry.winnerMachine}`;
@@ -493,7 +484,7 @@ export function ProviderLimits({
           return (
             <div className="w-full" key={entry.key}>
               <Group
-                title={p.name}
+                title={[name, p.name !== name && p.name].filter(Boolean).join(" · ")}
                 action={
                   provenance ? (
                     <Tooltip label={provenance.detail}>
@@ -528,31 +519,29 @@ export function ProviderLimits({
             </div>
           );
         return (
-          <article key={entry.key} className="@container rounded-xl border border-border px-4">
-            <header className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border bg-fill/40 -mx-4 rounded-t-xl px-4 py-2 text-caption text-fg-muted">
-              <h3 className="text-callout font-semibold wrap-anywhere text-fg">{p.name}</h3>
-              {p.plan && (
-                <span className="capitalize">
-                  <Chip>{p.plan}</Chip>
-                </span>
-              )}
-              {provenance && (
-                <Tooltip label={provenance.detail}>
-                  <span className="ml-auto wrap-anywhere">{provenance.label}</span>
-                </Tooltip>
-              )}
+          <article key={entry.key} className="@container flex flex-col gap-2">
+            <header className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 pb-1">
+              <h2 className="flex min-w-0 items-center gap-2 text-body font-semibold">
+                <HarnessIcon id={harness} name={name} size={18} />
+                {name}
+                {p.name !== name && <span className="font-normal text-fg-muted wrap-anywhere">{p.name}</span>}
+              </h2>
               {p.asOf !== undefined && (
-                <details className="min-w-0 basis-full">
-                  <summary className="cursor-pointer">Last known usage · {relativeAge(p.asOf)}</summary>Run a
-                  Claude Code thread with this login {where} to refresh usage.
+                <details className="ml-auto text-caption text-fg-muted">
+                  <summary className="cursor-pointer">Last known usage · {relativeAge(p.asOf)}</summary>
+                  Run a Claude Code thread with this login {where} to refresh usage.
                 </details>
               )}
             </header>
-            <div className="divide-y divide-border/60">
-              {p.windows.map((w, index) => (
-                <LimitRow key={index} account={p.name} w={w} color={color} />
-              ))}
-            </div>
+            {p.windows.map((w, index) => (
+              <LimitRow
+                key={index}
+                account={p.name}
+                context={[p.plan, provenance?.detail].filter(Boolean).join(" · ")}
+                w={w}
+                color={color}
+              />
+            ))}
           </article>
         );
       })}
@@ -560,7 +549,17 @@ export function ProviderLimits({
   );
 }
 
-function LimitRow({ account, w, color }: { account: string; w: UsageWindow; color: string }) {
+function LimitRow({
+  account,
+  context,
+  w,
+  color,
+}: {
+  account: string;
+  context: string;
+  w: UsageWindow;
+  color: string;
+}) {
   const label = w.label || windowTitle(w);
   const left = leftPercent(w);
   const pace = planPace(w);
@@ -568,6 +567,7 @@ function LimitRow({ account, w, color }: { account: string; w: UsageWindow; colo
   const forecast = pace && paceLabel(pace);
   const detail = [
     account,
+    context,
     label,
     `${left}% left`,
     reset,
@@ -577,7 +577,7 @@ function LimitRow({ account, w, color }: { account: string; w: UsageWindow; colo
     .filter(Boolean)
     .join(" · ");
   return (
-    <div className="grid items-center gap-x-6 gap-y-2 py-3 @min-[34rem]:grid-cols-[11rem_minmax(0,1fr)]">
+    <div className="grid items-center gap-x-6 gap-y-2 rounded-xl bg-surface p-4 @min-[34rem]:grid-cols-[11rem_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-1">
         <span className="text-callout font-medium wrap-anywhere">{label}</span>
         <div className="flex items-baseline gap-2">
@@ -606,38 +606,42 @@ function LimitRow({ account, w, color }: { account: string; w: UsageWindow; colo
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuetext={detail}
-          tabIndex={pace ? 0 : undefined}
-          className="relative flex h-8 min-w-0 items-center gap-1.5 rounded-md bg-fill px-2 text-caption tabular"
+          tabIndex={context || pace ? 0 : undefined}
+          className="relative flex h-8 min-w-0 items-center gap-1.5 rounded-full bg-fill px-1.5 text-caption tabular"
         >
           <span
             aria-hidden
-            className="absolute inset-y-0 left-0 rounded-md opacity-45"
+            className="absolute inset-y-0 left-0 rounded-full opacity-55"
             style={{ backgroundColor: color, width: `${left}%` }}
+          />
+          <span
+            aria-hidden
+            className="absolute inset-0 rounded-full opacity-15"
+            style={{
+              backgroundImage: "radial-gradient(circle, currentColor 0.8px, transparent 1px)",
+              backgroundSize: "5px 5px",
+              clipPath: `inset(0 0 0 ${left}%)`,
+            }}
           />
           {pace && (
             <span
               aria-hidden
-              className="absolute inset-y-0.5 w-0.5 -translate-x-1/2 rounded-full bg-fg"
+              className="absolute inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-fg"
               style={{
                 left: `${pace.evenLeft}%`,
               }}
             />
           )}
           {reset && (
-            <span className="relative ml-auto shrink-0 rounded-sm bg-surface/90 px-1.5 py-0.5">{reset}</span>
+            <span className="relative ml-auto shrink-0 inline-flex items-center gap-1 rounded-full bg-surface/95 px-2 py-0.5">
+              <RefreshCw size={12} />
+              {reset.replace(/^resets (in )?|^resetting /, "")}
+            </span>
           )}
         </div>
       </Tooltip>
     </div>
   );
-}
-
-function soonestReset(plans: UsagePlan[]): string | undefined {
-  const next = plans
-    .flatMap((p) => p.windows)
-    .filter((w) => w.resetsAt)
-    .sort((a, b) => a.resetsAt! - b.resetsAt!)[0];
-  return next ? `The soonest window ${resetLabel(next)}.` : undefined;
 }
 
 function PlansSkeleton() {
@@ -649,10 +653,10 @@ function PlansSkeleton() {
           {[0, 1].map((row) => (
             <div
               key={row}
-              className="grid items-center gap-6 rounded-lg border border-border p-4 @min-[34rem]:grid-cols-[11rem_minmax(0,1fr)]"
+              className="grid items-center gap-6 rounded-xl bg-surface p-4 @min-[34rem]:grid-cols-[11rem_minmax(0,1fr)]"
             >
               <Skeleton className="h-14 w-24" />
-              <Skeleton className="h-8 rounded-md" />
+              <Skeleton className="h-8 rounded-full" />
             </div>
           ))}
         </div>
