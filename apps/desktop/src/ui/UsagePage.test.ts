@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { parsePlans } from "../acp/rustcode";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { parsePlans, type UsagePlan } from "../acp/rustcode";
+import type { MergedUsagePlan } from "../state/fleetUsage";
+import { ProviderLimits } from "./UsagePage";
 
 describe("usage plans", () => {
   test("reads each plan and its windows", () => {
@@ -65,4 +69,32 @@ describe("usage plans", () => {
     // A row read now carries no as-of, so it is drawn as this minute's.
     expect(plans[0]!.asOf).toBeUndefined();
   });
+});
+
+test("show matching limits independently for each login", () => {
+  const login = (key: string, windows: UsagePlan["windows"]): MergedUsagePlan => ({
+    key,
+    winnerHost: "",
+    winnerMachine: "This computer",
+    sources: [],
+    plan: { id: key, name: key, status: "ok", windows },
+  });
+  const plans = ["work", "personal"].map((name, i) =>
+    login(name, [
+      { label: "5-hour", minutes: 300, usedPercent: i ? 73 : 2 },
+      { label: "Weekly", minutes: 10080, usedPercent: i ? 47 : 34 },
+    ]),
+  );
+  const html = renderToStaticMarkup(
+    createElement(ProviderLimits, { harness: "claude-code", plans, showProvenance: false }),
+  );
+  expect(
+    [...html.matchAll(/aria-label="([^"]+ left)" aria-valuenow="(\d+)"/g)].map((m) => m.slice(1)),
+  ).toEqual([
+    ["work 5-hour left", "98"],
+    ["work Weekly left", "66"],
+    ["personal 5-hour left", "27"],
+    ["personal Weekly left", "53"],
+  ]);
+  expect(html.match(/\d+%<\/span>/g)).toEqual(["98%</span>", "66%</span>", "27%</span>", "53%</span>"]);
 });
