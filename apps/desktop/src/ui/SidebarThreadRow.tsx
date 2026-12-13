@@ -7,6 +7,7 @@ import { catalogModelTitle } from "../lib/modelNames";
 import { delegateCount, liveSubagents, runningSubagentCalls, type StackAgent } from "../state/agentStack";
 import { branchKindOf } from "../state/branches";
 import { type DelegateOrigin, originText } from "../state/delegateOrigin";
+import { currentChoice } from "../state/harness";
 import { hasPendingChange, useOutbox } from "../state/machineOutbox";
 import { machineName, useMachines } from "../state/machines";
 import type { PendingSetup } from "../state/setup";
@@ -165,6 +166,7 @@ function readRow(s: AppState, session: SessionSummary) {
     status: statusOf(s, session.id),
     worktree: worktreeOf(s, session.id),
     harnesses: harnessesOn(s, session.host) ?? s.harnesses,
+    choice: currentChoice(thread, session),
     finishedAt: s.finished[session.id],
     failedAt: s.failed[session.id],
     wokeAt: s.woke[session.id],
@@ -183,6 +185,8 @@ function sameRowState(a: RowState, b: RowState): boolean {
     a.status === b.status &&
     Object.is(a.worktree, b.worktree) &&
     Object.is(a.harnesses, b.harnesses) &&
+    a.choice.harness === b.choice.harness &&
+    a.choice.model === b.choice.model &&
     a.finishedAt === b.finishedAt &&
     a.failedAt === b.failedAt &&
     a.wokeAt === b.wokeAt &&
@@ -280,6 +284,7 @@ export const ThreadRow = memo(function ThreadRow({
     status,
     worktree,
     harnesses,
+    choice,
     finishedAt,
     failedAt,
     wokeAt,
@@ -325,13 +330,13 @@ export const ThreadRow = memo(function ThreadRow({
   const showActions = !dragging && !renaming && (hovered || focused || menuOpen);
   /** The menu was opened with Shift+F10 or the ContextMenu key: the row takes the keyboard back. */
   const menuFromKeys = useRef(false);
-  const external = !!session.harness && session.harness !== "rustcode";
-  const harness = external ? harnesses?.harnesses.find((h) => h.id === session.harness) : undefined;
+  const external = !!choice.harness && choice.harness !== "rustcode";
+  const harness = external ? harnesses?.harnesses.find((h) => h.id === choice.harness) : undefined;
   // Where the row runs: the worktree's repository, else the thread's own folder.
   const project = projectName(worktree?.repo || session.cwd || "");
   // What the row cannot spell out, on its hover card (ui/ThreadHoverCard.tsx).
-  const harnessName = harness?.name ?? (external ? session.harness : undefined);
-  const model = catalogModelTitle(session.model, harness);
+  const harnessName = harness?.name ?? (external ? choice.harness : undefined);
+  const model = catalogModelTitle(choice.model, harness);
   const menuIsOpen = useRef(false);
   /** Rename was picked in the menu: it starts once the menu has closed, instead of giving focus back. */
   const renameOnClose = useRef(false);
@@ -403,7 +408,7 @@ export const ThreadRow = memo(function ThreadRow({
   const modelLabel = (
     <span className="flex min-w-0 max-w-[48%] items-center gap-1">
       <span className="shrink-0 opacity-85" role="img" aria-label={harnessName || "RustCode"}>
-        <HarnessIcon id={session.harness || "rustcode"} name={harness?.name} size={14} />
+        <HarnessIcon id={choice.harness || "rustcode"} name={harness?.name} size={14} />
       </span>
       <span className="truncate">{model || harnessName || "RustCode"}</span>
     </span>

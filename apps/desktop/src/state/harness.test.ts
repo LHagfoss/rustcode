@@ -7,6 +7,7 @@ import {
   commandLine,
   concreteModels,
   controlDisabledReason,
+  currentChoice,
   defaultEffort,
   groupHarnesses,
   harnessStatus,
@@ -38,6 +39,34 @@ const snapshot = (harnesses: Harness[]): HarnessSnapshot => ({
   harnesses,
   default: { harness: "rustcode", model: null, effort: null },
   onboarded: false,
+});
+
+describe("the harness and model a thread names", () => {
+  const listed = { harness: "codex", model: "gpt-6-astra" };
+  const open = {
+    harness: { id: "pi" },
+    configOptions: [
+      {
+        id: "model",
+        name: "Model",
+        type: "select" as const,
+        current: "lithosai/deepseek-ai/DeepSeek-V4.1-Flash-ultra",
+        choices: [],
+      },
+    ],
+  };
+
+  test("come from the open thread, which knows before the listed row does", () => {
+    expect(currentChoice(open, listed)).toEqual({
+      harness: "pi",
+      model: "lithosai/deepseek-ai/DeepSeek-V4.1-Flash-ultra",
+    });
+  });
+
+  test("fall back to the listed row for a thread the app has not opened", () => {
+    expect(currentChoice(undefined, listed)).toEqual(listed);
+    expect(currentChoice(undefined)).toEqual({ harness: undefined, model: undefined });
+  });
 });
 
 describe("harness logic", () => {
