@@ -126,7 +126,7 @@ export function finishToast(
         : outcome === "failed"
           ? NOTIFY_BODY.failed
           : NOTIFY_BODY.finished,
-    action: { label: "Open", run: () => selectThread(id) },
+    action: { label: "Open", openOnClick: true, run: () => selectThread(id) },
   });
 }
 

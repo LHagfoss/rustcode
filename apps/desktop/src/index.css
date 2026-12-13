@@ -1658,6 +1658,7 @@
     0 10px 28px -14px var(--rc-shadow-soft);
 }
 .rc-toast-card {
+  border-radius: var(--rc-radius-sm);
   transition: height 220ms var(--ease-snappy);
 }
 .rc-panel-card {

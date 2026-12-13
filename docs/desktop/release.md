@@ -71,7 +71,7 @@ sits at the foot of the sidebar: it installs in place where the app can
 progress bar (`Downloading · 39% of 58.2 MB`, then Verifying and Installing)
 fed by the `update_install` command's progress channel. The first launch of a
 new version shows *What's New* with that release's notes at the configured
-toast position (bottom right by default). It decides from the
+toast position (top center by default). It decides from the
 app's own version (`getVersion`, no network) against the version seen last
 launch and the `rustcode.updatedFrom` marker an in-app install writes, so it
 shows even offline or after a failed check; the notes are that version's

@@ -9,6 +9,7 @@
 export type ToastTone = "info" | "success" | "error";
 
 export interface ToastAction {
+  openOnClick?: boolean;
   label: string;
   run: () => void;
 }
