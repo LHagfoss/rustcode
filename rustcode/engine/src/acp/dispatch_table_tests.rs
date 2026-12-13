@@ -64,6 +64,12 @@ fn every_dispatched_method_matches_its_request_type() {
     assert!(<session_transfer::RemoveSessionRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/session/remove"), "method mismatch for session_transfer::RemoveSessionRequest");
     assert!(<session_repair::RepairSessionRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/session/repair"), "method mismatch for session_repair::RepairSessionRequest");
     assert!(
+        <usage::ResetRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/usage/reset"
+        ),
+        "method mismatch for usage::ResetRequest"
+    );
+    assert!(
         <usage::UsagePlansRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
             "_rustcode/usage/plans"
         ),

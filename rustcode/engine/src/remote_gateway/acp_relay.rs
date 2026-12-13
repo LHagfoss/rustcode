@@ -1072,6 +1072,7 @@ mod tests {
             "_rustcode/mcp/set",
             "_rustcode/data/query",
             "_rustcode/usage/plans",
+            "_rustcode/usage/reset",
             "_rustcode/worktrees/handoff",
             "_rustcode/desktop/call",
             "_rustcode/unknown",

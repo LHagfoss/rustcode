@@ -158,6 +158,13 @@ pub(super) async fn dispatch_request(
                 Err(error) => responder.respond_with_error(error),
             }
         }
+        "_rustcode/usage/reset" => {
+            let request: usage::ResetRequest = parse_params(params)?;
+            connection.spawn(async move {
+                responder.respond(usage::reset(request).await)?;
+                Ok(())
+            })
+        }
         "_rustcode/usage/plans" => {
             let request: usage::UsagePlansRequest = parse_params(params)?;
 

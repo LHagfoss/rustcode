@@ -331,6 +331,17 @@ theme active and answers the same; `_rustcode/themes/new` (`{"name",
 same snapshot when a theme file or the active theme changes (debounced
 200 ms). See [themes.md](themes.md).
 
+## Subscription resets
+
+Settings → Usage calls local-only `_rustcode/usage/reset` with the plan
+`id` and opaque `fingerprint` from `_rustcode/usage/plans`. Without
+`confirm` the call only checks availability. A usable offer returns
+`{count, kind, key}`. After explicit confirmation, send the same parameters
+with `confirm` set to the returned key. The engine rechecks the login and
+offer, then uses that key for provider idempotency. Only `status: "reset"`
+confirms success. Refresh plans after an attempt. The paired relay refuses
+this method.
+
 ## Machine stats
 
 `_rustcode/machine/stats` (`{}`) returns a point-in-time sample of the host's

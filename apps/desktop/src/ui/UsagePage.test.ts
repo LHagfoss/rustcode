@@ -98,3 +98,12 @@ test("show matching limits independently for each login", () => {
   ]);
   expect(html.match(/\d+%<\/span>/g)).toEqual(["98%</span>", "66%</span>", "27%</span>", "53%</span>"]);
 });
+
+import { resetMessage } from "./UsageReset";
+
+test("only confirmed redemption reports success", () => {
+  expect(resetMessage("reset")).toBe("Reset applied.");
+  for (const status of ["unknown", "changed", "cooldown", "nothing", "unavailable", undefined]) {
+    expect(resetMessage(status)).not.toBe("Reset applied.");
+  }
+});
