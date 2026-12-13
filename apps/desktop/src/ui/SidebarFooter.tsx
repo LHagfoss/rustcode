@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { openSettings, setPanel, useApp, useShortcutHint } from "../state/store";
+import { openSettings, setPanel, showPanel, useApp, useShortcutHint } from "../state/store";
 import { ChartColumn, CircleDot, Gauge, GitPullRequest, X } from "./icons";
 import { SettingsGear, useSettingsControl } from "./MainHeader";
 import { Tooltip } from "./primitives";
@@ -45,6 +45,11 @@ export function SidebarFooter() {
   const settings = useSettingsControl();
   const usageKey = useShortcutHint("usage");
   const pulls = useApp((s) => !!s.agent?.pullRequests);
+  function togglePanel(panel: "pulls" | "issues") {
+    if (!settings.open) return setPanel(panel);
+    openSettings(null);
+    showPanel(panel);
+  }
   return (
     <div className="flex shrink-0 items-center gap-0.5 px-3 pt-1 pb-2">
       <FooterButton
@@ -55,30 +60,26 @@ export function SidebarFooter() {
       >
         {settings.open ? <X size={16} /> : <SettingsGear size={16} attention={settings.attention} />}
       </FooterButton>
-      {!settings.open && (
-        <>
-          {pulls && (
-            <FooterButton label="Pull requests" onClick={() => setPanel("pulls")}>
-              <GitPullRequest size={16} />
-            </FooterButton>
-          )}
-          {pulls && (
-            <FooterButton label="Issues" onClick={() => setPanel("issues")}>
-              <CircleDot size={16} />
-            </FooterButton>
-          )}
-          <FooterButton
-            label="Usage"
-            tooltip={usageKey ? `Usage (${usageKey})` : "Usage"}
-            onClick={() => openSettings("usage")}
-          >
-            <Gauge size={16} />
-          </FooterButton>
-          <FooterButton label="Statistics" onClick={() => openSettings("statistics")}>
-            <ChartColumn size={16} />
-          </FooterButton>
-        </>
+      {pulls && (
+        <FooterButton label="Pull requests" onClick={() => togglePanel("pulls")}>
+          <GitPullRequest size={16} />
+        </FooterButton>
       )}
+      {pulls && (
+        <FooterButton label="Issues" onClick={() => togglePanel("issues")}>
+          <CircleDot size={16} />
+        </FooterButton>
+      )}
+      <FooterButton
+        label="Usage"
+        tooltip={usageKey ? `Usage (${usageKey})` : "Usage"}
+        onClick={() => openSettings("usage")}
+      >
+        <Gauge size={16} />
+      </FooterButton>
+      <FooterButton label="Statistics" onClick={() => openSettings("statistics")}>
+        <ChartColumn size={16} />
+      </FooterButton>
       <SidebarUpdateButton />
     </div>
   );
