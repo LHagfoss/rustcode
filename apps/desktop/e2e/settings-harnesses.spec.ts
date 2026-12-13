@@ -25,11 +25,16 @@ test("lists each harness with its install state", async ({ page }) => {
   await expect(install).toBeVisible();
 });
 
-test("filters the harness list by name", async ({ page }) => {
-  await harnesses(page).getByRole("textbox", { name: "Filter harnesses" }).fill("codex");
+test("searches the harness list by name", async ({ page }) => {
+  const search = harnesses(page).getByRole("textbox", { name: "Search harnesses" });
+  await expect(search).toHaveAttribute("placeholder", "Search");
+  await search.fill("codex");
 
   await expect(harnesses(page).getByRole("button", { name: "Show Codex settings" })).toBeVisible();
-  await expect(harnesses(page).getByRole("button", { name: "Show Claude Code settings" })).toHaveCount(0);
+  const claude = harnesses(page).getByRole("button", { name: "Show Claude Code settings" });
+  await expect(claude).toHaveCount(0);
+  await search.clear();
+  await expect(claude).toBeVisible();
 });
 
 test("searches the agent catalog and picks an agent", async ({ page }) => {
