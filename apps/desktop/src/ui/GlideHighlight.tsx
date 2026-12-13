@@ -1,12 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-import {
-  foldedAgainst,
-  type GlideBox,
-  type GlideEdge,
-  glideMotion,
-  nearestEdge,
-  sameBox,
-} from "../state/glide";
+import { type GlideBox, glideMotion, hoverBloom, sameBox } from "../state/glide";
 import { cx } from "./primitives";
 
 const ROW = "[data-glide-row]";
@@ -18,17 +11,12 @@ const GLIDE_MS = 220;
 const GAP_MS = 80;
 /** How long after its last scroll a list answers the pointer again. */
 const SCROLL_REST_MS = 120;
-/** How long the hover fill takes to unfold from, or fold back to, the side the pointer crossed. */
-const SWEEP_MS = 180;
-const SWEEP_EASING = "cubic-bezier(0.2, 0.8, 0.2, 1)";
-
 const stillMotion = () => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? true;
 
 class Pill {
   row: HTMLElement | null = null;
   #box?: GlideBox;
   #until = 0;
-  #sweeping?: Animation;
 
   constructor(readonly el: HTMLElement) {}
 
@@ -58,33 +46,11 @@ class Pill {
     if (this.el.dataset.shown !== value) this.el.dataset.shown = value;
   }
 
-  hide(by?: GlideEdge) {
+  hide() {
     if (!this.row) return;
     this.row = null;
     this.el.dataset.left = String(performance.now());
-    if (by)
-      this.#sweep([
-        { clipPath: "inset(0)", opacity: 1 },
-        { clipPath: foldedAgainst(by), opacity: 0 },
-      ]);
     this.show(false);
-  }
-
-  /** Unfolds over its row from the side the pointer came in by. */
-  enterBy(edge: GlideEdge) {
-    this.#sweep([{ clipPath: foldedAgainst(edge) }, { clipPath: "inset(0)" }]);
-  }
-
-  /** Where the pointer at `x`, `y` (in the layer's pixels) is, against the row it is on. */
-  edgeOf(x: number, y: number): GlideEdge | undefined {
-    return this.#box && nearestEdge(this.#box, x, y);
-  }
-
-  #sweep(keyframes: Keyframe[]) {
-    this.#sweeping?.cancel();
-    this.#sweeping = undefined;
-    if (stillMotion() || typeof this.el.animate !== "function") return;
-    this.#sweeping = this.el.animate(keyframes, { duration: SWEEP_MS, easing: SWEEP_EASING });
   }
 
   /** Where it is on screen, while it shows or has only just gone. */
@@ -130,12 +96,14 @@ const PILL =
  */
 export function GlideHighlight({
   radius,
+  bloom = false,
   hoverFill = "bg-fill",
   currentFill = "bg-fill-strong",
   clip,
   currentTestId,
 }: {
   radius: string;
+  bloom?: boolean;
   hoverFill?: string;
   currentFill?: string;
   /** In a scrolling list: a fill never lengthens what it scrolls. */
@@ -154,6 +122,8 @@ export function GlideHighlight({
     let inside = false;
     let x = 0;
     let y = 0;
+    let entry: PointerEvent | undefined;
+    let reveal: Animation | undefined;
     let frame = 0;
     let rowsChanged = false;
     let gap: ReturnType<typeof setTimeout> | undefined;
@@ -184,11 +154,22 @@ export function GlideHighlight({
     const drawHover = (origin: DOMRect) => {
       if (hovered && (!hovered.isConnected || !hovered.matches(ROW))) hovered = null;
       if (!hovered) return hover.hide();
-      const fresh = hover.row === null;
-      hover.moveTo(hovered, fillBox(origin, hovered));
+      const box = fillBox(origin, hovered);
       const shows = !hovered.matches(CURRENT) && !hovered.querySelector(CURRENT);
-      const edge = fresh && shows ? hover.edgeOf(x - origin.left, y - origin.top) : undefined;
-      if (edge) hover.enterBy(edge);
+      if (hover.row !== hovered || !shows) reveal?.cancel();
+      if (entry && !hover.row && shows && !stillMotion() && typeof hoverEl.animate === "function") {
+        const frames = hoverBloom(
+          box,
+          entry.clientX - origin.left,
+          entry.clientY - origin.top,
+          entry.movementX,
+          entry.movementY,
+        );
+        if (frames.length)
+          reveal = hoverEl.animate(frames, { duration: 260, easing: "cubic-bezier(0.25, 0.65, 0.35, 1)" });
+      }
+      entry = undefined;
+      hover.moveTo(hovered, box);
       hover.show(shows);
     };
 
@@ -206,16 +187,13 @@ export function GlideHighlight({
     };
     const onRows = () => schedule(true);
 
-    const exitEdge = () => {
-      if (hoverEl.dataset.shown !== "true") return undefined;
-      const origin = layer.getBoundingClientRect();
-      return hover.edgeOf(x - origin.left, y - origin.top);
-    };
-    const leave = (swept = true) => {
+    const leave = () => {
+      entry = undefined;
+      reveal?.cancel();
       clearTimeout(gap);
       gap = undefined;
       hovered = null;
-      hover.hide(swept ? exitEdge() : undefined);
+      hover.hide();
     };
     const reach = (row: HTMLElement | null) => {
       if (!row) {
@@ -237,18 +215,17 @@ export function GlideHighlight({
       if (scrolling === undefined) reach(rowAt(e.target));
     };
     const onMove = (e: PointerEvent) => {
+      if (bloom && hovered && !hover.row && !entry && e.pointerType === "mouse" && !e.buttons) entry = e;
       x = e.clientX;
       y = e.clientY;
     };
-    const onLeave = (e: PointerEvent) => {
+    const onLeave = () => {
       inside = false;
-      x = e.clientX;
-      y = e.clientY;
       leave();
     };
     const onScroll = (e: Event) => {
       if (!(e.target instanceof Node) || !e.target.contains(host)) return;
-      leave(false);
+      leave();
       clearTimeout(scrolling);
       scrolling = setTimeout(() => {
         scrolling = undefined;
@@ -321,7 +298,7 @@ export function GlideHighlight({
       window.removeEventListener("pointercancel", onUp);
       document.removeEventListener("scroll", onScroll, { capture: true });
     };
-  }, []);
+  }, [bloom]);
 
   return (
     <span
