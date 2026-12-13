@@ -1151,8 +1151,9 @@ pub(super) async fn answer_granted(
     };
     if tool == super::LIST_SESSIONS
         && args.get("machine").is_some_and(|v| {
-            v.as_str()
-                .is_none_or(|s| s.trim().is_empty() || s.len() > 200)
+            !v.is_null()
+                && v.as_str()
+                    .is_none_or(|s| s.trim().is_empty() || s.len() > 200)
         })
     {
         return super::local::inventory_route::invalid();

@@ -573,6 +573,8 @@ async function machineEntry(
     : {};
   return {
     id: machine.id,
+    selector: machine.id,
+    inventory: machine.host ? (connected ? "connected" : "offline") : "local",
     // The reported name stays here, so a client that never heard of the local
     // one still says what the machine calls itself; display_name is what the
     // app shows everywhere, and `name` above is that too for a call.
