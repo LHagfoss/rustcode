@@ -20,6 +20,7 @@ import type { Link } from "./orchestration";
 import { PREF, readPref, usePref, writePref } from "./sidebarPrefs";
 import { connectionForThread, errorText, machineOfThread, toast, useApp } from "./store";
 import { LOCAL_HOST, splitThreadKey } from "./threadKeys";
+import { patchKeptUnlisted } from "./threadListGuards";
 import { parentOf } from "./topLevel";
 
 const NONE: string[] = [];
@@ -131,10 +132,10 @@ export function showMachineHere(host: string, shown: boolean): void {
 function patchShownOn(id: string, shownOn: Record<string, boolean>): void {
   const { host, id: sessionId } = splitThreadKey(id);
   if (host) patchMachineSession(host, sessionId, { shownOn });
-  else
-    useApp.setState((s) => ({
-      sessions: s.sessions.map((row) => (row.id === id ? { ...row, shownOn } : row)),
-    }));
+  patchKeptUnlisted(id, { shownOn });
+  useApp.setState((s) => ({
+    sessions: s.sessions.map((row) => (row.id === id ? { ...row, shownOn } : row)),
+  }));
 }
 
 async function keepOnThread(id: string, machine: string, shown: boolean): Promise<void> {

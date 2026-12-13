@@ -812,7 +812,6 @@ async function makeSession(options: NewSession, made: (id: string) => void): Pro
           ...finishedSetup(st, options.pendingId),
         }),
   }));
-  if (host && !options.parent) void showThreadsOn([id], LOCAL_HOST, true);
   // Saved, not only shown: otherwise the thread's first message replaces it at the next list.
   // A pending setup lets its rename run beside it: the message starts the moment the thread is listed.
   // A thread on another computer is titled by the `session/new` it was made with: only this
@@ -862,6 +861,7 @@ async function makeSession(options: NewSession, made: (id: string) => void): Pro
     }));
     saveDrafts();
   }
+  if (host && !options.parent) void showThreadsOn([id], LOCAL_HOST, true);
   return id;
 }
 
