@@ -73,8 +73,8 @@ describe("the inline pills in a reply", () => {
 describe("links in a reply", () => {
   test("a sent thread mention keeps its hash inside the clickable chip", () => {
     const out = drawn("See #[Installers and CI/CD](rustcode://thread/42), then continue.");
-    expect(out).toContain("See <button");
-    expect(out).toContain("#Installers and CI/CD</span></button>, then continue.");
+    expect(out).toContain('See <a href="rustcode://thread/42"');
+    expect(out).toContain("#Installers and CI/CD</a>, then continue.");
   });
 
   test("a hash beside a regular link still renders as text", () => {
@@ -132,9 +132,16 @@ describe("a message the user typed", () => {
     expect(renderBlock(text)).toBe(reply);
   });
 
+  test.each(["studio/t1", "studio%2Ft1"])("keeps a paired thread clickable for %s", (id) => {
+    const out = typed(`See #[Deploy](rustcode://thread/${id}) on [@Mac Studio](rustcode://machine/studio)`);
+    expect(out).toContain('See <a href="rustcode://thread/studio/t1"');
+    expect(out).toContain("#Deploy</a>");
+    expect(out).toContain(">@Mac Studio</span>");
+  });
+
   test("still draws a thread mention as its chip", () => {
     const out = typed("Ask #[Deploy](rustcode://thread/t1) about it");
-    expect(out).toContain("<button");
+    expect(out).toContain('href="rustcode://thread/t1"');
     expect(out).toContain("rounded-chip");
   });
 });
@@ -188,7 +195,7 @@ describe("mention chips", () => {
     const out = drawn("[@codex](rustcode://delegate?harness=codex) on [@Studio](rustcode://machine/abc)");
     expect(out).not.toContain("href=");
     expect(out).toContain(">codex</span>");
-    expect(out).toContain(">Studio</span>");
+    expect(out).toContain(">@Studio</span>");
   });
 });
 
