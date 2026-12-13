@@ -9,15 +9,21 @@ keywords: interactive, widget, html, chart, svg, diagram, dashboard, mockup, sli
 
 ## When
 
-Answer visually, asked or not: data with a trend or comparison, numbers,
-results, status, plans, mockups, diagrams, or 4+ items go in a view, never a
-Markdown table. Only short explanations, one fact, code, and diffs stay
-Markdown, as does a report to another thread.
+Show requested visuals and chart trends or quantitative comparisons. Use Markdown for routine status, plans, lists, code and diffs. A report to another thread stays plain Markdown.
 
-Give the finding in one short line. Put it before a fence or after a tool call.
-Put caveats and folded sources inside the view.
+Give the takeaway once. Keep caveats and folded sources in the view.
 
-## Make the first glance useful
+## Mockups
+
+Show the interface itself. Match the reference controls, spacing and type.
+Use the same realistic content across variants, including long labels.
+Change how the task works. For a model picker, try inline search in one
+version and a command palette in another. Let the user switch at full width
+and try the primary action. Keep selection visible as the layout changes.
+Preview at 360px and 728px with an available screenshot tool. Check wrapping,
+contrast and controls before sending. Static checks cannot verify appearance.
+
+## Reports
 
 Lead with the decision or result. Keep blockers and next actions visible.
 For example, a release view can open with **Blocked by signing** and a

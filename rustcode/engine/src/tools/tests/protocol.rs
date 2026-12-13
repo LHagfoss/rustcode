@@ -2248,7 +2248,8 @@ fn harness_instructions_teach_smart_ui_from_the_setting() {
         "into <details>",
         "muted metadata",
         "512 KB",
-        "never a Markdown table",
+        "Preview mockups at 360px and 728px",
+        "working controls",
         "A report to another thread stays plain Markdown",
         "<!doctype html>",
         "rustcode-lib:chart.js",
@@ -2266,6 +2267,7 @@ fn harness_instructions_teach_smart_ui_from_the_setting() {
     ] {
         assert!(on.contains(part), "{part}");
     }
+    assert!(!on.contains("4+ items"));
     assert!(!on.contains("rustcode-viz"));
     assert!(on.ends_with(&harness_output_style(SmartUi::On)));
 
@@ -2377,8 +2379,8 @@ fn smart_ui_on_teaches_views_and_not_rustcode_viz() {
     }
     // The same rule in both, in the same words.
     for rule in [
-        "Answer visually, asked or not: data, numbers, results, status, comparisons, plans or 4+ items go in a view, never a Markdown table.",
-        "Only short explanations, one fact, code and diffs stay Markdown.",
+        "Show requested visuals and chart trends or quantitative comparisons.",
+        "Use Markdown for routine status, plans, lists, code and diffs.",
         "A report to another thread stays plain Markdown.",
     ] {
         assert!(SMART_UI_PROMPT_HINT.contains(rule), "{rule}");
