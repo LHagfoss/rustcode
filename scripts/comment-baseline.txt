@@ -508,7 +508,7 @@
 5 apps/desktop/src/ui/MachineProfile.tsx
 9 apps/desktop/src/ui/MachineSelector.tsx
 11 apps/desktop/src/ui/MachineSettingsPage.tsx
-25 apps/desktop/src/ui/MachinesPage.tsx
+20 apps/desktop/src/ui/MachinesPage.tsx
 13 apps/desktop/src/ui/MainHeader.tsx
 5 apps/desktop/src/ui/Markdown.test.ts
 32 apps/desktop/src/ui/Markdown.tsx
