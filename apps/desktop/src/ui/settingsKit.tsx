@@ -38,6 +38,7 @@ import {
 import { createPortal } from "react-dom";
 import type { Json, JsonObject } from "../acp/jsonrpc";
 import { displayPath } from "../acp/types";
+import { hapticEvent } from "../lib/haptics";
 import {
   beginPageRead,
   cachedPage,
@@ -594,7 +595,11 @@ export function Select({
     <RadixSelect.Root
       value={value || EMPTY_OPTION}
       disabled={disabled}
-      onValueChange={(next) => onChange(next === EMPTY_OPTION ? "" : next)}
+      onValueChange={(next) => {
+        const resolved = next === EMPTY_OPTION ? "" : next;
+        if (resolved !== value) hapticEvent("pick");
+        onChange(resolved);
+      }}
     >
       <RadixSelect.Trigger
         aria-label={label}
@@ -812,6 +817,9 @@ export function Slider({
           value={shown}
           onChange={(e) => {
             const next = Number(e.target.value);
+            if (next !== shown) {
+              hapticEvent(next === min || next === max ? "edge" : "step");
+            }
             if (onCommit) setDraft(next);
             onChange?.(next);
           }}

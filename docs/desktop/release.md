@@ -56,11 +56,17 @@ built for the CLI. Extra arguments go to `tauri build`, e.g.
 
 On macOS the shell's `haptic` command plays an NSHapticFeedbackManager
 pattern (`generic`, `alignment`, `level`) on the main thread
-(`src-tauri/src/native.rs`), through `src/lib/haptics.ts`. Sending or
-queueing taps `generic`, stopping a turn `level`, resting on an enabled Send
-`alignment`; repeats within 40 ms drop. Only a Force Touch trackpad with a
-finger on it feels them. Settings › General › Trackpad haptics turns them
-off (`rustcode.haptics`).
+(`src-tauri/src/native.rs`), through `src/lib/haptics.ts`. Callers name an
+intent (`send`, `stop`, `toggle`, `dragCross`, `step`, `edge`, `pick`,
+`copy`, `hoverAction`), and a profile maps it to a pattern or a two-tap
+sequence: `crisp` (default) snaps `alignment` on switches, segments, pickers
+and copy, ticks `level` per slider step and `generic` at its ends, keeps the
+Send-hover tap, and sends `generic`; `subtle` is the same without the hover
+tap; `tactile` is firmer, with a double-tap on send and copy. Repeats within
+40 ms drop. Only a Force Touch trackpad with a finger on it feels them.
+Settings › General › Trackpad haptics turns them off (`rustcode.haptics`)
+and picks the feel (`rustcode.haptics.profile`), with rows for comparing
+patterns and slider detents.
 
 ### Updater
 

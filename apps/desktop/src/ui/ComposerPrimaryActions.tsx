@@ -1,4 +1,4 @@
-import { haptic } from "../lib/haptics";
+import { hapticEvent } from "../lib/haptics";
 import { Check, ListEnd } from "./icons";
 import { cx, Spinner, Tooltip } from "./primitives";
 import { StopConfirmHint } from "./StopConfirmHint";
@@ -117,7 +117,7 @@ export function ComposerPrimaryActions({
         type="button"
         aria-label="Send"
         disabled={sendDisabled}
-        onPointerEnter={(e) => !e.currentTarget.disabled && haptic("alignment")}
+        onPointerEnter={(e) => !e.currentTarget.disabled && hapticEvent("hoverAction")}
         onClick={onSend}
         className={sendCircle}
       >
