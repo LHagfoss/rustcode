@@ -9,7 +9,7 @@ fn orchestration_unavailable(_args: &Value) -> Result<String, String> {
 /// message goes, and runs it as an attributed turn of the target thread.
 pub const LIST_SESSIONS: Tool = Tool {
     name: crate::orchestration::LIST_SESSIONS,
-    description: "List threads (what the user has been working on), newest first: id, title, project, updated_at, machine, lifecycle, execution, working, snoozed. Paged with scope, counts, total, has_more, next (`after`). Settled threads can still run; snoozed threads stay active. `machine` takes a `list_machines` `selector` or unique name (ambiguous fails); omit or `local` for here. Use `all_projects` or `project` to set project scope, and `include_*` flags to match sidebar filters.",
+    description: "List threads (what the user has been working on), newest first. Paged (`after`) with scope, counts, total, has_more. Settled can still run; snoozed stays active. `machine`: `list_machines` selector or unique name, omit/`local` for here. `project`/`all_projects` and `include_*` match sidebar scope.",
     arguments: r#"{"query": "optional words in the title", "limit": 50}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
