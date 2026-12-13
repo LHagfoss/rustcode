@@ -41,7 +41,6 @@ import {
 import { createPortal } from "react-dom";
 import type { Json, JsonObject } from "../acp/jsonrpc";
 import { displayPath } from "../acp/types";
-import { hapticEvent } from "../lib/haptics";
 import {
   beginPageRead,
   cachedPage,
@@ -591,10 +590,7 @@ export function Select({
       value={value}
       disabled={disabled}
       className={cx("justify-between", className)}
-      onChange={(next) => {
-        if (next !== value) hapticEvent("pick");
-        onChange(next);
-      }}
+      onChange={onChange}
     />
   );
 }
@@ -771,9 +767,6 @@ export function Slider({
           value={shown}
           onChange={(e) => {
             const next = Number(e.target.value);
-            if (next !== shown) {
-              hapticEvent(next === min || next === max ? "edge" : "step");
-            }
             if (onCommit) setDraft(next);
             onChange?.(next);
           }}

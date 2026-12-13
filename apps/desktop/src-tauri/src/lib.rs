@@ -163,7 +163,6 @@ pub fn run() {
             native::skill_create,
             native::open_in_editor,
             native::open_folder_in_editor,
-            native::haptic,
             microphone::microphone_access,
             microphone::open_microphone_settings,
             computer_worker_host::open_desktop_control_settings,

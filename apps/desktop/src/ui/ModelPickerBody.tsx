@@ -1,7 +1,6 @@
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { effortLabel } from "../acp/types";
 import { FIELD_FADE, fieldFade } from "../lib/fade";
-import { hapticEvent } from "../lib/haptics";
 import {
   modelKey,
   readModelHistory,
@@ -130,10 +129,7 @@ function TraitsColumn({
               role="menuitemradio"
               aria-checked={level === effort}
               close={false}
-              onSelect={() => {
-                if (level !== effort) hapticEvent("step");
-                onEffort(level);
-              }}
+              onSelect={() => onEffort(level)}
             >
               <span className="min-w-0 flex-1 truncate">{effortLabel(level)}</span>
               <Check
@@ -209,10 +205,7 @@ function TraitsColumn({
                   close={false}
                   disabled={!pressable}
                   onSelect={() => {
-                    if (chip.id !== undefined) {
-                      if (!chip.selected) hapticEvent("pick");
-                      onPickAccount(chip.id);
-                    }
+                    if (chip.id !== undefined) onPickAccount(chip.id);
                   }}
                   className={cx(
                     "disabled:cursor-default",
@@ -420,10 +413,7 @@ function ModelPanel({
                     type="button"
                     aria-label={g.harness.name}
                     aria-pressed={selected}
-                    onClick={() => {
-                      if (!selected) hapticEvent("pick");
-                      browse(g.harness.id);
-                    }}
+                    onClick={() => browse(g.harness.id)}
                     className={cx(
                       "relative flex size-9 shrink-0 items-center justify-center rounded-full hover:bg-fill focus-visible:bg-fill",
                       selected && "bg-fill",
@@ -555,7 +545,6 @@ function ModelPanel({
                     onMouseEnter={() => highlight(i)}
                     onClick={() => {
                       if (item.group.blocked) return;
-                      if (!selected) hapticEvent("pick");
                       choose(item.group, item.model.value);
                     }}
                     className={cx(

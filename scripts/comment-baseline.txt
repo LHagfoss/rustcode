@@ -21,7 +21,7 @@
 111 apps/desktop/src-tauri/src/machines.rs
 1 apps/desktop/src-tauri/src/main.rs
 2 apps/desktop/src-tauri/src/microphone.rs
-22 apps/desktop/src-tauri/src/native.rs
+20 apps/desktop/src-tauri/src/native.rs
 1 apps/desktop/src-tauri/src/process.rs
 61 apps/desktop/src-tauri/src/service.rs
 1 apps/desktop/src-tauri/src/smartui.rs
@@ -112,7 +112,6 @@
 1 apps/desktop/src/lib/frame.test.ts
 10 apps/desktop/src/lib/frame.ts
 3 apps/desktop/src/lib/gitRef.ts
-4 apps/desktop/src/lib/haptics.ts
 9 apps/desktop/src/lib/highlight.ts
 7 apps/desktop/src/lib/highlight.worker.ts
 4 apps/desktop/src/lib/highlightLangs.ts

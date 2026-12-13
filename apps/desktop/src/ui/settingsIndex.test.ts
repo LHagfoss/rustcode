@@ -4,25 +4,25 @@ import { SETTINGS_INDEX, SETTINGS_RESULTS, searchSettings } from "./settingsInde
 
 describe("settings search", () => {
   test("finds a row by its title, in any case", () => {
-    expect(searchSettings("TRACKPAD").map((r) => r.title)).toContain("Trackpad haptics");
+    expect(searchSettings("FOCUS").map((r) => r.title)).toContain("Tab moves focus between controls");
     expect(searchSettings("TEXT SIZE").map((r) => r.title)).toContain("Text size");
   });
 
   test("finds a row by its keywords and its section", () => {
-    expect(searchSettings("haptic")[0]).toEqual({
+    expect(searchSettings("sentry")[0]).toEqual({
       section: "general",
-      title: "Trackpad haptics",
-      keywords: "haptic tap feedback force touch",
+      title: "Send crash reports",
+      keywords: "crash error report sentry panic telemetry privacy opt out",
       subpage: "This computer",
     });
     // Every word must match, in any order: the row's keywords carry the words
     // its title does not.
-    const tap = searchSettings("tap trackpad").map((r) => r.title);
-    expect(tap).toEqual(["Trackpad haptics"]);
+    const crash = searchSettings("sentry panic").map((r) => r.title);
+    expect(crash).toEqual(["Send crash reports"]);
   });
 
   test("every word of the query has to match", () => {
-    expect(searchSettings("trackpad sidebar")).toEqual([]);
+    expect(searchSettings("focus sidebar")).toEqual([]);
   });
 
   test("nothing matches", () => {
