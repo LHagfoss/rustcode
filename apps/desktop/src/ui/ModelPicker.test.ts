@@ -491,15 +491,13 @@ describe("model picker navigation", () => {
 });
 
 describe("model picker layout", () => {
-  test("Radix clamps the picker to the chat pane and prefers below only for new threads", () => {
+  test("Radix clamps the picker to the chat pane and opens it above the pill, new thread too", () => {
     const pane = { getBoundingClientRect: () => ({ left: 288, right: 892 }) } as Element;
-    for (const isNew of [true, false]) {
-      const placement = pickerPlacement(isNew, pane);
-      expect(placement.collisionBoundary).toBe(pane);
-      expect(placement.avoidCollisions).toBe(true);
-      expect(placement.side).toBe(isNew ? "bottom" : "top");
-    }
-    expect(pickerPlacement(true, null).collisionBoundary).toBeUndefined();
+    const placement = pickerPlacement(pane);
+    expect(placement.collisionBoundary).toBe(pane);
+    expect(placement.avoidCollisions).toBe(true);
+    expect(placement.side).toBe("top");
+    expect(pickerPlacement(null).collisionBoundary).toBeUndefined();
   });
 
   test("keyboard focus reveals the nearest harness without first jumping the list", () => {
