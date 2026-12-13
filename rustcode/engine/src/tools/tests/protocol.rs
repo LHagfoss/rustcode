@@ -2241,6 +2241,9 @@ fn harness_instructions_teach_smart_ui_from_the_setting() {
     for part in [
         "```rustcode-ui v1",
         "self-contained HTML visuals",
+        "sorted horizontal bars from zero",
+        "without hover",
+        "Stack columns",
         "512 KB",
         "never a Markdown table",
         "A report to another thread stays plain Markdown",

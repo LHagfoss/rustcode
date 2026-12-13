@@ -14,8 +14,19 @@ results, status, plans, mockups, diagrams, or 4+ items go in a view, never a
 Markdown table. Only short explanations, one fact, code, and diffs stay
 Markdown, as does a report to another thread.
 
-Be brief: one short line with the finding before the view, nothing after it.
+Give the finding in one short line. Put it before a fence or after a tool call.
 Put caveats and folded sources inside the view.
+
+## Choose the component
+
+- Show a trend with a line and label the turning point. Rank quantities with
+  sorted horizontal bars from zero. Keep values and units visible without hover.
+- For exact comparisons align rows by item, right-align tabular numbers and
+  emphasize the change. For progress use compact steps with the current one marked.
+- Mute context and reserve one accent for the finding. Separate groups with
+  space. Skip decorative card grids, pills and gradients. Stack columns on narrow screens.
+- Add a filter or toggle when it answers a follow-up from the supplied data.
+  Show the useful result before the first click.
 
 ## Format
 
@@ -29,27 +40,20 @@ page shows above your final reply. Otherwise write the document inside a
 <!doctype html>
 <html>
 <head>
-  <title>Build times by crate</title>
+  <title>Build time by stage</title>
   <style>
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 16px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
-    .label { font-size: 12px; color: var(--muted-foreground); }
-    .value { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .times { display:grid; grid-template-columns:auto 1fr auto; gap:10px; align-items:center;
+             font-variant-numeric:tabular-nums; text-align:right }
+    .times i { height:10px; border-radius:3px; background:var(--border) }
+    .times span { text-align:left }
   </style>
 </head>
 <body>
-  <div class="grid">
-    <div class="card"><div class="label">Total runs</div><div class="value">128</div></div>
-    <div class="card"><div class="label">Failed</div><div class="value" style="color:var(--destructive)">3</div></div>
+  <div class="times">
+    <span>Compile</span><i style="width:100%;background:var(--chart-1)"></i><strong>48 s</strong>
+    <span>Test</span><i style="width:50%"></i><span style="text-align:right">24 s</span>
+    <span>Package</span><i style="width:25%"></i><span style="text-align:right">12 s</span>
   </div>
-  <div style="height:240px"><canvas id="c"></canvas></div>
-  <script src="rustcode-lib:chart.js"></script>
-  <script>
-    new Chart(document.getElementById("c"), {
-      type: "line",
-      data: { labels: ["Mon", "Tue", "Wed"], datasets: [{ label: "Runs", data: [24, 31, 42] }] }
-    });
-  </script>
 </body>
 </html>
 ```

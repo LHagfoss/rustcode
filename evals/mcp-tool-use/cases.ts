@@ -45,6 +45,19 @@ const DONE_TURN = {
 
 export const CASES: Case[] = [
   {
+    id: "smart-ui-ranking-5161",
+    source: "Issue 5161, compare quantities directly instead of showing separate metric cards",
+    smartUi: true,
+    prompt: "Rank these CI stages visually by duration so I can see where time goes. Lint 6 seconds, package 12 seconds, build 30 seconds. Use a fenced Smart UI view.",
+    checks: {
+      textNever: [
+        /^(?![\s\S]*(:: bars|<rect\b|width:\s*[\d.]+%|type:\s*["']bar|<meter\b))/i,
+        /^(?![\s\S]*build[\s\S]*package[\s\S]*lint)/i,
+        /:: (cards|stats)\b/i,
+      ],
+    },
+  },
+  {
     id: "smart-ui-multiple-answers",
     source: "Smart UI form request for multiple options and free-text Other",
     smartUi: true,
