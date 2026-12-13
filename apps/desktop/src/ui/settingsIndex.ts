@@ -581,9 +581,14 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   // ------------------------------------------------------------ Statistics
   {
     section: "statistics",
+    title: "Lifetime activity",
+    keywords: "streak heatmap peak day longest turn weekly cumulative top days",
+  },
+  {
+    section: "statistics",
     title: "Totals",
     keywords:
-      "tokens cost turns active days period today 7 days 30 days all time change delta sparkline recorded usage cached cache write reported usd spend",
+      "overview tokens cost turns active days period today 7 days 30 days all time change delta recorded usage cached cache write reported usd spend",
   },
   {
     section: "statistics",
@@ -596,8 +601,9 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     keywords: "tokens per harness model cost reported breakdown share stacked legend",
   },
   {
-    section: "statistics",
+    section: "usage",
     title: "Usage limits",
+    landOn: "Usage",
     keywords: "plan limits windows reset left used percentage subscription rate limit",
   },
   {

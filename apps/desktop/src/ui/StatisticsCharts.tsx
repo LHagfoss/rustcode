@@ -346,7 +346,7 @@ export function DailyChart({
         }}
         onPointerLeave={() => setActive(null)}
         onBlur={() => setActive(null)}
-        className="relative flex h-32 items-end gap-px rounded-sm outline-none"
+        className="relative flex h-44 items-end gap-px rounded-sm outline-none"
       >
         {active && shown && (
           <div
