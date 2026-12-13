@@ -373,12 +373,14 @@ all start on the same 16px line, so the surfaces agree at their edges:
   16px line as a settings row's.
 - **Settings:** the nav column keeps `px-2` rows with `size-6` icon badges and
   inset hairline dividers between groups; the page column is `px-4`, opening
-  with one flat title row: the page's muted 18px icon in a 24px box, its
-  `title2` title and the page's actions on the right, the description on its
-  own line under them. A sub-page leads that row with its breadcrumb, `/<
-  Parent` in quiet `text-body` ahead of the page's icon, so the hero keeps one
-  height and position on every page and sub-page; the machine picker sits
-  beside the title. Only the page's primary action carries a label and icon
+  with a hero card (`rounded-xl bg-surface`, `px-4 py-4`, the same plane as
+  the group cards below and `mb-8` above the first section) around one title
+  row: the page's muted 18px icon in a 24px box, its `title2` title and the
+  page's actions on the right, with the description on its own line under
+  them. A sub-page leads that row with its breadcrumb, `/< Parent` in quiet
+  `text-body` ahead of the page's icon, so the card's title row sits at the
+  same place on every page and sub-page; the machine picker sits beside the
+  title. Only the page's primary action carries a label and icon
   (`prominent`: Add machine, Add harness, Pair device, Connect); secondary
   actions are round `IconAction`s that name themselves in a tooltip (a spinner
   takes the icon's place while busy), and a destructive one keeps its `danger`
