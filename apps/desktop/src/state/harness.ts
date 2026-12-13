@@ -95,6 +95,12 @@ export function unavailableReason(h: Harness): string | undefined {
   return undefined;
 }
 
+export function pickerStatus(h: Harness): string | undefined {
+  if (!h.installed) return "Not installed";
+  if (!h.enabled) return "Off";
+  return unavailableReason(h) ? "Sign in needed" : undefined;
+}
+
 /** The harness new threads should start on when nobody chose one yet. */
 export const PREFERRED_HARNESS = "claude-code";
 

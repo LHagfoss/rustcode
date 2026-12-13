@@ -17,7 +17,10 @@ test("lists each harness with its install state", async ({ page }) => {
   await expect(harnesses(page).getByRole("button", { name: "Show Codex settings" })).toContainText("Ready");
   await expect(harnesses(page).getByRole("switch", { name: "Use Codex" })).toBeChecked();
   await expect(harnesses(page).getByRole("switch", { name: "Use Gemini CLI" })).toBeDisabled();
-  await expect(harnesses(page).getByText("brew install gemini-cli")).toBeVisible();
+  const install = harnesses(page).getByText("brew install gemini-cli");
+  await expect(install).toBeHidden();
+  await harnesses(page).getByRole("button", { name: "Show Gemini CLI settings" }).click();
+  await expect(install).toBeVisible();
 });
 
 test("filters the harness list by name", async ({ page }) => {
@@ -60,6 +63,8 @@ test("returns to the verified harness and allows cancelling edits and removal", 
   await main.getByRole("button", { name: "Add and verify" }).click();
   await expect(main.getByRole("tab", { name: "Manage" })).toHaveAttribute("aria-selected", "true");
   const edit = main.getByRole("button", { name: /Edit Grok Build/ });
+  await expect(edit).toBeHidden();
+  await main.getByRole("button", { name: "Show Grok Build settings" }).click();
   await edit.click();
   await main.getByRole("textbox", { name: "Executable" }).fill("changed");
   await main.getByRole("button", { name: "Cancel" }).click();

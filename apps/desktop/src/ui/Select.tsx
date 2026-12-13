@@ -5,6 +5,7 @@ import { cx, menuItem } from "./primitives";
 export interface SelectOption {
   value: string;
   label: string;
+  detail?: string;
   disabled?: boolean;
 }
 
@@ -37,15 +38,15 @@ export function Select({
       <RadixSelect.Trigger
         aria-label={label}
         className={cx(
-          "inline-flex max-w-[260px] min-w-0 items-center gap-1.5 rounded-full bg-fill font-medium text-callout text-fg outline-none enabled:hover:bg-fill-strong disabled:opacity-40 data-[state=open]:bg-fill-strong",
-          size === "sm" ? "h-6 pr-2 pl-2" : "h-[26px] pr-2 pl-3",
+          "inline-flex max-w-[min(100%,260px)] min-w-0 items-center gap-1.5 rounded-full bg-fill font-medium text-callout text-fg outline-none enabled:hover:bg-fill-strong disabled:opacity-60 focus:bg-fill-strong data-[state=open]:bg-fill-strong",
+          size === "sm" ? "h-6 pr-2 pl-2" : "h-7 pr-2 pl-3",
           className,
         )}
       >
         <span className="min-w-0 truncate">
           <RadixSelect.Value />
         </span>
-        <RadixSelect.Icon className="shrink-0 text-fg-faint">
+        <RadixSelect.Icon className="shrink-0 text-fg-muted">
           <ChevronDown size={12} strokeWidth={2.5} />
         </RadixSelect.Icon>
       </RadixSelect.Trigger>
@@ -55,7 +56,8 @@ export function Select({
           align="end"
           sideOffset={6}
           collisionPadding={8}
-          className="elevated rounded-menu z-[60] max-h-[min(360px,var(--radix-select-content-available-height))] max-w-[380px] min-w-[var(--radix-select-trigger-width)] overflow-hidden p-2"
+          style={{ maxWidth: "min(420px, var(--radix-select-content-available-width))" }}
+          className="elevated rounded-menu z-[60] max-h-[min(360px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-hidden p-2"
         >
           <RadixSelect.Viewport>
             {options.map((o) => (
@@ -63,9 +65,11 @@ export function Select({
                 key={o.value}
                 value={o.value || EMPTY_OPTION}
                 disabled={o.disabled}
-                className={menuItem}
+                className={cx(menuItem, o.disabled && "text-fg-muted")}
+                style={{ opacity: o.disabled ? 1 : undefined, overflowWrap: "anywhere" }}
               >
                 <RadixSelect.ItemText>{o.label}</RadixSelect.ItemText>
+                {o.detail && <span className="ml-auto shrink-0 pl-4 text-callout">{o.detail}</span>}
                 <RadixSelect.ItemIndicator className="ml-auto shrink-0 text-fg-muted">
                   <Check size={13} />
                 </RadixSelect.ItemIndicator>

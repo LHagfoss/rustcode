@@ -13,6 +13,7 @@ import {
   harnessStatus,
   normalizeDefault,
   orderHarnesses,
+  pickerStatus,
   preferredDefault,
   rememberedEffort,
   restoreChoice,
@@ -77,6 +78,12 @@ describe("harness logic", () => {
     expect(unavailableReason({ ...base, enabled: false })).toMatch(/Turned off/);
     expect(unavailableReason({ ...base, auth: "needs_login" })).toBe("Sign in first");
     expect(unavailableReason(base)).toBeUndefined();
+    expect(pickerStatus(base)).toBeUndefined();
+    expect(pickerStatus({ ...base, installed: false, install_hint: "brew install codex" })).toBe(
+      "Not installed",
+    );
+    expect(pickerStatus({ ...base, enabled: false })).toBe("Off");
+    expect(pickerStatus({ ...base, auth: "needs_login" })).toBe("Sign in needed");
   });
 
   test("a harness with named accounts is as ready as its best login", () => {

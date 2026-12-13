@@ -25,6 +25,7 @@ import {
   firstModel,
   listedModel,
   normalizeDefault,
+  pickerStatus,
   rememberedEffort,
   selectOption,
   unavailableReason,
@@ -565,7 +566,7 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
       : concreteModels(h.id, h.models).map((m) => ({ value: m.id, name: m.name }));
     return {
       harness: h,
-      blocked: unavailableReason(h) ?? (isCurrent || canSwitch ? undefined : "Stop the turn to switch"),
+      blocked: pickerStatus(h) ?? (isCurrent || canSwitch ? undefined : "Stop the turn to switch"),
       // One row per model: the model this thread runs, else the one its last pick was, is the row a
       // name shared by two ids keeps.
       models: dedupeModels(listed, isCurrent ? model : (h.last?.model ?? null)),

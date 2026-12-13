@@ -214,6 +214,20 @@ pub(crate) async fn add_account(
     harness::snapshot_in(&dir).await.map_err(failure)
 }
 
+fn account_in_use(
+    sessions: &HashMap<String, Arc<ExternalSession>>,
+    harness: &str,
+    account: &str,
+) -> bool {
+    sessions.iter().any(|(id, session)| {
+        if !crate::threads::status::is_active(id) {
+            return false;
+        }
+        let record = session.record();
+        record.harness == harness && record.account.as_deref() == Some(account)
+    })
+}
+
 /// `_rustcode/harnesses/accounts/remove`: only the config entry goes; the
 /// directory and the login in it stay. Refused while a live thread uses it.
 pub(crate) async fn remove_account(
@@ -222,13 +236,9 @@ pub(crate) async fn remove_account(
 ) -> Result<Value, agent_client_protocol::Error> {
     let harness_id = request.harness.trim().to_owned();
     let account = request.id.trim().to_owned();
-    let live = sessions.lock().await.values().any(|session| {
-        let record = session.record();
-        record.harness == harness_id && record.account.as_deref() == Some(account.as_str())
-    });
-    if live {
+    if account_in_use(&*sessions.lock().await, &harness_id, &account) {
         return Err(failure(format!(
-            "a thread is running on the account '{account}'; close it first"
+            "A thread is using '{account}'. Stop its turn or wait for it to finish."
         )));
     }
     let dir = harness::config::config_dir().map_err(failure)?;
@@ -1082,6 +1092,27 @@ mod tests {
             switch_origin(Some(&thread.session), None, "claude-code", "ignored").unwrap();
         assert_eq!(from, "claude-code");
         assert_eq!(origin.account.as_deref(), Some("gone"));
+    }
+
+    #[tokio::test]
+    async fn cached_threads_only_block_account_removal_during_a_turn() {
+        let id = "account-removal-test";
+        let harness = crate::harness::session::test_support::harness(
+            "claude-code",
+            harness::HarnessKind::Acp,
+        );
+        let mut record = store::HarnessRecord::new("claude-code", std::env::temp_dir());
+        record.account = Some("work".into());
+        let thread =
+            crate::harness::session::test_support::with_record_named(&harness, id, record, None);
+        let sessions = HashMap::from([(id.to_owned(), thread.session)]);
+        {
+            let _turn = crate::threads::status::turn(id);
+            assert!(account_in_use(&sessions, "claude-code", "work"));
+            assert!(!account_in_use(&sessions, "claude-code", "personal"));
+            assert!(!account_in_use(&sessions, "codex", "work"));
+        }
+        assert!(!account_in_use(&sessions, "claude-code", "work"));
     }
 
     #[test]

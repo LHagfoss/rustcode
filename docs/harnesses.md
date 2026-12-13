@@ -316,8 +316,8 @@ choose where a thread signs in.
 | `_rustcode/harnesses/accounts/check` `{ "redetect"?: ["codex"] }` | `HarnessSnapshot`, each account's `auth` read again; `redetect` names harnesses whose install is detected again instead of read from the last minute |
 
 *Remove* drops the config entry only: the directory, with the login and the
-conversations in it, stays on disk, and the request is refused while a live
-thread runs on that account. Threads that ran on it stay readable: they open
+conversations in it, stays on disk, and the request is refused while a turn runs or waits for input
+on that account. Idle and settled threads do not block removal. Threads that ran on it stay readable: they open
 and replay their history, and only their next prompt reports the missing
 account (they can be moved to another named account, or to the harness's own
 sign-in when it has none left). `auth` for an account is `ok` when its own
