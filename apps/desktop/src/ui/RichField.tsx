@@ -22,6 +22,7 @@ import { type DraftLine, draftLines, inlineSpans, wrapCloser } from "../lib/draf
 import { FIELD_FADE } from "../lib/fade";
 import { highlight, peekHighlight } from "../lib/highlight";
 import { type Mention, splitTokens } from "../state/compose";
+import { mentionPrefix, mentionStyle } from "./mentionStyle";
 
 export interface RichFieldProps {
   field: React.RefObject<ComposerFieldElement | null>;
@@ -171,12 +172,17 @@ function decorate(view: EditorView, mentions: readonly Mention[] | undefined): D
     view.hasFocus && selection.ranges.some((range) => range.from <= to && range.to >= from);
   const out: Range<Decoration>[] = [];
 
-  const tokens: { from: number; to: number; url: boolean }[] = [];
+  const tokens: { from: number; to: number; className: string }[] = [];
   let offset = 0;
   for (const part of splitTokens(text, mentions)) {
     const length = (part.text ?? part.url ?? part.mention ?? (part.ref === undefined ? "" : `@${part.ref}`))
       .length;
-    if (part.text === undefined) tokens.push({ from: offset, to: offset + length, url: !!part.url });
+    if (part.text === undefined)
+      tokens.push({
+        from: offset,
+        to: offset + length,
+        className: part.mention ? mentionStyle : part.url ? "rc-md-token rc-md-url" : "rc-md-token",
+      });
     offset += length;
   }
 
@@ -214,12 +220,9 @@ function decorate(view: EditorView, mentions: readonly Mention[] | undefined): D
     if (line.prefix) out.push(prefixWidget(line).range(from, body));
     const literal = tokens.filter((token) => token.from >= body && token.to <= to);
     for (const token of literal) {
-      out.push(
-        Decoration.mark({ class: token.url ? "rc-md-token rc-md-url" : "rc-md-token" }).range(
-          token.from,
-          token.to,
-        ),
-      );
+      out.push(Decoration.mark({ class: token.className }).range(token.from, token.to));
+      if (token.className === mentionStyle)
+        out.push(Decoration.mark({ class: mentionPrefix }).range(token.from, token.from + 1));
     }
     const inline = inlineSpans(
       line.text.slice(line.prefix),

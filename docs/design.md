@@ -466,11 +466,9 @@ that change use `tabular`.
 - Hover: **in 60ms, out 120ms** (`--rc-hover-in`, `--rc-hover-out`),
   colour only, set once in `index.css` for every button, link, row,
   switch and menu item, and for the row the keyboard lands on. Components
-  never add `transition-colors` or their own hover duration. Under a moving mouse the fill sweeps
-  in the pointer's direction (220ms, a soft edge): it enters where the pointer did and leaves
-  after it (`lib/hoverSweep.ts`). One listener on the document turns each hover's colour
-  transition into the sweep, so a new control gets it from a plain `hover:bg-…`. A key, a scroll
-  and Reduce motion keep the fade. Press:
+  never add `transition-colors` or their own hover duration. Only the sidebar navigation buttons
+  reveal their shared hover fill from the mouse entry point. The oval expands along the
+  pointer's direction, then the highlight glides between rows. Reduce motion skips the reveal. Press:
   `active:bg-fill-strong`, no delay. No `transform` on press (no scale): text
   re-rasterizes and reads as a flash.
 - The sidebar and Settings' section list share one gliding highlight (`ui/GlideHighlight.tsx`): one

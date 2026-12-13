@@ -1163,7 +1163,7 @@ export function Sidebar() {
             data-glide-group
           >
             <div className="relative shrink-0">
-              <GlideHighlight radius={SIDEBAR_ROW_RADIUS} />
+              <GlideHighlight bloom radius={SIDEBAR_ROW_RADIUS} />
               <NeedsYouRow threadIds={filteredIdsSet} />
               {toolbarOn && <SidebarToolbar />}
             </div>

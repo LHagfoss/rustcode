@@ -12,6 +12,8 @@ import { Method } from "../acp/types";
 import { answerOrchestration } from "./host";
 import { resetMachinesForTests, useMachines } from "./machines";
 import { emptyBook, type Link } from "./orchestration";
+import { folderKeyOf } from "./sidebarHidden";
+import { PREF, readPref, writePref } from "./sidebarPrefs";
 import {
   createSession,
   resetForTests,
@@ -21,6 +23,7 @@ import {
   watchMachineConnection,
 } from "./store";
 import { emptyThread } from "./thread";
+import { readVisibility, shownHere } from "./threadVisibility";
 
 const WINDOWS = "gw-3523-windows";
 const PARENT = "parent";
@@ -66,6 +69,9 @@ function machineEngine(state: MachineState): AcpConnection {
       if (frame.method === "session/new") {
         return reply({ sessionId: "win-1", configOptions: [] });
       }
+      if (frame.method === "_rustcode/session/show") {
+        return reply({ shownOn: { [String(params.machine)]: params.shown === true } });
+      }
       if (frame.method === Method.sessionPrompt) {
         if (state.answer) {
           conn.receive(
@@ -96,10 +102,11 @@ function machineEngine(state: MachineState): AcpConnection {
 }
 
 /** The machine's connection with this window, and its thread list as the app last read it. */
-function attach(state: MachineState): void {
+function attach(state: MachineState): AcpConnection {
   const conn = machineEngine(state);
   useMachines.setState((s) => ({ sessions: { ...s.sessions, [WINDOWS]: [] } }));
   watchMachineConnection(WINDOWS, conn);
+  return conn;
 }
 
 /** The machine's own list as it answers it now, which is what the app's mirror reads. */
@@ -166,6 +173,25 @@ afterAll(() => {
   watchMachineConnection(WINDOWS, null);
   resetForTests();
   resetMachinesForTests();
+});
+
+test("a new remote thread stays visible after leaving it before its first listing", async () => {
+  const state: MachineState = { listed: [] };
+  const conn = attach(state);
+  const self = readPref(PREF.selfHost, "");
+  writePref(PREF.selfHost, "gw-here");
+  try {
+    const id = await createSession({ host: WINDOWS, cwd: CWD, harness: "codex", select: true });
+    useApp.setState({ selectedId: null });
+    await conn.request("session/list", {});
+    const visible = () => shownHere(useApp.getState().sessions, readVisibility(), [], folderKeyOf);
+    expect(readVisibility().shown).not.toContain(id);
+    expect(visible().some((row) => row.id === id)).toBe(true);
+    listed(state);
+    expect(visible().some((row) => row.id === id)).toBe(true);
+  } finally {
+    writePref(PREF.selfHost, self);
+  }
 });
 
 describe("a delegate on a paired machine", () => {

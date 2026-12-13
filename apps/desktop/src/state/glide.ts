@@ -35,25 +35,19 @@ export function glideMotion({
   return underway ? "glide" : "jump";
 }
 
-/** The side of a highlight the pointer came in or went out by. */
-export type GlideEdge = "top" | "right" | "bottom" | "left";
-
-/**
- * The side of `box` the point at `x`, `y` (in the box's pixels) is nearest to, or has crossed: a
- * point outside lies past the side it left by, so that side wins over the ones it is still within.
- */
-export function nearestEdge(box: GlideBox, x: number, y: number): GlideEdge {
-  const distances: [GlideEdge, number][] = [
-    ["top", y - box.y],
-    ["bottom", box.y + box.height - y],
-    ["left", x - box.x],
-    ["right", box.x + box.width - x],
+export function hoverBloom(box: GlideBox, x: number, y: number, dx: number, dy: number): Keyframe[] {
+  const { width, height } = box;
+  const speed = Math.hypot(dx, dy);
+  if (!speed || !width || !height) return [];
+  const left = Math.max(0, Math.min(width, x - box.x));
+  const top = Math.max(0, Math.min(height, y - box.y));
+  const drift = height / speed;
+  return [
+    { clipPath: `ellipse(0px 0px at ${left}px ${top}px)` },
+    {
+      offset: 0.45,
+      clipPath: `ellipse(${width * 0.32}px ${height}px at ${left + dx * drift}px ${top + dy * drift}px)`,
+    },
+    { clipPath: "ellipse(75% 75% at 50% 50%)" },
   ];
-  return distances.reduce((near, next) => (next[1] < near[1] ? next : near))[0];
-}
-
-/** A highlight folded flat against one side: where it grows from, and what it shrinks back to. */
-export function foldedAgainst(edge: GlideEdge): string {
-  const inset = { top: "0 0 100% 0", right: "0 0 0 100%", bottom: "100% 0 0 0", left: "0 100% 0 0" }[edge];
-  return `inset(${inset})`;
 }

@@ -1,9 +1,10 @@
 import type { Nodes } from "mdast";
 import type { ReactNode } from "react";
+import { parseDeepLink, threadLink } from "../lib/deepLinks";
 import { isMentionLink, type MentionLink, parseMentionLink } from "../state/mentionLinks";
 import { selectThread, useApp } from "../state/store";
 import { HarnessIcon } from "./HarnessIcon";
-import { Monitor } from "./icons";
+import { mentionPrefix, mentionStyle } from "./mentionStyle";
 import { cx, Tooltip } from "./primitives";
 
 /** The padding inline code and mention chips share, in em units so it scales with the text. */
@@ -19,7 +20,11 @@ const CHIP = cx(
 );
 
 /** A thread a message points at, as the composer writes it: `#[Title](rustcode://thread/<id>)`. */
-const THREAD_LINK = /^rustcode:\/\/thread\/([^/?#\s]+)$/;
+function threadId(url: string) {
+  if (!url.startsWith("rustcode://thread/")) return;
+  const link = parseDeepLink(url);
+  return link?.kind === "thread" ? link.id : undefined;
+}
 
 export function remarkThreadMentions() {
   const removePrefix = (node: Nodes): void => {
@@ -28,7 +33,7 @@ export function remarkThreadMentions() {
     for (const child of node.children) {
       if (
         child.type === "link" &&
-        THREAD_LINK.test(child.url) &&
+        threadId(child.url) &&
         previous?.type === "text" &&
         previous.value.endsWith("#") &&
         previous.position?.end.offset === child.position?.start.offset
@@ -43,7 +48,7 @@ export function remarkThreadMentions() {
 }
 
 /** Whether a URL is one of the app's own mention links: it opens nothing outside the app. */
-export const isAppLink = (url: string) => THREAD_LINK.test(url) || isMentionLink(url);
+export const isAppLink = (url: string) => !!threadId(url) || isMentionLink(url);
 
 /**
  * The chip a thread mention reads as in a sent message, and the way back to that thread: the name
@@ -54,32 +59,39 @@ function ThreadChip({ id, label }: { id: string; label?: string }) {
   const title = useApp((s) => s.sessions.find((session) => session.id === id)?.title) ?? label ?? "A thread";
   return (
     <Tooltip label={`Open “${title}”`}>
-      <button
-        type="button"
-        onClick={() => selectThread(id)}
-        className={cx(CHIP, "cursor-pointer hover:bg-accent/12")}
+      <a
+        href={threadLink(id)}
+        onClick={(event) => {
+          event.preventDefault();
+          selectThread(id);
+        }}
+        className={cx(mentionStyle, "hover:bg-accent/20")}
       >
-        <span className="truncate">#{title}</span>
-      </button>
+        <span className={mentionPrefix}>#</span>
+        {title}
+      </a>
     </Tooltip>
   );
 }
 
 /** A model or machine the message asked the agent to use: what it names, and the rest on hover. */
 function UseChip({ mention }: { mention: MentionLink }) {
-  const tip =
-    mention.kind === "machine"
-      ? `Run on ${mention.name}`
-      : `Delegate to ${[mention.harness, mention.model, mention.effort].filter(Boolean).join(" · ")}`;
+  if (mention.kind === "machine") {
+    return (
+      <Tooltip label={`Run on ${mention.name}`}>
+        <span className={mentionStyle}>
+          <span className={mentionPrefix}>@</span>
+          {mention.name}
+        </span>
+      </Tooltip>
+    );
+  }
+  const tip = `Delegate to ${[mention.harness, mention.model, mention.effort].filter(Boolean).join(" · ")}`;
   return (
     <Tooltip label={tip}>
       <span className={CHIP}>
-        {mention.kind === "machine" ? (
-          <Monitor size={12} className="shrink-0 self-center text-fg-muted" />
-        ) : (
-          <HarnessIcon id={mention.harness} size={12} className="shrink-0 self-center" />
-        )}
-        <span className="truncate">{mention.kind === "machine" ? mention.name : mention.token}</span>
+        <HarnessIcon id={mention.harness} size={12} className="shrink-0 self-center" />
+        <span className="truncate">{mention.token}</span>
       </span>
     </Tooltip>
   );
@@ -88,8 +100,8 @@ function UseChip({ mention }: { mention: MentionLink }) {
 /** The chip for a mention link, or `null` when `href` is an ordinary link. */
 export function mentionChip(href: string, children: ReactNode): ReactNode {
   const text = typeof children === "string" ? children : undefined;
-  const thread = THREAD_LINK.exec(href);
-  if (thread?.[1]) return <ThreadChip id={thread[1]} label={text} />;
+  const thread = threadId(href);
+  if (thread) return <ThreadChip id={thread} label={text} />;
   const mention = parseMentionLink(href, text ?? "");
   return mention ? <UseChip mention={mention} /> : null;
 }

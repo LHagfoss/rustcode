@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { foldedAgainst, glideMotion, nearestEdge, sameBox } from "./glide";
+import { glideMotion, hoverBloom, sameBox } from "./glide";
 
 describe("the moving highlight", () => {
   const still = { shown: true, sameRow: true, moved: false, underway: false };
@@ -28,27 +28,11 @@ describe("the moving highlight", () => {
     expect(sameBox(undefined, box)).toBe(false);
   });
 
-  describe("comes and goes by the side the pointer crossed", () => {
-    const row = { x: 0, y: 40, width: 240, height: 32 };
-
-    test("enters by the nearest side", () => {
-      expect(nearestEdge(row, 120, 41)).toBe("top");
-      expect(nearestEdge(row, 120, 71)).toBe("bottom");
-      expect(nearestEdge(row, 1, 56)).toBe("left");
-      expect(nearestEdge(row, 239, 56)).toBe("right");
-    });
-
-    test("leaves by the side it is past, even when nearer another", () => {
-      expect(nearestEdge(row, 2, 80)).toBe("bottom");
-      expect(nearestEdge(row, 238, 30)).toBe("top");
-      expect(nearestEdge(row, 250, 70)).toBe("right");
-    });
-
-    test("folds flat against that side", () => {
-      expect(foldedAgainst("top")).toBe("inset(0 0 100% 0)");
-      expect(foldedAgainst("bottom")).toBe("inset(100% 0 0 0)");
-      expect(foldedAgainst("left")).toBe("inset(0 100% 0 0)");
-      expect(foldedAgainst("right")).toBe("inset(0 0 0 100%)");
-    });
+  test("blooms from the pointer along its actual diagonal", () => {
+    const box = { x: 10, y: 20, width: 200, height: 30 };
+    const frames = hoverBloom(box, 15, 23, 3, 4);
+    expect(frames[0]?.clipPath).toBe("ellipse(0px 0px at 5px 3px)");
+    expect(frames[1]?.clipPath).toBe("ellipse(64px 30px at 23px 27px)");
+    expect(hoverBloom(box, 15, 23, 0, 0)).toEqual([]);
   });
 });
