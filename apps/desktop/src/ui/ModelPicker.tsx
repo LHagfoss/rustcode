@@ -306,9 +306,9 @@ export function panelHeight(groups: { models: unknown[] }[]): number {
   return Math.max(LIST_CHROME_PX + rows * ROW_PX, RAIL_CHROME_PX + groups.length * RAIL_ITEM_PX, COLUMN_PX);
 }
 
-export function pickerPlacement(isNew: boolean, pane: Element | null) {
+export function pickerPlacement(pane: Element | null) {
   return {
-    side: isNew ? ("bottom" as const) : ("top" as const),
+    side: "top" as const,
     collisionBoundary: pane ?? undefined,
     avoidCollisions: true,
   };
@@ -699,7 +699,7 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
     (!effortReason && efforts.length > 0) || Boolean(effortReason) || Boolean(fast) || allAccounts.length > 0;
   return (
     <CardPopover
-      {...pickerPlacement(isNew, trigger?.closest("main") ?? null)}
+      {...pickerPlacement(trigger?.closest("main") ?? null)}
       open={open}
       onOpenChange={setOpen}
       role="dialog"
