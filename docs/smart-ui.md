@@ -15,8 +15,13 @@ running).
 
 While it is on, a view is the default for anything structured: a table,
 comparison, breakdown, status overview, plan, numbers, a chart or a dashboard,
-asked or not. The page ships a component kit (below), so views look consistent
-and agents write little CSS. Native `rustcode-viz` widgets
+asked or not. Agents are guided to use lines for trends, sorted bars for
+rankings, aligned tables for precise comparisons and steps for progress.
+The decision and blockers stay visible while supporting explanations fold
+away. Cards group distinct choices. Labels wrap and actions stack so the
+body type stays readable at narrow widths.
+Full HTML documents supply their own layout and inherit theme variables.
+Fenced fragments also get the component kit described below. Native `rustcode-viz` widgets
 ([visualizations.md](visualizations.md)) are what agents are taught while Smart
 UI is off or the client has none; a block already written keeps rendering
 either way.
