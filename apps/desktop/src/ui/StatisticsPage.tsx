@@ -287,7 +287,7 @@ export function StatisticsPage() {
               key={name}
               value={name}
               className={cx(
-                "border-b-2 py-3 font-medium text-body",
+                "border-b py-3 font-medium text-body",
                 tab === name ? "border-accent text-fg" : "border-transparent text-fg-muted hover:text-fg",
               )}
             >
@@ -335,7 +335,7 @@ export function StatisticsPage() {
       {coverage && <p className="mb-4 text-caption text-fg-muted">{coverage}</p>}
       <Tabs.Content value="Overview">
         <section className="mb-4 scroll-mt-5" data-setting="Totals">
-          <div className="grid grid-cols-2 gap-y-4 rounded-xl bg-surface py-5 @min-[40rem]:grid-cols-4 @min-[40rem]:divide-x divide-border">
+          <div className="grid grid-cols-2 gap-4 rounded-xl bg-surface p-5 sm:grid-cols-4">
             <Measure
               label="Cost"
               value={costValue(usage.total)}
@@ -550,7 +550,7 @@ function CostBreakdown({ cost }: { cost: CostTotals }) {
       {parts.map((part) => (
         <div key={part.name} className="flex flex-col gap-1">
           <div className="flex items-baseline justify-between gap-3 text-callout">
-            <span className="text-fg first-letter:uppercase">{part.name}</span>
+            <span className="text-fg capitalize">{part.name}</span>
             <Tooltip label={exactUsd(part.usd)}>
               <span className="text-fg tabular">{formatCost(part.usd)}</span>
             </Tooltip>
@@ -634,7 +634,7 @@ function ThreadTable({ report, names }: { report: ThreadReport; names: Map<strin
         />
       </div>
       <div className="overflow-x-auto rounded-xl bg-surface">
-        <table className="w-full min-w-[380px] table-fixed text-right text-callout tabular">
+        <table className="w-full table-fixed text-right text-callout tabular">
           <thead>
             <tr>
               {(["Thread", "Turns", "Tokens", "Cost"] as const).map((key) => (
@@ -768,7 +768,7 @@ function HowThisIsCounted({ label, children }: { label: string; children: ReactN
   return (
     <details className="group">
       <summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-sm py-1 text-caption text-fg-muted hover:text-fg">
-        <ChevronRight size={12} className="shrink-0 transition-transform group-open:rotate-90" aria-hidden />
+        <ChevronRight size={12} className="shrink-0" aria-hidden />
         {label}
       </summary>
       <div className="mt-1 space-y-2 pb-2 pl-4 text-fg-muted">{children}</div>
@@ -841,7 +841,7 @@ function UsageFootnote({
 /** Where the tiles and the two charts will be, at the shape they take. */
 function StatisticsSkeleton() {
   return (
-    <div role="status" aria-label="Loading statistics" className="space-y-5">
+    <div role="status" aria-label="Loading statistics" className="flex flex-col gap-4">
       <Skeleton className="h-8 w-full" />
       <Skeleton className="h-24 w-full" />
       <ChartSkeleton />
