@@ -1631,7 +1631,8 @@
  * read as one card. The tray is a row inside the card, and the line under it is plain text on the
  * pane (`.rc-composer-footer`).
  */
-/* The composer, the question panel over it and the toasts share the glass, the hairline, the lift and the corner. */
+/* Compact thread info shares the composer surface but keeps its own corners and scrolling. */
+.rc-floating-info,
 .rc-composer-card,
 .rc-toast,
 .rc-composer {
@@ -1641,6 +1642,10 @@
     inset 0 0 0 1px var(--rc-border),
     inset 0 2px 1px -1px color-mix(in srgb, #ffffff 3%, transparent),
     0 1px 2px var(--rc-shadow-soft);
+}
+.rc-composer-card,
+.rc-toast,
+.rc-composer {
   border-radius: var(--rc-composer-radius);
   overflow: hidden;
   transition: background-color 160ms ease-out;

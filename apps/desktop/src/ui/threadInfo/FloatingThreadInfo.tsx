@@ -167,7 +167,7 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
         setPanel(null);
       }}
       style={{ top: HEADER_HEIGHT + 8 }}
-      className="elevated rc-tab-in absolute right-3 z-10 flex max-h-[calc(100%-64px)] w-[244px] flex-col gap-1.5 overflow-y-auto rounded-menu p-2 outline-none transition-transform duration-150 ease-out [.rc-chat-column:has([aria-label='Find_in_thread'])_&]:translate-y-11"
+      className="rc-floating-info glass-filter rc-tab-in absolute right-3 z-10 flex max-h-[calc(100%-64px)] w-[244px] flex-col gap-1.5 overflow-y-auto rounded-menu p-2 outline-none transition-transform duration-150 ease-out [.rc-chat-column:has([aria-label='Find_in_thread'])_&]:translate-y-11"
     >
       <div className="flex items-center justify-between gap-2 border-border border-b px-2 pt-0.5 pb-1.5">
         <span className="flex min-w-0 items-center gap-1.5 font-medium text-caption text-fg-muted">
