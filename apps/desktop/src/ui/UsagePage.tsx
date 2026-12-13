@@ -13,9 +13,10 @@
 // after a read that failed.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { leftPercent, parsePlans, resetLabel, type UsagePlan, type UsageWindow } from "../acp/rustcode";
+import { leftPercent, parsePlans, resetLabel, type UsagePlan } from "../acp/rustcode";
 import { Method } from "../acp/types";
 import { paceLabel, planPace } from "../lib/planPace";
+import { type UsageSegment, usagePools } from "../lib/usagePools";
 import {
   groupMergedPlans,
   type HostPlans,
@@ -59,7 +60,16 @@ import {
 import { HarnessIcon, harnessMeterColor } from "./HarnessIcon";
 import { ArrowUpRight, Gauge, RefreshCw } from "./icons";
 import { Skeleton, Spinner, Tooltip } from "./primitives";
-import { Action, Chip, Choice, Group, IconAction, Row, SettingsHeaderActions } from "./settingsKit";
+import {
+  Action,
+  Chip,
+  Group,
+  IconAction,
+  Row,
+  Select,
+  SettingsHeaderActions,
+  SettingsTitleMeta,
+} from "./settingsKit";
 
 /** One page read, optionally bypassing the cache as an explicit look. */
 interface PageRead {
@@ -92,6 +102,7 @@ export function UsagePage() {
   const status = useApp((s) => s.engine.phase);
   const connectedHosts = useApp((s) => s.connectedHosts);
   const machineNames = useApp((s) => s.machineNames);
+  const [provider, setProvider] = useState("");
   const [scope, setScope] = useState<MachineScope>("all");
   const [answer, setAnswer] = useState<PageAnswer<UsageAnswer> | null>(
     () => cachedPage<UsageAnswer>(USAGE_PLANS_KEY) ?? null,
@@ -361,7 +372,10 @@ export function UsagePage() {
   }
 
   const busy = loading || remoteLoading;
-  const displayedPlans = displayed.entries.map((entry) => entry.plan);
+  const groups = groupMergedPlans(displayed.entries);
+  const selected = groups.find((group) => group.harness === provider);
+  const visible = selected ? [selected] : groups;
+  const displayedPlans = visible.flatMap((group) => group.plans.map((entry) => entry.plan));
   const includesLocal = effectiveScope === "all" || effectiveScope === LOCAL_HOST;
 
   return (
@@ -374,9 +388,9 @@ export function UsagePage() {
           {busy ? <Spinner size={14} /> : <RefreshCw size={14} />}
         </IconAction>
       </SettingsHeaderActions>
-      {hasConnected && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4">
-          <Choice<MachineScope>
+      <SettingsTitleMeta>
+        {hasConnected && (
+          <Select
             label="Machines"
             value={effectiveScope}
             options={[
@@ -386,10 +400,33 @@ export function UsagePage() {
             ]}
             onChange={setScope}
           />
-        </div>
-      )}
+        )}
+        {groups.length > 1 && (
+          <Select
+            label="Providers"
+            value={selected?.harness ?? ""}
+            options={[
+              { value: "", label: "All providers" },
+              ...groups.map(({ harness, plans }) => ({
+                value: harness,
+                label: plans[0]?.plan.via ?? harness,
+              })),
+            ]}
+            onChange={setProvider}
+          />
+        )}
+      </SettingsTitleMeta>
       {displayed.entries.length > 0 ? (
-        <PlanSections entries={displayed.entries} showProvenance={displayed.showProvenance} />
+        <div className="mb-6 flex flex-col gap-8">
+          {visible.map(({ harness, plans }) => (
+            <ProviderLimits
+              key={harness}
+              harness={harness}
+              plans={plans}
+              showProvenance={displayed.showProvenance}
+            />
+          ))}
+        </div>
       ) : (
         <Group>
           <Row
@@ -402,7 +439,7 @@ export function UsagePage() {
           />
         </Group>
       )}
-      <div className="flex items-center gap-2 px-3 text-caption text-fg-muted sm:px-4">
+      <div className="flex items-center gap-2 text-caption text-fg-muted">
         <span className="flex-1">
           {includesLocal && view.note ? (
             <span className="text-warning">Could not refresh: {view.note}</span>
@@ -414,7 +451,7 @@ export function UsagePage() {
         </span>
       </div>
       {includesLocal && (
-        <p className="px-4 text-caption text-fg-muted">
+        <p className="text-caption text-fg-muted">
           Your system may ask once to allow RustCode to read Claude Code’s sign-in for usage.
         </p>
       )}
@@ -422,36 +459,35 @@ export function UsagePage() {
   );
 }
 
-/** Each subscription's card, grouped by harness, with an optional machine provenance chip. */
-function PlanSections({ entries, showProvenance }: { entries: MergedUsagePlan[]; showProvenance: boolean }) {
+function ProviderLimits({
+  harness,
+  plans,
+  showProvenance,
+}: {
+  harness: string;
+  plans: MergedUsagePlan[];
+  showProvenance: boolean;
+}) {
+  const name = plans[0]?.plan.via ?? harness;
+  const color = harnessMeterColor(harness, name);
+  const pools = usagePools(plans);
   return (
-    <>
-      {groupMergedPlans(entries).map(({ harness, plans }) => {
-        const name = plans[0]?.plan.via ?? harness;
-        return (
-          <section key={harness}>
-            {plans.map((entry) => {
-              const p = entry.plan;
-              const where =
-                entry.winnerHost === LOCAL_HOST ? "on this computer" : `on ${entry.winnerMachine}`;
-              const provenance = showProvenance ? planProvenance(entry) : null;
-              return (
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h2 className="flex items-center gap-2 text-callout font-medium">
+          <HarnessIcon id={harness} name={name} size={16} />
+          {name}
+        </h2>
+        {plans.map((entry) => {
+          const p = entry.plan;
+          const where = entry.winnerHost === LOCAL_HOST ? "on this computer" : `on ${entry.winnerMachine}`;
+          const provenance = showProvenance ? planProvenance(entry) : null;
+          if (p.status === "notAsked") return null;
+          if (p.status !== "ok" || !p.windows.length)
+            return (
+              <div className="w-full" key={entry.key}>
                 <Group
-                  key={entry.key}
-                  title={
-                    <>
-                      <HarnessIcon id={harness} name={name} size={16} />
-                      {name}
-                      <span className="min-w-0 break-all font-normal text-callout text-fg-muted">
-                        {p.name}
-                        {p.plan && (
-                          <span className="ml-2 inline-flex align-middle capitalize">
-                            <Chip>{p.plan}</Chip>
-                          </span>
-                        )}
-                      </span>
-                    </>
-                  }
+                  title={p.name}
                   action={
                     provenance ? (
                       <Tooltip label={provenance.detail}>
@@ -462,51 +498,100 @@ function PlanSections({ entries, showProvenance }: { entries: MergedUsagePlan[];
                     ) : undefined
                   }
                 >
-                  {p.status === "ok" && p.windows.length > 0 ? (
-                    <>
-                      {p.asOf !== undefined && (
-                        <details className="px-4 py-2 text-caption text-fg-muted">
-                          <summary className="cursor-pointer">
-                            Last known usage · {relativeAge(p.asOf)}
-                          </summary>
-                          Run a Claude Code thread with this login {where} to refresh usage.
-                        </details>
-                      )}
-                      <div className="grid gap-x-6 gap-y-4 px-4 py-3 @min-[30rem]:grid-cols-2">
-                        {p.windows.map((w) => (
-                          <LimitRow key={w.label} window={w} color={harnessMeterColor(harness, name)} />
-                        ))}
-                      </div>
-                    </>
-                  ) : p.status === "notAsked" ? null : (
-                    <Row
-                      title={
-                        p.status === "signedOut"
-                          ? `Not signed in to ${p.via ?? p.name}`
-                          : p.status === "notInstalled"
-                            ? `${p.via ?? p.name} not found`
-                            : p.status === "ok"
-                              ? "No plan windows reported"
-                              : failureText(p).title
-                      }
-                      subtitle={
-                        p.error ??
-                        failureText(p).subtitle ??
-                        (p.status === "signedOut"
-                          ? `Sign in with ${p.via ?? p.name} ${where} to see this plan here.`
-                          : p.status === "notInstalled"
-                            ? `Install ${p.via ?? p.name} ${where} and sign in to see this plan here.`
-                            : undefined)
-                      }
-                    />
-                  )}
+                  <Row
+                    title={
+                      p.status === "signedOut"
+                        ? `Not signed in to ${p.via ?? p.name}`
+                        : p.status === "notInstalled"
+                          ? `${p.via ?? p.name} not found`
+                          : p.status === "ok"
+                            ? "No plan windows reported"
+                            : failureText(p).title
+                    }
+                    subtitle={
+                      p.error ??
+                      failureText(p).subtitle ??
+                      (p.status === "signedOut"
+                        ? `Sign in with ${p.via ?? p.name} ${where} to see this plan here.`
+                        : p.status === "notInstalled"
+                          ? `Install ${p.via ?? p.name} ${where} and sign in to see this plan here.`
+                          : undefined)
+                    }
+                  />
                 </Group>
-              );
-            })}
-          </section>
+              </div>
+            );
+          return (
+            <div
+              key={entry.key}
+              className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-fg-muted"
+            >
+              <span className="wrap-anywhere">{p.name}</span>
+              {p.plan && (
+                <span className="capitalize">
+                  <Chip>{p.plan}</Chip>
+                </span>
+              )}
+              {provenance && (
+                <Tooltip label={provenance.detail}>
+                  <span className="wrap-anywhere">{provenance.label}</span>
+                </Tooltip>
+              )}
+              {p.asOf !== undefined && (
+                <details className="min-w-0">
+                  <summary className="cursor-pointer">Last known usage · {relativeAge(p.asOf)}</summary>Run a
+                  Claude Code thread with this login {where} to refresh usage.
+                </details>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {pools.map(({ key, label, segments, left }) => {
+        const multiple = segments.length > 1;
+        const pace = !multiple ? planPace(segments[0]!.window) : undefined;
+        return (
+          <div
+            key={key}
+            className="grid items-center gap-x-6 gap-y-3 rounded-lg border border-border p-4 @min-[34rem]:grid-cols-[11rem_minmax(0,1fr)]"
+          >
+            <div className="flex min-w-0 flex-col gap-1">
+              <span className="text-callout font-medium wrap-anywhere">{label}</span>
+              <div className="flex items-baseline gap-2">
+                <span className="text-[30px] leading-9 font-semibold tracking-tight tabular">{left}%</span>
+                <span className="inline-flex items-center gap-2 text-callout text-fg-muted">
+                  {multiple ? "avg. left" : "left"}
+                  {pace && (
+                    <Tooltip label={paceLabel(pace)}>
+                      <span>
+                        {pace.kind === "runsOut" ? (
+                          <ArrowUpRight size={14} className="text-warning" />
+                        ) : (
+                          <Gauge size={14} />
+                        )}
+                      </span>
+                    </Tooltip>
+                  )}
+                </span>
+              </div>
+            </div>
+            <div
+              className="grid min-w-0 gap-1"
+              style={{ gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,17rem),1fr))" }}
+            >
+              {segments.map((segment, index) => (
+                <LimitSegment
+                  key={segment.entry.key + index}
+                  segment={segment}
+                  color={color}
+                  showAccount={multiple || plans.length > 1}
+                />
+              ))}
+            </div>
+          </div>
         );
       })}
-    </>
+    </section>
   );
 }
 
@@ -518,90 +603,89 @@ function soonestReset(plans: UsagePlan[]): string | undefined {
   return next ? `The soonest window ${resetLabel(next)}.` : undefined;
 }
 
-/**
- * Where the plans will be: two group cards, each a title and the windows'
- * label, bar and numbers, at the size the real rows take.
- */
 function PlansSkeleton() {
   return (
-    <div role="status" aria-label="Loading">
+    <div role="status" aria-label="Loading" className="space-y-8">
       {[0, 1].map((card) => (
-        <section key={card} className="mb-6">
-          <div className="mb-2 flex min-h-7 items-center px-4">
-            <Skeleton className="h-3 w-24" />
-          </div>
-          <div className="grid gap-x-6 gap-y-4 rounded-xl bg-surface px-4 py-3 @min-[30rem]:grid-cols-2">
-            {[0, 1].map((row) => (
-              <div key={row} className="flex flex-col gap-1">
-                <div className="flex items-center justify-between">
-                  <Skeleton className="h-3 w-16" />
-                  <Skeleton className="h-4 w-14" />
-                </div>
-                <Skeleton className="my-1 h-4 rounded-full" />
-                <Skeleton className="h-3 w-24" />
-              </div>
-            ))}
-          </div>
-        </section>
+        <div key={card} className="space-y-3">
+          <Skeleton className="h-5 w-48" />
+          {[0, 1].map((row) => (
+            <div
+              key={row}
+              className="grid items-center gap-6 rounded-lg border border-border p-4 @min-[34rem]:grid-cols-[11rem_minmax(0,1fr)]"
+            >
+              <Skeleton className="h-14 w-24" />
+              <Skeleton className="h-8 rounded-md" />
+            </div>
+          ))}
+        </div>
       ))}
     </div>
   );
 }
 
-function LimitRow({ window: w, color }: { window: UsageWindow; color: string }) {
+function LimitSegment({
+  segment: { entry, window: w },
+  color,
+  showAccount,
+}: {
+  segment: UsageSegment;
+  color: string;
+  showAccount: boolean;
+}) {
   const left = leftPercent(w);
   const pace = planPace(w);
   const reset = resetLabel(w);
-  const warning = pace?.kind === "runsOut";
   const forecast = pace && paceLabel(pace);
-  const Icon = warning ? ArrowUpRight : Gauge;
+  const detail = [
+    entry.plan.name,
+    w.label,
+    `${left}% left`,
+    reset,
+    forecast,
+    pace && "The mark shows how much would be left at an even pace.",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <div className="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-1 tabular">
-      <div className="flex items-end justify-between gap-2 text-callout">
-        <span className="wrap-anywhere">{w.label}</span>
-        <span className="shrink-0 text-body font-semibold">{left}% left</span>
-      </div>
-      <Tooltip
-        label={
-          forecast &&
-          `${forecast}
-The mark shows how much would be left at an even pace.`
-        }
+    <Tooltip label={detail}>
+      <div
+        role="meter"
+        aria-label={[entry.plan.name, w.label, "left"].join(" ")}
+        aria-valuenow={left}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuetext={detail}
+        tabIndex={pace || showAccount ? 0 : undefined}
+        className="relative flex h-8 min-w-0 items-center gap-1.5 rounded-md bg-fill px-2 text-caption tabular"
       >
-        <div
-          role="meter"
-          aria-label={`${w.label} left`}
-          aria-valuenow={left}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuetext={forecast ? `${left}% left. ${forecast}` : `${left}% left`}
-          tabIndex={pace ? 0 : undefined}
-          className="relative flex h-6 items-center rounded-full"
-        >
-          <span className="h-4 w-full rounded-full bg-fill-strong">
-            <span
-              className="block h-full rounded-full"
-              style={{ backgroundColor: color, width: `${left}%` }}
-            />
-          </span>
-          {pace && (
-            <span
-              className="absolute h-5 w-0.5 -translate-x-1/2 rounded-full bg-fg ring-2 ring-surface"
-              style={{ left: `${pace.evenLeft}%` }}
-            />
-          )}
-        </div>
-      </Tooltip>
-      <div className="flex items-center gap-2 text-caption text-fg-muted">
-        <span>{reset}</span>
+        <span
+          aria-hidden
+          className="absolute inset-y-0 left-0 rounded-md opacity-35"
+          style={{ backgroundColor: color, width: `${left}%` }}
+        />
         {pace && (
-          <Tooltip label={forecast}>
-            <span className={warning ? "text-warning" : "text-fg-muted"}>
-              <Icon size={14} />
-            </span>
-          </Tooltip>
+          <span
+            aria-hidden
+            className="absolute inset-y-0.5 w-0.5 -translate-x-1/2 rounded-full bg-fg"
+            style={{
+              left: `${pace.evenLeft}%`,
+              maskImage: showAccount
+                ? "linear-gradient(currentColor 18%, transparent 18% 82%, currentColor 82%)"
+                : undefined,
+            }}
+          />
+        )}
+        {showAccount && (
+          <>
+            <span className="relative min-w-0 truncate font-medium">{entry.plan.name}</span>
+            <span className="relative font-semibold">{left}%</span>
+          </>
+        )}
+        {reset && (
+          <span className="relative ml-auto shrink-0 rounded-sm bg-surface/90 px-1.5 py-0.5">{reset}</span>
         )}
       </div>
-    </div>
+    </Tooltip>
   );
 }

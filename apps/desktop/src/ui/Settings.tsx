@@ -960,7 +960,10 @@ export function SettingsPage() {
           >
             <div
               key={`${section}:${machine ?? ""}`}
-              className="rc-in @container mx-auto w-full max-w-[760px] px-4 pb-24"
+              className={cx(
+                "rc-in @container mx-auto w-full px-4 pb-24",
+                section === "usage" ? "max-w-[960px]" : "max-w-[760px]",
+              )}
               style={{ paddingTop: HEADER_HEIGHT + 24 }}
             >
               <div
@@ -969,7 +972,12 @@ export function SettingsPage() {
                 data-hidden={scrolled ? "true" : "false"}
                 className="rc-settings-page-title mb-8"
               >
-                <div className="flex flex-wrap items-center gap-2 rounded-xl bg-surface p-4">
+                <div
+                  className={cx(
+                    "flex flex-wrap items-center gap-2",
+                    section === "usage" ? "border-b border-border pb-3" : "rounded-xl bg-surface p-4",
+                  )}
+                >
                   {pageMeta?.back && <ParentCrumb back={pageMeta.back} hero active={!scrolled} />}
                   <div className="flex min-w-0 max-w-full items-center gap-2 @max-[32rem]:w-full">
                     <HeroIcon aria-hidden size={18} className="shrink-0 text-fg-muted" />
@@ -982,7 +990,7 @@ export function SettingsPage() {
                     {pageMeta?.badge}
                   </div>
                   <p className="w-full text-sub text-fg-muted leading-5 empty:hidden @min-[32rem]:order-last">
-                    {heroDescription}
+                    {section === "usage" ? null : heroDescription}
                   </p>
                   <div
                     className="flex min-w-0 max-w-full items-center gap-2 empty:hidden"

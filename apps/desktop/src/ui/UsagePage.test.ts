@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { parsePlans } from "../acp/rustcode";
+import { parsePlans, type UsagePlan } from "../acp/rustcode";
+import { usagePools } from "../lib/usagePools";
+import type { MergedUsagePlan } from "../state/fleetUsage";
 
 describe("usage plans", () => {
   test("reads each plan and its windows", () => {
@@ -65,4 +67,26 @@ describe("usage plans", () => {
     // A row read now carries no as-of, so it is drawn as this minute's.
     expect(plans[0]!.asOf).toBeUndefined();
   });
+});
+
+test("pool matching windows across logins without combining model quotas or missing readings", () => {
+  const login = (key: string, windows: UsagePlan["windows"]): MergedUsagePlan => ({
+    key,
+    winnerHost: "",
+    winnerMachine: "This computer",
+    sources: [],
+    plan: { id: key, name: key, status: "ok", windows },
+  });
+  const pools = usagePools([
+    login("a", [
+      { label: "Weekly", minutes: 10080, usedPercent: 12 },
+      { label: "Weekly · Opus", minutes: 10080, usedPercent: 70 },
+    ]),
+    login("b", [{ label: "Weekly", minutes: 10080, usedPercent: 42 }]),
+    login("c", []),
+  ]);
+  expect(pools.map((p) => [p.label, p.left, p.segments.map((s) => s.entry.key)])).toEqual([
+    ["Weekly", 73, ["a", "b"]],
+    ["Weekly · Opus", 30, ["a"]],
+  ]);
 });
