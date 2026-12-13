@@ -77,6 +77,7 @@ import {
   SettingsHeaderActions,
   SettingsTitleMeta,
 } from "./settingsKit";
+import { UsageReset } from "./UsageReset";
 
 /** One page read, optionally bypassing the cache as an explicit look. */
 interface PageRead {
@@ -430,6 +431,8 @@ export function UsagePage() {
               key={harness}
               harness={harness}
               plans={plans}
+              refresh={refreshAll}
+              readAt={view.readAt}
               showProvenance={displayed.showProvenance}
             />
           ))}
@@ -465,7 +468,11 @@ export function ProviderLimits({
   harness,
   plans,
   showProvenance,
+  readAt,
+  refresh,
 }: {
+  readAt?: number | null;
+  refresh?: () => void;
   harness: string;
   plans: MergedUsagePlan[];
   showProvenance: boolean;
@@ -533,6 +540,20 @@ export function ProviderLimits({
                 </details>
               )}
             </header>
+            {refresh &&
+              entry.winnerHost === LOCAL_HOST &&
+              p.asOf === undefined &&
+              p.fingerprint &&
+              (p.id === "codex" || p.id === "claude" || p.id.startsWith("claude:")) && (
+                <UsageReset
+                  key={p.fingerprint}
+                  id={p.id}
+                  fingerprint={p.fingerprint}
+                  name={p.name}
+                  readAt={readAt}
+                  refresh={refresh}
+                />
+              )}
             {p.windows.map((w, index) => (
               <LimitRow
                 key={index}

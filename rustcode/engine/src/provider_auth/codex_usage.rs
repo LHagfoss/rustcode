@@ -4,7 +4,7 @@
 //! no plan windows: no limit headers, no stream event, and no usage endpoint
 //! it may read. A signed-in `codex` CLI can: `codex app-server` answers
 //! `account/rateLimits/read` with the 5-hour and weekly windows of that
-//! ChatGPT account. This asks it, at most once a minute, and only reads.
+//! ChatGPT account. This asks it, at most once a minute, for normal usage reads.
 //!
 //! A login is a `CODEX_HOME` directory (`docs/harnesses.md` › "Named
 //! accounts"), and each login has its own numbers: the CLI is started with that
@@ -106,6 +106,27 @@ pub(crate) async fn read_cached(home: Option<&Path>) -> Read {
 }
 
 async fn read(home: Option<&Path>) -> Read {
+    answer(&rpc(home, "account/rateLimits/read", json!({})).await?)
+}
+
+pub(crate) async fn reset_rpc(claim: Option<(&str, Option<&str>)>) -> Option<Value> {
+    let (method, params) = match claim {
+        None => ("account/rateLimits/read", json!({})),
+        Some((key, id)) => (
+            "account/rateLimitResetCredit/consume",
+            json!({"idempotencyKey": key, "creditId": id}),
+        ),
+    };
+    let reply = tokio::time::timeout(TIMEOUT, rpc(None, method, params)).await;
+    if claim.is_some()
+        && let Ok(mut answers) = cache().answers.lock()
+    {
+        answers.retain(|(home, _, _)| home.is_some());
+    }
+    reply.ok()?.ok()?.get("result").cloned()
+}
+
+async fn rpc(home: Option<&Path>, method: &str, params: Value) -> Result<Value, CodexUsageError> {
     let unavailable = |what: &str| CodexUsageError::Unavailable(what.to_string());
     let program = program().ok_or(CodexUsageError::NotInstalled)?;
     let mut command = crate::platform::tokio_command(&program);
@@ -128,7 +149,7 @@ async fn read(home: Option<&Path>) -> Read {
         json!({"jsonrpc": "2.0", "id": 1, "method": "initialize",
                "params": {"clientInfo": {"name": "rustcode", "version": env!("CARGO_PKG_VERSION")}}}),
         json!({"jsonrpc": "2.0", "method": "initialized"}),
-        json!({"jsonrpc": "2.0", "id": READ_ID, "method": "account/rateLimits/read", "params": {}}),
+        json!({"jsonrpc": "2.0", "id": READ_ID, "method": method, "params": params}),
     ];
     for request in requests {
         stdin
@@ -150,7 +171,7 @@ async fn read(home: Option<&Path>) -> Read {
             continue;
         };
         if message.get("id").and_then(Value::as_u64) == Some(READ_ID) {
-            return answer(&message);
+            return Ok(message);
         }
     }
     Err(unavailable("Codex CLI exited without an answer"))

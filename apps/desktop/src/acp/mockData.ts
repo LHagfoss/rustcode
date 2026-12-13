@@ -13,7 +13,10 @@ export interface MockDataHost {
   threads(): MockThread[];
 }
 
+const redeemed = new WeakSet<MockOptions>();
+
 const DATA_METHODS = new Set([
+  "_rustcode/usage/reset",
   "_rustcode/data/usage",
   "_rustcode/data/query",
   "_rustcode/data/activity",
@@ -149,6 +152,15 @@ export function handleMockData(method: string, params: JsonObject, host: MockDat
     }
     case "_rustcode/usage/shared":
       return mockSharedPlans();
+    case "_rustcode/usage/reset": {
+      if (obj(params)?.fingerprint !== "mock-codex" || redeemed.has(host.options))
+        return { status: "unavailable" };
+      if (obj(params)?.confirm === "mock-credit") {
+        redeemed.add(host.options);
+        return { status: "reset" };
+      }
+      return { count: 1, kind: "codexRateLimits", key: "mock-credit" };
+    }
     case "_rustcode/usage/plans": {
       const at = (h: number) => Math.floor(Date.now() / 1000) + h * 3600;
       const p = params as
@@ -233,11 +245,22 @@ export function handleMockData(method: string, params: JsonObject, host: MockDat
           {
             id: "codex",
             name: "ChatGPT",
+            fingerprint: "mock-codex",
             via: "Codex CLI",
             status: "ok",
             windows: [
-              { label: "5-hour", usedPercent: 42, windowMinutes: 300, resetsAt: at(2) },
-              { label: "Weekly", usedPercent: 71, windowMinutes: 10080, resetsAt: at(72) },
+              {
+                label: "5-hour",
+                usedPercent: redeemed.has(host.options) ? 0 : 42,
+                windowMinutes: 300,
+                resetsAt: at(2),
+              },
+              {
+                label: "Weekly",
+                usedPercent: redeemed.has(host.options) ? 0 : 71,
+                windowMinutes: 10080,
+                resetsAt: at(72),
+              },
             ],
           },
           ...(p?.antigravity ? [mockAntigravityPlan(at)] : []),

@@ -50,6 +50,7 @@ export const Method = {
   agents: "_rustcode/agents",
   rewind: "_rustcode/rewind",
   usageLimits: "_rustcode/usage/limits",
+  usageReset: "_rustcode/usage/reset",
   usagePlans: "_rustcode/usage/plans",
   usageShared: "_rustcode/usage/shared",
   /** The slash-command catalog, for a client with no session to advertise it on. */

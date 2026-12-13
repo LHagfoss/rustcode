@@ -86,6 +86,11 @@ Part of [docs/desktop.md](../desktop.md).
   the pointer or the keyboard rests on for 150 ms reads its detail — the same
   read the click makes, so nothing is wasted — and the review view's pull
   segment reads that pull's diff the same way.
+- **Use reset.** Settings › Usage shows available resets for the local
+  Codex CLI login and Claude logins with file credentials. Select **Use
+  reset** and confirm to spend one credit on the displayed account.
+  Keychain-only Claude logins and remote rows have no reset action.
+  The account must have a known fingerprint. Older CLIs may omit credits.
 - **Settings › Usage.** Every subscription this machine is signed in to, with
   no thread open: `_rustcode/usage/plans` (engine `acp/usage.rs`) answers
   `{plans: [{id, name, via, status, plan?, error?, reason?, windows}]}`. ChatGPT
