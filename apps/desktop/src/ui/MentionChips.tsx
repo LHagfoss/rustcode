@@ -4,7 +4,7 @@ import { parseDeepLink, threadLink } from "../lib/deepLinks";
 import { isMentionLink, type MentionLink, parseMentionLink } from "../state/mentionLinks";
 import { selectThread, useApp } from "../state/store";
 import { HarnessIcon } from "./HarnessIcon";
-import { mentionStyle } from "./mentionStyle";
+import { mentionPrefix, mentionStyle } from "./mentionStyle";
 import { cx, Tooltip } from "./primitives";
 
 /** The padding inline code and mention chips share, in em units so it scales with the text. */
@@ -67,7 +67,8 @@ function ThreadChip({ id, label }: { id: string; label?: string }) {
         }}
         className={cx(mentionStyle, "hover:bg-accent/20")}
       >
-        #{title}
+        <span className={mentionPrefix}>#</span>
+        {title}
       </a>
     </Tooltip>
   );
@@ -78,7 +79,10 @@ function UseChip({ mention }: { mention: MentionLink }) {
   if (mention.kind === "machine") {
     return (
       <Tooltip label={`Run on ${mention.name}`}>
-        <span className={mentionStyle}>@{mention.name}</span>
+        <span className={mentionStyle}>
+          <span className={mentionPrefix}>@</span>
+          {mention.name}
+        </span>
       </Tooltip>
     );
   }

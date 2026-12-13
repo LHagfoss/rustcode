@@ -22,7 +22,7 @@ import { type DraftLine, draftLines, inlineSpans, wrapCloser } from "../lib/draf
 import { FIELD_FADE } from "../lib/fade";
 import { highlight, peekHighlight } from "../lib/highlight";
 import { type Mention, splitTokens } from "../state/compose";
-import { mentionStyle } from "./mentionStyle";
+import { mentionPrefix, mentionStyle } from "./mentionStyle";
 
 export interface RichFieldProps {
   field: React.RefObject<ComposerFieldElement | null>;
@@ -221,6 +221,8 @@ function decorate(view: EditorView, mentions: readonly Mention[] | undefined): D
     const literal = tokens.filter((token) => token.from >= body && token.to <= to);
     for (const token of literal) {
       out.push(Decoration.mark({ class: token.className }).range(token.from, token.to));
+      if (token.className === mentionStyle)
+        out.push(Decoration.mark({ class: mentionPrefix }).range(token.from, token.from + 1));
     }
     const inline = inlineSpans(
       line.text.slice(line.prefix),
