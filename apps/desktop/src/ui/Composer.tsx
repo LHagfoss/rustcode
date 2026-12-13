@@ -82,7 +82,6 @@ import {
   cancelQueuedEdit,
   commandsFor,
   harnessesOn,
-  newThreadChoice,
   saveQueuedEdit,
   scheduleMessage,
   sendDecisionFor,
@@ -364,12 +363,6 @@ export const Composer = memo(function Composer({
   const drawerQuery = emojiQuery ?? mentionQuery;
   const harness = threadHarness(thread);
   const harnessName = harness?.name ?? "This harness";
-  // Who the message goes to: the thread's harness, or for a new thread the one it will start on.
-  const speakingTo = useApp((s) => {
-    if (harness) return harness.name;
-    const id = newThreadChoice(s)?.harness;
-    return harnessesOn(s, s.newThreadHost)?.harnesses.find((h) => h.id === id)?.name ?? "RustCode";
-  });
   const images = acceptsImages(thread);
   const cancelReason = controlDisabledReason("cancel", thread?.harness?.capabilities, harnessName);
   // A Stop in flight (state/stopTrace.ts): the button says so until the turn ends or the Stop fails.
@@ -950,8 +943,8 @@ export const Composer = memo(function Composer({
   const queueEditAction = queueEditMissing ? "Add as a new queued message" : "Save the queued message";
   const placeholder = offline
     ? offReconnecting
-      ? `Reconnecting${offMachine ? ` to ${offMachine}` : ""}… Messages can be sent once it is back…`
-      : `Not connected${offMachine ? ` to ${offMachine}` : ""}. Messages can be sent once it is back…`
+      ? `Reconnecting${offMachine ? ` to ${offMachine}` : ""}…`
+      : `Not connected${offMachine ? ` to ${offMachine}` : ""}`
     : queuedEdit
       ? queueEditAction
       : extras.command
@@ -960,11 +953,11 @@ export const Composer = memo(function Composer({
           ? "Send to deny and redirect…"
           : running
             ? decision?.action === "steer"
-              ? `⏎ queues it for the next turn, ${formatBinding("mod+enter")} steers this one…`
+              ? `⏎ to queue · ${formatBinding("mod+enter")} to steer`
               : decision?.action === "interruptRestart"
-                ? `⏎ queues it for the next turn, ${formatBinding("mod+enter")} stops and sends now…`
-                : "⏎ queues it for the next turn…"
-            : `Message ${speakingTo}…`;
+                ? `⏎ to queue · ${formatBinding("mod+enter")} to stop and send now`
+                : "Queue a follow-up…"
+            : "Ask anything. @ files, # threads, / commands";
 
   // The drawer over the box: the commands `/` is looking for, the threads `#` is, or the agents and
   // files `@` is. A token that matches nothing still opens it and says so, where the field is about

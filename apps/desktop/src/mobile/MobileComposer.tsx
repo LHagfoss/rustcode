@@ -130,7 +130,7 @@ export function MobileComposer({
           onChange={(event) => setDraft(key, event.target.value)}
           onKeyDown={onKeyDown}
           placeholder={
-            offline ? "Machine is offline" : running ? "Send a follow-up or steer..." : "Message RustCode..."
+            offline ? "Machine is offline" : running ? "Send a follow-up or steer…" : "Ask anything…"
           }
           aria-label="Message"
           {...noTextHelpers}
