@@ -1,6 +1,6 @@
 [package]
 name = "rustcode-session"
-version = "1.71.2"
+version = "1.71.3"
 edition = "2024"
 license = "Apache-2.0"
 

@@ -1,3 +1,23 @@
+## [v1.71.3](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.3) - 2026-12-13
+
+### Features
+- Settings closes from the X in the sidebar's foot, and a sub-page's parent leads its title as a breadcrumb. (#5143)
+- The model picker opens above its pill on the new thread screen, like it does inside a thread. (#5146)
+- Settings pages lead with a card again, holding the title, the breadcrumb and the page's actions. (#5147)
+- Sidebar navigation fills follow the mouse at any angle, while everyday controls use quieter fades. (#5148)
+- Thread and machine mentions keep their # and @ chips when you send a message, including links to threads on paired computers. (#5151)
+- New threads on paired machines stay in the sidebar when you switch away during startup. (#5152)
+- Thread and machine mentions now appear as gray tags with a small gap after # and @ in the composer and chat. (#5153)
+- Settings keeps sidebar shortcuts visible and uses the same back button before and after scrolling. (#5149)
+- Settings › Statistics is now three views: Overview, Activity and Threads. (#5154)
+- Trackpad haptics reach switches, sliders, pickers and copy, with Subtle, Crisp and Tactile feels in Settings › General. (#5155)
+- The sidebar row and Thread info now name the harness and model a thread runs on now, not the one it was listed with before a switch. (#5156)
+- Repository guidance shows how to find long turns and reduce repeated file reads. (#5160)
+- The composer now shows shortcuts for files, threads and commands, with shorter hints while a reply is in progress. (#5159)
+- See each account’s remaining limits and reset times separately in Settings → Usage. (#5157)
+- Smart UI guidance now favors readable cards, visible blockers and charts suited to the question. (#5162)
+- Settings pages once again open with a large centered icon, title and description. (#5164)
+- See available Codex and Claude resets and use one from Settings → Usage. (#5166)
 ## [v1.71.2](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.2) - 2026-12-13
 
 ### Features
