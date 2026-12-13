@@ -912,7 +912,7 @@ async function switchOnLimit(id: string, wait: LimitWait, move: LimitMove): Prom
   const target = model ? `${to.name} · ${model}` : to.name;
   updateThread(id, (t) => appendNotice(t, movedNotice(fromName, target), "info"));
   toast(`“${threadName(id)}” hit its limit and moved to ${target}`, "info", {
-    action: { label: "Open", run: () => selectThread(id) },
+    action: { label: "Open", openOnClick: true, run: () => selectThread(id) },
   });
   void runPrompt(id, switchText(fromName, target), undefined, {
     automatic: true,

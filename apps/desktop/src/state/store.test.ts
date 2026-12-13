@@ -938,6 +938,7 @@ describe("which thread endings are announced", () => {
     useApp.setState({ threads: { a: live("a", { waiting: undefined }) } });
     announceFinished("a");
     expect(said()).toEqual(["A thread · Finished"]);
+    expect(useApp.getState().toasts[0]?.action?.openOnClick).toBe(true);
   });
 
   test("a turn that ends while a delegate still works says nothing", async () => {
@@ -963,6 +964,7 @@ describe("which thread endings are announced", () => {
     await stage({ a: live("a") });
     finishToast("a", "completed");
     expect(said()).toEqual(["A thread · Finished"]);
+    expect(useApp.getState().toasts[0]?.action?.openOnClick).toBe(true);
     finishToast("a", "failed");
     expect(said()).toContain("A thread · Its turn failed");
   });

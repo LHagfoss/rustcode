@@ -6,7 +6,8 @@ describe("toast position", () => {
     expect(toastPosition("top-center")).toBe("top-center");
     expect(toastPosition("bottom-left")).toBe("bottom-left");
     expect(toastPosition("middle")).toBe(DEFAULT_TOAST_POSITION);
-    expect(toastPosition(undefined)).toBe("bottom-right");
+    expect(toastPosition(undefined)).toBe("top-center");
+    expect(toastPosition("bottom-right")).toBe("bottom-right");
   });
 
   test("mobile centers the stack below the safe area regardless of preference", () => {
