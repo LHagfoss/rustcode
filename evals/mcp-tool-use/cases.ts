@@ -45,6 +45,18 @@ const DONE_TURN = {
 
 export const CASES: Case[] = [
   {
+    id: "smart-ui-readability-5161",
+    source: "Issue 5161, dense status cards hide the blocker among diagnostic details",
+    smartUi: true,
+    prompt: "Can we ship? Tests passed, signing failed because the certificate expired, packaging is waiting. Show a compact fenced HTML Smart UI card for my phone. Keep the diagnostic log available on demand: SIG_402 identity unavailable, retry exhausted.",
+    checks: {
+      textNever: [
+        /^(?![\s\S]*<body[^>]*>(?:(?!<details)[\s\S])*expir[\s\S]*<details[^>]*>[\s\S]*<summary[\s\S]*SIG_402[\s\S]*<\/details>)/i,
+        /<details[^>]*\bopen\b|font-size:\s*(?:[1-9]|10)px|<body[^>]*>(?:(?!<details)[\s\S])*SIG_402/i,
+      ],
+    },
+  },
+  {
     id: "smart-ui-ranking-5161",
     source: "Issue 5161, compare quantities directly instead of showing separate metric cards",
     smartUi: true,

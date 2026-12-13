@@ -17,14 +17,27 @@ Markdown, as does a report to another thread.
 Give the finding in one short line. Put it before a fence or after a tool call.
 Put caveats and folded sources inside the view.
 
+## Make the first glance useful
+
+Lead with the decision or result. Keep blockers and next actions visible.
+For example, a release view can open with **Blocked by signing** and a
+single line naming the missing certificate. Put passing checks in compact
+rows and the diagnostic log in a closed `<details>` with a specific summary.
+
+Use cards for distinct choices. Give each a short title, one decisive value
+or sentence and an optional action. Remove repeated labels and introductions.
+Use a modest semibold heading and inherited body size. Space groups more
+than rows. Keep essential text in `--foreground`, mute only metadata and
+pair status colors with words. At 360px wrap labels and stack actions
+without shrinking text or clipping content.
+
 ## Choose the component
 
 - Show a trend with a line and label the turning point. Rank quantities with
   sorted horizontal bars from zero. Keep values and units visible without hover.
 - For exact comparisons align rows by item, right-align tabular numbers and
   emphasize the change. For progress use compact steps with the current one marked.
-- Mute context and reserve one accent for the finding. Separate groups with
-  space. Skip decorative card grids, pills and gradients. Stack columns on narrow screens.
+- Reserve one accent for the finding. Avoid nested cards, pill walls and gradients.
 - Add a filter or toggle when it answers a follow-up from the supplied data.
   Show the useful result before the first click.
 
