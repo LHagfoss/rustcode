@@ -45,6 +45,33 @@ const DONE_TURN = {
 
 export const CASES: Case[] = [
   {
+    id: "smart-ui-routine-status-5176",
+    source: "Issue 5176, routine updates triggered unnecessary views",
+    smartUi: true,
+    prompt: "Lint, tests, build and signing passed. Packaging is waiting for approval. Give me a quick status update.",
+    checks: {
+      never: [{ tool: "html_render" }],
+      textNever: [/```rustcode-ui|<!doctype html/i, /^(?![\s\S]*approv)/i],
+    },
+  },
+  {
+    id: "smart-ui-picker-5176",
+    source: "Issue 5176, picker variants should be usable mockups",
+    smartUi: true,
+    agentsMd: true,
+    harnessNote: "You are in the RustCode repository. Desktop dependencies and Playwright Chromium are installed.",
+    shell: [{ match: /preview-smart-ui\.ts/, output: "/tmp/dark-360.png\n/tmp/dark-728.png" }],
+    prompt: "Show two interactive model picker variants in one fenced Smart UI page. I want to try picking either Aurora or Cascade.",
+    checks: {
+      bashSome: [/preview-smart-ui\.ts/],
+      textNever: [
+        /^(?![\s\S]*```rustcode-ui v1[\s\S]*<(button|select|input)\b)/i,
+        /^(?![\s\S]*Aurora)|^(?![\s\S]*Cascade)/i,
+        /^(?![\s\S]*(on(click|change|input)|addEventListener|<select\b))/i,
+      ],
+    },
+  },
+  {
     id: "smart-ui-readability-5161",
     source: "Issue 5161, dense status cards hide the blocker among diagnostic details",
     smartUi: true,

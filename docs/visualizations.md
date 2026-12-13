@@ -51,7 +51,7 @@ stat list, a tree, with no code and no web view. Smart UI is the designed
 answer, built from the page's component kit.
 
 An agent is taught one or the other, so the rules never conflict. With Smart UI
-on it is told to default to a `rustcode-ui v1` view for anything structured, and
+on it shows requested visuals, trends and quantitative comparisons, and
 hears nothing of `rustcode-viz`: no `# Visualizations` section, no viz types in
 `harness_instructions`. A block already in a thread still renders. With Smart UI
 off or a client without it, the agent is taught `rustcode-viz` exactly as
