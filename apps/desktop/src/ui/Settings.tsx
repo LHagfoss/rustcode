@@ -115,6 +115,7 @@ const OutsideAgentsPage = lazy(() =>
 );
 const PermissionsPage = lazy(() => import("./PermissionsPage").then((m) => ({ default: m.PermissionsPage })));
 
+import { HarnessSetup } from "./Onboarding";
 import { cx, Kbd, MenuSearchField, noTextHelpers, Pill, Segments, Spinner, Switch } from "./primitives";
 import { RemoteAccessPage } from "./RemoteAccessPage";
 import { ScopedHarnessList } from "./ScopedHarnesses";
@@ -428,7 +429,8 @@ function AgentsPage() {
   const thisMachine = scope.mode === "this";
   const chosenProject = useProjectScope((state) => state.project);
   const [saved, setSaved] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const [panel, setPanel] = useState<"manage" | "setup" | "add">("manage");
+  const adding = panel === "add";
   const [harnessQuery, setHarnessQuery] = useState("");
 
   const checking = useHarnessChecks((s) => Object.values(s.byHarness).some((e) => "running" in e));
@@ -512,20 +514,21 @@ function AgentsPage() {
             setting="Harnesses"
             title={
               thisMachine ? (
-                <Segments<"manage" | "add">
+                <Segments<"manage" | "setup" | "add">
                   label="Harnesses"
                   tabs={{ controls: "harness-panel" }}
-                  value={adding ? "add" : "manage"}
-                  onChange={(tab) => setAdding(tab === "add")}
+                  value={panel}
+                  onChange={setPanel}
                   options={[
                     { value: "manage", label: "Manage" },
-                    { value: "add", label: "Add harness" },
+                    ...(snapshot.unsupported ? [] : [{ value: "setup" as const, label: "Set up" }]),
+                    { value: "add", label: "Catalog" },
                   ]}
                 />
               ) : undefined
             }
             action={
-              thisMachine && !adding && (snapshot.harnesses.length > 4 || harnessQuery) ? (
+              thisMachine && panel === "manage" && (snapshot.harnesses.length > 4 || harnessQuery) ? (
                 <MenuSearchField
                   size="sm"
                   value={harnessQuery}
@@ -539,24 +542,29 @@ function AgentsPage() {
             }
             footer={
               thisMachine
-                ? adding
+                ? panel !== "manage"
                   ? undefined
-                  : "Select a harness to manage accounts and settings. Turn it off to hide it from the model picker."
+                  : "Select a harness for accounts and settings. Use Set up to install or sign in, or Catalog for more agents."
                 : "A switch here turns a harness on or off on every connected machine."
             }
           >
             {thisMachine ? (
-              <div id="harness-panel" role="tabpanel" aria-label={adding ? "Add harness" : "Manage"}>
+              <div
+                id="harness-panel"
+                role="tabpanel"
+                aria-label={adding ? "Catalog" : panel === "setup" ? "Set up" : "Manage"}
+              >
                 <div hidden={!adding}>
                   <AddHarnessPanel
-                    onClose={() => setAdding(false)}
+                    onClose={() => setPanel("manage")}
                     onAdded={(name) => {
                       setHarnessQuery(name);
-                      setAdding(false);
+                      setPanel("manage");
                     }}
                   />
                 </div>
-                <div hidden={adding}>
+                {panel === "setup" && <HarnessSetup />}
+                <div hidden={panel !== "manage"}>
                   <HarnessList snapshot={snapshot} query={harnessQuery} />
                 </div>
               </div>

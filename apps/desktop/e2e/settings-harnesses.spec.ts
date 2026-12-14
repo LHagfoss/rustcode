@@ -37,12 +37,23 @@ test("searches the harness list by name", async ({ page }) => {
   await expect(claude).toBeVisible();
 });
 
+test("opens installation choices and returns to account management", async ({ page }) => {
+  const main = harnesses(page);
+  await main.getByRole("tab", { name: "Set up" }).click();
+  const setup = main.getByRole("tabpanel", { name: "Set up" });
+  await expect(setup.getByRole("switch", { name: "Use Codex" })).toBeChecked();
+  await setup.getByText(/^Install another agent/).click();
+  await expect(setup.locator("details").getByText("Gemini CLI", { exact: true })).toBeVisible();
+  await main.getByRole("tab", { name: "Manage" }).click();
+  await expect(main.getByRole("button", { name: "Show Codex settings" })).toBeVisible();
+});
+
 test("searches the agent catalog and picks an agent", async ({ page }) => {
   const agents = harnesses(page).getByRole("list", { name: "Agents" });
   await expect(async () => {
     if (!(await agents.isVisible())) {
       await page
-        .getByRole("tab", { name: "Add harness" })
+        .getByRole("tab", { name: "Catalog" })
         .filter({ visible: true })
         .first()
         .click({ timeout: 2_000 });
@@ -65,7 +76,7 @@ test("searches the agent catalog and picks an agent", async ({ page }) => {
 
 test("returns to the verified harness and allows cancelling edits and removal", async ({ page }) => {
   const main = harnesses(page);
-  await main.getByRole("tab", { name: "Add harness" }).click();
+  await main.getByRole("tab", { name: "Catalog" }).click();
   await main.getByRole("button", { name: /^Grok Build/ }).click();
   await main.getByRole("button", { name: "Add and verify" }).click();
   await expect(main.getByRole("tab", { name: "Manage" })).toHaveAttribute("aria-selected", "true");

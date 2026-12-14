@@ -105,10 +105,12 @@ React UI (webview)  ──Transport──▶  Tauri shell (src-tauri)  ──std
   first run, and the built-in harness is listed last as the *Local*
   harness, kept for the TUI, testing and local models.
 - **First-run setup** (`ui/Onboarding.tsx`, rules in `state/onboardingFlow.ts`):
-  Welcome, Harnesses, Defaults and Done in one fixed-height dialog. The
-  harness page shows compact cards in three groups by next step (*Ready*,
-  *One step left*, *Not installed*), each with one action. A first run turns
-  every signed-in harness on by itself. *Install* runs the engine's
+  One dialog shows installed agents, their next action and an expandable
+  default harness, model and effort. First run enables signed-in agents
+  and prefers a verified login over an unknown one. *Start a thread*
+  saves the default and completes setup before opening the composer.
+  When nothing is installed the install list opens automatically.
+  *Install* runs the engine's
   package-manager hint in a terminal; the Tauri shell (`install.rs`) accepts
   only the known harness installs word for word, and a `curl … | bash` hint is
   shown to copy. *Sign in* runs the harness's own login. A harness waiting on
@@ -116,20 +118,19 @@ React UI (webview)  ──Transport──▶  Tauri shell (src-tauri)  ──std
   Defaults offer only harnesses that are on and passed their last check.
   A first run cannot be closed or skipped until it is done: no *Set up
   later*, and Escape and a click outside do nothing. *Run setup* in Settings
-  opens it at the harness page, with *Cancel*.
-- **Settings › Harnesses.** Every harness is detected again (installed, signed in, version, each account's sign-in) when the page opens and whenever the window regains focus (`useAutoDetect`, at most once in three seconds); no start of a harness is involved. *New threads start on* comes first and saves as
+  opens the same dialog with *Cancel* and *Save default*.
+- **Settings › Harnesses.** Every harness is detected again (installed, signed in, version, each account's sign-in) when the page opens and whenever the window regains focus (`useAutoDetect`, at most once in three seconds); no start of a harness is involved. *New threads start on* saves as
   it changes (no Save button); picking an external harness lists its
-  models at once (`ensureHarnessModels`). Under it, *Harnesses*: one
+  models at once (`ensureHarnessModels`). Above it, *Manage* shows one
   card per harness with its mark, status and version, *Sign in* only until
   the harness is known to be signed in, one *Check* and the on/off switch;
   turning a harness on checks it. *Check* (`state/harnessChecks.ts`) detects
   the install again, reads every account's sign-in, then starts the harness
   to list its models, and always ends in one of *Ready*, *Needs sign-in*, *Not
   installed* or an error with the harness's own text (`state/harnessCheck.ts`);
-  it never leaves *Installed* or *Not checked* behind. The group has *Check
-  all* and *Add harness*; no Refresh sits beside them, and past four harnesses
-  a *Filter* field in the group's title row narrows the list by name, id or
-  command. *Add harness* opens a searchable list of ACP coding agents RustCode
+  it never leaves *Installed* or *Not checked* behind. On this machine, *Set up* shares installation, sign-in
+  and retry actions with onboarding. *Manage* includes a search field
+  above four harnesses. *Catalog* opens a searchable list of ACP coding agents RustCode
   does not ship with (`ui/HarnessCatalog.tsx`, entries in
   `state/harnessCatalog.ts`: GitHub Copilot CLI, Grok Build, Devin, Goose,
   Qwen Code, Kimi, Auggie, Cline, Kilo Code, Command Code, DeepSeek, Hermes,
