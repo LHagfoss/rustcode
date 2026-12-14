@@ -27,6 +27,10 @@ export interface PendingSetup {
   cwd: string;
   /** The computer it runs on (`state/threadKeys.ts`): omitted is this one. */
   host?: string;
+  /** The harness `session/new` will start, shown on the optimistic row before the session exists. */
+  harness?: string;
+  /** The model `session/new` will start on, shown on the optimistic row before the session exists. */
+  model?: string;
   /** The worktree `session/new` was asked for, when the toggle was on. */
   worktree?: SetupWorktree;
   /** When the send happened: the row and the chat tick from here. */
@@ -111,6 +115,8 @@ export function pendingSummary(pending: PendingSetup): SessionSummary {
     host: pending.host || undefined,
     cwd: pending.cwd,
     title: pending.title,
+    harness: pending.harness,
+    model: pending.model,
     updatedAt: pending.startedAt,
     // Its repository places it under the right project, as the real thread will be; one with no
     // worktree is placed by its folder, as its own row will be.

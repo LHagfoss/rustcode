@@ -62,14 +62,20 @@ describe("a thread setting up", () => {
     expect(dismissSetup()).toBeNull();
   });
 
-  test("the row carries the project and the branch it will use", () => {
+  test("the row carries the project, branch, harness, and model it will use", () => {
     const row = pendingSummary(
-      started({ worktree: { repo: "/Users/you/code/rustcode", branch: "feat/login" } }),
+      started({
+        harness: "claude",
+        model: "claude-opus-4-6",
+        worktree: { repo: "/Users/you/code/rustcode", branch: "feat/login" },
+      }),
     );
     expect(row).toMatchObject({
       id: "pending-1",
       cwd: "/Users/you/code/rustcode",
       title: "Add the login form",
+      harness: "claude",
+      model: "claude-opus-4-6",
       updatedAt: 1_000,
     });
     expect(row.worktree).toMatchObject({ branch: "feat/login", repo: "/Users/you/code/rustcode" });
