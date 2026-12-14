@@ -130,6 +130,9 @@ export function applyStorageChange(key: string | null, newValue: string | null):
     case STORAGE.showToolCalls:
       patch = { showToolCalls: parseFlag(newValue, SETTINGS_DEFAULTS.showToolCalls) };
       break;
+    case STORAGE.showNewThreadPrompts:
+      patch = { showNewThreadPrompts: parseFlag(newValue, SETTINGS_DEFAULTS.showNewThreadPrompts) };
+      break;
     case STORAGE.headerButtons:
       patch = { headerButtons: sanitizeHeaderButtons(parseJson<unknown>(newValue, null)) };
       break;

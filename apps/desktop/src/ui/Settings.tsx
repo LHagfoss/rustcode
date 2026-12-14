@@ -56,6 +56,7 @@ import {
   SETTINGS_DEFAULTS,
   type SettingsSection,
   setChatWidth,
+  setShowNewThreadPrompts,
   setShowToolCalls,
   setSmartUi,
   settingLanded,
@@ -302,6 +303,7 @@ function ChatPage() {
   const smartUiPending = useApp((s) => s.smartUiPending);
   const chatWidth = useApp((s) => s.chatWidth);
   const showToolCalls = useApp((s) => s.showToolCalls);
+  const showNewThreadPrompts = useApp((s) => s.showNewThreadPrompts);
   const headerButtons = useApp((s) => s.headerButtons);
   const [linkPreviews, setLinkPreviewsState] = useState(linkPreviewsEnabled);
   const [nextPrompt, setNextPromptState] = useState(nextPromptEnabled);
@@ -350,6 +352,21 @@ function ChatPage() {
           subtitle="Show the commands, reads and edits a turn makes. Approvals and errors always show."
         >
           <Switch label="Show tool calls" checked={showToolCalls} onChange={setShowToolCalls} />
+        </Row>
+        <Row
+          title="New-thread prompt suggestions"
+          reset={
+            showNewThreadPrompts
+              ? undefined
+              : () => setShowNewThreadPrompts(SETTINGS_DEFAULTS.showNewThreadPrompts)
+          }
+          subtitle="Show clickable starter prompts under the composer on empty new threads."
+        >
+          <Switch
+            label="New-thread prompt suggestions"
+            checked={showNewThreadPrompts}
+            onChange={setShowNewThreadPrompts}
+          />
         </Row>
       </Group>
       <Group title="Features">

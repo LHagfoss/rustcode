@@ -54,13 +54,14 @@ import { LinkedThreads } from "./Links";
 import { MachineConnectionNotice } from "./MachineConnectionNotice";
 import { HEADER_HEIGHT, MainHeader } from "./MainHeader";
 import { NewThreadBanner } from "./NewThreadBanner";
-import { boundTips } from "./newThreadTips";
+import { NewThreadSuggestions } from "./NewThreadSuggestions";
+import { pickNewThreadTitle } from "./newThreadPrompts";
 import { FOLDED_EVENT, readFolded, writeFolded } from "./overview";
 import { PANEL_TOGGLE_LABEL, PanelToggle, useCardOverHeader } from "./PanelToggle";
 import { ProjectMark } from "./ProjectMark";
 import { ProjectPicker, useMoveBlockedReason } from "./ProjectPicker";
 import { FIRST_ROW_PAD } from "./panelSlot";
-import { Callout, cx, Kbd, Pill, Skeleton, Tooltip } from "./primitives";
+import { Callout, cx, Pill, Skeleton, Tooltip } from "./primitives";
 import { RemoteThreadIndicator } from "./RemoteThreadIndicator";
 import { RollingNumber } from "./RollingNumber";
 import { useThreadStatus } from "./Status";
@@ -498,26 +499,14 @@ function LaneItem({ over = false, children }: { over?: boolean; children: ReactN
   );
 }
 
-function NewThreadHeading({
-  project,
-  banner,
-  showTip,
-}: {
-  project: string | null;
-  banner: boolean;
-  showTip: boolean;
-}) {
-  const [tip] = useState(() => {
-    const tips = boundTips(useApp.getState().shortcuts);
-    return tips[Math.floor(Math.random() * tips.length)];
-  });
-  const shortcut = useShortcutHint(tip?.command ?? "");
+function NewThreadHeading({ project, banner }: { project: string | null; banner: boolean }) {
+  const [title] = useState(() => pickNewThreadTitle());
   const triage = useApp((s) => isTriageDraft(s.drafts.new));
   if (triage) {
     return (
       <div
         className={cx(
-          "relative isolate flex min-w-0 max-w-full flex-col items-start gap-1 px-4 pb-2 text-left",
+          "relative isolate flex min-w-0 max-w-full flex-col items-center gap-1 px-4 pb-3 text-center",
           banner && "rc-heading-over-image",
         )}
       >
@@ -539,7 +528,7 @@ function NewThreadHeading({
   return (
     <div
       className={cx(
-        "relative isolate flex min-w-0 max-w-full flex-col items-start gap-1 px-4 pb-2 text-left",
+        "relative isolate flex min-w-0 max-w-full flex-col items-center gap-1 px-4 pb-3 text-center",
         banner && "rc-heading-over-image",
       )}
     >
@@ -551,7 +540,7 @@ function NewThreadHeading({
       >
         {project ? (
           <>
-            What should we build in{" "}
+            {title.before}
             <Tooltip label={`Change folder (${displayPath(project)})`}>
               <button
                 type="button"
@@ -562,19 +551,12 @@ function NewThreadHeading({
                 <span className="sr-only"> (change folder)</span>
               </button>
             </Tooltip>
-            ?
+            {title.after}
           </>
         ) : (
-          "What should we build?"
+          title.withoutProject
         )}
       </h2>
-      {showTip && tip && shortcut && (
-        // Over a picture the tip reads in `fg`, not muted: a muted line lands near what a dark
-        // photo leaves under the scrim, and the halo alone cannot make that difference up.
-        <p className={cx("text-caption", banner ? "rc-text-over-image-small text-fg" : "text-fg-muted")}>
-          {tip.text} with <Kbd>{shortcut}</Kbd>
-        </p>
-      )}
     </div>
   );
 }
@@ -583,6 +565,8 @@ export function ChatView() {
   const selectedId = useApp((s) => s.selectedId);
   const stalled = useApp((s) => !!s.selectedId && statusOf(s, s.selectedId) === "stalled");
   const projectCwd = useApp((s) => s.projectCwd);
+  const showNewThreadPrompts = useApp((s) => s.showNewThreadPrompts);
+  const isTriage = useApp((s) => isTriageDraft(s.drafts.new));
   const pending = useApp((s) => s.pendingSetup);
   const thread = useApp((s) => (s.selectedId ? s.threads[s.selectedId] : undefined));
   const stackRef = useRef<HTMLDivElement>(null);
@@ -812,7 +796,7 @@ export function ChatView() {
             )}
           >
             <div className="mx-auto flex w-full max-w-[var(--rc-chat-content-max-width)] flex-col gap-1.5">
-              {isNew && <NewThreadHeading project={projectCwd} banner={showsBanner} showTip />}
+              {isNew && <NewThreadHeading project={projectCwd} banner={showsBanner} />}
               {stalled && thread && !offline && <StalledFirstMessage thread={thread} />}
               {thread && offline && (
                 <LaneItem over>
@@ -901,6 +885,9 @@ export function ChatView() {
                   }
                 />
               </LaneItem>
+              {isNew && showNewThreadPrompts && !isTriage && (
+                <NewThreadSuggestions project={projectCwd} banner={showsBanner} />
+              )}
             </div>
           </div>
         </div>

@@ -431,6 +431,7 @@ export const useApp = create<AppState>((_set, _get, api) => ({
   windowTransparency: storedWindowTransparency(),
   chatWidth: parseChatWidth(stored(STORAGE.chatWidth)),
   showToolCalls: storedFlag(STORAGE.showToolCalls, SETTINGS_DEFAULTS.showToolCalls),
+  showNewThreadPrompts: storedFlag(STORAGE.showNewThreadPrompts, SETTINGS_DEFAULTS.showNewThreadPrompts),
   headerButtons: sanitizeHeaderButtons(storedJson<unknown>(STORAGE.headerButtons, null)),
   shortcuts: parseOverrides(stored(STORAGE.shortcuts)),
   orchestrationPending: false,

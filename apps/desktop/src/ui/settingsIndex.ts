@@ -191,6 +191,11 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     title: "Show tool calls",
     keywords: "tools calls commands reads edits steps work activity hide quiet worked for transcript",
   },
+  {
+    section: "chat",
+    title: "New-thread prompt suggestions",
+    keywords: "starter prompts tips suggestions empty new thread composer hide",
+  },
   { section: "chat", title: "Link previews", keywords: "links chips title icon page" },
   {
     section: "chat",

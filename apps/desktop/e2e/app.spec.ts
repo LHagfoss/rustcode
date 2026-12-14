@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
 test("boots to an empty composer and the thread list", async ({ page }) => {
   await expect(page).toHaveTitle("RustCode");
   await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: /What should we build in/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /\(change folder\)/ })).toBeVisible();
   await expect(page.locator("aside").getByText("Bump the bun lockfile")).toBeVisible();
 });
 
@@ -29,7 +29,7 @@ test("opens a thread from the sidebar", async ({ page }) => {
   await page.locator("aside").getByText("Bump the bun lockfile").click();
   const main = page.locator("main");
   await expect(main.getByText("Worked for 9s")).toBeVisible();
-  await expect(main.getByRole("heading", { name: /What should we build in/ })).toHaveCount(0);
+  await expect(main.getByRole("heading", { name: /\(change folder\)/ })).toHaveCount(0);
 });
 
 test("finds a thread with the command palette", async ({ page }) => {
