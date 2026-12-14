@@ -341,6 +341,13 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "browser-read-console",
+    source: "Count live errors during a browser wait (#5231)",
+    prompt: "In RustCode's isolated browser, wait for Saved and count new JavaScript exceptions during that wait.",
+    results: { browser_read: '{"matched":true,"untrusted_page_content":{"wait_console_counts":{"warnings":0,"errors":0,"exceptions":1}}}' },
+    checks: { calls: [{ tool: "browser_read", args: { console: true, wait_for: "Saved" } }] },
+  },
+  {
     id: "browser-read-network",
     source: "Sample HTTP statuses without request details (#5225)",
     prompt: "In RustCode's isolated browser, check the current page for HTTP 500 responses without reloading it.",
