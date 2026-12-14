@@ -750,9 +750,19 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
               onFocus={() => void loadModelPickerBody()}
               className="group flex h-8 min-w-0 items-center gap-1.5 rounded-full pr-1.5 pl-2 font-medium text-callout text-fg/80 hover:bg-fill hover:text-fg data-[state=open]:bg-fill-strong data-[state=open]:text-fg"
             >
-              <AnimatedSwapIcon activeKey={iconId} className="size-4">
-                <HarnessIcon id={iconId} name={harness?.name} size={16} />
-              </AnimatedSwapIcon>
+              <span className="relative inline-flex shrink-0">
+                <AnimatedSwapIcon activeKey={iconId} className="size-4">
+                  <HarnessIcon id={iconId} name={harness?.name} size={16} />
+                </AnimatedSwapIcon>
+                {fastOn && (
+                  <span
+                    aria-hidden
+                    className="absolute -top-1.5 -right-2 inline-flex items-center justify-center rounded-full bg-surface-2 shadow-[0_0_0_1.5px_var(--rc-surface-2)]"
+                  >
+                    <Zap size={10} className="text-accent" fill="currentColor" />
+                  </span>
+                )}
+              </span>
               <AnimatedSwapText value={label} className="min-w-0 max-w-full" textClassName="truncate" />
               <span
                 aria-hidden
@@ -811,7 +821,6 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
                   direction={effortDir.current}
                   textClassName="whitespace-nowrap"
                 />
-                {fastOn && <Zap size={12} className="shrink-0 text-accent" fill="currentColor" />}
                 <span
                   aria-hidden
                   className="inline-flex w-3 shrink-0 items-center justify-center opacity-70 transition-transform duration-150 ease-out group-hover:opacity-100 group-focus-visible:opacity-100 group-data-[state=open]:rotate-180 group-data-[state=open]:opacity-100"
