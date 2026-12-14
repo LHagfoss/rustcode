@@ -23,7 +23,7 @@ export function ComposerStrip({
       <div className="rc-composer-footer flex items-center gap-1 text-sub text-fg-muted">
         <div className="flex min-w-0 items-center gap-1">
           <MachineSelector />
-          <span aria-hidden className="mx-0.5 h-3.5 w-px shrink-0 bg-border-strong" />
+          <span aria-hidden className="mx-0.5 h-3.5 w-px shrink-0 bg-border-strong first:hidden" />
           <FolderMenu cwd={cwd} host={host} />
           <WorktreeToggle draft={draft} />
         </div>

@@ -1004,6 +1004,10 @@ export const Composer = memo(function Composer({
     };
   }, [drawer]);
 
+  const stackedTokens =
+    (extras.links.length > 0 || draft.includes("\n") || draft.length > 48) &&
+    (!!extras.command || extras.links.length > 0);
+
   return (
     <div
       ref={shell}
@@ -1042,7 +1046,7 @@ export const Composer = memo(function Composer({
             // fill; there is no ring or colour. Its radius is its own, larger step (index.css). A draft
             // that gains or loses a line grows the card over 150ms instead of jumping; the
             // transcript, pinned to its end, follows it up.
-            "rc-composer relative z-10 flex flex-col gap-1",
+            "rc-composer relative z-10 flex flex-col gap-1.5",
             dropping && "outline-2 outline-accent outline-dashed",
           )}
           // Where a message sent from here comes from: its row in the transcript rises out of this
@@ -1121,7 +1125,7 @@ export const Composer = memo(function Composer({
               "flex min-w-0 flex-wrap items-start gap-x-1.5 gap-y-1 px-4",
               // Pictures above already carry their own band and padding: the field then sits close
               // under them, while a field with nothing above it keeps the card's own air.
-              extras.attachments.length > 0 ? "pt-1.5" : "pt-2",
+              extras.attachments.length > 0 ? "pt-1" : "pt-3",
             )}
           >
             {extras.command && (
@@ -1134,7 +1138,12 @@ export const Composer = memo(function Composer({
                     : extras.command.description
                 }
               >
-                <span className="mt-1.5 flex h-[23px] shrink-0 items-center gap-1 rounded-full bg-accent/12 pl-2 pr-1 font-medium font-mono text-caption text-accent leading-[23px] rc-in">
+                <span
+                  className={cx(
+                    "flex h-[23px] shrink-0 items-center gap-1 rounded-full bg-accent/12 pl-2 pr-1 font-medium font-mono text-caption text-accent leading-[23px] rc-in",
+                    !stackedTokens && "mt-1.5",
+                  )}
+                >
                   {extras.command.action === "skill" && <Sparkles size={12} aria-hidden />}
                   <span>{extras.command.name}</span>
                   <button
@@ -1158,11 +1167,14 @@ export const Composer = memo(function Composer({
                 key={url}
                 url={url}
                 variant="token"
-                className="mt-1.5 rc-in"
+                className={cx("rc-in", !stackedTokens && "mt-1.5")}
                 onRemove={() => change((e) => ({ ...e, links: e.links.filter((l) => l !== url) }))}
               />
             ))}
-            <div ref={fieldBox} className="relative min-w-[160px] flex-1 basis-[160px]">
+            <div
+              ref={fieldBox}
+              className={cx("relative min-w-[160px] flex-1", stackedTokens ? "basis-full" : "basis-[160px]")}
+            >
               <ComposerField
                 field={field}
                 draftKey={`${key}\n${queuedEdit ?? ""}`}
@@ -1243,31 +1255,33 @@ export const Composer = memo(function Composer({
               }}
             />
             <span className="flex-1" />
-            <div className="flex min-w-0 items-center gap-2 [&>:not([aria-label=Model])]:shrink-0">
+            <div className="flex min-w-0 items-center gap-1 [&>:not([aria-label=Model])]:shrink-0">
               <ModelPicker thread={thread} />
               {thread && <ThreadPermissionChip threadId={thread.id} compact={compact} />}
               {!offline && <DictationButton dictation={dictation} />}
-              <ComposerPrimaryActions
-                action={primaryAction({
-                  editingQueued: !!queuedEdit,
-                  running,
-                  stopping,
-                  canSend: starting ? false : canSend,
-                })}
-                sendLabel={sendTip(declines)}
-                sendDisabled={!canSend || offline || status !== "ready" || (!thread && !projectCwd)}
-                saveLabel={queueEditAction}
-                saveDisabled={offline || !isLoaded(thread) || (queueEditMissing && !canSend)}
-                savesAsNew={queueEditMissing}
-                stopping={stopping}
-                stopBlocked={starting ? null : cancelReason}
-                confirmingStop={stopArmedAt !== null}
-                onSend={() => send(false)}
-                onStop={() => {
-                  disarmStop();
-                  void cancel(thread?.id);
-                }}
-              />
+              <div className="ml-1 flex shrink-0 items-center gap-1.5">
+                <ComposerPrimaryActions
+                  action={primaryAction({
+                    editingQueued: !!queuedEdit,
+                    running,
+                    stopping,
+                    canSend: starting ? false : canSend,
+                  })}
+                  sendLabel={sendTip(declines)}
+                  sendDisabled={!canSend || offline || status !== "ready" || (!thread && !projectCwd)}
+                  saveLabel={queueEditAction}
+                  saveDisabled={offline || !isLoaded(thread) || (queueEditMissing && !canSend)}
+                  savesAsNew={queueEditMissing}
+                  stopping={stopping}
+                  stopBlocked={starting ? null : cancelReason}
+                  confirmingStop={stopArmedAt !== null}
+                  onSend={() => send(false)}
+                  onStop={() => {
+                    disarmStop();
+                    void cancel(thread?.id);
+                  }}
+                />
+              </div>
             </div>
           </div>
         </div>

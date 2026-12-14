@@ -4,15 +4,14 @@ import { Kbd } from "./primitives";
 export function StopConfirmHint() {
   return (
     <span
-      className="pointer-events-none flex flex-col gap-0.5 whitespace-nowrap text-caption text-fg-muted"
+      className="pointer-events-none relative flex h-7 items-center gap-1 overflow-hidden whitespace-nowrap rounded-full bg-danger/10 px-3 text-caption text-danger rc-in"
       role="status"
     >
-      <span className="flex items-center gap-1">
-        <Kbd>Esc</Kbd> again to stop
-      </span>
+      <Kbd>Esc</Kbd>
+      <span>again to stop</span>
       <span
         aria-hidden="true"
-        className="rc-stop-confirm-count h-px rounded-full bg-danger motion-reduce:invisible"
+        className="rc-stop-confirm-count absolute inset-x-0 bottom-0 h-0.5 bg-danger/70 motion-reduce:invisible"
         style={{ animationDuration: `${STOP_CONFIRM_MS}ms` }}
       />
     </span>

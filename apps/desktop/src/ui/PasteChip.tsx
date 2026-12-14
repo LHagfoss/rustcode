@@ -22,7 +22,7 @@ export function PasteChip({
   return (
     <span
       className={cx(
-        "flex h-[26px] shrink-0 items-center gap-1.5 rounded-full bg-fill-subtle pr-1.5 pl-2 text-callout rc-in",
+        "flex h-[26px] shrink-0 items-center gap-1.5 rounded-full bg-fill-subtle pr-1 pl-2 text-callout rc-in",
         className,
       )}
     >
@@ -48,9 +48,9 @@ export function PasteChip({
           type="button"
           aria-label={`Remove ${label}`}
           onClick={onRemove}
-          className="shrink-0 text-fg-faint hover:text-fg"
+          className="flex size-4 shrink-0 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg"
         >
-          <X size={12} />
+          <X size={10} strokeWidth={2.25} />
         </button>
       )}
     </span>

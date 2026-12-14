@@ -10,7 +10,7 @@ const round =
   "flex size-8 shrink-0 items-center justify-center rounded-full transition-[background-color,opacity,scale] duration-150";
 const sendCircle = cx(
   round,
-  "bg-send text-send-fg enabled:hover:scale-105 enabled:hover:bg-send/90 disabled:bg-fill-strong disabled:text-fg-muted",
+  "bg-send text-send-fg enabled:hover:scale-105 enabled:hover:bg-send/90 enabled:active:scale-95 disabled:bg-fill disabled:text-fg-faint",
 );
 
 export type PrimaryAction = "save" | "stop" | "queue" | "send";
@@ -72,7 +72,10 @@ export function ComposerPrimaryActions({
             aria-busy={stopping || undefined}
             disabled={!!stopBlocked}
             onClick={onStop}
-            className={cx(round, "bg-danger/90 text-accent-fg hover:bg-danger disabled:opacity-60")}
+            className={cx(
+              round,
+              "bg-danger text-accent-fg enabled:hover:scale-105 enabled:hover:bg-danger/90 enabled:active:scale-95 disabled:opacity-60",
+            )}
           >
             {stopping ? (
               <Spinner size={12} />

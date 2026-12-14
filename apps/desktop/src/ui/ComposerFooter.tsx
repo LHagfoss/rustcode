@@ -141,7 +141,7 @@ export function WorktreeToggle({ draft }: { draft: string }) {
             placeholder={suggested}
             size={Math.min(32, Math.max(12, wt.branch.length + 1))}
             className={cx(
-              "h-7 min-w-0 max-w-[220px] rounded-lg bg-fill px-2 font-mono text-caption rc-in",
+              "h-6 min-w-0 max-w-[220px] rounded-sm bg-fill px-2 font-mono text-caption rc-in",
               valid ? "focus:bg-fill-strong" : "bg-danger/12 text-danger",
             )}
           />

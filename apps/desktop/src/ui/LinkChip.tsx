@@ -147,9 +147,9 @@ export function LinkChip({
             type="button"
             aria-label={`Remove link ${host}`}
             onClick={onRemove}
-            className="ml-0.5 flex shrink-0 items-center text-fg-faint hover:text-fg"
+            className="ml-0.5 flex size-4 shrink-0 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg"
           >
-            <X size={12} />
+            <X size={10} strokeWidth={2.25} />
           </button>
         )}
       </span>
