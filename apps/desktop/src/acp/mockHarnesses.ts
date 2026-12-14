@@ -253,10 +253,16 @@ export function withLast(snapshot: HarnessSnapshot): HarnessSnapshot {
 
 export const HARNESS_MODELS: Record<
   string,
-  { id: string; name: string; efforts: string[]; default_effort?: string }[]
+  { id: string; name: string; efforts: string[]; default_effort?: string; fast?: boolean }[]
 > = {
   codex: [
-    { id: "gpt-6-luna", name: "gpt-6-luna", efforts: ["low", "medium", "high"], default_effort: "medium" },
+    {
+      id: "gpt-6-luna",
+      name: "gpt-6-luna",
+      efforts: ["low", "medium", "high"],
+      default_effort: "medium",
+      fast: true,
+    },
     { id: "gpt-6-astra", name: "gpt-6-astra", efforts: ["low", "medium", "high"], default_effort: "medium" },
   ],
   "claude-code": [

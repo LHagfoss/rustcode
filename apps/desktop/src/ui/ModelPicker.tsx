@@ -34,6 +34,7 @@ import { accountSignedOut, newThreadAccountOn } from "../state/logins";
 import {
   type CachedPlan,
   effortMemory,
+  ensureCodexFastMode,
   ensureHarnessModels,
   harnessesOn,
   lastAccountFor,
@@ -509,6 +510,10 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
   const engineReady = useApp((s) => (host ? s.connectedHosts.includes(host) : s.engine.phase === "ready"));
 
   const { models, efforts, model, effort } = pickerModels(thread, harness, effective, knownConfig);
+  const checkFast = isNew && effortOpen && engineReady && harness?.id === "codex" && !pickerStatus(harness);
+  useEffect(() => {
+    if (checkFast) void ensureCodexFastMode(host);
+  }, [checkFast, host]);
   const fastOption = thread?.configOptions.find((o) => o.id === "fast" && o.type === "boolean");
   const newThreadModel =
     isNew && harness ? listedModel(harness.id, concreteModels(harness.id, harness.models), model) : undefined;
