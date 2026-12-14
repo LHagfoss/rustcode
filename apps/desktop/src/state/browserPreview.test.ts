@@ -12,6 +12,7 @@ import {
   pickedElementAttachments,
   resetBrowserPreviewForTests,
   scalePointerCoords,
+  setBrowserAgentPaused,
   setBrowserViewport,
   useBrowserPreview,
 } from "./browserPreview";
@@ -92,6 +93,19 @@ describe("browserPreview helpers", () => {
 });
 
 describe("browserPreview ACP flow", () => {
+  test("hands control back without navigating or changing another thread", async () => {
+    await connect(new MockTransport());
+    await openBrowserPreview("manual", "localhost:5173/form");
+    await openBrowserPreview("other", "localhost:5173");
+    for (const paused of [true, false]) {
+      await setBrowserAgentPaused("manual", paused);
+      const { manual, other } = useBrowserPreview.getState().byThread;
+      expect(manual?.agentPaused).toBe(paused);
+      expect(manual?.url).toBe("http://localhost:5173/form");
+      expect(other?.agentPaused).toBeFalsy();
+    }
+  });
+
   test("opens preview, switches viewport, and picks an element into the composer", async () => {
     await connect(new MockTransport());
     const ok = await openBrowserPreview("t-preview", "localhost:5173");

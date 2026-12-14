@@ -279,7 +279,12 @@ impl Drop for Browser {
         self.stop.cancel();
     }
 }
-type Browsers = Mutex<HashMap<String, Arc<tokio::sync::Mutex<Option<Browser>>>>>;
+#[derive(Default)]
+struct BrowserSlot {
+    running: Option<Browser>,
+    agent_paused: bool,
+}
+type Browsers = Mutex<HashMap<String, Arc<tokio::sync::Mutex<BrowserSlot>>>>;
 fn browsers() -> &'static Browsers {
     static ALL: OnceLock<Browsers> = OnceLock::new();
     ALL.get_or_init(Default::default)
@@ -305,7 +310,10 @@ async fn current_url(session_id: &str) -> Option<String> {
         .get(session_id)?
         .clone();
     let browser = slot.try_lock().ok()?;
-    let browser = browser.as_ref().filter(|browser| !browser.stopped())?;
+    let browser = browser
+        .running
+        .as_ref()
+        .filter(|browser| !browser.stopped())?;
     let (tx, rx) = oneshot::channel();
     browser
         .sender
@@ -1030,6 +1038,35 @@ impl Cdp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn manual_preview_blocks_even_approved_calls_until_resumed() {
+        let id = "manual-preview-test";
+        for paused in [true, false] {
+            let state = super::run_panel_action(
+                id,
+                "panel_state",
+                serde_json::json!({"agentPaused":paused}),
+            )
+            .await
+            .unwrap();
+            assert_eq!(state["agentPaused"], paused);
+            let refreshed = super::run_panel_action(id, "panel_state", serde_json::json!({}))
+                .await
+                .unwrap();
+            assert_eq!(refreshed["agentPaused"], paused);
+            if paused {
+                let cancel = tokio_util::sync::CancellationToken::new();
+                for tool in ["browser_read", "browser_screenshot", "browser_click"] {
+                    let result =
+                        super::run_approved(id, tool, &serde_json::json!({"ref":"e1"}), &cancel)
+                            .await;
+                    assert!(result.unwrap_err().contains("user has control"));
+                }
+            }
+        }
+        super::unregister(id);
+    }
+
     #[test]
     fn browser_read_accepts_only_bounded_wait_text() {
         assert!(check_arguments("browser_read", &json!({})).is_ok());
@@ -1133,7 +1170,11 @@ pub async fn run_approved(
         .entry(session_id.to_owned())
         .or_default()
         .clone();
-    let mut browser = slot.lock().await;
+    let mut guard = slot.lock().await;
+    if guard.agent_paused {
+        return Err("The user has control of Preview. Wait for them to resume browser tools before retrying.".into());
+    }
+    let browser = &mut guard.running;
     if browser.as_ref().is_some_and(Browser::stopped) {
         *browser = None;
     }
@@ -1176,7 +1217,15 @@ pub(crate) async fn run_panel_action(
         .entry(session_id.to_owned())
         .or_default()
         .clone();
-    let mut browser = slot.lock().await;
+    let mut guard = slot.lock().await;
+    if action == "panel_state"
+        && let Some(paused) = args["agentPaused"].as_bool()
+    {
+        guard.agent_paused = paused;
+        return Ok(json!({"agentPaused": paused}));
+    }
+    let paused = guard.agent_paused;
+    let browser = &mut guard.running;
     if browser.as_ref().is_some_and(Browser::stopped) {
         *browser = None;
     }
@@ -1185,7 +1234,7 @@ pub(crate) async fn run_panel_action(
             || (action == "panel_stream" && args["active"].as_bool() == Some(false))
         {
             let spec = panel::ViewportPreset::Desktop.spec(None, None);
-            return serde_json::to_value(panel::PanelState {
+            let mut state = serde_json::to_value(panel::PanelState {
                 url: String::new(),
                 title: String::new(),
                 can_go_back: false,
@@ -1197,7 +1246,9 @@ pub(crate) async fn run_panel_action(
                 screencast_active: false,
                 frame: None,
             })
-            .map_err(|e| e.to_string());
+            .map_err(|e| e.to_string())?;
+            state["agentPaused"] = json!(paused);
+            return Ok(state);
         }
         let started = tokio::time::timeout(
             Duration::from_secs(20),
@@ -1215,12 +1266,15 @@ pub(crate) async fn run_panel_action(
         .send((action.to_owned(), args, tx))
         .await
         .map_err(|_| "Browser stopped".to_owned())?;
-    drop(browser);
-    let value = tokio::time::timeout(Duration::from_secs(45), rx)
+    drop(guard);
+    let mut value = tokio::time::timeout(Duration::from_secs(45), rx)
         .await
         .map_err(|_| "Browser action timed out".to_owned())
         .and_then(|r| r.map_err(|_| "Browser stopped".to_owned()))
         .and_then(|r| r)?;
+    if action == "panel_state" {
+        value["agentPaused"] = json!(paused);
+    }
     if let Some(url) = value["url"].as_str() {
         grants::note_page(session_id, url);
     }
@@ -1240,7 +1294,7 @@ pub(crate) async fn subscribe_frames(
         .get(session_id)?
         .clone();
     let browser = slot.lock().await;
-    let running = browser.as_ref().filter(|b| !b.stopped())?;
+    let running = browser.running.as_ref().filter(|b| !b.stopped())?;
     let latest = running
         .latest_frame
         .lock()
