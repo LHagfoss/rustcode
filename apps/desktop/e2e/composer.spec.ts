@@ -148,31 +148,42 @@ test("keeps a queued screenshot and its edit across reloads", async ({ page }) =
   await expect.poll(() => composerImage.count()).toBe(0);
 });
 
-test("migrates a held queue saved by an older app", async ({ page }) => {
-  const title = "Bump the bun lockfile";
-  await expect(composer(page)).toBeVisible();
-  await page.evaluate(() => {
-    localStorage.setItem(
-      "rustcode.queues",
-      JSON.stringify({
+test.describe("legacy queue", () => {
+  test.use({
+    storageState: async ({ baseURL }, use) => {
+      if (!baseURL) throw new Error("Queue migration needs the app origin");
+      const queue = {
         threads: { "mock-quiet-1": [{ id: "legacy", text: "A saved message", kind: "user", created_at: 1 }] },
         heldThreads: ["mock-quiet-1"],
         acked: [],
-      }),
-    );
+      };
+      await use({
+        cookies: [],
+        origins: [
+          {
+            origin: new URL(baseURL).origin,
+            localStorage: [{ name: "rustcode.queues", value: JSON.stringify(queue) }],
+          },
+        ],
+      });
+    },
   });
-  await page.reload();
-  await openThread(page, title);
-  const queued = page.getByRole("group", { name: /^Held message/ });
-  await expect(queued.getByText("A saved message")).toBeVisible();
-  await queued.hover();
-  await queued.getByRole("button", { name: "Edit in the composer" }).click();
-  await composer(page).fill("An edited saved message");
-  await page.getByRole("button", { name: "Save the queued message" }).click();
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("rustcode.queues"))).toBeNull();
-  await page.reload();
-  await openThread(page, title);
-  await expect(queued.getByText("An edited saved message")).toBeVisible();
+
+  test("migrates a held queue saved by an older app", async ({ page }) => {
+    const title = "Bump the bun lockfile";
+    await expect(composer(page)).toBeVisible();
+    await openThread(page, title);
+    const queued = page.getByRole("group", { name: /^Held message/ });
+    await expect(queued.getByText("A saved message")).toBeVisible();
+    await queued.hover();
+    await queued.getByRole("button", { name: "Edit in the composer" }).click();
+    await composer(page).fill("An edited saved message");
+    await page.getByRole("button", { name: "Save the queued message" }).click();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("rustcode.queues"))).toBeNull();
+    await page.reload();
+    await openThread(page, title);
+    await expect(queued.getByText("An edited saved message")).toBeVisible();
+  });
 });
 
 test("always allows an edit from the Grant menu", async ({ page }) => {

@@ -23,7 +23,6 @@ import {
 } from "../acp/rustcode";
 import { Method } from "../acp/types";
 import { paceLabel, planPace } from "../lib/planPace";
-
 import {
   groupMergedPlans,
   type HostPlans,
@@ -77,6 +76,7 @@ import {
   usageView,
   watchUsageRefresh,
 } from "../state/usagePage";
+import { Fold } from "./Fold";
 import { HarnessIcon, harnessMeterColor } from "./HarnessIcon";
 import { ArrowUpRight, EyeOff, Gauge, Plus, RefreshCw } from "./icons";
 import { Skeleton, Spinner, Tooltip } from "./primitives";
@@ -496,7 +496,7 @@ export function UsagePage() {
               </Action>
             </div>
           </div>
-          {editing && (
+          <Fold open={editing}>
             <UsageControls
               items={items}
               names={names}
@@ -511,7 +511,7 @@ export function UsagePage() {
                 saveHiddenAccounts([]);
               }}
             />
-          )}
+          </Fold>
         </>
       )}
       {groups.length > 0 ? (
@@ -622,10 +622,11 @@ export function ProviderLimits({
                       )}
                       {onHideAccount && (
                         <IconAction
+                          quiet
                           label={`Hide ${p.name} from Usage`}
                           onClick={() => onHideAccount(accountKey)}
                         >
-                          <EyeOff size={14} />
+                          <EyeOff size={16} />
                         </IconAction>
                       )}
                     </div>
@@ -695,8 +696,12 @@ export function ProviderLimits({
                   </details>
                 )}
                 {onHideAccount && (
-                  <IconAction label={`Hide ${p.name} from Usage`} onClick={() => onHideAccount(accountKey)}>
-                    <EyeOff size={14} />
+                  <IconAction
+                    quiet
+                    label={`Hide ${p.name} from Usage`}
+                    onClick={() => onHideAccount(accountKey)}
+                  >
+                    <EyeOff size={16} />
                   </IconAction>
                 )}
               </div>

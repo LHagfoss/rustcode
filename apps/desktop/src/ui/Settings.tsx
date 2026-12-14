@@ -525,9 +525,7 @@ function AgentsPage() {
                     { value: "add", label: "Catalog" },
                   ]}
                 />
-              ) : (
-                "Harnesses"
-              )
+              ) : undefined
             }
             action={
               thisMachine && panel === "manage" && (snapshot.harnesses.length > 4 || harnessQuery) ? (

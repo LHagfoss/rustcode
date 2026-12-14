@@ -38,7 +38,7 @@ import { STATUS_READ_MS } from "./SettingsAbout";
 import { ScopedValue, SettingsScopePill } from "./SettingsScope";
 import { SettingsSubpages } from "./SettingsSubpages";
 import { SettleAfterSetting } from "./SidebarDensitySetting";
-import { Action, boolLabel, Choice, Group, Row, Select, Slider } from "./settingsKit";
+import { Action, boolLabel, Choice, Group, Row, Select, SettingsSummary, Slider } from "./settingsKit";
 import { ToastPositionSetting } from "./ToastPositionSetting";
 
 /** How often Settings rereads presence: the user shows up once the engine reaches Discord. */
@@ -100,10 +100,10 @@ function PresenceRow() {
     >
       {state?.preview && (
         <details className="w-full">
-          <summary className="cursor-pointer text-callout text-fg-muted hover:text-fg">
+          <SettingsSummary className="text-callout text-fg-muted hover:text-fg">
             Preview on Discord
-          </summary>
-          <div className="pt-2">
+          </SettingsSummary>
+          <div className="rc-expand pt-2">
             <DiscordPresenceCard preview={state.preview} enabled={state.enabled} />
           </div>
         </details>

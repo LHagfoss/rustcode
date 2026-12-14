@@ -92,6 +92,24 @@ export function SectionTitle({
   );
 }
 
+export function SettingsSummary({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <summary
+      className={cx(
+        "flex cursor-pointer list-none items-center gap-1 [&::-webkit-details-marker]:hidden",
+        className,
+      )}
+    >
+      <ChevronRight
+        size={14}
+        aria-hidden
+        className="shrink-0 text-fg-muted motion-safe:transition-transform [details[open]>summary>&]:rotate-90"
+      />
+      {children}
+    </summary>
+  );
+}
+
 /** One section: a name and the card of rows under it. */
 export function Group({
   title,
@@ -608,6 +626,7 @@ export function Select({
 }) {
   return (
     <Picker
+      settings
       label={label}
       options={options}
       value={value}
@@ -721,8 +740,8 @@ export function ErrorDetails({
       <p className="m-0">{summary}</p>
       {raw && raw !== summary && (
         <details className="pt-0.5 text-caption text-fg-muted">
-          <summary className="w-fit cursor-pointer select-none hover:text-fg">Details</summary>
-          <pre className="m-0 mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-code-bg p-2 font-mono text-caption">
+          <SettingsSummary className="w-fit select-none hover:text-fg">Details</SettingsSummary>
+          <pre className="rc-expand m-0 mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-code-bg p-2 font-mono text-caption">
             {raw}
           </pre>
         </details>
