@@ -260,7 +260,7 @@ export function SidebarUpdateButton() {
 
   if (view.beta && (view.phase === "available" || view.phase === "waiting" || view.phase === "failed")) {
     return (
-      <div className="ml-auto shrink-0">
+      <div className="shrink-0">
         <RadixContextMenu.Root>
           <RadixContextMenu.Trigger asChild>{wrapped}</RadixContextMenu.Trigger>
           <ContextMenuSurface>
@@ -273,5 +273,5 @@ export function SidebarUpdateButton() {
     );
   }
 
-  return <div className="ml-auto shrink-0">{wrapped}</div>;
+  return <div className="shrink-0">{wrapped}</div>;
 }
