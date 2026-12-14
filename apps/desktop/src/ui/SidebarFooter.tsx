@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
-import { openSettings, setPanel, showPanel, useApp, useShortcutHint } from "../state/store";
-import { ChartColumn, CircleDot, Gauge, GitPullRequest, X } from "./icons";
+import { openSettings, setPanel, showPanel, useApp } from "../state/store";
+import { ChartColumn, CircleDot, GitPullRequest, X } from "./icons";
 import { SettingsGear, useSettingsControl } from "./MainHeader";
 import { Tooltip } from "./primitives";
 import { SidebarUpdateButton } from "./SidebarUpdateButton";
+import { SidebarUsageButton } from "./SidebarUsageButton";
 
 const BUTTON = "flex h-8 items-center rounded-md text-fg-muted hover:bg-fill-subtle hover:text-fg";
 
@@ -37,13 +38,12 @@ function FooterButton({
 }
 
 /**
- * The sidebar's foot, T3 Code's: Settings, Pull requests, Issues, Usage and Statistics as icons
- * under the thread list, the first of them an X that closes Settings while it is open, and the
- * circular update button on the right.
+ * The sidebar's foot, T3 Code's: Settings, Pull requests, Issues and Statistics as icons
+ * on the left (the first of them an X that closes Settings while it is open), and the
+ * usage pill and circular update button on the right.
  */
 export function SidebarFooter() {
   const settings = useSettingsControl();
-  const usageKey = useShortcutHint("usage");
   const pulls = useApp((s) => !!s.agent?.pullRequests);
   function togglePanel(panel: "pulls" | "issues") {
     if (!settings.open) return setPanel(panel);
@@ -70,17 +70,13 @@ export function SidebarFooter() {
           <CircleDot size={16} />
         </FooterButton>
       )}
-      <FooterButton
-        label="Usage"
-        tooltip={usageKey ? `Usage (${usageKey})` : "Usage"}
-        onClick={() => openSettings("usage")}
-      >
-        <Gauge size={16} />
-      </FooterButton>
       <FooterButton label="Statistics" onClick={() => openSettings("statistics")}>
         <ChartColumn size={16} />
       </FooterButton>
-      <SidebarUpdateButton />
+      <div className="ml-auto flex min-w-0 items-center gap-1">
+        <SidebarUsageButton />
+        <SidebarUpdateButton />
+      </div>
     </div>
   );
 }
