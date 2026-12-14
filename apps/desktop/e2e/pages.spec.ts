@@ -74,9 +74,9 @@ test("finds a setting with the settings search", async ({ page }) => {
   await expect(results.getByRole("option", { name: "Theme Appearance" })).toBeVisible();
 
   await results.getByRole("option", { name: "Theme Appearance" }).click();
-  await expect(
-    page.getByRole("region", { name: "Settings" }).getByRole("heading", { name: "Themes", level: 1 }),
-  ).toBeVisible();
+  const settings = page.getByRole("region", { name: "Settings" });
+  await expect(settings.getByRole("heading", { name: "Appearance", level: 1 })).toBeVisible();
+  await expect(settings.getByRole("radiogroup", { name: "Theme" })).toBeVisible();
 });
 
 /** The mock runs as a Mac whatever the host is (lib/platform.ts), so Mod is Meta. */

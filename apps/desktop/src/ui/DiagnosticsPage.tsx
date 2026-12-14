@@ -51,8 +51,7 @@ import { engineDetail } from "../state/engine";
 import { errorText, request, restartEngine, SERVER_LOG_LINES, toast, useApp } from "../state/store";
 import { triageIssueWithAgent } from "../state/triage";
 import { MemoryGroups } from "./DiagnosticsMemory";
-import { Copy, FileText, Sparkles, Wrench } from "./icons";
-import { Cpu, MemoryStick, Terminal } from "./iconsExtra";
+import { Copy, FileText, Sparkles } from "./icons";
 import { cx, noTextHelpers, rowInset, Tooltip } from "./primitives";
 import { CaptureAndSetupGroups } from "./SettingsAbout";
 import { SettingsSubpages } from "./SettingsSubpages";
@@ -283,21 +282,17 @@ export function DiagnosticsPage() {
         pages={[
           {
             title: "Server log",
-            description: "Live engine log with level filter, search and export.",
-            icon: Terminal,
+            headed: true,
             content: <ServerLog />,
           },
           {
             title: "Memory",
-            description: "What RustCode uses, and each running harness with what it started.",
-            icon: MemoryStick,
+            headed: true,
             content: <MemoryGroups />,
           },
           {
             title: "System & harnesses",
-            description: "OS, web view, GPU details and detected harness binaries.",
-            icon: Cpu,
-            summary: harnesses.length ? `${harnesses.length} harnesses` : undefined,
+            headed: true,
             content: (
               <>
                 <Group title="System">
@@ -395,8 +390,7 @@ export function DiagnosticsPage() {
           },
           {
             title: "Logs, capture & setup",
-            description: "Thread logs, request payload capture and agent setup.",
-            icon: Wrench,
+            headed: true,
             content: (
               <>
                 <ThreadLogGroup />

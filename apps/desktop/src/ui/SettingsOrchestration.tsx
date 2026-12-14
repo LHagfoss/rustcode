@@ -14,8 +14,6 @@ import { serverSetting, WORKFLOW_LIMITS } from "../state/settingsRegistry";
 import { useLoadScopeSettings, useScopedSetting } from "../state/settingsScope";
 import { SETTINGS_DEFAULTS, useApp } from "../state/store";
 import { DelegatePresetsGroup } from "./DelegatePresets";
-import { Layers, RefreshCw, Workflow } from "./icons";
-import { Network } from "./iconsExtra";
 import { LimitFallbackGroup } from "./LimitFallback";
 import { Switch } from "./primitives";
 import { RestartToApply } from "./RestartToApply";
@@ -35,20 +33,7 @@ import { WorkflowBudgetRows } from "./WorkflowBudgets";
 export function OrchestrationPage() {
   useLoadScopeSettings();
   const orchestration = useScopedSetting("orchestration", boolLabel);
-  const threadLimitSetting = useScopedSetting("delegates-per-thread", (value) =>
-    typeof value === "number" ? String(value) : "4",
-  );
-  const totalLimitSetting = useScopedSetting("delegates-total", (value) =>
-    typeof value === "number" ? String(value) : "8",
-  );
-  const workersDefault = serverSetting("workflow-concurrency").default as number;
-  const workersSetting = useScopedSetting("workflow-concurrency", (value) =>
-    typeof value === "number" ? String(value) : String(workersDefault),
-  );
   const orchestrationValue = Boolean(orchestration.value ?? true);
-  const threadLimit = Number(threadLimitSetting.value ?? SETTINGS_DEFAULTS.threadLimit);
-  const totalLimit = Number(totalLimitSetting.value ?? SETTINGS_DEFAULTS.totalLimit);
-  const workers = Number(workersSetting.value ?? workersDefault);
   const pending = useApp((s) => s.orchestrationPending);
 
   return (
@@ -59,28 +44,22 @@ export function OrchestrationPage() {
         pages={[
           {
             title: "Permissions & limits",
-            description: "Account trust, cross-project access, CLI bridge and delegate limits.",
-            icon: Network,
-            summary: `${totalLimit} max · ${threadLimit}/thread`,
+            headed: true,
             content: <OrchestrationDetailsGroup />,
           },
           {
             title: "Workflows",
-            description: "Set worker concurrency, budgets, timeouts and retention.",
-            icon: Workflow,
-            summary: `${workers} workers`,
+            headed: true,
             content: <WorkflowsGroup />,
           },
           {
             title: "Delegate presets",
-            description: "Manage the presets available for new delegates.",
-            icon: Layers,
+            headed: true,
             content: <DelegatePresetsGroup />,
           },
           {
             title: "Limit fallback",
-            description: "Choose what happens when an agent reaches a limit.",
-            icon: RefreshCw,
+            headed: true,
             content: <LimitFallbackGroup />,
           },
         ]}
@@ -93,7 +72,7 @@ export function OrchestrationPage() {
                 ? () => void orchestration.set(SETTINGS_DEFAULTS.orchestration)
                 : undefined
             }
-            subtitle="Read, message and start threads. Full access does it unasked; otherwise you approve each."
+            subtitle="Full access runs unasked; otherwise you approve each."
           >
             <ScopedValue
               mixed={orchestration.mixed}
