@@ -316,6 +316,7 @@ mod tests {
                 efforts: Vec::new(),
                 default_effort: None,
                 efforts_unknown: false,
+                fast: false,
             }]);
         });
         let picked = choice(&ThreadStart {
