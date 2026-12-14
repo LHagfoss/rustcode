@@ -986,26 +986,34 @@ export function SettingsPage() {
                 ref={titleRef}
                 data-setting={typeof displayTitle === "string" ? displayTitle : undefined}
                 data-hidden={scrolled ? "true" : "false"}
-                className="rc-settings-page-title mb-5"
+                className="rc-settings-page-title mb-8"
               >
-                <div className="flex flex-col gap-2 px-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 has-[>div:only-child:empty]:hidden">
-                      {pageMeta?.back && <ParentCrumb back={pageMeta.back} hero active={!scrolled} />}
-                      <div ref={setMetaSlot} className="flex min-w-0 items-center gap-2 empty:hidden" />
-                    </div>
-                    <div className="ml-auto flex max-w-full items-center has-[.sr-only+div:empty]:hidden">
-                      <PageActions slotRef={setTitleSlot} active={!scrolled} />
-                    </div>
+                <div className="relative flex flex-col items-center gap-1.5 rounded-xl bg-surface p-6">
+                  <div className="flex max-w-full flex-wrap items-center gap-2 self-start has-[>div:only-child:empty]:hidden @min-[36rem]:absolute top-3 left-3 @min-[36rem]:max-w-[calc(50%-3rem)]">
+                    {pageMeta?.back && <ParentCrumb back={pageMeta.back} hero active={!scrolled} />}
+                    <div ref={setMetaSlot} className="flex min-w-0 items-center gap-2 empty:hidden" />
                   </div>
-                  <div className="flex min-w-0 items-center gap-2">
-                    <HeroIcon size={24} strokeWidth={1.6} aria-hidden />
-                    <h1 tabIndex={-1} className="min-w-0 font-semibold text-fg text-title tracking-tight">
+                  <div
+                    aria-hidden
+                    className="mb-1.5 flex size-12 items-center justify-center rounded-xl bg-surface-2 text-fg shadow-1"
+                  >
+                    <HeroIcon size={24} strokeWidth={1.6} />
+                  </div>
+                  <div className="flex min-h-7 max-w-full items-center justify-center gap-2">
+                    <h1
+                      tabIndex={-1}
+                      className="min-w-0 truncate font-semibold text-fg text-title tracking-tight"
+                    >
                       {displayTitle}
                     </h1>
                     {pageMeta?.badge}
                   </div>
-                  <p className="max-w-[70ch] text-body text-fg-muted leading-normal">{heroDescription}</p>
+                  <p className="min-h-10 max-w-[52ch] text-center text-balance text-callout text-fg-muted leading-5">
+                    {heroDescription}
+                  </p>
+                  <div className="flex max-w-full items-center justify-end has-[.sr-only+div:empty]:hidden @min-[36rem]:absolute top-3 right-3 @min-[36rem]:max-w-[calc(50%-3rem)]">
+                    <PageActions slotRef={setTitleSlot} active={!scrolled} />
+                  </div>
                 </div>
               </div>
               <ConfigIssueNotice />
