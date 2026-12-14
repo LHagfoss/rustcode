@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { toggleRightPanel, useApp, useShortcutHint } from "../state/store";
-import { infoCollapsed, PANEL_SHEET_AT } from "../state/viewActions";
+import { infoCollapsed, isDockedPanel, PANEL_SHEET_AT } from "../state/viewActions";
 import { PanelRight } from "./icons";
 import { Tooltip } from "./primitives";
 
@@ -22,7 +22,8 @@ export function useCardOverHeader(): boolean {
 }
 
 export function PanelToggle() {
-  const open = useApp((s) => !!s.panel && !infoCollapsed(s));
+  const wide = useCardOverHeader();
+  const open = useApp((s) => !infoCollapsed(s, !wide) && isDockedPanel(s.panel, s.detailsDocked, !wide));
   const key = useShortcutHint("toggle-panel");
   return (
     <Tooltip label={open ? `Hide thread info (${key})` : `Show thread info (${key})`} side="bottom">

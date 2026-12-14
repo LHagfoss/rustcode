@@ -312,7 +312,7 @@
    bar, a floating card — can paint over the sidebar's edge peek, which floats above the column and
    under every z-40 overlay (a dialog, a menu, the palette, a toast). */
 .rc-main-panel {
-  margin: 8px 8px 8px 0;
+  margin: 4px 4px 4px 0;
   border-radius: var(--rc-pane-corner);
   isolation: isolate;
   box-shadow:
@@ -321,7 +321,7 @@
 }
 
 .rc-edge-peek-left + .rc-main-panel {
-  margin-left: 8px;
+  margin-left: 4px;
 }
 
 /* Hiding or showing the sidebar: its slot, the card beside it and the header's left edge move
@@ -1643,6 +1643,27 @@
     inset 0 2px 1px -1px color-mix(in srgb, #ffffff 3%, transparent),
     0 1px 2px var(--rc-shadow-soft);
 }
+.rc-floating-info {
+  transform: translateX(calc(100% - 10px));
+  opacity: 0.78;
+  transition:
+    transform 240ms var(--ease-snappy),
+    opacity 200ms var(--ease-snappy),
+    box-shadow 240ms var(--ease-snappy);
+}
+.rc-floating-info::after {
+  content: "";
+  position: absolute;
+  inset: 0 -16px 0 auto;
+  width: 16px;
+}
+.rc-floating-info:hover,
+.rc-floating-info:focus-within,
+.rc-floating-info:has([aria-expanded="true"], [data-state="open"]) {
+  transform: translateX(0);
+  opacity: 1;
+  box-shadow: var(--rc-shadow-2);
+}
 .rc-composer-card,
 .rc-toast,
 .rc-composer {
@@ -1781,9 +1802,6 @@
 .rc-lane-inset {
   left: var(--rc-lane-gutter);
   right: calc(var(--rc-lane-gutter) + var(--rc-info-room, 0px));
-}
-.rc-chat-column[data-info-beside] {
-  --rc-info-room: clamp(0px, calc(var(--rc-chat-content-max-width) + 544px - 100%), 224px);
 }
 .rc-peek .rc-lane-pad,
 .rc-peek .rc-lane-inset {
@@ -2047,10 +2065,10 @@
  * rounding and the frame stays one width all the way round the corner (docs/design.md › Radius).
  */
 :root[data-platform="mac"] {
-  --rc-pane-corner: 10px;
+  --rc-pane-corner: 16px;
 }
 :root[data-platform="windows"] {
-  --rc-pane-corner: 8px;
+  --rc-pane-corner: 10px;
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-rounded: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
@@ -2326,10 +2344,6 @@
   --rc-peek-offset: calc(-100% - 8px);
 }
 
-.rc-edge-peek-right {
-  --rc-peek-offset: calc(100% + 12px);
-}
-
 .rc-edge-peek-surface {
   z-index: 1;
   visibility: hidden;
@@ -2373,11 +2387,6 @@
     justify-items: start;
   }
 
-  .rc-edge-peek-right > .rc-edge-peek-handle {
-    right: 0;
-    justify-items: end;
-  }
-
   .rc-edge-peek-handle::after {
     width: 3px;
     height: 28px;
@@ -2402,6 +2411,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .rc-floating-info,
   .rc-edge-peek-surface {
     translate: 0 0;
     transition: none;

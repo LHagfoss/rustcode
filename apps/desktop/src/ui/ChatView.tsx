@@ -43,7 +43,7 @@ import { LOCAL_HOST, splitThreadKey } from "../state/threadKeys";
 import { canTakeOver, moveOrTakeOver } from "../state/threadTakeover";
 import { isTriageDraft } from "../state/triage";
 import { failureHarness, turnErrorAdvice } from "../state/turnError";
-import { INFO_BESIDE_MIN, infoCollapsed, setInfoFits } from "../state/viewActions";
+import { INFO_BESIDE_MIN, setInfoFits } from "../state/viewActions";
 import { OriginChip } from "./Branches";
 import { NewThreadLight, ThreadLight } from "./ChatLight";
 import { Composer } from "./Composer";
@@ -576,8 +576,6 @@ export function ChatView() {
   const [height, setHeight] = useState(800);
   const banner = useBanner();
   const laneRef = useRef<HTMLDivElement>(null);
-  const floating = useFloatingInfo();
-  const infoBeside = useApp((s) => s.infoFits) && floating;
 
   useEffect(() => {
     const el = stackRef.current;
@@ -739,10 +737,7 @@ export function ChatView() {
         column keeps its card's whole width. The header floats above it, over the row.
       */}
       <div className="relative flex min-h-0 min-w-0 flex-1">
-        <div
-          data-info-beside={(infoBeside && showsInfo) || undefined}
-          className="rc-chat-column relative flex min-h-0 min-w-0 flex-1 flex-col"
-        >
+        <div className="rc-chat-column relative flex min-h-0 min-w-0 flex-1 flex-col">
           {/* The part of the column that is the lane's, for its width and centre. */}
           <div
             ref={laneRef}
@@ -899,7 +894,7 @@ export function ChatView() {
 
 function useFloatingInfo(): boolean {
   const wide = useCardOverHeader();
-  return useApp((s) => isFloatingDetails(s.panel, s.detailsDocked, !wide) && !infoCollapsed(s, !wide));
+  return useApp((s) => isFloatingDetails(s.panel, s.detailsDocked, !wide));
 }
 
 function FloatingThreadInfoHost() {
