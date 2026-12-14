@@ -205,8 +205,10 @@ export function foldTurns(
   for (let i = 0; i <= items.length; i++) {
     // A turn runs from a message you sent (or the end of the previous turn, for
     // a woken continuation with no user message) up to the next boundary.
+    const item = items[i];
     const boundary =
-      i === items.length || (i > start && (items[i]!.kind === "user" || items[i - 1]!.kind === "turnEnd"));
+      i === items.length ||
+      (i > start && ((item?.kind === "user" && !item.steered) || items[i - 1]!.kind === "turnEnd"));
     if (!boundary) continue;
     pushTurn(items, start, i, running && i === items.length, open, rows, showTools);
     start = i;

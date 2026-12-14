@@ -704,6 +704,29 @@ describe("woken continuation turns", () => {
     expect(keys(rows)).toEqual(["u1", `[${turnFoldKey("e1")}]`, "r1", "e1", "[fold-cmd2]", "r2"]);
   });
 
+  test("a steered message mid-turn keeps the running turn live without a Worked fold", () => {
+    const steer = (id: string): TranscriptItem => ({ kind: "user", id, text: id, steered: true });
+    const items: TranscriptItem[] = [
+      user("u1"),
+      tool("c1"),
+      reply("r1"),
+      steer("s1"),
+      reply("r2"),
+      tool("c2"),
+      reply("r3"),
+    ];
+    const live = foldTurns(items, true, new Set());
+    expect(live.some((row) => "fold" in row)).toBe(false);
+    expect(keys(live)).toEqual(["u1", "c1", "r1", "s1", "r2", "c2", "r3"]);
+
+    const finished = foldTurns([...items, end("e1", 132_000)], false, new Set());
+    expect(finished.filter((row) => "fold" in row)).toHaveLength(1);
+    expect(keys(finished)).toEqual(["u1", `[${turnFoldKey("e1")}]`, "s1", "r3", "e1"]);
+
+    const opened = foldTurns([...items, end("e1", 132_000)], false, new Set([turnFoldKey("e1")]));
+    expect(keys(opened)).toEqual(["u1", `[${turnFoldKey("e1")}]`, "c1", "r1", "s1", "r2", "c2", "r3", "e1"]);
+  });
+
   test("turnItemsByEnd slices replayed turns without turnEnd and keeps them out of later live turns", () => {
     const replayed: TranscriptItem[] = [
       user("u1"),
