@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { applySidebarSort, settleAfterDays, settleAfterMs, sidebarSort } from "./sidebarPrefs";
 import { type OrderKey, sortSection } from "./sidebarRows";
-import { idleSettled } from "./thread";
+import { idleSettled, sidebarIdle } from "./thread";
 
 const DAY = 86_400_000;
 
@@ -53,4 +53,16 @@ describe("settling idle threads", () => {
     expect(settleAfterDays(5)).toBe(3);
     expect(settleAfterDays("7")).toBe(3);
   });
+});
+
+test("opening an old thread restarts its idle interval after switching away", () => {
+  const day = 86_400_000;
+  const now = 15 * day;
+  const old = { id: "old", updatedAt: day };
+  expect(sidebarIdle({}, null)(old, now, 3 * day)).toBe(true);
+  expect(sidebarIdle({}, "old")(old, now, 3 * day)).toBe(false);
+  const switched = sidebarIdle({ old: now }, "other");
+  expect(switched(old, now + day, 3 * day)).toBe(false);
+  expect(switched(old, now + 3 * day, 3 * day)).toBe(true);
+  expect(switched({ ...old, updatedAt: now + day }, now + 3 * day, 3 * day)).toBe(false);
 });

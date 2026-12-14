@@ -93,6 +93,7 @@ import {
   settleThreads,
   startNewThread,
   statusOf,
+  threadSeenAt,
   toast,
   toggleSidebar,
   unsettleThreads,
@@ -100,7 +101,7 @@ import {
   useShortcutHint,
   wakeSnoozed,
 } from "../state/store";
-import { idleSettled, isRunning } from "../state/thread";
+import { isRunning, sidebarIdle } from "../state/thread";
 import { rememberSidebarOrder } from "../state/threadActions";
 import { splitThreadKey } from "../state/threadKeys";
 import {
@@ -509,6 +510,7 @@ export function Sidebar() {
   const pullOf = (session: SessionSummary) =>
     pullForBranch(cachedPulls(session.worktree?.repo || session.cwd), session.worktree?.branch);
 
+  const isIdle = useMemo(() => sidebarIdle(threadSeenAt(), selectedId), [selectedId]);
   const { sections, seenOrder } = useMemo(() => {
     const seenOrder: SidebarOrder = {};
     const flagged = new Set(flags.split(" "));
@@ -544,7 +546,7 @@ export function Sidebar() {
         placeThread({
           pinned: pinnedSet.has(s.id),
           settled: status === "done" || (settledKids.has(s.id) && !snoozed[s.id]),
-          aged: status !== "review" && idleSettled(s.updatedAt, now, settleMs),
+          aged: status !== "review" && isIdle(s, now, settleMs),
           snoozed: !!snoozed[s.id],
           needs: flagged.has(`${s.id}:n`),
           working: flagged.has(`${s.id}:w`),
@@ -643,6 +645,7 @@ export function Sidebar() {
     layout,
     sort,
     settleMs,
+    isIdle,
   ]);
 
   useEffect(() => rememberSidebarOrder(seenOrder), [seenOrder]);
