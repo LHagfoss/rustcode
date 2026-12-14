@@ -2038,6 +2038,7 @@
     .elevated,
     .glass-filter
   ),
+.rc-main-panel > [inert] :is(.rc-composer, .rc-composer-card),
 :root.reduce-transparency .rc-header-glass::before {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
