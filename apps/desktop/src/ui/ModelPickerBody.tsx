@@ -1,3 +1,4 @@
+import { useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
 import { type PointerEvent, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { effortLabel } from "../acp/types";
@@ -21,7 +22,7 @@ import {
   modelProviderOf,
   repeatedModelNames,
 } from "./ModelPicker";
-import { AnimatedSwapText, MotionRoot, SPRING_SNAPPY } from "./motion";
+import { AnimatedSwapText, EFFORT_TRANSITION, MotionRoot } from "./motion";
 import { cx, MenuSearchField, menuLabel, menuSeparator, Switch, Tooltip } from "./primitives";
 
 function chipPressable(chip: AccountChip, disabled: boolean): boolean {
@@ -42,6 +43,8 @@ function EffortSlider({
   const track = useRef<HTMLDivElement>(null);
   const currentIdx = Math.max(0, effort ? levels.indexOf(effort) : 0);
   const [dragFraction, setDragFraction] = useState<number | null>(null);
+  const reduce = useReducedMotion();
+  const [followingPointer, setFollowingPointer] = useState(false);
   const lastStep = useRef(currentIdx);
   const activePointer = useRef<number | null>(null);
   const maxIdx = Math.max(1, levels.length - 1);
@@ -74,7 +77,7 @@ function EffortSlider({
     }
   };
 
-  const transition = dragging ? { duration: 0 } : SPRING_SNAPPY;
+  const transition = reduce || (dragging && followingPointer) ? { duration: 0 } : EFFORT_TRANSITION;
 
   return (
     <MotionRoot>
@@ -84,6 +87,7 @@ function EffortSlider({
           <AnimatedSwapText
             value={effortLabel(activeLevel)}
             direction={labelDir.current}
+            transition={EFFORT_TRANSITION}
             className="min-w-0 font-medium text-callout text-fg"
             textClassName="truncate text-right"
           />
@@ -100,6 +104,7 @@ function EffortSlider({
           onPointerDown={(event) => {
             if (event.button !== 0) return;
             activePointer.current = event.pointerId;
+            setFollowingPointer(false);
             try {
               event.currentTarget.setPointerCapture(event.pointerId);
             } catch {}
@@ -113,6 +118,7 @@ function EffortSlider({
             if (activePointer.current !== event.pointerId) return;
             const f = fractionFromEvent(event);
             const step = Math.round(f * maxIdx);
+            setFollowingPointer(true);
             if (step !== lastStep.current) {
               lastStep.current = step;
               onPreview?.(levels[step] ?? null);

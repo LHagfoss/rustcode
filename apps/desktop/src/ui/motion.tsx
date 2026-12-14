@@ -149,14 +149,18 @@ export function AnimatedIconSwap({
 const SWAP_EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 const SWAP_TRANSITION: Transition = { duration: 0.18, ease: SWAP_EASE };
 
+export const EFFORT_TRANSITION: Transition = { duration: 0.26, ease: [0.25, 0.8, 0.35, 1] };
+
 export function AnimatedSwapText({
   value,
   direction = 1,
+  transition = SWAP_TRANSITION,
   className,
   textClassName,
 }: {
   value: string;
   direction?: number;
+  transition?: Transition;
   className?: string;
   textClassName?: string;
 }) {
@@ -185,7 +189,7 @@ export function AnimatedSwapText({
           initial="enter"
           animate="center"
           exit="exit"
-          transition={SWAP_TRANSITION}
+          transition={reduce ? SWAP_TRANSITION : transition}
           className={cx("col-start-1 row-start-1", textClassName)}
         >
           {value}

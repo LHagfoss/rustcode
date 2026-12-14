@@ -59,7 +59,7 @@ import { splitThreadKey } from "../state/threadKeys";
 import { CardPopover } from "./cardPopover";
 import { HarnessIcon } from "./HarnessIcon";
 import { ChevronDown, UserRound, Zap } from "./icons";
-import { AnimatedSwapIcon, AnimatedSwapText, MotionRoot } from "./motion";
+import { AnimatedSwapIcon, AnimatedSwapText, EFFORT_TRANSITION, MotionRoot } from "./motion";
 import { Skeleton } from "./primitives";
 
 const loadModelPickerBody = () => import("./ModelPickerBody");
@@ -841,6 +841,7 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
                 <AnimatedSwapText
                   value={effortTriggerLabel}
                   direction={effortDir.current}
+                  transition={EFFORT_TRANSITION}
                   textClassName="whitespace-nowrap"
                 />
                 <span
