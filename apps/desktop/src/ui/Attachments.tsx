@@ -93,7 +93,7 @@ export async function attachmentsFromPaths(
 export function AttachmentStrip({
   attachments,
   onRemove,
-  className = "px-5 pt-5 pb-1",
+  className = "px-4 pt-3 pb-0.5",
 }: {
   attachments: readonly Attachment[];
   onRemove: (id: string) => void;
@@ -112,7 +112,7 @@ export function AttachmentStrip({
     const measure = () => {
       const gap = Number.parseFloat(getComputedStyle(element).columnGap);
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-      setColumns(Math.max(1, Math.floor((element.clientWidth + gap) / (4 * rem + gap))));
+      setColumns(Math.max(1, Math.floor((element.clientWidth + gap) / (3.5 * rem + gap))));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -127,9 +127,9 @@ export function AttachmentStrip({
         type="button"
         aria-label={`Open ${a.name}`}
         onClick={() => openLightbox(pictures, index)}
-        className="relative block aspect-square w-full overflow-hidden rounded-lg bg-code-bg after:pointer-events-none after:absolute after:inset-0 after:rounded-lg hover:after:bg-bg/30 focus-visible:outline-none focus-visible:after:ring-1 focus-visible:after:ring-inset focus-visible:after:ring-accent"
+        className="relative block aspect-square w-full overflow-hidden rounded-lg bg-code-bg ring-1 ring-inset ring-border after:pointer-events-none after:absolute after:inset-0 after:rounded-lg hover:after:bg-bg/30 focus-visible:outline-none focus-visible:after:ring-1 focus-visible:after:ring-inset focus-visible:after:ring-accent"
       >
-        <img src={pictures[index]?.src} alt={a.name} title={a.name} className="size-full object-contain" />
+        <img src={pictures[index]?.src} alt={a.name} title={a.name} className="size-full object-cover" />
       </button>
       {/* Inside the corner, so the strip's scroll never crops it. */}
       <button
@@ -150,11 +150,9 @@ export function AttachmentStrip({
         <div
           ref={grid}
           style={
-            !expanded && hiddenCount
-              ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr)) minmax(0, 2rem)` }
-              : undefined
+            !expanded && hiddenCount ? { gridTemplateColumns: `repeat(${columns}, 3.5rem) 2rem` } : undefined
           }
-          className="grid max-h-56 content-start grid-cols-[repeat(auto-fill,minmax(min(100%,4rem),1fr))] gap-2 overflow-y-auto"
+          className="grid max-h-48 content-start grid-cols-[repeat(auto-fill,3.5rem)] gap-2 overflow-y-auto"
         >
           {thumbnails}
           {hiddenCount > 0 && (
@@ -185,16 +183,16 @@ export function AttachmentStrip({
               <PasteChip key={a.id} text={a.text} onRemove={() => onRemove(a.id)} />
             ) : a.kind === "file" ? (
               <Tooltip key={a.id} label={a.path ?? `${a.name} (sent inline)`}>
-                <span className="flex h-[26px] shrink-0 items-center gap-1.5 rounded-full bg-fill-subtle pr-1.5 pl-2 text-callout rc-in">
-                  <FileText size={12} className="text-fg-muted" />
+                <span className="flex h-[26px] shrink-0 items-center gap-1.5 rounded-full bg-fill-subtle pr-1 pl-2 text-callout rc-in">
+                  <FileText size={12} className="shrink-0 text-fg-muted" />
                   <span className="max-w-[200px] truncate">{a.name}</span>
                   <button
                     type="button"
                     aria-label={`Remove ${a.name}`}
                     onClick={() => onRemove(a.id)}
-                    className="text-fg-faint hover:text-fg"
+                    className="flex size-4 shrink-0 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg"
                   >
-                    <X size={12} />
+                    <X size={10} strokeWidth={2.25} />
                   </button>
                 </span>
               </Tooltip>

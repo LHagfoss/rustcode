@@ -256,7 +256,7 @@ export function ComposerDrawer({
   return (
     <div
       ref={drawerRef}
-      className="rc-composer-drawer rc-drawer-in absolute inset-x-4 bottom-[calc(100%-1rem)] z-0 flex max-h-64 flex-col gap-0.5 overflow-y-auto px-2 pt-2 pb-6"
+      className="rc-composer-drawer rc-drawer-in absolute inset-x-2 bottom-[calc(100%-1rem)] z-0 flex max-h-64 flex-col gap-0.5 overflow-y-auto px-2 pt-2 pb-6"
       role="listbox"
       aria-label={drawerLabel}
     >

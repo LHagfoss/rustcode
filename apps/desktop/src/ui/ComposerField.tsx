@@ -14,7 +14,7 @@ const LINE = 22.75;
 const PAD = 6;
 /** Whole lines, so the first new line never moves the card. */
 const MIN_HEIGHT = Math.ceil(LINE * 2 + PAD * 2);
-const MAX_HEIGHT = 208;
+const MAX_HEIGHT = 240;
 
 type Rich = React.ComponentType<RichFieldProps>;
 let loaded: Rich | null = null;
