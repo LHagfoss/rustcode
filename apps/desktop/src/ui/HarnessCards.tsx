@@ -2,17 +2,23 @@ import { type ReactNode, useRef, useState } from "react";
 import type { Harness } from "../acp/types";
 import { readFlag, writeFlag } from "../lib/storage";
 import { toast } from "../state/store";
+import { EyeOff } from "./icons";
 import { Tooltip } from "./primitives";
 import { Action } from "./settingsKit";
 
 const visibilityKey = (id: string) => `rustcode.settings.hiddenHarness.${id}`;
+
+export type HideHarnessButton = (
+  harness: Harness,
+  options?: { iconOnly?: boolean; label?: string },
+) => ReactNode;
 
 export function HarnessCards({
   harnesses,
   children,
 }: {
   harnesses: Harness[];
-  children: (visible: Harness[], hide: (harness: Harness) => ReactNode) => ReactNode;
+  children: (visible: Harness[], hide: HideHarnessButton) => ReactNode;
 }) {
   const [, refresh] = useState(0);
   const [open, setOpen] = useState(false);
@@ -35,17 +41,29 @@ export function HarnessCards({
       target?.focus();
     });
   };
-  const hide = (h: Harness) => (
+  const hide: HideHarnessButton = (h, options) => (
     <Tooltip label="Hide from this list only">
-      <button
-        type="button"
-        data-hide-id={h.id}
-        aria-label={`Hide ${h.name} from this list`}
-        onClick={() => change(h, true)}
-        className="shrink-0 rounded-full px-2 py-1 text-callout text-fg-muted hover:bg-fill hover:text-fg"
-      >
-        Hide
-      </button>
+      {options?.iconOnly ? (
+        <button
+          type="button"
+          data-hide-id={h.id}
+          aria-label={`Hide ${h.name} from this list`}
+          onClick={() => change(h, true)}
+          className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
+        >
+          <EyeOff size={14} />
+        </button>
+      ) : (
+        <button
+          type="button"
+          data-hide-id={h.id}
+          aria-label={`Hide ${h.name} from this list`}
+          onClick={() => change(h, true)}
+          className="shrink-0 rounded-full px-2 py-1 text-callout text-fg-muted hover:bg-fill hover:text-fg"
+        >
+          {options?.label ?? "Hide from list"}
+        </button>
+      )}
     </Tooltip>
   );
   return (
