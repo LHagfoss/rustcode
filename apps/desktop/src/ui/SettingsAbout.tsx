@@ -28,7 +28,7 @@ import {
   useUpdates,
   waitingReason,
 } from "../state/updates";
-import { Info, Wrench } from "./icons";
+import { Info } from "./icons";
 import { cx, Spinner, Switch } from "./primitives";
 import { RestartToApply } from "./RestartToApply";
 import { SettingsSubpages } from "./SettingsSubpages";
@@ -257,8 +257,7 @@ export function AboutPage() {
           ? [
               {
                 title: "System setup",
-                description: "PATH, app signature, quarantine and background server checks.",
-                icon: Wrench,
+                headed: true,
                 content: <SystemSetupGroup />,
               },
             ]

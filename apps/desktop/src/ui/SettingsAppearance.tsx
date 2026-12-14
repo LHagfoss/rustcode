@@ -1,7 +1,5 @@
 import { useState, useSyncExternalStore } from "react";
 import { isTauri } from "../acp/transport";
-import { useLiveBackdrop } from "../lib/backdrop/config";
-import { useBanner } from "../lib/banner";
 import { hasMaterial } from "../lib/material";
 import { revealPath } from "../lib/native";
 import { dirname } from "../lib/paths";
@@ -31,8 +29,7 @@ import {
   useApp,
 } from "../state/store";
 import { ChatBackgroundGroup } from "./ChatBackgroundGroup";
-import { Check, Minus, Plus, Sparkles } from "./icons";
-import { Image, Palette, TextWrap } from "./iconsExtra";
+import { Check, Minus, Plus } from "./icons";
 import { LiveBackgroundGroup } from "./LiveBackgroundGroup";
 import { cx, noTextHelpers, Switch } from "./primitives";
 import { SettingsSubpages } from "./SettingsSubpages";
@@ -213,8 +210,6 @@ export function AppearancePage() {
   const supported = useApp((s) => s.features.themes);
   const [creating, setCreating] = useState(false);
   const [sidebarDensity] = useSidebarDensity();
-  const liveBackdrop = useLiveBackdrop();
-  const banner = useBanner();
   const themes = snapshot?.themes.length ? snapshot.themes : BUILTIN_THEMES;
   const userPath = themes.find((t) => t.source === "user" && t.path)?.path;
   const userDir = userPath
@@ -222,23 +217,13 @@ export function AppearancePage() {
     : appPlatform() === "windows"
       ? "%APPDATA%\\rustcode\\themes"
       : "~/.config/rustcode/themes";
-  const fontLabel = font === "inter" ? "Inter" : font === "system" ? "System" : "Rounded";
-  const sizeLabel = textSize === "small" ? "Default" : textSize === "medium" ? "Large" : "Larger";
-  const effectsSummary = `${reduceTransparency ? "Solid" : "Frosted"} · ${sidebarDensity === "compact" ? "Compact" : "Detailed"}`;
-  const backgroundSummary = banner.name
-    ? "Custom image"
-    : liveBackdrop.amount > 0 || liveBackdrop.threadAmount > 0
-      ? "Live backdrop"
-      : "None";
   return (
     <SettingsSubpages
       title="Appearance"
       pages={[
         {
           title: "Themes",
-          description: "Choose a theme, create one or inspect its colors.",
-          icon: Palette,
-          summary: active,
+          headed: true,
           content: (
             <>
               <Group
@@ -257,8 +242,8 @@ export function AppearancePage() {
                 }
                 footer={
                   supported === false
-                    ? "This server has no theme files yet. Update RustCode to add your own."
-                    : `Theme files live in ${userDir}; edits apply live. See docs/themes.md.`
+                    ? "Update RustCode to add custom themes."
+                    : `Stored in ${userDir}. Edits apply live.`
                 }
               >
                 <div
@@ -283,15 +268,11 @@ export function AppearancePage() {
         },
         {
           title: "Text & scale",
-          description: "Font, interface scale and text size.",
-          icon: TextWrap,
-          summary: `${fontLabel} · ${sizeLabel}`,
           content: (
             <Group>
               <Row
                 title="Font"
                 reset={font !== SETTINGS_DEFAULTS.font ? () => setFont(SETTINGS_DEFAULTS.font) : undefined}
-                subtitle="For the interface and chat. Code stays monospaced."
               >
                 <Choice
                   label="Font"
@@ -312,7 +293,6 @@ export function AppearancePage() {
                     ? () => setTextSize(SETTINGS_DEFAULTS.textSize)
                     : undefined
                 }
-                subtitle="Applies to chat and the sidebar."
               >
                 <Choice
                   label="Text size"
@@ -340,9 +320,6 @@ export function AppearancePage() {
         },
         {
           title: "Effects & layout",
-          description: "Transparency, streaming text and sidebar layout.",
-          icon: Sparkles,
-          summary: effectsSummary,
           content: (
             <Group>
               <Row
@@ -350,7 +327,6 @@ export function AppearancePage() {
                 reset={
                   animateStreaming ? undefined : () => setAnimateStreaming(SETTINGS_DEFAULTS.animateStreaming)
                 }
-                subtitle="New words fade in as the model writes them."
               >
                 <Switch
                   label="Animate streaming text"
@@ -365,7 +341,7 @@ export function AppearancePage() {
                     ? () => setReduceTransparency(SETTINGS_DEFAULTS.reduceTransparency)
                     : undefined
                 }
-                subtitle="Window surfaces turn solid. Your system can also enable this."
+                subtitle="Use solid window surfaces."
               >
                 <Switch
                   label="Reduce transparency"
@@ -376,7 +352,6 @@ export function AppearancePage() {
               {hasMaterial() && !reduceTransparency && (
                 <Row
                   title="Window transparency"
-                  subtitle="How much of the desktop shows through panes, cards and menus."
                   reset={
                     windowTransparency !== SETTINGS_DEFAULTS.windowTransparency
                       ? () => setWindowTransparency(SETTINGS_DEFAULTS.windowTransparency)
@@ -417,9 +392,7 @@ export function AppearancePage() {
         },
         {
           title: "Backgrounds",
-          description: "Live background and chat background.",
-          icon: Image,
-          summary: backgroundSummary,
+          headed: true,
           content: (
             <>
               <LiveBackgroundGroup />
@@ -433,7 +406,6 @@ export function AppearancePage() {
         <Row
           title="Light or dark"
           reset={mode !== SETTINGS_DEFAULTS.theme ? () => setTheme(SETTINGS_DEFAULTS.theme) : undefined}
-          subtitle="System follows your operating system."
         >
           <Choice
             label="Appearance"

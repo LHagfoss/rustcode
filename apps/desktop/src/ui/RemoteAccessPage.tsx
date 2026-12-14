@@ -34,7 +34,7 @@ import {
 import { remainingPairingSeconds } from "../state/remotePairing";
 import { remoteSummary } from "../state/remoteSummary";
 import { askConfirm, errorText, toast, useApp } from "../state/store";
-import { Globe, Plus } from "./icons";
+import { Plus } from "./icons";
 import { copyText, cx, Spinner, Switch } from "./primitives";
 import { ConnectRequestsGroup, RevokeDeviceAction } from "./RemoteConnect";
 import { ServerProblems } from "./ServerProblems";
@@ -162,14 +162,6 @@ export function RemoteAccessPage() {
 
   const summary = remoteSummary(remote, server, remoteError);
 
-  const routesSummary = server?.installed
-    ? server.running
-      ? "Server running"
-      : "Server stopped"
-    : enabled
-      ? "Gateway on"
-      : "Off";
-
   return (
     <>
       <SettingsHeaderActions>
@@ -183,9 +175,7 @@ export function RemoteAccessPage() {
         pages={[
           {
             title: "Server & routes",
-            description: "Background server status, gateway address and network routes.",
-            icon: Globe,
-            summary: routesSummary,
+            headed: true,
             content: (
               <Group
                 title="Routes"

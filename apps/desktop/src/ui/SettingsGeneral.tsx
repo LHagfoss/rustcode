@@ -32,8 +32,6 @@ import {
   useApp,
 } from "../state/store";
 import { DiscordPresenceCard } from "./DiscordPresenceCard";
-import { Laptop, RefreshCw } from "./icons";
-import { Bell, MessageSquareText, SlidersHorizontal } from "./iconsExtra";
 import { Switch } from "./primitives";
 import { SchemeWarning } from "./SchemeWarning";
 import { STATUS_READ_MS } from "./SettingsAbout";
@@ -134,19 +132,6 @@ export function GeneralPage() {
   const [crashReports, setCrashReportsState] = useState(crashReportsEnabled);
   useEffect(() => subscribeCrashReports(() => setCrashReportsState(crashReportsEnabled())), []);
 
-  const recoveryOn = [resumeValue, afterLimitValue, mergeWhenGreenValue].filter(Boolean).length;
-  const recoverySummary = recoveryOn === 0 ? "Off" : recoveryOn === 3 ? "All on" : `${recoveryOn} of 3 on`;
-  const compactSummary =
-    autoCompactValue === "off"
-      ? "Off"
-      : `${compactLabel(autoCompactValue)} · ${Math.round(autoCompactThresholdValue / 1_000)}k`;
-  const notificationsSummary = !notifications ? "Off" : notificationSound ? "Alerts & sound" : "Alerts only";
-  const recapSummary = recap ? `After ${recapMinutesLabel(recapMinutes)}` : "Off";
-  const computerFeatures = [tabFocus ? "Tab focus" : null, crashReports ? "Crash reports" : null].filter(
-    Boolean,
-  );
-  const computerSummary = computerFeatures.length > 0 ? computerFeatures.join(" · ") : "Off";
-
   return (
     <>
       <SettingsScopePill />
@@ -156,9 +141,6 @@ export function GeneralPage() {
         pages={[
           {
             title: "Thread recovery & automation",
-            description: "Restart recovery, automatic continuation and pull request merging.",
-            icon: RefreshCw,
-            summary: recoverySummary,
             content: (
               <Group>
                 <Row
@@ -168,7 +150,7 @@ export function GeneralPage() {
                       ? () => void resume.set(SETTINGS_DEFAULTS.resumeAfterRestart)
                       : undefined
                   }
-                  subtitle="Pick up a turn that quitting or an update cut short, with “Continue where you left off”."
+                  subtitle="Resume interrupted turns after restart."
                 >
                   <ScopedValue mixed={resume.mixed} breakdown={resume.breakdown} project={resume.project}>
                     <Switch
@@ -185,7 +167,7 @@ export function GeneralPage() {
                       ? () => void afterLimit.set(SETTINGS_DEFAULTS.continueAfterLimit)
                       : undefined
                   }
-                  subtitle="Carry on after a limit, an overload or a dropped network, unless you moved the thread."
+                  subtitle="Retry after limits, overloads, or disconnects."
                 >
                   <ScopedValue
                     mixed={afterLimit.mixed}
@@ -206,7 +188,7 @@ export function GeneralPage() {
                       ? () => void mergeWhenGreen.set(false)
                       : undefined
                   }
-                  subtitle="Squash-merge once checks pass, then settle. A failing check waits for the fix, three times."
+                  subtitle="Squash-merge on green, then settle."
                 >
                   <ScopedValue
                     mixed={mergeWhenGreen.mixed}
@@ -225,9 +207,6 @@ export function GeneralPage() {
           },
           {
             title: "Context & cleanup",
-            description: "Auto-compact and settle idle threads.",
-            icon: SlidersHorizontal,
-            summary: compactSummary,
             content: (
               <Group>
                 <Row
@@ -237,7 +216,7 @@ export function GeneralPage() {
                       ? () => void autoCompactMode.set(SETTINGS_DEFAULTS.autoCompact.mode)
                       : undefined
                   }
-                  subtitle="Compact a thread's context after a turn, while its prompt cache is still warm."
+                  subtitle="Compact context after a turn while cache is warm."
                 >
                   <ScopedValue
                     mixed={autoCompactMode.mixed}
@@ -261,7 +240,6 @@ export function GeneralPage() {
                         ? () => void autoCompactThreshold.set(AUTO_COMPACT_DEFAULT_THRESHOLD)
                         : undefined
                     }
-                    subtitle="Context size that triggers it. The second mode's idle rule uses 60k."
                   >
                     <ScopedValue
                       mixed={autoCompactThreshold.mixed}
@@ -286,9 +264,6 @@ export function GeneralPage() {
           },
           {
             title: "Notifications",
-            description: "System alerts, sounds and toast placement.",
-            icon: Bell,
-            summary: notificationsSummary,
             content: (
               <Group>
                 <Row
@@ -298,7 +273,7 @@ export function GeneralPage() {
                       ? undefined
                       : () => setSystemNotifications(SETTINGS_DEFAULTS.systemNotifications)
                   }
-                  subtitle="When a thread needs approval, asks a question, hits a limit or finishes. macOS asks once."
+                  subtitle="Approvals, questions, limits, and finished turns."
                 >
                   <Switch
                     label="System notifications"
@@ -313,7 +288,6 @@ export function GeneralPage() {
                       ? undefined
                       : () => setNotificationsBackgroundOnly(SETTINGS_DEFAULTS.notificationsBackgroundOnly)
                   }
-                  subtitle="With the window in front, a toast says it instead. The thread's row still marks it."
                 >
                   <Switch
                     label="Only when RustCode is in the background"
@@ -328,7 +302,6 @@ export function GeneralPage() {
                       ? () => setNotificationSound(SETTINGS_DEFAULTS.notificationSound)
                       : undefined
                   }
-                  subtitle="A quiet tone when a background thread needs you or finishes, by the same rules."
                 >
                   <Switch
                     label="Notification sound"
@@ -345,7 +318,6 @@ export function GeneralPage() {
                           ? () => setNotificationSoundTone(SETTINGS_DEFAULTS.notificationSoundTone)
                           : undefined
                       }
-                      subtitle="A rising tone when a thread needs input, a softer cadence when a turn finishes."
                     >
                       <Select
                         label="Sound tone"
@@ -374,7 +346,6 @@ export function GeneralPage() {
                           ? () => setNotificationSoundVolume(SETTINGS_DEFAULTS.notificationSoundVolume)
                           : undefined
                       }
-                      subtitle="Zero mutes notification sounds without changing your tone."
                     >
                       <Slider
                         label="Sound volume"
@@ -397,15 +368,12 @@ export function GeneralPage() {
           },
           {
             title: "Chat recaps",
-            description: "Choose when returning to a chat shows a recap.",
-            icon: MessageSquareText,
-            summary: recapSummary,
             content: (
               <Group>
                 <Row
                   title="Chat recaps"
                   reset={recap ? undefined : () => setChatRecaps(SETTINGS_DEFAULTS.chatRecaps)}
-                  subtitle="Back in a chat after a while, a card recaps it from the transcript, with no model turn."
+                  subtitle="Local summary card when returning to an idle chat."
                 >
                   <Switch label="Chat recaps" checked={recap} onChange={setChatRecaps} />
                 </Row>
@@ -416,7 +384,6 @@ export function GeneralPage() {
                       ? () => setRecapMinutes(SETTINGS_DEFAULTS.recapMinutes)
                       : undefined
                   }
-                  subtitle="How long a chat goes unseen before its recap."
                 >
                   <Choice
                     label="Unseen before the recap"
@@ -433,9 +400,6 @@ export function GeneralPage() {
           },
           {
             title: "This computer",
-            description: "Presence, keyboard focus and crash reporting.",
-            icon: Laptop,
-            summary: computerSummary,
             content: (
               <Group>
                 <PresenceRow />
@@ -459,7 +423,7 @@ export function GeneralPage() {
                         }
                       : undefined
                   }
-                  subtitle="Sends stack traces, app version and OS when RustCode crashes. Never prompts, code, file paths or secrets."
+                  subtitle="Stack traces and OS only. Never prompts, code, or secrets."
                 >
                   <Switch
                     label="Send crash reports"
@@ -476,11 +440,7 @@ export function GeneralPage() {
         ]}
       >
         <Group title="New threads">
-          <Row
-            title="Default project folder"
-            subtitle="A folder you pick for an individual thread takes precedence."
-            status={defaultCwd || "None chosen"}
-          >
+          <Row title="Default project folder" status={defaultCwd || "None chosen"}>
             <Action onClick={() => void pickFolder(defaultCwd).then((p) => p && setDefaultCwd(p))}>
               {defaultCwd ? "Change folder" : "Choose folder"}
             </Action>

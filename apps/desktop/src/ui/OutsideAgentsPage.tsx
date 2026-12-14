@@ -46,7 +46,7 @@ import { askConfirm, useApp } from "../state/store";
 import { LOCAL_HOST } from "../state/threadKeys";
 import { HarnessIcon } from "./HarnessIcon";
 import { Globe } from "./icons";
-import { History, Plug, Terminal } from "./iconsExtra";
+import { History, Plug } from "./iconsExtra";
 import { AgentTile, LevelPoints, SignInCard } from "./OutsideSignIn";
 import { copyText, cx, Switch } from "./primitives";
 import { SettingsSubpages } from "./SettingsSubpages";
@@ -174,17 +174,14 @@ export function OutsideAgentsPage() {
       pages={[
         {
           title: "Hosted agents",
-          description: "Connect ChatGPT, Claude and other hosted agents over HTTPS.",
-          icon: Globe,
-          summary: status.publicUrl ? "Ready" : "Needs URL",
+          headed: true,
           content: <HostedGroup host={host} status={status} where={where} />,
         },
         ...(!remote
           ? [
               {
                 title: "Local apps & connection details",
-                description: "Create a local token, copy the HTTP URL or stdio command.",
-                icon: Terminal,
+                headed: true,
                 content: (
                   <>
                     <ConnectGroup

@@ -1,25 +1,15 @@
-import {
-  type ComponentType,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ComponentType, type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { isImeEvent } from "../lib/ime";
-import { setSettingsSubpage, useApp } from "../state/store";
-import { ChevronRight } from "./icons";
-import { cx } from "./primitives";
-import { Group, ResetRegion, useSettingsPageMeta } from "./settingsKit";
+import { useApp } from "../state/store";
+import { ResetRegion, SectionTitle } from "./settingsKit";
 
 export interface SettingsSubpage {
   title: string;
-  description: string;
+  description?: string;
   icon?: ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
   summary?: ReactNode;
   badge?: ReactNode;
+  headed?: boolean;
   content: ReactNode;
 }
 
@@ -79,8 +69,6 @@ export function useSettingsBackShortcut(active: boolean, onBack: () => void) {
 }
 
 export function SettingsSubpages({
-  title,
-  groupTitle,
   children,
   pages,
 }: {
@@ -93,121 +81,27 @@ export function SettingsSubpages({
   const open = useApp((s) => s.settingsSubpage);
   const active =
     open && open.section === section && pages.some((page) => page.title === open.title) ? open.title : null;
-  const [motion, setMotion] = useState<"none" | "in" | "back">("none");
-  const [visited, setVisited] = useState<ReadonlySet<string>>(() => new Set(active ? [active] : []));
   const root = useRef<HTMLDivElement>(null);
-  const origin = useRef<{ button: HTMLButtonElement; scrollTop: number } | null>(null);
-  const shown = useRef(active);
-
-  if (active && !visited.has(active)) setVisited(new Set([...visited, active]));
-
-  const back = useCallback(() => setSettingsSubpage(null), []);
-
-  useSettingsBackShortcut(active !== null, back);
-
-  const activePage = active ? pages.find((page) => page.title === active) : undefined;
-  const activeDescription = activePage?.description;
-  const activeIcon = activePage?.icon;
-  const meta = useMemo(
-    () =>
-      active
-        ? {
-            title: active,
-            description: activeDescription,
-            icon: activeIcon,
-            back: { label: title, onClick: back },
-          }
-        : null,
-    [active, activeDescription, activeIcon, back, title],
-  );
-  useSettingsPageMeta(meta);
 
   useLayoutEffect(() => {
-    if (shown.current === active) return;
-    const left = shown.current;
-    const leaving = left !== null && active === null;
-    shown.current = active;
-    setMotion(leaving ? "back" : origin.current && active ? "in" : "none");
-    const main = root.current?.closest("main");
-    if (!main) return;
-    if (active) {
-      main.scrollTop = 0;
-      if (origin.current) main.querySelector("h1")?.focus({ preventScroll: true });
-    } else if (origin.current) {
-      main.scrollTop = origin.current.scrollTop;
-      origin.current.button.focus({ preventScroll: true });
-      origin.current = null;
-    } else if (left) {
-      const link = [...(root.current?.querySelectorAll<HTMLButtonElement>("[data-subpage-link]") ?? [])].find(
-        (button) => button.dataset.subpageLink === left,
-      );
-      link?.scrollIntoView({ block: "nearest" });
-      link?.focus({ preventScroll: true });
-    }
+    if (!active || !root.current) return;
+    const node = [...root.current.querySelectorAll<HTMLElement>("[data-settings-subpage]")].find(
+      (el) => el.dataset.settingsSubpage === active,
+    );
+    node?.scrollIntoView({ block: "start" });
   }, [active]);
 
   return (
     <div ref={root}>
-      <div hidden={active !== null} className={cx(active === null && motion === "back" && "rc-subpage-back")}>
-        <ResetRegion active={active === null}>{children}</ResetRegion>
-        {pages.length > 0 && (
-          <Group title={groupTitle}>
-            {pages.map((page) => {
-              const Icon = page.icon;
-              return (
-                <button
-                  key={page.title}
-                  type="button"
-                  data-subpage-link={page.title}
-                  className="group/sub flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left hover:bg-fill-subtle active:bg-fill"
-                  onClick={(event) => {
-                    const button = event.currentTarget;
-                    origin.current = { button, scrollTop: button.closest("main")?.scrollTop ?? 0 };
-                    setSettingsSubpage(page.title);
-                  }}
-                >
-                  {Icon && (
-                    <span
-                      aria-hidden
-                      className="flex size-5 shrink-0 items-center justify-center text-fg-muted group-hover/sub:text-fg"
-                    >
-                      <Icon size={16} strokeWidth={1.75} />
-                    </span>
-                  )}
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-medium text-body text-fg">{page.title}</span>
-                    <span className="mt-0.5 block text-sub text-fg-muted leading-normal">
-                      {page.description}
-                    </span>
-                  </span>
-                  {page.badge}
-                  {page.summary !== undefined && page.summary !== null && page.summary !== "" && (
-                    <span className="max-w-[32%] shrink-0 truncate text-sub text-fg-muted">
-                      {page.summary}
-                    </span>
-                  )}
-                  <ChevronRight
-                    size={16}
-                    className="shrink-0 text-fg-muted group-hover/sub:text-fg motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-hover/sub:translate-x-0.5"
-                  />
-                </button>
-              );
-            })}
-          </Group>
-        )}
-      </div>
-      {pages
-        .filter((page) => visited.has(page.title))
-        .map((page) => (
-          <div
-            key={page.title}
-            data-settings-subpage={page.title}
-            hidden={active !== page.title}
-            className={cx(active === page.title && motion === "in" && "rc-subpage-in")}
-          >
-            <ResetRegion active={active === page.title}>{page.content}</ResetRegion>
-          </div>
+      <ResetRegion active>
+        {children}
+        {pages.map((page) => (
+          <section key={page.title} data-settings-subpage={page.title} className="scroll-mt-5">
+            {!page.headed && <SectionTitle title={page.title} />}
+            {page.content}
+          </section>
         ))}
+      </ResetRegion>
     </div>
   );
 }

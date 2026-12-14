@@ -2,7 +2,6 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { appPlatform } from "../lib/platform";
 import { ComputerUseGroup } from "./ComputerUseGroup";
 import { DesktopControlGroup } from "./DesktopControlGroup";
-import { useVoiceSettings } from "./Dictation";
 import { ProjectGenerators } from "./ProjectGenerators";
 import { ProjectMemory } from "./ProjectMemory";
 import { GeneralPage } from "./SettingsGeneral";
@@ -70,27 +69,21 @@ import {
   ChevronLeft,
   Gauge,
   Settings as Gear,
-  Globe,
   Info,
   Laptop,
   Layers,
   MessageSquare,
   Mic,
-  Monitor,
   RefreshCw,
   Search,
   ShieldCheck,
   Smartphone,
-  Sparkles,
-  Wrench,
   X,
 } from "./icons";
 import {
   Blocks,
   BookOpen,
-  Brain,
   ChartColumn,
-  Columns3,
   Keyboard,
   KeyRound,
   Network,
@@ -163,33 +156,31 @@ const NAV: { heading?: string; pages: Page[] }[] = [
       {
         id: "general",
         label: "General",
-        description:
-          "Manage your default project folder, thread recovery, notifications, and computer preferences.",
+        description: "Folders, recovery, notifications, and system.",
         icon: Gear,
       },
       {
         id: "chat",
         label: "Chat",
-        description:
-          "Configure chat layout, tool call visibility, Smart UI, link previews, and header actions.",
+        description: "Layout, tool calls, and composer.",
         icon: MessageSquare,
       },
       {
         id: "permissions",
         label: "Permissions",
-        description: "Control sandbox defaults, command approvals, and what agents can run on their own.",
+        description: "Default access and approvals.",
         icon: ShieldCheck,
       },
       {
         id: "appearance",
         label: "Appearance",
-        description: "Customize themes, light or dark mode, typography, transparency, and backgrounds.",
+        description: "Themes, text, and backgrounds.",
         icon: Palette,
       },
       {
         id: "keyboard",
         label: "Keyboard",
-        description: "View and rebind keyboard shortcuts for threads, navigation, and the composer.",
+        description: "Keyboard shortcuts.",
         icon: Keyboard,
       },
     ],
@@ -201,38 +192,37 @@ const NAV: { heading?: string; pages: Page[] }[] = [
       {
         id: "agents",
         label: "Harnesses",
-        description: "Manage accounts and choose defaults for new threads, text generation and memory.",
+        description: "Accounts, defaults, and memory.",
         icon: Layers,
       },
       {
         id: "orchestration",
         label: "Delegation",
-        description:
-          "Configure thread delegation, worker limits, workflow budgets, presets, and fallback rules.",
+        description: "Subagents, workflows, and presets.",
         icon: Network,
       },
       {
         id: "mcp",
         label: "MCP Servers",
-        description: "Connect and manage Model Context Protocol servers available to your threads.",
+        description: "Connected MCP tool servers.",
         icon: Blocks,
       },
       {
         id: "skills",
         label: "Skills",
-        description: "Browse, enable, and manage reusable instruction skills across your projects.",
+        description: "Reusable agent skills.",
         icon: BookOpen,
       },
       {
         id: "connections",
         label: "Connections",
-        description: "Manage GitHub sign-ins, saved model accounts, and connected third-party apps.",
+        description: "GitHub, model accounts, and apps.",
         icon: KeyRound,
       },
       {
         id: "voice",
         label: "Voice & computer use",
-        description: "Configure voice dictation, browser automation tools, and desktop control.",
+        description: "Dictation, browser, and desktop control.",
         icon: Mic,
       },
     ],
@@ -244,19 +234,19 @@ const NAV: { heading?: string; pages: Page[] }[] = [
       {
         id: "machines",
         label: "Machines",
-        description: "Pair computers, check connection status, and sync settings across your machines.",
+        description: "Paired machines and sync.",
         icon: Laptop,
       },
       {
         id: "remote",
         label: "Remote access",
-        description: "Pair phones and browsers to reach your threads and approvals from anywhere.",
+        description: "Phones and browsers.",
         icon: Smartphone,
       },
       {
         id: "outside",
         label: "Outside agents",
-        description: "Let external tools and editors connect to RustCode over ACP or MCP.",
+        description: "External ACP and MCP clients.",
         icon: Plug,
       },
     ],
@@ -267,25 +257,25 @@ const NAV: { heading?: string; pages: Page[] }[] = [
       {
         id: "usage",
         label: "Usage",
-        description: "Check remaining plan limits, reset times and projected usage.",
+        description: "Plan limits and reset times.",
         icon: Gauge,
       },
       {
         id: "statistics",
         label: "Statistics",
-        description: "Explore activity, token counts and reported costs over time.",
+        description: "Activity, tokens, and costs.",
         icon: ChartColumn,
       },
       {
         id: "diagnostics",
         label: "Diagnostics",
-        description: "Inspect server health, system checks, and thread logs for troubleshooting.",
+        description: "Server health and logs.",
         icon: Stethoscope,
       },
       {
         id: "about",
         label: "About",
-        description: "Check your RustCode version, manage updates, and review system setup.",
+        description: "Version, updates, and setup.",
         icon: Info,
       },
     ],
@@ -304,7 +294,6 @@ function ChatPage() {
   const chatWidth = useApp((s) => s.chatWidth);
   const showToolCalls = useApp((s) => s.showToolCalls);
   const showNewThreadPrompts = useApp((s) => s.showNewThreadPrompts);
-  const headerButtons = useApp((s) => s.headerButtons);
   const [linkPreviews, setLinkPreviewsState] = useState(linkPreviewsEnabled);
   const [nextPrompt, setNextPromptState] = useState(nextPromptEnabled);
   const richComposer = useSyncExternalStore(onRichComposerChange, richComposerEnabled, richComposerEnabled);
@@ -314,9 +303,6 @@ function ChatPage() {
       pages={[
         {
           title: "Thread header buttons",
-          description: "Choose which buttons appear in the thread header and reorder them.",
-          icon: Columns3,
-          summary: headerButtons.length === 0 ? "All hidden" : `${headerButtons.length} shown`,
           content: (
             <Group>
               <HeaderButtonsSetting />
@@ -333,7 +319,6 @@ function ChatPage() {
               ? () => setChatWidth(SETTINGS_DEFAULTS.chatWidth)
               : undefined
           }
-          subtitle="How wide the transcript and composer grow on a large window."
         >
           <Choice<ChatWidth>
             label="Chat width"
@@ -349,7 +334,7 @@ function ChatPage() {
         <Row
           title="Show tool calls"
           reset={showToolCalls ? undefined : () => setShowToolCalls(SETTINGS_DEFAULTS.showToolCalls)}
-          subtitle="Show the commands, reads and edits a turn makes. Approvals and errors always show."
+          subtitle="Approvals and errors always show."
         >
           <Switch label="Show tool calls" checked={showToolCalls} onChange={setShowToolCalls} />
         </Row>
@@ -360,7 +345,6 @@ function ChatPage() {
               ? undefined
               : () => setShowNewThreadPrompts(SETTINGS_DEFAULTS.showNewThreadPrompts)
           }
-          subtitle="Show clickable starter prompts under the composer on empty new threads."
         >
           <Switch
             label="New-thread prompt suggestions"
@@ -373,7 +357,7 @@ function ChatPage() {
         <Row
           title="Smart UI"
           reset={smartUi ? undefined : () => setSmartUi(SETTINGS_DEFAULTS.smartUi)}
-          subtitle="Let replies include a small interactive view, sandboxed in the chat with no network."
+          subtitle="Sandboxed interactive views in replies."
         >
           <Switch label="Smart UI" checked={smartUi} onChange={setSmartUi} />
         </Row>
@@ -388,7 +372,7 @@ function ChatPage() {
                   setLinkPreviewsState(LINK_PREVIEWS_DEFAULT);
                 }
           }
-          subtitle="Show links as chips with the page's title and icon, fetched without cookies."
+          subtitle="Show link titles and icons without cookies."
         >
           <Switch
             label="Link previews"
@@ -404,7 +388,7 @@ function ChatPage() {
           reset={
             richComposer === RICH_COMPOSER_DEFAULT ? undefined : () => setRichComposer(RICH_COMPOSER_DEFAULT)
           }
-          subtitle="The composer shows headings, lists, bold text and code formatted. Messages are sent as Markdown."
+          subtitle="Live Markdown in the composer."
         >
           <Switch label="Format messages as you type" checked={richComposer} onChange={setRichComposer} />
         </Row>
@@ -418,7 +402,7 @@ function ChatPage() {
                   setNextPromptState(NEXT_PROMPT_DEFAULT);
                 }
           }
-          subtitle="The empty composer suggests a next step. Tab edits it, Esc dismisses it, and it never sends."
+          subtitle="Tab accepts, Esc dismisses."
         >
           <Switch
             label="Suggested next prompt"
@@ -494,24 +478,21 @@ function AgentsPage() {
             ? [
                 {
                   title: "Text generation",
-                  description: "Models for thread titles, summaries and commit drafts.",
-                  icon: Sparkles,
+                  headed: true,
                   content: <TextGeneration />,
                 },
                 ...(chosenProject
                   ? [
                       {
                         title: "Project generators",
-                        description: `Text generators configured for ${chosenProject.name}.`,
-                        icon: Wrench,
+                        headed: true,
                         content: <ProjectGenerators project={chosenProject} />,
                       },
                     ]
                   : []),
                 {
                   title: "Memory",
-                  description: "Saved conventions and facts across your projects.",
-                  icon: Brain,
+                  headed: true,
                   content: <ProjectMemory project={chosenProject} />,
                 },
               ]
@@ -618,7 +599,6 @@ function AgentsPage() {
 /** Dictation in the composer and the browser tools: both kept by this machine, each behind a switch. */
 function VoicePage() {
   const { scope, machines } = useScope();
-  const voice = useVoiceSettings();
   const remote =
     scope.mode === "machine"
       ? machines.find((machine) => machine.host === scope.host && !machine.local)
@@ -630,7 +610,7 @@ function VoicePage() {
         <Group title="Voice and computer use">
           <Row
             title={`Set these on ${remote.name} itself`}
-            subtitle="Dictation, browser tools and desktop control are kept by each machine."
+            subtitle="Dictation, browser tools and desktop control are per-machine."
           />
         </Group>
       ) : (
@@ -639,21 +619,17 @@ function VoicePage() {
           pages={[
             {
               title: "Dictation",
-              description: "Use your voice in the composer.",
-              icon: Mic,
-              summary: voice.generator ? "On" : "Off",
+              headed: true,
               content: <VoiceGroup />,
             },
             {
               title: "Browser tools",
-              description: "Give agents access to browser tools.",
-              icon: Globe,
+              headed: true,
               content: <ComputerUseGroup />,
             },
             {
               title: "Desktop control",
-              description: "Manage access to the mouse, keyboard and screen.",
-              icon: Monitor,
+              headed: true,
               content: <DesktopControlGroup />,
             },
           ]}

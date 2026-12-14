@@ -69,7 +69,7 @@ import { AddMachineDialog } from "./AddMachineDialog";
 import { peerInbound } from "./connectionDirection";
 import { ForwardTakeover } from "./ForwardTakeover";
 import { HubGroup } from "./HubGroup";
-import { ChevronRight, Plus, RefreshCw, Server } from "./icons";
+import { ChevronRight, Plus } from "./icons";
 import { Activity } from "./iconsExtra";
 import { DeviceGlyphIcon } from "./MachineGlyph";
 import { MachineStatsPopover } from "./MachineStatsCard";
@@ -165,8 +165,7 @@ export function MachinesPage() {
             ? [
                 {
                   title: "Sync & thread copies",
-                  description: "Share settings across machines and keep offline copies of remote threads.",
-                  icon: RefreshCw,
+                  headed: true,
                   content: (
                     <>
                       <SameSettingsGroup />
@@ -178,8 +177,7 @@ export function MachinesPage() {
             : []),
           {
             title: "Hub",
-            description: "Optional relay hub for machines that cannot reach each other directly.",
-            icon: Server,
+            headed: true,
             content: <HubGroup />,
           },
         ]}
