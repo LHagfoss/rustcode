@@ -130,11 +130,11 @@ one of the steps above, so a theme's radius still scales it:
 A nested inset takes the outer radius minus the inset, and a hover fill keeps
 its container's radius, so no crescent shows between them.
 
-The window is the one outer corner that is not ours: macOS and Windows 11 round
-it themselves, and the main pane and the side panel sit 4px inside that edge on
-every side, so the thinner frame leaves room for more rounding (`16px` on macOS,
-`10px` on Windows via `--rc-pane-corner`, which no theme `radius` scales).
-Linux's window is square and keeps `rounded-xl`.
+The main pane and docked side panel sit 4px inside the window. To keep the
+frame even through the corners, `--rc-pane-corner` subtracts that inset from
+the estimated window radius (16px on macOS, 8px on Windows 11). The resulting
+12px and 4px corners are independent of theme rounding. Linux keeps the
+theme's `rounded-xl` step.
 
 A theme's `radius` (`sharp`, `default`, `round`) scales the steps
 (`sharp`: 2/3/4/6/8/10/12, `round`: 8/12/14/18/24/30/36); components only ever
