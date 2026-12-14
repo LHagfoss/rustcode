@@ -2240,32 +2240,34 @@ fn harness_instructions_teach_smart_ui_from_the_setting() {
     let on = instructions(SmartUi::On);
     for part in [
         "```rustcode-ui v1",
-        "self-contained HTML visuals",
+        "`smart_ui_check` when available, fix issues, then call `html_render` once",
+        "renderer is unavailable or a fence was requested",
+    ] {
+        assert!(on.contains(part), "{part}");
+    }
+    let renderer = super::misc::HTML_RENDER.description;
+    for part in [
         "sorted horizontal bars from zero",
         "without hover",
         "Stack columns",
         "Keep blockers visible",
         "into <details>",
-        "muted metadata",
         "512 KB",
         "Preview mockups at 360px and 728px",
         "working controls",
-        "A report to another thread stays plain Markdown",
         "<!doctype html>",
         "rustcode-lib:chart.js",
-        "--background",
         "--foreground",
         "--card",
         "--border",
         "--chart-1",
-        "--radius",
         "data-rc-send",
         "data-rc-live",
         "no background color",
         "never use `vh`",
-        "`html_render` tool",
     ] {
-        assert!(on.contains(part), "{part}");
+        assert!(renderer.contains(part), "{part}");
+        assert!(!on.contains(part), "{part}");
     }
     assert!(!on.contains("4+ items"));
     assert!(!on.contains("rustcode-viz"));
@@ -2382,6 +2384,7 @@ fn smart_ui_on_teaches_views_and_not_rustcode_viz() {
         "Show requested visuals and chart trends or quantitative comparisons.",
         "Use Markdown for routine status, plans, lists, code and diffs.",
         "A report to another thread stays plain Markdown.",
+        "deliver a linked file in the requested format",
     ] {
         assert!(SMART_UI_PROMPT_HINT.contains(rule), "{rule}");
         assert!(SMART_UI_HARNESS_HINT.contains(rule), "{rule}");

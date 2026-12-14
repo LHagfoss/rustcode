@@ -308,7 +308,7 @@ fn smart_ui_preview_unavailable(_args: &Value) -> Result<String, String> {
 /// Shows a page inline in the thread. Offered and answered like [`SMART_UI_CHECK`].
 pub const HTML_RENDER: Tool = Tool {
     name: crate::smart_ui::RENDER_TOOL_NAME,
-    description: "Show the user a finished HTML page (chart, diagram, dashboard, table, mockup, interactive widget) inline in this thread, above your final reply. Use for requested visuals, trends and quantitative comparisons. Keep routine updates in Markdown. For UI variants, show working alternatives using the same realistic data. Check narrow and wide screenshots when available. Use inline <style> and <script> or public https: CDNs. The frame is the reply's width (about 728px, 360px on narrow windows) on the thread background and grows to fit, so use fluid widths, px chart heights and never vh units, and leave html and body without a background, outer card or side padding. Color with the theme's CSS variables (--foreground, --card, --border, --primary, --chart-1...). Do not announce or repeat the page in the reply.",
+    description: "Show a finished visual above the reply. Check with smart_ui_check first. Use a full HTML document (<!doctype html>, <title>, 512 KB), inline CSS/JS, HTTPS CDNs or rustcode-lib:chart.js. Fit the thread width (360–728px) and content height. Stack columns before shrinking text. Use fixed px chart heights, never use `vh`. Leave html, body and wrapper with no background color, outer card or side padding. Inherit type and use theme variables (--foreground, --muted-foreground, --card, --border, --primary, --chart-1 to --chart-6). Plot trends as lines and rankings as sorted horizontal bars from zero. Show units without hover. Keep blockers visible and fold logs into <details>. Preview mockups at 360px and 728px when screenshots are available. Give variants working controls, identical realistic data and a full-width switcher. data-rc-send sends a follow-up on click. data-rc-live runs live SQL. Put sources last in details.rc-sources.",
     arguments: r##"{"title": "Build times", "html": "<!doctype html><html>…</html>"}"##,
     handler: smart_ui_check_unavailable,
     requires_confirmation: false,
@@ -322,7 +322,7 @@ pub const HTML_RENDER: Tool = Tool {
 /// (`orchestration/mcp_server.rs`); a RustCode thread uses its preview instead.
 pub const SMART_UI_CHECK: Tool = Tool {
     name: crate::smart_ui::CHECK_TOOL_NAME,
-    description: "Check a ```rustcode-ui v1 block before you write it: its size, about how many elements it builds, a missing title, an unclosed script or style tag, a rustcode-lib the app does not bundle, and what the page cannot do (network, storage, vh heights, system colours on a canvas), each with its line. It does not run the page, so it reports no script errors, no fitted height and no screenshot.",
+    description: "Validate the HTML before html_render or a rustcode-ui fence. Pass the document without fences. Checks include its size, about how many elements it builds, a missing title, an unclosed script or style tag, a rustcode-lib the app does not bundle, and what the page cannot do (network, storage, vh heights, system colours on a canvas), each with its line. It does not run the page, so it reports no script errors, no fitted height and no screenshot.",
     arguments: r##"{"html": "<title>…</title><script src=\"rustcode-lib:chart.js\"></script>…"}"##,
     handler: smart_ui_check_unavailable,
     requires_confirmation: false,
