@@ -63,7 +63,7 @@ import { CopyButton } from "./CopyButton";
 import { Fold } from "./Fold";
 import { HarnessCards } from "./HarnessCards";
 import { HarnessIcon } from "./HarnessIcon";
-import { Check, ChevronDown, Minus, Plus, RefreshCw, UserRound } from "./icons";
+import { Check, ChevronRight, Minus, Plus, RefreshCw } from "./icons";
 import { cx, noTextHelpers, Spinner, Switch, Tooltip } from "./primitives";
 import { Action, Chip, Choice, ErrorDetails, PathText, Select, type SelectOption } from "./settingsKit";
 
@@ -499,23 +499,25 @@ function HarnessCard({ harness, hide }: { harness: Harness; hide: ReactNode }) {
     .filter(Boolean)
     .join(" · ");
   return (
-    <article
-      aria-label={harness.name}
-      className={cx("flex min-w-0 flex-col rounded-xl bg-surface p-4", (open || custom) && "col-span-full")}
-    >
-      <div className="flex flex-wrap items-center gap-2">
+    <article aria-label={harness.name} className="min-w-0">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 has-[button[aria-expanded]:hover]:bg-fill-subtle has-[button[aria-expanded]:focus-visible]:bg-fill-subtle">
         <button
           type="button"
           aria-description={statusLine}
           aria-expanded={open}
           aria-label={`${open ? "Hide" : "Show"} ${harness.name} settings`}
           onClick={() => setOpen(!open)}
-          className="flex min-w-0 flex-auto basis-40 items-start gap-3 rounded-md text-left hover:bg-fill-subtle"
+          className="-ml-4 flex min-w-0 flex-1 basis-40 items-center gap-3 py-3 pl-4 text-left"
         >
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-fill">
-            <HarnessIcon id={harness.id} name={harness.name} size={24} />
+          <ChevronRight
+            size={14}
+            aria-hidden
+            className={cx("shrink-0 text-fg-muted motion-safe:transition-transform", open && "rotate-90")}
+          />
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-fill">
+            <HarnessIcon id={harness.id} name={harness.name} size={18} />
           </span>
-          <span className="flex min-w-0 flex-col gap-1">
+          <span className="flex min-w-0 flex-col gap-0.5">
             <span className="flex flex-wrap items-center gap-1.5 font-semibold text-body [overflow-wrap:anywhere]">
               <span>{harness.name}</span>
               {accounts.length > 0 && (
@@ -525,13 +527,11 @@ function HarnessCard({ harness, hide }: { harness: Harness; hide: ReactNode }) {
                     anyNeedsLogin ? "bg-warning/15 text-warning" : "bg-fill text-fg-muted",
                   )}
                 >
-                  <UserRound size={12} />
                   {anyNeedsLogin
                     ? `${signedInCount}/${accounts.length} signed in`
                     : `${accounts.length} ${accounts.length === 1 ? "login" : "logins"}`}
                 </span>
               )}
-              <ChevronDown size={14} className={cx("shrink-0 text-fg-muted", open && "rotate-180")} />
             </span>
             <span className="flex items-baseline gap-1.5 text-caption text-fg-muted [overflow-wrap:anywhere]">
               <StatusDot tone={status.tone} />
@@ -539,7 +539,7 @@ function HarnessCard({ harness, hide }: { harness: Harness; hide: ReactNode }) {
             </span>
           </span>
         </button>
-        <div className="flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-2 py-2">
           {signIn && <SignIn harness={harness} />}
           <Tooltip
             label={
@@ -565,29 +565,29 @@ function HarnessCard({ harness, hide }: { harness: Harness; hide: ReactNode }) {
           </Tooltip>
         </div>
       </div>
-      {open && !harness.installed && harness.install_hint && (
-        <div className={"mt-3 flex flex-wrap items-center gap-2"}>
-          <span className="shrink-0 text-caption text-fg-muted">Install</span>
-          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md bg-fill-subtle py-1 pr-1 pl-2">
-            <code
-              className="selectable min-w-0 flex-1 break-all font-mono text-callout"
-              title={harness.install_hint}
-            >
-              {harness.install_hint}
-            </code>
-            <CopyButton text={harness.install_hint} label="Copy install command" iconOnly />
-          </div>
-        </div>
-      )}
       {(result ? result.state === "error" : harness.error) && !checking && (
         <ErrorDetails
-          className={"mt-3 text-warning"}
+          className="px-4 pb-3 text-warning"
           summary={`${harness.name} could not be checked.`}
           detail={result ? result.text : harness.error}
         />
       )}
       <Fold open={open}>
-        <div className="rule-t mt-3 flex min-w-0 flex-col gap-3 pt-3">
+        <div className="rule-t flex min-w-0 flex-col gap-3 px-4 py-3">
+          {!harness.installed && harness.install_hint && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="shrink-0 text-caption text-fg-muted">Install</span>
+              <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md bg-fill-subtle py-1 pr-1 pl-2">
+                <code
+                  className="selectable min-w-0 flex-1 break-all font-mono text-callout"
+                  title={harness.install_hint}
+                >
+                  {harness.install_hint}
+                </code>
+                <CopyButton text={harness.install_hint} label="Copy install command" iconOnly />
+              </div>
+            </div>
+          )}
           {editing && (
             <HarnessAdvanced
               key={JSON.stringify([harness.command, harness.env_names])}
@@ -646,11 +646,15 @@ function HarnessCard({ harness, hide }: { harness: Harness; hide: ReactNode }) {
               onClick={() => setShowDetails(!showDetails)}
               className="ms-auto inline-flex items-center gap-1 rounded-full px-2 py-1 text-caption text-fg-muted hover:bg-fill hover:text-fg"
             >
+              <ChevronRight
+                size={14}
+                aria-hidden
+                className={cx("shrink-0 motion-safe:transition-transform", showDetails && "rotate-90")}
+              />
               <span>Details</span>
-              <ChevronDown size={12} className={cx(showDetails && "rotate-180")} />
             </button>
           </div>
-          {showDetails && (
+          <Fold open={showDetails}>
             <section className="flex flex-col gap-2 rounded-lg bg-fill-subtle p-3">
               {!local && harness.command.length > 0 && (
                 <div className="flex items-center gap-2 text-caption">
@@ -695,7 +699,7 @@ function HarnessCard({ harness, hide }: { harness: Harness; hide: ReactNode }) {
                 </p>
               )}
             </section>
-          )}
+          </Fold>
         </div>
       </Fold>
     </article>
@@ -721,7 +725,7 @@ export function HarnessList({ snapshot, query = "" }: { snapshot: HarnessSnapsho
               <HarnessCard key={h.id} harness={h} hide={hide(h)} />
             ))}
             {custom.length > 0 && (
-              <div className="col-span-full flex flex-wrap items-baseline gap-x-2 pt-2">
+              <div className="flex flex-wrap items-baseline gap-x-2 bg-fill-subtle px-4 py-2">
                 <span className="font-medium text-caption text-fg-muted">Added by you</span>
                 <span className="text-caption text-fg-muted">
                   Local ACP commands, also <code className="font-mono">[[harnesses]]</code> in config.toml

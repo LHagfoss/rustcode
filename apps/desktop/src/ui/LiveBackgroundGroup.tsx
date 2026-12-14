@@ -19,7 +19,7 @@ import { useBanner } from "../lib/banner";
 import { newThreadChoice, useApp } from "../state/store";
 import { LiveBackdrop as Field } from "./LiveBackdrop";
 import { cx } from "./primitives";
-import { Action, Choice, Group, Row, Slider } from "./settingsKit";
+import { Action, Choice, Group, Row, SettingsSummary, Slider } from "./settingsKit";
 
 const PATTERNS: { value: LivePattern; label: string }[] = [
   { value: "streaks", label: "Streaks" },
@@ -110,10 +110,10 @@ export function LiveBackgroundGroup() {
         <>
           <Swatches cfg={cfg} harness={harness} />
           <details>
-            <summary className="cursor-pointer px-4 py-3 text-body text-fg hover:bg-fill">
+            <SettingsSummary className="px-4 py-3 text-body text-fg hover:bg-fill">
               Customize pattern and motion
-            </summary>
-            <div className="rule-rows">
+            </SettingsSummary>
+            <div className="rc-expand rule-rows">
               <Row title="Pattern" reset={reset("pattern")}>
                 <Choice
                   label="Live background pattern"

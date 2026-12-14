@@ -154,7 +154,12 @@ function ProjectAccessGroup() {
     return [...new Set(paths)].filter(Boolean);
   }, [sessions, overrides]);
   const options = [
-    { value: FOLLOW, label: `Use default (${modeLabel(fallback)})` },
+    {
+      value: FOLLOW,
+      label: "Use default",
+      detail: modeLabel(fallback),
+      triggerLabel: `Default · ${modeLabel(fallback)}`,
+    },
     ...PERMISSION_MODES.map((mode) => ({ value: mode.id, label: mode.label })),
   ];
   return (

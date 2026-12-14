@@ -522,9 +522,7 @@ function AgentsPage() {
                     { value: "add", label: "Add harness" },
                   ]}
                 />
-              ) : (
-                "Harnesses"
-              )
+              ) : undefined
             }
             action={
               thisMachine && !adding && (snapshot.harnesses.length > 4 || harnessQuery) ? (

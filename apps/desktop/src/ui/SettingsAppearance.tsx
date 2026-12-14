@@ -34,7 +34,7 @@ import { LiveBackgroundGroup } from "./LiveBackgroundGroup";
 import { cx, noTextHelpers, Switch } from "./primitives";
 import { SettingsSubpages } from "./SettingsSubpages";
 import { SidebarDensitySetting, SidebarToolbarSetting } from "./SidebarDensitySetting";
-import { Action, Choice, fieldClass, Group, Row, SectionTitle, Slider } from "./settingsKit";
+import { Action, Choice, fieldClass, Group, Row, Slider } from "./settingsKit";
 
 /** A small picture of the app in a theme's own colours: sidebar, rows, a reply and the composer. */
 function ThemePreview({ theme }: { theme: Theme }) {
@@ -449,30 +449,19 @@ function WebLayoutSetting() {
 
 /** The live tokens, for theme authors: what each variable resolves to now. */
 function TokenList() {
-  const [open, setOpen] = useState(false);
   return (
-    <section className="mb-6">
-      <SectionTitle
-        title="Tokens"
-        action={
-          <Action size="sm" onClick={() => setOpen(!open)} aria-expanded={open}>
-            {open ? "Hide" : "Show"}
-          </Action>
-        }
-      />
-      {open && (
-        <div className="rc-expand grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-2 rounded-xl bg-surface p-3">
-          {TOKENS.map((t) => (
-            <div key={t} className="flex items-center gap-2 rounded-lg bg-surface-2 px-2 py-1.5">
-              <span
-                className="size-4 shrink-0 rounded-xs ring-1 ring-inset ring-fg/10"
-                style={{ background: `var(${cssName(t)})` }}
-              />
-              <span className="truncate font-mono text-caption text-fg-muted">{t}</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </section>
+    <Group title="Tokens" collapsible>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-2 p-3">
+        {TOKENS.map((t) => (
+          <div key={t} className="flex items-center gap-2 rounded-lg bg-surface-2 px-2 py-1.5">
+            <span
+              className="size-4 shrink-0 rounded-xs ring-1 ring-inset ring-fg/10"
+              style={{ background: `var(${cssName(t)})` }}
+            />
+            <span className="truncate font-mono text-caption text-fg-muted">{t}</span>
+          </div>
+        ))}
+      </div>
+    </Group>
   );
 }

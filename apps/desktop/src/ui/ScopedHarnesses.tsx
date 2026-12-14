@@ -82,7 +82,7 @@ export function ScopedHarnessList({ targets, writes }: { targets: ScopeMachine[]
                 if (result.failures.length) toast(failureSummary(result), "error");
               };
               return (
-                <div key={harness.id} className="flex min-w-0 items-center gap-3 rounded-xl bg-surface p-4">
+                <div key={harness.id} className="flex min-w-0 items-center gap-3 px-4 py-3">
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-fill">
                     <HarnessIcon id={harness.id} name={harness.name} size={16} />
                   </span>
