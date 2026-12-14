@@ -707,22 +707,29 @@ export function Transcript({
     return set;
   }, [rows, foldedEnds, turnReply, footerLines, changeLines]);
 
+  const rowMeasurements = useMemo(
+    () => ({
+      estimateSize: (i: number) => {
+        const row = rows[i];
+        // A footer nothing renders never mounts, so no measurement follows to correct an estimate,
+        // and one measured while it still drew something must not keep that height.
+        const hidden = row?.item?.kind === "turnEnd" && footerless.has(row.item.id);
+        if (hidden) return 0;
+        const known = rowSizes.get(row?.key ?? "");
+        if (known !== undefined) return known;
+        // A measured row keeps the gap it was drawn with, so an estimate must carry its own or every
+        // row would come up short by one and be corrected a frame later.
+        return rowGap(rows, i) + estimatedRowHeight(row, false);
+      },
+      getItemKey: (i: number) => rows[i]?.key ?? i,
+    }),
+    [rows, footerless],
+  );
+
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: (i) => {
-      const row = rows[i];
-      // A footer nothing renders never mounts, so no measurement follows to correct an estimate,
-      // and one measured while it still drew something must not keep that height.
-      const hidden = row?.item?.kind === "turnEnd" && footerless.has(row.item.id);
-      if (hidden) return 0;
-      const known = rowSizes.get(row?.key ?? "");
-      if (known !== undefined) return known;
-      // A measured row keeps the gap it was drawn with, so an estimate must carry its own or every
-      // row would come up short by one and be corrected a frame later.
-      return rowGap(rows, i) + estimatedRowHeight(row, false);
-    },
-    getItemKey: (i) => rows[i]?.key ?? i,
+    ...rowMeasurements,
     // Read lazily, after `attachScroll` put the view at the end (scroll events come later).
     initialOffset: () => scrollRef.current?.scrollTop ?? 0,
     measureElement: (element, entry, instance) => {
