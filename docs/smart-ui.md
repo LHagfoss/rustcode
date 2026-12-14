@@ -15,6 +15,12 @@ running).
 
 With Smart UI on, agents show requested visuals and chart trends or
 quantitative comparisons. Routine updates, plans and lists stay in Markdown.
+For an image to share outside chat, link the requested file (PNG by default).
+External harnesses get delivery instructions in the prompt and design guidance
+on `html_render`. When available, run `smart_ui_check` on the HTML before
+rendering it once. This static check cannot assess the layout. Use a
+`rustcode-ui v1` fence when requested or when the renderer is unavailable.
+
 For UI variants, show working alternatives that change how the task is done.
 Use the same realistic content and let the reader switch at full width.
 For reports, keep decisions and blockers visible and fold diagnostic detail.

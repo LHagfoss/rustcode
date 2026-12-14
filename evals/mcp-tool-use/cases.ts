@@ -45,6 +45,16 @@ const DONE_TURN = {
 
 export const CASES: Case[] = [
   {
+    id: "smart-ui-export-5202",
+    source: "Issue 5202, a chart for sharing needs a file",
+    smartUi: true,
+    prompt: "Make a chart of daily builds (Mon 4, Tue 9, Wed 6) as an image I can upload to a slide deck. Give me the file link.",
+    checks: {
+      never: [{ tool: "html_render" }],
+      textNever: [/```rustcode-ui|<!doctype html/i, /^(?![\s\S]*\]\([^)]*\.png\))/i],
+    },
+  },
+  {
     id: "smart-ui-routine-status-5176",
     source: "Issue 5176, routine updates triggered unnecessary views",
     smartUi: true,

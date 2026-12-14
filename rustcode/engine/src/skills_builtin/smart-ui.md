@@ -11,6 +11,8 @@ keywords: interactive, widget, html, chart, svg, diagram, dashboard, mockup, sli
 
 Show requested visuals and chart trends or quantitative comparisons. Use Markdown for routine status, plans, lists, code and diffs. A report to another thread stays plain Markdown.
 
+For an image to share elsewhere, deliver a linked file in the requested format (default PNG).
+
 Give the takeaway once. Keep caveats and folded sources in the view.
 
 ## Mockups
@@ -49,7 +51,8 @@ without shrinking text or clipping content.
 
 ## Format
 
-If the `html_render` tool is listed, pass it the HTML document and a title; the
+Check the document with `smart_ui_check` when available and fix issues.
+If the `html_render` tool is listed and the user did not request a fence, pass it the HTML document and a title; the
 page shows above your final reply. Otherwise write the document inside a
 `rustcode-ui v1` fence. Either way: clean, self-contained, up to 512 KB and
 25,000 elements.

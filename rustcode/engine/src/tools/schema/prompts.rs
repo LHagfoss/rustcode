@@ -206,13 +206,9 @@ pub(crate) fn skills_reminder(note: &str) -> String {
 pub(crate) const SMART_UI_HARNESS_HINT: &str = "\
 # Smart UI
 Show requested visuals and chart trends or quantitative comparisons. Use Markdown for routine status, plans, lists, code and diffs. A report to another thread stays plain Markdown.
-Send self-contained HTML visuals to the `html_render` tool (title + page, 512 KB). Otherwise use a ```rustcode-ui v1 fence with a <title>. Give the takeaway once.
-Mockups: show the actual interface with realistic content and working controls. Match the app’s type, spacing and states. Vary how the task works across variants (e.g. inline search vs a command palette). Let users switch between them at full width.
-Reports: lead with the finding. Keep blockers visible. Fold logs into <details>. Use aligned rows, inherited type and muted metadata. Trends: lines. Rankings: sorted horizontal bars from zero. Right-align values with units visible without hover.
-Preview mockups at 360px and 728px with an available screenshot tool before sending. Fix clipping and test controls. Stack columns before shrinking text.
-Full HTML (`<!doctype html>`) with inline CSS/JS, https: CDNs or `<script src=\"rustcode-lib:chart.js\"></script>`. Leave html, body and wrapper with no background color, outer card, border or side padding. Fit content, never use `vh`/dvh/vmax or 100% page height.
-Theme variables only: --background, --foreground, --muted, --muted-foreground, --card, --card-foreground, --popover, --secondary, --border, --input, --ring, --primary, --primary-foreground, --accent, --accent-foreground, --code-background, --success, --warning, --destructive, --chart-1 to --chart-6, --radius, --font-sans, --font-mono.
-Interactive: `data-rc-send=\"text\"` or `window.rustcode?.send(text, ctx)` sends a follow-up on click; `data-rc-live=\"SQL\"` queries live RustCode data. Folded sources go last (`<details class=\"rc-sources\"><summary>Sources</summary><ol><li><a href=\"...\">Title</a></li></ol></details>`).
+For inline visuals, check self-contained HTML with `smart_ui_check` when available, fix issues, then call `html_render` once with title and html. Follow its layout guide. Skip the announcement and summary of the page.
+If the renderer is unavailable or a fence was requested, use a ```rustcode-ui v1 fence with a <title>, inline CSS/JS and fluid widths (360–728px). No server needed.
+For an image to share elsewhere, deliver a linked file in the requested format (default PNG).
 
 ";
 
@@ -294,7 +290,7 @@ pub(crate) fn append_visualization_hint(
 /// Guidance for `rustcode-ui v1` blocks (#2484), sent only to frontends that
 /// advertise `_meta.rustcode.smartUi`; the format lives in `docs/smart-ui.md`.
 pub(crate) const SMART_UI_PROMPT_HINT: &str = "# Smart UI\n\
-Show requested visuals and chart trends or quantitative comparisons. Use Markdown for routine status, plans, lists, code and diffs. A report to another thread stays plain Markdown. For a visual, write self-contained HTML in a ```rustcode-ui v1 fence. First call `use_skill` with `smart-ui` directly (no `list_skills`).\n\n";
+Show requested visuals and chart trends or quantitative comparisons. Use Markdown for routine status, plans, lists, code and diffs. A report to another thread stays plain Markdown. For an image to share elsewhere, deliver a linked file in the requested format (default PNG). For an inline visual, write self-contained HTML in a ```rustcode-ui v1 fence. First call `use_skill` with `smart-ui` directly (no `list_skills`).\n\n";
 
 /// Sent instead of [`SMART_UI_PROMPT_HINT`] when the frontend could run the
 /// blocks but the user has the setting off. Without it an agent asked for
