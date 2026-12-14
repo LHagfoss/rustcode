@@ -57,7 +57,10 @@ test("keeps an open thread's composer to its card and its details in Thread info
   await expect(main.getByRole("heading", { name: "Give the settings panel a search field" })).toBeVisible();
   await expect(main.locator(".rc-composer-footer")).toHaveCount(0);
 
+  const handle = page.locator("[data-floating-thread-info-handle]");
   const info = page.getByRole("complementary", { name: "Thread info" });
+  await handle.hover();
+  await expect(info).toBeVisible();
   await info.getByRole("button", { name: /^Permissions/ }).click();
   await expect(page.getByRole("menuitemradio", { name: /^Ask/ })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -69,6 +72,8 @@ test("keeps an open thread's composer to its card and its details in Thread info
   const docked = page.getByRole("complementary", { name: "Side panel" });
   await expect(docked).toBeVisible();
   await docked.getByRole("button", { name: "Float compact card" }).click();
+  await expect(handle).toBeVisible();
+  await handle.hover();
   await expect(info).toBeVisible();
 });
 
