@@ -1,7 +1,7 @@
 //! `rc pr`: pull request listing, linking, status, and merge-when-green from a
 //! thread's shell through [`rustcode::cli_bridge::Bridge`].
 
-use rustcode::cli_bridge::Bridge;
+use crate::agent_command::{bridge, call_and_print, insert_opt};
 use serde_json::{Map, Value, json};
 
 #[derive(clap::Subcommand, Debug)]
@@ -66,30 +66,11 @@ pub enum PrCommands {
 
 /// Dispatch one `rc pr` subcommand through the current thread's bridge.
 pub async fn run(command: &PrCommands) -> i32 {
-    let bridge = match Bridge::from_env() {
-        Ok(bridge) => bridge,
-        Err(error) => {
-            eprintln!("{error}");
-            return 1;
-        }
+    let Ok(bridge) = bridge() else {
+        return 1;
     };
     let (tool, args, json_output) = build_call(command);
-    let answer = bridge.call(tool, args).await;
-    if json_output {
-        println!(
-            "{}",
-            json!({ "success": answer.success, "content": answer.content })
-        );
-    } else if answer.success {
-        println!("{}", answer.content);
-    } else {
-        eprintln!(
-            "{}{}",
-            answer.content,
-            crate::agent_command::sandbox_hint(&answer.content)
-        );
-    }
-    i32::from(!answer.success)
+    call_and_print(&bridge, tool, args, json_output).await
 }
 
 fn build_call(command: &PrCommands) -> (&'static str, Value, bool) {
@@ -100,38 +81,29 @@ fn build_call(command: &PrCommands) -> (&'static str, Value, bool) {
             json: json_output,
         } => {
             let mut map = Map::new();
-            if let Some(state) = state {
-                map.insert("state".to_owned(), Value::String(state.clone()));
-            }
-            if let Some(machine) = machine {
-                map.insert("machine".to_owned(), Value::String(machine.clone()));
-            }
+            insert_opt(&mut map, "state", state);
+            insert_opt(&mut map, "machine", machine);
             ("list_pull_requests", Value::Object(map), *json_output)
         }
         PrCommands::Link {
             number,
             repo,
             json: json_output,
-        } => {
-            let mut map = Map::new();
-            map.insert("action".to_owned(), Value::String("link".to_owned()));
-            map.insert("number".to_owned(), json!(number));
-            if let Some(repo) = repo {
-                map.insert("repo".to_owned(), Value::String(repo.clone()));
-            }
-            ("manage_pull_links", Value::Object(map), *json_output)
         }
-        PrCommands::Unlink {
+        | PrCommands::Unlink {
             number,
             repo,
             json: json_output,
         } => {
+            let action = if matches!(command, PrCommands::Link { .. }) {
+                "link"
+            } else {
+                "unlink"
+            };
             let mut map = Map::new();
-            map.insert("action".to_owned(), Value::String("unlink".to_owned()));
+            map.insert("action".to_owned(), Value::String(action.to_owned()));
             map.insert("number".to_owned(), json!(number));
-            if let Some(repo) = repo {
-                map.insert("repo".to_owned(), Value::String(repo.clone()));
-            }
+            insert_opt(&mut map, "repo", repo);
             ("manage_pull_links", Value::Object(map), *json_output)
         }
         PrCommands::Status { json: json_output } => (
@@ -149,9 +121,7 @@ fn build_call(command: &PrCommands) -> (&'static str, Value, bool) {
             if let Some(number) = number {
                 map.insert("number".to_owned(), json!(number));
             }
-            if let Some(thread_id) = thread {
-                map.insert("thread_id".to_owned(), Value::String(thread_id.clone()));
-            }
+            insert_opt(&mut map, "thread_id", thread);
             if let Some(secs) = timeout {
                 let ms = secs.saturating_mul(1000).clamp(1_000, 1_500_000);
                 map.insert("timeout_ms".to_owned(), json!(ms));
