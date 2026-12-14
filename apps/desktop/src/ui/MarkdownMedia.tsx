@@ -334,7 +334,7 @@ function token(css: CSSStyleDeclaration, name: string): string {
 }
 
 /** Mermaid's colours from the theme on :root, so a diagram matches the app in either mode. */
-function themeMermaid(mermaid: Mermaid, key: string) {
+function themeMermaid(mermaid: Pick<Mermaid, "initialize">, key: string) {
   if (themed === key) return;
   themed = key;
   const css = getComputedStyle(document.documentElement);
@@ -342,6 +342,7 @@ function themeMermaid(mermaid: Mermaid, key: string) {
   mermaid.initialize({
     startOnLoad: false,
     securityLevel: "strict",
+    suppressErrorRendering: true,
     theme: "base",
     fontFamily: getComputedStyle(document.body).fontFamily,
     themeVariables: {
@@ -367,6 +368,23 @@ function themeMermaid(mermaid: Mermaid, key: string) {
   });
 }
 
+/** Render one diagram and drop any temporary DOM container Mermaid leaves behind on error. */
+export async function renderWithMermaid(
+  mermaid: Pick<Mermaid, "initialize" | "render">,
+  code: string,
+  key: string,
+): Promise<string> {
+  themeMermaid(mermaid, key);
+  const id = `rc-mermaid-${++renders}`;
+  try {
+    const { svg } = await mermaid.render(id, code);
+    return svg;
+  } finally {
+    document.getElementById(`d${id}`)?.remove();
+    document.getElementById(id)?.remove();
+  }
+}
+
 function renderDiagram(code: string, key: string): Promise<string> {
   const cacheKey = `${key}\0${code}`;
   let hit = diagrams.get(cacheKey);
@@ -377,11 +395,7 @@ function renderDiagram(code: string, key: string): Promise<string> {
       ]);
       return mermaid;
     });
-    hit = mermaidLoad.then(async (mermaid) => {
-      themeMermaid(mermaid, key);
-      const { svg } = await mermaid.render(`rc-mermaid-${++renders}`, code);
-      return svg;
-    });
+    hit = mermaidLoad.then((mermaid) => renderWithMermaid(mermaid, code, key));
     hit.catch(() => diagrams.delete(cacheKey));
     diagrams.set(cacheKey, hit);
     if (diagrams.size > 48) diagrams.delete(diagrams.keys().next().value as string);
