@@ -1,6 +1,6 @@
 import { ContextMenu, DropdownMenu } from "radix-ui";
 import { memo, useMemo, useRef, useState } from "react";
-import { useShallow } from "zustand/react/shallow";
+import { shallow } from "zustand/shallow";
 import type { PullRequest, SubagentInfo } from "../acp/rustcode";
 import { projectName, type SessionSummary } from "../acp/types";
 import { catalogModelTitle } from "../lib/modelNames";
@@ -158,9 +158,11 @@ function RowFill({ picked, lifted, inset }: { picked?: boolean; lifted?: boolean
 /** Everything a row reads from the app's state, in one subscription: the sidebar mounts hundreds of rows and the store changes with every streamed chunk. */
 function readRow(s: AppState, session: SessionSummary) {
   const thread = s.threads[session.id];
+  const running = isRunning(thread);
   return {
     request: thread?.permissions[0],
-    running: isRunning(thread),
+    running,
+    calls: running ? runningSubagentCalls(thread?.items) : NO_CALLS,
     startedAt: thread?.turn?.startedAt,
     wake: s.snoozed[session.id],
     status: statusOf(s, session.id),
@@ -180,6 +182,7 @@ function sameRowState(a: RowState, b: RowState): boolean {
   return (
     Object.is(a.request, b.request) &&
     a.running === b.running &&
+    shallow(a.calls, b.calls) &&
     a.startedAt === b.startedAt &&
     a.wake === b.wake &&
     a.status === b.status &&
@@ -279,6 +282,7 @@ export const ThreadRow = memo(function ThreadRow({
   const {
     request,
     running,
+    calls,
     startedAt,
     wake,
     status,
@@ -291,9 +295,6 @@ export const ThreadRow = memo(function ThreadRow({
     ownAgents,
   } = useRowState(session);
   const unsynced = useOutbox((o) => hasPendingChange(o.byHost, session.id));
-  const calls = useApp(
-    useShallow((s) => (running ? runningSubagentCalls(s.threads[session.id]?.items) : NO_CALLS)),
-  );
   // Its own subagents count with the threads it started: one stack, whichever way they were spawned.
   const stack = useMemo(() => {
     const own = liveSubagents(calls, ownAgents, running, session.harness);
