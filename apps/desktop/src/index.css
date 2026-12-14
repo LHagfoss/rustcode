@@ -276,10 +276,9 @@
   --rc-radius-2xl: 24px;
   --rc-radius-3xl: 30px;
   --rc-composer-radius: var(--rc-radius-2xl);
-  /* The corner a pane keeps inside the window: the window's own rounding, because the 8px frame
-     between the two keeps its width through their corner only when both are one radius
-     (docs/design.md › Radius). It is the shell's number, not a design step, so a theme's `radius`
-     never scales it; a window that is not rounded (Linux) keeps the step. */
+  /* Rounded shells subtract the frame inset so both arcs share a center (docs/design.md › Radius).
+     Linux keeps the theme step. */
+  --rc-pane-inset: 4px;
   --rc-pane-corner: var(--rc-radius-xl);
 }
 
@@ -313,7 +312,7 @@
    bar, a floating card — can paint over the sidebar's edge peek, which floats above the column and
    under every z-40 overlay (a dialog, a menu, the palette, a toast). */
 .rc-main-panel {
-  margin: 4px 4px 4px 0;
+  margin: var(--rc-pane-inset) var(--rc-pane-inset) var(--rc-pane-inset) 0;
   border-radius: var(--rc-pane-corner);
   isolation: isolate;
   box-shadow:
@@ -322,7 +321,7 @@
 }
 
 .rc-edge-peek-left + .rc-main-panel {
-  margin-left: 4px;
+  margin-left: var(--rc-pane-inset);
 }
 
 /* Hiding or showing the sidebar: its slot, the card beside it and the header's left edge move
@@ -2067,15 +2066,12 @@
  * fall through to whatever the font config aliases them to. There is no rounded face elsewhere, so
  * Settings › Appearance › Rounded keeps the system face. Font smoothing is a macOS property: other
  * systems keep their own (subpixel or ClearType) antialiasing.
- *
- * Corner: these two shells round the window themselves, so a pane inset in its 8px frame takes that
- * rounding and the frame stays one width all the way round the corner (docs/design.md › Radius).
  */
 :root[data-platform="mac"] {
-  --rc-pane-corner: 16px;
+  --rc-pane-corner: calc(16px - var(--rc-pane-inset));
 }
 :root[data-platform="windows"] {
-  --rc-pane-corner: 10px;
+  --rc-pane-corner: calc(8px - var(--rc-pane-inset));
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-rounded: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
