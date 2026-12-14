@@ -107,8 +107,8 @@ test.describe("keyboard shortcuts", () => {
 
   test("Mod+N starts a new thread from an open one", async ({ page }) => {
     await page.getByRole("complementary", { name: "Threads" }).getByText("Bump the bun lockfile").click();
-    await expect(page.getByRole("heading", { name: /What should we build in/ })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: /\(change folder\)/ })).toHaveCount(0);
     await page.keyboard.press("Meta+n");
-    await expect(page.getByRole("heading", { name: /What should we build in/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /\(change folder\)/ })).toBeVisible();
   });
 });

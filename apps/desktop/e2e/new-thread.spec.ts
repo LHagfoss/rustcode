@@ -22,7 +22,7 @@ test("starts a new thread in another project folder", async ({ page }) => {
   await page.getByRole("menuitem", { name: /^website/ }).click();
 
   await expect(main.getByRole("button", { name: "Project folder: website" })).toBeVisible();
-  await expect(main.getByRole("heading", { name: /What should we build in website/ })).toBeVisible();
+  await expect(main.getByRole("heading", { name: /website \(change folder\)/ })).toBeVisible();
 });
 
 test("runs a new thread in a worktree of its own", async ({ page }) => {
