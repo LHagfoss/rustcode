@@ -71,9 +71,9 @@ export function CodeBlock({ code, lang }: { code: string; lang?: string }) {
   const [wrapped, setWrapped] = useState(false);
   const wrap = canWrap && wrapped;
   return (
-    <div className="overflow-hidden rounded-md border border-border bg-code-bg dark:border-transparent">
-      <div className="flex items-center justify-between gap-2 pt-1.5 pr-1.5 pl-3 select-none">
-        <span className="min-w-0 truncate font-mono text-caption text-fg/72">{lang || "code"}</span>
+    <div className="overflow-hidden rounded-lg border border-border bg-code-bg">
+      <div className="flex items-center justify-between gap-2 border-border border-b bg-fill-subtle/60 px-3 py-1.5 select-none">
+        <span className="min-w-0 truncate font-mono text-caption text-fg-muted">{lang || "code"}</span>
         <span className="flex items-center gap-0.5">
           {canWrap && (
             <Tooltip label={wrapped ? "Disable line wrap" : "Wrap lines"}>
@@ -98,7 +98,7 @@ export function CodeBlock({ code, lang }: { code: string; lang?: string }) {
         <div
           data-wrap={wrap || undefined}
           className={cx(
-            "selectable overflow-x-auto px-[0.9rem] py-[0.8rem] font-mono text-callout leading-snug [&_pre]:m-0",
+            "selectable overflow-x-auto px-4 py-3 font-mono text-callout leading-[1.55] [&_pre]:m-0",
             wrap && "[&_pre]:whitespace-pre-wrap [&_pre]:break-words",
           )}
           // Shiki escapes the code; the HTML holds only spans with colour variables.
@@ -109,7 +109,7 @@ export function CodeBlock({ code, lang }: { code: string; lang?: string }) {
         <pre
           data-wrap={wrap || undefined}
           className={cx(
-            "selectable m-0 overflow-x-auto px-[0.9rem] py-[0.8rem] font-mono text-callout leading-snug",
+            "selectable m-0 overflow-x-auto px-4 py-3 font-mono text-callout leading-[1.55]",
             wrap && "whitespace-pre-wrap break-words",
           )}
         >
@@ -155,13 +155,13 @@ function MarkdownTable({ children }: { children: ReactNode }) {
       <div className="overflow-x-auto">
         <table ref={ref}>{children}</table>
       </div>
-      <div className="-mx-1 mt-0.5 flex justify-end select-none">
+      <div className="-mx-1 mt-1 flex justify-end select-none">
         <DropdownMenu.Root modal={false}>
           <DropdownMenu.Trigger asChild>
             <button
               type="button"
               aria-label={copied ? "Copied" : "Copy table"}
-              className="inline-flex size-[22px] items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
+              className="inline-flex size-[22px] items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg"
             >
               {copied ? <Check size={12} className="text-success" /> : <Copy size={12} />}
             </button>
@@ -392,7 +392,7 @@ const components: Components = {
           className={cx(
             PILL,
             // `clone` rounds every fragment of code that wraps onto a second line, not only its ends.
-            "cursor-pointer bg-code-inline/10 font-mono text-[0.85em] text-code-inline [box-decoration-break:clone] hover:bg-code-inline/15",
+            "cursor-pointer bg-code-inline/8 font-mono font-normal text-[0.85em] text-code-inline [box-decoration-break:clone] hover:bg-code-inline/14",
           )}
         >
           {children}
