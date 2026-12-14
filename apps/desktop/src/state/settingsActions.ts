@@ -207,6 +207,11 @@ export function setShowToolCalls(on: boolean) {
   store(STORAGE.showToolCalls, on ? "1" : "0");
 }
 
+export function setShowNewThreadPrompts(on: boolean) {
+  set({ showNewThreadPrompts: on });
+  store(STORAGE.showNewThreadPrompts, on ? "1" : "0");
+}
+
 /**
  * The header's buttons, in the order they show. The ids this build knows are
  * saved beside them, so a button added later shows by default (headerButtons.ts).

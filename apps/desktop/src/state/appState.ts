@@ -339,6 +339,8 @@ export interface AppState {
   chatWidth: ChatWidth;
   /** A turn shows its tool calls (Settings › Chat); off, only its "Worked for" line and the reply. */
   showToolCalls: boolean;
+  /** Empty new threads show clickable starter prompts under the composer (Settings › Chat). */
+  showNewThreadPrompts: boolean;
   /** Which buttons the thread header shows, in order (Settings › Chat); anything absent is hidden. */
   headerButtons: HeaderButtonId[];
   /** Shortcuts the user changed, by command id (lib/keys.ts holds the defaults). */
@@ -521,6 +523,7 @@ export const STORAGE = {
   windowTransparency: "rustcode.windowTransparency",
   chatWidth: "rustcode.chatWidth",
   showToolCalls: "rustcode.showToolCalls",
+  showNewThreadPrompts: "rustcode.showNewThreadPrompts",
   headerButtons: "rustcode.headerButtons",
   statusMarks: "rustcode.statusMarks",
   snoozed: "rustcode.snoozed",
@@ -567,6 +570,7 @@ export const SETTINGS_DEFAULTS = {
   windowTransparency: 0,
   chatWidth: CHAT_WIDTH_DEFAULT,
   showToolCalls: true,
+  showNewThreadPrompts: true,
   headerButtons: DEFAULT_HEADER_BUTTONS,
   resumeAfterRestart: true,
   systemNotifications: true,
