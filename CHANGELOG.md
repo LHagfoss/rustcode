@@ -1,3 +1,9 @@
+## [v1.71.5](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.5) - 2026-12-14
+
+### Features
+- Tighten the composer model and effort controls, keep the effort chevron visible, and allow switching harness accounts directly inside the model picker. (#5186)
+- Polish the Harnesses settings cards with scannable login badges, remove the confusing Hide label next to the enable toggle, and streamline the expanded harness view. (#5187)
+- Polish the resets-available banner in Settings › Usage, allow hiding and restoring individual accounts, and add a quick link to add accounts. (#5188)
 ## [v1.71.4](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.4) - 2026-12-14
 
 ### Features
