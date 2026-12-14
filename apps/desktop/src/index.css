@@ -136,11 +136,11 @@
   /* The composer shares the sidebar surface, in the shared glass: the hue is the sidebar's a step
      lighter (`--rc-composer-hue`), and the alpha and the blur are `--rc-glass-alpha` and the shared
      `glass-filter` (Glass, below), so one edit tunes it with every other translucent surface. */
-  --rc-composer-bg: color-mix(in srgb, var(--rc-composer-hue) var(--rc-glass-alpha), transparent);
+  --rc-composer-bg: color-mix(in srgb, var(--rc-composer-hue) var(--rc-composer-alpha), transparent);
   /* Over a new thread's picture (`.rc-composer-over`): a panel, not another window on it. */
   --rc-composer-bg-over: color-mix(
     in srgb,
-    var(--rc-composer-hue) calc(var(--rc-glass-alpha) + var(--rc-window-tint) * 0.26),
+    var(--rc-composer-hue) calc(var(--rc-composer-alpha) + var(--rc-window-tint) * 0.26),
     transparent
   );
   --rc-border: #0000000f;
@@ -171,10 +171,10 @@
     --rc-surface-2: #171717;
     --rc-surface-3: #262626;
     /* The composer shares the sidebar surface, in the shared glass (see the light theme above). */
-    --rc-composer-bg: color-mix(in srgb, var(--rc-composer-hue) var(--rc-glass-alpha), transparent);
+    --rc-composer-bg: color-mix(in srgb, var(--rc-composer-hue) var(--rc-composer-alpha), transparent);
     --rc-composer-bg-over: color-mix(
       in srgb,
-      var(--rc-composer-hue) calc(var(--rc-glass-alpha) + var(--rc-window-tint) * 0.26),
+      var(--rc-composer-hue) calc(var(--rc-composer-alpha) + var(--rc-window-tint) * 0.26),
       transparent
     );
     --rc-border: #ffffff14;
@@ -206,10 +206,10 @@
   --rc-surface: #111111;
   --rc-surface-2: #171717;
   --rc-surface-3: #262626;
-  --rc-composer-bg: color-mix(in srgb, var(--rc-composer-hue) var(--rc-glass-alpha), transparent);
+  --rc-composer-bg: color-mix(in srgb, var(--rc-composer-hue) var(--rc-composer-alpha), transparent);
   --rc-composer-bg-over: color-mix(
     in srgb,
-    var(--rc-composer-hue) calc(var(--rc-glass-alpha) + var(--rc-window-tint) * 0.26),
+    var(--rc-composer-hue) calc(var(--rc-composer-alpha) + var(--rc-window-tint) * 0.26),
     transparent
   );
   --rc-border: #ffffff14;
@@ -1475,6 +1475,7 @@
   --rc-window-transparency: 0%;
   --rc-window-tint: 100%;
   --rc-glass-alpha: 72%;
+  --rc-composer-alpha: calc(var(--rc-glass-alpha) * 0.78);
   /* The composer's hue: the sidebar's, lifted by a touch of white so the box reads a step lighter
      than the surface it floats on, in every theme. Its glass and solid fills both take it. */
   --rc-composer-hue: color-mix(in srgb, #ffffff 6%, var(--rc-sidebar));
@@ -1503,6 +1504,10 @@
 @utility glass-filter {
   -webkit-backdrop-filter: saturate(1.15) blur(9px);
   backdrop-filter: saturate(1.15) blur(9px);
+}
+@utility header-glass-filter {
+  -webkit-backdrop-filter: saturate(1.15) blur(5px);
+  backdrop-filter: saturate(1.15) blur(5px);
 }
 
 .rc-glass {
@@ -1848,12 +1853,12 @@
   transition: bottom 500ms var(--ease-snappy);
 }
 .rc-composer-fade {
-  height: 140px;
+  height: 96px;
   background: linear-gradient(
     to bottom,
     transparent,
-    color-mix(in srgb, var(--rc-main-bg, var(--rc-bg)) 85%, transparent) 77px,
-    var(--rc-main-bg, var(--rc-bg)) 140px
+    color-mix(in srgb, var(--rc-main-bg, var(--rc-bg)) 85%, transparent) 52px,
+    var(--rc-main-bg, var(--rc-bg)) 96px
   );
 }
 .rc-chat-top-fade {
@@ -1951,7 +1956,7 @@
  * every floating surface, tinted with the pane's own background.
  */
 :root {
-  --rc-glass-pane: color-mix(in srgb, var(--rc-bg) calc(var(--rc-window-tint) * 0.78), transparent);
+  --rc-glass-pane: color-mix(in srgb, var(--rc-bg) calc(var(--rc-window-tint) * 0.62), transparent);
 }
 .rc-header-glass::before {
   content: "";
@@ -1959,7 +1964,7 @@
   inset: 0 0 -24px 0;
   z-index: -1;
   background: var(--rc-glass-pane);
-  @apply glass-filter;
+  @apply header-glass-filter;
   /* design-lint: allow (mask alpha, not a colour) */
   mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
   /* design-lint: allow (mask alpha, not a colour) */
@@ -1968,7 +1973,7 @@
 }
 /* Over a new thread's banner the tint is lighter, so the picture shows through. */
 .rc-header-glass.rc-frost::before {
-  --rc-glass-pane: color-mix(in srgb, var(--rc-bg) calc(var(--rc-window-tint) * 0.52), transparent);
+  --rc-glass-pane: color-mix(in srgb, var(--rc-bg) calc(var(--rc-window-tint) * 0.42), transparent);
 }
 .rc-fade-in {
   animation: rc-fade 400ms ease-out;

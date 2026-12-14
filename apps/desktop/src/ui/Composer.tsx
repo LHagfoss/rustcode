@@ -957,7 +957,7 @@ export const Composer = memo(function Composer({
               : decision?.action === "interruptRestart"
                 ? `⏎ to queue · ${formatBinding("mod+enter")} to stop and send now`
                 : "Queue a follow-up…"
-            : "Ask anything. @ files, # threads, / commands";
+            : "Ask anything…";
 
   // The drawer over the box: the commands `/` is looking for, the threads `#` is, or the agents and
   // files `@` is. A token that matches nothing still opens it and says so, where the field is about

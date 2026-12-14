@@ -41,7 +41,7 @@ function SideChatField({ id }: { id: string }) {
         ref={start}
         value={draft}
         rows={Math.min(8, Math.max(2, draft.split("\n").length))}
-        placeholder="Ask in the side chat…"
+        placeholder="Ask anything…"
         aria-label="Message the side chat"
         {...noTextHelpers}
         onChange={(e) => setDraft(id, e.target.value)}

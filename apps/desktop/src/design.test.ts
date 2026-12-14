@@ -372,10 +372,11 @@ describe("design system", () => {
     // WebKit, whose prefixed `backdrop-filter` ignores custom properties (WebKit bug 289800), and
     // the `-webkit-` twin is the one it paints with.
     const FILTER = "saturate(1.15) blur(9px)";
+    const HEADER_FILTER = "saturate(1.15) blur(5px)";
     const filters = [...css.matchAll(/^\s*(?:-webkit-)?backdrop-filter:\s*([^;]+);/gm)].map((match) =>
       match[1]?.trim(),
     );
-    expect(new Set(filters)).toEqual(new Set([FILTER, "none"]));
+    expect(new Set(filters)).toEqual(new Set([FILTER, HEADER_FILTER, "none"]));
     // The composer keeps the sidebar's hue and takes the shared alpha and filter in every theme.
     expect(css).not.toContain("--rc-composer-filter");
     for (const alpha of ["--rc-glass-bg", "--rc-glass-bg-strong", "--rc-glass-faint-bg"])
@@ -387,11 +388,13 @@ describe("design system", () => {
       ".rc-scrim {",
       ".rc-lightbox-scrim {",
       ".rc-glass-overlay {",
-      ".rc-header-glass::before {",
       ".rc-toast {",
       "@utility elevated {",
     ])
       expect(block(css.indexOf(surface)), surface).toContain("@apply glass-filter;");
+    expect(block(css.indexOf(".rc-header-glass::before {")), ".rc-header-glass::before {").toContain(
+      "@apply header-glass-filter;",
+    );
     expect(css).toContain(".rc-composer-card,\n.rc-composer {\n  border-radius: var(--rc-composer-radius);");
     expect(block(css.indexOf(".rc-toast {"))).toContain("background: var(--rc-glass-bg-strong);");
     // A `backdrop-filter` under an element that fades or slides samples an empty group, so the blur
