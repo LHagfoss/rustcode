@@ -112,4 +112,20 @@ describe("shapeQuestionAnswer", () => {
       }),
     ).toBeNull();
   });
+
+  test("a free-text question with no preset options uses the custom carrier", () => {
+    const freeText: PermissionRequest = { ...request(), options: [cancel] };
+    expect(
+      shapeQuestionAnswer(freeText, { options: [], text: "85.136.81.24", attachments: [] })?.result,
+    ).toEqual({
+      outcome: { outcome: "selected", optionId: "question_custom" },
+      _meta: { rustcode: { answer: { text: "85.136.81.24" } } },
+    });
+    expect(shapeQuestionAnswer(freeText, { options: [], text: "", attachments: [picked] })?.result).toEqual({
+      outcome: { outcome: "selected", optionId: "question_custom" },
+      _meta: { rustcode: { answer: { attachments: [{ name: "log.txt", path: "/repo/log.txt" }] } } },
+    });
+    const closed: PermissionRequest = { ...request({ ownAnswer: false }), options: [cancel] };
+    expect(shapeQuestionAnswer(closed, { options: [], text: "85.136.81.24", attachments: [] })).toBeNull();
+  });
 });

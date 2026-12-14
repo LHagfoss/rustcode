@@ -24,6 +24,8 @@ enum Script {
     AutoCompact,
     /// Start two of Codex's own subagents, let one end its turn, then wait.
     Subagents,
+    /// Emit an async agentMessage question and finish once the user's answer is steered back.
+    AsyncQuestion,
 }
 
 /// A fake app-server. Every request it gets is reported on `seen`.
@@ -171,6 +173,27 @@ async fn fake_codex(
                         note("item/completed", with(wait("completed", done)));
                         note("turn/completed", json!({"threadId": "thr_1", "turn": {"id": turn_id, "status": "completed", "items": []}}));
                     }
+                    Script::AsyncQuestion => {
+                        note(
+                            "item/completed",
+                            json!({
+                                "threadId": "thr_1",
+                                "turnId": turn_id,
+                                "item": {
+                                    "type": "agentMessage",
+                                    "id": "m_async",
+                                    "text": "Confirm 85.136.81.24?",
+                                    "delivery": "async",
+                                    "questions": [
+                                        {
+                                            "title": "Confirm 85.136.81.24?",
+                                            "options": ["Trust this host", "Hold off"]
+                                        }
+                                    ]
+                                }
+                            }),
+                        );
+                    }
                     Script::UntilInterrupted | Script::Stubborn => {}
                 }
             }
@@ -186,7 +209,15 @@ async fn fake_codex(
                     peer.notify("turn/completed", json!({"threadId": "thr_1", "turn": {"id": params["turnId"], "status": "interrupted", "items": []}}));
                 }
             }
-            "turn/steer" => peer.respond(id, Ok(json!({"turnId": params["expectedTurnId"]}))),
+            "turn/steer" => {
+                peer.respond(id, Ok(json!({"turnId": params["expectedTurnId"]})));
+                if script == Script::AsyncQuestion {
+                    peer.notify(
+                        "turn/completed",
+                        json!({"threadId": "thr_1", "turn": {"id": params["expectedTurnId"], "status": "completed", "items": []}}),
+                    );
+                }
+            }
             other => peer.respond(id, Err(RpcError::method_not_found(other))),
         }
     }
@@ -1403,4 +1434,93 @@ async fn codex_subagents_reach_the_client_as_child_rows() {
         failed["content"][0]["content"]["text"],
         "calc.py has no parser"
     );
+}
+
+#[tokio::test]
+async fn async_agent_message_questions_ask_the_user_and_steer_the_reply() {
+    let (mut thread, mut seen) = start(
+        Script::AsyncQuestion,
+        Some("question_option_0"),
+        StartOptions::default(),
+    )
+    .await;
+    let stop = thread.session.prompt(text("check ssh")).await.unwrap();
+    assert_eq!(stop, StopReason::EndTurn);
+    let asked = serde_json::to_value(thread.permissions.try_recv().unwrap()).unwrap();
+    assert_eq!(asked["_meta"]["rustcode"]["kind"], "question");
+    assert_eq!(
+        asked["toolCall"]["rawInput"]["question"],
+        "Confirm 85.136.81.24?"
+    );
+    assert_eq!(
+        asked["toolCall"]["rawInput"]["options"],
+        json!(["Trust this host", "Hold off"])
+    );
+    let steer = requests(&mut seen)
+        .into_iter()
+        .find(|(method, _)| method == "turn/steer")
+        .unwrap();
+    assert_eq!(steer.1["threadId"], "thr_1");
+    assert_eq!(steer.1["expectedTurnId"], "turn_1");
+    assert_eq!(steer.1["input"][0]["text"], "Trust this host");
+}
+
+#[test]
+fn async_question_batch_extracts_free_text_and_ignores_ordinary_or_child_messages() {
+    let state = Mutex::new(State {
+        codex_thread_id: Some("thr_root".to_owned()),
+        turn_id: Some("turn_1".to_owned()),
+        ..State::default()
+    });
+    let ordinary = json!({
+        "threadId": "thr_root",
+        "turnId": "turn_1",
+        "item": {"type": "agentMessage", "id": "m1", "text": "All done."}
+    });
+    assert!(questions::async_question_batch(&state, "item/completed", &ordinary).is_none());
+
+    let child = json!({
+        "threadId": "thr_child",
+        "turnId": "turn_c",
+        "item": {
+            "type": "agentMessage",
+            "id": "m2",
+            "text": "Need an IP?",
+            "delivery": "async",
+            "questions": [{"title": "Need an IP?", "options": null}]
+        }
+    });
+    assert!(questions::async_question_batch(&state, "item/completed", &child).is_none());
+
+    let free_text = json!({
+        "threadId": "thr_root",
+        "turnId": "turn_1",
+        "item": {
+            "type": "agentMessage",
+            "id": "m3",
+            "text": "What IP address should I use?",
+            "delivery": "async",
+            "questions": [{"title": "What IP address should I use?", "options": null}]
+        }
+    });
+    let batch = questions::async_question_batch(&state, "item/completed", &free_text).unwrap();
+    assert_eq!(batch.turn_id, "turn_1");
+    assert_eq!(batch.prompts.len(), 1);
+    assert_eq!(batch.prompts[0].text, "What IP address should I use?");
+    assert!(batch.prompts[0].options.is_empty());
+
+    let delivery_only = json!({
+        "threadId": "thr_root",
+        "turnId": "turn_1",
+        "item": {
+            "type": "agentMessage",
+            "id": "m4",
+            "text": "Enter the hostname.",
+            "delivery": "async"
+        }
+    });
+    let batch = questions::async_question_batch(&state, "item/completed", &delivery_only).unwrap();
+    assert_eq!(batch.prompts.len(), 1);
+    assert_eq!(batch.prompts[0].text, "Enter the hostname.");
+    assert!(batch.prompts[0].options.is_empty());
 }

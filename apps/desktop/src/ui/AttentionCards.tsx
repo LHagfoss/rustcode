@@ -799,66 +799,68 @@ export function QuestionCard({
       >
         {q.text}
       </div>
-      <div
-        role="group"
-        aria-label="Answers"
-        className={cx("flex flex-col", q.multiple ? "gap-1.5" : "gap-1")}
-      >
-        {answers.map((o, i) =>
-          q.multiple ? (
-            <label
-              key={o.id}
-              className="flex items-start gap-2 rounded-lg px-1 py-0.5 has-[:focus-visible]:bg-fill-subtle"
-            >
-              <input
-                type="checkbox"
+      {answers.length > 0 && (
+        <div
+          role="group"
+          aria-label="Answers"
+          className={cx("flex flex-col", q.multiple ? "gap-1.5" : "gap-1")}
+        >
+          {answers.map((o, i) =>
+            q.multiple ? (
+              <label
+                key={o.id}
+                className="flex items-start gap-2 rounded-lg px-1 py-0.5 has-[:focus-visible]:bg-fill-subtle"
+              >
+                <input
+                  type="checkbox"
+                  data-question-answer=""
+                  className="mt-0.5 accent-[var(--rc-accent)]"
+                  checked={ticked.includes(o.id)}
+                  onChange={(e) =>
+                    update((d) => ({
+                      ...d,
+                      ticked: e.target.checked ? [...d.ticked, o.id] : d.ticked.filter((x) => x !== o.id),
+                    }))
+                  }
+                />
+                <span className="min-w-0">
+                  <span className="block break-words text-body">{o.name}</span>
+                  {q.descriptions[i] && (
+                    <span className="block break-words text-caption text-fg-muted">{q.descriptions[i]}</span>
+                  )}
+                </span>
+              </label>
+            ) : (
+              <button
+                key={o.id}
+                type="button"
                 data-question-answer=""
-                className="mt-0.5 accent-[var(--rc-accent)]"
-                checked={ticked.includes(o.id)}
-                onChange={(e) =>
-                  update((d) => ({
-                    ...d,
-                    ticked: e.target.checked ? [...d.ticked, o.id] : d.ticked.filter((x) => x !== o.id),
-                  }))
+                onClick={() => send([o])}
+                aria-keyshortcuts={keys && i < 9 ? String(i + 1) : undefined}
+                aria-description={
+                  attachments.length
+                    ? `Sends ${attachments.length === 1 ? "the file" : "the files"} with it`
+                    : undefined
                 }
-              />
-              <span className="min-w-0">
-                <span className="block break-words text-body">{o.name}</span>
-                {q.descriptions[i] && (
-                  <span className="block break-words text-caption text-fg-muted">{q.descriptions[i]}</span>
-                )}
-              </span>
-            </label>
-          ) : (
-            <button
-              key={o.id}
-              type="button"
-              data-question-answer=""
-              onClick={() => send([o])}
-              aria-keyshortcuts={keys && i < 9 ? String(i + 1) : undefined}
-              aria-description={
-                attachments.length
-                  ? `Sends ${attachments.length === 1 ? "the file" : "the files"} with it`
-                  : undefined
-              }
-              className="group flex w-full min-w-0 items-center gap-2 rounded-lg bg-fill-subtle px-3 py-[9px] text-left hover:bg-accent/14 focus-visible:bg-accent/14"
-            >
-              {i < 9 && <Kbd>{i + 1}</Kbd>}
-              <span className="min-w-0 flex-1">
-                <span className="block break-words text-body">{o.name}</span>
-                {q.descriptions[i] && (
-                  <span className="block break-words text-caption text-fg-muted">{q.descriptions[i]}</span>
-                )}
-              </span>
-              <CircleArrowUp
-                size={16}
-                aria-hidden
-                className="shrink-0 text-accent opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
-              />
-            </button>
-          ),
-        )}
-      </div>
+                className="group flex w-full min-w-0 items-center gap-2 rounded-lg bg-fill-subtle px-3 py-[9px] text-left hover:bg-accent/14 focus-visible:bg-accent/14"
+              >
+                {i < 9 && <Kbd>{i + 1}</Kbd>}
+                <span className="min-w-0 flex-1">
+                  <span className="block break-words text-body">{o.name}</span>
+                  {q.descriptions[i] && (
+                    <span className="block break-words text-caption text-fg-muted">{q.descriptions[i]}</span>
+                  )}
+                </span>
+                <CircleArrowUp
+                  size={16}
+                  aria-hidden
+                  className="shrink-0 text-accent opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                />
+              </button>
+            ),
+          )}
+        </div>
+      )}
       {q.multiple && (
         <div className="flex justify-end">
           <Pill

@@ -597,5 +597,32 @@ mod tests {
             ),
             None
         );
+        let free_text = crate::controller::QuestionPrompt {
+            header: String::new(),
+            text: "What IP address?".to_owned(),
+            options: Vec::new(),
+            descriptions: Vec::new(),
+            multiple: false,
+        };
+        assert_eq!(
+            question_reply(
+                &with_answer(
+                    "question_custom",
+                    serde_json::json!({ "text": "85.136.81.24" })
+                ),
+                &free_text
+            ),
+            Some(QuestionReply::Custom("85.136.81.24".to_owned()))
+        );
+        assert_eq!(
+            question_reply(
+                &with_answer(
+                    "question_cancel",
+                    serde_json::json!({ "text": "85.136.81.24" })
+                ),
+                &free_text
+            ),
+            None
+        );
     }
 }
