@@ -2267,6 +2267,53 @@ describe("a message sent from the new-thread screen", () => {
     expect(useApp.getState().drafts.new).toBe("look at this");
     expect(useApp.getState().extras.new?.attachments).toHaveLength(1);
   });
+
+  test("stopping before session/new leaves restores the draft and starts nothing", async () => {
+    const transport = new MockTransport({ delayMs: 0 });
+    const methods: string[] = [];
+    const send = transport.send.bind(transport);
+    transport.send = (line: string) => {
+      methods.push(JSON.parse(line).method);
+      send(line);
+    };
+    await ready(transport);
+    const before = useApp.getState().sessions.length;
+    const sending = submit("hold on", { ...emptyExtras, attachments: [picture] });
+    expect(useApp.getState().pendingSetup?.text).toBe("hold on");
+    await cancel();
+    expect(useApp.getState().pendingSetup).toBeNull();
+    expect(useApp.getState().drafts.new).toBe("hold on");
+    expect(useApp.getState().extras.new?.attachments).toHaveLength(1);
+    expect(await sending).toBe(false);
+    expect(useApp.getState().sessions).toHaveLength(before);
+    expect(methods).not.toContain("session/new");
+  });
+
+  test("stopping while session/new is in flight discards the session when it answers", async () => {
+    const transport = new MockTransport({ delayMs: 0 });
+    const send = transport.send.bind(transport);
+    const held: string[] = [];
+    const sentMethods: string[] = [];
+    transport.send = (line: string) => {
+      const method = JSON.parse(line).method as string;
+      sentMethods.push(method);
+      if (method === "session/new") held.push(line);
+      else send(line);
+    };
+    await ready(transport);
+    const before = useApp.getState().sessions.length;
+    const sending = submit("abort mid-start");
+    await until(() => held.length === 1);
+    await cancel();
+    expect(useApp.getState().pendingSetup).toBeNull();
+    expect(useApp.getState().drafts.new).toBe("abort mid-start");
+    send(held[0]!);
+    expect(await sending).toBe(false);
+    const s = useApp.getState();
+    expect(s.selectedId).toBeNull();
+    expect(s.sessions).toHaveLength(before);
+    expect(sentMethods).not.toContain("session/prompt");
+  });
 });
 
 describe("plan usage cache", () => {

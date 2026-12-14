@@ -3,6 +3,7 @@ import { useShallow } from "zustand/react/shallow";
 import { effortLabel, modelName } from "../acp/types";
 import { emptyExtras, hasExtras } from "../state/compose";
 import { selectOption } from "../state/harness";
+import { setupInProgress } from "../state/setup";
 import { composerKey } from "../state/setupDrafts";
 import {
   acceptsImages,
@@ -47,7 +48,8 @@ export function MobileComposer({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
 
-  const running = Boolean(thread && isRunning(thread));
+  const starting = useApp((s) => !thread && setupInProgress(s.pendingSetup));
+  const running = Boolean((thread && isRunning(thread)) || starting);
   const canSend = Boolean((draft.trim().length > 0 || hasExtras(extras)) && engineReady && !offline);
 
   const harness = threadHarness(thread);
@@ -81,7 +83,8 @@ export function MobileComposer({
     setExtras(key, () => emptyExtras);
     const sending = running ? steerOrSubmit(text, currentExtras) : submit(text, currentExtras);
     void sending.then((sent) => {
-      if (!sent && !useApp.getState().drafts[key]) {
+      const current = useApp.getState();
+      if (!sent && !current.drafts[key] && !hasExtras(current.extras[key] ?? emptyExtras)) {
         setDraft(key, text);
         setExtras(key, () => currentExtras);
       }
@@ -175,7 +178,7 @@ export function MobileComposer({
             </button>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            {running && canSend && (
+            {running && !starting && canSend && (
               <button
                 type="button"
                 aria-label="Send follow-up"
