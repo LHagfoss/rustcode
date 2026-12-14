@@ -68,7 +68,9 @@ import { useThreadStatus } from "./Status";
 import { ThreadTitle } from "./ThreadTitle";
 
 const loadTranscript = () => import("./Transcript");
-const Transcript = lazy(() => loadTranscript().then((m) => ({ default: m.Transcript })));
+
+import { TranscriptPool } from "./TranscriptPool";
+
 const loadRows = () => import("./Rows");
 const PendingUserRow = lazy(() => loadRows().then((m) => ({ default: m.UserRow })));
 const PendingWorking = lazy(() => loadRows().then((m) => ({ default: m.WorkingRow })));
@@ -745,23 +747,19 @@ export function ChatView() {
           {thread && !isNew && !showsPending && (
             <ThreadLight threadId={thread.id} stack={stackRef} stackHeight={stackHeight} />
           )}
+          <TranscriptPool
+            activeThread={!showsPending && thread ? thread : null}
+            bottomInset={stackHeight + 48}
+            topInset={HEADER_HEIGHT}
+            fades
+            findTrigger={findTrigger}
+            fallback={<TranscriptSkeleton />}
+          />
           {showsPending && setup ? (
             // Preferred over the thread: while its message is still arriving, the screen that has it
             // is this one, and the row it draws is the row the transcript draws (`FIRST_ROW_PAD`).
             <PendingSetupView pending={setup} />
-          ) : thread && (!isLoading(thread) || shownWhileLoading(thread)) ? (
-            // Keyed: each thread gets a fresh virtualizer that starts at its end (Transcript.tsx).
-            <Suspense fallback={<TranscriptSkeleton />}>
-              <Transcript
-                key={thread.id}
-                thread={shownWhileLoading(thread) ?? thread}
-                bottomInset={stackHeight + 48}
-                topInset={HEADER_HEIGHT}
-                fades
-                findTrigger={findTrigger}
-              />
-            </Suspense>
-          ) : isLoading(thread) ? (
+          ) : thread && (!isLoading(thread) || shownWhileLoading(thread)) ? null : isLoading(thread) ? (
             <TranscriptSkeleton />
           ) : (
             <div className="flex-1" />
