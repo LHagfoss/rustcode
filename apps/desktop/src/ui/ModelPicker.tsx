@@ -58,13 +58,14 @@ import { isRunning } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
 import { CardPopover } from "./cardPopover";
 import { HarnessIcon } from "./HarnessIcon";
-import { ChevronDown, Zap } from "./icons";
+import { ChevronDown, UserRound, Zap } from "./icons";
 import { AnimatedSwapIcon, AnimatedSwapText, MotionRoot } from "./motion";
 import { Skeleton } from "./primitives";
 
 const loadModelPickerBody = () => import("./ModelPickerBody");
 const ModelPickerBody = lazy(() => loadModelPickerBody().then((m) => ({ default: m.ModelPickerBody })));
 const EffortPickerBody = lazy(() => loadModelPickerBody().then((m) => ({ default: m.EffortPickerBody })));
+const AccountPickerBody = lazy(() => loadModelPickerBody().then((m) => ({ default: m.AccountPickerBody })));
 
 export interface Choice {
   value: string;
@@ -204,6 +205,15 @@ export function accountDisplayName(name: string): string {
 /** A harness's logins, only when there is a choice to make between them. */
 export function shownAccounts(chips: AccountChip[]): AccountChip[] {
   return chips.length > 1 ? chips : [];
+}
+
+/** Tooltip for the composer's account picker button. */
+export function accountTooltip(accounts: AccountChip[]): string {
+  const selected = accounts.find((chip) => chip.selected);
+  if (!selected) return "Account";
+  if (selected.signedOut) return `Account: ${selected.name} · Signed out`;
+  if (selected.left != null) return `Account: ${selected.name} · ${selected.left}% left`;
+  return `Account: ${selected.name}`;
 }
 
 function catalogModelName(model: Choice): string {
@@ -453,21 +463,34 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
   }, [host]);
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const [effortTrigger, setEffortTrigger] = useState<HTMLButtonElement | null>(null);
+  const [accountTrigger, setAccountTrigger] = useState<HTMLButtonElement | null>(null);
   const [open, setOpenState] = useState(false);
   const [effortOpen, setEffortOpenState] = useState(false);
+  const [accountOpen, setAccountOpenState] = useState(false);
   const [previewEffort, setPreviewEffort] = useState<string | null>(null);
   const field = useRef<HTMLInputElement | null>(null);
   const setOpen = (next: boolean) => {
     if (next) {
       setEffortOpenState(false);
+      setAccountOpenState(false);
       setPreviewEffort(null);
     }
     setOpenState(next);
   };
   const setEffortOpen = (next: boolean) => {
-    if (next) setOpenState(false);
-    else setPreviewEffort(null);
+    if (next) {
+      setOpenState(false);
+      setAccountOpenState(false);
+    } else setPreviewEffort(null);
     setEffortOpenState(next);
+  };
+  const setAccountOpen = (next: boolean) => {
+    if (next) {
+      setOpenState(false);
+      setEffortOpenState(false);
+      setPreviewEffort(null);
+    }
+    setAccountOpenState(next);
   };
   const ask = useApp((s) => s.modelPickerAsk);
   const seenAsk = useRef(ask);
@@ -475,7 +498,10 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
     if (!ask || ask === seenAsk.current) return;
     seenAsk.current = ask;
     const next = !ask.toggle || !open;
-    if (next) setEffortOpenState(false);
+    if (next) {
+      setEffortOpenState(false);
+      setAccountOpenState(false);
+    }
     setOpenState(next);
   }, [ask, open]);
 
@@ -784,9 +810,6 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
                 refreshModels={engineReady ? refreshModels : undefined}
                 refreshing={refreshing}
                 modelReason={modelReason}
-                accounts={accountRows}
-                accountsDisabled={accountBlocked || (!!harness && !!unavailableReason(harness))}
-                onPickAccount={pickAccount}
                 onAddHarness={() => {
                   setOpen(false);
                   openSettings("agents");
@@ -842,6 +865,41 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
                   onEffort={pickEffort}
                   onPreviewEffort={setPreviewEffort}
                   onFast={setFast}
+                />
+              </Suspense>
+            )}
+          </CardPopover>
+        )}
+        {accountRows.length > 0 && (
+          <CardPopover
+            {...pickerPlacement(accountTrigger?.closest("main") ?? null)}
+            anchorToTrigger
+            open={accountOpen}
+            onOpenChange={setAccountOpen}
+            role="menu"
+            label="Account"
+            tooltip={accountTooltip(accountRows)}
+            className="flex flex-col overflow-clip! p-0!"
+            style={{ maxHeight: CARD_MAX, maxWidth: "var(--radix-popper-available-width)" }}
+            trigger={
+              <button
+                type="button"
+                ref={setAccountTrigger}
+                aria-label="Account"
+                onPointerEnter={() => void loadModelPickerBody()}
+                onFocus={() => void loadModelPickerBody()}
+                className="flex size-8 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill-strong data-[state=open]:text-fg"
+              >
+                <UserRound size={16} />
+              </button>
+            }
+          >
+            {accountOpen && (
+              <Suspense fallback={null}>
+                <AccountPickerBody
+                  accounts={accountRows}
+                  accountsDisabled={accountBlocked || (!!harness && !!unavailableReason(harness))}
+                  onPickAccount={pickAccount}
                 />
               </Suspense>
             )}
