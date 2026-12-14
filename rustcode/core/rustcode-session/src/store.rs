@@ -228,6 +228,27 @@ impl SessionStore {
         self.meta_from_messages(path, workspace_cwd, &messages)
     }
 
+    /// Meta and history for one session from a single transcript read.
+    pub fn load_session_at(&self, path: &Path) -> Option<(SessionMeta, Vec<ChatMessage>)> {
+        let read_path = self.session_read_path(path)?;
+        let content = read_transcript(&read_path).ok()?;
+        let messages: Vec<ChatMessage> = serde_json::from_str(&content).ok()?;
+        let meta = self.build_session_meta(
+            path,
+            self.session_workspace_cwd(path),
+            &messages,
+            |message| {
+                (
+                    message.role.as_str(),
+                    message.content.as_str(),
+                    message.timestamp.as_str(),
+                )
+            },
+        )?;
+        let history = rebuild_from_compaction_boundary(messages);
+        (!history.is_empty()).then_some((meta, history))
+    }
+
     /// Meta for a session whose transcript is already parsed, so content
     /// search builds its row from the same read it searches.
     pub(crate) fn meta_from_messages(
@@ -236,10 +257,29 @@ impl SessionStore {
         workspace_cwd: Option<PathBuf>,
         messages: &[ChatMessageMetaRef<'_>],
     ) -> Option<SessionMeta> {
-        let has_user = messages
+        self.build_session_meta(path, workspace_cwd, messages, |message| {
+            (
+                message.role.as_ref(),
+                message.content.as_ref(),
+                message.timestamp.as_ref(),
+            )
+        })
+    }
+
+    fn build_session_meta<'a, M>(
+        &self,
+        path: &Path,
+        workspace_cwd: Option<PathBuf>,
+        messages: &'a [M],
+        parts: impl Fn(&'a M) -> (&'a str, &'a str, &'a str),
+    ) -> Option<SessionMeta> {
+        let has_user = messages.iter().any(|message| {
+            let (role, content, _) = parts(message);
+            prompt_text(role, content).is_some()
+        });
+        let has_assistant = messages
             .iter()
-            .any(|message| prompt_text(&message.role, &message.content).is_some());
-        let has_assistant = messages.iter().any(|message| message.role == "assistant");
+            .any(|message| parts(message).0 == "assistant");
         // External harnesses can be interrupted before their first reply. Their
         // record still makes them reopenable, and their children need the parent
         // in the list to retain their placement after a restart.
@@ -257,7 +297,10 @@ impl SessionStore {
             .unwrap_or_else(|| {
                 let title = messages
                     .iter()
-                    .find_map(|message| prompt_text(&message.role, &message.content))
+                    .find_map(|message| {
+                        let (role, content, _) = parts(message);
+                        prompt_text(role, content)
+                    })
                     .map(title_from_prompt)
                     .unwrap_or_else(|| "(no prompt)".to_string());
                 if title.is_empty() {
@@ -271,7 +314,7 @@ impl SessionStore {
             title,
             when: messages
                 .last()
-                .map(|message| message.timestamp.to_string())
+                .map(|message| parts(message).2.to_string())
                 .unwrap_or_default(),
             message_count: messages.len(),
             path: path.to_path_buf(),

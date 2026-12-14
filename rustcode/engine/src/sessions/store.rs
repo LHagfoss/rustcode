@@ -856,9 +856,11 @@ pub fn session_file_in_store(config_dir: &Path, path: &Path) -> bool {
 
 pub fn load_session_by_id(session_id: &str) -> Option<(SessionMeta, Vec<ChatMessage>)> {
     let session_store = store()?;
-    let meta = session_store.session_meta_by_id(session_id)?;
-    let history = session_store.load_session_file(&meta.path);
-    (!history.is_empty()).then_some((meta, history))
+    let path = session_store
+        .sorted_session_paths()
+        .into_iter()
+        .find(|path| SessionStore::session_id_from_path(path).as_deref() == Some(session_id))?;
+    session_store.load_session_at(&path)
 }
 
 pub fn load_session_workspace(session_id: &str) -> Option<SessionWorkspace> {

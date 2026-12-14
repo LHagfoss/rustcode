@@ -59,8 +59,10 @@ pub(crate) struct Hit {
     pub mtime: i64,
 }
 
-pub(crate) fn index_path() -> Option<PathBuf> {
-    crate::config::get_config_dir().map(|dir| dir.join(INDEX_FILE))
+fn store_and_index_paths() -> Option<(PathBuf, PathBuf)> {
+    let dir = crate::config::get_config_dir()?;
+    let index = dir.join(INDEX_FILE);
+    Some((dir, index))
 }
 
 /// Opens (creating and migrating) the index; an unreadable file is rebuilt.
@@ -142,17 +144,21 @@ pub(crate) fn refresh(
     listed: &[(String, i64)],
     mut read: impl FnMut(&str) -> Option<ThreadRecord>,
 ) -> Result<usize, String> {
+    let known: std::collections::HashMap<String, i64> = {
+        let mut statement = connection
+            .prepare_cached("SELECT id, folder_mtime FROM threads")
+            .map_err(|error| error.to_string())?;
+        statement
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+            })
+            .map_err(|error| error.to_string())?
+            .filter_map(Result::ok)
+            .collect()
+    };
     let mut written = 0;
     for (id, mtime) in listed {
-        let known: Option<i64> = connection
-            .query_row(
-                "SELECT folder_mtime FROM threads WHERE id = ?1",
-                [id],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(|error| error.to_string())?;
-        if known.is_some_and(|known| known >= *mtime) {
+        if known.get(id).is_some_and(|known| *known >= *mtime) {
             continue;
         }
         let Some(record) = read(id) else { continue };
@@ -162,66 +168,86 @@ pub(crate) fn refresh(
     // Threads whose folders are gone.
     let listed_ids: std::collections::HashSet<&str> =
         listed.iter().map(|(id, _)| id.as_str()).collect();
-    let indexed: Vec<String> = {
-        let mut statement = connection
-            .prepare("SELECT id FROM threads")
+    let removed: Vec<&str> = known
+        .keys()
+        .map(String::as_str)
+        .filter(|id| !listed_ids.contains(id))
+        .collect();
+    if !removed.is_empty() {
+        let transaction = connection
+            .unchecked_transaction()
             .map_err(|error| error.to_string())?;
-        statement
-            .query_map([], |row| row.get(0))
-            .map_err(|error| error.to_string())?
-            .filter_map(Result::ok)
-            .collect()
-    };
-    for id in indexed
-        .iter()
-        .filter(|id| !listed_ids.contains(id.as_str()))
-    {
-        connection
-            .execute("DELETE FROM threads WHERE id = ?1", [id])
-            .map_err(|error| error.to_string())?;
-        connection
-            .execute("DELETE FROM messages_fts WHERE thread_id = ?1", [id])
-            .map_err(|error| error.to_string())?;
+        {
+            let mut delete_thread = transaction
+                .prepare_cached("DELETE FROM threads WHERE id = ?1")
+                .map_err(|error| error.to_string())?;
+            let mut delete_messages = transaction
+                .prepare_cached("DELETE FROM messages_fts WHERE thread_id = ?1")
+                .map_err(|error| error.to_string())?;
+            for id in removed {
+                delete_thread
+                    .execute([id])
+                    .map_err(|error| error.to_string())?;
+                delete_messages
+                    .execute([id])
+                    .map_err(|error| error.to_string())?;
+            }
+        }
+        transaction.commit().map_err(|error| error.to_string())?;
     }
     Ok(written)
+}
+
+fn truncate_chars(text: &str, max_chars: usize) -> &str {
+    if text.len() <= max_chars {
+        return text;
+    }
+    match text.char_indices().nth(max_chars) {
+        Some((byte_index, _)) => &text[..byte_index],
+        None => text,
+    }
 }
 
 fn write(connection: &Connection, record: &ThreadRecord) -> Result<(), String> {
     let transaction = connection
         .unchecked_transaction()
         .map_err(|error| error.to_string())?;
-    transaction
-        .execute(
-            "INSERT INTO threads (id, title, cwd, message_count, folder_mtime, indexed_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, strftime('%s','now'))
-             ON CONFLICT(id) DO UPDATE SET title = ?2, cwd = ?3, message_count = ?4,
-                folder_mtime = ?5, indexed_at = strftime('%s','now')",
-            params![
+    {
+        let mut upsert_thread = transaction
+            .prepare_cached(
+                "INSERT INTO threads (id, title, cwd, message_count, folder_mtime, indexed_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, strftime('%s','now'))
+                 ON CONFLICT(id) DO UPDATE SET title = ?2, cwd = ?3, message_count = ?4,
+                    folder_mtime = ?5, indexed_at = strftime('%s','now')",
+            )
+            .map_err(|error| error.to_string())?;
+        upsert_thread
+            .execute(params![
                 record.id,
                 record.title,
                 record.cwd,
                 record.messages.len() as i64,
                 record.mtime
-            ],
-        )
-        .map_err(|error| error.to_string())?;
-    transaction
-        .execute(
-            "DELETE FROM messages_fts WHERE thread_id = ?1",
-            [&record.id],
-        )
-        .map_err(|error| error.to_string())?;
-    for (role, text) in &record.messages {
-        let text: String = text.chars().take(MAX_TEXT_CHARS).collect();
-        if text.trim().is_empty() {
-            continue;
-        }
-        transaction
-            .execute(
-                "INSERT INTO messages_fts (thread_id, role, text) VALUES (?1, ?2, ?3)",
-                params![record.id, role, text],
-            )
+            ])
             .map_err(|error| error.to_string())?;
+        let mut delete_messages = transaction
+            .prepare_cached("DELETE FROM messages_fts WHERE thread_id = ?1")
+            .map_err(|error| error.to_string())?;
+        delete_messages
+            .execute([&record.id])
+            .map_err(|error| error.to_string())?;
+        let mut insert_message = transaction
+            .prepare_cached("INSERT INTO messages_fts (thread_id, role, text) VALUES (?1, ?2, ?3)")
+            .map_err(|error| error.to_string())?;
+        for (role, text) in &record.messages {
+            let text = truncate_chars(text, MAX_TEXT_CHARS);
+            if text.trim().is_empty() {
+                continue;
+            }
+            insert_message
+                .execute(params![record.id, role, text])
+                .map_err(|error| error.to_string())?;
+        }
     }
     transaction.commit().map_err(|error| error.to_string())
 }
@@ -270,28 +296,35 @@ pub(crate) fn search(
     Ok(hits)
 }
 
-/// The thread folders as the session store lists them, with their mtimes.
-fn listed_threads() -> Vec<(String, i64)> {
-    crate::sessions::list_sessions()
+/// The thread folders in `store` with their transcript paths and mtimes,
+/// without opening or parsing any transcript.
+fn listed_threads_in(store: &rustcode_session::SessionStore) -> Vec<(String, PathBuf, i64)> {
+    store
+        .session_history_paths()
         .into_iter()
-        .filter_map(|meta| {
-            let id = crate::sessions::session_id_from_path(&meta.path)?;
-            let mtime = std::fs::metadata(&meta.path)
+        .filter_map(|path| {
+            let id = rustcode_session::SessionStore::session_id_from_path(&path)?;
+            let mtime = std::fs::metadata(&path)
                 .and_then(|metadata| metadata.modified())
                 .ok()
                 .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
                 .map_or(0, |since| since.as_secs() as i64);
-            Some((id, mtime))
+            Some((id, path, mtime))
         })
         .collect()
 }
 
-fn read_thread(id: &str, mtime: i64) -> Option<ThreadRecord> {
-    let (meta, history) = crate::sessions::load_session_by_id(id)?;
+fn read_thread_at(
+    store: &rustcode_session::SessionStore,
+    id: &str,
+    path: &Path,
+    mtime: i64,
+) -> Option<ThreadRecord> {
+    let (meta, history) = store.load_session_at(path)?;
     let messages = history
-        .iter()
+        .into_iter()
         .filter(|message| message.role == "user" || message.role == "assistant")
-        .map(|message| (message.role.clone(), message.content.clone()))
+        .map(|message| (message.role, message.content))
         .collect();
     Some(ThreadRecord {
         id: id.to_owned(),
@@ -302,20 +335,35 @@ fn read_thread(id: &str, mtime: i64) -> Option<ThreadRecord> {
     })
 }
 
+fn sync_store(
+    connection: &Connection,
+    store: &rustcode_session::SessionStore,
+) -> Result<usize, String> {
+    let entries = listed_threads_in(store);
+    let listed: Vec<(String, i64)> = entries
+        .iter()
+        .map(|(id, _, mtime)| (id.clone(), *mtime))
+        .collect();
+    let by_id: std::collections::HashMap<&str, (&Path, i64)> = entries
+        .iter()
+        .map(|(id, path, mtime)| (id.as_str(), (path.as_path(), *mtime)))
+        .collect();
+    refresh(connection, &listed, |id| {
+        let &(path, mtime) = by_id.get(id)?;
+        read_thread_at(store, id, path, mtime)
+    })
+}
+
 /// Builds the index in the background when the engine starts, so the first
 /// search does not wait for every folder to be read.
 pub(crate) fn warm() {
     std::thread::spawn(|| {
-        let Some(path) = index_path() else { return };
-        let Ok(connection) = open(&path) else { return };
-        let listed = listed_threads();
-        let mtimes: std::collections::HashMap<&str, i64> = listed
-            .iter()
-            .map(|(id, mtime)| (id.as_str(), *mtime))
-            .collect();
-        let _ = refresh(&connection, &listed, |id| {
-            read_thread(id, mtimes.get(id).copied().unwrap_or(0))
-        });
+        let Some((dir, index)) = store_and_index_paths() else {
+            return;
+        };
+        let Ok(connection) = open(&index) else { return };
+        let store = rustcode_session::SessionStore::new(&dir);
+        let _ = sync_store(&connection, &store);
     });
 }
 
@@ -332,16 +380,10 @@ pub(crate) struct SearchRequest {
 
 /// Refreshes the index from the folders, then searches it.
 pub(crate) fn answer_search(request: &SearchRequest) -> Result<Value, String> {
-    let path = index_path().ok_or_else(|| "no config directory".to_owned())?;
-    let connection = open(&path)?;
-    let listed = listed_threads();
-    let mtimes: std::collections::HashMap<&str, i64> = listed
-        .iter()
-        .map(|(id, mtime)| (id.as_str(), *mtime))
-        .collect();
-    refresh(&connection, &listed, |id| {
-        read_thread(id, mtimes.get(id).copied().unwrap_or(0))
-    })?;
+    let (dir, index) = store_and_index_paths().ok_or_else(|| "no config directory".to_owned())?;
+    let connection = open(&index)?;
+    let store = rustcode_session::SessionStore::new(&dir);
+    sync_store(&connection, &store)?;
     let hits = search(
         &connection,
         &request.query,
@@ -494,5 +536,46 @@ mod tests {
                 .any(|line| line.contains("INDEX sqlite_autoindex_threads_1")),
             "expected primary-key join into threads:\n{search_plan:#?}"
         );
+    }
+
+    #[test]
+    fn sync_store_indexes_skips_unchanged_and_drops_deleted_threads() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = rustcode_session::SessionStore::new(dir.path());
+        let connection = open(&dir.path().join(INDEX_FILE)).unwrap();
+
+        let write_session = |id: &str, user: &str, assistant: &str| {
+            let path = store
+                .ensure_session(id)
+                .join(rustcode_session::HISTORY_FILE);
+            let history = [
+                rustcode_core::ChatMessage::new("user", user),
+                rustcode_core::ChatMessage::new("assistant", assistant),
+            ];
+            std::fs::write(&path, serde_json::to_vec(&history).unwrap()).unwrap();
+            path
+        };
+
+        let first = write_session("thread-alpha", "profile thread search", "alpha details");
+        let _second = write_session("thread-beta", "fix sidebar layout", "beta details");
+
+        assert_eq!(sync_store(&connection, &store).unwrap(), 2);
+        assert_eq!(search(&connection, "alpha details", 10).unwrap().len(), 1);
+        assert_eq!(search(&connection, "beta details", 10).unwrap().len(), 1);
+
+        assert_eq!(sync_store(&connection, &store).unwrap(), 0);
+
+        std::fs::remove_dir_all(first.parent().unwrap()).unwrap();
+        assert_eq!(sync_store(&connection, &store).unwrap(), 0);
+        assert!(search(&connection, "alpha details", 10).unwrap().is_empty());
+        assert_eq!(search(&connection, "beta details", 10).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn truncate_chars_preserves_utf8_boundaries() {
+        assert_eq!(truncate_chars("short", 10), "short");
+        assert_eq!(truncate_chars("abcdef", 3), "abc");
+        assert_eq!(truncate_chars("åäöé", 2), "åä");
+        assert_eq!(truncate_chars("åäö", 10), "åäö");
     }
 }
