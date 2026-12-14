@@ -194,6 +194,7 @@ pub(super) async fn fork_session(
             title: Some(title.clone()),
             model: record.model,
             effort: record.effort,
+            fast: record.fast,
             usage: None,
             handoff_from,
             auto_compact_off: record.auto_compact_off,
