@@ -373,6 +373,13 @@ pub fn usage_in(
     let offset = crate::usage_days::clamp(utc_offset_minutes);
     let (key, group) = key_columns(offset, group_by);
     let no_cache_write = "t.cache_write_tokens IS NULL AND t.harness IS NOT 'codex'";
+    let needs_threads = project.is_some_and(|project| !project.trim().is_empty())
+        || matches!(group_by, GroupBy::Project | GroupBy::Thread);
+    let threads_join = if needs_threads {
+        " LEFT JOIN threads th ON th.id = t.thread_id"
+    } else {
+        ""
+    };
     let mut sql = format!(
         "SELECT {key}, \
                 SUM(t.input_tokens) AS input_tokens, SUM(t.output_tokens) AS output_tokens, \
@@ -394,7 +401,7 @@ pub fn usage_in(
                     AS turns_without_cache_write_tokens, \
                 SUM(CASE WHEN t.cost_usd IS NULL THEN 1 ELSE 0 END) AS turns_without_cost, \
                 MAX(t.duration_ms) AS longest_turn_ms, json_group_array(t.id) AS turn_ids \
-         FROM turns t LEFT JOIN threads th ON th.id = t.thread_id"
+         FROM turns t{threads_join}"
     );
     sql = format!("{}{sql}", model_names_cte(group_by));
     sql.push_str(model_join(group_by));
