@@ -100,6 +100,7 @@ impl ExternalSession {
             .lock()
             .unwrap_or_else(|error| error.into_inner()) = Some(Arc::clone(&cancel));
         let started_at = chrono::Utc::now();
+        let started_instant = std::time::Instant::now();
         let (history_from, usage_revision) = {
             let transcript = self
                 .transcript
@@ -132,7 +133,21 @@ impl ExternalSession {
             if waiting_background {
                 transcript.end_reply_keeping_pending();
             } else {
-                transcript.end_reply();
+                let outcome = match &result {
+                    Ok(StopReason::Cancelled) => rustcode_core::TurnOutcome::Cancelled,
+                    Err(_) => rustcode_core::TurnOutcome::Failed,
+                    Ok(_) => rustcode_core::TurnOutcome::Completed,
+                };
+                let timing = rustcode_core::TurnTiming {
+                    turn_id: crate::controller::next_turn_id(),
+                    started_at: Some(started_at.to_rfc3339()),
+                    ended_at: Some(chrono::Utc::now().to_rfc3339()),
+                    elapsed_work_ms: Some(
+                        started_instant.elapsed().as_millis().min(u64::MAX as u128) as u64,
+                    ),
+                    outcome: Some(outcome),
+                };
+                transcript.end_reply_with_timing(history_from, timing);
             }
         }
         if self.harness.id == "antigravity" && !waiting_background {

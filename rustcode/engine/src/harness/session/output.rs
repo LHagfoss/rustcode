@@ -114,7 +114,11 @@ pub(super) fn spawn_output_pump(pump: OutputPump) {
     tokio::spawn(async move {
         let mut in_prompt_turn = false;
         let mut last_activity_running = false;
-        let mut woken_turn: Option<crate::threads::status::TurnGuard> = None;
+        let mut woken_turn: Option<(
+            crate::threads::status::TurnGuard,
+            chrono::DateTime<chrono::Utc>,
+            std::time::Instant,
+        )> = None;
         let mut checkpoints = checkpoint::Checkpoints::default();
         let mut compactions = crate::harness::compaction::ToolNotices::default();
         while let Some(output) = outputs.recv().await {
@@ -214,7 +218,11 @@ pub(super) fn spawn_output_pump(pump: OutputPump) {
                     last_activity_running = running;
                     if running {
                         if !in_prompt_turn && woken_turn.is_none() {
-                            woken_turn = Some(crate::threads::status::turn(&thread_id));
+                            woken_turn = Some((
+                                crate::threads::status::turn(&thread_id),
+                                chrono::Utc::now(),
+                                std::time::Instant::now(),
+                            ));
                             let history = transcript
                                 .lock()
                                 .unwrap_or_else(|error| error.into_inner())
@@ -224,14 +232,27 @@ pub(super) fn spawn_output_pump(pump: OutputPump) {
                         }
                         sink.activity(activity);
                     } else {
-                        if let Some(guard) = woken_turn.take() {
+                        if let Some((guard, woken_started_at, woken_started)) = woken_turn.take() {
                             {
                                 let mut transcript =
                                     transcript.lock().unwrap_or_else(|error| error.into_inner());
                                 if waiting {
                                     transcript.end_reply_keeping_pending();
                                 } else {
-                                    transcript.end_reply();
+                                    let timing = rustcode_core::TurnTiming {
+                                        turn_id: crate::controller::next_turn_id(),
+                                        started_at: Some(woken_started_at.to_rfc3339()),
+                                        ended_at: Some(chrono::Utc::now().to_rfc3339()),
+                                        elapsed_work_ms: Some(
+                                            woken_started
+                                                .elapsed()
+                                                .as_millis()
+                                                .min(u64::MAX as u128)
+                                                as u64,
+                                        ),
+                                        outcome: Some(rustcode_core::TurnOutcome::Completed),
+                                    };
+                                    transcript.end_reply_with_timing(0, timing);
                                 }
                             }
                             persist_transcript(&thread_id, persist, &record_shared, &transcript);
@@ -244,7 +265,7 @@ pub(super) fn spawn_output_pump(pump: OutputPump) {
                 Output::ChildActivity(activity) => sink.child_activity(activity),
                 Output::Heartbeat => {}
                 Output::TurnStarted(prompt) => {
-                    if let Some(guard) = woken_turn.take() {
+                    if let Some((guard, _, _)) = woken_turn.take() {
                         transcript
                             .lock()
                             .unwrap_or_else(|error| error.into_inner())
@@ -267,7 +288,11 @@ pub(super) fn spawn_output_pump(pump: OutputPump) {
                     checkpoints.reset();
                     sink.turn_ended();
                     if last_activity_running && woken_turn.is_none() {
-                        woken_turn = Some(crate::threads::status::turn(&thread_id));
+                        woken_turn = Some((
+                            crate::threads::status::turn(&thread_id),
+                            chrono::Utc::now(),
+                            std::time::Instant::now(),
+                        ));
                         let history = transcript
                             .lock()
                             .unwrap_or_else(|error| error.into_inner())
@@ -278,7 +303,7 @@ pub(super) fn spawn_output_pump(pump: OutputPump) {
                 }
             }
         }
-        if let Some(guard) = woken_turn.take() {
+        if let Some((guard, _, _)) = woken_turn.take() {
             sink.turn_ended();
             drop(guard);
         }
