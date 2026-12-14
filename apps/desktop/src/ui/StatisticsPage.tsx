@@ -17,10 +17,12 @@ import { Popover, Tabs } from "radix-ui";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { parseUsageReport, type UsageReport, type UsageRow, type UsageTotals } from "../acp/rustcode";
 import { type Harness, Method } from "../acp/types";
+import { modelTitle } from "../lib/modelNames";
 import { count } from "../lib/plural";
 import { coverageLine, type MachineScope, mergeUsageReports, scopeHosts } from "../state/fleetUsage";
 import { useMachines } from "../state/machines";
 import {
+  dailyModelBreakdown,
   dailySeries,
   previousRows,
   rangeDays,
@@ -181,6 +183,16 @@ export function StatisticsPage() {
     },
     fleet,
   );
+  const dayModels = useEngineData(
+    Method.dataUsage,
+    parseUsageReport,
+    {
+      groupBy: "day_model",
+      utcOffsetMinutes: offset,
+      ...(range.since ? { since: range.since } : {}),
+    },
+    fleet,
+  );
   const threads = useEngineData(Method.dataUsage, parseUsageReport, { groupBy: "thread" }, fleet);
   const lifetime = useEngineData(
     Method.dataUsage,
@@ -222,10 +234,19 @@ export function StatisticsPage() {
     () => (threads.data ? threadReport(threads.data, sessions, links, sessionsCapped) : null),
     [threads.data, sessions, links, sessionsCapped],
   );
+  const currentDays = useMemo(
+    () => (range.days ? rangeDays(range.since, range.days) : []),
+    [range.since, range.days],
+  );
   const points = useMemo(() => {
     const rows = days.data?.rows ?? [];
-    return dailySeries(rows, range.days ? rangeDays(range.since, range.days) : []);
-  }, [days.data?.rows, range.since, range.days]);
+    return dailySeries(rows, currentDays);
+  }, [days.data?.rows, currentDays]);
+  const modelBreakdown = useMemo(() => {
+    const rows = dayModels.data?.rows;
+    if (!rows?.length) return undefined;
+    return dailyModelBreakdown(rows, currentDays, metric, modelTitle);
+  }, [dayModels.data?.rows, currentDays, metric]);
   const beforePoints = useMemo(() => {
     if (!range.days || !range.previousSince) return [];
     const rows = (days.data?.rows ?? []).filter(
@@ -249,6 +270,7 @@ export function StatisticsPage() {
         current.reload(),
         before.reload(),
         days.reload(),
+        dayModels.reload(),
         threads.reload(),
         lifetime.reload(),
       ]);
@@ -258,7 +280,7 @@ export function StatisticsPage() {
   };
 
   const blocked = current.error;
-  if (!current.data && blocked) return <Loading error={blocked} />;
+  if (!current.data && blocked) return <Loading error={blocked} onRetry={() => void refresh()} />;
   if (!current.data) return <StatisticsSkeleton />;
 
   // Only a store with neither turns nor threads is empty: a period with nothing
@@ -334,8 +356,8 @@ export function StatisticsPage() {
       </div>
       {coverage && <p className="mb-4 text-caption text-fg-muted">{coverage}</p>}
       <Tabs.Content value="Overview">
-        <section className="mb-4 scroll-mt-5" data-setting="Totals">
-          <div className="grid grid-cols-2 gap-4 rounded-xl bg-surface p-5 sm:grid-cols-4">
+        <section className="mb-5 scroll-mt-5" data-setting="Totals">
+          <div className="grid grid-cols-2 gap-4 rounded-xl bg-surface px-5 py-4 sm:grid-cols-4">
             <Measure
               label="Cost"
               value={costValue(usage.total)}
@@ -374,16 +396,18 @@ export function StatisticsPage() {
               compare={compare}
             />
           </div>
-          <div className="mt-2 max-w-[70ch] px-3 text-caption text-fg-muted sm:px-4">
-            <UsageFootnote
-              totals={totals}
-              cost={usage.total}
-              truncated={current.data.truncated}
-              error={error}
-              dayError={days.error}
-              period={period === "all" ? undefined : compare}
-            />
-          </div>
+          {(current.data.truncated || error || days.error) && (
+            <div className="mt-2 space-y-1 px-1 text-caption text-warning">
+              {current.data.truncated && (
+                <span className="block">
+                  The harness and model read stopped at 1,000 groups; these totals cover only what it
+                  returned.
+                </span>
+              )}
+              {error && <span className="block">Could not refresh: {error}</span>}
+              {days.error && <span className="block">Could not read turns per day: {days.error}</span>}
+            </div>
+          )}
         </section>
 
         <Group
@@ -397,7 +421,6 @@ export function StatisticsPage() {
               </Tooltip>
             ) : undefined
           }
-          hint="Cost includes estimates. Dates follow the machine’s local clock."
         >
           {!days.data ? (
             <ChartSkeleton />
@@ -406,6 +429,7 @@ export function StatisticsPage() {
               points={points}
               metric={metric}
               onMetric={setMetric}
+              breakdown={modelBreakdown}
               format={(value) =>
                 metric === "cost"
                   ? value === undefined
@@ -429,32 +453,25 @@ export function StatisticsPage() {
         </Group>
 
         {usage.groups.length > 0 && (
-          <Group
-            title="Cost by harness and model"
-            footer={
-              <span className="block">
-                ≈ marks a cost that is partly estimated, mostly at API list prices on {PRICE_DATE}. A hidden
-                model still counts here and in the totals.
-              </span>
-            }
-            hint="Select a harness in the legend to toggle its share of spend. A harness shows its four costliest models; the rest wait behind one line. Hide a model with the eye beside it."
-          >
+          <Group title="Cost by harness and model">
             {usage.ranked.some((group) => rankOf(usage.costs.get(group.harness)) > 0) ? (
-              <CostShare
-                shares={sharesOf(usage.ranked, usage.costs, names)}
-                hidden={hidden}
-                onToggle={(key) =>
-                  setHidden((was) => {
-                    const next = new Set(was);
-                    if (next.has(key)) next.delete(key);
-                    else next.add(key);
-                    return next;
-                  })
-                }
-                hovered={hovered}
-                onHover={setHovered}
-                formatCost={formatCost}
-              />
+              <div className="border-border border-b">
+                <CostShare
+                  shares={sharesOf(usage.ranked, usage.costs, names)}
+                  hidden={hidden}
+                  onToggle={(key) =>
+                    setHidden((was) => {
+                      const next = new Set(was);
+                      if (next.has(key)) next.delete(key);
+                      else next.add(key);
+                      return next;
+                    })
+                  }
+                  hovered={hovered}
+                  onHover={setHovered}
+                  formatCost={formatCost}
+                />
+              </div>
             ) : null}
             {usage.ranked.length > 0 ? (
               <UsageTable
@@ -471,12 +488,20 @@ export function StatisticsPage() {
             )}
           </Group>
         )}
+
+        <div className="mt-2 max-w-[70ch] px-1 text-caption text-fg-muted">
+          <UsageFootnote totals={totals} cost={usage.total} period={period === "all" ? undefined : compare} />
+        </div>
       </Tabs.Content>
       <Tabs.Content value="Activity">
         <ActivityProfile report={lifetime.data} error={lifetime.error} />
       </Tabs.Content>
       <Tabs.Content value="Threads">
-        {rolled ? <ThreadTable report={rolled} names={names} /> : <Loading error={threads.error} />}
+        {rolled ? (
+          <ThreadTable report={rolled} names={names} />
+        ) : (
+          <Loading error={threads.error} onRetry={() => void threads.reload()} />
+        )}
       </Tabs.Content>
     </Tabs.Root>
   );
@@ -498,7 +523,7 @@ function Measure({
   breakdown?: ReactNode;
 }) {
   return (
-    <div className="min-w-0 px-4">
+    <div className="min-w-0">
       <div className="mb-1 flex flex-wrap items-center gap-2 text-callout text-fg-muted">
         {label}
         {delta && delta.percent !== undefined && <TrendPill trend={delta} compare={compare} />}
@@ -779,16 +804,10 @@ function HowThisIsCounted({ label, children }: { label: string; children: ReactN
 function UsageFootnote({
   totals,
   cost,
-  truncated,
-  error,
-  dayError,
   period,
 }: {
   totals: UsageTotals;
   cost: CostTotals;
-  truncated: boolean;
-  error: string | null;
-  dayError: string | null;
   /** What the tiles' change is compared with, when there is one. */
   period?: string;
 }) {
@@ -808,7 +827,8 @@ function UsageFootnote({
         <p>
           <strong>Cost.</strong> What each harness reported, plus an estimate for every turn that reported
           none. Press the cost to see the parts. Estimates use API list prices on {PRICE_DATE}, so a
-          subscription’s bill differs. <code>rc usage</code> shows the same figures.
+          subscription’s bill differs. A hidden model still counts in the totals. Dates follow the machine’s
+          local clock. <code>rc usage</code> shows the same figures.
         </p>
         {totals.turnsWithoutAnyTokens > 0 && (
           <span className="block">
@@ -827,13 +847,6 @@ function UsageFootnote({
           </span>
         )}
       </HowThisIsCounted>
-      {truncated && (
-        <span className="block text-warning">
-          The harness and model read stopped at 1,000 groups; these totals cover only what it returned.
-        </span>
-      )}
-      {error && <span className="block text-warning">Could not refresh: {error}</span>}
-      {dayError && <span className="block text-warning">Could not read turns per day: {dayError}</span>}
     </div>
   );
 }

@@ -104,6 +104,26 @@ describe("mergeUsageReports", () => {
     ]);
   });
 
+  test("day_model rows add up across machines per day, harness and model", () => {
+    const merged = mergeUsageReports([
+      {
+        host: "",
+        report: report("day_model", [row({ day: "2026-11-18", model: "opus", turns: 2 })]),
+      },
+      {
+        host: "vps",
+        report: report("day_model", [
+          row({ day: "2026-11-18", model: "opus", turns: 3 }),
+          row({ day: "2026-11-18", model: "sonnet", turns: 1 }),
+        ]),
+      },
+    ]);
+    expect(merged.rows.map((one) => [one.day, one.model, one.turns])).toEqual([
+      ["2026-11-18", "opus", 5],
+      ["2026-11-18", "sonnet", 1],
+    ]);
+  });
+
   test("a machine's threads keep their machine, parents included", () => {
     const merged = mergeUsageReports([
       { host: "", report: report("thread", [row({ thread: "a" })]) },

@@ -58,13 +58,14 @@ import { isRunning } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
 import { CardPopover } from "./cardPopover";
 import { HarnessIcon } from "./HarnessIcon";
-import { ChevronDown, Zap } from "./icons";
-import { AnimatedSwapIcon, AnimatedSwapText, MotionRoot } from "./motion";
+import { ChevronDown, UserRound, Zap } from "./icons";
+import { AnimatedSwapIcon, AnimatedSwapText, EFFORT_TRANSITION, MotionRoot } from "./motion";
 import { Skeleton } from "./primitives";
 
 const loadModelPickerBody = () => import("./ModelPickerBody");
 const ModelPickerBody = lazy(() => loadModelPickerBody().then((m) => ({ default: m.ModelPickerBody })));
 const EffortPickerBody = lazy(() => loadModelPickerBody().then((m) => ({ default: m.EffortPickerBody })));
+const AccountPickerBody = lazy(() => loadModelPickerBody().then((m) => ({ default: m.AccountPickerBody })));
 
 export interface Choice {
   value: string;
@@ -206,6 +207,15 @@ export function shownAccounts(chips: AccountChip[]): AccountChip[] {
   return chips.length > 1 ? chips : [];
 }
 
+/** Tooltip for the composer's account picker button. */
+export function accountTooltip(accounts: AccountChip[]): string {
+  const selected = accounts.find((chip) => chip.selected);
+  if (!selected) return "Account";
+  if (selected.signedOut) return `Account: ${selected.name} · Signed out`;
+  if (selected.left != null) return `Account: ${selected.name} · ${selected.left}% left`;
+  return `Account: ${selected.name}`;
+}
+
 function catalogModelName(model: Choice): string {
   return (model.name || model.value).trim().replace(/\s+/g, " ") || model.value;
 }
@@ -280,25 +290,21 @@ export interface ModelGroup {
 }
 
 /**
- * What the effort pill reads: the level the model runs at, else the login the thread runs on, else
- * Fast mode, else nothing, and then there is no pill. A harness that sets its own effort names no
- * level.
+ * What the effort pill reads: the level the model runs at, else Fast mode, else nothing, and then
+ * there is no pill. A harness that sets its own effort names no level.
  */
 export function traitsLabel({
   levels,
   effort,
   effortReason,
-  accounts,
   fast,
 }: {
   levels: string[];
   effort?: string | null;
   effortReason?: string;
-  accounts: AccountChip[];
   fast: boolean;
 }): string | null {
   if (!effortReason && levels.length > 0 && effort) return effortLabel(effort);
-  if (accounts.length) return accounts.find((chip) => chip.selected)?.name ?? "Account";
   return fast ? "Fast mode" : null;
 }
 
@@ -457,21 +463,34 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
   }, [host]);
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const [effortTrigger, setEffortTrigger] = useState<HTMLButtonElement | null>(null);
+  const [accountTrigger, setAccountTrigger] = useState<HTMLButtonElement | null>(null);
   const [open, setOpenState] = useState(false);
   const [effortOpen, setEffortOpenState] = useState(false);
+  const [accountOpen, setAccountOpenState] = useState(false);
   const [previewEffort, setPreviewEffort] = useState<string | null>(null);
   const field = useRef<HTMLInputElement | null>(null);
   const setOpen = (next: boolean) => {
     if (next) {
       setEffortOpenState(false);
+      setAccountOpenState(false);
       setPreviewEffort(null);
     }
     setOpenState(next);
   };
   const setEffortOpen = (next: boolean) => {
-    if (next) setOpenState(false);
-    else setPreviewEffort(null);
+    if (next) {
+      setOpenState(false);
+      setAccountOpenState(false);
+    } else setPreviewEffort(null);
     setEffortOpenState(next);
+  };
+  const setAccountOpen = (next: boolean) => {
+    if (next) {
+      setOpenState(false);
+      setEffortOpenState(false);
+      setPreviewEffort(null);
+    }
+    setAccountOpenState(next);
   };
   const ask = useApp((s) => s.modelPickerAsk);
   const seenAsk = useRef(ask);
@@ -479,7 +498,10 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
     if (!ask || ask === seenAsk.current) return;
     seenAsk.current = ask;
     const next = !ask.toggle || !open;
-    if (next) setEffortOpenState(false);
+    if (next) {
+      setEffortOpenState(false);
+      setAccountOpenState(false);
+    }
     setOpenState(next);
   }, [ask, open]);
 
@@ -714,7 +736,6 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
     levels: efforts,
     effort: shownEffort,
     effortReason,
-    accounts: accountRows,
     fast: fastAvailable,
   });
 
@@ -728,9 +749,8 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
   }
 
   const cardMax = modelReason ? `calc(${CARD_MAX} - ${NOTE_PX}px)` : CARD_MAX;
-  const hasTraits =
-    (!effortReason && efforts.length > 0) || Boolean(effortReason) || fastAvailable || allAccounts.length > 0;
-  const effortTriggerLabel = traits ?? (effortReason ? "Effort" : (allAccounts[0]?.name ?? null));
+  const hasTraits = (!effortReason && efforts.length > 0) || Boolean(effortReason) || fastAvailable;
+  const effortTriggerLabel = traits ?? (effortReason ? "Effort" : null);
   const iconId = harness?.id ?? "rustcode";
   return (
     <MotionRoot>
@@ -790,9 +810,6 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
                 refreshModels={engineReady ? refreshModels : undefined}
                 refreshing={refreshing}
                 modelReason={modelReason}
-                accounts={accountRows}
-                accountsDisabled={accountBlocked || (!!harness && !!unavailableReason(harness))}
-                onPickAccount={pickAccount}
                 onAddHarness={() => {
                   setOpen(false);
                   openSettings("agents");
@@ -824,6 +841,7 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
                 <AnimatedSwapText
                   value={effortTriggerLabel}
                   direction={effortDir.current}
+                  transition={EFFORT_TRANSITION}
                   textClassName="whitespace-nowrap"
                 />
                 <span
@@ -845,11 +863,43 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
                   effortIsRequested={(isNew ? effective.harness : thread?.harness?.id) === "pi"}
                   fast={fastAvailable}
                   fastOn={fastOn}
-                  accounts={allAccounts}
-                  accountsDisabled={accountBlocked || (!!harness && !!unavailableReason(harness))}
                   onEffort={pickEffort}
                   onPreviewEffort={setPreviewEffort}
                   onFast={setFast}
+                />
+              </Suspense>
+            )}
+          </CardPopover>
+        )}
+        {accountRows.length > 0 && (
+          <CardPopover
+            {...pickerPlacement(accountTrigger?.closest("main") ?? null)}
+            anchorToTrigger
+            open={accountOpen}
+            onOpenChange={setAccountOpen}
+            role="menu"
+            label="Account"
+            tooltip={accountTooltip(accountRows)}
+            className="flex flex-col overflow-clip! p-0!"
+            style={{ maxHeight: CARD_MAX, maxWidth: "var(--radix-popper-available-width)" }}
+            trigger={
+              <button
+                type="button"
+                ref={setAccountTrigger}
+                aria-label="Account"
+                onPointerEnter={() => void loadModelPickerBody()}
+                onFocus={() => void loadModelPickerBody()}
+                className="flex size-8 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill-strong data-[state=open]:text-fg"
+              >
+                <UserRound size={16} />
+              </button>
+            }
+          >
+            {accountOpen && (
+              <Suspense fallback={null}>
+                <AccountPickerBody
+                  accounts={accountRows}
+                  accountsDisabled={accountBlocked || (!!harness && !!unavailableReason(harness))}
                   onPickAccount={pickAccount}
                 />
               </Suspense>

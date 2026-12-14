@@ -11,7 +11,7 @@ import {
   withWorkflowMark,
 } from "../state/thread";
 import { UserRow } from "./Rows";
-import { estimatedRowHeight, queueRows, type Row, rowGap } from "./Transcript";
+import { estimatedRowHeight, queueRows, type Row, rowGap, turnFoldHasRule } from "./Transcript";
 
 const user = (id: string, text = "hi"): Row => ({ key: id, item: { kind: "user", id, text } });
 const tool = (id: string): Row => ({
@@ -54,6 +54,22 @@ describe("the air above a transcript row", () => {
     const fold = { key: "f", fold: { key: "f" } } as Row;
     expect(rowGap([fold, tool("c1")], 1)).toBe(4);
     expect(rowGap([fold, reply], 1)).toBe(8);
+    const steered: Row = { key: "s", item: { kind: "user", id: "s", text: "pivot", steered: true } };
+    expect(rowGap([fold, steered], 1)).toBe(16);
+    expect(rowGap([fold, user("m2")], 1)).toBe(28);
+  });
+
+  test("a closed fold drops its hairline when a steered message or divider follows it", () => {
+    const closedFold = { key: "f", fold: { key: "f", open: false } } as Row;
+    const openFold = { key: "f", fold: { key: "f", open: true } } as Row;
+    const reply: Row = { key: "r", item: { kind: "assistant", id: "r", text: "Done." } };
+    const steered: Row = { key: "s", item: { kind: "user", id: "s", text: "pivot", steered: true } };
+    const notice: Row = { key: "n", item: { kind: "notice", id: "n", text: "Compacted", tone: "info" } };
+    expect(turnFoldHasRule([closedFold, reply], 0)).toBe(true);
+    expect(turnFoldHasRule([openFold, steered], 0)).toBe(true);
+    expect(turnFoldHasRule([closedFold, steered], 0)).toBe(false);
+    expect(turnFoldHasRule([closedFold, notice], 0)).toBe(false);
+    expect(turnFoldHasRule([closedFold], 0)).toBe(false);
   });
 });
 
@@ -161,5 +177,27 @@ describe("a steered message (issue 3711)", () => {
     );
     expect(markup.split("Steered").length - 1).toBe(1);
     expect(markup).not.toContain("↳");
+    expect(markup).toContain("·");
+  });
+
+  test("consecutive user bubbles soften the inner corners they share", () => {
+    const first = renderToStaticMarkup(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(UserRow, { item: { kind: "user", id: "1", text: "first" }, before: true }),
+      ),
+    );
+    const second = renderToStaticMarkup(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(UserRow, { item: { kind: "user", id: "2", text: "second" }, after: true }),
+      ),
+    );
+    expect(first).toContain("rounded-br-md");
+    expect(first).not.toContain("rounded-tr-md");
+    expect(second).toContain("rounded-tr-md");
+    expect(second).not.toContain("rounded-br-md");
   });
 });

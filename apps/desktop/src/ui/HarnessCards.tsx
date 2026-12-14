@@ -67,9 +67,9 @@ export function HarnessCards({
     </Tooltip>
   );
   return (
-    <div ref={panel} className="flex flex-col gap-3 bg-bg">
+    <div ref={panel} className="rule-rows">
       {hidden.length > 0 && (
-        <div className="rounded-xl bg-surface px-4 py-2">
+        <div className="px-4 py-2">
           <button
             type="button"
             data-hidden-toggle
@@ -94,7 +94,7 @@ export function HarnessCards({
             ))}
         </div>
       )}
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] gap-3">
+      <div className="rule-rows">
         {children(
           harnesses.filter((h) => !hidden.includes(h)),
           hide,

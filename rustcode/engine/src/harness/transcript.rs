@@ -416,10 +416,33 @@ impl Transcript {
 
     /// The turn ended: record its text, and a call that never finished as
     /// failed, so a replay shows no card still running.
+    #[cfg(test)]
     pub(crate) fn end_reply(&mut self) {
+        self.finish_reply(None);
+    }
+
+    /// The turn ended with measured timing: attach `timing` to the final
+    /// assistant reply, or to a timing-only assistant message when the turn
+    /// recorded work after `history_from` without trailing prose.
+    pub(crate) fn end_reply_with_timing(
+        &mut self,
+        history_from: usize,
+        timing: rustcode_core::TurnTiming,
+    ) {
+        self.finish_reply(Some((history_from, timing)));
+    }
+
+    fn finish_reply(&mut self, timing: Option<(usize, rustcode_core::TurnTiming)>) {
         self.live = false;
-        if let Some(reply) = self.take_reply() {
+        if let Some(mut reply) = self.take_reply() {
+            reply.turn = timing.map(|(_, timing)| timing);
             self.history.push(reply);
+        } else if let Some((history_from, timing)) = timing
+            && self.history.len() > history_from
+        {
+            let mut marker = ChatMessage::new("assistant", "");
+            marker.turn = Some(timing);
+            self.history.push(marker);
         }
         for (_, slot) in self.tools.drain() {
             finalize_tool_message(&mut self.history[slot.result]);
@@ -1720,5 +1743,59 @@ mod tests {
         assert!(record.success);
         assert!(record.error_kind.is_none());
         assert_eq!(transcript.history.last().unwrap().content, "Checks passed.");
+    }
+
+    #[test]
+    fn end_reply_with_timing_attaches_timing_to_final_reply() {
+        let mut transcript = Transcript::default();
+        let history_from = transcript.history.len();
+        transcript.push_user("fix it");
+        transcript.observe(&SessionUpdate::AgentMessageChunk(
+            serde_json::from_value(serde_json::json!({
+                "content": {"type": "text", "text": "Fixed."}
+            }))
+            .unwrap(),
+        ));
+        let timing = rustcode_core::TurnTiming {
+            turn_id: "turn:1".into(),
+            started_at: Some("2026-12-14T17:22:12Z".into()),
+            ended_at: Some("2026-12-14T17:26:55Z".into()),
+            elapsed_work_ms: Some(283_565),
+            outcome: Some(rustcode_core::TurnOutcome::Completed),
+        };
+        transcript.end_reply_with_timing(history_from, timing.clone());
+
+        let last = transcript.history.last().unwrap();
+        assert_eq!(last.role, "assistant");
+        assert_eq!(last.content, "Fixed.");
+        assert_eq!(last.turn.as_ref(), Some(&timing));
+    }
+
+    #[test]
+    fn end_reply_with_timing_handles_prose_free_and_unstarted_turns() {
+        let mut transcript = Transcript::default();
+        let timing = rustcode_core::TurnTiming {
+            turn_id: "turn:2".into(),
+            started_at: Some("2026-12-14T17:22:12Z".into()),
+            ended_at: Some("2026-12-14T17:22:24Z".into()),
+            elapsed_work_ms: Some(12_000),
+            outcome: Some(rustcode_core::TurnOutcome::Cancelled),
+        };
+
+        transcript.end_reply_with_timing(0, timing.clone());
+        assert!(transcript.history.is_empty());
+
+        let history_from = transcript.history.len();
+        transcript.push_user("run");
+        transcript.observe(&SessionUpdate::ToolCall(
+            ToolCall::new("t1", "sleep").kind(ToolKind::Execute),
+        ));
+        transcript.end_reply_with_timing(history_from, timing.clone());
+
+        let last = transcript.history.last().unwrap();
+        assert_eq!(last.role, "assistant");
+        assert_eq!(last.content, "");
+        assert!(last.tool_calls.is_empty());
+        assert_eq!(last.turn.as_ref(), Some(&timing));
     }
 }

@@ -372,10 +372,11 @@ describe("design system", () => {
     // WebKit, whose prefixed `backdrop-filter` ignores custom properties (WebKit bug 289800), and
     // the `-webkit-` twin is the one it paints with.
     const FILTER = "saturate(1.15) blur(9px)";
+    const HEADER_FILTER = "saturate(1.15) blur(5px)";
     const filters = [...css.matchAll(/^\s*(?:-webkit-)?backdrop-filter:\s*([^;]+);/gm)].map((match) =>
       match[1]?.trim(),
     );
-    expect(new Set(filters)).toEqual(new Set([FILTER, "none"]));
+    expect(new Set(filters)).toEqual(new Set([FILTER, HEADER_FILTER, "none"]));
     // The composer keeps the sidebar's hue and takes the shared alpha and filter in every theme.
     expect(css).not.toContain("--rc-composer-filter");
     for (const alpha of ["--rc-glass-bg", "--rc-glass-bg-strong", "--rc-glass-faint-bg"])
@@ -387,11 +388,13 @@ describe("design system", () => {
       ".rc-scrim {",
       ".rc-lightbox-scrim {",
       ".rc-glass-overlay {",
-      ".rc-header-glass::before {",
       ".rc-toast {",
       "@utility elevated {",
     ])
       expect(block(css.indexOf(surface)), surface).toContain("@apply glass-filter;");
+    expect(block(css.indexOf(".rc-header-glass::before {")), ".rc-header-glass::before {").toContain(
+      "@apply header-glass-filter;",
+    );
     expect(css).toContain(".rc-composer-card,\n.rc-composer {\n  border-radius: var(--rc-composer-radius);");
     expect(block(css.indexOf(".rc-toast {"))).toContain("background: var(--rc-glass-bg-strong);");
     // A `backdrop-filter` under an element that fades or slides samples an empty group, so the blur
@@ -508,7 +511,7 @@ describe("design system", () => {
     expect(tint).toContain("var(--rc-bg) var(--rc-window-tint)");
     expect(tint).toContain("--rc-glass-alpha: calc(var(--rc-window-tint) * 0.72)");
     expect(block(".rc-panel-card {")).toContain("var(--rc-main-bg, var(--rc-bg))");
-    expect(css).toContain("--rc-pane-inset: 4px;");
+    expect(css).toContain("--rc-pane-inset: 8px;");
     expect(block(".rc-main-panel {")).toContain(
       "margin: var(--rc-pane-inset) var(--rc-pane-inset) var(--rc-pane-inset) 0;",
     );
@@ -518,7 +521,7 @@ describe("design system", () => {
       "--rc-pane-corner: calc(16px - var(--rc-pane-inset));",
     );
     expect(block(':root[data-platform="windows"] {')).toContain(
-      "--rc-pane-corner: calc(8px - var(--rc-pane-inset));",
+      "--rc-pane-corner: max(4px, calc(8px - var(--rc-pane-inset)));",
     );
     expect(css).toContain("var(--rc-surface) var(--rc-window-tint)");
     expect(block(`${material} body {`)).toContain("background: transparent;");
@@ -557,6 +560,17 @@ describe("design system", () => {
     expect(composer).toContain("rc-composer relative z-10");
   });
 
+  test("floating thread info hides completely at rest behind its edge-peek handle", () => {
+    const css = readFileSync(join(SRC, "index.css"), "utf8");
+    const start = css.indexOf(".rc-floating-info {");
+    expect(start).toBeGreaterThanOrEqual(0);
+    const resting = css.slice(start, css.indexOf("}", start));
+    expect(resting).toContain("visibility: hidden;");
+    expect(resting).toContain("opacity: 0;");
+    expect(resting).toContain("pointer-events: none;");
+    expect(css).toContain(".rc-floating-info-wrap:hover > .rc-floating-info");
+  });
+
   test("index.css's built-in themes match lib/themes.ts", () => {
     const css = readFileSync(join(SRC, "index.css"), "utf8");
     const block = (selector: string) => {
@@ -576,7 +590,7 @@ describe("design system", () => {
     }
   });
 
-  test("the composer bottom fade keeps a static height independent of composer height", () => {
+  test("the composer bottom fade keeps a static height independent of composer height and sits inside the scroller", () => {
     const css = readFileSync(join(SRC, "index.css"), "utf8");
     const start = css.indexOf(".rc-composer-fade {");
     expect(start).toBeGreaterThanOrEqual(0);
@@ -584,8 +598,14 @@ describe("design system", () => {
     expect(block).toMatch(/height:\s*\d+px;/);
     expect(block).not.toContain("--rc-stack-height");
     const chat = readFileSync(join(SRC, "ui/ChatView.tsx"), "utf8");
-    expect(chat).toContain(
-      '<div className="rc-composer-fade pointer-events-none absolute inset-x-0 bottom-0" />',
+    expect(chat).not.toContain("rc-composer-fade");
+    expect(chat).not.toContain("rc-chat-top-fade");
+    const transcript = readFileSync(join(SRC, "ui/Transcript.tsx"), "utf8");
+    expect(transcript).toContain(
+      '<div aria-hidden className="rc-chat-top-fade pointer-events-none sticky top-0 z-10 w-full" />',
+    );
+    expect(transcript).toContain(
+      '<div aria-hidden className="rc-composer-fade pointer-events-none sticky bottom-0 z-10 w-full" />',
     );
   });
 

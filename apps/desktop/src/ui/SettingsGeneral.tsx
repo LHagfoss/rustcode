@@ -38,7 +38,7 @@ import { STATUS_READ_MS } from "./SettingsAbout";
 import { ScopedValue, SettingsScopePill } from "./SettingsScope";
 import { SettingsSubpages } from "./SettingsSubpages";
 import { SettleAfterSetting } from "./SidebarDensitySetting";
-import { Action, boolLabel, Choice, Group, Row, Select, Slider } from "./settingsKit";
+import { Action, boolLabel, Choice, Group, Row, Select, SettingsSummary, Slider } from "./settingsKit";
 import { ToastPositionSetting } from "./ToastPositionSetting";
 
 /** How often Settings rereads presence: the user shows up once the engine reaches Discord. */
@@ -100,10 +100,10 @@ function PresenceRow() {
     >
       {state?.preview && (
         <details className="w-full">
-          <summary className="cursor-pointer text-callout text-fg-muted hover:text-fg">
+          <SettingsSummary className="text-callout text-fg-muted hover:text-fg">
             Preview on Discord
-          </summary>
-          <div className="pt-2">
+          </SettingsSummary>
+          <div className="rc-expand pt-2">
             <DiscordPresenceCard preview={state.preview} enabled={state.enabled} />
           </div>
         </details>
@@ -290,20 +290,22 @@ export function GeneralPage() {
                     onChange={setSystemNotifications}
                   />
                 </Row>
-                <Row
-                  title="Only when RustCode is in the background"
-                  reset={
-                    backgroundOnly
-                      ? undefined
-                      : () => setNotificationsBackgroundOnly(SETTINGS_DEFAULTS.notificationsBackgroundOnly)
-                  }
-                >
-                  <Switch
-                    label="Only when RustCode is in the background"
-                    checked={backgroundOnly}
-                    onChange={setNotificationsBackgroundOnly}
-                  />
-                </Row>
+                {notifications && (
+                  <Row
+                    title="Only when RustCode is in the background"
+                    reset={
+                      backgroundOnly
+                        ? undefined
+                        : () => setNotificationsBackgroundOnly(SETTINGS_DEFAULTS.notificationsBackgroundOnly)
+                    }
+                  >
+                    <Switch
+                      label="Only when RustCode is in the background"
+                      checked={backgroundOnly}
+                      onChange={setNotificationsBackgroundOnly}
+                    />
+                  </Row>
+                )}
                 <Row
                   title="Notification sound"
                   reset={
@@ -387,24 +389,26 @@ export function GeneralPage() {
                 >
                   <Switch label="Chat recaps" checked={recap} onChange={setChatRecaps} />
                 </Row>
-                <Row
-                  title="Recap after"
-                  reset={
-                    recapMinutes !== SETTINGS_DEFAULTS.recapMinutes
-                      ? () => setRecapMinutes(SETTINGS_DEFAULTS.recapMinutes)
-                      : undefined
-                  }
-                >
-                  <Choice
-                    label="Unseen before the recap"
-                    value={String(recapMinutes)}
-                    options={RECAP_MINUTE_OPTIONS.map((m) => ({
-                      value: String(m),
-                      label: recapMinutesLabel(m),
-                    }))}
-                    onChange={(value) => setRecapMinutes(Number(value))}
-                  />
-                </Row>
+                {recap && (
+                  <Row
+                    title="Recap after"
+                    reset={
+                      recapMinutes !== SETTINGS_DEFAULTS.recapMinutes
+                        ? () => setRecapMinutes(SETTINGS_DEFAULTS.recapMinutes)
+                        : undefined
+                    }
+                  >
+                    <Choice
+                      label="Unseen before the recap"
+                      value={String(recapMinutes)}
+                      options={RECAP_MINUTE_OPTIONS.map((m) => ({
+                        value: String(m),
+                        label: recapMinutesLabel(m),
+                      }))}
+                      onChange={(value) => setRecapMinutes(Number(value))}
+                    />
+                  </Row>
+                )}
               </Group>
             ),
           },
@@ -413,7 +417,18 @@ export function GeneralPage() {
             content: (
               <Group>
                 <PresenceRow />
-                <Row title="Tab moves focus between controls" hint="Use Shift+Tab to move backward.">
+                <Row
+                  title="Tab moves focus between controls"
+                  hint="Use Shift+Tab to move backward."
+                  reset={
+                    tabFocus
+                      ? () => {
+                          setTabMovesFocus(false);
+                          setTabFocus(false);
+                        }
+                      : undefined
+                  }
+                >
                   <Switch
                     label="Tab moves focus between controls"
                     checked={tabFocus}

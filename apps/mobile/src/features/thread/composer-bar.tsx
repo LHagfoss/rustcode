@@ -108,7 +108,7 @@ export function ComposerBar({
           }}
           multiline
           editable={connected}
-          placeholder={connected ? 'Message the thread' : 'Not connected'}
+          placeholder={connected ? 'Ask anything…' : 'Not connected'}
           placeholderTextColor={theme.colors.textFaint}
           selectionColor={theme.colors.accent}
           keyboardAppearance={theme.mode}

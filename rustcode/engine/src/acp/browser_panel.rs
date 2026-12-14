@@ -43,6 +43,7 @@ pub(crate) struct OpenRequest {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct StateRequest {
     pub session_id: String,
+    pub agent_paused: Option<bool>,
 }
 
 /// Navigate (`goto`, `reload`, `back`, `forward`) in the thread's browser.
@@ -350,7 +351,7 @@ pub(super) fn dispatch(
                 let outcome = crate::computer_use::run_panel_action(
                     &request.session_id,
                     "panel_state",
-                    json!({}),
+                    json!({"agentPaused":request.agent_paused}),
                 )
                 .await;
                 responder.respond(format_response(outcome))?;

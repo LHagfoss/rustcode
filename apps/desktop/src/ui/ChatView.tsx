@@ -65,7 +65,6 @@ import { Callout, cx, Pill, Skeleton, Tooltip } from "./primitives";
 import { RemoteThreadIndicator } from "./RemoteThreadIndicator";
 import { RollingNumber } from "./RollingNumber";
 import { useThreadStatus } from "./Status";
-import { ThreadPortsChip } from "./ThreadPorts";
 import { ThreadTitle } from "./ThreadTitle";
 
 const loadTranscript = () => import("./Transcript");
@@ -205,7 +204,6 @@ function Header({
           {/* A paired device is attached, or the thread is shared with them (RemoteAccessPage.tsx). */}
           <RemoteThreadIndicator sessionId={thread?.id} />
           {thread && <BrowserGrantChip threadId={thread.id} />}
-          {thread && !machineHost && <ThreadPortsChip cwd={thread.cwd} />}
         </>
       }
       right={right.length ? right : undefined}
@@ -759,6 +757,7 @@ export function ChatView() {
                 thread={shownWhileLoading(thread) ?? thread}
                 bottomInset={stackHeight + 48}
                 topInset={HEADER_HEIGHT}
+                fades
                 findTrigger={findTrigger}
               />
             </Suspense>
@@ -767,9 +766,6 @@ export function ChatView() {
           ) : (
             <div className="flex-1" />
           )}
-          {/* Fade the transcript under the header and behind the floating composer. */}
-          {!isNew && <div className="rc-chat-top-fade pointer-events-none absolute inset-x-0 top-0" />}
-          {!isNew && <div className="rc-composer-fade pointer-events-none absolute inset-x-0 bottom-0" />}
           {showsInfo && <FloatingThreadInfoHost />}
           <div
             ref={stackRef}

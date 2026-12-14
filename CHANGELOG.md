@@ -1,3 +1,15 @@
+## [v1.71.6](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.6) - 2026-12-14
+
+### Features
+- Simplified the Statistics Overview layout and added a per-day model breakdown with an interactive legend and day tooltip to the Daily activity chart. (#5235)
+- Added hideable starter prompt suggestions and centered randomized new-thread headings. (#5190)
+- Kept chat centered with a hover-peeking floating Thread info card and tightened the main panel frame. (#5191)
+- Polished model and effort pickers, restored Fast mode across idle threads and before the first message, and moved Fast mode to a bolt badge on the model icon. (#5193, #5198, #5201, #5212)
+- Flattened Settings subpages into inline sections with live search previews, restored the centered hero header, added a dedicated Rounded font on Linux, and dismissed composer blur and the image viewer when opening Settings. (#5195, #5197, #5205, #5207, #5208)
+- Refined toast notifications, chat message metadata, steered turn spacing, @/# mention formatting, and window corner alignment; prevented plain Enter from inserting newlines in the composer and fixed invalid Mermaid diagrams leaking SVGs. (#5194, #5196, #5199, #5213, #5221, #5223, #5224)
+- Showed all named Codex accounts in Usage plan limits and reconciled sidebar and MCP thread counts across paired machines. (#5183, #5192)
+- Added browser preview takeover, visible-text waits, HTTP status sampling, and console error counts for browser agents, and separated inline visuals from file exports. (#5203, #5216, #5219, #5226, #5232)
+- Improved desktop and engine performance across transcript reads, data store pruning, usage aggregation, prepared SQL statements, sidebar subscriptions, and command palette search. (#5210, #5218, #5220, #5222, #5227, #5229)
 ## [v1.71.5](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.5) - 2026-12-14
 
 ### Features

@@ -57,7 +57,10 @@ test("keeps an open thread's composer to its card and its details in Thread info
   await expect(main.getByRole("heading", { name: "Give the settings panel a search field" })).toBeVisible();
   await expect(main.locator(".rc-composer-footer")).toHaveCount(0);
 
+  const handle = page.locator("[data-floating-thread-info-handle]");
   const info = page.getByRole("complementary", { name: "Thread info" });
+  await handle.hover();
+  await expect(info).toBeVisible();
   await info.getByRole("button", { name: /^Permissions/ }).click();
   await expect(page.getByRole("menuitemradio", { name: /^Ask/ })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -69,6 +72,8 @@ test("keeps an open thread's composer to its card and its details in Thread info
   const docked = page.getByRole("complementary", { name: "Side panel" });
   await expect(docked).toBeVisible();
   await docked.getByRole("button", { name: "Float compact card" }).click();
+  await expect(handle).toBeVisible();
+  await handle.hover();
   await expect(info).toBeVisible();
 });
 
@@ -93,4 +98,95 @@ test("collapses the open thread's project and keeps its place in the sidebar", a
   await expect(folder).toHaveAttribute("aria-expanded", "true");
   await expect(thread).toBeVisible();
   await expect(conversation).toBeVisible();
+});
+
+test("project folders stay collapsible after drag, interrupted press, and rapid toggles", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "Filter threads" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Group by project" }).click();
+  await page.keyboard.press("Escape");
+
+  const projects = page.locator("[data-project-id]");
+  const first = projects.nth(0).locator("[data-project-handle]");
+  await expect(first).toHaveAttribute("aria-expanded", "true");
+
+  const capturesOnPlainClick = await page.evaluate(() => {
+    let calls = 0;
+    const orig = Element.prototype.setPointerCapture;
+    Element.prototype.setPointerCapture = function (...args) {
+      calls += 1;
+      return orig.apply(this, args);
+    };
+    const handle = document.querySelector<HTMLElement>("[data-project-id] [data-project-handle]")!;
+    const rect = handle.getBoundingClientRect();
+    const init = {
+      bubbles: true,
+      button: 0,
+      isPrimary: true,
+      pointerId: 1,
+      pointerType: "mouse",
+      clientX: rect.left + 12,
+      clientY: rect.top + 12,
+    };
+    handle.dispatchEvent(new PointerEvent("pointerdown", init));
+    window.dispatchEvent(new PointerEvent("pointerup", init));
+    Element.prototype.setPointerCapture = orig;
+    return calls;
+  });
+  expect(capturesOnPlainClick).toBe(0);
+
+  await page.evaluate(() => {
+    const handle = document.querySelector<HTMLElement>("[data-project-id] [data-project-handle]")!;
+    handle.click();
+    handle.click();
+    const fold = document.querySelector("[data-project-id] [data-fold]");
+    fold?.dispatchEvent(new TransitionEvent("transitionend", { propertyName: "grid-template-rows" }));
+  });
+  await expect(first).toHaveAttribute("aria-expanded", "true");
+  await expect(projects.nth(0).locator("[data-fold]")).toBeVisible();
+
+  await page.evaluate(() => {
+    const handle = document.querySelector<HTMLElement>("[data-project-id] [data-project-handle]")!;
+    const rect = handle.getBoundingClientRect();
+    handle.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        bubbles: true,
+        button: 0,
+        isPrimary: true,
+        pointerId: 7,
+        pointerType: "mouse",
+        clientX: rect.left + 12,
+        clientY: rect.top + 12,
+      }),
+    );
+    window.dispatchEvent(
+      new PointerEvent("pointermove", {
+        bubbles: true,
+        button: 0,
+        isPrimary: true,
+        pointerId: 7,
+        pointerType: "mouse",
+        clientX: rect.left + 12,
+        clientY: rect.top + 32,
+      }),
+    );
+    window.dispatchEvent(
+      new PointerEvent("pointerup", {
+        bubbles: true,
+        button: 0,
+        isPrimary: true,
+        pointerId: 7,
+        pointerType: "mouse",
+        clientX: rect.left + 12,
+        clientY: rect.top + 32,
+      }),
+    );
+  });
+  await first.focus();
+  await first.press("Enter");
+  await expect(first).toHaveAttribute("aria-expanded", "false");
+
+  await first.click();
+  await expect(first).toHaveAttribute("aria-expanded", "true");
 });

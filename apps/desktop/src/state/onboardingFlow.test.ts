@@ -115,6 +115,21 @@ describe("onboarding gates", () => {
     );
   });
 
+  test("a verified agent takes priority over an unknown login", () => {
+    const s = snap([
+      { ...claude, enabled: true, auth: "unknown" },
+      { ...base, enabled: true },
+    ]);
+    expect(setupDefault(s, none).harness).toBe("codex");
+  });
+
+  test("startup errors offer a retry instead of a login", () => {
+    const s = snap([{ ...base, enabled: true, error: "Process exited" }]);
+    expect(continueBlocker(s, groupForOnboarding(s.harnesses, none), none)).toBe(
+      "Check Codex again or choose another harness.",
+    );
+  });
+
   test("the defaults page offers only harnesses a thread can start on", () => {
     const s = snap([{ ...base, enabled: true }, { ...claude, enabled: true }, opencode, gemini]);
     expect(defaultChoices(s, none).map((h) => h.id)).toEqual(["codex"]);

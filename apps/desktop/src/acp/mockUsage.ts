@@ -394,6 +394,18 @@ export function mockUsage(threads: MockThread[], groupBy: string, since?: string
       }
       continue;
     }
+    if (groupBy === "day_model") {
+      for (const part of parts) {
+        const key = `${part.day}\u0000${thread.harness}\u0000${thread.model}`;
+        const group = groups.get(key) ?? {
+          keys: { day: part.day, harness: thread.harness, model: thread.model },
+          spends: [],
+        };
+        group.spends.push(part.spend);
+        groups.set(key, group);
+      }
+      continue;
+    }
     let key: string;
     let keys: JsonObject;
     switch (groupBy) {

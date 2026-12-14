@@ -93,6 +93,7 @@ import {
   settleThreads,
   startNewThread,
   statusOf,
+  threadSeenAt,
   toast,
   toggleSidebar,
   unsettleThreads,
@@ -100,7 +101,7 @@ import {
   useShortcutHint,
   wakeSnoozed,
 } from "../state/store";
-import { idleSettled, isRunning } from "../state/thread";
+import { isRunning, sidebarIdle } from "../state/thread";
 import { rememberSidebarOrder } from "../state/threadActions";
 import { splitThreadKey } from "../state/threadKeys";
 import {
@@ -211,6 +212,7 @@ export interface SidebarPlacementInput {
   waiting: boolean;
   fresh: boolean;
   layout: SidebarLayout;
+  isIdle: ReturnType<typeof sidebarIdle>;
   now: number;
   settleMs: number;
 }
@@ -224,7 +226,7 @@ export function placeSidebarThread(input: SidebarPlacementInput): SidebarThreadP
   const section = placeThread({
     pinned: input.pinned,
     settled: markedSettled,
-    aged: status !== "review" && idleSettled(session.updatedAt, input.now, input.settleMs),
+    aged: status !== "review" && input.isIdle(session, input.now, input.settleMs),
     snoozed: input.snoozed,
     needs: input.needs,
     working: input.working,
@@ -361,7 +363,8 @@ export function Sidebar() {
   const [settleDays] = usePref<number>(PREF.settleAfterDays, SETTLE_AFTER_DEFAULT_DAYS);
   const settleMs = settleAfterMs(settleAfterDays(settleDays));
   // The projects folded under "group by project" (`project:<path>`); the shelves keep their own.
-  const [folded, setFolded] = usePref<string[]>(PREF.folded, NO_FOLDS);
+  const [foldedRaw, setFolded] = usePref<string[]>(PREF.folded, NO_FOLDS);
+  const folded = Array.isArray(foldedRaw) ? foldedRaw : NO_FOLDS;
   // A section header never folds, so a `working` or `threads` entry an older release stored would
   // shut a list with no control to open it. Drop everything but a project's folder once, on mount.
   useEffect(() => {
@@ -563,6 +566,7 @@ export function Sidebar() {
   const pullOf = (session: SessionSummary) =>
     pullForBranch(cachedPulls(session.worktree?.repo || session.cwd), session.worktree?.branch);
 
+  const isIdle = useMemo(() => sidebarIdle(threadSeenAt(), selectedId), [selectedId]);
   const { sections, seenOrder, hasIdleSettled, activeThreads } = useMemo(() => {
     const seenOrder: SidebarOrder = {};
     let hasIdleSettled = false;
@@ -602,6 +606,7 @@ export function Sidebar() {
         waiting: works(s.id),
         fresh: isFresh(s.id),
         layout: layoutMode,
+        isIdle,
         now,
         settleMs,
       });
@@ -702,6 +707,7 @@ export function Sidebar() {
     layout,
     sort,
     settleMs,
+    isIdle,
   ]);
 
   useEffect(() => rememberSidebarOrder(seenOrder), [seenOrder]);
@@ -724,10 +730,15 @@ export function Sidebar() {
     return true;
   };
   const toggle = (id: string) => {
-    if (id === "working") setWorkingStored(!isOpen(id));
-    else if (id === "snoozed") setSnoozedStored(!isOpen(id));
-    else if (id === "settled") setSettledStored(!isOpen(id));
-    else setFolded(folded.includes(id) ? folded.filter((x) => x !== id) : [...folded, id]);
+    if (id === "working") setWorkingStored((prev) => !shelfOpen("working", prev));
+    else if (id === "snoozed") setSnoozedStored((prev) => !shelfOpen("snoozed", prev));
+    else if (id === "settled")
+      setSettledStored((prev) => !shelfOpen("settled", prev, activeThreads === 0 && hasIdleSettled));
+    else
+      setFolded((prev) => {
+        const current = Array.isArray(prev) ? prev : NO_FOLDS;
+        return current.includes(id) ? current.filter((x) => x !== id) : [...current, id];
+      });
   };
   const settledScope = onlyProject ? (projectCwd ?? "") : "";
   const [settledTail, setSettledTail] = useState({ scope: settledScope, count: SHELF_FIRST });
@@ -1144,6 +1155,7 @@ export function Sidebar() {
               navActive={s.id === currentId}
               compact={compact}
               variant={rowVariant({ nested: false, inProject: false, ...place, compact })}
+              oneMachine={spread.oneMachine}
             />
           ) : (
             rowFor(s, { ...place, parent: hasRowsUnder(s.id) })

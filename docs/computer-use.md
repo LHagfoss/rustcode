@@ -46,6 +46,20 @@ refuses `browser_open`, `browser_click` and `browser_type`; reads and
 screenshots still ask. Turn `enabled` and `localhost` off to refuse subsequent calls. No browser is
 installed or launched until the first approved action.
 
+### Take control in Preview
+
+Open the thread’s Preview and press **Take control**. Wait for **You have
+control** before interacting. The engine finishes the current browser action
+first, then refuses browser tools for this thread, including reads and
+screenshots on granted sites. You can operate the existing page without
+reloading. Closing Preview leaves the pause in place for this engine session.
+
+Press **Resume agent** to restore normal approval rules. Refused calls do
+not replay. Tell the agent when to continue if it stopped. The pause only
+covers the thread’s browser tools. Desktop control, other tools and other
+connected Preview clients remain independent. Another client can resume
+control, so reopen Preview to refresh the status after switching clients.
+
 ### Allowing a site for a thread
 
 When the card knows the page's site, it also offers **Allow staging.example.com
@@ -100,6 +114,23 @@ pasted image (a model without image input gets it described by the configured
 full; older ones are sent as a one-line note, left out five at a time so the
 provider's prompt cache is not invalidated on every screenshot. Typed values are redacted from the engine's approval preview;
 the harness may retain its own tool arguments in its transcript.
+
+To investigate a failed save, pass `{"network":true}` to `browser_read`.
+The untrusted page content includes `sampled_http_status_counts`, for example
+`{"200":12,"500":1}`. This samples the navigation and last 255 buffered resource
+entries after any wait, counting same-origin HTTP statuses only. The sample
+covers the current document, including earlier actions. It cannot attribute a
+failure to a particular click. Missing or unsupported statuses, network errors
+without HTTP responses and evicted entries are absent. An empty sample is
+inconclusive. The counts include no request URLs, headers or bodies.
+
+Use `{"wait_for":"Saved","console":true}` to diagnose a stalled update.
+`untrusted_page_content.wait_console_counts` counts new main-frame console
+warnings, errors (including failed assertions) and runtime exceptions during
+the wait. It is null if the main context is unavailable. The engine discards
+replayed messages and returns no log text or arguments. Events before the
+read, including errors raised synchronously by a click, are outside the sample.
+An immediate match can leave almost no time to observe errors.
 
 After an asynchronous update, call `browser_read` with `{"wait_for":"Saved"}`
 to wait up to ten seconds for a case-sensitive substring of the rendered body

@@ -1,8 +1,8 @@
 import { ContextMenu, DropdownMenu } from "radix-ui";
 import { memo, useMemo, useRef, useState } from "react";
-import { useShallow } from "zustand/react/shallow";
+import { shallow } from "zustand/shallow";
 import type { PullRequest, SubagentInfo } from "../acp/rustcode";
-import { projectName, type SessionSummary } from "../acp/types";
+import { type HarnessSnapshot, projectName, type SessionSummary } from "../acp/types";
 import { catalogModelTitle } from "../lib/modelNames";
 import { delegateCount, liveSubagents, runningSubagentCalls, type StackAgent } from "../state/agentStack";
 import { branchKindOf } from "../state/branches";
@@ -155,12 +155,47 @@ function RowFill({ picked, lifted, inset }: { picked?: boolean; lifted?: boolean
   );
 }
 
+function rowModelInfo(
+  harnesses: HarnessSnapshot | null,
+  harnessId: string | undefined,
+  modelId: string | undefined,
+) {
+  const external = !!harnessId && harnessId !== "rustcode";
+  const harness = external ? harnesses?.harnesses.find((h) => h.id === harnessId) : undefined;
+  const harnessName = harness?.name ?? (external ? harnessId : undefined);
+  const model = catalogModelTitle(modelId, harness);
+  return { harness, harnessName, model };
+}
+
+function RowModelLabel({
+  harnessId,
+  harnessIconName,
+  harnessName,
+  model,
+}: {
+  harnessId?: string;
+  harnessIconName?: string;
+  harnessName?: string;
+  model?: string;
+}) {
+  return (
+    <span className="flex min-w-0 max-w-[48%] items-center gap-1">
+      <span className="shrink-0 opacity-85" role="img" aria-label={harnessName || "RustCode"}>
+        <HarnessIcon id={harnessId || "rustcode"} name={harnessIconName} size={14} />
+      </span>
+      <span className="truncate">{model || harnessName || "RustCode"}</span>
+    </span>
+  );
+}
+
 /** Everything a row reads from the app's state, in one subscription: the sidebar mounts hundreds of rows and the store changes with every streamed chunk. */
 function readRow(s: AppState, session: SessionSummary) {
   const thread = s.threads[session.id];
+  const running = isRunning(thread);
   return {
     request: thread?.permissions[0],
-    running: isRunning(thread),
+    running,
+    calls: running ? runningSubagentCalls(thread?.items) : NO_CALLS,
     startedAt: thread?.turn?.startedAt,
     wake: s.snoozed[session.id],
     status: statusOf(s, session.id),
@@ -180,6 +215,7 @@ function sameRowState(a: RowState, b: RowState): boolean {
   return (
     Object.is(a.request, b.request) &&
     a.running === b.running &&
+    shallow(a.calls, b.calls) &&
     a.startedAt === b.startedAt &&
     a.wake === b.wake &&
     a.status === b.status &&
@@ -279,6 +315,7 @@ export const ThreadRow = memo(function ThreadRow({
   const {
     request,
     running,
+    calls,
     startedAt,
     wake,
     status,
@@ -291,9 +328,6 @@ export const ThreadRow = memo(function ThreadRow({
     ownAgents,
   } = useRowState(session);
   const unsynced = useOutbox((o) => hasPendingChange(o.byHost, session.id));
-  const calls = useApp(
-    useShallow((s) => (running ? runningSubagentCalls(s.threads[session.id]?.items) : NO_CALLS)),
-  );
   // Its own subagents count with the threads it started: one stack, whichever way they were spawned.
   const stack = useMemo(() => {
     const own = liveSubagents(calls, ownAgents, running, session.harness);
@@ -330,13 +364,9 @@ export const ThreadRow = memo(function ThreadRow({
   const showActions = !dragging && !renaming && (hovered || focused || menuOpen);
   /** The menu was opened with Shift+F10 or the ContextMenu key: the row takes the keyboard back. */
   const menuFromKeys = useRef(false);
-  const external = !!choice.harness && choice.harness !== "rustcode";
-  const harness = external ? harnesses?.harnesses.find((h) => h.id === choice.harness) : undefined;
+  const { harness, harnessName, model } = rowModelInfo(harnesses, choice.harness, choice.model);
   // Where the row runs: the worktree's repository, else the thread's own folder.
   const project = projectName(worktree?.repo || session.cwd || "");
-  // What the row cannot spell out, on its hover card (ui/ThreadHoverCard.tsx).
-  const harnessName = harness?.name ?? (external ? choice.harness : undefined);
-  const model = catalogModelTitle(choice.model, harness);
   const menuIsOpen = useRef(false);
   /** Rename was picked in the menu: it starts once the menu has closed, instead of giving focus back. */
   const renameOnClose = useRef(false);
@@ -406,12 +436,12 @@ export const ThreadRow = memo(function ThreadRow({
       </span>
     ) : undefined;
   const modelLabel = (
-    <span className="flex min-w-0 max-w-[48%] items-center gap-1">
-      <span className="shrink-0 opacity-85" role="img" aria-label={harnessName || "RustCode"}>
-        <HarnessIcon id={choice.harness || "rustcode"} name={harness?.name} size={14} />
-      </span>
-      <span className="truncate">{model || harnessName || "RustCode"}</span>
-    </span>
+    <RowModelLabel
+      harnessId={choice.harness}
+      harnessIconName={harness?.name}
+      harnessName={harnessName}
+      model={model}
+    />
   );
   const outline = variant === "outline";
   const shownChip = wake ? undefined : chip;
@@ -630,6 +660,7 @@ export const PendingRow = memo(function PendingRow({
   navActive,
   compact,
   variant,
+  oneMachine,
 }: {
   pending: PendingSetup;
   selected: boolean;
@@ -637,10 +668,33 @@ export const PendingRow = memo(function PendingRow({
   /** The sidebar's compact density: the first line alone. */
   compact?: boolean;
   variant: RowVariant;
+  /** Every listed thread runs on one machine: the detailed row does not name it. */
+  oneMachine?: boolean;
 }) {
+  const harnesses = useApp((s) => harnessesOn(s, pending.host) ?? s.harnesses);
+  const { harness, harnessName, model } = rowModelInfo(harnesses, pending.harness, pending.model);
+  const modelLabel =
+    pending.harness || pending.model ? (
+      <RowModelLabel
+        harnessId={pending.harness}
+        harnessIconName={harness?.name}
+        harnessName={harnessName}
+        model={model}
+      />
+    ) : undefined;
   const project = projectName(pending.worktree?.repo || pending.cwd);
   const failure = pending.failure;
   const status = pendingRowStatus(pending);
+  const meta = failure ? (
+    <span className="min-w-0 truncate">{failure.text}</span>
+  ) : !oneMachine && variant !== "outline" ? (
+    <RowMachine hostId={pending.host} />
+  ) : pending.worktree?.branch && variant === "folder" ? (
+    <span className="flex min-w-0 items-center gap-1">
+      <GitBranch size={12} className="shrink-0" />
+      <span className="min-w-0 truncate">{pending.worktree.branch}</span>
+    </span>
+  ) : undefined;
   return (
     <div className={cx("group relative [contain:layout_style]", SIDEBAR_ROW_RADIUS)} data-glide-row>
       <Tooltip label={failure ? `${pending.title} · ${failure.text}` : pending.title}>
@@ -658,6 +712,7 @@ export const PendingRow = memo(function PendingRow({
               variant={variant}
               compact={compact}
               project={project}
+              model={modelLabel}
               title={
                 <span className={rowTitleTint({ recedes: !selected && !failure })}>{pending.title}</span>
               }
@@ -670,13 +725,7 @@ export const PendingRow = memo(function PendingRow({
                   <RowStatusLabel status={status} startedAt={pending.startedAt} />
                 )
               }
-              meta={
-                failure ? (
-                  <span className="min-w-0 truncate">{failure.text}</span>
-                ) : (
-                  <RowMachine hostId={pending.host} />
-                )
-              }
+              meta={meta}
             />
           </span>
         </button>

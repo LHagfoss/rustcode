@@ -1,3 +1,4 @@
+import { useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
 import { type PointerEvent, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { effortLabel } from "../acp/types";
@@ -21,7 +22,7 @@ import {
   modelProviderOf,
   repeatedModelNames,
 } from "./ModelPicker";
-import { AnimatedSwapText, MotionRoot, SPRING_SNAPPY } from "./motion";
+import { AnimatedSwapText, EFFORT_TRANSITION, MotionRoot } from "./motion";
 import { cx, MenuSearchField, menuLabel, menuSeparator, Switch, Tooltip } from "./primitives";
 
 function chipPressable(chip: AccountChip, disabled: boolean): boolean {
@@ -42,6 +43,8 @@ function EffortSlider({
   const track = useRef<HTMLDivElement>(null);
   const currentIdx = Math.max(0, effort ? levels.indexOf(effort) : 0);
   const [dragFraction, setDragFraction] = useState<number | null>(null);
+  const reduce = useReducedMotion();
+  const [followingPointer, setFollowingPointer] = useState(false);
   const lastStep = useRef(currentIdx);
   const activePointer = useRef<number | null>(null);
   const maxIdx = Math.max(1, levels.length - 1);
@@ -74,7 +77,7 @@ function EffortSlider({
     }
   };
 
-  const transition = dragging ? { duration: 0 } : SPRING_SNAPPY;
+  const transition = reduce || (dragging && followingPointer) ? { duration: 0 } : EFFORT_TRANSITION;
 
   return (
     <MotionRoot>
@@ -84,6 +87,7 @@ function EffortSlider({
           <AnimatedSwapText
             value={effortLabel(activeLevel)}
             direction={labelDir.current}
+            transition={EFFORT_TRANSITION}
             className="min-w-0 font-medium text-callout text-fg"
             textClassName="truncate text-right"
           />
@@ -100,6 +104,7 @@ function EffortSlider({
           onPointerDown={(event) => {
             if (event.button !== 0) return;
             activePointer.current = event.pointerId;
+            setFollowingPointer(false);
             try {
               event.currentTarget.setPointerCapture(event.pointerId);
             } catch {}
@@ -113,6 +118,7 @@ function EffortSlider({
             if (activePointer.current !== event.pointerId) return;
             const f = fractionFromEvent(event);
             const step = Math.round(f * maxIdx);
+            setFollowingPointer(true);
             if (step !== lastStep.current) {
               lastStep.current = step;
               onPreview?.(levels[step] ?? null);
@@ -256,7 +262,7 @@ function AccountRows({
             <div
               key={chip.id ?? chip.name}
               data-menu-static
-              className="flex min-h-7 items-center gap-2 rounded-xs px-2 py-1 text-body"
+              className="flex min-h-7 items-center gap-2 rounded-menu-item px-2 py-1 text-body"
             >
               {row}
             </div>
@@ -271,7 +277,6 @@ function AccountRows({
             onSelect={() => {
               if (chip.id !== undefined) onPickAccount(chip.id);
             }}
-            style={{ borderRadius: "var(--radius-xs)" }}
             className={cx(
               "disabled:cursor-default",
               !pressable && !chip.selected && "opacity-40",
@@ -287,6 +292,29 @@ function AccountRows({
   );
 }
 
+export function AccountPickerBody({
+  accounts,
+  accountsDisabled,
+  onPickAccount,
+}: {
+  accounts: AccountChip[];
+  accountsDisabled: boolean;
+  onPickAccount: (id: string | null) => void;
+}) {
+  return (
+    <div
+      onKeyDown={(event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
+        menuKeys(event);
+      }}
+      style={{ minWidth: 196, maxWidth: "min(264px, calc(100vw - 32px))" }}
+      className="scroll-stable min-h-0 flex-1 overscroll-contain p-2"
+    >
+      <AccountRows accounts={accounts} accountsDisabled={accountsDisabled} onPickAccount={onPickAccount} />
+    </div>
+  );
+}
+
 export function EffortPickerBody({
   model,
   levels,
@@ -295,12 +323,9 @@ export function EffortPickerBody({
   effortIsRequested,
   fast,
   fastOn,
-  accounts,
-  accountsDisabled,
   onEffort,
   onPreviewEffort,
   onFast,
-  onPickAccount,
 }: {
   model: string;
   levels: string[];
@@ -309,19 +334,16 @@ export function EffortPickerBody({
   effortIsRequested: boolean;
   fast: boolean;
   fastOn: boolean;
-  accounts: AccountChip[];
-  accountsDisabled: boolean;
   onEffort: (effort: string) => void;
   onPreviewEffort?: (effort: string | null) => void;
   onFast: (on: boolean) => void;
-  onPickAccount: (id: string | null) => void;
 }) {
   const showLevels = !effortReason && levels.length > 0;
-  const empty = !showLevels && !effortReason && !fast && accounts.length === 0;
+  const empty = !showLevels && !effortReason && !fast;
   return (
     <div
       role="group"
-      aria-label={`Effort and account for ${model}`}
+      aria-label={`Effort for ${model}`}
       data-traits=""
       onKeyDown={(event) => {
         if (event.altKey || event.ctrlKey || event.metaKey) return;
@@ -329,7 +351,7 @@ export function EffortPickerBody({
         menuKeys(event);
       }}
       style={{ width: showLevels ? "min(244px, calc(100vw - 32px))" : undefined, minWidth: 184 }}
-      className="scroll-stable min-h-0 flex-1 overscroll-contain p-1.5"
+      className="scroll-stable min-h-0 flex-1 overscroll-contain p-2"
     >
       {effortReason && (
         <>
@@ -362,16 +384,6 @@ export function EffortPickerBody({
           </div>
         </>
       )}
-      {accounts.length > 0 && (
-        <>
-          {(showLevels || effortReason || fast) && <div className={menuSeparator} />}
-          <AccountRows
-            accounts={accounts}
-            accountsDisabled={accountsDisabled}
-            onPickAccount={onPickAccount}
-          />
-        </>
-      )}
       {empty && (
         <p data-menu-static className="px-2 py-1.5 text-caption text-fg-faint">
           Nothing to set for this model.
@@ -397,9 +409,6 @@ function ModelPanel({
   maxHeight = CARD_MAX,
   onRefresh,
   refreshing = false,
-  accounts = [],
-  accountsDisabled = false,
-  onPickAccount,
   onAddHarness,
 }: {
   groups: ModelGroup[];
@@ -409,9 +418,6 @@ function ModelPanel({
   maxHeight?: string;
   onRefresh?: () => void;
   refreshing?: boolean;
-  accounts?: AccountChip[];
-  accountsDisabled?: boolean;
-  onPickAccount?: (id: string | null) => void;
   onAddHarness?: () => void;
 }) {
   const [filter, setFilter] = useState("");
@@ -500,7 +506,7 @@ function ModelPanel({
         }
       }}
     >
-      <div className="flex items-center gap-1 p-1.5 pb-1">
+      <div className="flex items-center gap-1 px-2 pt-2 pb-1">
         <MenuSearchField
           value={filter}
           onChange={setFilter}
@@ -531,7 +537,10 @@ function ModelPanel({
         id="model-list"
         role="listbox"
         aria-label="Models"
-        className="scroll-stable min-h-0 min-w-0 flex-1 overscroll-contain p-1"
+        className={cx(
+          "scroll-stable min-h-0 min-w-0 flex-1 overscroll-contain px-2 py-1",
+          !onAddHarness && "pb-2",
+        )}
       >
         {rows.map((item, i) => {
           const name = modelDisplayName(item.model);
@@ -566,7 +575,7 @@ function ModelPanel({
                   choose(item.group, item.model.value);
                 }}
                 className={cx(
-                  "flex min-h-7 cursor-pointer items-center gap-2 rounded-xs px-2 py-1",
+                  "flex min-h-7 cursor-pointer items-center gap-2 rounded-menu-item px-2 py-1",
                   i === active && "bg-fill",
                   item.group.blocked && "opacity-45",
                 )}
@@ -616,7 +625,7 @@ function ModelPanel({
                     onClick={onAddHarness}
                     className="rounded-full px-2 py-1 text-callout text-fg-muted hover:bg-fill hover:text-fg focus-visible:bg-fill"
                   >
-                    Add harness
+                    Manage harnesses
                   </button>
                 )}
               </div>
@@ -627,24 +636,15 @@ function ModelPanel({
             </div>
           ))}
       </div>
-      {accounts.length > 1 && onPickAccount && (
-        <div className="rule-t [--rc-rule-inset:0.5rem] shrink-0 p-1">
-          <AccountRows
-            accounts={accounts}
-            accountsDisabled={accountsDisabled}
-            onPickAccount={onPickAccount}
-          />
-        </div>
-      )}
       {onAddHarness && (
-        <div className="rule-t [--rc-rule-inset:0.5rem] shrink-0 p-1">
+        <div className="rule-t [--rc-rule-inset:0.5rem] shrink-0 px-2 pt-1.5 pb-2">
           <button
             type="button"
             onClick={onAddHarness}
-            className="flex min-h-7 w-full items-center gap-2 rounded-xs px-2 py-1 text-left text-callout text-fg-muted hover:bg-fill hover:text-fg focus-visible:bg-fill focus-visible:text-fg"
+            className="flex min-h-7 w-full items-center gap-2 rounded-menu-item px-2 py-1 text-left text-callout text-fg-muted hover:bg-fill hover:text-fg focus-visible:bg-fill focus-visible:text-fg"
           >
             <Plus size={13} className="shrink-0" />
-            <span>Add harness</span>
+            <span>Manage harnesses</span>
           </button>
         </div>
       )}
@@ -681,9 +681,6 @@ export function ModelPickerBody({
   refreshModels,
   refreshing,
   modelReason,
-  accounts,
-  accountsDisabled,
-  onPickAccount,
   onAddHarness,
 }: {
   cardMax: string;
@@ -695,9 +692,6 @@ export function ModelPickerBody({
   refreshModels?: () => void;
   refreshing: boolean;
   modelReason?: string;
-  accounts?: AccountChip[];
-  accountsDisabled?: boolean;
-  onPickAccount?: (id: string | null) => void;
   onAddHarness?: () => void;
 }) {
   return (
@@ -714,9 +708,6 @@ export function ModelPickerBody({
         maxHeight={cardMax}
         onRefresh={refreshModels}
         refreshing={refreshing}
-        accounts={accounts}
-        accountsDisabled={accountsDisabled}
-        onPickAccount={onPickAccount}
         onAddHarness={onAddHarness}
       />
       {modelReason && (

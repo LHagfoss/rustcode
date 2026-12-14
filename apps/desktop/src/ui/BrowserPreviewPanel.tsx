@@ -14,6 +14,7 @@ import {
   refreshBrowserPreviewState,
   scalePointerCoords,
   sendBrowserInput,
+  setBrowserAgentPaused,
   setBrowserInspectMode,
   setBrowserPreviewWide,
   setBrowserStreamActive,
@@ -94,6 +95,8 @@ export function BrowserPreviewPanel() {
     viewport: "desktop" as ViewportPreset,
     width: VIEWPORT_PRESETS.desktop.width,
     height: VIEWPORT_PRESETS.desktop.height,
+    agentPaused: undefined,
+    changingControl: false,
     inspectMode: false,
     screencastActive: false,
     frame: null,
@@ -295,6 +298,24 @@ export function BrowserPreviewPanel() {
             {frameWidth}×{frameHeight}
           </span>
           <span className="flex-1" />
+          {state.agentPaused !== undefined && (state.url || state.agentPaused) && (
+            <Tooltip
+              label={
+                state.agentPaused
+                  ? "Restore browser tools for this thread"
+                  : "Pause this thread’s browser tools while you use the preview"
+              }
+            >
+              <Pill
+                size="sm"
+                prominent={state.agentPaused}
+                disabled={state.changingControl}
+                onClick={() => void setBrowserAgentPaused(threadId, !state.agentPaused)}
+              >
+                {state.changingControl ? "Switching…" : state.agentPaused ? "Resume agent" : "Take control"}
+              </Pill>
+            </Tooltip>
+          )}
           <Tooltip label="Click an element in the preview to attach its context and screenshot to the composer">
             <Pill
               size="sm"
@@ -307,6 +328,11 @@ export function BrowserPreviewPanel() {
             </Pill>
           </Tooltip>
         </div>
+        {state.agentPaused && !state.changingControl && (
+          <p role="status" className="text-caption text-fg-muted">
+            You have control. This thread’s browser tools are paused.
+          </p>
+        )}
       </div>
 
       {state.inspectMode && (

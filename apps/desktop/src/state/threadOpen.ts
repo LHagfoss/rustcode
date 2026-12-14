@@ -1014,6 +1014,8 @@ export async function createThread(
 ): Promise<string | null> {
   const s = get();
   if (!s.projectCwd) throw new Error("Choose a project folder for this thread first.");
+  const host = s.newThreadHost ?? LOCAL_HOST;
+  const choice = setupChoice(s, host, s.projectCwd);
   const setup = beginSetup(get().pendingSetup, {
     id: localId("setup"),
     text: firstMessage,
@@ -1022,6 +1024,8 @@ export async function createThread(
     cwd: s.projectCwd,
     // The computer it belongs to: its group in the sidebar, its harnesses, its `session/new`.
     host: s.newThreadHost,
+    harness: choice?.harness,
+    model: choice?.model ?? undefined,
     worktree: newWorktreeFor(s, s.projectCwd, firstMessage),
   });
   if (!setup) {
@@ -1063,6 +1067,19 @@ function newWorktreeFor(
   return { repo: cwd, branch: wt.branch.trim() || undefined, title: titleFrom(firstMessage, 80) };
 }
 
+function setupChoice(s: AppState, host: string, cwd: string): NewThreadChoice | null {
+  return (
+    (host === LOCAL_HOST ? projectThreadChoice(s, cwd) : null) ??
+    newThreadChoice({
+      newThread: s.newThread,
+      harnesses: s.harnesses,
+      remoteHarnesses: s.remoteHarnesses,
+      newThreadHost: host,
+      projectCwd: cwd,
+    })
+  );
+}
+
 /**
  * `session/new` for a setup, with the choices the new-thread screen holds. Its title is the one the
  * row already shows, so nothing blinks back to "New thread" when the row becomes real. On failure
@@ -1077,15 +1094,7 @@ async function startSetup(setup: PendingSetup, s = get()): Promise<string | null
   // The harness choice belongs to the machine the setup runs on, which may not be the one the
   // composer shows now (the user moved **Run on** after sending). A project's own default harness
   // and model are this machine's folders, so they only shape a local setup.
-  const choice =
-    (host === LOCAL_HOST ? projectThreadChoice(s, setup.cwd) : null) ??
-    newThreadChoice({
-      newThread: s.newThread,
-      harnesses: s.harnesses,
-      remoteHarnesses: s.remoteHarnesses,
-      newThreadHost: host,
-      projectCwd: setup.cwd,
-    });
+  const choice = setupChoice(s, host, setup.cwd);
   const harness = harnessesOn(s, host)?.harnesses.find((h) => h.id === choice?.harness);
   let id: string;
   try {
@@ -1132,6 +1141,8 @@ export async function retryPendingSetup(): Promise<boolean> {
   const s = get();
   const failed = s.pendingSetup;
   if (!failed?.failure) return false;
+  const host = failed.host ?? LOCAL_HOST;
+  const choice = setupChoice(s, host, failed.cwd);
   const setup = beginSetup(failed, {
     id: localId("setup"),
     text: failed.text,
@@ -1139,6 +1150,8 @@ export async function retryPendingSetup(): Promise<boolean> {
     title: failed.title,
     cwd: failed.cwd,
     host: failed.host,
+    harness: choice ? choice.harness : failed.harness,
+    model: choice ? (choice.model ?? undefined) : failed.model,
     worktree: failed.worktree,
   });
   if (!setup) return false;

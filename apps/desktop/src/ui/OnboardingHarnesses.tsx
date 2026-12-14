@@ -18,6 +18,7 @@ import {
   installWords,
   type OnboardingGroups,
   stageLabel,
+  verifiedReady,
   type WaitingFor,
 } from "../state/onboardingFlow";
 import { errorText, setHarnessEnabled, toast } from "../state/store";
@@ -31,6 +32,7 @@ import { cx, Pill, Skeleton, Spinner, Switch, Tooltip } from "./primitives";
 export interface SetupWaits {
   waiting: Record<string, WaitingFor>;
   wait: (id: string, what: WaitingFor) => void;
+  stop: (id: string) => void;
   touch: (id: string) => void;
 }
 
@@ -145,7 +147,9 @@ function SetupCard({ harness, stage, waits }: { harness: Harness; stage: Harness
   const label =
     checking && entry && "running" in entry
       ? CHECK_STEP_LABEL[entry.running]
-      : stageLabel(harness, stage, waiting);
+      : stage === "ready" && !verifiedReady(harness, result)
+        ? "Installed"
+        : stageLabel(harness, stage, waiting);
   const toggle = (on: boolean) => {
     waits.touch(harness.id);
     void setHarnessEnabled(harness.id, on).then((snap) => {
@@ -171,6 +175,7 @@ function SetupCard({ harness, stage, waits }: { harness: Harness; stage: Harness
             {label}
           </span>
         </span>
+        {failure && <span className="selectable break-words text-caption text-warning">{failure}</span>}
       </span>
       {stage === "ready" ? (
         <Switch label={`Use ${harness.name}`} checked={enabled} onChange={toggle} />
@@ -189,8 +194,13 @@ function SetupCard({ harness, stage, waits }: { harness: Harness; stage: Harness
               </button>
             </Tooltip>
           )}
-          {stage === "install" && <InstallAction harness={harness} waits={waits} />}
-          {(stage === "signin" || stage === "attention") && <SignInAction harness={harness} waits={waits} />}
+          {waiting && (
+            <Pill size="sm" quiet onClick={() => waits.stop(harness.id)}>
+              Stop waiting
+            </Pill>
+          )}
+          {!waiting && stage === "install" && <InstallAction harness={harness} waits={waits} />}
+          {!waiting && stage === "signin" && <SignInAction harness={harness} waits={waits} />}
         </span>
       )}
     </div>
@@ -217,7 +227,7 @@ function Group({
         <h3 className="font-medium text-callout">{title}</h3>
         <span className="text-caption text-fg-faint">{hint}</span>
       </div>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <div className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr))]">
         {list.map((h) => (
           <SetupCard key={h.id} harness={h} stage={stageOf(h)} waits={waits} />
         ))}
@@ -238,26 +248,36 @@ export function OnboardingHarnesses({
   return (
     <div className="flex flex-col gap-4">
       <Group
-        title="Ready"
-        hint="Installed on this computer"
+        title="Installed"
+        hint="Turn on to show in the model picker"
         list={groups.ready}
         stageOf={stageOf}
         waits={waits}
       />
       <Group
-        title="One step left"
-        hint="Installed; sign in to use it"
+        title="Needs attention"
+        hint="Sign in or retry the check"
         list={groups.pending}
         stageOf={stageOf}
         waits={waits}
       />
-      <Group
-        title="Not installed"
-        hint="Install opens a terminal; come back when it's done"
-        list={groups.install}
-        stageOf={stageOf}
-        waits={waits}
-      />
+      {groups.install.length > 0 && (
+        <details open={!groups.ready.length && !groups.pending.length}>
+          <summary className="cursor-pointer py-1 text-callout text-fg-muted">
+            {groups.ready.length || groups.pending.length
+              ? "Install another agent"
+              : "Choose an agent to install"}{" "}
+            ({groups.install.length})
+          </summary>
+          <Group
+            title="Installation"
+            hint="Finish installation in your terminal"
+            list={groups.install}
+            stageOf={stageOf}
+            waits={waits}
+          />
+        </details>
+      )}
     </div>
   );
 }
@@ -265,7 +285,11 @@ export function OnboardingHarnesses({
 /** The cards' places while the engine answers. */
 export function OnboardingHarnessesSkeleton() {
   return (
-    <div role="status" aria-label="Loading" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+    <div
+      role="status"
+      aria-label="Loading"
+      className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr))]"
+    >
       {Array.from({ length: 6 }, (_, i) => (
         <Skeleton key={i} className="h-14 rounded-lg" />
       ))}

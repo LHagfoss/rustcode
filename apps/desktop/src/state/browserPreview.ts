@@ -65,6 +65,8 @@ export interface ThreadBrowserPreview {
   viewport: ViewportPreset;
   width: number;
   height: number;
+  agentPaused?: boolean;
+  changingControl?: boolean;
   inspectMode: boolean;
   screencastActive: boolean;
   frame: ScreencastFrame | null;
@@ -360,14 +362,48 @@ export async function refreshBrowserPreviewState(threadId: string): Promise<void
   const conn = connectionForThread(threadId);
   if (!conn) return;
   try {
+    const previous = currentOf(threadId);
     const result = await conn.request(
       "_rustcode/browser/state",
       { sessionId: remoteSessionId(threadId) },
       15_000,
     );
-    applyPanelResponse(threadId, result);
+    const current = currentOf(threadId);
+    if (previous.changingControl || current.changingControl || previous.agentPaused !== current.agentPaused)
+      return;
+    if (!applyPanelResponse(threadId, result)) return;
+    const state = obj(result);
+    if (typeof state?.agentPaused === "boolean") {
+      patchThread(threadId, { agentPaused: state.agentPaused });
+    }
   } catch {
     return;
+  }
+}
+
+/** Change control only once the thread's engine acknowledges the handoff. */
+export async function setBrowserAgentPaused(threadId: string, agentPaused: boolean): Promise<void> {
+  const conn = connectionForThread(threadId);
+  if (!conn || currentOf(threadId).changingControl) return;
+  patchThread(threadId, { changingControl: true });
+  try {
+    const reply = obj(
+      await conn.request(
+        "_rustcode/browser/state",
+        {
+          sessionId: remoteSessionId(threadId),
+          agentPaused,
+        },
+        60_000,
+      ),
+    );
+    if (reply?.agentPaused !== agentPaused) throw new Error("The engine did not confirm browser control.");
+    patchThread(threadId, { agentPaused, error: null });
+    if (agentPaused && !currentOf(threadId).screencastActive) await setBrowserStreamActive(threadId, true);
+  } catch {
+    patchThread(threadId, { agentPaused: undefined, error: "Control unconfirmed. Reopen Preview to check." });
+  } finally {
+    patchThread(threadId, { changingControl: false });
   }
 }
 

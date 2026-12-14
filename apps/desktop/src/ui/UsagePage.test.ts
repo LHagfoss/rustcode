@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parsePlans, type UsagePlan } from "../acp/rustcode";
 import type { MergedUsagePlan } from "../state/fleetUsage";
-import { ProviderLimits } from "./UsagePage";
+import { ProviderLimits, visiblePlanWindows } from "./UsagePage";
 
 describe("usage plans", () => {
   test("reads each plan and its windows", () => {
@@ -106,4 +106,37 @@ test("only confirmed redemption reports success", () => {
   for (const status of ["unknown", "changed", "cooldown", "nothing", "unavailable", undefined]) {
     expect(resetMessage(status)).not.toBe("Reset applied.");
   }
+});
+
+test("antigravity hides Claude and GPT model quota rows when Gemini rows exist", () => {
+  const windows = [
+    { label: "Gemini Models · Weekly", minutes: 10_080, usedPercent: 58 },
+    { label: "Gemini Models · 5-hour", minutes: 300, usedPercent: 76 },
+    { label: "Claude and GPT models · Weekly", minutes: 10_080, usedPercent: 0 },
+    { label: "Claude and GPT models · 5-hour", minutes: 300, usedPercent: 0 },
+  ];
+  expect(visiblePlanWindows("antigravity", windows).map((w) => w.label)).toEqual([
+    "Gemini Models · Weekly",
+    "Gemini Models · 5-hour",
+  ]);
+  expect(visiblePlanWindows("codex", windows)).toHaveLength(4);
+
+  const html = renderToStaticMarkup(
+    createElement(ProviderLimits, {
+      harness: "antigravity",
+      plans: [
+        {
+          key: "local:antigravity:0",
+          winnerHost: "",
+          winnerMachine: "This computer",
+          sources: [],
+          plan: { id: "antigravity", harness: "antigravity", name: "Model quotas", status: "ok", windows },
+        },
+      ],
+      showProvenance: false,
+    }),
+  );
+  expect(html).toContain("Gemini Models · Weekly");
+  expect(html).toContain("Gemini Models · 5-hour");
+  expect(html).not.toContain("Claude and GPT models");
 });

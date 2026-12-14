@@ -52,7 +52,7 @@ export function Fold({
       onTransitionEnd={(e) => {
         if (e.target !== e.currentTarget || e.propertyName !== "grid-template-rows") return;
         if (open && shown) setStill(true);
-        else setMounted(false);
+        else if (!open) setMounted(false);
       }}
     >
       <div

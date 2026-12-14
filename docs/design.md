@@ -130,11 +130,11 @@ one of the steps above, so a theme's radius still scales it:
 A nested inset takes the outer radius minus the inset, and a hover fill keeps
 its container's radius, so no crescent shows between them.
 
-The main pane and docked side panel sit 4px inside the window. To keep the
+The main pane and docked side panel sit 8px inside the window. To keep the
 frame even through the corners, `--rc-pane-corner` subtracts that inset from
-the estimated window radius (16px on macOS, 8px on Windows 11). The resulting
-12px and 4px corners are independent of theme rounding. Linux keeps the
-theme's `rounded-xl` step.
+the estimated window radius (16px on macOS, 8px on Windows 11 with a 4px floor).
+The resulting 8px and 4px corners are independent of theme rounding. Linux keeps
+the theme's `rounded-xl` step.
 
 A theme's `radius` (`sharp`, `default`, `round`) scales the steps
 (`sharp`: 2/3/4/6/8/10/12, `round`: 8/12/14/18/24/30/36); components only ever
@@ -272,8 +272,9 @@ hand-made `backdrop-filter`. The glass is macOS's alone: Windows and Linux take
 the solid tokens and no filter at all (Platforms, below), as does Reduce
 transparency (the media query, or the system setting the shell reads) on any
 platform.
-Headers use the same filter tinted with the pane instead of a surface
-(`--rc-glass-pane`, `bg` at 78%; 52% with `.rc-frost` over a new thread's
+Headers use a lighter blur (`saturate(1.15) blur(5px)`, `header-glass-filter`)
+tinted with the pane instead of a surface
+(`--rc-glass-pane`, `bg` at 62%; 42% with `.rc-frost` over a new thread's
 banner), through `.rc-header-glass`. Settings › Appearance › Effects & layout › Window transparency adjusts the
 sidebar, main pane, side panel, cards and floating surfaces together. It
 appears when the desktop shell supplies native material: macOS vibrancy

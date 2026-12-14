@@ -136,11 +136,11 @@
   /* The composer shares the sidebar surface, in the shared glass: the hue is the sidebar's a step
      lighter (`--rc-composer-hue`), and the alpha and the blur are `--rc-glass-alpha` and the shared
      `glass-filter` (Glass, below), so one edit tunes it with every other translucent surface. */
-  --rc-composer-bg: color-mix(in srgb, var(--rc-composer-hue) var(--rc-glass-alpha), transparent);
+  --rc-composer-bg: color-mix(in srgb, var(--rc-composer-hue) var(--rc-composer-alpha), transparent);
   /* Over a new thread's picture (`.rc-composer-over`): a panel, not another window on it. */
   --rc-composer-bg-over: color-mix(
     in srgb,
-    var(--rc-composer-hue) calc(var(--rc-glass-alpha) + var(--rc-window-tint) * 0.26),
+    var(--rc-composer-hue) calc(var(--rc-composer-alpha) + var(--rc-window-tint) * 0.26),
     transparent
   );
   --rc-border: #0000000f;
@@ -171,10 +171,10 @@
     --rc-surface-2: #171717;
     --rc-surface-3: #262626;
     /* The composer shares the sidebar surface, in the shared glass (see the light theme above). */
-    --rc-composer-bg: color-mix(in srgb, var(--rc-composer-hue) var(--rc-glass-alpha), transparent);
+    --rc-composer-bg: color-mix(in srgb, var(--rc-composer-hue) var(--rc-composer-alpha), transparent);
     --rc-composer-bg-over: color-mix(
       in srgb,
-      var(--rc-composer-hue) calc(var(--rc-glass-alpha) + var(--rc-window-tint) * 0.26),
+      var(--rc-composer-hue) calc(var(--rc-composer-alpha) + var(--rc-window-tint) * 0.26),
       transparent
     );
     --rc-border: #ffffff14;
@@ -206,10 +206,10 @@
   --rc-surface: #111111;
   --rc-surface-2: #171717;
   --rc-surface-3: #262626;
-  --rc-composer-bg: color-mix(in srgb, var(--rc-composer-hue) var(--rc-glass-alpha), transparent);
+  --rc-composer-bg: color-mix(in srgb, var(--rc-composer-hue) var(--rc-composer-alpha), transparent);
   --rc-composer-bg-over: color-mix(
     in srgb,
-    var(--rc-composer-hue) calc(var(--rc-glass-alpha) + var(--rc-window-tint) * 0.26),
+    var(--rc-composer-hue) calc(var(--rc-composer-alpha) + var(--rc-window-tint) * 0.26),
     transparent
   );
   --rc-border: #ffffff14;
@@ -278,7 +278,7 @@
   --rc-composer-radius: var(--rc-radius-2xl);
   /* Rounded shells subtract the frame inset so both arcs share a center (docs/design.md › Radius).
      Linux keeps the theme step. */
-  --rc-pane-inset: 4px;
+  --rc-pane-inset: 8px;
   --rc-pane-corner: var(--rc-radius-xl);
 }
 
@@ -1475,6 +1475,7 @@
   --rc-window-transparency: 0%;
   --rc-window-tint: 100%;
   --rc-glass-alpha: 72%;
+  --rc-composer-alpha: calc(var(--rc-glass-alpha) * 0.78);
   /* The composer's hue: the sidebar's, lifted by a touch of white so the box reads a step lighter
      than the surface it floats on, in every theme. Its glass and solid fills both take it. */
   --rc-composer-hue: color-mix(in srgb, #ffffff 6%, var(--rc-sidebar));
@@ -1503,6 +1504,10 @@
 @utility glass-filter {
   -webkit-backdrop-filter: saturate(1.15) blur(9px);
   backdrop-filter: saturate(1.15) blur(9px);
+}
+@utility header-glass-filter {
+  -webkit-backdrop-filter: saturate(1.15) blur(5px);
+  backdrop-filter: saturate(1.15) blur(5px);
 }
 
 .rc-glass {
@@ -1643,25 +1648,55 @@
     0 1px 2px var(--rc-shadow-soft);
 }
 .rc-floating-info {
-  transform: translateX(calc(100% - 10px));
-  opacity: 0.78;
+  z-index: 1;
+  visibility: hidden;
+  pointer-events: none;
+  translate: calc(100% + 12px) 0;
+  opacity: 0;
   transition:
-    transform 240ms var(--ease-snappy),
+    translate 220ms var(--ease-snappy),
     opacity 200ms var(--ease-snappy),
-    box-shadow 240ms var(--ease-snappy);
+    visibility 220ms,
+    box-shadow 220ms var(--ease-snappy);
 }
-.rc-floating-info::after {
-  content: "";
-  position: absolute;
-  inset: 0 -16px 0 auto;
-  width: 16px;
+.rc-floating-info-handle {
+  display: none;
 }
-.rc-floating-info:hover,
-.rc-floating-info:focus-within,
-.rc-floating-info:has([aria-expanded="true"], [data-state="open"]) {
-  transform: translateX(0);
+@media (hover: hover) and (pointer: fine) {
+  .rc-floating-info-handle {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 0;
+    pointer-events: auto;
+    display: grid;
+    width: 28px;
+    align-items: center;
+    justify-items: end;
+    padding-inline: 5px;
+  }
+  .rc-floating-info-handle::after {
+    width: 3px;
+    height: 28px;
+    border-radius: 999px;
+    background: var(--rc-text);
+    opacity: 0.25;
+    transition: opacity 180ms var(--ease-snappy);
+    content: "";
+  }
+}
+.rc-floating-info-wrap:hover > .rc-floating-info,
+.rc-floating-info-wrap:focus-within > .rc-floating-info,
+.rc-floating-info-wrap:has([aria-expanded="true"], [data-state="open"]) > .rc-floating-info {
+  visibility: visible;
+  pointer-events: auto;
+  translate: 0 0;
   opacity: 1;
   box-shadow: var(--rc-shadow-2);
+}
+.rc-floating-info-wrap:hover > .rc-floating-info-handle::after,
+.rc-floating-info-wrap:focus-within > .rc-floating-info-handle::after,
+.rc-floating-info-wrap:has([aria-expanded="true"], [data-state="open"]) > .rc-floating-info-handle::after {
+  opacity: 0;
 }
 .rc-composer-card,
 .rc-composer {
@@ -1818,16 +1853,18 @@
   transition: bottom 500ms var(--ease-snappy);
 }
 .rc-composer-fade {
-  height: 140px;
+  height: 96px;
+  margin-top: -96px;
   background: linear-gradient(
     to bottom,
     transparent,
-    color-mix(in srgb, var(--rc-main-bg, var(--rc-bg)) 85%, transparent) 77px,
-    var(--rc-main-bg, var(--rc-bg)) 140px
+    color-mix(in srgb, var(--rc-main-bg, var(--rc-bg)) 85%, transparent) 52px,
+    var(--rc-main-bg, var(--rc-bg)) 96px
   );
 }
 .rc-chat-top-fade {
   height: 56px;
+  margin-bottom: -56px;
   background: linear-gradient(to bottom, var(--rc-main-bg, var(--rc-bg)) 24px, transparent);
 }
 /* A toast rises into its corner and drops away. */
@@ -1921,7 +1958,7 @@
  * every floating surface, tinted with the pane's own background.
  */
 :root {
-  --rc-glass-pane: color-mix(in srgb, var(--rc-bg) calc(var(--rc-window-tint) * 0.78), transparent);
+  --rc-glass-pane: color-mix(in srgb, var(--rc-bg) calc(var(--rc-window-tint) * 0.62), transparent);
 }
 .rc-header-glass::before {
   content: "";
@@ -1929,7 +1966,7 @@
   inset: 0 0 -24px 0;
   z-index: -1;
   background: var(--rc-glass-pane);
-  @apply glass-filter;
+  @apply header-glass-filter;
   /* design-lint: allow (mask alpha, not a colour) */
   mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
   /* design-lint: allow (mask alpha, not a colour) */
@@ -1938,7 +1975,7 @@
 }
 /* Over a new thread's banner the tint is lighter, so the picture shows through. */
 .rc-header-glass.rc-frost::before {
-  --rc-glass-pane: color-mix(in srgb, var(--rc-bg) calc(var(--rc-window-tint) * 0.52), transparent);
+  --rc-glass-pane: color-mix(in srgb, var(--rc-bg) calc(var(--rc-window-tint) * 0.42), transparent);
 }
 .rc-fade-in {
   animation: rc-fade 400ms ease-out;
@@ -2071,7 +2108,7 @@
   --rc-pane-corner: calc(16px - var(--rc-pane-inset));
 }
 :root[data-platform="windows"] {
-  --rc-pane-corner: calc(8px - var(--rc-pane-inset));
+  --rc-pane-corner: max(4px, calc(8px - var(--rc-pane-inset)));
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-rounded: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;

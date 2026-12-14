@@ -87,6 +87,15 @@ export function windowNow(w: UsageWindow, now = Date.now()): UsageWindow {
   return w.resetsAt && w.resetsAt <= now ? { ...w, usedPercent: 0, resetsAt: undefined } : w;
 }
 
+const HIDDEN_ANTIGRAVITY_GROUP = /^claude and gpt models\b/i;
+
+/** Filters out Antigravity's Claude and GPT model quota rows when Gemini rows are present. */
+export function visiblePlanWindows(harness: string, windows: readonly UsageWindow[]): UsageWindow[] {
+  if (harness !== "antigravity") return [...windows];
+  const kept = windows.filter((window) => !HIDDEN_ANTIGRAVITY_GROUP.test(window.label ?? ""));
+  return kept.length ? kept : [...windows];
+}
+
 /** The plan with every passed reset folded in; undefined when it has no windows. */
 export function planNow(plan: PlanUsage | null | undefined, now = Date.now()): PlanUsage | undefined {
   if (!plan?.windows.length) return undefined;

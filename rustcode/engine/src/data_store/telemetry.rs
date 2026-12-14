@@ -635,25 +635,32 @@ pub(super) fn prune_with(
         bytes_before: telemetry_bytes(connection)?,
         ..PruneReport::default()
     };
-    report.payloads_cleared += clear_noise_payloads(connection)?;
+    let transaction = connection
+        .unchecked_transaction()
+        .map_err(|error| error.to_string())?;
     // Age and size limits are opt-in: with `telemetry_retention = "forever"`
     // (the default) no stored payload is cleared or deleted because it is old
     // or because the file is large.
     if let Some(days) = row_retention_days {
-        report.payloads_cleared += clear_payloads_before(connection, &payload_cutoff)?;
         let row_cutoff = rfc3339_days_ago(now, days);
-        report.rows_deleted += delete_rows_before(connection, &row_cutoff)?;
+        report.rows_deleted += delete_rows_before(&transaction, &row_cutoff)?;
+    }
+    report.payloads_cleared += clear_noise_payloads(&transaction)?;
+    if row_retention_days.is_some() {
+        report.payloads_cleared += clear_payloads_before(&transaction, &payload_cutoff)?;
     }
     report.rows_deleted += prune_receipts(
-        connection,
+        &transaction,
         COMMAND_RECEIPT_RETENTION_DAYS,
         COMMAND_RECEIPT_MAX_ROWS,
     )?;
-    report.rows_deleted += prune_outside_calls(connection)?;
-    if row_retention_days.is_some() {
-        trim_to_budget(connection, max_bytes, &mut report)?;
-    }
-    report.bytes_after = telemetry_bytes(connection)?;
+    report.rows_deleted += prune_outside_calls(&transaction)?;
+    report.bytes_after = if row_retention_days.is_some() {
+        trim_to_budget(&transaction, max_bytes, &mut report)?
+    } else {
+        telemetry_bytes(&transaction)?
+    };
+    transaction.commit().map_err(|error| error.to_string())?;
     compact(connection);
     Ok(report)
 }
@@ -727,13 +734,13 @@ fn trim_to_budget(
     connection: &Connection,
     max_bytes: i64,
     report: &mut PruneReport,
-) -> Result<(), String> {
+) -> Result<i64, String> {
     const BATCH: i64 = 256;
     const MAX_PASSES: usize = 64;
     let mut total = telemetry_bytes(connection)?;
     for _ in 0..MAX_PASSES {
         if total <= max_bytes {
-            return Ok(());
+            return Ok(total);
         }
         let cleared = clear_oldest_payloads(connection, BATCH)?;
         if cleared > 0 {
@@ -743,12 +750,12 @@ fn trim_to_budget(
         }
         let deleted = delete_oldest_rows(connection, BATCH)?;
         if deleted == 0 {
-            return Ok(());
+            return Ok(total);
         }
         report.rows_deleted += deleted;
         total = telemetry_bytes(connection)?;
     }
-    Ok(())
+    Ok(total)
 }
 
 fn clear_oldest_payloads(connection: &Connection, batch: i64) -> Result<usize, String> {

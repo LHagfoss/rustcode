@@ -1568,6 +1568,57 @@ fn replayed_reply_carries_its_finished_turn_timing() {
     assert!(metas[1].is_none());
 }
 
+#[test]
+fn replayed_empty_or_thought_only_reply_carries_finished_turn_timing() {
+    let completed = crate::app::TurnTiming {
+        turn_id: "turn:empty".into(),
+        started_at: Some("2026-12-14T17:22:12Z".into()),
+        ended_at: Some("2026-12-14T17:26:55Z".into()),
+        elapsed_work_ms: Some(283_565),
+        outcome: Some(rustcode_core::TurnOutcome::Completed),
+    };
+    let cancelled = crate::app::TurnTiming {
+        turn_id: "turn:thought".into(),
+        started_at: Some("2026-12-14T17:29:16Z".into()),
+        ended_at: Some("2026-12-14T17:29:28Z".into()),
+        elapsed_work_ms: Some(12_000),
+        outcome: Some(rustcode_core::TurnOutcome::Cancelled),
+    };
+    let mut empty = rustcode_core::ChatMessage::new("assistant", "");
+    empty.turn = Some(completed);
+    let mut thought_only = rustcode_core::ChatMessage::new("assistant", "<think>Checking.</think>");
+    thought_only.turn = Some(cancelled);
+
+    let updates = replay_history_updates(&[empty, thought_only], None);
+    let turns = updates
+        .iter()
+        .filter_map(|update| match update {
+            SessionUpdate::AgentMessageChunk(chunk) => Some(chunk.meta.as_ref()?),
+            _ => None,
+        })
+        .map(|meta| meta["rustcode"]["turn"].clone())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        turns,
+        vec![
+            serde_json::json!({
+                "id": "turn:empty",
+                "startedAt": "2026-12-14T17:22:12Z",
+                "endedAt": "2026-12-14T17:26:55Z",
+                "elapsedMs": 283_565,
+                "outcome": "completed",
+            }),
+            serde_json::json!({
+                "id": "turn:thought",
+                "startedAt": "2026-12-14T17:29:16Z",
+                "endedAt": "2026-12-14T17:29:28Z",
+                "elapsedMs": 12_000,
+                "outcome": "cancelled",
+            }),
+        ]
+    );
+}
+
 // #2461, #2463: replayed messages say when they were sent and written.
 #[test]
 fn replayed_messages_carry_their_time() {

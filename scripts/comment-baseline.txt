@@ -465,7 +465,7 @@
 20 apps/desktop/src/ui/ChangesPanel.tsx
 5 apps/desktop/src/ui/ChatBackgroundGroup.tsx
 5 apps/desktop/src/ui/ChatLight.tsx
-87 apps/desktop/src/ui/ChatView.tsx
+86 apps/desktop/src/ui/ChatView.tsx
 11 apps/desktop/src/ui/CommandPalette.tsx
 5 apps/desktop/src/ui/Compare.tsx
 153 apps/desktop/src/ui/Composer.tsx
@@ -547,15 +547,13 @@
 6 apps/desktop/src/ui/SendLaterDialog.tsx
 5 apps/desktop/src/ui/ServerProblems.tsx
 29 apps/desktop/src/ui/Settings.tsx
-12 apps/desktop/src/ui/SettingsAbout.tsx
-7 apps/desktop/src/ui/SettingsAppearance.tsx
-6 apps/desktop/src/ui/SettingsOrchestration.tsx
+4 apps/desktop/src/ui/SettingsAbout.tsx
 5 apps/desktop/src/ui/SettingsScope.tsx
 13 apps/desktop/src/ui/ShortcutSettings.tsx
 149 apps/desktop/src/ui/Sidebar.tsx
 2 apps/desktop/src/ui/SidebarDensitySetting.tsx
 2 apps/desktop/src/ui/SidebarThreadMenu.tsx
-18 apps/desktop/src/ui/SidebarThreadRow.tsx
+17 apps/desktop/src/ui/SidebarThreadRow.tsx
 2 apps/desktop/src/ui/SidebarToolbar.tsx
 37 apps/desktop/src/ui/SmartUIView.tsx
 16 apps/desktop/src/ui/StatisticsCharts.tsx
@@ -603,7 +601,7 @@
 5 apps/desktop/src/ui/settingsIndex.test.ts
 25 apps/desktop/src/ui/settingsIndex.ts
 30 apps/desktop/src/ui/settingsKit.tsx
-21 apps/desktop/src/ui/sidebarDrag.tsx
+19 apps/desktop/src/ui/sidebarDrag.tsx
 1 apps/desktop/src/ui/syncRows.test.ts
 4 apps/desktop/src/ui/syncRows.ts
 8 apps/desktop/src/ui/transcriptHeight.ts

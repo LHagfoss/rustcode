@@ -14,7 +14,7 @@ import { TITLEBAR_HEIGHT } from "./Titlebar";
 const CONTROL_WIDTH = 36;
 const CONTROL_HEIGHT = 28;
 /** The main column's card sits this far in from the window's edges (`.rc-main-panel`). */
-const MAIN_PANEL_MARGIN = 4;
+const MAIN_PANEL_MARGIN = 8;
 const CONTROLS_RIGHT = MAIN_PANEL_MARGIN + 4;
 const CONTROLS_TOP = MAIN_PANEL_MARGIN + (TITLEBAR_HEIGHT - CONTROL_HEIGHT) / 2;
 const GAP_BEFORE_CONTROLS = 8;

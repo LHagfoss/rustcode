@@ -7,7 +7,7 @@
 
 import { Command } from "cmdk";
 import { Dialog } from "radix-ui";
-import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
+import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { modelName, projectName } from "../acp/types";
 import { dismissAllTips } from "../lib/hover";
 import { openNewWindow } from "../lib/native";
@@ -78,6 +78,7 @@ import {
   type PaletteModelItem,
   type PaletteSublist,
   type PaletteThemeItem,
+  paletteCenterX,
   pullOfThread,
   ranked,
   rankOf,
@@ -469,8 +470,25 @@ export function CommandPalette() {
   const [sort] = useSidebarSort();
   const scope = onlyProject && projectCwd ? "project" : "all";
   const [activeValue, setActiveValue] = useState("");
+  const [centerX, setCenterX] = useState<number | null>(null);
   useEffect(() => {
     if (open) dismissAllTips();
+  }, [open]);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const measure = () => {
+      const panel = document.querySelector<HTMLElement>(".rc-main-panel");
+      setCenterX(paletteCenterX(panel ? panel.getBoundingClientRect() : null, window.innerWidth));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    const panel = document.querySelector<HTMLElement>(".rc-main-panel");
+    const observer = panel && typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    if (panel && observer) observer.observe(panel);
+    return () => {
+      window.removeEventListener("resize", measure);
+      observer?.disconnect();
+    };
   }, [open]);
 
   const actionsOnly = page === null && query.startsWith(">");
@@ -542,26 +560,27 @@ export function CommandPalette() {
             : (b.updatedAt ?? 0) - (a.updatedAt ?? 0),
       )
       .slice(0, q ? 40 : 8)
-      .map(
-        (s): Result => ({
+      .map((s): Result => {
+        const pull = pullOfThread(s);
+        return {
           kind: "thread",
           id: s.id,
           title: s.title || "New thread",
           detail:
-            q && contentHits[s.id] && !matches(threadHaystack(s), q)
+            q && contentHits[s.id] && !matches(threadHaystack(s, pull), q)
               ? `“${contentHits[s.id]}”`
               : [
                   projectName(s.worktree?.repo || s.cwd),
                   s.worktree?.branch,
-                  pullOfThread(s) && `#${pullOfThread(s)?.number}`,
+                  pull && `#${pull.number}`,
                   modelName(s.model),
                   relativeAge(s.updatedAt),
                 ]
                   .filter(Boolean)
                   .join(" · "),
           open: s.id === selectedId,
-        }),
-      );
+        };
+      });
     if (!q) return [...threads, ...actions];
 
     // Direct destinations are useful immediately. Keep keyword-only matches below threads.
@@ -676,6 +695,7 @@ export function CommandPalette() {
             setPage(null);
             setQuery("");
           }}
+          style={centerX !== null ? { left: `${centerX}px` } : undefined}
           className="elevated fixed top-[max(72px,14vh)] left-1/2 z-50 flex w-[min(620px,calc(100vw-56px))] -translate-x-1/2 flex-col overflow-hidden"
           onKeyDown={(e) => {
             if (

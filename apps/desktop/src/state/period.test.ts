@@ -4,9 +4,11 @@
 import { describe, expect, test } from "bun:test";
 import type { UsageRow } from "../acp/rustcode";
 import {
+  dailyModelBreakdown,
   dailySeries,
   daysAgo,
   localDay,
+  OTHER_MODEL_KEY,
   previousRows,
   rangeDays,
   sparklinePath,
@@ -200,5 +202,27 @@ describe("a day at a time", () => {
     expect(sparklinePath([0, 0], 20, 10)).toBe(
       `M0.00 ${(10 - 0.5).toFixed(2)}L20.00 ${(10 - 0.5).toFixed(2)}`,
     );
+  });
+
+  test("dailyModelBreakdown ranks top models, strips provider prefixes, and folds overflow into Other", () => {
+    const days = ["2026-11-01", "2026-11-02"];
+    const rows = [
+      row({ day: "2026-11-01", model: "anthropic/opus", turns: 5, cost: 2 }),
+      row({ day: "2026-11-01", model: "sonnet", turns: 3, cost: 1 }),
+      row({ day: "2026-11-02", model: "opus", turns: 4, cost: 1.5 }),
+      row({ day: "2026-11-02", model: "haiku", turns: 2, cost: 0.2 }),
+      row({ day: "2026-11-02", model: "gemini", turns: 1, cost: 0.1 }),
+      row({ day: "2026-11-03", model: "outside-range", turns: 99, cost: 50 }),
+    ];
+    const result = dailyModelBreakdown(rows, days, "turns", (m) => m.toUpperCase(), 2);
+    expect(result.models).toEqual([
+      { key: "opus", label: "OPUS", total: 9 },
+      { key: "sonnet", label: "SONNET", total: 3 },
+      { key: OTHER_MODEL_KEY, label: "Other", total: 3 },
+    ]);
+    expect(result.byDay.get("2026-11-01")?.get("opus")).toBe(5);
+    expect(result.byDay.get("2026-11-01")?.get("sonnet")).toBe(3);
+    expect(result.byDay.get("2026-11-02")?.get(OTHER_MODEL_KEY)).toBe(3);
+    expect(result.byDay.has("2026-11-03")).toBe(false);
   });
 });

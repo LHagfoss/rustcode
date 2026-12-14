@@ -221,12 +221,13 @@ export function OutsideAgentsPage() {
           : []),
         {
           title: "Recent activity",
+          headed: true,
           description: "Audit log of recent tool calls from connected apps.",
           icon: History,
           summary: status.recent.length === 0 ? "None" : `${status.recent.length} recent`,
           content: (
             <Group
-              setting="Recent activity"
+              title="Recent activity"
               hint="Who called which tool and how it ended. Arguments and answers are not kept."
             >
               {status.recent.length === 0 ? (
@@ -312,7 +313,7 @@ function HostedGroup({ host, status, where }: { host: string; status: OutsideSta
           subtitle={`Hosted agents reach RustCode over the internet, so ${where} needs an https address first.`}
           status={
             status.publicError ??
-            "Run a tunnel (cloudflared) to 127.0.0.1:43871 and set [outside] public_url in config.toml; docs/mcp-outside-agents.md › Hosted agents has the steps."
+            "Run a tunnel (such as cloudflared) to 127.0.0.1:43871 and set [outside] public_url in config.toml."
           }
         >
           <Globe size={18} className="text-fg-faint" />

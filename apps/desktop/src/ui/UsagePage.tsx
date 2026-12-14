@@ -23,7 +23,6 @@ import {
 } from "../acp/rustcode";
 import { Method } from "../acp/types";
 import { paceLabel, planPace } from "../lib/planPace";
-
 import {
   groupMergedPlans,
   type HostPlans,
@@ -42,6 +41,7 @@ import {
   type PageAnswer,
   sameValue,
 } from "../state/pageCache";
+import { visiblePlanWindows } from "../state/planUsage";
 import { usePref } from "../state/sidebarPrefs";
 import {
   accountOn,
@@ -76,6 +76,7 @@ import {
   usageView,
   watchUsageRefresh,
 } from "../state/usagePage";
+import { Fold } from "./Fold";
 import { HarnessIcon, harnessMeterColor } from "./HarnessIcon";
 import { ArrowUpRight, EyeOff, Gauge, Plus, RefreshCw } from "./icons";
 import { Skeleton, Spinner, Tooltip } from "./primitives";
@@ -118,6 +119,8 @@ const remoteReads: Record<string, RemoteRead> = {};
 const REFRESHING_REREAD_MS = 4_000;
 
 const isRefreshing = (plans: readonly UsagePlan[]) => plans.some((plan) => plan.refreshing);
+
+export { visiblePlanWindows };
 
 export function UsagePage() {
   const status = useApp((s) => s.engine.phase);
@@ -493,7 +496,7 @@ export function UsagePage() {
               </Action>
             </div>
           </div>
-          {editing && (
+          <Fold open={editing}>
             <UsageControls
               items={items}
               names={names}
@@ -508,7 +511,7 @@ export function UsagePage() {
                 saveHiddenAccounts([]);
               }}
             />
-          )}
+          </Fold>
         </>
       )}
       {groups.length > 0 ? (
@@ -619,10 +622,11 @@ export function ProviderLimits({
                       )}
                       {onHideAccount && (
                         <IconAction
+                          quiet
                           label={`Hide ${p.name} from Usage`}
                           onClick={() => onHideAccount(accountKey)}
                         >
-                          <EyeOff size={14} />
+                          <EyeOff size={16} />
                         </IconAction>
                       )}
                     </div>
@@ -652,6 +656,7 @@ export function ProviderLimits({
               </Group>
             </div>
           );
+        const windows = visiblePlanWindows(harness, p.windows);
         return (
           <article key={entry.key} className="@container flex flex-col rounded-xl bg-surface px-4 shadow-1">
             <header className="flex flex-wrap items-center gap-2 pt-3 pb-2">
@@ -666,6 +671,23 @@ export function ProviderLimits({
                   </span>
                 </Tooltip>
               )}
+              {refresh &&
+                entry.winnerHost === LOCAL_HOST &&
+                p.asOf === undefined &&
+                p.fingerprint &&
+                (p.id === "codex" ||
+                  p.id.startsWith("codex:") ||
+                  p.id === "claude" ||
+                  p.id.startsWith("claude:")) && (
+                  <UsageReset
+                    key={p.fingerprint}
+                    id={p.id}
+                    fingerprint={p.fingerprint}
+                    name={p.name}
+                    readAt={readAt}
+                    refresh={refresh}
+                  />
+                )}
               <div className="ml-auto flex items-center gap-2">
                 {p.asOf !== undefined && (
                   <details className="text-caption text-fg-muted">
@@ -674,30 +696,17 @@ export function ProviderLimits({
                   </details>
                 )}
                 {onHideAccount && (
-                  <IconAction label={`Hide ${p.name} from Usage`} onClick={() => onHideAccount(accountKey)}>
-                    <EyeOff size={14} />
+                  <IconAction
+                    quiet
+                    label={`Hide ${p.name} from Usage`}
+                    onClick={() => onHideAccount(accountKey)}
+                  >
+                    <EyeOff size={16} />
                   </IconAction>
                 )}
               </div>
             </header>
-            {refresh &&
-              entry.winnerHost === LOCAL_HOST &&
-              p.asOf === undefined &&
-              p.fingerprint &&
-              (p.id === "codex" ||
-                p.id.startsWith("codex:") ||
-                p.id === "claude" ||
-                p.id.startsWith("claude:")) && (
-                <UsageReset
-                  key={p.fingerprint}
-                  id={p.id}
-                  fingerprint={p.fingerprint}
-                  name={p.name}
-                  readAt={readAt}
-                  refresh={refresh}
-                />
-              )}
-            {p.windows.map((w, index) => (
+            {windows.map((w, index) => (
               <LimitRow
                 key={index}
                 account={p.name}

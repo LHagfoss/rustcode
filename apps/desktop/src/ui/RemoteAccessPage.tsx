@@ -252,7 +252,7 @@ export function RemoteAccessPage() {
                     title="No route yet"
                     subtitle={
                       enabled
-                        ? "The gateway has not announced an address a phone can dial. Give it a LAN or NetBird address (docs/remote.md › Automatic address selection)."
+                        ? "The gateway has not announced an address a phone can dial. Configure a LAN or VPN address on this computer."
                         : "Pair a device to start the gateway and announce this computer's addresses."
                     }
                   />
@@ -583,8 +583,8 @@ export function PairingCard({
             )}
             {offer.loopbackOnly && (
               <p className="m-0 pt-2 text-caption text-fg-muted">
-                The gateway is listening on loopback only, so a phone cannot reach this computer. Give it a
-                LAN or NetBird address (docs/remote.md › Automatic address selection).
+                The gateway is listening on loopback only, so a phone cannot reach this computer. Configure a
+                LAN or VPN address on this computer.
               </p>
             )}
           </div>

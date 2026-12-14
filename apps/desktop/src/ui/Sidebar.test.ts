@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { SessionSummary } from "../acp/types";
+import { sidebarIdle } from "../state/thread";
 import { placeSidebarThread, sidebarShelfOpen } from "./Sidebar";
 
 const DAY = 86_400_000;
@@ -23,6 +24,7 @@ function place(
     waiting: false,
     fresh: false,
     layout: "top",
+    isIdle: sidebarIdle({}, null),
     now: NOW,
     settleMs: SETTLE_MS,
     ...over,

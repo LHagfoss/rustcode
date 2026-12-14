@@ -69,14 +69,6 @@ export function formatPortLabel(port: Pick<ListeningPort, "port" | "label">): st
   return port.label ? `${port.label} :${port.port}` : `:${port.port}`;
 }
 
-/** Header summary for one or more active ports (`Web :3000` or `:3000 +2`). */
-export function formatPortsSummary(ports: readonly ListeningPort[]): string {
-  const first = ports[0];
-  if (!first) return "";
-  const head = formatPortLabel(first);
-  return ports.length > 1 ? `${head} +${ports.length - 1}` : head;
-}
-
 interface CwdBucket {
   ports: readonly ListeningPort[];
   listeners: Set<() => void>;

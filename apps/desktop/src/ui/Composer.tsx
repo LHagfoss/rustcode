@@ -121,7 +121,7 @@ import {
 import { DeclineNotice, sendTip } from "./DeclineNotice";
 import { DictationButton, MicrophoneNotice, useDictation } from "./Dictation";
 import { overFolderDrop, overQuestionDrop } from "./folderDropTarget";
-import { Pencil, Sparkles } from "./icons";
+import { Pencil, Sparkles, X } from "./icons";
 import { LinkChip } from "./LinkChip";
 import { ModelPicker } from "./ModelPicker";
 import { useMachineMentions } from "./machineMentions";
@@ -957,7 +957,7 @@ export const Composer = memo(function Composer({
               : decision?.action === "interruptRestart"
                 ? `⏎ to queue · ${formatBinding("mod+enter")} to stop and send now`
                 : "Queue a follow-up…"
-            : "Ask anything. @ files, # threads, / commands";
+            : "Ask anything…";
 
   // The drawer over the box: the commands `/` is looking for, the threads `#` is, or the agents and
   // files `@` is. A token that matches nothing still opens it and says so, where the field is about
@@ -1060,7 +1060,9 @@ export const Composer = memo(function Composer({
               setDropping(true);
             }
           }}
-          onDragLeave={() => setDropping(false)}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
+          }}
           onDrop={(e) => {
             if (!e.dataTransfer.files.length) return;
             e.preventDefault();
@@ -1132,9 +1134,20 @@ export const Composer = memo(function Composer({
                     : extras.command.description
                 }
               >
-                <span className="mt-1.5 flex h-[23px] shrink-0 items-center gap-1 rounded-full bg-accent/12 px-2 font-medium font-mono text-caption text-accent leading-[23px] rc-in">
+                <span className="mt-1.5 flex h-[23px] shrink-0 items-center gap-1 rounded-full bg-accent/12 pl-2 pr-1 font-medium font-mono text-caption text-accent leading-[23px] rc-in">
                   {extras.command.action === "skill" && <Sparkles size={12} aria-hidden />}
-                  {extras.command.name}
+                  <span>{extras.command.name}</span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${extras.command.name}`}
+                    onClick={() => {
+                      change((e) => ({ ...e, command: undefined }));
+                      field.current?.focus();
+                    }}
+                    className="flex size-4 items-center justify-center rounded-full text-accent/70 hover:bg-accent/15 hover:text-accent"
+                  >
+                    <X size={10} strokeWidth={2.5} />
+                  </button>
                 </span>
               </Tooltip>
             )}

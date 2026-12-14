@@ -22,13 +22,6 @@ import { SettingsSubpages } from "./SettingsSubpages";
 import { Action, boolLabel, Group, Row, Slider } from "./settingsKit";
 import { WorkflowBudgetRows } from "./WorkflowBudgets";
 
-// A grouped nav on the left searches every row's title and keywords
-// (settingsIndex.ts) and shows one page at a time beside it; picking a result
-// opens its page and lights the row. After SettingsView.swift.
-// Server-backed pages (Harnesses, Connections, Capabilities, Appearance's
-// themes, Usage, Statistics) read and write through `_rustcode/*` requests.
-// Diagnostics (DiagnosticsPage.tsx) asks the shell about the server itself.
-
 /** Threads that start and message other threads, and what their delegates and workflows may use. */
 export function OrchestrationPage() {
   useLoadScopeSettings();

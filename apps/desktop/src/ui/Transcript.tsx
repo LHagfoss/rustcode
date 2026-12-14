@@ -111,11 +111,11 @@ import { plainPreview, type RailNode, TimelineRail, type Turn, turnTitle } from 
 import { TurnChanges } from "./TurnChanges";
 import { TurnTrace } from "./TurnTrace";
 import { paintMatches, searchable, selecting } from "./transcriptFind";
-import { estimatedRowHeight, flowRow, rowGap } from "./transcriptHeight";
+import { estimatedRowHeight, flowRow, isUserBubble, rowGap, turnFoldHasRule } from "./transcriptHeight";
 import { useNow, useTurnSettle } from "./transcriptTiming";
 import { UpdatesRow } from "./UpdatesRow";
 
-export { estimatedRowHeight, rowGap } from "./transcriptHeight";
+export { estimatedRowHeight, rowGap, turnFoldHasRule } from "./transcriptHeight";
 
 export type Row = {
   key: string;
@@ -307,6 +307,7 @@ export function Transcript({
   bottomInset,
   topInset = 0,
   peek = false,
+  fades = false,
   findTrigger = 0,
 }: {
   thread: ThreadState;
@@ -316,6 +317,8 @@ export function Transcript({
   topInset?: number;
   /** Shown beside another thread (ui/ThreadPeek.tsx): it reads, and leaves ⌘F and editing to the open thread. */
   peek?: boolean;
+  /** Render the top and bottom edge fades inside the scroller so the scrollbar paints above them. */
+  fades?: boolean;
   /** Monotonic counter incremented by ChatView on ⌘F so the shortcut works even before Transcript mounts. */
   findTrigger?: number;
 }) {
@@ -1152,7 +1155,7 @@ export function Transcript({
         onWheel={onWheel}
         onPointerDown={cancelJump}
         onTouchStart={cancelJump}
-        className="rc-lane-pad h-full overflow-y-auto overscroll-contain [overflow-anchor:none] [scrollbar-gutter:stable_both-edges]"
+        className="isolate h-full overflow-y-auto overscroll-contain [overflow-anchor:none] [scrollbar-gutter:stable_both-edges]"
         role="log"
         data-thread-id={thread.id}
         data-focus-area="main"
@@ -1163,209 +1166,221 @@ export function Transcript({
         aria-live="off"
         aria-busy={running}
       >
-        <div ref={innerRef} className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
-          {/* The rendered rows sit in normal flow under one offset: a row that grows pushes the
+        {fades && (
+          <div aria-hidden className="rc-chat-top-fade pointer-events-none sticky top-0 z-10 w-full" />
+        )}
+        <div className="rc-lane-pad flow-root min-h-full">
+          <div ref={innerRef} className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
+            {/* The rendered rows sit in normal flow under one offset: a row that grows pushes the
               ones after it in the same frame. Each row placed at its own measured offset left
               them overlapping it until the measurement landed a frame later (rows jumped). */}
-          <div
-            className="absolute top-0 left-0 w-full"
-            style={{ transform: `translateY(${items[0]?.start ?? 0}px)` }}
-          >
-            {items.map((v) => {
-              const row = rows[v.index]!;
-              const item = row.item;
-              // The air above the row, from the same answer its estimate reads (`rowGap`), so a row
-              // mounts at the size the transcript already reserved for it.
-              const turnGap = rowGap(rows, v.index);
-              if (row.fold) {
+            <div
+              className="absolute top-0 left-0 w-full"
+              style={{ transform: `translateY(${items[0]?.start ?? 0}px)` }}
+            >
+              {items.map((v) => {
+                const row = rows[v.index]!;
+                const item = row.item;
+                // The air above the row, from the same answer its estimate reads (`rowGap`), so a row
+                // mounts at the size the transcript already reserved for it.
+                const turnGap = rowGap(rows, v.index);
+                if (row.fold) {
+                  return (
+                    <div key={v.key} data-index={v.index} ref={measureRef} className="w-full">
+                      <div
+                        className={cx("mx-auto w-full max-w-[var(--rc-chat-content-max-width)]", LANE_MOTION)}
+                        style={{ paddingTop: turnGap }}
+                      >
+                        <TurnFoldRow
+                          fold={row.fold}
+                          onToggle={toggleFold}
+                          rule={turnFoldHasRule(rows, v.index)}
+                        />
+                      </div>
+                    </div>
+                  );
+                }
+                // A turn whose footer has nothing to add leaves no row, and no gap for one.
+                if (item?.kind === "turnEnd" && footerless.has(item.id)) return null;
+                const inToolGroup = !!row.inFold?.startsWith("tools-");
+                const lastInToolGroup = inToolGroup && rows[v.index + 1]?.inFold !== row.inFold;
                 return (
                   <div key={v.key} data-index={v.index} ref={measureRef} className="w-full">
                     <div
-                      className={cx("mx-auto w-full max-w-[var(--rc-chat-content-max-width)]", LANE_MOTION)}
-                      style={{ paddingTop: turnGap }}
-                    >
-                      <TurnFoldRow fold={row.fold} onToggle={toggleFold} />
-                    </div>
-                  </div>
-                );
-              }
-              // A turn whose footer has nothing to add leaves no row, and no gap for one.
-              if (item?.kind === "turnEnd" && footerless.has(item.id)) return null;
-              const inToolGroup = !!row.inFold?.startsWith("tools-");
-              const lastInToolGroup = inToolGroup && rows[v.index + 1]?.inFold !== row.inFold;
-              return (
-                <div key={v.key} data-index={v.index} ref={measureRef} className="w-full">
-                  <div
-                    data-rc-row={row.key === sentRow?.key ? row.key : undefined}
-                    className={cx(
-                      "mx-auto w-full max-w-[var(--rc-chat-content-max-width)]",
-                      LANE_MOTION,
-                      inToolGroup && "relative pl-6",
-                      row.inFold ? "rc-expand" : fresh(row.key) && row.key !== sentRow?.key && "rc-row-in",
-                    )}
-                    style={{ paddingTop: turnGap }}
-                  >
-                    {inToolGroup && (
-                      <span
-                        aria-hidden
-                        className={cx(
-                          "pointer-events-none absolute top-0 left-[9px] w-px bg-border-strong",
-                          lastInToolGroup ? "bottom-2" : "bottom-0",
-                        )}
-                      />
-                    )}
-                    {row.approval ? (
-                      <ApprovalRow
-                        request={row.approval}
-                        pending={approvals}
-                        number={row.approvalNumber}
-                        detailed={peek || offline}
-                        project={thread.cwd}
-                      />
-                    ) : row.childRequest ? (
-                      <ChildRequestCard
-                        request={row.childRequest.request}
-                        from={row.childRequest.title}
-                        pending={row.childRequest.pending}
-                        number={row.childRequest.number}
-                        keys={row.childKeys}
-                        project={thread.cwd}
-                      />
-                    ) : row.leaving ? (
-                      <LeavingQueuedRow item={row.leaving} />
-                    ) : row.agents ? (
-                      <SubagentGroupRow
-                        items={row.agents.items}
-                        stepsOf={(id) => subagentSteps.get(id) ?? NO_STEPS}
-                        threadId={thread.id}
-                        open={row.agents.open}
-                        onToggle={() => toggleFold(row.key)}
-                      />
-                    ) : row.threads ? (
-                      <StartedThreadsRow
-                        links={row.threads.links}
-                        open={row.threads.open}
-                        onToggle={() => toggleFold(row.key)}
-                      />
-                    ) : row.group ? (
-                      <ToolGroupRow group={row.group} onToggle={toggleFold} />
-                    ) : row.updates ? (
-                      <UpdatesRow run={row.updates} onToggle={toggleFold} />
-                    ) : row.branch ? (
-                      <BranchRow branch={row.branch} />
-                    ) : row.waiting ? (
-                      <WaitingRow wait={row.waiting} />
-                    ) : row.queued ? (
-                      <QueuedMessageRow threadId={thread.id} {...row.queued} />
-                    ) : row.queueWake ? (
-                      // The same quiet line its turn leaves once it runs: the delegates, their
-                      // harnesses and time, the whole message in the title. Never a bubble that
-                      // reads as the user's own.
-                      <WakeRow text={row.queueWake.text} flat />
-                    ) : row.queueNotice ? (
-                      <NoticeRow
-                        flat
-                        item={{ kind: "notice", id: row.key, text: row.queueNotice.line, tone: "info" }}
-                      />
-                    ) : row.recap ? (
-                      <ChatRecapCard threadId={thread.id} />
-                    ) : row.resume ? (
-                      <ResumeQueueRow threadId={row.resume.threadId} count={row.resume.count} />
-                    ) : row.working ? (
-                      <WorkingRow
-                        startedAt={thread.turn?.startedAt ?? thread.enginePhase?.startedAt}
-                        now={now}
-                        done={row.working.done}
-                        elapsedMs={row.working.elapsedMs}
-                        awaitingApproval={row.working.awaitingApproval}
-                      />
-                    ) : item?.kind === "user" && item.text === RESUME_TEXT ? (
-                      <div className="flex items-center gap-2 text-caption text-fg-faint">
-                        <span className="h-px flex-1 bg-border" />
-                        <RotateCw size={12} />
-                        Continued after a restart
-                        {(row.repeats ?? 1) > 1 && <span className="tabular">×{row.repeats}</span>}
-                        <span className="h-px flex-1 bg-border" />
-                      </div>
-                    ) : item?.kind === "user" ? (
-                      <UserRow
-                        item={item}
-                        threadId={peek ? undefined : thread.id}
-                        busy={running}
-                        rewind={rewind}
-                        // Consecutive messages from the same side soften the corners they share.
-                        after={rows[v.index - 1]?.item?.kind === "user"}
-                        before={rows[v.index + 1]?.item?.kind === "user"}
-                        newDay={newDays.has(item.id)}
-                      />
-                    ) : item?.kind === "assistant" ? (
-                      <AssistantRow
-                        item={item}
-                        threadId={thread.id}
-                        streaming={v.index === writingAt}
-                        interim={flowRow(rows[v.index + 1])}
-                      />
-                    ) : item?.kind === "thought" ? (
-                      <ThoughtRow item={item} live={!item.done && v.index === writingAt} />
-                    ) : item?.kind === "tool" && (subagentOf(item) || subagentSteps.has(item.id)) ? (
-                      <SubagentRow
-                        item={item}
-                        steps={subagentSteps.get(item.id) ?? NO_STEPS}
-                        threadId={thread.id}
-                      />
-                    ) : item && htmlRenderOf(item) !== undefined ? (
-                      <HtmlRenderRow source={htmlRenderOf(item) ?? ""} threadId={thread.id} />
-                    ) : item?.kind === "tool" ? (
-                      <ToolRow item={item} cwd={thread.cwd} threadId={thread.id} />
-                    ) : item?.kind === "notice" ? (
-                      <NoticeRow item={item} />
-                    ) : item?.kind === "status" ? (
-                      <StatusReplyRow rows={item.rows} />
-                    ) : item?.kind === "handoff" ? (
-                      <HandoffRow item={item} />
-                    ) : item?.kind === "switch" ? (
-                      <SwitchRow item={item} />
-                    ) : item?.kind === "question" ? (
-                      <QuestionRow item={item} />
-                    ) : item?.kind === "turnEnd" ? (
-                      <TurnFooter
-                        item={item}
-                        folded={foldedEnds.has(item.id)}
-                        timeInFold={timeInFold.has(item.id)}
-                        threadId={thread.id}
-                        reply={turnReply.byEnd[item.id]?.text}
-                        userTurnIndex={turnReply.byEnd[item.id]?.userTurnIndex}
-                        {...footerLineOf(item.id)}
-                        latest={item.id === latestEndId && !!turnReply.byEnd[item.id]?.text}
-                      />
-                    ) : null}
-                  </div>
-                  {/* An older turn's change line rides at the end of its own fold, so it shows
-                      only once that turn's `Worked for …` is opened. */}
-                  {foldChanges.has(v.index) && (
-                    <div
+                      data-rc-row={row.key === sentRow?.key ? row.key : undefined}
                       className={cx(
                         "mx-auto w-full max-w-[var(--rc-chat-content-max-width)]",
                         LANE_MOTION,
-                        "rc-expand",
+                        inToolGroup && "relative pl-6",
+                        row.inFold ? "rc-expand" : fresh(row.key) && row.key !== sentRow?.key && "rc-row-in",
                       )}
+                      style={{ paddingTop: turnGap }}
                     >
-                      {foldChanges.get(v.index)}
+                      {inToolGroup && (
+                        <span
+                          aria-hidden
+                          className={cx(
+                            "pointer-events-none absolute top-0 left-[9px] w-px bg-border-strong",
+                            lastInToolGroup ? "bottom-2" : "bottom-0",
+                          )}
+                        />
+                      )}
+                      {row.approval ? (
+                        <ApprovalRow
+                          request={row.approval}
+                          pending={approvals}
+                          number={row.approvalNumber}
+                          detailed={peek || offline}
+                          project={thread.cwd}
+                        />
+                      ) : row.childRequest ? (
+                        <ChildRequestCard
+                          request={row.childRequest.request}
+                          from={row.childRequest.title}
+                          pending={row.childRequest.pending}
+                          number={row.childRequest.number}
+                          keys={row.childKeys}
+                          project={thread.cwd}
+                        />
+                      ) : row.leaving ? (
+                        <LeavingQueuedRow item={row.leaving} />
+                      ) : row.agents ? (
+                        <SubagentGroupRow
+                          items={row.agents.items}
+                          stepsOf={(id) => subagentSteps.get(id) ?? NO_STEPS}
+                          threadId={thread.id}
+                          open={row.agents.open}
+                          onToggle={() => toggleFold(row.key)}
+                        />
+                      ) : row.threads ? (
+                        <StartedThreadsRow
+                          links={row.threads.links}
+                          open={row.threads.open}
+                          onToggle={() => toggleFold(row.key)}
+                        />
+                      ) : row.group ? (
+                        <ToolGroupRow group={row.group} onToggle={toggleFold} />
+                      ) : row.updates ? (
+                        <UpdatesRow run={row.updates} onToggle={toggleFold} />
+                      ) : row.branch ? (
+                        <BranchRow branch={row.branch} />
+                      ) : row.waiting ? (
+                        <WaitingRow wait={row.waiting} />
+                      ) : row.queued ? (
+                        <QueuedMessageRow threadId={thread.id} {...row.queued} />
+                      ) : row.queueWake ? (
+                        // The same quiet line its turn leaves once it runs: the delegates, their
+                        // harnesses and time, the whole message in the title. Never a bubble that
+                        // reads as the user's own.
+                        <WakeRow text={row.queueWake.text} flat />
+                      ) : row.queueNotice ? (
+                        <NoticeRow
+                          flat
+                          item={{ kind: "notice", id: row.key, text: row.queueNotice.line, tone: "info" }}
+                        />
+                      ) : row.recap ? (
+                        <ChatRecapCard threadId={thread.id} />
+                      ) : row.resume ? (
+                        <ResumeQueueRow threadId={row.resume.threadId} count={row.resume.count} />
+                      ) : row.working ? (
+                        <WorkingRow
+                          startedAt={thread.turn?.startedAt ?? thread.enginePhase?.startedAt}
+                          now={now}
+                          done={row.working.done}
+                          elapsedMs={row.working.elapsedMs}
+                          awaitingApproval={row.working.awaitingApproval}
+                        />
+                      ) : item?.kind === "user" && item.text === RESUME_TEXT ? (
+                        <div className="flex items-center gap-2 text-caption text-fg-faint">
+                          <span className="h-px flex-1 bg-border" />
+                          <RotateCw size={12} />
+                          Continued after a restart
+                          {(row.repeats ?? 1) > 1 && <span className="tabular">×{row.repeats}</span>}
+                          <span className="h-px flex-1 bg-border" />
+                        </div>
+                      ) : item?.kind === "user" ? (
+                        <UserRow
+                          item={item}
+                          threadId={peek ? undefined : thread.id}
+                          busy={running}
+                          rewind={rewind}
+                          // Consecutive messages from the same side soften the corners they share.
+                          after={isUserBubble(rows[v.index - 1])}
+                          before={isUserBubble(rows[v.index + 1])}
+                          newDay={newDays.has(item.id)}
+                        />
+                      ) : item?.kind === "assistant" ? (
+                        <AssistantRow
+                          item={item}
+                          threadId={thread.id}
+                          streaming={v.index === writingAt}
+                          interim={flowRow(rows[v.index + 1])}
+                        />
+                      ) : item?.kind === "thought" ? (
+                        <ThoughtRow item={item} live={!item.done && v.index === writingAt} />
+                      ) : item?.kind === "tool" && (subagentOf(item) || subagentSteps.has(item.id)) ? (
+                        <SubagentRow
+                          item={item}
+                          steps={subagentSteps.get(item.id) ?? NO_STEPS}
+                          threadId={thread.id}
+                        />
+                      ) : item && htmlRenderOf(item) !== undefined ? (
+                        <HtmlRenderRow source={htmlRenderOf(item) ?? ""} threadId={thread.id} />
+                      ) : item?.kind === "tool" ? (
+                        <ToolRow item={item} cwd={thread.cwd} threadId={thread.id} />
+                      ) : item?.kind === "notice" ? (
+                        <NoticeRow item={item} />
+                      ) : item?.kind === "status" ? (
+                        <StatusReplyRow rows={item.rows} />
+                      ) : item?.kind === "handoff" ? (
+                        <HandoffRow item={item} />
+                      ) : item?.kind === "switch" ? (
+                        <SwitchRow item={item} />
+                      ) : item?.kind === "question" ? (
+                        <QuestionRow item={item} />
+                      ) : item?.kind === "turnEnd" ? (
+                        <TurnFooter
+                          item={item}
+                          folded={foldedEnds.has(item.id)}
+                          timeInFold={timeInFold.has(item.id)}
+                          threadId={thread.id}
+                          reply={turnReply.byEnd[item.id]?.text}
+                          userTurnIndex={turnReply.byEnd[item.id]?.userTurnIndex}
+                          {...footerLineOf(item.id)}
+                          latest={item.id === latestEndId && !!turnReply.byEnd[item.id]?.text}
+                        />
+                      ) : null}
                     </div>
-                  )}
-                </div>
-              );
-            })}
+                    {/* An older turn's change line rides at the end of its own fold, so it shows
+                      only once that turn's `Worked for …` is opened. */}
+                    {foldChanges.has(v.index) && (
+                      <div
+                        className={cx(
+                          "mx-auto w-full max-w-[var(--rc-chat-content-max-width)]",
+                          LANE_MOTION,
+                          "rc-expand",
+                        )}
+                      >
+                        {foldChanges.get(v.index)}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
+          {attempts?.length ? (
+            <EarlierAttempts
+              threadId={thread.id}
+              cwd={thread.cwd}
+              attempts={attempts}
+              bottomInset={bottomInset}
+            />
+          ) : null}
         </div>
-        {attempts?.length ? (
-          <EarlierAttempts
-            threadId={thread.id}
-            cwd={thread.cwd}
-            attempts={attempts}
-            bottomInset={bottomInset}
-          />
-        ) : null}
+        {fades && (
+          <div aria-hidden className="rc-composer-fade pointer-events-none sticky bottom-0 z-10 w-full" />
+        )}
       </div>
       {stuckHeader}
       {!peek && <QuoteSelection container={scrollRef} />}

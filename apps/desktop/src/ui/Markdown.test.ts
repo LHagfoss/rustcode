@@ -204,3 +204,50 @@ test("labelled links expose destination and optional title without a native tool
   expect(linkTooltip("https://example.org", " Guide ")).toBe("https://example.org\nGuide");
   expect(drawn('[Guide](docs/start.md "Start here")')).not.toContain('title="Start here"');
 });
+
+describe("mermaid rendering", () => {
+  test("suppresses error diagrams and cleans up leaked DOM containers on parse error", async () => {
+    const { renderWithMermaid } = await import("./MarkdownMedia");
+    const globals = globalThis as Record<string, unknown>;
+    const saved = {
+      document: globals.document,
+      getComputedStyle: globals.getComputedStyle,
+    };
+    const nodes = new Map<string, { remove: () => void }>();
+    const addNode = (id: string) => {
+      nodes.set(id, { remove: () => nodes.delete(id) });
+    };
+    globals.document = {
+      documentElement: { dataset: { theme: "dark" } },
+      body: {},
+      getElementById: (id: string) => nodes.get(id) ?? null,
+    };
+    globals.getComputedStyle = () => ({
+      fontFamily: "Inter",
+      getPropertyValue: () => "#111111",
+    });
+
+    let initConfig: Record<string, unknown> | undefined;
+    const fakeMermaid = {
+      initialize(config: Record<string, unknown>) {
+        initConfig = config;
+      },
+      async render(id: string) {
+        addNode(`d${id}`);
+        addNode(id);
+        throw new Error("Parse error on line 3");
+      },
+    };
+
+    try {
+      await expect(
+        renderWithMermaid(fakeMermaid as never, "flowchart LR\n  A --> B{1", "test-theme/dark"),
+      ).rejects.toThrow("Parse error on line 3");
+      expect(initConfig?.suppressErrorRendering).toBe(true);
+      expect(nodes.size).toBe(0);
+    } finally {
+      globals.document = saved.document;
+      globals.getComputedStyle = saved.getComputedStyle;
+    }
+  });
+});

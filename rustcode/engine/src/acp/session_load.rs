@@ -325,6 +325,17 @@ pub(super) fn replay_history_updates_with_compaction(
                         ),
                     };
                 if let Some(turn) = &message.turn {
+                    if message.tool_calls.is_empty()
+                        && turn.ended_at.is_some()
+                        && turn.outcome.is_some()
+                        && !replayed
+                            .iter()
+                            .any(|update| matches!(update, SessionUpdate::AgentMessageChunk(_)))
+                    {
+                        replayed.push(SessionUpdate::AgentMessageChunk(ContentChunk::new(
+                            ContentBlock::Text(TextContent::new(String::new())),
+                        )));
+                    }
                     streaming::attach_turn_timing(&mut replayed, turn);
                 }
                 streaming::attach_message_time(&mut replayed, &message.timestamp);

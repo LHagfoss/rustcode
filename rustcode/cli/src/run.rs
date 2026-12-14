@@ -713,6 +713,7 @@ fn usage_group_heading(group: rustcode::data_store::GroupBy) -> &'static str {
         rustcode::data_store::GroupBy::Model => "tokens per harness and model",
         rustcode::data_store::GroupBy::Harness => "tokens per harness",
         rustcode::data_store::GroupBy::Day => "tokens per day",
+        rustcode::data_store::GroupBy::DayModel => "tokens per day and model",
         rustcode::data_store::GroupBy::Project => "tokens per project",
         rustcode::data_store::GroupBy::Thread => "tokens per thread",
         rustcode::data_store::GroupBy::Account => "tokens per account",
@@ -725,6 +726,7 @@ fn usage_group_headers(group: rustcode::data_store::GroupBy) -> &'static [&'stat
         rustcode::data_store::GroupBy::Model => &["harness", "model"],
         rustcode::data_store::GroupBy::Harness => &["harness"],
         rustcode::data_store::GroupBy::Day => &["day"],
+        rustcode::data_store::GroupBy::DayModel => &["day", "harness", "model"],
         rustcode::data_store::GroupBy::Project => &["project"],
         rustcode::data_store::GroupBy::Thread => &["thread", "title"],
         rustcode::data_store::GroupBy::Account => &["account"],
@@ -746,6 +748,11 @@ fn usage_row_keys(group: rustcode::data_store::GroupBy, row: &serde_json::Value)
         }
         rustcode::data_store::GroupBy::Harness => vec![field("harness", "unknown")],
         rustcode::data_store::GroupBy::Day => vec![field("day", "—")],
+        rustcode::data_store::GroupBy::DayModel => vec![
+            field("day", "—"),
+            field("harness", "unknown"),
+            field("model", "—"),
+        ],
         rustcode::data_store::GroupBy::Project => vec![field("project", "—")],
         rustcode::data_store::GroupBy::Thread => vec![field("thread", "—"), field("title", "—")],
         rustcode::data_store::GroupBy::Account => vec![field("account", "—")],

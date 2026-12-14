@@ -4,6 +4,7 @@ import type { CachedPlan } from "../state/store";
 import {
   accountDisplayName,
   accountLeft,
+  accountTooltip,
   clampEffort,
   dedupeModels,
   modelDisplayName,
@@ -186,35 +187,36 @@ describe("a model picked in a thread", () => {
 });
 
 describe("the effort pill", () => {
-  const chip = (name: string, selected: boolean) => ({ id: name, name, selected });
-
   test("names the level the model runs at", () => {
-    expect(traitsLabel({ levels: ["low", "high"], effort: "high", accounts: [], fast: false })).toBe("High");
+    expect(traitsLabel({ levels: ["low", "high"], effort: "high", fast: false })).toBe("High");
   });
 
-  test("a harness that sets its own effort names the login instead", () => {
-    const accounts = [chip("Paral", false), chip("Work", true)];
+  test("a harness that sets its own effort does not name a level", () => {
     expect(
       traitsLabel({
         levels: ["low", "high"],
         effort: "high",
         effortReason: "Codex sets it",
-        accounts,
         fast: false,
       }),
-    ).toBe("Work");
+    ).toBeNull();
+    expect(
+      traitsLabel({
+        levels: ["low", "high"],
+        effort: "high",
+        effortReason: "Codex sets it",
+        fast: true,
+      }),
+    ).toBe("Fast mode");
   });
 
-  test("a model with no levels keeps the pill for its logins or Fast mode", () => {
-    expect(
-      traitsLabel({ levels: [], effort: null, accounts: [chip("A", false), chip("B", false)], fast: false }),
-    ).toBe("Account");
-    expect(traitsLabel({ levels: [], effort: null, accounts: [], fast: true })).toBe("Fast mode");
+  test("a model with no levels keeps the pill for Fast mode", () => {
+    expect(traitsLabel({ levels: [], effort: null, fast: true })).toBe("Fast mode");
   });
 
   test("with nothing to choose there is no pill", () => {
-    expect(traitsLabel({ levels: [], effort: null, accounts: [], fast: false })).toBeNull();
-    expect(traitsLabel({ levels: ["low"], effort: null, accounts: [], fast: false })).toBeNull();
+    expect(traitsLabel({ levels: [], effort: null, fast: false })).toBeNull();
+    expect(traitsLabel({ levels: ["low"], effort: null, fast: false })).toBeNull();
   });
 });
 
@@ -369,6 +371,17 @@ describe("account rows", () => {
   test("two logins are rows, and the selected one is kept", () => {
     const chips = [chip("Paral", true), chip("Work", false)];
     expect(shownAccounts(chips)).toEqual(chips);
+  });
+
+  test("tooltip names the active login and its status", () => {
+    expect(accountTooltip([{ id: "p", name: "Paral", selected: true, left: 75 }])).toBe(
+      "Account: Paral · 75% left",
+    );
+    expect(accountTooltip([{ id: "p", name: "Paral", selected: true, signedOut: true }])).toBe(
+      "Account: Paral · Signed out",
+    );
+    expect(accountTooltip([{ id: "p", name: "Paral", selected: true }])).toBe("Account: Paral");
+    expect(accountTooltip([{ id: "p", name: "Paral", selected: false }])).toBe("Account");
   });
 });
 

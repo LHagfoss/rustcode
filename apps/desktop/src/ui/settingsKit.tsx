@@ -92,6 +92,24 @@ export function SectionTitle({
   );
 }
 
+export function SettingsSummary({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <summary
+      className={cx(
+        "flex cursor-pointer list-none items-center gap-1 [&::-webkit-details-marker]:hidden",
+        className,
+      )}
+    >
+      <ChevronRight
+        size={14}
+        aria-hidden
+        className="shrink-0 text-fg-muted motion-safe:transition-transform [details[open]>summary>&]:rotate-90"
+      />
+      {children}
+    </summary>
+  );
+}
+
 /** One section: a name and the card of rows under it. */
 export function Group({
   title,
@@ -479,7 +497,12 @@ export function Row({
       className={cx("@container group/row relative", className)}
       data-setting={typeof title === "string" ? title : undefined}
     >
-      {badge && stacked && <div className="absolute end-4 top-3 flex items-center gap-2">{badge}</div>}
+      {badge && stacked && (
+        <div className="absolute end-4 top-3 flex items-center gap-2">
+          {reset && <ResetButton title={title} onClick={reset} />}
+          {badge}
+        </div>
+      )}
       <div
         className={cx(
           "flex min-h-12 flex-col gap-3",
@@ -490,8 +513,15 @@ export function Row({
         <div
           className={cx(
             "min-w-0 flex-1",
-            badge && stacked ? "pr-24" : undefined,
-            reset && (stacked ? "pr-7" : "@max-[32rem]:pr-7"),
+            badge && stacked
+              ? reset
+                ? "pr-32"
+                : "pr-24"
+              : reset
+                ? stacked
+                  ? "pr-7"
+                  : "@max-[32rem]:pr-7"
+                : undefined,
           )}
         >
           {toggle ? (
@@ -513,7 +543,7 @@ export function Row({
             {badge && !stacked && <div className="flex items-center gap-2">{badge}</div>}
             {/* Stacked, the reset leaves the flow for the row's top right: the control then
                 starts at the same left edge as every other stacked control. */}
-            {reset && (
+            {reset && !(badge && stacked) && (
               <ResetButton
                 title={title}
                 onClick={reset}
@@ -570,7 +600,7 @@ export function IconAction({
   label,
   tooltip,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; tooltip?: ReactNode }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; tooltip?: ReactNode; quiet?: boolean }) {
   return (
     <Tooltip label={tooltip ?? label}>
       <Pill size="icon" aria-label={label} {...rest} />
@@ -596,6 +626,7 @@ export function Select({
 }) {
   return (
     <Picker
+      settings
       label={label}
       options={options}
       value={value}
@@ -709,8 +740,8 @@ export function ErrorDetails({
       <p className="m-0">{summary}</p>
       {raw && raw !== summary && (
         <details className="pt-0.5 text-caption text-fg-muted">
-          <summary className="w-fit cursor-pointer select-none hover:text-fg">Details</summary>
-          <pre className="m-0 mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-code-bg p-2 font-mono text-caption">
+          <SettingsSummary className="w-fit select-none hover:text-fg">Details</SettingsSummary>
+          <pre className="rc-expand m-0 mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-code-bg p-2 font-mono text-caption">
             {raw}
           </pre>
         </details>

@@ -49,10 +49,11 @@ import {
   snoozeThread,
   startNewThread,
   statusOf,
+  threadSeenAt,
   toggleSidebar,
   useApp,
 } from "../state/store";
-import { idleSettled } from "../state/thread";
+import { sidebarIdle } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
 import { isShownHere, readVisibility, showThreadsHere } from "../state/threadVisibility";
 import {
@@ -291,27 +292,33 @@ export function modelSublistItems(): { harnessName: string; items: PaletteModelI
   return { harnessName, items };
 }
 
+let lastQuery = "";
+let lastQueryWords: string[] = [];
+
+function queryWords(query: string): string[] {
+  if (query === lastQuery) return lastQueryWords;
+  lastQuery = query;
+  lastQueryWords = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return lastQueryWords;
+}
+
 /** Every word of the query appears in the text. */
 export function matches(text: string, query: string): boolean {
+  const words = queryWords(query);
+  if (words.length === 0) return true;
   const hay = text.toLowerCase();
-  return query
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
-    .every((w) => hay.includes(w));
+  return words.every((w) => hay.includes(w));
 }
 
 /** Every word of the query starts a word of the title: what the action is called, not a hidden word. */
 export function titleMatches(title: string, query: string): boolean {
+  const qWords = queryWords(query);
+  if (qWords.length === 0) return true;
   const words = title
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
-  return query
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
-    .every((q) => words.some((w) => w.startsWith(q)));
+  return qWords.every((q) => words.some((w) => w.startsWith(q)));
 }
 
 /**
@@ -341,7 +348,9 @@ export function ranked(actions: PaletteAction[], query: string): PaletteAction[]
 
 /** A thread's pull request, from the projects' saved reads (state/pulls.ts), if it has one. */
 export function pullOfThread(s: SessionSummary): PullRequest | undefined {
-  return pullForBranch(cachedPulls(s.worktree?.repo || s.cwd), s.worktree?.branch);
+  const branch = s.worktree?.branch;
+  if (!branch) return undefined;
+  return pullForBranch(cachedPulls(s.worktree?.repo || s.cwd), branch);
 }
 
 /** What a thread is found by: its title, project, branch and pull request (number and title). */
@@ -358,9 +367,10 @@ export function threadHaystack(s: SessionSummary, pull = pullOfThread(s)): strin
 /** Whether any thread is settled: marked so, or untouched long enough to count as settled. */
 function hasSettled(s: ReturnType<typeof useApp.getState>, now: number): boolean {
   const settleMs = settleAfterMs(settleAfterDays(readPref(PREF.settleAfterDays, SETTLE_AFTER_DEFAULT_DAYS)));
+  const isIdle = sidebarIdle(threadSeenAt(), s.selectedId);
   return s.sessions.some((x) => {
     const status = statusOf(s, x.id);
-    return status === "done" || (status !== "review" && idleSettled(x.updatedAt, now, settleMs));
+    return status === "done" || (status !== "review" && isIdle(x, now, settleMs));
   });
 }
 
@@ -587,4 +597,22 @@ function snoozeActions(id: string, asleep: number | undefined, now: number): Pal
         ]
       : []),
   ];
+}
+
+/**
+ * Horizontal center for the command palette: centered over the main panel when one is visible so
+ * an open sidebar does not pull the palette off-axis from the workspace and composer, clamped so
+ * the palette always stays within the viewport margin on narrow windows.
+ */
+export function paletteCenterX(
+  panel: { left: number; width: number } | null,
+  viewportWidth: number,
+  paletteWidth = 620,
+  margin = 28,
+): number {
+  const fallback = viewportWidth / 2;
+  if (!panel || panel.width <= 0 || viewportWidth <= 0) return fallback;
+  const half = Math.min(paletteWidth, Math.max(0, viewportWidth - margin * 2)) / 2;
+  const ideal = panel.left + panel.width / 2;
+  return Math.min(viewportWidth - margin - half, Math.max(margin + half, ideal));
 }
