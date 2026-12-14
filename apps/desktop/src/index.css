@@ -1854,6 +1854,7 @@
 }
 .rc-composer-fade {
   height: 96px;
+  margin-top: -96px;
   background: linear-gradient(
     to bottom,
     transparent,
@@ -1863,6 +1864,7 @@
 }
 .rc-chat-top-fade {
   height: 56px;
+  margin-bottom: -56px;
   background: linear-gradient(to bottom, var(--rc-main-bg, var(--rc-bg)) 24px, transparent);
 }
 /* A toast rises into its corner and drops away. */

@@ -590,7 +590,7 @@ describe("design system", () => {
     }
   });
 
-  test("the composer bottom fade keeps a static height independent of composer height", () => {
+  test("the composer bottom fade keeps a static height independent of composer height and sits inside the scroller", () => {
     const css = readFileSync(join(SRC, "index.css"), "utf8");
     const start = css.indexOf(".rc-composer-fade {");
     expect(start).toBeGreaterThanOrEqual(0);
@@ -598,8 +598,14 @@ describe("design system", () => {
     expect(block).toMatch(/height:\s*\d+px;/);
     expect(block).not.toContain("--rc-stack-height");
     const chat = readFileSync(join(SRC, "ui/ChatView.tsx"), "utf8");
-    expect(chat).toContain(
-      '<div className="rc-composer-fade pointer-events-none absolute inset-x-0 bottom-0" />',
+    expect(chat).not.toContain("rc-composer-fade");
+    expect(chat).not.toContain("rc-chat-top-fade");
+    const transcript = readFileSync(join(SRC, "ui/Transcript.tsx"), "utf8");
+    expect(transcript).toContain(
+      '<div aria-hidden className="rc-chat-top-fade pointer-events-none sticky top-0 z-10 w-full" />',
+    );
+    expect(transcript).toContain(
+      '<div aria-hidden className="rc-composer-fade pointer-events-none sticky bottom-0 z-10 w-full" />',
     );
   });
 
