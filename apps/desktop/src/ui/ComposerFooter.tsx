@@ -128,19 +128,24 @@ export function WorktreeToggle({ draft }: { draft: string }) {
         </button>
       </Tooltip>
       {wt.on && (
-        <input
-          value={wt.branch}
-          onChange={(e) => setNewWorktree({ branch: e.target.value, edited: true })}
-          aria-label="Branch name"
-          aria-invalid={!valid}
-          {...noTextHelpers}
-          placeholder={suggested}
-          size={Math.min(32, Math.max(12, wt.branch.length + 1))}
-          className={cx(
-            "h-[24px] min-w-0 max-w-[220px] rounded-sm bg-fill px-2 font-mono text-caption rc-in",
-            valid ? "focus:bg-fill-strong" : "text-danger",
-          )}
-        />
+        <Tooltip
+          side="bottom"
+          label={!valid ? "Invalid git branch name (avoid spaces, .., ~, ^, :, ?, *, [, \\)" : undefined}
+        >
+          <input
+            value={wt.branch}
+            onChange={(e) => setNewWorktree({ branch: e.target.value, edited: true })}
+            aria-label="Branch name"
+            aria-invalid={!valid}
+            {...noTextHelpers}
+            placeholder={suggested}
+            size={Math.min(32, Math.max(12, wt.branch.length + 1))}
+            className={cx(
+              "h-7 min-w-0 max-w-[220px] rounded-lg bg-fill px-2 font-mono text-caption rc-in",
+              valid ? "focus:bg-fill-strong" : "bg-danger/12 text-danger",
+            )}
+          />
+        </Tooltip>
       )}
     </div>
   );
@@ -247,7 +252,7 @@ export function PermissionMenu({
         </button>
       }
     >
-      <div role="menu" aria-label="Permissions">
+      <div>
         <div className="px-2 pt-1 pb-1.5 text-caption text-fg-muted">{source}</div>
         {PERMISSION_MODES.map((m) => {
           const ItemIcon = PERMISSION_ICON[m.id];

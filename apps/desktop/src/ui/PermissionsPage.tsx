@@ -35,7 +35,7 @@ import { Check, Shield, ShieldCheck, ShieldOff } from "./icons";
 import { cx } from "./primitives";
 import { ScopedValue, SettingsScopePill } from "./SettingsScope";
 import { SettingsSubpages } from "./SettingsSubpages";
-import { Action, Group, Row, Select } from "./settingsKit";
+import { Action, Group, PathText, Row, Select } from "./settingsKit";
 
 const ICON: Record<PermissionMode, typeof Shield> = { ask: Shield, edits: ShieldCheck, full: ShieldOff };
 
@@ -161,10 +161,12 @@ function ProjectAccessGroup() {
     <Group
       title="Projects"
       hint="A project's own default applies to its threads that did not pick a mode themselves, and to the threads it starts."
-      footer={projects.length ? undefined : "Projects appear here once a thread runs in one."}
     >
+      {projects.length === 0 && (
+        <Row title="No projects yet" subtitle="Projects appear here once a thread runs in one." />
+      )}
       {projects.map((path) => (
-        <Row key={path} title={projectLabel(path)} subtitle={path}>
+        <Row key={path} title={projectLabel(path)} subtitle={<PathText path={path} />}>
           <Select
             label={`Access in ${projectLabel(path)}`}
             value={overrides[path] ?? FOLLOW}
