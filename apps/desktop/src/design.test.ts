@@ -510,8 +510,8 @@ describe("design system", () => {
     expect(block(".rc-panel-card {")).toContain("var(--rc-main-bg, var(--rc-bg))");
     expect(block(".rc-main-panel {")).toContain("border-radius: var(--rc-pane-corner);");
     expect(block(".rc-panel-card {")).toContain("border-radius: var(--rc-pane-corner);");
-    expect(block(':root[data-platform="mac"] {')).toContain("--rc-pane-corner: 10px;");
-    expect(block(':root[data-platform="windows"] {')).toContain("--rc-pane-corner: 8px;");
+    expect(block(':root[data-platform="mac"] {')).toContain("--rc-pane-corner: 16px;");
+    expect(block(':root[data-platform="windows"] {')).toContain("--rc-pane-corner: 10px;");
     expect(css).toContain("var(--rc-surface) var(--rc-window-tint)");
     expect(block(`${material} body {`)).toContain("background: transparent;");
     expect(css.match(/\[data-material\]/g)).toHaveLength(2);

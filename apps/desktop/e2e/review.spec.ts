@@ -23,6 +23,7 @@ function panel(page: Page) {
 }
 
 test("shows the worktree's branch and folder for a thread", async ({ page }) => {
+  await floatingInfo(page).hover();
   await expect(floatingInfo(page)).toContainText("feat/login-form");
   await floatingInfo(page)
     .getByRole("button", { name: /^(rustcode|feat-login-form)$/ })
@@ -30,35 +31,35 @@ test("shows the worktree's branch and folder for a thread", async ({ page }) => 
   await expect(page.getByRole("menu", { name: /^Project: / })).toBeVisible();
 });
 
-async function overlapsCard(page: Page) {
-  const card = await floatingInfo(page).boundingBox();
-  if (!card) return null;
-  const lanes = await chat(page)
-    .getByRole("log")
-    .locator("[data-index] > div")
-    .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().right));
-  return Math.max(...lanes) > card.x;
-}
-
-test("keeps Thread info beside the chat, or folded away where it has no room", async ({ page }) => {
+test("peeks Thread info at the right edge without shifting the chat, and docks from the header toggle", async ({
+  page,
+}) => {
   const toggle = chat(page).getByRole("button", { name: "Thread info", exact: true });
-  for (const width of [1512, 1900]) {
-    await page.setViewportSize({ width, height: 945 });
-    await expect.poll(() => overlapsCard(page)).toBe(false);
-  }
-
-  await page.setViewportSize({ width: 1100, height: 945 });
-  await expect(floatingInfo(page)).toHaveCount(0);
-  await expect(toggle).toHaveAttribute("aria-pressed", "false");
-
-  await toggle.click();
-  await expect(floatingInfo(page)).toBeVisible();
-  await toggle.click();
-  await expect(floatingInfo(page)).toHaveCount(0);
-
   await page.setViewportSize({ width: 1512, height: 945 });
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
+
+  const mainBox = await chat(page).boundingBox();
+  const peeking = await floatingInfo(page).boundingBox();
+  expect(mainBox).not.toBeNull();
+  expect(peeking).not.toBeNull();
+  expect(peeking!.x + peeking!.width).toBeGreaterThan(mainBox!.x + mainBox!.width);
+
+  await floatingInfo(page).hover();
+  await expect
+    .poll(async () => {
+      const box = await floatingInfo(page).boundingBox();
+      return box ? box.x + box.width <= mainBox!.x + mainBox!.width : false;
+    })
+    .toBe(true);
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(panel(page)).toBeVisible();
   await expect(floatingInfo(page)).toHaveCount(0);
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(floatingInfo(page)).toBeVisible();
 });
 
 test("reviews a pending request in full from the approval row alone", async ({ page }) => {
@@ -79,6 +80,7 @@ test("reviews a pending request in full from the approval row alone", async ({ p
 });
 
 test("lists the thread's changed files in the Changes tab", async ({ page }) => {
+  await floatingInfo(page).hover();
   await floatingInfo(page)
     .getByRole("button", { name: /^Changes/ })
     .click();
@@ -88,6 +90,7 @@ test("lists the thread's changed files in the Changes tab", async ({ page }) => 
 });
 
 test("starts with a folded file diff and opens it on demand", async ({ page }) => {
+  await floatingInfo(page).hover();
   await floatingInfo(page)
     .getByRole("button", { name: /^Changes/ })
     .click();
@@ -106,6 +109,7 @@ test("starts with a folded file diff and opens it on demand", async ({ page }) =
 });
 
 test("stages one changed file", async ({ page }) => {
+  await floatingInfo(page).hover();
   await floatingInfo(page)
     .getByRole("button", { name: /^Changes/ })
     .click();
@@ -128,6 +132,7 @@ test("declines a destructive command and moves to the next approval", async ({ p
 });
 
 test("offers a paired remote machine when moving a thread", async ({ page }) => {
+  await floatingInfo(page).hover();
   await floatingInfo(page).getByRole("button", { name: "This Mac" }).click();
 
   const menu = page.getByRole("menu", { name: "Move this thread to" }).first();

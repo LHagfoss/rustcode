@@ -222,9 +222,9 @@ export function isDockedPanel(panel: AppState["panel"], detailsDocked: boolean, 
   return panel !== null && (panel !== "details" || detailsDocked || sheet);
 }
 
-/** Whether Thread info floats as the compact detached card over the chat's right margin. */
+/** Whether Thread info floats as the compact peeking card on the chat's right edge. */
 export function isFloatingDetails(panel: AppState["panel"], detailsDocked: boolean, sheet: boolean): boolean {
-  return panel === "details" && !detailsDocked && !sheet;
+  return !sheet && !isDockedPanel(panel, detailsDocked, sheet);
 }
 
 /** How wide the chat column must be for the compact card to stand beside a comfortable lane. */
@@ -326,10 +326,21 @@ export function showPanel(panel: PanelKind) {
 /** ⌘⇧B: the right panel open or closed, with this thread's own view, else the overview. */
 export function toggleRightPanel() {
   const s = get();
-  const next = s.panel && !infoCollapsed(s) ? null : (panelForThread(s, s.selectedId) ?? DEFAULT_PANEL);
+  const sheet = typeof window !== "undefined" && window.innerWidth <= PANEL_SHEET_AT;
+  const open = !infoCollapsed(s, sheet) && isDockedPanel(s.panel, s.detailsDocked, sheet);
+  if (open) {
+    set({
+      panel: null,
+      detailsDocked: false,
+      infoOverlay: false,
+      panelByThread: keptPanels(s.selectedId, null),
+    });
+    return;
+  }
+  const next = (s.panel === "details" ? "details" : panelForThread(s, s.selectedId)) ?? DEFAULT_PANEL;
   set({
     panel: next,
-    detailsDocked: false,
+    detailsDocked: true,
     infoOverlay: next === "details",
     panelByThread: keptPanels(s.selectedId, next),
   });

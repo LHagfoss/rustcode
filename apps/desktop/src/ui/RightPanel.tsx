@@ -69,7 +69,7 @@ export const SHEET_AT = PANEL_SHEET_AT;
 /** The width the card is kept under: one for every tab and thread. */
 const KEY = "rustcode.rightPanelWidth";
 /** The gap the card keeps from the window's edges and from the chat's card: the main card's own margin. */
-const CARD_GAP = 8;
+const CARD_GAP = 4;
 /** The surface the right panel's card is drawn on, whichever tab it shows: the chat card's own. */
 const CARD_SURFACE = "rc-panel-card";
 
@@ -199,7 +199,6 @@ export const RightPanel = memo(function RightPanel() {
   const sheet = panelIsSheet(viewport);
   const collapsed = useApp((s) => infoCollapsed(s, sheet));
   const open = !collapsed && isDockedPanel(panel, detailsDocked, sheet);
-  const [previewLoaded, setPreviewLoaded] = useState(false);
   const kind = open ? panel : shown;
 
   useEffect(() => {
@@ -430,78 +429,43 @@ export const RightPanel = memo(function RightPanel() {
     </>
   );
 
-  // A narrow window cannot hold both columns: the panel opens over the chat
-  // instead, on the same card surface, with a scrim that a press or Escape closes.
-  const preview =
-    (!panel || collapsed) &&
-    slot &&
-    createPortal(
-      <div
-        className="rc-edge-peek rc-edge-peek-right absolute inset-y-0 right-0"
-        onPointerEnter={(event) => {
-          if (event.pointerType === "mouse") setPreviewLoaded(true);
-        }}
-      >
-        <span aria-hidden className="rc-edge-peek-handle" />
-        <aside
-          aria-label="Thread info preview"
-          className="rc-edge-peek-surface rc-panel-card absolute right-3 bottom-3 flex flex-col overflow-hidden"
-          style={{ top: top + 4, width: sheet ? SHEET_WIDTH : card }}
-        >
-          <div className="flex h-11 shrink-0 items-center justify-between border-border border-b px-5">
-            <span className="text-callout font-medium text-fg">Thread info</span>
-            <PanelToggle />
-          </div>
-          {previewLoaded && (
-            <Suspense fallback={null}>
-              <ThreadDetails className="px-2 pt-3" />
-            </Suspense>
-          )}
-        </aside>
-      </div>,
-      slot,
-    );
-
   if (sheet) {
     return (
-      <>
-        {preview}
+      <div
+        className={cx("fixed inset-0 z-40", !open && "pointer-events-none")}
+        aria-hidden={!open}
+        inert={!open}
+      >
         <div
-          className={cx("fixed inset-0 z-40", !open && "pointer-events-none")}
-          aria-hidden={!open}
-          inert={!open}
+          className={cx(
+            "rc-scrim absolute inset-0 transition-opacity duration-200",
+            open ? "opacity-100" : "opacity-0",
+          )}
+          onMouseDown={() => setPanel(null)}
+        />
+        <aside
+          ref={surface}
+          id={PANE_ID}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Side panel"
+          data-focus-area="panel"
+          data-tab-free
+          tabIndex={-1}
+          onKeyDown={onSurfaceKey}
+          onTransitionEnd={(e) => {
+            if (e.target === e.currentTarget && e.propertyName === "opacity" && !open) setShown(null);
+          }}
+          style={{ width: SHEET_WIDTH }}
+          className={cx(
+            SHEET_SURFACE,
+            "absolute inset-y-0 right-0 flex flex-col overflow-hidden rounded-l-2xl outline-none transition-[opacity,translate] duration-200 ease-snappy",
+            open ? "translate-x-0 opacity-100" : "translate-x-4 opacity-0",
+          )}
         >
-          <div
-            className={cx(
-              "rc-scrim absolute inset-0 transition-opacity duration-200",
-              open ? "opacity-100" : "opacity-0",
-            )}
-            onMouseDown={() => setPanel(null)}
-          />
-          <aside
-            ref={surface}
-            id={PANE_ID}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Side panel"
-            data-focus-area="panel"
-            data-tab-free
-            tabIndex={-1}
-            onKeyDown={onSurfaceKey}
-            onTransitionEnd={(e) => {
-              if (e.target === e.currentTarget && e.propertyName === "opacity" && !open) setShown(null);
-            }}
-            style={{ width: SHEET_WIDTH }}
-            className={cx(
-              SHEET_SURFACE,
-              "absolute inset-y-0 right-0 flex flex-col overflow-hidden rounded-l-2xl outline-none transition-[opacity,translate] duration-200 ease-snappy",
-              open ? "translate-x-0 opacity-100" : "translate-x-4 opacity-0",
-            )}
-          >
-            {contents}
-          </aside>
-        </div>
-      </>
+          {contents}
+        </aside>
+      </div>
     );
   }
 
@@ -571,12 +535,5 @@ export const RightPanel = memo(function RightPanel() {
       </aside>
     </div>
   );
-  return slot ? (
-    <>
-      {createPortal(docked, slot)}
-      {preview}
-    </>
-  ) : (
-    docked
-  );
+  return slot ? createPortal(docked, slot) : docked;
 });
