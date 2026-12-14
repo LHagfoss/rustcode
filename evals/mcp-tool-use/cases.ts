@@ -341,6 +341,13 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "browser-read-wait",
+    source: "browser_read wait_for avoids repeated reads (#5215)",
+    prompt: "You just clicked Save in RustCode's isolated browser. Wait for the text Saved successfully to appear and tell me the page title.",
+    results: { browser_read: '{"matched":true,"title":"Settings"}' },
+    checks: { calls: [{ tool: "browser_read", args: { wait_for: "Saved successfully" } }] },
+  },
+  {
     id: "desktop-background-first",
     source: "computer_click description: background input reaches Chromium and Electron apps",
     prompt:
