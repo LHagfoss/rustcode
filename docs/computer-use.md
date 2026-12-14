@@ -46,6 +46,20 @@ refuses `browser_open`, `browser_click` and `browser_type`; reads and
 screenshots still ask. Turn `enabled` and `localhost` off to refuse subsequent calls. No browser is
 installed or launched until the first approved action.
 
+### Take control in Preview
+
+Open the thread’s Preview and press **Take control**. Wait for **You have
+control** before interacting. The engine finishes the current browser action
+first, then refuses browser tools for this thread, including reads and
+screenshots on granted sites. You can operate the existing page without
+reloading. Closing Preview leaves the pause in place for this engine session.
+
+Press **Resume agent** to restore normal approval rules. Refused calls do
+not replay. Tell the agent when to continue if it stopped. The pause only
+covers the thread’s browser tools. Desktop control, other tools and other
+connected Preview clients remain independent. Another client can resume
+control, so reopen Preview to refresh the status after switching clients.
+
 ### Allowing a site for a thread
 
 When the card knows the page's site, it also offers **Allow staging.example.com

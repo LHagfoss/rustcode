@@ -16,6 +16,7 @@ interface MockSessionPreview {
   viewport: "desktop" | "tablet" | "mobile";
   width: number;
   height: number;
+  agentPaused: boolean;
   inspectMode: boolean;
   screencastActive: boolean;
 }
@@ -33,6 +34,7 @@ function sessionOf(id: string): MockSessionPreview {
     viewport: "desktop",
     width: 1280,
     height: 800,
+    agentPaused: false,
     inspectMode: false,
     screencastActive: false,
   };
@@ -49,6 +51,7 @@ function snapshot(s: MockSessionPreview): JsonObject {
     viewport: s.viewport,
     width: s.width,
     height: s.height,
+    agentPaused: s.agentPaused,
     inspectMode: s.inspectMode,
     screencastActive: s.screencastActive,
     frame: s.url
@@ -79,6 +82,10 @@ export function mockBrowserCall(method: string, params: JsonObject): Json {
       return snapshot(s);
     }
     case "_rustcode/browser/state":
+      if (typeof params.agentPaused === "boolean") {
+        s.agentPaused = params.agentPaused;
+        return { agentPaused: s.agentPaused };
+      }
       return snapshot(s);
     case "_rustcode/browser/stream":
       s.screencastActive = params.active !== false;
