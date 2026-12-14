@@ -72,6 +72,7 @@ test("hidden usage accounts normalize, toggle, and filter visible plans", () => 
   const keyA = usageAccountKey(a.plan);
   expect(keyA).toBe("claude-code:fp-old");
   expect(usageAccountKey(b.plan)).toBe("claude-code:claude:work");
+  expect(usageAccountKey({ id: "codex", fingerprint: "fp-codex", name: "ChatGPT" })).toBe("codex:fp-codex");
   const hidden = toggleHiddenAccount([], keyA);
   expect(hidden).toEqual([keyA]);
   expect(filterVisiblePlans([a, b], new Set(hidden))).toEqual([b]);

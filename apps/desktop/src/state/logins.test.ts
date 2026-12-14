@@ -333,6 +333,42 @@ describe("Settings › Usage groups", () => {
     // A row the answer skipped is not reported as signed out, so nothing is dropped.
     expect(rows.plans).toHaveLength(1);
   });
+
+  test("drops the unnamed default Codex row once named Codex accounts exist", () => {
+    const codexDefault = plan({
+      id: "codex",
+      name: "ChatGPT",
+      harness: "codex",
+      via: "Codex CLI",
+      account: undefined,
+    });
+    const codexPersonal = plan({
+      id: "codex:personal",
+      name: "Personal",
+      harness: "codex",
+      via: "Codex CLI",
+      account: "personal",
+    });
+    const codexWork = plan({
+      id: "codex:work",
+      name: "Work",
+      harness: "codex",
+      via: "Codex CLI",
+      account: "work",
+    });
+    expect(usageRows([codexDefault, codexPersonal, codexWork]).plans.map((p) => p.id)).toEqual([
+      "codex:personal",
+      "codex:work",
+    ]);
+    expect(usageRows([codexDefault, codexPersonal, codexWork], "codex").plans.map((p) => p.id)).toEqual([
+      "codex",
+      "codex:personal",
+      "codex:work",
+    ]);
+    expect(usageRows([codexDefault, codexPersonal], "claude-code").plans.map((p) => p.id)).toEqual([
+      "codex:personal",
+    ]);
+  });
 });
 
 describe("adding a discovered login", () => {

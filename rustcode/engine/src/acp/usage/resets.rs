@@ -103,7 +103,8 @@ fn outcome(result: Option<&str>) -> Value {
 
 pub(crate) async fn reset(request: ResetRequest) -> Value {
     let answer = match request.id.as_str() {
-        "codex" => codex(&request).await,
+        "codex" => codex(&request, None).await,
+        id if id.starts_with("codex:") => codex(&request, id.strip_prefix("codex:")).await,
         "claude" => claude(&request, None).await,
         id if id.starts_with("claude:") => claude(&request, id.strip_prefix("claude:")).await,
         _ => None,
@@ -111,12 +112,24 @@ pub(crate) async fn reset(request: ResetRequest) -> Value {
     answer.unwrap_or_else(|| json!({"status":"unavailable"}))
 }
 
-async fn codex(request: &ResetRequest) -> Option<Value> {
-    let matches = || super::codex_fingerprint(None).as_ref() == Some(&request.fingerprint);
+async fn codex(request: &ResetRequest, account: Option<&str>) -> Option<Value> {
+    use crate::harness::config;
+    let dir = if let Some(id) = account {
+        let accounts = config::load_accounts_in(&config::config_dir().ok()?);
+        let login = accounts
+            .iter()
+            .find(|a| a.harness == "codex" && a.id == id)?;
+        let dir = login.resolved_dir();
+        (!config::is_default_dir(&login.harness, &dir)).then_some(dir)
+    } else {
+        None
+    };
+    let matches =
+        || super::codex_fingerprint(dir.as_deref()).as_ref() == Some(&request.fingerprint);
     if !matches() {
         return None;
     }
-    let result = codex_usage::reset_rpc(None).await?;
+    let result = codex_usage::reset_rpc(dir.as_deref(), None).await?;
     if let Some(id) = result["accountId"].as_str()
         && super::hash_fingerprint("codex", id) != request.fingerprint
     {
@@ -130,7 +143,7 @@ async fn codex(request: &ResetRequest) -> Option<Value> {
     if preview["key"] != key.as_str() || !matches() {
         return None;
     }
-    let reply = codex_usage::reset_rpc(Some((key, offer.credit.as_deref()))).await;
+    let reply = codex_usage::reset_rpc(dir.as_deref(), Some((key, offer.credit.as_deref()))).await;
     Some(outcome(reply.as_ref().and_then(|r| r["outcome"].as_str())))
 }
 

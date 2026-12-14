@@ -219,18 +219,22 @@ export interface UsageRows {
 }
 
 /**
- * The groups Settings › Usage draws. The engine always lists the Claude login
- * with no account (`rustcode/engine/src/acp/usage.rs`); with named accounts the
- * app and the engine read those instead, so its row is dropped.
+ * The groups Settings › Usage draws. The engine always lists each harness's
+ * default login (`rustcode/engine/src/acp/usage.rs`); once named accounts exist
+ * for that harness, the app and engine read those instead, so the unnamed
+ * default row is dropped unless the thread on screen still runs on it.
  */
-export function usageRows(plans: UsagePlan[], keepOwnLogin = false): UsageRows {
-  const claude = (plan: UsagePlan) => planOf(plan) === "claude-code";
-  const isDefault = (plan: UsagePlan) => claude(plan) && !plan.account;
-  const named = plans.some((plan) => claude(plan) && !!plan.account);
-  // The thread on screen may still run on the harness's own sign-in ("Original
-  // login"): its row stays so its plan is not lost.
-  const drop = named && !keepOwnLogin;
-  const shown = plans.filter((plan) => !(drop && isDefault(plan)));
+export function usageRows(plans: UsagePlan[], keepOwnLogin: boolean | string = false): UsageRows {
+  const namedHarnesses = new Set<string>();
+  for (const plan of plans) {
+    if (plan.account) namedHarnesses.add(planOf(plan));
+  }
+  const shown = plans.filter((plan) => {
+    if (plan.account) return true;
+    const harness = planOf(plan);
+    if (!namedHarnesses.has(harness)) return true;
+    return keepOwnLogin === true || keepOwnLogin === harness;
+  });
   return { plans: shown };
 }
 

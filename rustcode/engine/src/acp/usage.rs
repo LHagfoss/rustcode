@@ -446,6 +446,18 @@ pub(crate) fn named_claude_accounts<'a>(
     }
 }
 
+/// The named Codex accounts a request reads, in row order. Codex reads its
+/// local `CODEX_HOME/auth.json` without any Keychain prompt, so every named
+/// login is read alongside the default `~/.codex` login.
+pub(crate) fn named_codex_accounts<'a>(
+    known: &'a [crate::harness::config::HarnessAccount],
+) -> Vec<&'a crate::harness::config::HarnessAccount> {
+    known
+        .iter()
+        .filter(|account| account.harness == "codex")
+        .collect()
+}
+
 /// Answer `_rustcode/usage/plans`: `{plans: [{id, name, status, plan?, error?,
 /// reason?, asOf?, windows: [{label, usedPercent, windowMinutes, resetsAt}]}]}`,
 /// where status is `ok`, `signedOut`, `notInstalled`, `unavailable` or
@@ -522,54 +534,55 @@ fn shared_request(claude: bool) -> UsagePlansRequest {
 }
 
 async fn subscription_plans(request: &UsagePlansRequest) -> Vec<serde_json::Value> {
-    let window = |label: &str, window: &crate::provider_auth::RateLimitWindow| {
-        serde_json::json!({
-            "label": label,
-            "usedPercent": window.used_percent,
-            "windowMinutes": window.window_minutes,
-            "resetsAt": window.resets_at,
-        })
-    };
-    use crate::provider_auth::codex_usage::{CodexUsageError, read_cached};
-    let codex = |status: &str, error: Option<&str>, windows: Vec<serde_json::Value>| {
-        serde_json::json!({"id": "codex", "name": "ChatGPT", "via": "Codex CLI",
-                           "status": status, "error": error, "windows": windows})
-    };
-    // Settings › Usage's ChatGPT row is the Mac's own `~/.codex` login: the
-    // Codex CLI reports it with no `CODEX_HOME`, and a named account's windows
-    // are read per thread (`harness_limits`).
-    let mut codex = match read_cached(None).await {
-        Ok(limits) => {
-            let windows: Vec<_> = [limits.primary.as_ref(), limits.secondary.as_ref()]
-                .into_iter()
-                .flatten()
-                .map(|w| window(window_label(w.window_minutes), w))
-                .collect();
-            codex("ok", None, windows)
-        }
-        Err(CodexUsageError::NotInstalled) => codex("notInstalled", None, vec![]),
-        Err(CodexUsageError::SignedOut) => codex("signedOut", None, vec![]),
-        Err(CodexUsageError::Unavailable(error)) => codex("unavailable", Some(&error), vec![]),
-    };
-    attach_fingerprint(&mut codex, codex_fingerprint(None));
-    // Only what was asked for is read: the default login when `claude`, and
-    // the named accounts the request names (one at a time unless Settings ›
-    // Usage looks at all of them). Their windows are per account; RustCode
-    // only reads them. A forced read ignores the minute-old cached answer, so
-    // Refresh sees a sign-in renewed in Claude Code at once.
+    use crate::provider_auth::codex_usage::{CodexUsageError, read_with_freshness};
     let freshness = if request.force {
         Freshness::Now
     } else {
         Freshness::Cached
     };
+    let known = crate::harness::config::config_dir()
+        .map(|dir| crate::harness::config::load_accounts_in(&dir))
+        .unwrap_or_default();
+    let default_codex = read_with_freshness(None, request.force).await;
+    let default_codex_fp = codex_fingerprint(None);
+    let codex_not_installed = matches!(default_codex, Err(CodexUsageError::NotInstalled));
+    let named_codex = named_reads(
+        named_codex_accounts(&known),
+        Some(&default_codex),
+        freshness,
+        |dir, freshness| async move {
+            if codex_not_installed {
+                return Err(CodexUsageError::NotInstalled);
+            }
+            read_with_freshness(dir.as_deref(), matches!(freshness, Freshness::Now)).await
+        },
+    )
+    .await;
+    let mut codex_rows = Vec::with_capacity(1 + named_codex.len());
+    let mut default_codex_row = codex_row("codex", "ChatGPT", None, default_codex.as_ref());
+    attach_fingerprint(&mut default_codex_row, default_codex_fp.clone());
+    codex_rows.push(default_codex_row);
+    for (account, read) in &named_codex {
+        let mut row = codex_row(
+            &format!("codex:{}", account.id),
+            account.display_name(),
+            Some(&account.id),
+            read.as_ref(),
+        );
+        let dir = account.resolved_dir();
+        let fp = if crate::harness::config::is_default_dir(&account.harness, &dir) {
+            default_codex_fp.clone().or_else(|| codex_fingerprint(None))
+        } else {
+            codex_fingerprint(Some(&dir))
+        };
+        attach_fingerprint(&mut row, fp);
+        codex_rows.push(row);
+    }
     let default = if request.claude {
         Some(usage(None, freshness).await)
     } else {
         None
     };
-    let known = crate::harness::config::config_dir()
-        .map(|dir| crate::harness::config::load_accounts_in(&dir))
-        .unwrap_or_default();
     let named = named_reads(
         named_claude_accounts(request, &known),
         default.as_ref(),
@@ -583,7 +596,7 @@ async fn subscription_plans(request: &UsagePlansRequest) -> Vec<serde_json::Valu
     } else {
         None
     };
-    let mut plans = plans_answer(default, &named, codex);
+    let mut plans = plans_answer(default, &named, codex_rows);
     if default_asked {
         attach_fingerprint(&mut plans[0], default_fp.clone());
     }
@@ -725,7 +738,7 @@ fn plans_answer(
         &crate::harness::config::HarnessAccount,
         crate::provider_auth::claude_usage::ClaudeUsage,
     )],
-    codex: serde_json::Value,
+    codex: Vec<serde_json::Value>,
 ) -> Vec<serde_json::Value> {
     let mut plans = Vec::new();
     plans.push(match default {
@@ -742,8 +755,52 @@ fn plans_answer(
             read.clone(),
         ));
     }
-    plans.push(codex);
+    plans.extend(codex);
     plans
+}
+
+fn codex_row(
+    id: &str,
+    name: &str,
+    account: Option<&str>,
+    read: Result<
+        &crate::provider_auth::ProviderRateLimits,
+        &crate::provider_auth::codex_usage::CodexUsageError,
+    >,
+) -> serde_json::Value {
+    use crate::provider_auth::codex_usage::CodexUsageError;
+    let row = |status: &str, error: Option<&str>, windows: Vec<serde_json::Value>| {
+        serde_json::json!({
+            "id": id,
+            "name": name,
+            "via": "Codex CLI",
+            "harness": "codex",
+            "account": account,
+            "status": status,
+            "error": error,
+            "windows": windows,
+        })
+    };
+    match read {
+        Ok(limits) => {
+            let windows: Vec<_> = [limits.primary.as_ref(), limits.secondary.as_ref()]
+                .into_iter()
+                .flatten()
+                .map(|w| {
+                    serde_json::json!({
+                        "label": window_label(w.window_minutes),
+                        "usedPercent": w.used_percent,
+                        "windowMinutes": w.window_minutes,
+                        "resetsAt": w.resets_at,
+                    })
+                })
+                .collect();
+            row("ok", None, windows)
+        }
+        Err(CodexUsageError::NotInstalled) => row("notInstalled", None, vec![]),
+        Err(CodexUsageError::SignedOut) => row("signedOut", None, vec![]),
+        Err(CodexUsageError::Unavailable(error)) => row("unavailable", Some(error), vec![]),
+    }
 }
 
 fn claude_row(
@@ -1032,8 +1089,10 @@ mod tests {
         let plans = super::plans_answer(
             None,
             &[(&work, claude_windows(71.0, 300))],
-            serde_json::json!({"id": "codex", "name": "ChatGPT", "status": "notInstalled",
-                               "windows": []}),
+            vec![
+                serde_json::json!({"id": "codex", "name": "ChatGPT", "status": "notInstalled",
+                                    "windows": []}),
+            ],
         );
         // Rows keep their shape and order: the default login first, then the
         // account's own, then the other subscriptions.
@@ -1094,6 +1153,53 @@ mod tests {
         assert_eq!(reads[0].0.id, "own");
         assert_eq!(reads[0].1, 7, "the default read is reused, not asked again");
         assert_eq!(reads[1].1, 9);
+    }
+
+    /// Named Codex accounts are included in `plans_answer` with their own id,
+    /// harness, account id, and windows alongside the default Codex login.
+    #[test]
+    fn named_codex_accounts_are_selected_and_shaped_for_usage() {
+        let known = [
+            account("work", "claude-code"),
+            account("personal", "codex"),
+            account("team", "codex"),
+        ];
+        let selected = super::named_codex_accounts(&known);
+        assert_eq!(
+            selected.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(),
+            ["personal", "team"]
+        );
+        let limits = crate::provider_auth::ProviderRateLimits {
+            primary: Some(crate::provider_auth::RateLimitWindow {
+                used_percent: 31.0,
+                window_minutes: Some(300),
+                resets_at: Some(1_793_188_931),
+            }),
+            secondary: Some(crate::provider_auth::RateLimitWindow {
+                used_percent: 63.0,
+                window_minutes: Some(10_080),
+                resets_at: Some(1_793_775_731),
+            }),
+        };
+        let default_row = super::codex_row("codex", "ChatGPT", None, Ok(&limits));
+        let team_row = super::codex_row("codex:team", "Team", Some("team"), Ok(&limits));
+        let plans = super::plans_answer(None, &[], vec![default_row, team_row]);
+        assert_eq!(
+            plans
+                .iter()
+                .map(|p| p["id"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["claude", "codex", "codex:team"]
+        );
+        assert_eq!(plans[1]["harness"], "codex");
+        assert!(plans[1]["account"].is_null());
+        assert_eq!(plans[2]["harness"], "codex");
+        assert_eq!(plans[2]["account"], "team");
+        assert_eq!(plans[2]["name"], "Team");
+        assert_eq!(plans[2]["via"], "Codex CLI");
+        assert_eq!(plans[2]["status"], "ok");
+        assert_eq!(plans[2]["windows"][0]["usedPercent"], 31.0);
+        assert_eq!(plans[2]["windows"][1]["label"], "Weekly");
     }
 
     #[test]
