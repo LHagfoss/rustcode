@@ -35,9 +35,9 @@ export function HarnessCards({
       if (!root) return;
       const target = value
         ? root.querySelector<HTMLButtonElement>("[data-hidden-toggle]")
-        : Array.from(root.querySelectorAll<HTMLButtonElement>("[data-hide-id]")).find(
+        : (Array.from(root.querySelectorAll<HTMLButtonElement>("[data-hide-id]")).find(
             (button) => button.dataset.hideId === h.id,
-          );
+          ) ?? root.querySelector<HTMLButtonElement>(`article[aria-label="${h.name}"] button`));
       target?.focus();
     });
   };

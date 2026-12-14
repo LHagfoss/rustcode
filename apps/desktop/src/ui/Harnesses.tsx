@@ -637,7 +637,7 @@ function HarnessCard({ harness, hide }: { harness: Harness; hide: ReactNode }) {
                 }
                 className="rounded-full px-2 py-1 text-callout text-danger hover:bg-fill"
               >
-                Remove
+                Remove harness
               </button>
             )}
             <button
