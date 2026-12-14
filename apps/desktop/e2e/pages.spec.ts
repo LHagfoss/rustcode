@@ -90,10 +90,15 @@ test.describe("keyboard shortcuts", () => {
     await expect(palette).toHaveCount(0);
   });
 
-  test("Mod+, opens Settings", async ({ page }) => {
+  test("Mod+, dismisses the image viewer and opens Settings", async ({ page }) => {
     await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+    await page.locator('input[type="file"]').setInputFiles("public/icon-512.png");
+    await page.getByRole("button", { name: "Open icon-512.png" }).click();
+    const viewer = page.getByRole("dialog", { name: "icon-512.png" });
+    await expect(viewer).toBeVisible();
     await page.keyboard.press("Meta+,");
     await expect(page.getByRole("navigation", { name: "Settings sections" })).toBeVisible();
+    await expect(viewer).toHaveCount(0);
   });
 
   test("Mod+B hides and shows the sidebar", async ({ page }) => {

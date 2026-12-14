@@ -1,4 +1,5 @@
 import { isImeEvent } from "../lib/ime";
+import { DISMISS_OVERLAYS } from "../lib/overlays";
 import { zoomGestureModifier } from "../lib/platform";
 
 // A picture opened from the composer or the transcript: over a dimmed, blurred
@@ -249,7 +250,11 @@ export function Lightbox() {
       e.stopPropagation();
     };
     window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    document.addEventListener(DISMISS_OVERLAYS, close);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      document.removeEventListener(DISMISS_OVERLAYS, close);
+    };
   }, [open, zoomBy, fit]);
 
   // Not a React listener: wheel must be non-passive to keep the page from zooming.
