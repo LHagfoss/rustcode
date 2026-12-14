@@ -949,7 +949,9 @@ pub fn recorded(
 
 fn remove_backfill(connection: &Connection, thread_id: &str) -> Result<(), String> {
     connection
-        .execute(queries::REMOVE_BACKFILL_TURNS_SQL, [thread_id])
+        .prepare_cached(queries::REMOVE_BACKFILL_TURNS_SQL)
+        .map_err(|error| error.to_string())?
+        .execute([thread_id])
         .map_err(|error| error.to_string())?;
     Ok(())
 }
@@ -969,7 +971,7 @@ fn write_turn_in(transaction: &Connection, turn: &TurnRow) -> Result<(), String>
     let thread = live_thread(turn);
     upsert_thread(transaction, &thread)?;
     transaction
-        .execute(
+        .prepare_cached(
             "INSERT INTO turns (thread_id, started_at, finished_at, harness, model,
                     input_tokens, output_tokens, cached_tokens, cache_write_tokens,
                     cost_usd, tool_calls, status, duration_ms, time_to_first_token_ms,
@@ -1008,85 +1010,91 @@ fn write_turn_in(transaction: &Connection, turn: &TurnRow) -> Result<(), String>
                 diff_added = COALESCE(excluded.diff_added, turns.diff_added),
                 diff_removed = COALESCE(excluded.diff_removed, turns.diff_removed),
                 error_kind = excluded.error_kind",
-            params![
-                turn.thread_id,
-                turn.started_at,
-                turn.finished_at,
-                turn.harness,
-                turn.model,
-                turn.input_tokens,
-                turn.output_tokens,
-                turn.cached_tokens,
-                turn.cache_write_tokens,
-                turn.cost_usd,
-                turn.tool_calls.len() as i64,
-                turn.status,
-                turn.duration_ms,
-                turn.time_to_first_token_ms,
-                turn.model_time_ms,
-                turn.tool_time_ms,
-                turn.context_tokens,
-                turn.context_window,
-                turn.stop_reason,
-                turn.effort.clone().or_else(|| thread.effort.clone()),
-                turn.account,
-                local_machine(),
-                env!("CARGO_PKG_VERSION"),
-                turn.diff_files,
-                turn.diff_added,
-                turn.diff_removed,
-                turn.error_kind,
-                turn.reasoning_tokens,
-                turn.requested_model,
-            ],
         )
+        .map_err(|error| error.to_string())?
+        .execute(params![
+            turn.thread_id,
+            turn.started_at,
+            turn.finished_at,
+            turn.harness,
+            turn.model,
+            turn.input_tokens,
+            turn.output_tokens,
+            turn.cached_tokens,
+            turn.cache_write_tokens,
+            turn.cost_usd,
+            turn.tool_calls.len() as i64,
+            turn.status,
+            turn.duration_ms,
+            turn.time_to_first_token_ms,
+            turn.model_time_ms,
+            turn.tool_time_ms,
+            turn.context_tokens,
+            turn.context_window,
+            turn.stop_reason,
+            turn.effort.clone().or_else(|| thread.effort.clone()),
+            turn.account,
+            local_machine(),
+            env!("CARGO_PKG_VERSION"),
+            turn.diff_files,
+            turn.diff_added,
+            turn.diff_removed,
+            turn.error_kind,
+            turn.reasoning_tokens,
+            turn.requested_model,
+        ])
         .map_err(|error| error.to_string())?;
     transaction
-        .execute(
+        .prepare_cached(
             "UPDATE threads SET
                 account = COALESCE(?2, account),
                 machine = COALESCE(machine, ?3),
                 created_with_version = COALESCE(created_with_version, ?4)
              WHERE id = ?1",
-            params![
-                turn.thread_id,
-                turn.account,
-                local_machine(),
-                env!("CARGO_PKG_VERSION")
-            ],
         )
+        .map_err(|error| error.to_string())?
+        .execute(params![
+            turn.thread_id,
+            turn.account,
+            local_machine(),
+            env!("CARGO_PKG_VERSION")
+        ])
         .map_err(|error| error.to_string())?;
     let turn_id: i64 = transaction
-        .query_row(
-            queries::TURN_ID_BY_KEY_SQL,
-            params![turn.thread_id, turn.started_at],
-            |row| row.get(0),
-        )
+        .prepare_cached(queries::TURN_ID_BY_KEY_SQL)
+        .map_err(|error| error.to_string())?
+        .query_row(params![turn.thread_id, turn.started_at], |row| row.get(0))
         .map_err(|error| error.to_string())?;
     // A re-recorded turn (a retried write) replaces its calls instead of
     // adding a second copy.
     transaction
-        .execute(queries::DELETE_TURN_TOOL_CALLS_SQL, [turn_id])
+        .prepare_cached(queries::DELETE_TURN_TOOL_CALLS_SQL)
+        .map_err(|error| error.to_string())?
+        .execute([turn_id])
         .map_err(|error| error.to_string())?;
-    for call in &turn.tool_calls {
-        let mcp_server = call
-            .mcp_server
-            .clone()
-            .or_else(|| mcp_server_of(&call.tool_name).map(str::to_owned))
-            .or_else(|| {
-                call.harness_tool
-                    .as_deref()
-                    .and_then(mcp_server_of)
-                    .map(str::to_owned)
-            });
-        let command_name = call.command_name.clone();
-        transaction
-            .execute(
+    if !turn.tool_calls.is_empty() {
+        let mut insert_call = transaction
+            .prepare_cached(
                 "INSERT INTO tool_calls (thread_id, turn_id, tool_name, success, exit_code, at,
                         started_at, duration_ms, output_bytes, truncated, mcp_server,
                         command_name, error_kind, harness_tool)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
-                params![
+            )
+            .map_err(|error| error.to_string())?;
+        for call in &turn.tool_calls {
+            let mcp_server = call
+                .mcp_server
+                .clone()
+                .or_else(|| mcp_server_of(&call.tool_name).map(str::to_owned))
+                .or_else(|| {
+                    call.harness_tool
+                        .as_deref()
+                        .and_then(mcp_server_of)
+                        .map(str::to_owned)
+                });
+            let command_name = call.command_name.clone();
+            insert_call
+                .execute(params![
                     turn.thread_id,
                     turn_id,
                     call.tool_name,
@@ -1101,9 +1109,9 @@ fn write_turn_in(transaction: &Connection, turn: &TurnRow) -> Result<(), String>
                     command_name,
                     call.error_kind,
                     call.harness_tool,
-                ],
-            )
-            .map_err(|error| error.to_string())?;
+                ])
+                .map_err(|error| error.to_string())?;
+        }
     }
     Ok(())
 }
@@ -1321,7 +1329,7 @@ fn live_thread(turn: &TurnRow) -> ThreadRow {
 
 fn upsert_thread(connection: &Connection, thread: &ThreadRow) -> Result<(), String> {
     connection
-        .execute(
+        .prepare_cached(
             "INSERT INTO threads (id, title, project, cwd, harness, model, effort,
                     parent_id, parent_title, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
@@ -1336,20 +1344,21 @@ fn upsert_thread(connection: &Connection, thread: &ThreadRow) -> Result<(), Stri
                 parent_title = COALESCE(excluded.parent_title, threads.parent_title),
                 created_at = COALESCE(threads.created_at, excluded.created_at),
                 updated_at = COALESCE(excluded.updated_at, threads.updated_at)",
-            params![
-                thread.id,
-                thread.title.clone().unwrap_or_default(),
-                thread.project,
-                thread.cwd,
-                thread.harness,
-                thread.model,
-                thread.effort,
-                thread.parent_id,
-                thread.parent_title,
-                thread.created_at,
-                thread.updated_at,
-            ],
         )
+        .map_err(|error| error.to_string())?
+        .execute(params![
+            thread.id,
+            thread.title.clone().unwrap_or_default(),
+            thread.project,
+            thread.cwd,
+            thread.harness,
+            thread.model,
+            thread.effort,
+            thread.parent_id,
+            thread.parent_title,
+            thread.created_at,
+            thread.updated_at,
+        ])
         .map_err(|error| error.to_string())?;
     Ok(())
 }
