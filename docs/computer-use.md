@@ -101,6 +101,12 @@ full; older ones are sent as a one-line note, left out five at a time so the
 provider's prompt cache is not invalidated on every screenshot. Typed values are redacted from the engine's approval preview;
 the harness may retain its own tool arguments in its transcript.
 
+After an asynchronous update, call `browser_read` with `{"wait_for":"Saved"}`
+to wait up to ten seconds for a case-sensitive substring of the rendered body
+text. The result includes `matched` and fresh element refs even on timeout.
+Omit `wait_for` for an immediate read. A navigation that destroys the page
+context can interrupt the wait. Read again on the new page.
+
 `browser_read` returns the URL, the title, the visible text (capped at 32000
 characters) and up to 100 interactive elements from Chrome's accessibility
 tree, each with a ref such as `e12`, a role, a name and states like `disabled`

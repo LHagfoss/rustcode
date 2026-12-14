@@ -1848,8 +1848,8 @@ fn browser_read_schema() -> Value {
 }
 pub const BROWSER_READ: Tool = Tool {
     name: "browser_read",
-    description: "Use RustCode's isolated browser; requires computer_use.enabled and approval. See docs/computer-use.md.",
-    arguments: "{}",
+    description: "Read the isolated browser page and fresh element refs. Use wait_for to await visible text for up to 10 seconds instead of repeated reads. Requires approval.",
+    arguments: r#"{"wait_for":"Saved"}"#,
     handler: browser_unavailable,
     requires_confirmation: true,
     schema: browser_read_schema,
