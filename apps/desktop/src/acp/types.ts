@@ -1485,10 +1485,6 @@ export function parseSessionHarness(result: Json): SessionHarness | undefined {
 }
 
 // ---------------------------------------------------------------- remote access
-
-// The remote shapes and their parser live in `remote.ts`, next to the methods
-// the page calls; they are re-exported here so every ACP shape stays reachable
-// from this module.
 export {
   heldBackCount,
   heldBackReason,

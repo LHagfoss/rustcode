@@ -65,7 +65,7 @@
 16 apps/desktop/src/acp/rustcode.ts
 17 apps/desktop/src/acp/transport.ts
 7 apps/desktop/src/acp/types.test.ts
-33 apps/desktop/src/acp/types.ts
+30 apps/desktop/src/acp/types.ts
 11 apps/desktop/src/acp/v2.test.ts
 10 apps/desktop/src/acp/v2.ts
 4 apps/desktop/src/acp/workflows.ts
@@ -469,7 +469,7 @@
 11 apps/desktop/src/ui/CommandPalette.tsx
 5 apps/desktop/src/ui/Compare.tsx
 153 apps/desktop/src/ui/Composer.tsx
-30 apps/desktop/src/ui/ComposerDrawer.tsx
+29 apps/desktop/src/ui/ComposerDrawer.tsx
 23 apps/desktop/src/ui/ComposerFooter.tsx
 1 apps/desktop/src/ui/ComputerUseGroup.tsx
 9 apps/desktop/src/ui/ConnectRequests.tsx
