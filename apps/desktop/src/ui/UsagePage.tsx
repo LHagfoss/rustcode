@@ -301,7 +301,8 @@ export function UsagePage() {
   // dropping it would leave Settings › Usage with nothing for that thread.
   const keepOwnLogin = useApp((s) => {
     const thread = s.selectedId ?? undefined;
-    return harnessOf(s, thread) === "claude-code" && !accountOn(s, thread);
+    const harness = harnessOf(s, thread);
+    return (harness === "claude-code" || harness === "codex") && !accountOn(s, thread) ? harness : false;
   });
   const view = usageView(answer, error);
   const effectiveScope: MachineScope =
@@ -681,7 +682,10 @@ export function ProviderLimits({
               entry.winnerHost === LOCAL_HOST &&
               p.asOf === undefined &&
               p.fingerprint &&
-              (p.id === "codex" || p.id === "claude" || p.id.startsWith("claude:")) && (
+              (p.id === "codex" ||
+                p.id.startsWith("codex:") ||
+                p.id === "claude" ||
+                p.id.startsWith("claude:")) && (
                 <UsageReset
                   key={p.fingerprint}
                   id={p.id}

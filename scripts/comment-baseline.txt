@@ -286,7 +286,7 @@
 18 apps/desktop/src/state/limitResume.ts
 17 apps/desktop/src/state/linkEvents.test.ts
 28 apps/desktop/src/state/logins.test.ts
-12 apps/desktop/src/state/logins.ts
+10 apps/desktop/src/state/logins.ts
 3 apps/desktop/src/state/loops.test.ts
 14 apps/desktop/src/state/loops.ts
 11 apps/desktop/src/state/lostTurn.test.ts
@@ -764,7 +764,7 @@
 7 rustcode/engine/src/acp/settings.rs
 22 rustcode/engine/src/acp/streaming.rs
 2 rustcode/engine/src/acp/telemetry.rs
-36 rustcode/engine/src/acp/usage.rs
+28 rustcode/engine/src/acp/usage.rs
 83 rustcode/engine/src/acp_tests.rs
 7 rustcode/engine/src/app/actions.rs
 18 rustcode/engine/src/app/actions/commands.rs

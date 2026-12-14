@@ -485,6 +485,48 @@ describe("mergeUsagePlans", () => {
       expect(merged[0]!.plan.windows[0]?.usedPercent).toBe(97);
     }
   });
+
+  test("keeps two named Codex accounts separate and merges a remote default login by fingerprint", () => {
+    const localPersonal = plan({
+      id: "codex:personal",
+      name: "Personal",
+      via: "Codex CLI",
+      harness: "codex",
+      account: "personal",
+      fingerprint: "codex-fp-1",
+      plan: undefined,
+    });
+    const localWork = plan({
+      id: "codex:work",
+      name: "Work",
+      via: "Codex CLI",
+      harness: "codex",
+      account: "work",
+      fingerprint: "codex-fp-2",
+      plan: undefined,
+      windows: [{ label: "5-hour", usedPercent: 12, minutes: 300, resetsAt: RESET_5H + 3_600_000 }],
+    });
+    const remoteDefault = plan({
+      id: "codex",
+      name: "ChatGPT",
+      via: "Codex CLI",
+      harness: "codex",
+      account: null,
+      fingerprint: "codex-fp-1",
+      plan: undefined,
+    });
+    const merged = mergeUsagePlans(
+      [
+        { host: "", machine: "This computer", plans: [localPersonal, localWork], readAt: NOW },
+        { host: "vps", machine: "Lagos VPS", plans: [remoteDefault], readAt: NOW },
+      ],
+      NOW,
+    );
+    expect(merged).toHaveLength(2);
+    expect(merged.map((entry) => entry.plan.name)).toEqual(["Personal", "Work"]);
+    expect(planProvenance(merged[0]!, NOW)?.label).toBe("This computer · Lagos VPS");
+    expect(planProvenance(merged[1]!, NOW)?.label).toBe("This computer");
+  });
 });
 
 describe("a merged report keeps the machines it added up", () => {

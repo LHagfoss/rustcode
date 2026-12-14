@@ -1,3 +1,5 @@
+import { planHarness } from "../acp/rustcode";
+
 export const USAGE_LAYOUT = "rustcode.usage.layout";
 export const USAGE_HIDDEN_ACCOUNTS = "rustcode.usage.hiddenAccounts";
 
@@ -8,7 +10,7 @@ export interface UsageItem {
 }
 
 export function usageAccountKey(plan: { harness?: string; id: string; fingerprint?: string; name: string }) {
-  return `${plan.harness ?? "unknown"}:${plan.fingerprint || plan.id || plan.name}`;
+  return `${plan.harness ?? planHarness(plan.id)}:${plan.fingerprint || plan.id || plan.name}`;
 }
 
 export function normalizeHiddenAccounts(raw: unknown): string[] {

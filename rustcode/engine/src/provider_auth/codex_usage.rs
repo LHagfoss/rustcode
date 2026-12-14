@@ -92,7 +92,12 @@ pub(crate) async fn rate_limits(home: Option<&Path>) -> Option<ProviderRateLimit
 
 /// Like [`rate_limits`], with the reason when there are none.
 pub(crate) async fn read_cached(home: Option<&Path>) -> Read {
-    if let Some(cached) = cache().get(home, Instant::now()) {
+    read_with_freshness(home, false).await
+}
+
+/// Like [`read_cached`], optionally bypassing the minute-old cache on an explicit Refresh.
+pub(crate) async fn read_with_freshness(home: Option<&Path>, force: bool) -> Read {
+    if !force && let Some(cached) = cache().get(home, Instant::now()) {
         return cached;
     }
     let read = match tokio::time::timeout(TIMEOUT, read(home)).await {
@@ -109,7 +114,10 @@ async fn read(home: Option<&Path>) -> Read {
     answer(&rpc(home, "account/rateLimits/read", json!({})).await?)
 }
 
-pub(crate) async fn reset_rpc(claim: Option<(&str, Option<&str>)>) -> Option<Value> {
+pub(crate) async fn reset_rpc(
+    home: Option<&Path>,
+    claim: Option<(&str, Option<&str>)>,
+) -> Option<Value> {
     let (method, params) = match claim {
         None => ("account/rateLimits/read", json!({})),
         Some((key, id)) => (
@@ -117,11 +125,11 @@ pub(crate) async fn reset_rpc(claim: Option<(&str, Option<&str>)>) -> Option<Val
             json!({"idempotencyKey": key, "creditId": id}),
         ),
     };
-    let reply = tokio::time::timeout(TIMEOUT, rpc(None, method, params)).await;
+    let reply = tokio::time::timeout(TIMEOUT, rpc(home, method, params)).await;
     if claim.is_some()
         && let Ok(mut answers) = cache().answers.lock()
     {
-        answers.retain(|(home, _, _)| home.is_some());
+        answers.retain(|(cached, _, _)| cached.as_deref() != home);
     }
     reply.ok()?.ok()?.get("result").cloned()
 }
