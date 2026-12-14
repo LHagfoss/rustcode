@@ -114,7 +114,7 @@ export function ScopedHarnessList({ targets, writes }: { targets: ScopeMachine[]
                       </div>
                     )}
                   </div>
-                  {hide(harness)}
+                  {hide(harness, { iconOnly: true })}
                   <Tooltip label={writes.length === 0 ? "No connected machine to change" : undefined}>
                     <span>
                       <Switch

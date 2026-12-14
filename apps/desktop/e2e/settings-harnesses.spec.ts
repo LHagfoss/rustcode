@@ -85,6 +85,7 @@ test("returns to the verified harness and allows cancelling edits and removal", 
 
 test("hides only the card and restores it by keyboard across visits", async ({ page }) => {
   const main = harnesses(page);
+  await main.getByRole("button", { name: "Show Codex settings" }).click();
   const hide = main.getByRole("button", { name: "Hide Codex from this list" });
   const hidden = main.getByRole("button", { name: /Hidden harnesses/ });
   await hide.press("Enter");
@@ -93,11 +94,11 @@ test("hides only the card and restores it by keyboard across visits", async ({ p
   await expect(main.getByRole("article", { name: "Codex" })).toHaveCount(0);
   await hidden.press("Space");
   await main.getByRole("button", { name: "Show Codex in this list" }).press("Enter");
-  await expect(hide).toBeFocused();
+  await expect(main.getByRole("button", { name: "Show Codex settings" })).toBeFocused();
   await expect(hidden).toHaveCount(0);
   await openHarnesses(page);
   await expect(main.getByRole("switch", { name: "Use Codex" })).toBeChecked();
-  await expect(main.getByRole("article", { name: "Codex" })).toContainText("2 accounts");
+  await expect(main.getByRole("article", { name: "Codex" })).toContainText("2 logins");
 });
 
 test("keeps built-ins and asks before unlinking a login on a narrow window", async ({ page }) => {

@@ -63,7 +63,7 @@ import { CopyButton } from "./CopyButton";
 import { Fold } from "./Fold";
 import { HarnessCards } from "./HarnessCards";
 import { HarnessIcon } from "./HarnessIcon";
-import { Check, ChevronDown, Minus, Plus, RefreshCw } from "./icons";
+import { Check, ChevronDown, Minus, Plus, RefreshCw, UserRound } from "./icons";
 import { cx, noTextHelpers, Spinner, Switch, Tooltip } from "./primitives";
 import { Action, Chip, Choice, ErrorDetails, PathText, Select, type SelectOption } from "./settingsKit";
 
@@ -226,16 +226,28 @@ export function AccountsList({ harness }: { harness: Harness }) {
   };
   return (
     <section className="flex flex-col gap-2">
-      <SectionLabel>Accounts</SectionLabel>
-      {/* A named Codex login is its own CODEX_HOME, so it starts without the
-          Mac's own ~/.codex config.toml, AGENTS.md or MCP servers. */}
-      {harness.id === "codex" && (
-        <p className="text-caption text-fg-muted">Each account has its own Codex settings.</p>
-      )}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-baseline gap-2">
+          <SectionLabel>Accounts</SectionLabel>
+          {harness.id === "codex" && (
+            <span className="text-caption text-fg-faint">Each has its own Codex settings</span>
+          )}
+        </div>
+        {!addRowOpen(state.add) && (
+          <button
+            type="button"
+            onClick={() => dispatch({ type: "openAdd" })}
+            className="flex items-center gap-1 rounded-full px-2 py-0.5 text-caption text-accent hover:bg-fill"
+          >
+            <Plus size={12} />
+            Add account
+          </button>
+        )}
+      </div>
       {accounts.length ? (
-        <ul className="flex flex-col gap-2">
+        <ul className="rule-rows overflow-hidden rounded-lg bg-fill-subtle">
           {accounts.map((account) => (
-            <li key={account.id} className="flex flex-col gap-1">
+            <li key={account.id} className="flex flex-col gap-1.5 px-3 py-2">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="min-w-20 flex-1 break-all text-body">{account.name}</span>
                 {state.accounts[account.id]?.phase === "waiting" ? (
@@ -270,7 +282,7 @@ export function AccountsList({ harness }: { harness: Harness }) {
                     type="button"
                     aria-label={`Remove the ${account.name} account`}
                     onClick={() => remove(account)}
-                    className="rounded-full px-2 py-1 text-callout text-fg-muted hover:bg-fill hover:text-danger"
+                    className="rounded-full px-2 py-0.5 text-caption text-fg-muted hover:bg-fill hover:text-danger"
                   >
                     Remove
                   </button>
@@ -295,7 +307,7 @@ export function AccountsList({ harness }: { harness: Harness }) {
           Uses {harness.name}'s own sign-in. Add an account to switch subscriptions.
         </p>
       )}
-      {addRowOpen(state.add) ? (
+      {addRowOpen(state.add) && (
         <div className="flex items-center gap-1.5">
           <input
             autoFocus
@@ -317,18 +329,9 @@ export function AccountsList({ harness }: { harness: Harness }) {
             Cancel
           </Action>
         </div>
-      ) : (
-        <button
-          type="button"
-          onClick={() => dispatch({ type: "openAdd" })}
-          className="flex items-center gap-1 self-start text-caption text-accent hover:underline"
-        >
-          <Plus size={12} />
-          Add account
-        </button>
       )}
       {discovered.length > 0 && (
-        <div className="flex flex-col gap-1.5 pt-1">
+        <div className="flex flex-col gap-1.5 rounded-lg bg-fill-subtle px-3 py-2">
           <span className="text-caption text-fg-muted">Found on this computer</span>
           {discovered.map((found) => (
             <div key={found.config_dir} className="flex items-center gap-2">
@@ -489,11 +492,10 @@ function HarnessCard({ harness, hide }: { harness: Harness; hide: ReactNode }) {
   // An account waiting for its sign-in opens the card: that is the next thing to do on it.
   const [open, setOpen] = useState(() => accounts.some((a) => a.auth === "needs_login"));
   const [editing, setEditing] = useState(false);
-  const statusLine = [
-    status.label,
-    accounts.length ? `${accounts.length} account${accounts.length === 1 ? "" : "s"}` : null,
-    local ? "optional · standalone TUI and local models" : null,
-  ]
+  const [showDetails, setShowDetails] = useState(false);
+  const signedInCount = accounts.filter((a) => a.auth === "ok").length;
+  const anyNeedsLogin = accounts.some((a) => a.auth === "needs_login");
+  const statusLine = [status.label, local ? "optional · standalone TUI and local models" : null]
     .filter(Boolean)
     .join(" · ");
   return (
@@ -514,8 +516,21 @@ function HarnessCard({ harness, hide }: { harness: Harness; hide: ReactNode }) {
             <HarnessIcon id={harness.id} name={harness.name} size={24} />
           </span>
           <span className="flex min-w-0 flex-col gap-1">
-            <span className="flex items-center gap-1 font-semibold text-body [overflow-wrap:anywhere]">
-              {harness.name}
+            <span className="flex flex-wrap items-center gap-1.5 font-semibold text-body [overflow-wrap:anywhere]">
+              <span>{harness.name}</span>
+              {accounts.length > 0 && (
+                <span
+                  className={cx(
+                    "inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-normal text-caption",
+                    anyNeedsLogin ? "bg-warning/15 text-warning" : "bg-fill text-fg-muted",
+                  )}
+                >
+                  <UserRound size={12} />
+                  {anyNeedsLogin
+                    ? `${signedInCount}/${accounts.length} signed in`
+                    : `${accounts.length} ${accounts.length === 1 ? "login" : "logins"}`}
+                </span>
+              )}
               <ChevronDown size={14} className={cx("shrink-0 text-fg-muted", open && "rotate-180")} />
             </span>
             <span className="flex items-baseline gap-1.5 text-caption text-fg-muted [overflow-wrap:anywhere]">
@@ -526,7 +541,6 @@ function HarnessCard({ harness, hide }: { harness: Harness; hide: ReactNode }) {
         </button>
         <div className="flex items-center gap-2">
           {signIn && <SignIn harness={harness} />}
-          {hide}
           <Tooltip
             label={
               !harness.installed
@@ -551,34 +565,6 @@ function HarnessCard({ harness, hide }: { harness: Harness; hide: ReactNode }) {
           </Tooltip>
         </div>
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2 empty:hidden">
-        {!local && open && !editing && (
-          <Action
-            size="sm"
-            quiet
-            aria-label={`Edit ${harness.name} command and environment`}
-            onClick={() => {
-              setOpen(true);
-              setEditing(true);
-            }}
-          >
-            Edit command
-          </Action>
-        )}
-        {!local && open && (
-          <Tooltip label={checking ? "Checking…" : "Check: runs it and lists its models"}>
-            <button
-              type="button"
-              aria-label={`Check ${harness.name}`}
-              onClick={check}
-              disabled={checking}
-              className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted enabled:hover:bg-fill enabled:hover:text-fg disabled:opacity-40 focus-visible:opacity-100"
-            >
-              {checking ? <Spinner size={12} /> : <RefreshCw size={14} />}
-            </button>
-          </Tooltip>
-        )}
-      </div>
       {open && !harness.installed && harness.install_hint && (
         <div className={"mt-3 flex flex-wrap items-center gap-2"}>
           <span className="shrink-0 text-caption text-fg-muted">Install</span>
@@ -601,7 +587,7 @@ function HarnessCard({ harness, hide }: { harness: Harness; hide: ReactNode }) {
         />
       )}
       <Fold open={open}>
-        <div className={"mt-3 flex min-w-0 flex-col gap-4"}>
+        <div className="rule-t mt-3 flex min-w-0 flex-col gap-3 pt-3">
           {editing && (
             <HarnessAdvanced
               key={JSON.stringify([harness.command, harness.env_names])}
@@ -609,67 +595,107 @@ function HarnessCard({ harness, hide }: { harness: Harness; hide: ReactNode }) {
               onClose={() => setEditing(false)}
             />
           )}
-          {custom && (
+          {hasAccounts && <AccountsList harness={harness} />}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {!local && (
+              <Tooltip label={checking ? "Checking…" : "Check: runs it and lists its models"}>
+                <button
+                  type="button"
+                  aria-label={`Check ${harness.name}`}
+                  onClick={check}
+                  disabled={checking}
+                  className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-callout text-fg-muted enabled:hover:bg-fill enabled:hover:text-fg disabled:opacity-40"
+                >
+                  {checking ? <Spinner size={12} /> : <RefreshCw size={14} />}
+                  <span>{checking ? "Checking…" : "Check"}</span>
+                </button>
+              </Tooltip>
+            )}
+            {!local && !editing && (
+              <Action
+                size="sm"
+                quiet
+                aria-label={`Edit ${harness.name} command and environment`}
+                onClick={() => setEditing(true)}
+              >
+                Edit command
+              </Action>
+            )}
+            {hide}
+            {custom && (
+              <button
+                type="button"
+                onClick={() =>
+                  askConfirm({
+                    title: `Remove “${harness.name}”?`,
+                    message:
+                      "This removes the harness configuration from this machine. The executable stays installed. To keep the settings, turn the harness off instead.",
+                    action: "Remove harness",
+                    destructive: true,
+                    run: () => void removeHarness(harness.id),
+                  })
+                }
+                className="rounded-full px-2 py-1 text-callout text-danger hover:bg-fill"
+              >
+                Remove harness
+              </button>
+            )}
             <button
               type="button"
-              onClick={() =>
-                askConfirm({
-                  title: `Remove “${harness.name}”?`,
-                  message:
-                    "This removes the harness configuration from this machine. The executable stays installed. To keep the settings, turn the harness off instead.",
-                  action: "Remove harness",
-                  destructive: true,
-                  run: () => void removeHarness(harness.id),
-                })
-              }
-              className="self-start text-caption text-danger hover:underline"
+              aria-expanded={showDetails}
+              onClick={() => setShowDetails(!showDetails)}
+              className="ms-auto inline-flex items-center gap-1 rounded-full px-2 py-1 text-caption text-fg-muted hover:bg-fill hover:text-fg"
             >
-              Remove harness
+              <span>Details</span>
+              <ChevronDown size={12} className={cx(showDetails && "rotate-180")} />
             </button>
-          )}
-          {hasAccounts && <AccountsList harness={harness} />}
-          <section className="flex flex-col gap-2">
-            <SectionLabel>Details</SectionLabel>
-            {!local && harness.command.length > 0 && (
-              <div className="flex items-center gap-2 text-caption">
-                <span className="w-20 shrink-0 text-fg-muted">Runs</span>
-                <code className="selectable truncate font-mono text-fg" title={commandLine(harness.command)}>
-                  {commandLine(harness.command)}
-                </code>
-              </div>
-            )}
-            {!local && !!harness.env_names?.length && (
-              <div className="flex items-center gap-2 text-caption">
-                <span className="w-20 shrink-0 text-fg-muted">Environment</span>
-                <span className="selectable truncate text-fg" title={harness.env_names.join(", ")}>
-                  {harness.env_names.join(", ")}
-                </span>
-              </div>
-            )}
-            <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-4 gap-y-1">
-              {capabilityRows(harness.capabilities).map((row) => (
-                <li
-                  key={row.key}
-                  className={cx("flex items-start gap-1.5 text-caption", !row.available && "text-fg-faint")}
-                >
-                  {row.available ? (
-                    <Check size={12} className="mt-px text-success" />
-                  ) : (
-                    <Minus size={12} className="mt-px" />
-                  )}
-                  <span>
-                    {row.label}
-                    {row.detail && <span className="block text-fg-muted">{row.detail}</span>}
+          </div>
+          {showDetails && (
+            <section className="flex flex-col gap-2 rounded-lg bg-fill-subtle p-3">
+              {!local && harness.command.length > 0 && (
+                <div className="flex items-center gap-2 text-caption">
+                  <span className="w-20 shrink-0 text-fg-muted">Runs</span>
+                  <code
+                    className="selectable truncate font-mono text-fg"
+                    title={commandLine(harness.command)}
+                  >
+                    {commandLine(harness.command)}
+                  </code>
+                </div>
+              )}
+              {!local && !!harness.env_names?.length && (
+                <div className="flex items-center gap-2 text-caption">
+                  <span className="w-20 shrink-0 text-fg-muted">Environment</span>
+                  <span className="selectable truncate text-fg" title={harness.env_names.join(", ")}>
+                    {harness.env_names.join(", ")}
                   </span>
-                </li>
-              ))}
-            </ul>
-            {!local && (
-              <p className="text-caption text-fg-muted">
-                Runs with its own tools and permission rules; RustCode's sandbox does not apply.
-              </p>
-            )}
-          </section>
+                </div>
+              )}
+              <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-4 gap-y-1">
+                {capabilityRows(harness.capabilities).map((row) => (
+                  <li
+                    key={row.key}
+                    className={cx("flex items-start gap-1.5 text-caption", !row.available && "text-fg-faint")}
+                  >
+                    {row.available ? (
+                      <Check size={12} className="mt-px text-success" />
+                    ) : (
+                      <Minus size={12} className="mt-px" />
+                    )}
+                    <span>
+                      {row.label}
+                      {row.detail && <span className="block text-fg-muted">{row.detail}</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {!local && (
+                <p className="text-caption text-fg-muted">
+                  Runs with its own tools and permission rules; RustCode's sandbox does not apply.
+                </p>
+              )}
+            </section>
+          )}
         </div>
       </Fold>
     </article>
