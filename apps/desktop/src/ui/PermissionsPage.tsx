@@ -78,7 +78,7 @@ export function PermissionsPage() {
                     <Row key={item.title} title={item.title} subtitle={item.why} />
                   ))}
                 </Group>
-                <Group title="Not controlled by access" hint="May refuse at any access level.">
+                <Group collapsible title="Not controlled by access" hint="May refuse at any access level.">
                   {NOT_ACCESS.map((item) => (
                     <Row key={item.title} title={item.title} subtitle={item.why} />
                   ))}

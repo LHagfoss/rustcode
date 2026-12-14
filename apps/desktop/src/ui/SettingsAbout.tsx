@@ -303,6 +303,11 @@ function SystemSetupGroup() {
   return (
     <Group
       title="System setup"
+      collapsible={
+        !error &&
+        !!steps?.length &&
+        steps.every((step) => step.status === "done" || step.status === "skipped")
+      }
       hint="Runs after an install or an update. RustCode never asks for an administrator silently."
       footer={error ?? undefined}
       action={

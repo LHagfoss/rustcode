@@ -29,6 +29,7 @@ type Busy = { id: string; step: Step } | null;
  */
 export function ConnectorGallery() {
   const [data, setData] = useState<Capabilities | null>(null);
+  const [browse, setBrowse] = useState(false);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<"all" | ConnectorCategory>("all");
   const [busy, setBusy] = useState<Busy>(null);
@@ -125,6 +126,9 @@ export function ConnectorGallery() {
     CONNECTORS.filter((c) => (category === "all" || c.category === category) && matchesConnector(c, query)),
     servers,
   );
+  const configured = shown.filter((c) => configuredAs(c, servers));
+  const filtered = category !== "all" || Boolean(query.trim());
+  const visible = browse || filtered || !configured.length ? shown : configured;
   const connectedCount = CONNECTORS.filter(
     (c) => configuredAs(c, servers)?.connection === "connected",
   ).length;
@@ -166,7 +170,7 @@ export function ConnectorGallery() {
         <p className="px-4 py-6 text-callout text-fg-muted">No apps match.</p>
       ) : (
         <ul className="m-0 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2">
-          {shown.map((connector) => (
+          {visible.map((connector) => (
             <ConnectorCard
               key={connector.id}
               connector={connector}
@@ -180,6 +184,13 @@ export function ConnectorGallery() {
             />
           ))}
         </ul>
+      )}
+      {!filtered && configured.length > 0 && shown.length > configured.length && (
+        <div className="mt-3 px-1">
+          <Action onClick={() => setBrowse(!browse)}>
+            {browse ? "Show configured apps" : "Browse all apps"}
+          </Action>
+        </div>
       )}
     </section>
   );

@@ -69,6 +69,17 @@ test("a removed home row's setting is still found and edited on its page", async
   await expect(main.getByRole("radio", { name: /^Ask/ })).toBeVisible();
 });
 
+test("search opens folded workflow settings and lets you fold them again", async ({ page }) => {
+  await openSection(page, "General");
+  const search = page.getByRole("textbox", { name: "Search settings" });
+  await search.fill("workflows");
+  await search.press("Enter");
+  const workflows = page.getByRole("button", { name: "Workflows", exact: true });
+  await expect(workflows).toHaveAttribute("aria-expanded", "true");
+  await workflows.click();
+  await expect(workflows).toHaveAttribute("aria-expanded", "false");
+});
+
 test("Machines lists the computers and keeps the map behind its toggle", async ({ page }) => {
   await openSection(page, "Machines");
   const main = page.getByRole("main", { name: "Machines" });

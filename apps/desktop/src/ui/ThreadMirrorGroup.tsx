@@ -61,13 +61,10 @@ export function ThreadMirrorGroup() {
     });
 
   return (
-    <Group
-      title="Thread copies"
-      hint="The machine that runs a thread stays its owner. A copy is read-only and never deleted when the original is."
-    >
+    <Group setting="Thread copies">
       <Row
         title="Keep a copy of other machines' threads"
-        subtitle="Their threads stay readable here when they are offline, wiped or removed."
+        subtitle="Read-only copies stay available here, even when the other machine is offline or the original is deleted."
         status={loaded ? mirrorLine(status) : "Reading…"}
       >
         <Switch

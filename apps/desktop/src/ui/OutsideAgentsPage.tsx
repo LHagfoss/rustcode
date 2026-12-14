@@ -190,7 +190,11 @@ export function OutsideAgentsPage() {
                       created={created}
                       onCreated={setCreated}
                     />
-                    <Group title="Connection details" hint="For an app on this computer you set up by hand.">
+                    <Group
+                      collapsible
+                      title="Connection details"
+                      hint="For an app on this computer you set up by hand."
+                    >
                       <Row
                         title="HTTP connection URL"
                         subtitle={

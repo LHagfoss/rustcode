@@ -193,7 +193,7 @@ export function Tile({
           viewBox="0 0 100 24"
           preserveAspectRatio="none"
           aria-hidden
-          className="h-6 w-full text-accent/55"
+          className="h-6 w-full text-accent/75"
         >
           {path && (
             <path
@@ -367,7 +367,7 @@ export function DailyChart({
                   height > 0
                     ? active?.index === index
                       ? "bg-accent"
-                      : "bg-accent/35"
+                      : "bg-accent/65"
                     : active?.index === index
                       ? "bg-fg-muted/40"
                       : "bg-fg-muted/15",

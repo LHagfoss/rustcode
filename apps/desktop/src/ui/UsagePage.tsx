@@ -653,9 +653,11 @@ export function ProviderLimits({
             </div>
           );
         return (
-          <article key={entry.key} className="@container flex flex-col rounded-xl bg-surface px-4">
+          <article key={entry.key} className="@container flex flex-col rounded-xl bg-surface px-4 shadow-1">
             <header className="flex flex-wrap items-center gap-2 pt-3 pb-2">
-              <h4 className="text-callout font-medium wrap-anywhere">{p.name}</h4>
+              {p.name !== (label || name) && (
+                <h4 className="text-callout font-medium wrap-anywhere">{p.name}</h4>
+              )}
               {p.plan && <Chip>{p.plan}</Chip>}
               {provenance && (
                 <Tooltip label={provenance.detail}>

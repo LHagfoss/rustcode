@@ -45,7 +45,7 @@ import {
 export { type Capabilities, type McpServer, parseCapabilities, SIGN_IN_TIMEOUT, type Skill };
 
 /** A harness's own folder is read, never written. */
-const HARNESS_SKILLS_NOTE = "Read from Claude Code's own folder; RustCode never writes there.";
+const HARNESS_SKILLS_NOTE = "Read-only in RustCode. Edit these skills in Claude Code.";
 
 const HARNESS_SKILLS_HINT =
   "Turning one off stops RustCode from offering it, and tells a new external-harness thread not to use it.";
@@ -543,12 +543,15 @@ function McpRow({
                   ? "Reconnecting…"
                   : needsSignIn
                     ? `Sign in required · ${s.transport}`
-                    : (s.error ??
-                      `${CONNECTION[s.connection] ?? s.connection} · ${s.transport}${
-                        s.connection === "connected"
-                          ? ` · ${s.toolCount} tool${s.toolCount === 1 ? "" : "s"}`
-                          : ""
-                      }${s.auth === "signed_in" ? " · Signed in" : ""}`)}
+                    : s.error
+                      ? s.error.includes("ENOENT")
+                        ? "Command not found. Check the server configuration."
+                        : "Connection failed. Expand for details."
+                      : `${CONNECTION[s.connection] ?? s.connection} · ${s.transport}${
+                          s.connection === "connected"
+                            ? ` · ${s.toolCount} tool${s.toolCount === 1 ? "" : "s"}`
+                            : ""
+                        }${s.auth === "signed_in" ? " · Signed in" : ""}`}
             </span>
           </Tooltip>
         }
@@ -636,9 +639,7 @@ function McpRow({
               </>
             )}
           </dl>
-          {s.error && (
-            <ErrorDetails className="text-danger" summary="This server could not start." detail={s.error} />
-          )}
+          {s.error && <ErrorDetails className="text-danger" summary="Connection error" detail={s.error} />}
           <div>
             <div className="mb-1 text-caption text-fg-muted">Log</div>
             <pre className="selectable m-0 max-h-[160px] overflow-auto rounded-md bg-code-bg p-2 font-mono text-caption leading-[15px] whitespace-pre-wrap text-fg-muted">

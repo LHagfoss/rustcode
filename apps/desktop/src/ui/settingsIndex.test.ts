@@ -4,6 +4,7 @@ import { SETTINGS_INDEX, SETTINGS_RESULTS, searchSettings } from "./settingsInde
 
 describe("settings search", () => {
   test("finds a row by its title, in any case", () => {
+    expect(searchSettings("theme")[0]?.title).toBe("Theme");
     expect(searchSettings("FOCUS").map((r) => r.title)).toContain("Tab moves focus between controls");
     expect(searchSettings("TEXT SIZE").map((r) => r.title)).toContain("Text size");
   });

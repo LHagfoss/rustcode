@@ -387,6 +387,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     title: "Gateway address",
     keywords: "address ip host port lan netbird remote gateway network copy connected",
     subpage: "Server & routes",
+    landOn: "Routes",
   },
   {
     section: "remote",
@@ -394,6 +395,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     keywords:
       "server background service launchd systemd login install reachable app closed closing quits installed running",
     subpage: "Server & routes",
+    landOn: "Routes",
   },
   {
     section: "remote",
@@ -514,6 +516,12 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     title: "Theme",
     keywords: "colors colours palette theme files editor tokens create",
     subpage: "Themes",
+  },
+  {
+    section: "appearance",
+    title: "Live background",
+    keywords: "pattern texture motion speed colour hue animation backdrop",
+    subpage: "Backgrounds",
   },
   {
     section: "appearance",
@@ -722,8 +730,11 @@ export const SETTINGS_RESULTS = 12;
 export function searchSettings(query: string): SettingEntry[] {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
+  const exact = words.join(" ");
   return SETTINGS_INDEX.filter((entry) => {
     const hay = `${entry.title} ${entry.keywords ?? ""}`.toLowerCase();
     return words.every((word) => hay.includes(word));
-  }).slice(0, SETTINGS_RESULTS);
+  })
+    .sort((a, b) => Number(b.title.toLowerCase() === exact) - Number(a.title.toLowerCase() === exact))
+    .slice(0, SETTINGS_RESULTS);
 }

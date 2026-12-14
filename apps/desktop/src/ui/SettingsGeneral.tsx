@@ -98,7 +98,16 @@ function PresenceRow() {
       stacked={!!state?.preview}
       badge={state && <Switch label="Discord Rich Presence" checked={state.enabled} onChange={setEnabled} />}
     >
-      {state?.preview && <DiscordPresenceCard preview={state.preview} enabled={state.enabled} />}
+      {state?.preview && (
+        <details className="w-full">
+          <summary className="cursor-pointer text-callout text-fg-muted hover:text-fg">
+            Preview on Discord
+          </summary>
+          <div className="pt-2">
+            <DiscordPresenceCard preview={state.preview} enabled={state.enabled} />
+          </div>
+        </details>
+      )}
     </Row>
   );
 }
@@ -368,6 +377,7 @@ export function GeneralPage() {
           },
           {
             title: "Chat recaps",
+            headed: true,
             content: (
               <Group>
                 <Row

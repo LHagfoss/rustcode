@@ -368,20 +368,17 @@ all start on the same 16px line, so the surfaces agree at their edges:
   rows, 5px between cards, and a section header, a menu row and a toolbar button take the same 8px
   inset; the header floats at `px-2` above the pane. A menu's item text lands on the same
   16px line as a settings row's.
-- **Settings:** the nav column keeps `px-2` rows with `size-6` icon badges and
-  inset hairline dividers between groups; the page column is `px-4`, opening
-  with a centered hero card (`rounded-xl bg-surface p-6`). A 24px icon in
-  a 48px tile sits above the title and two lines of space for the description.
-  Keep the parent and scope at top left and actions at top right. Below
-  36rem they flow above and below the centered content. Leave 32px before
-  the first section. Only the page's primary action carries a label and icon
+- **Settings:** use 32px navigation rows with a tinted selection and
+  semibold group headings. Align the page title with the setting labels.
+  Place the scope beside it and actions at the trailing edge. Let them wrap
+  on narrow windows. Leave 24px before the first section. Only the page's primary action carries a label and icon
   (`prominent`: Add machine, Add harness, Pair device, Connect); secondary
   actions are round `IconAction`s that name themselves in a tooltip (a spinner
   takes the icon's place while busy), and a destructive one keeps its `danger`
   label. Settings closes from its
-  sidebar button, which shows an X while Settings is open. A section is `mb-8` from the next, a title `mb-2` above its
+  sidebar button, which shows an X while Settings is open. A section is `mb-6` from the next, a title `mb-2` above its
   card, and a row is `rowInset` (`min-h-12`, the control stacks under the text
-  when the row is narrow). The page column starts 24px under its 48px header and
+  when the row is narrow). The page column starts 12px under its 48px header and
   `pb-24`.
 - **Popovers and menus:** the surface is `menuInset` with rows at `px-2 py-1`, at least 32px tall;
   a content popover (`popoverSurface`) is 12px, its own sections 8px apart.
@@ -404,7 +401,7 @@ its lane and re-centres in the room that is left (Right panel below).
 
 Inter (bundled, `@fontsource-variable/inter`, the same face on every OS) /
 SF Mono. Settings › Appearance › Font picks Inter, System (the platform's own
-face, below) or Rounded (SF Pro Rounded). Settings › Appearance › Text size
+face, below) or Rounded (SF Pro Rounded on Mac, Nunito on Linux). Settings › Appearance › Text size
 picks Default (the original compact scale in `@theme`), Large
 (one more point for the reading sizes, captions unchanged) or
 Larger (one more again, captions too); `:root[data-text-size]` swaps the
@@ -632,8 +629,8 @@ painted there either: the effects worker bakes it into the picture once
   platform (default off). The system's request does the same: the media query
   where the web view has it, the shell's `reduce_transparency` on macOS. The
   sidebar goes solid too.
-- There is no rounded face off macOS, so Settings › Appearance › Rounded keeps
-  the system face there.
+- Settings › Appearance › Rounded uses bundled Nunito on Linux and keeps
+  the system face on Windows.
 - WebKitGTK often composites in software, so on Linux nothing animates
   `filter` or `scale`; durations stay the ones under Motion.
 - A Smart UI page takes the app's `--font-sans` / `--font-mono` off macOS; the
@@ -757,7 +754,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   the track and sliding from x=0 to x=16 over 200 ms.
 - **Slider:** `Slider` (settingsKit) for a whole number in a short range, such
   as the delegates one thread may run at once: the native range (so arrows, Home
-  and End work), a thin track filled with accent up to the white thumb, the value vertically centred beside it and the ends of the range under the rail.
+  and End work), a thin track filled with accent up to the white thumb, the value vertically centred beside it and the minimum and maximum flanking the rail.
   The native thumb is the knob too (`.rc-range` in index.css): the browser would
   draw it in the accent colour. Its focus ring is the global one, drawn by the
   `.rc-range` rule because the base layer takes the outline off every field.
