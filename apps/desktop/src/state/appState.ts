@@ -116,6 +116,7 @@ export interface NewThreadChoice {
   harness: string;
   model: string | null;
   effort: string | null;
+  fast?: boolean;
 }
 
 /**
@@ -683,7 +684,10 @@ export function parseNewThreadDrafts(raw: string | null): Record<string, NewThre
       if (typeof entry.harness !== "string" || !entry.harness) continue;
       const model = typeof entry.model === "string" && entry.model ? entry.model : null;
       const effort = typeof entry.effort === "string" && entry.effort ? entry.effort : null;
-      out[host] = { harness: entry.harness, model, effort };
+      const fast = entry.fast === true ? true : undefined;
+      out[host] = fast
+        ? { harness: entry.harness, model, effort, fast }
+        : { harness: entry.harness, model, effort };
     }
     return out;
   } catch {

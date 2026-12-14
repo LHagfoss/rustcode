@@ -706,6 +706,7 @@ impl CodexAdapter {
                 efforts: model.efforts.clone(),
                 default_effort: model.default_effort.clone(),
                 efforts_unknown: false,
+                fast: model.fast_tier.is_some(),
             })
             .collect()
     }

@@ -683,6 +683,7 @@ export interface NewSession {
   account?: string | null;
   model?: string | null;
   effort?: string | null;
+  fast?: boolean;
   /** Create a worktree first and run the thread in it (docs/orchestrator.md). */
   worktree?: { repo: string; branch?: string; title?: string };
   /** The thread an agent starts this one from (`state/host.ts` `newThread`), or the user opens it beside. */
@@ -830,6 +831,9 @@ async function makeSession(options: NewSession, made: (id: string) => void): Pro
     }
     if (options.effort && current("effort") !== options.effort && has("effort")) {
       await setConfigOption(id, "effort", options.effort, { remember: false });
+    }
+    if (options.fast && has("fast")) {
+      await setConfigOption(id, "fast", true, { remember: false });
     }
   } catch (error) {
     // The creation failed: the row it kept and listed must not linger for the keep's five minutes.
@@ -1038,6 +1042,7 @@ async function startSetup(setup: PendingSetup, s = get()): Promise<string | null
       account: newThreadAccountOn(harness, s.newThreadAccount, s.signedOutLogins),
       model: choice?.model,
       effort: choice?.effort,
+      fast: choice?.fast,
       worktree: setup.worktree,
       select: true,
       pendingId: setup.id,

@@ -1,4 +1,11 @@
-import { AnimatePresence, LayoutGroup, LazyMotion, MotionConfig, type Transition } from "motion/react";
+import {
+  AnimatePresence,
+  LayoutGroup,
+  LazyMotion,
+  MotionConfig,
+  type Transition,
+  useReducedMotion,
+} from "motion/react";
 import * as m from "motion/react-m";
 import type { ReactNode } from "react";
 import { cx } from "./primitives";
@@ -130,6 +137,84 @@ export function AnimatedIconSwap({
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0, scale: 0.6 }}
           transition={SPRING_MICRO}
+          className="inline-flex items-center justify-center"
+        >
+          {children}
+        </m.span>
+      </AnimatePresence>
+    </span>
+  );
+}
+
+const SWAP_EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
+const SWAP_TRANSITION: Transition = { duration: 0.18, ease: SWAP_EASE };
+
+export function AnimatedSwapText({
+  value,
+  direction = 1,
+  className,
+  textClassName,
+}: {
+  value: string;
+  direction?: number;
+  className?: string;
+  textClassName?: string;
+}) {
+  const reduce = useReducedMotion();
+  const sign = direction < 0 ? -1 : 1;
+  return (
+    <span className={cx("relative inline-grid overflow-hidden align-middle", className)}>
+      <AnimatePresence mode="popLayout" initial={false} custom={sign}>
+        <m.span
+          key={value}
+          custom={sign}
+          variants={{
+            enter: (dir: number) => ({
+              opacity: 0,
+              transform: reduce ? "translateY(0px)" : `translateY(${dir * 5}px)`,
+            }),
+            center: {
+              opacity: 1,
+              transform: "translateY(0px)",
+            },
+            exit: (dir: number) => ({
+              opacity: 0,
+              transform: reduce ? "translateY(0px)" : `translateY(${-dir * 5}px)`,
+            }),
+          }}
+          initial="enter"
+          animate="center"
+          exit="exit"
+          transition={SWAP_TRANSITION}
+          className={cx("col-start-1 row-start-1", textClassName)}
+        >
+          {value}
+        </m.span>
+      </AnimatePresence>
+    </span>
+  );
+}
+
+export function AnimatedSwapIcon({
+  activeKey,
+  children,
+  className,
+}: {
+  activeKey: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  const reduce = useReducedMotion();
+  const scaled = reduce ? "scale(1)" : "scale(0.9)";
+  return (
+    <span className={cx("relative inline-flex shrink-0 items-center justify-center", className)}>
+      <AnimatePresence mode="popLayout" initial={false}>
+        <m.span
+          key={activeKey}
+          initial={{ opacity: 0, transform: scaled }}
+          animate={{ opacity: 1, transform: "scale(1)" }}
+          exit={{ opacity: 0, transform: scaled }}
+          transition={SWAP_TRANSITION}
           className="inline-flex items-center justify-center"
         >
           {children}

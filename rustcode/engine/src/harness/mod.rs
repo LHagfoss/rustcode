@@ -619,6 +619,8 @@ pub(crate) struct HarnessModel {
     /// sent to it for this model is clamped to what the harness takes.
     #[serde(default, skip_serializing_if = "is_false")]
     pub efforts_unknown: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub fast: bool,
 }
 
 pub(crate) fn is_false(value: &bool) -> bool {
@@ -891,12 +893,17 @@ fn profile_models(profiles: &[crate::config::ModelProfile]) -> Vec<HarnessModel>
                     .filter(|effort| efforts.contains(effort))
                     .unwrap_or_else(|| "default".to_owned())
             });
+            let fast = profile
+                .credential
+                .as_ref()
+                .is_some_and(crate::provider_auth::CredentialRef::is_chatgpt);
             HarnessModel {
                 id: profile.name.clone(),
                 name: profile.name.clone(),
                 efforts,
                 default_effort,
                 efforts_unknown: false,
+                fast,
             }
         })
         .collect()
@@ -1778,6 +1785,7 @@ mod tests {
             efforts: efforts.iter().map(|effort| (*effort).to_owned()).collect(),
             default_effort: default_effort.map(str::to_owned),
             efforts_unknown: false,
+            fast: false,
         }
     }
 

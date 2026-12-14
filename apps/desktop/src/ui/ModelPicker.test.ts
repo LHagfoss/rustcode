@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { BUILTIN_CAPABILITIES, type ConfigOption, type Harness } from "../acp/types";
 import type { CachedPlan } from "../state/store";
 import {
+  accountDisplayName,
   accountLeft,
   clampEffort,
   dedupeModels,
@@ -497,5 +498,16 @@ describe("model picker layout", () => {
     expect(placement.avoidCollisions).toBe(true);
     expect(placement.side).toBe("top");
     expect(pickerPlacement(null).collisionBoundary).toBeUndefined();
+  });
+});
+
+describe("account display names", () => {
+  test("formats slug-style account names into title case while preserving intentional labels", () => {
+    expect(accountDisplayName("codex-paral-1")).toBe("Codex Paral 1");
+    expect(accountDisplayName("codex-personal-1")).toBe("Codex Personal 1");
+    expect(accountDisplayName("codex_paral_2")).toBe("Codex Paral 2");
+    expect(accountDisplayName("work")).toBe("Work");
+    expect(accountDisplayName("Original login")).toBe("Original login");
+    expect(accountDisplayName("alice@paral.no")).toBe("alice@paral.no");
   });
 });

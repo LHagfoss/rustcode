@@ -21,8 +21,8 @@ import {
   modelProviderOf,
   repeatedModelNames,
 } from "./ModelPicker";
-import { MotionRoot, SPRING_SNAPPY } from "./motion";
-import { cx, MenuSearchField, menuLabel, menuSeparator, Tooltip } from "./primitives";
+import { AnimatedSwapText, MotionRoot, SPRING_SNAPPY } from "./motion";
+import { cx, MenuSearchField, menuLabel, menuSeparator, Switch, Tooltip } from "./primitives";
 
 function chipPressable(chip: AccountChip, disabled: boolean): boolean {
   return !disabled && !chip.gone && !chip.signedOut;
@@ -31,19 +31,13 @@ function chipPressable(chip: AccountChip, disabled: boolean): boolean {
 function EffortSlider({
   levels,
   effort,
-  fast,
-  fastOn,
   onEffort,
   onPreview,
-  onFast,
 }: {
   levels: string[];
   effort?: string | null;
-  fast: boolean;
-  fastOn: boolean;
   onEffort: (effort: string) => void;
   onPreview?: (effort: string | null) => void;
-  onFast: (on: boolean) => void;
 }) {
   const track = useRef<HTMLDivElement>(null);
   const currentIdx = Math.max(0, effort ? levels.indexOf(effort) : 0);
@@ -52,6 +46,12 @@ function EffortSlider({
   const activePointer = useRef<number | null>(null);
   const maxIdx = Math.max(1, levels.length - 1);
   const activeIdx = dragFraction !== null ? Math.round(dragFraction * maxIdx) : currentIdx;
+  const prevIdx = useRef(activeIdx);
+  const labelDir = useRef(1);
+  if (activeIdx !== prevIdx.current) {
+    labelDir.current = activeIdx > prevIdx.current ? 1 : -1;
+    prevIdx.current = activeIdx;
+  }
   const fraction = dragFraction ?? (levels.length > 1 ? currentIdx / maxIdx : 0.5);
   const activeLevel = levels[activeIdx] ?? levels[0] ?? "";
   const dragging = dragFraction !== null;
@@ -80,28 +80,13 @@ function EffortSlider({
     <MotionRoot>
       <div className="px-2 pt-1.5 pb-2">
         <div className="mb-3 flex items-center justify-between gap-2">
-          {fast ? (
-            <Tooltip label={fastOn ? "Fast mode: on" : "Fast mode: off"}>
-              <button
-                type="button"
-                aria-label="Fast mode"
-                aria-pressed={fastOn}
-                onClick={() => onFast(!fastOn)}
-                className={cx(
-                  "flex size-6 shrink-0 items-center justify-center rounded-full hover:bg-fill",
-                  fastOn ? "text-accent" : "text-fg-muted hover:text-fg",
-                )}
-              >
-                <Zap size={14} fill={fastOn ? "currentColor" : "none"} />
-              </button>
-            </Tooltip>
-          ) : (
-            <span className="text-caption text-fg-faint">Effort</span>
-          )}
-          <span className="min-w-0 truncate font-medium text-callout text-fg">
-            {effortLabel(activeLevel)}
-          </span>
-          {fast && <span className="w-6 shrink-0" aria-hidden />}
+          <span className="text-caption text-fg-faint">Effort</span>
+          <AnimatedSwapText
+            value={effortLabel(activeLevel)}
+            direction={labelDir.current}
+            className="min-w-0 font-medium text-callout text-fg"
+            textClassName="truncate text-right"
+          />
         </div>
         <div
           ref={track}
@@ -356,37 +341,26 @@ export function EffortPickerBody({
         </>
       )}
       {showLevels && (
-        <EffortSlider
-          levels={levels}
-          effort={effort}
-          fast={fast}
-          fastOn={fastOn}
-          onEffort={onEffort}
-          onPreview={onPreviewEffort}
-          onFast={onFast}
-        />
+        <EffortSlider levels={levels} effort={effort} onEffort={onEffort} onPreview={onPreviewEffort} />
       )}
       {showLevels && effortIsRequested && (
         <p data-menu-static className="px-2 pb-1 text-caption text-fg-faint">
           Model and provider decide which levels apply.
         </p>
       )}
-      {!showLevels && fast && (
-        <CardMenuItem
-          role="menuitemcheckbox"
-          aria-checked={fastOn}
-          close={false}
-          onSelect={() => onFast(!fastOn)}
-          style={{ borderRadius: "var(--radius-xs)" }}
-        >
-          <Zap
-            size={13}
-            className={cx("shrink-0", fastOn ? "text-accent" : "text-fg-muted")}
-            fill={fastOn ? "currentColor" : "none"}
-          />
-          <span className="min-w-0 flex-1 truncate">Fast mode</span>
-          <Check size={13} strokeWidth={2.5} className={cx("shrink-0 text-accent", !fastOn && "invisible")} />
-        </CardMenuItem>
+      {fast && (
+        <>
+          {(showLevels || effortReason) && <div className={menuSeparator} />}
+          <div data-menu-static className="flex min-h-7 items-center gap-2 px-2 py-1 text-body">
+            <Zap
+              size={13}
+              className={cx("shrink-0", fastOn ? "text-accent" : "text-fg-muted")}
+              fill={fastOn ? "currentColor" : "none"}
+            />
+            <span className="min-w-0 flex-1 truncate">Fast mode</span>
+            <Switch checked={fastOn} onChange={onFast} label="Fast mode" />
+          </div>
+        </>
       )}
       {accounts.length > 0 && (
         <>
