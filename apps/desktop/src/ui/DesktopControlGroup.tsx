@@ -73,7 +73,7 @@ export function DesktopControlGroup() {
   const watching = supported && enabled && missing;
   return (
     <Group
-      title="Desktop control"
+      title="Desktop control · Native apps"
       switchLabel="Desktop control"
       hint="Let agents see and use this computer's apps, with their own cursor. On by default."
       enabled={enabled}

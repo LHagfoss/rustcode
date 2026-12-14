@@ -6,7 +6,7 @@
 // value, with each machine's value in its hover card.
 
 import { DropdownMenu } from "radix-ui";
-import type { ReactNode } from "react";
+import { createContext, type ReactNode, useContext } from "react";
 import { type ScopeBreakdownEntry, SOURCE_LABEL } from "../state/settingsRegistry";
 import {
   type ProjectRowState,
@@ -187,10 +187,10 @@ export function MixedChip({ breakdown }: { breakdown: ScopeBreakdownEntry[] }) {
  */
 export function SourceChip({ project }: { project: ProjectRowState }) {
   return (
-    <span className="flex shrink-0 items-center gap-2">
+    <span className="flex max-w-full flex-wrap items-center gap-2">
       <Tooltip side="top" label={<ScopeBreakdownTip heading={project.name} breakdown={project.breakdown} />}>
         <span
-          className={`inline-flex h-6 shrink-0 items-center gap-1 text-caption ${
+          className={`inline-flex h-6 shrink-0 items-center gap-1 text-sub ${
             project.source === "project"
               ? "rounded-full bg-accent/12 px-2 font-medium text-accent"
               : "text-fg-muted"
@@ -209,6 +209,8 @@ export function SourceChip({ project }: { project: ProjectRowState }) {
   );
 }
 
+export const SharedScopeNotice = createContext(false);
+
 /** The value a row shows: the control, or the Mixed chip above it; with a project, its source. */
 export function ScopedValue({
   mixed,
@@ -221,17 +223,20 @@ export function ScopedValue({
   project?: ProjectRowState | null;
   children: ReactNode;
 }) {
+  const shared = useContext(SharedScopeNotice);
   if (project?.readOnly)
     return (
-      <div className="flex shrink-0 items-center gap-2">
-        <span className="max-w-[28ch] text-right text-caption text-fg-muted">{project.readOnly}</span>
-        <div aria-disabled className="pointer-events-none opacity-50">
+      <div className="flex max-w-full flex-wrap items-center gap-2">
+        <span className={shared ? "sr-only" : "max-w-[28ch] text-right text-caption text-fg-muted"}>
+          {project.readOnly}
+        </span>
+        <div inert aria-disabled className="pointer-events-none opacity-60">
           {children}
         </div>
       </div>
     );
   return (
-    <div className="flex shrink-0 items-center gap-2">
+    <div className="flex max-w-full flex-wrap items-center gap-2">
       {project ? <SourceChip project={project} /> : mixed && <MixedChip breakdown={breakdown} />}
       {children}
     </div>

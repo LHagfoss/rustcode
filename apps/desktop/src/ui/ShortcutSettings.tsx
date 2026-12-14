@@ -98,7 +98,7 @@ export function ShortcutsPage() {
         },
       ]}
     >
-      <div className="mb-2 flex items-center gap-2">
+      <div className="sticky top-12 z-1 mb-2 flex items-center gap-2 bg-bg py-2">
         <label className={cx(fieldClass, "flex flex-1 items-center gap-2 focus-within:bg-fill-strong")}>
           <Search size={14} className="shrink-0 text-fg-faint" />
           <input

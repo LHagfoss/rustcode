@@ -73,6 +73,10 @@ test("finds a setting with the settings search", async ({ page }) => {
   const results = page.getByRole("listbox", { name: "Settings results" });
   await expect(results.getByRole("option", { name: "Theme Appearance" })).toBeVisible();
 
+  await expect(page.getByRole("heading", { name: "Theme", exact: true })).toBeVisible();
+  await search.press("Escape");
+  await expect(search).toHaveValue("");
+  await search.fill("theme");
   await results.getByRole("option", { name: "Theme Appearance" }).click();
   const settings = page.getByRole("region", { name: "Settings" });
   await expect(settings.getByRole("heading", { name: "Appearance", level: 1 })).toBeVisible();

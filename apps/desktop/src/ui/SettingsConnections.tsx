@@ -73,6 +73,7 @@ export function ConnectionsPage() {
         pages={[
           {
             title: "Apps",
+            headed: true,
             description: "Connect Linear, Notion, Sentry and other tools so every thread can use them.",
             icon: Blocks,
             summary: "Browse apps",

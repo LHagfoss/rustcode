@@ -107,7 +107,9 @@ export function Group({
   switchLabel,
   open,
   onOpenChange,
+  collapsible,
 }: {
+  collapsible?: boolean;
   title?: ReactNode;
   /** Optional search-index landing key when a subpage omits a redundant visible heading. */
   setting?: string;
@@ -133,6 +135,15 @@ export function Group({
   /** The switch's accessible name; the title when it is text. */
   switchLabel?: string;
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const target = useApp((s) => collapsible && s.settingsLanding?.title);
+  useEffect(() => {
+    if (collapsible && target && target === (setting ?? title)) setExpanded(true);
+  }, [collapsible, target, setting, title]);
+  if (collapsible) {
+    open = expanded;
+    onOpenChange = setExpanded;
+  }
   const feature = onEnabledChange !== undefined;
   const folded = feature && !enabled;
   const toggle = feature ? (
@@ -191,7 +202,7 @@ export function Group({
         <fieldset
           disabled={disabled}
           className={cx(
-            "rule-rows m-0 min-w-0 overflow-hidden rounded-xl bg-surface p-0",
+            "rule-rows m-0 min-w-0 overflow-hidden rounded-xl bg-surface p-0 shadow-1",
             disabled && "opacity-60",
           )}
         >
@@ -755,59 +766,54 @@ export function Slider({
   const compactUnit = unit === "%" || unit === "°" || unit === "px" || unit.startsWith("k ");
   const valueText = compactUnit ? `${shown}${unit}` : `${shown} ${unit}`;
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-3">
-        <input
-          type="range"
-          aria-label={label}
-          aria-valuetext={valueText}
-          min={min}
-          max={max}
-          step={step}
-          value={shown}
-          onChange={(e) => {
-            const next = Number(e.target.value);
-            if (onCommit) setDraft(next);
-            onChange?.(next);
-          }}
-          onPointerDown={() => {
-            dragging.current = true;
-            lastSent.current = null;
-          }}
-          onPointerUp={(e) => {
-            dragging.current = false;
-            commit(Number(e.currentTarget.value));
-          }}
-          onPointerCancel={() => {
-            dragging.current = false;
-            lastSent.current = null;
-            setDraft(value);
-          }}
-          onKeyDown={() => {
-            lastSent.current = null;
-          }}
-          onKeyUp={(e) => commit(Number(e.currentTarget.value))}
-          onBlur={(e) => {
-            dragging.current = false;
-            commit(Number(e.currentTarget.value));
-          }}
-          className="rc-range h-5 w-36 cursor-pointer"
-          style={{ "--rc-range-progress": `${((shown - min) / (max - min)) * 100}%` } as React.CSSProperties}
-        />
-        <span
-          className={cx(
-            "text-right font-medium text-callout text-fg tabular",
-            compactUnit && !unit.includes(" ") ? "min-w-12" : "min-w-20",
-          )}
-        >
-          {valueText}
-        </span>
-      </div>
-      {/* Under the rail, not under the row: `min` sits at the range's start and `max` at its end. */}
-      <div className="flex w-36 justify-between text-caption text-fg-muted tabular">
-        <span>{min}</span>
-        <span>{max}</span>
-      </div>
+    <div className="flex items-center gap-2 text-sub text-fg-muted tabular">
+      <span>{min}</span>
+      <input
+        type="range"
+        aria-label={label}
+        aria-valuetext={valueText}
+        min={min}
+        max={max}
+        step={step}
+        value={shown}
+        onChange={(e) => {
+          const next = Number(e.target.value);
+          if (onCommit) setDraft(next);
+          onChange?.(next);
+        }}
+        onPointerDown={() => {
+          dragging.current = true;
+          lastSent.current = null;
+        }}
+        onPointerUp={(e) => {
+          dragging.current = false;
+          commit(Number(e.currentTarget.value));
+        }}
+        onPointerCancel={() => {
+          dragging.current = false;
+          lastSent.current = null;
+          setDraft(value);
+        }}
+        onKeyDown={() => {
+          lastSent.current = null;
+        }}
+        onKeyUp={(e) => commit(Number(e.currentTarget.value))}
+        onBlur={(e) => {
+          dragging.current = false;
+          commit(Number(e.currentTarget.value));
+        }}
+        className="rc-range h-5 w-32 cursor-pointer"
+        style={{ "--rc-range-progress": `${((shown - min) / (max - min)) * 100}%` } as React.CSSProperties}
+      />
+      <span>{max}</span>
+      <span
+        className={cx(
+          "whitespace-nowrap text-right font-medium text-callout text-fg",
+          compactUnit && !unit.includes(" ") ? "min-w-12" : "min-w-20",
+        )}
+      >
+        {valueText}
+      </span>
     </div>
   );
 }

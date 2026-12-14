@@ -602,7 +602,7 @@
 9 apps/desktop/src/ui/replyActions.ts
 5 apps/desktop/src/ui/settingsIndex.test.ts
 25 apps/desktop/src/ui/settingsIndex.ts
-31 apps/desktop/src/ui/settingsKit.tsx
+30 apps/desktop/src/ui/settingsKit.tsx
 21 apps/desktop/src/ui/sidebarDrag.tsx
 1 apps/desktop/src/ui/syncRows.test.ts
 4 apps/desktop/src/ui/syncRows.ts

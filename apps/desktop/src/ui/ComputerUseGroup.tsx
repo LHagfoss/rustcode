@@ -69,7 +69,7 @@ export function ComputerUseGroup() {
         )}
       </Group>
       <Group
-        title="Computer use"
+        title="Computer use · Allowed websites"
         switchLabel="Browser tools"
         hint="Let every harness open the sites you allow below, beyond localhost. Off by default."
         enabled={current}

@@ -11,15 +11,15 @@ import {
   WAKE_BATCH_MAX_S,
 } from "../state/orchestration";
 import { serverSetting, WORKFLOW_LIMITS } from "../state/settingsRegistry";
-import { useLoadScopeSettings, useScopedSetting } from "../state/settingsScope";
+import { useLoadScopeSettings, useProjectScope, useScopedSetting } from "../state/settingsScope";
 import { SETTINGS_DEFAULTS, useApp } from "../state/store";
 import { DelegatePresetsGroup } from "./DelegatePresets";
 import { LimitFallbackGroup } from "./LimitFallback";
 import { Switch } from "./primitives";
 import { RestartToApply } from "./RestartToApply";
-import { ScopedValue, SettingsScopePill } from "./SettingsScope";
+import { ScopedValue, SettingsScopePill, SharedScopeNotice } from "./SettingsScope";
 import { SettingsSubpages } from "./SettingsSubpages";
-import { boolLabel, Group, Row, Slider } from "./settingsKit";
+import { Action, boolLabel, Group, Row, Slider } from "./settingsKit";
 import { WorkflowBudgetRows } from "./WorkflowBudgets";
 
 // A grouped nav on the left searches every row's title and keywords
@@ -39,56 +39,64 @@ export function OrchestrationPage() {
   return (
     <>
       <SettingsScopePill />
-      <SettingsSubpages
-        title="Delegation"
-        pages={[
-          {
-            title: "Permissions & limits",
-            headed: true,
-            content: <OrchestrationDetailsGroup />,
-          },
-          {
-            title: "Workflows",
-            headed: true,
-            content: <WorkflowsGroup />,
-          },
-          {
-            title: "Delegate presets",
-            headed: true,
-            content: <DelegatePresetsGroup />,
-          },
-          {
-            title: "Limit fallback",
-            headed: true,
-            content: <LimitFallbackGroup />,
-          },
-        ]}
-      >
-        <Group setting="Delegation">
-          <Row
-            title="Threads can start and message other threads"
-            reset={
-              orchestration.mixed || !orchestrationValue
-                ? () => void orchestration.set(SETTINGS_DEFAULTS.orchestration)
-                : undefined
-            }
-            subtitle="Full access runs unasked; otherwise you approve each."
-          >
-            <ScopedValue
-              mixed={orchestration.mixed}
-              breakdown={orchestration.breakdown}
-              project={orchestration.project}
+      {orchestration.project?.readOnly && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-fill px-4 py-3 text-callout">
+          <span>Delegation applies to all projects on the machine.</span>
+          <Action onClick={() => useProjectScope.getState().setProject(null)}>Switch to all projects</Action>
+        </div>
+      )}
+      <SharedScopeNotice value={Boolean(orchestration.project?.readOnly)}>
+        <SettingsSubpages
+          title="Delegation"
+          pages={[
+            {
+              title: "Permissions & limits",
+              headed: true,
+              content: <OrchestrationDetailsGroup />,
+            },
+            {
+              title: "Workflows",
+              headed: true,
+              content: <WorkflowsGroup />,
+            },
+            {
+              title: "Delegate presets",
+              headed: true,
+              content: <DelegatePresetsGroup />,
+            },
+            {
+              title: "Limit fallback",
+              headed: true,
+              content: <LimitFallbackGroup />,
+            },
+          ]}
+        >
+          <Group setting="Delegation">
+            <Row
+              title="Threads can start and message other threads"
+              reset={
+                orchestration.mixed || !orchestrationValue
+                  ? () => void orchestration.set(SETTINGS_DEFAULTS.orchestration)
+                  : undefined
+              }
+              subtitle="Full access runs unasked; otherwise you approve each."
             >
-              <Switch
-                label="Threads can start and message other threads"
-                checked={orchestrationValue}
-                onChange={(value) => void orchestration.set(value)}
-              />
-            </ScopedValue>
-          </Row>
-          {pending && <RestartToApply />}
-        </Group>
-      </SettingsSubpages>
+              <ScopedValue
+                mixed={orchestration.mixed}
+                breakdown={orchestration.breakdown}
+                project={orchestration.project}
+              >
+                <Switch
+                  label="Threads can start and message other threads"
+                  checked={orchestrationValue}
+                  onChange={(value) => void orchestration.set(value)}
+                />
+              </ScopedValue>
+            </Row>
+            {pending && <RestartToApply />}
+          </Group>
+        </SettingsSubpages>
+      </SharedScopeNotice>
     </>
   );
 }
@@ -134,7 +142,7 @@ function WorkflowLimitRow({
 /** Durable workflow runs (docs/workflows.md): what a run may use, read when it starts. */
 function WorkflowsGroup() {
   return (
-    <Group setting="Workflows">
+    <Group title="Workflows" collapsible>
       <WorkflowLimitRow
         setting="workflow-concurrency"
         title="Workflow workers at once"

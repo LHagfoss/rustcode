@@ -295,7 +295,7 @@ export function DiagnosticsPage() {
             headed: true,
             content: (
               <>
-                <Group title="System">
+                <Group title="System" collapsible>
                   <Facts
                     rows={[
                       [
@@ -329,6 +329,7 @@ export function DiagnosticsPage() {
 
                 <Group
                   title="Harnesses"
+                  collapsible
                   hint="What Settings › Harnesses last detected, found on this app's PATH."
                 >
                   {harnesses.length ? (

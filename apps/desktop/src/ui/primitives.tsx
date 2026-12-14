@@ -874,7 +874,9 @@ export function Segments<T extends string>({
           onBlur={intent.cancel}
           className={cx(
             "relative whitespace-nowrap font-medium disabled:opacity-40",
-            tabs ? "h-7 rounded-full px-3 text-callout" : cx(height, "rounded-full px-2 text-caption"),
+            tabs
+              ? "h-7 rounded-full px-3 text-callout"
+              : cx(height, "rounded-full", size === "md" ? "px-3 text-sub" : "px-2 text-caption"),
             fill && "min-w-0 flex-1",
             o.icon ? "inline-flex items-center gap-1" : null,
             o.value === shown ? selected : "text-fg-muted hover:text-fg",

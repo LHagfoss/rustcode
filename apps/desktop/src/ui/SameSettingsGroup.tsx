@@ -22,7 +22,7 @@ export function SameSettingsGroup() {
   };
   return (
     <Group
-      title="Same settings everywhere"
+      title="Sync & thread copies"
       hint="Credentials, accounts and local paths stay on each machine. `rc config sync` still keeps a copy of your config in Git."
     >
       <Row
@@ -30,7 +30,7 @@ export function SameSettingsGroup() {
         subtitle={
           all
             ? `Every paired machine takes ${here}'s shared settings, skills, themes and commands as it connects and whenever they change here. A change made on another machine is put back.`
-            : `Each machine keeps its own settings unless its page says otherwise. Turn this on to copy ${here}'s to all of them and keep them the same.`
+            : `Copy settings from ${here} to every paired machine and keep them in sync.`
         }
       >
         <Switch label={`Use ${here}'s settings on every machine`} checked={all} onChange={toggle} />

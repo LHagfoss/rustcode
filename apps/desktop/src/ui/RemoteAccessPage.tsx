@@ -57,6 +57,11 @@ export function RemoteAccessPage() {
   const engine = useApp((s) => s.engine.phase);
   const remote = useApp((s) => s.remote);
   const remoteError = useApp((s) => s.remoteError);
+  const [routesOpen, setRoutesOpen] = useState(false);
+  const landing = useApp((s) => s.settingsLanding?.title);
+  useEffect(() => {
+    if (landing === "Gateway address" || landing === "RustCode server") setRoutesOpen(true);
+  }, [landing]);
   const [busy, setBusy] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const server = useMachines((s) => s.server);
@@ -179,6 +184,8 @@ export function RemoteAccessPage() {
             content: (
               <Group
                 title="Routes"
+                open={routesOpen || Boolean(server?.problems.length)}
+                onOpenChange={server?.problems.length ? undefined : setRoutesOpen}
                 hint="Your phone tries these addresses in order and keeps using the first that answers. Plain LAN traffic is authenticated but not encrypted: prefer the VPN or host name."
               >
                 <Row

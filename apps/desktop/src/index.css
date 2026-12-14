@@ -2,6 +2,7 @@
 @import "./markdown.css" layer(components);
 /* Inter, bundled so it is the same face on every OS (Settings › Appearance › Font). */
 @import "@fontsource-variable/inter";
+@import "./assets/nunito/index.css";
 
 /*
  * The design system's tokens (docs/design.md). Every colour the app draws
@@ -1339,7 +1340,7 @@
   outline-offset: 2px;
 }
 .rc-range::-webkit-slider-runnable-track {
-  height: 8px;
+  height: 6px;
   border-radius: 9999px;
   background: linear-gradient(
     to right,
@@ -1350,9 +1351,9 @@
 .rc-range::-webkit-slider-thumb {
   appearance: none;
   -webkit-appearance: none;
-  width: 24px;
+  width: 16px;
   height: 16px;
-  margin-top: -4px;
+  margin-top: -5px;
   border-radius: 9999px;
   background: var(--rc-knob);
   box-shadow: var(--rc-knob-shadow);
@@ -1363,18 +1364,18 @@
   scale: 1.15;
 }
 .rc-range::-moz-range-track {
-  height: 8px;
+  height: 6px;
   border-radius: 9999px;
   background: var(--rc-fill-strong);
 }
 .rc-range::-moz-range-progress {
-  height: 8px;
+  height: 6px;
   border-radius: 9999px;
   background: var(--rc-accent);
 }
 .rc-range::-moz-range-thumb {
   box-sizing: border-box;
-  width: 24px;
+  width: 16px;
   height: 16px;
   border: 0;
   border-radius: 9999px;
@@ -1957,6 +1958,12 @@
   transform: translateY(0);
   pointer-events: auto;
 }
+.rc-settings-content {
+  --rc-separator: color-mix(in srgb, var(--rc-text) 10%, transparent);
+  --color-fg-muted: color-mix(in srgb, var(--rc-text-muted) 82%, var(--rc-text));
+  --color-fg-faint: var(--rc-text-muted);
+}
+
 .rc-settings-page-title {
   transition: opacity 150ms var(--ease-snappy);
 }
@@ -2073,9 +2080,12 @@
   --font-rounded: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
 }
+:root[data-platform="linux"][data-font="rounded"] {
+  --font-sans: var(--font-rounded);
+}
 :root[data-platform="linux"] {
   --font-sans: Inter, Cantarell, Ubuntu, "Noto Sans", system-ui, sans-serif;
-  --font-rounded: Inter, Cantarell, Ubuntu, "Noto Sans", system-ui, sans-serif;
+  --font-rounded: "Nunito Variable", var(--font-inter);
   --font-mono: "JetBrains Mono", "DejaVu Sans Mono", "Noto Sans Mono", ui-monospace, monospace;
 }
 :root:is([data-platform="windows"], [data-platform="linux"]) body {

@@ -67,6 +67,7 @@ export function ProjectMemory({ project }: { project: { name: string; path: stri
       )}
       <Group
         title="Global memory"
+        collapsible
         footer={data.global.path ? <PathText path={data.global.path} /> : undefined}
       >
         <FactRows file={data.global} onForget={(fact) => void forget(fact, true)} />
