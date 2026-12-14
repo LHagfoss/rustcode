@@ -4,7 +4,7 @@
 //! tools get; `rc terminal` keeps long-lived commands running between calls.
 
 use rustcode::cli_bridge::Bridge;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 #[derive(clap::Subcommand, Debug)]
 pub enum AgentCommands {
@@ -114,11 +114,37 @@ pub async fn run(command: &AgentCommands) -> i32 {
     }
 }
 
-fn bridge() -> Result<Bridge, i32> {
+pub(crate) fn bridge() -> Result<Bridge, i32> {
     Bridge::from_env().map_err(|error| {
         eprintln!("{error}");
         1
     })
+}
+
+pub(crate) async fn call_and_print(
+    bridge: &Bridge,
+    tool: &str,
+    args: Value,
+    json_output: bool,
+) -> i32 {
+    let answer = bridge.call(tool, args).await;
+    if json_output {
+        println!(
+            "{}",
+            json!({ "success": answer.success, "content": answer.content })
+        );
+    } else if answer.success {
+        println!("{}", answer.content);
+    } else {
+        eprintln!("{}{}", answer.content, sandbox_hint(&answer.content));
+    }
+    i32::from(!answer.success)
+}
+
+pub(crate) fn insert_opt(map: &mut Map<String, Value>, key: &str, value: &Option<String>) {
+    if let Some(value) = value {
+        map.insert(key.to_owned(), Value::String(value.clone()));
+    }
 }
 
 async fn tools(command: &ToolsCommand) -> i32 {
@@ -173,18 +199,7 @@ async fn tools(command: &ToolsCommand) -> i32 {
                     return 1;
                 }
             };
-            let answer = bridge.call(name, args).await;
-            if *json {
-                println!(
-                    "{}",
-                    json!({ "success": answer.success, "content": answer.content })
-                );
-            } else if answer.success {
-                println!("{}", answer.content);
-            } else {
-                eprintln!("{}{}", answer.content, sandbox_hint(&answer.content));
-            }
-            i32::from(!answer.success)
+            call_and_print(&bridge, name, args, *json).await
         }
     }
 }
@@ -247,7 +262,7 @@ fn secret_names(names: &[String]) -> Result<Vec<&str>, String> {
 }
 
 /// What to add when the harness's sandbox kept the call from RustCode's socket.
-pub(crate) fn sandbox_hint(content: &str) -> &'static str {
+fn sandbox_hint(content: &str) -> &'static str {
     let refused = [
         "Operation not permitted",
         "Permission denied",

@@ -6,7 +6,7 @@
 
 use std::io::Read;
 
-use rustcode::cli_bridge::Bridge;
+use crate::agent_command::{bridge, call_and_print, insert_opt};
 use serde_json::{Map, Value, json};
 
 #[derive(clap::Subcommand, Debug)]
@@ -159,12 +159,8 @@ pub enum ThreadAgentCommands {
 
 /// Dispatch a thread orchestration verb through the current thread's bridge.
 pub async fn run(command: &ThreadAgentCommands) -> i32 {
-    let bridge = match Bridge::from_env() {
-        Ok(bridge) => bridge,
-        Err(error) => {
-            eprintln!("{error}");
-            return 1;
-        }
+    let Ok(bridge) = bridge() else {
+        return 1;
     };
     let (tool, args, json_output) = match build_call(command, bridge.thread_id()) {
         Ok(built) => built,
@@ -173,22 +169,7 @@ pub async fn run(command: &ThreadAgentCommands) -> i32 {
             return 1;
         }
     };
-    let answer = bridge.call(tool, args).await;
-    if json_output {
-        println!(
-            "{}",
-            json!({ "success": answer.success, "content": answer.content })
-        );
-    } else if answer.success {
-        println!("{}", answer.content);
-    } else {
-        eprintln!(
-            "{}{}",
-            answer.content,
-            crate::agent_command::sandbox_hint(&answer.content)
-        );
-    }
-    i32::from(!answer.success)
+    call_and_print(&bridge, tool, args, json_output).await
 }
 
 fn read_text(raw: &str, label: &str) -> Result<String, String> {
@@ -354,12 +335,6 @@ fn resolve_self(id: Option<&str>, self_thread_id: &str) -> String {
     match id {
         None | Some("self") | Some("@self") => self_thread_id.to_owned(),
         Some(other) => other.to_owned(),
-    }
-}
-
-fn insert_opt(map: &mut Map<String, Value>, key: &str, value: &Option<String>) {
-    if let Some(value) = value {
-        map.insert(key.to_owned(), Value::String(value.clone()));
     }
 }
 
