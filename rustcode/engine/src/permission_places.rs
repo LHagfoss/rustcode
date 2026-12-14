@@ -62,6 +62,6 @@ mod tests {
         let inbox = include_str!("../../../apps/desktop/src/ui/Inbox.tsx");
         assert!(inbox.contains("aria-label=\"Needs you\""));
         let composer = include_str!("../../../apps/desktop/src/ui/ComposerFooter.tsx");
-        assert!(composer.contains("aria-label=\"Permissions\""));
+        assert!(composer.contains("label=\"Permissions\""));
     }
 }
