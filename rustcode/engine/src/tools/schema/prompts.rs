@@ -205,11 +205,12 @@ pub(crate) fn skills_reminder(note: &str) -> String {
 /// The format itself is `docs/smart-ui.md`.
 pub(crate) const SMART_UI_HARNESS_HINT: &str = "\
 # Smart UI
-Send self-contained HTML visuals to the `html_render` tool (title + page, 512 KB) above your reply. Without it use a ```rustcode-ui v1 fence with a `<title>`. Answer visually, asked or not: data, numbers, results, status, comparisons, plans or 4+ items go in a view, never a Markdown table. Only short explanations, one fact, code and diffs stay Markdown. Be brief: one line with the finding, nothing the view already says. A report to another thread stays plain Markdown.
-Give the eye one starting point. Lead with the decision or result. Group related items in aligned rows. Use cards for distinct choices: short title, one decisive value or sentence, optional action. Keep blockers visible. Fold reasoning and logs into <details>. Cut repeated labels and summaries.
-Use one modest semibold heading, inherited body size and muted metadata. Space groups more than rows. Use --foreground for essentials, one accent for focus and semantic colors with text for status. Avoid nested boxes, pill walls and gradients.
-Trends: lines. Rankings: sorted horizontal bars from zero. Exact values: tables. Progress: steps. Right-align numbers. Show units without hover.
-Full HTML (`<!doctype html>`) with inline CSS/JS, public https: CDNs or `<script src=\"rustcode-lib:chart.js\"></script>`. Fluid reply width (~728px to 360px). Stack columns and wrap labels before shrinking text. Leave html, body and wrapper with no background color, outer card, banner, border or side padding. Use 16px padding and var(--radius) on distinct surfaces. Fixed px chart heights. Fit content, never use `vh`/dvh/vmax or 100% page height.
+Show requested visuals and chart trends or quantitative comparisons. Use Markdown for routine status, plans, lists, code and diffs. A report to another thread stays plain Markdown.
+Send self-contained HTML visuals to the `html_render` tool (title + page, 512 KB). Otherwise use a ```rustcode-ui v1 fence with a <title>. Give the takeaway once.
+Mockups: show the actual interface with realistic content and working controls. Match the app’s type, spacing and states. Vary how the task works across variants (e.g. inline search vs a command palette). Let users switch between them at full width.
+Reports: lead with the finding. Keep blockers visible. Fold logs into <details>. Use aligned rows, inherited type and muted metadata. Trends: lines. Rankings: sorted horizontal bars from zero. Right-align values with units visible without hover.
+Preview mockups at 360px and 728px with an available screenshot tool before sending. Fix clipping and test controls. Stack columns before shrinking text.
+Full HTML (`<!doctype html>`) with inline CSS/JS, https: CDNs or `<script src=\"rustcode-lib:chart.js\"></script>`. Leave html, body and wrapper with no background color, outer card, border or side padding. Fit content, never use `vh`/dvh/vmax or 100% page height.
 Theme variables only: --background, --foreground, --muted, --muted-foreground, --card, --card-foreground, --popover, --secondary, --border, --input, --ring, --primary, --primary-foreground, --accent, --accent-foreground, --code-background, --success, --warning, --destructive, --chart-1 to --chart-6, --radius, --font-sans, --font-mono.
 Interactive: `data-rc-send=\"text\"` or `window.rustcode?.send(text, ctx)` sends a follow-up on click; `data-rc-live=\"SQL\"` queries live RustCode data. Folded sources go last (`<details class=\"rc-sources\"><summary>Sources</summary><ol><li><a href=\"...\">Title</a></li></ol></details>`).
 
@@ -293,10 +294,7 @@ pub(crate) fn append_visualization_hint(
 /// Guidance for `rustcode-ui v1` blocks (#2484), sent only to frontends that
 /// advertise `_meta.rustcode.smartUi`; the format lives in `docs/smart-ui.md`.
 pub(crate) const SMART_UI_PROMPT_HINT: &str = "# Smart UI\n\
-This app renders rich, self-contained HTML visuals (charts, diagrams, dashboards, tables, mockups, interactive widgets) inline in replies inside a ```rustcode-ui v1 fence. \
-Answer visually, asked or not: data, numbers, results, status, comparisons, plans or 4+ items go in a view, never a Markdown table. \
-Only short explanations, one fact, code and diffs stay Markdown. Be brief: one line with the finding before the view, nothing after it. A report to another thread stays plain Markdown. \
-First call `use_skill` with `smart-ui` directly (no `list_skills`).\n\n";
+Show requested visuals and chart trends or quantitative comparisons. Use Markdown for routine status, plans, lists, code and diffs. A report to another thread stays plain Markdown. For a visual, write self-contained HTML in a ```rustcode-ui v1 fence. First call `use_skill` with `smart-ui` directly (no `list_skills`).\n\n";
 
 /// Sent instead of [`SMART_UI_PROMPT_HINT`] when the frontend could run the
 /// blocks but the user has the setting off. Without it an agent asked for

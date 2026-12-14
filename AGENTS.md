@@ -176,6 +176,13 @@ dependency version leaves artifacts behind.
   building a second full tree. After a local release build,
   `cargo clean --release` drops only the release artifacts.
 
+## Previewing Smart UI mockups
+
+For a Smart UI mockup in this repository, when desktop dependencies and
+Chromium are available, run `bun scripts/preview-smart-ui.ts /path/to/page.html`
+from `apps/desktop` and inspect both screenshots before sending. See
+`docs/smart-ui.md` for browser and theme options.
+
 ## Checking desktop app behavior
 
 Look at UI changes in the headless mock window (`bun run mock-window open` in

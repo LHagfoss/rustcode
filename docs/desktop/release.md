@@ -52,22 +52,6 @@ built for the CLI. Extra arguments go to `tauri build`, e.g.
   the Developer ID as `APPLE_SIGNING_IDENTITY` and notarizes and staples the
   app. Windows and Linux packages are unsigned.
 
-### Haptics
-
-On macOS the shell's `haptic` command plays an NSHapticFeedbackManager
-pattern (`generic`, `alignment`, `level`) on the main thread
-(`src-tauri/src/native.rs`), through `src/lib/haptics.ts`. Callers name an
-intent (`send`, `stop`, `toggle`, `dragCross`, `step`, `edge`, `pick`,
-`copy`, `hoverAction`), and a profile maps it to a pattern or a two-tap
-sequence: `crisp` (default) snaps `alignment` on switches, segments, pickers
-and copy, ticks `level` per slider step and `generic` at its ends, keeps the
-Send-hover tap, and sends `generic`; `subtle` is the same without the hover
-tap; `tactile` is firmer, with a double-tap on send and copy. Repeats within
-40 ms drop. Only a Force Touch trackpad with a finger on it feels them.
-Settings › General › Trackpad haptics turns them off (`rustcode.haptics`)
-and picks the feel (`rustcode.haptics.profile`), with rows for comparing
-patterns and slider detents.
-
 ### Updater
 
 Per-OS first-run and post-update steps (PATH, quarantine, launcher entry, the
@@ -87,7 +71,7 @@ sits at the foot of the sidebar: it installs in place where the app can
 progress bar (`Downloading · 39% of 58.2 MB`, then Verifying and Installing)
 fed by the `update_install` command's progress channel. The first launch of a
 new version shows *What's New* with that release's notes at the configured
-toast position (bottom right by default). It decides from the
+toast position (top center by default). It decides from the
 app's own version (`getVersion`, no network) against the version seen last
 launch and the `rustcode.updatedFrom` marker an in-app install writes, so it
 shows even offline or after a failed check; the notes are that version's

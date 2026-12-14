@@ -105,12 +105,12 @@ the accent marks state (on, selected, linked), it does not shout.
 | Step | px | Tailwind | Used by |
 |---|---|---|---|
 | xs | 6 | `rounded-xs` | kbd, inline code (on `bg-fill`), tiny badges, checkboxes |
-| sm | 10 | `rounded-sm` | Branch chips, small inputs |
+| sm | 10 | `rounded-sm` | Branch chips, small inputs, toasts |
 | md | 12 | `rounded-md` | Tooltips, fields, list rows, inputs, a reply's code blocks |
 | lg | 14 | `rounded-lg` | Cards (tool output, error card), settings rows, pictures in replies |
 | xl | 20 | `rounded-xl` | Settings group cards, dialogs, the command palette, large panels, hover cards |
 | menu | 20 (`md` + 8) | `rounded-menu` | Menus and popovers; their rows take `rounded-menu-item`, the `md` step |
-| 2xl | 24 | `rounded-2xl` | The settings panel, toasts |
+| 2xl | 24 | `rounded-2xl` | The settings panel |
 | composer | 24 | `--rc-composer-radius` | The composer's box: the `2xl` step, around its round controls |
 | 3xl | 30 | `rounded-3xl` | The largest floating surface (nothing uses it yet) |
 | full | — | `rounded-full` | Every button: labelled (`Pill`) and icon-only; selects, segmented controls, status chips, toolbar clusters, switches, avatars, dots, trackbars |
@@ -792,10 +792,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   Pickers, long command names and destructive actions stay as ordinary rows.
   **Popover:** `popoverSurface` (`elevated p-3`).
 - **Dialog:** `elevated rounded-xl p-5` over a `bg-bg/60` scrim.
-- **Toast:** `.rc-toast` (the composer's surface, edge, corner and glass with a soft lift),
-  380px wide, `py-2 pl-4 pr-2 text-callout`: a 6px tone dot (info `bg-fg-muted`, success
+- **Toast:** `.rc-toast` (the composer's surface, edge and glass with 10px corners and a soft lift),
+  380px wide, `py-2 pl-3 pr-2 text-callout`: a 6px tone dot (info `bg-fg-muted`, success
   `bg-success`, error `bg-danger`, a spinner while it has progress), the text in `text-fg` (up to 3
-  lines), at most one action as a small `Pill` (label only), and
+  lines), at most one action as a small quiet `Pill` with a round hover fill, and
   a close button that is always there, so hovering never rewraps the text. The card is as tall as its text. Progress is a 2px accent bar along its foot.
   A card that names something — a thread's finish, failure, limit or a wait — puts the name on
   one line in `text-fg` and what became of it on the next in `text-fg-muted` (`detail`, one line
@@ -805,14 +805,14 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   only the front card is fully shown, the others taking its height with their text hidden and
   peeking 6px past it, and hovering or focusing the stack fans them out 8px apart, away from the
   window edge. Settings › Appearance › Toast position puts the stack 16px in from the bottom-right
-  corner (the default, away from the transcript being read), the bottom-left, the top-right or the
-  top center (52px down, under the header); at the top it stacks and enters downward. No timer
+  corner, the bottom-left, the top-right or the
+  top center (the default, 52px down, under the header); at the top it stacks and enters downward. No timer
   line: a card's clock is not drawn. A card replaced in place from spinner to dot settles onto the
   dot. The same message again refreshes its card and restarts its time instead of stacking; past
   three, the oldest is dropped.
   Info and success leave after 2.5s, errors after 5s. The pointer or focus on
   the stack, a drag, and a window in the background stop every clock, which
-  resumes with what was left. A click anywhere on the card, ×, Escape (after a
+  resumes with what was left. A click opens a linked thread or dismisses the card. ×, Escape (after a
   draft or an open overlay has taken it), or a drag toward the card's edge (left
   in the bottom-left corner, right elsewhere) past 48px or a quick flick that way
   dismisses; the card slides that way only, rubber-bands any other way, snaps back in 160ms, and never selects text. Use a

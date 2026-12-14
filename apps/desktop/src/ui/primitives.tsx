@@ -22,7 +22,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { hapticEvent } from "../lib/haptics";
 import { type HoverTip, useHoverTip } from "../lib/hover";
 import { useIntentRest } from "../lib/intent";
 import { quickActionTarget } from "../lib/menuNavigation";
@@ -631,7 +630,7 @@ export function Switch({
 }) {
   const [pressed, setPressed] = useState(false);
   const [dragOffset, setDragOffset] = useState<number | null>(null);
-  const gesture = useRef<{ x: number; moved: boolean; side: boolean; crossed: boolean } | null>(null);
+  const gesture = useRef<{ x: number; moved: boolean } | null>(null);
   const end = (commit: boolean, x?: number) => {
     const g = gesture.current;
     gesture.current = null;
@@ -639,10 +638,7 @@ export function Switch({
     setDragOffset(null);
     if (!commit || !g) return;
     const next = g.moved && x !== undefined ? knobAt(x, g.x, checked) > SWITCH_TRAVEL / 2 : !checked;
-    if (next !== checked) {
-      if (!g.crossed) hapticEvent("toggle");
-      onChange(next);
-    }
+    if (next !== checked) onChange(next);
   };
   const offset = dragOffset ?? (checked ? SWITCH_TRAVEL : 0);
   return (
@@ -653,15 +649,12 @@ export function Switch({
       aria-label={label}
       disabled={disabled}
       onClick={(e) => {
-        if (e.detail === 0) {
-          hapticEvent("toggle");
-          onChange(!checked);
-        }
+        if (e.detail === 0) onChange(!checked);
       }}
       onPointerDown={(e) => {
         if (e.button !== 0 || disabled) return;
         e.currentTarget.setPointerCapture(e.pointerId);
-        gesture.current = { x: e.clientX, moved: false, side: checked, crossed: false };
+        gesture.current = { x: e.clientX, moved: false };
         setPressed(true);
       }}
       onPointerMove={(e) => {
@@ -669,14 +662,7 @@ export function Switch({
         if (!g) return;
         if (!g.moved && Math.abs(e.clientX - g.x) < 3) return;
         g.moved = true;
-        const pos = knobAt(e.clientX, g.x, checked);
-        const side = pos > SWITCH_TRAVEL / 2;
-        if (side !== g.side) {
-          g.side = side;
-          g.crossed = true;
-          hapticEvent("dragCross");
-        }
-        setDragOffset(pos);
+        setDragOffset(knobAt(e.clientX, g.x, checked));
       }}
       onPointerUp={(e) => end(true, e.clientX)}
       onPointerCancel={() => end(false)}
@@ -774,7 +760,6 @@ export function Segments<T extends string>({
   const intent = useIntentRest((next: T) => onIntent?.(next));
   const [held, setHeld] = useState<T | null>(null);
   const pressing = useRef(false);
-  const dragged = useRef(false);
   const shown = held ?? value;
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-measures when the choice or labels change
   useLayoutEffect(() => {
@@ -807,12 +792,7 @@ export function Segments<T extends string>({
   const release = (commit: boolean) => {
     if (!pressing.current) return;
     pressing.current = false;
-    const wasDragged = dragged.current;
-    dragged.current = false;
-    if (commit && held !== null && held !== value) {
-      if (!wasDragged) hapticEvent("pick");
-      onChange(held);
-    }
+    if (commit && held !== null && held !== value) onChange(held);
     setHeld(null);
   };
   // The pick's label sits on the white pill, so it takes the pill's dark fg. Before the first
@@ -840,7 +820,6 @@ export function Segments<T extends string>({
           if (at === chosen || !next) return;
           e.preventDefault();
           group.current?.querySelectorAll<HTMLButtonElement>("button[data-value]")[at]?.focus();
-          hapticEvent("pick");
           onChange(next.value);
         },
         onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
@@ -848,17 +827,12 @@ export function Segments<T extends string>({
           if (at === undefined) return;
           e.currentTarget.setPointerCapture(e.pointerId);
           pressing.current = true;
-          dragged.current = false;
           setHeld(at);
         },
         onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
           if (!pressing.current) return;
           const at = optionAt(e.clientX);
-          if (at !== undefined && at !== held) {
-            dragged.current = true;
-            hapticEvent("dragCross");
-            setHeld(at);
-          }
+          if (at !== undefined && at !== held) setHeld(at);
         },
         onPointerUp: () => release(true),
         onPointerCancel: () => release(false),
@@ -892,10 +866,7 @@ export function Segments<T extends string>({
             : { role: "radio", "aria-checked": o.value === value, tabIndex: o.value === value ? 0 : -1 })}
           disabled={o.disabled}
           onClick={(e) => {
-            if (tabs || e.detail === 0) {
-              if (o.value !== value) hapticEvent("pick");
-              onChange(o.value);
-            }
+            if (tabs || e.detail === 0) onChange(o.value);
           }}
           onPointerEnter={() => intent.start(o.value)}
           onPointerLeave={intent.cancel}

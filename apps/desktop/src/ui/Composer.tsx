@@ -34,7 +34,6 @@ import { type ComposerFieldElement, editField } from "../lib/composerField";
 import { insertTranscript } from "../lib/dictation";
 import { enterEdit, indentEdits } from "../lib/draftMarkdown";
 import { tabMovesFocus } from "../lib/focusModality";
-import { hapticEvent } from "../lib/haptics";
 import { clipboardImage, type ImageFile, onFileDrop, pickFiles, projectFiles } from "../lib/native";
 import {
   dismissNextPrompt,
@@ -561,7 +560,6 @@ export const Composer = memo(function Composer({
       return;
     }
     if (offline) return;
-    hapticEvent("send");
     // ⏎ on a queued message being edited saves it in the queue: nothing is sent.
     if (queuedEdit) {
       saveQueuedEdit(key, queueEditMissing);
@@ -877,7 +875,6 @@ export const Composer = memo(function Composer({
         e.preventDefault();
         if (escapeStop(stopArmedAt, Date.now()) === "stop") {
           disarmStop();
-          hapticEvent("stop");
           void cancel(thread?.id);
         } else {
           armStop();
@@ -1246,7 +1243,6 @@ export const Composer = memo(function Composer({
                 confirmingStop={stopArmedAt !== null}
                 onSend={() => send(false)}
                 onStop={() => {
-                  hapticEvent("stop");
                   disarmStop();
                   void cancel(thread?.id);
                 }}

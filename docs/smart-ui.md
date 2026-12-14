@@ -13,13 +13,23 @@ never reached it): Settings › Chat › Smart UI turns it off. The engine learn
 switching it Settings offers **Restart Engine** (shown once no chat is
 running).
 
-While it is on, a view is the default for anything structured: a table,
-comparison, breakdown, status overview, plan, numbers, a chart or a dashboard,
-asked or not. Agents are guided to use lines for trends, sorted bars for
-rankings, aligned tables for precise comparisons and steps for progress.
-The decision and blockers stay visible while supporting explanations fold
-away. Cards group distinct choices. Labels wrap and actions stack so the
-body type stays readable at narrow widths.
+With Smart UI on, agents show requested visuals and chart trends or
+quantitative comparisons. Routine updates, plans and lists stay in Markdown.
+For UI variants, show working alternatives that change how the task is done.
+Use the same realistic content and let the reader switch at full width.
+For reports, keep decisions and blockers visible and fold diagnostic detail.
+
+## Preview a mockup in this repository
+
+From `apps/desktop` with desktop dependencies and Playwright Chromium available,
+run `bun scripts/preview-smart-ui.ts /absolute/path/to/page.html [light|dark]`.
+Set `CHROMIUM_PATH` to use an existing Chromium executable. Inspect the two
+temporary PNGs at 360 and 728 CSS pixels. The script uses the desktop page
+builder and default theme, runs the page in an offline sandboxed iframe and
+captures up to 4096 pixels of height. It defaults to dark. External resources,
+live data and thread actions are unavailable. Check controls separately.
+This is a local development helper. The MCP static checker cannot take screenshots.
+
 Full HTML documents supply their own layout and inherit theme variables.
 Fenced fragments also get the component kit described below. Native `rustcode-viz` widgets
 ([visualizations.md](visualizations.md)) are what agents are taught while Smart
@@ -356,27 +366,15 @@ A client that runs blocks advertises `clientCapabilities._meta.rustcode.smartUi 
 at `initialize` while the setting is on. Sessions of that engine then get a
 short `# Smart UI` section in the root system prompt: the rule (below), the
 fence name, and to call `use_skill` with `smart-ui` directly before
-writing one. Agents used to call `list_skills` first, a wasted round. It is 116
-estimated tokens (`estimate_tokens`, capped at 150; 96 before the rule, 139
-when the format lived there, #2625).
+writing one. The root hint stays under 150 estimated tokens.
 
-The rule, in both the root prompt and the harness text: "Answer visually, asked
-or not: data, numbers, results, status, comparisons, plans or 4+ items go in a
-view (chart, bars, stats, table), never a Markdown table. Only short
-explanations, one fact, code and diffs stay Markdown. Be brief: one line with
-the finding before the view, nothing after it. Sources go last inside the view, folded:
-details.rc-sources > ol > li > a[href]. A report to another thread
-stays plain Markdown." Replies used to wrap a view in a paragraph before and a
-recap, caveats and a Markdown source list after; the view now carries the
-caveats and the sources, and the text around it is one line. "Default to a view
-for anything structured" still left agents answering in Markdown tables and
-paragraphs, so the rule names what goes in a view and rules out Markdown tables.
+Both paths use the same routing rule. A list length or a single number
+does not by itself warrant HTML. When there is a view, give the takeaway
+once and keep folded sources inside it. Reports to other threads use Markdown.
 
 One tool per client state, so the rules never conflict. With the setting on,
 the `# Visualizations` section and the output style's `rustcode-viz` sentence
-are not sent at all, and the output style gains "Be brief: a few short lines,
-not paragraphs; the view carries the detail". That pays for the rule: the tail of the
-root prompt these decide goes from 1,738 bytes / 436 tokens to 1,078 / 243.
+are not sent at all, and the output style keeps the surrounding text brief.
 With it off or unsupported the text is exactly what it was;
 `smart_ui_off_and_unsupported_prompts_keep_their_exact_text` holds it byte for
 byte against `rustcode/engine/src/tools/testdata/smart_ui_off_prompts.txt`. The

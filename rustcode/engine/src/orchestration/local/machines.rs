@@ -54,7 +54,7 @@ impl Listed {
 /// A machine's figures as this engine can answer them: counted from its own
 /// store, or `unknown` with the reason it could not be (issue 4857). An
 /// unreachable machine is uncovered; nothing here counts it as zero.
-pub(super) fn stats(coverage: &'static str, reason: &'static str) -> Value {
+pub(in crate::orchestration) fn stats(coverage: &'static str, reason: &'static str) -> Value {
     json!({
         "coverage": coverage,
         "reason": reason,
@@ -67,7 +67,7 @@ pub(super) fn stats(coverage: &'static str, reason: &'static str) -> Value {
 }
 
 /// What a fleet-wide figure covers, machine by machine.
-pub(super) fn fleet(rows: &[Value]) -> Value {
+pub(in crate::orchestration) fn fleet(rows: &[Value]) -> Value {
     let count = |wanted: &str| {
         rows.iter()
             .filter(|row| row["stats"]["coverage"].as_str() == Some(wanted))
@@ -153,6 +153,25 @@ pub(super) fn dimensions(facts: &MachineFacts<'_>, now: chrono::DateTime<chrono:
         "actionable": actionable(facts),
         "analytics": analytics(facts, now),
     })
+}
+
+/// Populate capacity and the five dimensions on this computer's row.
+pub(super) fn apply_local(row: &mut Value, now: chrono::DateTime<chrono::Utc>) {
+    let capacity = Capacity::measure(now);
+    let facts = MachineFacts {
+        listed: Listed::Here,
+        paused: false,
+        routes: Vec::new(),
+        probed: false,
+        last_connected_at: None,
+        capacity: Some(&capacity),
+    };
+    if let Value::Object(dims) = dimensions(&facts, now) {
+        for (name, value) in dims {
+            row[name] = value;
+        }
+    }
+    row["capacity"] = capacity.row(now);
 }
 
 fn reachability(facts: &MachineFacts<'_>) -> Value {
@@ -398,6 +417,18 @@ mod tests {
                 .unwrap()
                 .contains("RustCode app")
         );
+    }
+
+    #[test]
+    fn apply_local_sets_fresh_capacity_and_all_five_dimensions() {
+        let mut row = json!({"id": "local", "name": "vps"});
+        apply_local(&mut row, Utc::now());
+        assert_eq!(row["registration"]["state"], "this_computer");
+        assert_eq!(row["reachability"]["state"], "reachable");
+        assert_eq!(row["authentication"]["state"], "authenticated");
+        assert_eq!(row["actionable"]["state"], true);
+        assert_eq!(row["analytics"]["state"], "fresh");
+        assert_eq!(row["analytics"]["as_of"], row["capacity"]["at"]);
         let elsewhere = dimensions(&facts(Listed::FleetOnly, Vec::new()), Utc::now());
         assert_eq!(
             elsewhere["registration"]["state"],

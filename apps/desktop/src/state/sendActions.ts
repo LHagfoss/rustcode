@@ -308,7 +308,7 @@ export async function forkThread(id: string, upToUserTurn?: number): Promise<voi
       await refreshSessions();
       const title = str(answer?.title) || sessionById(get(), forkedKey)?.title || "a new thread";
       toast(`Forked into "${title}"`, "success", {
-        action: { label: "Open", run: () => selectThread(forkedKey) },
+        action: { label: "Open", openOnClick: true, run: () => selectThread(forkedKey) },
       });
     } catch (error) {
       toast(`Could not fork the thread: ${errorText(error)}`, "error");
@@ -321,7 +321,7 @@ export async function forkThread(id: string, upToUserTurn?: number): Promise<voi
   const fork = get().sessions.find((x) => !before.has(x.id));
   if (!fork) return;
   toast(`Forked into "${fork.title || "a new thread"}"`, "success", {
-    action: { label: "Open", run: () => selectThread(fork.id) },
+    action: { label: "Open", openOnClick: true, run: () => selectThread(fork.id) },
   });
 }
 

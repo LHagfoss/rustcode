@@ -1,13 +1,15 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }) => openHarnesses(page));
+
+async function openHarnesses(page: Page) {
   await page.goto("/");
   await page.keyboard.press("Meta+,");
   await page.getByRole("textbox", { name: "Search settings" }).fill("harness");
   await page.getByRole("option", { name: "Harnesses Harnesses" }).click();
   await expect(harnesses(page).getByRole("heading", { name: "Harnesses", level: 1 })).toBeVisible();
-});
+}
 
 function harnesses(page: Page) {
   return page.getByRole("main", { name: "Harnesses" });
@@ -23,11 +25,16 @@ test("lists each harness with its install state", async ({ page }) => {
   await expect(install).toBeVisible();
 });
 
-test("filters the harness list by name", async ({ page }) => {
-  await harnesses(page).getByRole("textbox", { name: "Filter harnesses" }).fill("codex");
+test("searches the harness list by name", async ({ page }) => {
+  const search = harnesses(page).getByRole("textbox", { name: "Search harnesses" });
+  await expect(search).toHaveAttribute("placeholder", "Search");
+  await search.fill("codex");
 
   await expect(harnesses(page).getByRole("button", { name: "Show Codex settings" })).toBeVisible();
-  await expect(harnesses(page).getByRole("button", { name: "Show Claude Code settings" })).toHaveCount(0);
+  const claude = harnesses(page).getByRole("button", { name: "Show Claude Code settings" });
+  await expect(claude).toHaveCount(0);
+  await search.clear();
+  await expect(claude).toBeVisible();
 });
 
 test("searches the agent catalog and picks an agent", async ({ page }) => {
@@ -74,4 +81,48 @@ test("returns to the verified harness and allows cancelling edits and removal", 
   await expect(page.getByText("Remove “Grok Build”?")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(main.getByRole("switch", { name: "Use Grok Build" })).toBeChecked();
+});
+
+test("hides only the card and restores it by keyboard across visits", async ({ page }) => {
+  const main = harnesses(page);
+  const hide = main.getByRole("button", { name: "Hide Codex from this list" });
+  const hidden = main.getByRole("button", { name: /Hidden harnesses/ });
+  await hide.press("Enter");
+  await expect(hidden).toBeFocused();
+  await openHarnesses(page);
+  await expect(main.getByRole("article", { name: "Codex" })).toHaveCount(0);
+  await hidden.press("Space");
+  await main.getByRole("button", { name: "Show Codex in this list" }).press("Enter");
+  await expect(hide).toBeFocused();
+  await expect(hidden).toHaveCount(0);
+  await openHarnesses(page);
+  await expect(main.getByRole("switch", { name: "Use Codex" })).toBeChecked();
+  await expect(main.getByRole("article", { name: "Codex" })).toContainText("2 accounts");
+});
+
+test("keeps built-ins and asks before unlinking a login on a narrow window", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 850 });
+  const main = harnesses(page);
+  for (const name of ["RustCode", "Codex"]) {
+    const card = main.getByRole("article", { name });
+    await card.getByRole("button", { name: `Show ${name} settings` }).click();
+    await expect(card.getByRole("button", { name: "Remove harness" })).toHaveCount(0);
+    await expect.poll(() => card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+  const remove = main.getByRole("button", { name: /Remove the .+ account/ });
+  await remove.first().click();
+  await expect(page.getByText(/Your sign-in and conversations stay/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(remove).toHaveCount(2);
+});
+
+test("removes a custom configuration only after confirmation", async ({ page }) => {
+  const main = harnesses(page);
+  const card = main.getByRole("article", { name: "Local Agent" });
+  await card.getByRole("button", { name: "Show Local Agent settings" }).click();
+  await card.getByRole("button", { name: "Remove harness" }).click();
+  await expect(page.getByText("Remove “Local Agent”?")).toBeVisible();
+  await page.getByRole("button", { name: "Remove harness", exact: true }).last().click();
+  await expect(card).toHaveCount(0);
+  await expect(main.getByRole("article", { name: "Codex" })).toBeVisible();
 });

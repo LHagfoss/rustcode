@@ -9,7 +9,7 @@ fn orchestration_unavailable(_args: &Value) -> Result<String, String> {
 /// message goes, and runs it as an attributed turn of the target thread.
 pub const LIST_SESSIONS: Tool = Tool {
     name: crate::orchestration::LIST_SESSIONS,
-    description: "List the user's threads, newest first: id, title, project, last update, machine, lifecycle, execution and whether one is working. One page at a time: counts, total and has_more say what the scope holds; pass `next` as `after` for the rest. A settled thread can still run. Pass `machine` for one paired computer's threads; reads no transcripts. This project's threads by default, every project's with all_projects. It says what the user has been working on.",
+    description: "List threads (what the user has been working on), newest first: id, title, project, updated_at, machine, lifecycle, execution, working. Paged with counts, total, has_more, next (`after`). Settled threads can still run. `machine` takes a `list_machines` `selector` or unique name (ambiguous fails); omit or `local` for here. Use `all_projects` for all.",
     arguments: r#"{"query": "optional words in the title", "limit": 50}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -468,7 +468,7 @@ pub const LIST_PROJECTS: Tool = Tool {
 /// paired, which `start_session` and the other machine-aware tools take.
 pub const LIST_MACHINES: Tool = Tool {
     name: crate::orchestration::LIST_MACHINES,
-    description: "List paired computers and this one: state, routes, threads, harnesses, projects. Use its ID or name as machine. With probe, retry each route; with stats, count its threads, projects, turns and cost, an unreachable or unreadable one uncovered, never 0. Offline ones are refused; prefer an idle machine.",
+    description: "List this computer, paired machines, hub members and peers: canonical `selector`, `inventory` route status, state, routes, `capacity` (peer activity only, not inventory access), harnesses, projects. Use `probe` to test routes, `stats` for counts (uncovered, never 0).",
     arguments: r#"{}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,

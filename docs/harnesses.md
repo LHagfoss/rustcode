@@ -965,9 +965,18 @@ on for the list to be complete. A harness skill that a higher-precedence root
 shadows by name is not listed a second time: the group shows the definition
 that wins, and `rustcode doctor` lists the roots that were searched.
 
+### Harness cards
+
+In Settings › Harnesses › Manage, select a card’s name to see its accounts,
+checks and setup actions. Hide keeps the card out of this desktop’s list
+across machine scopes. It leaves the switch, model picker, accounts and threads
+unchanged. Open Hidden harnesses and choose Show to restore it. Clear the
+filter to see all hidden cards. Only cards under Added by you offer Remove
+harness, which asks before removing the local configuration.
+
 ### Advanced launch settings
 
-In Settings › Harnesses, expand Advanced on an external harness to edit its
+In Settings › Harnesses, expand an external harness and choose Edit command to edit its
 executable, literal arguments and environment. Save replaces only changed fields
 and re-detects installation. Known harnesses offer Reset to default for the command.
 Saved variable values are never returned to the app; a masked row retains its

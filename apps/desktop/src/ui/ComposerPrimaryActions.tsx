@@ -1,4 +1,3 @@
-import { hapticEvent } from "../lib/haptics";
 import { Check, ListEnd } from "./icons";
 import { cx, Spinner, Tooltip } from "./primitives";
 import { StopConfirmHint } from "./StopConfirmHint";
@@ -113,14 +112,7 @@ export function ComposerPrimaryActions({
   }
   return (
     <Tooltip {...tooltipBelowCard} label={sendLabel}>
-      <button
-        type="button"
-        aria-label="Send"
-        disabled={sendDisabled}
-        onPointerEnter={(e) => !e.currentTarget.disabled && hapticEvent("hoverAction")}
-        onClick={onSend}
-        className={sendCircle}
-      >
+      <button type="button" aria-label="Send" disabled={sendDisabled} onClick={onSend} className={sendCircle}>
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
           <path
             d="M7 11.5V2.5M7 2.5L3 6.5M7 2.5L11 6.5"

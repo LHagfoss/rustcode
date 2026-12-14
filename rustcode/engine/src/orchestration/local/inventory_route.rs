@@ -15,6 +15,16 @@ pub(crate) fn failure(code: &str, message: &str) -> CallAnswer {
     CallAnswer::failure(json!({"error":{"code":code,"message":message}}).to_string())
 }
 
+pub(crate) fn structured_error(tool: &str, answer: &CallAnswer) -> Option<Value> {
+    if crate::orchestration::mcp_names::internal_tool(tool) != crate::orchestration::LIST_SESSIONS
+        || answer.success
+    {
+        return None;
+    }
+    let body = serde_json::from_str::<Value>(&answer.content).ok()?;
+    body["error"]["code"].is_string().then_some(body)
+}
+
 pub(crate) fn invalid() -> CallAnswer {
     failure(
         "INVALID_MACHINE",
@@ -140,4 +150,33 @@ pub(crate) async fn route(
         return Some(failure("REMOTE_ERROR", &answer.content));
     }
     Some(answer)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn structured_error_parses_list_sessions_and_list_threads_failures() {
+        let err = no_route();
+        assert_eq!(
+            structured_error("list_sessions", &err).unwrap()["error"]["code"],
+            "NO_ROUTE"
+        );
+        assert_eq!(
+            structured_error("list_threads", &err).unwrap()["error"]["code"],
+            "NO_ROUTE"
+        );
+        assert!(structured_error("list_machines", &err).is_none());
+        assert!(
+            structured_error(
+                "list_sessions",
+                &CallAnswer {
+                    success: true,
+                    content: err.content
+                }
+            )
+            .is_none()
+        );
+    }
 }

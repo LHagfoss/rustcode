@@ -170,12 +170,6 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   },
   {
     section: "general",
-    title: "Trackpad haptics",
-    keywords: "haptic tap feedback force touch",
-    subpage: "This computer",
-  },
-  {
-    section: "general",
     title: "Send crash reports",
     keywords: "crash error report sentry panic telemetry privacy opt out",
     subpage: "This computer",
