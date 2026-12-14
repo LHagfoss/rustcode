@@ -110,20 +110,20 @@ export function DiffView({ diff, header = true }: { diff: FileDiff; header?: boo
       <div
         data-quote-source=""
         data-quote-file={diff.path}
-        className="selectable overflow-x-auto rounded-md bg-fill-subtle py-1 font-mono text-caption leading-[16px]"
+        className="selectable overflow-x-auto rounded-lg border border-border bg-code-bg py-1.5 font-mono text-caption leading-[19px]"
       >
         <div className="min-w-fit">
           {lines.slice(0, shown).map((line, i) => (
             <div key={i} className={cx("flex pr-3", line.kind !== "context" && LINE_TINT[line.kind])}>
               <span
-                className="shrink-0 select-none pr-1.5 pl-2 text-right text-fg-muted/60 tabular"
+                className="shrink-0 select-none pr-2 pl-2 text-right text-fg-faint/75 tabular"
                 style={{ width: `${width + 2}ch` }}
               >
                 {(line.kind === "removed" ? line.oldNumber : line.newNumber) ?? ""}
               </span>
               <span
                 className={cx(
-                  "w-3 shrink-0 select-none",
+                  "w-4 shrink-0 select-none text-center",
                   line.kind === "added" && "text-success",
                   line.kind === "removed" && "text-danger",
                 )}
@@ -191,7 +191,7 @@ export function Patch({
     <div
       data-quote-source=""
       data-quote-file={path}
-      className="selectable overflow-x-auto rounded-md bg-fill-subtle py-1 font-mono text-caption leading-[18px]"
+      className="selectable overflow-x-auto rounded-lg border border-border bg-code-bg py-1.5 font-mono text-caption leading-[19px]"
     >
       <div className="min-w-fit">
         {mode === "unified"

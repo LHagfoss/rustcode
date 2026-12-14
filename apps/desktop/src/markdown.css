@@ -9,27 +9,38 @@
 .rc-markdown :is(p, ul, ol, blockquote),
 .rc-markdown > div,
 .rc-markdown > button {
-  margin-block: 0.65rem;
+  margin-block: 0.7rem;
 }
 
 .rc-markdown :is(h1, h2, h3, h4, h5, h6) {
-  margin: 1.25rem 0 0.5rem;
+  margin: 1.4rem 0 0.45rem;
   font-size: 1em;
   font-weight: 600;
   line-height: 1.3;
+  text-wrap: balance;
   color: var(--rc-text);
 }
 
 .rc-markdown h1 {
+  margin-top: 1.55rem;
   font-size: 1.43em;
+  letter-spacing: -0.022em;
 }
 
 .rc-markdown h2 {
+  margin-top: 1.5rem;
   font-size: 1.286em;
+  letter-spacing: -0.016em;
 }
 
 .rc-markdown h3 {
+  margin-top: 1.3rem;
   font-size: 1.143em;
+  letter-spacing: -0.01em;
+}
+
+.rc-markdown :is(h1, h2, h3, h4, h5, h6) + :is(p, ul, ol, blockquote, div) {
+  margin-top: 0.45rem;
 }
 
 .rc-markdown h6 {
@@ -44,6 +55,10 @@
 .rc-markdown ol {
   padding-inline-start: max(1.25rem, 3ch);
   list-style-type: decimal;
+}
+
+.rc-markdown :is(ul, ol) > li::marker {
+  color: var(--rc-text-faint);
 }
 
 .rc-markdown ol > li::marker {
@@ -67,7 +82,7 @@
 }
 
 .rc-markdown li + li {
-  margin-top: 0.25rem;
+  margin-top: 0.3rem;
 }
 
 .rc-markdown li.task-list-item {
@@ -82,17 +97,20 @@
 }
 
 .rc-markdown blockquote {
-  border-inline-start: 2px solid color-mix(in srgb, currentcolor 35%, transparent);
-  padding-inline-start: 0.8rem;
+  border-inline-start: 2px solid var(--rc-border-strong);
+  padding-inline-start: 0.9rem;
+  padding-block: 0.1rem;
+  color: var(--rc-text-muted);
 }
 
 .rc-markdown hr {
-  margin-block: 1rem;
-  border-color: var(--rc-border-strong);
+  margin-block: 1.25rem;
+  border-color: var(--rc-border);
 }
 
 .rc-markdown strong {
-  font-weight: 700;
+  font-weight: 600;
+  color: var(--rc-text);
 }
 
 .rc-markdown .rc-md-link {
@@ -132,6 +150,13 @@
 }
 
 .rc-markdown th {
-  padding-block: 0.55rem;
-  font-weight: 600;
+  padding-block: 0.5rem;
+  border-bottom-color: var(--rc-border-strong);
+  font-size: var(--text-callout);
+  font-weight: 500;
+  color: var(--rc-text-muted);
+}
+
+.rc-markdown tbody tr:last-child td {
+  border-bottom-color: transparent;
 }
