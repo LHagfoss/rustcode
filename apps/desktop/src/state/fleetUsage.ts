@@ -48,6 +48,8 @@ function rowKey(row: UsageRow, groupBy: string): string {
       return `t\n${row.thread ?? ""}`;
     case "day":
       return `d\n${row.day ?? ""}`;
+    case "day_model":
+      return `dm\n${row.day ?? ""}\n${row.harness}\n${row.model ?? ""}`;
     case "project":
       return `p\n${row.project ?? ""}`;
     case "model":

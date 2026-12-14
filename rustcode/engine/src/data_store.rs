@@ -283,6 +283,7 @@ pub enum GroupBy {
     Harness,
     Model,
     Day,
+    DayModel,
     Project,
     Thread,
     Account,
@@ -290,8 +291,15 @@ pub enum GroupBy {
 }
 
 impl GroupBy {
-    pub const ALL: [&'static str; 7] = [
-        "harness", "model", "day", "project", "thread", "account", "machine",
+    pub const ALL: [&'static str; 8] = [
+        "harness",
+        "model",
+        "day",
+        "day_model",
+        "project",
+        "thread",
+        "account",
+        "machine",
     ];
 
     pub fn parse(name: &str) -> Option<Self> {
@@ -299,6 +307,7 @@ impl GroupBy {
             "" | "harness" => Some(Self::Harness),
             "model" => Some(Self::Model),
             "day" => Some(Self::Day),
+            "day_model" => Some(Self::DayModel),
             "project" => Some(Self::Project),
             "thread" => Some(Self::Thread),
             "account" => Some(Self::Account),
@@ -312,6 +321,7 @@ impl GroupBy {
             Self::Harness => "harness",
             Self::Model => "model",
             Self::Day => "day",
+            Self::DayModel => "day_model",
             Self::Project => "project",
             Self::Thread => "thread",
             Self::Account => "account",
@@ -486,6 +496,14 @@ fn key_columns(offset: i32, group_by: GroupBy) -> (String, &'static str) {
             "1, 2",
         ),
         GroupBy::Day => (crate::usage_days::day_key(offset), "1"),
+        GroupBy::DayModel => (
+            format!(
+                "{}, COALESCE(t.harness, 'unknown') AS harness, names.model AS model, \
+                 json_group_array(DISTINCT t.model) AS raw_models",
+                crate::usage_days::day_key(offset)
+            ),
+            "1, 2, 3",
+        ),
         GroupBy::Project => ("COALESCE(th.project, th.cwd, '') AS project".to_owned(), "1"),
         GroupBy::Account => ("COALESCE(t.account, '') AS account".to_owned(), "1"),
         GroupBy::Machine => ("COALESCE(t.machine, '') AS machine".to_owned(), "1"),
@@ -506,7 +524,7 @@ fn key_columns(offset: i32, group_by: GroupBy) -> (String, &'static str) {
 /// Provider namespaces, resolved only for grouping: turns keep the harness's
 /// exact reported model, and an old `default` alias is never guessed at.
 fn model_names_cte(group_by: GroupBy) -> &'static str {
-    if group_by == GroupBy::Model {
+    if matches!(group_by, GroupBy::Model | GroupBy::DayModel) {
         "WITH RECURSIVE names(raw, model) AS (
          SELECT DISTINCT COALESCE(model, ''), COALESCE(model, '') FROM turns
          UNION ALL SELECT raw, substr(model, instr(model, '/') + 1) FROM names
@@ -518,7 +536,7 @@ fn model_names_cte(group_by: GroupBy) -> &'static str {
 
 /// The join [`model_names_cte`] needs, empty for every other grouping.
 fn model_join(group_by: GroupBy) -> &'static str {
-    if group_by == GroupBy::Model {
+    if matches!(group_by, GroupBy::Model | GroupBy::DayModel) {
         " JOIN names ON names.raw = COALESCE(t.model, '') AND instr(names.model, '/') = 0"
     } else {
         ""
