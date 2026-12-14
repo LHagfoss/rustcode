@@ -88,26 +88,11 @@ export function ComposerPrimaryActions({
   }
   if (action === "queue") {
     return (
-      <>
-        <Tooltip {...tooltipBelowCard} label={stopBlocked ?? "Stop turn"}>
-          <button
-            type="button"
-            aria-label="Stop turn"
-            disabled={!!stopBlocked}
-            onClick={onStop}
-            className={cx(round, "bg-danger/14 text-danger hover:bg-danger/22 disabled:opacity-60")}
-          >
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
-              <rect x="2" y="2" width="8" height="8" rx="1.5" />
-            </svg>
-          </button>
-        </Tooltip>
-        <Tooltip {...tooltipBelowCard} label="Queue for when this turn ends (⏎)">
-          <button type="button" aria-label="Queue message" onClick={onSend} className={sendCircle}>
-            <ListEnd size={16} />
-          </button>
-        </Tooltip>
-      </>
+      <Tooltip {...tooltipBelowCard} label="Queue for when this turn ends (⏎)">
+        <button type="button" aria-label="Queue message" onClick={onSend} className={sendCircle}>
+          <ListEnd size={16} />
+        </button>
+      </Tooltip>
     );
   }
   if (action === "save") {
