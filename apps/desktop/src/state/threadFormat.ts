@@ -3,7 +3,7 @@
 // state/thread.ts, which re-exports them.
 
 import type { Json } from "../acp/jsonrpc";
-import type { FileDiff } from "../acp/types";
+import type { FileDiff, SessionSummary } from "../acp/types";
 import { clip } from "../lib/clip";
 import { unwrapShell } from "../lib/command";
 import { splitImageMarkers } from "./compose";
@@ -112,6 +112,14 @@ export const SETTLE_AFTER_MS = 3 * 86_400_000;
  */
 export function idleSettled(at: number | undefined, now = Date.now(), afterMs = SETTLE_AFTER_MS): boolean {
   return afterMs > 0 && at !== undefined && now - at >= afterMs;
+}
+
+export function sidebarIdle(seen: Readonly<Record<string, number>>, selectedId: string | null) {
+  return ({ id, updatedAt }: Pick<SessionSummary, "id" | "updatedAt">, now: number, afterMs: number) => {
+    if (id === selectedId) return false;
+    const viewed = seen[id];
+    return idleSettled(viewed ? Math.max(viewed, updatedAt ?? 0) : updatedAt, now, afterMs);
+  };
 }
 
 /** A running turn's clock: `0:42`, `12:03`, `1:02:03`. */

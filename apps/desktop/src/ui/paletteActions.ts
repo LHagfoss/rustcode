@@ -49,10 +49,11 @@ import {
   snoozeThread,
   startNewThread,
   statusOf,
+  threadSeenAt,
   toggleSidebar,
   useApp,
 } from "../state/store";
-import { idleSettled } from "../state/thread";
+import { sidebarIdle } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
 import { isShownHere, readVisibility, showThreadsHere } from "../state/threadVisibility";
 import {
@@ -366,9 +367,10 @@ export function threadHaystack(s: SessionSummary, pull = pullOfThread(s)): strin
 /** Whether any thread is settled: marked so, or untouched long enough to count as settled. */
 function hasSettled(s: ReturnType<typeof useApp.getState>, now: number): boolean {
   const settleMs = settleAfterMs(settleAfterDays(readPref(PREF.settleAfterDays, SETTLE_AFTER_DEFAULT_DAYS)));
+  const isIdle = sidebarIdle(threadSeenAt(), s.selectedId);
   return s.sessions.some((x) => {
     const status = statusOf(s, x.id);
-    return status === "done" || (status !== "review" && idleSettled(x.updatedAt, now, settleMs));
+    return status === "done" || (status !== "review" && isIdle(x, now, settleMs));
   });
 }
 

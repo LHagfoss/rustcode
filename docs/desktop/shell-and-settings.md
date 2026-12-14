@@ -441,7 +441,9 @@ Part of [docs/desktop.md](../desktop.md).
   at the top off (⌘K) the list is what it was: Pinned and Threads lead, and
   Working folds into the shelf at the foot beside Snoozed and Settled.
   Settled holds the threads marked Settled and threads untouched for three
-  days unless they wait for review (`idleSettled`), folded by default, 10 at
+  days unless they wait for review. Viewing a thread on this computer restarts
+  its idle timer without changing its message time or an explicit settlement.
+  The shelf is folded by default, showing 10 at
   first then *Show 25 more*; a folded shelf still draws the open thread's row. A thread that works, waits or needs you stays in
   the list and says so in its row, unless it is Snoozed: a sleeping thread
   keeps its place in the Snoozed shelf while its turn runs, while it waits on an
