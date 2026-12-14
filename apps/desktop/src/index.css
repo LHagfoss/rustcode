@@ -278,7 +278,7 @@
   --rc-composer-radius: var(--rc-radius-2xl);
   /* Rounded shells subtract the frame inset so both arcs share a center (docs/design.md › Radius).
      Linux keeps the theme step. */
-  --rc-pane-inset: 4px;
+  --rc-pane-inset: 8px;
   --rc-pane-corner: var(--rc-radius-xl);
 }
 
@@ -2071,7 +2071,7 @@
   --rc-pane-corner: calc(16px - var(--rc-pane-inset));
 }
 :root[data-platform="windows"] {
-  --rc-pane-corner: calc(8px - var(--rc-pane-inset));
+  --rc-pane-corner: max(4px, calc(8px - var(--rc-pane-inset)));
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-rounded: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;

@@ -17,7 +17,7 @@ import {
   Zap,
 } from "./icons";
 import { NEW_THREAD_PROMPT_COUNT, pickStarterPrompts, type StarterPromptIcon } from "./newThreadPrompts";
-import { cx } from "./primitives";
+import { cx, Pill } from "./primitives";
 
 const PROMPT_ICONS: Record<StarterPromptIcon, LucideIcon> = {
   chart: ChartColumn,
@@ -61,28 +61,32 @@ export function NewThreadSuggestions({ project, banner }: { project: string | nu
   return (
     <section
       aria-label="Prompt suggestions"
-      className={cx("flex flex-col gap-0.5 pt-2", banner && "rc-heading-over-image")}
+      className={cx(
+        "flex flex-wrap items-center justify-center gap-2 pt-3",
+        banner && "rc-heading-over-image",
+      )}
     >
       {prompts.map((item) => {
         const Icon = PROMPT_ICONS[item.icon];
         return (
-          <button
+          <Pill
             key={item.id}
-            type="button"
+            size="lg"
+            quiet
             onClick={() => applyStarterPrompt(item.prompt)}
             className={cx(
-              "group flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-callout",
+              "group max-w-full gap-2 px-3 text-left font-normal",
               banner
-                ? "rc-text-over-image-small text-fg hover:bg-fill"
-                : "text-fg-muted hover:bg-fill hover:text-fg",
+                ? "rc-text-over-image-small bg-surface/75 text-fg enabled:hover:bg-surface/90"
+                : "bg-fill-subtle",
             )}
           >
             <Icon
-              size={16}
-              className={cx("shrink-0", banner ? "text-fg" : "text-fg-muted group-hover:text-fg")}
+              size={14}
+              className={cx("shrink-0", banner ? "text-fg" : "text-fg-faint group-hover:text-fg")}
             />
             <span className="truncate">{item.label}</span>
-          </button>
+          </Pill>
         );
       })}
     </section>

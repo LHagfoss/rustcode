@@ -280,25 +280,21 @@ export interface ModelGroup {
 }
 
 /**
- * What the effort pill reads: the level the model runs at, else the login the thread runs on, else
- * Fast mode, else nothing, and then there is no pill. A harness that sets its own effort names no
- * level.
+ * What the effort pill reads: the level the model runs at, else Fast mode, else nothing, and then
+ * there is no pill. A harness that sets its own effort names no level.
  */
 export function traitsLabel({
   levels,
   effort,
   effortReason,
-  accounts,
   fast,
 }: {
   levels: string[];
   effort?: string | null;
   effortReason?: string;
-  accounts: AccountChip[];
   fast: boolean;
 }): string | null {
   if (!effortReason && levels.length > 0 && effort) return effortLabel(effort);
-  if (accounts.length) return accounts.find((chip) => chip.selected)?.name ?? "Account";
   return fast ? "Fast mode" : null;
 }
 
@@ -714,7 +710,6 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
     levels: efforts,
     effort: shownEffort,
     effortReason,
-    accounts: accountRows,
     fast: fastAvailable,
   });
 
@@ -728,9 +723,8 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
   }
 
   const cardMax = modelReason ? `calc(${CARD_MAX} - ${NOTE_PX}px)` : CARD_MAX;
-  const hasTraits =
-    (!effortReason && efforts.length > 0) || Boolean(effortReason) || fastAvailable || allAccounts.length > 0;
-  const effortTriggerLabel = traits ?? (effortReason ? "Effort" : (allAccounts[0]?.name ?? null));
+  const hasTraits = (!effortReason && efforts.length > 0) || Boolean(effortReason) || fastAvailable;
+  const effortTriggerLabel = traits ?? (effortReason ? "Effort" : null);
   const iconId = harness?.id ?? "rustcode";
   return (
     <MotionRoot>
@@ -845,12 +839,9 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
                   effortIsRequested={(isNew ? effective.harness : thread?.harness?.id) === "pi"}
                   fast={fastAvailable}
                   fastOn={fastOn}
-                  accounts={allAccounts}
-                  accountsDisabled={accountBlocked || (!!harness && !!unavailableReason(harness))}
                   onEffort={pickEffort}
                   onPreviewEffort={setPreviewEffort}
                   onFast={setFast}
-                  onPickAccount={pickAccount}
                 />
               </Suspense>
             )}

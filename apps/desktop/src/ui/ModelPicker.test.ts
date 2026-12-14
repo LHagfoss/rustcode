@@ -186,35 +186,36 @@ describe("a model picked in a thread", () => {
 });
 
 describe("the effort pill", () => {
-  const chip = (name: string, selected: boolean) => ({ id: name, name, selected });
-
   test("names the level the model runs at", () => {
-    expect(traitsLabel({ levels: ["low", "high"], effort: "high", accounts: [], fast: false })).toBe("High");
+    expect(traitsLabel({ levels: ["low", "high"], effort: "high", fast: false })).toBe("High");
   });
 
-  test("a harness that sets its own effort names the login instead", () => {
-    const accounts = [chip("Paral", false), chip("Work", true)];
+  test("a harness that sets its own effort does not name a level", () => {
     expect(
       traitsLabel({
         levels: ["low", "high"],
         effort: "high",
         effortReason: "Codex sets it",
-        accounts,
         fast: false,
       }),
-    ).toBe("Work");
+    ).toBeNull();
+    expect(
+      traitsLabel({
+        levels: ["low", "high"],
+        effort: "high",
+        effortReason: "Codex sets it",
+        fast: true,
+      }),
+    ).toBe("Fast mode");
   });
 
-  test("a model with no levels keeps the pill for its logins or Fast mode", () => {
-    expect(
-      traitsLabel({ levels: [], effort: null, accounts: [chip("A", false), chip("B", false)], fast: false }),
-    ).toBe("Account");
-    expect(traitsLabel({ levels: [], effort: null, accounts: [], fast: true })).toBe("Fast mode");
+  test("a model with no levels keeps the pill for Fast mode", () => {
+    expect(traitsLabel({ levels: [], effort: null, fast: true })).toBe("Fast mode");
   });
 
   test("with nothing to choose there is no pill", () => {
-    expect(traitsLabel({ levels: [], effort: null, accounts: [], fast: false })).toBeNull();
-    expect(traitsLabel({ levels: ["low"], effort: null, accounts: [], fast: false })).toBeNull();
+    expect(traitsLabel({ levels: [], effort: null, fast: false })).toBeNull();
+    expect(traitsLabel({ levels: ["low"], effort: null, fast: false })).toBeNull();
   });
 });
 

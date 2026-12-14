@@ -508,7 +508,7 @@ describe("design system", () => {
     expect(tint).toContain("var(--rc-bg) var(--rc-window-tint)");
     expect(tint).toContain("--rc-glass-alpha: calc(var(--rc-window-tint) * 0.72)");
     expect(block(".rc-panel-card {")).toContain("var(--rc-main-bg, var(--rc-bg))");
-    expect(css).toContain("--rc-pane-inset: 4px;");
+    expect(css).toContain("--rc-pane-inset: 8px;");
     expect(block(".rc-main-panel {")).toContain(
       "margin: var(--rc-pane-inset) var(--rc-pane-inset) var(--rc-pane-inset) 0;",
     );
@@ -518,7 +518,7 @@ describe("design system", () => {
       "--rc-pane-corner: calc(16px - var(--rc-pane-inset));",
     );
     expect(block(':root[data-platform="windows"] {')).toContain(
-      "--rc-pane-corner: calc(8px - var(--rc-pane-inset));",
+      "--rc-pane-corner: max(4px, calc(8px - var(--rc-pane-inset)));",
     );
     expect(css).toContain("var(--rc-surface) var(--rc-window-tint)");
     expect(block(`${material} body {`)).toContain("background: transparent;");

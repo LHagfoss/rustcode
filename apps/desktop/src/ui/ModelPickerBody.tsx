@@ -256,7 +256,7 @@ function AccountRows({
             <div
               key={chip.id ?? chip.name}
               data-menu-static
-              className="flex min-h-7 items-center gap-2 rounded-xs px-2 py-1 text-body"
+              className="flex min-h-7 items-center gap-2 rounded-menu-item px-2 py-1 text-body"
             >
               {row}
             </div>
@@ -271,7 +271,6 @@ function AccountRows({
             onSelect={() => {
               if (chip.id !== undefined) onPickAccount(chip.id);
             }}
-            style={{ borderRadius: "var(--radius-xs)" }}
             className={cx(
               "disabled:cursor-default",
               !pressable && !chip.selected && "opacity-40",
@@ -295,12 +294,9 @@ export function EffortPickerBody({
   effortIsRequested,
   fast,
   fastOn,
-  accounts,
-  accountsDisabled,
   onEffort,
   onPreviewEffort,
   onFast,
-  onPickAccount,
 }: {
   model: string;
   levels: string[];
@@ -309,19 +305,16 @@ export function EffortPickerBody({
   effortIsRequested: boolean;
   fast: boolean;
   fastOn: boolean;
-  accounts: AccountChip[];
-  accountsDisabled: boolean;
   onEffort: (effort: string) => void;
   onPreviewEffort?: (effort: string | null) => void;
   onFast: (on: boolean) => void;
-  onPickAccount: (id: string | null) => void;
 }) {
   const showLevels = !effortReason && levels.length > 0;
-  const empty = !showLevels && !effortReason && !fast && accounts.length === 0;
+  const empty = !showLevels && !effortReason && !fast;
   return (
     <div
       role="group"
-      aria-label={`Effort and account for ${model}`}
+      aria-label={`Effort for ${model}`}
       data-traits=""
       onKeyDown={(event) => {
         if (event.altKey || event.ctrlKey || event.metaKey) return;
@@ -329,7 +322,7 @@ export function EffortPickerBody({
         menuKeys(event);
       }}
       style={{ width: showLevels ? "min(244px, calc(100vw - 32px))" : undefined, minWidth: 184 }}
-      className="scroll-stable min-h-0 flex-1 overscroll-contain p-1.5"
+      className="scroll-stable min-h-0 flex-1 overscroll-contain p-2"
     >
       {effortReason && (
         <>
@@ -360,16 +353,6 @@ export function EffortPickerBody({
             <span className="min-w-0 flex-1 truncate">Fast mode</span>
             <Switch checked={fastOn} onChange={onFast} label="Fast mode" />
           </div>
-        </>
-      )}
-      {accounts.length > 0 && (
-        <>
-          {(showLevels || effortReason || fast) && <div className={menuSeparator} />}
-          <AccountRows
-            accounts={accounts}
-            accountsDisabled={accountsDisabled}
-            onPickAccount={onPickAccount}
-          />
         </>
       )}
       {empty && (
@@ -500,7 +483,7 @@ function ModelPanel({
         }
       }}
     >
-      <div className="flex items-center gap-1 p-1.5 pb-1">
+      <div className="flex items-center gap-1 px-2 pt-2 pb-1">
         <MenuSearchField
           value={filter}
           onChange={setFilter}
@@ -531,7 +514,10 @@ function ModelPanel({
         id="model-list"
         role="listbox"
         aria-label="Models"
-        className="scroll-stable min-h-0 min-w-0 flex-1 overscroll-contain p-1"
+        className={cx(
+          "scroll-stable min-h-0 min-w-0 flex-1 overscroll-contain px-2 py-1",
+          !(accounts.length > 1 && onPickAccount) && !onAddHarness && "pb-2",
+        )}
       >
         {rows.map((item, i) => {
           const name = modelDisplayName(item.model);
@@ -566,7 +552,7 @@ function ModelPanel({
                   choose(item.group, item.model.value);
                 }}
                 className={cx(
-                  "flex min-h-7 cursor-pointer items-center gap-2 rounded-xs px-2 py-1",
+                  "flex min-h-7 cursor-pointer items-center gap-2 rounded-menu-item px-2 py-1",
                   i === active && "bg-fill",
                   item.group.blocked && "opacity-45",
                 )}
@@ -628,7 +614,7 @@ function ModelPanel({
           ))}
       </div>
       {accounts.length > 1 && onPickAccount && (
-        <div className="rule-t [--rc-rule-inset:0.5rem] shrink-0 p-1">
+        <div className={cx("rule-t [--rc-rule-inset:0.5rem] shrink-0 px-2 py-1.5", !onAddHarness && "pb-2")}>
           <AccountRows
             accounts={accounts}
             accountsDisabled={accountsDisabled}
@@ -637,11 +623,11 @@ function ModelPanel({
         </div>
       )}
       {onAddHarness && (
-        <div className="rule-t [--rc-rule-inset:0.5rem] shrink-0 p-1">
+        <div className="rule-t [--rc-rule-inset:0.5rem] shrink-0 px-2 pt-1.5 pb-2">
           <button
             type="button"
             onClick={onAddHarness}
-            className="flex min-h-7 w-full items-center gap-2 rounded-xs px-2 py-1 text-left text-callout text-fg-muted hover:bg-fill hover:text-fg focus-visible:bg-fill focus-visible:text-fg"
+            className="flex min-h-7 w-full items-center gap-2 rounded-menu-item px-2 py-1 text-left text-callout text-fg-muted hover:bg-fill hover:text-fg focus-visible:bg-fill focus-visible:text-fg"
           >
             <Plus size={13} className="shrink-0" />
             <span>Add harness</span>
