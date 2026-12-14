@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Method } from "../acp/types";
 import { request } from "../state/store";
+import { RefreshCw } from "./icons";
+import { Spinner } from "./primitives";
 import { Action } from "./settingsKit";
 
 interface Offer {
@@ -76,17 +78,32 @@ export function UsageReset({
   if (!offer && !message && phase !== "busy") return null;
   const kind = offer && ["weekly", "session", "full", "Fable"].includes(offer.kind) ? `${offer.kind} ` : "";
   return (
-    <div className="flex flex-wrap items-center gap-2 px-1 text-callout text-fg-muted" aria-live="polite">
-      {message && <span>{message}</span>}
-      {phase === "busy"
-        ? "Applying reset…"
-        : offer &&
-          (phase === "confirm" ? (
+    <div
+      className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-fill-subtle px-3 py-2 text-callout"
+      aria-live="polite"
+    >
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        {phase === "busy" ? <Spinner size={14} /> : <RefreshCw size={14} className="shrink-0 text-accent" />}
+        <div className="flex min-w-0 flex-col">
+          {phase === "busy" ? (
+            <span className="text-fg-muted">Applying reset…</span>
+          ) : offer && phase === "confirm" ? (
+            <span className="text-fg">
+              Use one {kind}reset for {name} on this computer? This can’t be undone.
+            </span>
+          ) : offer ? (
+            <span className="font-medium text-fg">
+              {offer.count} {offer.count === 1 ? "reset" : "resets"} available
+            </span>
+          ) : null}
+          {message && <span className="text-caption text-fg-muted">{message}</span>}
+        </div>
+      </div>
+      {phase !== "busy" && offer && (
+        <div className="flex shrink-0 items-center gap-1.5">
+          {phase === "confirm" ? (
             <>
-              <span>
-                Use one {kind}reset for {name} on this computer? This can’t be undone.
-              </span>
-              <Action size="sm" onClick={() => setPhase("idle")}>
+              <Action size="sm" quiet onClick={() => setPhase("idle")}>
                 Cancel
               </Action>
               <Action size="sm" prominent onClick={consume}>
@@ -94,21 +111,18 @@ export function UsageReset({
               </Action>
             </>
           ) : (
-            <>
-              <span>
-                {offer.count} {offer.count === 1 ? "reset" : "resets"} available
-              </span>
-              <Action
-                size="sm"
-                onClick={() => {
-                  setMessage("");
-                  setPhase("confirm");
-                }}
-              >
-                Use reset
-              </Action>
-            </>
-          ))}
+            <Action
+              size="sm"
+              onClick={() => {
+                setMessage("");
+                setPhase("confirm");
+              }}
+            >
+              Use reset
+            </Action>
+          )}
+        </div>
+      )}
     </div>
   );
 }
