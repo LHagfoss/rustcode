@@ -465,8 +465,9 @@ export function Property({
     "flex min-h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-callout text-fg";
   const body =
     onClick || wrap ? (
-      <button type="button" onClick={onClick} className={cx(value, "hover:bg-fill-subtle")}>
+      <button type="button" onClick={onClick} className={cx(value, "hover:bg-fill")}>
         {children}
+        <ChevronDown size={12} className="shrink-0 text-fg-faint" />
       </button>
     ) : (
       <div className={value}>{children}</div>
@@ -509,7 +510,7 @@ export function Section({
   const folded = !onBack && foldedIn;
   return (
     <section className={cx("px-2 pt-1", grow && !folded && "flex min-h-40 flex-1 flex-col")}>
-      <div className="mb-1 flex min-h-7 items-center gap-1 pr-1">
+      <div className="mb-1 flex min-h-7 items-center gap-1 px-1">
         {onBack ? (
           <Tooltip label="Back to Thread info">
             <button
