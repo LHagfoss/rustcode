@@ -124,6 +124,14 @@ failure to a particular click. Missing or unsupported statuses, network errors
 without HTTP responses and evicted entries are absent. An empty sample is
 inconclusive. The counts include no request URLs, headers or bodies.
 
+Use `{"wait_for":"Saved","console":true}` to diagnose a stalled update.
+`untrusted_page_content.wait_console_counts` counts new main-frame console
+warnings, errors (including failed assertions) and runtime exceptions during
+the wait. It is null if the main context is unavailable. The engine discards
+replayed messages and returns no log text or arguments. Events before the
+read, including errors raised synchronously by a click, are outside the sample.
+An immediate match can leave almost no time to observe errors.
+
 After an asynchronous update, call `browser_read` with `{"wait_for":"Saved"}`
 to wait up to ten seconds for a case-sensitive substring of the rendered body
 text. The result includes `matched` and fresh element refs even on timeout.
