@@ -143,4 +143,12 @@ describe("settings search landings", () => {
     });
     expect(settingTarget("general", "Default project folder")).toEqual({ title: "Default project folder" });
   });
+
+  test("renders the centered Settings hero header card", async () => {
+    const html = await pageHtml("general");
+    expect(html).toContain("rc-settings-page-title mb-8");
+    expect(html).toContain("flex-col items-center gap-1.5 rounded-xl bg-surface p-6");
+    expect(html).toContain("size-12 items-center justify-center rounded-xl bg-surface-2");
+    expect(html).toContain("text-center text-balance");
+  });
 });
