@@ -625,7 +625,7 @@ function ModelPanel({
                     onClick={onAddHarness}
                     className="rounded-full px-2 py-1 text-callout text-fg-muted hover:bg-fill hover:text-fg focus-visible:bg-fill"
                   >
-                    Add harness
+                    Manage harnesses
                   </button>
                 )}
               </div>
@@ -644,7 +644,7 @@ function ModelPanel({
             className="flex min-h-7 w-full items-center gap-2 rounded-menu-item px-2 py-1 text-left text-callout text-fg-muted hover:bg-fill hover:text-fg focus-visible:bg-fill focus-visible:text-fg"
           >
             <Plus size={13} className="shrink-0" />
-            <span>Add harness</span>
+            <span>Manage harnesses</span>
           </button>
         </div>
       )}

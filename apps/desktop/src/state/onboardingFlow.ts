@@ -1,10 +1,6 @@
 import type { Harness, HarnessSnapshot } from "../acp/types";
-import { accountState, orderHarnesses, preferredDefault, usableHarnesses } from "./harness";
+import { accountState, orderHarnesses, type preferredDefault, usableHarnesses } from "./harness";
 import type { CheckResult } from "./harnessCheck";
-
-/** The setup's pages, in order. A run from Settings starts at `harnesses`. */
-export const ONBOARDING_STEPS = ["welcome", "harnesses", "defaults", "done"] as const;
-export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
 
 /** A failed check whose words say the harness wants a login, which the card offers instead of an error. */
 const SIGN_IN_ERROR = /sign(?:ed)?[ -]?in|log(?:ged)?[ -]?in|not authenticated|unauthori[sz]ed/i;
@@ -78,6 +74,8 @@ export function continueBlocker(
   if (usableNow(snapshot, resultOf).length) return null;
   if (groups.ready.length) return "Turn on a harness to continue.";
   const [pending] = groups.pending;
+  if (pending && harnessStage(pending, resultOf(pending)) === "attention")
+    return `Check ${pending.name} again or choose another harness.`;
   if (pending) return `Sign in to ${pending.name} to continue.`;
   return "Install a harness to continue.";
 }
@@ -93,11 +91,6 @@ export function defaultChoices(
 /** On, signed in and not failing its last check: what a thread can start on now. */
 function usableNow(snapshot: HarnessSnapshot, resultOf: (h: Harness) => CheckResult | null): Harness[] {
   return usableHarnesses(snapshot).filter((h) => h.builtin || harnessStage(h, resultOf(h)) === "ready");
-}
-
-/** The coding agents found on this computer, for the welcome page. */
-export function foundHarnesses(snapshot: HarnessSnapshot): Harness[] {
-  return orderHarnesses(snapshot.harnesses).filter((h) => !h.builtin && h.installed);
 }
 
 const SHELL_SYNTAX = /[|;&$`<>()'"\\*?~{}[\]!#]/;
@@ -135,5 +128,8 @@ export function setupDefault(
   snapshot: HarnessSnapshot,
   resultOf: (h: Harness) => CheckResult | null,
 ): ReturnType<typeof preferredDefault> {
-  return preferredDefault({ ...snapshot, harnesses: usableNow(snapshot, resultOf) });
+  const choices = defaultChoices(snapshot, resultOf);
+  const known = choices.find((h) => verifiedReady(h, resultOf(h)));
+  const pick = known ?? choices[0];
+  return { harness: pick?.id ?? "", model: null, effort: null };
 }
