@@ -1305,13 +1305,10 @@ fn project_messages(
             thought_tokens: message.thought_tokens,
             thought_tokens_estimated: message.thought_tokens.map(|_| true),
             completed_at: message.completed_at.clone(),
-            turn: message.turn.as_ref().map(|turn| RemoteTurnTiming {
-                turn_id: turn.turn_id.clone(),
-                started_at: turn.started_at.clone(),
-                ended_at: turn.ended_at.clone(),
-                elapsed_work_ms: turn.elapsed_work_ms,
-                outcome: None,
-            }),
+            turn: message
+                .turn
+                .as_ref()
+                .map(super::projection::project_turn_timing),
             origin: super::projection::project_origin(message),
         })
         .collect()
