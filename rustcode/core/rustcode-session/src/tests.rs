@@ -1223,3 +1223,84 @@ fn checked_restore_reads_one_transcript_without_listing_and_rejects_bad_data() {
         std::io::ErrorKind::InvalidData
     );
 }
+
+#[test]
+fn load_session_at_reads_transcript_once_without_directory_scans() {
+    use crate::history_io::read_metrics;
+    let root = tempfile::tempdir().unwrap();
+    let store = SessionStore::new(root.path());
+    let id = "single-read-session";
+    let path = store.ensure_session(id).join("history.json");
+    let history = [
+        message("user", "find the latency hotspot"),
+        message("assistant", "listed_threads was reading every transcript"),
+    ];
+    std::fs::write(&path, serde_json::to_vec(&history).unwrap()).unwrap();
+    store.save_session_title(id, "Latency hotspot");
+
+    read_metrics::reset();
+    let meta_before = store.session_meta_by_id(id).unwrap();
+    let history_before = store.load_session_file(&meta_before.path);
+    let before_profile = read_metrics::snapshot();
+    assert_eq!(before_profile.transcript_reads, 2);
+    assert!(before_profile.directory_scans > 0);
+
+    read_metrics::reset();
+    let (meta_after, history_after) = store.load_session_at(&path).unwrap();
+    let after_profile = read_metrics::snapshot();
+    assert_eq!(
+        (
+            after_profile.transcript_reads,
+            after_profile.directory_scans
+        ),
+        (1, 0)
+    );
+    assert_eq!(meta_after.title, meta_before.title);
+    assert_eq!(meta_after.when, meta_before.when);
+    assert_eq!(meta_after.message_count, meta_before.message_count);
+    assert_eq!(meta_after.path, meta_before.path);
+    assert_eq!(meta_after.workspace_cwd, meta_before.workspace_cwd);
+    assert_eq!(history_after.len(), history_before.len());
+    assert_eq!(history_after[0].content, history_before[0].content);
+    assert_eq!(history_after[1].content, history_before[1].content);
+
+    let incomplete_id = "incomplete-session";
+    let incomplete_path = store.ensure_session(incomplete_id).join("history.json");
+    std::fs::write(
+        &incomplete_path,
+        serde_json::to_vec(&[message("user", "only user")]).unwrap(),
+    )
+    .unwrap();
+    assert!(store.load_session_at(&incomplete_path).is_none());
+}
+
+#[test]
+fn session_history_paths_lists_sessions_without_reading_transcripts() {
+    use crate::history_io::read_metrics;
+    let root = tempfile::tempdir().unwrap();
+    let store = SessionStore::new(root.path());
+    for index in 0..16 {
+        let id = format!("index-session-{index:02}");
+        let path = store.ensure_session(&id).join("history.json");
+        let history = [
+            message("user", &format!("question {index}")),
+            message("assistant", &format!("answer {index}")),
+        ];
+        std::fs::write(&path, serde_json::to_vec(&history).unwrap()).unwrap();
+    }
+
+    read_metrics::reset();
+    let listed_before = store.list_sessions();
+    let before = read_metrics::snapshot();
+    assert_eq!(listed_before.len(), 16);
+    assert_eq!(before.transcript_reads, 16);
+    assert!(before.transcript_bytes > 0);
+
+    read_metrics::reset();
+    let listed_after = store.session_history_paths();
+    let after = read_metrics::snapshot();
+    assert_eq!(listed_after.len(), 16);
+    assert_eq!(after.transcript_reads, 0);
+    assert_eq!(after.file_reads, 0);
+    assert_eq!(after.file_bytes, 0);
+}
