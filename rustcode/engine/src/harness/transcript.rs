@@ -416,6 +416,7 @@ impl Transcript {
 
     /// The turn ended: record its text, and a call that never finished as
     /// failed, so a replay shows no card still running.
+    #[cfg(test)]
     pub(crate) fn end_reply(&mut self) {
         self.finish_reply(None);
     }
