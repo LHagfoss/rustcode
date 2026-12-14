@@ -11,7 +11,13 @@
 import { Popover } from "radix-ui";
 import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { count } from "../lib/plural";
-import { type DayPoint, sparklinePath, sparklineSeries, type Trend } from "../state/period";
+import {
+  type DailyModelBreakdown,
+  type DayPoint,
+  sparklinePath,
+  sparklineSeries,
+  type Trend,
+} from "../state/period";
 import { ArrowUp, ChevronDown } from "./icons";
 import { ArrowDown } from "./iconsExtra";
 import { cardSurface, cx, Tooltip } from "./primitives";
@@ -250,20 +256,51 @@ export function DailyChart({
   metric,
   onMetric,
   format,
+  breakdown,
 }: {
   points: DayPoint[];
   metric: DailyMetric;
   onMetric: (metric: DailyMetric) => void;
   /** A measure's exact text ("1,204", "12.4k", "$1.20"). */
   format: (value: number | undefined) => string;
+  /** Optional per-day model breakdown for stacked bars and legend. */
+  breakdown?: DailyModelBreakdown;
 }) {
   const plot = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<{ index: number; x: number } | null>(null);
-  const value = (point: DayPoint): number | undefined =>
-    metric === "turns" ? point.turns : metric === "tokens" ? point.tokens : point.cost;
-  const values = points.map(value);
+  const [hiddenModels, setHiddenModels] = useState<ReadonlySet<string>>(() => new Set());
+  const [hoveredModel, setHoveredModel] = useState<string | null>(null);
+
+  const models = breakdown?.models ?? [];
+  const hasModels = models.length > 0;
+  const visibleModels = models.filter((model) => !hiddenModels.has(model.key));
+  const modelRank = new Map(models.map((model, index) => [model.key, index]));
+  const totalOfVisible = visibleModels.reduce((sum, model) => sum + model.total, 0);
+
+  const dayValue = (point: DayPoint): number | undefined => {
+    if (hasModels && hiddenModels.size > 0) {
+      const map = breakdown?.byDay.get(point.day);
+      if (!map) return 0;
+      let sum = 0;
+      for (const model of visibleModels) sum += map.get(model.key) ?? 0;
+      return sum;
+    }
+    return metric === "turns" ? point.turns : metric === "tokens" ? point.tokens : point.cost;
+  };
+  const values = points.map(dayValue);
   const peak = Math.max(0, ...values.map((one) => one ?? 0));
   const shown = active ? points[active.index] : undefined;
+  const shownSegments = (() => {
+    if (!shown || !hasModels) return [];
+    const map = breakdown?.byDay.get(shown.day);
+    if (!map) return [];
+    return visibleModels
+      .flatMap((model) => {
+        const amount = map.get(model.key) ?? 0;
+        return amount > 0 ? [{ model, amount, rank: modelRank.get(model.key) ?? 0 }] : [];
+      })
+      .sort((a, b) => b.amount - a.amount);
+  })();
 
   const tip = useRef<HTMLDivElement>(null);
   const [tipWidth, setTipWidth] = useState(96);
@@ -307,6 +344,14 @@ export function DailyChart({
     pick(next);
   };
 
+  const toggleModel = (key: string) =>
+    setHiddenModels((was) => {
+      const next = new Set(was);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+
   return (
     <div className="flex flex-col gap-3 px-4 py-4">
       <div className="flex min-h-8 flex-wrap items-center gap-2">
@@ -314,7 +359,7 @@ export function DailyChart({
           {shown ? (
             <span className="tabular">
               <span className="font-medium text-fg">{shortDay(shown.day)}</span> ·{" "}
-              {metric === "cost" ? "cost" : metric === "tokens" ? "fresh input and output" : "turns"}{" "}
+              {metric === "cost" ? "cost" : metric === "tokens" ? "tokens" : "turns"}{" "}
               {values[active!.index] === undefined ? "unknown" : format(values[active!.index])}
             </span>
           ) : (
@@ -358,22 +403,54 @@ export function DailyChart({
         {points.map((point, index) => {
           const one = values[index];
           const height = peak > 0 && one !== undefined ? Math.max(one > 0 ? 2 : 0, (one / peak) * 100) : 0;
+          const dayModels = hasModels ? breakdown?.byDay.get(point.day) : undefined;
+          const parts =
+            height > 0 && dayModels
+              ? visibleModels.flatMap((model) => {
+                  const amount = dayModels.get(model.key) ?? 0;
+                  return amount > 0 ? [{ key: model.key, amount, rank: modelRank.get(model.key) ?? 0 }] : [];
+                })
+              : [];
+          const isLit = active?.index === index;
           return (
             <div key={point.day} className="flex h-full min-w-0 flex-1 items-end justify-center">
-              <span
-                className={cx(
-                  "block w-full rounded-xs",
-                  // A day with nothing recorded keeps a 1px foot, so the gap reads as a day.
-                  height > 0
-                    ? active?.index === index
-                      ? "bg-accent"
-                      : "bg-accent/65"
-                    : active?.index === index
-                      ? "bg-fg-muted/40"
-                      : "bg-fg-muted/15",
-                )}
-                style={{ height: height > 0 ? `${height}%` : 2 }}
-              />
+              {height > 0 && parts.length > 0 ? (
+                <div
+                  className="flex w-full flex-col-reverse gap-px overflow-hidden rounded-xs"
+                  style={{ height: `${height}%` }}
+                >
+                  {parts.map((part) => {
+                    const dimmed =
+                      (hoveredModel !== null && hoveredModel !== part.key) || (active !== null && !isLit);
+                    return (
+                      <span
+                        key={part.key}
+                        className="block min-h-[2px] w-full"
+                        style={{
+                          flexGrow: part.amount,
+                          background: shareShade(part.rank),
+                          opacity: dimmed ? 0.35 : 1,
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              ) : (
+                <span
+                  className={cx(
+                    "block w-full rounded-xs",
+                    // A day with nothing recorded keeps a 1px foot, so the gap reads as a day.
+                    height > 0
+                      ? isLit
+                        ? "bg-accent"
+                        : "bg-accent/65"
+                      : isLit
+                        ? "bg-fg-muted/40"
+                        : "bg-fg-muted/15",
+                  )}
+                  style={{ height: height > 0 ? `${height}%` : 2 }}
+                />
+              )}
             </div>
           );
         })}
@@ -383,12 +460,31 @@ export function DailyChart({
             className="pointer-events-none absolute top-0 z-20 rounded-lg bg-surface-3 px-2 py-1 whitespace-nowrap text-caption shadow-2"
             style={{ left: tipLeft }}
           >
-            <span className="font-medium text-fg tabular">{shortDay(shown.day)}</span>
-            <span className="text-fg-muted tabular">
-              {" "}
-              {values[active.index] === undefined ? "unknown" : format(values[active.index])}
-            </span>
-            <span className="block text-fg-muted">{count(shown.turns, "turn")}</span>
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="font-medium text-fg tabular">{shortDay(shown.day)}</span>
+              <span className="text-fg-muted tabular">
+                {values[active.index] === undefined ? "unknown" : format(values[active.index])}
+              </span>
+            </div>
+            {shownSegments.length > 0 ? (
+              <div className="mt-1 flex flex-col gap-0.5">
+                {shownSegments.map((segment) => (
+                  <div key={segment.model.key} className="flex items-center justify-between gap-3">
+                    <span className="flex min-w-0 items-center gap-1.5 text-fg-muted">
+                      <span
+                        aria-hidden
+                        className="size-1.5 shrink-0 rounded-full"
+                        style={{ background: shareShade(segment.rank) }}
+                      />
+                      <span className="truncate">{segment.model.label}</span>
+                    </span>
+                    <span className="text-fg tabular">{format(segment.amount)}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <span className="block text-fg-muted">{count(shown.turns, "turn")}</span>
+            )}
           </div>
         )}
       </div>
@@ -397,6 +493,45 @@ export function DailyChart({
         <span>{points.length ? shortDay(points[Math.floor((points.length - 1) / 2)]!.day) : ""}</span>
         <span>{points.length ? shortDay(points[points.length - 1]!.day) : ""}</span>
       </div>
+      {models.length > 0 && (
+        <div className="flex flex-wrap gap-x-4 gap-y-1.5 border-border border-t pt-3">
+          {models.map((model, index) => {
+            const off = hiddenModels.has(model.key);
+            return (
+              <Tooltip
+                key={model.key}
+                label={
+                  off
+                    ? `Show ${model.label} again`
+                    : `${model.label}: ${format(model.total)} (${percentLabel(model.total, totalOfVisible)}). Click to toggle`
+                }
+              >
+                <button
+                  type="button"
+                  aria-pressed={!off}
+                  onClick={() => toggleModel(model.key)}
+                  onPointerEnter={() => setHoveredModel(model.key)}
+                  onPointerLeave={() => setHoveredModel(null)}
+                  onFocus={() => setHoveredModel(model.key)}
+                  onBlur={() => setHoveredModel(null)}
+                  className={cx(
+                    "flex min-w-0 items-center gap-1.5 rounded-sm text-caption",
+                    off ? "text-fg-faint line-through" : "text-fg-muted hover:text-fg",
+                  )}
+                >
+                  <span
+                    aria-hidden
+                    className="size-2 shrink-0 rounded-xs"
+                    style={{ background: shareShade(index), opacity: off ? 0.35 : 1 }}
+                  />
+                  <span className="truncate">{model.label}</span>
+                  <span className="tabular">{format(model.total)}</span>
+                </button>
+              </Tooltip>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

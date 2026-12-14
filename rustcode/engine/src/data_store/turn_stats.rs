@@ -483,7 +483,7 @@ fn delivery_section(
     offset: i32,
     filters: &[String],
 ) -> Result<Value, String> {
-    if group_by == GroupBy::Day {
+    if matches!(group_by, GroupBy::Day | GroupBy::DayModel) {
         return Ok(json!({
             "rows": [],
             "note": "a pull request has no day of its own: group by thread, project, harness or model to read delivery",

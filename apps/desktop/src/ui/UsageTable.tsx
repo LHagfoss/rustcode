@@ -6,10 +6,11 @@
  */
 
 import { Fragment, useEffect, useMemo, useState } from "react";
+import type { UsageTotals } from "../acp/rustcode";
 import { modelTitle } from "../lib/modelNames";
 import { count } from "../lib/plural";
 import { type CostTotals, estimate } from "../state/pricing";
-import { freshInput, type HarnessTotal, type ModelTotal } from "../state/statistics";
+import { freshInput, type HarnessTotal, type ModelTotal, usedTokens } from "../state/statistics";
 import { modelKey, withHidden } from "../state/usagePrefs";
 import { costTotalsTitle, costValue, exact, tokensLabel } from "./costText";
 import { HarnessIcon } from "./HarnessIcon";
@@ -19,11 +20,28 @@ import { useGlide } from "./StatisticsCharts";
 import { Action } from "./settingsKit";
 import { behindLine, foldedLabel, foldModels, hasMore, sumModels } from "./usageRows";
 
-/** The cost table's token columns that step out when its card is narrow. */
-const NARROW_COLUMN = "@max-[36rem]/usage:hidden";
-
 /** A model as the table names it: the id without a router's `provider/` prefix, titled. */
 const modelName = (model: string): string => modelTitle(model.slice(model.lastIndexOf("/") + 1) || model);
+
+function usedOf(totals: UsageTotals): number | undefined {
+  return totals.input === undefined && totals.output === undefined ? undefined : usedTokens(totals);
+}
+
+function tokenBreakdownTip(totals: UsageTotals): string {
+  const total = usedOf(totals);
+  if (total === undefined) return "No turn in this row reported token counts";
+  const parts = [
+    exact(total) ?? "Unknown",
+    `${tokensLabel(freshInput(totals))} fresh`,
+    `${tokensLabel(totals.output)} out`,
+  ];
+  if (totals.cached !== undefined) parts.push(`${tokensLabel(totals.cached)} cached`);
+  if (totals.cacheWrite !== undefined) parts.push(`${tokensLabel(totals.cacheWrite)} cache write`);
+  if (totals.turnsWithoutTokens > 0) {
+    parts.push(`${count(totals.turnsWithoutTokens, "turn")} missing token counts`);
+  }
+  return parts.join(" · ");
+}
 
 export interface UsageTableProps {
   groups: HarnessTotal[];
@@ -66,29 +84,20 @@ export function UsageTable({ groups, names, costs, hovered, onHover, hidden, onH
     onHidden(withHidden(hidden, modelKey(harness, model), next));
 
   return (
-    <div className="@container/usage overflow-x-auto">
+    <div className="overflow-x-auto">
       <table className="w-full border-collapse text-callout">
         <thead>
           <tr className="border-border border-b text-caption text-fg-muted">
             <th scope="col" className="px-4 py-2 text-left font-normal">
               Harness / model
             </th>
-            <th scope="col" className="px-2 py-2 text-right font-normal">
+            <th scope="col" className="w-24 px-2 py-2 text-right font-normal">
               Cost
             </th>
-            <th scope="col" className="px-2 py-2 text-right font-normal">
-              Fresh input
+            <th scope="col" className="w-24 px-2 py-2 text-right font-normal">
+              Tokens
             </th>
-            <th scope="col" className="px-2 py-2 text-right font-normal">
-              Output
-            </th>
-            <th scope="col" className={`px-2 py-2 text-right font-normal ${NARROW_COLUMN}`}>
-              Cached
-            </th>
-            <th scope="col" className={`px-2 py-2 text-right font-normal ${NARROW_COLUMN}`}>
-              Cache write
-            </th>
-            <th scope="col" className="px-4 py-2 text-right font-normal">
+            <th scope="col" className="w-20 px-4 py-2 text-right font-normal">
               Turns
             </th>
           </tr>
@@ -129,28 +138,7 @@ export function UsageTable({ groups, names, costs, hovered, onHover, hidden, onH
                   <Tooltip label={costTotalsTitle(groupCost)}>
                     <td className="px-2 py-2 text-right tabular">{costValue(groupCost)}</td>
                   </Tooltip>
-                  <NumberCell
-                    count={freshInput(group.totals)}
-                    missing={group.totals.turnsWithoutInputTokens}
-                    label="fresh input"
-                  />
-                  <NumberCell
-                    count={group.totals.output}
-                    missing={group.totals.turnsWithoutOutputTokens}
-                    label="output"
-                  />
-                  <NumberCell
-                    narrow
-                    count={group.totals.cached}
-                    missing={group.totals.turnsWithoutCachedTokens}
-                    label="cached"
-                  />
-                  <NumberCell
-                    narrow
-                    count={group.totals.cacheWrite}
-                    missing={group.totals.turnsWithoutCacheWriteTokens}
-                    label="cache write"
-                  />
+                  <TokensCell totals={group.totals} />
                   <td className="px-4 py-2 text-right text-fg-muted tabular">{group.totals.turns}</td>
                 </tr>
                 {fold.shown.map((model) => (
@@ -298,28 +286,7 @@ function ModelRow({
           )}
         </td>
       </Tooltip>
-      <NumberCell
-        count={freshInput(model.totals)}
-        missing={model.totals.turnsWithoutInputTokens}
-        label="fresh input"
-      />
-      <NumberCell
-        count={model.totals.output}
-        missing={model.totals.turnsWithoutOutputTokens}
-        label="output"
-      />
-      <NumberCell
-        narrow
-        count={model.totals.cached}
-        missing={model.totals.turnsWithoutCachedTokens}
-        label="cached"
-      />
-      <NumberCell
-        narrow
-        count={model.totals.cacheWrite}
-        missing={model.totals.turnsWithoutCacheWriteTokens}
-        label="cache write"
-      />
+      <TokensCell totals={model.totals} />
       <td className="px-4 py-2 text-right text-fg-muted tabular">{model.totals.turns}</td>
     </tr>
   );
@@ -354,10 +321,7 @@ function FoldedRow({
           </Tooltip>
         </button>
       </td>
-      <td className="px-2 py-1.5 text-right tabular">{tokensLabel(freshInput(totals))}</td>
-      <td className="px-2 py-1.5 text-right tabular">{tokensLabel(totals.output)}</td>
-      <td className={`px-2 py-1.5 text-right tabular ${NARROW_COLUMN}`}>{tokensLabel(totals.cached)}</td>
-      <td className={`px-2 py-1.5 text-right tabular ${NARROW_COLUMN}`}>{tokensLabel(totals.cacheWrite)}</td>
+      <td className="px-2 py-1.5 text-right tabular">{tokensLabel(usedOf(totals))}</td>
       <td className="px-4 py-1.5 text-right tabular">{totals.turns}</td>
     </tr>
   );
@@ -367,7 +331,7 @@ function FoldedRow({
 function MoreRow({ label, onToggle }: { label: string; onToggle: () => void }) {
   return (
     <tr className="border-border border-b last:border-b-0 text-caption text-fg-muted">
-      <td colSpan={7} className="px-4 py-1.5 pl-9">
+      <td colSpan={4} className="px-4 py-1.5 pl-9">
         <button
           type="button"
           onClick={onToggle}
@@ -381,35 +345,20 @@ function MoreRow({ label, onToggle }: { label: string; onToggle: () => void }) {
   );
 }
 
-function NumberCell({
-  count,
-  missing,
-  label,
-  narrow,
-}: {
-  count: number | undefined;
-  missing: number;
-  label: string;
-  /** Steps out when the table's card is narrow (cached and cache write). */
-  narrow?: boolean;
-}) {
-  const partial = count !== undefined && missing > 0;
+function TokensCell({ totals }: { totals: UsageTotals }) {
+  const total = usedOf(totals);
+  const partial = total !== undefined && totals.turnsWithoutTokens > 0;
   return (
-    <Tooltip label={countTitle(count, missing, label)}>
-      <td
-        className={narrow ? `px-2 py-2 text-right tabular ${NARROW_COLUMN}` : "px-2 py-2 text-right tabular"}
-      >
-        {tokensLabel(count)}
-        {partial && <MissingMark label={`${missing} turns reported no ${label} tokens`} />}
+    <Tooltip label={tokenBreakdownTip(totals)}>
+      <td className="px-2 py-2 text-right tabular">
+        {tokensLabel(total)}
+        {partial && (
+          <MissingMark label={`${count(totals.turnsWithoutTokens, "turn")} reported no token counts`} />
+        )}
       </td>
     </Tooltip>
   );
 }
-
-const countTitle = (count: number | undefined, missing: number, label: string) =>
-  count === undefined
-    ? `No turn in this row reported ${label} tokens`
-    : `${exact(count)}${missing ? `; ${missing} turns reported no ${label} tokens` : ""}`;
 
 /** A small mark after a number that covers only the turns that reported it; its cell's tip says why. */
 function MissingMark({ label }: { label: string }) {

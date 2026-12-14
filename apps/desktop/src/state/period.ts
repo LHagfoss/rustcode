@@ -209,6 +209,91 @@ export function dailySeries(rows: readonly UsageRow[], days: readonly string[]):
   });
 }
 
+export const OTHER_MODEL_KEY = "__other__";
+export const UNKNOWN_MODEL_KEY = "__unknown__";
+
+/** One model series in the daily stacked chart. */
+export interface DailyModelSeries {
+  key: string;
+  label: string;
+  total: number;
+}
+
+/** Per-day values broken down by model, ranked largest first with overflow folded into Other. */
+export interface DailyModelBreakdown {
+  models: DailyModelSeries[];
+  byDay: Map<string, Map<string, number>>;
+}
+
+function rowMetricValue(row: UsageRow, metric: "turns" | "tokens" | "cost"): number {
+  if (metric === "turns") return row.turns;
+  if (metric === "tokens") {
+    return row.input === undefined && row.output === undefined ? 0 : usedTokens(row);
+  }
+  return (row.turnsWithoutBestCost === undefined ? row.cost : row.bestCost) ?? 0;
+}
+
+function normalizedModelKey(model: string | undefined): string {
+  const trimmed = model?.trim() ?? "";
+  if (!trimmed) return UNKNOWN_MODEL_KEY;
+  return trimmed.slice(trimmed.lastIndexOf("/") + 1) || trimmed;
+}
+
+/**
+ * Group `day_model` rows into up to `maxModels` ranked model series plus an
+ * optional `"Other"` bucket, with per-day values for each series.
+ */
+export function dailyModelBreakdown(
+  rows: readonly UsageRow[],
+  days: readonly string[],
+  metric: "turns" | "tokens" | "cost",
+  labelOf: (model: string) => string,
+  maxModels = 4,
+): DailyModelBreakdown {
+  const allowed = days.length ? new Set(days) : null;
+  const totals = new Map<string, number>();
+  const rawByDay = new Map<string, Map<string, number>>();
+  for (const row of rows) {
+    if (!row.day || (allowed && !allowed.has(row.day))) continue;
+    const value = rowMetricValue(row, metric);
+    if (value <= 0) continue;
+    const key = normalizedModelKey(row.model);
+    totals.set(key, (totals.get(key) ?? 0) + value);
+    let dayMap = rawByDay.get(row.day);
+    if (!dayMap) {
+      dayMap = new Map();
+      rawByDay.set(row.day, dayMap);
+    }
+    dayMap.set(key, (dayMap.get(key) ?? 0) + value);
+  }
+  const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const kept = ranked.slice(0, maxModels);
+  const overflow = ranked.slice(maxModels);
+  const keptSet = new Set(kept.map(([key]) => key));
+  const models: DailyModelSeries[] = kept.map(([key, total]) => ({
+    key,
+    label: key === UNKNOWN_MODEL_KEY ? "Unknown" : labelOf(key),
+    total,
+  }));
+  if (overflow.length) {
+    models.push({
+      key: OTHER_MODEL_KEY,
+      label: "Other",
+      total: overflow.reduce((sum, [, total]) => sum + total, 0),
+    });
+  }
+  const byDay = new Map<string, Map<string, number>>();
+  for (const [day, map] of rawByDay) {
+    const collapsed = new Map<string, number>();
+    for (const [key, value] of map) {
+      const bucket = keptSet.has(key) ? key : OTHER_MODEL_KEY;
+      collapsed.set(bucket, (collapsed.get(bucket) ?? 0) + value);
+    }
+    byDay.set(day, collapsed);
+  }
+  return { models, byDay };
+}
+
 /**
  * A tile's sparkline values. A day nothing was reported for is a zero, never a
  * gap: the line has to span the period, or a store whose cost was reported on

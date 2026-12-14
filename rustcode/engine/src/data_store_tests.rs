@@ -264,6 +264,14 @@ fn usage_days_follow_the_callers_utc_offset() {
 
     let utc = usage_in(&path, None, GroupBy::Day, None, 0).unwrap();
     assert_eq!(days(&utc), ["2026-11-01", "2026-11-02", "2026-11-03"]);
+
+    let day_models = usage_in(&path, Some("2026-11-02"), GroupBy::DayModel, None, 0).unwrap();
+    assert_eq!(day_models["group_by"], "day_model");
+    let dm_rows = rows(&day_models);
+    assert!(!dm_rows.is_empty(), "{day_models}");
+    assert!(dm_rows.iter().all(|row| {
+        row["day"].is_string() && row["harness"].is_string() && row["model"].is_string()
+    }));
 }
 
 #[test]
