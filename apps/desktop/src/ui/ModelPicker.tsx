@@ -57,11 +57,12 @@ import { isRunning } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
 import { CardPopover } from "./cardPopover";
 import { HarnessIcon } from "./HarnessIcon";
-import { Zap } from "./icons";
+import { ChevronDown, Zap } from "./icons";
 import { Skeleton } from "./primitives";
 
 const loadModelPickerBody = () => import("./ModelPickerBody");
 const ModelPickerBody = lazy(() => loadModelPickerBody().then((m) => ({ default: m.ModelPickerBody })));
+const EffortPickerBody = lazy(() => loadModelPickerBody().then((m) => ({ default: m.EffortPickerBody })));
 
 export interface Choice {
   value: string;
@@ -80,7 +81,7 @@ const EFFORT_ORDER = ["off", "none", "default", "minimal", "low", "medium", "hig
  * under the pill. 360 keeps it as tall as it is wide; the 16px is the panel's own padding, which
  * the window's room already counts.
  */
-export const CARD_MAX = "min(360px, calc(var(--radix-popper-available-height, 360px) - 16px))";
+export const CARD_MAX = "min(320px, calc(var(--radix-popper-available-height, 320px) - 16px))";
 
 /** The reason note under a list that cannot be changed: its 14px line, 16px of padding, a 1px rule. */
 const NOTE_PX = 31;
@@ -290,21 +291,25 @@ export function traitsLabel({
 
 /** A model row's height, the search row's and the list's padding, as the card draws them. */
 const ROW_PX = 28;
-const LIST_CHROME_PX = 48;
-/** What the right column needs to show a model's levels and its logins without scrolling much. */
-const COLUMN_PX = 288;
-/** A rail button (`size-9`) and the gap under it, and the rail's own padding. */
-const RAIL_ITEM_PX = 40;
-const RAIL_CHROME_PX = 8;
+const LIST_CHROME_PX = 44;
+/** Floor height for the compact model list so short harnesses still feel balanced. */
+const PANEL_MIN_PX = 200;
+/** A rail button (`size-8`) and the gap under it, and the rail's own padding. */
+const RAIL_ITEM_PX = 34;
+const RAIL_CHROME_PX = 12;
 
 /**
- * The card's floor: as tall as the longest harness's list (or the rail, when it is longer, or the
- * effort column), so moving along the rail never makes the card jump. `CARD_MAX` still caps it to
+ * The card's floor: as tall as the longest harness's list (or the rail, when it is longer),
+ * so moving along the rail never makes the card jump. `CARD_MAX` still caps it to
  * the window's room.
  */
 export function panelHeight(groups: { models: unknown[] }[]): number {
   const rows = Math.max(1, ...groups.map((group) => group.models.length));
-  return Math.max(LIST_CHROME_PX + rows * ROW_PX, RAIL_CHROME_PX + groups.length * RAIL_ITEM_PX, COLUMN_PX);
+  return Math.max(
+    LIST_CHROME_PX + rows * ROW_PX,
+    RAIL_CHROME_PX + groups.length * RAIL_ITEM_PX,
+    PANEL_MIN_PX,
+  );
 }
 
 export function pickerPlacement(pane: Element | null) {
@@ -438,17 +443,22 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
     if (host) void loadMachineHarnesses(host, { report: false });
   }, [host]);
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
+  const [effortTrigger, setEffortTrigger] = useState<HTMLButtonElement | null>(null);
   const [open, setOpenState] = useState(false);
-  // Bumped by a model pick so the column re-reads its focus request (a ref alone renders nothing).
-  const [columnAsk, setColumnAsk] = useState(0);
-  // The search field and the effort column share the keyboard: a model pick hands it to the levels
-  // (`focusColumn`), and the search takes it back (← from the column, a printed character, a click).
+  const [effortOpen, setEffortOpenState] = useState(false);
+  const [previewEffort, setPreviewEffort] = useState<string | null>(null);
   const field = useRef<HTMLInputElement | null>(null);
-  const columnFocus = useRef(false);
-  // Every opening starts on the search.
   const setOpen = (next: boolean) => {
-    if (next) columnFocus.current = false;
+    if (next) {
+      setEffortOpenState(false);
+      setPreviewEffort(null);
+    }
     setOpenState(next);
+  };
+  const setEffortOpen = (next: boolean) => {
+    if (next) setOpenState(false);
+    else setPreviewEffort(null);
+    setEffortOpenState(next);
   };
   const ask = useApp((s) => s.modelPickerAsk);
   const seenAsk = useRef(ask);
@@ -456,7 +466,7 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
     if (!ask || ask === seenAsk.current) return;
     seenAsk.current = ask;
     const next = !ask.toggle || !open;
-    if (next) columnFocus.current = false;
+    if (next) setEffortOpenState(false);
     setOpenState(next);
   }, [ask, open]);
 
@@ -623,11 +633,7 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
     const entry = group.harness.models.find((m) => m.id === value);
     const remembered = rememberedEffort(effortMemory(), group.harness.id, value);
     const levels = orderEfforts(entry?.efforts ?? []);
-    // A model with levels or logins keeps the card open for them; the keyboard follows to its levels.
-    if (levels.length) {
-      columnFocus.current = true;
-      setColumnAsk((n) => n + 1);
-    } else setOpen(false);
+    setOpen(false);
     const same = group.harness.id === providerId;
     if (same) {
       if (thread) void writeModelPick(thread.id, modelThreadWrites(entry, value, effort, remembered, true));
@@ -669,9 +675,10 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
   const label = pillLabel(displayName);
   // Why the current harness's model is not this card's to change (one that picks its own).
   const modelReason = controlDisabledReason("model", caps, harnessName);
+  const shownEffort = previewEffort ?? effort;
   const traits = traitsLabel({
     levels: efforts,
-    effort,
+    effort: shownEffort,
     effortReason,
     accounts: accountRows,
     fast: !!fast,
@@ -686,90 +693,115 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
     );
   }
 
-  // The note under a list takes its room from the card's ceiling, never from the list's last row.
   const cardMax = modelReason ? `calc(${CARD_MAX} - ${NOTE_PX}px)` : CARD_MAX;
-  const focusSearch = () => field.current?.focus();
-  const focusColumn = () => {
-    const root = document.querySelector<HTMLElement>("[data-traits]");
-    const row =
-      root?.querySelector<HTMLElement>("[data-menu-row][aria-checked='true']:not([disabled])") ??
-      root?.querySelector<HTMLElement>("[data-menu-row]:not([disabled])");
-    row?.focus({ preventScroll: true });
-  };
   const hasTraits =
     (!effortReason && efforts.length > 0) || Boolean(effortReason) || Boolean(fast) || allAccounts.length > 0;
+  const effortTriggerLabel = traits ?? (effortReason ? "Effort" : (allAccounts[0]?.name ?? null));
   return (
-    <CardPopover
-      {...pickerPlacement(trigger?.closest("main") ?? null)}
-      open={open}
-      onOpenChange={setOpen}
-      role="dialog"
-      label="Model"
-      tooltip={displayName ?? label}
-      // The card focuses its own control (the search field, which the panel does on mount) so the
-      // arrow keys act on what the card is for the moment it opens.
-      onOpenAutoFocus={(event) => event.preventDefault()}
-      // One card, so Escape closes it from wherever the keyboard is.
-      // The card is as wide as its three parts need, and never wider than the window allows; only
-      // the lists scroll. Its own ceiling is the full card, note included: the list gives the note
-      // its room (`cardMax`), so the two together never pass it.
-      className="flex flex-col overflow-clip! p-0!"
-      style={{ maxHeight: CARD_MAX, maxWidth: "var(--radix-popper-available-width)" }}
-      trigger={
-        <button
-          type="button"
-          ref={setTrigger}
-          aria-label="Model"
-          onPointerEnter={() => void loadModelPickerBody()}
-          onFocus={() => void loadModelPickerBody()}
-          className="flex h-8 min-w-0 items-center gap-1.5 rounded-full px-3 font-medium text-callout text-fg/80 hover:bg-fill hover:text-fg data-[state=open]:text-fg data-[state=open]:bg-fill-strong"
-        >
-          <HarnessIcon id={harness?.id ?? "rustcode"} name={harness?.name} size={16} />
-          <span className="flex h-[1lh] min-w-0 flex-wrap items-start gap-x-1.5 overflow-hidden">
+    <div className="flex min-w-0 items-center gap-0.5">
+      <CardPopover
+        {...pickerPlacement(trigger?.closest("main") ?? null)}
+        anchorToTrigger
+        open={open}
+        onOpenChange={setOpen}
+        role="dialog"
+        label="Model"
+        tooltip={displayName ?? label}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        className="flex flex-col overflow-clip! p-0!"
+        style={{ maxHeight: CARD_MAX, maxWidth: "var(--radix-popper-available-width)" }}
+        trigger={
+          <button
+            type="button"
+            ref={setTrigger}
+            aria-label="Model"
+            onPointerEnter={() => void loadModelPickerBody()}
+            onFocus={() => void loadModelPickerBody()}
+            className="group flex h-8 min-w-0 items-center gap-1.5 rounded-full px-2 font-medium text-callout text-fg/80 hover:bg-fill hover:text-fg data-[state=open]:bg-fill-strong data-[state=open]:text-fg"
+          >
+            <HarnessIcon id={harness?.id ?? "rustcode"} name={harness?.name} size={16} />
             <span className="max-w-full truncate">{label}</span>
-            {traits && <span className="shrink-0 whitespace-nowrap text-fg-muted">{traits}</span>}
-          </span>
-          {fast?.currentBool && <Zap size={12} className="shrink-0" fill="currentColor" />}
-        </button>
-      }
-    >
-      {open && (
-        <Suspense fallback={null}>
-          <ModelPickerBody
-            cardMax={cardMax}
-            hasTraits={hasTraits}
-            providerId={providerId}
-            groups={groups}
-            model={model}
-            pickModel={pickModel}
-            focusColumn={focusColumn}
-            columnFocus={columnFocus}
-            field={field}
-            refreshModels={engineReady ? refreshModels : undefined}
-            refreshing={refreshing}
-            displayName={displayName}
-            label={label}
-            efforts={efforts}
-            effort={effort}
-            effortReason={effortReason}
-            effortIsRequested={(isNew ? effective.harness : thread?.harness?.id) === "pi"}
-            fast={!!fast}
-            fastOn={!!fast?.currentBool}
-            allAccounts={allAccounts}
-            accountsDisabled={accountBlocked || (!!harness && !!unavailableReason(harness))}
-            pickEffort={pickEffort}
-            onFast={(on) => thread && void setConfigOption(thread.id, "fast", on)}
-            pickAccount={pickAccount}
-            focusSearch={focusSearch}
-            columnAsk={columnAsk}
-            modelReason={modelReason}
-            onAddHarness={() => {
-              setOpen(false);
-              openSettings("agents");
-            }}
-          />
-        </Suspense>
+            <span
+              aria-hidden
+              className="inline-flex w-0 shrink-0 items-center justify-center overflow-hidden text-fg-muted opacity-0 transition-all duration-150 ease-out group-hover:w-3 group-hover:opacity-100 group-data-[state=open]:w-3 group-data-[state=open]:rotate-180 group-data-[state=open]:opacity-100"
+            >
+              <ChevronDown size={12} />
+            </span>
+          </button>
+        }
+      >
+        {open && (
+          <Suspense fallback={null}>
+            <ModelPickerBody
+              cardMax={cardMax}
+              providerId={providerId}
+              groups={groups}
+              model={model}
+              pickModel={pickModel}
+              field={field}
+              refreshModels={engineReady ? refreshModels : undefined}
+              refreshing={refreshing}
+              modelReason={modelReason}
+              onAddHarness={() => {
+                setOpen(false);
+                openSettings("agents");
+              }}
+            />
+          </Suspense>
+        )}
+      </CardPopover>
+      {hasTraits && effortTriggerLabel && (
+        <CardPopover
+          {...pickerPlacement(effortTrigger?.closest("main") ?? null)}
+          anchorToTrigger
+          open={effortOpen}
+          onOpenChange={setEffortOpen}
+          role="dialog"
+          label="Effort"
+          tooltip={`Effort: ${effortTriggerLabel}`}
+          className="flex flex-col overflow-clip! p-0!"
+          style={{ maxHeight: CARD_MAX, maxWidth: "var(--radix-popper-available-width)" }}
+          trigger={
+            <button
+              type="button"
+              ref={setEffortTrigger}
+              aria-label="Effort"
+              onPointerEnter={() => void loadModelPickerBody()}
+              onFocus={() => void loadModelPickerBody()}
+              className="group flex h-8 shrink-0 items-center gap-1 rounded-full px-2 font-medium text-callout text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill-strong data-[state=open]:text-fg"
+            >
+              <span className="whitespace-nowrap">{effortTriggerLabel}</span>
+              {fast?.currentBool && <Zap size={12} className="shrink-0 text-accent" fill="currentColor" />}
+              <span
+                aria-hidden
+                className="inline-flex w-0 shrink-0 items-center justify-center overflow-hidden opacity-0 transition-all duration-150 ease-out group-hover:w-3 group-hover:opacity-70 group-focus-visible:w-3 group-focus-visible:opacity-70 group-data-[state=open]:w-3 group-data-[state=open]:rotate-180 group-data-[state=open]:opacity-90"
+              >
+                <ChevronDown size={12} />
+              </span>
+            </button>
+          }
+        >
+          {effortOpen && (
+            <Suspense fallback={null}>
+              <EffortPickerBody
+                model={displayName ?? label}
+                levels={efforts}
+                effort={effort}
+                effortReason={effortReason}
+                effortIsRequested={(isNew ? effective.harness : thread?.harness?.id) === "pi"}
+                fast={!!fast}
+                fastOn={!!fast?.currentBool}
+                accounts={allAccounts}
+                accountsDisabled={accountBlocked || (!!harness && !!unavailableReason(harness))}
+                onEffort={pickEffort}
+                onPreviewEffort={setPreviewEffort}
+                onFast={(on) => thread && void setConfigOption(thread.id, "fast", on)}
+                onPickAccount={pickAccount}
+              />
+            </Suspense>
+          )}
+        </CardPopover>
       )}
-    </CardPopover>
+    </div>
   );
 }
