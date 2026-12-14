@@ -111,11 +111,11 @@ import { plainPreview, type RailNode, TimelineRail, type Turn, turnTitle } from 
 import { TurnChanges } from "./TurnChanges";
 import { TurnTrace } from "./TurnTrace";
 import { paintMatches, searchable, selecting } from "./transcriptFind";
-import { estimatedRowHeight, flowRow, rowGap } from "./transcriptHeight";
+import { estimatedRowHeight, flowRow, isUserBubble, rowGap, turnFoldHasRule } from "./transcriptHeight";
 import { useNow, useTurnSettle } from "./transcriptTiming";
 import { UpdatesRow } from "./UpdatesRow";
 
-export { estimatedRowHeight, rowGap } from "./transcriptHeight";
+export { estimatedRowHeight, rowGap, turnFoldHasRule } from "./transcriptHeight";
 
 export type Row = {
   key: string;
@@ -1184,7 +1184,11 @@ export function Transcript({
                       className={cx("mx-auto w-full max-w-[var(--rc-chat-content-max-width)]", LANE_MOTION)}
                       style={{ paddingTop: turnGap }}
                     >
-                      <TurnFoldRow fold={row.fold} onToggle={toggleFold} />
+                      <TurnFoldRow
+                        fold={row.fold}
+                        onToggle={toggleFold}
+                        rule={turnFoldHasRule(rows, v.index)}
+                      />
                     </div>
                   </div>
                 );
@@ -1294,8 +1298,8 @@ export function Transcript({
                         busy={running}
                         rewind={rewind}
                         // Consecutive messages from the same side soften the corners they share.
-                        after={rows[v.index - 1]?.item?.kind === "user"}
-                        before={rows[v.index + 1]?.item?.kind === "user"}
+                        after={isUserBubble(rows[v.index - 1])}
+                        before={isUserBubble(rows[v.index + 1])}
                         newDay={newDays.has(item.id)}
                       />
                     ) : item?.kind === "assistant" ? (

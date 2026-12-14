@@ -130,7 +130,7 @@ function messageMarkdown(text: string): string {
  * turn runs (`aria-disabled` keeps the tooltip that says why).
  */
 const MESSAGE_ACTION =
-  "inline-flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg aria-disabled:cursor-default aria-disabled:text-fg-faint aria-disabled:hover:bg-transparent aria-disabled:hover:text-fg-faint";
+  "inline-flex size-6 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg aria-disabled:cursor-default aria-disabled:text-fg-faint aria-disabled:hover:bg-transparent aria-disabled:hover:text-fg-faint";
 
 export const UserRow = memo(function UserRow({
   item,
@@ -230,9 +230,9 @@ export const UserRow = memo(function UserRow({
           // A card a step off the pane, not a fill that moves with the text colour. Messages sent
           // one after another soften the corners they share, so they read as one run.
           "relative max-w-full selectable rounded-block bg-message px-4 py-3 leading-chat",
-          // A message after this one continues the run: the bottom-right corner joins it.
-          after && "rounded-br-md",
-          before && "rounded-tr-md",
+          // A message after another softens its top-right corner; one before another softens its bottom-right.
+          after && "rounded-tr-md",
+          before && "rounded-br-md",
           !text && "hidden",
         )}
       >
@@ -272,9 +272,9 @@ export const UserRow = memo(function UserRow({
           </Pill>
         )}
       </div>
-      <div className="rc-meta-reveal mt-0.5 flex h-7 max-w-full min-w-0 select-none items-center gap-1 whitespace-nowrap text-sub text-fg-muted tabular">
+      <div className="rc-meta-reveal mt-0.5 flex h-6 max-w-full min-w-0 select-none items-center gap-1.5 pr-1 whitespace-nowrap text-sub text-fg-muted tabular">
         <div className="pointer-events-none inline-flex shrink-0 gap-0.5 opacity-0 transition-opacity focus-within:pointer-events-auto focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
-          <CopyButton text={item.text} iconOnly size="md" label="Copy message" />
+          <CopyButton text={item.text} iconOnly size="sm" label="Copy message" />
           {threadId && (
             <>
               <Tooltip
@@ -293,7 +293,7 @@ export const UserRow = memo(function UserRow({
                   onClick={() => !busy && editMessage(threadId, item.id)}
                   className={MESSAGE_ACTION}
                 >
-                  <Pencil size={14} />
+                  <Pencil size={13} />
                 </button>
               </Tooltip>
               <Tooltip
@@ -312,7 +312,7 @@ export const UserRow = memo(function UserRow({
                   onClick={() => !busy && retryMessage(threadId, item.id)}
                   className={MESSAGE_ACTION}
                 >
-                  <RefreshCw size={14} />
+                  <RefreshCw size={13} />
                 </button>
               </Tooltip>
             </>
@@ -324,6 +324,11 @@ export const UserRow = memo(function UserRow({
           </span>
         )}
         {item.fromView && <span className="rc-keep truncate text-accent">From view</span>}
+        {(item.steered || item.fromView) && item.at !== undefined && (
+          <span aria-hidden className="rc-keep text-fg-faint">
+            ·
+          </span>
+        )}
         <Tooltip label={item.at ? new Date(item.at).toLocaleString() : undefined}>
           <span className={cx("truncate tabular", newDay && "rc-keep")}>
             {/* `messageTime` names the day from yesterday on; a day that starts today says so too. */}
