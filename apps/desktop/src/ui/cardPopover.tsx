@@ -116,6 +116,7 @@ export function CardPopover({
   onOpenAutoFocus,
   avoidCollisions = false,
   collisionBoundary,
+  anchorToTrigger = false,
 }: {
   /** The pill that opens it: the panel hangs off this control's own box. */
   trigger: ReactElement<CardTriggerProps & Record<string, unknown>>;
@@ -149,6 +150,8 @@ export function CardPopover({
    */
   avoidCollisions?: boolean;
   collisionBoundary?: Element;
+  /** Anchor directly to the trigger button instead of expanding to the enclosing composer card. */
+  anchorToTrigger?: boolean;
 }) {
   const [uncontrolled, setUncontrolled] = useState(false);
   const open = controlledOpen ?? uncontrolled;
@@ -165,12 +168,14 @@ export function CardPopover({
   // Whether the press that closed the panel landed outside it: that press chose where focus goes,
   // and pulling it back to the pill would take the caret out of the field the user just clicked.
   const closedOutside = useRef(false);
+  const anchorTrigger = useRef(anchorToTrigger);
+  anchorTrigger.current = anchorToTrigger;
   const anchor = useRef<Measurable>({
     getBoundingClientRect: () => {
       const button = pill.current;
       if (!button) return new DOMRect();
       const rect = button.getBoundingClientRect();
-      if (button.closest(".rc-composer-footer")) return rect;
+      if (anchorTrigger.current || button.closest(".rc-composer-footer")) return rect;
       const box = card.current ?? findCard(button);
       if (!box) return rect;
       const bounds = box.getBoundingClientRect();

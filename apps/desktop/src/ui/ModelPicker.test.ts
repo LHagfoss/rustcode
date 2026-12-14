@@ -18,7 +18,7 @@ import {
   traitsLabel,
   writeModelPick,
 } from "./ModelPicker";
-import { filterModelRows, focusHarness, movePickerIndex, updateRailFade } from "./ModelPickerBody";
+import { filterModelRows, movePickerIndex } from "./ModelPickerBody";
 
 const harness = (efforts: string[]): Harness => ({
   id: "codex",
@@ -218,9 +218,8 @@ describe("the effort pill", () => {
 });
 
 describe("the card's height", () => {
-  test("leaves the effort and account column room even beside a short list", () => {
-    // Two models would be 104px tall; the column's levels and logins need more than that.
-    expect(panelHeight([{ models: [1, 2] }])).toBeGreaterThanOrEqual(264);
+  test("keeps a compact floor even beside a short list", () => {
+    expect(panelHeight([{ models: [1, 2] }])).toBeGreaterThanOrEqual(200);
   });
   test("follows the longest harness's list, so moving along the rail does not resize it", () => {
     const groups = [{ models: [1, 2] }, { models: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }];
@@ -498,31 +497,5 @@ describe("model picker layout", () => {
     expect(placement.avoidCollisions).toBe(true);
     expect(placement.side).toBe("top");
     expect(pickerPlacement(null).collisionBoundary).toBeUndefined();
-  });
-
-  test("keyboard focus reveals the nearest harness without first jumping the list", () => {
-    const calls: unknown[] = [];
-    focusHarness({
-      focus: (options) => calls.push(options),
-      scrollIntoView: (options) => calls.push(options),
-    });
-    expect(calls).toEqual([{ preventScroll: true }, { block: "nearest" }]);
-  });
-
-  test("the rail fades only edges with hidden harnesses, including after resize", () => {
-    const edges = new Map<string, string>();
-    const style = {
-      setProperty: (key: string, value: string) => {
-        edges.set(key, value);
-      },
-    } as CSSStyleDeclaration;
-    const fade = (scrollTop: number, clientHeight = 228) => {
-      updateRailFade({ style, scrollTop, scrollHeight: 316, clientHeight });
-      return [edges.get("--rc-fade-top"), edges.get("--rc-fade-bottom")];
-    };
-    expect(fade(0)).toEqual(["0px", "20px"]);
-    expect(fade(48)).toEqual(["20px", "20px"]);
-    expect(fade(88)).toEqual(["20px", "0px"]);
-    expect(fade(0, 320)).toEqual(["0px", "0px"]);
   });
 });

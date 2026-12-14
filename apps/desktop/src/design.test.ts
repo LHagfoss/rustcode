@@ -62,11 +62,6 @@ const PILL_ALLOWED: [file: string, part: string, why: string][] = [
     "aria-pressed={item.id === chosen}",
     "a hosted agent's tile; its fill marks the one picked",
   ],
-  [
-    "ui/ModelPickerBody.tsx",
-    "aria-pressed={selected}",
-    "a harness in the model card's rail; its fill marks the one browsed",
-  ],
   ["ui/Settings.tsx", 'role="option"', "a settings result row"],
   [
     "ui/MachineProfile.tsx",
