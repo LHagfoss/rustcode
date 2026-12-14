@@ -158,8 +158,9 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
   return (
     <div
       style={{ top: HEADER_HEIGHT + 8 }}
-      className="pointer-events-none absolute right-0 z-20 flex max-h-[calc(100%-64px)] transition-transform duration-150 ease-out [.rc-chat-column:has([aria-label='Find_in_thread'])_&]:translate-y-11"
+      className="rc-floating-info-wrap pointer-events-none absolute right-0 z-20 flex max-h-[calc(100%-64px)] transition-transform duration-150 ease-out [.rc-chat-column:has([aria-label='Find_in_thread'])_&]:translate-y-11"
     >
+      <span aria-hidden data-floating-thread-info-handle className="rc-floating-info-handle" />
       <aside
         aria-label="Thread info"
         data-floating-thread-info
@@ -170,7 +171,7 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
           e.stopPropagation();
           if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
         }}
-        className="rc-floating-info glass-filter pointer-events-auto relative mr-3 flex min-h-0 w-[244px] flex-col gap-1.5 overflow-y-auto rounded-menu p-2 outline-none"
+        className="rc-floating-info glass-filter relative mr-3 flex min-h-0 w-[244px] flex-col gap-1.5 overflow-y-auto rounded-menu p-2 outline-none"
       >
         <div className="flex items-center justify-between gap-2 border-border border-b px-2 pt-0.5 pb-1.5">
           <span className="flex min-w-0 items-center gap-1.5 font-medium text-caption text-fg-muted">
