@@ -723,7 +723,7 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
             <span className="max-w-full truncate">{label}</span>
             <span
               aria-hidden
-              className="inline-flex w-0 shrink-0 items-center justify-center overflow-hidden opacity-0 transition-all duration-150 ease-out group-hover:w-3 group-hover:opacity-70 group-focus-visible:w-3 group-focus-visible:opacity-70 group-data-[state=open]:w-3 group-data-[state=open]:rotate-180 group-data-[state=open]:opacity-90"
+              className="inline-flex w-0 shrink-0 items-center justify-center overflow-hidden text-fg-muted opacity-0 transition-all duration-150 ease-out group-hover:w-3 group-hover:opacity-100 group-data-[state=open]:w-3 group-data-[state=open]:rotate-180 group-data-[state=open]:opacity-100"
             >
               <ChevronDown size={12} />
             </span>

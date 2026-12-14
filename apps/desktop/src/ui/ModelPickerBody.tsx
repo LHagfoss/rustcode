@@ -169,7 +169,7 @@ function EffortSlider({
               commitStep(levels.length - 1);
             }
           }}
-          className="relative flex h-7 w-full cursor-pointer select-none items-center rounded-full outline-none focus-visible:outline-2 focus-visible:outline-accent"
+          className="relative flex h-7 w-full cursor-pointer select-none items-center rounded-full"
           style={{ touchAction: "none" }}
         >
           <div
@@ -293,7 +293,7 @@ export function EffortPickerBody({
           aria-checked={fastOn}
           close={false}
           onSelect={() => onFast(!fastOn)}
-          className="rounded-xs!"
+          style={{ borderRadius: "var(--radius-xs)" }}
         >
           <Zap
             size={13}
@@ -364,8 +364,9 @@ export function EffortPickerBody({
                 onSelect={() => {
                   if (chip.id !== undefined) onPickAccount(chip.id);
                 }}
+                style={{ borderRadius: "var(--radius-xs)" }}
                 className={cx(
-                  "rounded-xs! disabled:cursor-default",
+                  "disabled:cursor-default",
                   !pressable && !chip.selected && "opacity-40",
                   chip.signedOut && "text-fg-faint",
                   chip.gone && "italic",
