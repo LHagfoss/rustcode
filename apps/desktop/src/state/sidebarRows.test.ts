@@ -327,9 +327,7 @@ describe("the shelves' fold state", () => {
     expect(settledShelfDefault(true)).toBe(true);
     expect(settledShelfDefault(false)).toBeUndefined();
     expect(shelfOpen("settled", settledShelfDefault(true))).toBe(true);
-    // A thread the user settled themselves keeps the shelf folded until they open it.
     expect(shelfOpen("settled", settledShelfDefault(false))).toBe(false);
-    // Once the user folds an idle-settled shelf, their stored choice wins over the default.
     expect(shelfOpen("settled", false)).toBe(false);
   });
 
