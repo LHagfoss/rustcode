@@ -23,7 +23,7 @@ try {
   assert.ok(await finish.isDisabled());
   await confirm.click();
   await finish.click();
-  assert.match(await page.getByRole("status").innerText(), /^Complete in \d+ ms$/);
+  assert.match(await page.getByRole("status").textContent(), /^Complete in \d+ ms$/);
 } finally {
   await browser.close();
 }
