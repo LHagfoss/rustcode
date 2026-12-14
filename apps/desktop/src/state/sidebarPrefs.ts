@@ -90,7 +90,7 @@ const listeners = new Set<() => void>();
 const memory = new Map<string, string>();
 
 function rawPref(key: string): string | null {
-  return readStorage(key) ?? memory.get(key) ?? null;
+  return memory.get(key) ?? readStorage(key) ?? null;
 }
 
 function parse<T>(raw: string | null, initial: T): T {
@@ -109,7 +109,8 @@ export function readPref<T>(key: string, initial: T): T {
 
 export function writePref<T>(key: string, value: T): void {
   const raw = JSON.stringify(value);
-  if (!writeStorage(key, raw)) memory.set(key, raw);
+  if (writeStorage(key, raw)) memory.delete(key);
+  else memory.set(key, raw);
   notifySidebarPrefs();
 }
 
@@ -133,7 +134,11 @@ export function usePref<T>(key: string, initial: T) {
     () => null,
   );
   const value = useMemo(() => parse(raw, initial), [raw, initial]);
-  const set = useCallback((next: T) => writePref(key, next), [key]);
+  const set = useCallback(
+    (next: T | ((prev: T) => T)) =>
+      writePref(key, typeof next === "function" ? (next as (prev: T) => T)(readPref(key, initial)) : next),
+    [key, initial],
+  );
   return [value, set] as const;
 }
 

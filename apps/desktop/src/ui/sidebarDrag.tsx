@@ -12,7 +12,7 @@
 // row can be taken to a place that is not on screen.
 
 import type { PointerEvent as ReactPointerEvent } from "react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { insertIndex } from "../state/headerButtons";
 import { advanceDrag, type DragPhase, startDrag, swallowsClick } from "../state/sidebarOrder";
 
@@ -95,250 +95,291 @@ export function useThreadDrag({
 }) {
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const press = useRef<Press | null>(null);
+  const swallowTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const opts = useRef({ list, homeOf, enabled, drop, rowAttribute, handleSelector, dropInto });
+  opts.current = { list, homeOf, enabled, drop, rowAttribute, handleSelector, dropInto };
 
-  /** One click only: the one a drag would leave behind, never the next press. */
-  const unswallow = () => {
-    document.removeEventListener("click", swallow, true);
-    document.removeEventListener("pointerdown", unswallow, true);
-  };
-  const swallow = (e: Event) => {
-    e.stopPropagation();
-    e.preventDefault();
-    unswallow();
-  };
+  const controllerRef = useRef<{
+    start: (e: ReactPointerEvent) => void;
+    abort: () => void;
+    unswallow: () => void;
+  } | null>(null);
 
-  const rowOf = (id: string) =>
-    Array.from(list.current?.querySelectorAll<HTMLElement>(`[${rowAttribute}]`) ?? []).find(
-      (row) => row.getAttribute(rowAttribute) === id,
-    ) ?? null;
+  if (!controllerRef.current) {
+    /** One click only: the one a drag would leave behind, never the next press. */
+    const unswallow = () => {
+      if (swallowTimer.current !== undefined) {
+        clearTimeout(swallowTimer.current);
+        swallowTimer.current = undefined;
+      }
+      document.removeEventListener("click", swallow, true);
+      document.removeEventListener("pointerdown", unswallow, true);
+    };
+    const swallow = (e: Event) => {
+      e.stopPropagation();
+      e.preventDefault();
+      unswallow();
+    };
+    const armSwallow = () => {
+      unswallow();
+      document.addEventListener("click", swallow, true);
+      document.addEventListener("pointerdown", unswallow, true);
+      swallowTimer.current = setTimeout(unswallow, 0);
+    };
 
-  /** The other rows of the section as the pointer sees them, in the list's scrolling coordinates. */
-  const othersOf = (p: Press, listEl: HTMLElement) => {
-    const box = listEl.getBoundingClientRect();
-    const rows: { el: HTMLElement; top: number; height: number }[] = [];
-    for (const id of p.home.ids) {
-      if (id === p.id) continue;
-      const el = rowOf(id);
-      if (!el) continue;
-      const rect = el.getBoundingClientRect();
-      rows.push({ el, top: rect.top - box.top + listEl.scrollTop, height: rect.height });
-    }
-    return rows;
-  };
+    const rowOf = (id: string) => {
+      const { list: listRef, rowAttribute: attr } = opts.current;
+      return (
+        Array.from(listRef.current?.querySelectorAll<HTMLElement>(`[${attr}]`) ?? []).find(
+          (row) => row.getAttribute(attr) === id,
+        ) ?? null
+      );
+    };
 
-  /**
-   * Where the pointer would drop the row: the rows between its place and that one slide aside by
-   * its height, so the list shows the gap it would fill.
-   */
-  const place = (p: Press, clientY: number) => {
-    const listEl = list.current;
-    if (!listEl) return;
-    p.others ??= othersOf(p, listEl);
-    const y = clientY - listEl.getBoundingClientRect().top + listEl.scrollTop;
-    const index = insertIndex(p.others, y);
-    if (index === p.index) return;
-    p.index = index;
-    p.others.forEach((row, k) => {
-      const shift = k < p.from && k >= index ? p.room : k >= p.from && k < index ? -p.room : 0;
-      row.el.style.transition = SLIDE;
-      row.el.style.transform = shift ? `translateY(${shift}px)` : "";
-    });
-  };
+    /** The other rows of the section as the pointer sees them, in the list's scrolling coordinates. */
+    const othersOf = (p: Press, listEl: HTMLElement) => {
+      const box = listEl.getBoundingClientRect();
+      const rows: { el: HTMLElement; top: number; height: number }[] = [];
+      for (const id of p.home.ids) {
+        if (id === p.id) continue;
+        const el = rowOf(id);
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        rows.push({ el, top: rect.top - box.top + listEl.scrollTop, height: rect.height });
+      }
+      return rows;
+    };
 
-  /** Another project's group under the pointer, looking past the row being carried. */
-  const zoneAt = (p: Press) => {
-    if (!dropInto) return undefined;
-    const under = document.elementsFromPoint(p.lastX, p.lastY).find((el) => !p.el.contains(el));
-    const zone = under?.closest<HTMLElement>(`[${DROP_ZONE_ATTR}]`) ?? undefined;
-    return zone && zone.getAttribute(DROP_ZONE_ATTR) !== p.homeZone ? zone : undefined;
-  };
-
-  const setZone = (p: Press, zone: HTMLElement | undefined) => {
-    if (p.zone === zone) return;
-    p.zone?.removeAttribute(DROP_INTO_ATTR);
-    p.zone = zone;
-    zone?.setAttribute(DROP_INTO_ATTR, "");
-  };
-
-  /** Over another project the rows close up again: the drop moves, it does not arrange. */
-  const aim = (p: Press) => {
-    const zone = zoneAt(p);
-    setZone(p, zone);
-    if (zone || p.home.fixed) {
-      if (p.index === null) return;
-      p.index = null;
-      for (const row of p.others ?? []) {
+    /**
+     * Where the pointer would drop the row: the rows between its place and that one slide aside by
+     * its height, so the list shows the gap it would fill.
+     */
+    const place = (p: Press, clientY: number) => {
+      const listEl = opts.current.list.current;
+      if (!listEl) return;
+      p.others ??= othersOf(p, listEl);
+      const y = clientY - listEl.getBoundingClientRect().top + listEl.scrollTop;
+      const index = insertIndex(p.others, y);
+      if (index === p.index) return;
+      p.index = index;
+      p.others.forEach((row, k) => {
+        const shift = k < p.from && k >= index ? p.room : k >= p.from && k < index ? -p.room : 0;
         row.el.style.transition = SLIDE;
+        row.el.style.transform = shift ? `translateY(${shift}px)` : "";
+      });
+    };
+
+    /** Another project's group under the pointer, looking past the row being carried. */
+    const zoneAt = (p: Press) => {
+      if (!opts.current.dropInto) return undefined;
+      const under = document.elementsFromPoint(p.lastX, p.lastY).find((el) => !p.el.contains(el));
+      const zone = under?.closest<HTMLElement>(`[${DROP_ZONE_ATTR}]`) ?? undefined;
+      return zone && zone.getAttribute(DROP_ZONE_ATTR) !== p.homeZone ? zone : undefined;
+    };
+
+    const setZone = (p: Press, zone: HTMLElement | undefined) => {
+      if (p.zone === zone) return;
+      p.zone?.removeAttribute(DROP_INTO_ATTR);
+      p.zone = zone;
+      zone?.setAttribute(DROP_INTO_ATTR, "");
+    };
+
+    /** Over another project the rows close up again: the drop moves, it does not arrange. */
+    const aim = (p: Press) => {
+      const zone = zoneAt(p);
+      setZone(p, zone);
+      if (zone || p.home.fixed) {
+        if (p.index === null) return;
+        p.index = null;
+        for (const row of p.others ?? []) {
+          row.el.style.transition = SLIDE;
+          row.el.style.transform = "";
+        }
+        return;
+      }
+      place(p, p.lastY);
+    };
+
+    /** Carry the row with the pointer, the list's scroll since the press included. */
+    const follow = (p: Press) => {
+      const scrolled = (opts.current.list.current?.scrollTop ?? p.scroll0) - p.scroll0;
+      p.el.style.transform = `translateY(${p.lastY - p.drag.y + scrolled}px)`;
+      aim(p);
+    };
+
+    /** Near the list's top or bottom edge, scroll it a step a frame, faster the closer it is. */
+    const edgeScroll = (p: Press) => {
+      p.frame = undefined;
+      const listEl = opts.current.list.current;
+      if (!listEl || press.current !== p) return;
+      const box = listEl.getBoundingClientRect();
+      const above = box.top + EDGE - p.lastY;
+      const below = p.lastY - (box.bottom - EDGE);
+      const step =
+        above > 0
+          ? -Math.ceil((Math.min(above, EDGE) / EDGE) * MAX_SCROLL_STEP)
+          : below > 0
+            ? Math.ceil((Math.min(below, EDGE) / EDGE) * MAX_SCROLL_STEP)
+            : 0;
+      if (!step) return;
+      const before = listEl.scrollTop;
+      listEl.scrollTop = before + step;
+      if (listEl.scrollTop === before) return;
+      follow(p);
+      p.frame = requestAnimationFrame(() => edgeScroll(p));
+    };
+
+    /** The press became a drag: the row lifts, pointer capture follows it out of the window, and text stops selecting. */
+    const lift = (p: Press) => {
+      try {
+        p.capture.setPointerCapture(p.pointerId);
+      } catch {
+        // A pointer the browser already dropped has no capture to take; the window still sees it.
+      }
+      p.capture.addEventListener("lostpointercapture", abort);
+      const { style } = p.el;
+      style.zIndex = "20";
+      style.willChange = "transform";
+      style.transition = "none";
+      setDraggedId(p.id);
+      document.body.style.userSelect = "none";
+      window.getSelection()?.removeAllRanges();
+    };
+
+    /**
+     * Puts the row back the way it was drawn, whatever else the press did. `landed` is a drop: it
+     * leaves one click behind that must not open the row. A cancelled press (Escape, a capture the
+     * window took back) leaves none, and a press that never moved is the click itself — in both the
+     * swallow goes, so it cannot eat the next press.
+     */
+    const release = (p: Press, landed: boolean) => {
+      press.current = null;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", abort);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("blur", abort);
+      p.capture.removeEventListener("lostpointercapture", abort);
+      if (p.frame !== undefined) cancelAnimationFrame(p.frame);
+      p.zone?.removeAttribute(DROP_INTO_ATTR);
+      // The rows that slid aside go back without sliding: the drop redraws them in their new order.
+      for (const row of p.others ?? []) {
+        row.el.style.transition = "";
         row.el.style.transform = "";
       }
-      return;
-    }
-    place(p, p.lastY);
-  };
-
-  /** Carry the row with the pointer, the list's scroll since the press included. */
-  const follow = (p: Press) => {
-    const scrolled = (list.current?.scrollTop ?? p.scroll0) - p.scroll0;
-    p.el.style.transform = `translateY(${p.lastY - p.drag.y + scrolled}px)`;
-    aim(p);
-  };
-
-  /** Near the list's top or bottom edge, scroll it a step a frame, faster the closer it is. */
-  const edgeScroll = (p: Press) => {
-    p.frame = undefined;
-    const listEl = list.current;
-    if (!listEl || press.current !== p) return;
-    const box = listEl.getBoundingClientRect();
-    const above = box.top + EDGE - p.lastY;
-    const below = p.lastY - (box.bottom - EDGE);
-    const step =
-      above > 0
-        ? -Math.ceil((Math.min(above, EDGE) / EDGE) * MAX_SCROLL_STEP)
-        : below > 0
-          ? Math.ceil((Math.min(below, EDGE) / EDGE) * MAX_SCROLL_STEP)
-          : 0;
-    if (!step) return;
-    const before = listEl.scrollTop;
-    listEl.scrollTop = before + step;
-    if (listEl.scrollTop === before) return;
-    follow(p);
-    p.frame = requestAnimationFrame(() => edgeScroll(p));
-  };
-
-  /** The press became a drag: the row lifts, the pointer stops selecting text, the click is eaten. */
-  const lift = (p: Press) => {
-    const { style } = p.el;
-    style.zIndex = "20";
-    style.willChange = "transform";
-    style.transition = "none";
-    setDraggedId(p.id);
-    document.body.style.userSelect = "none";
-    window.getSelection()?.removeAllRanges();
-    document.addEventListener("click", swallow, true);
-    document.addEventListener("pointerdown", unswallow, true);
-  };
-
-  /**
-   * Puts the row back the way it was drawn, whatever else the press did. `landed` is a drop: it
-   * leaves one click behind that must not open the row. A cancelled press (Escape, a capture the
-   * window took back) leaves none, and a press that never moved is the click itself — in both the
-   * swallow goes, so it cannot eat the next press.
-   */
-  const release = (p: Press, landed: boolean) => {
-    press.current = null;
-    window.removeEventListener("pointermove", onMove);
-    window.removeEventListener("pointerup", onUp);
-    window.removeEventListener("pointercancel", abort);
-    window.removeEventListener("keydown", onKey);
-    window.removeEventListener("blur", abort);
-    p.capture.removeEventListener("lostpointercapture", abort);
-    if (p.frame !== undefined) cancelAnimationFrame(p.frame);
-    p.zone?.removeAttribute(DROP_INTO_ATTR);
-    // The rows that slid aside go back without sliding: the drop redraws them in their new order.
-    for (const row of p.others ?? []) {
-      row.el.style.transition = "";
-      row.el.style.transform = "";
-    }
-    if (p.capture.hasPointerCapture(p.pointerId)) p.capture.releasePointerCapture(p.pointerId);
-    const { style } = p.el;
-    style.transform = "";
-    style.zIndex = "";
-    style.willChange = "";
-    style.transition = "";
-    document.body.style.userSelect = "";
-    setDraggedId(null);
-    if (!landed) unswallow();
-  };
-
-  const onMove = (e: PointerEvent) => {
-    const p = press.current;
-    if (!p || e.pointerId !== p.pointerId) return;
-    // The move that crosses the threshold is its own step: from there on every move carries the
-    // row, even though the phase stops changing (state/sidebarOrder.ts `advanceDrag`).
-    const step = advanceDrag(p.drag, e.clientX, e.clientY);
-    p.drag = step.next;
-    if (step.began) lift(p);
-    if (!swallowsClick(p.drag)) return;
-    if (e.cancelable) e.preventDefault();
-    p.lastX = e.clientX;
-    p.lastY = e.clientY;
-    follow(p);
-    if (p.frame === undefined) p.frame = requestAnimationFrame(() => edgeScroll(p));
-  };
-
-  const onUp = (e: PointerEvent) => {
-    const p = press.current;
-    if (!p || e.pointerId !== p.pointerId) return;
-    const index = p.index;
-    const zone = p.zone?.getAttribute(DROP_ZONE_ATTR);
-    const dragged = swallowsClick(p.drag);
-    release(p, dragged);
-    if (!dragged) return;
-    if (zone) dropInto?.(p.id, zone);
-    else if (index !== null && !p.home.fixed) drop(p.home, p.id, index);
-  };
-
-  const abort = () => {
-    const p = press.current;
-    if (p) release(p, false);
-  };
-
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape") abort();
-  };
-
-  /** A press on a row: a drag if the pointer moves, a click if it does not. */
-  const start = (e: ReactPointerEvent) => {
-    if (!enabled || e.button !== 0 || !e.isPrimary) return;
-    // A press the window never ended (its release went somewhere it could not see) must not keep
-    // the list from starting another: one press at a time is all a primary pointer can have.
-    if (press.current) abort();
-    // A modified press is the list's own: ⌘-click picks, ⇧-click takes a range.
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    const target = e.target as HTMLElement | null;
-    const row = target?.closest<HTMLElement>(`[${rowAttribute}]`);
-    if (!row || !target) return;
-    const handle = handleSelector ? target.closest(handleSelector) : null;
-    if (handleSelector && !handle) return;
-    // A control inside the row (its own actions, a linked thread) answers its press itself.
-    const control = target.closest("button, a, input, textarea, select");
-    if (control && control !== row && control !== handle) return;
-    const id = row.getAttribute(rowAttribute);
-    if (!id) return;
-    const home = homeOf(id);
-    if (!home || ((home.ids.length < 2 || home.fixed) && !dropInto)) return;
-
-    const drawn = home.ids.filter((other) => other === id || rowOf(other));
-    press.current = {
-      id,
-      home,
-      pointerId: e.pointerId,
-      drag: startDrag(e.clientX, e.clientY),
-      index: null,
-      from: Math.max(0, drawn.indexOf(id)),
-      room: row.getBoundingClientRect().height,
-      el: row,
-      capture: handle ?? row,
-      scroll0: list.current?.scrollTop ?? 0,
-      homeZone: row.parentElement?.closest(`[${DROP_ZONE_ATTR}]`)?.getAttribute(DROP_ZONE_ATTR) ?? null,
-      lastX: e.clientX,
-      lastY: e.clientY,
+      if (p.capture.hasPointerCapture(p.pointerId)) p.capture.releasePointerCapture(p.pointerId);
+      const { style } = p.el;
+      style.transform = "";
+      style.zIndex = "";
+      style.willChange = "";
+      style.transition = "";
+      document.body.style.userSelect = "";
+      setDraggedId(null);
+      if (landed) armSwallow();
+      else unswallow();
     };
-    // The row keeps the pointer wherever it goes, a release outside the window included: without
-    // it the row can be left lifted and the list unable to start another drag.
-    try {
-      (handle ?? row).setPointerCapture(e.pointerId);
-    } catch {
-      // A pointer the browser already dropped has no capture to take; the window still sees it.
-    }
-    (handle ?? row).addEventListener("lostpointercapture", abort);
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", abort);
-    window.addEventListener("keydown", onKey);
-    // A window that goes away mid-drag (⌘-Tab) never sends its pointerup.
-    window.addEventListener("blur", abort);
-  };
 
-  return { start, draggedId };
+    const onMove = (e: PointerEvent) => {
+      const p = press.current;
+      if (!p || e.pointerId !== p.pointerId) return;
+      // The move that crosses the threshold is its own step: from there on every move carries the
+      // row, even though the phase stops changing (state/sidebarOrder.ts `advanceDrag`).
+      const step = advanceDrag(p.drag, e.clientX, e.clientY);
+      p.drag = step.next;
+      if (step.began) lift(p);
+      if (!swallowsClick(p.drag)) return;
+      if (e.cancelable) e.preventDefault();
+      p.lastX = e.clientX;
+      p.lastY = e.clientY;
+      follow(p);
+      if (p.frame === undefined) p.frame = requestAnimationFrame(() => edgeScroll(p));
+    };
+
+    const onUp = (e: PointerEvent) => {
+      const p = press.current;
+      if (!p || e.pointerId !== p.pointerId) return;
+      const index = p.index;
+      const zone = p.zone?.getAttribute(DROP_ZONE_ATTR);
+      const dragged = swallowsClick(p.drag);
+      release(p, dragged);
+      if (!dragged) return;
+      if (zone) opts.current.dropInto?.(p.id, zone);
+      else if (index !== null && !p.home.fixed) opts.current.drop(p.home, p.id, index);
+    };
+
+    const abort = () => {
+      const p = press.current;
+      if (p) release(p, false);
+    };
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") abort();
+    };
+
+    /** A press on a row: a drag if the pointer moves, a click if it does not. */
+    const start = (e: ReactPointerEvent) => {
+      const {
+        enabled: isEnabled,
+        rowAttribute: attr,
+        handleSelector: selector,
+        homeOf: findHome,
+        dropInto: onDropInto,
+        list: listRef,
+      } = opts.current;
+      if (!isEnabled || e.button !== 0 || !e.isPrimary) return;
+      // A press the window never ended (its release went somewhere it could not see) must not keep
+      // the list from starting another: one press at a time is all a primary pointer can have.
+      if (press.current) abort();
+      // A modified press is the list's own: ⌘-click picks, ⇧-click takes a range.
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const row = target?.closest<HTMLElement>(`[${attr}]`);
+      if (!row || !target) return;
+      const handle = selector ? target.closest(selector) : null;
+      if (selector && !handle) return;
+      // A control inside the row (its own actions, a linked thread) answers its press itself.
+      const control = target.closest("button, a, input, textarea, select");
+      if (control && control !== row && control !== handle) return;
+      const id = row.getAttribute(attr);
+      if (!id) return;
+      const home = findHome(id);
+      if (!home || ((home.ids.length < 2 || home.fixed) && !onDropInto)) return;
+
+      const drawn = home.ids.filter((other) => other === id || rowOf(other));
+      press.current = {
+        id,
+        home,
+        pointerId: e.pointerId,
+        drag: startDrag(e.clientX, e.clientY),
+        index: null,
+        from: Math.max(0, drawn.indexOf(id)),
+        room: row.getBoundingClientRect().height,
+        el: row,
+        capture: handle ?? row,
+        scroll0: listRef.current?.scrollTop ?? 0,
+        homeZone: row.parentElement?.closest(`[${DROP_ZONE_ATTR}]`)?.getAttribute(DROP_ZONE_ATTR) ?? null,
+        lastX: e.clientX,
+        lastY: e.clientY,
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", abort);
+      window.addEventListener("keydown", onKey);
+      // A window that goes away mid-drag (⌘-Tab) never sends its pointerup.
+      window.addEventListener("blur", abort);
+    };
+
+    controllerRef.current = { start, abort, unswallow };
+  }
+
+  const controller = controllerRef.current;
+  useEffect(
+    () => () => {
+      controller.abort();
+      controller.unswallow();
+    },
+    [controller],
+  );
+
+  return { start: controller.start, draggedId };
 }
