@@ -2,7 +2,16 @@ import { expect, test } from "bun:test";
 import { parseUsageReport } from "../acp/rustcode";
 import { readPref, writePref } from "./sidebarPrefs";
 import { harnessTotals } from "./statistics";
-import { moveUsageItem, USAGE_LAYOUT, usageLayout, visibleUsageGroups } from "./usageLayout";
+import {
+  filterVisiblePlans,
+  moveUsageItem,
+  normalizeHiddenAccounts,
+  toggleHiddenAccount,
+  USAGE_LAYOUT,
+  usageAccountKey,
+  usageLayout,
+  visibleUsageGroups,
+} from "./usageLayout";
 
 test("Usage restores saved order, labels and visibility without changing recorded totals", () => {
   const rows = parseUsageReport({
@@ -51,4 +60,20 @@ test("new harnesses append and absent machines retain their preferences", () => 
     { harness: "local", hidden: false, label: "" },
   ]);
   expect(visibleUsageGroups([{ harness: "remote" }], items)).toEqual([]);
+});
+
+test("hidden usage accounts normalize, toggle, and filter visible plans", () => {
+  expect(normalizeHiddenAccounts(["claude:fp-1", "", 42, "claude:fp-1", "codex:id-2"])).toEqual([
+    "claude:fp-1",
+    "codex:id-2",
+  ]);
+  const a = { plan: { harness: "claude-code", id: "claude:old", fingerprint: "fp-old", name: "Personal 1" } };
+  const b = { plan: { harness: "claude-code", id: "claude:work", name: "Paral 2" } };
+  const keyA = usageAccountKey(a.plan);
+  expect(keyA).toBe("claude-code:fp-old");
+  expect(usageAccountKey(b.plan)).toBe("claude-code:claude:work");
+  const hidden = toggleHiddenAccount([], keyA);
+  expect(hidden).toEqual([keyA]);
+  expect(filterVisiblePlans([a, b], new Set(hidden))).toEqual([b]);
+  expect(toggleHiddenAccount(hidden, keyA)).toEqual([]);
 });

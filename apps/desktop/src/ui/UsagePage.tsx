@@ -50,13 +50,23 @@ import {
   connectionFor,
   harnessOf,
   openSettingAt,
+  openSettings,
   PLAN_CACHE_POLL_MS,
   request,
   useApp,
 } from "../state/store";
 import { relativeAge } from "../state/thread";
 import { LOCAL_HOST } from "../state/threadKeys";
-import { USAGE_LAYOUT, usageLayout, visibleUsageGroups } from "../state/usageLayout";
+import {
+  filterVisiblePlans,
+  normalizeHiddenAccounts,
+  toggleHiddenAccount,
+  USAGE_HIDDEN_ACCOUNTS,
+  USAGE_LAYOUT,
+  usageAccountKey,
+  usageLayout,
+  visibleUsageGroups,
+} from "../state/usageLayout";
 import {
   answeredPlans,
   failureText,
@@ -67,7 +77,7 @@ import {
   watchUsageRefresh,
 } from "../state/usagePage";
 import { HarnessIcon, harnessMeterColor } from "./HarnessIcon";
-import { ArrowUpRight, Gauge, RefreshCw } from "./icons";
+import { ArrowUpRight, EyeOff, Gauge, Plus, RefreshCw } from "./icons";
 import { Skeleton, Spinner, Tooltip } from "./primitives";
 import {
   Action,
@@ -115,6 +125,7 @@ export function UsagePage() {
   const machineNames = useApp((s) => s.machineNames);
   const [editing, setEditing] = useState(false);
   const [raw, save] = usePref<unknown>(USAGE_LAYOUT, null);
+  const [rawHiddenAccounts, saveHiddenAccounts] = usePref<unknown>(USAGE_HIDDEN_ACCOUNTS, []);
   const [provider, setProvider] = useState("");
   const [scope, setScope] = useState<MachineScope>("all");
   const [answer, setAnswer] = useState<PageAnswer<UsageAnswer> | null>(
@@ -388,9 +399,39 @@ export function UsagePage() {
   const all = groupMergedPlans(displayed.entries.filter((entry) => entry.plan.status !== "notAsked"));
   const names = new Map(all.map(({ harness, plans }) => [harness, plans[0]?.plan.via ?? harness]));
   const items = usageLayout(raw, [...names.keys()]);
-  const groups = visibleUsageGroups(all, items);
+  const hiddenAccounts = normalizeHiddenAccounts(rawHiddenAccounts);
+  const hiddenAccountSet = new Set(hiddenAccounts);
+  const toggleAccount = (accountKey: string) =>
+    saveHiddenAccounts(toggleHiddenAccount(hiddenAccounts, accountKey));
+  const accountControls = all.flatMap(({ harness, plans }) =>
+    plans.map((entry) => {
+      const key = usageAccountKey(entry.plan);
+      const detail =
+        entry.plan.asOf !== undefined
+          ? `Last known · ${relativeAge(entry.plan.asOf)}`
+          : entry.plan.plan || undefined;
+      return {
+        key,
+        harness,
+        name: entry.plan.name,
+        detail,
+        hidden: hiddenAccountSet.has(key),
+      };
+    }),
+  );
+  const hiddenHarnessCount = items.filter((item) => names.has(item.harness) && item.hidden).length;
+  const hiddenAccountCount = accountControls.filter((account) => account.hidden).length;
+  const groups = visibleUsageGroups(all, items)
+    .map((group) => ({ ...group, plans: filterVisiblePlans(group.plans, hiddenAccountSet) }))
+    .filter((group) => group.plans.length > 0);
   const selected = groups.find((group) => group.harness === provider);
   const visible = selected ? [selected] : groups;
+  const hiddenSummary = [
+    hiddenHarnessCount ? `${hiddenHarnessCount} ${hiddenHarnessCount === 1 ? "harness" : "harnesses"}` : null,
+    hiddenAccountCount ? `${hiddenAccountCount} ${hiddenAccountCount === 1 ? "account" : "accounts"}` : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   const includesLocal = effectiveScope === "all" || effectiveScope === LOCAL_HOST;
 
@@ -434,26 +475,36 @@ export function UsagePage() {
       </SettingsTitleMeta>
       {all.length > 0 && (
         <>
-          <div className="mb-3 flex items-center justify-between gap-2">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-body font-semibold">
               Plan limits
-              {all.length > groups.length && (
-                <span className="ml-2 text-caption font-normal text-fg-muted">
-                  {all.length - groups.length} hidden
-                </span>
+              {hiddenSummary && (
+                <span className="ml-2 text-caption font-normal text-fg-muted">{hiddenSummary} hidden</span>
               )}
             </h2>
-            <Action size="sm" aria-expanded={editing} onClick={() => setEditing(!editing)}>
-              {editing ? "Done" : "Customize harnesses"}
-            </Action>
+            <div className="flex items-center gap-1.5">
+              <Action size="sm" quiet onClick={() => openSettings("agents")}>
+                <Plus size={12} />
+                Add account
+              </Action>
+              <Action size="sm" aria-expanded={editing} onClick={() => setEditing(!editing)}>
+                {editing ? "Done" : "Customize"}
+              </Action>
+            </div>
           </div>
           {editing && (
             <UsageControls
               items={items}
               names={names}
+              accounts={accountControls}
               save={(next) => {
                 if (next.some((item) => item.hidden && item.harness === provider)) setProvider("");
                 save(next);
+              }}
+              onToggleAccount={toggleAccount}
+              onRestoreDefaults={() => {
+                save([]);
+                saveHiddenAccounts([]);
               }}
             />
           )}
@@ -470,16 +521,23 @@ export function UsagePage() {
               refresh={refreshAll}
               readAt={view.readAt}
               showProvenance={displayed.showProvenance}
+              onHideAccount={toggleAccount}
             />
           ))}
         </div>
       ) : all.length ? (
         <Group>
           <Row
-            title="All harnesses are hidden"
-            subtitle="Choose which harnesses to show in Customize harnesses."
+            title="All usage cards are hidden"
+            subtitle="Choose which harnesses and accounts to show in Customize."
           >
-            <Action size="sm" onClick={() => save(items.map((item) => ({ ...item, hidden: false })))}>
+            <Action
+              size="sm"
+              onClick={() => {
+                save(items.map((item) => ({ ...item, hidden: false })));
+                saveHiddenAccounts([]);
+              }}
+            >
               Show all
             </Action>
           </Row>
@@ -518,6 +576,7 @@ export function ProviderLimits({
   showProvenance,
   readAt,
   refresh,
+  onHideAccount,
 }: {
   label?: string;
   readAt?: number | null;
@@ -525,6 +584,7 @@ export function ProviderLimits({
   harness: string;
   plans: MergedUsagePlan[];
   showProvenance: boolean;
+  onHideAccount?: (accountKey: string) => void;
 }) {
   const name = plans[0]?.plan.via ?? harness;
   const color = harnessMeterColor(harness, name);
@@ -537,6 +597,7 @@ export function ProviderLimits({
       </h3>
       {plans.map((entry) => {
         const p = entry.plan;
+        const accountKey = usageAccountKey(p);
         const where = entry.winnerHost === LOCAL_HOST ? "on this computer" : `on ${entry.winnerMachine}`;
         const provenance = showProvenance ? planProvenance(entry) : null;
         if (p.status === "notAsked") return null;
@@ -546,12 +607,24 @@ export function ProviderLimits({
               <Group
                 title={p.name !== name ? p.name : undefined}
                 action={
-                  provenance ? (
-                    <Tooltip label={provenance.detail}>
-                      <span>
-                        <Chip>{provenance.label}</Chip>
-                      </span>
-                    </Tooltip>
+                  provenance || onHideAccount ? (
+                    <div className="flex items-center gap-1.5">
+                      {provenance && (
+                        <Tooltip label={provenance.detail}>
+                          <span>
+                            <Chip>{provenance.label}</Chip>
+                          </span>
+                        </Tooltip>
+                      )}
+                      {onHideAccount && (
+                        <IconAction
+                          label={`Hide ${p.name} from Usage`}
+                          onClick={() => onHideAccount(accountKey)}
+                        >
+                          <EyeOff size={14} />
+                        </IconAction>
+                      )}
+                    </div>
                   ) : undefined
                 }
               >
@@ -590,12 +663,19 @@ export function ProviderLimits({
                   </span>
                 </Tooltip>
               )}
-              {p.asOf !== undefined && (
-                <details className="ml-auto text-caption text-fg-muted">
-                  <summary className="cursor-pointer">Last known usage · {relativeAge(p.asOf)}</summary>
-                  Run a Claude Code thread with this login {where} to refresh usage.
-                </details>
-              )}
+              <div className="ml-auto flex items-center gap-2">
+                {p.asOf !== undefined && (
+                  <details className="text-caption text-fg-muted">
+                    <summary className="cursor-pointer">Last known usage · {relativeAge(p.asOf)}</summary>
+                    Run a Claude Code thread with this login {where} to refresh usage.
+                  </details>
+                )}
+                {onHideAccount && (
+                  <IconAction label={`Hide ${p.name} from Usage`} onClick={() => onHideAccount(accountKey)}>
+                    <EyeOff size={14} />
+                  </IconAction>
+                )}
+              </div>
             </header>
             {refresh &&
               entry.winnerHost === LOCAL_HOST &&
