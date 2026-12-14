@@ -306,7 +306,8 @@ export function Sidebar() {
   const [settleDays] = usePref<number>(PREF.settleAfterDays, SETTLE_AFTER_DEFAULT_DAYS);
   const settleMs = settleAfterMs(settleAfterDays(settleDays));
   // The projects folded under "group by project" (`project:<path>`); the shelves keep their own.
-  const [folded, setFolded] = usePref<string[]>(PREF.folded, NO_FOLDS);
+  const [foldedRaw, setFolded] = usePref<string[]>(PREF.folded, NO_FOLDS);
+  const folded = Array.isArray(foldedRaw) ? foldedRaw : NO_FOLDS;
   // A section header never folds, so a `working` or `threads` entry an older release stored would
   // shut a list with no control to open it. Drop everything but a project's folder once, on mount.
   useEffect(() => {
@@ -664,10 +665,14 @@ export function Sidebar() {
     return true;
   };
   const toggle = (id: string) => {
-    if (id === "working") setWorkingStored(!isOpen(id));
-    else if (id === "snoozed") setSnoozedStored(!isOpen(id));
-    else if (id === "settled") setSettledStored(!isOpen(id));
-    else setFolded(folded.includes(id) ? folded.filter((x) => x !== id) : [...folded, id]);
+    if (id === "working") setWorkingStored((prev) => !shelfOpen("working", prev));
+    else if (id === "snoozed") setSnoozedStored((prev) => !shelfOpen("snoozed", prev));
+    else if (id === "settled") setSettledStored((prev) => !shelfOpen("settled", prev));
+    else
+      setFolded((prev) => {
+        const current = Array.isArray(prev) ? prev : NO_FOLDS;
+        return current.includes(id) ? current.filter((x) => x !== id) : [...current, id];
+      });
   };
   const settledScope = onlyProject ? (projectCwd ?? "") : "";
   const [settledTail, setSettledTail] = useState({ scope: settledScope, count: SHELF_FIRST });
