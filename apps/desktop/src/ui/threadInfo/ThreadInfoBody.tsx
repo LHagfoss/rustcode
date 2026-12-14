@@ -53,7 +53,7 @@ function StatGrid({ stats, quiet }: { stats: readonly Stat[]; quiet?: boolean })
             <dd
               className={cx(
                 "truncate tabular",
-                quiet ? "text-caption text-fg-muted" : "font-medium text-body text-fg",
+                quiet ? "font-medium text-caption text-fg" : "font-medium text-body text-fg",
               )}
             >
               {value}
@@ -336,7 +336,7 @@ function ActivitySection({ info, folded, onToggle }: SectionProps) {
       speed === "–" ? undefined : "tok/s",
     ],
     [
-      "Read a turn",
+      "Per turn",
       rates?.promptPerTurn === undefined ? "–" : fmt.tokens(Math.round(rates.promptPerTurn)),
       "Input tokens an average turn read, cached ones included",
     ],
@@ -353,7 +353,7 @@ function ActivitySection({ info, folded, onToggle }: SectionProps) {
   ].filter(Boolean);
   return (
     <Section id="activity" title="This thread" folded={folded} onToggle={onToggle}>
-      <div className="flex flex-col gap-2 px-2">
+      <div className="flex flex-col gap-2 px-1">
         {ctx && (
           <div className="flex items-center gap-3 rounded-lg bg-fill-subtle px-3 py-2">
             <div className="relative shrink-0">
@@ -390,7 +390,7 @@ function ActivitySection({ info, folded, onToggle }: SectionProps) {
         )}
         <StatGrid stats={totals} />
         {pace.some(([, value]) => value !== "–") && <StatGrid stats={pace} quiet />}
-        <p className="px-0.5 pb-1 text-caption text-fg-muted tabular">{facts.join(" · ")}</p>
+        <p className="px-3 pb-1 text-caption text-fg-muted tabular">{facts.join(" · ")}</p>
       </div>
     </Section>
   );
@@ -415,7 +415,7 @@ function PlanLimitsSection({
       folded={folded}
       onToggle={onToggle}
     >
-      <div className="flex flex-col gap-3 px-2 pb-1">
+      <div className="mx-1 flex flex-col gap-3 rounded-lg bg-fill-subtle p-3">
         {plan.windows.map((w) => (
           <PlanWindow key={`${w.minutes}-${w.label ?? ""}`} window={w} title={w.label} compact />
         ))}
