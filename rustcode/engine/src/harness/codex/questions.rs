@@ -220,7 +220,15 @@ pub(super) async fn ask_async_user(
         }
         answers.push((prompt.text.clone(), given));
     }
-    let still_active = lock(&state).turn_id.as_deref() == Some(batch.turn_id.as_str());
+    let still_active = {
+        let guard = lock(&state);
+        guard.waiter.is_some()
+            && !guard.cancel_requested
+            && guard
+                .turn_id
+                .as_deref()
+                .is_none_or(|id| id == batch.turn_id.as_str())
+    };
     if !still_active {
         return;
     }
