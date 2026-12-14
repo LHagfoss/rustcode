@@ -69,7 +69,7 @@ export const SHEET_AT = PANEL_SHEET_AT;
 /** The width the card is kept under: one for every tab and thread. */
 const KEY = "rustcode.rightPanelWidth";
 /** The gap the card keeps from the window's edges and from the chat's card: the main card's own margin. */
-const CARD_GAP = 4;
+const CARD_GAP = 8;
 /** The surface the right panel's card is drawn on, whichever tab it shows: the chat card's own. */
 const CARD_SURFACE = "rc-panel-card";
 
