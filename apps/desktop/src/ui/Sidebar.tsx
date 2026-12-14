@@ -79,6 +79,7 @@ import {
   type ShelfId,
   type SidebarLayout,
   sectionsOf,
+  settledShelfDefault,
   shelfKey,
   shelfOpen,
   shelfRows,
@@ -314,10 +315,9 @@ export function Sidebar() {
     if (kept.length !== folded.length) setFolded(kept);
   }, [folded, setFolded]);
   // Each shelf's open state is its own, kept per section: `undefined` until the user chooses, so
-  // it takes the shelf's default (Working open, Snoozed and Settled shut).
+  // it takes the shelf's default (Working open, Snoozed shut, Settled shut unless filled by idleness).
   const [workingStored, setWorkingStored] = usePref<boolean | undefined>(shelfKey("working"), undefined);
   const [snoozedStored, setSnoozedStored] = usePref<boolean | undefined>(shelfKey("snoozed"), undefined);
-  const [settledStored, setSettledStored] = usePref<boolean | undefined>(shelfKey("settled"), undefined);
   // The groups of child rows are gone, and with them the folds older releases kept open: drop
   // the record once, so a stale preference does not sit in localStorage for ever.
   useEffect(() => {
@@ -508,8 +508,9 @@ export function Sidebar() {
   const pullOf = (session: SessionSummary) =>
     pullForBranch(cachedPulls(session.worktree?.repo || session.cwd), session.worktree?.branch);
 
-  const { sections, seenOrder } = useMemo(() => {
+  const { sections, seenOrder, hasIdleSettled } = useMemo(() => {
     const seenOrder: SidebarOrder = {};
+    let hasIdleSettled = false;
     const flagged = new Set(flags.split(" "));
     const isFresh = (id: string) => !!finished[id];
     // A thread that waits on work it handed out is drawn with the ones that run, so it is not lost
@@ -539,19 +540,20 @@ export function Sidebar() {
       // Settled: threads settled (by the user, or the engine for a merged branch), and
       // threads untouched for three days unless they wait for review.
       const status = marks[s.id] ?? listed;
-      placed[
-        placeThread({
-          pinned: pinnedSet.has(s.id),
-          settled: status === "done" || (settledKids.has(s.id) && !snoozed[s.id]),
-          aged: status !== "review" && idleSettled(s.updatedAt, now, settleMs),
-          snoozed: !!snoozed[s.id],
-          needs: flagged.has(`${s.id}:n`),
-          working: flagged.has(`${s.id}:w`),
-          waiting: works(s.id),
-          fresh: isFresh(s.id),
-          layout: layoutMode,
-        })
-      ].push(s);
+      const settledByUser = status === "done" || (settledKids.has(s.id) && !snoozed[s.id]);
+      const section = placeThread({
+        pinned: pinnedSet.has(s.id),
+        settled: settledByUser,
+        aged: status !== "review" && idleSettled(s.updatedAt, now, settleMs),
+        snoozed: !!snoozed[s.id],
+        needs: flagged.has(`${s.id}:n`),
+        working: flagged.has(`${s.id}:w`),
+        waiting: works(s.id),
+        fresh: isFresh(s.id),
+        layout: layoutMode,
+      });
+      if (section === "settled" && !settledByUser) hasIdleSettled = true;
+      placed[section].push(s);
     }
     const { threads: active } = placed;
     // What a slot in the list reads of one thread when the user has not arranged it: the marks the
@@ -618,7 +620,11 @@ export function Sidebar() {
         })),
       );
     }
-    return { sections: all.filter((g) => g.id === "threads" || g.items.length), seenOrder };
+    return {
+      sections: all.filter((g) => g.id === "threads" || g.items.length),
+      seenOrder,
+      hasIdleSettled,
+    };
   }, [
     filtered,
     flags,
@@ -645,6 +651,11 @@ export function Sidebar() {
   ]);
 
   useEffect(() => rememberSidebarOrder(seenOrder), [seenOrder]);
+
+  const [settledStored, setSettledStored] = usePref<boolean | undefined>(
+    shelfKey("settled"),
+    settledShelfDefault(hasIdleSettled),
+  );
 
   // The first shelf starts the foot of the list.
   const firstShelf = sections.find((g) => isShelf(g.id, layoutMode))?.id;

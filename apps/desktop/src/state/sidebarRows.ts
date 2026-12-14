@@ -332,6 +332,15 @@ export function shelfOpen(id: ShelfId, stored: boolean | undefined): boolean {
 }
 
 /**
+ * Settled's initial open state while the user has not chosen one: open when idleness moved a
+ * thread into it, so a thread the user never settled is not hidden by a shelf they never opened.
+ * Threads the user settled themselves keep the shelf shut by default.
+ */
+export function settledShelfDefault(hasIdleSettled: boolean): true | undefined {
+  return hasIdleSettled ? true : undefined;
+}
+
+/**
  * The rows a shelf draws, as T3 Code's shelves do: its first `limit` while open and none while
  * folded, but always the row of the open thread (`keep`), last when it is past the limit.
  */
