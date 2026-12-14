@@ -21,7 +21,7 @@ import {
   type ShortcutGroup,
 } from "../lib/keys";
 import { resetShortcut, setShortcut, toast, useApp } from "../state/store";
-import { Search } from "./icons";
+import { Search, X } from "./icons";
 import { Keyboard } from "./iconsExtra";
 import { cx, Kbd, noTextHelpers } from "./primitives";
 import { SettingsSubpages } from "./SettingsSubpages";
@@ -109,6 +109,16 @@ export function ShortcutsPage() {
             {...noTextHelpers}
             className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-fg-faint"
           />
+          {filter && (
+            <button
+              type="button"
+              aria-label="Clear shortcut filter"
+              onClick={() => setFilter("")}
+              className="flex size-4 shrink-0 items-center justify-center rounded-full text-fg-faint hover:text-fg"
+            >
+              <X size={12} strokeWidth={2.5} />
+            </button>
+          )}
         </label>
       </div>
       <p className="mb-6 flex max-w-[70ch] items-start gap-1 px-4 text-caption text-fg-muted">
@@ -183,7 +193,11 @@ function ShortcutRow({
   const hint = binding ? commandHint(binding, command) : "None";
   const changed = overrides[command.id] !== undefined;
   return (
-    <Row title={command.label} status={problem} reset={changed ? onReset : undefined}>
+    <Row
+      title={command.label}
+      status={problem ? <span className="text-warning">{problem}</span> : undefined}
+      reset={changed ? onReset : undefined}
+    >
       <button
         type="button"
         aria-pressed={recording}

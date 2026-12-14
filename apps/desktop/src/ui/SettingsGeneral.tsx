@@ -290,20 +290,22 @@ export function GeneralPage() {
                     onChange={setSystemNotifications}
                   />
                 </Row>
-                <Row
-                  title="Only when RustCode is in the background"
-                  reset={
-                    backgroundOnly
-                      ? undefined
-                      : () => setNotificationsBackgroundOnly(SETTINGS_DEFAULTS.notificationsBackgroundOnly)
-                  }
-                >
-                  <Switch
-                    label="Only when RustCode is in the background"
-                    checked={backgroundOnly}
-                    onChange={setNotificationsBackgroundOnly}
-                  />
-                </Row>
+                {notifications && (
+                  <Row
+                    title="Only when RustCode is in the background"
+                    reset={
+                      backgroundOnly
+                        ? undefined
+                        : () => setNotificationsBackgroundOnly(SETTINGS_DEFAULTS.notificationsBackgroundOnly)
+                    }
+                  >
+                    <Switch
+                      label="Only when RustCode is in the background"
+                      checked={backgroundOnly}
+                      onChange={setNotificationsBackgroundOnly}
+                    />
+                  </Row>
+                )}
                 <Row
                   title="Notification sound"
                   reset={
@@ -387,24 +389,26 @@ export function GeneralPage() {
                 >
                   <Switch label="Chat recaps" checked={recap} onChange={setChatRecaps} />
                 </Row>
-                <Row
-                  title="Recap after"
-                  reset={
-                    recapMinutes !== SETTINGS_DEFAULTS.recapMinutes
-                      ? () => setRecapMinutes(SETTINGS_DEFAULTS.recapMinutes)
-                      : undefined
-                  }
-                >
-                  <Choice
-                    label="Unseen before the recap"
-                    value={String(recapMinutes)}
-                    options={RECAP_MINUTE_OPTIONS.map((m) => ({
-                      value: String(m),
-                      label: recapMinutesLabel(m),
-                    }))}
-                    onChange={(value) => setRecapMinutes(Number(value))}
-                  />
-                </Row>
+                {recap && (
+                  <Row
+                    title="Recap after"
+                    reset={
+                      recapMinutes !== SETTINGS_DEFAULTS.recapMinutes
+                        ? () => setRecapMinutes(SETTINGS_DEFAULTS.recapMinutes)
+                        : undefined
+                    }
+                  >
+                    <Choice
+                      label="Unseen before the recap"
+                      value={String(recapMinutes)}
+                      options={RECAP_MINUTE_OPTIONS.map((m) => ({
+                        value: String(m),
+                        label: recapMinutesLabel(m),
+                      }))}
+                      onChange={(value) => setRecapMinutes(Number(value))}
+                    />
+                  </Row>
+                )}
               </Group>
             ),
           },
@@ -413,7 +417,18 @@ export function GeneralPage() {
             content: (
               <Group>
                 <PresenceRow />
-                <Row title="Tab moves focus between controls" hint="Use Shift+Tab to move backward.">
+                <Row
+                  title="Tab moves focus between controls"
+                  hint="Use Shift+Tab to move backward."
+                  reset={
+                    tabFocus
+                      ? () => {
+                          setTabMovesFocus(false);
+                          setTabFocus(false);
+                        }
+                      : undefined
+                  }
+                >
                   <Switch
                     label="Tab moves focus between controls"
                     checked={tabFocus}

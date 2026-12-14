@@ -28,20 +28,10 @@ import {
   useUpdates,
   waitingReason,
 } from "../state/updates";
-import { Info } from "./icons";
 import { cx, Spinner, Switch } from "./primitives";
 import { RestartToApply } from "./RestartToApply";
 import { SettingsSubpages } from "./SettingsSubpages";
 import { Action, Chip, Choice, Group, Loading, Row, withCode } from "./settingsKit";
-
-// Settings, a full panel inside the window: the shell stays mounted behind it,
-// hidden and inert, so closing Settings shows the thread exactly where it was.
-// A grouped nav on the left searches every row's title and keywords
-// (settingsIndex.ts) and shows one page at a time beside it; picking a result
-// opens its page and lights the row. After SettingsView.swift.
-// Server-backed pages (Harnesses, Connections, Capabilities, Appearance's
-// themes, Usage, Statistics) read and write through `_rustcode/*` requests.
-// Diagnostics (DiagnosticsPage.tsx) asks the shell about the server itself.
 
 /** A status read on a Settings page ends in an error row within this, never a spinner that stays. */
 export const STATUS_READ_MS = 8_000;
@@ -142,9 +132,7 @@ function AppVersion() {
       {error && offered && info?.canInstall && info.page && (
         <Action onClick={() => openExternal(info.page ?? "")}>Release page</Action>
       )}
-      {!canUpdate() ? (
-        <Info size={14} className="text-fg-muted" />
-      ) : offered && info.latest ? (
+      {!canUpdate() ? null : offered && info.latest ? (
         <Action prominent disabled={installing} onClick={() => void install()}>
           {installing ? (
             <span className="flex items-center gap-1.5">
@@ -200,7 +188,7 @@ function RecordRequestBodiesGroup() {
       (e) => setError(errorText(e)),
     );
   };
-  if (!capture) return <Loading error={error} />;
+  if (!capture) return <Loading error={error} onRetry={() => void load()} />;
   return (
     <Group
       title="Record request bodies"

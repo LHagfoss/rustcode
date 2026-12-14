@@ -25,7 +25,7 @@ import {
   type Skill,
 } from "./capabilitiesData";
 import { Fold } from "./Fold";
-import { Copy, Ellipsis, FolderOpen, Pencil, RefreshCw, Search } from "./icons";
+import { Copy, Ellipsis, FolderOpen, Pencil, RefreshCw, Search, X } from "./icons";
 import { cardInset, cx, MenuContent, menuItem, noTextHelpers, Spinner, Switch, Tooltip } from "./primitives";
 import { SettingsScopePill } from "./SettingsScope";
 import {
@@ -184,6 +184,16 @@ export function CapabilitiesPage({ section }: { section: CapabilitySection }) {
             {...noTextHelpers}
             className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-fg-faint"
           />
+          {filter && (
+            <button
+              type="button"
+              aria-label={`Clear ${items} filter`}
+              onClick={() => setFilter("")}
+              className="flex size-4 shrink-0 items-center justify-center rounded-full text-fg-faint hover:text-fg"
+            >
+              <X size={12} strokeWidth={2.5} />
+            </button>
+          )}
         </label>
       </div>
       {online.length === 0 && (
@@ -248,7 +258,7 @@ function MachineCapabilities({
   last: boolean;
   onChanged: () => void;
 }) {
-  const { data, error, run } = useCapabilities(machine.host, version);
+  const { data, error, reload, run } = useCapabilities(machine.host, version);
   if (!machine.online)
     return (
       <Group title={showName ? machine.name : undefined}>
@@ -258,7 +268,7 @@ function MachineCapabilities({
         />
       </Group>
     );
-  if (!data) return <Loading error={error} />;
+  if (!data) return <Loading error={error} onRetry={() => void reload()} />;
   return (
     <div className={cx(!last && "mb-8")}>
       {showName && <SectionTitle title={machine.local ? "This machine" : machine.name} />}

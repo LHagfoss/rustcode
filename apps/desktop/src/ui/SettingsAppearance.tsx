@@ -36,14 +36,6 @@ import { SettingsSubpages } from "./SettingsSubpages";
 import { SidebarDensitySetting, SidebarToolbarSetting } from "./SidebarDensitySetting";
 import { Action, Choice, fieldClass, Group, Row, SectionTitle, Slider } from "./settingsKit";
 
-// hidden and inert, so closing Settings shows the thread exactly where it was.
-// A grouped nav on the left searches every row's title and keywords
-// (settingsIndex.ts) and shows one page at a time beside it; picking a result
-// opens its page and lights the row. After SettingsView.swift.
-// Server-backed pages (Harnesses, Connections, Capabilities, Appearance's
-// themes, Usage, Statistics) read and write through `_rustcode/*` requests.
-// Diagnostics (DiagnosticsPage.tsx) asks the shell about the server itself.
-
 /** A small picture of the app in a theme's own colours: sidebar, rows, a reply and the composer. */
 function ThemePreview({ theme }: { theme: Theme }) {
   const t = theme.tokens;
@@ -99,9 +91,11 @@ function ThemeCard({ theme, active, onPick }: { theme: Theme; active: boolean; o
         <span className={cx("truncate text-callout", active ? "font-medium text-fg" : "text-fg-muted")}>
           {theme.name}
         </span>
-        <span className="shrink-0 text-caption text-fg-muted">
-          {theme.source === "builtin" ? theme.mode : theme.source}
-        </span>
+        {(theme.source !== "builtin" || theme.name.toLowerCase() !== theme.mode.toLowerCase()) && (
+          <span className="shrink-0 text-caption text-fg-muted">
+            {theme.source === "builtin" ? theme.mode : theme.source}
+          </span>
+        )}
         <span aria-hidden className="ml-auto flex -space-x-0.5">
           {(["accent", "success", "warning", "danger"] as const).map((token) => (
             <span
@@ -308,7 +302,7 @@ export function AppearancePage() {
               <div aria-hidden="true" className="px-4 py-3 text-body">
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-sub text-fg-muted">Chat preview</span>
-                  <span className="rounded-xl bg-fill px-3 py-2">Where is the app icon?</span>
+                  <span className="rounded-xl bg-message px-3 py-2">Where is the app icon?</span>
                 </div>
                 <div className="mt-3">
                   The icon lives in <code className="rounded-xs bg-fill px-1 font-mono">assets/icon.svg</code>

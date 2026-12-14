@@ -20,10 +20,20 @@ import { CopyButton } from "./CopyButton";
 import { HarnessIcon } from "./HarnessIcon";
 import { ExternalLink, RefreshCw } from "./icons";
 import { Blocks, Github, LogOut } from "./iconsExtra";
-import { cx, Spinner, Tooltip } from "./primitives";
+import { cx, Spinner } from "./primitives";
 import { SettingsScopePill } from "./SettingsScope";
 import { SettingsSubpages } from "./SettingsSubpages";
-import { Action, Chip, Group, Literal, Loading, Row, useEngineData, withCode } from "./settingsKit";
+import {
+  Action,
+  Chip,
+  Group,
+  IconAction,
+  Literal,
+  Loading,
+  Row,
+  useEngineData,
+  withCode,
+} from "./settingsKit";
 
 /** How long the page waits for someone to approve the GitHub code before it gives up. */
 const GITHUB_WAIT_MS = 15 * 60_000;
@@ -40,7 +50,7 @@ type GitHubSignIn =
  * accounts sign in with `/login` in a thread and sign out or refresh their models here.
  */
 export function ConnectionsPage() {
-  const { data, error, setData } = useEngineData(Method.connections, parseConnections);
+  const { data, error, setData, reload } = useEngineData(Method.connections, parseConnections);
   const { scope, machines } = useScope();
   const remote =
     scope.mode === "machine"
@@ -62,7 +72,7 @@ export function ConnectionsPage() {
     return (
       <>
         <SettingsScopePill machineOnly />
-        <Loading error={error} />
+        <Loading error={error} onRetry={reload} />
       </>
     );
   return (
@@ -187,7 +197,7 @@ function GitHubGroup({ data, onChange }: { data: Connections; onChange: (next: C
               name="GitHub CLI not installed"
             />
           }
-          subtitle="Install it, then come back here to sign in."
+          subtitle={<span className="pl-9">Install it, then come back here to sign in.</span>}
           status={
             github?.installHint ? (
               <span className="flex items-center gap-1">
@@ -233,17 +243,15 @@ function GitHubGroup({ data, onChange }: { data: Connections; onChange: (next: C
                     Sign in again
                   </Action>
                 )}
-                <Tooltip label="Sign out">
-                  <Action
-                    size="sm"
-                    quiet
-                    aria-label={`Sign ${a.login} out`}
-                    disabled={signingOut === key}
-                    onClick={() => signOut(a)}
-                  >
-                    {signingOut === key ? <Spinner size={12} /> : <LogOut size={13} />}
-                  </Action>
-                </Tooltip>
+                <IconAction
+                  quiet
+                  label={`Sign ${a.login} out`}
+                  tooltip="Sign out"
+                  disabled={signingOut === key}
+                  onClick={() => signOut(a)}
+                >
+                  {signingOut === key ? <Spinner size={12} /> : <LogOut size={13} />}
+                </IconAction>
               </Row>
             );
           })}
@@ -394,28 +402,24 @@ function ModelAccountsGroup({
               )
             }
           >
-            <Tooltip label="Refresh its models">
-              <Action
-                size="sm"
-                quiet
-                aria-label={`Refresh models for ${a.display || a.provider}`}
-                disabled={working === key || a.needsSignIn}
-                onClick={() => void run(a, Method.accountRefresh, "Models refreshed")}
-              >
-                {working === key ? <Spinner size={12} /> : <RefreshCw size={13} />}
-              </Action>
-            </Tooltip>
-            <Tooltip label="Sign out">
-              <Action
-                size="sm"
-                quiet
-                aria-label={`Sign ${a.display || a.provider} out`}
-                disabled={working === key}
-                onClick={() => signOut(a)}
-              >
-                <LogOut size={13} />
-              </Action>
-            </Tooltip>
+            <IconAction
+              quiet
+              label={`Refresh models for ${a.display || a.provider}`}
+              tooltip="Refresh its models"
+              disabled={working === key || a.needsSignIn}
+              onClick={() => void run(a, Method.accountRefresh, "Models refreshed")}
+            >
+              {working === key ? <Spinner size={12} /> : <RefreshCw size={13} />}
+            </IconAction>
+            <IconAction
+              quiet
+              label={`Sign ${a.display || a.provider} out`}
+              tooltip="Sign out"
+              disabled={working === key}
+              onClick={() => signOut(a)}
+            >
+              <LogOut size={13} />
+            </IconAction>
           </Row>
         );
       })}

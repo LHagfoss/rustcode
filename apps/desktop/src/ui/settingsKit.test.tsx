@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Group } from "./settingsKit";
+import { Group, Row } from "./settingsKit";
 
 const render = (enabled: boolean) =>
   renderToStaticMarkup(
@@ -45,5 +45,18 @@ describe("a group with a feature switch", () => {
     expect(html).not.toContain("<h2");
     expect(html).toContain('data-setting="Workflows"');
     expect(html).toContain("Rows");
+  });
+});
+
+describe("stacked row badge and reset", () => {
+  test("places the reset button inside the top-right badge group without overlapping", () => {
+    const html = renderToStaticMarkup(
+      <Row title="Discord Rich Presence" stacked badge={<span>Switch</span>} reset={() => undefined}>
+        <div>Preview</div>
+      </Row>,
+    );
+    expect(html).toContain("Reset Discord Rich Presence to default");
+    expect(html).not.toContain("top-2 right-2");
+    expect(html).toContain("pr-32");
   });
 });

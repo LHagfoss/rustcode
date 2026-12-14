@@ -280,7 +280,7 @@ export function StatisticsPage() {
   };
 
   const blocked = current.error;
-  if (!current.data && blocked) return <Loading error={blocked} />;
+  if (!current.data && blocked) return <Loading error={blocked} onRetry={() => void refresh()} />;
   if (!current.data) return <StatisticsSkeleton />;
 
   // Only a store with neither turns nor threads is empty: a period with nothing
@@ -497,7 +497,11 @@ export function StatisticsPage() {
         <ActivityProfile report={lifetime.data} error={lifetime.error} />
       </Tabs.Content>
       <Tabs.Content value="Threads">
-        {rolled ? <ThreadTable report={rolled} names={names} /> : <Loading error={threads.error} />}
+        {rolled ? (
+          <ThreadTable report={rolled} names={names} />
+        ) : (
+          <Loading error={threads.error} onRetry={() => void threads.reload()} />
+        )}
       </Tabs.Content>
     </Tabs.Root>
   );

@@ -749,7 +749,7 @@ export function SettingsNav() {
       className="rc-in relative flex h-full min-h-0 flex-col gap-3 px-3 pb-3 outline-none"
     >
       <div className="gutter-stable shrink-0">
-        <div className="flex h-8 items-center gap-2 rounded-md bg-fill px-2 text-body focus-within:ring-2 focus-within:ring-accent/60 focus-within:ring-inset">
+        <div className="flex h-8 items-center gap-2 rounded-md bg-fill px-2 text-body keyboard:focus-within:ring-2 keyboard:focus-within:ring-focus/40 keyboard:focus-within:ring-inset">
           <Search size={16} className="shrink-0 text-fg-muted" />
           <input
             ref={field}
@@ -878,7 +878,6 @@ function SearchPreview() {
             </div>
             {related.length > 0 && (
               <>
-                {" "}
                 <h2 className="mt-8 mb-2 px-4 font-semibold text-body">Also in {page.label}</h2>
                 <div className="rule-rows overflow-hidden rounded-xl bg-surface shadow-1">
                   {related.map((entry) => (
@@ -1000,6 +999,7 @@ export function SettingsPage() {
               title={displayTitle}
               back={pageMeta?.back}
               scrolled={scrolled}
+              wide={section === "usage"}
               onSlotRef={setHeaderSlot}
             />
             <main
@@ -1095,7 +1095,11 @@ function PageActions({ slotRef, active }: { slotRef: (el: HTMLDivElement | null)
       >
         {statusText}
       </span>
-      {resets.count > 0 && <Action onClick={() => resets.restore()}>Restore defaults</Action>}
+      {resets.count > 0 && (
+        <Action onClick={() => resets.restore()}>
+          {resets.count > 1 ? `Restore defaults (${resets.count})` : "Restore default"}
+        </Action>
+      )}
       <div ref={slotRef} className="flex min-w-0 items-center gap-2 @max-[32rem]:flex-wrap empty:hidden" />
     </div>
   );
@@ -1127,11 +1131,13 @@ function PanelHeader({
   title,
   back,
   scrolled,
+  wide = false,
   onSlotRef,
 }: {
   title: ReactNode;
   back?: ParentLink;
   scrolled: boolean;
+  wide?: boolean;
   onSlotRef: (el: HTMLDivElement | null) => void;
 }) {
   const sidebarHidden = useApp((s) => s.sidebarHidden);
@@ -1158,10 +1164,15 @@ function PanelHeader({
         inert={!scrolled || undefined}
         data-shown={scrolled ? "true" : "false"}
         data-tauri-drag-region
-        className="rc-settings-header-bar mx-auto flex h-full w-full max-w-[840px] items-center gap-3 px-8"
+        className={cx(
+          "rc-settings-header-bar mx-auto flex h-full w-full items-center gap-3 px-8",
+          wide ? "max-w-[960px]" : "max-w-[840px]",
+        )}
         style={
           sidebarHidden
-            ? { paddingLeft: `max(2rem, calc(${lightsInset}px + 116px - max(0px, (100cqw - 760px) / 2)))` }
+            ? {
+                paddingLeft: `max(2rem, calc(${lightsInset}px + 116px - max(0px, (100cqw - ${wide ? 880 : 760}px) / 2)))`,
+              }
             : undefined
         }
       >
