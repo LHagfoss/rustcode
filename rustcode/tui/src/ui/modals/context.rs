@@ -95,16 +95,7 @@ pub(in crate::ui) fn render_status_modal(
     state: &RenderSnapshot,
     input_area: ratatui::layout::Rect,
 ) {
-    let area = input_anchor_rect(f, input_area, STATUS_MODAL_HEIGHT);
-    f.render_widget(Clear, area);
-    f.render_widget(
-        Block::default().style(Style::default().bg(COLOR_PANEL())),
-        area,
-    );
-    let inner = area.inner(Margin {
-        vertical: 1,
-        horizontal: 2,
-    });
+    let inner = open_modal_panel(f, input_area, STATUS_MODAL_HEIGHT);
     if inner.height == 0 || inner.width == 0 {
         return;
     }
@@ -149,16 +140,7 @@ pub(in crate::ui) fn render_stats_modal(
     state: &RenderSnapshot,
     input_area: ratatui::layout::Rect,
 ) {
-    let area = input_anchor_rect(f, input_area, stats_modal_height(state));
-    f.render_widget(Clear, area);
-    f.render_widget(
-        Block::default().style(Style::default().bg(COLOR_PANEL())),
-        area,
-    );
-    let inner = area.inner(Margin {
-        vertical: 1,
-        horizontal: 2,
-    });
+    let inner = open_modal_panel(f, input_area, stats_modal_height(state));
     if inner.height == 0 || inner.width == 0 {
         return;
     }
@@ -249,16 +231,7 @@ pub(in crate::ui) fn render_session_modal(
     state: &RenderSnapshot,
     input_area: ratatui::layout::Rect,
 ) {
-    let area = input_anchor_rect(f, input_area, SESSION_MODAL_HEIGHT);
-    f.render_widget(Clear, area);
-    f.render_widget(
-        Block::default().style(Style::default().bg(COLOR_PANEL())),
-        area,
-    );
-    let inner = area.inner(Margin {
-        vertical: 1,
-        horizontal: 2,
-    });
+    let inner = open_modal_panel(f, input_area, SESSION_MODAL_HEIGHT);
     if inner.height == 0 || inner.width == 0 {
         return;
     }
@@ -540,110 +513,26 @@ pub(in crate::ui) fn render_theme_picker_modal(
     state: &RenderSnapshot,
     input_area: ratatui::layout::Rect,
 ) {
-    let modal_area = input_anchor_rect(f, input_area, THEME_PICKER_HEIGHT);
-    f.render_widget(Clear, modal_area);
-    f.render_widget(
-        Block::default().style(Style::default().bg(COLOR_PANEL())),
-        modal_area,
-    );
-
-    let inner_area = modal_area.inner(Margin {
-        vertical: 1,
-        horizontal: 2,
-    });
-
-    let modal_chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(1), // Header
-            Constraint::Length(1), // Spacer
-            Constraint::Min(6),    // Theme list
-            Constraint::Length(1), // Footer
-        ])
-        .split(inner_area);
-
-    let title_text = "Select theme (live preview)";
-    let right_esc = "esc";
-    let padding_header = picker_header_padding(inner_area.width as usize, &title_text, right_esc);
-    let header_line = Line::from(vec![
-        Span::styled(
-            title_text,
-            Style::default()
-                .fg(COLOR_TEXT())
-                .add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(" ".repeat(padding_header), Style::default()),
-        Span::styled(right_esc, Style::default().fg(COLOR_MUTED())),
-    ]);
-    f.render_widget(
-        Paragraph::new(header_line).style(Style::default().bg(COLOR_PANEL())),
-        modal_chunks[0],
-    );
-
     let themes = crate::ui::theme::load_available_themes();
-    let selected_idx = state
-        .theme_picker_index()
-        .min(themes.len().saturating_sub(1));
-
-    let mut list_lines = Vec::new();
-    for (idx, theme) in themes.iter().enumerate() {
-        let is_selected = selected_idx == idx;
-        let is_active = state
-            .theme_picker_initial()
-            .eq_ignore_ascii_case(&theme.name);
-        let active_badge = if is_active { " (active)" } else { "" };
-        let full_desc = format!("{}{}", theme.description, active_badge);
-        let line = if is_selected {
-            let left_text = format!("› {}", theme.name);
-            let padding_len = picker_row_padding(inner_area.width as usize, &left_text, &full_desc);
-            Line::from(vec![
-                Span::styled(
-                    left_text,
-                    Style::default()
-                        .fg(COLOR_TEXT())
-                        .bg(COLOR_HOVER_BG())
-                        .add_modifier(Modifier::BOLD),
-                ),
-                Span::styled(
-                    " ".repeat(padding_len),
-                    Style::default().fg(COLOR_TEXT()).bg(COLOR_HOVER_BG()),
-                ),
-                Span::styled(
-                    full_desc,
-                    Style::default().fg(COLOR_TEXT()).bg(COLOR_HOVER_BG()),
-                ),
-            ])
-        } else {
-            let left_text = format!("  {}", theme.name);
-            let padding_len = picker_row_padding(inner_area.width as usize, &left_text, &full_desc);
-            Line::from(vec![
-                Span::styled(left_text, Style::default().fg(COLOR_TEXT())),
-                Span::styled(" ".repeat(padding_len), Style::default()),
-                Span::styled(full_desc, Style::default().fg(COLOR_MUTED())),
-            ])
-        };
-        list_lines.push(line);
-    }
-
-    let list_height = modal_chunks[2].height as usize;
-    let total_lines = list_lines.len();
-    let scroll_y = picker_list_window(selected_idx, total_lines, list_height);
-    let list_paragraph = Paragraph::new(list_lines)
-        .scroll((scroll_y, 0))
-        .style(Style::default().bg(COLOR_PANEL()));
-    f.render_widget(list_paragraph, modal_chunks[2]);
-
-    let footer_line = Line::from(vec![
-        Span::styled("preview ", Style::default().fg(COLOR_TEXT())),
-        Span::styled("↑/↓   ", Style::default().fg(COLOR_MUTED())),
-        Span::styled("confirm ", Style::default().fg(COLOR_TEXT())),
-        Span::styled("enter   ", Style::default().fg(COLOR_MUTED())),
-        Span::styled("cancel ", Style::default().fg(COLOR_TEXT())),
-        Span::styled("esc", Style::default().fg(COLOR_MUTED())),
-    ]);
-    f.render_widget(
-        Paragraph::new(footer_line).style(Style::default().bg(COLOR_PANEL())),
-        modal_chunks[3],
+    render_choice_picker(
+        f,
+        input_area,
+        THEME_PICKER_HEIGHT,
+        6,
+        "Select theme (live preview)",
+        state.theme_picker_index(),
+        themes.iter().map(|theme| {
+            let is_active = state
+                .theme_picker_initial()
+                .eq_ignore_ascii_case(&theme.name);
+            (theme.name.as_str(), theme.description.as_str(), is_active)
+        }),
+        true,
+        &[
+            ("preview ", "↑/↓   "),
+            ("confirm ", "enter   "),
+            ("cancel ", "esc"),
+        ],
     );
 }
 
@@ -724,23 +613,7 @@ pub(in crate::ui) fn render_context_modal(
         ])
         .split(inner_area);
 
-    let title_text = "context usage";
-    let right_esc = "esc";
-    let padding_header = picker_header_padding(inner_area.width as usize, &title_text, right_esc);
-    let header_line = Line::from(vec![
-        Span::styled(
-            title_text,
-            Style::default()
-                .fg(COLOR_TEXT())
-                .add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(" ".repeat(padding_header), Style::default()),
-        Span::styled(right_esc, Style::default().fg(COLOR_MUTED())),
-    ]);
-    f.render_widget(
-        Paragraph::new(header_line).style(Style::default().bg(COLOR_PANEL())),
-        modal_chunks[1],
-    );
+    render_modal_header(f, modal_chunks[1], "context usage", "esc");
 
     let breakdown = calculate_context_breakdown(state);
 

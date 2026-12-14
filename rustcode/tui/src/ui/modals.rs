@@ -595,6 +595,179 @@ fn render_padded_panel_with_color(
     })
 }
 
+pub(super) const STANDARD_PICKER_FOOTER: &[(&str, &str)] = &[
+    ("select ", "↑/↓   "),
+    ("confirm ", "enter   "),
+    ("cancel ", "esc"),
+];
+
+pub(super) fn open_modal_panel(
+    f: &mut Frame,
+    input_area: ratatui::layout::Rect,
+    height: u16,
+) -> ratatui::layout::Rect {
+    let modal_area = input_anchor_rect(f, input_area, height);
+    f.render_widget(Clear, modal_area);
+    f.render_widget(
+        Block::default().style(Style::default().bg(COLOR_PANEL())),
+        modal_area,
+    );
+    modal_area.inner(Margin {
+        vertical: 1,
+        horizontal: 2,
+    })
+}
+
+pub(super) fn modal_header_line(width: usize, title: &str, right: &str) -> Line<'static> {
+    let padding = picker_header_padding(width, title, right);
+    Line::from(vec![
+        Span::styled(
+            title.to_owned(),
+            Style::default()
+                .fg(COLOR_TEXT())
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(" ".repeat(padding), Style::default()),
+        Span::styled(right.to_owned(), Style::default().fg(COLOR_MUTED())),
+    ])
+}
+
+pub(super) fn render_modal_header(
+    f: &mut Frame,
+    area: ratatui::layout::Rect,
+    title: &str,
+    right: &str,
+) {
+    let line = modal_header_line(area.width as usize, title, right);
+    f.render_widget(
+        Paragraph::new(line).style(Style::default().bg(COLOR_PANEL())),
+        area,
+    );
+}
+
+pub(super) fn render_modal_footer(
+    f: &mut Frame,
+    area: ratatui::layout::Rect,
+    hints: &[(&str, &str)],
+) {
+    let mut spans = Vec::with_capacity(hints.len() * 2);
+    for (label, key) in hints {
+        spans.push(Span::styled(*label, Style::default().fg(COLOR_TEXT())));
+        spans.push(Span::styled(*key, Style::default().fg(COLOR_MUTED())));
+    }
+    f.render_widget(
+        Paragraph::new(Line::from(spans)).style(Style::default().bg(COLOR_PANEL())),
+        area,
+    );
+}
+
+pub(super) fn render_picker_frame(
+    f: &mut Frame,
+    input_area: ratatui::layout::Rect,
+    height: u16,
+    min_body: u16,
+    title: &str,
+) -> (ratatui::layout::Rect, [ratatui::layout::Rect; 4]) {
+    let inner = open_modal_panel(f, input_area, height);
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(1),
+            Constraint::Length(1),
+            Constraint::Min(min_body),
+            Constraint::Length(1),
+        ])
+        .split(inner);
+    render_modal_header(f, chunks[0], title, "esc");
+    (inner, [chunks[0], chunks[1], chunks[2], chunks[3]])
+}
+
+pub(super) fn picker_row_line(
+    width: usize,
+    name: &str,
+    desc: &str,
+    selected: bool,
+) -> Line<'static> {
+    let left_text = if selected {
+        format!("› {name}")
+    } else {
+        format!("  {name}")
+    };
+    let padding = picker_row_padding(width, &left_text, desc);
+    if selected {
+        let hover = Style::default().fg(COLOR_TEXT()).bg(COLOR_HOVER_BG());
+        Line::from(vec![
+            Span::styled(left_text, hover.add_modifier(Modifier::BOLD)),
+            Span::styled(" ".repeat(padding), hover),
+            Span::styled(desc.to_owned(), hover),
+        ])
+    } else {
+        Line::from(vec![
+            Span::styled(left_text, Style::default().fg(COLOR_TEXT())),
+            Span::styled(" ".repeat(padding), Style::default()),
+            Span::styled(desc.to_owned(), Style::default().fg(COLOR_MUTED())),
+        ])
+    }
+}
+
+pub(super) fn render_scrollable_picker_list(
+    f: &mut Frame,
+    area: ratatui::layout::Rect,
+    lines: Vec<Line<'static>>,
+    selected_idx: usize,
+) {
+    let scroll_y = picker_list_window(selected_idx, lines.len(), area.height as usize);
+    f.render_widget(
+        Paragraph::new(lines)
+            .scroll((scroll_y, 0))
+            .style(Style::default().bg(COLOR_PANEL())),
+        area,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn render_choice_picker<N, D, I>(
+    f: &mut Frame,
+    input_area: ratatui::layout::Rect,
+    height: u16,
+    min_body: u16,
+    title: &str,
+    selected_idx: usize,
+    choices: I,
+    scroll: bool,
+    footer: &[(&str, &str)],
+) where
+    N: AsRef<str>,
+    D: AsRef<str>,
+    I: IntoIterator<Item = (N, D, bool)>,
+{
+    let (inner, chunks) = render_picker_frame(f, input_area, height, min_body, title);
+    let items: Vec<_> = choices.into_iter().collect();
+    let selected = selected_idx.min(items.len().saturating_sub(1));
+    let width = inner.width as usize;
+    let lines: Vec<Line<'static>> = items
+        .iter()
+        .enumerate()
+        .map(|(idx, (name, desc, is_active))| {
+            let full_desc = if *is_active {
+                format!("{} (active)", desc.as_ref())
+            } else {
+                desc.as_ref().to_owned()
+            };
+            picker_row_line(width, name.as_ref(), &full_desc, selected == idx)
+        })
+        .collect();
+    if scroll {
+        render_scrollable_picker_list(f, chunks[2], lines, selected);
+    } else {
+        f.render_widget(
+            Paragraph::new(lines).style(Style::default().bg(COLOR_PANEL())),
+            chunks[2],
+        );
+    }
+    render_modal_footer(f, chunks[3], footer);
+}
+
 fn paint_panel_line_backgrounds(lines: &mut [Line<'static>], panel: Color) {
     for line in lines {
         line.style = line.style.patch(Style::default().bg(panel));

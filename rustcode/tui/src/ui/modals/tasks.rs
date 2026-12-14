@@ -12,16 +12,7 @@ pub(in crate::ui) fn render_tasks_panel_modal(
     let Some(panel) = state.tasks_panel() else {
         return 0;
     };
-    let modal_area = input_anchor_rect(f, input_area, TASKS_PANEL_HEIGHT);
-    f.render_widget(Clear, modal_area);
-    f.render_widget(
-        Block::default().style(Style::default().bg(COLOR_PANEL())),
-        modal_area,
-    );
-    let inner = modal_area.inner(Margin {
-        vertical: 1,
-        horizontal: 2,
-    });
+    let inner = open_modal_panel(f, input_area, TASKS_PANEL_HEIGHT);
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -48,26 +39,11 @@ pub(in crate::ui) fn render_tasks_panel_modal(
             &["↑/↓ select", "enter log", "x stop", "esc close"],
         ),
     };
-    let right = "esc";
     let title = crate::ui::composer_render::truncate_queue_prompt(
         &title,
-        width.saturating_sub(right.len() + 1),
+        width.saturating_sub("esc".len() + 1),
     );
-    let padding = picker_header_padding(width, &title, right);
-    f.render_widget(
-        Paragraph::new(Line::from(vec![
-            Span::styled(
-                title,
-                Style::default()
-                    .fg(COLOR_TEXT())
-                    .add_modifier(Modifier::BOLD),
-            ),
-            Span::raw(" ".repeat(padding)),
-            Span::styled(right, muted),
-        ]))
-        .style(Style::default().bg(COLOR_PANEL())),
-        chunks[0],
-    );
+    render_modal_header(f, chunks[0], &title, "esc");
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             crate::ui::composer_render::fit_hint_clauses("", hints, width).unwrap_or_default(),
