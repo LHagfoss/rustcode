@@ -388,12 +388,12 @@ describe("design system", () => {
       ".rc-lightbox-scrim {",
       ".rc-glass-overlay {",
       ".rc-header-glass::before {",
+      ".rc-toast {",
       "@utility elevated {",
     ])
       expect(block(css.indexOf(surface)), surface).toContain("@apply glass-filter;");
-    expect(css).toContain(
-      ".rc-composer-card,\n.rc-toast,\n.rc-composer {\n  background: var(--rc-composer-bg,",
-    );
+    expect(css).toContain(".rc-composer-card,\n.rc-composer {\n  border-radius: var(--rc-composer-radius);");
+    expect(block(css.indexOf(".rc-toast {"))).toContain("background: var(--rc-glass-bg-strong);");
     // A `backdrop-filter` under an element that fades or slides samples an empty group, so the blur
     // drops for the length of the motion and snaps back at its end (#3299). Nothing that draws the
     // glass carries an animation, and the overview's keyframes animate only what a card can afford.
