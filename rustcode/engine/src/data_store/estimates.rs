@@ -396,10 +396,10 @@ fn read_turns(path: &Path) -> Result<Vec<Turn>, String> {
             "SELECT id, thread_id, started_at, COALESCE(harness, ''), COALESCE(model, ''), \
              input_tokens, output_tokens, cached_tokens, cache_write_tokens, cost_usd, \
              tool_calls, status, duration_ms, rustcode_version IS NULL \
-             FROM turns ORDER BY thread_id, started_at",
+             FROM turns",
         )
         .map_err(super::query_error)?;
-    let turns = statement
+    let mut turns = statement
         .query_map([], |row| {
             Ok(Turn {
                 id: row.get(0)?,
@@ -421,6 +421,13 @@ fn read_turns(path: &Path) -> Result<Vec<Turn>, String> {
         .map_err(super::query_error)?
         .collect::<Result<Vec<Turn>, rusqlite::Error>>()
         .map_err(super::query_error)?;
+    if turns.iter().any(Turn::is_claude_code) {
+        turns.sort_unstable_by(|a, b| {
+            a.thread
+                .cmp(&b.thread)
+                .then_with(|| a.started_at.cmp(&b.started_at))
+        });
+    }
     Ok(turns)
 }
 
@@ -476,33 +483,80 @@ impl Sums {
     }
 }
 
+enum TurnLookup {
+    Dense(Vec<(Option<Cost>, Option<i64>)>),
+    Sparse(HashMap<i64, (Option<Cost>, Option<i64>)>),
+}
+
+impl TurnLookup {
+    fn from_turns(turns: &[Turn], costs: Vec<Option<Cost>>) -> Self {
+        let mut min_id = i64::MAX;
+        let mut max_id = i64::MIN;
+        for turn in turns {
+            min_id = min_id.min(turn.id);
+            max_id = max_id.max(turn.id);
+        }
+        let max_dense = turns.len().saturating_mul(4).saturating_add(64);
+        if min_id >= 0 && usize::try_from(max_id).is_ok_and(|max| max < max_dense) {
+            let mut entries = vec![(None, None); max_id as usize + 1];
+            for (turn, cost) in turns.iter().zip(costs) {
+                entries[turn.id as usize] = (cost, turn.fresh_input().map(|fresh| fresh.tokens));
+            }
+            Self::Dense(entries)
+        } else {
+            let mut entries = HashMap::with_capacity(turns.len());
+            for (turn, cost) in turns.iter().zip(costs) {
+                entries.insert(
+                    turn.id,
+                    (cost, turn.fresh_input().map(|fresh| fresh.tokens)),
+                );
+            }
+            Self::Sparse(entries)
+        }
+    }
+
+    fn get(&self, id: i64) -> (Option<Cost>, Option<i64>) {
+        match self {
+            Self::Dense(entries) => usize::try_from(id)
+                .ok()
+                .and_then(|index| entries.get(index))
+                .copied()
+                .unwrap_or_default(),
+            Self::Sparse(entries) => entries.get(&id).copied().unwrap_or_default(),
+        }
+    }
+}
+
+fn parse_turn_ids(raw: &str) -> impl Iterator<Item = i64> + '_ {
+    raw.trim()
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .split(',')
+        .filter_map(|part| part.trim().parse::<i64>().ok())
+}
+
 /// Adds every turn's best cost and uncached input to usage `rows` and their
 /// `totals`, reading each row's `turn_ids` and taking that column away.
 pub(super) fn annotate(path: &Path, rows: &mut [Value], totals: &mut Value) -> Result<(), String> {
     let turns = read_turns(path)?;
     let costs = costs(&turns, load_beside(path).as_ref());
-    let mut found: HashMap<i64, (Option<Cost>, Option<i64>)> = HashMap::with_capacity(turns.len());
-    for (turn, cost) in turns.iter().zip(costs) {
-        let fresh = turn.fresh_input().map(|fresh| fresh.tokens);
-        found.insert(turn.id, (cost, fresh));
-    }
+    let found = TurnLookup::from_turns(&turns, costs);
     let mut all = Sums::default();
     for row in rows {
         let Some(fields) = row.as_object_mut() else {
             continue;
         };
-        let ids: Vec<i64> = fields
-            .remove("turn_ids")
-            .and_then(|ids| serde_json::from_str(ids.as_str()?).ok())
-            .unwrap_or_default();
+        let raw_ids = fields.remove("turn_ids");
         let mut sums = Sums::default();
-        for id in ids {
-            let (cost, fresh) = found.get(&id).copied().unwrap_or_default();
-            match cost {
-                Some(cost) => sums.add_part(cost.source, cost.usd),
-                None => sums.unknown_turns += 1,
+        if let Some(raw) = raw_ids.as_ref().and_then(Value::as_str) {
+            for id in parse_turn_ids(raw) {
+                let (cost, fresh) = found.get(id);
+                match cost {
+                    Some(cost) => sums.add_part(cost.source, cost.usd),
+                    None => sums.unknown_turns += 1,
+                }
+                sums.add_fresh(fresh);
             }
-            sums.add_fresh(fresh);
         }
         sums.write(fields);
         all.merge(&sums);
