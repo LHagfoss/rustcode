@@ -757,6 +757,7 @@ export function ChatView() {
                 thread={shownWhileLoading(thread) ?? thread}
                 bottomInset={stackHeight + 48}
                 topInset={HEADER_HEIGHT}
+                fades
                 findTrigger={findTrigger}
               />
             </Suspense>
@@ -765,9 +766,6 @@ export function ChatView() {
           ) : (
             <div className="flex-1" />
           )}
-          {/* Fade the transcript under the header and behind the floating composer. */}
-          {!isNew && <div className="rc-chat-top-fade pointer-events-none absolute inset-x-0 top-0" />}
-          {!isNew && <div className="rc-composer-fade pointer-events-none absolute inset-x-0 bottom-0" />}
           {showsInfo && <FloatingThreadInfoHost />}
           <div
             ref={stackRef}
