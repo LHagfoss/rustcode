@@ -199,8 +199,8 @@ export function firstModel<T extends { id: string }>(harness: string, models: T[
 /** Fix a default choice after the harness or model changed: keep what still fits, else fall back. */
 export function normalizeDefault(
   snapshot: HarnessSnapshot,
-  choice: { harness: string; model: string | null; effort: string | null },
-): { harness: string; model: string | null; effort: string | null } {
+  choice: { harness: string; model: string | null; effort: string | null; fast?: boolean },
+): { harness: string; model: string | null; effort: string | null; fast?: boolean } {
   const h = snapshot.harnesses.find((x) => x.id === choice.harness);
   if (!h) return { harness: "", model: null, effort: null };
   const models = concreteModels(h.id, h.models);
@@ -211,7 +211,10 @@ export function normalizeDefault(
   else if (model?.efforts.length && (!effort || !model.efforts.includes(effort))) {
     effort = defaultEffort(model, model.efforts);
   }
-  return { harness: h.id, model: modelId, effort };
+  const fast = choice.fast && (model?.fast ?? false);
+  return fast
+    ? { harness: h.id, model: modelId, effort, fast: true }
+    : { harness: h.id, model: modelId, effort };
 }
 
 /**

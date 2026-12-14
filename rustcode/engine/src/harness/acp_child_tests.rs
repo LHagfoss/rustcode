@@ -730,6 +730,7 @@ async fn a_model_a_listing_already_knew_is_not_probed_again() {
             efforts: levels(&["high", "xhigh"]),
             default_effort: Some("xhigh".into()),
             efforts_unknown: false,
+            fast: false,
         },
         HarnessModel {
             id: "haiku".into(),
@@ -737,6 +738,7 @@ async fn a_model_a_listing_already_knew_is_not_probed_again() {
             efforts: Vec::new(),
             default_effort: None,
             efforts_unknown: false,
+            fast: false,
         },
     ];
     let models = child

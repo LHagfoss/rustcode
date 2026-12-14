@@ -58,6 +58,7 @@ import { splitThreadKey } from "../state/threadKeys";
 import { CardPopover } from "./cardPopover";
 import { HarnessIcon } from "./HarnessIcon";
 import { ChevronDown, Zap } from "./icons";
+import { AnimatedSwapIcon, AnimatedSwapText, MotionRoot } from "./motion";
 import { Skeleton } from "./primitives";
 
 const loadModelPickerBody = () => import("./ModelPickerBody");
@@ -186,6 +187,17 @@ export function accountLeft(
   const { plan } = shownPlan(undefined, cache[harnessPlanKey(harness, account)]);
   const window = plan ? shownWindow(plan) : undefined;
   return window ? leftPercent(window) : null;
+}
+
+export function accountDisplayName(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed || trimmed.includes("@")) return trimmed;
+  if (!/[-_]/.test(trimmed) && /[A-Z]/.test(trimmed)) return trimmed;
+  return trimmed
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((part) => (/[A-Z]/.test(part) ? part : part.charAt(0).toUpperCase() + part.slice(1)))
+    .join(" ");
 }
 
 /** A harness's logins, only when there is a choice to make between them. */
@@ -497,7 +509,11 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
   const engineReady = useApp((s) => (host ? s.connectedHosts.includes(host) : s.engine.phase === "ready"));
 
   const { models, efforts, model, effort } = pickerModels(thread, harness, effective, knownConfig);
-  const fast = thread?.configOptions.find((o) => o.id === "fast" && o.type === "boolean");
+  const fastOption = thread?.configOptions.find((o) => o.id === "fast" && o.type === "boolean");
+  const newThreadModel =
+    isNew && harness ? listedModel(harness.id, concreteModels(harness.id, harness.models), model) : undefined;
+  const fastAvailable = thread ? !!fastOption : !!newThreadModel?.fast;
+  const fastOn = thread ? !!fastOption?.currentBool : !!(newThreadModel?.fast && effective.fast);
   const harnessName = harness?.name ?? "This harness";
   const effortReason = controlDisabledReason("effort", caps, harnessName);
 
@@ -509,6 +525,10 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
     if (value === effort) return;
     if (thread) void setConfigOption(thread.id, "effort", value);
     else setChoice({ effort: value });
+  };
+  const setFast = (on: boolean) => {
+    if (thread) void setConfigOption(thread.id, "fast", on);
+    else setChoice({ fast: on || undefined });
   };
   /**
    * A login row. A new thread keeps the choice for its next one; an idle
@@ -528,7 +548,7 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
     const named = h.accounts ?? [];
     const chip = (a: HarnessAccount, selected: boolean): AccountChip => ({
       id: a.id,
-      name: a.name,
+      name: accountDisplayName(a.name),
       selected,
       left: accountLeft(planCache, h.id, a.id),
       // A definite `needs_login` is as signed out as a row the plan read saw.
@@ -676,12 +696,21 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
   // Why the current harness's model is not this card's to change (one that picks its own).
   const modelReason = controlDisabledReason("model", caps, harnessName);
   const shownEffort = previewEffort ?? effort;
+  const effortIdx = shownEffort ? efforts.indexOf(shownEffort) : -1;
+  const prevEffortIdx = useRef(effortIdx);
+  const effortDir = useRef(1);
+  if (effortIdx !== prevEffortIdx.current) {
+    if (effortIdx >= 0 && prevEffortIdx.current >= 0) {
+      effortDir.current = effortIdx > prevEffortIdx.current ? 1 : -1;
+    }
+    prevEffortIdx.current = effortIdx;
+  }
   const traits = traitsLabel({
     levels: efforts,
     effort: shownEffort,
     effortReason,
     accounts: accountRows,
-    fast: !!fast,
+    fast: fastAvailable,
   });
 
   // Nothing to show until the engine lists harnesses (or the thread its options): a placeholder pill.
@@ -695,116 +724,125 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
 
   const cardMax = modelReason ? `calc(${CARD_MAX} - ${NOTE_PX}px)` : CARD_MAX;
   const hasTraits =
-    (!effortReason && efforts.length > 0) || Boolean(effortReason) || Boolean(fast) || allAccounts.length > 0;
+    (!effortReason && efforts.length > 0) || Boolean(effortReason) || fastAvailable || allAccounts.length > 0;
   const effortTriggerLabel = traits ?? (effortReason ? "Effort" : (allAccounts[0]?.name ?? null));
+  const iconId = harness?.id ?? "rustcode";
   return (
-    <div className="flex min-w-0 items-center">
-      <CardPopover
-        {...pickerPlacement(trigger?.closest("main") ?? null)}
-        anchorToTrigger
-        open={open}
-        onOpenChange={setOpen}
-        role="dialog"
-        label="Model"
-        tooltip={displayName ?? label}
-        onOpenAutoFocus={(event) => event.preventDefault()}
-        className="flex flex-col overflow-clip! p-0!"
-        style={{ maxHeight: CARD_MAX, maxWidth: "var(--radix-popper-available-width)" }}
-        trigger={
-          <button
-            type="button"
-            ref={setTrigger}
-            aria-label="Model"
-            onPointerEnter={() => void loadModelPickerBody()}
-            onFocus={() => void loadModelPickerBody()}
-            className="group flex h-8 min-w-0 items-center gap-1.5 rounded-full pr-1.5 pl-2 font-medium text-callout text-fg/80 hover:bg-fill hover:text-fg data-[state=open]:bg-fill-strong data-[state=open]:text-fg"
-          >
-            <HarnessIcon id={harness?.id ?? "rustcode"} name={harness?.name} size={16} />
-            <span className="max-w-full truncate">{label}</span>
-            <span
-              aria-hidden
-              className="-ml-1.5 inline-flex w-0 shrink-0 items-center justify-center overflow-hidden text-fg-muted opacity-0 transition-all duration-150 ease-out group-hover:ml-0 group-hover:w-3 group-hover:opacity-100 group-data-[state=open]:ml-0 group-data-[state=open]:w-3 group-data-[state=open]:rotate-180 group-data-[state=open]:opacity-100"
-            >
-              <ChevronDown size={12} />
-            </span>
-          </button>
-        }
-      >
-        {open && (
-          <Suspense fallback={null}>
-            <ModelPickerBody
-              cardMax={cardMax}
-              providerId={providerId}
-              groups={groups}
-              model={model}
-              pickModel={pickModel}
-              field={field}
-              refreshModels={engineReady ? refreshModels : undefined}
-              refreshing={refreshing}
-              modelReason={modelReason}
-              accounts={accountRows}
-              accountsDisabled={accountBlocked || (!!harness && !!unavailableReason(harness))}
-              onPickAccount={pickAccount}
-              onAddHarness={() => {
-                setOpen(false);
-                openSettings("agents");
-              }}
-            />
-          </Suspense>
-        )}
-      </CardPopover>
-      {hasTraits && effortTriggerLabel && (
+    <MotionRoot>
+      <div className="flex min-w-0 items-center gap-1">
         <CardPopover
-          {...pickerPlacement(effortTrigger?.closest("main") ?? null)}
+          {...pickerPlacement(trigger?.closest("main") ?? null)}
           anchorToTrigger
-          open={effortOpen}
-          onOpenChange={setEffortOpen}
+          open={open}
+          onOpenChange={setOpen}
           role="dialog"
-          label="Effort"
-          tooltip={`Effort: ${effortTriggerLabel}`}
+          label="Model"
+          tooltip={displayName ?? label}
+          onOpenAutoFocus={(event) => event.preventDefault()}
           className="flex flex-col overflow-clip! p-0!"
           style={{ maxHeight: CARD_MAX, maxWidth: "var(--radix-popper-available-width)" }}
           trigger={
             <button
               type="button"
-              ref={setEffortTrigger}
-              aria-label="Effort"
+              ref={setTrigger}
+              aria-label="Model"
               onPointerEnter={() => void loadModelPickerBody()}
               onFocus={() => void loadModelPickerBody()}
-              className="group flex h-8 shrink-0 items-center gap-1 rounded-full pr-2 pl-1.5 font-medium text-callout text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill-strong data-[state=open]:text-fg"
+              className="group flex h-8 min-w-0 items-center gap-1.5 rounded-full pr-1.5 pl-2 font-medium text-callout text-fg/80 hover:bg-fill hover:text-fg data-[state=open]:bg-fill-strong data-[state=open]:text-fg"
             >
-              <span className="whitespace-nowrap">{effortTriggerLabel}</span>
-              {fast?.currentBool && <Zap size={12} className="shrink-0 text-accent" fill="currentColor" />}
+              <AnimatedSwapIcon activeKey={iconId} className="size-4">
+                <HarnessIcon id={iconId} name={harness?.name} size={16} />
+              </AnimatedSwapIcon>
+              <AnimatedSwapText value={label} className="min-w-0 max-w-full" textClassName="truncate" />
               <span
                 aria-hidden
-                className="inline-flex w-3 shrink-0 items-center justify-center opacity-70 transition-transform duration-150 ease-out group-hover:opacity-100 group-focus-visible:opacity-100 group-data-[state=open]:rotate-180 group-data-[state=open]:opacity-100"
+                className="-ml-1.5 inline-flex w-0 shrink-0 items-center justify-center overflow-hidden text-fg-muted opacity-0 transition-all duration-150 ease-out group-hover:ml-0 group-hover:w-3 group-hover:opacity-100 group-data-[state=open]:ml-0 group-data-[state=open]:w-3 group-data-[state=open]:rotate-180 group-data-[state=open]:opacity-100"
               >
                 <ChevronDown size={12} />
               </span>
             </button>
           }
         >
-          {effortOpen && (
+          {open && (
             <Suspense fallback={null}>
-              <EffortPickerBody
-                model={displayName ?? label}
-                levels={efforts}
-                effort={effort}
-                effortReason={effortReason}
-                effortIsRequested={(isNew ? effective.harness : thread?.harness?.id) === "pi"}
-                fast={!!fast}
-                fastOn={!!fast?.currentBool}
-                accounts={allAccounts}
+              <ModelPickerBody
+                cardMax={cardMax}
+                providerId={providerId}
+                groups={groups}
+                model={model}
+                pickModel={pickModel}
+                field={field}
+                refreshModels={engineReady ? refreshModels : undefined}
+                refreshing={refreshing}
+                modelReason={modelReason}
+                accounts={accountRows}
                 accountsDisabled={accountBlocked || (!!harness && !!unavailableReason(harness))}
-                onEffort={pickEffort}
-                onPreviewEffort={setPreviewEffort}
-                onFast={(on) => thread && void setConfigOption(thread.id, "fast", on)}
                 onPickAccount={pickAccount}
+                onAddHarness={() => {
+                  setOpen(false);
+                  openSettings("agents");
+                }}
               />
             </Suspense>
           )}
         </CardPopover>
-      )}
-    </div>
+        {hasTraits && effortTriggerLabel && (
+          <CardPopover
+            {...pickerPlacement(effortTrigger?.closest("main") ?? null)}
+            anchorToTrigger
+            open={effortOpen}
+            onOpenChange={setEffortOpen}
+            role="dialog"
+            label="Effort"
+            tooltip={`Effort: ${effortTriggerLabel}`}
+            className="flex flex-col overflow-clip! p-0!"
+            style={{ maxHeight: CARD_MAX, maxWidth: "var(--radix-popper-available-width)" }}
+            trigger={
+              <button
+                type="button"
+                ref={setEffortTrigger}
+                aria-label="Effort"
+                onPointerEnter={() => void loadModelPickerBody()}
+                onFocus={() => void loadModelPickerBody()}
+                className="group flex h-8 shrink-0 items-center gap-1 rounded-full pr-2 pl-1.5 font-medium text-callout text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill-strong data-[state=open]:text-fg"
+              >
+                <AnimatedSwapText
+                  value={effortTriggerLabel}
+                  direction={effortDir.current}
+                  textClassName="whitespace-nowrap"
+                />
+                {fastOn && <Zap size={12} className="shrink-0 text-accent" fill="currentColor" />}
+                <span
+                  aria-hidden
+                  className="inline-flex w-3 shrink-0 items-center justify-center opacity-70 transition-transform duration-150 ease-out group-hover:opacity-100 group-focus-visible:opacity-100 group-data-[state=open]:rotate-180 group-data-[state=open]:opacity-100"
+                >
+                  <ChevronDown size={12} />
+                </span>
+              </button>
+            }
+          >
+            {effortOpen && (
+              <Suspense fallback={null}>
+                <EffortPickerBody
+                  model={displayName ?? label}
+                  levels={efforts}
+                  effort={effort}
+                  effortReason={effortReason}
+                  effortIsRequested={(isNew ? effective.harness : thread?.harness?.id) === "pi"}
+                  fast={fastAvailable}
+                  fastOn={fastOn}
+                  accounts={allAccounts}
+                  accountsDisabled={accountBlocked || (!!harness && !!unavailableReason(harness))}
+                  onEffort={pickEffort}
+                  onPreviewEffort={setPreviewEffort}
+                  onFast={setFast}
+                  onPickAccount={pickAccount}
+                />
+              </Suspense>
+            )}
+          </CardPopover>
+        )}
+      </div>
+    </MotionRoot>
   );
 }

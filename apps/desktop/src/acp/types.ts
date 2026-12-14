@@ -1161,6 +1161,7 @@ export interface HarnessModel {
   name: string;
   efforts: string[];
   default_effort?: string;
+  fast?: boolean;
 }
 
 /** How a login is billed: a plan (Claude Pro/Max, ChatGPT) is not billed per token. */
@@ -1321,6 +1322,7 @@ export function parseHarnessModels(value: Json | undefined): HarnessModel[] {
         name: str(model?.name) ?? id,
         efforts: arr(model?.efforts).flatMap((e) => (typeof e === "string" ? [e] : [])),
         default_effort: str(model?.default_effort),
+        ...(bool(model?.fast) ? { fast: true } : {}),
       },
     ];
   });

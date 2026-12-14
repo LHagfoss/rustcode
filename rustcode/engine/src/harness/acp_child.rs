@@ -1176,6 +1176,7 @@ impl AcpAdapter {
                 efforts: Vec::new(),
                 default_effort: None,
                 efforts_unknown: true,
+                fast: false,
             })
             .collect::<Vec<_>>();
         match self.effort_levels() {
@@ -1231,6 +1232,7 @@ impl AcpAdapter {
                 efforts: Vec::new(),
                 default_effort: None,
                 efforts_unknown: true,
+                fast: false,
             })
             .collect::<Vec<_>>();
         // What a listing or a model a thread ran already knows is kept.

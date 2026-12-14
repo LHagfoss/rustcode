@@ -141,6 +141,7 @@ mod tests {
             efforts: vec!["low".into(), "high".into()],
             default_effort: Some("high".into()),
             efforts_unknown: false,
+            fast: false,
         }
     }
 
