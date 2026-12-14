@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Control trial</title>
+<style>
+  body { max-width: 34rem; margin: 10% auto; font: 18px system-ui; }
+  input, button { font: inherit; margin: .5rem; }
+</style>
+<main>
+  <h1>Control trial</h1>
+  <label>Project<input autocomplete="off"></label>
+  <button id="refresh">Refresh field</button>
+  <p role="status">Ready</p>
+  <button id="confirm" disabled>Confirm by hand</button>
+  <button id="finish" disabled>Finish</button>
+  <p><a href="?reference" target="_blank" rel="noopener">Open reference</a></p>
+  <p id="focus">Window blur events: 0</p>
+</main>
+<script type="module">
+const find = selector => document.querySelector(selector);
+if (location.search === "?reference") {
+  document.title = "Trial reference";
+  find("main").textContent = "Reference project: Cedar";
+} else {
+  let blurs = 0;
+  let start;
+  const status = find('[role="status"]');
+  window.addEventListener("blur", () => {
+    find("#focus").textContent = "Window blur events: " + ++blurs;
+  });
+  find("#refresh").onclick = async event => {
+    start = performance.now();
+    event.target.disabled = true;
+    find("input").remove();
+    status.textContent = "Refreshing";
+    await new Promise(resolve => setTimeout(resolve, 750));
+    const input = document.createElement("input");
+    input.autocomplete = "off";
+    find("label").append(input);
+    status.textContent = "Field replaced";
+    input.oninput = () => {
+      find("#confirm").disabled = input.value !== "Cedar";
+    };
+    find("#confirm").onclick = () => {
+      input.disabled = true;
+      find("#confirm").disabled = true;
+      find("#finish").disabled = false;
+      status.textContent = "Confirmed";
+    };
+    find("#finish").onclick = () => {
+      find("#finish").disabled = true;
+      status.textContent = "Complete in " + Math.round(performance.now() - start) + " ms";
+    };
+  };
+}
+</script>
+</html>
