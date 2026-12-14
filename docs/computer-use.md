@@ -115,6 +115,15 @@ full; older ones are sent as a one-line note, left out five at a time so the
 provider's prompt cache is not invalidated on every screenshot. Typed values are redacted from the engine's approval preview;
 the harness may retain its own tool arguments in its transcript.
 
+To investigate a failed save, pass `{"network":true}` to `browser_read`.
+The untrusted page content includes `sampled_http_status_counts`, for example
+`{"200":12,"500":1}`. This samples the navigation and last 255 buffered resource
+entries after any wait, counting same-origin HTTP statuses only. The sample
+covers the current document, including earlier actions. It cannot attribute a
+failure to a particular click. Missing or unsupported statuses, network errors
+without HTTP responses and evicted entries are absent. An empty sample is
+inconclusive. The counts include no request URLs, headers or bodies.
+
 After an asynchronous update, call `browser_read` with `{"wait_for":"Saved"}`
 to wait up to ten seconds for a case-sensitive substring of the rendered body
 text. The result includes `matched` and fresh element refs even on timeout.

@@ -168,6 +168,18 @@ pub(super) fn read_result(page: &Value, elements: Vec<Value>, omitted: usize) ->
             "elements": elements,
         },
     });
+    if let Some(statuses) = page["statuses"].as_array() {
+        let mut counts = std::collections::BTreeMap::new();
+        for code in statuses
+            .iter()
+            .filter_map(Value::as_u64)
+            .filter(|code| (100..=599).contains(code))
+            .take(256)
+        {
+            *counts.entry(code).or_insert(0_u32) += 1;
+        }
+        result["untrusted_page_content"]["sampled_http_status_counts"] = json!(counts);
+    }
     if let Some(matched) = page["matched"].as_bool() {
         result["matched"] = json!(matched);
     }
@@ -177,7 +189,7 @@ pub(super) fn read_result(page: &Value, elements: Vec<Value>, omitted: usize) ->
     result
 }
 
-pub(super) fn read_expression(wait: Option<&str>) -> String {
+pub(super) fn read_expression(wait: Option<&str>, network: bool) -> String {
     format!(
         r#"(async () => {{
         const needle = {needle}, deadline = performance.now() + 10000;
@@ -185,7 +197,14 @@ pub(super) fn read_expression(wait: Option<&str>) -> String {
             const text = document.body?.innerText ?? "";
             const matched = needle === null ? undefined : text.includes(needle);
             if (matched !== false || performance.now() >= deadline) {{
-                return {{url:location.href,title:document.title,text:text.slice(0,{max}),truncated:text.length>{max},matched}};
+                let statuses;
+                if ({network}) {{
+                    statuses = performance.getEntriesByType("navigation")
+                        .concat(performance.getEntriesByType("resource").slice(-255))
+                        .filter(entry => URL.canParse(entry.name) && new URL(entry.name).origin === location.origin)
+                        .map(entry => entry.responseStatus);
+                }}
+                return {{statuses,url:location.href,title:document.title,text:text.slice(0,{max}),truncated:text.length>{max},matched}};
             }}
             await new Promise(resolve => setTimeout(resolve, 200));
         }}
@@ -268,6 +287,22 @@ mod tests {
             Some((20.0, 40.0))
         );
         assert_eq!(center(&json!([1, 2, 3])), None);
+    }
+
+    #[test]
+    fn network_sample_only_returns_http_counts() {
+        let page = json!({"statuses":[200,500,500,0,null,600,"private"]});
+        let read = read_result(&page, vec![], 0);
+        assert_eq!(
+            read["untrusted_page_content"]["sampled_http_status_counts"],
+            json!({"200":1,"500":2})
+        );
+        assert!(!read.to_string().contains("private"));
+        assert!(
+            read_result(&json!({}), vec![], 0)["untrusted_page_content"]
+                .get("sampled_http_status_counts")
+                .is_none()
+        );
     }
 
     #[test]
