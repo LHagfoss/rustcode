@@ -542,26 +542,27 @@ export function CommandPalette() {
             : (b.updatedAt ?? 0) - (a.updatedAt ?? 0),
       )
       .slice(0, q ? 40 : 8)
-      .map(
-        (s): Result => ({
+      .map((s): Result => {
+        const pull = pullOfThread(s);
+        return {
           kind: "thread",
           id: s.id,
           title: s.title || "New thread",
           detail:
-            q && contentHits[s.id] && !matches(threadHaystack(s), q)
+            q && contentHits[s.id] && !matches(threadHaystack(s, pull), q)
               ? `“${contentHits[s.id]}”`
               : [
                   projectName(s.worktree?.repo || s.cwd),
                   s.worktree?.branch,
-                  pullOfThread(s) && `#${pullOfThread(s)?.number}`,
+                  pull && `#${pull.number}`,
                   modelName(s.model),
                   relativeAge(s.updatedAt),
                 ]
                   .filter(Boolean)
                   .join(" · "),
           open: s.id === selectedId,
-        }),
-      );
+        };
+      });
     if (!q) return [...threads, ...actions];
 
     // Direct destinations are useful immediately. Keep keyword-only matches below threads.
