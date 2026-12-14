@@ -1294,7 +1294,7 @@ fn session_history_paths_lists_sessions_without_reading_transcripts() {
     let before = read_metrics::snapshot();
     assert_eq!(listed_before.len(), 16);
     assert_eq!(before.transcript_reads, 16);
-    assert!(before.bytes_read > 0);
+    assert!(before.transcript_bytes > 0);
 
     read_metrics::reset();
     let listed_after = store.session_history_paths();
@@ -1302,5 +1302,5 @@ fn session_history_paths_lists_sessions_without_reading_transcripts() {
     assert_eq!(listed_after.len(), 16);
     assert_eq!(after.transcript_reads, 0);
     assert_eq!(after.file_reads, 0);
-    assert_eq!(after.bytes_read, 0);
+    assert_eq!(after.file_bytes, 0);
 }
