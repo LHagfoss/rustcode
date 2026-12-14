@@ -2,7 +2,7 @@
 // replies full width without a bubble, quiet thought disclosures, one-line
 // tool rows that open to their diff or output, and a turn footer.
 
-import { Fragment, memo, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { effortLabel, type HarnessDenial, modelName } from "../acp/types";
 import { type AnsiLine, ansiClass } from "../lib/ansi";
 import { displayCommand } from "../lib/command";
@@ -168,12 +168,10 @@ export const UserRow = memo(function UserRow({
   const markdown = useMemo(() => messageMarkdown(sender ? sender.body : text), [sender, text]);
   const body = useRef<HTMLDivElement>(null);
   const [long, setLong] = useState(false);
-  useLayoutEffect(() => {
+  useEffect(() => {
     const el = body.current;
     if (!el) return;
-    const measure = () => setLong(messageCollapses(el.scrollHeight));
-    measure();
-    return observeSize(el, measure);
+    return observeSize(el, () => setLong(messageCollapses(el.scrollHeight)));
   }, []);
   const attachments = item.attachments ?? [];
   // A message sent from here shows the pictures it carried; a replayed one reads its files back

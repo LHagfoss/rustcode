@@ -465,7 +465,7 @@
 20 apps/desktop/src/ui/ChangesPanel.tsx
 5 apps/desktop/src/ui/ChatBackgroundGroup.tsx
 5 apps/desktop/src/ui/ChatLight.tsx
-86 apps/desktop/src/ui/ChatView.tsx
+85 apps/desktop/src/ui/ChatView.tsx
 11 apps/desktop/src/ui/CommandPalette.tsx
 5 apps/desktop/src/ui/Compare.tsx
 153 apps/desktop/src/ui/Composer.tsx
@@ -569,7 +569,7 @@
 6 apps/desktop/src/ui/Titlebar.tsx
 27 apps/desktop/src/ui/Toaster.tsx
 7 apps/desktop/src/ui/Transcript.test.ts
-151 apps/desktop/src/ui/Transcript.tsx
+110 apps/desktop/src/ui/Transcript.tsx
 9 apps/desktop/src/ui/TurnChanges.tsx
 27 apps/desktop/src/ui/TurnTrace.tsx
 4 apps/desktop/src/ui/Updates.tsx

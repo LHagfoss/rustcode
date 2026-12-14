@@ -24,12 +24,8 @@ import { htmlRenderOf } from "../smartui/htmlRender";
 import { checkpointsByMessage } from "../state/attempts";
 import { type Branch, branchesOf } from "../state/branches";
 import {
-  collapseNotices,
-  collapseRepeats,
   foldEnds,
-  foldTurns,
   footerChangeTurns,
-  groupTools,
   keepUnchangedRows,
   newestTurnEnd,
   sameShallow,
@@ -61,20 +57,22 @@ import {
 import {
   isQuiet,
   isRunning,
-  newDayMessages,
   noticeLine,
   type QueuedPrompt,
-  retriedStarts,
-  splitSubagentSteps,
   startedLinks,
   subagentOf,
   type ThreadState,
   type TranscriptItem,
   type TurnCompletion,
-  turnCompletion,
   workingLabel,
 } from "../state/thread";
-import { foldUpdateRuns, type UpdateRun } from "../state/updateRuns";
+import {
+  cachedFoldedRows,
+  cachedIdleTurnItems,
+  cachedTurnTitle,
+  transcriptBaseModel,
+} from "../state/transcriptModel";
+import type { UpdateRun } from "../state/updateRuns";
 import { useWaiting, type Waiting, waitingLabel } from "../state/waiting";
 import { StartedThreadsRow, SubagentGroupRow, SubagentRow } from "./AgentViews";
 import { ApprovalRow, ChildRequestCard } from "./AttentionCards";
@@ -179,14 +177,12 @@ const ALL_OPEN: ReadonlySet<string> = { has: () => true } as unknown as Readonly
 // not chase estimate errors (each one a re-layout) while pinning to the bottom.
 const rowSizes = new Map<string, number>();
 const ROW_SIZES_MAX = 20_000;
+let lastLaneSize = { width: 0, height: 0 };
 function rememberSize(key: string, size: number) {
   if (!rowSizes.has(key) && rowSizes.size >= ROW_SIZES_MAX)
     rowSizes.delete(rowSizes.keys().next().value as string);
   rowSizes.set(key, size);
 }
-
-// A finished turn's summary never changes: computed once per footer row, not per streamed chunk.
-const completionCache = new WeakMap<TranscriptItem, TurnCompletion | null>();
 
 /**
  * The height a row starts at, before it is measured. `hidden` rows (a turn footer that renders
@@ -302,13 +298,14 @@ const TurnFooter = memo(function TurnFooter({
   );
 });
 
-export function Transcript({
+function TranscriptInner({
   thread,
   bottomInset,
   topInset = 0,
   peek = false,
   fades = false,
   findTrigger = 0,
+  active = true,
 }: {
   thread: ThreadState;
   /** Room the floating composer stack takes at the foot. */
@@ -321,9 +318,16 @@ export function Transcript({
   fades?: boolean;
   /** Monotonic counter incremented by ChatView on ⌘F so the shortcut works even before Transcript mounts. */
   findTrigger?: number;
+  /** False when parked in the warm transcript pool while another thread is shown. */
+  active?: boolean;
 }) {
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const wasActive = useRef(active);
+  const savedScrollTop = useRef<number | null>(null);
+  const seenFindTrigger = useRef(findTrigger);
   const [find, setFind] = useState<{ query: string; index: number } | null>(() =>
-    findTrigger > 0 ? { query: "", index: 0 } : null,
+    active && findTrigger > 0 ? { query: "", index: 0 } : null,
   );
   const findField = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -337,8 +341,11 @@ export function Transcript({
   const hasEnginePhase = !!thread.enginePhase;
   const offline = useThreadOffline(thread.id);
   const running = runningHere || remoteBusy || hasEnginePhase;
-  const now = useNow(running);
-  const latestEndId = thread.items.findLast((item) => item.kind === "turnEnd")?.id;
+  const now = useNow(running && active);
+  const { visible, subagentSteps, newDays, turnReply, completions, latestEndId } = useMemo(
+    () => transcriptBaseModel(thread.items),
+    [thread.items],
+  );
   const settlingId = useTurnSettle(thread.id, running, latestEndId);
 
   // Finished turns fold into one summary row each (state/fold.ts); find opens them all so it can reach every step.
@@ -362,12 +369,6 @@ export function Transcript({
     if (end?.kind !== "turnEnd" || end.outcome !== "completed") return undefined;
     return (searching ? ALL_OPEN : open).has(turnFoldKey(end.id)) ? undefined : end;
   }, [settlingId, running, thread.items, searching, open]);
-  // A subagent's steps fold into its own row instead of filling the thread.
-  const { items: visible, steps: subagentSteps } = useMemo(() => {
-    const split = splitSubagentSteps(thread.items);
-    const retried = retriedStarts(split.items);
-    return retried.size ? { ...split, items: split.items.filter((item) => !retried.has(item.id)) } : split;
-  }, [thread.items]);
   // The threads this one started, by the call that started them (its book of links).
   const links = useApp((s) => s.links.links);
   // No turn runs, but the threads it started or messaged still work: not finished, not working.
@@ -391,22 +392,23 @@ export function Transcript({
   const drawnRows = useRef<Row[]>([]);
   const showTools = useApp((s) => s.showToolCalls);
   const recapOpen = useApp((s) => !peek && s.chatRecaps && !!s.recaps[thread.id]);
-  // The messages that open a day keep their time in view: where a long thread's days begin.
-  const newDays = useMemo(() => newDayMessages(visible), [visible]);
   const rows = useMemo<Row[]>(() => {
-    // Finished turns fold, then runs of finished tool calls inside what shows fold into one row each,
-    // and the same quiet notice said back to back reads as one row with its count.
     const shown = searching ? ALL_OPEN : open;
-    const grouped: Row[] = collapseRepeats(
-      collapseNotices(
-        foldUpdateRuns(groupTools(foldTurns(visible, running, shown, { showTools }), shown), shown) as Row[],
-      ),
-      (item) => item.kind === "user" && item.text === RESUME_TEXT,
-    ).filter(
-      // The turn that just finished keeps its live header for a moment instead of its fold
-      // divider: the header settles on a check and then becomes this divider.
-      (row) => !(settleEnd && "fold" in row && row.fold?.key === turnFoldKey(settleEnd.id)),
+    const baseGrouped = cachedFoldedRows<Row>(
+      thread.items,
+      visible,
+      running,
+      shown,
+      showTools,
+      searching,
+      open,
+      RESUME_TEXT,
     );
+    const grouped: Row[] = settleEnd
+      ? baseGrouped.filter(
+          (row) => !(settleEnd && "fold" in row && row.fold?.key === turnFoldKey(settleEnd.id)),
+        )
+      : baseGrouped;
     // Subagents started together read as one row (`3 agents · 2 working`), and so do the
     // threads a run of `start_session` calls started (`2 threads · done`).
     const kindOf = (r?: Row): "agents" | "threads" | undefined => {
@@ -432,7 +434,10 @@ export function Transcript({
           ...(kind === "agents"
             ? { agents: { items, open: shown.has(key) } }
             : {
-                threads: { links: items.flatMap((item) => started.get(item.id) ?? []), open: shown.has(key) },
+                threads: {
+                  links: items.flatMap((item) => started.get(item.id) ?? []),
+                  open: shown.has(key),
+                },
               }),
         });
         i = j;
@@ -559,38 +564,6 @@ export function Transcript({
     return set;
   }, [rows]);
 
-  // The reply each turn footer copies and forks: the last reply before it. Nothing under that
-  // reply draws actions, so a finished turn shows one action row, at its foot.
-  const turnReply = useMemo(() => {
-    const byEnd: Record<string, { id: string; text: string; userTurnIndex: number }> = {};
-    let last: { id: string; text: string } | undefined;
-    let userTurns = 0;
-    for (const item of thread.items) {
-      if (item.kind === "assistant") last = { id: item.id, text: item.text };
-      else if (item.kind === "user") {
-        userTurns += 1;
-        last = undefined;
-      } else if (item.kind === "turnEnd" && last && userTurns > 0) {
-        byEnd[item.id] = { ...last, userTurnIndex: userTurns - 1 };
-      }
-    }
-    return { byEnd };
-  }, [thread.items]);
-
-  const completions = useMemo(() => {
-    const map: Record<string, TurnCompletion | null> = {};
-    thread.items.forEach((item, i) => {
-      if (item.kind !== "turnEnd") return;
-      let done = completionCache.get(item);
-      if (done === undefined) {
-        done = turnCompletion(thread.items, i);
-        completionCache.set(item, done);
-      }
-      map[item.id] = done;
-    });
-    return map;
-  }, [thread.items]);
-  // How many approvals wait: the rows and the bar both say "1 of N" from the same count.
   const approvals = thread.permissions.filter((p) => !p.question).length;
   const rewind = useApp((s) => !!s.agent?.rewind) && (thread.harness?.capabilities.rewind ?? true);
   const checkpoints = useApp((s) => s.checkpoints[thread.id]);
@@ -652,7 +625,9 @@ export function Transcript({
   // A finished turn keeps its array, so its memoised footer skips a streamed chunk.
   const drawnTurnItems = useRef<Record<string, TranscriptItem[]>>({});
   const turnItems = useMemo(() => {
-    drawnTurnItems.current = turnItemsByEnd(thread.items, drawnTurnItems.current, running);
+    drawnTurnItems.current = running
+      ? turnItemsByEnd(thread.items, drawnTurnItems.current, true)
+      : cachedIdleTurnItems(thread.items);
     return drawnTurnItems.current;
   }, [thread.items, running]);
 
@@ -710,51 +685,43 @@ export function Transcript({
     return set;
   }, [rows, foldedEnds, turnReply, footerLines, changeLines]);
 
-  const virtualizer = useVirtualizer({
-    count: rows.length,
-    getScrollElement: () => scrollRef.current,
-    estimateSize: (i) => {
+  const estimateRow = useCallback(
+    (i: number) => {
       const row = rows[i];
-      // A footer nothing renders never mounts, so no measurement follows to correct an estimate,
-      // and one measured while it still drew something must not keep that height.
       const hidden = row?.item?.kind === "turnEnd" && footerless.has(row.item.id);
       if (hidden) return 0;
       const known = rowSizes.get(row?.key ?? "");
       if (known !== undefined) return known;
-      // A measured row keeps the gap it was drawn with, so an estimate must carry its own or every
-      // row would come up short by one and be corrected a frame later.
       return rowGap(rows, i) + estimatedRowHeight(row, false);
     },
+    [rows, footerless],
+  );
+
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: estimateRow,
     getItemKey: (i) => rows[i]?.key ?? i,
-    // Read lazily, after `attachScroll` put the view at the end (scroll events come later).
     initialOffset: () => scrollRef.current?.scrollTop ?? 0,
     measureElement: (element, entry, instance) => {
       const index = instance.indexFromElement(element);
       const key = rows[index]?.key;
-      // A row that just mounted keeps its estimate (exact when seen before); its ResizeObserver
-      // entry follows after layout with every other row's. Reading offsetHeight here instead
-      // forced a layout per mounted row, each after the re-render the previous one caused.
       if (!entry) return (key && rowSizes.get(key)) || instance.options.estimateSize(index);
       const size = measureElement(element, entry, instance);
       if (key && key !== "working") rememberSize(key, size);
       return size;
     },
     overscan: 8,
-    // Row measurements land on the next frame, not inside the ResizeObserver's own delivery.
     useAnimationFrameWithResizeObserver: true,
     paddingStart: FIRST_ROW_PAD + topInset,
     paddingEnd: bottomInset,
   });
 
-  // Starts at the end before the virtualizer first reads the offset (refs attach before layout
-  // effects), so it renders the last rows at once instead of the first ones and then scrolling.
   const attachScroll = useCallback((el: HTMLDivElement | null) => {
     scrollRef.current = el;
     if (el) el.scrollTop = el.scrollHeight;
   }, []);
 
-  // The virtualizer's own ref also runs on detach, and each detach walks every element it has
-  // seen (O(rows²) when a thread closes); stale elements are dropped once per commit instead.
   const measureRef = useCallback(
     (el: HTMLDivElement | null) => {
       if (el) virtualizer.measureElement(el);
@@ -762,7 +729,7 @@ export function Transcript({
     [virtualizer],
   );
   useEffect(() => {
-    virtualizer.measureElement(null);
+    if (active) virtualizer.measureElement(null);
   });
 
   const [ready, setReady] = useState(false);
@@ -810,39 +777,62 @@ export function Transcript({
     requestAnimationFrame(toBottom);
   }, [thread.id]);
 
+  const itemsWhileHidden = useRef<readonly TranscriptItem[] | null>(null);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (wasActive.current && !active) {
+      savedScrollTop.current = lastPlace.current.top;
+      itemsWhileHidden.current = thread.items;
+    } else if (!wasActive.current && active) {
+      const changed = itemsWhileHidden.current !== null && itemsWhileHidden.current !== thread.items;
+      itemsWhileHidden.current = null;
+      if (pinned.current && changed) {
+        toBottom();
+      } else if (!pinned.current && savedScrollTop.current !== null && el) {
+        el.scrollTop = savedScrollTop.current;
+      }
+    }
+    wasActive.current = active;
+  }, [active, thread.items, toBottom]);
+
   // Whatever grows (a streamed chunk, a measured row, the composer) keeps a pinned view at the bottom,
   // unless the reader is marking text: a selection must not scroll out from under them mid-stream.
   useEffect(() => {
     const inner = innerRef.current;
     if (!inner) return;
     const observer = new ResizeObserver(() => {
-      if (pinned.current && !selecting()) toBottom();
+      if (activeRef.current && pinned.current && !selecting()) toBottom();
     });
     observer.observe(inner);
     return () => observer.disconnect();
   }, [toBottom]);
 
-  // A new earlier attempt re-pins through `toBottom`'s own deps; rows and the composer's room have
-  // none to read, only a moment to act on.
+  const mountedPin = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: new rows and a taller composer re-pin
   useLayoutEffect(() => {
-    if (pinned.current && !selecting()) toBottom();
+    if (!mountedPin.current) {
+      mountedPin.current = true;
+      return;
+    }
+    if (activeRef.current && pinned.current && !selecting()) toBottom();
   }, [rows, toBottom, bottomInset]);
 
-  // The timeline's turns: one per user message. Kept as the same array while they do not change,
-  // so a streamed chunk does not redraw the rail.
   const turnsKey = useRef<{ sig: string; turns: Turn[] }>({ sig: "", turns: [] });
-  let sig = "";
-  for (let i = 0; i < rows.length; i++) if (rows[i]!.item?.kind === "user") sig += `${i},`;
-  if (sig !== turnsKey.current.sig) {
-    turnsKey.current = {
-      sig,
-      turns: rows.flatMap((row, i) =>
-        row.item?.kind === "user" ? [{ row: i, id: row.item.id, title: turnTitle(row.item.text) }] : [],
-      ),
-    };
-  }
-  const turns = turnsKey.current.turns;
+  const turns = useMemo(() => {
+    let sig = "";
+    for (let i = 0; i < rows.length; i++) if (rows[i]!.item?.kind === "user") sig += `${i},`;
+    if (sig !== turnsKey.current.sig) {
+      turnsKey.current = {
+        sig,
+        turns: rows.flatMap((row, i) =>
+          row.item?.kind === "user"
+            ? [{ row: i, id: row.item.id, title: cachedTurnTitle(row.item, turnTitle) }]
+            : [],
+        ),
+      };
+    }
+    return turnsKey.current.turns;
+  }, [rows]);
   // Each message you sent that started a turn with a checkpoint: named in that turn's hover card.
   // The same array while the nodes are the same, so a streamed chunk does not redraw the rail.
   const drawnNodes = useRef<RailNode[]>([]);
@@ -889,23 +879,24 @@ export function Transcript({
     }
     return reply && plainPreview(reply);
   }, []);
-  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [size, setSize] = useState(() => lastLaneSize);
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    // The lane's own width: the right panel's card pads the scroller's right side by the room it
-    // takes (`rc-lane-pad`), and the rail centres on the lane, so that extra padding is not counted.
-    // A padding change resizes the content box, which the observer sees.
     const measure = () => {
+      if (!activeRef.current) return;
       const pad = getComputedStyle(el);
       const room = Number.parseFloat(pad.paddingRight) - Number.parseFloat(pad.paddingLeft);
-      setSize({ width: el.clientWidth - Math.max(0, room || 0), height: el.clientHeight });
+      const next = { width: el.clientWidth - Math.max(0, room || 0), height: el.clientHeight };
+      lastLaneSize = next;
+      setSize((prev) => (prev.width === next.width && prev.height === next.height ? prev : next));
     };
-    measure();
+    if (lastLaneSize.height === 0) measure();
     return observeSize(el, measure);
   }, []);
 
   const onScroll = () => {
+    if (!activeRef.current) return;
     const el = scrollRef.current;
     if (!el) return;
     // Reading an earlier attempt is below the thread's end: the pill shows there too.
@@ -1021,14 +1012,15 @@ export function Transcript({
   const currentRow = find && matches.length ? matches[Math.min(find.index, matches.length - 1)] : undefined;
 
   useEffect(() => {
-    if (peek || findTrigger === 0) return;
+    if (peek || !active || findTrigger === 0 || findTrigger === seenFindTrigger.current) return;
+    seenFindTrigger.current = findTrigger;
     setFind((f) => f ?? { query: "", index: 0 });
     requestAnimationFrame(() => findField.current?.select());
-  }, [peek, findTrigger]);
+  }, [peek, active, findTrigger]);
 
   // Find in this thread, on the key Settings › Keyboard binds to it; Esc closes it.
   useEffect(() => {
-    if (peek) return;
+    if (peek || !active) return;
     const onKey = (e: KeyboardEvent) => {
       if (shortcutFor(e) === "find-in-thread") {
         e.preventDefault();
@@ -1038,18 +1030,30 @@ export function Transcript({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [peek]);
+  }, [peek, active]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll when the current match changes
   useEffect(() => {
-    if (currentRow === undefined) return;
+    if (!active || currentRow === undefined) return;
     pinned.current = false;
     virtualizer.scrollToIndex(currentRow, { align: "center" });
-  }, [currentRow]);
+  }, [active, currentRow]);
 
-  // Paint after each render; rows mount as they scroll into view.
+  const hadFind = useRef(false);
   useEffect(() => {
-    const current = innerRef.current?.querySelector<HTMLElement>(`[data-index="${currentRow}"]`) ?? null;
+    if (!active) {
+      if (hadFind.current) {
+        hadFind.current = false;
+        paintMatches(null, "", null);
+      }
+      return;
+    }
+    if (!find && !hadFind.current) return;
+    hadFind.current = !!find;
+    const current =
+      find && currentRow !== undefined
+        ? (innerRef.current?.querySelector<HTMLElement>(`[data-index="${currentRow}"]`) ?? null)
+        : null;
     paintMatches(find ? innerRef.current : null, find?.query.trim() ?? "", current);
   });
   useEffect(() => () => paintMatches(null, "", null), []);
@@ -1059,23 +1063,27 @@ export function Transcript({
       f && matches.length ? { ...f, index: (f.index + delta + matches.length) % matches.length } : f,
     );
 
-  // The row the harness writes into now: the one holding the last item the turn appended.
   const writingAt = writingRow(rows, thread.items, running);
-  // The first render draws no rows: the virtualizer has no scroll element yet and would pick the
-  // thread's first rows. `attachScroll` then puts the view at the end, and the second render
-  // (still before the first paint) draws the last rows straight away.
   const items = ready ? virtualizer.getVirtualItems() : [];
-  // New rows (a sent message, a reply, a tool call) rise in once. Rows already there when the
-  // thread opened do not, and neither does a row the virtualizer remounts on scroll: each key's
-  // first sighting is kept, and only a sighting under 300 ms old animates.
-  const sightings = useRef<{ thread: string; at: Map<string, number> }>({ thread: "", at: new Map() });
-  // A thread whose history arrives after it opens counts that first batch as already there.
-  if (sightings.current.thread !== thread.id || (sightings.current.at.size <= 1 && rows.length > 1)) {
-    sightings.current = { thread: thread.id, at: new Map(rows.map((r) => [r.key, 0])) };
+  const sightings = useRef<{ thread: string; baseline: Row[] | null; at: Map<string, number> | null }>({
+    thread: "",
+    baseline: null,
+    at: null,
+  });
+  if (
+    sightings.current.thread !== thread.id ||
+    (sightings.current.baseline !== null && sightings.current.baseline.length <= 1 && rows.length > 1)
+  ) {
+    sightings.current = { thread: thread.id, baseline: rows, at: null };
   }
   const nowMs = performance.now();
   const fresh = (key: string) => {
-    const at = sightings.current.at;
+    if (sightings.current.baseline === rows) return false;
+    let at = sightings.current.at;
+    if (!at) {
+      at = new Map((sightings.current.baseline ?? []).map((r) => [r.key, 0]));
+      sightings.current.at = at;
+    }
     if (!at.has(key)) at.set(key, nowMs);
     return nowMs - at.get(key)! < 300;
   };
@@ -1083,7 +1091,7 @@ export function Transcript({
   // (lib/sendFlight.ts). The item says so itself (thread.ts `beginTurn`), so a thread's history, a
   // wake, a resume, a message from another thread or a view keep the plain row rise, and the flight
   // log keeps one flight per message when the row is redrawn or the thread is opened again.
-  const sentRow = rows.findLast((r) => r.item?.kind === "user" && r.item.sent);
+  const sentRow = useMemo(() => rows.findLast((r) => r.item?.kind === "user" && r.item.sent), [rows]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the row's key is its item's id, and `rows.length` retries a flight whose row the virtualizer had not drawn yet
   useLayoutEffect(() => {
     const key = sentRow?.key;
@@ -1095,7 +1103,16 @@ export function Transcript({
   }, [sentRow?.key, rows.length]);
 
   return (
-    <div className="relative min-h-0 flex-1">
+    <div
+      className={cx(
+        "min-h-0 flex-1",
+        active
+          ? "relative"
+          : "invisible pointer-events-none absolute inset-0 -z-10 [content-visibility:hidden]",
+      )}
+      aria-hidden={!active || undefined}
+      inert={!active || undefined}
+    >
       {find && (
         <div
           style={{ top: topInset + 8, right: "1.75rem" }}
@@ -1156,13 +1173,10 @@ export function Transcript({
         onPointerDown={cancelJump}
         onTouchStart={cancelJump}
         className="isolate h-full overflow-y-auto overscroll-contain [overflow-anchor:none] [scrollbar-gutter:stable_both-edges]"
-        role="log"
+        {...(active ? { role: "log", "aria-label": spokenTitle } : {})}
         data-thread-id={thread.id}
-        data-focus-area="main"
+        data-focus-area={active ? "main" : undefined}
         tabIndex={-1}
-        // Named for its thread, and silent as it streams: the turn's moments are announced once
-        // each (`state/announceThreads.ts`), never every token or tool call a log would read out.
-        aria-label={spokenTitle}
         aria-live="off"
         aria-busy={running}
       >
@@ -1382,8 +1396,8 @@ export function Transcript({
           <div aria-hidden className="rc-composer-fade pointer-events-none sticky bottom-0 z-10 w-full" />
         )}
       </div>
-      {stuckHeader}
-      {!peek && <QuoteSelection container={scrollRef} />}
+      {active && stuckHeader}
+      {active && !peek && <QuoteSelection container={scrollRef} />}
       <TimelineRail
         turns={turns}
         current={railCurrent}
@@ -1436,3 +1450,8 @@ export function Transcript({
     </div>
   );
 }
+
+export const Transcript = memo(
+  TranscriptInner,
+  (prev, next) => !prev.active && !next.active && prev.thread.id === next.thread.id,
+);
