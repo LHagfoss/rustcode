@@ -114,40 +114,23 @@ test("rebinds the command palette's shortcut and resets it", async ({ page }) =>
 
 test("revokes a remembered approval", async ({ page }) => {
   await openSection(page, "Permissions");
-  await page.getByRole("button", { name: /^Remembered approvals/ }).click();
-  const main = page.getByRole("main", { name: "Remembered approvals" });
+  const main = page.getByRole("main", { name: "Permissions" });
   await expect(main.getByText("bun test")).toBeVisible();
   await main.getByRole("button", { name: "Revoke" }).click();
   await expect(main.getByText("bun test")).toHaveCount(0);
 });
 
-test("opens a settings subpage, restores focus on return and closes Settings with one Esc", async ({
-  page,
-}) => {
+test("shows flattened settings sections inline and closes Settings with one Esc", async ({ page }) => {
   await openSection(page, "General");
-  const link = page.getByRole("button", { name: /^Context & cleanup/ });
-  await link.click();
-  const detail = page.getByRole("main", { name: "Context & cleanup" });
-  await expect(detail.getByRole("heading", { name: "Context & cleanup" })).toBeFocused();
-  await expect(detail.getByText("Auto-compact", { exact: true })).toBeVisible();
-  await detail.getByRole("button", { name: "General", exact: true }).click();
-  await expect(link).toBeFocused();
-  await expect(page.getByText("Auto-compact", { exact: true })).not.toBeVisible();
+  const main = page.getByRole("main", { name: "General" });
+  await expect(main.getByRole("heading", { name: "Context & cleanup", exact: true })).toBeVisible();
+  await expect(main.getByText("Auto-compact", { exact: true })).toBeVisible();
 
-  await link.click();
-  await expect(detail.getByRole("heading", { name: "Context & cleanup" })).toBeFocused();
-  await page.keyboard.press("Alt+ArrowLeft");
-  await expect(link).toBeFocused();
-  await expect(page.getByRole("navigation", { name: "Settings sections" })).toBeVisible();
-
-  await link.click();
-  await expect(detail.getByRole("heading", { name: "Context & cleanup" })).toBeFocused();
   const toasts = page.locator("[data-toast]:not([class*=rc-toast-out])");
   for (let left = await toasts.count(); left > 0; left--) {
     await page.keyboard.press("Escape");
     await expect(toasts).toHaveCount(left - 1);
   }
-  await expect(detail.getByText("Auto-compact", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("navigation", { name: "Settings sections" })).toHaveCount(0);
 });
