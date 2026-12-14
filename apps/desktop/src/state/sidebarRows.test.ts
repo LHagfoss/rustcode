@@ -24,7 +24,6 @@ import {
   rowVariant,
   SHELF_DEFAULT_OPEN,
   sectionsOf,
-  settledShelfDefault,
   shelfOpen,
   shelfRows,
   sortSection,
@@ -323,12 +322,12 @@ describe("the shelves' fold state", () => {
     expect(shelfOpen("working", false)).toBe(false);
   });
 
-  test("Settled starts open when idleness moved a thread there, so it does not vanish unseen", () => {
-    expect(settledShelfDefault(true)).toBe(true);
-    expect(settledShelfDefault(false)).toBeUndefined();
-    expect(shelfOpen("settled", settledShelfDefault(true))).toBe(true);
-    expect(shelfOpen("settled", settledShelfDefault(false))).toBe(false);
-    expect(shelfOpen("settled", false)).toBe(false);
+  test("Settled opens by idleness only while no stored choice exists", () => {
+    expect(shelfOpen("settled", undefined, true)).toBe(true);
+    expect(shelfOpen("settled", undefined, false)).toBe(false);
+    expect(shelfOpen("settled", true, false)).toBe(true);
+    expect(shelfOpen("settled", false, true)).toBe(false);
+    expect(shelfOpen("snoozed", undefined, true)).toBe(false);
   });
 
   test("an open shelf lists its first rows, and the open thread's row when it is past them", () => {
