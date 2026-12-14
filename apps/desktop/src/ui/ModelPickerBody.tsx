@@ -286,6 +286,29 @@ function AccountRows({
   );
 }
 
+export function AccountPickerBody({
+  accounts,
+  accountsDisabled,
+  onPickAccount,
+}: {
+  accounts: AccountChip[];
+  accountsDisabled: boolean;
+  onPickAccount: (id: string | null) => void;
+}) {
+  return (
+    <div
+      onKeyDown={(event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
+        menuKeys(event);
+      }}
+      style={{ minWidth: 196, maxWidth: "min(264px, calc(100vw - 32px))" }}
+      className="scroll-stable min-h-0 flex-1 overscroll-contain p-2"
+    >
+      <AccountRows accounts={accounts} accountsDisabled={accountsDisabled} onPickAccount={onPickAccount} />
+    </div>
+  );
+}
+
 export function EffortPickerBody({
   model,
   levels,
@@ -380,9 +403,6 @@ function ModelPanel({
   maxHeight = CARD_MAX,
   onRefresh,
   refreshing = false,
-  accounts = [],
-  accountsDisabled = false,
-  onPickAccount,
   onAddHarness,
 }: {
   groups: ModelGroup[];
@@ -392,9 +412,6 @@ function ModelPanel({
   maxHeight?: string;
   onRefresh?: () => void;
   refreshing?: boolean;
-  accounts?: AccountChip[];
-  accountsDisabled?: boolean;
-  onPickAccount?: (id: string | null) => void;
   onAddHarness?: () => void;
 }) {
   const [filter, setFilter] = useState("");
@@ -516,7 +533,7 @@ function ModelPanel({
         aria-label="Models"
         className={cx(
           "scroll-stable min-h-0 min-w-0 flex-1 overscroll-contain px-2 py-1",
-          !(accounts.length > 1 && onPickAccount) && !onAddHarness && "pb-2",
+          !onAddHarness && "pb-2",
         )}
       >
         {rows.map((item, i) => {
@@ -613,15 +630,6 @@ function ModelPanel({
             </div>
           ))}
       </div>
-      {accounts.length > 1 && onPickAccount && (
-        <div className={cx("rule-t [--rc-rule-inset:0.5rem] shrink-0 px-2 py-1.5", !onAddHarness && "pb-2")}>
-          <AccountRows
-            accounts={accounts}
-            accountsDisabled={accountsDisabled}
-            onPickAccount={onPickAccount}
-          />
-        </div>
-      )}
       {onAddHarness && (
         <div className="rule-t [--rc-rule-inset:0.5rem] shrink-0 px-2 pt-1.5 pb-2">
           <button
@@ -667,9 +675,6 @@ export function ModelPickerBody({
   refreshModels,
   refreshing,
   modelReason,
-  accounts,
-  accountsDisabled,
-  onPickAccount,
   onAddHarness,
 }: {
   cardMax: string;
@@ -681,9 +686,6 @@ export function ModelPickerBody({
   refreshModels?: () => void;
   refreshing: boolean;
   modelReason?: string;
-  accounts?: AccountChip[];
-  accountsDisabled?: boolean;
-  onPickAccount?: (id: string | null) => void;
   onAddHarness?: () => void;
 }) {
   return (
@@ -700,9 +702,6 @@ export function ModelPickerBody({
         maxHeight={cardMax}
         onRefresh={refreshModels}
         refreshing={refreshing}
-        accounts={accounts}
-        accountsDisabled={accountsDisabled}
-        onPickAccount={onPickAccount}
         onAddHarness={onAddHarness}
       />
       {modelReason && (

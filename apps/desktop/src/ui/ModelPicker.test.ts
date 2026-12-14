@@ -4,6 +4,7 @@ import type { CachedPlan } from "../state/store";
 import {
   accountDisplayName,
   accountLeft,
+  accountTooltip,
   clampEffort,
   dedupeModels,
   modelDisplayName,
@@ -370,6 +371,17 @@ describe("account rows", () => {
   test("two logins are rows, and the selected one is kept", () => {
     const chips = [chip("Paral", true), chip("Work", false)];
     expect(shownAccounts(chips)).toEqual(chips);
+  });
+
+  test("tooltip names the active login and its status", () => {
+    expect(accountTooltip([{ id: "p", name: "Paral", selected: true, left: 75 }])).toBe(
+      "Account: Paral · 75% left",
+    );
+    expect(accountTooltip([{ id: "p", name: "Paral", selected: true, signedOut: true }])).toBe(
+      "Account: Paral · Signed out",
+    );
+    expect(accountTooltip([{ id: "p", name: "Paral", selected: true }])).toBe("Account: Paral");
+    expect(accountTooltip([{ id: "p", name: "Paral", selected: false }])).toBe("Account");
   });
 });
 
