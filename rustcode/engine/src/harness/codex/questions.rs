@@ -1,0 +1,253 @@
+//! Codex user-input prompts: both blocking `item/tool/requestUserInput`
+//! requests and mid-turn `agentMessage` items carrying `delivery: "async"` or
+//! `questions`, surfaced through RustCode's question card (`acp/questions.rs`).
+
+use super::super::rpc::{RpcError, RpcPeer};
+use super::super::session::{Output, OutputSender};
+use super::{STEER_TIMEOUT, State, is_agent_thread, lock, str_field};
+use crate::controller::{QuestionPrompt, QuestionReply};
+use serde_json::{Value, json};
+use std::sync::{Arc, Mutex};
+use tokio::sync::oneshot;
+
+/// Mid-turn questions attached to a completed Codex `agentMessage` item.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct AsyncQuestionBatch {
+    pub(super) item_id: String,
+    pub(super) thread_id: String,
+    pub(super) turn_id: String,
+    pub(super) prompts: Vec<QuestionPrompt>,
+}
+
+/// Ask the user Codex's `request_user_input` questions, one at a time, as
+/// RustCode questions (`acp/questions.rs`), and answer with every reply.
+/// Dismissing any question fails the request, so Codex hears the user did
+/// not answer.
+pub(super) async fn ask_user(peer: Arc<RpcPeer>, out: OutputSender, id: Value, params: Value) {
+    let item = str_field(&params, "itemId").unwrap_or("input").to_owned();
+    let questions = params
+        .get("questions")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut answers = serde_json::Map::new();
+    for (index, question) in questions.iter().enumerate() {
+        let question_id = str_field(question, "id").unwrap_or_default().to_owned();
+        let options = question
+            .get("options")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let prompt = QuestionPrompt {
+            header: str_field(question, "header").unwrap_or_default().to_owned(),
+            text: str_field(question, "question")
+                .unwrap_or_default()
+                .to_owned(),
+            options: options
+                .iter()
+                .filter_map(|option| str_field(option, "label"))
+                .map(str::to_owned)
+                .collect(),
+            descriptions: options
+                .iter()
+                .map(|option| {
+                    str_field(option, "description")
+                        .unwrap_or_default()
+                        .to_owned()
+                })
+                .collect(),
+            multiple: false,
+        };
+        let request = crate::acp::questions::numbered(
+            crate::acp::questions::question_permission_request(
+                "",
+                &format!("{item}:{question_id}"),
+                &prompt,
+            ),
+            index,
+            questions.len(),
+        );
+        let (reply, answer) = oneshot::channel();
+        let reply = if out.send(Output::Permission { request, reply }).is_ok() {
+            answer
+                .await
+                .ok()
+                .and_then(|response| crate::acp::questions::question_reply(&response, &prompt))
+        } else {
+            None
+        };
+        let Some(reply) = reply else {
+            peer.respond(
+                id,
+                Err(RpcError {
+                    code: -32000,
+                    message: "the user dismissed the question".to_owned(),
+                    data: None,
+                }),
+            );
+            return;
+        };
+        let given = match reply {
+            QuestionReply::Options(labels) => labels,
+            QuestionReply::Custom(text) => vec![text],
+        };
+        answers.insert(question_id, json!({"answers": given}));
+    }
+    peer.respond(id, Ok(json!({"answers": answers})));
+}
+
+/// Extract mid-turn user-input prompts from a completed root `agentMessage`
+/// carrying `questions` or `delivery: "async"`.
+pub(super) fn async_question_batch(
+    state: &Mutex<State>,
+    method: &str,
+    params: &Value,
+) -> Option<AsyncQuestionBatch> {
+    if method != "item/completed" || is_agent_thread(state, params) {
+        return None;
+    }
+    let item = params.get("item")?;
+    if str_field(item, "type") != Some("agentMessage") {
+        return None;
+    }
+    let fallback_text = str_field(item, "text").map(str::trim).unwrap_or_default();
+    let mut prompts = Vec::new();
+    if let Some(questions) = item.get("questions").and_then(Value::as_array) {
+        for question in questions {
+            let text = str_field(question, "title")
+                .map(str::trim)
+                .filter(|title| !title.is_empty())
+                .unwrap_or(fallback_text);
+            if text.is_empty() {
+                continue;
+            }
+            let options: Vec<String> = question
+                .get("options")
+                .and_then(Value::as_array)
+                .map(|list| {
+                    list.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::trim)
+                        .filter(|option| !option.is_empty())
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let descriptions = vec![String::new(); options.len()];
+            prompts.push(QuestionPrompt {
+                header: String::new(),
+                text: text.to_owned(),
+                options,
+                descriptions,
+                multiple: false,
+            });
+        }
+    }
+    if prompts.is_empty()
+        && str_field(item, "delivery") == Some("async")
+        && !fallback_text.is_empty()
+    {
+        prompts.push(QuestionPrompt {
+            header: String::new(),
+            text: fallback_text.to_owned(),
+            options: Vec::new(),
+            descriptions: Vec::new(),
+            multiple: false,
+        });
+    }
+    if prompts.is_empty() {
+        return None;
+    }
+    let guard = lock(state);
+    let thread_id = str_field(params, "threadId")
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned)
+        .or_else(|| guard.codex_thread_id.clone())?;
+    let turn_id = str_field(params, "turnId")
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned)
+        .or_else(|| guard.turn_id.clone())?;
+    let item_id = str_field(item, "id")
+        .filter(|id| !id.is_empty())
+        .unwrap_or("async-question")
+        .to_owned();
+    Some(AsyncQuestionBatch {
+        item_id,
+        thread_id,
+        turn_id,
+        prompts,
+    })
+}
+
+/// Ask the user each mid-turn async question via RustCode's question card,
+/// then deliver the collected reply back to the active Codex turn via
+/// `turn/steer`.
+pub(super) async fn ask_async_user(
+    peer: Arc<RpcPeer>,
+    state: Arc<Mutex<State>>,
+    out: OutputSender,
+    batch: AsyncQuestionBatch,
+) {
+    let mut answers = Vec::with_capacity(batch.prompts.len());
+    for (index, prompt) in batch.prompts.iter().enumerate() {
+        let request = crate::acp::questions::numbered(
+            crate::acp::questions::question_permission_request(
+                "",
+                &format!("{}:{index}", batch.item_id),
+                prompt,
+            ),
+            index,
+            batch.prompts.len(),
+        );
+        let (reply, answer) = oneshot::channel();
+        let reply = if out.send(Output::Permission { request, reply }).is_ok() {
+            answer
+                .await
+                .ok()
+                .and_then(|response| crate::acp::questions::question_reply(&response, prompt))
+        } else {
+            None
+        };
+        let Some(reply) = reply else {
+            return;
+        };
+        let given = match reply {
+            QuestionReply::Options(labels) => labels.join(", "),
+            QuestionReply::Custom(text) => text,
+        };
+        if given.trim().is_empty() {
+            return;
+        }
+        answers.push((prompt.text.clone(), given));
+    }
+    let still_active = lock(&state).turn_id.as_deref() == Some(batch.turn_id.as_str());
+    if !still_active {
+        return;
+    }
+    let text = format_async_answers(&answers);
+    if let Err(error) = peer
+        .request_within(
+            "turn/steer",
+            json!({
+                "threadId": batch.thread_id,
+                "input": [{ "type": "text", "text": text, "text_elements": [] }],
+                "expectedTurnId": batch.turn_id,
+            }),
+            STEER_TIMEOUT,
+        )
+        .await
+    {
+        crate::dbg_log!("Codex async question steer failed: {}", error.describe());
+    }
+}
+
+fn format_async_answers(answers: &[(String, String)]) -> String {
+    if answers.len() == 1 {
+        return answers[0].1.clone();
+    }
+    answers
+        .iter()
+        .map(|(question, answer)| format!("{question}: {answer}"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}

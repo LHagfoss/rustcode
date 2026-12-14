@@ -36,9 +36,15 @@ export interface ShapedAnswer {
   files: string[];
 }
 
+const CUSTOM_CARRIER: PermissionOption = { id: "question_custom", name: "Reply", kind: "allow_once" };
+
 /** The options that answer the question, without its Cancel. */
 export function answerOptions(request: PermissionRequest): PermissionOption[] {
   return request.options.filter((o) => isAllow(o.kind) || !o.kind);
+}
+
+function textCarrier(request: PermissionRequest): PermissionOption | undefined {
+  return answerOptions(request)[0] ?? (request.question?.ownAnswer !== false ? CUSTOM_CARRIER : undefined);
 }
 
 /** Whether the form offers files: the engine takes them, and the answer may be the user's own. */
@@ -75,7 +81,7 @@ export function shapeQuestionAnswer(request: PermissionRequest, choice: Question
   });
   if (sent.length) {
     if (!takesFiles(request) || sent.length > MAX_QUESTION_FILES) return null;
-    const carrier = options[0] ?? answerOptions(request)[0];
+    const carrier = options[0] ?? textCarrier(request);
     if (!carrier) return null;
     const body: JsonObject = { attachments: sent.map((s) => s.file) as Json[] };
     if (options.length) body.options = options.map((o) => o.name);
@@ -90,7 +96,7 @@ export function shapeQuestionAnswer(request: PermissionRequest, choice: Question
     };
   }
   if (text) {
-    const carrier = answerOptions(request)[0];
+    const carrier = textCarrier(request);
     if (!carrier) return null;
     return { result: questionTextAnswer(text, carrier), answer: text, files: [] };
   }

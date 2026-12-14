@@ -22,6 +22,8 @@
 mod apps;
 #[path = "codex_mcp.rs"]
 mod mcp;
+#[path = "codex/questions.rs"]
+mod questions;
 
 use super::rpc::{Incoming, RpcError, RpcPeer};
 use super::session::{Output, OutputSender, StartOptions};
@@ -1655,83 +1657,6 @@ fn settle(state: &Mutex<State>, method: &str, params: &Value) {
     }
 }
 
-/// Ask the user Codex's `request_user_input` questions, one at a time, as
-/// RustCode questions (`acp/questions.rs`), and answer with every reply.
-/// Dismissing any question fails the request, so Codex hears the user did
-/// not answer.
-async fn ask_user(peer: Arc<RpcPeer>, out: OutputSender, id: Value, params: Value) {
-    let item = str_field(&params, "itemId").unwrap_or("input").to_owned();
-    let questions = params
-        .get("questions")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    let mut answers = serde_json::Map::new();
-    for (index, question) in questions.iter().enumerate() {
-        let question_id = str_field(question, "id").unwrap_or_default().to_owned();
-        let options = question
-            .get("options")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        let prompt = crate::controller::QuestionPrompt {
-            header: str_field(question, "header").unwrap_or_default().to_owned(),
-            text: str_field(question, "question")
-                .unwrap_or_default()
-                .to_owned(),
-            options: options
-                .iter()
-                .filter_map(|option| str_field(option, "label"))
-                .map(str::to_owned)
-                .collect(),
-            descriptions: options
-                .iter()
-                .map(|option| {
-                    str_field(option, "description")
-                        .unwrap_or_default()
-                        .to_owned()
-                })
-                .collect(),
-            multiple: false,
-        };
-        let request = crate::acp::questions::numbered(
-            crate::acp::questions::question_permission_request(
-                "",
-                &format!("{item}:{question_id}"),
-                &prompt,
-            ),
-            index,
-            questions.len(),
-        );
-        let (reply, answer) = oneshot::channel();
-        let reply = if out.send(Output::Permission { request, reply }).is_ok() {
-            answer
-                .await
-                .ok()
-                .and_then(|response| crate::acp::questions::question_reply(&response, &prompt))
-        } else {
-            None
-        };
-        let Some(reply) = reply else {
-            peer.respond(
-                id,
-                Err(RpcError {
-                    code: -32000,
-                    message: "the user dismissed the question".to_owned(),
-                    data: None,
-                }),
-            );
-            return;
-        };
-        let given = match reply {
-            crate::controller::QuestionReply::Options(labels) => labels,
-            crate::controller::QuestionReply::Custom(text) => vec![text],
-        };
-        answers.insert(question_id, json!({"answers": given}));
-    }
-    peer.respond(id, Ok(json!({"answers": answers})));
-}
-
 /// What to do with a Codex `mcpServer/elicitation/request`.
 #[derive(Debug)]
 pub(super) enum Elicitation {
@@ -1871,8 +1796,17 @@ async fn relay(
                 // Not every notification becomes an update, but each one says
                 // Codex is alive (`watchdog`).
                 let spoke = !updates.is_empty();
+                let async_questions = questions::async_question_batch(&state, &method, &params);
                 for update in updates {
                     let _ = out.send(Output::Update(update));
+                }
+                if let Some(batch) = async_questions {
+                    tokio::spawn(questions::ask_async_user(
+                        Arc::clone(&peer),
+                        Arc::clone(&state),
+                        out.clone(),
+                        batch,
+                    ));
                 }
                 settle(&state, &method, &params);
                 if !spoke {
@@ -1883,7 +1817,12 @@ async fn relay(
                 let _ = done.send(());
             }
             Incoming::Request { id, method, params } if method == "item/tool/requestUserInput" => {
-                tokio::spawn(ask_user(Arc::clone(&peer), out.clone(), id, params));
+                tokio::spawn(questions::ask_user(
+                    Arc::clone(&peer),
+                    out.clone(),
+                    id,
+                    params,
+                ));
             }
             Incoming::Request { id, method, params }
                 if method == "mcpServer/elicitation/request" =>
