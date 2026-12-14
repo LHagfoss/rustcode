@@ -698,7 +698,7 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
     (!effortReason && efforts.length > 0) || Boolean(effortReason) || Boolean(fast) || allAccounts.length > 0;
   const effortTriggerLabel = traits ?? (effortReason ? "Effort" : (allAccounts[0]?.name ?? null));
   return (
-    <div className="flex min-w-0 items-center gap-0.5">
+    <div className="flex min-w-0 items-center">
       <CardPopover
         {...pickerPlacement(trigger?.closest("main") ?? null)}
         anchorToTrigger
@@ -717,13 +717,13 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
             aria-label="Model"
             onPointerEnter={() => void loadModelPickerBody()}
             onFocus={() => void loadModelPickerBody()}
-            className="group flex h-8 min-w-0 items-center gap-1.5 rounded-full px-2 font-medium text-callout text-fg/80 hover:bg-fill hover:text-fg data-[state=open]:bg-fill-strong data-[state=open]:text-fg"
+            className="group flex h-8 min-w-0 items-center gap-1.5 rounded-full pr-1.5 pl-2 font-medium text-callout text-fg/80 hover:bg-fill hover:text-fg data-[state=open]:bg-fill-strong data-[state=open]:text-fg"
           >
             <HarnessIcon id={harness?.id ?? "rustcode"} name={harness?.name} size={16} />
             <span className="max-w-full truncate">{label}</span>
             <span
               aria-hidden
-              className="inline-flex w-0 shrink-0 items-center justify-center overflow-hidden text-fg-muted opacity-0 transition-all duration-150 ease-out group-hover:w-3 group-hover:opacity-100 group-data-[state=open]:w-3 group-data-[state=open]:rotate-180 group-data-[state=open]:opacity-100"
+              className="-ml-1.5 inline-flex w-0 shrink-0 items-center justify-center overflow-hidden text-fg-muted opacity-0 transition-all duration-150 ease-out group-hover:ml-0 group-hover:w-3 group-hover:opacity-100 group-data-[state=open]:ml-0 group-data-[state=open]:w-3 group-data-[state=open]:rotate-180 group-data-[state=open]:opacity-100"
             >
               <ChevronDown size={12} />
             </span>
@@ -742,6 +742,9 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
               refreshModels={engineReady ? refreshModels : undefined}
               refreshing={refreshing}
               modelReason={modelReason}
+              accounts={accountRows}
+              accountsDisabled={accountBlocked || (!!harness && !!unavailableReason(harness))}
+              onPickAccount={pickAccount}
               onAddHarness={() => {
                 setOpen(false);
                 openSettings("agents");
@@ -768,13 +771,13 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
               aria-label="Effort"
               onPointerEnter={() => void loadModelPickerBody()}
               onFocus={() => void loadModelPickerBody()}
-              className="group flex h-8 shrink-0 items-center gap-1 rounded-full px-2 font-medium text-callout text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill-strong data-[state=open]:text-fg"
+              className="group flex h-8 shrink-0 items-center gap-1 rounded-full pr-2 pl-1.5 font-medium text-callout text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill-strong data-[state=open]:text-fg"
             >
               <span className="whitespace-nowrap">{effortTriggerLabel}</span>
               {fast?.currentBool && <Zap size={12} className="shrink-0 text-accent" fill="currentColor" />}
               <span
                 aria-hidden
-                className="inline-flex w-0 shrink-0 items-center justify-center overflow-hidden opacity-0 transition-all duration-150 ease-out group-hover:w-3 group-hover:opacity-70 group-focus-visible:w-3 group-focus-visible:opacity-70 group-data-[state=open]:w-3 group-data-[state=open]:rotate-180 group-data-[state=open]:opacity-90"
+                className="inline-flex w-3 shrink-0 items-center justify-center opacity-70 transition-transform duration-150 ease-out group-hover:opacity-100 group-focus-visible:opacity-100 group-data-[state=open]:rotate-180 group-data-[state=open]:opacity-100"
               >
                 <ChevronDown size={12} />
               </span>
