@@ -283,7 +283,7 @@ jobs:
                       filter+=' and not test(tools::exec::sandbox::tests::working_directory_symlink_cannot_escape_workspace)'
                       filter+=' and not test(tools::exec::tests::restricted_failures_name_the_sandbox_and_trusted_failures_do_not)'
                   fi
-                  cargo nextest run --locked "${packages[@]}" --lib --bins --tests -E "$filter"
+                  cargo nextest run --locked "${packages[@]}" -E "$filter"
 
             - name: Benchmark the data store
               if: needs.changes.outputs.data_store == 'true' && steps.plan.outputs.skip != 'true'
