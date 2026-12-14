@@ -278,7 +278,7 @@ export default function NewThreadScreen() {
           label="First prompt (optional)"
           value={prompt}
           onChangeText={setPrompt}
-          placeholder="What should this thread do?"
+          placeholder="Ask anything…"
           multiline
           editable={!creating}
           hint="Sent to the Mac once the thread exists."
