@@ -65,7 +65,6 @@ import { Callout, cx, Pill, Skeleton, Tooltip } from "./primitives";
 import { RemoteThreadIndicator } from "./RemoteThreadIndicator";
 import { RollingNumber } from "./RollingNumber";
 import { useThreadStatus } from "./Status";
-import { ThreadPortsChip } from "./ThreadPorts";
 import { ThreadTitle } from "./ThreadTitle";
 
 const loadTranscript = () => import("./Transcript");
@@ -205,7 +204,6 @@ function Header({
           {/* A paired device is attached, or the thread is shared with them (RemoteAccessPage.tsx). */}
           <RemoteThreadIndicator sessionId={thread?.id} />
           {thread && <BrowserGrantChip threadId={thread.id} />}
-          {thread && !machineHost && <ThreadPortsChip cwd={thread.cwd} />}
         </>
       }
       right={right.length ? right : undefined}

@@ -1,11 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  formatPortLabel,
-  formatPortsSummary,
-  type ListeningPort,
-  parseListeningPort,
-  parsePortList,
-} from "./ports";
+import { formatPortLabel, type ListeningPort, parseListeningPort, parsePortList } from "./ports";
 
 describe("listening ports parsing and formatting", () => {
   test("parses sorted listening ports with optional labels and skips malformed rows", () => {
@@ -73,7 +67,7 @@ describe("listening ports parsing and formatting", () => {
     expect(parseListeningPort({ port: 3000 })).toBeNull();
   });
 
-  test("formats single and multiple active port summaries", () => {
+  test("formats labeled and unlabeled port labels", () => {
     const web: ListeningPort = {
       port: 3000,
       pid: 100,
@@ -92,8 +86,5 @@ describe("listening ports parsing and formatting", () => {
 
     expect(formatPortLabel(web)).toBe("Web :3000");
     expect(formatPortLabel(api)).toBe(":8787");
-    expect(formatPortsSummary([])).toBe("");
-    expect(formatPortsSummary([web])).toBe("Web :3000");
-    expect(formatPortsSummary([api, web])).toBe(":8787 +1");
   });
 });
