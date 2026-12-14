@@ -598,7 +598,7 @@ export function RichField(props: RichFieldProps) {
         EditorView.lineWrapping,
         keymap.of([
           { key: "ArrowLeft", run: leaveLineLeft },
-          { key: "Enter", run: insertNewline, shift: insertNewline },
+          { key: "Enter", run: () => true, shift: insertNewline },
           { key: "Alt-Enter", run: insertNewline },
           ...historyKeymap,
           ...standardKeymap,

@@ -567,4 +567,27 @@ describe("design system", () => {
         for (const t of TOKENS) expect(b).toContain(`${cssName(t)}: ${theme.tokens[t]};`);
     }
   });
+
+  test("the composer bottom fade keeps a static height independent of composer height", () => {
+    const css = readFileSync(join(SRC, "index.css"), "utf8");
+    const start = css.indexOf(".rc-composer-fade {");
+    expect(start).toBeGreaterThanOrEqual(0);
+    const block = css.slice(start, css.indexOf("}", start));
+    expect(block).toMatch(/height:\s*\d+px;/);
+    expect(block).not.toContain("--rc-stack-height");
+    const chat = readFileSync(join(SRC, "ui/ChatView.tsx"), "utf8");
+    expect(chat).toContain(
+      '<div className="rc-composer-fade pointer-events-none absolute inset-x-0 bottom-0" />',
+    );
+  });
+
+  test("plain Enter in the rich composer never inserts a newline on repeat or fallback", () => {
+    const rich = readFileSync(join(SRC, "ui/RichField.tsx"), "utf8");
+    expect(rich).not.toContain('{ key: "Enter", run: insertNewline');
+    expect(rich).toContain('{ key: "Enter", run: () => true, shift: insertNewline }');
+    const composer = readFileSync(join(SRC, "ui/Composer.tsx"), "utf8");
+    expect(composer).toMatch(
+      /if \(e\.key === "Enter" && !e\.shiftKey && !e\.altKey\) \{\s*e\.preventDefault\(\);[\s\S]*?if \(e\.repeat\) return;/,
+    );
+  });
 });

@@ -1819,12 +1819,12 @@
   transition: bottom 500ms var(--ease-snappy);
 }
 .rc-composer-fade {
-  height: calc(var(--rc-stack-height) + 56px);
+  height: 140px;
   background: linear-gradient(
     to bottom,
     transparent,
-    color-mix(in srgb, var(--rc-main-bg, var(--rc-bg)) 85%, transparent) 48px,
-    var(--rc-main-bg, var(--rc-bg)) 72px
+    color-mix(in srgb, var(--rc-main-bg, var(--rc-bg)) 85%, transparent) 77px,
+    var(--rc-main-bg, var(--rc-bg)) 140px
   );
 }
 .rc-chat-top-fade {

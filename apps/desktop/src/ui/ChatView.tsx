@@ -769,12 +769,7 @@ export function ChatView() {
           )}
           {/* Fade the transcript under the header and behind the floating composer. */}
           {!isNew && <div className="rc-chat-top-fade pointer-events-none absolute inset-x-0 top-0" />}
-          {!isNew && (
-            <div
-              className="rc-composer-fade pointer-events-none absolute inset-x-0 bottom-0"
-              style={{ "--rc-stack-height": `${stackHeight}px` } as React.CSSProperties}
-            />
-          )}
+          {!isNew && <div className="rc-composer-fade pointer-events-none absolute inset-x-0 bottom-0" />}
           {showsInfo && <FloatingThreadInfoHost />}
           <div
             ref={stackRef}

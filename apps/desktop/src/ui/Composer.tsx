@@ -819,8 +819,7 @@ export const Composer = memo(function Composer({
       return;
     }
     const el = field.current;
-    if (!el) return;
-    if (e.key === "Backspace" && el.selectionStart === 0 && el.selectionEnd === 0) {
+    if (el && e.key === "Backspace" && el.selectionStart === 0 && el.selectionEnd === 0) {
       // ⌫ at the start takes back the last chip: a link, then the command (as text).
       if (extras.links.length) {
         e.preventDefault();
@@ -835,7 +834,7 @@ export const Composer = memo(function Composer({
         return;
       }
     }
-    if (e.key === "Enter" && !primaryModifier(e) && !e.altKey && !offline) {
+    if (el && e.key === "Enter" && !primaryModifier(e) && !e.altKey && !offline) {
       const edit = enterEdit(el.value, el.selectionStart, el.selectionEnd, e.shiftKey);
       if (edit) {
         e.preventDefault();
@@ -843,7 +842,7 @@ export const Composer = memo(function Composer({
         return;
       }
     }
-    if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey && !offline && !tabMovesFocus()) {
+    if (el && e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey && !offline && !tabMovesFocus()) {
       const edits = indentEdits(el.value, el.selectionStart, el.selectionEnd, e.shiftKey);
       if (edits) {
         e.preventDefault();
@@ -852,12 +851,13 @@ export const Composer = memo(function Composer({
       return;
     }
     if (e.key === "Enter" && !e.shiftKey && !e.altKey) {
+      e.preventDefault();
       // A held Enter sends one message, not one a frame.
       if (e.repeat) return;
-      e.preventDefault();
       send(primaryModifier(e));
       return;
     }
+    if (!el) return;
     if (e.key === "Escape") {
       // The topmost thing goes first: an open popover, menu or dialog takes this Escape for
       // itself, and the draft and the running turn stay as they are (issue 2804).
