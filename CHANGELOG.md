@@ -1,3 +1,17 @@
+## [v1.71.4](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.4) - 2026-12-14
+
+### Features
+- Remove harness accounts after threads settle, and see clearer settings and shorter harness picker labels. (#5169)
+- Polished Settings › Machines with cleaner rows, a separate section for unpaired machines, inline updates and re-pairing in machine settings, and clearer connecting states. (#5173)
+- Trackpad interactions no longer trigger haptic feedback. (#5175)
+- The compact Thread info panel now blends into the chat with a darker background in dark mode, a subtle border and a softer shadow. (#5177)
+- Click a thread notification to open it. Compact toasts now default to top center and show a rounded background when you hover over an action. (#5179)
+- Reorder and rename harnesses in Settings → Usage and see account limits grouped by harness. (#5171)
+- MCP `list_machines` and `list_threads`/`list_sessions` now document canonical machine selectors, return structured inventory errors consistently across HTTP, stdio, and headless threads, and report complete freshness and fleet coverage for local and hub-only machines. (#5174)
+- Smart UI keeps routine updates in Markdown and guides agents to show interactive mockups with realistic content. (#5178)
+- Manage harnesses in responsive Settings cards and hide or restore cards without turning harnesses off. (#5172)
+- The search box in Harnesses settings now says Search. (#5182)
+- Simplify the desktop model picker into separate Model and Effort popovers with a draggable effort slider, live drag preview, and no hover auto-scroll. (#5184)
 ## [v1.71.3](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.3) - 2026-12-13
 
 ### Features
