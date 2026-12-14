@@ -105,10 +105,10 @@ the accent marks state (on, selected, linked), it does not shout.
 | Step | px | Tailwind | Used by |
 |---|---|---|---|
 | xs | 6 | `rounded-xs` | kbd, inline code (on `bg-fill`), tiny badges, checkboxes |
-| sm | 10 | `rounded-sm` | Branch chips, small inputs, toasts |
+| sm | 10 | `rounded-sm` | Branch chips, small inputs |
 | md | 12 | `rounded-md` | Tooltips, fields, list rows, inputs, a reply's code blocks |
 | lg | 14 | `rounded-lg` | Cards (tool output, error card), settings rows, pictures in replies |
-| xl | 20 | `rounded-xl` | Settings group cards, dialogs, the command palette, large panels, hover cards |
+| xl | 20 | `rounded-xl` | Settings group cards, dialogs, the command palette, large panels, hover cards, toasts |
 | menu | 20 (`md` + 8) | `rounded-menu` | Menus and popovers; their rows take `rounded-menu-item`, the `md` step |
 | 2xl | 24 | `rounded-2xl` | The settings panel |
 | composer | 24 | `--rc-composer-radius` | The composer's box: the `2xl` step, around its round controls |
@@ -789,10 +789,11 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   Pickers, long command names and destructive actions stay as ordinary rows.
   **Popover:** `popoverSurface` (`elevated p-3`).
 - **Dialog:** `elevated rounded-xl p-5` over a `bg-bg/60` scrim.
-- **Toast:** `.rc-toast` (the composer's surface, edge and glass with 10px corners and a soft lift),
-  380px wide, `py-2 pl-3 pr-2 text-callout`: a 6px tone dot (info `bg-fg-muted`, success
-  `bg-success`, error `bg-danger`, a spinner while it has progress), the text in `text-fg` (up to 3
-  lines), at most one action as a small quiet `Pill` with a round hover fill, and
+- **Toast:** `.rc-toast` (`surface-2` strong glass, `shadow-2`, `rounded-xl` 20px corners),
+  content-hugging between 180px and 380px, `p-2 text-callout`: a 24px circular tone badge
+  (info `bg-fill text-fg-muted`, success `bg-success/14 text-success`, error
+  `bg-danger/14 text-danger`, a spinner while it has progress), the text in `text-fg` (up to 3
+  lines), at most one action as a small `Pill`, and
   a close button that is always there, so hovering never rewraps the text. The card is as tall as its text. Progress is a 2px accent bar along its foot.
   A card that names something — a thread's finish, failure, limit or a wait — puts the name on
   one line in `text-fg` and what became of it on the next in `text-fg-muted` (`detail`, one line
@@ -801,12 +802,13 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   `Toaster` shows at most three (`state/toasts.ts` enforces the queue), newest in front: at rest
   only the front card is fully shown, the others taking its height with their text hidden and
   peeking 6px past it, and hovering or focusing the stack fans them out 8px apart, away from the
-  window edge. Settings › Appearance › Toast position puts the stack 16px in from the bottom-right
-  corner, the bottom-left, the top-right or the
-  top center (the default, 52px down, under the header); at the top it stacks and enters downward. No timer
-  line: a card's clock is not drawn. A card replaced in place from spinner to dot settles onto the
-  dot. The same message again refreshes its card and restarts its time instead of stacking; past
-  three, the oldest is dropped.
+  panel edge. On desktop `Toaster` anchors inside the main panel so `top-center` stays centered
+  over the workspace and `bottom-left` clears the sidebar's footer. Settings › Appearance › Toast
+  position puts the stack 16px in from the bottom-right corner, the bottom-left, the top-right or
+  the top center (the default, 56px down, 8px under the header); at the top it stacks and enters
+  downward. No timer line: a card's clock is not drawn. A card replaced in place from spinner to
+  check settles onto the check. The same message again refreshes its card and restarts its time
+  instead of stacking; past three, the oldest is dropped.
   Info and success leave after 2.5s, errors after 5s. The pointer or focus on
   the stack, a drag, and a window in the background stop every clock, which
   resumes with what was left. A click opens a linked thread or dismisses the card. ×, Escape (after a

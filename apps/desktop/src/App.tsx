@@ -360,6 +360,13 @@ export function App() {
                 </Suspense>
               </div>
             )}
+            <Toaster contained>
+              {whatsNewLoaded && (
+                <Suspense fallback={null}>
+                  <WhatsNewCard />
+                </Suspense>
+              )}
+            </Toaster>
           </div>
           <div id={PANEL_SLOT_ID} className={cx("z-1 flex min-h-0 shrink-0", settings && "hidden")} />
         </div>
@@ -377,13 +384,6 @@ export function App() {
           <NewProjectDialogHost />
         </Suspense>
       )}
-      <Toaster>
-        {whatsNewLoaded && (
-          <Suspense fallback={null}>
-            <WhatsNewCard />
-          </Suspense>
-        )}
-      </Toaster>
       <ConnectRequests />
       <OutsideApprovalsHost />
       <Lightbox />

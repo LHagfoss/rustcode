@@ -25,14 +25,14 @@ describe("toast position", () => {
     expect(toastPlacement("bottom-right", true, -10).style.top).toBe(
       "calc(64px + env(safe-area-inset-top, 0px))",
     );
-    expect(toastPlacement("top-center", false, 52).style.top).toBe(52);
+    expect(toastPlacement("top-center", false, 52).style.top).toBe(56);
   });
 
   test("desktop keeps the preferred edge and inset", () => {
     expect(toastPlacement("bottom-right", false).style).toEqual({ right: 16, bottom: 16 });
     expect(toastPlacement("bottom-left", false).style).toEqual({ left: 16, bottom: 16 });
-    expect(toastPlacement("top-right", false).style).toEqual({ right: 16, top: 52 });
-    expect(toastPlacement("top-center", false).style).toEqual({ left: "50%", top: 52, translate: "-50%" });
+    expect(toastPlacement("top-right", false).style).toEqual({ right: 16, top: 56 });
+    expect(toastPlacement("top-center", false).style).toEqual({ left: "50%", top: 56, translate: "-50%" });
   });
 
   test("top positions stack downward", () => {

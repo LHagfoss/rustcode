@@ -29,10 +29,10 @@ export function useToastPosition() {
   return [toastPosition(raw), set as (next: ToastPosition) => void] as const;
 }
 
-/** The stack's distance from the window's edges. */
+/** The stack's distance from the panel's edges. */
 const TOAST_INSET = 16;
-/** At the top, the stack clears the window's header. */
-const TOAST_TOP = 52;
+/** At the top, the stack clears the 48px header with an 8px gap. */
+const TOAST_TOP = 56;
 
 /** The stack's place in the window for a position. */
 function toastAnchorStyle(position: ToastPosition): CSSProperties {

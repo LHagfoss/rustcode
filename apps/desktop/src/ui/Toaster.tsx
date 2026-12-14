@@ -21,7 +21,7 @@ import {
 import { dismissToast, expireToasts, setToastsPaused, type Toast, useApp } from "../state/store";
 import { toastFromTop, toastPlacement, useToastPosition } from "../state/toastPosition";
 import { nextExpiry, TOAST_EXIT_MS } from "../state/toasts";
-import { X } from "./icons";
+import { Check, CircleAlert, Info, X } from "./icons";
 import { cx, Pill, Spinner } from "./primitives";
 
 /** How far the cards behind the front one peek past its edge, and how much smaller each is. */
@@ -208,7 +208,7 @@ function ToastCard({
       onLostPointerCapture={onLostPointerCapture}
       style={{ height }}
       className={cx(
-        "rc-toast rc-toast-card pointer-events-auto relative w-[380px] max-w-[calc(100vw-32px)] cursor-pointer touch-none text-callout select-none active:cursor-grabbing",
+        "rc-toast rc-toast-card pointer-events-auto relative w-full cursor-pointer touch-none text-callout select-none active:cursor-grabbing",
         motion,
       )}
     >
@@ -216,7 +216,7 @@ function ToastCard({
         data-toast-body
         aria-hidden={compact || undefined}
         className={cx(
-          "flex items-center gap-2 py-2 pr-2 pl-3 transition-opacity duration-150 ease-out",
+          "flex items-center gap-2 py-2 pr-2 pl-2 transition-opacity duration-150 ease-out",
           compact && "opacity-0",
         )}
       >
@@ -225,34 +225,42 @@ function ToastCard({
             type="button"
             aria-label={`${toast.action.label} ${toast.text}`}
             tabIndex={compact ? -1 : undefined}
-            className="pointer-events-none absolute inset-0 rounded-full focus-visible:ring-inset"
+            className="pointer-events-none absolute inset-0 rounded-xl focus-visible:ring-inset"
             onClick={activateCard}
           />
         )}
-        <div className="flex min-w-0 flex-1 items-start gap-2">
+        <div className={cx("flex min-w-0 flex-1 gap-2", toast.detail ? "items-start" : "items-center")}>
           <span
-            className="flex h-[1lh] w-3 shrink-0 items-center justify-center"
+            className={cx(
+              "flex size-6 shrink-0 items-center justify-center rounded-full",
+              toast.detail && "mt-0.5",
+              spinning
+                ? "bg-fill text-fg-muted"
+                : error
+                  ? "bg-danger/14 text-danger"
+                  : toast.tone === "success"
+                    ? "bg-success/14 text-success"
+                    : "bg-fill text-fg-muted",
+            )}
             data-toast-tone={toast.tone}
           >
             {spinning ? (
               <Spinner size={12} />
+            ) : error ? (
+              <CircleAlert size={14} />
+            ) : toast.tone === "success" ? (
+              <Check size={13} className={cx(settled && "rc-dot-in")} />
             ) : (
-              <span
-                className={cx(
-                  "size-1.5 rounded-full",
-                  settled && "rc-dot-in",
-                  error ? "bg-danger" : toast.tone === "success" ? "bg-success" : "bg-fg-muted",
-                )}
-              />
+              <Info size={14} />
             )}
           </span>
           {toast.detail ? (
             <div className="min-w-0 flex-1">
-              <p className="truncate font-medium text-fg">{toast.text}</p>
-              <p className="truncate text-caption text-fg-muted">{toast.detail}</p>
+              <p className="truncate font-medium text-fg leading-snug">{toast.text}</p>
+              <p className="truncate text-sub text-fg-muted leading-snug">{toast.detail}</p>
             </div>
           ) : (
-            <p className="line-clamp-3 min-w-0 flex-1 text-fg">{toast.text}</p>
+            <p className="line-clamp-3 min-w-0 flex-1 font-medium text-fg leading-snug">{toast.text}</p>
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -285,7 +293,6 @@ function ToastActionButton({ toast, compact }: { toast: Toast; compact: boolean 
   if (!action) return null;
   return (
     <Pill
-      quiet
       size="sm"
       tabIndex={compact ? -1 : undefined}
       onClick={() => {
@@ -300,10 +307,12 @@ function ToastActionButton({ toast, compact }: { toast: Toast; compact: boolean 
 
 export function Toaster({
   children,
+  contained = false,
   mobile = false,
   topOffset = 0,
 }: {
   children?: ReactNode;
+  contained?: boolean;
   mobile?: boolean;
   topOffset?: number;
 }) {
@@ -391,8 +400,10 @@ export function Toaster({
   return (
     <div
       className={cx(
-        "pointer-events-none fixed z-50 flex w-[380px] max-w-[calc(100vw-32px)] gap-2",
+        "pointer-events-none z-50 flex gap-2",
+        contained && !mobile ? "absolute max-w-[calc(100%-32px)]" : "fixed max-w-[calc(100vw-32px)]",
         fromTop ? "flex-col" : "flex-col-reverse",
+        position === "top-center" ? "items-center" : position.endsWith("left") ? "items-start" : "items-end",
       )}
       style={style}
     >
@@ -402,7 +413,7 @@ export function Toaster({
           ref={section}
           aria-label="Notifications"
           data-position={position}
-          className="relative"
+          className="relative w-fit min-w-[180px] max-w-[min(380px,100%)]"
           onPointerEnter={() => setHovering(true)}
           onPointerLeave={() => setHovering(false)}
           onFocus={() => setFocused(true)}
