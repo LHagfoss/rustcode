@@ -594,6 +594,12 @@ pub fn load_session_title(session_id: &str) -> Option<String> {
     store()?.load_session_title(session_id)
 }
 
+pub(crate) fn read_session_history(id: &str) -> std::io::Result<Vec<ChatMessage>> {
+    store()
+        .ok_or_else(|| std::io::Error::other("session storage is unavailable"))?
+        .read_session_history(id)
+}
+
 pub fn load_session_history_direct(session_id: &str) -> Vec<ChatMessage> {
     store().map_or_else(Vec::new, |session_store| {
         session_store.load_session_history_direct(session_id)
